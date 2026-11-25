@@ -327,3 +327,33 @@ def test_a_copy_is_made_only_from_the_file_its_boxes_came_from(R, monkeypatch):
             time.sleep(0.1)
         assert call(port, '/acrobat', {'page': 1, 'form': K})[0] == 200
     finally: stop(port, t)
+
+
+def test_review_again_takes_the_boxes_from_the_current_result(R, tmp_path, monkeypatch):
+    """"Review Again": the server runs on reviews/ with the run folder beside it; the boxes come from the run's current
+    result (record.json's document.output), flagged against the record's own language parts, and the copy is made
+    from that result, whose sha256 doesn't change."""
+    run_dir = tmp_path / 'runfolder'; run_dir.mkdir()
+    src = core.load(str(R / 'review_items.json'))['pdf']
+    result = edit(src, str(run_dir / 'book_remediated.pdf'), lambda p: tag(p, 2, 'ja-Latn'))      # the tag on the wrong word
+    ai = core.load(str(R / 'workorder.ai.json'))
+    core.save(str(run_dir / 'record.json'), {'document': {'output': 'book_remediated.pdf'}, 'workorder': ai})
+    sha = LB.sha256(result)
+    from test_review_sessions import free_port
+    calls = Fake({'open': ''}); monkeypatch.setattr(AC, 'RUN', calls); monkeypatch.setattr(AC, 'platform', lambda: 'mac')
+    port = free_port()
+    t = threading.Thread(target=lambda: server.serve(str(R), '2026-11-24', port, open_browser=False, run_dir=str(run_dir)), daemon=True)
+    t.start()
+    try:
+        for _ in range(200):
+            try:
+                b = json.loads(call(port, '/boxes')[1])
+                if b['state'] == 'ready': break
+            except OSError: pass
+            time.sleep(0.1)
+        assert b['source'] == 'result' and b['flags'] == {K: {'lang': 'ja-Latn', 'pages': [1], 'count': 1}}
+        assert call(port, '/acrobat', {'page': 1, 'form': K})[0] == 200
+        (cmd,) = [c for c in calls.calls if c[0] == 'open']
+        with pikepdf.open(cmd[3]) as pdf: assert len(pdf.pages[0].obj.Annots) == 1 and '/ReviewCopy' in pdf.docinfo
+        assert LB.sha256(result) == sha and sorted(os.listdir(run_dir)) == ['book_remediated.pdf', 'record.json']
+    finally: stop(port, t)
