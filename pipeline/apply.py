@@ -4307,6 +4307,8 @@ def hy_off(hid, why):
 
 
 def PHR(gid): return _HY_BY[gid[1]] if isinstance(gid, tuple) else _LANG_PHRASES[gid]
+def gid_order(g): return (1, g[1]) if isinstance(g, tuple) else (0, g)          # main's numeric order for language groups, pairs' after
+def unit_order(u): return (u[0],) + gid_order(u[1])
 
 
 def fix_language_parts():
@@ -4604,7 +4606,7 @@ def _fix_language_pass():
         if why0 is None: note_spacing(pno, after_text[pno], fe); continue
         old, _, plans, _, act = edited[pno]
         (LANG if lang_in(pno, act) else HYR)['retried_pages'].append(pno)   # tried again unit by unit (#176 M2: pairs only, in its record)
-        us = sorted(act, key=str)
+        us = sorted(act, key=unit_order)
         why_of = alone(pno, old, us)
         again = [u for u in us if why_of[u] is not None and on_pairs(pno, u)]
         for u in again:                            # review 03 H1.1: a unit that differs with its pairs is tried without them
@@ -4685,7 +4687,7 @@ def _fix_language_pass():
         old, new, plans, dropped, act = edited[pno]
         job = jobs[pno]
         for attempt in (0, 1):
-            groups_on = sorted((u[1] for u in act if u[0] == 'g'), key=str)
+            groups_on = sorted((u[1] for u in act if u[0] == 'g'), key=gid_order)
             if new is None and not groups_on: break
             # resolve every run's tag entry before the page's content is written (review 06, M6): a run whose entry moved
             # since op_language (links, section moves, figure order) is refused, and the page keeps only its marks edits
