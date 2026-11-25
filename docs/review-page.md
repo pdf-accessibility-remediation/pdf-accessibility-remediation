@@ -257,6 +257,42 @@ It opens with one paragraph, the same on every PDF:
   not only the page shown.
 - "Language Tags" on "Ready to Ship?" reads "Approved" once every form is decided.
 
+### Open in Acrobat
+
+Each page in a row's places ("1 place · PDF 58") opens the book in Adobe Acrobat (or Acrobat Reader) at that page, and
+"Show All Word Forms in Acrobat", at the top of the section, opens it at the first page that holds a word form (#143).
+Acrobat opens a **review copy**, marked "(Review Copy, Not for Release)" in its title, with a box around each language
+tag on every page:
+
+| Box | Color | Line |
+|---|---|---|
+| The word form you opened | amber | thick (2.5 pt) |
+| Every other word form | blue | thin (1.25 pt) |
+| Not tagged yet | the same colors | dashed |
+
+- **Where the boxes come from,** said in the grey line under the button:
+  - after "Build a Draft PDF", the draft's own tags, while the choices are the ones it was built from;
+  - on "Review Again", the tags in the current result;
+  - otherwise (a first review, no draft), the places the language step recorded, dashed: the tags don't exist yet.
+- **A box surrounds a tag's content as Acrobat's own tag box does:** each element with its own language, one box per
+  line (a word broken across lines gets two). A tag in a regional form of the book's own language (en-GB in an en-US
+  book) gets no box. A tag that is not one of the review's word forms says so in its comment ("tagged by the
+  publisher", or "tagged by a fixed rule" for kana and hangul).
+- **Each box is a comment:** "Word form: Kokinshū · Language: Japanese (romanized) · PDF 16". Acrobat's "Comments" list
+  is then a list of every word form. The boxes don't print and are locked.
+- **The check:** when the boxes come from tags, a row whose tag doesn't cover one of its places says so ("2 places where
+  the tag does not cover the word: PDF 58, PDF 61"). It is shown only while the row's choice is the one the tags were
+  built from: a choice you just changed is not flagged. A place the copy can't show (a page whose MediaBox doesn't
+  start at 0 0, a number used by two streams) is counted under the row.
+- **To confirm a tag with Acrobat's own box:** in Acrobat's "Accessibility Tags" panel, select the `<Span>` at the
+  amber box; Acrobat draws its magenta box, which should cover the same word.
+- **The book's PDF is never changed.** The copies sit in the review page's own temporary folder (on Windows, a folder
+  of their own in the Windows temporary folder), the last three are kept, and they are removed when the review page
+  closes. Close earlier review copies in Acrobat as you go: Windows can't remove a copy Acrobat still has open, and the
+  next review page removes it.
+- **Without Acrobat** (or on a computer where it can't be started), the line says so and offers "Open the Review Copy
+  in the Browser"; the browser's own PDF viewer shows the boxes too.
+
 ### Word forms not sent
 
 When the language step held word forms back (they didn't fit the dollar limits, #159), the section opens with a line

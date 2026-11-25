@@ -117,6 +117,15 @@ See [Editing the PDF by hand](hand-edits.md).
 
 `palette.css` holds the dashboards' colors, light and dark, copied from `page.html`. `report_html.py` inlines it. Keep the two in step.
 
+### review/acrobat.py and lib/langboxes.py
+
+#143 (open the PDF in Acrobat at a word form): `lib/langboxes.py` finds the boxes (every element with its own language,
+from the tag tree of a draft or the current result, or the recorded places before the tags exist), checks each place
+against the language its characters carry, and writes the review copy (Square annotations with their own appearance,
+not printing and locked, an `/OpenAction` to the page, the title marked and `/ReviewCopy` in the document
+information). `review/acrobat.py` keeps the copies (one at a time, the last three) and starts Acrobat. `review/server.py`
+serves `GET /boxes`, `POST /acrobat` and `GET /review-copy/<token>.pdf`. Nothing there writes the run folder.
+
 ### review/sessions.py
 
 The basis and its checks, pinning, sessions, carrying choices, a summary-only session for reviews made before sessions were kept, the lock, and the re-apply and promotion of a new result. See [Reviewing again](review-again.md#reviewing-again).

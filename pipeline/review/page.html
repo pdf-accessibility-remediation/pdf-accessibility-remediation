@@ -124,6 +124,9 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-ctx, .lang-meta { color: var(--muted, #555); font-size: .92em; overflow-wrap: anywhere; }
 .lang-code { color: var(--muted, #555); font-weight: 400; font-size: .92em; }
 .lang-btns { grid-column: 1; grid-row: 2; display: flex; gap: 6px; align-self: center; }
+.lang-pdf { background: none; border: 0; padding: 0; font: inherit; color: var(--link, #0645ad); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat */
+.lang-flag { color: var(--warn, #8a4b00); }
+.lang-acro { margin: .5em 0 1em; } .lang-acro p { margin: .3em 0; }
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .lang-acts select { width: 15em; max-width: 100%; }
@@ -720,7 +723,7 @@ function draftShow(d) {
 }
 function draftCheckStale() {
   if (!draftLast || draftStale || !draftBasis || (draftLast.state !== 'ready' && draftLast.state !== 'building')) return;
-  if (choicesNow() !== draftBasis) { draftStale = true; draftShow(draftLast); }
+  if (choicesNow() !== draftBasis) { draftStale = true; draftShow(draftLast); setTimeout(boxesLoad, 2500); }   // #143: after the auto-save, the boxes' source moves off the draft
 }
 async function draftWatch() {
   clearTimeout(draftPoll);
@@ -729,6 +732,7 @@ async function draftWatch() {
     if (r.status !== 200) return;
     draftShow(d);
     if (d.state === 'building' && !finished) draftPoll = setTimeout(draftWatch, 2000);
+    else if (d.state === 'ready') boxesLoad();           // #143: the draft's tags give the boxes now
     else if (d.state === 'ready' && draftStale) draftShow(d);
   } catch (e) { if (!finished) draftShow({ state: 'failed', error: 'This page can\'t reach its server: the review was closed, or the app stopped.' }); }
 }
@@ -748,6 +752,7 @@ const firstDraft = d => {                                // a reload while a dra
   draftShow(d); if (d.state === 'building') draftPoll = setTimeout(draftWatch, 2000);
 };
 if (!OCR_ONLY) { if (DATA.draft) firstDraft(DATA.draft); else fetch('/draft').then(r => r.json()).then(firstDraft).catch(() => {}); }   // 15: with the page
+if (!OCR_ONLY) boxesLoad();                            // #143: where the boxes come from
 if (OCR_ONLY) {                                        // the OCR section alone: no session, no decisions
   document.getElementById('title').textContent = 'OCR Text Review · ' + DATA.book + ' · ' + DATA.pages + ' pages';
   document.title = 'OCR Text Review';
@@ -1825,7 +1830,7 @@ function langRowHtml(r) {
   // thousands of rows made every redraw slow. Until then it holds the prompt and the current choice only.
   const cur0 = d.value ? LANGS.names.find(x => x.code === d.value) : null;
   const opts = '<option value="">Change Language</option>' + (cur0 ? '<option value="' + esc(cur0.code) + '" selected>' + esc(cur0.name) + ' · ' + esc(cur0.code) + '</option>' : '');   // the value written (review 12, C)
-  const pagesTxt = (r.pages || []).slice(0, 8).map(p => 'PDF ' + p).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');
+  const pagesTxt = (r.pages || []).slice(0, 8).map(acroLink).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');   // #143: each page opens Acrobat there
   const cur = r.current_name ? esc(r.current_name) + (r.current_written ? ' (written "' + esc(r.current_written) + '")' : '')   // review 08, L4: a name, never a code
             : '"' + esc(r.current_written || r.current) + '", which is not a known language';
   const what = r.current ? 'The PDF tags it as ' + cur + (r.ai ? '; the AI suggests ' + esc(r.lang_name || r.ai) : '')
@@ -1840,8 +1845,8 @@ function langRowHtml(r) {
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div></div>' +
     '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + esc(r.snippet) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
-    '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + esc(pagesTxt) : '') +
-    (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div></div>' +   // #123: a rule row's reading, shown once
+    '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
+    (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
     '<div class="lang-btns"><button type="button" data-lang="keep">' + keep + '</button>' + (drop ? '<button type="button" data-lang="drop">' + drop + '</button>' : '') + '</div>' +
     '<div class="lang-acts">' +
     '<select data-lang="change" data-lazy="1" aria-label="Change Language for ' + esc(r.form) + '">' + opts + '</select>' +
@@ -1951,12 +1956,68 @@ function langUnplaced(u) {
     (u.forms.length ? '<p>' + u.forms.map(f => esc(f[0]) + ' (' + f[1].slice(0, 3).map(p => 'PDF page ' + p).join(', ') + (f[1].length > 3 ? ' …' : '') + ')').join(' · ') + '</p>' : '') +
     '</details></div>';
 }
+// #143: Open in Acrobat. Each page in a row's places, and "Show All Word Forms in Acrobat", ask the server for a review copy
+// with a box around each language tag (amber and thick for the word form opened, thin and blue for the rest; dashed before
+// the tags exist), opened at that page in Acrobat or Acrobat Reader, or, with neither on this computer, a link to it in the
+// browser. The book's PDF is never changed. GET /boxes says where the boxes come from and which places a tag misses.
+let BOXES = null, boxPoll = null;
+const ACRO_COPY = 'Acrobat opens a review copy marked "Not for Release"; the book\'s PDF is not changed.';
+function acroLink(p) { return '<button type="button" class="lang-pdf" data-lang="acrobat" data-page="' + esc(p) + '" aria-label="Open PDF page ' + esc(p) + ' in Acrobat">PDF ' + esc(p) + '</button>'; }
+function acroHelp() {
+  const b = BOXES || {}, kinds = ' a thick amber box for the word form you opened, thin blue boxes for the others.';
+  if (b.state === 'preparing') return 'Preparing the boxes… ' + ACRO_COPY;
+  if (b.state === 'failed' || b.state === 'none') return 'The boxes could not be prepared, so Acrobat cannot be opened from here. The pages are listed in each row.';
+  if (b.source === 'draft') return 'The boxes show the language tags in the draft PDF built at ' + esc(fmtClock(b.built_at)) + ':' + kinds + ' ' + ACRO_COPY;
+  if (b.source === 'result') return 'The boxes show the language tags in the current result:' + kinds + ' Select "Build a Draft PDF" to see the tags your changes make. ' + ACRO_COPY;
+  return 'The word forms are not tagged yet. Their boxes are dashed and show where each word form was found. Select "Build a Draft PDF" to see the tags themselves. ' + ACRO_COPY;
+}
+function acroBlock() {
+  if (!LANGS.total) return '';
+  return '<div class="lang-acro"><button type="button" id="langAcroAll" data-lang="acrobat-all">Show All Word Forms in Acrobat</button>' +
+    '<p class="lang-meta" id="langBoxHelp">' + acroHelp() + '</p><p class="lang-meta" id="langAcroStatus" role="status" aria-live="polite"></p></div>';
+}
+function rowLang(r) {                                    // the language this row's word form gets, with the choice made so far
+  const d = state.decisions[r.id] || {};
+  if (d.status === 'rejected') return null;
+  if (d.status === 'changed') return d.value || null;
+  return r.written || r.ai || r.current || null;
+}
+function acroFlag(r) {                                   // the check, only while the row's choice is the one the tags were built from
+  const b = BOXES || {}, f = (b.flags || {})[r.form_key], ns = (b.not_shown || {})[r.form_key];
+  let h = '';
+  if (f && b.source !== 'input' && String(rowLang(r) || '').toLowerCase() === String(f.lang || '').toLowerCase())
+    h += '<div class="lang-meta lang-flag">' + fmtN(f.count) + ' place' + (f.count === 1 ? '' : 's') + ' where the tag does not cover the word: ' + f.pages.map(acroLink).join(', ') + '</div>';
+  if (ns) h += '<div class="lang-meta">' + fmtN(ns) + ' place' + (ns === 1 ? '' : 's') + ' could not be shown in Acrobat.</div>';
+  return h;
+}
+async function boxesLoad() {                             // the boxes' source and the checks, asked again while they are prepared
+  clearTimeout(boxPoll);
+  try { const r = await fetch('/boxes'); if (r.status !== 200) return; BOXES = await r.json(); } catch (e) { return; }
+  const help = document.getElementById('langBoxHelp'); if (help) help.innerHTML = acroHelp();
+  for (const g of Object.keys(langRows)) for (const r of langRows[g]) if ((BOXES.flags || {})[r.form_key] || (BOXES.not_shown || {})[r.form_key]) langRedrawRow(r.id);
+  if (BOXES.state === 'preparing') boxPoll = setTimeout(boxesLoad, 1500);
+}
+async function acroOpen(page, form, all) {
+  const st = document.getElementById('langAcroStatus');
+  const say = h => { if (st) st.innerHTML = h; };
+  say(all ? 'Opening the review copy in Acrobat…' : 'Opening PDF page ' + esc(page) + ' in Acrobat…');
+  for (let i = 0; i < 120; i++) {                        // while the boxes are prepared, ask again (a long book takes some seconds)
+    let s, b;
+    try { [s, b] = await post('/acrobat', all ? { show_all: true } : { page: Number(page), form: form || null }); }
+    catch (e) { return say('This page can\'t reach its server: the review was closed, or the app stopped.'); }
+    if (b && b.preparing) { say('Preparing the boxes…'); await new Promise(r => setTimeout(r, 1500)); continue; }   // the server's 409 while it works
+    if (s !== 200) return say(esc(b.error || 'The review copy could not be made.'));
+    if (b.opened === 'acrobat') return say('Opened in Acrobat' + (all ? ' at PDF page ' + esc(b.page) : '') + '.');
+    return say('Acrobat was not found on this computer. <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Open the Review Copy in the Browser</a>');
+  }
+  say('The boxes are taking long to prepare. Try again in a minute.');
+}
 function renderLanguages() {
   if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced) || OCR_ONLY) { langBox.hidden = true; return; }
   const open = new Set([...langBox.querySelectorAll('details[open]')].map(d => d.dataset.group));
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p>' + LANG_INTRO + '</p>' + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    '<p>' + LANG_INTRO + '</p>' + acroBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
     LANGS.groups.map(langFold).join('');
   langBox.querySelectorAll('details').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });
 }
@@ -2019,6 +2080,8 @@ langBox.addEventListener('click', e => {
     return;
   }
   if (act === 'go') { langGoField(b.parentElement.querySelector('input')); return; }
+  if (act === 'acrobat') { const row = b.closest('.lang-row'), r = row && (langRows[group] || []).find(x => x.id === row.dataset.id); acroOpen(b.dataset.page, r && r.form_key); return; }
+  if (act === 'acrobat-all') { acroOpen(null, null, true); return; }
   if (finished) return;
   if (act === 'bulk') { if (LANG_BULK) for (const r of langRows[group] || []) if (r.bulk && !(state.decisions[r.id] || {}).status) langSet(r.id, 'approved', undefined, 'all_shown'); }
   else if (act === 'readings') {                                   // #124: the fold's rows with a matching reading, loaded or not

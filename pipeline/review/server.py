@@ -51,13 +51,14 @@ so another web page open in the browser cannot submit a review (a plain form or 
 response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another page cannot show this one in a
 frame and trick a click on Finish.
 """
-import os, re, json, time, shutil, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse
+import os, re, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-from . import core
+from . import core, acrobat as AC
 from lib import runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
-SERVED = ('figures', 'ocr_words')                     # folders under _audit/ whose files the page shows
+SERVED = ('figures', 'ocr_words')
+MAX_BODY = 256 << 20                                  # the largest POST body read (a long book's choices are a few MB)                     # folders under _audit/ whose files the page shows
 
 class Server(ThreadingHTTPServer):
     """The default listen queue is 5. While PDFium renders the first page images the accept loop stalls, a page full of
@@ -99,6 +100,17 @@ def sweep_drafts():
         except (PermissionError, OverflowError): continue
         shutil.rmtree(d, ignore_errors=True)
 
+_SHA = {}
+def AC_sha(path):
+    """A file's sha256, kept while its size and time stay the same (#143: the boxes are bound to the file they came from)."""
+    try: st = os.stat(path)
+    except OSError: return None
+    k = (path, st.st_size, st.st_mtime_ns)
+    if k not in _SHA:
+        from lib import langboxes as LB
+        _SHA[k] = LB.sha256(path)
+    return _SHA[k]
+
 def draft_name(book):
     """The draft's download name: the book's file name with _draft.pdf, and nothing a header could misread."""
     stem = os.path.splitext(os.path.basename(str(book or '')))[0]
@@ -138,6 +150,59 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         draft_dir = tempfile.mkdtemp(prefix=DRAFT_PREFIX)
         with open(os.path.join(draft_dir, 'pid'), 'w', encoding='utf-8') as f: f.write(str(os.getpid()))
     draft_pdf = os.path.join(draft_dir, 'draft.pdf') if draft_dir else None
+    # #143: the review copies (their own folder, one write at a time) and the boxes, worked out once per PDF in the background
+    copies = AC.Copies(draft_dir) if draft_dir else None
+    bx = {'cache': {}, 'busy': set(), 'failed': set()}; bx_lock = threading.Lock()
+    def lang_places(lp, every_row=False):
+        """{form key: {'form', 'lang', 'rows'}} from a work order's language_parts: the forms it tags (every row's form for
+        the dashed boxes, with the language the AI or the person gave it)."""
+        from lib import langreq
+        lp = lp if isinstance(lp, dict) else {}
+        forms = lp.get('forms') or []
+        keys = {(it.get('context') or {}).get('form_key') for it in items if it.get('kind') == core.LANG_KIND}
+        out = {}
+        for pg, segs, fi in langreq.rows(lp):
+            if not (0 <= fi < len(forms)): continue
+            f = forms[fi]; k = f.get('key') or f'form{fi}'
+            if not (f.get('tag') and f.get('lang')) and not (every_row and k in keys): continue
+            out.setdefault(k, {'form': f.get('form') or '', 'lang': f.get('lang') if f.get('tag') else None, 'rows': []})['rows'].append((pg, [tuple(x) for x in segs]))
+        return out
+    def box_source():
+        """Where the boxes come from now (01 §2.2): the draft when it was built from the choices on disk, else the current
+        result (Review Again), else the review's input PDF (dashed, at the recorded places)."""
+        if ocr_only: return None
+        with draft_lock: d = {k: v for k, v in draft.items()}
+        on_disk = (core.load(os.path.join(R, 'review_decisions.json'), {}) or {}).get('saved_at')
+        if d.get('state') == 'ready' and draft_pdf and os.path.isfile(draft_pdf) and d.get('basis') and d.get('basis') == on_disk:
+            return {'kind': 'draft', 'pdf': draft_pdf, 'places': lang_places(d.get('lang_parts')), 'at': d.get('built_at')}
+        rec = core.load(os.path.join(run_dir, 'record.json')) if run_dir != R else None
+        out = ((rec or {}).get('document') or {}).get('output')
+        if rec and out and os.path.isfile(os.path.join(run_dir, out)):
+            return {'kind': 'result', 'pdf': os.path.join(run_dir, out), 'places': lang_places((rec.get('workorder') or {}).get('language_parts'))}
+        return {'kind': 'input', 'pdf': data.get('pdf'), 'places': lang_places((ai or {}).get('language_parts'), every_row=True)}
+    def boxes_key(src): return (src['kind'], src['pdf'], AC_sha(src['pdf']))
+    def boxes_work(src, key):
+        from lib import langboxes as LB
+        try:
+            t = time.time()
+            res = LB.from_places(src['pdf'], src['places']) if src['kind'] == 'input' else LB.from_tags(src['pdf'], data.get('pdf'), src['places'])
+            res['seconds'] = round(time.time() - t, 1); res['sha256'] = key[2]
+            with bx_lock: bx['cache'][key] = res
+        except Exception:
+            with bx_lock: bx['failed'].add(key)
+        finally:
+            with bx_lock: bx['busy'].discard(key)
+    def boxes(start=True):
+        """(source, result or None, 'ready' | 'preparing' | 'failed' | 'none')."""
+        src = box_source()
+        if not src or not src.get('pdf') or not os.path.isfile(src['pdf']): return src, None, 'none'
+        key = boxes_key(src)
+        with bx_lock:
+            if key in bx['cache']: return src, bx['cache'][key], 'ready'
+            if key in bx['failed']: return src, None, 'failed'
+            if key not in bx['busy'] and start:
+                bx['busy'].add(key); threading.Thread(target=boxes_work, args=(src, key), daemon=True).start()
+        return src, None, 'preparing'
 
     def stop_draft():
         """Stop a draft being built and remove the draft folder: the server is stopping."""
@@ -146,6 +211,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             p.terminate()
             try: p.wait(5)
             except Exception: p.kill()
+        if copies is not None: copies.remove()         # #143: the Windows-side copies folder (under WSL); the rest is in draft_dir
         if draft_dir: shutil.rmtree(draft_dir, ignore_errors=True)
 
     def first_check():
@@ -209,6 +275,10 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         try: img_sizes(); first_texts(ocr_section())
         except Exception: pass
         finally: warmed.set()
+        try:                                          # #143: the boxes, ready before the first click; under WSL, copies a
+            if not ocr_only: boxes()                  #   stopped server left on the Windows side are swept (review 03 M4)
+            if AC.platform() == 'wsl': AC.sweep(AC.windows_temp())
+        except Exception: pass
 
     FIRST_TEXTS = 2                                   # the OCR pages whose text comes with the page: the first screen's
     def first_texts(oc):
@@ -222,7 +292,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
 
     def draft_state():
         with draft_lock:
-            d = {k: v for k, v in draft.items() if k not in ('started', 'stopping')}
+            d = {k: v for k, v in draft.items() if k not in ('started', 'stopping', 'lang_parts')}
             if draft['state'] == 'building': d['elapsed'] = round(time.time() - draft['started'], 1)
             return d
 
@@ -283,6 +353,41 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 with Image.open(os.path.join(R, '_audit', sheet)) as im: im.crop((x, y, x + w, y + h)).save(path)
         return path
 
+    def acrobat_open(body):
+        """POST /acrobat {page, form} or {show_all: true} (#143). Checks: page a whole number in the PDF (never a boolean or a
+        float, review 03 L3), form one of the review's word forms. The copy is written from the very file the boxes came from
+        (its sha256, review 03 M6), one at a time, and its comments come from the server's own rows, never the request."""
+        from lib import langboxes as LB, langtag
+        show_all = body.get('show_all') is True
+        page, form = body.get('page'), body.get('form')
+        npages = data.get('pages') or 0
+        if not show_all and (type(page) is not int or not 1 <= page <= npages): return 400, {'error': 'That page is not in the PDF.'}
+        rows = {(it.get('context') or {}).get('form_key'): it for it in items if it.get('kind') == core.LANG_KIND}
+        if form is not None and (not isinstance(form, str) or form not in rows): return 400, {'error': 'That word form is not in this review.'}
+        src, res, st_ = boxes()
+        if st_ == 'preparing': return 409, {'preparing': True, 'error': 'The boxes are being prepared.'}
+        if res is None: return 500, {'error': 'The review copy could not be made.'}
+        if show_all:
+            pp = sorted(int(p) for p, bs in (res.get('pages') or {}).items() if any(b.get('kind') == 'form' for b in bs))
+            page = pp[0] if pp else 1
+        def name(tag): return (langtag.name(tag) or tag) if tag else None
+        def comment(b, pno):
+            it = rows.get(b.get('form'))
+            if b.get('kind') == 'form' and it is not None:
+                lg = name(b.get('lang')) or 'no language yet'
+                return f'Word form: {it.get("label")} · Language: {lg} · PDF {pno}' + (' · not tagged yet' if res.get('dashed') else '')
+            who = 'tagged by the publisher' if b.get('kind') == 'publisher' else 'tagged by a fixed rule'
+            return f'Language: {name(b.get("lang")) or "unknown"} · {who} · PDF {pno}'
+        with copies.lock:
+            if AC_sha(src['pdf']) != res.get('sha256'): return 409, {'preparing': True, 'error': 'The PDF changed: the boxes are being prepared again.'}
+            out = copies.new_path(AC.stem_of(data.get('book') or data.get('pdf')))
+            try: LB.write_copy(src['pdf'], out, res, page, form_key=form, comment=comment)
+            except Exception: return 500, {'error': 'The review copy could not be made.'}
+            copies.prune()
+        if AC.open_copy(out, page) == 'acrobat': return 200, {'opened': 'acrobat', 'page': page}
+        tok = secrets.token_urlsafe(16); copies.served[tok] = out
+        return 200, {'opened': 'browser', 'page': page, 'url': f'/review-copy/{tok}.pdf#page={page}'}
+
     class H(BaseHTTPRequestHandler):
         timeout = 30                                  # a request that stalls (headers but no body) gives up, so Stop never waits forever
         def log_message(self, *a): pass
@@ -332,6 +437,22 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             if path in page_urls or path in word_urls:
                 f = page_image(page_urls[path]) if path in page_urls else word_image(word_urls[path])
                 return self.send(200, open(f, 'rb').read(), 'image/png') if f else self.send(404, {'error': 'no such image'})
+            if path == '/boxes' and not ocr_only:        # #143: where the boxes come from, and each word form's check
+                src, res, st_ = boxes()
+                return self.send(200, {'state': st_, 'source': (src or {}).get('kind'), 'built_at': (src or {}).get('at'),
+                                       'flags': (res or {}).get('flags') or {}, 'not_shown': (res or {}).get('not_shown') or {}})
+            if path.startswith('/review-copy/') and copies is not None:   # the browser's way in, only for copies this server wrote
+                tok = path[len('/review-copy/'):].removesuffix('.pdf')
+                f = copies.served.get(tok)
+                if not f or not os.path.isfile(f): return self.send(404, {'error': 'This review copy is no longer here: select the page link again.'})
+                with open(f, 'rb') as fh:
+                    self.send_response(200); self.send_header('Content-Type', 'application/pdf')
+                    self.send_header('Content-Length', str(os.fstat(fh.fileno()).st_size))
+                    self.send_header('Content-Disposition', 'inline; filename="review-copy.pdf"')   # review 03 L3: opened, not downloaded
+                    self.send_header('Cache-Control', 'no-store')
+                    self.send_header('X-Frame-Options', 'DENY'); self.send_header('Content-Security-Policy', "frame-ancestors 'none'")
+                    self.end_headers(); shutil.copyfileobj(fh, self.wfile, 1 << 20)
+                return
             if path == '/draft' and draft_dir: return self.send(200, draft_state())
             if path == '/draft.pdf' and draft_dir:
                 with draft_lock: ready = draft['state'] == 'ready'
@@ -358,7 +479,10 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             if not self.ours(): return self.send(403, {'error': 'not from the review page'})
             if (self.headers.get('Content-Type') or '').split(';')[0].strip().lower() != 'application/json':
                 return self.send(415, {'error': 'the review page sends JSON'})
-            try: body = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0)) or b'{}')
+            try: n_ = int(self.headers.get('Content-Length') or 0)
+            except ValueError: return self.send(400, {'error': 'no readable Content-Length'})
+            if n_ < 0 or n_ > MAX_BODY: return self.send(413 if n_ > 0 else 400, {'error': 'the request body is not a size the page sends'})   # review 03 L3: a negative one held the thread
+            try: body = json.loads(self.rfile.read(n_) or b'{}')
             except ValueError: return self.send(400, {'error': 'not JSON'})
             except TimeoutError: self.close_connection = True; return   # the body never came (timeout): nothing is written
             if not isinstance(body, dict): return self.send(400, {'error': 'not a JSON object'})
@@ -391,6 +515,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 if not ocr_only: return self.send(404, {'error': 'not found'})
                 with write_lock: done.set()
                 return self.send(200, {'closed': True})
+            if self.path == '/acrobat' and not ocr_only and copies is not None:   # #143: a review copy, opened at a page
+                return self.send(*acrobat_open(body))
             if ocr_only or self.path not in ('/save', '/keep', '/finish', '/draft'): return self.send(404, {'error': 'not found'})
             try: name, notes = core.session_fields(body, sid)
             except ValueError as e: return self.send(400, {'error': str(e)})
@@ -440,7 +566,9 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                     try:
                         res = core.draft_pdf(R, data.get('pdf'), ai, wo, draft_pdf, items=items, decisions=decisions,
                                              additions=additions, on_start=started)
-                        with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), result={**res, 'problems': probs})
+                        with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), result={**res, 'problems': probs},
+                                                      lang_parts=wo.get('language_parts'), built_at=datetime.datetime.now().isoformat(timespec='seconds'))
+                        boxes()                                  # #143: the draft's boxes, in the background
                     except Exception as e:                   # ValueError: the page's own words
                         with draft_lock: draft.update(state='failed', error=str(e) if isinstance(e, ValueError) else f'The draft could not be built ({type(e).__name__}).')
                     finally:
