@@ -251,6 +251,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/hecheck.py` | The AI's check of a hand edit: what is sent, the reply cut to it, the saved answers and the estimate; built on `lib/figpasses.py` |
 | `lib/handedit.py` | What changed in a PDF edited by hand, for `handedit.py import`: the images on each page by their data's sha256, each Figure and the images it holds, the figures whose image is new, and a copy with their old alt text removed |
 | `lib/contentops.py` | The content-stream operators `verify.py`'s untagged-content loop acts on, and the filter that asks pikepdf for those only (an inline image named `BI ID EI`, all three); the loop and the filter share this one list |
+| `lib/hyphens.py` | Words broken by a hyphen at a line end (#176): the finder, break or keep, rule 2's position test, and sponsor rule 1's check of a spoken text against the print (one copy for `apply.py` and `verify.py`). record.json's `apply.hyphens` holds the counts, the reasons words were left, and every word joined (`written`: page, printed text, spoken text, language and case); `verify.hyphens` the check and checklist 3.3's count |
 | `lib/plumb_fix.py` | Fix for pdfplumber's nested marked-content bug. Required; imported before pdfplumber reads a page |
 
 ### lib/sections.py

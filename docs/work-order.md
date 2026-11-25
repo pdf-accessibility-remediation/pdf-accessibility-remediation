@@ -86,6 +86,34 @@ The font program is swapped for a blank TrueType one: each character a defined, 
 
 The executor checks every spoken text (ActualText) against the printed characters, because the AI may describe or restructure the PDF but never write its text. It may differ only in spacing, letter case and line-end hyphens (kept or dropped). Added or changed words or punctuation are rejected. review.md lists every accepted spoken text that differs from the print, and every rejected one.
 
+### Words broken by a hyphen at a line end
+
+A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the
+hyphen a silent spoken text. The executor gives each such word one Span over both halves, with the joined word as its
+spoken text ("anthology"), on every book (`apply.py` `op_hyphens`, `lib/hyphens.py`; sponsor checklist 3.3). The spoken
+text differs from the print only by the line-end hyphen, which sponsor rule 1 allows, and no AI decides it, so no
+person's approval is needed.
+
+- **Which hyphens:** a real line end (nothing to the hyphen's right on its line within one em, nothing to the left of the
+  next word on its line within one em), and the second half is the first word of the next line in the hyphen's column:
+  more than half an em and at most 2 em below, starting within 3 em of the hyphen line's start, nothing drawn between.
+- **Break, or a hyphen the word keeps:** a number keeps the hyphen ("1960-70"), and so does a capitalized second half
+  ("Anglo-Saxon"). Then the book's own spellings decide (the word printed whole elsewhere: break; printed with a hyphen
+  inside a line: keep; both: the more frequent), then the English word list. Neither: left as printed.
+- **The Span:** each half is split off its line's run (`lib/mcsplit.py`), and the Span holds the first half, the hyphen
+  (or the publisher's own hyphen Span, which keeps its spoken text) and the second half. It is written in the language
+  step's late pass, beside the language tags, with the same render check.
+- **With a language tag:** a tag exactly over the word moves onto the Span (and a word whose halves were each tagged
+  whole keeps those tags inside it); a wider tag holds the Span; a tag over one half only leaves the word as printed. A
+  word is never left without a language tag it would have had: a Span that can't be written gives its tag back.
+- **Left as printed, and counted:** page and column breaks, something drawn between the halves, a half inside a link,
+  halves under different tags, OCR text, a half cut short by a space inside the word ("per-" "for mance"), a half
+  whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside the line, and the
+  words the word list and the book can't tell.
+- review.md gives one line after "What was changed": how many words were joined, and why the others are left.
+  `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left (checklist 3.3's count
+  before and after). `APPLY_HYPHENS=off` turns the step off (measurement only).
+
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.

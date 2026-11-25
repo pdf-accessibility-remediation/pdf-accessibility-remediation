@@ -279,6 +279,13 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
     - **A word broken by a line-end hyphen** is one word form tagged in its two pieces. Growth never steps across the
       hyphen, on any page, so a title's words after it are tagged only where they are candidates of their own
       ("Zhong-" ‖ "guo shi": "Zhongguo" in two tags; "shi" alone on an OCR page, untagged on a publisher page).
+    - **A broken word that is also a language place** (#176): the executor's line-end hyphen step gives the word one
+      Span with the joined word as spoken text. Where the language tag covers exactly the word (one place over it, or
+      one per half), the Span carries the language and the per-half tags are not written (one tag per word in the
+      record, where there were two); where each half was tagged as a whole run, those tags move inside the Span
+      whole; a wider tag (a title running across the line) holds the Span; a tag over one half only leaves the word as
+      printed. If the Span can't be written, the language places are written as without it, or listed as refused. See
+      [Work order: words broken by a hyphen at a line end](work-order.md#words-broken-by-a-hyphen-at-a-line-end).
     - **A grown title apply.py refuses is tagged piece by piece** (#172). The finder records, for each title over several
       runs, where growth joined two words ("word") and where one word crosses runs ("inside": a split word, a dropped
       letter). A word broken by a line-end hyphen is two places from the start (one per piece), never one place over

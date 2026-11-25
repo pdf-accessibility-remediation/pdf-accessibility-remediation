@@ -188,6 +188,27 @@ if rv and rv_session is None and not KEEP:
     from review import sessions as RS
     rv_session = RS.first_session(R, A, PDF)
 
+HY_GROUPS = (('keep', 'keep their hyphen', ('keep',)), ('unsure', 'can\'t be told by the word list or the book', ('unsure',)),
+             ('place', 'sit at a page or column break, or have something between the halves', ('page_break', 'up', 'far', 'not_below', 'between')),
+             ('cut', 'have a half cut short by a space inside the word', ('cut_short', 'halves', 'no_second_half')),
+             ('ocr', 'are in OCR text', ('ocr_rewritten', 'ocr_invisible')),
+             ('lang', 'have a language tag over part of the word', ('language_part_of_word', 'language_whole_run')))
+def hyphen_line(h, vh):
+    """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed"."""
+    if h.get('off'): return ['', 'Line-end hyphens: not joined (the step was turned off for this run).']
+    words, joined = vh.get('line_end_words'), vh.get('joined')
+    if not words: return []
+    by = dict(vh.get('left_by_reason') or {}); parts = []
+    for _k, words_, keys in HY_GROUPS:
+        n_ = sum(by.pop(k, 0) for k in keys)
+        if n_: parts.append(f'{n_:,} {words_}')
+    rest = sum(by.values())
+    if rest: parts.append(f'{rest:,} were refused by a check')
+    left = words - (joined or 0)
+    line = (f'Line-end hyphens (checklist 3.3): {joined or 0:,} of {words:,} words broken at a line end are given their whole spelling as '
+            f'spoken text, so a screen reader reads them whole' + (f'; {left:,} are left as printed ({"; ".join(parts)})' if left else '') + '.')
+    if vh.get('mismatches'): line += f' **verify.py found {vh["mismatches"]} that do not match their pair.**'
+    return ['', line]
 # ------------------------------------------------------------------ record.json
 record = {
     'schema': 'record/0.1', 'written': datetime.datetime.now().isoformat(timespec='seconds'),
@@ -212,7 +233,11 @@ record = {
               **({'language_parts': {k: v for k, v in log['language_parts'].items() if k != 'spans'}       # #118: counts, refusals, the render check;
                                     | {'spans': len(log['language_parts'].get('spans') or []),         # each Span is in the PDF and checked by verify.py
                                        'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or []))}}
-                 if log.get('language_parts') else {})},
+                 if log.get('language_parts') else {}),
+              **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
+                             | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
+                                             **({'case': x['case']} if x.get('case') else {})} for x in log['hyphens'].get('written') or []]}}
+                 if (log.get('hyphens') or {}).get('line_end') or (log.get('hyphens') or {}).get('off') else {})},
     'verify': {k: v for k, v in ver.items() if k != 'verapdf'},
     'verapdf': {'before': vera_before, 'after': ver.get('verapdf')}, 'timing_seconds': timing, **({'timing_peak_gb': {k: round(v / 2 ** 30, 2) for k, v in timing_peak.items()}} if timing_peak else {}), 'raw_reply': reply,
     **({'raw_reply_passes': passes} if passes else {}), 'environment': log.get('environment'),
@@ -1388,6 +1413,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
 if n == 0: L.append('Nothing flagged.')
 
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()]
+L += hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {})          # #176 (line-end hyphens, checklist 3.3)
 L += [''] + REL.section_md(REL_DATA, record['document']['output_sha256'], PDF)   # results in full once any is recorded (a reapply: this run's own)
 # A list line with no page puts the page wording at the end ("- what, page: not on this tag"), never first, and identical
 # lines of that kind are written once with a count. Lines that have a page are left exactly as they are.
