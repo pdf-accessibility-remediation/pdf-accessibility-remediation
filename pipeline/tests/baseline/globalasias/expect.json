@@ -7,6 +7,7 @@
    "document: title": 1,
    "figure: alt text": 21,
    "heading: RoleMap level": 1,
+   "hyphens: word joined across a line end (spoken text)": 1780,
    "language: /Lang spelling tidied": 32,
    "language: ja on existing Span": 10,
    "language: ko on existing Span": 2,
@@ -93,7 +94,7 @@
    "Link": 4019,
    "Note": 57,
    "P": 2289,
-   "Span": 1965,
+   "Span": 3745,
    "TOC": 10,
    "TOCI": 78
   },

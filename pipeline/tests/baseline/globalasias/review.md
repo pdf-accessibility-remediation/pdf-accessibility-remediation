@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run November 19, 2026, at 7:20 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run November 24, 2026, at 11:19 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.1s · audit 74.3s · reuse saved reply 1.9s · apply 130.9s · verify 83.0s · total 292.2s
+Time: intake 1.4s · audit 38.9s · reuse saved reply 1.9s · apply 117.5s · verify 60.8s · total 220.5s
 
 ## Overview
 
@@ -315,8 +315,11 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: joined existing Link | 4029 |
 | links: URL-only description replaced by the sentence around it | 19 |
 | structure: empty tag removed (proven empty) | 1 |
+| hyphens: word joined across a line end (spoken text) | 1780 |
 | language: /Lang spelling tidied | 32 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
+
+Line-end hyphens (checklist 3.3): 1,780 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 237 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 86 were refused by a check).
 
 ## Accessibility Evaluation
 

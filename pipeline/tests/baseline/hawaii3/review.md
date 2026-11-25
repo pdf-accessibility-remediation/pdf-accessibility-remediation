@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run November 22, 2026, at 10:29 AM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.217 ($0.0007 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run November 24, 2026, at 11:17 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.217 ($0.0007 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 26.1s · reuse saved reply 1.4s · apply 22.1s · verify 26.5s · total 76.6s
+Time: intake 0.5s · audit 29.1s · reuse saved reply 1.4s · apply 25.8s · verify 27.1s · total 83.9s
 
 ## Overview
 
@@ -394,8 +394,11 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: /Contents set | 186 |
 | links: joined existing Link | 186 |
 | links: URL-only description replaced by the sentence around it | 62 |
+| hyphens: word joined across a line end (spoken text) | 3 |
 | language: a language name written as /Lang replaced by its code | 401 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 6 |
+
+Line-end hyphens (checklist 3.3): 3 of 20 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 17 are left as printed (10 keep their hyphen; 6 can't be told by the word list or the book; 1 were refused by a check).
 
 ## Accessibility Evaluation
 

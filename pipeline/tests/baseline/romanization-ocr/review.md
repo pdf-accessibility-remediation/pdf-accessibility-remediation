@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run November 15, 2026, at 10:01 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.238 ($0.0049 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run November 24, 2026, at 11:17 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.238 ($0.0049 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 12.7s · reuse saved reply 1.6s · apply 18.5s · verify 13.8s · total 46.8s
+Time: intake 0.1s · audit 8.6s · reuse saved reply 1.7s · apply 12.4s · verify 10.3s · total 33.1s
 
 ## Overview
 
@@ -347,6 +347,8 @@ Reviewer note from the AI: Scanned and OCR'd book: every page has a full-page sc
 | structure: empty tag removed (proven empty) | 9 |
 | bookmarks: built from heading tags | 22 |
 | fonts: invisible OCR-layer font given defined blank glyphs | 2 |
+
+Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 6 are left as printed (6 sit at a page or column break, or have something between the halves).
 
 ## Accessibility Evaluation
 

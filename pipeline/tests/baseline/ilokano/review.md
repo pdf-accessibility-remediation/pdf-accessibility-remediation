@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run November 15, 2026, at 10:10 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.088 ($0.0018 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run November 24, 2026, at 11:23 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.088 ($0.0018 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 4.7s · reuse saved reply 1.3s · apply 7.4s · verify 9.8s · total 23.5s
+Time: intake 0.1s · audit 4.3s · reuse saved reply 1.5s · apply 8.3s · verify 7.8s · total 22.0s
 
 ## Overview
 
@@ -242,7 +242,10 @@ Reviewer note from the AI: The book is an OCR'd scan with a cover Figure on PDF 
 | links: /Contents set | 17 |
 | links: joined existing Link | 17 |
 | links: URL-only description replaced by the sentence around it | 2 |
+| hyphens: word joined across a line end (spoken text) | 146 |
 | tab order: /Tabs /S set on pages with annotations | 3 |
+
+Line-end hyphens (checklist 3.3): 146 of 183 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 37 are left as printed (11 keep their hyphen; 2 can't be told by the word list or the book; 6 sit at a page or column break, or have something between the halves; 2 have a half cut short by a space inside the word; 16 were refused by a check).
 
 ## Accessibility Evaluation
 

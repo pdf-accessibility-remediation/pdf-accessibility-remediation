@@ -6,6 +6,7 @@
    "document: Document root created": 1,
    "document: title": 1,
    "figure: alt text": 16,
+   "hyphens: word joined across a line end (spoken text)": 695,
    "links: /Contents set": 4277,
    "links: URL-only description replaced by the sentence around it": 12,
    "links: already tied to a Link inside the document": 1,
@@ -30,7 +31,7 @@
    "role map: style with no mapping mapped": 1,
    "structure: empty tag removed (proven empty)": 163,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 7,
-   "tag tree index: entries repaired": 54
+   "tag tree index: entries repaired": 53
   },
   "deferred": 1,
   "empty_notes_removed": 0,
@@ -110,7 +111,7 @@
    "Part": 1,
    "Reference": 40,
    "Sect": 2,
-   "Span": 945,
+   "Span": 1640,
    "TOC": 1,
    "TOCI": 26
   },
