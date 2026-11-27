@@ -370,6 +370,9 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         if show_all:
             pp = sorted(int(p) for p, bs in (res.get('pages') or {}).items() if any(b.get('kind') == 'form' for b in bs))
             page = pp[0] if pp else 1
+        else:                                         # Patrick (6a): a page link's copy holds the whole book (its tags intact, for
+            res = dict(res, pages={p: bs for p, bs in (res.get('pages') or {}).items() if abs(int(p) - page) <= 1})   # Acrobat's own
+            # tag box) with boxes on the clicked page and the pages before and after it only: thousands of comments slow Acrobat
         def name(tag): return (langtag.name(tag) or tag) if tag else None
         def comment(b, pno):
             it = rows.get(b.get('form'))
@@ -381,7 +384,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         with copies.lock:
             if AC_sha(src['pdf']) != res.get('sha256'): return 409, {'preparing': True, 'error': 'The PDF changed: the boxes are being prepared again.'}
             out = copies.new_path(AC.stem_of(data.get('book') or data.get('pdf')))
-            try: LB.write_copy(src['pdf'], out, res, page, form_key=form, comment=comment)
+            try: LB.write_copy(src['pdf'], out, res, page, form_key=form, comment=comment, stem=AC.stem_of(data.get('book') or data.get('pdf')))
             except Exception: return 500, {'error': 'The review copy could not be made.'}
             copies.prune()
         if AC.open_copy(out, page) == 'acrobat': return 200, {'opened': 'acrobat', 'page': page}
@@ -428,8 +431,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 try: start = max(0, int((q.get('start') or ['0'])[0]))
                 except ValueError: start = 0
-                if 'contexts' not in lang_ctx: lang_ctx['contexts'] = core.language_contexts(run_dir)
-                return self.send(200, core.language_rows(data['items'], (q.get('group') or [''])[0], start, contexts=lang_ctx['contexts']))
+                if 'contexts' not in lang_ctx: lang_ctx['contexts'] = core.language_contexts(run_dir); lang_ctx['refused'] = core.language_refused(run_dir)
+                return self.send(200, core.language_rows(data['items'], (q.get('group') or [''])[0], start, contexts=lang_ctx['contexts'], refused=lang_ctx['refused']))
             if path in text_urls:                      # the OCR text of a page the section can show; any other number: 404
                 n = text_urls[path]
                 try: return self.send(200, {'page': n, 'text': page_text(n)})
@@ -515,6 +518,11 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 if not ocr_only: return self.send(404, {'error': 'not found'})
                 with write_lock: done.set()
                 return self.send(200, {'closed': True})
+            if self.path == '/lang-tag' and not ocr_only:   # Patrick (6g): "Custom Tag": a well-formed tag of registered subtags, canonical
+                from lib import langtag
+                t = langtag.custom(body.get('tag')) if isinstance(body.get('tag'), str) and len(body['tag']) <= 64 else None
+                if not t: return self.send(400, {'error': 'This is not a valid language tag.'})
+                return self.send(200, {'tag': t, 'name': langtag.name(t)})
             if self.path == '/acrobat' and not ocr_only and copies is not None:   # #143: a review copy, opened at a page
                 return self.send(*acrobat_open(body))
             if ocr_only or self.path not in ('/save', '/keep', '/finish', '/draft'): return self.send(404, {'error': 'not found'})

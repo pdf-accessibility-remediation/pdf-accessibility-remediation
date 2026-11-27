@@ -123,7 +123,7 @@ See [Editing the PDF by hand](hand-edits.md).
 from the tag tree of a draft or the current result, or the recorded places before the tags exist), checks each place
 against the language its characters carry, and writes the review copy (Square annotations with their own appearance,
 not printing and locked, an `/OpenAction` to the page, the title marked and `/ReviewCopy` in the document
-information). `review/acrobat.py` keeps the copies (one at a time, the last three) and starts Acrobat. `review/server.py`
+information). `review/acrobat.py` keeps the copies (written one at a time, the newest kept) and starts Acrobat. `review/server.py`
 serves `GET /boxes`, `POST /acrobat` and `GET /review-copy/<token>.pdf`. Nothing there writes the run folder.
 
 ### review/sessions.py
@@ -247,6 +247,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/ocrwords.py` | Which OCR words in a scanned PDF look misread, and where words break (spaces, and gaps by `gaptext.py`'s rule). Used by `audit.py` for the word sheets. See [OCR words](ocr-words.md) |
 | `lib/pagereads.py` | Which scanned pages are mostly Hawaiian (`audit.py`), and how a whole-page reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
+| `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2024-05-16, from the npm package language-subtag-registry 0.3.23): what `langtag.custom` checks a person's "Custom Tag" against |
 | `lib/sections.py` | `review.md`'s content as data (see [lib/sections.py](#libsectionspy)) |
 | `lib/origin.py` | The AI request behind a run's work order, for the cost per page (see [lib/origin.py](#liboriginpy)) |
 | `lib/release.py` | The accessibility evaluation's rules, with no writing (see [lib/release.py](#libreleasepy)) |

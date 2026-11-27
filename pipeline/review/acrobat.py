@@ -15,7 +15,8 @@ file, removed when the server stops and swept on the next start (review 03 M4). 
 import os, re, shutil, subprocess, tempfile, threading
 
 PREFIX = 'review-draft-'            # the same prefix as the draft folder (server.py DRAFT_PREFIX): one sweep rule
-KEEP = 3                            # copies kept per folder: each new one removes the older ones but the last three
+KEEP = 1                            # copies kept per folder: each new one removes the older ones (Patrick, 6a); one the
+                                    # system still holds open (Windows) is left for the sweep
 BUNDLES = ('com.adobe.Acrobat.Pro', 'com.adobe.Reader')
 APP_KEYS = [rf'{hive}\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}'
             for exe in ('Acrobat.exe', 'AcroRd32.exe') for hive in ('HKLM', 'HKCU')]

@@ -124,9 +124,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-ctx, .lang-meta { color: var(--muted, #555); font-size: .92em; overflow-wrap: anywhere; }
 .lang-code { color: var(--muted, #555); font-weight: 400; font-size: .92em; }
 .lang-btns { grid-column: 1; grid-row: 2; display: flex; gap: 6px; align-self: center; }
-.lang-pdf { background: none; border: 0; padding: 0; font: inherit; color: var(--link, #0645ad); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat */
+.lang-pdf { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat, in the page's accent color (Patrick, 6d) */
+.lang-pdf:hover:not(:disabled) { background: none; }
 .lang-flag { color: var(--warn, #8a4b00); }
-.lang-acro { margin: .5em 0 1em; } .lang-acro p { margin: .3em 0; }
+.lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .lang-acts select { width: 15em; max-width: 100%; }
@@ -699,14 +700,27 @@ const draftBtn = document.getElementById('draftBtn'), draftLine = document.getEl
 const choicesNow = () => JSON.stringify([state.decisions, state.additions]);
 const mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 const DRAFT_NOTE = 'For checking only: the accessibility checks a finished result gets are not run on it, and it has no review record. Changes made to it in Acrobat are not kept: "Finish Review" builds the real result from your choices.';
+var draftTick = null, draftBase = null, draftHidden = null;   // 6j: the clock, ticked each second between the server's answers; 6k: a notice dismissed
+function draftClock() {
+  const c = document.getElementById('draftClock');
+  if (!c || !draftLast || draftLast.state !== 'building' || !draftBase) { clearInterval(draftTick); draftTick = null; return; }
+  c.textContent = mmss(draftBase.elapsed + (Date.now() - draftBase.at) / 1000);
+}
 function draftShow(d) {
   draftLast = d; draftLine.hidden = !d || d.state === 'idle';
   draftBtn.disabled = finished || (d && d.state === 'building');
   if (!d || d.state === 'idle') return;
-  if (d.state === 'building') { draftLine.innerHTML = 'Building the draft PDF… ' + mmss(d.elapsed || 0) + ' <span class="note">(a long book takes a few minutes; your changes are still saved as you make them)</span>'; return; }
+  if (d.state === 'building') {
+    draftBase = { elapsed: d.elapsed || 0, at: Date.now() };   // the server's time again at each answer
+    draftLine.innerHTML = 'Building the draft PDF… <span id="draftClock" aria-hidden="true">' + mmss(draftBase.elapsed) + '</span> <span class="note">(a long book takes a few minutes; your changes are still saved as you make them)</span>';
+    if (!draftTick) draftTick = setInterval(draftClock, 1000);
+    return;
+  }
+  if (d.state === 'ready' && draftHidden && draftHidden === (d.basis || '') + '|' + d.seconds) { draftLine.hidden = true; return; }   // dismissed until the next draft
   if (d.state === 'failed') { draftLine.innerHTML = '<span class="stale">' + esc(d.error || 'The draft could not be built.') + '</span>'; return; }
   const r = d.result || {}, P = r.problems || {}, mv = (r.moves || []).filter(m => m.refused), rj = r.rejected || [];
-  let h = (draftStale ? '<span class="stale">Out of date: you changed something after this draft was built.</span> ' : '') +
+  let h = (d.state === 'ready' ? '<button type="button" class="msg-x draft-x" id="draftDismiss" aria-label="Dismiss">×</button>' : '') +
+    (draftStale ? '<span class="stale">Out of date: you changed something after this draft was built.</span> ' : '') +
     '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the Draft PDF</a> (built in ' + mmss(d.seconds || 0) + '). <span class="note">' + DRAFT_NOTE + '</span>';
   const list = (n, one, many, rows) => n ? '<div><b>' + n + ' ' + (n === 1 ? one : many) + '</b>:<ul>' + rows.join('') + '</ul></div>' : '';
   const why = t => ' <details><summary>' + tc('details') + '</summary>' + esc(t) + '</details>';   // the executor's own words, folded away
@@ -745,7 +759,10 @@ draftBtn.addEventListener('click', async () => {
     draftBasis = choicesNow(); draftStale = false; draftShow(b); draftPoll = setTimeout(draftWatch, 2000);
   } catch (e) { draftBtn.disabled = false; draftShow({ state: 'failed', error: 'This page can\'t reach its server: the review was closed, or the app stopped.' }); }
 });
-draftLine.addEventListener('click', e => { const a = e.target.closest('a[data-card]'); if (a) { e.preventDefault(); goCard(a.dataset.card); } });
+draftLine.addEventListener('click', e => {
+  if (e.target.closest('#draftDismiss')) { draftHidden = (draftLast.basis || '') + '|' + draftLast.seconds; draftLine.hidden = true; draftBtn.focus(); return; }   // 6k
+  const a = e.target.closest('a[data-card]'); if (a) { e.preventDefault(); goCard(a.dataset.card); }
+});
 const firstDraft = d => {                                // a reload while a draft is being built, or after: show it
   if (!d || d.state === 'idle') return;
   draftBasis = choicesNow(); draftStale = !!(state.saved_at && d.basis && state.saved_at > d.basis);
@@ -1668,7 +1685,12 @@ function checkHtml(c) {
   if (up.length) h += '<div class="fin-check"><b>' + up.length + (up.length === 1 ? ' choice is' : ' choices are') + ' left out</b>: the check doesn\'t accept ' +
     (up.length === 1 ? 'it, and it has' : 'them, and they have') + ' no card to change here, so ' + (up.length === 1 ? 'it is' : 'they are') + ' not applied.<ul>' +
     up.map(u => '<li>' + esc(u.fix) + '</li>').join('') + '</ul></div>';
-  if (gp.length) h += '<div class="fin-check"><b>' + gp.length + (gp.length === 1 ? ' gap is' : ' gaps are') + ' still open</b>: ' + gp.map(g => esc(g.what) + addLink(g)).join(' · ') +
+  const gapHtml = g => {                                 // 6l: each part linked to its card; the gap's own last period left to the line's
+    let t = esc(String(g.what || '').replace(/\.\s*$/, ''));
+    for (const l of g.links || []) { const e = esc(l.text); const i = t.indexOf(e); if (i >= 0) t = t.slice(0, i) + link(l.card, l.text) + t.slice(i + e.length); }
+    return t;
+  };
+  if (gp.length) h += '<div class="fin-check"><b>' + gp.length + (gp.length === 1 ? ' gap is' : ' gaps are') + ' still open</b>: ' + gp.map(g => gapHtml(g) + addLink(g)).join(' · ') +
     '. "Finish Review" asks for a reason for each.</div>';
   return h || '<div class="fin-check">The check accepts every choice.</div>';
 }
@@ -1780,7 +1802,7 @@ function langIdx(g) { return LANGS.groups.indexOf(g); }  // the fold's number, f
 const LANG_INTRO = 'Words and passages in another language found in the PDF. A screen reader switches to a language\'s voice for the words tagged with it. Decide each word form: the choice applies to every place it appears. Words in Chinese characters alone are decided one by one, because the same characters are used in Chinese and Japanese, unless the reading printed beside them (kana, a Hepburn or pinyin reading, hangul) names the same language: those can be approved together. Language tags already in the PDF are also decided one by one, so a person confirms each of them. For Hawaiian, most screen readers have no Hawaiian voice, so those words are read with the default voice; the tag is still required.';
 // The status under the word form, as "label: value" (review 14, 4; Patrick, 2026-11-13): HTML, the code in grey
 function langStatusHtml(r, d) {
-  const nameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || c;
+  const nameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || null;   // 6g: a custom tag with no name shows the tag
   const val = (name, code) => esc(name || code || '') + langCode(name ? code : '');
   if (!d || !d.status) return 'Not reviewed';
   if (d.status === 'changed') return 'Tagged: ' + val(nameOf(d.value), d.value);
@@ -1806,6 +1828,7 @@ const LANG_NO_ANSWER = { echo: 'its reply could not be matched to this word', ta
   invalid: 'its answer was not in the expected form', not_answered: 'the reply skipped this word',
   cut_off: 'the AI’s reply stopped before this word', failed: 'its request did not finish', unreadable: 'its reply could not be read' };
 function langUntagged(r) {
+  if (r.no_answer === 'tag' && r.refused_lang) return 'The AI\'s answer, ' + esc(r.refused_name || r.refused_lang) + ', cannot be written into the PDF';   // Patrick, 6f
   if (!r.confidence && !r.rule) return 'No AI answer' + (LANG_NO_ANSWER[r.no_answer] ? ' (' + LANG_NO_ANSWER[r.no_answer] + ')' : '');
   const bits = [];
   if (LANG_WHY[r.why]) bits.push(LANG_WHY[r.why]);
@@ -1828,8 +1851,9 @@ function langRowHtml(r) {
   const d = state.decisions[r.id] || {};
   // #159 (scale check): the full list is built when the control is reached (langFillSelect): 92 options on each of
   // thousands of rows made every redraw slow. Until then it holds the prompt and the current choice only.
-  const cur0 = d.value ? LANGS.names.find(x => x.code === d.value) : null;
-  const opts = '<option value="">Change Language</option>' + (cur0 ? '<option value="' + esc(cur0.code) + '" selected>' + esc(cur0.name) + ' · ' + esc(cur0.code) + '</option>' : '');   // the value written (review 12, C)
+  const cur0 = d.value ? (LANGS.names.find(x => x.code === d.value) || { code: d.value, name: CUSTOM_NAMES[d.value] || d.value }) : null;
+  const opts = '<option value="">Change Language</option>' + (cur0 ? '<option value="' + esc(cur0.code) + '" selected>' + esc(cur0.name) + (cur0.name !== cur0.code ? ' · ' + esc(cur0.code) : '') + '</option>' : '') +   // the value written (review 12, C)
+    '<option value="__custom">Custom Tag</option>';
   const pagesTxt = (r.pages || []).slice(0, 8).map(acroLink).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');   // #143: each page opens Acrobat there
   const cur = r.current_name ? esc(r.current_name) + (r.current_written ? ' (written "' + esc(r.current_written) + '")' : '')   // review 08, L4: a name, never a code
             : '"' + esc(r.current_written || r.current) + '", which is not a known language';
@@ -1851,6 +1875,8 @@ function langRowHtml(r) {
     '<div class="lang-acts">' +
     '<select data-lang="change" data-lazy="1" aria-label="Change Language for ' + esc(r.form) + '">' + opts + '</select>' +
     (d.status ? '<button type="button" class="lang-clear" data-lang="clear" aria-label="Clear Choice for ' + esc(r.form) + '">Clear Choice</button>' : '') +   // back to "Not reviewed"
+    '<div class="lang-custom" hidden><label for="lc-' + esc(r.id) + '">Language Tag</label> <input type="text" id="lc-' + esc(r.id) + '" data-lang="customfield" size="14" autocomplete="off" aria-describedby="lce-' + esc(r.id) + '">' +
+    ' <button type="button" data-lang="customuse">Use This Tag</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
     '</div></div>';
 }
 // The tag written into the PDF, beside a language's name: only in each row's status and the "Change Language" list
@@ -1863,7 +1889,9 @@ function langLeft() {                                    // word forms under "La
 function langFillSelect(sel) {                         // #159: the "Change Language" list, built when the control is reached
   if (!sel || !sel.dataset.lazy) return;
   const d = state.decisions[sel.closest('.lang-row').dataset.id] || {};
-  sel.innerHTML = '<option value="">Change Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (d.value === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('');
+  const own = d.value && !LANGS.names.some(x => x.code === d.value) ? '<option value="' + esc(d.value) + '" selected>' + esc(CUSTOM_NAMES[d.value] ? CUSTOM_NAMES[d.value] + ' · ' + d.value : d.value) + '</option>' : '';
+  sel.innerHTML = '<option value="">Change Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (d.value === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
+    own + '<option value="__custom">Custom Tag</option>';   // 6g: a person's own tag, last
   delete sel.dataset.lazy;
 }
 function langRefocus(group, act) {                       // focus stays where the person was (WCAG 2.4.3): the same button, else the
@@ -1960,7 +1988,18 @@ function langUnplaced(u) {
 // with a box around each language tag (amber and thick for the word form opened, thin and blue for the rest; dashed before
 // the tags exist), opened at that page in Acrobat or Acrobat Reader, or, with neither on this computer, a link to it in the
 // browser. The book's PDF is never changed. GET /boxes says where the boxes come from and which places a tag misses.
-let BOXES = null, boxPoll = null;
+var BOXES = null, boxPoll = null;                        // var: boxesLoad runs at boot, before this line (a let here was a TDZ error)
+var CUSTOM_NAMES = {};                                   // 6g: names the server gave for custom tags this session
+async function langCustom(row) {                         // "Use This Tag": the server checks the tag (registered subtags) and gives its canonical form
+  const f = row.querySelector('input[data-lang="customfield"]'), err = document.getElementById(f.getAttribute('aria-describedby'));
+  let s, b;
+  try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || 'This is not a valid language tag.'; err.hidden = false; f.focus(); return; }
+  if (b.name) CUSTOM_NAMES[b.tag] = b.name;
+  const id = row.dataset.id;
+  langSet(id, 'changed', b.tag); persist(); langRedrawRow(id); progressLang();
+  const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel) nsel.focus();
+}
 const ACRO_COPY = 'Acrobat opens a review copy marked "Not for Release"; the book\'s PDF is not changed.';
 function acroLink(p) { return '<button type="button" class="lang-pdf" data-lang="acrobat" data-page="' + esc(p) + '" aria-label="Open PDF ' + esc(p) + ' in Acrobat">PDF ' + esc(p) + '</button>'; }
 function acroHelp() {
@@ -1969,12 +2008,12 @@ function acroHelp() {
   if (b.state === 'failed' || b.state === 'none') return 'The boxes could not be prepared, so Acrobat cannot be opened from here. The pages are listed in each row.';
   if (b.source === 'draft') return 'The boxes show the language tags in the draft PDF built at ' + esc(fmtClock(b.built_at)) + ':' + kinds + ' ' + ACRO_COPY;
   if (b.source === 'result') return 'The boxes show the language tags in the current result:' + kinds + ' Select "Build a Draft PDF" to see the tags your changes make. ' + ACRO_COPY;
-  return 'The word forms are not tagged yet. Their boxes are dashed and show where each word form was found. Select "Build a Draft PDF" to see the tags themselves. ' + ACRO_COPY;
+  return 'Language tags are added to the PDF when the review is finished. Until then, the boxes are dashed and show where each word form was found. Select "Build a Draft PDF" to see the tags as they would be added. ' + ACRO_COPY;   // 6c
 }
 function acroBlock() {
   if (!LANGS.total) return '';
   return '<div class="lang-acro"><button type="button" id="langAcroAll" data-lang="acrobat-all">Show All Word Forms in Acrobat</button>' +
-    '<p class="lang-meta" id="langBoxHelp">' + acroHelp() + '</p><p class="lang-meta" id="langAcroStatus" role="status" aria-live="polite"></p></div>';
+    '<p class="lang-meta" id="langAcroStatus" role="status" aria-live="polite"></p><p class="lang-meta" id="langBoxHelp">' + acroHelp() + '</p></div>';   // 6b: the status right under the button
 }
 function rowLang(r) {                                    // the language this row's word form gets, with the choice made so far
   const d = state.decisions[r.id] || {};
@@ -2017,7 +2056,7 @@ function renderLanguages() {
   const open = new Set([...langBox.querySelectorAll('details[open]')].map(d => d.dataset.group));
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p>' + LANG_INTRO + '</p>' + acroBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
     LANGS.groups.map(langFold).join('');
   langBox.querySelectorAll('details').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });
 }
@@ -2082,6 +2121,7 @@ langBox.addEventListener('click', e => {
   if (act === 'go') { langGoField(b.parentElement.querySelector('input')); return; }
   if (act === 'acrobat') { const row = b.closest('.lang-row'), r = row && (langRows[group] || []).find(x => x.id === row.dataset.id); acroOpen(b.dataset.page, r && r.form_key); return; }
   if (act === 'acrobat-all') { acroOpen(null, null, true); return; }
+  if (act === 'customuse') { if (!finished) langCustom(b.closest('.lang-row')); return; }
   if (finished) return;
   if (act === 'bulk') { if (LANG_BULK) for (const r of langRows[group] || []) if (r.bulk && !(state.decisions[r.id] || {}).status) langSet(r.id, 'approved', undefined, 'all_shown'); }
   else if (act === 'readings') {                                   // #124: the fold's rows with a matching reading, loaded or not
@@ -2104,6 +2144,9 @@ langBox.addEventListener('click', e => {
   persist(); if (group) langRedrawFold(group); else renderLanguages(); progressLang();   // #159: a group button redraws its fold only
   langRefocus(group, act);
 });
+langBox.addEventListener('keydown', e => {               // Enter in "Language Tag" works like "Use This Tag"
+  if (e.key === 'Enter' && e.target.matches('input[data-lang="customfield"]')) { e.preventDefault(); if (!finished) langCustom(e.target.closest('.lang-row')); }
+});
 langBox.addEventListener('keydown', e => {               // Enter in "Go to Page" works like "Go"
   if (e.key !== 'Enter' || !e.target.matches('input[data-lang="gofield"]')) return;
   e.preventDefault(); langGoField(e.target);
@@ -2116,6 +2159,10 @@ langBox.addEventListener('input', e => {                 // the message goes onc
 langBox.addEventListener('change', e => {
   const sel = e.target.closest('select[data-lang=change]'); if (!sel || finished || !sel.value) return;
   const id = sel.closest('.lang-row').dataset.id;
+  if (sel.value === '__custom') {                       // 6g: a field for a language tag, checked by the server
+    const box = sel.closest('.lang-row').querySelector('.lang-custom'); box.hidden = false; box.querySelector('input').focus();
+    sel.value = (state.decisions[id] || {}).value || ''; return;
+  }
   langSet(id, 'changed', sel.value);
   persist(); langRedrawRow(id); progressLang();
   const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel) nsel.focus();

@@ -252,7 +252,7 @@ def check_language_parts(wo, pages, places=None):
     lp['parts'] = keep
     return dropped
 
-FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evidence', 'current', 'tag', 'person', 'places', 'context',
+FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evidence', 'current', 'tag', 'person', 'places', 'context', 'custom',
              'decided', 'note', 'rule', 'reading', 'group_approval', 'no_answer',
              'carried',                         # where a publisher's tag sits (review 12, C of #118): to_rows writes it (review 17 §4)
              'latin_list', 'latin_phrase'}      # proposal 14: the review page's dictionary marks (review 15, M1)
@@ -273,7 +273,7 @@ def _check_rows(lp, pages, dropped):
         if not isinstance(f, dict): forms[i] = f = {'tag': False}; dropped.append({'where': 'language_parts.forms', 'item': i, 'why': 'not an object'})
         extra = set(f) - FORM_KEYS - {'_card'}            # _card: the review page's marker for its own check (review/core.problems; review 08, M1)
         if extra: dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'unknown keys: {sorted(extra)}'})
-        if f.get('lang') is not None and not langtag.valid_part(f.get('lang')):
+        if f.get('lang') is not None and not langtag.valid_part(f.get('lang')) and not (f.get('custom') and langtag.registered(f.get('lang'))):   # 6g: a person's custom tag
             dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'language tag not allowed: {f.get("lang")!r}'
                             + (f' (shortest form: {langtag.shortest(f.get("lang"))})' if langtag.shortest(f.get('lang')) not in (None, f.get('lang')) else '')})
             f['tag'] = False; f['lang'] = None

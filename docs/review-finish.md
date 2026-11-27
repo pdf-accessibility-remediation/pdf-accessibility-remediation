@@ -15,9 +15,9 @@ This page is for the end of a review: checking a draft of the PDF before finishi
 
 **What it builds:** the choices so far, through the same check as Finish, then the same executor. A choice the check doesn't accept is left out of the draft, so you can check everything else while a card still needs fixing; **Finish Review** waits until it is fixed or rejected (see [Checks as you go](review-page.md#checks-as-you-go)). Decisions not reviewed yet are built as the AI wrote them.
 
-It takes about as long as the apply step: seconds for a short PDF, up to about 2 minutes for a long one. The page shows the time while it builds, and your changes are still saved as you make them. One draft is built at a time.
+It takes about as long as the apply step: seconds for a short PDF, up to about 2 minutes for a long one. The page shows the time while it builds (ticking each second; the server's time is taken again every 2 seconds), and your changes are still saved as you make them. One draft is built at a time.
 
-**After it is built:** a **Download the Draft PDF** link (the file is named after the PDF, with `_draft.pdf`), and a list of anything left out. Choices the check left out (additions too) have the same message as under their cards, with a link to each. Section moves or other steps the executor could not make say so in plain words; **Details** shows the executor's own reason, and the report after Finish explains it.
+**After it is built:** a **Download the Draft PDF** link (the file is named after the PDF, with `_draft.pdf`), and a list of anything left out. Choices the check left out (additions too) have the same message as under their cards, with a link to each. Section moves or other steps the executor could not make say so in plain words; **Details** shows the executor's own reason, and the report after Finish explains it. The notice's "×" ("Dismiss") hides it until the next draft is built.
 
 **Out of date:** a change to a decision or an addition after the build marks the draft "out of date". Build it again to check the change.
 

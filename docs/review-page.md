@@ -211,6 +211,16 @@ It opens with one paragraph, the same on every PDF:
   reviewed"), and the counts update. An undecided row doesn't show it.
 - **The status** reads "Not reviewed", "Approved: Chinese · zh", "Tagged: Chinese · zh" (after "Change Language"),
   "Kept: Hawaiian · haw" or "Removed: Hawaiian · haw" (a publisher's tag), or "Left untagged".
+- **"Custom Tag"**, the last choice in "Change Language", opens a "Language Tag" field for a language the list lacks.
+  "Use This Tag" (or Enter) accepts a well-formed BCP 47 tag whose subtags are all registered (a language, then
+  optionally a script, a region and variants; `lib/langtag.custom`, checked against the IANA Language Subtag Registry
+  kept in `lib/langtag_registry.json`, File-Date 2024-05-16), written as the pipeline writes its other tags ("EN_gb" →
+  "en-GB", "ms-Latn" → "ms", a deprecated "iw" → "he"). Anything else is refused under the field: "This is not a valid
+  language tag." The row then reads "Tagged: <the language's name> · <the tag>", or the tag alone when it has no name
+  here. It is recorded and applied like any other choice (the work order marks it `custom`, which the check accepts for
+  a registered tag), and verify and review.md treat it the same.
+- **An AI answer that can't be written:** when the AI answered with a tag the PDF can't take, the row says so with the
+  answer ("The AI's answer, Greek (Romanized), cannot be written into the PDF") instead of "No AI answer".
 - **Dictionary marks** (#141, Latin only; see [Dictionary Marks](languages.md#dictionary-marks)): a row the AI tagged
   Latin whose every word is in the Latin list shows "Also found in a Latin dictionary."; a form the AI left untagged
   inside a whole known Latin phrase becomes a row under "Left Untagged by the AI" and shows "Part of the Latin phrase
@@ -261,8 +271,9 @@ It opens with one paragraph, the same on every PDF:
 
 Each page in a row's places ("1 place · PDF 58"; a screen reader hears "Open PDF 58 in Acrobat") opens the book in Adobe Acrobat (or Acrobat Reader) at that page, and
 "Show All Word Forms in Acrobat", at the top of the section, opens it at the first page that holds a word form (#143).
-Acrobat opens a **review copy**, marked "(Review Copy, Not for Release)" in its title, with a box around each language
-tag on every page:
+Acrobat opens a **review copy** of the whole book, marked "(Review Copy, Not for Release)" in its title, with a box
+around each language tag: on the page opened and the pages before and after it for a page link, on every page for "Show
+All Word Forms in Acrobat":
 
 | Box | Color | Line |
 |---|---|---|
@@ -284,12 +295,18 @@ tag on every page:
   the tag does not cover the word: PDF 58, PDF 61"). It is shown only while the row's choice is the one the tags were
   built from: a choice you just changed is not flagged. A place the copy can't show (a page whose MediaBox doesn't
   start at 0 0, a number used by two streams) is counted under the row.
-- **To confirm a tag with Acrobat's own box:** in Acrobat's "Accessibility Tags" panel, select the `<Span>` at the
-  amber box; Acrobat draws its magenta box, which should cover the same word.
+- **How to confirm a tag** with Acrobat's own box: after "Build a Draft PDF", open a page link, select the word at the
+  amber box, then in the "Accessibility Tags" panel use the options menu's "Find Tag from Selection". Acrobat selects
+  the word's tag and draws its own magenta box over the word, which should cover what the amber box covers. Before a
+  draft, the command finds the book's existing tag there (usually the paragraph), since no language tag exists yet.
+- **A review copy is a throwaway.** Nothing is read back from it: tags or comments changed in Acrobat are never used,
+  and they go with the copy. When Acrobat asks whether to save on closing, choose "Don't Save".
 - **The book's PDF is never changed.** The copies sit in the review page's own temporary folder (on Windows, a folder
-  of their own in the Windows temporary folder), the last three are kept, and they are removed when the review page
-  closes. Close earlier review copies in Acrobat as you go: Windows can't remove a copy Acrobat still has open, and the
-  next review page removes it.
+  of their own in the Windows temporary folder). Each new copy removes the older ones, and they all go when the review
+  page closes. Windows can't remove a copy Acrobat still has open; the next review page removes it.
+- **Close earlier copies as you go.** On books with thousands of word forms, Acrobat slows down when several review
+  copies with every box ("Show All Word Forms in Acrobat") are open: each one's comments keep a processor busy while
+  they load (about 35 seconds for 4,000 boxes).
 - **Without Acrobat** (or on a computer where it can't be started), the line says so and offers "Open the Review Copy
   in the Browser"; the browser's own PDF viewer shows the boxes too.
 
@@ -351,7 +368,7 @@ Every save also runs the check: the same rules `decide.py` uses on the AI's repl
 - **Choices left out.** A choice the check doesn't accept but that no card holds (for example a page number in one of the AI's deferrals) is listed as left out. It is not applied, as before, and it never stops **Finish Review**.
 
 **The line beside Finish Review** counts what the cards show and the gaps, for example "2 choices need fixing · 1 conflict · 1 gap open". When nothing needs fixing it shows nothing, and
-**Show Details** is hidden. Screen readers announce it only when its words change. It comes with the page, already counted for your saved choices, so the page opens complete ([Page changes](app-run-page.md#page-changes-in-one-step)). **Show Details** beside it lists everything, each with a link to its card (or the **Add** form, for a gap).
+**Show Details** is hidden. Screen readers announce it only when its words change. It comes with the page, already counted for your saved choices, so the page opens complete ([Page changes](app-run-page.md#page-changes-in-one-step)). **Show Details** beside it lists everything, each with a link to its card (or the **Add** form, for a gap). A gap about particular figures, headings or tables links each one it names to its card ("PDF 1: 373 characters long" goes to that figure's alt text).
 
 **Finish Review refuses** while any choice needs fixing or conflicts: the dialog's button is off. If a choice changed after the dialog opened, Finish says so and leaves the page as it was. Fix the value, or reject the choice.
 

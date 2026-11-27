@@ -57,6 +57,7 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          'jv-Latn': 'Javanese (Latin script)',            # jv has no Suppress-Script (it has its own script too): kept as written
          'ryu-Latn': 'Okinawan (Romanized)', 'bo-Latn': 'Tibetan (Romanized)', 'hi-Latn': 'Hindi (Romanized)',
          'ar-Latn': 'Arabic (Romanized)', 'ks-Latn': 'Kashmiri (Romanized)', 'kk-Latn': 'Kazakh (Romanized)',
+         'el-Latn': 'Greek (Romanized)',                  # Patrick (6f): "pharmakon" answered el-Latn on cadaverous, refused before
          'qaa': 'Placeholder (local use)'}
 
 # The table's languages whose Suppress-Script in the IANA registry is Latn (File-Date 2026-09-17): for them a "-Latn"
@@ -110,6 +111,45 @@ def name(tag):
     parts = t.split('-')
     if len(parts) > 1 and f'{parts[0]}-{parts[1]}' in NAMES: return NAMES[f'{parts[0]}-{parts[1]}']
     return NAMES.get(parts[0])
+
+_REG = {}
+def _registry():
+    """The IANA Language Subtag Registry's subtags (lib/langtag_registry.json, File-Date 2024-05-16), loaded once."""
+    if not _REG:
+        import json, os
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'langtag_registry.json'), encoding='utf-8') as f: _REG.update(json.load(f))
+    return _REG
+
+def custom(value):
+    """A person's own language tag ("Custom Tag" on the review page, Patrick 6g): the canonical tag when value is a
+    well-formed BCP 47 tag of registered subtags (a language, then optionally a script, a region and variants; no
+    extensions or private use), else None. Canonical as the pipeline's other tags: case, the shortest language subtag, a
+    deprecated language replaced by its preferred value, a suppressed script left out ('ms-Latn' → 'ms', 'en-Latn-US' →
+    'en-US')."""
+    t = norm(value) if isinstance(value, str) else None
+    if not t: return None
+    reg = _registry(); parts = t.split('-')
+    lang = SHORT.get(parts[0], parts[0])
+    info = reg['language'].get(lang)
+    if info is None or lang == 'qaa': return None
+    if isinstance(info, dict) and info.get('preferred'): lang = info['preferred']; info = reg['language'].get(lang, 0)
+    rest, out = parts[1:], [lang]
+    if rest and len(rest[0]) == 4 and rest[0].isalpha():
+        if rest[0].lower() not in reg['script']: return None
+        if not (isinstance(info, dict) and str(info.get('suppress', '')).lower() == rest[0].lower()): out.append(rest[0])
+        rest = rest[1:]
+    if rest and (len(rest[0]) == 2 and rest[0].isalpha() or len(rest[0]) == 3 and rest[0].isdigit()):
+        if rest[0].lower() not in reg['region']: return None
+        out.append(rest[0]); rest = rest[1:]
+    for v in rest:
+        if v.lower() not in reg['variant']: return None
+        out.append(v)
+    tag = '-'.join(out)
+    return tag if norm(tag) == tag else None
+
+def registered(tag):
+    """True for a tag custom() would give back unchanged: a person's custom tag the executor may write."""
+    return isinstance(tag, str) and custom(tag) == tag
 
 # A language's name written where a code belongs ("Hawaiian", "Marshallese "): the code, only when the name has one
 # certain meaning (#118; review 02 of the scoping: hawaii3 writes "Hawaii", "Hawaiian", "Marshallese"). "Hawaii" is the

@@ -376,3 +376,69 @@ def test_l5_empty_title_and_the_sweep_edges(tmp_path, monkeypatch):
     AC.find_windows_acrobat(); n = len(calls.calls); AC.find_windows_acrobat()
     assert len(calls.calls) == n                                                 # looked up once for the server's life
     AC._ACRO.clear(); c.remove()
+
+
+# ------------------------------------------------------------------ round 06: Patrick's notes
+def test_6a_a_page_links_copy_holds_three_pages_of_boxes(R, monkeypatch, tmp_path):
+    """A page link's copy: boxes on the clicked page and the pages before and after it only (the whole book, its tags
+    intact); "Show All Word Forms in Acrobat" keeps every box. Only the newest copy is kept."""
+    res = {'pages': {p: [{'form': K if p == 5 else None, 'lang': 'ja-Latn', 'kind': 'form', 'rects': [[72, 700, 120, 712]]}] for p in range(1, 9)},
+           'flags': {}, 'not_shown': {}, 'skipped_pages': [], 'dashed': True, 'sha256': None}
+    light = {p: bs for p, bs in res['pages'].items() if abs(p - 5) <= 1}
+    assert sorted(light) == [4, 5, 6]                                            # the server's rule (review/server.py acrobat_open)
+    port, t, calls = start(R, monkeypatch, 'mac')
+    try:
+        assert call(port, '/acrobat', {'page': 1, 'form': K})[0] == 200
+        assert call(port, '/acrobat', {'page': 1, 'form': K})[0] == 200
+        paths = [c[3] for c in calls.calls if c[0] == 'open']
+        assert len(paths) == 2 and not os.path.exists(paths[0]) and os.path.exists(paths[1])   # the older copy is removed
+    finally: stop(port, t)
+
+
+def test_6g_custom_tag_is_checked_canonical_and_applied(R, monkeypatch, tmp_path):
+    from lib import langtag, workorder_check
+    assert langtag.custom('CHO') == 'cho' and langtag.custom('en-latn-us') == 'en-US' and langtag.custom('iw') == 'he'
+    assert langtag.custom('zz') is None and langtag.custom('en-x-private') is None and langtag.custom('klingon') is None
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        st, b, _ = call(port, '/lang-tag', {'tag': 'Tlh'})
+        assert st == 200 and json.loads(b) == {'tag': 'tlh', 'name': None}
+        st, b, _ = call(port, '/lang-tag', {'tag': 'not a tag'})
+        assert st == 400 and json.loads(b)['error'] == 'This is not a valid language tag.'
+    finally: stop(port, t)
+    data = core.load(str(R / 'review_items.json')); ai = core.load(str(R / 'workorder.ai.json'))
+    lid = next(it['id'] for it in data['items'] if it.get('kind') == core.LANG_KIND)
+    wo = core.apply_decisions(ai, data['items'], {lid: {'status': 'changed', 'value': 'tlh'}})
+    f = wo['language_parts']['forms'][0]
+    assert (f['lang'], f['tag'], f.get('custom')) == ('tlh', True, True)
+    wo2 = json.loads(json.dumps(wo)); dropped = core.check(str(R), wo2)           # the check Finish and the draft use
+    assert not [d for d in dropped if 'language' in str(d.get('where', ''))] and wo2['language_parts']['forms'][0]['lang'] == 'tlh'
+    out = tmp_path / 'o.pdf'; p = tmp_path / 'wo.json'; p.write_text(json.dumps(wo))
+    subprocess.run([sys.executable, os.path.join(PIPE, 'apply.py'), data['pdf'], str(p), str(out)], check=True, capture_output=True, cwd=PIPE,
+                   env=dict(os.environ, VERAPDF='off'))
+    with pikepdf.open(str(out)) as pdf:
+        assert [str(o.Lang) for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and '/S' in o and '/Lang' in o] == ['tlh']
+
+
+def test_6f_a_refused_answer_is_named_on_its_row(tmp_path):
+    R = tmp_path
+    core.save(str(R / 'language_run.json'), {'dropped': [{'id': '3', 'code': 'tag', 'why': "tag not allowed: 'xx-Latn'", 'lang': 'xx-Latn', 'key': 'unknown|pharmakon'}]})
+    assert core.language_refused(str(R)) == {'unknown|pharmakon': 'xx-Latn'}
+    items = [{'id': 'language:unknown|pharmakon', 'kind': core.LANG_KIND, 'label': 'pharmakon', 'ai': None,
+              'context': {'form_key': 'unknown|pharmakon', 'no_answer': 'tag', 'group': 'unknown'}}]
+    row, = core.language_rows(items, core.lang_group(items[0]), refused=core.language_refused(str(R)))['rows']
+    assert row['refused_lang'] == 'xx-Latn' and row['refused_name'] is None
+    from lib import langtag
+    assert langtag.name('el-Latn') == 'Greek (Romanized)' and langtag.valid_part('el-Latn')
+
+
+def test_6l_gaps_link_their_cards():
+    figs = {'16 0': {'page': 1}}
+    gaps = core._gaps_59({'alt': [{'obj': '16 0', 'alt': 'x' * 400}], 'document': {'title': 'T'}}, {'document': {'title': 'T'}}, {}, {}, figs)
+    g = next(x for x in gaps if x['id'] == 'weak_alt')
+    assert g['links'] and g['links'][0]['card'] == 'alt:16 0' and g['links'][0]['text'] in g['what']
+
+
+def test_6h_the_cost_card_says_nothing_about_readings():
+    js = open(os.path.join(PIPE, 'webapp', 'panel.js'), encoding='utf-8').read()
+    assert 'tagged by the reading printed beside' not in js

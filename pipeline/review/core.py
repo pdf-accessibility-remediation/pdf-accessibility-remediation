@@ -1074,7 +1074,16 @@ def language_contexts(R):
         if isinstance(x, dict): return x.get('contexts') if p.endswith('language_run.json') else x
     return {}
 
-def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None):
+def language_refused(R):
+    """{form key: the language tag the AI answered that could not be written into the PDF} (Patrick, 6f), from the language
+    step's own record of dropped answers (code 'tag'). {} when there is none."""
+    x = load(os.path.join(R, 'language_run.json'))
+    out = {}
+    for e in (x.get('dropped') if isinstance(x, dict) else None) or []:
+        if isinstance(e, dict) and e.get('code') == 'tag' and e.get('key') and isinstance(e.get('lang'), str): out.setdefault(e['key'], e['lang'])
+    return out
+
+def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None):
     """One page of a fold's rows: what the review page shows per word form."""
     rows = [it for it in items if it.get('kind') == LANG_KIND and lang_group(it) == group]
     out = []
@@ -1083,7 +1092,9 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None):
         rd = c.get('reading') if isinstance(c.get('reading'), dict) else None
         out.append({'id': it['id'], 'form': it['label'], 'ai': it['ai'], 'lang_name': c.get('lang_name'), 'confidence': c.get('confidence'),
                     'evidence': c.get('evidence'), 'why': c.get('why'), 'current': c.get('current'), 'places': c.get('places'),
-                    'pages': c.get('page_list'), 'form_key': c.get('form_key'), 'snippet': c.get('snippet') or (contexts or {}).get(c.get('form_key')),
+                    'pages': c.get('page_list'), 'form_key': c.get('form_key'),
+                    **({'refused_lang': (refused or {})[c.get('form_key')], 'refused_name': langtag.name((refused or {})[c.get('form_key')])}
+                       if c.get('no_answer') == 'tag' and c.get('form_key') in (refused or {}) else {}), 'snippet': c.get('snippet') or (contexts or {}).get(c.get('form_key')),
                     'bulk': bool(c.get('bulk')), 'needs_person': bool(c.get('needs_person')), 'written': lang_written(it), 'guess': c.get('guess'), 'guess_name': langtag.name(c['guess']) if c.get('guess') else None,
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
@@ -1166,7 +1177,10 @@ def apply_decisions(ai_wo, items, decisions):
             if st == 'approved' and group_button(d) and f.get('tag'):
                 f['group_approval'] = {'button': group_button(d), 'lang': f.get('lang'), 'evidence': group_evidence(f, group_button(d))}
             if st == 'rejected': f['tag'] = False; f['decided'] = 'remove' if f.get('current') else 'untagged'   # the PDF's own tag: removed
-            elif st == 'changed' and d.get('value'): f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
+            elif st == 'changed' and d.get('value'):
+                f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
+                if not langtag.valid_part(f['lang']) and langtag.registered(f['lang']): f['custom'] = True   # Patrick (6g): a person's own tag
+                else: f.pop('custom', None)
             elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the Tag" (review 08, M5)
             continue
         if it['loc'] is None: continue                   # a reading-order finding: not in the work order
@@ -1330,15 +1344,16 @@ def _gaps_59(wo, digest, by_obj, styles, figs):
         if not isinstance(it, dict): continue
         f = figs.get(it.get('obj')) or {}
         why = alt_problem(it.get('alt'), ((f.get('next') or {}).get('text') if isinstance(f.get('next'), dict) else '') or '')
-        if why: bad.append((f.get('page'), why))
+        if why: bad.append((f.get('page'), why, f'alt:{it.get("obj")}'))
     for it in wo.get('page_figures') or []:
         if isinstance(it, dict):
             why = alt_problem(it.get('alt'))
-            if why: bad.append((it.get('page'), why))
-    if bad:
+            if why: bad.append((it.get('page'), why, f'page_figures:{it.get("page")}'))
+    if bad:                                            # each part links to its card on the page (Patrick, 6l)
+        txt = [f'PDF {p}: {w}' if p else w for p, w, _c in bad[:6]]
         out.append({'id': 'weak_alt', 'what': f'{len(bad)} alt text{"s" if len(bad) != 1 else ""} a reader can\'t use: '
-                    + '; '.join(f'PDF {p}: {w}' if p else w for p, w in bad[:6]) + (f'; and {len(bad) - 6} more' if len(bad) > 6 else '')
-                    + '. Say what the figure shows.'})
+                    + '; '.join(txt) + (f'; and {len(bad) - 6} more' if len(bad) > 6 else '') + '. Say what the figure shows.',
+                    'links': [{'text': t, 'card': c} for t, (_p, _w, c) in zip(txt, bad[:6])]})
     # heading levels that skip (an H2 followed by an H4), in page order, once the order's retypes and style mappings apply
     retype = {it.get('obj'): it.get('type') for it in wo.get('retype') or [] if isinstance(it, dict)}
     hs, seen = [], set()
@@ -1356,7 +1371,8 @@ def _gaps_59(wo, digest, by_obj, styles, figs):
         say = lambda h: f'H{h[3]} "{str(h[4].get("text") or "")[:50]}" (PDF {h[0]})'
         out.append({'id': 'heading_skips', 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                     + '; '.join(f'{say(a)} then {say(b)}' for a, b in skips[:4]) + (f'; and {len(skips) - 4} more' if len(skips) > 4 else '')
-                    + '. A screen reader user moves by level, so a skipped level reads as a missing section.'})
+                    + '. A screen reader user moves by level, so a skipped level reads as a missing section.',
+                    'links': [{'text': say(h), 'card': f'retype:{h[4].get("obj")}'} for a, b in skips[:4] for h in (a, b) if h[4].get('obj') in retype]})
     # header columns the executor will refuse (lib/tablegrid.py: a data row with that many cells or fewer)
     tabs = {x['obj']: x for x in digest.get('tables') or []}
     refuse = []
@@ -1366,10 +1382,11 @@ def _gaps_59(wo, digest, by_obj, styles, figs):
         first = int(it.get('title_rows') or 0) + int(it.get('header_rows') or 0) if all(isinstance(it.get(k, 0), int) for k in ('title_rows', 'header_rows')) else 0
         rows = [r for r in (x.get('first_rows') or [])[first:] if isinstance(r, str) and not r.endswith('…')]   # a row the audit clipped (audit.py clip, 100 characters) may hide cells
         if (isinstance(x.get('cols'), int) and x['cols'] <= hc) or any(len(r.split(' | ')) <= hc for r in rows):
-            refuse.append(f'PDF {x.get("page")}' if x.get('page') else str(it.get('obj')))
+            refuse.append((f'PDF {x.get("page")}' if x.get('page') else str(it.get('obj')), f'tables:{it.get("obj")}'))
     if refuse:
         out.append({'id': 'header_cols_refused', 'what': f'{len(refuse)} table{"s" if len(refuse) != 1 else ""} with more header columns '
-                    'than a row has cells, so the executor will refuse the reading: ' + ', '.join(refuse[:8]) + '. Lower the header columns.'})
+                    'than a row has cells, so the executor will refuse the reading: ' + ', '.join(t for t, _c in refuse[:8]) + '. Lower the header columns.',
+                    'links': [{'text': t, 'card': c} for t, c in refuse[:8]]})
     return out
 
 # ------------------------------------------------------------------ diff
