@@ -89,8 +89,8 @@ When the evidence is thin, say so with `medium` or `low`.
 When `italic` is false, the rules below apply as written: a loanword in roman type is part of English.
 
 **Marks.** A word printed with romanization marks or other accents is English only when it is the English loanword itself
-(saṃsāra, Hīnayāna). When only its letters without the marks happen to spell an English word, it is in its language:
-the marks are the romanization's.
+(Āyurveda, sūdoku). When only its letters without the marks happen to spell an English word, it is in its language:
+the marks are the romanization's. When both rules apply, an italic word follows **Italics** above.
 
 **Leave untagged (`lang: null`). Latin script only:**
 - **Proper names** of people, places, institutions, temples, deities and eras, when they stand alone: Kyoto, Kūkai,
