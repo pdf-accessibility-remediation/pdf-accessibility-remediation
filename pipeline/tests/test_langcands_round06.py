@@ -76,8 +76,9 @@ def test_d_growth_crosses_an_english_word_between_two_candidates(tmp_path):
     two ("yoi", "sō"). An English word at the run's edge still stops it: "sō no" before roman text is "sō"."""
     parts = [('F1', 'The practice of '), ('F7', 'yoi no sō'), ('F1', ' was kept.')]
     assert line(tmp_path, 'd.pdf', parts) == ['yoi no sō']
-    assert line(tmp_path, 'd0.pdf', parts, ALL - {'grow_english', 'italic_english'}) == ['yoi', 'sō']
-    assert line(tmp_path, 'd2.pdf', parts, ALL - {'grow_english'}) == ['yoi', 'no', 'sō']     # c alone: "no" a place of its own
+    assert line(tmp_path, 'd0.pdf', parts, ALL - {'grow_english', 'italic_english', 'grow_romanized'}) == ['yoi', 'sō']
+    assert line(tmp_path, 'd2.pdf', parts, ALL - {'grow_english', 'grow_romanized'}) == ['yoi', 'no', 'sō']   # c alone: "no" a place of its own
+    assert line(tmp_path, 'd3.pdf', parts, ALL - {'grow_english'}) == ['yoi no sō']   # round 08's edge rule joins it too
     assert line(tmp_path, 'd1.pdf', [('F1', 'The '), ('F7', 'sō no'), ('F1', ' was kept.')], ALL - {'italic_english'}) == ['sō']
 
 def test_unmarked_roman_words_unchanged(tmp_path):

@@ -116,7 +116,7 @@ def test_a_drop_cap_is_read_whole_and_never_placed(tmp_path):
 
 def test_rules_from_the_environment():
     assert langcands.rules_from_env('')[0] == set(langcands.DEFAULT_RULES) and langcands.rules_from_env('')[1] == ''
-    assert set(langcands.DEFAULT_RULES) == {'join', 'inrun', 'cross', 'italic', 'brackets', 'marked', 'italic_english', 'grow_english'}
+    assert set(langcands.DEFAULT_RULES) == {'join', 'inrun', 'cross', 'italic', 'brackets', 'marked', 'italic_english', 'grow_english', 'grow_romanized'}
     r, note = langcands.rules_from_env('-inrun,-cross')
     assert r == set(langcands.DEFAULT_RULES) - {'inrun', 'cross'} and note == 'LANG_FINDER_RULES=-inrun,-cross'
     assert langcands.rules_from_env('join,cross', grow=True)[0] == {'join', 'cross', 'grow'}

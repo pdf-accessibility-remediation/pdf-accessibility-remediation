@@ -58,6 +58,9 @@ SCRIPTS = [(n, re.compile(p)) for n, p in SCRIPTS]
 CUT = set('—–/“”"…«»„‚()[]{}')
 HYPHENS = '-‐‑'
 GROW_STOP = {'of', 'or', 'and', 'the', 'by', 'for', 'with', 'from', 'at'}   # English function words never join a title (#136)
+EN_SHORT = {'in', 'on', 'is', 'it', 'an', 'as', 'if', 'up', 'so', 'be', 'we', 'he', 'me', 'us', 'am', 'my', 'or', 'at', 'by', 'of'}
+                                  # #176 round 08 item 10: short English words that never join as a particle before an edge
+                                  # word ("Shugendō in Kyushu" stays apart); to, no, de, ni, e, wa are particles of the languages
 RUN_END = re.compile(r'[.,;:!?)\]}”"’»]\s*$')   # growth into the next run (proposal 20 (b)): a word ending a phrase stops it,
 RUN_OPEN = re.compile(r'^\s*[(\[{“"‘«]')          # and so does one opening a bracket or quote at the start of the next run
 PHRASE_END = re.compile(r'[,;][”"’»)\]}]*\s*$')    # L3 (review 22; Patrick, 2026-11-21): a word ending in a comma or semicolon
@@ -520,6 +523,14 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                 if words[p]['mcid'] is None or not adjacent(words[p]['mcid'], m): return False   # chained from the run before
                 a, b = (words[p], words[i]) if step > 0 else (words[i], words[p])   # a: the earlier in reading order
                 return not RUN_END.search(a['all']) and not RUN_OPEN.match(b['all'])
+            def rom_edge(i, step):
+                """#176 round 08 item 10 (`grow_romanized`): growth in an italic run takes an italic English-list word of
+                Hepburn or pinyin shape that is no common English word ("chichi", "kami", "mono", "yulan"), lowercase or not,
+                so a romanized title goes out whole ("shinkō no chichi"), and a particle before such a word joins with it
+                ("to Nihon"). Common words ("Tale", "rule", "no") never join this way."""
+                if step == 0 or 'grow_romanized' not in extra or not 0 <= i < len(words): return False
+                t = words[i]['text']
+                return is_italic(words[i]) and romanized_shape(t) and not common_romanized(t)
             def same(i, step=0):
                 """Word i may join the title: Latin script, in this run, after the last place, and not English (a short
                 particle such as no, to, wa only with a word that is not English beyond it: "Nihon no kenkyū", never "of the").
@@ -543,6 +554,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                         if in_english(words[n_]['text'] + t if n_ < i else t + words[n_]['text']) and not (in_english(t) and in_english(words[n_]['text'])): return False
                 if 'grow_english' in extra and real(words[i]): return True   # #176 item 7 d: a candidate of its own ("sō", by b)
                 if not in_english(t) or (t[:1].isupper() and romanized_shape(t) and not common_romanized(t)): return True
+                if rom_edge(i, step): return True        # #176 round 08 item 10: "shinkō no chichi", "Kami no kuni"
                 nx = i + step                                           # the word beyond, past any slash
                 while slash(nx): nx += step
                 if step != 0 and 'grow_english' in extra and 0 <= nx < len(words) and is_italic(words[i]) and is_italic(words[nx]) \
@@ -550,7 +562,8 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                         and (real(words[nx]) or not in_english(words[nx]['text'])) and same(nx, step):
                     return True                          # #176 item 7 d: inside one italic run, an English-list word between two
                                                          # candidates joins ("yoi" "no" "sō"); one at the run's edge still stops it
-                return step != 0 and len(t) <= 2 and t.islower() and 0 <= nx < len(words) and same(nx, step) and not in_english(words[nx]['text'])
+                return step != 0 and len(t) <= 2 and t.islower() and 0 <= nx < len(words) and same(nx, step) \
+                    and (not in_english(words[nx]['text']) or (rom_edge(nx, step) and t not in EN_SHORT))
             if all(is_italic(x) for x in words[k:j + 1]):                    # the italic run
                 while same(k - 1, -1) and (is_italic(words[k - 1]) or slash(k - 1)): k -= 1   # a slash is often set in roman
                 while same(j + 1, 1) and (is_italic(words[j + 1]) or slash(j + 1)): j += 1
@@ -658,15 +671,17 @@ def whole_spellings(words):
     return out
 
 RULES = ('join', 'inrun', 'cross')              # lib/langjoin: #150's join, #161's in-run and cross-run joins (all on)
-EXTRA = ('looser', 'italic', 'continuation', 'brackets', 'marked', 'italic_english', 'grow_english')   # page_places' own rules
+EXTRA = ('looser', 'italic', 'continuation', 'brackets', 'marked', 'italic_english', 'grow_english', 'grow_romanized')   # page_places' own rules
 RULE_NAMES = RULES + ('grow',) + EXTRA          # #136's three, measured; italic is on by default
-DEFAULT_RULES = RULES + ('italic', 'brackets', 'marked', 'italic_english', 'grow_english')
+DEFAULT_RULES = RULES + ('italic', 'brackets', 'marked', 'italic_english', 'grow_english', 'grow_romanized')
                                                 # the finder's default (audit.py, the language step, book(rules=None)):
                                                 # italic on by default (Patrick, 2026-11-21; report 21 §4: 46% tagged);
                                                 # #176 item 7 (Patrick, 2026-11-26): a bracket ends a phrase (a), a marked
                                                 # word whose plain letters are English is a candidate (b), italic words on
                                                 # the English list too (c, the wide version), growth across an English
-                                                # word between two candidates in one italic run (d)
+                                                # word between two candidates in one italic run (d); #176 round 08
+                                                # item 10 (Patrick): growth takes an italic English-list word of Hepburn
+                                                # or pinyin shape at a romanized phrase's edge (grow_romanized)
 
 def rules_from_env(value=None, grow=None):
     """LANG_FINDER_RULES (measurement only, never from the app): '-inrun,-italic' turns rules off, 'join' alone lists
