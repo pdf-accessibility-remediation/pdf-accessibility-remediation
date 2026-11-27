@@ -180,7 +180,7 @@ def test_the_languages_introduction_is_patricks_paragraph():
     """Patrick, 2026-11-13 (review 12, B, without the fold): one paragraph, exactly, the same on every PDF. #124 adds the
     clause on Chinese characters with a matching reading, which can now be approved together."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert f"const LANG_INTRO = '{LANG_INTRO}';" in page and "'<p>' + LANG_INTRO + '</p>'" in page
+    assert f"const LANG_INTRO = '{LANG_INTRO}';" in page and "'<p class=\"lang-intro\">' + LANG_INTRO + '</p>'" in page
     assert page.count('LANG_INTRO') == 2                                              # defined once, drawn once, on every PDF
     assert 'Show More' not in page and 'data-lang="more"' not in page                   # review 31: pages replace "Show More"
 

@@ -719,7 +719,7 @@ function draftShow(d) {
   if (d.state === 'ready' && draftHidden && draftHidden === (d.basis || '') + '|' + d.seconds) { draftLine.hidden = true; return; }   // dismissed until the next draft
   if (d.state === 'failed') { draftLine.innerHTML = '<span class="stale">' + esc(d.error || 'The draft could not be built.') + '</span>'; return; }
   const r = d.result || {}, P = r.problems || {}, mv = (r.moves || []).filter(m => m.refused), rj = r.rejected || [];
-  let h = (d.state === 'ready' ? '<button type="button" class="msg-x draft-x" id="draftDismiss" aria-label="Dismiss">×</button>' : '') +
+  let h = (d.state === 'ready' ? '<button type="button" class="msg-x draft-x" id="draftDismiss" aria-label="Dismiss"><span aria-hidden="true">×</span></button>' : '') +
     (draftStale ? '<span class="stale">Out of date: you changed something after this draft was built.</span> ' : '') +
     '<a href="draft.pdf?t=' + encodeURIComponent(d.basis || '') + '" download>Download the Draft PDF</a> (built in ' + mmss(d.seconds || 0) + '). <span class="note">' + DRAFT_NOTE + '</span>';
   const list = (n, one, many, rows) => n ? '<div><b>' + n + ' ' + (n === 1 ? one : many) + '</b>:<ul>' + rows.join('') + '</ul></div>' : '';

@@ -1079,7 +1079,7 @@ def test_review_14_and_the_last_pass():
     save is waiting or in flight (L3). Patrick's pass: the check mark in the text's colour; "OCR Text" naming the page."""
     import report_html as H
     page, js, srv = src('review/page.html'), src('webapp/panel.js'), src('review/server.py')
-    assert "gp.map(g => esc(g.what) + addLink(g))" in page and 'id="checkLine" class="check-line" role="status"' in page and 'gotCheck(b, at)' in page
+    assert "gp.map(g => gapHtml(g) + addLink(g))" in page and 'id="checkLine" class="check-line" role="status"' in page and 'gotCheck(b, at)' in page
     assert "if (ad) { e.preventDefault(); toAdd = [ad.dataset.addKind, ad.dataset.addTarget]; dlg.close(); return; }" in page
     assert 'after each Save' not in srv and '(Save, Keep' not in srv and not any('Save message' in src(f) or 'Save does not know' in src(f) for f in REVIEW_DOCS)
     assert "const unsaved = () => (dirty || saving) && !finished && DATA.mode !== 'ocr';" in page
