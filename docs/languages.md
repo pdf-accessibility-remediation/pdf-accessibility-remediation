@@ -26,6 +26,38 @@ approved.
        for in the language step's requests but add no rows to the review page: a person decides only the tagged ones.
        Across 34 test books the rule adds about 5,200 word forms, a median of $0.23 a book at worst to send (at most $0.94).
      - `LANG_FINDER_RULES=-italic` turns it off for a measurement (testing only, see [Options](options.md)).
+   - **Four more rules (#176, on by default since 2026-11-27).** Each can be turned off for a measurement with
+     `LANG_FINDER_RULES` (`-brackets`, `-marked`, `-italic_english`, `-grow_english`).
+     - **A bracket ends a phrase** (`brackets`): a parenthesis or other bracket between two words ends a candidate
+       phrase, so "moxibustion (kyū)" is two places, "moxibustion" and "kyū".
+     - **A marked word is a candidate even when its plain letters are English** (`marked`): a word with romanization
+       marks, other accents or an ʻokina whose letters without the marks are on the English list ("hōe", "māras",
+       "sūtra", "Hawaiʻi") is a candidate. The AI answers "english" for a loanword in roman type (sūtra, Mahāyāna) and
+       gives the language for the rest. A word the list holds with its accent ("café") is English, as before. This
+       replaces the rule of 2026-11-12 for marked words; words without marks keep it.
+     - **Italic words on the English list are candidates** (`italic_english`, the wide version): the author's italics
+       are the signal ("mono", "kami", "qi", "ki", "ja"). Such a word never joins a real candidate in a phrase,
+       grows no title and counts toward no passage. An italic English title around a foreign word stays in pieces
+       ("Studies of" + "mappoji" + "temples"), so the foreign word keeps the place it had. Inside a real candidate's
+       phrase or grown title such a word is a title word, as before ("Shin" of "Shin kokin wakashū"). These forms go
+       last in the requests, so a dollar limit holds them back first ("italic words in the English word list").
+     - **Growth crosses an English word between two candidates in one italic run** (`grow_english`): "yoi no sō" is one
+       form, while an English word at the run's edge still stops it.
+     - **What they add** (measured free on the 19 reference books, 2026-11-27):
+       - 10,579 word forms in all, about $18.81 at worst to send and $11.56 expected; the median worst case is $0.99 a
+         book, at most $1.91. The italic rule's added forms (9,498) are most of it.
+       - Every place the saved answers tagged before keeps a place: 30,383 keep their word form. 456 became part of a
+         longer form, mostly a foreign phrase ("saróng búlan", "Zoku honchō ōjōden"). 47 were split, mostly by the
+         bracket rule ("moxibustion kyū"). None was lost.
+     - **What they come back as** (a paid test on four books with language_v4, 2026-11-27, $3.50 for 3,787 forms):
+       - Of the italic rule's forms, 259 of about 3,440 came back tagged with a language: qi, kami, mono, saṃsāra,
+         Bushidō, sushi, cited words such as *adobe*.
+       - Most of the rest are italic English titles and front matter, answered "english"; these add no review rows.
+       - Marked words come back tagged (hōe, māras, undō) or as names (Taishō, Śiva), and loanwords in roman type as
+         English (Mahāyāna, sūtra).
+       - No wrong language was found among the tagged forms.
+       - A narrower italic rule (common English words only beside other foreign text) would send about 18% fewer forms
+         and miss a few cited loanwords; the wide one is on.
    - **A comma or semicolon ends a phrase** (L3, 2026-11-21): consecutive candidates in one run are one phrase up to a
      word ending in `,` or `;` (with any closing quote or bracket after it), and title growth doesn't step across one
      either, in either direction or over a slash. Lists ("topeng, wayang"), an author and a title ("Saitō, “Hōshasei”"),
@@ -87,7 +119,7 @@ approved.
        forms would be held back than were shown, the review holds (see "Word forms not sent").
      - `LANG_FINDER_RULES` (testing only, see [Options](options.md)) turns rules off for a measurement; a run that used
        it says so in review.md.
-2. **The language step asks the AI** (`name_languages.py`, prompt `prompts/language_v3.md`): each word form with its
+2. **The language step asks the AI** (`name_languages.py`, prompt `prompts/language_v4.md`): each word form with its
    context, each snippet once per request, through OpenRouter with `data_collection: deny`. The context
    (`lib/langreq.py` `CTX`) is 10 words on each side of up to two places per form (a word is a piece with a letter or
    a CJK character; numbers and punctuation ride along without counting); a piece of CJK characters with no spaces
@@ -133,7 +165,14 @@ approved.
    forms): …", in plain words). Phrases English dictionaries
    list (*a priori*, *ad hoc*) count as English. (language_v3 is language_v1 with these two lines from language_v2,
    adopted after a paid check on the test items, 2026-11-13: 248 and 249 right against 246 and 232, the same one wrong
-   medium-confidence answer, no reply cut off.)
+   medium-confidence answer, no reply cut off.) **language_v4** (2026-11-27, #176) adds two rules:
+   - an italic word or phrase is tagged even when English dictionaries list it, unless it is a name or plainly English
+     (an English title, emphasis), and a loanword in roman type stays English;
+   - a word whose marks are the romanization's is in its language even when its plain letters spell an English word.
+   It names the class `italic_english`. A new language request on v4 never reuses an answer given on v3, since the
+   request's fingerprint includes the prompt; a `FROM=` rerun still applies saved answers by word form, and a form
+   that is new or changed has no saved answer: the step's line counts it as "not decided", and the review page shows
+   it as a row with no AI answer.
 3. **The decisions go into the work order** as `language_parts` (version 2: one row per word form, with its places;
    version 3 when a place spans several runs: such a row is `[page, [[mcid, first, last], …], form]`, every other row as
    in version 2. Only `lib/langreq.py` reads rows by their shape: `rows()` and `has_forms()`).
