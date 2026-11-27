@@ -114,18 +114,32 @@ def name(tag):
 
 _REG = {}
 def _registry():
-    """The IANA Language Subtag Registry's subtags (lib/langtag_registry.json, File-Date 2024-05-16), loaded once."""
+    """The IANA Language Subtag Registry's subtags (lib/langtag_registry.json, File-Date 2026-11-18, downloaded from IANA
+    on 2026-11-27 and converted by tools/langtag_registry.py: each variant with its Prefix tags, each deprecated region with
+    its Preferred-Value), loaded once."""
     if not _REG:
         import json, os
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'langtag_registry.json'), encoding='utf-8') as f: _REG.update(json.load(f))
     return _REG
 
+# "Custom Tag"'s refusal (Patrick, round 08): the review server's 400 reply and the page's own fallback say the same
+CUSTOM_REFUSED = ('This is not a valid language tag. A tag is a language code, sometimes followed by a script or region, '
+                  'such as ja-Latn or haw.')
+NO_VOICE_SCRIPTS = {'zyyy', 'zxxx', 'zzzz'}       # common, unwritten, unknown: no script to read (review 07, M3)
+def _private_region(r):
+    """AA, QM-QZ, XA-XZ and ZZ: the regions BCP 47 leaves to private use."""
+    r = r.lower()
+    return r in ('aa', 'zz') or len(r) == 2 and (r[0] == 'q' and 'm' <= r[1] <= 'z' or r[0] == 'x')
+
 def custom(value):
     """A person's own language tag ("Custom Tag" on the review page, Patrick 6g): the canonical tag when value is a
     well-formed BCP 47 tag of registered subtags (a language, then optionally a script, a region and variants; no
     extensions or private use), else None. Canonical as the pipeline's other tags: case, the shortest language subtag, a
-    deprecated language replaced by its preferred value, a suppressed script left out ('ms-Latn' → 'ms', 'en-Latn-US' →
-    'en-US')."""
+    deprecated language or region replaced by its preferred value, a suppressed script left out ('ms-Latn' → 'ms',
+    'en-Latn-US' → 'en-US'). Refused (review 07, M3): tags with no voice to switch to (und, mul, mis, zxx: the registry's
+    special scope), the scripts Zyyy, Zxxx and Zzzz, private use (qaa-qtz, Qaaa-Qabx, AA, QM-QZ, XA-XZ, ZZ), a deprecated
+    region with no preferred value, a variant given twice, and a variant whose registered Prefix the tag before it doesn't
+    start with ('fr-hepburn'; 'ja-Latn-hepburn' passes; a variant with no Prefix fits any tag, RFC 5646 §3.1.8)."""
     t = norm(value) if isinstance(value, str) else None
     if not t: return None
     reg = _registry(); parts = t.split('-')
@@ -133,19 +147,34 @@ def custom(value):
     info = reg['language'].get(lang)
     if info is None or lang == 'qaa': return None
     if isinstance(info, dict) and info.get('preferred'): lang = info['preferred']; info = reg['language'].get(lang, 0)
+    if isinstance(info, dict) and info.get('scope') in ('special', 'private-use'): return None
     rest, out = parts[1:], [lang]
     if rest and len(rest[0]) == 4 and rest[0].isalpha():
-        if rest[0].lower() not in reg['script']: return None
-        if not (isinstance(info, dict) and str(info.get('suppress', '')).lower() == rest[0].lower()): out.append(rest[0])
+        sc = rest[0].lower()
+        if sc not in reg['script'] or sc in NO_VOICE_SCRIPTS or sc.startswith('qa'): return None
+        if not (isinstance(info, dict) and str(info.get('suppress', '')).lower() == sc): out.append(rest[0])
         rest = rest[1:]
     if rest and (len(rest[0]) == 2 and rest[0].isalpha() or len(rest[0]) == 3 and rest[0].isdigit()):
-        if rest[0].lower() not in reg['region']: return None
-        out.append(rest[0]); rest = rest[1:]
+        rg = reg['region'].get(rest[0].lower(), None) if isinstance(reg['region'], dict) else (0 if rest[0].lower() in reg['region'] else None)
+        if rg is None or _private_region(rest[0]): return None
+        if isinstance(rg, dict) and rg.get('deprecated'):
+            if not rg.get('preferred'): return None
+            out.append(rg['preferred'])
+        else: out.append(rest[0])
+        rest = rest[1:]
+    seen = set()
     for v in rest:
-        if v.lower() not in reg['variant']: return None
+        vl = v.lower()
+        if vl in seen: return None
+        seen.add(vl)
+        variants = reg['variant']
+        if vl not in variants: return None
+        prefixes = variants.get(vl) if isinstance(variants, dict) else []
+        before = '-'.join(out).lower()
+        if prefixes and not any(before == p.lower() or before.startswith(p.lower() + '-') for p in prefixes): return None
         out.append(v)
     tag = '-'.join(out)
-    return tag if norm(tag) == tag else None
+    return norm(tag) if norm(tag) else None
 
 def registered(tag):
     """True for a tag custom() would give back unchanged: a person's custom tag the executor may write."""

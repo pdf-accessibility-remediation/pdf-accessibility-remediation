@@ -1990,11 +1990,12 @@ function langUnplaced(u) {
 // browser. The book's PDF is never changed. GET /boxes says where the boxes come from and which places a tag misses.
 var BOXES = null, boxPoll = null;                        // var: boxesLoad runs at boot, before this line (a let here was a TDZ error)
 var CUSTOM_NAMES = {};                                   // 6g: names the server gave for custom tags this session
+var CUSTOM_REFUSED = 'This is not a valid language tag. A tag is a language code, sometimes followed by a script or region, such as ja-Latn or haw.';   // lib/langtag.py CUSTOM_REFUSED: keep in step
 async function langCustom(row) {                         // "Use This Tag": the server checks the tag (registered subtags) and gives its canonical form
   const f = row.querySelector('input[data-lang="customfield"]'), err = document.getElementById(f.getAttribute('aria-describedby'));
   let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
-  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || 'This is not a valid language tag.'; err.hidden = false; f.focus(); return; }
+  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   const id = row.dataset.id;
   langSet(id, 'changed', b.tag); persist(); langRedrawRow(id); progressLang();

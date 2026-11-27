@@ -404,11 +404,14 @@ def test_6g_custom_tag_is_checked_canonical_and_applied(R, monkeypatch, tmp_path
         st, b, _ = call(port, '/lang-tag', {'tag': 'Tlh'})
         assert st == 200 and json.loads(b) == {'tag': 'tlh', 'name': None}
         st, b, _ = call(port, '/lang-tag', {'tag': 'not a tag'})
-        assert st == 400 and json.loads(b)['error'] == 'This is not a valid language tag.'
+        assert st == 400 and json.loads(b)['error'] == ('This is not a valid language tag. A tag is a language code, sometimes '
+                                                        'followed by a script or region, such as ja-Latn or haw.')   # Patrick, round 08
+        st, b, _ = call(port, '/lang-tag', {'tag': 'fr-hepburn'})                  # review 07 M3: a variant out of place
+        assert st == 400 and json.loads(b)['error'] == langtag.CUSTOM_REFUSED
     finally: stop(port, t)
     data = core.load(str(R / 'review_items.json')); ai = core.load(str(R / 'workorder.ai.json'))
     lid = next(it['id'] for it in data['items'] if it.get('kind') == core.LANG_KIND)
-    wo = core.apply_decisions(ai, data['items'], {lid: {'status': 'changed', 'value': 'tlh'}})
+    wo = core.apply_decisions(ai, data['items'], {lid: {'status': 'changed', 'value': 'TLH'}})   # canonicalized in core (M3)
     f = wo['language_parts']['forms'][0]
     assert (f['lang'], f['tag'], f.get('custom')) == ('tlh', True, True)
     wo2 = json.loads(json.dumps(wo)); dropped = core.check(str(R), wo2)           # the check Finish and the draft use
@@ -442,3 +445,12 @@ def test_6l_gaps_link_their_cards():
 def test_6h_the_cost_card_says_nothing_about_readings():
     js = open(os.path.join(PIPE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert 'tagged by the reading printed beside' not in js
+
+
+def test_round08_custom_tag_refusal_text_in_the_page_fallback():
+    """The page's own fallback (a 400 with no error text) says what the server says (Patrick, round 08)."""
+    from lib import langtag
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "var CUSTOM_REFUSED = '" + langtag.CUSTOM_REFUSED + "';" in page
+    assert 'err.textContent = b.error || CUSTOM_REFUSED;' in page and "'This is not a valid language tag.'" not in page
+

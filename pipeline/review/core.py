@@ -1179,6 +1179,8 @@ def apply_decisions(ai_wo, items, decisions):
             if st == 'rejected': f['tag'] = False; f['decided'] = 'remove' if f.get('current') else 'untagged'   # the PDF's own tag: removed
             elif st == 'changed' and d.get('value'):
                 f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
+                if not langtag.valid_part(f['lang']): f['lang'] = langtag.custom(f['lang']) or f['lang']   # review 07 M3: a saved
+                                                  # custom value in canonical form, so the check below never drops it untagged
                 if not langtag.valid_part(f['lang']) and langtag.registered(f['lang']): f['custom'] = True   # Patrick (6g): a person's own tag
                 else: f.pop('custom', None)
             elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the Tag" (review 08, M5)
