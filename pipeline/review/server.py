@@ -57,8 +57,8 @@ from . import core, acrobat as AC
 from lib import runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
-SERVED = ('figures', 'ocr_words')
-MAX_BODY = 256 << 20                                  # the largest POST body read (a long book's choices are a few MB)                     # folders under _audit/ whose files the page shows
+SERVED = ('figures', 'ocr_words')                     # folders under _audit/ whose files the page shows
+MAX_BODY = 256 << 20                                  # the largest POST body read (a long book's choices are a few MB)
 
 class Server(ThreadingHTTPServer):
     """The default listen queue is 5. While PDFium renders the first page images the accept loop stalls, a page full of
@@ -376,8 +376,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             if b.get('kind') == 'form' and it is not None:
                 lg = name(b.get('lang')) or 'no language yet'
                 return f'Word form: {it.get("label")} · Language: {lg} · PDF {pno}' + (' · not tagged yet' if res.get('dashed') else '')
-            who = 'tagged by the publisher' if b.get('kind') == 'publisher' else 'tagged by a fixed rule'
-            return f'Language: {name(b.get("lang")) or "unknown"} · {who} · PDF {pno}'
+            who = {'publisher': ' · tagged by the publisher', 'fixed': ' · tagged by a fixed rule'}.get(b.get('kind'), '')   # review 05 L4
+            return f'Language: {name(b.get("lang")) or b.get("lang") or "unknown"}{who} · PDF {pno}'
         with copies.lock:
             if AC_sha(src['pdf']) != res.get('sha256'): return 409, {'preparing': True, 'error': 'The PDF changed: the boxes are being prepared again.'}
             out = copies.new_path(AC.stem_of(data.get('book') or data.get('pdf')))

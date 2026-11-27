@@ -67,8 +67,15 @@ def winpath(p):
     return (r.stdout or '').strip() if r is not None and r.returncode == 0 else None
 
 
+_ACRO = {}
 def find_windows_acrobat():
-    """The WSL path of Acrobat.exe or AcroRd32.exe from App Paths, or None."""
+    """The WSL path of Acrobat.exe or AcroRd32.exe from App Paths, or None; looked up once for the server's life (review 05
+    L5: up to eight reg.exe calls through interop)."""
+    if 'path' not in _ACRO: _ACRO['path'] = _find_windows_acrobat()
+    return _ACRO['path']
+
+
+def _find_windows_acrobat():
     for key in APP_KEYS:
         for view in ('/reg:64', '/reg:32'):
             r = _run(['reg.exe', 'query', key, '/ve', view], cwd='/mnt/c' if os.path.isdir('/mnt/c') else None)
@@ -95,8 +102,8 @@ def sweep(base):
         d = os.path.join(base, name)
         try:
             with open(os.path.join(d, 'pid'), encoding='utf-8') as f: pid = int(f.read().strip() or 0)
-        except (OSError, ValueError): pid = 0
-        if pid and _pid_alive(pid): continue
+        except (OSError, ValueError): continue         # review 05 L5: a pid that can't be read is left alone, as sweep_drafts does
+        if not pid or _pid_alive(pid): continue
         shutil.rmtree(d, ignore_errors=True)
 
 
@@ -111,8 +118,9 @@ class Copies:
             base = windows_temp() if self.plat == 'wsl' else None
             if base:
                 sweep(base)
-                self._dir = tempfile.mkdtemp(prefix=PREFIX, dir=base)
-                with open(os.path.join(self._dir, 'pid'), 'w', encoding='utf-8') as f: f.write(str(os.getpid()))
+                tmp = tempfile.mkdtemp(prefix='.' + PREFIX, dir=base)      # review 05 L5: the pid goes in before the folder takes
+                with open(os.path.join(tmp, 'pid'), 'w', encoding='utf-8') as f: f.write(str(os.getpid()))   # a name the sweep reads
+                self._dir = os.path.join(base, os.path.basename(tmp)[1:]); os.rename(tmp, self._dir)
             else:
                 self._dir = os.path.join(self.draft_dir, 'copies'); os.makedirs(self._dir, exist_ok=True)
         return self._dir

@@ -121,10 +121,12 @@ def test_text_drawn_inside_a_form(tmp_path):
 
 
 def test_publisher_and_fixed_rule_labels(tmp_path):
-    src = edit(book(tmp_path), str(tmp_path / 'pub.pdf'), lambda p: tag(p, 2, 'fr'))       # the publisher's own tag on "Other"
-    t = edit(src, str(tmp_path / 't.pdf'), lambda p: tag(p, 0, 'ko'))                   # a tag the input doesn't have
-    kinds = sorted(b['kind'] for b in LB.from_tags(t, src, {})['pages'][1])
-    assert kinds == ['fixed', 'publisher']
+    """review 05 L4: "tagged by a fixed rule" only for kana and hangul; any other tag the input lacks gets no "tagged by"."""
+    src = book(tmp_path, runs=[{'text': '한국어', 'font': 'F2'}, {'text': 'Kokinshu'}, {'text': 'Other'}, {'text': 'Aloha'}])
+    src = edit(src, str(tmp_path / 'pub.pdf'), lambda p: tag(p, 2, 'fr'))       # the publisher's own tag on "Other"
+    t = edit(src, str(tmp_path / 't.pdf'), lambda p: (tag(p, 0, 'ko'), tag(p, 3, 'haw')))   # tags the input doesn't have
+    kinds = sorted((b['lang'], b['kind']) for b in LB.from_tags(t, src, {})['pages'][1])
+    assert kinds == [('fr', 'publisher'), ('haw', 'other'), ('ko', 'fixed')]
 
 
 def test_dashed_boxes_from_the_places(tmp_path):
@@ -357,3 +359,20 @@ def test_review_again_takes_the_boxes_from_the_current_result(R, tmp_path, monke
         with pikepdf.open(cmd[3]) as pdf: assert len(pdf.pages[0].obj.Annots) == 1 and '/ReviewCopy' in pdf.docinfo
         assert LB.sha256(result) == sha and sorted(os.listdir(run_dir)) == ['book_remediated.pdf', 'record.json']
     finally: stop(port, t)
+
+
+def test_l5_empty_title_and_the_sweep_edges(tmp_path, monkeypatch):
+    src = edit(book(tmp_path), str(tmp_path / 'notitle.pdf'), lambda p: p.docinfo.__setitem__('/Title', ''))
+    out = LB.write_copy(src, str(tmp_path / 'c.pdf'), LB.from_places(src, places()), 1, stem='My Book')
+    with pikepdf.open(out) as pdf: assert str(pdf.docinfo['/Title']) == 'My Book (Review Copy, Not for Release)'
+    base = tmp_path / 'wt'; base.mkdir()
+    odd = base / (AC.PREFIX + 'odd'); odd.mkdir(); (odd / 'pid').write_text('not a number')
+    AC.sweep(str(base)); assert odd.exists()                                    # a pid that can't be read is left alone
+    monkeypatch.setattr(AC, 'windows_temp', lambda: str(base))
+    c = AC.Copies(str(tmp_path / 'd'), plat='wsl'); d = c.folder()
+    assert os.path.basename(d).startswith(AC.PREFIX) and open(os.path.join(d, 'pid')).read() == str(os.getpid())
+    assert not [x for x in os.listdir(base) if x.startswith('.')]                # the pid went in before the folder took its name
+    calls = Fake({}); monkeypatch.setattr(AC, 'RUN', calls); AC._ACRO.clear()
+    AC.find_windows_acrobat(); n = len(calls.calls); AC.find_windows_acrobat()
+    assert len(calls.calls) == n                                                 # looked up once for the server's life
+    AC._ACRO.clear(); c.remove()

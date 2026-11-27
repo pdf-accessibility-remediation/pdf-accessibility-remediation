@@ -289,8 +289,10 @@ def from_tags(tagged_pdf, input_pdf, places, doc_lang=None):
         keys = collections.Counter(form_of_char.get(id(c)) for c in cs)
         key = next((k for k, _n in keys.most_common() if k), None)
         lg = el_lang.get(og)
-        kind = 'form' if key else ('publisher' if any(ilang.get((pno, c['text'], round(c['x0']), round(c['top']))) and
-                                                      same_tag(ilang.get((pno, c['text'], round(c['x0']), round(c['top']))), lg) for c in cs) else 'fixed')
+        pub = any(ilang.get((pno, c['text'], round(c['x0']), round(c['top']))) and same_tag(ilang.get((pno, c['text'], round(c['x0']), round(c['top']))), lg) for c in cs)
+        from lib import scripts
+        # review 05 L4: "fixed" only for kana and hangul (the executor's own rule); any other tag says no "tagged by"
+        kind = 'form' if key else 'publisher' if pub else 'fixed' if scripts.kind(''.join(c['text'] for c in cs)) in ('kana', 'hangul') else 'other'
         boxes[pno].append({'form': key, 'lang': lg, 'kind': kind, 'rects': line_boxes(cs, fr)})
     return {'pages': dict(boxes), 'flags': flags, 'not_shown': dict(not_shown), 'skipped_pages': sorted(skipped), 'dashed': False}
 
@@ -305,7 +307,7 @@ def _ap(pdf, rect, color, width, dashed):
     return pdf.make_stream(s.encode(), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, w, h])
 
 
-def write_copy(base, out, res, page, form_key=None, comment=None, title_suffix=' (Review Copy, Not for Release)'):
+def write_copy(base, out, res, page, form_key=None, comment=None, title_suffix=' (Review Copy, Not for Release)', stem=None, pages=None):
     """The review copy: base with a Square annotation per box (amber and 2.5 pt for form_key's boxes, blue and 1.25 pt
     for the rest, dashed before the tags exist), not printing and locked, with an appearance stream; opening at `page`
     (/OpenAction); its Title (and XMP title) marked, and /ReviewCopy in its document information. comment(box) gives each
@@ -332,7 +334,7 @@ def write_copy(base, out, res, page, form_key=None, comment=None, title_suffix='
             if annots: pg.obj.Annots = pikepdf.Array(annots)
         if 1 <= page <= len(pdf.pages):
             pdf.Root.OpenAction = pikepdf.Array([pdf.pages[page - 1].obj, pikepdf.Name('/Fit')])
-        title = str(pdf.docinfo.get('/Title') or '') + title_suffix
+        title = (str(pdf.docinfo.get('/Title') or '').strip() or stem or os.path.splitext(os.path.basename(base))[0]) + title_suffix   # review 05 L5
         pdf.docinfo['/Title'] = title
         pdf.docinfo['/ReviewCopy'] = 'Not for release: language tag boxes drawn for the review. The book\'s PDF is not changed.'
         try:

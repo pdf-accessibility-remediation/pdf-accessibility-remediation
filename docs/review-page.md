@@ -259,7 +259,7 @@ It opens with one paragraph, the same on every PDF:
 
 ### Open in Acrobat
 
-Each page in a row's places ("1 place · PDF 58") opens the book in Adobe Acrobat (or Acrobat Reader) at that page, and
+Each page in a row's places ("1 place · PDF 58"; a screen reader hears "Open PDF 58 in Acrobat") opens the book in Adobe Acrobat (or Acrobat Reader) at that page, and
 "Show All Word Forms in Acrobat", at the top of the section, opens it at the first page that holds a word form (#143).
 Acrobat opens a **review copy**, marked "(Review Copy, Not for Release)" in its title, with a box around each language
 tag on every page:

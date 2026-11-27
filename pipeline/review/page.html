@@ -1962,7 +1962,7 @@ function langUnplaced(u) {
 // browser. The book's PDF is never changed. GET /boxes says where the boxes come from and which places a tag misses.
 let BOXES = null, boxPoll = null;
 const ACRO_COPY = 'Acrobat opens a review copy marked "Not for Release"; the book\'s PDF is not changed.';
-function acroLink(p) { return '<button type="button" class="lang-pdf" data-lang="acrobat" data-page="' + esc(p) + '" aria-label="Open PDF page ' + esc(p) + ' in Acrobat">PDF ' + esc(p) + '</button>'; }
+function acroLink(p) { return '<button type="button" class="lang-pdf" data-lang="acrobat" data-page="' + esc(p) + '" aria-label="Open PDF ' + esc(p) + ' in Acrobat">PDF ' + esc(p) + '</button>'; }
 function acroHelp() {
   const b = BOXES || {}, kinds = ' a thick amber box for the word form you opened, thin blue boxes for the others.';
   if (b.state === 'preparing') return 'Preparing the boxes… ' + ACRO_COPY;
@@ -2010,7 +2010,7 @@ async function acroOpen(page, form, all) {
     if (b.opened === 'acrobat') return say('Opened in Acrobat' + (all ? ' at PDF page ' + esc(b.page) : '') + '.');
     return say('Acrobat was not found on this computer. <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Open the Review Copy in the Browser</a>');
   }
-  say('The boxes are taking long to prepare. Try again in a minute.');
+  say('The boxes are taking a long time to prepare. Try again in a minute.');
 }
 function renderLanguages() {
   if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced) || OCR_ONLY) { langBox.hidden = true; return; }

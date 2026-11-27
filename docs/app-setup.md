@@ -102,6 +102,10 @@ Acrobat or Acrobat Reader on this computer:
   (both registry views, the machine's and the user's), started through WSL with `/A "page=N"`. WSL is recognized by
   `WSL_DISTRO_NAME` or "microsoft" in `/proc/version`. The copy is written to the Windows temporary folder.
 - **Linux, or WSL without Windows interop:** no Acrobat is started; the page offers the copy in the browser.
+- **Windows-side clean-up:** each review page's copies sit in a folder of their own in the Windows temporary folder, named
+  with its process number, and a later review page removes the folders whose review page has stopped. A review page in
+  another WSL distribution can't see that number, so it may take another distribution's open review page for stopped
+  and remove its copies: run the app's review pages from one WSL distribution.
 
 ## Limits
 
