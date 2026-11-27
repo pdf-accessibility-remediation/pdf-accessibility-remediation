@@ -36,12 +36,14 @@ CONTEXT = CTX['size']           # kept for callers that read the old name
 SNIPPETS_PER_FORM = 2           # contexts per form: the first place, and one more (italic vs roman, or a later chapter)
 FORMS_PER_REQUEST = 150
 LOCAL = ('cjk:kana', 'cjk:hangul')                     # decided locally (lib/scripts.py), never sent
-ORDER = ['existing', 'cjk', 'marks', 'hawaiian', 'script', 'passage', 'accented', 'latin', 'unknown']   # request order (review 02, L4)
+ORDER = ['existing', 'cjk', 'marks', 'hawaiian', 'script', 'passage', 'accented', 'latin', 'unknown', 'italic_english']   # request order (review 02, L4);
+                                                    # italic words on the English list last (#176 item 7 c): held back first
 WHY = {'language', 'name', 'english', 'indeterminate', 'unsure', 'varies'}
 CONF = {'high', 'medium', 'low'}
 
 def group_of(classes):
-    c = classes[0] if classes else 'unknown'
+    classes = [c for c in classes if c != 'italic_english'] or classes   # a real candidate's phrase that took in an italic
+    c = classes[0] if classes else 'unknown'                            # English-list word keeps its own group (#176 item 7 c)
     for g in ORDER:
         if c == g or c.startswith(g + ':') or c.startswith(g): return g
     return 'unknown'
@@ -366,7 +368,7 @@ NO_ANSWER = ('echo', 'tag', 'invalid', 'not_answered', 'cut_off', 'failed', 'unr
 KIND_WORDS = {'existing': 'language tags already in the PDF', 'cjk': 'words in Chinese, Japanese or Korean characters',   # #159: plain names
               'marks': 'words with macrons or other marks', 'hawaiian': 'Hawaiian-looking words', 'script': 'words in other scripts',
               'passage': 'passages', 'accented': 'words with accents', 'latin': 'other Latin-script words',
-              'unknown': 'words not in the English word list'}
+              'unknown': 'words not in the English word list', 'italic_english': 'italic words in the English word list'}
 
 def no_answer(ids, dropped, finish=None):
     """{id: NO_ANSWER code} for one request's ids with no decision: echo, tag or invalid from the id's own dropped answer;

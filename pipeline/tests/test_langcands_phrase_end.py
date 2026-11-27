@@ -12,13 +12,19 @@ from test_language_phrases import wo_of, apply_verify, spans  # noqa: E402
 from test_langcands_adjacent import mixed  # noqa: E402
 
 
+
+def real(places):
+    """The places of real candidates: an italic word on the English list (#176 item 7 c, class `italic_english`) is a place of its
+    own, never joined to one; these tests check growth and phrase ends, so they leave those places out."""
+    return [p for p in places if p['class'] != ['italic_english']]
+
 def I(t): return ('F6', t)
 def R(t): return ('F1', t)
 
 
 def found(tmp_path, lines, name='l.pdf'):
     src = langpdf.build_lines(str(tmp_path / name), lines)
-    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     return c
 
 
@@ -104,7 +110,7 @@ def test_on_an_ocr_pattern_page_a_comma_inside_a_multi_word_run_ends_the_phrase(
     src = langpdf.build_lines(str(tmp_path / 'o.pdf'), [[{'text': t, 'font': f} for f, t in line]])
     with pikepdf.open(src) as pdf:
         assert langjoin.reading(1, plpages.Pages(src).pages[0].chars, langjoin.Structure(pdf), {'join', 'inrun', 'cross'}).kind == 'ocr'
-        c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+        c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     assert [p['form'] for p in c['places']] == ['Velunka Toramio', 'Pasquet']
 
 

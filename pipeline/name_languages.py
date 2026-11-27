@@ -7,7 +7,7 @@ read_pages.py, with its own model (LANGUAGE_MODEL) and limit (LANGUAGE_MAX_USD).
 The candidates are the audit's (AUDIT_DIR/lang_candidates.json, lib/langcands.py). On a scanned book whose work order
 gives OCR words or pages a reading (ocr_words, page_readings), they are found again over what a screen reader speaks
 (review 02, M5). The PDF's own language tags (lib/langcands.existing) go too, so a person can confirm, correct or remove
-them. lib/langreq.py builds the requests with prompts/language_v3.md: one decision per printed form, about 15 words of
+them. lib/langreq.py builds the requests with prompts/language_v4.md: one decision per printed form, about 15 words of
 context, each snippet once per request, data_collection deny. The decisions become workorder.json's `language_parts`.
 
     RUN_DIR/language_estimate.json   --dry-run: the worst case and expected cost (lib/costs.py adds it to the PDF's)
@@ -40,7 +40,8 @@ from lib import aistatus, plumb_fix, plpages, langcands, langreq, costhistory, c
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 RULE_NAME = hanreading.RULE
-PROMPT_NAME = 'language_v3.md'                   # v1 with v2's form echo and dictionary-phrase line (adopted 2026-11-13, 11 §2)
+PROMPT_NAME = 'language_v4.md'                   # v3 with the italics and marks rules (#176 item 7 e, Patrick 2026-11-26); v3: v1 with
+                                                 # v2's form echo and dictionary-phrase line (adopted 2026-11-13, 11 §2)
 DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'   # kept after round 15's experiment: Opus 5.5 no more accurate at 2.2 times the cost
 CHARS_PER_TOKEN = 3.5
 

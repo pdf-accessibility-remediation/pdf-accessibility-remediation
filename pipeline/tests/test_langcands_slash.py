@@ -10,12 +10,18 @@ from lib import plumb_fix, plpages, langcands  # noqa: F401,E402
 from test_language_parts import apply_verify, part  # noqa: E402
 
 
+
+def real(places):
+    """The places of real candidates: an italic word on the English list (#176 item 7 c, class `italic_english`) is a place of its
+    own, never joined to one; these tests check growth and phrase ends, so they leave those places out."""
+    return [p for p in places if p['class'] != ['italic_english']]
+
 def body(*pieces): return [f'/{f} 11 Tf ' + langpdf.show(f, t) for f, t in pieces]
 
 
 def grown(tmp_path, runs, name='s.pdf'):
     src = langpdf.build(str(tmp_path / name), [{'body': b} if isinstance(b, list) else b for b in runs])
-    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True)
+    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True); c['places'] = real(c['places'])
     return src, [(p['mcid'], p['form'], p['text']) for p in c['places']], c['words']['1']
 
 
@@ -82,7 +88,7 @@ def test_apply_tags_the_grown_line_with_its_slashes_and_verify_matches(tmp_path)
     every tag, the five checks clean."""
     runs = [{'body': body(('F1', 'In the poem '), ('F6', 'tamayura no / tsuyu mo namida mo / todomarazu'), ('F1', ', she wept.'))}]
     src = langpdf.build(str(tmp_path / 'g.pdf'), runs)
-    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True)
+    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True); c['places'] = real(c['places'])
     (p,) = c['places']
     _, out, log, v = apply_verify(tmp_path, runs, [part(1, p['mcid'], p['first'], p['last'], 'ja-Latn')])
     lp = log['language_parts']

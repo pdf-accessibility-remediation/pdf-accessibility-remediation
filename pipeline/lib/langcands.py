@@ -66,6 +66,9 @@ PERIOD_END = re.compile(r'\.[”"’»)\]}]*\s*$')    # a period ends one too (r
 _SHORT = re.compile(r'\d[\d,]*|[^\W\d_]{1,2}|(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}')   # except after a short core:
 
 
+BRACKET_CLOSE = re.compile(r'[)\]}][”"’»]*[.,;:!?]*\s*$')   # #176 item 7 a: a bracket between two words ends a phrase
+BRACKET_OPEN = re.compile(r'^\s*[“"‘«]*[(\[{]')               # ("moxibustion (kyū)": "kyū" alone)
+
 def period_end(t):
     """A word ending in a period (any closing quote or bracket after it) ends a phrase, unless its core is a number ("1."),
     one or two letters ("K.", "St.", "pp.") or initials of one or two letters each ("D.T."). No list of abbreviations:
@@ -200,15 +203,27 @@ GEMINATE = re.compile(r'([kgsztdbpfhmr])\1')         # Hepburn's doubled consona
 def other_script(t):
     return next((n for n, rx in SCRIPTS if rx.search(t)), None)
 
-def classify(core, italic=False):
-    """The classes of one Latin or other-script word (CJK is found per stretch, not here). [] when it is no candidate."""
+def marked(word):
+    """The word carries romanization marks, other accents or an ʻokina, and is not on the English list as printed (#176,
+    item 7 b): hōe, māras, sūtra, Mahāyāna. café and naïve, listed with their accents, are English as before."""
+    if not (ROMAN.search(word) or ACCENTED.search(word) or HAW_MARK.search(word) or ocrwords.OKINA in word or ocrwords.okina_lookalike(word)):
+        return False
+    L = wordlist(); n = unicodedata.normalize('NFC', word).lower().replace('’', "'")
+    if n in L or n.replace("'", '') in L: return False
+    parts = [x for x in re.split(r"[-‐‑]", n) if x]
+    return not (len(parts) > 1 and all(x in L or not (ROMAN.search(x) or ACCENTED.search(x) or HAW_MARK.search(x)) and in_english(x) for x in parts))
+
+def classify(core, italic=False, extra=()):
+    """The classes of one Latin or other-script word (CJK is found per stretch, not here). [] when it is no candidate.
+    extra: the finder's rules; with 'marked' (#176, item 7 b) a marked word whose letters without marks are on the English
+    list is a candidate (hōe, māras); without it such a word is English (Patrick, 2026-11-12, the rule before)."""
     if not core: return []
     s = other_script(core)
     if s: return [f'script:{s}']
     letters = sum(1 for ch in core if ch.isalpha())
     if not LATIN.search(core) or letters < 2 or NUMERAL.fullmatch(core): return []
     if ocrwords.URL.search(core) or core.lower() in ('http', 'https', 'www', 'doi'): return []
-    if in_english(core): return []
+    if in_english(core) and not ('marked' in extra and marked(core)): return []
     cls = []
     shape = ocrwords.hawaiian_shape(core)
     okina = ocrwords.OKINA in core or ocrwords.okina_lookalike(core)
@@ -329,12 +344,15 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
         if 'joined_from' in w: w.setdefault('cls', []); continue       # the second half: classified with the first, on its turn (#140)
         form = w.get('joined', t)
         it = all(italic(c.get('fontname')) for c in w['chars'] if c['text'].strip())
-        w['italic'] = it; w['cls'] = classify(form, it); w['form'] = form
+        w['italic'] = it; w['cls'] = classify(form, it, extra); w['form'] = form
         if not w['cls'] and extra and LATIN.search(form) and not NUMERAL.fullmatch(form) and not ocrwords.URL.search(form) \
-                and not other_script(form) and not in_english(form):
+                and not other_script(form):
             n_ = sum(1 for ch in form if ch.isalpha())
-            if 'italic' in extra and it and n_ >= 2: w['cls'] = ['unknown']; w['src'] = 'italic'      # #136: italics, 2+ letters
-            elif 'looser' in extra and n_ >= 3 and not form.isupper(): w['cls'] = ['unknown']; w['src'] = 'looser'   # #136: 3+, capitals too
+            en = in_english(form)
+            if 'italic' in extra and it and n_ >= 2 and not en: w['cls'] = ['unknown']; w['src'] = 'italic'      # #136: italics, 2+ letters
+            elif 'italic_english' in extra and it and n_ >= 2 and en: w['cls'] = ['italic_english']; w['src'] = 'italic_english'   # #176 item 7 c:
+                                                     # the author's italics are the signal, English list or not (mono, kami, qi)
+            elif 'looser' in extra and n_ >= 3 and not form.isupper() and not en: w['cls'] = ['unknown']; w['src'] = 'looser'   # #136: 3+, capitals too
         if w['cls'] and 'hy_to' in w and hyphen_english(t, w['hy_to']['text']):                   # "long-" / "standing" (#140)
             spelling = (t + w['hy_to']['text']).lower()
             if not (keep and spelling in keep):      # a spelling the book prints whole stays a candidate: madjoe, bumbye (#140)
@@ -409,13 +427,22 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             if opens(a): return any(closes(b) for b in range(n + 1, min(len(words), a + QUOTE_WINDOW)))
         return False
     def phrase_end(n):
-        return 0 <= n < len(words) and bool(PHRASE_END.search(words[n]['all']) or period_end(words[n]['all'])) and not quoted_inside(n)
+        """A phrase ends after word n: a comma, semicolon or period (outside quotes), or (#176 item 7 a, rule 'brackets') a
+        bracket closing after it or opening before the next word."""
+        if not 0 <= n < len(words): return False
+        if 'brackets' in extra and (BRACKET_CLOSE.search(words[n]['all']) or (n + 1 < len(words) and BRACKET_OPEN.match(words[n + 1]['all']))):
+            return True
+        return bool(PHRASE_END.search(words[n]['all']) or period_end(words[n]['all'])) and not quoted_inside(n)
     def is_italic(x): return bool(x['chars']) and all(italic(c.get('fontname')) for c in x['chars'] if c['text'].strip())
     def form_cls(grp):
         form = ' '.join(x.get('form', x['text']) for n_, x in enumerate(grp)
                         if (n_ == 0 or 'joined_from' not in x) and (x.get('form') or x['text']))   # a rejoined half once; a slash never
         return form, [c for x in grp for c in x['cls']]
     def candidate(x): return bool(set(x.get('cls') or []) - {'title'})   # a class of its own, not only growth's
+    def real(x): return bool(set(x.get('cls') or []) - {'title', 'italic_english'})   # #176 item 7 c: a candidate not only through the
+                                                 # italics on an English-list word: such a word never joins a real candidate
+                                                 # in a phrase ("The Remembered Shadow of the" stays apart from "Yi"), grows
+                                                 # no title, bridges nothing (d) and counts toward no passage
     def run_pieces(k0, j0):
         """Words k0..j0 in stretches of one run each (a word with no characters stays with the stretch it is in):
         [((first, last), words)] for the stretches that hold a candidate."""
@@ -456,15 +483,24 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                               source=sorted(set(places[-1].get('source') or []) | {'grow'}), breaks=brk)
         if first_m is not None: places[-1].update(_first_mcid=first_m, half=True)   # step 5: its first half's run may become a passage;
                                                                                     # half: lib/langreq.forms numbers forms by their other places
+    def finish(grp, k, j):
+        form, cls = form_cls(grp)
+        if grp[0].get('half_cls') and not grp[0].get('phrase'):     # its first half has no place (drawn across two runs: no mcid):
+            return                                                  # neither has, as before #140, never half a word tagged
+        first_m = None
+        if grp[0].get('half_cls'): form, cls, first_m = grp[0]['phrase']   # a second half in its own run: its first half's
+        if grp[-1].get('hy_to', {}).get('half_cls'): grp[-1]['hy_to']['phrase'] = (form, cls, grp[-1]['mcid'])    # form and classes (#140): one form, two places
+        emit(grp, (k, j), form, cls, first_m)
+    covered = set()                                  # #176 item 7 c: the words the real candidates' phrases hold
     k, last_end = 0, -1
     while k < len(words):
         w = words[k]
-        if not w.get('cls') or w['mcid'] is None: k += 1; continue
+        if not w.get('cls') or w['mcid'] is None or not real(w): k += 1; continue   # italic English-list words: after (below)
         j = k
         while j + 1 < len(words) and words[j + 1].get('cls') and words[j + 1]['mcid'] == w['mcid'] and not words[j].get('half_cls') \
-                and not phrase_end(j):           # a phrase ends at the second half of a broken word (#140): its form stays the first half's;
+                and not phrase_end(j) and real(words[j + 1]):           # a phrase ends at the second half of a broken word (#140): its form stays the first half's;
             j += 1                               # and at a comma or semicolon (L3)
-        if grow:                                     # a title's whole extent (review 06, M4): the voice switches once, not mid-title
+        if grow and real(w):                         # a title's whole extent (review 06, M4): the voice switches once, not mid-title
             m0 = w['mcid']
             def slash(i): return 0 <= i < len(words) and words[i]['all'].strip() == '/'
             def in_run(i, step):
@@ -505,9 +541,15 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                 for n_ in (i - 1, i + 1):                               # a piece of an English word the PDF draws apart ("Se lections",
                     if 0 <= n_ < len(words) and words[n_]['text'] and t.isalpha() and words[n_]['text'].isalpha():   # "Japa nese")
                         if in_english(words[n_]['text'] + t if n_ < i else t + words[n_]['text']) and not (in_english(t) and in_english(words[n_]['text'])): return False
+                if 'grow_english' in extra and real(words[i]): return True   # #176 item 7 d: a candidate of its own ("sō", by b)
                 if not in_english(t) or (t[:1].isupper() and romanized_shape(t) and not common_romanized(t)): return True
                 nx = i + step                                           # the word beyond, past any slash
                 while slash(nx): nx += step
+                if step != 0 and 'grow_english' in extra and 0 <= nx < len(words) and is_italic(words[i]) and is_italic(words[nx]) \
+                        and words[i]['mcid'] == words[nx]['mcid'] == words[i - step]['mcid'] \
+                        and (real(words[nx]) or not in_english(words[nx]['text'])) and same(nx, step):
+                    return True                          # #176 item 7 d: inside one italic run, an English-list word between two
+                                                         # candidates joins ("yoi" "no" "sō"); one at the run's edge still stops it
                 return step != 0 and len(t) <= 2 and t.islower() and 0 <= nx < len(words) and same(nx, step) and not in_english(words[nx]['text'])
             if all(is_italic(x) for x in words[k:j + 1]):                    # the italic run
                 while same(k - 1, -1) and (is_italic(words[k - 1]) or slash(k - 1)): k -= 1   # a slash is often set in roman
@@ -525,14 +567,21 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                 x = words[n_]
                 if not x.get('cls') and not slash(n_): x['cls'] = ['title']; x.setdefault('form', x['text']); x.setdefault('italic', is_italic(x))
         last_end = j
-        grp = words[k:j + 1]
-        form, cls = form_cls(grp)
-        if grp[0].get('half_cls') and not grp[0].get('phrase'):     # its first half has no place (drawn across two runs: no mcid):
-            k = j + 1; continue                                     # neither has, as before #140, never half a word tagged
-        first_m = None
-        if grp[0].get('half_cls'): form, cls, first_m = grp[0]['phrase']   # a second half in its own run: its first half's
-        if grp[-1].get('hy_to', {}).get('half_cls'): grp[-1]['hy_to']['phrase'] = (form, cls, grp[-1]['mcid'])    # form and classes (#140): one form, two places
-        emit(grp, (k, j), form, cls, first_m)
+        covered.update(range(k, j + 1))
+        finish(words[k:j + 1], k, j)
+        k = j + 1
+    # #176 item 7 c: the italic English-list words no real phrase took ("mono no aware", an italic English title's words),
+    # phrases of their own, after the real candidates' phrases and their growth, so they never block a title's growth
+    # ("Shin" of "Shin kokin wakashu") and never take in a real candidate
+    k = 0
+    while k < len(words):
+        w = words[k]
+        if k in covered or not w.get('cls') or w['mcid'] is None or real(w): k += 1; continue
+        j = k
+        while j + 1 < len(words) and j + 1 not in covered and words[j + 1].get('cls') and not real(words[j + 1]) \
+                and words[j + 1]['mcid'] == w['mcid'] and not words[j].get('half_cls') and not phrase_end(j):
+            j += 1
+        finish(words[k:j + 1], k, j)
         k = j + 1
     def pieces_outside(k0, j0, passage):
         """The stretches of words k0..j0 outside the passages' runs that hold a candidate (a word with a class of its own,
@@ -559,14 +608,14 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     out = []
     passage = set()
     for m, ws in by_run.items():
-        cand = sum(1 for w in ws if w.get('cls') and not w.get('half_cls'))   # #140: a second half counts only on its own
+        cand = sum(1 for w in ws if w.get('cls') and not w.get('half_cls') and real(w))   # #140: a second half counts only on its own
         if len(ws) >= PASSAGE_MIN and cand / len(ws) >= PASSAGE_SHARE:
             passage.add(m)
     pas = {}
     for m in sorted(passage):
         cs = runs[m]; ws = by_run[m]
         f = idx[id(ws[0]['chars'][0])][1]; l = idx[id(ws[-1]['chars'][-1])][1]
-        cls = sorted({c for w in ws if not w.get('half_cls') for c in w.get('cls', [])}) or ['unknown']
+        cls = sorted({c for w in ws if not w.get('half_cls') and real(w) for c in w.get('cls', [])}) or ['unknown']
         wi = [wix[id(w['chars'][0])] for w in ws if w['chars'] and id(w['chars'][0]) in wix]
         pas[m] = ({'page': pno, 'mcid': m, 'first': f, 'last': l, 'n': len(cs), 'text': ''.join(c['text'] for c in cs[f:l + 1]),
                     'form': ' '.join(w.get('form', w['text']) for w in ws), 'class': ['passage'] + cls,
@@ -605,9 +654,15 @@ def whole_spellings(words):
     return out
 
 RULES = ('join', 'inrun', 'cross')              # lib/langjoin: #150's join, #161's in-run and cross-run joins (all on)
-RULE_NAMES = RULES + ('grow', 'looser', 'italic', 'continuation')   # #136's three, measured; italic is on by default
-DEFAULT_RULES = RULES + ('italic',)             # the finder's default (audit.py, the language step, book(rules=None)):
-                                                # italic on by default (Patrick, 2026-11-21; report 21 §4: 46% tagged)
+EXTRA = ('looser', 'italic', 'continuation', 'brackets', 'marked', 'italic_english', 'grow_english')   # page_places' own rules
+RULE_NAMES = RULES + ('grow',) + EXTRA          # #136's three, measured; italic is on by default
+DEFAULT_RULES = RULES + ('italic', 'brackets', 'marked', 'italic_english', 'grow_english')
+                                                # the finder's default (audit.py, the language step, book(rules=None)):
+                                                # italic on by default (Patrick, 2026-11-21; report 21 §4: 46% tagged);
+                                                # #176 item 7 (Patrick, 2026-11-26): a bracket ends a phrase (a), a marked
+                                                # word whose plain letters are English is a candidate (b), italic words on
+                                                # the English list too (c, the wide version), growth across an English
+                                                # word between two candidates in one italic run (d)
 
 def rules_from_env(value=None, grow=None):
     """LANG_FINDER_RULES (measurement only, never from the app): '-inrun,-italic' turns rules off, 'join' alone lists
@@ -639,8 +694,8 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
     asked = sorted(set(DEFAULT_RULES if rules is None else rules) | ({'grow'} if grow else set()))
     rules = set(DEFAULT_RULES if rules is None else rules)
     grow = grow or 'grow' in rules
-    extra = rules & {'looser', 'italic', 'continuation'}
-    rules -= {'grow', 'looser', 'italic', 'continuation'}
+    extra = rules & set(EXTRA)
+    rules -= {'grow'} | set(EXTRA)
     struct = langjoin.Structure(pdf if rules & {'join', 'cross'} or grow else None)   # growth reads it too (proposal 20 (b))
     if not struct.ok: rules -= {'join', 'cross'}
     C = collections.Counter()
@@ -674,7 +729,7 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
                 for w in info.get('words') or []:
                     if not w.get('chars') or w.get('mcid') is not None or not w.get('cls'): continue
                     why = next((R.unplaced_keys[id(c)] for c in w['chars'] if id(c) in R.unplaced_keys), None)
-                    if why is None or why == 'cross_off' or not classify(w.get('form') or w['text'], w.get('italic', False)): continue
+                    if why is None or why == 'cross_off' or not classify(w.get('form') or w['text'], w.get('italic', False), extra): continue
                     ms = sorted({c['_m'] for c in w['chars'] if c.get('_m') is not None})
                     unplaced.append({'page': pno, 'form': w.get('form') or w['text'], 'reason': why, 'mcids': ms})
         for p in places:
