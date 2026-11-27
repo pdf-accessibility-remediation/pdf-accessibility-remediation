@@ -292,7 +292,12 @@ It predicts output tokens from the input estimate, so a price change needs no ne
 
 A saved reply (`REPLY=`, `FROM=`), a cut-off call and `decide.py` called on its own add nothing.
 
-To rebuild the seed, run `python3 tools/cost_seed.py`. It keeps every label it gave, and writes the link from each PDF to its label only to `runs/.cost-book-labels.json`. So a call in both the seed and the local file counts once, and a PDF in both counts as one PDF. On a computer without that file, a seed PDF run again there counts as one more PDF.
+To rebuild the seed, run `python3 tools/cost_seed.py`. It reads the work orders and figure requests from each run's record,
+and the language step's requests from each `language_run.json` (prompt `language_v3` or later, a cost reported by
+OpenRouter; a request copied into another folder counts once). `--only language` keeps the seed's other rows as they are
+and replaces only the language rows; `--skip PATTERN` leaves out run folders whose path matches (the language seed of
+2026-11-27 left out the stress runs of the form limits: `--skip '(^|/)s[0-9]{3,5}(/|$|-)'`). Page readings have no seed
+yet (too few). It keeps every label it gave, and writes the link from each PDF to its label only to `runs/.cost-book-labels.json`. So a call in both the seed and the local file counts once, and a PDF in both counts as one PDF. On a computer without that file, a seed PDF run again there counts as one more PDF.
 
 ### How Expected Cost was tested
 
@@ -302,6 +307,11 @@ Caveats:
 - The rule was picked on these same calls.
 - The data for the current prompt is thin; on it the bill has run about 10% under the figure.
 - Very large PDFs are overpredicted. The 18 work orders larger than any learned from (from two PDFs, up to 1.45 times the largest at the time) came in at a median of 0.85.
+
+**Language requests** (seeded 2026-11-27: 392 requests from 41 PDFs, all on `language_v3`): each predicted forward in
+time, never from its own PDF, 228 of 261 fell in the range (87%), 79% within 25% of the bill and 97% within 50%; the
+median bill was 1.01 times the figure. The 5 requests larger than any learned at the time came in at 0.84. Before the
+seed, a new computer showed no Expected Cost for the language step until it had made 12 requests on 6 PDFs.
 
 **Figure requests** are thinner: 19 calls from 6 PDFs, tested by holding each PDF out in turn, because no earlier set is large enough to predict forward from.
 - The bill fell in the range on 14 of 19, and within 25% on 58%.

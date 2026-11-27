@@ -1,7 +1,7 @@
 """cost_seed.py: build lib/cost_seed.json, the committed starting history of the expected cost, from past records. Free, read-only
 on every run folder; no book content leaves a record.
 
-    python3 tools/cost_seed.py [--runs ../runs] [--out lib/cost_seed.json]
+    python3 tools/cost_seed.py [--runs ../runs] [--out lib/cost_seed.json] [--only language] [--skip REGEX]
 
 Each row is one finished paid AI call (kind, model, prompt file, input estimate, billed input, output tokens, images, OCR word
 forms, date, book label): numbers, two names, a date and a plain label such as b07. Cut-off calls and replays are left out. A
@@ -9,8 +9,15 @@ book is identified by its original PDF's sha256 (from _intake/intake.json, else 
 dropped. The seed holds labels only, so nobody holding a PDF can confirm it was processed: the link from a sha-based id to
 its label stays on this computer, in <runs>/.cost-book-labels.json (runs/ is never committed). Rebuilding keeps every label
 it already gave. Calls that are also in the local ledger are counted once (lib/costhistory.py rows()).
+
+The language step (#176 item 7/8): each finished request in a run's language_run.json (prompt language_v3 or later, a cost
+reported by OpenRouter, finish "stop") is one row of kind `language`, its input estimate counted again from the saved
+request as name_languages.py counts it. A request copied into another folder (a copy of a run) is counted once. These calls
+are proved by the cost OpenRouter reported in the reply, since only runs made through run_api.sh wrote them to the ledger.
+--only language keeps every row the seed already holds and adds the language rows alone; --skip leaves out run folders
+whose path under runs/ matches (the stress runs of the form limits, s200 to s31000: --skip '(^|/)s[0-9]{3,5}(/|$|-)').
 """
-import os, sys, json, hashlib, argparse
+import os, sys, json, re, hashlib, argparse
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -55,22 +62,48 @@ def calls_of(run, sha):
         add('workorder', run.get('prompt_file'), e.get('input_tokens'), e.get('images'), ow.get('sent') or 0, run['usage'], run.get('finish_reason'))
     return out
 
-def collect(runs):
+LANG_PROMPTS = re.compile(r'^language_v(\d+)\.md$')
+
+def language_calls(d, sha):
+    """The paid, complete language requests of one run folder (language_run.json), as rows with the sha on them."""
+    from lib import langreq
+    L = _load(os.path.join(d, 'language_run.json'))
+    m = LANG_PROMPTS.match(str((L or {}).get('prompt_file') or ''))
+    if not isinstance(L, dict) or not m or int(m.group(1)) < 3: return []
+    out = []
+    for r in L.get('requests') or []:
+        if not isinstance(r, dict) or r.get('finish') != 'stop' or not isinstance(r.get('cost_usd'), (int, float)) or r['cost_usd'] <= 0: continue
+        if not r.get('input_tokens') or not r.get('output_tokens') or not isinstance(r.get('n'), int) or r.get('resend_of'): continue
+        body = _load(os.path.join(d, 'language_requests', f'{r["n"]:03d}.request.json'))
+        try:
+            req = json.loads(body['messages'][-1]['content']); est = langreq.size(req, body['messages'][0]['content'])
+        except (TypeError, KeyError, IndexError, ValueError): continue
+        out.append({'kind': 'language', 'model': L.get('model'), 'prompt': L['prompt_file'], 'input_est': est, 'input_billed': r['input_tokens'],
+                    'output': r['output_tokens'], 'images': 0, 'forms': len(r.get('ids') or []), 'date': L.get('started'), 'sha': sha,
+                    '_sent': r.get('sent_at'), '_proved': True})
+    return out
+
+def collect(runs, skip=None, only=None):
     rows, seen, dropped, unproved = [], set(), 0, 0
     # A row must be a call this project really paid for: in the committed seed or the real ledger, not only in a folder (a test against a fake service leaves folders too).
     known = {H._call_key(r) for r in H.rows(os.environ.get('COST_HISTORY') or os.path.join(runs, H.LEDGER_NAME))}
     for d, subs, fs in os.walk(runs):
         subs[:] = [s for s in subs if s not in ('_audit', '_intake', 'release', 'reviews', '.app')]
+        if skip and re.search(skip, os.path.relpath(d, runs).replace(os.sep, '/')): subs[:] = []; continue
         rec = _load(os.path.join(d, 'record.json')) if 'record.json' in fs else None
         run = (rec or {}).get('run') or (_load(os.path.join(d, 'run.json')) if 'run.json' in fs and not rec else None)
-        if not isinstance(run, dict): continue
-        sha = original_sha(d, rec)
-        for c in calls_of(run, sha):
-            k = (c['date'], c['kind'], c['input_est'], c['input_billed'], c['output'], c['model'])
+        sha = original_sha(d, rec) if isinstance(run, dict) or 'language_run.json' in fs else None
+        if not sha and 'language_run.json' in fs:
+            sha = ((_load(os.path.join(d, '_audit', 'digest.json')) or {}).get('source') or {}).get('sha256')
+        found = (calls_of(run, sha) if isinstance(run, dict) and only in (None, 'workorder') else []) \
+            + (language_calls(d, sha) if 'language_run.json' in fs and only in (None, 'language') else [])
+        for c in found:
+            k = (c['date'], c['kind'], c['input_est'], c['input_billed'], c['output'], c['model']) if c['kind'] != 'language' \
+                else ('language', c.pop('_sent'), c['input_billed'], c['output'])     # a copied run's requests once
             if k in seen: continue
             seen.add(k)
             if not c['sha']: dropped += 1; continue
-            if H._call_key(c) not in known: unproved += 1; continue
+            if not c.pop('_proved', False) and H._call_key(c) not in known: unproved += 1; continue
             rows.append(c)
     return sorted(rows, key=lambda c: c['date']), dropped, unproved
 
@@ -78,8 +111,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--runs', default=os.path.join(os.path.dirname(HERE), 'runs'))
     ap.add_argument('--out', default=H.SEED)
+    ap.add_argument('--only', choices=['language'], default=None, help='keep the seed\'s rows and add only this kind\'s rows')
+    ap.add_argument('--skip', default=None, help='leave out run folders whose path under runs/ matches this pattern')
     a = ap.parse_args()
-    rows, dropped, unproved = collect(a.runs)
+    rows, dropped, unproved = collect(a.runs, a.skip, a.only)
     map_path = os.path.join(a.runs, H.LABELS_NAME)
     labels = _load(map_path) or {}
     n = max([int(v[1:]) for v in labels.values()] or [0])
@@ -87,6 +122,8 @@ def main():
         i = hashlib.sha256(c['sha'].encode()).hexdigest()[:16]
         if i not in labels: n += 1; labels[i] = f'b{n:02d}'
         c['book'] = labels[i]; del c['sha']
+    if a.only:                                   # the seed's own rows stay as they are; this kind's rows are replaced
+        rows = sorted([r for r in H.seed_rows(a.out) if r['kind'] != a.only] + rows, key=lambda c: c['date'])
     with open(a.out, 'w', encoding='utf-8') as f:
         f.write('{"format": "cost-seed/1", "rows": [\n' + ',\n'.join(json.dumps({k: c[k] for k in H.SEED_KEYS}, ensure_ascii=False, separators=(',', ':')) for c in rows) + '\n]}\n')
     with open(map_path, 'w', encoding='utf-8') as f: json.dump(labels, f, indent=1)

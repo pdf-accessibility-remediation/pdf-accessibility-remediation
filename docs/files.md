@@ -286,7 +286,7 @@ The default dollar limits, each kind's output room, a step's Max Estimated Cost,
 
 ### lib/costhistory.py
 
-It learns output tokens from past AI requests: the last 80 per model and kind (work order, figure request, page reading). It adds a PDF's page readings to its figure (`with_pages`). It reads the seed plus the local ledger, with each call and each PDF counted once, and it is the only code that writes the ledger. See [What a run may cost](options.md#what-a-run-may-cost).
+It learns output tokens from past AI requests: the last 80 per model and kind (work order, figure request, page reading, language request). It adds a PDF's page readings to its figure (`with_pages`). It reads the seed plus the local ledger, with each call and each PDF counted once, and it is the only code that writes the ledger. See [What a run may cost](options.md#what-a-run-may-cost).
 
 ### lib/glance.py
 

@@ -205,6 +205,48 @@ def test_a_rebuilt_seed_has_one_row_per_finished_call_like_the_ledger():
     rows = cost_seed.calls_of(run, 'x')
     assert [r['output'] for r in rows] == [40000, 500, 600, 99999] and all(r['input_est'] == 5000 and r['kind'] == 'figure' for r in rows)   # the last: an older record, no per-call usage
 
+def lang_run(R, started, n=2, cost=0.12, base=1000):
+    """A run folder with a finished language step of n requests (#176 round 06, item 8): as name_languages.py keeps them."""
+    R.mkdir(parents=True); (R / '_intake').mkdir(); (R / 'language_requests').mkdir()
+    (R / '_intake' / 'intake.json').write_text(json.dumps({'original': {'sha256': 'b' * 64}}))
+    req = {'book': {'title': 'T', 'language': 'en'}, 'snippets': [{'s': 1, 'text': 'A made up [[1|velunka]] here.'}],
+           'items': [{'id': '1', 'form': 'velunka', 'class': ['unknown'], 'italic': False, 'places': 1, 's': [1]}]}
+    for i in range(1, n + 1):
+        (R / 'language_requests' / f'{i:03d}.request.json').write_text(json.dumps({'messages': [{'role': 'system', 'content': 'The prompt.'}, {'role': 'user', 'content': json.dumps(req)}]}))
+    rs = [{'n': i, 'ids': ['1'], 'finish': 'stop', 'input_tokens': base + i, 'output_tokens': 300 + i, 'cost_usd': cost, 'sent_at': base + 1.0 + i} for i in range(1, n + 1)]
+    (R / 'language_run.json').write_text(json.dumps({'model': MODEL, 'prompt_file': 'language_v3.md', 'started': started, 'requests': rs}))
+
+def test_a_rebuilt_seed_takes_the_language_steps_requests_once():
+    """#176 round 06, item 8: each finished, priced language request is a row of kind language, its input estimate counted
+    from the saved request; a copy of the run counts once; an older prompt, a cut-off and an unpriced request are left out;
+    --skip leaves out the stress runs."""
+    import cost_seed, tempfile, pathlib
+    from lib import langreq
+    with tempfile.TemporaryDirectory() as d:
+        T = pathlib.Path(d)
+        lang_run(T / 'book', '2026-11-20T10:00:00'); lang_run(T / 'copy', '2026-11-20T10:00:00'); lang_run(T / 's200', '2026-11-21T10:00:00', cost=0.2, base=5000)
+        R = T / 'old'; lang_run(R, '2026-11-19T10:00:00')
+        j = json.loads((R / 'language_run.json').read_text()); j['prompt_file'] = 'language_v1.md'; (R / 'language_run.json').write_text(json.dumps(j))
+        R = T / 'cut'; lang_run(R, '2026-11-18T10:00:00')
+        j = json.loads((R / 'language_run.json').read_text()); j['requests'][0]['finish'] = 'length'; j['requests'][1]['cost_usd'] = None
+        j['requests'][0]['sent_at'] = j['requests'][1]['sent_at'] = 99; (R / 'language_run.json').write_text(json.dumps(j))
+        rows, dropped, unproved = cost_seed.collect(str(T), skip=r'(^|/)s[0-9]{3,5}(/|$|-)')
+        assert [(r['kind'], r['input_billed'], r['output']) for r in rows] == [('language', 1001, 301), ('language', 1002, 302)] and unproved == 0
+        req = json.loads(json.loads((T / 'book' / 'language_requests' / '001.request.json').read_text())['messages'][1]['content'])
+        assert rows[0]['input_est'] == langreq.size(req, 'The prompt.') and rows[0]['prompt'] == 'language_v3.md' and rows[0]['forms'] == 1
+        assert len(cost_seed.collect(str(T))[0]) == 4                      # without --skip the stress run's two are in
+        assert cost_seed.collect(str(T), only='workorder')[0] == []
+
+def test_the_committed_seed_gives_the_language_step_a_figure():
+    """#176 round 06, item 8: 6 books and 12 requests at least (41 and 392 when seeded), so a new computer has an expected
+    cost for the language step; the backtest's forward check holds."""
+    L = [r for r in H.seed_rows() if r['kind'] == 'language']
+    assert len(L) >= 12 and len({r['book'] for r in L}) >= 6
+    x = H.expected([{'kind': 'language', 'input_est': 22000, 'max_tokens': 24000}], MODEL, ceiling=1.0, history=H.seed_rows(), **P)
+    assert 0.05 < x['usd'] < 0.3 and x['basis']['calls'] == 80
+    F = BT.forward(kind='language')
+    assert len(F) >= 200 and BT.rate(F, BT.inside) >= 0.80 and BT.rate(F, BT.within(0.5)) >= 0.95
+
 def test_the_committed_seed_alone_gives_a_figure():
     x = H.expected([{'kind': 'workorder', 'input_est': 60000, 'max_tokens': 48000}], MODEL, ceiling=0.61, history=H.seed_rows(), **P)
     assert 0.05 < x['usd'] < 0.61 and x['basis']['calls'] == 80
@@ -245,8 +287,8 @@ def test_the_committed_seed_holds_only_the_listed_fields():
     assert set(d) == {'format', 'rows'} and len(d['rows']) > 200
     for r in d['rows']:
         assert set(r) == set(H.SEED_KEYS)
-        assert r['kind'] in ('workorder', 'figure') and re.fullmatch(r'[a-z0-9-]+/[a-z0-9.\-]+', r['model'])
-        assert re.fullmatch(r'(workorder_v\d+|figures_v\d+)\.md', r['prompt']) and DATE.match(r['date']) and LABEL.match(r['book'])
+        assert r['kind'] in ('workorder', 'figure', 'language') and re.fullmatch(r'[a-z0-9-]+/[a-z0-9.\-]+', r['model'])
+        assert re.fullmatch(r'(workorder_v\d+|figures_v\d+|language_v\d+)\.md', r['prompt']) and DATE.match(r['date']) and LABEL.match(r['book'])
         assert all(isinstance(r[k], int) and not isinstance(r[k], bool) and r[k] >= 0 for k in ('input_est', 'input_billed', 'output', 'images', 'forms'))
 
 # ------------------------------------------------------------------ the backtest, on the committed seed
