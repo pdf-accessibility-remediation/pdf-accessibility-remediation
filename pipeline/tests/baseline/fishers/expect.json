@@ -6,7 +6,7 @@
    "document: Document root created": 1,
    "document: title": 1,
    "figure: alt text": 16,
-   "hyphens: word joined across a line end (spoken text)": 695,
+   "hyphens: word joined across a line end (spoken text)": 699,
    "links: /Contents set": 4277,
    "links: URL-only description replaced by the sentence around it": 12,
    "links: already tied to a Link inside the document": 1,
@@ -111,7 +111,7 @@
    "Part": 1,
    "Reference": 40,
    "Sect": 2,
-   "Span": 1640,
+   "Span": 1644,
    "TOC": 1,
    "TOCI": 26
   },

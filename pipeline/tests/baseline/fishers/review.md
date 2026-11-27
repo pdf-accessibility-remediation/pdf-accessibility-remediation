@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run November 24, 2026, at 11:18 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.220 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run November 27, 2026, at 10:59 AM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.220 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 39.4s · reuse saved reply 1.6s · apply 99.1s · verify 35.5s · total 176.7s
+Time: intake 1.2s · audit 41.8s · reuse saved reply 1.3s · apply 98.5s · verify 35.8s · total 178.6s
 
 ## Overview
 
@@ -20,7 +20,7 @@ Time: intake 1.1s · audit 39.4s · reuse saved reply 1.6s · apply 99.1s · ver
 - Work Order Approval: Not Approved (applied without a review)
 - ✓ OCR Text Approval: Not Applicable
 - ✓ Safety Checks: Passed
-- Language Tags: Not Done (the language step was not run · 1 word not tagged)
+- Language Tags: Not Done (the language step was not run · 2 words not tagged)
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
@@ -352,8 +352,8 @@ Reviewer note from the AI: Headings were retyped one element at a time because t
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
-**Words not tagged (1):** each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another language; the list gives their pages.
-"Huỳnh" (PDF 200 (printed 175))
+**Words not tagged (2):** each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another language; the list gives their pages.
+"Hưng" (PDF 80 (printed 55)) · "Huỳnh" (PDF 200 (printed 175))
 
 ## What Was Changed
 
@@ -387,11 +387,11 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: URL-only description replaced by the sentence around it | 12 |
 | notes: unique /ID added | 60 |
 | structure: empty tag removed (proven empty) | 163 |
-| hyphens: word joined across a line end (spoken text) | 695 |
+| hyphens: word joined across a line end (spoken text) | 699 |
 | tag tree index: entries repaired | 53 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 7 |
 
-Line-end hyphens (checklist 3.3): 695 of 783 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 88 are left as printed (34 keep their hyphen; 12 can't be told by the word list or the book; 13 sit at a page or column break, or have something between the halves; 29 were refused by a check).
+Line-end hyphens (checklist 3.3): 699 of 783 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 84 are left as printed (34 keep their hyphen; 12 can't be told by the word list or the book; 13 sit at a page or column break, or have something between the halves; 25 were refused by a check).
 
 ## Accessibility Evaluation
 

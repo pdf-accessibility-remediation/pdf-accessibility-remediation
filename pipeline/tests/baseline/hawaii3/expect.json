@@ -6,7 +6,7 @@
    "document: title": 1,
    "figure: alt text": 11,
    "heading: standard tag H2 → H3 (retyped)": 113,
-   "hyphens: word joined across a line end (spoken text)": 3,
+   "hyphens: word joined across a line end (spoken text)": 4,
    "language: a language name written as /Lang replaced by its code": 401,
    "links: /Contents set": 186,
    "links: URL-only description replaced by the sentence around it": 62,
@@ -91,7 +91,7 @@
    "P": 2018,
    "Reference": 83,
    "Sect": 76,
-   "Span": 451,
+   "Span": 452,
    "TOC": 5,
    "TOCI": 72
   },
