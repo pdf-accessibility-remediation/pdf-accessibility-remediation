@@ -568,6 +568,9 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                 if not x.get('cls') and not slash(n_): x['cls'] = ['title']; x.setdefault('form', x['text']); x.setdefault('italic', is_italic(x))
         last_end = j
         covered.update(range(k, j + 1))
+        for n_ in range(k, j + 1):                   # inside a real phrase an italic English-list word is a title word, as before
+            if words[n_].get('cls') == ['italic_english']:   # this round (its classes, its source, a passage's count)
+                words[n_]['cls'] = ['title']; words[n_].pop('src', None)
         finish(words[k:j + 1], k, j)
         k = j + 1
     # #176 item 7 c: the italic English-list words no real phrase took ("mono no aware", an italic English title's words),
@@ -608,14 +611,15 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     out = []
     passage = set()
     for m, ws in by_run.items():
-        cand = sum(1 for w in ws if w.get('cls') and not w.get('half_cls') and real(w))   # #140: a second half counts only on its own
+        cand = sum(1 for w in ws if w.get('cls') and not w.get('half_cls') and w['cls'] != ['italic_english'])   # #140: a second half counts
+                                                                    # only on its own; an italic English-list word on its own never
         if len(ws) >= PASSAGE_MIN and cand / len(ws) >= PASSAGE_SHARE:
             passage.add(m)
     pas = {}
     for m in sorted(passage):
         cs = runs[m]; ws = by_run[m]
         f = idx[id(ws[0]['chars'][0])][1]; l = idx[id(ws[-1]['chars'][-1])][1]
-        cls = sorted({c for w in ws if not w.get('half_cls') and real(w) for c in w.get('cls', [])}) or ['unknown']
+        cls = sorted({c for w in ws if not w.get('half_cls') and w.get('cls') != ['italic_english'] for c in w.get('cls', [])}) or ['unknown']
         wi = [wix[id(w['chars'][0])] for w in ws if w['chars'] and id(w['chars'][0]) in wix]
         pas[m] = ({'page': pno, 'mcid': m, 'first': f, 'last': l, 'n': len(cs), 'text': ''.join(c['text'] for c in cs[f:l + 1]),
                     'form': ' '.join(w.get('form', w['text']) for w in ws), 'class': ['passage'] + cls,

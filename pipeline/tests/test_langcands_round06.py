@@ -99,3 +99,13 @@ def test_c_yi_is_not_swallowed_into_an_english_title(tmp_path):
     assert 'Yi' in got and not any('Yi' in f and f != 'Yi' for f in got)
     assert 'Yi' in line(tmp_path, 'y0.pdf', [('F1', 'In '), ('F6', 'The Remembered Shadow of the Yi Dynasty'), ('F1', ' the author writes.')],
                         ALL - {'brackets', 'marked', 'italic_english', 'grow_english'})
+
+def test_c_a_grown_title_keeps_its_classes_and_its_passage(tmp_path):
+    """The builder's change to rule c (round 06; cadaverous's long titles): inside a real phrase an italic English-list
+    word is a title word, as before this round, so a run that was a passage still is one, with the same form and classes."""
+    runs = [{'font': 'F6', 'text': 'Hara no mushi no kenkyu Nihon no shinjinkan wo saguru'}]
+    old = ALL - {'brackets', 'marked', 'italic_english', 'grow_english'}
+    def got(name, rules):
+        src = langpdf.build(str(tmp_path / name), runs)
+        return [(p['form'], p['class'], p.get('source')) for p in langcands.book(plpages.Pages(src), doc_lang='en', rules=rules)['places']]
+    assert got('p.pdf', ALL) == got('p0.pdf', old) and got('p.pdf', ALL)[0][1][0] == 'passage'
