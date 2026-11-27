@@ -454,3 +454,22 @@ def test_round08_custom_tag_refusal_text_in_the_page_fallback():
     assert "var CUSTOM_REFUSED = '" + langtag.CUSTOM_REFUSED + "';" in page
     assert 'err.textContent = b.error || CUSTOM_REFUSED;' in page and "'This is not a valid language tag.'" not in page
 
+
+def test_round08_gap_links_never_nest(tmp_path):
+    """Review 07 L1: gapHtml searches past the last link it inserted, so a link text given twice links its second
+    appearance, never text inside the first link's markup."""
+    import test_dates
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    a = page.index('  const gapHtml = g => {'); b = page.index('\n  };', a) + 4
+    code = ('const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");\n'
+            'const link = (c, t) => \'<a href="#\' + esc(c) + \'">\' + esc(t) + "</a>";\n' + page[a:b] + '\n'
+            'const g = {what: \'H2 "Part" then H4 "Deep"; H4 "Deep" then H6 "End".\', links: [{text: \'H2 "Part"\', card: "b"}, '
+            '{text: \'H4 "Deep"\', card: "c"}, {text: \'H4 "Deep"\', card: "c"}, {text: \'H6 "End"\', card: "e"}]};\n'
+            '(typeof print === "function" ? print : console.log)(gapHtml(g));')
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    h = out.stdout.strip()
+    assert h.count('<a ') == 4 and '<a href="#c">H4 &quot;Deep&quot;</a> then' in h and '&quot;Deep&quot;</a>; <a href="#c">' in h
+    assert '<a href="#c"><a' not in h and h.count('</a>') == 4

@@ -188,25 +188,30 @@ if rv and rv_session is None and not KEEP:
     from review import sessions as RS
     rv_session = RS.first_session(R, A, PDF)
 
-HY_GROUPS = (('keep', 'keep their hyphen', ('keep',)), ('unsure', 'can\'t be told by the word list or the book', ('unsure',)),
-             ('place', 'sit at a page or column break, or have something between the halves', ('page_break', 'up', 'far', 'not_below', 'between')),
-             ('cut', 'have a half cut short by a space inside the word', ('cut_short', 'halves', 'no_second_half')),
-             ('ocr', 'are in OCR text', ('ocr_rewritten', 'ocr_invisible')),
-             ('lang', 'have a language tag over part of the word', ('language_part_of_word', 'language_whole_run')))
+HY_GROUPS = (('keep', ('keep their hyphen', 'keeps its hyphen'), ('keep',)),
+             ('unsure', ('can\'t be told by the word list or the book', 'can\'t be told by the word list or the book'), ('unsure',)),
+             ('place', ('sit at a page or column break, or have something between the halves',
+                        'sits at a page or column break, or has something between the halves'), ('page_break', 'up', 'far', 'not_below', 'between')),
+             ('cut', ('have a half cut short by a space inside the word', 'has a half cut short by a space inside the word'),
+              ('cut_short', 'halves', 'no_second_half')),
+             ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
+             ('lang', ('have a language tag over part of the word', 'has a language tag over part of the word'),
+              ('language_part_of_word', 'language_whole_run')))
 def hyphen_line(h, vh):
-    """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed"."""
+    """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
+    A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check")."""
     if h.get('off'): return ['', 'Line-end hyphens: not joined (the step was turned off for this run).']
     words, joined = vh.get('line_end_words'), vh.get('joined')
     if not words: return []
     by = dict(vh.get('left_by_reason') or {}); parts = []
-    for _k, words_, keys in HY_GROUPS:
+    for _k, (many, one), keys in HY_GROUPS:
         n_ = sum(by.pop(k, 0) for k in keys)
-        if n_: parts.append(f'{n_:,} {words_}')
+        if n_: parts.append(f'{n_:,} {one if n_ == 1 else many}')
     rest = sum(by.values())
-    if rest: parts.append(f'{rest:,} were refused by a check')
+    if rest: parts.append(f'{rest:,} {"was" if rest == 1 else "were"} refused by a check')
     left = words - (joined or 0)
     line = (f'Line-end hyphens (checklist 3.3): {joined or 0:,} of {words:,} words broken at a line end are given their whole spelling as '
-            f'spoken text, so a screen reader reads them whole' + (f'; {left:,} are left as printed ({"; ".join(parts)})' if left else '') + '.')
+            f'spoken text, so a screen reader reads them whole' + (f'; {left:,} {"is" if left == 1 else "are"} left as printed ({"; ".join(parts)})' if left else '') + '.')
     if vh.get('mismatches'): line += f' **verify.py found {vh["mismatches"]} that do not match their pair.**'
     return ['', line]
 # ------------------------------------------------------------------ record.json

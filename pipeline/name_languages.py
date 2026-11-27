@@ -569,8 +569,8 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
     person = []
     for f in fs:
         d = dec.get(f['id'])
-        non_latin = any(c.startswith('cjk:') or c.startswith('script:') for c in f['class'])
-        if f['group'] == 'existing' or (non_latin and (not d or not d.get('lang') or d.get('confidence') == 'low')):
+        non_latin = any(c.startswith(langreq.NON_LATIN) for c in f['class'])
+        if f['group'] == 'existing' or (not d and non_latin) or (d and langreq.needs_person(f, d)):   # note 6e: low in any script
             person.append({'form': f['form'], 'group': f['group'], 'places': len(f['places']), 'current': f.get('current'),
                            'answer': d, 'pages': sorted({p['page'] for p in f['places']})[:20]})
     rec['needs_person'] = person; rec['parts'] = len(langreq.expand(wo.get('language_parts'))); rec['parts_dropped'] = dropped[:50]

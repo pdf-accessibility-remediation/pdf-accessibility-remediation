@@ -403,9 +403,11 @@ NON_LATIN = ('cjk:', 'script:')
 
 def needs_person(f, d):
     """True when a form's place must be decided by a person even untagged (review 02, M6): CJK or another non-Latin
-    script the AI left untagged or low, an existing tag, or a form with no decision at all."""
+    script the AI left untagged, any answer of low confidence (a guess, with or without a language: the prompt promises
+    a person sees it; note 6e, #176 round 08, 127 rows on the 19 reference books), an existing tag, or a form with no
+    decision at all."""
     non_latin = any(c.startswith(NON_LATIN) for c in f['class'])
-    return f['group'] == 'existing' or not d or (non_latin and (not d.get('lang') or d.get('confidence') == 'low'))
+    return f['group'] == 'existing' or not d or d.get('confidence') == 'low' or (non_latin and not d.get('lang'))
 
 # ---- the rows of language_parts, version 2 and 3: the one reader (review 02, H2). Every other module reads rows through
 # rows() and has_forms(), never by a row's length or the version number: a version 3 row is [page, [[mcid, first, last],

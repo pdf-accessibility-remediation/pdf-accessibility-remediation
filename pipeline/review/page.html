@@ -1686,8 +1686,8 @@ function checkHtml(c) {
     (up.length === 1 ? 'it, and it has' : 'them, and they have') + ' no card to change here, so ' + (up.length === 1 ? 'it is' : 'they are') + ' not applied.<ul>' +
     up.map(u => '<li>' + esc(u.fix) + '</li>').join('') + '</ul></div>';
   const gapHtml = g => {                                 // 6l: each part linked to its card; the gap's own last period left to the line's
-    let t = esc(String(g.what || '').replace(/\.\s*$/, ''));
-    for (const l of g.links || []) { const e = esc(l.text); const i = t.indexOf(e); if (i >= 0) t = t.slice(0, i) + link(l.card, l.text) + t.slice(i + e.length); }
+    let t = esc(String(g.what || '').replace(/\.\s*$/, '')), pos = 0;   // review 07 L1: each search starts past the last link, never inside one
+    for (const l of g.links || []) { const e = esc(l.text); const i = t.indexOf(e, pos); if (i >= 0) { const a = link(l.card, l.text); t = t.slice(0, i) + a + t.slice(i + e.length); pos = i + a.length; } }
     return t;
   };
   if (gp.length) h += '<div class="fin-check"><b>' + gp.length + (gp.length === 1 ? ' gap is' : ' gaps are') + ' still open</b>: ' + gp.map(g => gapHtml(g) + addLink(g)).join(' · ') +
@@ -1833,6 +1833,7 @@ function langUntagged(r) {
   const bits = [];
   if (LANG_WHY[r.why]) bits.push(LANG_WHY[r.why]);
   if (r.guess && r.confidence === 'low') bits.push('low confidence; its guess: ' + esc(r.guess_name || r.guess));
+  else if (r.confidence === 'low') bits.push('low confidence');   // note 6e: a low-confidence answer is a row, and says why
   return 'The AI left it untagged' + (bits.length ? ' (' + bits.join('; ') + ')' : '');
 }
 // The dictionary marks (#141, proposal 14): a fact beside the AI's answer, never a decision and never a default. Latin

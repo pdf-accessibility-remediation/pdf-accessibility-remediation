@@ -418,3 +418,15 @@ def test_header_columns_the_executor_refuses_are_a_gap():
     g = gap_ids({'tables': [{'obj': 't1', 'header_rows': 1, 'header_cols': 2}, {'obj': 't2', 'header_rows': 1, 'header_cols': 2}]}, dg)
     assert g['header_cols_refused']['what'].startswith('2 tables') and 'PDF 9, PDF 10' in g['header_cols_refused']['what']
     assert 'header_cols_refused' not in gap_ids({'tables': [{'obj': 't1', 'header_rows': 1, 'header_cols': 1}]}, dg)
+
+def test_two_skips_in_a_row_link_their_shared_heading_once():
+    """Review 07 L1: H2 → H4 then H4 → H6 share the H4; its link is listed once, so the page never nests one link in another."""
+    dg = gap_digest(styles=[{'style': 'H1', 'maps_to': 'H1'}],
+                    headings=[{'obj': 'a', 'style': 'H1', 'level': 'H1', 'page': 1, 'text': 'Title'},
+                              {'obj': 'b', 'style': 'H2', 'level': 'H2', 'page': 2, 'text': 'Part'},
+                              {'obj': 'c', 'style': 'H4', 'level': 'H4', 'page': 3, 'text': 'Deep'},
+                              {'obj': 'e', 'style': 'H6', 'level': 'H6', 'page': 4, 'text': 'Deeper'}])
+    g = gap_ids({'retype': [{'obj': 'b', 'type': 'H2'}, {'obj': 'c', 'type': 'H4'}, {'obj': 'e', 'type': 'H6'}]}, dg)['heading_skips']
+    assert g['what'].startswith('2 heading levels skipped') and g['what'].count('H4 "Deep" (PDF 3)') == 2
+    cards = [l['card'] for l in g['links']]
+    assert cards == ['retype:b', 'retype:c', 'retype:e']

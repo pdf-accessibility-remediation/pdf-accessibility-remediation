@@ -1374,7 +1374,8 @@ def _gaps_59(wo, digest, by_obj, styles, figs):
         out.append({'id': 'heading_skips', 'what': f'{len(skips)} heading level{"s" if len(skips) != 1 else ""} skipped: '
                     + '; '.join(f'{say(a)} then {say(b)}' for a, b in skips[:4]) + (f'; and {len(skips) - 4} more' if len(skips) > 4 else '')
                     + '. A screen reader user moves by level, so a skipped level reads as a missing section.',
-                    'links': [{'text': say(h), 'card': f'retype:{h[4].get("obj")}'} for a, b in skips[:4] for h in (a, b) if h[4].get('obj') in retype]})
+                    'links': list({f'retype:{h[4].get("obj")}': {'text': say(h), 'card': f'retype:{h[4].get("obj")}'}   # review 07 L1: a
+                                   for a, b in skips[:4] for h in (a, b) if h[4].get('obj') in retype}.values())})   # heading in two skips, linked once
     # header columns the executor will refuse (lib/tablegrid.py: a data row with that many cells or fewer)
     tabs = {x['obj']: x for x in digest.get('tables') or []}
     refuse = []
