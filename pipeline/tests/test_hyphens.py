@@ -253,3 +253,37 @@ def test_verify_reports_a_deeper_child(tmp_path):
     run('verify.py', src, bad)
     v = json.load(open(bad + '.verify.json'))['hyphens']
     assert v['mismatches'] == 1 and v['mismatch_examples'][0]['why'] == 'a child tag holds another tag'
+
+
+# ------------------------------------------------------------------ review 05
+def test_h1_review05_late_place_on_a_book_with_no_page_edited(tmp_path):
+    """A grown place whose last run's split is refused (its marks carry spoken text), with no other language work in the
+    book: #172's second pass runs anyway, so "velunka" and "toramio" are tagged and "pasquet" is listed as refused (on
+    main the place was dropped with no trace)."""
+    import langpdf
+    line = [{'text': 'The '}, {'text': 'velunka '}, {'text': 'toramio '}, {'text': 'pasquet here.', 'at': 'pasquet here.'}]
+    src = langpdf.build_lines(str(tmp_path / 'src.pdf'), [line])
+    f = {'key': 'unknown|velunka toramio pasquet', 'form': 'velunka toramio pasquet', 'group': 'unknown', 'class': ['unknown'], 'lang': 'haw',
+         'confidence': 'high', 'why': 'language', 'tag': True, 'places': 1}
+    wo = {'language_parts': {'version': 3, 'forms': [f], 'parts': [[1, [[1, 0, 7], [2, 0, 7], [3, 0, 6]], 0, ['word', 'word']]]}}
+    out, log, ver = apply_verify(tmp_path, src, wo)
+    lp = log['language_parts']
+    assert sorted(s_['text'].strip() for s_ in lp['spans']) == ['toramio', 'velunka'] and all(s_['lang'] == 'haw' for s_ in lp['spans'])
+    assert [x['text'] for x in lp['refused_places']] == ['pasquet'] and lp['fallback']
+    assert ver['language']['all_match']
+
+
+def test_m1_units_fine_alone_but_not_together_keep_the_language(tmp_path):
+    """review 05 M1: the pair's unit and a language place on another run each draw the same alone and differ together
+    (test hook): the page is tried with the pair taken out before anything is refused, so the place is written."""
+    src = hyphenpdf.build(str(tmp_path / 'a.pdf'), [{'text': 'The council inaugu-'}, 'NL', {'text': 'rated a hall.'}, {'text': ' Kokinshu here.'}] + WHOLE)
+    out, log, ver = apply_verify(tmp_path, src, lang_wo([[1, 2, 1, 8, 0]]), env={'APPLY_TEST_PAIR_WITH_LANG': '1'})
+    assert [s_['text'] for s_ in log['language_parts']['spans']] == ['Kokinshu'] and not log['language_parts']['refused']
+    assert log['hyphens']['refused'] == {'the page would look different': 1} and spans(out) == []
+
+
+def test_l1_only_the_line_end_hyphen_leaves_the_spoken_text(tmp_path):
+    src = hyphenpdf.build(str(tmp_path / 'a.pdf'), [{'text': 'In his own self-de-'}, 'NL', {'text': 'fense he spoke.'}, 'NL',
+                                                    {'text': 'Self-defense is old.'}])
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s_[0] for s_ in spans(out)] == ['self-defense'] and ver['hyphens']['all_match']

@@ -160,6 +160,9 @@ class LineIndex:
             mid, h = (r['top'] + r['bottom']) / 2, _em(r) / 2 + 1e-6          # a hair wider: line_end's own test decides
             out += self.chars[bisect.bisect_left(self.mids, mid - h):bisect.bisect_right(self.mids, mid + h)]
         return out
+    def band(self, lo, hi):
+        """The visible characters whose vertical midpoint lies between lo and hi (#176: what sits between two lines)."""
+        return self.chars[bisect.bisect_left(self.mids, lo):bisect.bisect_right(self.mids, hi)]
 
 def _em(c): return max(float(c.get('size') or 0), float(c['bottom']) - float(c['top']), 1.0)
 

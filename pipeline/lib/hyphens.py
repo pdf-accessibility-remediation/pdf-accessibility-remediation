@@ -94,12 +94,13 @@ def decide(a, b, whole, inner):
     return 'unsure', 'neither'
 
 
-def geometry(hy, b0, chars, images):
+def geometry(hy, b0, chars, images, LI=None):
     """Rule 2: (why, dx, dy). why 'ok' when the second half's first character b0 starts the next line in the hyphen's
     column: 'up' (not below), 'far' (more than 2 em below), 'not_below' (more than 3 em from the hyphen line's start, which
     is found by walking left from the hyphen while each gap is under 1.5 em), 'between' (a character or image between)."""
     em = L._em(hy); mid = (hy['top'] + hy['bottom']) / 2
-    line = sorted((c for c in chars if c['text'].strip() and abs((c['top'] + c['bottom']) / 2 - mid) <= em / 2 and c['x1'] <= hy['x1'] + 0.5),
+    near = LI.near(hy) if LI is not None else chars          # review 05 M2: the hyphen's line only, from the page's line index
+    line = sorted((c for c in near if c['text'].strip() and abs((c['top'] + c['bottom']) / 2 - mid) <= em / 2 and c['x1'] <= hy['x1'] + 0.5),
                   key=lambda c: c['x0'])
     start = hy['x0']
     for c in reversed(line):
@@ -110,7 +111,7 @@ def geometry(hy, b0, chars, images):
     if dy > DY_MAX: return 'far', dx, dy
     if dx < -DX or dx > DX: return 'not_below', dx, dy
     lo, hi = hy['bottom'] + 0.5, b0['top'] - 0.5; x0, x1 = min(start, b0['x0']) - 0.5 * em, hy['x1']
-    for c in chars:
+    for c in (LI.band(lo, hi) if LI is not None else chars):
         if c['text'].strip() and c is not hy and c is not b0 and c['top'] >= lo and c['bottom'] <= hi and c['x1'] > x0 and c['x0'] < x1:
             return 'between', dx, dy
     for i in images:
@@ -136,9 +137,11 @@ def _span(chars, token, side):
     return at.index(k), last
 
 
-def spoken_of(chars):
-    """The joined spelling of a pair's characters: the hyphen left out, ligatures as their letters."""
-    return ''.join(LIGS.get(c['text'], c['text']) for c in chars if c['text'] not in HY and c['text'].strip())
+def spoken_of(chars, hy=None):
+    """The joined spelling of a pair's characters: the line-end hyphen (hy) left out, and only it ("self-de-|fense" is
+    "self-defense", review 05 L1); ligatures as their letters. Without hy, the last hyphen is the line-end one."""
+    if hy is None: hy = next((c for c in reversed(chars) if c['text'] in HY), None)
+    return ''.join(LIGS.get(c['text'], c['text']) for c in chars if c is not hy and c['text'].strip())
 
 
 def page_pairs(chars, ws, images, whole, inner, next_first=None):
@@ -171,7 +174,7 @@ def page_pairs(chars, ws, images, whole, inner, next_first=None):
         if not b: out.append(dict(r, why='no_second_half')); continue
         cls, rule = decide(a, b, whole, inner)
         r.update(b=b, cls=cls, rule=rule)
-        g = geometry(hy, b0, chars, images)[0] if b0['top'] > hy['top'] else 'up'
+        g = geometry(hy, b0, chars, images, LI)[0] if b0['top'] > hy['top'] else 'up'
         if g != 'ok': out.append(dict(r, why=g)); continue
         n_ = clean(texts[k + 2], 'b') if k + 2 < len(ws) else ''
         j2, j3 = (a + b).lower(), (a + b + n_).lower()
@@ -185,7 +188,7 @@ def page_pairs(chars, ws, images, whole, inner, next_first=None):
         sa, sb = _span(w, a, 'a'), _span(nxt, b, 'b')
         if sa is None or sb is None: out.append(dict(r, why='halves')); continue
         first, second = w[sa[0]:sa[1] + 1], nxt[sb[0]:sb[1] + 1]
-        out.append(dict(r, why='ok', first=first, second=second, spoken=spoken_of(first + second),
+        out.append(dict(r, why='ok', first=first, second=second, spoken=spoken_of(first + second, hy),
                         text=''.join(c['text'] for c in first + second), words=f'{t} {nt}'))
     return out
 

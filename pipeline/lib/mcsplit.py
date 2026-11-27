@@ -47,9 +47,22 @@ def _mcid(x, res=None):
 def drawn_mcids(ins, res=None):
     return {m for m in (_mcid(x, res) for x in ins) if m is not None}
 
-def find_run(ins, mcid, res=None):
-    """(start, end): indexes of the run's BDC and its matching EMC, or None when it is not drawn here."""
-    start = next((i for i, x in enumerate(ins) if _mcid(x, res) == mcid), None)
+def bdc_index(ins, res=None):
+    """{MCID: the index of its first BDC} for a stream's instructions, in one pass (#176 review 05 M2: split_run's hint)."""
+    out = {}
+    for i, x in enumerate(ins):
+        if str(x.operator) == 'BDC':
+            m = _mcid(x, res)
+            if m is not None and m not in out: out[m] = i
+    return out
+
+def find_run(ins, mcid, res=None, hint=None):
+    """(start, end): indexes of the run's BDC and its matching EMC, or None when it is not drawn here. hint: where the
+    BDC is expected (from bdc_index, kept up to date by the caller); used when it holds that run's BDC, else the stream is
+    scanned from its start as before."""
+    if hint is not None and 0 <= hint < len(ins) and str(ins[hint].operator) == 'BDC' and _mcid(ins[hint], res) == mcid:
+        start = hint
+    else: start = next((i for i, x in enumerate(ins) if _mcid(x, res) == mcid), None)
     if start is None: return None
     d = 0
     for k in range(start, len(ins)):
@@ -179,14 +192,17 @@ def _font_state(ins, upto, fonts):
         elif op == 'Q' and gs: cur = gs.pop()
     return cur
 
-def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None):
+def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=None, span=None):
     """ins: the page's instructions. fonts: the page's /Font resources. cuts: [(first, last), …], indexes of the run's
     characters, not overlapping. new_mcid(): the next free MCID on the page. expect_n: how many characters pdfplumber
     lists for this MCID; any other count of codes here refuses the run (the content changed since, or a code the two
     count differently).
+    hint: where the run's BDC is expected (find_run). span: a list the run's (start, end) and the new instructions' length
+    change are put in, for a caller that keeps BDC positions up to date.
     Returns (new instructions, pieces) with pieces [(mcid, kind, cut index or None)], or raises Refuse."""
+    n0 = len(ins)
     ins = list(ins)
-    se = find_run(ins, mcid, res)
+    se = find_run(ins, mcid, res, hint)
     if se is None: raise Refuse('the text is not drawn in the page content')
     start, end = se
     p0 = _props(ins[start], res); tag = ins[start].operands[0]
@@ -280,7 +296,9 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None):
         if nxt <= at: continue
         for u in range(at, nxt): piece[u] = len(pieces)
         pieces.append([None, kind, ci, units[at]['seg']])
-    if len(pieces) == 1 and pieces[0][1] == 'run': return ins, [(mcid, 'run', None)]
+    if len(pieces) == 1 and pieces[0][1] == 'run':
+        if span is not None: span[:] = [start, end, 0]
+        return ins, [(mcid, 'run', None)]
     for k_, pc in enumerate(pieces): pc[0] = mcid if k_ == 0 else new_mcid()
     # 4. rewrite each segment: cut showing operators where the piece changes, and put marks between pieces
     def bdc(pc):
@@ -358,4 +376,5 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None):
             j = z + 1
         out += ins[j:end]
         out += ins[end + 1:]
+    if span is not None: span[:] = [start, end, len(out) - n0]
     return out, [(pc[0], pc[1], pc[2]) for pc in pieces]

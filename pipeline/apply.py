@@ -3728,7 +3728,9 @@ def fix_parenttree():
         for m, el in items:
             while len(arr) <= m: arr.append(None)
             cur = arr[m]
-            if not (isinstance(cur, pikepdf.Dictionary) and cur.objgen == el.objgen): arr[m] = el; fixed += 1
+            if not (isinstance(cur, pikepdf.Dictionary) and cur.objgen == el.objgen):
+                arr[m] = el; fixed += 1
+                if len(log.setdefault('parenttree_repaired', [])) < 200: log['parenttree_repaired'].append({'page': pg, 'mcid': m, 'was': None if cur is None else S(cur) if isinstance(cur, pikepdf.Dictionary) else str(cur)[:20], 'now': S(el)})
     if fixed: ok('tag tree index: entries repaired', fixed)
     # #166: the forms' own arrays too, for a form drawn once (a form drawn in several places has one array for every draw):
     # each run one element names gets that element; a slot naming an element that holds no run of that number is cleared
@@ -4045,6 +4047,7 @@ _HY_BY = {}               # hid -> its plan
 HY_ON = {}                # hid -> True while the pair may still be written in this pass
 HY_OFF = {}               # hid -> why it was taken out
 HY_DONE = set()           # hids written
+PAIR_SPANS = set()        # objgens of the pair Spans written
 HY_CAND = {}              # hid -> (page, the finder's pair): what a second pass plans again
 HY_WAIT = []              # hids waiting for #172's second pass: kept apart from what that pass clears (review 03 L2)
 _HY_INVIS = {}
@@ -4090,7 +4093,7 @@ def _hy_letters(pno, m, a, b):
     return {j for j in range(a, b + 1) if j < len(rc) and re.search(r'[^\W_]', rc[j]['text'])}
 
 
-def plan_pair(pno, r):
+def plan_pair(pno, r, again=False):
     """One finder pair to a planned phrase of its own kind, or None (left as printed, counted). Checks, before any edit:
     tagged, upright text not rewritten from OCR and not invisible, no URL; one, two or three runs (the second, a
     publisher's hyphen Span: review 03 M1's admission); every run placeable in one stream; both halves under one element
@@ -4145,7 +4148,7 @@ def plan_pair(pno, r):
         # punctuation beside a half tagged whole ("suki."): the pair covers the whole runs, and its spoken text keeps the punctuation
         allc = []
         for k in keys: allc += run_chars(pno, k[0])
-        r = dict(r, spoken=hyphens.spoken_of(allc), text=''.join(c['text'] for c in allc))
+        r = dict(r, spoken=hyphens.spoken_of(allc, r['hy']), text=''.join(c['text'] for c in allc))
         cs = [c for c in allc if c['text'].strip()]
         if not hyphens.spoken_matches_print(r['spoken'], cs): return left('rule1')
         HY_CAND[hid] = (pno, r)
@@ -4239,7 +4242,7 @@ def plan_pair(pno, r):
     ph_ = {'gid': gid, 'page': pno, 'owner': o, 'segs': plan, 'blank': blank, 'lang': lang, 'form': f"{r['a']}-{r['b']}",
            'text': r['text'], 'stream': sk, 'fx': fx, 'place': None, 'children': children, 'hyphen': hid,
            'spoken': r['spoken'], 'case': case, 'in_phrase': wider['gid'] if wider is not None else None, 'wrapped': bool(wrapped)}
-    if case == 'A' and wrapped: HYR['case_a'] += 1
+    if case == 'A' and wrapped and not again: HYR['case_a'] += 1
     elif case == 'A':                              # the pair Span carries the language: the places over the word step back while it is on
         for k_, x, _g in over:
             x['withdrawn_by'] = hid; withdrawn.append(x)
@@ -4247,7 +4250,7 @@ def plan_pair(pno, r):
                 for m_, _a, _b, _w in x['segs']:
                     for p_ in _LANG_SPLITS.get((pno, m_), []):
                         if p_.get('phrase') == x['gid']: p_['withdrawn_by'] = hid
-        HYR['case_a'] += 1
+        if not again: HYR['case_a'] += 1
     for m, a_, b_, whole in plan:
         if whole: continue
         if case == 'B':                            # review 03 M2: the phrase's part is cut at the pair's boundaries
@@ -4262,8 +4265,11 @@ def plan_pair(pno, r):
                                                        text=''.join(c['text'] for c in run_chars(pno, m)[b_ + 1:p_['last'] + 1])))
         _LANG_SPLITS[(pno, m)].append({'page': pno, 'mcid': m, 'first': a_, 'last': b_, 'lang': lang, 'phrase': gid, 'hyphen': hid,
                                        'text': ''.join(c['text'] for c in run_chars(pno, m)[a_:b_ + 1])})
-    if case == 'B': wider.setdefault('pairs', []).append(hid); HYR['case_b'] += 1
-    _HY_PHRASES.append(ph_); _HY_BY[hid] = ph_; HY_ON[hid] = True; HYR['planned'] += 1
+    if case == 'B':
+        wider.setdefault('pairs', []).append(hid)
+        if not again: HYR['case_b'] += 1
+    _HY_PHRASES.append(ph_); _HY_BY[hid] = ph_; HY_ON[hid] = True
+    if not again: HYR['planned'] += 1                  # review 05 L6: a pair planned again in the second pass is counted once
     return ph_
 
 
@@ -4327,15 +4333,16 @@ def fix_language_parts():
     #176: a line-end pair (op_hyphens) is a phrase of its own kind in these groups. Before a group that holds a pair is
     refused at any check, it is tried again with its pairs taken out (review 03 H1): a pair never costs a language tag.
     Then #172's second pass, for the places it retries, and for the pairs that wait for it."""
-    reached = _fix_language_pass()
+    _fix_language_pass()
     for ph in _HY_PHRASES:                         # this pass's pairs: written, waiting, or refused with their reason
         h = ph['hyphen']
         if h in HY_DONE or (h in HY_WAIT and not FB['second']): continue
         HYR['refused'][HY_OFF.get(h) or 'not written'] += 1
         if len(HYR.setdefault('refused_examples', [])) < 200:
             HYR['refused_examples'].append({'page': ph['page'], 'word': ph['text'], 'why': HY_OFF.get(h) or 'not written'})
-    if ((FB['late'] and reached) or HY_WAIT) and not FB['second'] and FB['ctx'] is not None:   # #172: the late refusals' groups,
-        late, FB['late'], FB['second'] = FB['late'], [], True                                    # in one more, smaller pass
+    if (FB['late'] or HY_WAIT) and not FB['second'] and FB['ctx'] is not None:   # #172: the late refusals' groups, in one more,
+        late, FB['late'], FB['second'] = FB['late'], [], True                      # smaller pass, whether or not this pass edited a
+                                                                                   # page (review 05 H1: main lost them unlisted)
         waiting = list(dict.fromkeys(HY_WAIT)); HY_WAIT.clear()
         _LANG_WHOLE.clear(); _LANG_DROP.clear(); _LANG_SPLITS.clear(); _LANG_PHRASES.clear(); _HY_PHRASES.clear()
         for p, why in late:
@@ -4344,12 +4351,12 @@ def fix_language_parts():
         HYR['waited'] += len(waiting)
         for h in waiting:                          # planned again against the second pass's own places (review 03 H1.3)
             pno_, r_ = HY_CAND[h]
-            plan_pair(pno_, r_)
+            plan_pair(pno_, r_, again=True)
         fix_language_parts()
 
 
 def _fix_language_pass():
-    """One pass of fix_language_parts. True when it reached its end (main's #172 second pass ran only then)."""
+    """One pass of fix_language_parts (its answer, whether it reached its end, is no longer used: review 05 H1)."""
     import time
     t0 = time.time()
     _FINS.clear()          # each form is parsed again from its current content (review 11 §3): fix_paths may have marked rules in it
@@ -4477,6 +4484,14 @@ def _fix_language_pass():
             # and verify key characters by (page, MCID), and land past the target stream's index array (review 09, R4)
             used = set(_page_forms(pno)['sources']) | mcsplit.drawn_mcids(pins, res) | owned_on[pno] | fowned_on[pno]
             nxt = [max(used | {-1}) + 1]
+            bidx = {}                                  # review 05 M2: each stream's BDCs indexed once, positions kept up to date
+            def hint(k, m):                            # (split_run checks the hint and scans the stream itself if it is off)
+                if k not in bidx: bidx[k] = mcsplit.bdc_index(streams[k], sres(k))
+                return bidx[k].get(m)
+            def shifted(k, end, d):
+                if d and k in bidx:
+                    for mm, pos in bidx[k].items():
+                        if pos > end: bidx[k][mm] = pos + d
             for m, parts in sorted(todo.items()):
                 k = key_of(m)
                 if k == 'unknown': refused[unit(job, m)] = "the text's place in the content was not found"; continue
@@ -4490,7 +4505,10 @@ def _fix_language_pass():
                     return m_
                 fonts = res.get('/Font') if k is None else (fobj[k].get('/Resources') or res).get('/Font')
                 try:
-                    ins2, pieces = mcsplit.split_run(streams[k], fonts, m, [(p['first'], p['last']) for p in parts], new_mcid, expect_n=len(run_chars(pno, m)), res=sres(k))
+                    sp_ = []
+                    ins2, pieces = mcsplit.split_run(streams[k], fonts, m, [(p['first'], p['last']) for p in parts], new_mcid, expect_n=len(run_chars(pno, m)), res=sres(k),
+                                                     hint=hint(k, m), span=sp_)
+                    if sp_: shifted(k, sp_[1], sp_[2])
                 except mcsplit.Refuse as e: refused[unit(job, m)] = str(e); continue
                 # the blank pieces a phrase's split leaves inside it (after its first segment, before its last) lose their /Lang too
                 for k_, (mc, kind, ci) in enumerate(pieces):
@@ -4526,6 +4544,8 @@ def _fix_language_pass():
         edits they rely on are not written."""
         for (pg_, m), (kind, o, x, f) in list(_LANG_UNDO.items()):
             if pg_ != pno: continue
+            if (x[1] if kind == 'wrap' else o).objgen in parent_of and parent_of[(x[1] if kind == 'wrap' else o).objgen].objgen in PAIR_SPANS:
+                continue                               # review 05 L3: a half a first-pass pair Span holds; the pair keeps the language
             if kind == 'lang':
                 if x is None: del o['/Lang']
                 else: o.Lang = pikepdf.String(x)
@@ -4575,6 +4595,7 @@ def _fix_language_pass():
     page_hook = os.environ.get('APPLY_TEST_PIXEL_FAIL_PAGE', '')    # tests only: that page "looks different" whatever is on it (review 09, L3)
     thook = os.environ.get('APPLY_TEST_TEXT_FAIL_RUN', '')          # tests only: 'page:mcid', a split of that run "reads differently" (R7)
     thook = tuple(int(x) for x in thook.split(':')) if re.fullmatch(r'\d+:\d+', thook) else None
+    bhook = os.environ.get('APPLY_TEST_PAIR_WITH_LANG', '')          # tests only: the page whose pair and language splits differ together
     phook = os.environ.get('APPLY_TEST_PAIR_FAIL', '')               # tests only: the joined spelling of a pair whose split "looks different"
     WHY = {'look': 'the page would look different', 'read': 'the page would read differently'}
     def squash(t): return re.sub(r'\s+', '', t or '')
@@ -4590,6 +4611,9 @@ def _fix_language_pass():
         if not _same_image(before[pno], img) or (hook and hook[0] == pno and any(m == hook[1] for m, _, _ in plans)): return 'look'
         if phook and any(p_.get('hyphen') is not None and _HY_BY[p_['hyphen']]['spoken'] == phook for _m, _pcs, parts_ in plans for p_ in parts_):
             return 'look'                               # tests only: a pair's split "looks different" (review 03 H1)
+        if bhook == str(pno) and any(p_.get('hyphen') is not None for _m, _pcs, ps_ in plans for p_ in ps_) \
+                and any(p_.get('hyphen') is None for _m, _pcs, ps_ in plans for p_ in ps_):
+            return 'look'                               # tests only: a pair and a language place, each fine alone, differ together (review 05 M1)
         return None
     spacing = LANG.setdefault('text_whitespace_only', [])      # pages kept whose text differs only in whitespace (review 11 §2)
     def note_spacing(pno, text, form_edit):
@@ -4614,7 +4638,12 @@ def _fix_language_pass():
         if again: why_of.update(alone(pno, old, again))
         good = {u for u, w in why_of.items() if w is None}
         last = why0
-        for keep in (good, set()):
+        for keep in (good, 'no pairs', set()):         # review 05 M1: the units that drew the same alone, then the same with every
+            if keep == 'no pairs':                     #   pair taken out (what they stood in for back in), then nothing
+                ons = [ph for u in good for ph in on_pairs(pno, u)]
+                if not ons: continue
+                for ph in ons: hy_off(ph['hyphen'], WHY[last])
+                keep = good
             new, plans2, dropped, refused2, act2 = settle(pno, keep)
             act2 = {u for u in act2 if u not in refused2}
             tx = []
@@ -4789,9 +4818,14 @@ def _fix_language_pass():
                 break
             write_new(pno, new)                                # then all of it: the content (page and form), each owner's /K, the index, the records
             LANG['marks_lang_removed'] += dropped
+            kc = {}                                            # review 05 M2: each owner's /K edited as a list, written once at the page's end
+            def kl(o):
+                if o.objgen not in kc: kc[o.objgen] = (o, kids(o))
+                return kc[o.objgen][1]
+            def kidx(o, m, sk): return next((j for j, k in enumerate(kl(o)) if kid_key(o, k, pno) == (sk, m)), None)
             for o, _i, new_k, maps, recs, m, pieces, f in built:
-                i = mc_entry_index(o, pno, m, stream_key(f))   # on the /K as it is now: an earlier split of this owner moved its entries (review 10, H1)
-                ks = kids(o); ks[i:i + 1] = new_k; set_kids(o, ks)
+                i = kidx(o, m, stream_key(f))                  # on the /K as it is now: an earlier split of this owner moved its entries (review 10, H1)
+                ks = kl(o); ks[i:i + 1] = new_k
                 for mc, el in maps:
                     pt_set(pno, mc, el, f); index_set(pno, mc, el, f)
                     if el is not o: eff_pg[el.objgen] = pno
@@ -4800,16 +4834,16 @@ def _fix_language_pass():
                     sp['mcids'] = [mc for mc, _, _ in pieces]
             pair_span = {}
             def write_span(ph, inside, **extra):
-                o, sk, fx = ph['owner'], ph['stream'], ph['fx']; ks = kids(o)
+                o, sk, fx = ph['owner'], ph['stream'], ph['fx']; ks = kl(o)
                 def at(t):                                 # a token's index in the owner's /K: a run's entry, a child tag (#170), a pair (#176)
                     if isinstance(t, tuple) and t[0] == 'pair': return next(j for j, k in enumerate(ks) if is_elem(k) and same(k, pair_span[t[1]]))
                     if isinstance(t, tuple): return next(j for j, k in enumerate(ks) if is_elem(k) and k.objgen == t[1])
-                    return mc_entry_index(o, pno, t, sk)
+                    return kidx(o, t, sk)
                 i0, i1 = at(inside[0]), at(inside[-1])
                 tmpl = next((ks[at(t)] for t in inside if not isinstance(t, tuple)), None)
                 els = {t: (pair_span[t[1]] if t[0] == 'pair' else pdf.get_object(t[1])) for t in inside if isinstance(t, tuple)}
                 sp = new_elem('Span', o, [els[t] if isinstance(t, tuple) else kid_for(pno, t, fx, tmpl) for t in inside], pg=pno, **extra)
-                ks[i0:i1 + 1] = [sp]; set_kids(o, ks)
+                ks[i0:i1 + 1] = [sp]
                 for t in inside:
                     if isinstance(t, tuple): tree_set(els[t], '/P', sp); parent_of[els[t].objgen] = sp     # the child moves in whole: its runs
                     else: pt_set(pno, t, sp, fx); index_set(pno, t, sp, fx)                              #   and their entries stay its own
@@ -4826,7 +4860,7 @@ def _fix_language_pass():
                 extra = {'ActualText': pikepdf.String(ph['spoken'])}
                 if ph.get('lang'): extra['Lang'] = pikepdf.String(ph['lang'])
                 sp, mc_list, chil_rec = write_span(ph, inside, **extra)
-                h = ph['hyphen']; pair_span[h] = sp; pair_mcids[h] = mc_list; HY_DONE.add(h)
+                h = ph['hyphen']; pair_span[h] = sp; pair_mcids[h] = mc_list; HY_DONE.add(h); PAIR_SPANS.add(sp.objgen)
                 rec = {'page': pno, 'mcids': mc_list, 'spoken': ph['spoken'], 'text': ph['text'], 'parent_type': S(ph['owner']),
                        'case': ph.get('case'), **({'lang': ph['lang']} if ph.get('lang') else {}), **({'children': chil_rec} if chil_rec else {})}
                 HYR['written'].append(rec); HYR['joined'] += 1; ok('hyphens: word joined across a line end (spoken text)')
@@ -4841,6 +4875,7 @@ def _fix_language_pass():
                 LANG['spans'].append({'page': pno, 'mcid': mc_list[0] if mc_list else ph['segs'][0][0], 'mcids': mc_list, 'lang': ph['lang'], 'text': ph['text'], 'whole': False,
                                       'segments': len(ph['segs']), 'parent_type': S(ph['owner']), **({'children': chil_rec} if chil_rec else {})})
                 LANG['phrases'] = LANG.get('phrases', 0) + 1; ok(f'language: {ph["lang"]} Span (a place across {len(ph["segs"])} runs)')
+            for o_, ks_ in kc.values(): set_kids(o_, ks_)      # one write per owner per page
             break
     LANG['render_check_seconds'] = round(LANG.get('render_check_seconds', 0) + time.time() - t0, 2)
     if _HY_PHRASES: HYR['late_pass_seconds'] = round(HYR.get('late_pass_seconds', 0) + time.time() - t0, 2)   # the language late pass, with its pairs
@@ -4879,7 +4914,7 @@ except Exception as e: log['failed'].append({'op': 'fix_language_parts', 'error'
 for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_values):   # veraPDF rules the executor fixes by itself
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
-if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
+if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
 try: fix_parenttree()
 except Exception as e: log['failed'].append({'op': 'fix_parenttree', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_index()

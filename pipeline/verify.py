@@ -510,6 +510,7 @@ def _hyphen_section():
                     c_ = chil.get(n_)
                     ek = list(x.get('/K')) if isinstance(x.get('/K'), pikepdf.Array) else [x.get('/K')]
                     if c_ is None: why = 'it holds a tag the pair did not have'; break
+                    if '/Lang' in x and str(x.Lang) != str(r.get('lang') or ''): why = f'a child tag says {x.Lang}'; break   # review 05 L2: wrapped halves
                     if any(isinstance(y, pikepdf.Dictionary) and '/S' in y for y in ek): why = 'a child tag holds another tag'; break
                     em = [int(y) if isinstance(y, int) else int(y.MCID) for y in ek if isinstance(y, int) or (isinstance(y, pikepdf.Dictionary) and '/MCID' in y)]
                     if em != c_['mcids'] or not (isinstance(x.get('/P'), pikepdf.Dictionary) and x.P.objgen == el.objgen): why = 'a child tag holds other runs'; break
