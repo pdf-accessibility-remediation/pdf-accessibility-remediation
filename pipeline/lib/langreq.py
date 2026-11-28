@@ -317,6 +317,8 @@ def echo_ok(e, i, forms, owners):
     k = _loose(e)
     return bool(k) and owners.get(k) == {i}
 
+NULL_TEXT_OK = ('english', 'name', 'indeterminate')   # reasons for which a language given as the text "null" reads as none
+
 def parse(text, ids, forms=None, marks=None):
     """The model's reply text → ({id: decision}, dropped). A decision: {lang (or None), confidence, why, note?}. A
     decision is dropped when its id is unknown or repeated, its form echo fits no item or another (echo_ok; marks: the
@@ -347,6 +349,10 @@ def parse(text, ids, forms=None, marks=None):
         if not isinstance(d, dict): drop(None, 'invalid', 'not an object'); continue
         i = str(d.get('id'))
         lang = langtag.without_suppressed_script(d.get('lang')); conf = d.get('confidence'); why = d.get('why')   # 'ms-Latn' → 'ms' (#137)
+        if isinstance(lang, str) and lang.strip().lower() == 'null' and why in NULL_TEXT_OK:
+            lang = None                              # Patrick (#176 round 10): the language written as the text "null" with a
+                                                     # reason that leaves the word untagged is no language; with any other
+                                                     # reason it stays an unwritable tag (a "No AI answer" row)
         if i not in ids: drop(i, 'unknown_id', 'unknown id', d); continue
         if i in out: drop(i, 'twice', 'answered twice', d); continue
         if forms and 'form' in d and not echo_ok(d['form'], i, forms, owners):     # the form echo (review 06, L1): an id off by one
