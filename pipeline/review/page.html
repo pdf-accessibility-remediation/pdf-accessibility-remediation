@@ -10,10 +10,12 @@
   color-scheme: light dark;            /* scrollbars and form controls follow the theme */
   --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a; --line: #d9d9d4;
   --accent: #1f5fae; --ok: #1d7a3e; --change: #9a5b00; --reject: #b3261e; --seen: #5a4fa8; --flag: #fff4d6;
+  --warn: #a85300;                     /* round 12: 5.4:1 on --panel, 5.0 on --bg, 4.9 on --flag */
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #161615; --panel: #1f1f1e; --ink: #ecece8; --muted: #a3a39c; --line: #3a3a37;
-          --accent: #7fb0f0; --ok: #6fcf8f; --change: #f0b45c; --reject: #f08a80; --seen: #b3a9f5; --flag: #3a3220; }
+          --accent: #7fb0f0; --ok: #6fcf8f; --change: #f0b45c; --reject: #f08a80; --seen: #b3a9f5; --flag: #3a3220;
+          --warn: #f0a04b; }                  /* round 12: 7.7:1 on --panel, 8.5 on --bg, 5.9 on --flag */
 }
 * { box-sizing: border-box; }
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
@@ -126,11 +128,15 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-btns { grid-column: 1; grid-row: 2; display: flex; gap: 6px; align-self: center; }
 .lang-pdf { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat, in the page's accent color (Patrick, 6d) */
 .lang-pdf:hover:not(:disabled) { background: none; }
-.lang-flag { color: var(--warn, #8a4b00); }
+.lang-flag { color: var(--warn); }
+.lang-flag a { color: inherit; text-decoration: underline; }   /* round 12: "listed" links to the row, in the flag's own color */
 /* "Add a Word Form" (#176 round 08, item 13): its rows are not in a fold's grid, so they lay out on their own */
 .lang-added-list .lang-row { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
-.lang-addblock { margin: .6em 0 1em; } .lang-dupe { grid-column: 1 / -1; flex: 1 0 100%; margin: 0 0 4px; } .lang-row-places { flex: 1 0 100%; } #langAddBox { margin-top: .6em; } .lang-add-pl { margin: 4px 0; }
+.lang-addblock { margin: .6em 0 1em; }
+.lang-msg { display: flex; align-items: center; gap: 8px; margin: 10px 0; } .lang-msg .msg-x { margin-left: auto; }   /* round 12: centered between its neighbours */
+.lang-link { color: var(--accent); } .lang-add-sum:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lang-added-h { margin: 1em 0 0; padding-bottom: 4px; } .lang-dupe { grid-column: 1 / -1; flex: 1 0 100%; margin: 0 0 4px; } .lang-row-places { flex: 1 0 100%; } #langAddBox { margin-top: .6em; } .lang-add-pl { margin: 4px 0; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -1784,7 +1790,7 @@ renderOcr();
 
 // ---------------------------------------------------------------- #118: the Languages section
 // One fold per language (and one for words the AI left untagged, one for the PDF's own tags). A fold's rows come from
-// /languages.json one page at a time (LANG_PAGE, 100 rows; review 31, Patrick's pages): numbered page buttons in blocks of
+// /languages.json one page at a time (LANG_PAGE, 25 rows since round 12; review 31, Patrick's pages): numbered page buttons in blocks of
 // ten, "<" and ">" for the blocks, "..." for "Go to Page". A page is a fixed slice of the server's order, never re-sorted. A choice is stored like any card's (state.decisions[id]), so auto-save,
 // "Finish Review" and the count of what is left treat it the same way. Group approval (#124, on again after Patrick
 // turned it off on 2026-11-13; LANG_BULK turns both buttons off): "Approve All on This Page" approves the page's rows that
@@ -1801,7 +1807,7 @@ const langBox = document.getElementById('languages');
 const langRows = {};                                     // group -> the rows of the page shown (only that page)
 const langPage = {};                                     // group -> the page shown, from 1
 const langSeq = {};                                      // group -> the latest page asked for: an older answer is ignored
-const LANG_PAGE = LANGS.page || 100;                     // rows per page (review/core.py LANG_PAGE)
+const LANG_PAGE = LANGS.page || 25;                      // rows per page (review/core.py LANG_PAGE; Patrick, round 12: 25)
 function langPages(g) { return Math.max(1, Math.ceil(g.count / LANG_PAGE)); }
 function langIdx(g) { return LANGS.groups.indexOf(g); }  // the fold's number, for its controls' ids (names have spaces)
 // The section's introduction, one paragraph, the same on every PDF (Patrick, 2026-11-13): plain text, no markup
@@ -1854,6 +1860,10 @@ function langDict(r) {
     '"' + (guessLatin ? '' : ', used in English text') + '. Decide whether it should be tagged as Latin.</div>';
   return '';
 }
+function boldIn(text, form) {                            // round 12: a row's context line, its word form in bold (first match, case ignored)
+  const t = String(text || ''), f = String(form || ''), i = f ? t.toLowerCase().indexOf(f.toLowerCase()) : -1;
+  return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<b>' + esc(t.slice(i, i + f.length)) + '</b>' + esc(t.slice(i + f.length));
+}
 function langRowHtml(r) {
   const d = state.decisions[r.id] || {};
   // #159 (scale check): the full list is built when the control is reached (langFillSelect): 92 options on each of
@@ -1874,7 +1884,7 @@ function langRowHtml(r) {
   return '<div class="lang-row" id="lang-' + esc(r.id) + '" data-id="' + esc(r.id) + '"' + (d.status ? ' data-status="' + esc(d.status) + '"' : '') + '>' +
     '<div class="lang-left"><div class="lang-form" lang="' + esc(r.ai || '') + '">' + esc(r.form) + '</div>' +   // the status outside the lang element
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div></div>' +
-    '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + esc(r.snippet) + '</div>' : '') +
+    '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
     (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
@@ -1883,7 +1893,7 @@ function langRowHtml(r) {
     '<select data-lang="change" data-lazy="1" aria-label="Change Language for ' + esc(r.form) + '">' + opts + '</select>' +
     (d.status ? '<button type="button" class="lang-clear" data-lang="clear" aria-label="Clear Choice for ' + esc(r.form) + '">Clear Choice</button>' : '') +   // back to "Not reviewed"
     '<div class="lang-custom" hidden><label for="lc-' + esc(r.id) + '">Language Tag</label> <input type="text" id="lc-' + esc(r.id) + '" data-lang="customfield" size="14" autocomplete="off" aria-describedby="lce-' + esc(r.id) + '">' +
-    ' <button type="button" data-lang="customuse">Use This Tag</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
+    ' <button type="button" data-lang="customuse">Confirm</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
     '</div></div>';
 }
 // The tag written into the PDF, beside a language's name: only in each row's status and the "Change Language" list
@@ -1998,19 +2008,21 @@ function langUnplaced(u) {
 let LADD = null;                                         // the last search: {res, all (every place, past the ones shown)}
 const LADD_WHY = { pieces: () => 'This place can\'t be tagged: the word is drawn in two pieces.',
   page: () => 'This page can\'t take language tags.',
-  part: (o, ad) => 'This place is part of the word form "' + esc(o) + '", already ' + (ad ? 'added' : 'listed') + '.',
-  holds: (o, ad) => 'This place holds the word form "' + esc(o) + '", already ' + (ad ? 'added' : 'listed') + '.',
-  overlaps: (o, ad) => 'This place overlaps the word form "' + esc(o) + '", already ' + (ad ? 'added' : 'listed') + '.' };
+  part: (o, ad, go) => 'Part of "' + esc(o) + '", already ' + ladLink(ad, go) + '.',      // round 12 (Patrick): "listed" opens that row
+  holds: (o, ad, go) => 'Holds "' + esc(o) + '", already ' + ladLink(ad, go) + '.',
+  overlaps: (o, ad, go) => 'Overlaps "' + esc(o) + '", already ' + ladLink(ad, go) + '.' };
+function ladLink(ad, go) {                               // the word "listed" or "added" as a link to the row that holds the form
+  const w = ad ? 'added' : 'listed';
+  return go ? '<a href="#" data-ladd="goto" data-go="' + esc(JSON.stringify(go)) + '">' + w + '</a>' : w;
+}
+const placeWhy = p => LADD_WHY[p.why](p.other, p.added, p.added ? { added: 'add:language_form:' + p.other } : p.other_row || null);
 const LADD_DUPE_ROW = 'This word form already exists in the language rows.', LADD_DUPE_ADDED = 'This word form has already been added.';
-// round 08b (Patrick): a duplicate search opens the row that holds the form, with a message at its top and a dismiss
-// button as the draft notice's; the message is said in the section's status line; dismissing focuses the row's first control
-function langDupe(row, msg) {
-  document.querySelectorAll('.lang-dupe').forEach(x => x.remove());
-  const d = document.createElement('div'); d.className = 'lang-dupe pp-note';
-  d.innerHTML = '<button type="button" class="msg-x draft-x" data-ladd="dismiss" aria-label="Dismiss"><span aria-hidden="true">×</span></button><span>' + esc(msg) + '</span>';
-  row.prepend(d);
-  const st = document.getElementById('langAddStatus'); if (st) st.textContent = msg;
-  const f = langRowFirst(row); if (f) f.focus();
+const LADD_EMPTY = 'Type a word form or phrase as the PDF prints it.';
+async function langGoTo(go) {                           // round 12: the link in a message or a place's reason: open the row, focus it
+  if (go.added) { const row = document.getElementById('card-' + go.added); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); } return; }
+  const g = LANGS.groups.find(x => x.group === go.group); if (!g) return;
+  await langGo(g.group, Math.floor(go.index / LANG_PAGE) + 1);
+  const row = document.getElementById('lang-' + go.id); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); }
 }
 function langRowFirst(row) {                            // a row's decision ("Approve", "Keep the Tag"), else its first control
   return row.querySelector('.lang-btns button:not([disabled])') ||
@@ -2026,18 +2038,18 @@ function langAddBlock() {
   const rows = langAdds().map(a => {
     const id = aid(a), n = (a.value || {}).count;
     return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
-      '<div class="lang-meta lang-status">Added by a person: ' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div></div>' +
+      '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div></div>' +
       '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') + '</select> ' +
       '<button type="button" data-ladd="rowplaces" aria-expanded="false">Change Places</button> ' +
-      '<button type="button" data-ladd="remove" aria-label="Remove This Word Form: ' + esc(a.target) + '">Remove This Word Form</button>') + '</div>' +
+      '<button type="button" data-ladd="remove" aria-label="Remove ' + esc(a.target) + '">Remove</button>') + '</div>' +
       '<div class="lang-row-places" hidden></div></div>';
   }).join('');
   return '<div class="lang-addblock">' + (finished ? '' : '<button type="button" id="langAddOpen" aria-expanded="false" aria-controls="langAddBox">Add a Word Form</button>') +
-    '<div id="langAddBox" class="pp-note" hidden><label for="langAddField">Word or Phrase, as Printed in the PDF</label> ' +
+    '<div id="langAddBox" class="pp-note" hidden><label for="langAddField">Word Form or Phrase, as Printed in the PDF</label> ' +
     '<input type="text" id="langAddField" size="32" maxlength="200" autocomplete="off" aria-describedby="langAddErr"> ' +
-    '<button type="button" id="langAddFind">Find in the PDF</button><div class="field-err" id="langAddErr" hidden></div>' +
+    '<button type="button" id="langAddFind">Find</button><div class="lang-msg" id="langAddErr" hidden></div>' +
     '<p class="lang-meta" id="langAddStatus" role="status"></p><div id="langAddResult"></div></div>' +
-    (rows ? '<h3>' + esc(tc('Added by a person')) + '</h3><div class="lang-added-list">' + rows + '</div>' : '') + '</div>';
+    (rows ? '<h3 class="lang-added-h">' + esc(tc('Added by a person')) + '</h3><div class="lang-added-list">' + rows + '</div>' : '') + '</div>';
 }
 function langOpts(cur, prompt) {                         // the language list of "Change Language", the current choice selected
   return '<option value="">' + esc(prompt) + '</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (cur === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
@@ -2046,47 +2058,59 @@ function langOpts(cur, prompt) {                         // the language list of
 function langRowPlacesHtml(a, r) {                       // "Change Places" on an added row: its places, ticked as saved
   const v = a.value || {}, has = new Set(v.places || []);
   const pl = r.places.map((p, i) => {
-    const txt = pdfPage(p.page, p.label) + ': ' + esc(p.context || p.text), id = 'lrp-' + i;
-    if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + LADD_WHY[p.why](p.other, p.added) + '</span></div>';
+    const txt = pdfPage(p.page, p.label) + ': ' + ctxHtml(p), id = 'lrp-' + i;
+    if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + placeWhy(p) + '</span></div>';
     return '<div class="lang-add-pl"><input type="checkbox" id="' + id + '" data-pid="' + esc(p.id) + '"' + (v.all || has.has(p.id) ? ' checked' : '') + '> <label for="' + id + '">' + txt + '</label></div>';
   }).join('');
   return '<fieldset><legend>Places of "' + esc(a.target) + '"</legend><div class="lang-bar"><button type="button" data-ladd="rall">Select All</button> <button type="button" data-ladd="rnone">Clear All</button></div>' + pl +
     (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</fieldset>' +
-    '<p><button type="button" data-ladd="rsave">Save the Places</button></p><div class="field-err" hidden></div>';
+    '<p><button type="button" data-ladd="rsave">Save</button></p><div class="field-err" hidden></div>';
 }
 function langAddRestore() {                              // a redraw keeps the panel as it was
   if (!LADD || !document.getElementById('langAddBox')) return;
-  document.getElementById('langAddBox').hidden = false; document.getElementById('langAddOpen').setAttribute('aria-expanded', 'true');
+  document.getElementById('langAddBox').hidden = false; const ob = document.getElementById('langAddOpen'); ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide';
   document.getElementById('langAddField').value = LADD.typed || '';
   if (LADD.res && LADD.res.state === 'found') document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
 }
-function langAddErr(msg, html) {                         // an empty or not-found search: the field stays focused, marked (as "Custom Tag")
-  const f = document.getElementById('langAddField'), e = document.getElementById('langAddErr');
-  if (!msg) { f.removeAttribute('aria-invalid'); e.hidden = true; e.innerHTML = ''; return; }
-  f.setAttribute('aria-invalid', 'true'); e.innerHTML = html ? msg : esc(msg); e.hidden = false; f.focus();
+function langAddErr(msg, html, note) {                   // a message under the field, with the draft notice's dismiss button (round 12).
+  const f = document.getElementById('langAddField'), e = document.getElementById('langAddErr');   // an empty or not-found search marks the
+  if (!msg) { f.removeAttribute('aria-invalid'); e.hidden = true; e.innerHTML = ''; e.classList.remove('field-err'); return; }   // field and keeps focus
+  e.innerHTML = '<span>' + (html ? msg : esc(msg)) + '</span><button type="button" class="msg-x" data-ladd="errx" aria-label="Dismiss"><span aria-hidden="true">×</span></button>';
+  e.hidden = false; e.classList.toggle('field-err', !note);   // note: a duplicate, not an error of the field: said in the status line
+  if (note) { f.removeAttribute('aria-invalid'); const st = document.getElementById('langAddStatus'); if (st) st.textContent = e.textContent.replace(/×$/, ''); }
+  else { f.setAttribute('aria-invalid', 'true'); f.focus(); }
 }
+function ctxHtml(p) {                                    // round 12: the place's words around the form, the form in bold
+  const c = p.context;
+  if (c && typeof c === 'object') return esc(c[0]) + (c[0] ? ' ' : '') + '<b>' + esc(c[1]) + '</b>' + (c[2] ? ' ' : '') + esc(c[2]);
+  return esc(c || p.text);
+}
+const nameLeft = r => !!(r.ai_left && !r.ai_left.held && r.ai_left.why === 'name');
 function langAddResultHtml(r) {
-  const tickAll = !r.english;                            // review 07 §2.2: a form on the English word list starts with nothing selected
+  const tickAll = !r.english && !nameLeft(r);            // review 07 §2.2; round 12 (Patrick): a name starts with nothing selected too
   const pl = r.places.map((p, i) => {
-    const txt = pdfPage(p.page, p.label) + ': ' + esc(p.context || p.text);
-    if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + LADD_WHY[p.why](p.other, p.added) + '</span></div>';
+    const txt = pdfPage(p.page, p.label) + ': ' + ctxHtml(p);
+    if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + placeWhy(p) + '</span></div>';
     const on = LADD.picked ? LADD.picked.has(p.id) : tickAll;
     return '<div class="lang-add-pl"><input type="checkbox" id="ladd-' + i + '" data-pid="' + esc(p.id) + '"' + (on ? ' checked' : '') + '> <label for="ladd-' + i + '">' + txt + '</label></div>';
   }).join('');
   const opts = '<option value="">Choose a Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (LADD.lang === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
     (LADD.lang && !LANGS.names.some(x => x.code === LADD.lang) ? '<option value="' + esc(LADD.lang) + '" selected>' + esc(langNameOf(LADD.lang)) + ' · ' + esc(LADD.lang) + '</option>' : '') +
     '<option value="__custom">Custom Tag</option>';
-  return '<h3 id="langAddH" tabindex="-1">Places of "' + esc(r.form) + '"</h3>' +
-    '<p>' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') + ' in the PDF' + (r.ok < r.total ? ', ' + fmtN(r.ok) + ' of them can be tagged' : '') + '.' +
+  const none = !r.ok;                                     // round 12: no place can be tagged: no selection, no language, no "Add"
+  // round 12 (Patrick, 11): no results heading (the fieldset's legend names the places); focus goes to this summary line
+  return '<p id="langAddH" class="lang-add-sum" tabindex="-1">' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') + ' in the PDF' + (r.ok < r.total ? ', ' + fmtN(r.ok) + ' of them can be tagged' : '') + '.' +
     (r.ai_left ? (r.ai_left.held ? ' This word form was not sent to the AI: select the places to tag.'     // review 09 M2
+      : nameLeft(r) ? ' The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if any.'
       : ' The AI left this word form untagged' + (LADD_AI[r.ai_left.why] ? ' ' + LADD_AI[r.ai_left.why] : '') + ': select the places to tag.') : '') +
-    (r.english ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
-    '<fieldset><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>' + pl +
-    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</fieldset>' +
+    (r.english && !none ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
+    '<fieldset><legend>Places of "' + esc(r.form) + '"</legend>' + (none ? '' : '<div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>') + pl +
+    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed' + (none ? '.' : ': "Select All" selects them too.') + '</p>' : '') + '</fieldset>' +
+    (none ? '' :
     '<p><label for="langAddLang">Language</label> <select id="langAddLang" aria-describedby="langAddSaveErr">' + opts + '</select></p>' +
     '<div class="lang-custom" id="langAddCustom" hidden><label for="langAddTag">Language Tag</label> <input type="text" id="langAddTag" size="14" autocomplete="off" aria-describedby="langAddTagErr">' +
-    ' <button type="button" data-ladd="customuse">Use This Tag</button><div class="field-err" id="langAddTagErr" hidden></div></div>' +
-    '<p><button type="button" data-ladd="save">Add the Word Form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>';
+    ' <button type="button" data-ladd="customuse">Confirm</button><div class="field-err" id="langAddTagErr" hidden></div></div>' +
+    '<p><button type="button" data-ladd="save">Add the Word Form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>');
 }
 const LADD_AI = { name: 'as a name', english: 'as part of English', indeterminate: 'as not a word of a known language', unsure: 'as not sure', varies: 'as varying' };
 async function langRowPlaces(b, act) {                 // "Change Places" on an added row
@@ -2110,21 +2134,20 @@ async function langRowPlaces(b, act) {                 // "Change Places" on an 
   a.value = Object.assign(v, langAddValue(picked, !!box.dataset.all, r));
   persist(); renderLanguages();
   const nb = document.getElementById('card-' + id)?.querySelector('button[data-ladd=rowplaces]'); if (nb) nb.focus();
-  const st = document.getElementById('langAddStatus'); if (st) st.textContent = 'The places of "' + a.target + '" are saved: ' + fmtN(a.value.count) + '.';
 }
 async function langAddFind() {
   const f = document.getElementById('langAddField'), st = document.getElementById('langAddStatus'), out = document.getElementById('langAddResult');
   const typed = f.value; langAddErr(null); out.innerHTML = '';
-  if (!typed.trim()) return langAddErr('Type a word or phrase as the PDF prints it.');
-  const mine = langAdds().find(a => normKey(a.target) === normKey(typed));      // round 08b: already added: its row opens
-  if (mine) { const row = document.getElementById('card-' + aid(mine)); if (row) langDupe(row, LADD_DUPE_ADDED); return; }
+  if (!typed.trim()) return langAddErr(LADD_EMPTY);
+  const mine = langAdds().find(a => normKey(a.target) === normKey(typed));      // round 12: already added: a note with a link to its row
+  if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See ' + '<a href="#" data-ladd="goto" class="lang-link" data-go="' + esc(JSON.stringify({ added: aid(mine) })) + '">here</a>', true, true);
   st.textContent = 'Searching the PDF…';
   let s, b;
   try { [s, b] = await post('/lang-find', { form: typed, others: langOthers(typed), decisions: langDecs() }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   st.textContent = '';
   if (s !== 200) return langAddErr(b.error || 'The PDF\'s text could not be searched.');
   LADD = { typed, res: b, picked: null, lang: null };
-  if (b.state === 'empty') return langAddErr('Type a word or phrase as the PDF prints it.');
+  if (b.state === 'empty') return langAddErr(LADD_EMPTY);
   if (b.state === 'not_found') return langAddErr('This word form is not in the PDF\'s text. Check the spelling, or copy it from the PDF.' +
     ((b.variants || []).length ? ' Found with different letters: ' + b.variants.map(v => '"' + esc(v) + '"').join(', ') + '.' : ''), true);
 
@@ -2133,15 +2156,11 @@ async function langAddFind() {
     const d = document.getElementById('langHeldList'); if (d) { d.open = true; d.querySelector('summary').focus(); }
     return;
   }
-  if (b.state === 'listed') {
-    const r = b.row; if (!r) { st.textContent = LADD_DUPE_ROW; return; }
-    const g = LANGS.groups.find(x => x.group === r.group); if (!g) { st.textContent = LADD_DUPE_ROW; return; }
-    await langGo(g.group, Math.floor(r.index / LANG_PAGE) + 1);
-    const row = document.getElementById('lang-' + r.id); if (row) langDupe(row, LADD_DUPE_ROW);
-    return;
+  if (b.state === 'listed') {                            // round 12 (Patrick): the reader stays here; "here" opens the row
+    return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href="#" data-ladd="goto" class="lang-link" data-go="' + esc(JSON.stringify(b.row)) + '">here</a>' : ''), true, true);
   }
   out.innerHTML = langAddResultHtml(b);
-  document.getElementById('langAddH').focus();            // review 07 §2.5: focus on the results' heading
+  document.getElementById('langAddH').focus();            // review 07 §2.5, round 12: focus on the summary line
 }
 const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
 function langAddPicked() {
@@ -2181,17 +2200,18 @@ function langAddSave() {
   if (st) st.textContent = 'Added "' + r.form + '": ' + langNameOf(lang) + ' · ' + fmtN(count) + ' place' + (count === 1 ? '' : 's') + '.';
 }
 langBox.addEventListener('click', e => {
-  if (e.target.id === 'langAddOpen') {
+  if (e.target.id === 'langAddOpen') {                   // round 12: "Hide" while the panel is open
     const box = document.getElementById('langAddBox'), open = box.hidden; box.hidden = !open; e.target.setAttribute('aria-expanded', String(open));
+    e.target.textContent = open ? 'Hide' : 'Add a Word Form';
     if (open) document.getElementById('langAddField').focus();
     return;
   }
+  const lk = e.target.closest('a[data-ladd="goto"]');
+  if (lk) { e.preventDefault(); try { langGoTo(JSON.parse(lk.dataset.go)); } catch (x) {} return; }
   if (e.target.id === 'langAddFind') { if (!finished) langAddFind(); return; }
   const b = e.target.closest('button[data-ladd]'); if (!b) return;
   const act = b.dataset.ladd;
-  if (act === 'dismiss') {                                // the duplicate message: removed, focus on the row's first control
-    const row = b.closest('.lang-row'); b.closest('.lang-dupe').remove(); const f = row && langRowFirst(row); if (f) f.focus(); return;
-  }
+  if (act === 'errx') { langAddErr(null); document.getElementById('langAddField').focus(); return; }   // round 12: the message under the field
   if (finished) return;
   if (act === 'rowplaces' || act === 'rall' || act === 'rnone' || act === 'rsave') { langRowPlaces(b, act); return; }
   if (act === 'all' || act === 'none') {
@@ -2237,7 +2257,7 @@ var CUSTOM_NAMES = {};                                   // 6g: names the server
 var CUSTOM_REFUSED = 'This is not a valid language tag. A tag is a language code, sometimes followed by a script or region, such as ja-Latn or haw.';   // lib/langtag.py CUSTOM_REFUSED: keep in step
 var CUSTOM_MSGS = { collection: 'This tag names a group of languages, not one language. Choose the language itself.',   // lib/langtag.py
   deprecated: 'This tag is no longer in use.' };                                                                        //   CUSTOM_MESSAGES: keep in step
-async function langCustom(row) {                         // "Use This Tag": the server checks the tag (registered subtags) and gives its canonical form
+async function langCustom(row) {                         // "Confirm" (round 12; was "Use This Tag"): the server checks the tag (registered subtags) and gives its canonical form
   const f = row.querySelector('input[data-lang="customfield"]'), err = document.getElementById(f.getAttribute('aria-describedby'));
   let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
@@ -2392,7 +2412,7 @@ langBox.addEventListener('click', e => {
   persist(); if (group) langRedrawFold(group); else renderLanguages(); progressLang();   // #159: a group button redraws its fold only
   langRefocus(group, act);
 });
-langBox.addEventListener('keydown', e => {               // Enter in "Language Tag" works like "Use This Tag"
+langBox.addEventListener('keydown', e => {               // Enter in "Language Tag" works like "Confirm"
   if (e.key === 'Enter' && e.target.matches('input[data-lang="customfield"]')) { e.preventDefault(); if (!finished) langCustom(e.target.closest('.lang-row')); }
 });
 langBox.addEventListener('keydown', e => {               // Enter in "Go to Page" works like "Go"

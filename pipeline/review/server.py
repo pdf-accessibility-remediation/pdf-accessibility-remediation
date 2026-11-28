@@ -51,7 +51,7 @@ so another web page open in the browser cannot submit a review (a plain form or 
 response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another page cannot show this one in a
 frame and trick a click on Finish.
 """
-import os, re, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse
+import os, re, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from . import core, acrobat as AC
 from lib import runlock
@@ -173,6 +173,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         for pg, segs, fi in langreq.rows(lp):
             if not (0 <= fi < len(forms)): continue
             f = forms[fi]; k = f.get('key') or f'form{fi}'
+            if f.get('decided') in ('untagged', 'remove') and not f.get('tag'): continue   # round 12: left untagged by the reviewer
             if not (f.get('tag') and f.get('lang')) and not (every_row and k in keys): continue
             out.setdefault(k, {'form': f.get('form') or '', 'lang': f.get('lang') if f.get('tag') else None, 'rows': []})['rows'].append((pg, [tuple(x) for x in segs]))
         return out
@@ -188,8 +189,22 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         out = ((rec or {}).get('document') or {}).get('output')
         if rec and out and os.path.isfile(os.path.join(run_dir, out)):
             return {'kind': 'result', 'pdf': os.path.join(run_dir, out), 'places': lang_places((rec.get('workorder') or {}).get('language_parts'))}
-        return {'kind': 'input', 'pdf': data.get('pdf'), 'places': lang_places((ai or {}).get('language_parts'), every_row=True)}
-    def boxes_key(src): return (src['kind'], src['pdf'], AC_sha(src['pdf']))
+        # round 12 (Patrick): before a draft, the dashed boxes follow the review's choices as they stand (saved): the AI's
+        # forms with "Change Language" and "Leave Untagged" applied, and the added word forms; keyed by the saved choices
+        sv = core.load(os.path.join(R, 'review_decisions.json'), {}) or {}
+        basis = sv.get('saved_at') or ''
+        with bx_lock: hit = bx.get('input_places') if bx.get('input_basis') == basis else None
+        if hit is None:
+            try:
+                d = sv.get('decisions') if isinstance(sv.get('decisions'), dict) else {}
+                a = [x for x in sv.get('additions') or [] if isinstance(x, dict)] if isinstance(sv.get('additions'), list) else []
+                wo = core.apply_decisions(ai, items, d)
+                if any(x.get('kind') == 'language_form' for x in a): core.add_entries(wo, a, adds, '', forms=forms)
+                hit = lang_places(wo.get('language_parts'), every_row=True)
+            except Exception: hit = lang_places((ai or {}).get('language_parts'), every_row=True)   # the AI's, as before
+            with bx_lock: bx['input_places'], bx['input_basis'] = hit, basis
+        return {'kind': 'input', 'pdf': data.get('pdf'), 'places': hit, 'basis': basis}
+    def boxes_key(src): return (src['kind'], src['pdf'], AC_sha(src['pdf']), src.get('basis') or '')
     def boxes_work(src, key):
         from lib import langboxes as LB
         try:
@@ -451,8 +466,10 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 return self.send(200, open(f, 'rb').read(), 'image/png') if f else self.send(404, {'error': 'no such image'})
             if path == '/boxes' and not ocr_only:        # #143: where the boxes come from, and each word form's check
                 src, res, st_ = boxes()
+                shown = collections.Counter(b.get('form') for bs in ((res or {}).get('pages') or {}).values() for b in bs if b.get('kind') == 'form' and b.get('form'))
                 return self.send(200, {'state': st_, 'source': (src or {}).get('kind'), 'built_at': (src or {}).get('at'),
-                                       'flags': (res or {}).get('flags') or {}, 'not_shown': (res or {}).get('not_shown') or {}})
+                                       'flags': (res or {}).get('flags') or {}, 'not_shown': (res or {}).get('not_shown') or {},
+                                       'shown': dict(shown), 'dashed': bool((res or {}).get('dashed'))})   # round 12: boxes per word form
             if path.startswith('/review-copy/') and copies is not None:   # the browser's way in, only for copies this server wrote
                 tok = path[len('/review-copy/'):].removesuffix('.pdf')
                 f = copies.served.get(tok)

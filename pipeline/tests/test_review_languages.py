@@ -339,7 +339,7 @@ def test_codes_only_in_the_status_and_the_list():
     import re
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert len(re.findall(r'langCode\(', page)) == 3        # its definition, the status's val() and the status of an added word form (#176 round 08)
-    assert "'<div class=\"lang-meta lang-status\">Added by a person: ' + esc(langNameOf((a.value || {}).lang)) + langCode(" in page
+    assert "'<div class=\"lang-meta lang-status\">' + esc(langNameOf((a.value || {}).lang)) + langCode(" in page   # round 12: no "Added by a person: "
     assert "const val = (name, code) => esc(name || code || '') + langCode(name ? code : '');" in page
     assert "'>' + esc(x.name) + ' · ' + esc(x.code) + '</option>'" in page             # the list keeps "Japanese · ja"
 
@@ -429,6 +429,6 @@ def test_the_summary_sends_every_id_and_the_page_size():
     items = core.build_items(w, DIGEST)
     s = core.language_summary(items)
     g = s['groups'][0]
-    assert s['page'] == core.LANG_PAGE == 100
+    assert s['page'] == core.LANG_PAGE == 25                                    # Patrick, round 12: 25 a page
     assert g['ids'] == [r['id'] for r in core.language_rows(items, g['group'])['rows']]
 

@@ -972,7 +972,7 @@ def earlier_review(he_raw):
 
 LANG_KIND = 'Languages'
 LANG_UNTAGGED, LANG_EXISTING = 'Left Untagged by the AI', 'Existing Language Tags'
-LANG_PAGE = 100                                    # rows the review page asks for at a time
+LANG_PAGE = 25                                     # rows the review page asks for at a time (Patrick, round 12: 25)
 
 # ---- #124: group approval. Three buttons per language fold: "Approve All Shown" (`bulk`: one language, high confidence,
 #      not Chinese characters alone, not a publisher's tag, not tagged differently in different places), "Approve

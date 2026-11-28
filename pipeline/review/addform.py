@@ -69,6 +69,7 @@ class Search:
         for f in forms:
             if isinstance(f, dict) and f.get('form'): self.listed.setdefault(key(f['form']), f)
         self.held = {key(h): h for h in held or () if isinstance(h, str)}
+        self.by_key = {f.get('key') or f.get('form'): f for f in forms if isinstance(f, dict)}
         self.rows = collections.defaultdict(list)       # (page, mcid) -> [(first, last, form)] of the forms a person decides
         decide = set(langreq.to_decide(forms))           # review 09 M1: a form tagged or with a row on the page; a form the AI
         for page, segs, fi in langreq.rows(lp):           # left untagged with no row (English, a name) blocks no addition
@@ -134,7 +135,10 @@ class Search:
             pl = {'id': place_id(rows), 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
                   'text': ps[0].get('form') or ' '.join(p['text'] for p in ps), 'context': self._context(ws, pno, ps), 'rows': rows, 'ok': True}
             why = self._why(struct, pno, rows, skip=k if ai_left else None) if (pno, n) not in pieces else ('pieces', None)
-            if why: pl['ok'] = False; pl['why'], pl['other'] = why[0], why[1]; pl['blockers'] = why[2] if len(why) > 2 else []
+            if why:
+                pl['ok'] = False; pl['why'], pl['other'] = why[0], why[1]; pl['blockers'] = why[2] if len(why) > 2 else []
+                bf = self.by_key.get(pl['blockers'][0]) if pl['blockers'] else None   # round 12: the row "listed" links to
+                if bf is not None and self.row_of: pl['other_row'] = self.row_of(bf)
             out.append(pl)
         for (pno, n) in sorted(pieces - set(occ)):                 # occurrences with no place at all
             out.append({'id': f'{pno}:pieces:{n}', 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
@@ -146,11 +150,12 @@ class Search:
                 'english': english, **({'ai_left': ai_left} if ai_left else {})}
 
     def _context(self, ws, pno, ps):
+        """[words before, the place's words, words after] (round 12: the page shows the place's words in bold), or ''."""
         w = ws.get(str(pno)) or []
         w0 = min((p.get('w0') for p in ps if p.get('w0') is not None), default=None)
         w1 = max((p.get('w1') for p in ps if p.get('w1') is not None), default=None)
         if w0 is None: return ''
-        return ' '.join(w[max(0, w0 - CONTEXT):w1 + 1 + CONTEXT])
+        return [' '.join(w[max(0, w0 - CONTEXT):w0]), ' '.join(w[w0:w1 + 1]), ' '.join(w[w1 + 1:w1 + 1 + CONTEXT])]
 
     def _why(self, struct, pno, rows, skip=None):
         """('page' | 'part' | 'holds' | 'overlaps', other form, [the keys of every form it overlaps]) when the place can't be

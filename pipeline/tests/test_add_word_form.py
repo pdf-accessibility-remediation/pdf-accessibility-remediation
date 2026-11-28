@@ -32,7 +32,7 @@ def test_every_place_is_found_case_ignored_marks_kept(tmp_path):
     s = search(pdf(tmp_path))
     r = s.find('KYŪ')
     assert r['state'] == 'found' and r['total'] == 2 and r['ok'] == 2 and [p['text'] for p in r['places']] == ['kyū', 'kyū']
-    assert r['places'][0]['label'] == 'iv' and 'Moxibustion kyū is old' in r['places'][0]['context']
+    assert r['places'][0]['label'] == 'iv' and r['places'][0]['context'][1] == 'kyū' and r['places'][0]['context'][0].endswith('Moxibustion')
     n = s.find('kyu')
     assert n['state'] == 'not_found' and n['variants'] == ['kyū']               # "Found with different letters"
     assert s.find('nothing like this')['state'] == 'not_found' and s.find('   ')['state'] == 'empty'
@@ -75,7 +75,7 @@ def test_an_english_list_form_starts_unticked(tmp_path):
     s = search(pdf(tmp_path))
     assert s.find('mono')['english'] is True and s.find('Tale of Genji')['english'] is False
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
-    assert 'const tickAll = !r.english;' in page
+    assert 'const tickAll = !r.english && !nameLeft(r);' in page
 
 def test_a_page_rewritten_from_ocr_is_refused(tmp_path):
     (p,) = search(pdf(tmp_path), rewritten={1}).find('Tale of Genji')['places']
@@ -139,8 +139,8 @@ def test_the_page_keeps_word_form_additions_and_lists_them_apart():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable)" in page   # never dropped at load (Review Again)
     assert "const cardAdds = () => state.additions.filter(a => a.kind !== 'language_form');" in page
-    for t in ('Add a Word Form', 'Find in the PDF', 'Add the Word Form', 'Remove This Word Form', 'Searching the PDF…',
-              "document.getElementById('langAddH').focus();", '<legend>Places of "', 'Added by a person: ',
+    for t in ('Add a Word Form', '>Find</button>', 'Add the Word Form', '>Remove</button>', 'Searching the PDF…',
+              "document.getElementById('langAddH').focus();", '<legend>Places of "', "tc('Added by a person')",
               "This place can\\'t be tagged: the word is drawn in two pieces.", "This page can\\'t take language tags."):
         assert t in page, t
 
@@ -256,23 +256,22 @@ def test_the_server_marks_places_in_other_additions(R, monkeypatch):
         assert st == 200 and not p['ok'] and p['why'] == 'part' and p['added']
     finally: stop(port, t)
 
-def test_the_page_opens_the_row_of_a_duplicate_with_a_dismissable_message():
+def test_the_page_notes_a_duplicate_under_the_field_with_a_link_to_its_row():
+    """Round 12 (Patrick): a duplicate no longer moves the reader. "This word form already exists in the language rows.
+    See here" (or "… has already been added.") sits under the field, with the draft notice's dismiss button, said in the
+    status line; "here" opens the row's fold and moves focus to the row."""
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "LADD_DUPE_ROW = 'This word form already exists in the language rows.'" in page
     assert "LADD_DUPE_ADDED = 'This word form has already been added.'" in page
-    # the message sits at the top of the row, with the draft notice's dismiss button, and is said in the status line
-    assert ('\'<button type="button" class="msg-x draft-x" data-ladd="dismiss" aria-label="Dismiss"><span aria-hidden="true">×</span></button>'
-            in page) and 'row.prepend(d);' in page and "const st = document.getElementById('langAddStatus'); if (st) st.textContent = msg;" in page
-    # dismissing removes it and focuses the row's first control
-    assert "return row.querySelector('.lang-btns button:not([disabled])') ||" in page        # the row's decision first
-    assert "if (act === 'dismiss') {" in page and "b.closest('.lang-dupe').remove(); const f = row && langRowFirst(row); if (f) f.focus();" in page
-    # a listed form opens its row; an added form opens its addition's row, before any search
-    assert "const row = document.getElementById('lang-' + r.id); if (row) langDupe(row, LADD_DUPE_ROW);" in page
-    assert "if (mine) { const row = document.getElementById('card-' + aid(mine)); if (row) langDupe(row, LADD_DUPE_ADDED); return; }" in page
-    # an added row changes its language and its places in place; other additions' places are sent with each search
-    for t in ('data-ladd="rowlang"', 'data-ladd="rowplaces"', 'Save the Places', "others: langOthers(typed)", "(ad ? 'added' : 'listed')"):
+    assert ("return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href=\"#\" data-ladd=\"goto\" class=\"lang-link\" data-go=\"' + esc(JSON.stringify(b.row)) + '\">here</a>' : ''), true, true);"
+            in page)
+    assert "if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See '" in page
+    assert '<button type="button" class="msg-x" data-ladd="errx" aria-label="Dismiss"><span aria-hidden="true">×</span></button>' in page
+    assert "if (note) { f.removeAttribute('aria-invalid'); const st = document.getElementById('langAddStatus'); if (st) st.textContent" in page
+    assert "await langGo(g.group, Math.floor(go.index / LANG_PAGE) + 1);" in page and "const f = langRowFirst(row); if (f) f.focus();" in page
+    assert "langDupe(" not in page                                                    # the row is never opened by itself
+    for t in ('data-ladd="rowlang"', 'data-ladd="rowplaces"', "others: langOthers(typed)"):
         assert t in page, t
-
 
 # ------------------------------------------------------------------ round 10 (review 09 M1)
 def test_an_untagged_ai_form_with_no_row_blocks_no_addition(tmp_path):
@@ -372,3 +371,109 @@ def test_the_date_of_an_addition_is_the_local_date():
     """L2: the reviewer's own day (getFullYear, getMonth, getDate), never the UTC day of toISOString."""
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert 'added_on: localDay()' in page and "toISOString().slice(0, 10)" not in page
+
+
+
+# ------------------------------------------------------------------ round 12 (Patrick's test, items 1-11)
+def page_src():
+    return open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+
+def test_round12_panel_text():
+    """1, 6, 7, 9, 11: the field's label, "Find", "Confirm" (both Custom Tag fields), "Hide" while open, the added rows'
+    "Remove" and "Save", no "Added by a person: " in their grey line, no results heading."""
+    p = page_src()
+    assert '<label for="langAddField">Word Form or Phrase, as Printed in the PDF</label>' in p and '<button type="button" id="langAddFind">Find</button>' in p
+    assert p.count('>Confirm</button>') == 2 and 'Use This Tag</button>' not in p
+    assert "e.target.textContent = open ? 'Hide' : 'Add a Word Form';" in p and "ob.textContent = 'Hide';" in p
+    assert "aria-label=\"Remove ' + esc(a.target) + '\">Remove</button>" in p and '>Save</button>' in p and 'Save the Places' not in p
+    assert 'are saved: ' not in p and "'Places of \"' + esc(r.form) + '\"</h3>'" not in p
+    assert '<p id="langAddH" class="lang-add-sum" tabindex="-1">' in p                     # focus lands on the summary line
+
+def test_round12_every_message_under_the_field_has_a_dismiss_button():
+    p = page_src()
+    a = p.index('function langAddErr('); b = p.index('\n}\n', a)
+    body = p[a:b]
+    assert 'data-ladd="errx" aria-label="Dismiss"><span aria-hidden="true">×</span>' in body
+    assert "if (act === 'errx') { langAddErr(null); document.getElementById('langAddField').focus(); return; }" in p
+    assert "LADD_EMPTY = 'Type a word form or phrase as the PDF prints it.'" in p
+
+def test_round12_a_name_starts_unticked_with_its_line(tmp_path):
+    """3: the AI left the form untagged as a name: nothing ticked, and the line says names need no tag."""
+    p = page_src()
+    assert "const nameLeft = r => !!(r.ai_left && !r.ai_left.held && r.ai_left.why === 'name');" in p
+    assert "The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if any." in p
+    lp = lp_with_genji(); lp['forms'][0].update(tag=False, lang=None, why='name')
+    r = addform.Search(pdf(tmp_path), lp, row_of=lambda f: None).find('Genji')
+    assert r['ai_left']['why'] == 'name' and r['english'] is False                    # the page's nameLeft, not the word list, unticks it
+
+def test_round12_no_taggable_place_hides_the_controls():
+    """4: 0 of N can be tagged: no "Select All", "Clear All", "Language" or "Add the Word Form"; the places still listed."""
+    p = page_src()
+    assert "const none = !r.ok;" in p and "(none ? '' : '<div class=\"lang-bar\"><button type=\"button\" data-ladd=\"all\">Select All</button>" in p
+    assert "(none ? '' :\n    '<p><label for=\"langAddLang\">Language</label>" in p
+
+def test_round12_a_reason_links_to_the_row_that_holds_the_form(tmp_path):
+    """5: "Part of "Genji", already listed." with "listed" a link to that row; the orange meets 4.5:1 in both themes."""
+    s = addform.Search(pdf(tmp_path), lp_with_genji(), row_of=lambda f: {'id': 'language:' + f['key'], 'group': 'Japanese (Romanized)', 'index': 3})
+    (p,) = s.find('Genji alone')['places']
+    assert p['why'] == 'holds' and p['other_row'] == {'id': 'language:' + K, 'group': 'Japanese (Romanized)', 'index': 3}
+    page = page_src()
+    assert "part: (o, ad, go) => 'Part of \"' + esc(o) + '\", already ' + ladLink(ad, go) + '.'," in page
+    assert '.lang-flag a { color: inherit; text-decoration: underline; }' in page
+    def lum(h):
+        h = h.lstrip('#'); f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+        r, g, b = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+    def cr(a, b): x, y = sorted((lum(a), lum(b)), reverse=True); return (x + 0.05) / (y + 0.05)
+    assert '--warn: #a85300;' in page and '--warn: #f0a04b;' in page
+    assert all(cr('#a85300', bg) >= 4.5 for bg in ('#ffffff', '#f7f7f5', '#fff4d6'))
+    assert all(cr('#f0a04b', bg) >= 4.5 for bg in ('#1f1f1e', '#161615', '#3a3220'))
+
+def test_round12_the_form_is_bold_in_contexts():
+    """8: in each place's context and in the language rows' context lines."""
+    p = page_src()
+    assert "'<b>' + esc(c[1]) + '</b>'" in p and "boldIn(r.snippet, r.form)" in p
+
+
+# ------------------------------------------------------------------ round 12, item 12: the boxes and the draft
+def wait_boxes(port, want=lambda b: True, n=200):
+    from test_review_acrobat import call
+    import time as _t
+    for _ in range(n):
+        b = json.loads(call(port, '/boxes')[1])
+        if b['state'] == 'ready' and want(b): return b
+        _t.sleep(0.1)
+    raise AssertionError(b)
+
+def test_dashed_boxes_follow_the_choices_and_the_draft_tags_added_forms(R, monkeypatch, tmp_path):
+    """Before a draft, the dashed boxes follow the saved choices: a "Leave Untagged" form loses its box, an added word
+    form gets one; recomputed when the choices change. "Build a Draft PDF" applies the added word form (a tagged Span),
+    and the boxes then come from the draft's tags (solid)."""
+    from test_review_acrobat import call, start, stop
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        b = wait_boxes(port)
+        assert b['source'] == 'input' and b['dashed'] and b['shown'] == {K: 1}            # the AI's "Genji"
+        lid = next(it['id'] for it in core.load(str(R / 'review_items.json'))['items'] if it.get('kind') == core.LANG_KIND)
+        pid = json.loads(call(port, '/lang-find', {'form': 'Tale of Genji'})[1])['places'][0]['id']
+        body = {'reviewer': 'Kim', 'decisions': {lid: {'status': 'rejected'}}, 'additions': [addition('Tale of Genji', [pid])],
+                'saved_at': '2026-11-27T10:00:00Z'}
+        assert call(port, '/keep', body)[0] == 200
+        b = wait_boxes(port, lambda b: 'added|Tale of Genji' in b['shown'])
+        assert b['shown'] == {'added|Tale of Genji': 1} and b['dashed']                   # "Genji" left untagged: no box
+        st, d, _ = call(port, '/draft', dict(body, decisions={lid: {'status': 'approved'}}, saved_at='2026-11-27T10:01:00Z'))
+        assert st == 202
+        import time as _t
+        for _ in range(600):
+            d = json.loads(call(port, '/draft')[1])
+            if d['state'] in ('ready', 'failed'): break
+            _t.sleep(0.2)
+        assert d['state'] == 'ready', d
+        st, pdfb, _ = call(port, '/draft.pdf')
+        out = tmp_path / 'draft.pdf'; out.write_bytes(pdfb)
+        with pikepdf.open(str(out)) as dpdf:
+            langs = sorted(str(o.Lang) for o in dpdf.objects if isinstance(o, pikepdf.Dictionary) and '/S' in o and '/Lang' in o)
+        assert langs == ['ja-Latn', 'ja-Latn']                                           # "Genji" and the added title, tagged
+        b = wait_boxes(port, lambda b: b['source'] == 'draft')
+        assert not b['dashed'] and b['shown'] == {K: 1, 'added|Tale of Genji': 1} and b['flags'] == {}
+    finally: stop(port, t)
