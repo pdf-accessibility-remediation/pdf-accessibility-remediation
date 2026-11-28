@@ -36,7 +36,7 @@ under `options`.
 """
 import sys, os, re, json, time, hashlib, argparse, urllib.request, urllib.error, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib import aistatus, plumb_fix, plpages, langcands, langreq, costhistory, costs, workorder_check, hanreading, aisend  # noqa: F401
+from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend  # noqa: F401
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 RULE_NAME = hanreading.RULE
@@ -398,6 +398,13 @@ def main():
             if not any(x.get('text') for x in old['requests']):      # a finished run's record keeps no reply text: its own list
                 ik = {i: k for x in old['requests'] for i, k in (x.get('id_keys') or {}).items()}
                 drops = keyed([{**e, 'code': e.get('code') or code_of(e.get('why'))} for e in old.get('dropped') or [] if isinstance(e, dict)], ik, form_of)
+                # #176 round 12 (Patrick): an answer refused as "tag not allowed" when its run was made is read again against
+                # today's tag table (pharmakon, el-Latn, allowed since): it decides the form as a parsed answer would
+                for e in [e for e in drops if e.get('code') == 'tag' and e.get('key') and e['key'] not in found]:
+                    lg = langtag.without_suppressed_script(e.get('lang'))
+                    if lg and langtag.valid_part(lg) and e.get('confidence') in langreq.CONF:
+                        found[e['key']] = {'lang': lg, 'confidence': e['confidence'], 'why': 'language'}
+                        drops.remove(e)
                 why_by_key = {e['key']: e['code'] for e in drops if e.get('key') and e.get('code') in langreq.NO_ANSWER}
             old['decisions'] = found; old['_drops'], old['_why'] = drops, why_by_key
         if not isinstance(old, dict) or not (old.get('decisions') or (local and not ai_fs)):   # #123: a book decided wholly by the rule

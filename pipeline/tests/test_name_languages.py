@@ -448,3 +448,25 @@ def test_an_audit_from_before_the_joined_reading_is_found_again(tmp_path, monkey
               open(A / 'lang_candidates.json', 'w', encoding='utf-8'), ensure_ascii=False)
     os.remove(R / 'language_estimate.json')
     assert run(src, A, R, monkeypatch, '--dry-run') == [] and load(R / 'language_estimate.json')['forms'] == 2   # today's: kept as saved
+
+
+def test_a_replay_reads_a_refused_tag_again_against_todays_table(tmp_path, monkeypatch):
+    """#176 round 12 (Patrick, pharmakon el-Latn): an answer refused as "tag not allowed" when its run was made is read
+    again on a replay, against today's tag table, so it tags. Both replay paths: the saved reply text parsed again, and a
+    record that keeps no reply text (its dropped answers)."""
+    from lib import langtag
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch, reply=answer_all('ty-Latn'))                    # not in today's table: refused, no tags
+    lr = load(R / 'language_run.json')
+    assert not tagged(R) and {e['code'] for e in lr['dropped']} == {'tag'} and {e['lang'] for e in lr['dropped']} == {'ty-Latn'}
+    monkeypatch.setitem(langtag.NAMES, 'ty-Latn', 'Tahitian (Romanized)')       # "allowed since"
+    saved = tmp_path / 'saved.language.json'; saved.write_text(json.dumps(lr))
+    (tmp_path / 'b').mkdir(); src2, A2, R2 = folders(tmp_path / 'b')
+    assert run(src2, A2, R2, monkeypatch, '--response-file', saved) == []       # path 1: the reply text, parsed again
+    assert {p['lang'] for p in tagged(R2)} == {'ty-Latn'} and len(tagged(R2)) == 3
+    lr_nt = dict(lr, requests=[{k: v for k, v in x.items() if k != 'text'} for x in lr['requests']])
+    saved2 = tmp_path / 'saved2.language.json'; saved2.write_text(json.dumps(lr_nt))
+    (tmp_path / 'c').mkdir(); src3, A3, R3 = folders(tmp_path / 'c')
+    assert run(src3, A3, R3, monkeypatch, '--response-file', saved2) == []      # path 2: the record's dropped answers
+    assert {p['lang'] for p in tagged(R3)} == {'ty-Latn'} and len(tagged(R3)) == 3
+    assert not [e for e in load(R3 / 'language_run.json').get('dropped') or [] if e.get('code') == 'tag']
