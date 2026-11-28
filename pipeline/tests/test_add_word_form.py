@@ -301,3 +301,33 @@ def test_a_form_tagged_after_the_search_blocks_the_addition_at_finish(tmp_path):
     (r,) = core.add_entries(wo, [addition('Tale of Genji', [pid])], {}, 'Kim', forms=s)
     assert r['why'] == 'overlaps the word form "Tale of", which you tagged'
     assert core.fix(r['why'], 10).startswith('A place of this word form overlaps a word form you tagged.')
+
+
+# ------------------------------------------------------------------ round 10 (review 09 L2)
+def test_select_all_then_untick_one_records_the_ids(tmp_path):
+    """"Select All" past the 200 listed records every place (all: true) only while it stands; unticking a box afterwards
+    (the change handlers clear the flag, in the panel and in "Change Places") records the ids still ticked, so the
+    unticked place is never tagged at Finish."""
+    import test_dates
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) LADD.all = false; return; }" in page
+    assert "if (e.target.matches('.lang-row-places input[data-pid]')) { const box = e.target.closest('.lang-row-places'); delete box.dataset.all; return; }" in page
+    assert 'const pv = langAddValue(picked, LADD.all, r)' in page and 'langAddValue(picked, !!box.dataset.all, r)' in page
+    a = page.index('function langAddValue('); b = page.index('\n}\n', a) + 3
+    code = page[a:b] + '''
+const r = {more: 47, ok: 244};
+const every = new Set(['p1', 'p2', 'p3']);
+const afterUntick = new Set(['p1', 'p3']);
+const out = [langAddValue(every, true, r), langAddValue(afterUntick, false, r), langAddValue(every, true, {more: 0, ok: 3})];
+(typeof print === "function" ? print : console.log)(JSON.stringify(out));'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [{'all': True, 'count': 244}, {'places': ['p1', 'p3'], 'count': 2},
+                                       {'places': ['p1', 'p2', 'p3'], 'count': 3}]
+    # and at Finish an id list takes exactly those places, never the unticked one
+    s = search(pdf(tmp_path))
+    ids = [p['id'] for p in s.find('kyū')['places']]
+    rows, why = addform.chosen(s.find('kyū'), {'places': ids[:1]})
+    assert why is None and len(rows) == 1

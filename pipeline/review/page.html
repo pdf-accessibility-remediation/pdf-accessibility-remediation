@@ -2106,7 +2106,7 @@ async function langRowPlaces(b, act) {                 // "Change Places" on an 
   const all = !!(box.dataset.all && r.more);
   if (!picked.length && !all) { const e = box.querySelector('.field-err'); e.textContent = 'Select at least one place.'; e.hidden = false; return; }
   const v = Object.assign({}, a.value); delete v.places; delete v.all;
-  a.value = Object.assign(v, all ? { all: true, count: r.ok } : { places: picked, count: picked.length });
+  a.value = Object.assign(v, langAddValue(picked, !!box.dataset.all, r));
   persist(); renderLanguages();
   const nb = document.getElementById('card-' + id)?.querySelector('button[data-ladd=rowplaces]'); if (nb) nb.focus();
   const st = document.getElementById('langAddStatus'); if (st) st.textContent = 'The places of "' + a.target + '" are saved: ' + fmtN(a.value.count) + '.';
@@ -2156,6 +2156,11 @@ async function langAddCustomUse() {
   document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
   document.getElementById('langAddLang').focus();
 }
+// what an addition records of its places (review 09 L2): every place, past the ones listed, only while "Select All" stands
+// and the list was cut; a box changed after it (the change handlers clear the flag) records the ids ticked
+function langAddValue(picked, selectAll, r) {
+  return selectAll && r.more ? { all: true, count: r.ok } : { places: [...picked], count: [...picked].length };
+}
 function langAddSave() {
   const r = LADD && LADD.res, err = document.getElementById('langAddSaveErr'), sel = document.getElementById('langAddLang');
   const say = m => { err.textContent = m; err.hidden = false; };
@@ -2163,9 +2168,8 @@ function langAddSave() {
   const all = !!(LADD.all && r.more);
   if (!picked.size && !all) { say('Select at least one place.'); const c = document.querySelector('#langAddResult input[data-pid]'); if (c) c.focus(); return; }
   if (!lang) { sel.setAttribute('aria-invalid', 'true'); say('Choose the language of these places.'); sel.focus(); return; }
-  const count = all ? r.ok : picked.size;
-  state.additions.push({ kind: 'language_form', target: r.form,
-    value: Object.assign({ lang, count, added_on: new Date().toISOString().slice(0, 10) }, all ? { all: true } : { places: [...picked] }) });
+  const pv = langAddValue(picked, LADD.all, r), count = pv.count;
+  state.additions.push({ kind: 'language_form', target: r.form, value: Object.assign({ lang, added_on: new Date().toISOString().slice(0, 10) }, pv) });
   LADD = null; persist(); renderLanguages(); progress();
   const st = document.getElementById('langAddStatus');
   document.getElementById('langAddOpen').focus();
