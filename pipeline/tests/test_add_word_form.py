@@ -176,21 +176,30 @@ def test_find_finish_apply_and_verify(R, monkeypatch, tmp_path):
     out = tmp_path / 'o.pdf'; p = tmp_path / 'wo.json'; p.write_text(json.dumps(wo))
     subprocess.run([sys.executable, os.path.join(PIPE, 'apply.py'), core.load(str(R / 'review_items.json'))['pdf'], str(p), str(out)],
                    check=True, capture_output=True, cwd=PIPE, env=dict(os.environ, VERAPDF='off'))
-    log = json.load(open(str(out) + '.log.json'))
+    src = core.load(str(R / 'review_items.json'))['pdf']
+    subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), src, str(out)], check=True, capture_output=True, cwd=PIPE, env=dict(os.environ, VERAPDF='off'))
+    log, ver = json.load(open(str(out) + '.log.json')), json.load(open(str(out) + '.verify.json'))
     assert not log['language_parts'].get('refused'), log['language_parts']
+    assert ver['language']['all_match'] and ver['language']['spans_written'] == 2, ver['language']   # verify checks the added tag too
+    assert ver['pixel_pages_differing'] == [] and ver['text_pages_changed'] == [] and ver['index']['dangling'] == 0
     with pikepdf.open(str(out)) as d:
         langs = sorted(str(o.Lang) for o in d.objects if isinstance(o, pikepdf.Dictionary) and '/S' in o and '/Lang' in o)
     assert langs == ['ja-Latn', 'ja-Latn']                                                  # "Genji" and the added title
 
-def test_a_listed_form_with_no_row_is_tagged_at_its_own_places(tmp_path):
-    """A form the AI left untagged (a name, part of English) is listed but has no row: the addition tags that form at its
-    places, never a second form of the same word."""
+def test_a_listed_form_with_no_row_is_searched_like_any_other(tmp_path):
+    """A form the AI left untagged (a name, part of English) is listed but has no row: its places are listed as any
+    search's (review 07 §2.2 and §2.4 apply), its own untagged rows are no overlap, and the addition is a form of its own."""
     lp = lp_with_genji(); lp['forms'][0].update(tag=False, lang=None, why='name')
     s = addform.Search(pdf(tmp_path), lp, row_of=lambda f: None)
     r = s.find('genji')
-    assert r['state'] == 'untagged' and r['why'] == 'name' and r['total'] == 1
+    assert r['state'] == 'found' and r['ai_left'] == {'why': 'name', 'form': 'Genji'} and r['total'] == 2 and r['ok'] == 2
     wo = {'language_parts': copy.deepcopy(lp)}
-    assert core.add_entries(wo, [{'kind': 'language_form', 'target': 'genji', 'value': {'lang': 'ja-Latn', 'all': True, 'added_on': '2026-11-27'}}],
-                            {}, 'Kim', forms=s) == []
-    (f,) = wo['language_parts']['forms']
-    assert (f['tag'], f['lang'], f['decided'], f['added']['by']) == (True, 'ja-Latn', 'added', 'Kim') and wo['language_parts']['parts'] == lp['parts']
+    assert core.add_entries(wo, [addition('genji', all_=True)], {}, 'Kim', forms=s) == []
+    f = wo['language_parts']['forms']
+    assert [(x['form'], x['tag']) for x in f] == [('Genji', False), ('genji', True)] and f[1]['places'] == 2
+
+def test_characters_are_found_inside_a_longer_run(tmp_path):
+    """Chinese, Japanese or Korean text has no spaces: a form in characters is found inside a run (review 07 §2, advisor)."""
+    src = langpdf.build(str(tmp_path / 'c.pdf'), [{'text': 'See the term'}, {'font': 'F2', 'text': '地獄極楽'}, {'font': 'F2', 'text': '極楽地獄'}])
+    r = addform.Search(src, {}).find('地獄')
+    assert r['state'] == 'found' and [p['rows'][0][1:] for p in r['places']] == [[1, 0, 1], [2, 2, 3]]

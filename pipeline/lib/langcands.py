@@ -499,7 +499,19 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
         emit(grp, (k, j), form, cls, first_m)
     if only is not None:                             # #176 round 08 item 13: one phrase, every occurrence, no classes
         places.clear()
-        match_phrase(words, only, idx, emit, adjacent, italic, places)
+        joined_only = ''.join(only)
+        if len(only) == 1 and _is_cjk(joined_only) and not LATIN.search(joined_only):
+            # Chinese, Japanese or Korean characters: no spaces between words, so the form is found inside a run's text
+            occ = 0
+            for m, cs in runs.items():
+                t = ''.join(c['text'] for c in cs); at = t.find(joined_only)
+                while at >= 0:
+                    l = at + len(joined_only) - 1
+                    ws = [wix[id(c)] for c in cs[at:l + 1] if id(c) in wix]
+                    occ += 1; place(m, at, l, ['added'], joined_only, False, (min(ws), max(ws)) if ws else (None, None))
+                    places[-1]['occ'] = occ
+                    at = t.find(joined_only, l + 1)
+        else: match_phrase(words, only, idx, emit, adjacent, italic, places)
         for p in places: p.pop('_first_mcid', None)
         places.sort(key=lambda p: (p['mcid'], p['first']))
         return places, [w['all'] for w in words]

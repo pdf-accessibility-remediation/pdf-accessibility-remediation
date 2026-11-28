@@ -2024,7 +2024,6 @@ function langAddRestore() {                              // a redraw keeps the p
   document.getElementById('langAddBox').hidden = false; document.getElementById('langAddOpen').setAttribute('aria-expanded', 'true');
   document.getElementById('langAddField').value = LADD.typed || '';
   if (LADD.res && LADD.res.state === 'found') document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
-  if (LADD.res && LADD.res.state === 'untagged') document.getElementById('langAddResult').innerHTML = langAddUntaggedHtml(LADD.res);
 }
 function langAddErr(msg, html) {                         // an empty or not-found search: the field stays focused, marked (as "Custom Tag")
   const f = document.getElementById('langAddField'), e = document.getElementById('langAddErr');
@@ -2044,6 +2043,7 @@ function langAddResultHtml(r) {
     '<option value="__custom">Custom Tag</option>';
   return '<h3 id="langAddH" tabindex="-1">Places of "' + esc(r.form) + '"</h3>' +
     '<p>' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') + ' in the PDF' + (r.ok < r.total ? ', ' + fmtN(r.ok) + ' of them can be tagged' : '') + '.' +
+    (r.ai_left ? ' The AI left this word form untagged' + (LADD_AI[r.ai_left.why] ? ' ' + LADD_AI[r.ai_left.why] : '') + ': select the places to tag.' : '') +
     (r.english ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
     '<fieldset><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>' + pl +
     (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</fieldset>' +
@@ -2053,18 +2053,6 @@ function langAddResultHtml(r) {
     '<p><button type="button" data-ladd="save">Add the Word Form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>';
 }
 const LADD_AI = { name: 'as a name', english: 'as part of English', indeterminate: 'as not a word of a known language', unsure: 'as not sure', varies: 'as varying' };
-function langAddUntaggedHtml(r) {
-  const opts = '<option value="">Choose a Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (LADD.lang === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
-    (LADD.lang && !LANGS.names.some(x => x.code === LADD.lang) ? '<option value="' + esc(LADD.lang) + '" selected>' + esc(langNameOf(LADD.lang)) + ' · ' + esc(LADD.lang) + '</option>' : '') +
-    '<option value="__custom">Custom Tag</option>';
-  return '<h3 id="langAddH" tabindex="-1">"' + esc(r.listed) + '"</h3>' +
-    '<p>The AI left this word form untagged' + (LADD_AI[r.why] ? ' ' + LADD_AI[r.why] : '') + ', at ' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') +
-    '. Choose a language to tag it at every one of them.</p>' +
-    '<p><label for="langAddLang">Language</label> <select id="langAddLang" aria-describedby="langAddSaveErr">' + opts + '</select></p>' +
-    '<div class="lang-custom" id="langAddCustom" hidden><label for="langAddTag">Language Tag</label> <input type="text" id="langAddTag" size="14" autocomplete="off" aria-describedby="langAddTagErr">' +
-    ' <button type="button" data-ladd="customuse">Use This Tag</button><div class="field-err" id="langAddTagErr" hidden></div></div>' +
-    '<p><button type="button" data-ladd="save">Add the Word Form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>';
-}
 async function langAddFind() {
   const f = document.getElementById('langAddField'), st = document.getElementById('langAddStatus'), out = document.getElementById('langAddResult');
   const typed = f.value; langAddErr(null); out.innerHTML = '';
@@ -2083,9 +2071,6 @@ async function langAddFind() {
     st.textContent = 'This word form is already listed, under "Word Forms Not Sent".';
     const d = document.getElementById('langHeldList'); if (d) { d.open = true; d.querySelector('summary').focus(); }
     return;
-  }
-  if (b.state === 'untagged') {                          // listed, but left untagged by the AI with no row: tagged here at its places
-    out.innerHTML = langAddUntaggedHtml(b); document.getElementById('langAddH').focus(); return;
   }
   if (b.state === 'listed') {
     st.textContent = 'This word form is already listed: its row is opened.';
@@ -2109,17 +2094,17 @@ async function langAddCustomUse() {
   if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   LADD.lang = b.tag; LADD.picked = langAddPicked();
-  document.getElementById('langAddResult').innerHTML = LADD.res.state === 'untagged' ? langAddUntaggedHtml(LADD.res) : langAddResultHtml(LADD.res);
+  document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
   document.getElementById('langAddLang').focus();
 }
 function langAddSave() {
   const r = LADD && LADD.res, err = document.getElementById('langAddSaveErr'), sel = document.getElementById('langAddLang');
   const say = m => { err.textContent = m; err.hidden = false; };
   const picked = langAddPicked(), lang = sel.value && sel.value !== '__custom' ? sel.value : '';
-  const all = !!(LADD.all && r.more) || r.state === 'untagged';
+  const all = !!(LADD.all && r.more);
   if (!picked.size && !all) { say('Select at least one place.'); const c = document.querySelector('#langAddResult input[data-pid]'); if (c) c.focus(); return; }
   if (!lang) { sel.setAttribute('aria-invalid', 'true'); say('Choose the language of these places.'); sel.focus(); return; }
-  const count = r.state === 'untagged' ? r.total : all ? r.ok : picked.size;
+  const count = all ? r.ok : picked.size;
   state.additions.push({ kind: 'language_form', target: r.form,
     value: Object.assign({ lang, count, added_on: new Date().toISOString().slice(0, 10) }, all ? { all: true } : { places: [...picked] }) });
   LADD = null; persist(); renderLanguages(); progress();

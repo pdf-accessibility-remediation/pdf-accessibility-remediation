@@ -101,17 +101,20 @@ class Search:
         form = norm(text); words = langcands.phrase_words(form)
         if not words: return {'state': 'empty', 'form': form}
         k = key(form)
+        ai_left = None
         if k in self.listed:
             f = self.listed[k]; row = self.row_of(f) if self.row_of else None
             if row is None and self.row_of and not f.get('tag') and not f.get('current'):
-                # listed, but no row: the AI left it untagged (a name, part of English), so nobody decides it on the page. The
-                # addition tags that form at its own places instead of adding it twice (core.add_form)
-                return {'state': 'untagged', 'form': form, 'listed': f.get('form'), 'why': f.get('why'), 'total': f.get('places') or 0}
-            return {'state': 'listed', 'form': form, 'listed': f.get('form'), 'row': row}
+                # listed, but no row: the AI left it untagged (a name, part of English), so nobody decides it on the page. Its
+                # places are listed like any search's (review 07 §2.2 and §2.4 apply); its own untagged rows are no overlap
+                ai_left = {'why': f.get('why'), 'form': f.get('form')}
+            else:
+                return {'state': 'listed', 'form': form, 'listed': f.get('form'), 'row': row}
         if k in self.held: return {'state': 'held', 'form': form, 'listed': self.held[k]}
         o = self._load()
-        want = ' ' + ' '.join(_NONWORD.sub(' ', fold(w)).strip() for w in words) + ' '
-        pages = {n for n, t in enumerate(o['texts'], 1) if want in t}
+        cjk = len(words) == 1 and langcands._is_cjk(words[0]) and not langcands.LATIN.search(words[0])
+        want = fold(words[0]) if cjk else ' ' + ' '.join(_NONWORD.sub(' ', fold(w)).strip() for w in words) + ' '
+        pages = {n for n, t in enumerate(o['texts'], 1) if want in (t.replace(' ', '') if cjk else t)}   # CJK: inside a run of characters
         if not pages: return {'state': 'not_found', 'form': form, 'variants': []}
         res = langcands.book(o['PL'], pages=pages, doc_lang=self.doc_lang, grow=True, pdf=o['pdf'], only=words)
         ws = res['words']
@@ -127,7 +130,7 @@ class Search:
                 rows.append([pno, segs, p['breaks']] if len(segs) > 1 and p.get('breaks') else [pno, segs] if len(segs) > 1 else [pno, p['mcid'], p['first'], p['last']])
             pl = {'id': place_id(rows), 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
                   'text': ps[0].get('form') or ' '.join(p['text'] for p in ps), 'context': self._context(ws, pno, ps), 'rows': rows, 'ok': True}
-            why = self._why(struct, pno, rows) if (pno, n) not in pieces else ('pieces', None)
+            why = self._why(struct, pno, rows, skip=k if ai_left else None) if (pno, n) not in pieces else ('pieces', None)
             if why: pl['ok'] = False; pl['why'], pl['other'] = why
             out.append(pl)
         for (pno, n) in sorted(pieces - set(occ)):                 # occurrences with no place at all
@@ -137,7 +140,7 @@ class Search:
             return {'state': 'not_found', 'form': form, 'variants': self._variants(ws, words)}
         english = all(langcands.in_english(w) for w in words)
         return {'state': 'found', 'form': form, 'places': out, 'total': len(out), 'ok': sum(1 for p in out if p['ok']),
-                'english': english}
+                'english': english, **({'ai_left': ai_left} if ai_left else {})}
 
     def _context(self, ws, pno, ps):
         w = ws.get(str(pno)) or []
@@ -146,7 +149,7 @@ class Search:
         if w0 is None: return ''
         return ' '.join(w[max(0, w0 - CONTEXT):w1 + 1 + CONTEXT])
 
-    def _why(self, struct, pno, rows):
+    def _why(self, struct, pno, rows, skip=None):
         """('page' | 'part' | 'holds' | 'overlaps', other form) when the place can't be added, else None."""
         if pno in self.rewritten: return 'page', None
         if struct.ok:
@@ -160,6 +163,7 @@ class Search:
                 except Exception: el = None
                 if el is None: return 'page', None
                 for a_, b_, f in self.rows.get((pno, m)) or []:
+                    if skip is not None and key(f) == skip: continue        # the form's own rows (the AI left it untagged)
                     if a_ <= b and a <= b_:
                         return ('part' if a_ <= a and b <= b_ else 'holds' if a <= a_ and b_ <= b else 'overlaps'), f
         return None
@@ -175,11 +179,6 @@ class Search:
             for i in range(len(flat) - len(want) + 1):
                 if [fold(w) for w in flat[i:i + len(want)]] == want: c[' '.join(flat[i:i + len(want)])] += 1
         return [f for f, _ in c.most_common(5)]
-
-def listed_form(lp, form):
-    """The index of the form in language_parts whose form is the same word form (key), or None."""
-    k = key(form)
-    return next((i for i, f in enumerate((lp or {}).get('forms') or []) if isinstance(f, dict) and key(f.get('form')) == k), None)
 
 def chosen(res, value):
     """The places an addition names (value: {places: [ids]} or {all: true}), as rows; (rows, why) with why None when

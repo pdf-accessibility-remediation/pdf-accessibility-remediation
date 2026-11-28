@@ -1292,13 +1292,6 @@ def add_form(wo, a, search, reviewer, tag, taken):
         lang, custom = c, not langtag.valid_part(c)
     form = addform.norm(a.get('target'))
     res = search.find(form)
-    if res.get('state') == 'untagged':                 # a listed form with no row (the AI left it untagged): tagged at its own places
-        lp = wo.get('language_parts') or {}
-        i = addform.listed_form(lp, form)
-        if i is None or lp['forms'][i].get('tag'): return 'already listed'
-        lp['forms'][i].update({'lang': lang, 'tag': True, 'decided': 'added', 'added': {'by': (reviewer or '').strip() or None, 'on': v.get('added_on')},
-                               **({'custom': True} if custom else {}), **({'note': a['note']} if a.get('note') else {}), **tag})
-        return None
     rows, why = addform.chosen(res, v)
     if why: return why
     segs = [(r[0], m, x, y) for r in rows for m, x, y in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1])]
