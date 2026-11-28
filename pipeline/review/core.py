@@ -1297,6 +1297,13 @@ def add_form(wo, a, search, reviewer, tag, taken):
     segs = [(r[0], m, x, y) for r in rows for m, x, y in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1])]
     if any(x <= y_ and x_ <= y for pg_, m, x, y in segs for x_, y_ in taken[(pg_, m)]): return 'overlaps another added word form'
     lp = wo.get('language_parts')
+    if langreq.has_forms(lp):                           # review 09 M1: against the work order as decided, so a form a person
+        fs_ = lp.get('forms') or []                     # tagged after the search ("Change Language") still blocks it
+        for pg_, sg_, fi_ in langreq.rows(lp):
+            f_ = fs_[fi_] if 0 <= fi_ < len(fs_) else {}
+            if not f_.get('tag') or f_.get('decided') == 'added': continue
+            if any(pg_ == p2 and m == m2 and x <= b2 and a2 <= y for p2, m, x, y in segs for m2, a2, b2 in sg_):
+                return f'overlaps the word form "{f_.get("form")}", which ' + ('you tagged' if f_.get('decided') == 'changed' else 'is tagged')
     if lp is None: lp = wo['language_parts'] = {'version': 2, 'forms': [], 'parts': []}
     elif not langreq.has_forms(lp): return 'this run\'s language tags are in an older form'
     for pg_, m, x, y in segs: taken[(pg_, m)].append((x, y))
@@ -1617,6 +1624,8 @@ FIX = {
     'a place is no longer in the PDF': 'A place chosen for this word form is no longer in the PDF\'s text. Remove the word form and add it again.',
     'a place can\'t take a language tag': 'A place chosen for this word form can\'t take a language tag. Remove the word form and add it again.',
     'overlaps another added word form': 'A place of this word form is also a place of another added word form. Remove one of the two.',
+    'overlaps the word form "X", which you tagged': 'A place of this word form overlaps a word form you tagged. Remove this addition, or change its places to leave that word form out.',
+    'overlaps the word form "X", which is tagged': 'A place of this word form overlaps a word form that is tagged. Remove this addition, or change its places to leave that word form out.',
     'this run\'s language tags are in an older form': 'This run\'s language tags were made by an older version of the pipeline, so no word form can be added. Remove it.',
 }
 CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves', 'its pages overlap another section move',
@@ -1625,7 +1634,7 @@ CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves
             'a work order holds at most N section moves: change or reject one on its card first',
             'the same order marks this figure as decoration'}   # choices that clash, not one bad value
 
-def _key(why): return re.sub(r'(more than|at most) \d+', r'\1 N', str(why))
+def _key(why): return re.sub(r'the word form "[^"]*"', 'the word form "X"', re.sub(r'(more than|at most) \d+', r'\1 N', str(why)))
 
 def fix(why, pages):
     """What to do about a reason, for the page."""

@@ -2077,7 +2077,8 @@ function langAddResultHtml(r) {
     '<option value="__custom">Custom Tag</option>';
   return '<h3 id="langAddH" tabindex="-1">Places of "' + esc(r.form) + '"</h3>' +
     '<p>' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') + ' in the PDF' + (r.ok < r.total ? ', ' + fmtN(r.ok) + ' of them can be tagged' : '') + '.' +
-    (r.ai_left ? ' The AI left this word form untagged' + (LADD_AI[r.ai_left.why] ? ' ' + LADD_AI[r.ai_left.why] : '') + ': select the places to tag.' : '') +
+    (r.ai_left ? (r.ai_left.held ? ' This word form was not sent to the AI: select the places to tag.'     // review 09 M2
+      : ' The AI left this word form untagged' + (LADD_AI[r.ai_left.why] ? ' ' + LADD_AI[r.ai_left.why] : '') + ': select the places to tag.') : '') +
     (r.english ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
     '<fieldset><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>' + pl +
     (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</fieldset>' +

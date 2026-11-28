@@ -69,8 +69,10 @@ class Search:
         for f in forms:
             if isinstance(f, dict) and f.get('form'): self.listed.setdefault(key(f['form']), f)
         self.held = {key(h): h for h in held or () if isinstance(h, str)}
-        self.rows = collections.defaultdict(list)       # (page, mcid) -> [(first, last, form)] of every row of the list
-        for page, segs, fi in langreq.rows(lp):
+        self.rows = collections.defaultdict(list)       # (page, mcid) -> [(first, last, form)] of the forms a person decides
+        decide = set(langreq.to_decide(forms))           # review 09 M1: a form tagged or with a row on the page; a form the AI
+        for page, segs, fi in langreq.rows(lp):           # left untagged with no row (English, a name) blocks no addition
+            if fi not in decide: continue
             f = forms[fi] if 0 <= fi < len(forms) else {}
             for m, a, b in segs: self.rows[(page, m)].append((a, b, f.get('form') or ''))
 
@@ -110,7 +112,8 @@ class Search:
                 ai_left = {'why': f.get('why'), 'form': f.get('form')}
             else:
                 return {'state': 'listed', 'form': form, 'listed': f.get('form'), 'row': row}
-        if k in self.held: return {'state': 'held', 'form': form, 'listed': self.held[k]}
+        if k in self.held and ai_left is None:          # review 09 M2: held back (never sent to the AI) has no row: its places
+            ai_left = {'held': True, 'form': self.held[k]}   # are listed, and it is added as a form of its own
         o = self._load()
         cjk = len(words) == 1 and langcands._is_cjk(words[0]) and not langcands.LATIN.search(words[0])
         want = fold(words[0]) if cjk else ' ' + ' '.join(_NONWORD.sub(' ', fold(w)).strip() for w in words) + ' '

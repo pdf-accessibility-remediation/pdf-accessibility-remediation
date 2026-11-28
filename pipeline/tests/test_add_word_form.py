@@ -49,9 +49,17 @@ def test_a_form_already_listed_opens_its_row(tmp_path):
     r = s.find('  genji ')
     assert r['state'] == 'listed' and r['listed'] == 'Genji' and r['row']['id'] == 'language:' + K
 
-def test_a_held_back_form_opens_where_it_is_listed(tmp_path):
-    r = search(pdf(tmp_path), held=['Moxibustion']).find('moxibustion')
-    assert r['state'] == 'held' and r['listed'] == 'Moxibustion'
+def test_a_held_back_form_can_be_added(tmp_path):
+    """Review 09 M2: a form held back (never sent to the AI) has no row, so it is searched and can be added, with "This
+    word form was not sent to the AI: select the places to tag" (the page's line)."""
+    s = search(pdf(tmp_path), held=['Moxibustion'])
+    r = s.find('moxibustion')
+    assert r['state'] == 'found' and r['ai_left'] == {'held': True, 'form': 'Moxibustion'} and r['ok'] == 1
+    wo = {}
+    assert core.add_entries(wo, [addition('moxibustion', all_=True)], {}, 'Kim', forms=s) == []
+    assert wo['language_parts']['forms'][0]['decided'] == 'added'
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "r.ai_left.held ? ' This word form was not sent to the AI: select the places to tag.'" in page
 
 def test_an_overlapping_place_cant_be_ticked(tmp_path):
     """Review 07 §2.1: the listed row is the second "Genji"; "Genji alone" holds that place, so it can't be ticked, and the
@@ -264,3 +272,32 @@ def test_the_page_opens_the_row_of_a_duplicate_with_a_dismissable_message():
     # an added row changes its language and its places in place; other additions' places are sent with each search
     for t in ('data-ladd="rowlang"', 'data-ladd="rowplaces"', 'Save the Places', "others: langOthers(typed)", "(ad ? 'added' : 'listed')"):
         assert t in page, t
+
+
+# ------------------------------------------------------------------ round 10 (review 09 M1)
+def test_an_untagged_ai_form_with_no_row_blocks_no_addition(tmp_path):
+    """"Tale of" answered English (no row, nothing tags it) doesn't stop "Tale of Genji" from being added over it."""
+    lp = lp_with_genji()
+    lp['forms'].append({'key': 'italic_english|Tale of', 'form': 'Tale of', 'group': 'italic_english', 'class': ['italic_english'],
+                        'lang': None, 'confidence': 'high', 'why': 'english', 'tag': False, 'places': 1})
+    lp['parts'].append([1, 2, 14, 20, 1])                                           # "Tale of" in the title
+    s = addform.Search(pdf(tmp_path), lp)
+    (p,) = s.find('Tale of Genji')['places']
+    assert p['ok'], p
+    wo = {'language_parts': copy.deepcopy(lp)}
+    assert core.add_entries(wo, [addition('Tale of Genji', [p['id']])], {}, 'Kim', forms=s) == []
+
+def test_a_form_tagged_after_the_search_blocks_the_addition_at_finish(tmp_path):
+    """The search's obstacles are fixed when it is made; at Finish the addition meets the work order as decided: an
+    overlap with a form the person tagged ("Change Language") is refused, with a fix text."""
+    lp = lp_with_genji()
+    lp['forms'].append({'key': 'italic_english|Tale of', 'form': 'Tale of', 'group': 'italic_english', 'class': ['italic_english'],
+                        'lang': None, 'confidence': 'high', 'why': 'english', 'tag': False, 'places': 1})
+    lp['parts'].append([1, 2, 14, 20, 1])
+    s = addform.Search(pdf(tmp_path), lp)
+    pid = s.find('Tale of Genji')['places'][0]['id']
+    wo = {'language_parts': copy.deepcopy(lp)}
+    wo['language_parts']['forms'][1].update(tag=True, lang='en-GB', decided='changed')    # as apply_decisions writes a change
+    (r,) = core.add_entries(wo, [addition('Tale of Genji', [pid])], {}, 'Kim', forms=s)
+    assert r['why'] == 'overlaps the word form "Tale of", which you tagged'
+    assert core.fix(r['why'], 10).startswith('A place of this word form overlaps a word form you tagged.')
