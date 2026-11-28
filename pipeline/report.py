@@ -63,10 +63,16 @@ log = load(PDF + '.log.json', default={}); ver = load(PDF + '.verify.json', defa
 lang_log = log.get('language_parts') or {}; ver_lang = ver.get('language') or {}            # #118: the language step's tags
 lang_refused = sum((lang_log.get('refused') or {}).values())
 LANG_REFUSED_SHOWN = 20                       # refused language-tag places listed in review.md under each reason; the rest are in the record
-NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to the word', 'tag': 'the AI gave a language that cannot be written into the PDF',   # #137
-                   'invalid': 'the answer was not in the expected form', 'not_answered': 'the reply skipped the word',
-                   'cut_off': "the AI's reply stopped before the word", 'failed': 'the request did not finish',
-                   'unreadable': 'the reply could not be read'}                                   # #151 (review 22 M3)
+NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to', 'tag': 'the AI gave a language that cannot be written into the PDF for',   # #137
+                   'invalid': 'the answer was not in the expected form for', 'not_answered': 'the reply skipped',
+                   'cut_off': "the AI's reply stopped before", 'failed': 'the request did not finish for',
+                   'unreadable': 'the reply could not be read for'}                               # #151 (review 22 M3)
+def forms_named(fs, most=3):
+    """Round 18 (Patrick read "matched to the word 1" as a word form "1"; 1 was the count): the word forms themselves,
+    quoted: 'the word form "Enchin washō"', 'the word forms "a", "b", "c" and 4 more'."""
+    q = [f'"{f}"' for f in fs[:most]]; more = len(fs) - len(q)
+    if len(fs) == 1: return f'the word form {q[0]}'
+    return 'the word forms ' + (', '.join(q) + f' and {more:,} more' if more else ', '.join(q[:-1]) + ' and ' + q[-1])
 digest = load('digest.json', base=A, default={})
 fulltext = load('fulltext.json', base=A, default={}) or {}   # the whole texts the digest shortens (local only, never sent)
 vera_before = load('verapdf.json', base=A, default=None)   # veraPDF on the original, from the audit
@@ -1350,7 +1356,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     noans_ = collections.Counter(f.get('no_answer') for f in forms_ if f.get('no_answer') in NO_ANSWER_WORDS)   # #137: no AI answer, by reason
     if noans_:
         L += [line(f'**No AI answer ({sum(noans_.values())} word form{"" if sum(noans_.values()) == 1 else "s"}):** '
-                   + ' · '.join(f'{NO_ANSWER_WORDS[k]} {c}' for k, c in noans_.most_common())
+                   + ' · '.join(f'{NO_ANSWER_WORDS[k]} {forms_named([f.get("form") or "" for f in forms_ if f.get("no_answer") == k])}' for k, c in noans_.most_common())
                    + '. A person decides each of these with no suggestion from the AI.', entry=False), '']
     if person_:
         L += [f'**Not tagged, for a person to decide ({len(person_)}):**', '']
