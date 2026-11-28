@@ -58,6 +58,7 @@ from lib import runlock
 
 PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'page.html')
 SERVED = ('figures', 'ocr_words')                     # folders under _audit/ whose files the page shows
+FAILED_RETRY = 60                                     # seconds before a box build that failed is tried again (review 15 L2)
 MAX_BODY = 256 << 20                                  # the largest POST body read (a long book's choices are a few MB)
 
 class Server(ThreadingHTTPServer):
@@ -161,7 +162,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
     draft_pdf = os.path.join(draft_dir, 'draft.pdf') if draft_dir else None
     # #143: the review copies (their own folder, one write at a time) and the boxes, worked out once per PDF in the background
     copies = AC.Copies(draft_dir) if draft_dir else None
-    bx = {'cache': {}, 'busy': set(), 'failed': set(), 'rects': {}}; bx_lock = threading.Lock()   # rects: per input sha256 (review 13 M1)
+    bx = {'cache': {}, 'busy': set(), 'failed': {}, 'rects': {}}; bx_lock = threading.Lock()   # failed: key -> when (review 15 L2)   # rects: per input sha256 (review 13 M1)
     def lang_places(lp, every_row=False):
         """{form key: {'form', 'lang', 'rows'}} from a work order's language_parts: the forms it tags (every row's form for
         the dashed boxes, with the language the AI or the person gave it)."""
@@ -214,12 +215,11 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 with lk: res = LB.from_places(src['pdf'], src['places'], rects=rc)   # review 15 M1: one user of the kept dict at a time
             else: res = LB.from_tags(src['pdf'], data.get('pdf'), src['places'])
             res['seconds'] = round(time.time() - t, 1); res['sha256'] = key[2]
-            with bx_lock:
-                if src['kind'] == 'input':                  # one input result: an older basis's is dropped
-                    for k in [k for k in bx['cache'] if k[0] == 'input' and k != key]: del bx['cache'][k]
+            with bx_lock:                               # one result of each kind: an older basis's, or an older draft's, is dropped
+                for k in [k for k in bx['cache'] if k[0] == key[0] and k != key]: del bx['cache'][k]   # (review 15 L1)
                 bx['cache'][key] = res
         except Exception:
-            with bx_lock: bx['failed'].add(key)
+            with bx_lock: bx['failed'][key] = time.time()
         finally:
             with bx_lock: bx['busy'].discard(key)
     def kept_rects(sha):
@@ -234,7 +234,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         key = boxes_key(src)
         with bx_lock:
             if key in bx['cache']: return src, bx['cache'][key], 'ready'
-            if key in bx['failed']: return src, None, 'failed'
+            if key in bx['failed'] and time.time() - bx['failed'][key] < FAILED_RETRY: return src, None, 'failed'
+            bx['failed'].pop(key, None)                    # review 15 L2: a failed basis is tried again after a minute
             one_input = src['kind'] == 'input' and any(k[0] == 'input' for k in bx['busy'])   # review 13 M1: one worker; the next
             if key not in bx['busy'] and start and not one_input:                              # poll starts the newer basis
                 bx['busy'].add(key); threading.Thread(target=boxes_work, args=(src, key), daemon=True).start()

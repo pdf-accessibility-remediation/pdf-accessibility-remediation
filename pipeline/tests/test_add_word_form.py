@@ -574,3 +574,22 @@ def test_two_threads_box_pages_of_one_kept_dict_without_error(tmp_path):
     assert errors == []
     page = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
     assert page.count('with lk: ') == 2 and "st_ in ('preparing', 'failed')" in page     # both users hold it; a failed book too
+
+def test_a_failed_box_build_is_tried_again(R, monkeypatch):
+    """L2: a basis that failed once is tried again after FAILED_RETRY seconds (0 here), not kept failed for the server's
+    life. L1: one cached result of each kind (input, draft, result), older ones dropped."""
+    from test_review_acrobat import call, start, stop
+    from lib import langboxes as LB
+    real = LB.from_places; n = {'k': 0}
+    def flaky(*a, **k):
+        n['k'] += 1
+        if n['k'] == 1: raise RuntimeError('first build fails')
+        return real(*a, **k)
+    monkeypatch.setattr(LB, 'from_places', flaky)
+    monkeypatch.setattr(server, 'FAILED_RETRY', 0)
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        assert wait_boxes(port)['state'] == 'ready' and n['k'] >= 2                       # failed, then built again
+    finally: stop(port, t)
+    src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
+    assert "for k in [k for k in bx['cache'] if k[0] == key[0] and k != key]: del bx['cache'][k]" in src
