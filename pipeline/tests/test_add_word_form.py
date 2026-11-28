@@ -593,3 +593,74 @@ def test_a_failed_box_build_is_tried_again(R, monkeypatch):
     finally: stop(port, t)
     src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
     assert "for k in [k for k in bx['cache'] if k[0] == key[0] and k != key]: del bx['cache'][k]" in src
+
+
+# ------------------------------------------------------------------ round 16: Quick View (Patrick; review 15 L3)
+def _blue_box(path, page=0):
+    """The bounding box of the blue box pixels PDFium draws on a page (annotations drawn too), at 2x."""
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument(path); img = doc[page].render(scale=2, may_draw_forms=True).to_pil().convert('RGB'); doc.close()
+    w, h = img.size; px = img.load(); xs, ys = [], []
+    for y in range(h):
+        for x in range(w):
+            r, g, b = px[x, y]
+            if b > 120 and r < 80 and 60 < g < 160: xs.append(x); ys.append(y)
+    return (min(xs), min(ys), max(xs), max(ys)) if xs else None
+
+def _tree(pdf):
+    """The tag tree by content (types and marked-content ids, children in order) and the ParentTree's entries as the
+    types of the elements they name: object numbers change when a copy is saved."""
+    def walk(e, depth=0):
+        if isinstance(e, int): return ('mcid', int(e))
+        if not isinstance(e, pikepdf.Dictionary) or depth > 50: return ('?',)
+        k = e.get('/K'); ks = list(k) if isinstance(k, pikepdf.Array) else ([] if k is None else [k])
+        return (str(e.get('/S')), tuple(walk(x, depth + 1) for x in ks))
+    st = pdf.Root.StructTreeRoot
+    nums = list(st.ParentTree.Nums)
+    pt = [(int(nums[i]), tuple(str(x.get('/S')) if isinstance(x, pikepdf.Dictionary) else None for x in (nums[i + 1] if isinstance(nums[i + 1], pikepdf.Array) else [nums[i + 1]])))
+          for i in range(0, len(nums), 2)]
+    return walk(st), pt
+
+def test_quick_view_draws_boxes_as_artifacts_with_no_comments(tmp_path):
+    """The Quick View copy: no box comments; the boxes drawn in /Artifact marked content after the page's own content,
+    which is wrapped in q ... Q; the tag tree and its ParentTree unchanged; a rotated page's boxes where the comments'
+    boxes are (on its text)."""
+    from lib import langboxes as LB
+    src = pdf(tmp_path)
+    with pikepdf.open(src, allow_overwriting_input=True) as d:
+        d.pages[0].obj.Rotate = 90; d.save(src)
+    places = {K: {'form': 'Genji', 'lang': 'ja-Latn', 'rows': [(1, [(2, 32, 36)])]}}
+    res = LB.from_places(src, places)
+    q, c = str(tmp_path / 'quick.pdf'), str(tmp_path / 'comments.pdf')
+    LB.write_drawn(src, q, res, 1, stem='book'); LB.write_copy(src, c, res, 1, comment=lambda b, p: 'x')
+    with pikepdf.open(src) as a, pikepdf.open(q) as b:
+        assert '/Annots' not in b.pages[0].obj
+        parts = list(b.pages[0].obj.Contents) if isinstance(b.pages[0].obj.Contents, pikepdf.Array) else [b.pages[0].obj.Contents]
+        first, last = parts[0].read_bytes(), parts[-1].read_bytes()
+        assert first.startswith(b'q\n') and first.rstrip().endswith(b'Q')
+        assert last.startswith(b'/Artifact BMC') and last.rstrip().endswith(b'EMC') and b're S' in last and b'[3 2] 0 d' in last   # dashed: no tags yet
+        assert _tree(a) == _tree(b)                                                   # the tag tree and its ParentTree, by content
+        assert 'Not for Release' in str(b.docinfo['/Title']) and '/ReviewCopy' in b.docinfo
+    drawn, commented = _blue_box(q), _blue_box(c)
+    assert drawn and commented and all(abs(x - y) <= 4 for x, y in zip(drawn, commented)), (drawn, commented)
+
+def test_the_server_makes_a_quick_view_copy(R, monkeypatch):
+    from test_review_acrobat import call, start, stop
+    port, t, calls = start(R, monkeypatch, 'mac')
+    try:
+        st, body, _ = call(port, '/acrobat', {'quick': True})
+        assert st == 200 and json.loads(body)['page'] == 1
+        path = [c[3] for c in calls.calls if c[0] == 'open'][-1]
+        with pikepdf.open(path) as d:
+            assert '/Annots' not in d.pages[0].obj and 'Not for Release' in str(d.docinfo['/Title'])
+    finally: stop(port, t)
+
+def test_round16_page_items():
+    p = page_src()
+    assert 'data-lang="acrobat-quick"\' + busy + \'>Show All Word Forms in Acrobat (Quick View)</button>' in p
+    assert "Quick View draws boxes on the pages rather than adding comments, so word forms and languages aren\\'t visible on hover." in p
+    assert "function acroBusy() { return !!BOXES && BOXES.state === 'preparing'; }" in p
+    a = p.index('function acroBlock()'); blk = p[a:p.index('function rowLang(', a)]
+    assert "if (b.getAttribute('aria-disabled') === 'true') return;" in p and ' disabled' not in blk.replace('aria-disabled', '')   # never disabled
+    assert "if (st && busy && !st.textContent) st.textContent = 'Preparing the boxes…';" in p
+    assert '.lang-acro p.acro-line { margin: 8px 0; }' in p and '.acro-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }' in p

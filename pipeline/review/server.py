@@ -395,7 +395,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         float, review 03 L3), form one of the review's word forms. The copy is written from the very file the boxes came from
         (its sha256, review 03 M6), one at a time, and its comments come from the server's own rows, never the request."""
         from lib import langboxes as LB, langtag
-        show_all = body.get('show_all') is True
+        quick = body.get('quick') is True                  # round 16 (Patrick): the boxes drawn on the pages, no comments
+        show_all = body.get('show_all') is True or quick
         page, form = body.get('page'), body.get('form')
         npages = data.get('pages') or 0
         rng = body.get('range')                          # round 14: [first, last] pages, from /boxes' ranges
@@ -434,7 +435,9 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         with copies.lock:
             if AC_sha(src['pdf']) != res.get('sha256'): return 409, {'preparing': True, 'error': 'The PDF changed: the boxes are being prepared again.'}
             out = copies.new_path(AC.stem_of(data.get('book') or data.get('pdf')))
-            try: LB.write_copy(src['pdf'], out, res, page, form_key=form, comment=comment, stem=AC.stem_of(data.get('book') or data.get('pdf')))
+            try:
+                if quick: LB.write_drawn(src['pdf'], out, res, page, stem=AC.stem_of(data.get('book') or data.get('pdf')))
+                else: LB.write_copy(src['pdf'], out, res, page, form_key=form, comment=comment, stem=AC.stem_of(data.get('book') or data.get('pdf')))
             except Exception: return 500, {'error': 'The review copy could not be made.'}
             copies.prune()
         if AC.open_copy(out, page) == 'acrobat': return 200, {'opened': 'acrobat', 'page': page}

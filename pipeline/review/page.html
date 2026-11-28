@@ -139,7 +139,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-added .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lang-added .lang-acts2 { display: inline-flex; gap: 6px; white-space: nowrap; }   /* round 14: "Change Places" and "Remove" on one line */
 .lang-link { color: var(--accent); } .lang-add-sum:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lang-added-h { margin: 1em 0 0; padding-bottom: 4px; } .lang-dupe { grid-column: 1 / -1; flex: 1 0 100%; margin: 0 0 4px; } .lang-row-places { flex: 1 0 100%; } #langAddBox { margin-top: .6em; } .lang-add-pl { margin: 4px 0; }
-.acro-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.acro-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.acro-main { display: flex; flex-wrap: wrap; gap: 6px; }
+.lang-acro p.acro-line { margin: 8px 0; }                    /* round 16: the same space above and below the line */
+.lang-acro button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }   /* round 16: greyed, still focusable */
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -2302,14 +2305,29 @@ function acroHelp() {
 }
 function acroBlock() {
   if (!LANGS.total) return '';
-  return '<div class="lang-acro"><button type="button" id="langAcroAll" data-lang="acrobat-all">Show All Word Forms in Acrobat</button>' +
+  const busy = acroBusy() ? ' aria-disabled="true"' : '';
+  return '<div class="lang-acro"><div class="acro-main"><button type="button" id="langAcroAll" data-lang="acrobat-all"' + busy + '>Show All Word Forms in Acrobat</button>' +
+    '<button type="button" id="langAcroQuick" data-lang="acrobat-quick"' + busy + '>Show All Word Forms in Acrobat (Quick View)</button></div>' +   // round 16 (Patrick)
+    '<p class="lang-meta acro-line">Quick View draws boxes on the pages rather than adding comments, so word forms and languages aren\'t visible on hover.</p>' +
     '<div id="langAcroRanges">' + acroRanges() + '</div>' +
     '<p class="lang-meta" id="langAcroStatus" role="status" aria-live="polite"></p><p class="lang-meta" id="langBoxHelp">' + acroHelp() + '</p></div>';   // 6b: the status right under the button
 }
 function acroRanges() {                                  // round 14 (Patrick): copies of up to ACROBAT_RANGE_BOXES boxes, quicker in Acrobat
   const rs = (BOXES || {}).ranges; if (!rs || !rs.length) return '';
-  return '<p class="lang-meta">The full copy can be slow to open on a large book. A range of pages opens quicker:</p><div class="acro-ranges">' +
-    rs.map(r => '<button type="button" data-lang="acrobat-range" data-from="' + esc(r[0]) + '" data-to="' + esc(r[1]) + '">Show PDF ' + esc(r[0]) + (r[1] !== r[0] ? '–' + esc(r[1]) : '') + ' in Acrobat</button>').join('') + '</div>';
+  const busy = acroBusy() ? ' aria-disabled="true"' : '';
+  return '<p class="lang-meta acro-line">The full copy can be slow to open on a large book. A range of pages opens quicker:</p><div class="acro-ranges">' +
+    rs.map(r => '<button type="button" data-lang="acrobat-range"' + busy + ' data-from="' + esc(r[0]) + '" data-to="' + esc(r[1]) + '">Show PDF ' + esc(r[0]) + (r[1] !== r[0] ? '–' + esc(r[1]) : '') + ' in Acrobat</button>').join('') + '</div>';
+}
+// round 16 (Patrick): while the whole book's boxes are prepared, the whole-book buttons are greyed and aria-disabled (still
+// focusable, so screen readers find them), with "Preparing the boxes…" in the status line; a click does nothing. Page
+// links stay active: they box their own pages
+function acroBusy() { return !!BOXES && BOXES.state === 'preparing'; }
+function acroSetBusy() {
+  const busy = acroBusy();
+  document.querySelectorAll('#langAcroAll, #langAcroQuick, #langAcroRanges button').forEach(b => { if (busy) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); });
+  const st = document.getElementById('langAcroStatus');
+  if (st && busy && !st.textContent) st.textContent = 'Preparing the boxes…';
+  if (st && !busy && st.textContent === 'Preparing the boxes…') st.textContent = '';
 }
 function rowLang(r) {                                    // the language this row's word form gets, with the choice made so far
   const d = state.decisions[r.id] || {};
@@ -2330,20 +2348,21 @@ async function boxesLoad() {                             // the boxes' source an
   try { const r = await fetch('/boxes'); if (r.status !== 200) return; BOXES = await r.json(); } catch (e) { return; }
   const help = document.getElementById('langBoxHelp'); if (help) help.innerHTML = acroHelp();
   const rg = document.getElementById('langAcroRanges'); if (rg && rg.innerHTML !== acroRanges()) rg.innerHTML = acroRanges();   // round 14
+  acroSetBusy();                                                                                                   // round 16
   for (const g of Object.keys(langRows)) for (const r of langRows[g]) if ((BOXES.flags || {})[r.form_key] || (BOXES.not_shown || {})[r.form_key]) langRedrawRow(r.id);
   if (BOXES.state === 'preparing') boxPoll = setTimeout(boxesLoad, 1500);
 }
-async function acroOpen(page, form, all, range) {
+async function acroOpen(page, form, all, range, quick) {
   const st = document.getElementById('langAcroStatus');
   const say = h => { if (st) st.innerHTML = h; };
-  say(range ? 'Opening PDF ' + esc(range[0]) + '–' + esc(range[1]) + ' in Acrobat…' : all ? 'Opening the review copy in Acrobat…' : 'Opening PDF page ' + esc(page) + ' in Acrobat…');
+  say(range ? 'Opening PDF ' + esc(range[0]) + '–' + esc(range[1]) + ' in Acrobat…' : quick ? 'Opening the Quick View copy in Acrobat…' : all ? 'Opening the review copy in Acrobat…' : 'Opening PDF page ' + esc(page) + ' in Acrobat…');
   for (let i = 0; i < 120; i++) {                        // while the boxes are prepared, ask again (a long book takes some seconds)
     let s, b;
-    try { [s, b] = await post('/acrobat', range ? { range } : all ? { show_all: true } : { page: Number(page), form: form || null }); }
+    try { [s, b] = await post('/acrobat', range ? { range } : quick ? { quick: true } : all ? { show_all: true } : { page: Number(page), form: form || null }); }
     catch (e) { return say('This page can\'t reach its server: the review was closed, or the app stopped.'); }
     if (b && b.preparing) { say('Preparing the boxes…'); await new Promise(r => setTimeout(r, 1500)); continue; }   // the server's 409 while it works
     if (s !== 200) return say(esc(b.error || 'The review copy could not be made.'));
-    if (b.opened === 'acrobat') return say('Opened in Acrobat' + (all || range ? ' at PDF page ' + esc(b.page) : '') + '.');
+    if (b.opened === 'acrobat') return say('Opened in Acrobat' + (all || range || quick ? ' at PDF page ' + esc(b.page) : '') + '.');
     return say('Acrobat was not found on this computer. <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Open the Review Copy in the Browser</a>');
   }
   say('The boxes are taking a long time to prepare. Try again in a minute.');
@@ -2418,7 +2437,9 @@ langBox.addEventListener('click', e => {
   }
   if (act === 'go') { langGoField(b.parentElement.querySelector('input')); return; }
   if (act === 'acrobat') { const row = b.closest('.lang-row'), r = row && (langRows[group] || []).find(x => x.id === row.dataset.id); acroOpen(b.dataset.page, r && r.form_key); return; }
+  if (b.getAttribute('aria-disabled') === 'true') return;                       // round 16: greyed while the boxes are prepared
   if (act === 'acrobat-all') { acroOpen(null, null, true); return; }
+  if (act === 'acrobat-quick') { acroOpen(null, null, true, null, true); return; }
   if (act === 'acrobat-range') { acroOpen(null, null, true, [Number(b.dataset.from), Number(b.dataset.to)]); return; }
   if (act === 'customuse') { if (!finished) langCustom(b.closest('.lang-row')); return; }
   if (finished) return;

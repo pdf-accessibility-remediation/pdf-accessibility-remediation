@@ -355,3 +355,36 @@ def write_copy(base, out, res, page, form_key=None, comment=None, title_suffix='
         except Exception: pass
         pdf.save(out)
     return out
+
+
+def write_drawn(base, out, res, page, title_suffix=' (Review Copy, Not for Release)', stem=None):
+    """The Quick View copy (#176 round 16, Patrick: round14/acrobat/B.pdf opened at once where 5,951 comments lagged for
+    minutes): base with every box drawn into its page's content, no comments. Each page's own content is wrapped in
+    q ... Q first (review 15 L3: a page ending inside a cm or an unbalanced q would move the boxes), then the boxes follow
+    as an artifact (/Artifact BMC ... EMC), so the tag tree and its ParentTree are untouched. The boxes are in the page's
+    default user space, as the comments' /Rect are, so a rotated page's land on its text too; dashed before the tags
+    exist, as the comments. Marked as a review copy, opening at `page`. base is opened read-only."""
+    with pikepdf.open(base) as pdf:
+        for pno, bs in (res.get('pages') or {}).items():
+            pno = int(pno)
+            if not 1 <= pno <= len(pdf.pages) or not bs: continue
+            pg = pdf.pages[pno - 1]
+            if '/Contents' in pg.obj:
+                pg.contents_coalesce()
+                pg.obj.Contents = pdf.make_stream(b'q\n' + pg.obj.Contents.read_bytes() + b'\nQ\n')
+            ops = ['/Artifact BMC', 'q', f'{BLUE[0]:.3f} {BLUE[1]:.3f} {BLUE[2]:.3f} RG', '1.25 w', '[3 2] 0 d' if res.get('dashed') else '[] 0 d']
+            for b in bs:
+                for x0, y0, x1, y1 in b['rects']: ops.append(f'{x0:.2f} {y0:.2f} {x1 - x0:.2f} {y1 - y0:.2f} re S')
+            ops += ['Q', 'EMC']
+            pg.contents_add(pdf.make_stream('\n'.join(ops).encode()), prepend=False)
+        if 1 <= page <= len(pdf.pages):
+            pdf.Root.OpenAction = pikepdf.Array([pdf.pages[page - 1].obj, pikepdf.Name('/Fit')])
+        title = (str(pdf.docinfo.get('/Title') or '').strip() or stem or os.path.splitext(os.path.basename(base))[0]) + title_suffix
+        pdf.docinfo['/Title'] = title
+        pdf.docinfo['/ReviewCopy'] = 'Not for release: language tag boxes drawn on the pages for the review. The book\'s PDF is not changed.'
+        try:
+            with pdf.open_metadata(set_pikepdf_as_editor=False) as meta: meta['dc:title'] = title
+        except Exception: pass
+        pdf.save(out)
+    return out
+
