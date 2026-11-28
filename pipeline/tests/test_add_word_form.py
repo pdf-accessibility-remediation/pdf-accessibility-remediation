@@ -664,3 +664,7 @@ def test_round16_page_items():
     assert "if (b.getAttribute('aria-disabled') === 'true') return;" in p and ' disabled' not in blk.replace('aria-disabled', '')   # never disabled
     assert "if (st && busy && !st.textContent) st.textContent = 'Preparing the boxes…';" in p
     assert '.lang-acro p.acro-line { margin: 8px 0; }' in p and '.acro-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }' in p
+    # the range buttons stay, greyed, while the boxes are prepared again after a change (/boxes sends no ranges then),
+    # and "Preparing the boxes…" is said once, in the status line
+    assert "if (BOXES.state === 'preparing' && !(BOXES.ranges || []).length && prev && (prev.ranges || []).length) BOXES.ranges = prev.ranges;" in p
+    assert "if (b.state === 'preparing') return ACRO_COPY;" in p

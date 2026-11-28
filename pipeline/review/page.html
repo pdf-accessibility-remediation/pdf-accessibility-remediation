@@ -2297,7 +2297,7 @@ const ACRO_COPY = 'Acrobat opens a review copy marked "Not for Release"; the boo
 function acroLink(p) { return '<button type="button" class="lang-pdf" data-lang="acrobat" data-page="' + esc(p) + '" aria-label="Open PDF ' + esc(p) + ' in Acrobat">PDF ' + esc(p) + '</button>'; }
 function acroHelp() {
   const b = BOXES || {}, kinds = ' a thick amber box for the word form you opened, thin blue boxes for the others.';
-  if (b.state === 'preparing') return 'Preparing the boxes… ' + ACRO_COPY;
+  if (b.state === 'preparing') return ACRO_COPY;   // round 16: "Preparing the boxes…" is in the status line above, once
   if (b.state === 'failed' || b.state === 'none') return 'The boxes could not be prepared, so Acrobat cannot be opened from here. The pages are listed in each row.';
   if (b.source === 'draft') return 'The boxes show the language tags in the draft PDF built at ' + esc(fmtClock(b.built_at)) + ':' + kinds + ' ' + ACRO_COPY;
   if (b.source === 'result') return 'The boxes show the language tags in the current result:' + kinds + ' Select "Build a Draft PDF" to see the tags your changes make. ' + ACRO_COPY;
@@ -2345,7 +2345,9 @@ function acroFlag(r) {                                   // the check, only whil
 }
 async function boxesLoad() {                             // the boxes' source and the checks, asked again while they are prepared
   clearTimeout(boxPoll);
+  const prev = BOXES;
   try { const r = await fetch('/boxes'); if (r.status !== 200) return; BOXES = await r.json(); } catch (e) { return; }
+  if (BOXES.state === 'preparing' && !(BOXES.ranges || []).length && prev && (prev.ranges || []).length) BOXES.ranges = prev.ranges;   // round 16: greyed, not gone, while prepared again
   const help = document.getElementById('langBoxHelp'); if (help) help.innerHTML = acroHelp();
   const rg = document.getElementById('langAcroRanges'); if (rg && rg.innerHTML !== acroRanges()) rg.innerHTML = acroRanges();   // round 14
   acroSetBusy();                                                                                                   // round 16
