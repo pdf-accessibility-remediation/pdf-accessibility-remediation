@@ -327,7 +327,7 @@ Each page in a row's places ("1 place · PDF 58"; a screen reader hears "Open PD
 On a book with more boxes than one copy should hold (`ACROBAT_RANGE_BOXES`, 4,000 by default), buttons below it open a
 range of pages each ("Show PDF 5–277 in Acrobat"), with the line "The full copy can be slow to open on a large book. A
 range of pages opens quicker:" (round 14, from Patrick's measurement: copies of 500 to 2,000 boxes opened at once or in a
-few seconds; 5,951 took about 16 s to load and stayed slow for minutes, every box drawn).
+few seconds; 8,461 took about 16 s to load and stayed slow for minutes, every box drawn).
 Acrobat opens a **review copy** of the whole book, marked "(Review Copy, Not for Release)" in its title, with a box
 around each language tag: on the page opened and the pages before and after it for a page link, on every page for "Show
 All Word Forms in Acrobat":
