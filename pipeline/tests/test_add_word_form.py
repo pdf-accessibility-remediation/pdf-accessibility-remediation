@@ -777,3 +777,22 @@ def test_round18_page_items():
     p = page_src()
     assert "Opened in Acrobat" not in p                                                   # Patrick, round 18
     assert "if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad('choice');" in p
+
+def test_quick_view_closes_marked_content_a_page_leaves_open(tmp_path):
+    """review 17 L2: a page whose content ends inside a BDC gets its EMC before the wrap's Q, so the boxes' artifact is at
+    depth 0, outside the page's tagged content."""
+    from lib import langboxes as LB
+    src = pdf(tmp_path)
+    with pikepdf.open(src, allow_overwriting_input=True) as d:
+        pg = d.pages[0]; pg.contents_coalesce(); body = pg.obj.Contents.read_bytes()
+        i = body.rindex(b'EMC'); pg.obj.Contents = d.make_stream(body[:i] + body[i + 3:]); d.save(src)   # the last EMC dropped
+    res = LB.from_places(src, {K: {'form': 'Genji', 'lang': 'ja-Latn', 'rows': [(1, [(2, 32, 36)])]}})
+    q = str(tmp_path / 'quick.pdf'); LB.write_drawn(src, q, res, 1, stem='book')
+    with pikepdf.open(q) as d:
+        depth, at_artifact = 0, None
+        for ops, op in pikepdf.parse_content_stream(d.pages[0]):
+            op = str(op)
+            if op == 'BMC' and str(ops[0]) == '/Artifact': at_artifact = depth
+            if op in ('BMC', 'BDC'): depth += 1
+            elif op == 'EMC': depth -= 1
+        assert at_artifact == 0 and depth == 0

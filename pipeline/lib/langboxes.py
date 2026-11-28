@@ -383,7 +383,13 @@ def write_drawn(base, out, res, page, title_suffix=' (Review Copy, Not for Relea
             pg = pdf.pages[pno - 1]
             if '/Contents' in pg.obj:
                 pg.contents_coalesce()
-                pg.obj.Contents = pdf.make_stream(b'q\n' + pg.obj.Contents.read_bytes() + b'\nQ\n')
+                body = pg.obj.Contents.read_bytes()
+                depth = 0                                  # review 17 L2: marked content the page leaves open is closed first,
+                for _ops, op in pikepdf.parse_content_stream(pg):   # so the boxes' artifact never sits inside tagged content
+                    op = str(op)
+                    if op in ('BMC', 'BDC'): depth += 1
+                    elif op == 'EMC' and depth: depth -= 1
+                pg.obj.Contents = pdf.make_stream(b'q\n' + body + b'\n' + b'EMC\n' * depth + b'Q\n')
             ops = ['/Artifact BMC', 'q', f'{BLUE[0]:.3f} {BLUE[1]:.3f} {BLUE[2]:.3f} RG', '1.25 w', '[3 2] 0 d' if res.get('dashed') else '[] 0 d']
             for b in bs:
                 for x0, y0, x1, y1 in b['rects']: ops.append(f'{x0:.2f} {y0:.2f} {x1 - x0:.2f} {y1 - y0:.2f} re S')
