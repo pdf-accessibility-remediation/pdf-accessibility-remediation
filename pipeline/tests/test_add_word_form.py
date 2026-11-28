@@ -203,3 +203,24 @@ def test_characters_are_found_inside_a_longer_run(tmp_path):
     src = langpdf.build(str(tmp_path / 'c.pdf'), [{'text': 'See the term'}, {'font': 'F2', 'text': '地獄極楽'}, {'font': 'F2', 'text': '極楽地獄'}])
     r = addform.Search(src, {}).find('地獄')
     assert r['state'] == 'found' and [p['rows'][0][1:] for p in r['places']] == [[1, 0, 1], [2, 2, 3]]
+
+def test_a_book_whose_only_language_form_is_added_reads_approved(tmp_path, monkeypatch):
+    """No AI language forms at all, one word form added: the review records it as decided, and the Language Tags line
+    of "Ready to Ship?" reads Approved, not Not Reviewed."""
+    from lib import glance
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off')
+    src = pdf(tmp_path)
+    R = tmp_path / 'run0'; R.mkdir()
+    subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(R / '_audit')], check=True, capture_output=True, cwd=PIPE,
+                   env=dict(os.environ, VERAPDF='off'))
+    sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
+    ai = {'schema': 'workorder/0.1', 'source': {'sha256': sha}}
+    core.save(str(R / 'workorder.ai.json'), ai); core.prepare(str(R), str(src))
+    items = core.load(str(R / 'review_items.json'))['items']
+    assert not [it for it in items if it.get('kind') == core.LANG_KIND]
+    s = addform.Search(src, {}); adds = [addition('Tale of Genji', all_=True)]
+    wo = core.apply_decisions(ai, items, {}); assert core.add_entries(wo, adds, {}, 'Kim', forms=s) == []
+    v = core.finish(str(R), ai, wo, 'Kim', '2026-11-27', 'page', decisions={}, items=items, additions=adds, gap_default='later')
+    assert v['language']['added'] == 1 and v['language']['not_reviewed'] == 0
+    ok, text = glance._language_line({'workorder': wo, 'language_review': v['language'], 'language_status': {'state': 'decided', 'candidates': 1}})
+    assert ok and text.startswith('Approved (Kim on November 27, 2026'), text
