@@ -326,7 +326,7 @@ def items_html(items, need=()):
                 sub = []                                    # review.md's "  - " lines under this item: a nested list
                 while i < len(items) and items[i]['kind'] == 'p' and S.text_wcag(items[i]).startswith('  - '):
                     y = items[i]; i += 1; nd_ = y.get('id') in need
-                    sub.append(f'<li{idattr(y)}{" class=\"need\"" if nd_ else ""}>{DOT if nd_ else ""}{item_inline(y, 4)}{full_toggle(y)}</li>')
+                    sub.append(f'<li{idattr(y)} data-sub="1"{" class=\"need\"" if nd_ else ""}>{DOT if nd_ else ""}{item_inline(y, 4)}{full_toggle(y)}</li>')   # round 18: counted with its parent, as the heading counts
                 out.append(f'<li{idattr(x)}{" class=\"need\"" if nd else ""}>{DOT if nd else ""}{item_inline(x, 2)}{full_toggle(x)}'
                            + (f'<ul>{"".join(sub)}</ul>' if sub else '') + '</li>')
             out.append('</ul>'); continue
@@ -831,12 +831,12 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
   Array.prototype.forEach.call(document.querySelectorAll('.secsearch'), function (box) {
     box.hidden = false;
     var q = box.querySelector('input'), out = box.querySelector('.found'), items = box.parentNode.querySelectorAll('li[id], tr[id]');
-    var total = box.parentNode.querySelectorAll('li[id]:not([data-entry="no"]), tr[id]:not([data-entry="no"])').length;   // as the badge counts
+    var total = box.parentNode.querySelectorAll('li[id]:not([data-entry="no"]):not([data-sub]), tr[id]:not([data-entry="no"])').length;   // as the badge counts (round 18: a nested line counts with its parent)
     q.addEventListener('input', function () {
       var v = q.value.trim().toLowerCase(), n = 0, notes = 0;
       Array.prototype.forEach.call(items, function (it) {
         var on = !v || it.textContent.toLowerCase().indexOf(v) >= 0; it.hidden = !on;
-        if (on) { if (it.getAttribute('data-entry') === 'no') notes++; else n++; }
+        if (on && !it.hasAttribute('data-sub')) { if (it.getAttribute('data-entry') === 'no') notes++; else n++; }
         if (v && on && shownText(it).indexOf(v) < 0)
           Array.prototype.forEach.call(it.querySelectorAll('button.ftb'), function (b) {
             var blk = document.getElementById(b.getAttribute('aria-controls'));
