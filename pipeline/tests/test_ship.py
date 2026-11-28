@@ -321,17 +321,14 @@ def _links_stay_in_the_zip(files):
 
 def test_the_record_zip_holds_only_its_files_in_every_state(tmp_path):
     from lib import dates as D
-    READY = ['b_remediated.pdf', 'review.html', 'han_review.csv', 'READ-ME.txt']          # this book has Han-only runs
-    # not ready: without han_review.csv, then with it (review 30 S1: back in the ZIP when the book has one)
+    READY = ['b_remediated.pdf', 'review.html', 'READ-ME.txt']
+    # not ready; then with a han_review.csv left in the folder by a run made before round 18 of #176: never in the ZIP now
     R0 = make_run(str(tmp_path / 'nr'), record_sha=True)
     name, files = _zip(R0, 'current')
     assert name.endswith('_not-ready.zip') and sorted(files) == sorted(['sample_remediated.pdf', 'review.html', 'READ-ME.txt'])
-    assert 'han_review.csv' not in files['READ-ME.txt'].decode()
     open(os.path.join(R0, 'han_review.csv'), 'w').write('pdf_page,text\n1,漢\n')
     name, files = _zip(R0, 'current')
-    assert sorted(files) == sorted(['sample_remediated.pdf', 'review.html', 'han_review.csv', 'READ-ME.txt'])
-    assert files['han_review.csv'] == 'pdf_page,text\n1,漢\n'.encode('utf-8')
-    assert '- han_review.csv: passages in Chinese or Japanese a person needs to check, as a spreadsheet.\n' in files['READ-ME.txt'].decode()
+    assert sorted(files) == sorted(['sample_remediated.pdf', 'review.html', 'READ-ME.txt']) and 'han_review' not in files['READ-ME.txt'].decode()
     _links_stay_in_the_zip(files)
     # Ready, not shipped
     R = real_ready(tmp_path)
@@ -350,10 +347,10 @@ def test_the_record_zip_holds_only_its_files_in_every_state(tmp_path):
     assert f'Status: Shipped\nShipment 1, shipped on {D.day(s["shipped"])} by Kim\nAccessibility evaluation results recorded on this file: ' in rd
     assert 'Published at' not in rd and 'accessibility statement' not in rd.lower() and 'not a legal certification.' in rd
     F = os.path.join(R, 'release', 'shipped', '001')                                       # the shipped folder keeps the full set
-    assert {'review.md', 'han_review.csv', 'evaluation-results.json', 'record.json'} <= set(os.listdir(F)) and not [n for n in os.listdir(F) if 'statement' in n]
+    assert {'review.md', 'evaluation-results.json', 'record.json'} <= set(os.listdir(F)) and not [n for n in os.listdir(F) if 'statement' in n or n.endswith('.csv')]
     fr = open(os.path.join(F, 'READ-ME.txt'), encoding='utf-8').read()
     assert f'\nShipment 1, shipped on {D.day(s["shipped"])} by Kim\nStatus: Shipped' in fr and 'statement' not in fr
-    assert 'han_review.csv: passages in Chinese or Japanese a person needs to check, as a spreadsheet.' in fr and 'record.json: ' in fr and 'which identifies this exact file (sha256): ' + s['pdf']['sha256'] in fr
+    assert 'han_review' not in fr and 'record.json: ' in fr and 'which identifies this exact file (sha256): ' + s['pdf']['sha256'] in fr
     # an earlier version: its own page, links leading out of the ZIP unwrapped
     V = os.path.join(R, 'reviews', 'versions', '001'); os.makedirs(V)
     doc = pikepdf.new(); doc.add_blank_page(page_size=(200, 200)); doc.save(os.path.join(V, 'b_remediated.pdf'), deterministic_id=True)
@@ -362,7 +359,7 @@ def test_the_record_zip_holds_only_its_files_in_every_state(tmp_path):
     with open(os.path.join(V, 'review.html'), 'a', encoding='utf-8') as f:            # and, written before 2026-11-01, a statement link and `where`
         f.write('<a href="../002/review.html">previous result</a><a href="https://example.org/">web</a>'
                 '<ul><li>Shipment 1: by Kim on November 2, 2026 · where: ScholarSpace · <a href="../../../release/shipped/001/disclosure.html">View the Accessibility Statement</a></li></ul>')
-    name, files = _zip(R, '001')                                                            # its folder has no han_review.csv
+    name, files = _zip(R, '001')
     assert name.endswith('_session-1_previous-version.zip') and sorted(files) == sorted(['b_remediated.pdf', 'review.html', 'READ-ME.txt'])
     page = _links_stay_in_the_zip(files)
     assert 'previous result' in page and '<a href="https://example.org/">web</a>' in page and 'Accessibility Statement' not in page

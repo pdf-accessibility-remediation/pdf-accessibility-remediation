@@ -41,7 +41,6 @@ The PDF's bytes are never changed, only the name it is saved under:
 The record ZIP is for library staff. It holds one folder named as the ZIP, with only:
 - the PDF, under its own name
 - review.html: the report, with the evaluation's results in it
-- han_review.csv, when the PDF has one (review.html sends staff to it). The read-me calls it "passages in Chinese or Japanese a person needs to check, as a spreadsheet".
 - `READ-ME.txt`, in plain words (below)
 
 It never holds review.md or `evaluation-results.json`: they stay in the run folder and in `release/shipped/NNN/`, which keep their full set. It never holds record.json either, because that holds the AI's raw reply.
@@ -107,7 +106,6 @@ From the terminal: `manual_checks.py <run> --ship --by NAME [--note …]`.
 Shipping writes `release/shipped/NNN/`, whole or not at all. The folder holds:
 - the PDF (a copy)
 - review.md and review.html as they read once shipped; the copy's page says "Shipped copy (Shipment 1, …)"
-- han_review.csv
 - `evaluation-results.json`: the results on that file, with their issues
 - `READ-ME.txt`, in plain words: the shipment's line ("Shipment 1, shipped on November 1, 2026 by Kim"), its status, what each file is, and the PDF's fingerprint. It is written once: a later withdrawal is said in a downloaded ZIP's read-me, not in this one.
 - record.json, for the local archive only, never served and never in a ZIP
@@ -188,7 +186,7 @@ Only PDFs and images at named places, never a whole folder:
 - figure crops and page images (`.png`, `.jpg`, `.jpeg`) under `_audit/` and `reviews/_audit/`
 
 **What is kept:**
-- every `.json`, `.md`, `.html` and `.csv` file: record.json, review.md, review.html, han_review.csv, the sessions, the digest, intake's record and the OCR verdict, `release/*.json`
+- every `.json`, `.md` and `.html` file: record.json, review.md, review.html, the sessions, the digest, intake's record and the OCR verdict, `release/*.json`
 - all of `release/shipped/NNN/`
 - the original in `samples/` or `uploads/`, which is never touched, and the run's own original PDF (`source/`)
 

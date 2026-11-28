@@ -257,7 +257,10 @@ whose text sits in forms (most of the collection) kana and hangul are tagged too
 the language step.
 AI parts in the same language as the local tag are dropped; AI parts in another language are split under it.
 Chinese characters with no kana (Han-only) may be named Japanese or Chinese by the AI; a person approves it before the
-book ships. Han the AI leaves untagged goes to a person (`han_review.csv`), as before.
+book ships. Han the AI leaves untagged, which the executor finds when it applies the work order, is listed for a person
+under "Deferred by the executor" and in "What Needs a Person" ("2 runs of text in Chinese characters only need Japanese
+or Chinese, in the review page's "Languages" section"): a person chooses the language there, with "Change Language" or
+"Add a Word Form".
 
 **Decided by the reading printed beside them (#123).** Before any request, `lib/hanreading.py` decides a Han-only word
 form without the AI when every place of it has a reading directly beside it and all of them name the same language:

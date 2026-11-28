@@ -9,7 +9,7 @@ file: the CSS is inlined (colours from review/palette.css, copied from the revie
 and it reads in full without JavaScript. JavaScript only adds the issue filter, the keyboard page strip and sorting.
 The pages quote book text as review.md does, so they stay under runs/ and are never committed.
 """
-import sys, os, re, json, csv, html, tempfile, threading
+import sys, os, re, json, html, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import glance as G  # noqa: E402
 from lib import dates as D  # noqa: E402
@@ -238,10 +238,11 @@ def labels_of(R, rec):
     except Exception: labels = {}
     return G.with_spread_labels(labels, rec.get('intake'))     # the same spread labels as report.py
 
-def han_pages(R):
-    p = os.path.join(R, 'han_review.csv')
-    if not os.path.exists(p): return []
-    with open(p, encoding='utf-8') as f: return [int(r['pdf_page']) for r in csv.DictReader(f) if str(r.get('pdf_page') or '').isdigit()]
+def han_pages(R, rec=None):
+    """The Han-only runs' pages, from record.json (apply.han_only_pages, round 18); none for a run recorded before."""
+    try: rec = rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    except (OSError, ValueError): return []
+    return [p for p in ((rec.get('apply') or {}).get('han_only_pages') or []) if isinstance(p, int)]
 
 def glance_of(R, rec=None, labels=None):
     """The run's glance: from record.json, or computed from record.json and review.md for a run made before it existed
@@ -253,10 +254,10 @@ def glance_of(R, rec=None, labels=None):
     rel = REL.load(REL.run_dir_of(R), rec)
     if rec.get('glance', {}).get('schema') == G.SCHEMA: g = G.with_release(rec['glance'], rec, rel)
     elif rec.get('sections_version') == S.VERSION:
-        g = G.glance(rec, None, labels if labels is not None else labels_of(R, rec), han_pages(R), sections=rec['sections'], release=rel)
+        g = G.glance(rec, None, labels if labels is not None else labels_of(R, rec), han_pages(R, rec), sections=rec['sections'], release=rel)
     else:
         md = open(os.path.join(R, 'review.md'), encoding='utf-8').read()
-        g = G.glance(rec, md, labels if labels is not None else labels_of(R, rec), han_pages(R), release=rel)
+        g = G.glance(rec, md, labels if labels is not None else labels_of(R, rec), han_pages(R, rec), release=rel)
     run = REL.run_dir_of(R)
     if run != os.path.abspath(R):                       # a previous result's own page: "Previous version (…)" (note (c))
         from review import sessions as RS

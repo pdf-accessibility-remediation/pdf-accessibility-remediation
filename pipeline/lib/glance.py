@@ -6,7 +6,7 @@ summary.html and record.json (`glance`), so no two of them can disagree.
 
 It reads only what a finished run keeps: record.json and review.md (its "Automated checks" table and its numbered
 "For a person to check" sections), so a dashboard can be rebuilt for any finished run. `labels` is the remediated
-PDF's page-label table ({page: label}); `han_pages` the PDF pages of the Han-only runs (from han_review.csv).
+PDF's page-label table ({page: label}); `han_pages` the PDF pages of the Han-only runs (record.json's apply.han_only_pages).
 
 Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   ready to ship      the work order approved on the review page, the OCR text approved (when intake added OCR text, or
@@ -269,6 +269,12 @@ def as_earlier(g, rel, sha, current_label):
     from lib import release as REL
     return dict(g, ready=False, status=REL.earlier_status(rel, sha, current_label))
 
+HAN_FIND = 'in Chinese characters only'
+def han_words(n):
+    """The Han-only runs as a person reads them (review.md's line under "Deferred by the executor" and the "What Needs a
+    Person" item): text in Chinese characters only, which apply.py could not tag Japanese or Chinese itself."""
+    return f'{n:,} run{"" if n == 1 else "s"} of text {HAN_FIND}'
+
 def glance(record, md, labels=None, han_pages=None, sections=None, release=None):
     labels = {int(k): v for k, v in (labels or {}).items() if str(k).isdigit()}
     rows, secs = from_sections(sections) if sections is not None else parse_md(md)
@@ -413,7 +419,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     s_ex = sec('Deferred by the executor')
     if han_n:
         hp = han_pages or []; n_exec += 1
-        add(3, 'executor', f'{han_n} Han-only runs need Japanese or Chinese (han_review.csv)', hp, s_ex, han_n, find='Han-only CJK runs', key='exec:han')
+        add(3, 'executor', f'{han_words(han_n)} need Japanese or Chinese, in the review page\'s "Languages" section', hp, s_ex, han_n,
+            find=HAN_FIND, key='exec:han')   # round 18 (Patrick): the spreadsheet is gone; the review page is where they are decided
     for what, ps in groups.items():
         real = [p for p in ps if p is not None]; n_exec += len(set(real)) + (1 if len(real) < len(ps) and not real else 0)
         txt = f'{len(ps)} captions not grouped: several figures on the page' if what == 'caption' else (what if len(ps) == 1 else f'{what} ({len(ps)})')

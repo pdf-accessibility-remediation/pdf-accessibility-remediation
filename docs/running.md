@@ -47,7 +47,7 @@ python3 read_pages.py $A $R                               # scanned Hawaiian pag
 O=$R/<file>_remediated.pdf
 python3 apply.py  $S $R/workorder.json $O                 # no model, ~80 s
 python3 verify.py $S $O                                   # no model, ~3 min; veraPDF on the result runs alongside
-python3 report.py $R $A                                   # review.md, record.json, han_review.csv; add --keep to keep working files
+python3 report.py $R $A                                   # review.md, record.json, review.html; add --keep to keep working files
 ```
 
 ## When a step fails

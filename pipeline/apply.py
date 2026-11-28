@@ -1853,7 +1853,7 @@ def op_language(spec):
         cs = run_chars(pno, m); spans_ = queued.get((pno, m), [])
         left = [i for i, c in enumerate(cs) if scripts.CJK.search(c['text']) and not any(a <= i <= b for a, b in spans_)]
         if not left: continue
-        if k == 'han_only': han.append({'page': pno, 'label': labels.get(pno), 'mcid': m, 'text': t.strip()})
+        if k == 'han_only': han.append({'page': pno, 'mcid': m})   # round 18 (Patrick): the page and run only; a person decides them on the review page
         else: log['deferred'].append({'page': pno, 'mcid': m, 'what': val})
     covered = set(by_run) | phrase_runs
     for pno in range(1, len(pages) + 1):
@@ -1875,7 +1875,7 @@ def op_language(spec):
             what, val = scripts.action(k, t, doc_lang, spec.get('kana_runs'))
             counts[f'{k}: {what}'] += 1
             if what == 'tag' and ok_here(m, val): tag_run(pno, m, val)
-            elif what == 'defer' and k == 'han_only': han.append({'page': pno, 'label': labels.get(pno), 'mcid': m, 'text': t.strip()})
+            elif what == 'defer' and k == 'han_only': han.append({'page': pno, 'mcid': m})   # round 18 (Patrick): the page and run only; a person decides them on the review page
             elif what == 'defer': log['deferred'].append({'page': pno, 'mcid': m, 'what': val})
     if han: log['deferred'].append({'what': 'Han-only runs (ja vs zh)', 'count': len(han)})
     log['han_only'] = han

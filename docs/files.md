@@ -20,7 +20,7 @@ This page lists what each script, module and data file in the repository does. I
 | `read_pages.py` | Scanned PDFs with mostly Hawaiian pages only: sends each such page image to the AI to transcribe as printed. Paid (see [read_pages.py](#read_pagespy)) |
 | `apply.py` | The executor. Original + work order → `<original>_remediated.pdf`. pikepdf only; checks each target first and rejects what doesn't fit. Keeps its tag-tree index between steps and walks the tree again only after a write through `tree_set()`; `APPLY_TREE_CHECK=1` (tests and `tools/regression.py` only) checks that kept index against a new walk ([Testing](testing.md#applypys-kept-tag-tree-index-and-its-check-mode)) |
 | `verify.py` | Checks the result against the original, adds the WCAG checks veraPDF does not make, and runs veraPDF on the result |
-| `report.py` | Writes `review.md`, `record.json`, `han_review.csv` and `review.html`, then removes the working files (see [report.py](#reportpy)) |
+| `report.py` | Writes `review.md`, `record.json` and `review.html`, then removes the working files (see [report.py](#reportpy)) |
 | `report_html.py` | The offline dashboards: `review.html` for a run (`report.py` runs it) and, with `--summary <batch>`, `summary.html` for a batch (`batch_api.sh` runs it). Also rebuilds them for any finished run. See [Output files](output-files.md) |
 | `vera.py` | Runs veraPDF with the pinned WCAG 2.2 machine profile (which includes the PDF/UA-1 rules), and condenses its report to one entry per failed rule: WCAG or PDF/UA-only, and who can fix it (for the AI, the work-order key). `--check`; or `vera.py FILE.pdf OUT.json` on its own |
 

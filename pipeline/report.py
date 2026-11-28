@@ -10,7 +10,6 @@ Reads the working files that audit.py, decide.py, apply.py and verify.py left be
     review.md        for the human reviewer: what the AI decided, what to check, what was deferred
     record.json      everything vital in one machine-readable file (run, work order, apply and
                      verify results, Claude's raw reply). `apply.py` accepts it as a work order.
-    han_review.csv   only when Han-only CJK runs need a ja/zh decision
 
 Then it deletes the working files (request.json, response.json, reply.txt, run.json,
 validation.json, workorder.json, the apply log, the verify JSON; after a REVIEW=1 run also workorder.ai.json,
@@ -27,7 +26,7 @@ run the review is kept as session 001 in reviews/sessions/ and the AI's order as
     --intake=DIR         where the run's _intake/ is (a re-apply works in reviews/work/)
     --lang-tags=on|off   the language step's switch (run_api.sh LANG_TAGS): "off" is recorded as turned off
 """
-import sys, os, re, csv, json, shutil, datetime, collections
+import sys, os, re, json, shutil, datetime, collections
 from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, VERSION as SECTIONS_VERSION
 from lib.glance import WCAG_NAMES
 from lib import glance as G0
@@ -224,7 +223,7 @@ record = {
     'intake': intake, **({'hand_edit': he} if he else {}),
     'run': run, 'workorder': wo, 'validation_dropped': val.get('dropped', []),
     'apply': {'applied': log.get('applied'), 'rejected': log.get('rejected'), 'failed': log.get('failed'),
-              'deferred': log.get('deferred'), 'han_only_runs': len(han), 'empty_notes_removed': log.get('empty_notes_removed', []),
+              'deferred': log.get('deferred'), 'han_only_runs': len(han), 'han_only_pages': sorted({h['page'] for h in han if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
@@ -272,10 +271,6 @@ RUN_DIR = os.path.dirname(os.path.abspath(FROM_RECORD)) if FROM_RECORD else R
 REL_DATA = REL.load(RUN_DIR, record)
 record['manual_checks'], record['release'] = REL.mirror(REL_DATA, record['document']['output_sha256'])
 json.dump(record, open(os.path.join(R, 'record.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-if han:
-    with open(os.path.join(R, 'han_review.csv'), 'w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f); w.writerow(['pdf_page', 'printed_page', 'mcid', 'han_text', 'decision (ja / zh / ko / other)', 'note'])
-        for h in han: w.writerow([h['page'], h.get('label'), h['mcid'], h['text'], '', ''])
 
 # ------------------------------------------------------------------ review.md
 # Every page is cited by its PDF page (what the checker, Acrobat and the executor count), with the printed label from
@@ -1286,7 +1281,8 @@ if d_ai or wo.get('notes_for_reviewer'):
 d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
 if han or d_ex:
     n += 1; L += [f'### {n}. Deferred by the executor', '']
-    if han: L.append(line(f'- **{len(han)} Han-only CJK runs** need a Japanese / Chinese decision: fill in `han_review.csv`.', key='exec:han', pages=[h['page'] for h in han]))
+    if han: L.append(line(f'- **{G0.han_words(len(han))}** {"has" if len(han) == 1 else "have"} no language tag: choose Japanese or Chinese for '   # round 18 (Patrick): no spreadsheet
+                          f'{"it" if len(han) == 1 else "them"} in the review page\'s "Languages" section.', key='exec:han', pages=[h['page'] for h in han]))
     L += [line(f'- {d.get("what") or "(not described)"}' + (f' ({pg(d["page"])})' if 'page' in d else '') + (f': {d["why"]}' if 'why' in d else ''),
                key=f'exec:{d.get("what") or "not described"}', pages=[d.get('page')], scope=d.get('scope')) for d in d_ex]
     L.append('')
@@ -1496,5 +1492,5 @@ if not KEEP:
         if os.path.exists(p): os.remove(p)
     if os.path.isdir(A) and os.path.exists(os.path.join(A, 'digest.json')): shutil.rmtree(A)
     if os.path.isdir(os.path.join(R, 'review_pages')): shutil.rmtree(os.path.join(R, 'review_pages'))   # page images: copies of book pages
-print(f'review: {os.path.join(R, "review.md")} · record: {os.path.join(R, "record.json")}' + (f' · han_review.csv ({len(han)} rows)' if han else '')
+print(f'review: {os.path.join(R, "review.md")} · record: {os.path.join(R, "record.json")}'
       + ('' if KEEP else ' · working files removed'))
