@@ -567,13 +567,46 @@ def test_two_threads_box_pages_of_one_kept_dict_without_error(tmp_path):
         rc, lk = {}, th.Lock()
         def work(pages):
             try:
-                with lk: LB.from_places(src, places, rects=rc, pages=pages)
+                LB.from_places(src, places, rects=rc, pages=pages, lock=lk)
             except Exception as e: errors.append(repr(e))
         ts = [th.Thread(target=work, args=(None,)), th.Thread(target=work, args=({1},))]
         [t.start() for t in ts]; [t.join() for t in ts]
     assert errors == []
     page = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
-    assert page.count('with lk: ') == 2 and "st_ in ('preparing', 'failed')" in page     # both users hold it; a failed book too
+    assert page.count('lock=lk)') == 2 and "st_ in ('preparing', 'failed')" in page     # both users pass it; a failed book too
+
+
+def test_a_page_link_is_answered_while_a_slow_first_build_runs(R, monkeypatch):
+    """review 17 M1: the kept dict's lock is held only while the dict is read or written, not while the whole book's
+    characters are read, so a page link during the first build is answered at once."""
+    import threading as th
+    from lib import langboxes as LB
+    from test_review_acrobat import call, stop
+    import time
+    go, real, n = th.Event(), LB._chars, {'k': 0}
+    def slow(pdf, pages):
+        n['k'] += 1
+        if 'boxes_work' in th.current_thread().name: go.wait(20)   # the whole book's read (its worker) waits; the page link's doesn't
+        return real(pdf, pages)
+    monkeypatch.setattr(LB, '_chars', slow)
+    from review import acrobat as AC
+    from test_review_acrobat import Fake
+    from test_review_sessions import free_port
+    monkeypatch.setattr(AC, 'RUN', Fake({'open': ''})); monkeypatch.setattr(AC, 'platform', lambda: 'mac')
+    monkeypatch.setattr(AC, 'POPEN', lambda *a, **k: None)
+    port = free_port()
+    t = th.Thread(target=lambda: server.serve(str(R), '2026-11-24', port, open_browser=False), daemon=True); t.start()
+    try:
+        for _ in range(100):
+            try:
+                if call(port, '/boxes')[0] == 200: break
+            except OSError: time.sleep(0.1)
+        assert json.loads(call(port, '/boxes')[1])['state'] == 'preparing'
+        t0 = time.time()
+        st, _b, _ = call(port, '/acrobat', {'page': 1, 'form': K})
+        assert st == 200 and time.time() - t0 < 5 and not go.is_set()      # answered while the build still waits
+    finally:
+        go.set(); stop(port, t)
 
 def test_a_failed_box_build_is_tried_again(R, monkeypatch):
     """L2: a basis that failed once is tried again after FAILED_RETRY seconds (0 here), not kept failed for the server's

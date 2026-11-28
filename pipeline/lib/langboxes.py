@@ -170,31 +170,43 @@ def _place_chars(chars, segs):
 def _places_pages(places): return {pg for p in places.values() for pg, _s in p['rows']}
 
 
-def from_places(input_pdf, places, rects=None, pages=None):
+def from_places(input_pdf, places, rects=None, pages=None, lock=None):
     """Before the tags exist: a dashed box per recorded place, on the input PDF. {'pages': {page: [{form, lang, rects,
     kind}]}, 'not_shown': {form key: places}, 'skipped_pages': [...], 'dashed': True}
     rects (#176 round 14, review 13 M1): a dict the caller keeps for this input PDF (its sha256), {(page, segments):
     rectangles or None} and the pages' frames, filled as places are first boxed: the input never changes, so after a
     change of choices only places never boxed before (an added word form) read the page's characters again.
-    pages: box only the places on these pages (a page link's copy: the clicked page and its neighbours)."""
+    pages: box only the places on these pages (a page link's copy: the clicked page and its neighbours).
+    lock (review 17 M1): the caller's lock for rects, held only while the dict is read or written, never while the
+    page's characters are read, so a page link isn't kept waiting by the whole book's first build. Two callers may then
+    read the same page at once; the second store writes the same rectangles."""
+    import contextlib
+    held = lock if lock is not None else contextlib.nullcontext()
     rects = {} if rects is None else rects
-    frames = rects.setdefault('_frames', {})
     rows = [(key, pg, tuple(tuple(x) for x in segs)) for key, p in places.items() for pg, segs in p['rows'] if not pages or pg in pages]
-    todo = {pg for _k, pg, sg in rows if (pg, sg) not in rects}
+    with held:
+        frames0 = dict(rects.setdefault('_frames', {}))
+        todo = {pg for _k, pg, sg in rows if (pg, sg) not in rects}
+        known = {(pg, sg): rects[(pg, sg)] for _k, pg, sg in rows if (pg, sg) in rects}
+    new_frames, new = {}, {}
     if todo:
         with pikepdf.open(input_pdf) as pdf:
-            for p_ in todo - set(frames):
-                if 1 <= p_ <= len(pdf.pages): frames[p_] = frame(pdf.pages[p_ - 1])
+            for p_ in todo - set(frames0):
+                if 1 <= p_ <= len(pdf.pages): new_frames[p_] = frame(pdf.pages[p_ - 1])
+        frames = {**frames0, **new_frames}
         chars = _chars(input_pdf, todo)
         for _k, pg, sg in rows:
-            if (pg, sg) in rects: continue
+            if (pg, sg) in known or (pg, sg) in new: continue
             fr = frames.get(pg)
-            if fr is None or not fr[3]: rects[(pg, sg)] = 'skipped'; continue
+            if fr is None or not fr[3]: new[(pg, sg)] = 'skipped'; continue
             cs = _place_chars(chars.get(pg, []), [list(x) for x in sg])
-            rects[(pg, sg)] = line_boxes(cs, fr) if cs else None
+            new[(pg, sg)] = line_boxes(cs, fr) if cs else None
+        with held:
+            rects['_frames'].update(new_frames); rects.update(new)
+    got = {**known, **new}
     out, not_shown, skipped = collections.defaultdict(list), collections.Counter(), set()
     for key, pg, sg in rows:
-        r = rects.get((pg, sg))
+        r = got.get((pg, sg))
         if r == 'skipped': skipped.add(pg); not_shown[key] += 1; continue
         if not r: not_shown[key] += 1; continue
         out[pg].append({'form': key, 'lang': places[key].get('lang'), 'kind': 'form', 'rects': r})

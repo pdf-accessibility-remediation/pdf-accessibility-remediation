@@ -212,7 +212,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             t = time.time()
             if src['kind'] == 'input':                  # review 13 M1: the input's boxes per place, kept per sha256
                 rc, lk = kept_rects(key[2])
-                with lk: res = LB.from_places(src['pdf'], src['places'], rects=rc)   # review 15 M1: one user of the kept dict at a time
+                res = LB.from_places(src['pdf'], src['places'], rects=rc, lock=lk)   # review 15 M1, review 17 M1: the lock guards the kept dict only
             else: res = LB.from_tags(src['pdf'], data.get('pdf'), src['places'])
             res['seconds'] = round(time.time() - t, 1); res['sha256'] = key[2]
             with bx_lock:                               # one result of each kind: an older basis's, or an older draft's, is dropped
@@ -412,7 +412,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             from lib import langboxes as LB0                       # wait for the whole book (or give up with it: review 15 M1): its own pages
             rc, lk = kept_rects(AC_sha(src['pdf']))
             try:
-                with lk: res = dict(LB0.from_places(src['pdf'], src['places'], rects=rc, pages={page - 1, page, page + 1}), sha256=AC_sha(src['pdf']))
+                res = dict(LB0.from_places(src['pdf'], src['places'], rects=rc, pages={page - 1, page, page + 1}, lock=lk), sha256=AC_sha(src['pdf']))
             except Exception: res = None
             st_ = 'ready' if res is not None else 'failed'
         if st_ == 'preparing': return 409, {'preparing': True, 'error': 'The boxes are being prepared.'}
