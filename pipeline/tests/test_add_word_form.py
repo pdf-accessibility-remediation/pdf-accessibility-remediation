@@ -267,7 +267,7 @@ def test_the_page_notes_a_duplicate_under_the_field_with_a_link_to_its_row():
             in page)
     assert "if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See '" in page
     assert '<button type="button" class="msg-x" data-ladd="errx" aria-label="Dismiss"><span aria-hidden="true">×</span></button>' in page
-    assert "if (note) { f.removeAttribute('aria-invalid'); const st = document.getElementById('langAddStatus'); if (st) st.textContent" in page
+    assert "if (note) { f.removeAttribute('aria-invalid'); const st = document.getElementById('langAddStatus'); if (st) { st.classList.add('sr-only'); st.textContent" in page   # said, not shown twice
     assert "await langGo(g.group, Math.floor(go.index / LANG_PAGE) + 1);" in page and "const f = langRowFirst(row); if (f) f.focus();" in page
     assert "langDupe(" not in page                                                    # the row is never opened by itself
     for t in ('data-ladd="rowlang"', 'data-ladd="rowplaces"', "others: langOthers(typed)"):
