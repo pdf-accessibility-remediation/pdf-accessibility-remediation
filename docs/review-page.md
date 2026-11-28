@@ -341,10 +341,17 @@ View draws boxes on the pages rather than adding comments, so word forms and lan
   decoration (an artifact, outside the tag tree), so the copy's tags and reading order are the book's own. The copy is
   marked "(Review Copy, Not for Release)" like the others, and is thrown away the same way.
 
-**While the whole book's boxes are prepared** (a first open of the section, or after a change), "Show All Word Forms
-in Acrobat", Quick View and the range buttons are greyed, the status line says "Preparing the boxes…", and selecting
-them does nothing until the boxes are ready. They stay in the keyboard order, so a screen reader still finds them
-(announced as unavailable). The page links in the rows stay active: each boxes only its own pages.
+**While the whole book's boxes are prepared** (a first open of the section, a draft just built, or after a change),
+"Show All Word Forms in Acrobat", Quick View and the range buttons are greyed, and selecting them does nothing until the
+boxes are ready. They stay in the keyboard order, so a screen reader still finds them (announced as unavailable). The
+page links in the rows stay active: each boxes only its own pages.
+- **The status line** under the buttons says "Preparing the boxes…", in place of whatever it held: at once when the
+  page opens or a draft is ready; after a change, only if the boxes are still being prepared a second later (round 18,
+  Patrick: a rebuild after a change usually takes about half a second, and the line appearing and going moved the
+  page).
+- **The page asks the server one question at a time** about the boxes, however quickly changes are made (review 17).
+- **No line says the copy opened:** Acrobat opening it is the answer. The status line keeps its other messages (a copy
+  that couldn't be made, Acrobat not found).
 
 Acrobat opens a **review copy** of the whole book, marked "(Review Copy, Not for Release)" in its title, with a box
 around each language tag: on the page opened and the pages before and after it for a page link, on every page for "Show

@@ -695,12 +695,85 @@ def test_round16_page_items():
     assert "function acroBusy() { return !!BOXES && BOXES.state === 'preparing'; }" in p
     a = p.index('function acroBlock()'); blk = p[a:p.index('function rowLang(', a)]
     assert "if (b.getAttribute('aria-disabled') === 'true') return;" in p and ' disabled' not in blk.replace('aria-disabled', '')   # never disabled
-    assert "if (st && busy && !st.textContent) st.textContent = 'Preparing the boxes…';" in p
+    assert "var ACRO_PREP = 'Preparing the boxes…';" in p                                  # round 18: the line's rule is tested in node
     assert '.lang-acro p.acro-line { margin: 8px 0; }' in p and '.acro-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }' in p
     # the range buttons stay, greyed, while the boxes are prepared again after a change (/boxes sends no ranges then),
     # and "Preparing the boxes…" is said once, in the status line
     assert "if (BOXES.state === 'preparing' && !(BOXES.ranges || []).length && prev && (prev.ranges || []).length) BOXES.ranges = prev.ranges;" in p
     assert "if (b.state === 'preparing') return ACRO_COPY;" in p
     # after a saved choice the page asks for the boxes again, so the buttons grey while they are prepared again
-    assert "if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad();" in p
-    assert "boxPoll = setTimeout(boxesLoad, 500);" in p
+    assert "if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad('choice');" in p
+    assert "boxPoll = setTimeout(() => boxesLoad('poll'), 500);" in p
+
+
+# ------------------------------------------------------------------ round 18 (review 17, Patrick)
+TIMERS = r'''// macOS's jsc shell has setTimeout only: clearTimeout and setInterval made from it (node has its own)
+if (typeof clearTimeout === 'undefined') {
+  const st = setTimeout, dead = new Set(); let n = 0;
+  globalThis.setTimeout = (f, ms) => { const i = ++n; st(() => { if (!dead.has(i)) f(); }, ms || 0); return i; };
+  globalThis.clearTimeout = i => { if (i) dead.add(i); };
+}
+if (typeof setInterval === 'undefined') {
+  globalThis.setInterval = (f, ms) => { const h = {on: true}; const tick = () => { if (!h.on) return; f(); setTimeout(tick, ms); }; setTimeout(tick, ms); return h; };
+  globalThis.clearInterval = h => { if (h) h.on = false; };
+}
+'''
+def _boxes_js(tmp_path, scenario):
+    """Runs the page's boxesLoad, boxesFetch and acroSetBusy in node with a stand-in /boxes and status line."""
+    p = page_src()
+    a = p.index('function acroBusy()'); b = p.index('function rowLang(r)')
+    c = p.index('// review 17 M2: one /boxes request'); d = p.index('async function acroOpen(page, form, all, range, quick)')
+    code = 'var BOXES = null, boxPoll = null;\n' + p[a:b] + p[c:d] + r'''
+const t0 = Date.now(), log = [], btns = [0, 1].map(() => ({attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }}));
+const status = {textContent: ''};
+const document = {getElementById: id => id === 'langAcroStatus' ? status : null, querySelectorAll: () => btns};
+const langRows = {}, langRedrawRow = () => {}, acroHelp = () => '', acroRanges = () => '';
+let inFlight = 0, maxInFlight = 0, calls = 0, prepUntil = 0, delay = 50;
+async function fetch(u) {
+  calls++; inFlight++; maxInFlight = Math.max(maxInFlight, inFlight);
+  await new Promise(r => setTimeout(r, delay)); inFlight--;
+  const state = Date.now() - t0 < prepUntil ? 'preparing' : 'ready';
+  return {status: 200, json: async () => ({state, ranges: []})};
+}
+let last = null;
+const watch = () => { const s = (btns[0].attrs['aria-disabled'] ? 'G' : '-') + '|' + status.textContent; if (s !== last) { log.push([Date.now() - t0, s]); last = s; } };
+const iv = setInterval(watch, 20);
+const done = () => { clearInterval(iv); (typeof print === 'function' ? print : console.log)(JSON.stringify({log, maxInFlight, calls, text: status.textContent})); };
+''' + scenario
+    import test_dates
+    cmd = test_dates.js_file_cmd(TIMERS + code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    return json.loads(res.stdout)
+
+def test_a_short_rebuild_after_a_choice_greys_without_the_line(tmp_path):
+    """Patrick, round 18: after a choice the buttons grey, but "Preparing the boxes…" shows only if the rebuild is still
+    preparing after about a second, so a short rebuild doesn't move the page."""
+    r = _boxes_js(tmp_path, "prepUntil = 400; boxesLoad('choice'); setTimeout(done, 1800);")
+    assert any(s == 'G|' for _t, s in r['log']) and all('Preparing' not in s for _t, s in r['log']), r
+    assert r['log'][-1][1] == '-|'
+
+def test_a_long_rebuild_after_a_choice_shows_the_line_after_a_second(tmp_path):
+    """…and a long one shows it after a second, replacing what the status line held (review 17 L1)."""
+    r = _boxes_js(tmp_path, "status.textContent = 'The review copy could not be made.'; prepUntil = 2500; boxesLoad('choice'); setTimeout(done, 3200);")
+    first_line = min(t for t, s in r['log'] if s == 'G|Preparing the boxes…')
+    assert 950 <= first_line <= 1400, r
+    assert any(s == 'G|The review copy could not be made.' for _t, s in r['log'])          # greyed, the earlier message kept for the first second
+    assert r['text'] == '' and r['log'][-1][1] == '-|'
+
+def test_opening_the_page_shows_the_line_at_once(tmp_path):
+    r = _boxes_js(tmp_path, "prepUntil = 1500; boxesLoad(); setTimeout(done, 2200);")
+    assert min(t for t, s in r['log'] if s == 'G|Preparing the boxes…') < 300, r
+
+def test_one_boxes_request_at_a_time(tmp_path):
+    """review 17 M2: three saves while a slow /boxes request is on its way make one request at a time, and one more after
+    it, not a chain each."""
+    r = _boxes_js(tmp_path, "delay = 300; prepUntil = 2000; boxesLoad(); setTimeout(() => { boxesLoad('choice'); boxesLoad('choice'); boxesLoad('choice'); }, 100); setTimeout(done, 2900);")
+    assert r['maxInFlight'] == 1, r
+    assert r['calls'] <= 7, r                         # about 2.6 s / (0.3 s + 0.5 s) ≈ 4 requests, a chain each would be many more
+
+def test_round18_page_items():
+    p = page_src()
+    assert "Opened in Acrobat" not in p                                                   # Patrick, round 18
+    assert "if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad('choice');" in p

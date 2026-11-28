@@ -370,7 +370,7 @@ async function saveNow() {
   try {
     const at = state.saved_at, [s, b] = await post('/keep');
     if (s === 200) { ok = true; saveAlert(''); gotCheck(b, at); refreshMoves(b.move_previews); }   // kept, or skipped as older than the draft on disk
-    if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad();   // round 16: a saved choice may change the boxes' basis; the whole-book buttons grey while they are prepared again
+    if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad('choice');   // round 16: a saved choice may change the boxes' basis; the whole-book buttons grey while they are prepared again
     else if (s === 409) ok = true;                     // Finish has started: it records the draft itself
     else saveAlert('Your last changes could not be saved to the run: ' + (b.error || 'the server refused them') + ' Change it and they are saved again.');
   } catch (e) {
@@ -2323,13 +2323,20 @@ function acroRanges() {                                  // round 14 (Patrick): 
 // focusable, so screen readers find them), with "Preparing the boxes…" in the status line; a click does nothing. Page
 // links stay active: they box their own pages
 function acroBusy() { return !!BOXES && BOXES.state === 'preparing'; }
+var ACRO_PREP = 'Preparing the boxes…';
 function acroSetBusy() {
   const busy = acroBusy();
   document.querySelectorAll('#langAcroAll, #langAcroQuick, #langAcroRanges button').forEach(b => { if (busy) b.setAttribute('aria-disabled', 'true'); else b.removeAttribute('aria-disabled'); });
   const st = document.getElementById('langAcroStatus');
-  if (st && busy && !st.textContent) st.textContent = 'Preparing the boxes…';
-  if (st && !busy && st.textContent === 'Preparing the boxes…') st.textContent = '';
+  if (busy) {                                            // review 17 L1: whenever the line shows, it replaces what the status line held
+    if (boxLoud) acroSayPrep();                          // opening the page, or a draft: at once
+    else if (!boxLineT && !(st && st.textContent === ACRO_PREP)) boxLineT = setTimeout(() => { boxLineT = null; if (acroBusy()) acroSayPrep(); }, 1000);   // after a choice (Patrick, round 18): only if still preparing after a second, so a short rebuild doesn't move the page
+  } else {
+    clearTimeout(boxLineT); boxLineT = null; boxLoud = false;
+    if (st && st.textContent === ACRO_PREP) st.textContent = '';
+  }
 }
+function acroSayPrep() { const st = document.getElementById('langAcroStatus'); if (st && st.textContent !== ACRO_PREP) st.textContent = ACRO_PREP; }
 function rowLang(r) {                                    // the language this row's word form gets, with the choice made so far
   const d = state.decisions[r.id] || {};
   if (d.status === 'rejected') return null;
@@ -2344,16 +2351,31 @@ function acroFlag(r) {                                   // the check, only whil
   if (ns) h += '<div class="lang-meta">' + fmtN(ns) + ' place' + (ns === 1 ? '' : 's') + ' could not be shown in Acrobat.</div>';
   return h;
 }
-async function boxesLoad() {                             // the boxes' source and the checks, asked again while they are prepared
-  clearTimeout(boxPoll);
+// review 17 M2: one /boxes request at a time; a call made meanwhile only asks for one more when it returns. why: 'choice'
+// (a saved choice: the rebuild is quiet for a second), 'poll' (asked again while preparing), else loud (the page opening,
+// a draft ready)
+var boxInFlight, boxAgain, boxLoud, boxLineT;   // var, no initial values: boxesLoad runs at boot, before these lines, and sets them
+async function boxesLoad(why) {
+  if (why !== 'choice' && why !== 'poll') boxLoud = true;
+  if (boxInFlight) { boxAgain = true; return; }
+  boxInFlight = true; clearTimeout(boxPoll);
+  let ok = false;
+  try { ok = await boxesFetch(); }
+  finally {
+    boxInFlight = false;
+    if (boxAgain) { boxAgain = false; boxesLoad('poll'); }
+    else if (ok && BOXES.state === 'preparing') boxPoll = setTimeout(() => boxesLoad('poll'), 500);   // round 16: a rebuild after a choice is short, so the buttons aren't greyed long
+  }
+}
+async function boxesFetch() {                            // the boxes' source and the checks
   const prev = BOXES;
-  try { const r = await fetch('/boxes'); if (r.status !== 200) return; BOXES = await r.json(); } catch (e) { return; }
+  try { const r = await fetch('/boxes'); if (r.status !== 200) return false; BOXES = await r.json(); } catch (e) { return false; }
   if (BOXES.state === 'preparing' && !(BOXES.ranges || []).length && prev && (prev.ranges || []).length) BOXES.ranges = prev.ranges;   // round 16: greyed, not gone, while prepared again
-  const help = document.getElementById('langBoxHelp'); if (help) help.innerHTML = acroHelp();
+  const help = document.getElementById('langBoxHelp'); if (help && (BOXES.state !== 'preparing' || boxLoud)) help.innerHTML = acroHelp();   // round 18: kept during a quiet rebuild, so the page doesn't move
   const rg = document.getElementById('langAcroRanges'); if (rg && rg.innerHTML !== acroRanges()) rg.innerHTML = acroRanges();   // round 14
   acroSetBusy();                                                                                                   // round 16
   for (const g of Object.keys(langRows)) for (const r of langRows[g]) if ((BOXES.flags || {})[r.form_key] || (BOXES.not_shown || {})[r.form_key]) langRedrawRow(r.id);
-  if (BOXES.state === 'preparing') boxPoll = setTimeout(boxesLoad, 500);   // round 16: a rebuild after a choice is short, so the buttons aren't greyed long
+  return true;
 }
 async function acroOpen(page, form, all, range, quick) {
   const st = document.getElementById('langAcroStatus');
@@ -2365,7 +2387,7 @@ async function acroOpen(page, form, all, range, quick) {
     catch (e) { return say('This page can\'t reach its server: the review was closed, or the app stopped.'); }
     if (b && b.preparing) { say('Preparing the boxes…'); await new Promise(r => setTimeout(r, 1500)); continue; }   // the server's 409 while it works
     if (s !== 200) return say(esc(b.error || 'The review copy could not be made.'));
-    if (b.opened === 'acrobat') return say('Opened in Acrobat' + (all || range || quick ? ' at PDF page ' + esc(b.page) : '') + '.');
+    if (b.opened === 'acrobat') return say('');            // round 18 (Patrick): no line once Acrobat has opened the copy
     return say('Acrobat was not found on this computer. <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Open the Review Copy in the Browser</a>');
   }
   say('The boxes are taking a long time to prepare. Try again in a minute.');
