@@ -194,3 +194,30 @@ def chosen(res, value):
         if any(not p['ok'] for p in pick): return [], 'a place can\'t take a language tag'
     if not pick: return [], 'no places chosen'
     return [r for p in pick for r in p['rows']], None
+
+def segments(rows):
+    """[(page, run, first, last)] of an occurrence's rows."""
+    return [(r[0], m, a, b) for r in rows for m, a, b in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1])]
+
+def mark_taken(res, taken):
+    """A copy of a search's answer in which every place that overlaps another addition's places can't be ticked, said as
+    for a listed row ("This place is part of the word form "…", already added."). taken: [(form, rows)] of the reviewer's
+    other additions (Patrick, round 08b: places already in another addition can't be ticked)."""
+    if not isinstance(res, dict) or res.get('state') != 'found' or not taken: return res
+    r = dict(res); out = []
+    for p in res['places']:
+        q = dict(p)
+        if q['ok']:
+            mine = segments(q['rows'])
+            for form, rows in taken:
+                for pg, m, a, b in segments(rows):
+                    hit = [(a_, b_) for pg_, m_, a_, b_ in mine if pg_ == pg and m_ == m and a <= b_ and a_ <= b]
+                    if hit:
+                        a_, b_ = hit[0]
+                        q.update(ok=False, why='part' if a <= a_ and b_ <= b else 'holds' if a_ <= a and b <= b_ else 'overlaps', other=form, added=True)
+                        break
+                if not q['ok']: break
+        out.append(q)
+    r['places'] = out; r['ok'] = sum(1 for p in out if p['ok'])
+    return r
+

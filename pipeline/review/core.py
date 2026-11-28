@@ -1337,10 +1337,19 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items):
     return addform.Search(data.get('pdf'), lp, labels=labels, held=held, rewritten=rewritten,
                           doc_lang=(ai_wo.get('document') or {}).get('lang'), row_of=row_of)
 
-def word_form_view(res):
+def word_form_view(res, others=(), search=None):
     """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how
-    many more there are."""
+    many more there are. others: the reviewer's other additions ({target, value}); a place inside one of theirs can't be
+    ticked (round 08b)."""
     from review import addform
+    if others and search is not None:
+        k = addform.key(res.get('form'))
+        taken = []
+        for a in others:
+            if addform.key(a.get('target')) == k: continue
+            rows, why = addform.chosen(search.find(a['target']), a.get('value') if isinstance(a.get('value'), dict) else {})
+            if not why: taken.append((addform.norm(a['target']), rows))
+        res = addform.mark_taken(res, taken)
     r = dict(res)
     if r.get('places') is not None:
         r['more'] = max(0, len(r['places']) - addform.SHOWN)

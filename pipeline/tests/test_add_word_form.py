@@ -224,3 +224,43 @@ def test_a_book_whose_only_language_form_is_added_reads_approved(tmp_path, monke
     assert v['language']['added'] == 1 and v['language']['not_reviewed'] == 0
     ok, text = glance._language_line({'workorder': wo, 'language_review': v['language'], 'language_status': {'state': 'decided', 'candidates': 1}})
     assert ok and text.startswith('Approved (Kim on November 27, 2026'), text
+
+
+# ------------------------------------------------------------------ round 08b: duplicates (Patrick)
+def test_a_place_in_another_addition_cant_be_ticked(tmp_path):
+    s = search(pdf(tmp_path))
+    other = addition('Tale of Genji', [s.find('Tale of Genji')['places'][0]['id']])
+    r = core.word_form_view(s.find('Tale'), [other], s)
+    (p,) = r['places']
+    assert not p['ok'] and p['why'] == 'part' and p['other'] == 'Tale of Genji' and p['added'] and r['ok'] == 0
+    assert s.find('Tale')['places'][0]['ok']                      # the cached search itself is not changed
+    assert core.word_form_view(s.find('kyū'), [other], s)['ok'] == 2   # places elsewhere stay free
+    assert core.word_form_view(s.find('Tale of Genji'), [other], s)['places'][0]['ok']   # its own addition is no obstacle
+
+def test_the_server_marks_places_in_other_additions(R, monkeypatch):
+    from test_review_acrobat import call, start, stop
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        st, b, _ = call(port, '/lang-find', {'form': 'Tale of Genji'})
+        pid = json.loads(b)['places'][0]['id']
+        st, b, _ = call(port, '/lang-find', {'form': 'of Genji', 'others': [addition('Tale of Genji', [pid])]})
+        (p,) = json.loads(b)['places']
+        assert st == 200 and not p['ok'] and p['why'] == 'part' and p['added']
+    finally: stop(port, t)
+
+def test_the_page_opens_the_row_of_a_duplicate_with_a_dismissable_message():
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "LADD_DUPE_ROW = 'This word form already exists in the language rows.'" in page
+    assert "LADD_DUPE_ADDED = 'This word form has already been added.'" in page
+    # the message sits at the top of the row, with the draft notice's dismiss button, and is said in the status line
+    assert ('\'<button type="button" class="msg-x draft-x" data-ladd="dismiss" aria-label="Dismiss"><span aria-hidden="true">×</span></button>'
+            in page) and 'row.prepend(d);' in page and "const st = document.getElementById('langAddStatus'); if (st) st.textContent = msg;" in page
+    # dismissing removes it and focuses the row's first control
+    assert "return row.querySelector('.lang-btns button:not([disabled])') ||" in page        # the row's decision first
+    assert "if (act === 'dismiss') {" in page and "b.closest('.lang-dupe').remove(); const f = row && langRowFirst(row); if (f) f.focus();" in page
+    # a listed form opens its row; an added form opens its addition's row, before any search
+    assert "const row = document.getElementById('lang-' + r.id); if (row) langDupe(row, LADD_DUPE_ROW);" in page
+    assert "if (mine) { const row = document.getElementById('card-' + aid(mine)); if (row) langDupe(row, LADD_DUPE_ADDED); return; }" in page
+    # an added row changes its language and its places in place; other additions' places are sent with each search
+    for t in ('data-ladd="rowlang"', 'data-ladd="rowplaces"', 'Save the Places', "others: langOthers(typed)", "(ad ? 'added' : 'listed')"):
+        assert t in page, t
