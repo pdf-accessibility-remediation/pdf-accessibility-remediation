@@ -248,7 +248,11 @@ It opens with one paragraph, the same on every PDF:
   - **Not in the text:** "This word form is not in the PDF's text. Check the spelling, or copy it from the PDF.", with
     "Found with different letters: …" when it matches only with other marks or case. The field stays focused and marked.
   - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): that row opens, with
-    focus on its "Change Language". A form under "Word Forms Not Sent" opens that list instead. A form the AI left
+    "This word form already exists in the language rows." at its top. **Already added** by the reviewer: the added row
+    opens, with "This word form has already been added.", and its language ("Change Language") or places ("Change
+    Places", "Save the Places") are changed there. Each message is said in the section's status line, has a "×" button
+    named "Dismiss" (as the draft notice's), and focus goes to the row's decision ("Approve", "Keep the Tag"; an added
+    row's "Change Language"), at once and again after dismissing. A form under "Word Forms Not Sent" opens that list instead. A form the AI left
     untagged with no row (a name, part of English) is searched like any other, its places listed with "The AI left this
     word form untagged as a name: select the places to tag."; its own untagged places don't count as an overlap.
   - **Otherwise** the places are listed under "Places of "…"" (focus moves to that heading), as a group of boxes, each
@@ -258,7 +262,8 @@ It opens with one paragraph, the same on every PDF:
   - **A place that can't take a tag** says why in place of its box: "This place can't be tagged: the word is drawn in two
     pieces.", "This page can't take language tags." (a run not in the tag tree, or a page whose text is rewritten from
     OCR), or "This place is part of the word form "Genji", already listed." ("holds" or "overlaps" for the other cases):
-    a tag over a listed row's place would cost that row its tag.
+    a tag over a listed row's place would cost that row its tag. A place already in another of the reviewer's additions
+    can't be selected either ("…, already added."); the check refuses overlaps and duplicates in any case.
   - A language from the same list as "Change Language" (or "Custom Tag"), then "Add the Word Form". The form is listed
     under "Added by a Person": "Added by a person: Japanese (Romanized) · ja-Latn · 3 places", with "Remove This Word
     Form" until "Finish Review". It is saved with the other choices, carried by "Review Again", checked again when it is

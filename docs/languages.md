@@ -76,7 +76,10 @@ approved.
        moved one way only: 22 roman-type words that the English list doesn't hold, all tagged by v3, came back English,
        after v4's line "a loanword in roman type is part of English". About half are in a general English dictionary
        (heiau, lomilomi, tokonoma: right by the rule); the other half are not ("wayang kulit" at 41 places, kamishibai,
-       shibui). Dropping that line is proposed and not yet made.
+       shibui). That line was dropped (Patrick, round 08b): a word is left
+       untagged as English only when a current general English dictionary plainly lists it, and when unsure it is
+       tagged (a loanword tagged is acceptable, a word of another language left untagged is not). The prompt also names
+       the specific language rather than its macrolanguage when the text supports it (Central Bikol bcl, not bik).
    - **A comma or semicolon ends a phrase** (L3, 2026-11-21): consecutive candidates in one run are one phrase up to a
      word ending in `,` or `;` (with any closing quote or bracket after it), and title growth doesn't step across one
      either, in either direction or over a slash. Lists ("topeng, wayang"), an author and a title ("Saitō, “Hōshasei”"),
