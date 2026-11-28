@@ -263,7 +263,7 @@ def test_the_page_notes_a_duplicate_under_the_field_with_a_link_to_its_row():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "LADD_DUPE_ROW = 'This word form already exists in the language rows.'" in page
     assert "LADD_DUPE_ADDED = 'This word form has already been added.'" in page
-    assert ("return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href=\"#\" data-ladd=\"goto\" class=\"lang-link\" data-go=\"' + esc(JSON.stringify(b.row)) + '\">here</a>' : ''), true, true);"
+    assert ("return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href=\"#\" data-ladd=\"goto\" class=\"lang-link\" aria-label=\"See the row for ' + esc(b.listed || b.form) + '\" data-go=\"' + esc(JSON.stringify(b.row)) + '\">here</a>' : ''), true, true);"
             in page)
     assert "if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See '" in page
     assert '<button type="button" class="msg-x" data-ladd="errx" aria-label="Dismiss"><span aria-hidden="true">×</span></button>' in page
@@ -382,8 +382,8 @@ def test_round12_panel_text():
     """1, 6, 7, 9, 11: the field's label, "Find", "Confirm" (both Custom Tag fields), "Hide" while open, the added rows'
     "Remove" and "Save", no "Added by a person: " in their grey line, no results heading."""
     p = page_src()
-    assert '<label for="langAddField">Word Form or Phrase, as Printed in the PDF</label>' in p and '<button type="button" id="langAddFind">Find</button>' in p
-    assert p.count('>Confirm</button>') == 2 and 'Use This Tag</button>' not in p
+    assert '<label for="langAddField">Word form or phrase, as printed in the PDF</label>' in p and '<button type="button" id="langAddFind">Find</button>' in p   # round 14
+    assert p.count('>Confirm</button>') == 3 and 'Use This Tag</button>' not in p   # round 14: an added row's Custom Tag too
     assert "e.target.textContent = open ? 'Hide' : 'Add a Word Form';" in p and "ob.textContent = 'Hide';" in p
     assert "aria-label=\"Remove ' + esc(a.target) + '\">Remove</button>" in p and '>Save</button>' in p and 'Save the Places' not in p
     assert 'are saved: ' not in p and "'Places of \"' + esc(r.form) + '\"</h3>'" not in p
@@ -425,9 +425,9 @@ def test_round12_a_reason_links_to_the_row_that_holds_the_form(tmp_path):
         r, g, b = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
         return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
     def cr(a, b): x, y = sorted((lum(a), lum(b)), reverse=True); return (x + 0.05) / (y + 0.05)
-    assert '--warn: #a85300;' in page and '--warn: #f0a04b;' in page
-    assert all(cr('#a85300', bg) >= 4.5 for bg in ('#ffffff', '#f7f7f5', '#fff4d6'))
-    assert all(cr('#f0a04b', bg) >= 4.5 for bg in ('#1f1f1e', '#161615', '#3a3220'))
+    assert '--warn: #9a4f0a;' in page and '--warn: #d98c3f;' in page
+    assert all(cr('#9a4f0a', bg) >= 4.5 for bg in ('#ffffff', '#f7f7f5', '#fff4d6'))
+    assert all(cr('#d98c3f', bg) >= 4.5 for bg in ('#1f1f1e', '#161615', '#3a3220'))
 
 def test_round12_the_form_is_bold_in_contexts():
     """8: in each place's context and in the language rows' context lines."""
@@ -477,3 +477,78 @@ def test_dashed_boxes_follow_the_choices_and_the_draft_tags_added_forms(R, monke
         b = wait_boxes(port, lambda b: b['source'] == 'draft')
         assert not b['dashed'] and b['shown'] == {K: 1, 'added|Tale of Genji': 1} and b['flags'] == {}
     finally: stop(port, t)
+
+
+# ------------------------------------------------------------------ round 14 (review 13, M1 and L1-L3; Patrick's items 1-7)
+def test_boxes_are_kept_per_place_so_a_change_reads_no_page_again(tmp_path, monkeypatch):
+    """M1: the input's boxes are kept per place (page, segments) for the PDF: a second call, after a change of choices,
+    reads characters only for places never boxed before; a page link boxes only its pages."""
+    from lib import langboxes as LB
+    src = pdf(tmp_path)
+    reads = []
+    real = LB._chars
+    monkeypatch.setattr(LB, '_chars', lambda path, pages: (reads.append(sorted(pages)), real(path, pages))[1])
+    places = {K: {'form': 'Genji', 'lang': 'ja-Latn', 'rows': [(1, [(2, 32, 36)])]}}
+    rc = {}
+    a = LB.from_places(src, places, rects=rc)
+    b = LB.from_places(src, {**places, 'added|kyū': {'form': 'kyū', 'lang': 'ja-Latn', 'rows': [(1, [(1, 12, 14)])]}}, rects=rc)
+    c = LB.from_places(src, {K: dict(places[K], lang='zh-Latn')}, rects=rc)                      # a language change: nothing read
+    assert reads == [[1], [1]] and a['pages'][1][0]['rects'] == b['pages'][1][0]['rects'] and c['pages'][1][0]['lang'] == 'zh-Latn'
+    assert LB.from_places(src, places, rects=rc, pages={5})['pages'] == {}                       # a page link far away: no box
+
+def test_ranges_hold_up_to_the_setting():
+    from review import acrobat as AC
+    assert AC.ranges({5: 3000, 6: 900, 7: 200, 9: 4500, 12: 10}, 4000) == [[5, 6, 3900], [7, 7, 200], [9, 9, 4500], [12, 12, 10]]
+    assert AC.ranges({5: 10, 6: 20}, 4000) is None                                               # one range: no buttons
+    assert AC.RANGE_BOXES == int(os.environ.get('ACROBAT_RANGE_BOXES') or 4000)
+
+def test_a_range_copy_holds_only_its_pages(R, monkeypatch):
+    """7: /acrobat {range} writes a copy with boxes on those pages only, as comments, opening at its first page."""
+    from test_review_acrobat import call, start, stop
+    from review import acrobat as AC
+    monkeypatch.setattr(AC, 'RANGE_BOXES', 1)
+    port, t, calls = start(R, monkeypatch, 'mac')
+    try:
+        b = wait_boxes(port)
+        assert b['ranges'] is None                                                               # one box: no ranges
+        st, body, _ = call(port, '/acrobat', {'range': [1, 1]})
+        assert st == 200 and json.loads(body)['page'] == 1
+        path = [c[3] for c in calls.calls if c[0] == 'open'][-1]
+        with pikepdf.open(path) as d:
+            assert [str(a.Contents)[:10] for a in d.pages[0].obj.Annots] == ['Word form:']
+        assert call(port, '/acrobat', {'range': [0, 9]})[0] == 400 and call(port, '/acrobat', {'range': [1, True]})[0] == 400
+    finally: stop(port, t)
+
+def test_see_here_goes_to_an_unloaded_fold_and_to_an_added_row(tmp_path):
+    """L1: langGoTo loads the fold's page that holds the row (index 60 at 25 a page: page 3), then focuses the row's
+    decision; for an added row it focuses its first control ("Change Language")."""
+    import test_dates
+    page = page_src()
+    a = page.index('async function langGoTo(go)'); b = page.index('\n}\n', page.index('function langRowFirst(row)')) + 3
+    code = page[a:b] + r'''
+const calls = [], LANG_PAGE = 25, LANGS = {groups: [{group: 'Japanese (Romanized)'}]}, rows = {};
+const btn = name => ({focus() { calls.push('focus ' + name); }, closest() { return null; }, disabled: false});
+async function langGo(g, p) { calls.push('go ' + g + ' ' + p); rows['lang-language:x'] = {scrollIntoView() {}, querySelector(s) { return s.startsWith('.lang-btns') ? btn('Approve') : null; }, querySelectorAll() { return []; }}; }
+rows['card-add:language_form:kyū'] = {scrollIntoView() {}, querySelector() { return null; }, querySelectorAll() { return [btn('Change Language')]; }};
+const document = {getElementById: id => rows[id] || null};
+(async () => {
+  await langGoTo({group: 'Japanese (Romanized)', id: 'language:x', index: 60});
+  await langGoTo({added: 'add:language_form:kyū'});
+  (typeof print === "function" ? print : console.log)(JSON.stringify(calls));
+})();'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == ['go Japanese (Romanized) 3', 'focus Approve', 'focus Change Language']
+
+def test_round14_panel_items():
+    p = page_src()
+    assert '<label for="langAddField">Word form or phrase, as printed in the PDF</label>' in p          # 2 (Patrick's exception)
+    assert '.lang-msg .msg-x { margin-left: auto; }' not in p                                        # 1: the × beside the text
+    assert "if (open) e.target.setAttribute('aria-label', 'Hide Add a Word Form');" in p                # L2
+    assert p.count('aria-label="See the row for ') == 2                                             # L3
+    assert "'<option value=\"__custom\">Custom Tag</option></select>'" in p and 'data-ladd="rowtaguse">Confirm</button>' in p   # 6
+    assert '<span class="lang-acts2"><button type="button" data-ladd="rowplaces"' in p              # 5: one line
+    assert '--warn: #9a4f0a;' in p and '--warn: #d98c3f;' in p                                       # 4
+    assert 'Show PDF \' + esc(r[0])' in p and "The full copy can be slow to open on a large book." in p   # 7

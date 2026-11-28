@@ -170,21 +170,34 @@ def _place_chars(chars, segs):
 def _places_pages(places): return {pg for p in places.values() for pg, _s in p['rows']}
 
 
-def from_places(input_pdf, places):
+def from_places(input_pdf, places, rects=None, pages=None):
     """Before the tags exist: a dashed box per recorded place, on the input PDF. {'pages': {page: [{form, lang, rects,
-    kind}]}, 'not_shown': {form key: places}, 'skipped_pages': [...], 'dashed': True}"""
-    pages = _places_pages(places)
-    chars = _chars(input_pdf, pages)
-    with pikepdf.open(input_pdf) as pdf:
-        frames = {p: frame(pdf.pages[p - 1]) for p in pages if 1 <= p <= len(pdf.pages)}
-    out, not_shown, skipped = collections.defaultdict(list), collections.Counter(), set()
-    for key, p in places.items():
-        for pg, segs in p['rows']:
+    kind}]}, 'not_shown': {form key: places}, 'skipped_pages': [...], 'dashed': True}
+    rects (#176 round 14, review 13 M1): a dict the caller keeps for this input PDF (its sha256), {(page, segments):
+    rectangles or None} and the pages' frames, filled as places are first boxed: the input never changes, so after a
+    change of choices only places never boxed before (an added word form) read the page's characters again.
+    pages: box only the places on these pages (a page link's copy: the clicked page and its neighbours)."""
+    rects = {} if rects is None else rects
+    frames = rects.setdefault('_frames', {})
+    rows = [(key, pg, tuple(tuple(x) for x in segs)) for key, p in places.items() for pg, segs in p['rows'] if not pages or pg in pages]
+    todo = {pg for _k, pg, sg in rows if (pg, sg) not in rects}
+    if todo:
+        with pikepdf.open(input_pdf) as pdf:
+            for p_ in todo - set(frames):
+                if 1 <= p_ <= len(pdf.pages): frames[p_] = frame(pdf.pages[p_ - 1])
+        chars = _chars(input_pdf, todo)
+        for _k, pg, sg in rows:
+            if (pg, sg) in rects: continue
             fr = frames.get(pg)
-            if fr is None or not fr[3]: skipped.add(pg); not_shown[key] += 1; continue
-            cs = _place_chars(chars.get(pg, []), segs)
-            if not cs: not_shown[key] += 1; continue
-            out[pg].append({'form': key, 'lang': p.get('lang'), 'kind': 'form', 'rects': line_boxes(cs, fr)})
+            if fr is None or not fr[3]: rects[(pg, sg)] = 'skipped'; continue
+            cs = _place_chars(chars.get(pg, []), [list(x) for x in sg])
+            rects[(pg, sg)] = line_boxes(cs, fr) if cs else None
+    out, not_shown, skipped = collections.defaultdict(list), collections.Counter(), set()
+    for key, pg, sg in rows:
+        r = rects.get((pg, sg))
+        if r == 'skipped': skipped.add(pg); not_shown[key] += 1; continue
+        if not r: not_shown[key] += 1; continue
+        out[pg].append({'form': key, 'lang': places[key].get('lang'), 'kind': 'form', 'rects': r})
     return {'pages': dict(out), 'not_shown': dict(not_shown), 'skipped_pages': sorted(skipped), 'dashed': True, 'flags': {}}
 
 

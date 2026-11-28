@@ -291,9 +291,10 @@ def test_without_acrobat_the_browser_gets_the_copy_inline(R, monkeypatch):
 
 
 def test_a_click_while_the_boxes_are_prepared_is_answered_preparing(R, monkeypatch):
-    """review 03 M6: the page says "Preparing the boxes…" and asks again; nothing is written meanwhile."""
+    """review 03 M6: "Show All" says "Preparing the boxes…" and asks again while the whole book's boxes are worked out;
+    nothing is written meanwhile. Round 14 (review 13 M1): a page link doesn't wait: it boxes its own pages at once."""
     go = threading.Event(); real = LB.from_places
-    monkeypatch.setattr(LB, 'from_places', lambda *a, **k: (go.wait(20), real(*a, **k))[1])
+    monkeypatch.setattr(LB, 'from_places', lambda *a, **k: (k.get('pages') or go.wait(20), real(*a, **k))[1])   # the whole book waits
     from test_review_sessions import free_port
     monkeypatch.setattr(AC, 'RUN', Fake({'open': ''})); monkeypatch.setattr(AC, 'platform', lambda: 'mac')
     port = free_port()
@@ -304,8 +305,9 @@ def test_a_click_while_the_boxes_are_prepared_is_answered_preparing(R, monkeypat
                 if call(port, '/boxes')[0] == 200: break
             except OSError: time.sleep(0.1)
         assert json.loads(call(port, '/boxes')[1])['state'] == 'preparing'
-        st, b, _ = call(port, '/acrobat', {'page': 1, 'form': K})
+        st, b, _ = call(port, '/acrobat', {'show_all': True})
         assert st == 409 and json.loads(b)['preparing']
+        assert call(port, '/acrobat', {'page': 1, 'form': K})[0] == 200                # a page link: its own pages, at once
         go.set()
         for _ in range(100):
             if json.loads(call(port, '/boxes')[1])['state'] == 'ready': break
@@ -316,18 +318,20 @@ def test_a_click_while_the_boxes_are_prepared_is_answered_preparing(R, monkeypat
 
 
 def test_a_copy_is_made_only_from_the_file_its_boxes_came_from(R, monkeypatch):
-    """review 03 M6: the PDF changed after its boxes were worked out (a draft rebuilt in place): no copy from the old boxes;
-    the page is told the boxes are being prepared again, and a later click gets a copy of the new file."""
+    """review 03 M6: the PDF changed after its boxes were worked out (a draft rebuilt in place): no copy from the old boxes.
+    "Show All" is told the boxes are being prepared again, and a later click gets a copy of the new file; a page link
+    (round 14) boxes its pages from the new file at once."""
     port, t, calls = start(R, monkeypatch, 'mac')
     try:
         pdf = core.load(str(R / 'review_items.json'))['pdf']
         with open(pdf, 'ab') as f: f.write(b'\n%changed\n')                 # a new file at the same path
-        st, b, _ = call(port, '/acrobat', {'page': 1, 'form': K})
+        st, b, _ = call(port, '/acrobat', {'show_all': True})
         assert st == 409 and json.loads(b)['preparing'] and not [c for c in calls.calls if c[0] == 'open']
+        assert call(port, '/acrobat', {'page': 1, 'form': K})[0] == 200        # boxes from the new file (its sha256 keys them)
         for _ in range(100):
             if json.loads(call(port, '/boxes')[1])['state'] == 'ready': break
             time.sleep(0.1)
-        assert call(port, '/acrobat', {'page': 1, 'form': K})[0] == 200
+        assert call(port, '/acrobat', {'show_all': True})[0] == 200
     finally: stop(port, t)
 
 
@@ -457,7 +461,7 @@ def test_round08_custom_tag_refusal_text_in_the_page_fallback():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "var CUSTOM_REFUSED = '" + langtag.CUSTOM_REFUSED + "';" in page
     assert 'err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;' in page and "'This is not a valid language tag.'" not in page
-    assert page.count('err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;') == 2   # "Change Language" and "Add a Word Form"
+    assert page.count('err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;') == 3   # "Change Language", "Add a Word Form" and an added row (round 14)
     for code, msg in langtag.CUSTOM_MESSAGES.items():                                  # round 10: the page's own words, by the server's code
         if code != 'invalid': assert f"{code}: '{msg}'" in page, code
 

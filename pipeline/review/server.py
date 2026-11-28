@@ -161,7 +161,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
     draft_pdf = os.path.join(draft_dir, 'draft.pdf') if draft_dir else None
     # #143: the review copies (their own folder, one write at a time) and the boxes, worked out once per PDF in the background
     copies = AC.Copies(draft_dir) if draft_dir else None
-    bx = {'cache': {}, 'busy': set(), 'failed': set()}; bx_lock = threading.Lock()
+    bx = {'cache': {}, 'busy': set(), 'failed': set(), 'rects': {}}; bx_lock = threading.Lock()   # rects: per input sha256 (review 13 M1)
     def lang_places(lp, every_row=False):
         """{form key: {'form', 'lang', 'rows'}} from a work order's language_parts: the forms it tags (every row's form for
         the dashed boxes, with the language the AI or the person gave it)."""
@@ -209,9 +209,15 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         from lib import langboxes as LB
         try:
             t = time.time()
-            res = LB.from_places(src['pdf'], src['places']) if src['kind'] == 'input' else LB.from_tags(src['pdf'], data.get('pdf'), src['places'])
+            if src['kind'] == 'input':                  # review 13 M1: the input's boxes per place, kept per sha256
+                with bx_lock: rc = bx['rects'].setdefault(key[2], {})
+                res = LB.from_places(src['pdf'], src['places'], rects=rc)
+            else: res = LB.from_tags(src['pdf'], data.get('pdf'), src['places'])
             res['seconds'] = round(time.time() - t, 1); res['sha256'] = key[2]
-            with bx_lock: bx['cache'][key] = res
+            with bx_lock:
+                if src['kind'] == 'input':                  # one input result: an older basis's is dropped
+                    for k in [k for k in bx['cache'] if k[0] == 'input' and k != key]: del bx['cache'][k]
+                bx['cache'][key] = res
         except Exception:
             with bx_lock: bx['failed'].add(key)
         finally:
@@ -224,7 +230,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         with bx_lock:
             if key in bx['cache']: return src, bx['cache'][key], 'ready'
             if key in bx['failed']: return src, None, 'failed'
-            if key not in bx['busy'] and start:
+            one_input = src['kind'] == 'input' and any(k[0] == 'input' for k in bx['busy'])   # review 13 M1: one worker; the next
+            if key not in bx['busy'] and start and not one_input:                              # poll starts the newer basis
                 bx['busy'].add(key); threading.Thread(target=boxes_work, args=(src, key), daemon=True).start()
         return src, None, 'preparing'
 
@@ -385,15 +392,27 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         show_all = body.get('show_all') is True
         page, form = body.get('page'), body.get('form')
         npages = data.get('pages') or 0
+        rng = body.get('range')                          # round 14: [first, last] pages, from /boxes' ranges
+        if rng is not None:
+            if not (isinstance(rng, list) and len(rng) == 2 and all(type(x) is int for x in rng) and 1 <= rng[0] <= rng[1] <= npages):
+                return 400, {'error': 'Those pages are not in the PDF.'}
+            show_all, form = True, None
         if not show_all and (type(page) is not int or not 1 <= page <= npages): return 400, {'error': 'That page is not in the PDF.'}
         rows = {(it.get('context') or {}).get('form_key'): it for it in items if it.get('kind') == core.LANG_KIND}
         if form is not None and (not isinstance(form, str) or form not in rows): return 400, {'error': 'That word form is not in this review.'}
         src, res, st_ = boxes()
+        if not show_all and st_ == 'preparing' and src and src.get('kind') == 'input':   # review 13 M1: a page link doesn't wait
+            from lib import langboxes as LB0                                               # for the whole book: its own pages
+            with bx_lock: rc = bx['rects'].setdefault(AC_sha(src['pdf']), {})
+            try: res = dict(LB0.from_places(src['pdf'], src['places'], rects=rc, pages={page - 1, page, page + 1}), sha256=AC_sha(src['pdf']))
+            except Exception: res = None
+            st_ = 'ready' if res is not None else 'failed'
         if st_ == 'preparing': return 409, {'preparing': True, 'error': 'The boxes are being prepared.'}
         if res is None: return 500, {'error': 'The review copy could not be made.'}
         if show_all:
+            if rng is not None: res = dict(res, pages={p: bs for p, bs in (res.get('pages') or {}).items() if rng[0] <= int(p) <= rng[1]})
             pp = sorted(int(p) for p, bs in (res.get('pages') or {}).items() if any(b.get('kind') == 'form' for b in bs))
-            page = pp[0] if pp else 1
+            page = pp[0] if pp else (rng[0] if rng else 1)
         else:                                         # Patrick (6a): a page link's copy holds the whole book (its tags intact, for
             res = dict(res, pages={p: bs for p, bs in (res.get('pages') or {}).items() if abs(int(p) - page) <= 1})   # Acrobat's own
             # tag box) with boxes on the clicked page and the pages before and after it only: thousands of comments slow Acrobat
@@ -469,7 +488,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 shown = collections.Counter(b.get('form') for bs in ((res or {}).get('pages') or {}).values() for b in bs if b.get('kind') == 'form' and b.get('form'))
                 return self.send(200, {'state': st_, 'source': (src or {}).get('kind'), 'built_at': (src or {}).get('at'),
                                        'flags': (res or {}).get('flags') or {}, 'not_shown': (res or {}).get('not_shown') or {},
-                                       'shown': dict(shown), 'dashed': bool((res or {}).get('dashed'))})   # round 12: boxes per word form
+                                       'shown': dict(shown), 'dashed': bool((res or {}).get('dashed')),   # round 12: boxes per word form
+                                       'ranges': AC.ranges({int(p): sum(len(b['rects']) for b in bs) for p, bs in ((res or {}).get('pages') or {}).items()})})   # round 14
             if path.startswith('/review-copy/') and copies is not None:   # the browser's way in, only for copies this server wrote
                 tok = path[len('/review-copy/'):].removesuffix('.pdf')
                 f = copies.served.get(tok)

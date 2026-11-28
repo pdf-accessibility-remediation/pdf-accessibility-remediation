@@ -10,12 +10,12 @@
   color-scheme: light dark;            /* scrollbars and form controls follow the theme */
   --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a; --line: #d9d9d4;
   --accent: #1f5fae; --ok: #1d7a3e; --change: #9a5b00; --reject: #b3261e; --seen: #5a4fa8; --flag: #fff4d6;
-  --warn: #a85300;                     /* round 12: 5.4:1 on --panel, 5.0 on --bg, 4.9 on --flag */
+  --warn: #9a4f0a;                     /* round 14: 6.0:1 on --panel, 5.6 on --bg, 5.5 on --flag (the grey text: 6.4) */
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #161615; --panel: #1f1f1e; --ink: #ecece8; --muted: #a3a39c; --line: #3a3a37;
           --accent: #7fb0f0; --ok: #6fcf8f; --change: #f0b45c; --reject: #f08a80; --seen: #b3a9f5; --flag: #3a3220;
-          --warn: #f0a04b; }                  /* round 12: 7.7:1 on --panel, 8.5 on --bg, 5.9 on --flag */
+          --warn: #d98c3f; }                  /* round 14: 6.1:1 on --panel, 6.7 on --bg, 4.7 on --flag (the grey text: 6.5) */
 }
 * { box-sizing: border-box; }
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
@@ -134,9 +134,12 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-added-list .lang-row { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
 .lang-addblock { margin: .6em 0 1em; }
-.lang-msg { display: flex; align-items: center; gap: 8px; margin: 10px 0; } .lang-msg .msg-x { margin-left: auto; }   /* round 12: centered between its neighbours */
+.lang-msg { display: flex; align-items: center; gap: 8px; margin: 8px 0; }   /* round 12: centered between its neighbours; round 14: the × beside the text */
+#langAddStatus:empty { display: none; } #langAddStatus { margin: 6px 0; } .lang-add-sum { margin: 6px 0 4px; } #langAddResult fieldset { margin-top: 0; }   /* round 14: less space */
+.lang-added .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lang-added .lang-acts2 { display: inline-flex; gap: 6px; white-space: nowrap; }   /* round 14: "Change Places" and "Remove" on one line */
 .lang-link { color: var(--accent); } .lang-add-sum:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lang-added-h { margin: 1em 0 0; padding-bottom: 4px; } .lang-dupe { grid-column: 1 / -1; flex: 1 0 100%; margin: 0 0 4px; } .lang-row-places { flex: 1 0 100%; } #langAddBox { margin-top: .6em; } .lang-add-pl { margin: 4px 0; }
+.acro-ranges { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -2039,13 +2042,16 @@ function langAddBlock() {
     const id = aid(a), n = (a.value || {}).count;
     return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
       '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div></div>' +
-      '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') + '</select> ' +
-      '<button type="button" data-ladd="rowplaces" aria-expanded="false">Change Places</button> ' +
-      '<button type="button" data-ladd="remove" aria-label="Remove ' + esc(a.target) + '">Remove</button>') + '</div>' +
+      '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
+      '<option value="__custom">Custom Tag</option></select>' +                    // round 14: last, as in the AI rows' list
+      '<span class="lang-acts2"><button type="button" data-ladd="rowplaces" aria-expanded="false">Change Places</button>' +
+      '<button type="button" data-ladd="remove" aria-label="Remove ' + esc(a.target) + '">Remove</button></span>' +
+      '<div class="lang-custom" hidden><label for="lrt-' + esc(id) + '">Language Tag</label> <input type="text" id="lrt-' + esc(id) + '" data-ladd="rowtag" size="14" autocomplete="off" aria-describedby="lrte-' + esc(id) + '">' +
+      ' <button type="button" data-ladd="rowtaguse">Confirm</button><div class="field-err" id="lrte-' + esc(id) + '" hidden></div></div>') + '</div>' +
       '<div class="lang-row-places" hidden></div></div>';
   }).join('');
   return '<div class="lang-addblock">' + (finished ? '' : '<button type="button" id="langAddOpen" aria-expanded="false" aria-controls="langAddBox">Add a Word Form</button>') +
-    '<div id="langAddBox" class="pp-note" hidden><label for="langAddField">Word Form or Phrase, as Printed in the PDF</label> ' +
+    '<div id="langAddBox" class="pp-note" hidden><label for="langAddField">Word form or phrase, as printed in the PDF</label> ' +
     '<input type="text" id="langAddField" size="32" maxlength="200" autocomplete="off" aria-describedby="langAddErr"> ' +
     '<button type="button" id="langAddFind">Find</button><div class="lang-msg" id="langAddErr" hidden></div>' +
     '<p class="lang-meta" id="langAddStatus" role="status"></p><div id="langAddResult"></div></div>' +
@@ -2068,7 +2074,7 @@ function langRowPlacesHtml(a, r) {                       // "Change Places" on a
 }
 function langAddRestore() {                              // a redraw keeps the panel as it was
   if (!LADD || !document.getElementById('langAddBox')) return;
-  document.getElementById('langAddBox').hidden = false; const ob = document.getElementById('langAddOpen'); ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide';
+  document.getElementById('langAddBox').hidden = false; const ob = document.getElementById('langAddOpen'); ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a Word Form');
   document.getElementById('langAddField').value = LADD.typed || '';
   if (LADD.res && LADD.res.state === 'found') document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
 }
@@ -2140,7 +2146,7 @@ async function langAddFind() {
   const typed = f.value; langAddErr(null); out.innerHTML = '';
   if (!typed.trim()) return langAddErr(LADD_EMPTY);
   const mine = langAdds().find(a => normKey(a.target) === normKey(typed));      // round 12: already added: a note with a link to its row
-  if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See ' + '<a href="#" data-ladd="goto" class="lang-link" data-go="' + esc(JSON.stringify({ added: aid(mine) })) + '">here</a>', true, true);
+  if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See ' + '<a href="#" data-ladd="goto" class="lang-link" aria-label="See the row for ' + esc(mine.target) + '" data-go="' + esc(JSON.stringify({ added: aid(mine) })) + '">here</a>', true, true);
   st.classList.remove('sr-only'); st.textContent = 'Searching the PDF…';
   let s, b;
   try { [s, b] = await post('/lang-find', { form: typed, others: langOthers(typed), decisions: langDecs() }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
@@ -2157,7 +2163,7 @@ async function langAddFind() {
     return;
   }
   if (b.state === 'listed') {                            // round 12 (Patrick): the reader stays here; "here" opens the row
-    return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href="#" data-ladd="goto" class="lang-link" data-go="' + esc(JSON.stringify(b.row)) + '">here</a>' : ''), true, true);
+    return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href="#" data-ladd="goto" class="lang-link" aria-label="See the row for ' + esc(b.listed || b.form) + '" data-go="' + esc(JSON.stringify(b.row)) + '">here</a>' : ''), true, true);
   }
   out.innerHTML = langAddResultHtml(b);
   document.getElementById('langAddH').focus();            // review 07 §2.5, round 12: focus on the summary line
@@ -2165,6 +2171,16 @@ async function langAddFind() {
 const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
 function langAddPicked() {
   return new Set([...document.querySelectorAll('#langAddResult input[data-pid]')].filter(x => x.checked).map(x => x.dataset.pid));
+}
+async function langRowTag(row) {                         // round 14: an added row's "Custom Tag", checked by the server as elsewhere
+  const f = row.querySelector('input[data-ladd=rowtag]'), err = document.getElementById(f.getAttribute('aria-describedby'));
+  const a = state.additions.find(x => aid(x) === row.dataset.aid); if (!a) return;
+  let s, b;
+  try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+  if (b.name) CUSTOM_NAMES[b.tag] = b.name;
+  a.value = Object.assign({}, a.value, { lang: b.tag }); persist(); renderLanguages();
+  const sel = document.getElementById('card-' + aid(a))?.querySelector('select[data-ladd=rowlang]'); if (sel) sel.focus();
 }
 async function langAddCustomUse() {
   const f = document.getElementById('langAddTag'), err = document.getElementById('langAddTagErr');
@@ -2203,6 +2219,7 @@ langBox.addEventListener('click', e => {
   if (e.target.id === 'langAddOpen') {                   // round 12: "Hide" while the panel is open
     const box = document.getElementById('langAddBox'), open = box.hidden; box.hidden = !open; e.target.setAttribute('aria-expanded', String(open));
     e.target.textContent = open ? 'Hide' : 'Add a Word Form';
+    if (open) e.target.setAttribute('aria-label', 'Hide Add a Word Form'); else e.target.removeAttribute('aria-label');   // review 13 L2
     if (open) document.getElementById('langAddField').focus();
     return;
   }
@@ -2219,6 +2236,7 @@ langBox.addEventListener('click', e => {
     if (LADD) LADD.all = act === 'all'; return;
   }
   if (act === 'customuse') { langAddCustomUse(); return; }
+  if (act === 'rowtaguse') { langRowTag(b.closest('[data-aid]')); return; }
   if (act === 'save') { langAddSave(); return; }
   if (act === 'remove') {
     const id = b.closest('[data-aid]').dataset.aid;
@@ -2230,6 +2248,10 @@ langBox.addEventListener('click', e => {
 langBox.addEventListener('change', e => {
   if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) LADD.all = false; return; }   // a single change: only the boxes shown
   if (e.target.matches('.lang-row-places input[data-pid]')) { const box = e.target.closest('.lang-row-places'); delete box.dataset.all; return; }
+  if (e.target.matches('select[data-ladd=rowlang]') && !finished && e.target.value === '__custom') {   // round 14: "Custom Tag"
+    const row = e.target.closest('[data-aid]'), a = state.additions.find(x => aid(x) === row.dataset.aid);
+    e.target.value = (a && a.value && a.value.lang) || ''; const box = row.querySelector('.lang-custom'); box.hidden = false; box.querySelector('input').focus(); return;
+  }
   if (e.target.matches('select[data-ladd=rowlang]') && !finished && e.target.value) {   // an added form's language, changed in its row
     const id = e.target.closest('[data-aid]').dataset.aid, a = state.additions.find(x => aid(x) === id); if (!a) return;
     a.value = Object.assign({}, a.value, { lang: e.target.value }); persist(); renderLanguages();
@@ -2245,6 +2267,7 @@ langBox.addEventListener('change', e => {
 });
 langBox.addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
+  if (e.target.matches('input[data-ladd=rowtag]')) { e.preventDefault(); if (!finished) langRowTag(e.target.closest('[data-aid]')); return; }
   if (e.target.id === 'langAddField') { e.preventDefault(); if (!finished) langAddFind(); }
   else if (e.target.id === 'langAddTag') { e.preventDefault(); if (!finished) langAddCustomUse(); }
 });
@@ -2280,7 +2303,13 @@ function acroHelp() {
 function acroBlock() {
   if (!LANGS.total) return '';
   return '<div class="lang-acro"><button type="button" id="langAcroAll" data-lang="acrobat-all">Show All Word Forms in Acrobat</button>' +
+    '<div id="langAcroRanges">' + acroRanges() + '</div>' +
     '<p class="lang-meta" id="langAcroStatus" role="status" aria-live="polite"></p><p class="lang-meta" id="langBoxHelp">' + acroHelp() + '</p></div>';   // 6b: the status right under the button
+}
+function acroRanges() {                                  // round 14 (Patrick): copies of up to ACROBAT_RANGE_BOXES boxes, quicker in Acrobat
+  const rs = (BOXES || {}).ranges; if (!rs || !rs.length) return '';
+  return '<p class="lang-meta">The full copy can be slow to open on a large book. A range of pages opens quicker:</p><div class="acro-ranges">' +
+    rs.map(r => '<button type="button" data-lang="acrobat-range" data-from="' + esc(r[0]) + '" data-to="' + esc(r[1]) + '">Show PDF ' + esc(r[0]) + (r[1] !== r[0] ? '–' + esc(r[1]) : '') + ' in Acrobat</button>').join('') + '</div>';
 }
 function rowLang(r) {                                    // the language this row's word form gets, with the choice made so far
   const d = state.decisions[r.id] || {};
@@ -2300,20 +2329,21 @@ async function boxesLoad() {                             // the boxes' source an
   clearTimeout(boxPoll);
   try { const r = await fetch('/boxes'); if (r.status !== 200) return; BOXES = await r.json(); } catch (e) { return; }
   const help = document.getElementById('langBoxHelp'); if (help) help.innerHTML = acroHelp();
+  const rg = document.getElementById('langAcroRanges'); if (rg && rg.innerHTML !== acroRanges()) rg.innerHTML = acroRanges();   // round 14
   for (const g of Object.keys(langRows)) for (const r of langRows[g]) if ((BOXES.flags || {})[r.form_key] || (BOXES.not_shown || {})[r.form_key]) langRedrawRow(r.id);
   if (BOXES.state === 'preparing') boxPoll = setTimeout(boxesLoad, 1500);
 }
-async function acroOpen(page, form, all) {
+async function acroOpen(page, form, all, range) {
   const st = document.getElementById('langAcroStatus');
   const say = h => { if (st) st.innerHTML = h; };
-  say(all ? 'Opening the review copy in Acrobat…' : 'Opening PDF page ' + esc(page) + ' in Acrobat…');
+  say(range ? 'Opening PDF ' + esc(range[0]) + '–' + esc(range[1]) + ' in Acrobat…' : all ? 'Opening the review copy in Acrobat…' : 'Opening PDF page ' + esc(page) + ' in Acrobat…');
   for (let i = 0; i < 120; i++) {                        // while the boxes are prepared, ask again (a long book takes some seconds)
     let s, b;
-    try { [s, b] = await post('/acrobat', all ? { show_all: true } : { page: Number(page), form: form || null }); }
+    try { [s, b] = await post('/acrobat', range ? { range } : all ? { show_all: true } : { page: Number(page), form: form || null }); }
     catch (e) { return say('This page can\'t reach its server: the review was closed, or the app stopped.'); }
     if (b && b.preparing) { say('Preparing the boxes…'); await new Promise(r => setTimeout(r, 1500)); continue; }   // the server's 409 while it works
     if (s !== 200) return say(esc(b.error || 'The review copy could not be made.'));
-    if (b.opened === 'acrobat') return say('Opened in Acrobat' + (all ? ' at PDF page ' + esc(b.page) : '') + '.');
+    if (b.opened === 'acrobat') return say('Opened in Acrobat' + (all || range ? ' at PDF page ' + esc(b.page) : '') + '.');
     return say('Acrobat was not found on this computer. <a href="' + esc(b.url) + '" target="_blank" rel="noopener">Open the Review Copy in the Browser</a>');
   }
   say('The boxes are taking a long time to prepare. Try again in a minute.');
@@ -2389,6 +2419,7 @@ langBox.addEventListener('click', e => {
   if (act === 'go') { langGoField(b.parentElement.querySelector('input')); return; }
   if (act === 'acrobat') { const row = b.closest('.lang-row'), r = row && (langRows[group] || []).find(x => x.id === row.dataset.id); acroOpen(b.dataset.page, r && r.form_key); return; }
   if (act === 'acrobat-all') { acroOpen(null, null, true); return; }
+  if (act === 'acrobat-range') { acroOpen(null, null, true, [Number(b.dataset.from), Number(b.dataset.to)]); return; }
   if (act === 'customuse') { if (!finished) langCustom(b.closest('.lang-row')); return; }
   if (finished) return;
   if (act === 'bulk') { if (LANG_BULK) for (const r of langRows[group] || []) if (r.bulk && !(state.decisions[r.id] || {}).status) langSet(r.id, 'approved', undefined, 'all_shown'); }

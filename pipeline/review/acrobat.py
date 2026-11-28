@@ -14,6 +14,22 @@ file, removed when the server stops and swept on the next start (review 03 M4). 
 """
 import os, re, shutil, subprocess, tempfile, threading
 
+RANGE_BOXES = int(os.environ.get('ACROBAT_RANGE_BOXES') or 4000)   # round 14 (Patrick): boxes per "Show PDF a–b in Acrobat" copy;
+                                   # Acrobat drew 500-2,000 at once, 8,461 took 16 s and lagged for minutes (Patrick's measurement)
+
+def ranges(counts, limit=None):
+    """[[first page, last page, boxes]] of consecutive pages with boxes, each up to `limit` boxes (a page with more than the
+    limit is a range of its own). counts: {page: boxes}. None when every box fits in one range."""
+    limit = limit or RANGE_BOXES
+    pages = sorted(p for p, n in counts.items() if n)
+    if sum(counts[p] for p in pages) <= limit: return None
+    out, cur, n_ = [], [], 0
+    for p in pages:
+        if cur and n_ + counts[p] > limit: out.append([cur[0], cur[-1], n_]); cur, n_ = [], 0
+        cur.append(p); n_ += counts[p]
+    if cur: out.append([cur[0], cur[-1], n_])
+    return out
+
 PREFIX = 'review-draft-'            # the same prefix as the draft folder (server.py DRAFT_PREFIX): one sweep rule
 KEEP = 1                            # copies kept per folder: each new one removes the older ones (Patrick, 6a); one the
                                     # system still holds open (Windows) is left for the sweep
