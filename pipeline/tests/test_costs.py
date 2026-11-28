@@ -562,3 +562,20 @@ def test_a_batch_pdfs_language_step_is_bound_to_its_own_estimate(tmp_path):
     assert run({'to_send': 4, 'worst_case_usd': 12.3401, 'held_back': 5}, '30.00') == '12.35 5'
     assert run({'to_send': 4, 'worst_case_usd': 12.3, 'refused': {'why': 'book'}}, '30.00') == '30.00 0'
 
+
+
+def test_the_estimate_counts_the_language_step(tmp_path):
+    """Round 18 of #176 (Patrick's paid run of a long book): "AI Cost: $3.51 (expected $0.21, max estimated $0.62)" set the
+    whole cost beside the work order's estimate alone. The run's estimate now adds the language step's, as decide.py
+    showed it before sending: expected $0.213 + $3.8274, max $0.6241 + $5.5057."""
+    rec = {'run': {'estimate': {'worst_case_total_usd': 0.6241, 'expected': {'usd': 0.213, 'low': 0.15, 'high': 0.3, 'basis': {'calls': 80, 'books': 38}}},
+                   'usage': {'cost_usd': 0.198}},
+           'language_run': {'cost_usd': 3.3088, 'requests': [{'cost_usd': 0.16}] * 21,
+                            'estimate': {'to_send': 21, 'worst_case_usd': 5.5057, 'expected': {'usd': 3.8274, 'low': 2.9, 'high': 4.9, 'basis': {'calls': 80, 'books': 10}}}},
+           'cost_total_usd': 3.506814}
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    a = C.actual(str(tmp_path))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (expected $4.04, max estimated $6.13)', a
+    rec['language_run']['estimate']['to_send'] = 0                       # nothing sent by the language step: the work order's alone
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.cost_words(C.actual(str(tmp_path))).endswith('(expected $0.21, max estimated $0.62)')

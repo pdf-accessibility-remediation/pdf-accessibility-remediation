@@ -382,15 +382,26 @@ def _retry_usd(run):
     fp = run.get('figure_passes') if isinstance(run.get('figure_passes'), dict) else {}
     return round(sum((x.get('cost_usd') or 0) for x in fp.get('cut_off_retries') or [] if isinstance(x, dict)), 6)
 
-def _expected_usd(run, pr=None):
-    """The expected figure that was shown. pr: the page readings' estimate, when they were read."""
-    x = costhistory.with_pages((run.get('estimate') or {}).get('expected'), pr)
+def _lang_est(lr):
+    """The language step's estimate (name_languages.py's), when it had requests to send: the record's language_run or
+    language_run.json."""
+    e = (lr or {}).get('estimate') if isinstance(lr, dict) else None
+    return e if isinstance(e, dict) and e.get('to_send') else None
+
+def _expected_usd(run, pr=None, le=None):
+    """The expected figure that was shown, for the whole run (round 18, Patrick: the work order's alone was compared with a
+    cost that included the language step). pr: the page readings' estimate, when they were read; le: the language step's."""
+    x = costhistory.with_language(costhistory.with_pages((run.get('estimate') or {}).get('expected'), pr), le)
     return x.get('usd') if isinstance(x, dict) else None
 
-def _estimate_usd(run, pr=None):
-    """The Max Estimated Cost that was shown: the work order's and figure requests', with the pages that were to be read."""
+def _estimate_usd(run, pr=None, le=None):
+    """The Max Estimated Cost that was shown: the work order's and figure requests', with the pages that were to be read and
+    the language step's requests (round 18), as decide.py showed it before sending."""
     c = (run.get('estimate') or {}).get('worst_case_total_usd')
-    return round(c + (pr.get('worst_case_usd') or 0), 4) if c is not None and isinstance(pr, dict) and pr.get('to_read') else c
+    if c is None: return c
+    if isinstance(pr, dict) and pr.get('to_read'): c += pr.get('worst_case_usd') or 0
+    if le: c += le.get('worst_case_usd') or 0
+    return round(c, 4)
 
 def _language_money(lr):
     """(paid, requests paid for) of the language step: the record's language_run or language_run.json. A saved reply from
@@ -440,12 +451,13 @@ def actual(R, rec=_READ):
         return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (0 if saved or nm else len(run.get('passes') or []) or 1) + len(rec.get('earlier_attempts') or []) + page_calls,
                 'per_page_usd': round((this + earlier) / doc_pages, 6) if doc_pages and (this + earlier) else None, 'reused': reused,
                 'original_call': {'usd': ai.get('cost_usd'), 'date': ai.get('date')} if reused else None, 'finished': True,
-                'estimate_usd': _estimate_usd(run, pr),
-                'expected_usd': None if reused else _expected_usd(run, pr), 'retry_usd': 0.0 if saved else _retry_usd(run), 'no_model': nm, 'check_usd': chk}
+                'estimate_usd': _estimate_usd(run, pr, _lang_est(rec.get('language_run'))),
+                'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(rec.get('language_run'))), 'retry_usd': 0.0 if saved else _retry_usd(run), 'no_model': nm, 'check_usd': chk}
     run = _load(os.path.join(R, 'run.json')) or {}
     saved = bool(run.get('response_from')) and not run.get('own_reply')
     pages, page_calls, pr = _page_money(_load(os.path.join(R, 'page_reads_run.json')))
-    lang, lang_calls = _language_money(_load(os.path.join(R, 'language_run.json')))
+    lr = _load(os.path.join(R, 'language_run.json'))
+    lang, lang_calls = _language_money(lr)
     pages, page_calls = round(pages + lang, 6), page_calls + lang_calls
     chk, chk_calls = _check_money(R)
     pages, page_calls = round(pages + chk, 6), page_calls + chk_calls
@@ -455,8 +467,8 @@ def actual(R, rec=_READ):
     earlier = sum((a.get('cost_usd') or 0) for a in _load(os.path.join(R, 'attempts.json')) or [] if isinstance(a, dict))
     return {'usd': round(this + earlier, 6), 'earlier_usd': round(earlier, 6), 'calls': (len(run.get('passes') or []) or (1 if decided else 0)) + len(_load(os.path.join(R, 'attempts.json')) or []) + page_calls,
             'per_page_usd': None, 'reused': reused, 'original_call': None, 'finished': False,
-            'estimate_usd': _estimate_usd(run, pr),
-            'expected_usd': None if reused else _expected_usd(run, pr), 'retry_usd': 0.0 if saved else _retry_usd(run),
+            'estimate_usd': _estimate_usd(run, pr, _lang_est(lr)),
+            'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(lr)), 'retry_usd': 0.0 if saved else _retry_usd(run),
             'no_model': run.get('no_model') or None, 'check_usd': chk}
 
 NO_MODEL_WORDS = 'none (no AI request: a PDF edited by hand)'   # "AI Cost: …" for a run with no AI request at all
