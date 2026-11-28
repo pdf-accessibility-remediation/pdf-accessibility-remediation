@@ -370,6 +370,7 @@ async function saveNow() {
   try {
     const at = state.saved_at, [s, b] = await post('/keep');
     if (s === 200) { ok = true; saveAlert(''); gotCheck(b, at); refreshMoves(b.move_previews); }   // kept, or skipped as older than the draft on disk
+    if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad();   // round 16: a saved choice may change the boxes' basis; the whole-book buttons grey while they are prepared again
     else if (s === 409) ok = true;                     // Finish has started: it records the draft itself
     else saveAlert('Your last changes could not be saved to the run: ' + (b.error || 'the server refused them') + ' Change it and they are saved again.');
   } catch (e) {
@@ -2352,7 +2353,7 @@ async function boxesLoad() {                             // the boxes' source an
   const rg = document.getElementById('langAcroRanges'); if (rg && rg.innerHTML !== acroRanges()) rg.innerHTML = acroRanges();   // round 14
   acroSetBusy();                                                                                                   // round 16
   for (const g of Object.keys(langRows)) for (const r of langRows[g]) if ((BOXES.flags || {})[r.form_key] || (BOXES.not_shown || {})[r.form_key]) langRedrawRow(r.id);
-  if (BOXES.state === 'preparing') boxPoll = setTimeout(boxesLoad, 1500);
+  if (BOXES.state === 'preparing') boxPoll = setTimeout(boxesLoad, 500);   // round 16: a rebuild after a choice is short, so the buttons aren't greyed long
 }
 async function acroOpen(page, form, all, range, quick) {
   const st = document.getElementById('langAcroStatus');

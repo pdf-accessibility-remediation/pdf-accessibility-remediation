@@ -668,3 +668,6 @@ def test_round16_page_items():
     # and "Preparing the boxes…" is said once, in the status line
     assert "if (BOXES.state === 'preparing' && !(BOXES.ranges || []).length && prev && (prev.ranges || []).length) BOXES.ranges = prev.ranges;" in p
     assert "if (b.state === 'preparing') return ACRO_COPY;" in p
+    # after a saved choice the page asks for the boxes again, so the buttons grey while they are prepared again
+    assert "if (s === 200 && !OCR_ONLY && LANGS.total) boxesLoad();" in p
+    assert "boxPoll = setTimeout(boxesLoad, 500);" in p
