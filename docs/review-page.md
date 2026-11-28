@@ -241,9 +241,9 @@ It opens with one paragraph, the same on every PDF:
   reason shows no parentheses. Every low-confidence answer is a row a person decides, in any script (note 6e, #176
   round 08: 127 rows on the 19 reference books, at most 26 in one book); before, only non-Latin ones were.
 - **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
-  the panel is open the button reads "Hide". The reviewer types it as the PDF prints it under "Word Form or Phrase, as
-  Printed in the PDF" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
-  status line while the server looks. Every message under the field has a "×" button named "Dismiss".
+  the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
+  PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
+  status line while the server looks. Every message under the field has a "×" button named "Dismiss", right beside it.
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     marks kept, a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
     finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
@@ -252,7 +252,8 @@ It opens with one paragraph, the same on every PDF:
   - **Not in the text:** "This word form is not in the PDF's text. Check the spelling, or copy it from the PDF.", with
     "Found with different letters: …" when it matches only with other marks or case. The field stays focused and marked.
   - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): "This word form
-    already exists in the language rows. See here" under the field; "here" opens the row's fold and moves focus to the
+    already exists in the language rows. See here" under the field ("here" is named "See the row for <form>" for screen
+    readers); "here" opens the row's fold and moves focus to the
     row's decision ("Approve", "Keep the Tag"). **Already added** by the reviewer: "This word form has already been
     added. See here", where "here" goes to the added row (its "Change Language"); its language or places ("Change
     Places", "Save") are changed there. The page doesn't move by itself (round 12); the note is said in the status line. A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
@@ -276,8 +277,8 @@ It opens with one paragraph, the same on every PDF:
     form tagged in this review is refused ("overlaps the word form "…", which you tagged"). A place already in another of the reviewer's additions
     can't be selected either ("…, already added."); the check refuses overlaps and duplicates in any case.
   - A language from the same list as "Change Language" (or "Custom Tag"), then "Add the Word Form". The form is listed
-    under "Added by a Person": "Japanese (Romanized) · ja-Latn · 3 places", with "Change Language", "Change Places" and
-    "Remove" until "Finish Review". It is saved with the other choices, carried by "Review Again", checked again when it is
+    under "Added by a Person": "Japanese (Romanized) · ja-Latn · 3 places", with "Change Language" (its list ends with
+    "Custom Tag", as the AI rows' does), and "Change Places" and "Remove" on one line, until "Finish Review". It is saved with the other choices, carried by "Review Again", checked again when it is
     applied (every place against a new search, so nothing the search didn't give is tagged), and counted as decided.
     The executor tags it and verify checks it like any word form; review.md lists it as "added by a person". No AI
     request is made.
@@ -323,6 +324,10 @@ It opens with one paragraph, the same on every PDF:
 
 Each page in a row's places ("1 place · PDF 58"; a screen reader hears "Open PDF 58 in Acrobat") opens the book in Adobe Acrobat (or Acrobat Reader) at that page, and
 "Show All Word Forms in Acrobat", at the top of the section, opens it at the first page that holds a word form (#143).
+On a book with more boxes than one copy should hold (`ACROBAT_RANGE_BOXES`, 4,000 by default), buttons below it open a
+range of pages each ("Show PDF 5–277 in Acrobat"), with the line "The full copy can be slow to open on a large book. A
+range of pages opens quicker:" (round 14, from Patrick's measurement: copies of 500 to 2,000 boxes opened at once or in a
+few seconds; 5,951 took about 16 s to load and stayed slow for minutes, every box drawn).
 Acrobat opens a **review copy** of the whole book, marked "(Review Copy, Not for Release)" in its title, with a box
 around each language tag: on the page opened and the pages before and after it for a page link, on every page for "Show
 All Word Forms in Acrobat":
@@ -338,7 +343,9 @@ All Word Forms in Acrobat":
   - on "Review Again", the tags in the current result;
   - otherwise (a first review, no draft), dashed, since the tags don't exist yet: the places as the review's choices
     stand when last saved (round 12): the AI's word forms, without those left untagged with "Leave Untagged", in the
-    language chosen with "Change Language", and the added word forms. They are worked out again after each change.
+    language chosen with "Change Language", and the added word forms. They are worked out again after each change, in
+    a fraction of a second: each place's boxes are kept for the PDF (round 14; about 10 s on cadaverous before), and a
+    page link boxes only its own pages.
     "Build a Draft PDF" applies all of the choices, added word forms included, and the boxes then come from its tags,
     solid.
 - **A box surrounds a tag's content as Acrobat's own tag box does:** each element with its own language, one box per
