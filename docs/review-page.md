@@ -212,7 +212,7 @@ It opens with one paragraph, the same on every PDF:
 - **The status** reads "Not reviewed", "Approved: Chinese · zh", "Tagged: Chinese · zh" (after "Change Language"),
   "Kept: Hawaiian · haw" or "Removed: Hawaiian · haw" (a publisher's tag), or "Left untagged".
 - **"Custom Tag"**, the last choice in "Change Language", opens a "Language Tag" field for a language the list lacks.
-  "Use This Tag" (or Enter) accepts a well-formed BCP 47 tag whose subtags are all registered (a language, then
+  "Confirm" (or Enter; "Use This Tag" before round 12) accepts a well-formed BCP 47 tag whose subtags are all registered (a language, then
   optionally a script, a region and variants; `lib/langtag.custom`, checked against the IANA Language Subtag Registry
   kept in `lib/langtag_registry.json`, File-Date 2026-11-18, downloaded from IANA and converted by
   `tools/langtag_registry.py`), written as the pipeline writes its other tags ("EN_gb" → "en-GB", "ms-Latn" → "ms", a
@@ -240,9 +240,10 @@ It opens with one paragraph, the same on every PDF:
   Japanese · ja", or "low confidence" when the AI named no language. A reason with no such wording is not shown, and no
   reason shows no parentheses. Every low-confidence answer is a row a person decides, in any script (note 6e, #176
   round 08: 127 rows on the 19 reference books, at most 26 in one book); before, only non-Latin ones were.
-- **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed. The
-  reviewer types it as the PDF prints it under "Word or Phrase, as Printed in the PDF" (or pastes it from Acrobat) and
-  selects "Find in the PDF" (or Enter); "Searching the PDF…" is said in the status line while the server looks.
+- **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
+  the panel is open the button reads "Hide". The reviewer types it as the PDF prints it under "Word Form or Phrase, as
+  Printed in the PDF" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
+  status line while the server looks. Every message under the field has a "×" button named "Dismiss".
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     marks kept, a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
     finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
@@ -250,30 +251,33 @@ It opens with one paragraph, the same on every PDF:
     about a second (cadaverous: "Kyoto", 18 places, 1.5 s).
   - **Not in the text:** "This word form is not in the PDF's text. Check the spelling, or copy it from the PDF.", with
     "Found with different letters: …" when it matches only with other marks or case. The field stays focused and marked.
-  - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): that row opens, with
-    "This word form already exists in the language rows." at its top. **Already added** by the reviewer: the added row
-    opens, with "This word form has already been added.", and its language ("Change Language") or places ("Change
-    Places", "Save the Places") are changed there. Each message is said in the section's status line, has a "×" button
-    named "Dismiss" (as the draft notice's), and focus goes to the row's decision ("Approve", "Keep the Tag"; an added
-    row's "Change Language"), at once and again after dismissing. A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
+  - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): "This word form
+    already exists in the language rows. See here" under the field; "here" opens the row's fold and moves focus to the
+    row's decision ("Approve", "Keep the Tag"). **Already added** by the reviewer: "This word form has already been
+    added. See here", where "here" goes to the added row (its "Change Language"); its language or places ("Change
+    Places", "Save") are changed there. The page doesn't move by itself (round 12); the note is said in the status line. A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
     like any other, with "This word form was not sent to the AI: select the places to tag."; it can then be added. A form the AI left
     untagged with no row (a name, part of English) is searched like any other, its places listed with "The AI left this
     word form untagged as a name: select the places to tag."; its own untagged places don't count as an overlap.
   - **Otherwise** the places are listed under "Places of "…"" (focus moves to that heading), as a group of boxes, each
     labelled with its page ("PDF 12 (printed x)") and the words around it, with "Select All" and "Clear All"; the first
     200 are listed, with "And N more places, not listed: "Select All" selects them too.". Every place is selected at
-    first, except when every word of the form is an English word ("mono", "Kyoto"): then none is.
+    first, except when every word of the form is an English word ("mono", "Kyoto"), or when the AI left it untagged as
+    a name ("The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if
+    any."): then none is. When no place can be tagged, the places are listed with their reasons and nothing else.
+    Each place shows the words around it, the word form in bold; the summary line ("4 places in the PDF") takes focus.
   - **A place that can't take a tag** says why in place of its box: "This place can't be tagged: the word is drawn in two
     pieces.", "This page can't take language tags." (a run not in the tag tree, or a page whose text is rewritten from
-    OCR), or "This place is part of the word form "Genji", already listed." ("holds" or "overlaps" for the other cases):
+    OCR), or "Part of "Genji", already listed." ("Holds" or "Overlaps" for the other cases), "listed" a link to that
+    row, in an orange checked at 4.5:1 in both themes:
     a tag over a listed row's place would cost that row its tag. Only forms a person decides block a place: tagged
     ones and those with a row on the page. A form the AI left untagged with no row (an italic English "Tale of") doesn't
     stop "Tale of Genji". At "Finish Review" an addition is checked again against the choices made: one that overlaps a
     form tagged in this review is refused ("overlaps the word form "…", which you tagged"). A place already in another of the reviewer's additions
     can't be selected either ("…, already added."); the check refuses overlaps and duplicates in any case.
   - A language from the same list as "Change Language" (or "Custom Tag"), then "Add the Word Form". The form is listed
-    under "Added by a Person": "Added by a person: Japanese (Romanized) · ja-Latn · 3 places", with "Remove This Word
-    Form" until "Finish Review". It is saved with the other choices, carried by "Review Again", checked again when it is
+    under "Added by a Person": "Japanese (Romanized) · ja-Latn · 3 places", with "Change Language", "Change Places" and
+    "Remove" until "Finish Review". It is saved with the other choices, carried by "Review Again", checked again when it is
     applied (every place against a new search, so nothing the search didn't give is tagged), and counted as decided.
     The executor tags it and verify checks it like any word form; review.md lists it as "added by a person". No AI
     request is made.
@@ -299,7 +303,8 @@ It opens with one paragraph, the same on every PDF:
   sits in the page's marked content alone. A name's fit is checked on the word form's text; apply.py checks the whole
   tag's text, so the two could differ for a tag that holds more than one run. The OCR language choice, the "Finish
   Review" dialog and the run page show names only.
-- **Pages.** A language with more than 100 word forms is shown one page of 100 at a time (review 31, Patrick's design).
+- **Pages.** A language with more than 25 word forms is shown one page of 25 at a time (review 31, Patrick's design;
+  25 since round 12, 100 before).
   Above and below the rows, numbered page buttons come in fixed blocks of ten (1–10, 11–20, …; the last block may be
   shorter). "<" and ">" open the first page of the previous or next block and show only where there is one; a language of
   ten pages or fewer shows its numbers alone. The page shown is blue, bold and bordered, and `aria-current="page"`. "..."
@@ -331,7 +336,11 @@ All Word Forms in Acrobat":
 - **Where the boxes come from,** said in the grey line under the button:
   - after "Build a Draft PDF", the draft's own tags, while the choices are the ones it was built from;
   - on "Review Again", the tags in the current result;
-  - otherwise (a first review, no draft), the places the language step recorded, dashed: the tags don't exist yet.
+  - otherwise (a first review, no draft), dashed, since the tags don't exist yet: the places as the review's choices
+    stand when last saved (round 12): the AI's word forms, without those left untagged with "Leave Untagged", in the
+    language chosen with "Change Language", and the added word forms. They are worked out again after each change.
+    "Build a Draft PDF" applies all of the choices, added word forms included, and the boxes then come from its tags,
+    solid.
 - **A box surrounds a tag's content as Acrobat's own tag box does:** each element with its own language, one box per
   line (a word broken across lines gets two). A tag in a regional form of the book's own language (en-GB in an en-US
   book) gets no box. A tag that is not one of the review's word forms says so in its comment ("tagged by the
