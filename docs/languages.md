@@ -80,6 +80,9 @@ approved.
        untagged as English only when a current general English dictionary plainly lists it, and when unsure it is
        tagged (a loanword tagged is acceptable, a word of another language left untagged is not). The prompt also names
        the specific language rather than its macrolanguage when the text supports it (Central Bikol bcl, not bik).
+     - **A language written as the text "null"** (round 10): one reply in the round 08b check wrote it 43 times. The step
+       reads it as no language when the answer's reason leaves the word untagged (english, name, indeterminate); with
+       any other reason it stays an unwritable tag, a "No AI answer" row. All 43 read as no language.
    - **A comma or semicolon ends a phrase** (L3, 2026-11-21): consecutive candidates in one run are one phrase up to a
      word ending in `,` or `;` (with any closing quote or bracket after it), and title growth doesn't step across one
      either, in either direction or over a slash. Lists ("topeng, wayang"), an author and a title ("Saitō, “Hōshasei”"),

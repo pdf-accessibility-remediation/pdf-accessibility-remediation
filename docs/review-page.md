@@ -218,8 +218,11 @@ It opens with one paragraph, the same on every PDF:
   `tools/langtag_registry.py`), written as the pipeline writes its other tags ("EN_gb" → "en-GB", "ms-Latn" → "ms", a
   deprecated "iw" → "he", a deprecated region "en-BU" → "en-MM"). Refused (#176 round 08): tags with no voice to switch
   to (und, mul, mis, zxx), the scripts Zyyy, Zxxx and Zzzz, private use (qaa–qtz, Qaaa–Qabx, AA, QM–QZ, XA–XZ, ZZ), a
-  deprecated region with no single replacement, a variant given twice, and a variant whose registered prefix the tag
-  doesn't start with ("ja-Latn-hepburn" is accepted, "fr-hepburn" is not). Anything refused is said under the field,
+  variant given twice, and a variant whose registered prefix the tag doesn't start with ("ja-Latn-hepburn" is accepted,
+  "fr-hepburn" is not). Two more refusals have their own words (round 10): a tag that names a group of languages (the
+  registry's collections, such as "bih", Bihari languages): "This tag names a group of languages, not one language.
+  Choose the language itself."; and a deprecated language, script, region or variant with no replacement ("CS",
+  "vaidika"): "This tag is no longer in use." (one with a replacement is replaced: "heploc" → "alalc97"). Anything refused is said under the field,
   marked invalid and focused: "This is not a valid language tag. A tag is a language code, sometimes followed by a
   script or region, such as ja-Latn or haw." The row then reads "Tagged: <the language's name> · <the tag>", or the tag alone when it has no name
   here. It is recorded and applied like any other choice (the work order marks it `custom`, which the check accepts for
@@ -252,7 +255,8 @@ It opens with one paragraph, the same on every PDF:
     opens, with "This word form has already been added.", and its language ("Change Language") or places ("Change
     Places", "Save the Places") are changed there. Each message is said in the section's status line, has a "×" button
     named "Dismiss" (as the draft notice's), and focus goes to the row's decision ("Approve", "Keep the Tag"; an added
-    row's "Change Language"), at once and again after dismissing. A form under "Word Forms Not Sent" opens that list instead. A form the AI left
+    row's "Change Language"), at once and again after dismissing. A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
+    like any other, with "This word form was not sent to the AI: select the places to tag."; it can then be added. A form the AI left
     untagged with no row (a name, part of English) is searched like any other, its places listed with "The AI left this
     word form untagged as a name: select the places to tag."; its own untagged places don't count as an overlap.
   - **Otherwise** the places are listed under "Places of "…"" (focus moves to that heading), as a group of boxes, each
@@ -262,7 +266,10 @@ It opens with one paragraph, the same on every PDF:
   - **A place that can't take a tag** says why in place of its box: "This place can't be tagged: the word is drawn in two
     pieces.", "This page can't take language tags." (a run not in the tag tree, or a page whose text is rewritten from
     OCR), or "This place is part of the word form "Genji", already listed." ("holds" or "overlaps" for the other cases):
-    a tag over a listed row's place would cost that row its tag. A place already in another of the reviewer's additions
+    a tag over a listed row's place would cost that row its tag. Only forms a person decides block a place: tagged
+    ones and those with a row on the page. A form the AI left untagged with no row (an italic English "Tale of") doesn't
+    stop "Tale of Genji". At "Finish Review" an addition is checked again against the choices made: one that overlaps a
+    form tagged in this review is refused ("overlaps the word form "…", which you tagged"). A place already in another of the reviewer's additions
     can't be selected either ("…, already added."); the check refuses overlaps and duplicates in any case.
   - A language from the same list as "Change Language" (or "Custom Tag"), then "Add the Word Form". The form is listed
     under "Added by a Person": "Added by a person: Japanese (Romanized) · ja-Latn · 3 places", with "Remove This Word
