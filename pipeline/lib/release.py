@@ -379,8 +379,8 @@ def section_md(rel, cur, pdf):
     recorded (13 §7.2). pdf: the remediated PDF's file name."""
     def items(section): return [f'- {x["label"]}: {x["help"]}' for x in CHECKLIST[section]]
     L = ['## Accessibility Evaluation', '',
-         f'A person evaluates this version of `{pdf}` with PAC 2026 and a screen reader, on the app\'s "Accessibility Evaluation" page '
-         '(or with manual_checks.py; docs/release.md). The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and '
+         f'A person evaluates this version of `{pdf}` with PAC 2026 and a screen reader, on the app\'s "Accessibility Evaluation" page'
+         '. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and '
          'does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no '
          'longer counts. The evaluation is a record of what a person found, not a legal certification.', '']
     pac = _part_md(rel, 'pac', cur)
