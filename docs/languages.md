@@ -27,7 +27,7 @@ approved.
        Across 34 test books the rule adds about 5,200 word forms, a median of $0.23 a book at worst to send (at most $0.94).
      - `LANG_FINDER_RULES=-italic` turns it off for a measurement (testing only, see [Options](options.md)).
    - **Four more rules (#176, on by default since 2026-11-27).** Each can be turned off for a measurement with
-     `LANG_FINDER_RULES` (`-brackets`, `-marked`, `-italic_english`, `-grow_english`).
+     `LANG_FINDER_RULES` (`-brackets`, `-marked`, `-italic_english`, `-grow_english`, and `-grow_romanized` below).
      - **A bracket ends a phrase** (`brackets`): a parenthesis or other bracket between two words ends a candidate
        phrase, so "moxibustion (kyū)" is two places, "moxibustion" and "kyū".
      - **A marked word is a candidate even when its plain letters are English** (`marked`): a word with romanization
@@ -43,12 +43,23 @@ approved.
        last in the requests, so a dollar limit holds them back first ("italic words in the English word list").
      - **Growth crosses an English word between two candidates in one italic run** (`grow_english`): "yoi no sō" is one
        form, while an English word at the run's edge still stops it.
+     - **Growth takes a romanized word on the English list at a title's edge** (`grow_romanized`, round 08, on by
+       default): in an italic run, growth takes an italic word of Hepburn or pinyin shape that the English list holds
+       but that is no common English word ("chichi", "kami", "mono", "yulan"), and a particle before one ("to Nihon"),
+       so "shinkō no chichi" and "Chūgoku igaku koten to Nihon" go out whole, not in pieces. Short English words never
+       join as a particle ("Shugendō in Kyushu" stays apart). Measured free on the 19 reference books: 222 of the 258
+       pieces joined; 299 word forms added and 450 gone (about $0.96 at worst to send); no tagged place lost, 216 tagged
+       places part of a longer form now, so asked again. It also lets a Hawaiian verse line in italics cross a slash
+       into Hawaiian words the English list holds ("E maliu mai oe / i ka leo o ka pule"); English after a slash still
+       never joins.
      - **What they add** (measured free on the 19 reference books, 2026-11-27):
        - 10,579 word forms in all, about $18.81 at worst to send and $11.56 expected; the median worst case is $0.99 a
          book, at most $1.91. The italic rule's added forms (9,498) are most of it.
        - Every place the saved answers tagged before keeps a place: 30,383 keep their word form. 456 became part of a
          longer form, mostly a foreign phrase ("saróng búlan", "Zoku honchō ōjōden"). 47 were split, mostly by the
-         bracket rule ("moxibustion kyū"). None was lost.
+         bracket rule ("moxibustion kyū"). No tagged place was lost, but those 503 places (456 absorbed, 47 split) need a
+         new answer, asked in a paid language run or decided by a person: on a rerun from saved answers they show as
+         "No AI answer" rows until then.
      - **What they come back as** (a paid test on four books with language_v4, 2026-11-27, $3.50 for 3,787 forms):
        - Of the italic rule's forms, 259 of about 3,440 came back tagged with a language: qi, kami, mono, saṃsāra,
          Bushidō, sushi, cited words such as *adobe*.
@@ -58,6 +69,13 @@ approved.
        - No wrong language was found among the tagged forms.
        - A narrower italic rule (common English words only beside other foreign text) would send about 18% fewer forms
          and miss a few cited loanwords; the wide one is on.
+     - **language_v4 against language_v3** (round 08, a paid check on six books, $17.61; a test of the prompt, its answers
+       never used as saved answers): of 13,470 forms with a v3 answer, 1,066 came back different. Most go both ways
+       about equally (Central Bikol and Bikol, Javanese with and without "-Latn", Japanese organization names as a name
+       or tagged). Italic loanwords now come back tagged, as the Italics rule says (vajra, oni, shoji, bunraku). One kind
+       moved the wrong way: 22 roman-type words that the English list doesn't hold, all tagged by v3, came back English
+       ("akamai", "opihi", "wayang kulit" at 41 places), from v4's line "a loanword in roman type is part of English". A
+       fix to that line is proposed and not yet made.
    - **A comma or semicolon ends a phrase** (L3, 2026-11-21): consecutive candidates in one run are one phrase up to a
      word ending in `,` or `;` (with any closing quote or bracket after it), and title growth doesn't step across one
      either, in either direction or over a slash. Lists ("topeng, wayang"), an author and a title ("Saitō, “Hōshasei”"),

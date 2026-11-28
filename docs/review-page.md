@@ -214,9 +214,14 @@ It opens with one paragraph, the same on every PDF:
 - **"Custom Tag"**, the last choice in "Change Language", opens a "Language Tag" field for a language the list lacks.
   "Use This Tag" (or Enter) accepts a well-formed BCP 47 tag whose subtags are all registered (a language, then
   optionally a script, a region and variants; `lib/langtag.custom`, checked against the IANA Language Subtag Registry
-  kept in `lib/langtag_registry.json`, File-Date 2024-05-16), written as the pipeline writes its other tags ("EN_gb" →
-  "en-GB", "ms-Latn" → "ms", a deprecated "iw" → "he"). Anything else is refused under the field: "This is not a valid
-  language tag." The row then reads "Tagged: <the language's name> · <the tag>", or the tag alone when it has no name
+  kept in `lib/langtag_registry.json`, File-Date 2026-11-18, downloaded from IANA and converted by
+  `tools/langtag_registry.py`), written as the pipeline writes its other tags ("EN_gb" → "en-GB", "ms-Latn" → "ms", a
+  deprecated "iw" → "he", a deprecated region "en-BU" → "en-MM"). Refused (#176 round 08): tags with no voice to switch
+  to (und, mul, mis, zxx), the scripts Zyyy, Zxxx and Zzzz, private use (qaa–qtz, Qaaa–Qabx, AA, QM–QZ, XA–XZ, ZZ), a
+  deprecated region with no single replacement, a variant given twice, and a variant whose registered prefix the tag
+  doesn't start with ("ja-Latn-hepburn" is accepted, "fr-hepburn" is not). Anything refused is said under the field,
+  marked invalid and focused: "This is not a valid language tag. A tag is a language code, sometimes followed by a
+  script or region, such as ja-Latn or haw." The row then reads "Tagged: <the language's name> · <the tag>", or the tag alone when it has no name
   here. It is recorded and applied like any other choice (the work order marks it `custom`, which the check accepts for
   a registered tag), and verify and review.md treat it the same.
 - **An AI answer that can't be written:** when the AI answered with a tag the PDF can't take, the row says so with the
@@ -229,7 +234,36 @@ It opens with one paragraph, the same on every PDF:
   the default choice or "Approve All Shown".
 - **A form the AI left untagged** says why in plain words: "a name", "part of English", "not a word of a known
   language", "not sure", "it varies", or, for a low-confidence answer (never tagged), "low confidence; its guess:
-  Japanese · ja". A reason with no such wording is not shown, and no reason shows no parentheses.
+  Japanese · ja", or "low confidence" when the AI named no language. A reason with no such wording is not shown, and no
+  reason shows no parentheses. Every low-confidence answer is a row a person decides, in any script (note 6e, #176
+  round 08: 127 rows on the 19 reference books, at most 26 in one book); before, only non-Latin ones were.
+- **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed. The
+  reviewer types it as the PDF prints it under "Word or Phrase, as Printed in the PDF" (or pastes it from Acrobat) and
+  selects "Find in the PDF" (or Enter); "Searching the PDF…" is said in the status line while the server looks.
+  - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
+    marks kept, a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
+    finder's own word splitter with `only=`). Opening the PDF takes some seconds the first time; a search then takes
+    about a second (cadaverous: "Kyoto", 18 places, 1.5 s).
+  - **Not in the text:** "This word form is not in the PDF's text. Check the spelling, or copy it from the PDF.", with
+    "Found with different letters: …" when it matches only with other marks or case. The field stays focused and marked.
+  - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): that row opens, with
+    focus on its "Change Language". A form under "Word Forms Not Sent" opens that list instead. A form the AI left
+    untagged with no row (a name, part of English) is offered as it is: "The AI left this word form untagged as a name,
+    at 4 places. Choose a language to tag it at every one of them."
+  - **Otherwise** the places are listed under "Places of "…"" (focus moves to that heading), as a group of boxes, each
+    labelled with its page ("PDF 12 (printed x)") and the words around it, with "Select All" and "Clear All"; the first
+    200 are listed, with "And N more places, not listed: "Select All" selects them too.". Every place is selected at
+    first, except when every word of the form is an English word ("mono", "Kyoto"): then none is.
+  - **A place that can't take a tag** says why in place of its box: "This place can't be tagged: the word is drawn in two
+    pieces.", "This page can't take language tags." (a run not in the tag tree, or a page whose text is rewritten from
+    OCR), or "This place is part of the word form "Genji", already listed." ("holds" or "overlaps" for the other cases):
+    a tag over a listed row's place would cost that row its tag.
+  - A language from the same list as "Change Language" (or "Custom Tag"), then "Add the Word Form". The form is listed
+    under "Added by a Person": "Added by a person: Japanese (Romanized) · ja-Latn · 3 places", with "Remove This Word
+    Form" until "Finish Review". It is saved with the other choices, carried by "Review Again", checked again when it is
+    applied (every place against a new search, so nothing the search didn't give is tagged), and counted as decided.
+    The executor tags it and verify checks it like any word form; review.md lists it as "added by a person". No AI
+    request is made.
 - **A form with no AI answer at all** (#137) says "No AI answer", never that the AI left it untagged, with the reason
   the run recorded: "its reply could not be matched to this word", "the AI gave a language that cannot be written into the PDF",
   "its answer was not in the expected form", "the reply skipped this word", "the AI’s reply stopped before this word"
