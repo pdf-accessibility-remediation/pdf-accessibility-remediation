@@ -1292,7 +1292,10 @@ def add_form(wo, a, search, reviewer, tag, taken):
         lang, custom = c, not langtag.valid_part(c)
     form = addform.norm(a.get('target'))
     res = search.find(form)
-    rows, why = addform.chosen(res, v)
+    lp0 = wo.get('language_parts') or {}
+    released = {f.get('key') for f in (lp0.get('forms') or []) if isinstance(f, dict) and f.get('key') and not f.get('tag') and not f.get('current')} \
+        if langreq.has_forms(lp0) else set()             # review 11 L3: forms left untagged as decided block nothing
+    rows, why = addform.chosen(res, v, taken=taken, released=released)
     if why: return why
     segs = [(r[0], m, x, y) for r in rows for m, x, y in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1])]
     if any(x <= y_ and x_ <= y for pg_, m, x, y in segs for x_, y_ in taken[(pg_, m)]): return 'overlaps another added word form'
@@ -1344,11 +1347,24 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items):
     return addform.Search(data.get('pdf'), lp, labels=labels, held=held, rewritten=rewritten,
                           doc_lang=(ai_wo.get('document') or {}).get('lang'), row_of=row_of)
 
-def word_form_view(res, others=(), search=None):
+def released_keys(items, decisions):
+    """The keys of the word forms a reviewer has decided to leave untagged ("Leave Untagged" on a form the AI tagged, or
+    approving a form the AI left untagged), which no longer block an addition's place (review 11 L3). A form the PDF
+    already tags, or one not decided yet, stays as it is."""
+    out = []
+    for it in items or []:
+        if it.get('kind') != LANG_KIND: continue
+        c = it.get('context') or {}; d = (decisions or {}).get(it['id']) or {}; st = d.get('status')
+        if c.get('current') or not c.get('form_key'): continue
+        if st == 'rejected' or (st == 'approved' and not it.get('ai')): out.append(c['form_key'])
+    return out
+
+def word_form_view(res, others=(), search=None, released=()):
     """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how
     many more there are. others: the reviewer's other additions ({target, value}); a place inside one of theirs can't be
     ticked (round 08b)."""
     from review import addform
+    res = addform.release(res, released)
     if others and search is not None:
         k = addform.key(res.get('form'))
         taken = []
@@ -1634,7 +1650,7 @@ CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves
             'a work order holds at most N section moves: change or reject one on its card first',
             'the same order marks this figure as decoration'}   # choices that clash, not one bad value
 
-def _key(why): return re.sub(r'the word form "[^"]*"', 'the word form "X"', re.sub(r'(more than|at most) \d+', r'\1 N', str(why)))
+def _key(why): return re.sub(r'the word form ".*?", which', 'the word form "X", which', re.sub(r'(more than|at most) \d+', r'\1 N', str(why)))   # review 11 L4
 
 def fix(why, pages):
     """What to do about a reason, for the page."""

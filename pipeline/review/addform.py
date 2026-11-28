@@ -74,7 +74,7 @@ class Search:
         for page, segs, fi in langreq.rows(lp):           # left untagged with no row (English, a name) blocks no addition
             if fi not in decide: continue
             f = forms[fi] if 0 <= fi < len(forms) else {}
-            for m, a, b in segs: self.rows[(page, m)].append((a, b, f.get('form') or ''))
+            for m, a, b in segs: self.rows[(page, m)].append((a, b, f.get('form') or '', f.get('key') or f.get('form') or ''))
 
     def _load(self):
         if self._open is None:
@@ -134,7 +134,7 @@ class Search:
             pl = {'id': place_id(rows), 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
                   'text': ps[0].get('form') or ' '.join(p['text'] for p in ps), 'context': self._context(ws, pno, ps), 'rows': rows, 'ok': True}
             why = self._why(struct, pno, rows, skip=k if ai_left else None) if (pno, n) not in pieces else ('pieces', None)
-            if why: pl['ok'] = False; pl['why'], pl['other'] = why
+            if why: pl['ok'] = False; pl['why'], pl['other'] = why[0], why[1]; pl['blockers'] = why[2] if len(why) > 2 else []
             out.append(pl)
         for (pno, n) in sorted(pieces - set(occ)):                 # occurrences with no place at all
             out.append({'id': f'{pno}:pieces:{n}', 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
@@ -153,7 +153,8 @@ class Search:
         return ' '.join(w[max(0, w0 - CONTEXT):w1 + 1 + CONTEXT])
 
     def _why(self, struct, pno, rows, skip=None):
-        """('page' | 'part' | 'holds' | 'overlaps', other form) when the place can't be added, else None."""
+        """('page' | 'part' | 'holds' | 'overlaps', other form, [the keys of every form it overlaps]) when the place can't be
+        added, else None. The keys let a request release forms the reviewer has decided to leave untagged (review 11 L3)."""
         if pno in self.rewritten: return 'page', None
         if struct.ok:
             o = self._load()
@@ -165,11 +166,16 @@ class Search:
                 try: el = struct.parent(pno, m)
                 except Exception: el = None
                 if el is None: return 'page', None
-                for a_, b_, f in self.rows.get((pno, m)) or []:
+        first, keys = None, []
+        for r in rows:
+            segs = [[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]
+            for m, a, b in segs:
+                for a_, b_, f, fk in self.rows.get((pno, m)) or []:
                     if skip is not None and key(f) == skip: continue        # the form's own rows (the AI left it untagged)
                     if a_ <= b and a <= b_:
-                        return ('part' if a_ <= a and b <= b_ else 'holds' if a <= a_ and b_ <= b else 'overlaps'), f
-        return None
+                        if first is None: first = ('part' if a_ <= a and b <= b_ else 'holds' if a <= a_ and b_ <= b else 'overlaps'), f
+                        if fk not in keys: keys.append(fk)
+        return (*first, keys) if first else None
 
     def _variants(self, ws, words):
         """The printed forms on the candidate pages that match only with marks or case removed ("Found with different
@@ -183,12 +189,31 @@ class Search:
                 if [fold(w) for w in flat[i:i + len(want)]] == want: c[' '.join(flat[i:i + len(want)])] += 1
         return [f for f, _ in c.most_common(5)]
 
-def chosen(res, value):
+OVERLAP = ('part', 'holds', 'overlaps')
+
+def release(res, released):
+    """A copy of a search's answer in which a place blocked only by forms the reviewer decided to leave untagged
+    (released: their keys) can be ticked again (review 11 L3); the cached answer is not changed."""
+    if not isinstance(res, dict) or res.get('state') != 'found' or not released: return res
+    r = dict(res); out = []
+    for p in res['places']:
+        if not p['ok'] and p.get('why') in OVERLAP and p.get('blockers') and set(p['blockers']) <= set(released):
+            p = {k: v for k, v in p.items() if k not in ('why', 'other', 'blockers')}; p['ok'] = True
+        out.append(p)
+    r['places'] = out; r['ok'] = sum(1 for p in out if p['ok'])
+    return r
+
+def chosen(res, value, taken=None, released=()):
     """The places an addition names (value: {places: [ids]} or {all: true}), as rows; (rows, why) with why None when
-    every named place is in the search and can take a tag."""
+    every named place is in the search and can take a tag. taken: (page, run) -> character ranges the additions before
+    it hold, which "all" leaves out (review 11 L1: the page showed those places as not tickable). released: the keys of
+    forms the reviewer decided to leave untagged, which no longer block a place (L3)."""
+    res = release(res, released)
     if not isinstance(res, dict) or res.get('state') != 'found': return [], {'listed': 'already listed', 'held': 'already listed'}.get((res or {}).get('state'), 'not in the PDF')
     by = {p['id']: p for p in res['places']}
-    if value.get('all') is True: pick = [p for p in res['places'] if p['ok']]
+    if value.get('all') is True:
+        free = lambda p: not taken or not any(x <= b_ and a_ <= y for pg, m, x, y in segments(p['rows']) for a_, b_ in taken.get((pg, m)) or [])
+        pick = [p for p in res['places'] if p['ok'] and free(p)]
     else:
         ids = [i for i in value.get('places') or [] if isinstance(i, str)]
         if not ids: return [], 'no places chosen'

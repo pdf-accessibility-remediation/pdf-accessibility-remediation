@@ -2016,6 +2016,7 @@ function langRowFirst(row) {                            // a row's decision ("Ap
   return row.querySelector('.lang-btns button:not([disabled])') ||
     [...row.querySelectorAll('button, select, input')].find(x => !x.closest('.lang-dupe') && !x.disabled && !x.closest('[hidden]'));
 }
+const langDecs = () => Object.fromEntries(Object.entries(state.decisions).filter(([k]) => k.startsWith('language:')));   // review 11 L3
 const langOthers = form => langAdds().filter(a => normKey(a.target) !== normKey(form)).map(a => ({ target: a.target, value: a.value }));
 const langAdds = () => state.additions.filter(a => a.kind === 'language_form');
 const langNameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || c;
@@ -2094,7 +2095,7 @@ async function langRowPlaces(b, act) {                 // "Change Places" on an 
   if (act === 'rowplaces') {
     if (!box.hidden) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
     let s, r;
-    try { [s, r] = await post('/lang-find', { form: a.target, others: langOthers(a.target) }); } catch (e) { s = 0; r = {}; }
+    try { [s, r] = await post('/lang-find', { form: a.target, others: langOthers(a.target), decisions: langDecs() }); } catch (e) { s = 0; r = {}; }
     if (s !== 200 || r.state !== 'found') { box.hidden = false; box.innerHTML = '<p class="field-err">' + esc(r.error || 'The places could not be found again.') + '</p>'; return; }
     box.innerHTML = langRowPlacesHtml(a, r); box.hidden = false; btn.setAttribute('aria-expanded', 'true');
     if (a.value && a.value.all) box.dataset.all = '1';
@@ -2119,7 +2120,7 @@ async function langAddFind() {
   if (mine) { const row = document.getElementById('card-' + aid(mine)); if (row) langDupe(row, LADD_DUPE_ADDED); return; }
   st.textContent = 'Searching the PDF…';
   let s, b;
-  try { [s, b] = await post('/lang-find', { form: typed, others: langOthers(typed) }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  try { [s, b] = await post('/lang-find', { form: typed, others: langOthers(typed), decisions: langDecs() }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   st.textContent = '';
   if (s !== 200) return langAddErr(b.error || 'The PDF\'s text could not be searched.');
   LADD = { typed, res: b, picked: null, lang: null };
@@ -2158,6 +2159,10 @@ async function langAddCustomUse() {
 }
 // what an addition records of its places (review 09 L2): every place, past the ones listed, only while "Select All" stands
 // and the list was cut; a box changed after it (the change handlers clear the flag) records the ids ticked
+function localDay() {                                    // review 11 L2: the reviewer's own date, not UTC's
+  const d = new Date(), z = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
+}
 function langAddValue(picked, selectAll, r) {
   return selectAll && r.more ? { all: true, count: r.ok } : { places: [...picked], count: [...picked].length };
 }
@@ -2169,7 +2174,7 @@ function langAddSave() {
   if (!picked.size && !all) { say('Select at least one place.'); const c = document.querySelector('#langAddResult input[data-pid]'); if (c) c.focus(); return; }
   if (!lang) { sel.setAttribute('aria-invalid', 'true'); say('Choose the language of these places.'); sel.focus(); return; }
   const pv = langAddValue(picked, LADD.all, r), count = pv.count;
-  state.additions.push({ kind: 'language_form', target: r.form, value: Object.assign({ lang, added_on: new Date().toISOString().slice(0, 10) }, pv) });
+  state.additions.push({ kind: 'language_form', target: r.form, value: Object.assign({ lang, added_on: localDay() }, pv) });
   LADD = null; persist(); renderLanguages(); progress();
   const st = document.getElementById('langAddStatus');
   document.getElementById('langAddOpen').focus();

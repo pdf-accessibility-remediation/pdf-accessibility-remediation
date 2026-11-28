@@ -537,7 +537,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 if not isinstance(f, str) or len(f) > 200: return self.send(400, {'error': 'Type the word or phrase as the PDF prints it, in 200 characters or fewer.'})
                 if not data.get('word_forms_addable'): return self.send(400, {'error': 'The PDF\'s text can\'t be searched for this review.'})
                 others = [a for a in body.get('others') or [] if isinstance(a, dict) and isinstance(a.get('target'), str)][:500] if isinstance(body.get('others'), list) else []
-                try: return self.send(200, core.word_form_view(word_search().find(f), others, word_search()))
+                decs = body.get('decisions') if isinstance(body.get('decisions'), dict) else {}   # review 11 L3: forms left untagged
+                try: return self.send(200, core.word_form_view(word_search().find(f), others, word_search(), core.released_keys(items, decs)))
                 except Exception: return self.send(500, {'error': 'The PDF\'s text could not be searched.'})
             if self.path == '/acrobat' and not ocr_only and copies is not None:   # #143: a review copy, opened at a page
                 return self.send(*acrobat_open(body))

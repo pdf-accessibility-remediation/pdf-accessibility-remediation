@@ -331,3 +331,44 @@ const out = [langAddValue(every, true, r), langAddValue(afterUntick, false, r), 
     ids = [p['id'] for p in s.find('kyū')['places']]
     rows, why = addform.chosen(s.find('kyū'), {'places': ids[:1]})
     assert why is None and len(rows) == 1
+
+
+# ------------------------------------------------------------------ round 12 (review 11, L1-L4)
+def test_select_all_leaves_out_places_an_earlier_addition_holds(tmp_path):
+    """L1: "all" is resolved without the places the additions before it hold, as the page showed them (not tickable),
+    so the later addition is not refused whole."""
+    s = search(pdf(tmp_path))
+    first = addition('Tale of Genji', [s.find('Tale of Genji')['places'][0]['id']])
+    later = addition('Tale', all_=True)                                   # its one place is inside "Tale of Genji"
+    wo = {}
+    assert [r['why'] for r in core.add_entries(wo, [first, later], {}, 'Kim', forms=s)] == ['no places chosen']
+    later2 = addition('kyū', all_=True)                                   # places elsewhere: all of them taken
+    wo = {}
+    assert core.add_entries(wo, [first, later2], {}, 'Kim', forms=s) == [] and wo['language_parts']['forms'][1]['places'] == 2
+
+def test_a_form_left_untagged_by_the_reviewer_no_longer_blocks(tmp_path):
+    """L3: the page sends its language decisions; a form the reviewer leaves untagged releases its places in the search,
+    and at Finish (the form not tagged in the work order as decided) the addition is accepted."""
+    s = search(pdf(tmp_path))
+    (p,) = s.find('Genji alone')['places']
+    assert not p['ok'] and p['blockers'] == [K]
+    items = [{'id': 'language:' + K, 'kind': core.LANG_KIND, 'ai': 'ja-Latn', 'context': {'form_key': K}}]
+    assert core.released_keys(items, {}) == [] and core.released_keys(items, {'language:' + K: {'status': 'rejected'}}) == [K]
+    v = core.word_form_view(s.find('Genji alone'), (), s, [K])
+    assert v['places'][0]['ok'] and s.find('Genji alone')['places'][0]['ok'] is False      # the cached search is unchanged
+    wo = {'language_parts': lp_with_genji()}; wo['language_parts']['forms'][0].update(tag=False, decided='untagged')
+    assert core.add_entries(wo, [addition('Genji alone', [p['id']])], {}, 'Kim', forms=s) == []
+    wo2 = {'language_parts': lp_with_genji()}                                                # still tagged: refused
+    assert core.add_entries(wo2, [addition('Genji alone', [p['id']])], {}, 'Kim', forms=s)[0]['why'] == "a place can't take a language tag"
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert page.count('decisions: langDecs()') == 2
+
+def test_a_form_name_with_a_straight_quote_keeps_its_fix_text():
+    """L4."""
+    why = 'overlaps the word form "the "Kokin" anthology", which you tagged'
+    assert core.fix(why, 10).startswith('A place of this word form overlaps a word form you tagged.')
+
+def test_the_date_of_an_addition_is_the_local_date():
+    """L2: the reviewer's own day (getFullYear, getMonth, getDate), never the UTC day of toISOString."""
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert 'added_on: localDay()' in page and "toISOString().slice(0, 10)" not in page
