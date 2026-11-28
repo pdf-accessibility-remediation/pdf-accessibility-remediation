@@ -2077,7 +2077,7 @@ function langAddErr(msg, html, note) {                   // a message under the 
   if (!msg) { f.removeAttribute('aria-invalid'); e.hidden = true; e.innerHTML = ''; e.classList.remove('field-err'); return; }   // field and keeps focus
   e.innerHTML = '<span>' + (html ? msg : esc(msg)) + '</span><button type="button" class="msg-x" data-ladd="errx" aria-label="Dismiss"><span aria-hidden="true">×</span></button>';
   e.hidden = false; e.classList.toggle('field-err', !note);   // note: a duplicate, not an error of the field: said in the status line
-  if (note) { f.removeAttribute('aria-invalid'); const st = document.getElementById('langAddStatus'); if (st) st.textContent = e.textContent.replace(/×$/, ''); }
+  if (note) { f.removeAttribute('aria-invalid'); const st = document.getElementById('langAddStatus'); if (st) { st.classList.add('sr-only'); st.textContent = e.textContent.replace(/×$/, ''); } }   // said, not shown twice
   else { f.setAttribute('aria-invalid', 'true'); f.focus(); }
 }
 function ctxHtml(p) {                                    // round 12: the place's words around the form, the form in bold
@@ -2141,7 +2141,7 @@ async function langAddFind() {
   if (!typed.trim()) return langAddErr(LADD_EMPTY);
   const mine = langAdds().find(a => normKey(a.target) === normKey(typed));      // round 12: already added: a note with a link to its row
   if (mine) return langAddErr(esc(LADD_DUPE_ADDED) + ' See ' + '<a href="#" data-ladd="goto" class="lang-link" data-go="' + esc(JSON.stringify({ added: aid(mine) })) + '">here</a>', true, true);
-  st.textContent = 'Searching the PDF…';
+  st.classList.remove('sr-only'); st.textContent = 'Searching the PDF…';
   let s, b;
   try { [s, b] = await post('/lang-find', { form: typed, others: langOthers(typed), decisions: langDecs() }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
   st.textContent = '';
