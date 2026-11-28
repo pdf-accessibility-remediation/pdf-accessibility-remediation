@@ -210,8 +210,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         try:
             t = time.time()
             if src['kind'] == 'input':                  # review 13 M1: the input's boxes per place, kept per sha256
-                with bx_lock: rc = bx['rects'].setdefault(key[2], {})
-                res = LB.from_places(src['pdf'], src['places'], rects=rc)
+                rc, lk = kept_rects(key[2])
+                with lk: res = LB.from_places(src['pdf'], src['places'], rects=rc)   # review 15 M1: one user of the kept dict at a time
             else: res = LB.from_tags(src['pdf'], data.get('pdf'), src['places'])
             res['seconds'] = round(time.time() - t, 1); res['sha256'] = key[2]
             with bx_lock:
@@ -222,6 +222,11 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             with bx_lock: bx['failed'].add(key)
         finally:
             with bx_lock: bx['busy'].discard(key)
+    def kept_rects(sha):
+        """The kept boxes of the input PDF with this sha256, and the lock every use of them holds (review 15 M1: the worker
+        and a page link must not fill the same dict at once)."""
+        with bx_lock:
+            return bx['rects'].setdefault(sha, {}), bx.setdefault('rect_locks', {}).setdefault(sha, threading.Lock())
     def boxes(start=True):
         """(source, result or None, 'ready' | 'preparing' | 'failed' | 'none')."""
         src = box_source()
@@ -401,10 +406,11 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         rows = {(it.get('context') or {}).get('form_key'): it for it in items if it.get('kind') == core.LANG_KIND}
         if form is not None and (not isinstance(form, str) or form not in rows): return 400, {'error': 'That word form is not in this review.'}
         src, res, st_ = boxes()
-        if not show_all and st_ == 'preparing' and src and src.get('kind') == 'input':   # review 13 M1: a page link doesn't wait
-            from lib import langboxes as LB0                                               # for the whole book: its own pages
-            with bx_lock: rc = bx['rects'].setdefault(AC_sha(src['pdf']), {})
-            try: res = dict(LB0.from_places(src['pdf'], src['places'], rects=rc, pages={page - 1, page, page + 1}), sha256=AC_sha(src['pdf']))
+        if not show_all and st_ in ('preparing', 'failed') and src and src.get('kind') == 'input':   # review 13 M1: a page link doesn't
+            from lib import langboxes as LB0                       # wait for the whole book (or give up with it: review 15 M1): its own pages
+            rc, lk = kept_rects(AC_sha(src['pdf']))
+            try:
+                with lk: res = dict(LB0.from_places(src['pdf'], src['places'], rects=rc, pages={page - 1, page, page + 1}), sha256=AC_sha(src['pdf']))
             except Exception: res = None
             st_ = 'ready' if res is not None else 'failed'
         if st_ == 'preparing': return 409, {'preparing': True, 'error': 'The boxes are being prepared.'}

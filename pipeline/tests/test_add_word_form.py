@@ -552,3 +552,25 @@ def test_round14_panel_items():
     assert '<span class="lang-acts2"><button type="button" data-ladd="rowplaces"' in p              # 5: one line
     assert '--warn: #9a4f0a;' in p and '--warn: #d98c3f;' in p                                       # 4
     assert 'Show PDF \' + esc(r[0])' in p and "The full copy can be slow to open on a large book." in p   # 7
+
+
+# ------------------------------------------------------------------ round 16 (review 15)
+def test_two_threads_box_pages_of_one_kept_dict_without_error(tmp_path):
+    """M1: the whole-book worker and a page link use the same kept boxes; the server holds one lock per input around
+    every use, so the dict is never filled by two threads at once. Here, many rounds of two threads under that lock."""
+    import threading as th
+    from lib import langboxes as LB
+    src = langpdf.build(str(tmp_path / 'm.pdf'), RUNS * 4)
+    places = {K: {'form': 'Genji', 'lang': 'ja-Latn', 'rows': [(1, [(2, 32, 36)])]}, 'k2': {'form': 'kyū', 'lang': 'ja-Latn', 'rows': [(1, [(5, 12, 14)])]}}
+    errors = []
+    for _ in range(20):
+        rc, lk = {}, th.Lock()
+        def work(pages):
+            try:
+                with lk: LB.from_places(src, places, rects=rc, pages=pages)
+            except Exception as e: errors.append(repr(e))
+        ts = [th.Thread(target=work, args=(None,)), th.Thread(target=work, args=({1},))]
+        [t.start() for t in ts]; [t.join() for t in ts]
+    assert errors == []
+    page = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
+    assert page.count('with lk: ') == 2 and "st_ in ('preparing', 'failed')" in page     # both users hold it; a failed book too
