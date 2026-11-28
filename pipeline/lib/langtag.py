@@ -131,50 +131,71 @@ def _private_region(r):
     r = r.lower()
     return r in ('aa', 'zz') or len(r) == 2 and (r[0] == 'q' and 'm' <= r[1] <= 'z' or r[0] == 'x')
 
+CUSTOM_COLLECTION = 'This tag names a group of languages, not one language. Choose the language itself.'   # Patrick, round 10
+CUSTOM_DEPRECATED = 'This tag is no longer in use.'
+CUSTOM_MESSAGES = {'invalid': CUSTOM_REFUSED, 'collection': CUSTOM_COLLECTION, 'deprecated': CUSTOM_DEPRECATED}
+
 def custom(value):
-    """A person's own language tag ("Custom Tag" on the review page, Patrick 6g): the canonical tag when value is a
-    well-formed BCP 47 tag of registered subtags (a language, then optionally a script, a region and variants; no
-    extensions or private use), else None. Canonical as the pipeline's other tags: case, the shortest language subtag, a
-    deprecated language or region replaced by its preferred value, a suppressed script left out ('ms-Latn' → 'ms',
-    'en-Latn-US' → 'en-US'). Refused (review 07, M3): tags with no voice to switch to (und, mul, mis, zxx: the registry's
-    special scope), the scripts Zyyy, Zxxx and Zzzz, private use (qaa-qtz, Qaaa-Qabx, AA, QM-QZ, XA-XZ, ZZ), a deprecated
-    region with no preferred value, a variant given twice, and a variant whose registered Prefix the tag before it doesn't
-    start with ('fr-hepburn'; 'ja-Latn-hepburn' passes; a variant with no Prefix fits any tag, RFC 5646 §3.1.8)."""
+    """A person's own language tag ("Custom Tag" on the review page, Patrick 6g): the canonical tag, or None (see
+    custom_why for why)."""
+    return custom_why(value)[0]
+
+def custom_why(value):
+    """(the canonical tag, None) when value is a well-formed BCP 47 tag of registered subtags (a language, then optionally
+    a script, a region and variants; no extensions or private use), else (None, why): 'invalid', 'collection' or
+    'deprecated' (CUSTOM_MESSAGES words each for the page). Canonical as the pipeline's other tags: case, the shortest
+    language subtag, a deprecated language, region or variant replaced by its preferred value, a suppressed script left
+    out ('ms-Latn' → 'ms', 'en-Latn-US' → 'en-US').
+    Refused as invalid (review 07, M3): tags with no voice to switch to (und, mul, mis, zxx: the registry's special scope),
+    the scripts Zyyy, Zxxx and Zzzz, private use (qaa-qtz, Qaaa-Qabx, AA, QM-QZ, XA-XZ, ZZ), a variant given twice, and a
+    variant whose registered Prefix the tag before it doesn't start with ('fr-hepburn'; 'ja-Latn-hepburn' passes; a
+    variant with no Prefix fits any tag, RFC 5646 §3.1.8). Refused as a collection (round 10, review 09 L1): a language
+    whose Scope is collection ("Bihari languages"), which no voice reads. Refused as deprecated (round 10): a deprecated
+    language, region, script or variant with no replacement (vaidika, CS)."""
     t = norm(value) if isinstance(value, str) else None
-    if not t: return None
-    reg = _registry(); parts = t.split('-')
+    if not t: return None, 'invalid'
+    reg = _registry(); parts = t.split('-'); dep = reg.get('deprecated') or {}
     lang = SHORT.get(parts[0], parts[0])
     info = reg['language'].get(lang)
-    if info is None or lang == 'qaa': return None
-    if isinstance(info, dict) and info.get('preferred'): lang = info['preferred']; info = reg['language'].get(lang, 0)
-    if isinstance(info, dict) and info.get('scope') in ('special', 'private-use'): return None
+    if info is None or lang == 'qaa': return None, 'invalid'
+    if isinstance(info, dict) and info.get('deprecated'):
+        if not info.get('preferred'): return None, 'deprecated'
+        lang = info['preferred']; info = reg['language'].get(lang, 0)
+    if isinstance(info, dict) and info.get('scope') in ('special', 'private-use'): return None, 'invalid'
+    if isinstance(info, dict) and info.get('scope') == 'collection': return None, 'collection'
     rest, out = parts[1:], [lang]
     if rest and len(rest[0]) == 4 and rest[0].isalpha():
         sc = rest[0].lower()
-        if sc not in reg['script'] or sc in NO_VOICE_SCRIPTS or sc.startswith('qa'): return None
-        if not (isinstance(info, dict) and str(info.get('suppress', '')).lower() == sc): out.append(rest[0])
+        if sc not in reg['script'] or sc in NO_VOICE_SCRIPTS or sc.startswith('qa'): return None, 'invalid'
+        if sc in (dep.get('script') or {}):
+            if not dep['script'][sc]: return None, 'deprecated'
+            sc = dep['script'][sc]
+        if not (isinstance(info, dict) and str(info.get('suppress', '')).lower() == sc): out.append(sc.title())
         rest = rest[1:]
     if rest and (len(rest[0]) == 2 and rest[0].isalpha() or len(rest[0]) == 3 and rest[0].isdigit()):
         rg = reg['region'].get(rest[0].lower(), None) if isinstance(reg['region'], dict) else (0 if rest[0].lower() in reg['region'] else None)
-        if rg is None or _private_region(rest[0]): return None
+        if rg is None or _private_region(rest[0]): return None, 'invalid'
         if isinstance(rg, dict) and rg.get('deprecated'):
-            if not rg.get('preferred'): return None
+            if not rg.get('preferred'): return None, 'deprecated'
             out.append(rg['preferred'])
         else: out.append(rest[0])
         rest = rest[1:]
     seen = set()
     for v in rest:
         vl = v.lower()
-        if vl in seen: return None
+        if vl in (dep.get('variant') or {}):
+            if not dep['variant'][vl]: return None, 'deprecated'
+            vl = dep['variant'][vl]
+        if vl in seen: return None, 'invalid'
         seen.add(vl)
         variants = reg['variant']
-        if vl not in variants: return None
+        if vl not in variants: return None, 'invalid'
         prefixes = variants.get(vl) if isinstance(variants, dict) else []
         before = '-'.join(out).lower()
-        if prefixes and not any(before == p.lower() or before.startswith(p.lower() + '-') for p in prefixes): return None
-        out.append(v)
+        if prefixes and not any(before == p.lower() or before.startswith(p.lower() + '-') for p in prefixes): return None, 'invalid'
+        out.append(vl)
     tag = '-'.join(out)
-    return norm(tag) if norm(tag) else None
+    return (norm(tag), None) if norm(tag) else (None, 'invalid')
 
 def registered(tag):
     """True for a tag custom() would give back unchanged: a person's custom tag the executor may write."""

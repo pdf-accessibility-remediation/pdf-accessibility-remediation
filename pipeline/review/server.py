@@ -529,8 +529,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 return self.send(200, {'closed': True})
             if self.path == '/lang-tag' and not ocr_only:   # Patrick (6g): "Custom Tag": a well-formed tag of registered subtags, canonical
                 from lib import langtag
-                t = langtag.custom(body.get('tag')) if isinstance(body.get('tag'), str) and len(body['tag']) <= 64 else None
-                if not t: return self.send(400, {'error': langtag.CUSTOM_REFUSED})   # Patrick, round 08
+                t, why = langtag.custom_why(body.get('tag')) if isinstance(body.get('tag'), str) and len(body['tag']) <= 64 else (None, 'invalid')
+                if not t: return self.send(400, {'error': langtag.CUSTOM_MESSAGES[why], 'code': why})   # Patrick, rounds 08 and 10
                 return self.send(200, {'tag': t, 'name': langtag.name(t)})
             if self.path == '/lang-find' and not ocr_only:   # "Add a Word Form": every place a typed word or phrase occurs (item 13)
                 f = body.get('form')

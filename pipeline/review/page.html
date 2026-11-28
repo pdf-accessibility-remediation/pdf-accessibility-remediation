@@ -2150,7 +2150,7 @@ async function langAddCustomUse() {
   const f = document.getElementById('langAddTag'), err = document.getElementById('langAddTagErr');
   let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
-  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   LADD.lang = b.tag; LADD.picked = langAddPicked();
   document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
@@ -2226,11 +2226,13 @@ langBox.addEventListener('keydown', e => {
 var BOXES = null, boxPoll = null;                        // var: boxesLoad runs at boot, before this line (a let here was a TDZ error)
 var CUSTOM_NAMES = {};                                   // 6g: names the server gave for custom tags this session
 var CUSTOM_REFUSED = 'This is not a valid language tag. A tag is a language code, sometimes followed by a script or region, such as ja-Latn or haw.';   // lib/langtag.py CUSTOM_REFUSED: keep in step
+var CUSTOM_MSGS = { collection: 'This tag names a group of languages, not one language. Choose the language itself.',   // lib/langtag.py
+  deprecated: 'This tag is no longer in use.' };                                                                        //   CUSTOM_MESSAGES: keep in step
 async function langCustom(row) {                         // "Use This Tag": the server checks the tag (registered subtags) and gives its canonical form
   const f = row.querySelector('input[data-lang="customfield"]'), err = document.getElementById(f.getAttribute('aria-describedby'));
   let s, b;
   try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
-  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   const id = row.dataset.id;
   langSet(id, 'changed', b.tag); persist(); langRedrawRow(id); progressLang();

@@ -407,7 +407,11 @@ def test_6g_custom_tag_is_checked_canonical_and_applied(R, monkeypatch, tmp_path
         assert st == 400 and json.loads(b)['error'] == ('This is not a valid language tag. A tag is a language code, sometimes '
                                                         'followed by a script or region, such as ja-Latn or haw.')   # Patrick, round 08
         st, b, _ = call(port, '/lang-tag', {'tag': 'fr-hepburn'})                  # review 07 M3: a variant out of place
-        assert st == 400 and json.loads(b)['error'] == langtag.CUSTOM_REFUSED
+        assert st == 400 and json.loads(b) == {'error': langtag.CUSTOM_REFUSED, 'code': 'invalid'}
+        st, b, _ = call(port, '/lang-tag', {'tag': 'bih'})                         # round 10: a collection of languages
+        assert st == 400 and json.loads(b) == {'error': 'This tag names a group of languages, not one language. Choose the language itself.', 'code': 'collection'}
+        st, b, _ = call(port, '/lang-tag', {'tag': 'sa-Latn-vaidika'})             # round 10: deprecated, no replacement
+        assert st == 400 and json.loads(b) == {'error': 'This tag is no longer in use.', 'code': 'deprecated'}
     finally: stop(port, t)
     data = core.load(str(R / 'review_items.json')); ai = core.load(str(R / 'workorder.ai.json'))
     lid = next(it['id'] for it in data['items'] if it.get('kind') == core.LANG_KIND)
@@ -452,7 +456,10 @@ def test_round08_custom_tag_refusal_text_in_the_page_fallback():
     from lib import langtag
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "var CUSTOM_REFUSED = '" + langtag.CUSTOM_REFUSED + "';" in page
-    assert 'err.textContent = b.error || CUSTOM_REFUSED;' in page and "'This is not a valid language tag.'" not in page
+    assert 'err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;' in page and "'This is not a valid language tag.'" not in page
+    assert page.count('err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;') == 2   # "Change Language" and "Add a Word Form"
+    for code, msg in langtag.CUSTOM_MESSAGES.items():                                  # round 10: the page's own words, by the server's code
+        if code != 'invalid': assert f"{code}: '{msg}'" in page, code
 
 
 def test_round08_gap_links_never_nest(tmp_path):

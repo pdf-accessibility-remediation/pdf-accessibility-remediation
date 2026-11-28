@@ -10,6 +10,8 @@ Kept, keys in lower case:
 - script: [subtag, …];
 - region: {subtag: 0, or {"deprecated": true, "preferred": …}} (a deprecated region's Preferred-Value, review 07 M3);
 - variant: {subtag: [prefix, …]} (each variant's registered Prefix tags, in canonical case; [] when it has none);
+- deprecated: {"variant": {subtag: its Preferred-Value or null}, "script": {…}} (round 10: a deprecated subtag with no
+  replacement is refused, one with a replacement is replaced);
 - source: the registry's File-Date and where it came from.
 Ranges ("qaa..qtz", "Qaaa..Qabx", "QM..QZ", "XA..XZ": private use) are left out, so custom() refuses them. Extlang,
 grandfathered and redundant records are left out (custom() never writes them). --changes-since lists the subtags added
@@ -39,7 +41,7 @@ def records(text):
 def convert(text):
     recs = records(text)
     head = recs[0]
-    reg = {'language': {}, 'region': {}, 'script': [], 'variant': {},
+    reg = {'language': {}, 'region': {}, 'script': [], 'variant': {}, 'deprecated': {'variant': {}, 'script': {}},
            'source': f"IANA Language Subtag Registry, File-Date {head.get('File-Date', ['?'])[0]} "
                      f"(https://www.iana.org/assignments/language-subtag-registry)"}
     for r in recs[1:]:
@@ -57,8 +59,10 @@ def convert(text):
             reg['region'][s] = info or 0
         elif typ == 'script':
             reg['script'].append(s)
+            if r.get('Deprecated'): reg['deprecated']['script'][s] = (info.get('preferred') or '').lower() or None
         elif typ == 'variant':
             reg['variant'][s] = list(r.get('Prefix') or [])
+            if r.get('Deprecated'): reg['deprecated']['variant'][s] = (info.get('preferred') or '').lower() or None
     return reg, recs
 
 
@@ -84,7 +88,7 @@ def main():
     with open(a.registry, encoding='utf-8') as f: text = f.read()
     reg, recs = convert(text)
     with open(a.out, 'w', encoding='utf-8') as f: json.dump(reg, f, ensure_ascii=False, separators=(',', ':'), sort_keys=True)
-    print(reg['source'], {k: len(v) for k, v in reg.items() if k != 'source'})
+    print(reg['source'], {k: len(v) for k, v in reg.items() if k not in ('source', 'deprecated')}, {k: len(v) for k, v in reg['deprecated'].items()})
     if a.changes_since:
         for c in changes(recs, a.changes_since): print('\t'.join(c))
 

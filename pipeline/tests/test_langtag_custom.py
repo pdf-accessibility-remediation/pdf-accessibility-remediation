@@ -51,3 +51,24 @@ def test_the_converter_reads_the_registry_format(tmp_path):
     assert reg['variant'] == {'testvar': ['xx-Latn', 'xx']} and 'File-Date 2030-01-01' in reg['source']
     ch = conv.changes(recs, '2029-12-31')
     assert ('added', 'variant', 'testvar', '2030-01-01', 'A test continued') in ch and ('deprecated', 'region', 'YY', '2030-01-01', 'Old (preferred: ZY)') in ch
+
+
+def test_a_collection_is_refused_with_its_own_reason():
+    """Round 10 (review 09 L1): a language whose Scope is collection names a group, which no voice reads."""
+    assert langtag.custom_why('bih') == (None, 'collection') and langtag.custom_why('bh') == (None, 'collection')   # bh → bih
+    assert langtag.CUSTOM_MESSAGES['collection'] == 'This tag names a group of languages, not one language. Choose the language itself.'
+
+
+def test_a_deprecated_subtag_with_no_replacement_is_refused():
+    """Round 10: variants as regions already were; a language too. One with a replacement is replaced."""
+    for t in ('sa-Latn-vaidika', 'sa-laukika', 'hy-arevela', 'en-CS', 'agp'):
+        assert langtag.custom_why(t) == (None, 'deprecated'), t
+    assert langtag.custom('ja-Latn-hepburn-heploc') == 'ja-Latn-hepburn-alalc97' and langtag.custom('dek') == 'sqm'
+    assert langtag.CUSTOM_MESSAGES['deprecated'] == 'This tag is no longer in use.'
+    reg = langtag._registry()
+    assert reg['deprecated']['variant'] == {'arevela': None, 'arevmda': None, 'heploc': 'alalc97', 'laukika': None, 'vaidika': None}
+
+
+def test_every_refusal_has_a_message():
+    for t, why in (('klingon', 'invalid'), ('fr-hepburn', 'invalid'), ('bih', 'collection'), ('agp', 'deprecated')):
+        assert langtag.custom_why(t)[1] == why and langtag.CUSTOM_MESSAGES[why]
