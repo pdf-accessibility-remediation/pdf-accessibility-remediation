@@ -338,7 +338,8 @@ def test_codes_only_in_the_status_and_the_list():
     the fold headings, the AI's line, the guess or the PDF's own tags line."""
     import re
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert len(re.findall(r'langCode\(', page)) == 2                                 # its definition and the status's val()
+    assert len(re.findall(r'langCode\(', page)) == 3        # its definition, the status's val() and the status of an added word form (#176 round 08)
+    assert "'<div class=\"lang-meta lang-status\">Added by a person: ' + esc(langNameOf((a.value || {}).lang)) + langCode(" in page
     assert "const val = (name, code) => esc(name || code || '') + langCode(name ? code : '');" in page
     assert "'>' + esc(x.name) + ' · ' + esc(x.code) + '</option>'" in page             # the list keeps "Japanese · ja"
 

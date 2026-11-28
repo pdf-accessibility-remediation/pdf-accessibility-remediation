@@ -255,7 +255,8 @@ def check_language_parts(wo, pages, places=None):
 FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evidence', 'current', 'tag', 'person', 'places', 'context', 'custom',
              'decided', 'note', 'rule', 'reading', 'group_approval', 'no_answer',
              'carried',                         # where a publisher's tag sits (review 12, C of #118): to_rows writes it (review 17 §4)
-             'latin_list', 'latin_phrase'}      # proposal 14: the review page's dictionary marks (review 15, M1)
+             'latin_list', 'latin_phrase',      # proposal 14: the review page's dictionary marks (review 15, M1)
+             'added'}                           # #176 round 08 item 13: a word form a person added ({by, on})
 RULES = {'reading'}                                    # lib/hanreading.RULE: the one local rule (#123)
 from lib.langreq import NO_ANSWER   # why a form has no AI answer (#137); one list, so a new reason is never dropped here (#151, review 22 M3)
 READING_KEYS = {'lang', 'langs', 'text', 'with', 'places', 'back'}

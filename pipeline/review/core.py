@@ -1229,18 +1229,26 @@ def ai_mark(t, v):
     d = ((t.get('context') or {}).get('suggested_by_ai') and t.get('default')) or ''
     return {'ai_draft': 'approved' if str(v).strip() == str(d).strip() else 'changed'} if str(d).strip() else {}
 
-def add_entries(wo, additions, adds, reviewer='', mark=False):
+def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
     """The person's own decisions added to wo (in place), each in the shape the AI writes. Returns what was refused:
     [{id, why}]. Only targets listed by addable() are taken, and never one that wo already decides. mark: each added
-    entry carries _card (its add: id), for problems() to name the card a dropped entry came from."""
+    entry carries _card (its add: id), for problems() to name the card a dropped entry came from. forms: the review
+    server's "Add a Word Form" search (review/addform.Search), which every language_form addition is checked against
+    (#176 round 08, item 13); without it such an addition is refused."""
     by_id = {it['id']: it for v in (adds or {}).values() for it in v}
     why = f'added by {reviewer.strip()} in review' if (reviewer or '').strip() else 'added in review'
-    refused, seen = [], set()
+    refused, seen, taken = [], set(), collections.defaultdict(list)
     for a in additions or []:
         a = a if isinstance(a, dict) else {}
         aid = f'add:{a.get("kind")}:{a.get("target")}'
         t, v = by_id.get(aid), a.get('value')
         def no(reason): refused.append({'id': aid, 'why': reason})
+        if a.get('kind') == 'language_form':               # "Add a Word Form": no addable target, the search is the list
+            if aid in seen: no('added twice'); continue
+            seen.add(aid)
+            w_ = add_form(wo, a, forms, reviewer, {'_card': aid} if mark else {}, taken)
+            if w_: no(w_)
+            continue
         if t is None: no('not something the review can add (a decision the AI made is changed on its card)'); continue
         if aid in seen: no('added twice'); continue
         seen.add(aid)
@@ -1269,6 +1277,82 @@ def add_entries(wo, additions, adds, reviewer='', mark=False):
             v = v if isinstance(v, dict) else {}
             wo['move_section'] = have + [{'pages': [_int(p) for p in (v.get('pages') or [])], 'before_page': _int(v.get('before_page')), 'why': why, **tag}]
     return refused
+
+def add_form(wo, a, search, reviewer, tag, taken):
+    """One "Add a Word Form" addition into wo's language_parts (#176 round 08, item 13): a form of group "added", tagged
+    with the person's language, its rows the places the search gives and the person chose. Returns why it is refused, or
+    None. taken: (page, run) -> character ranges of the additions before it, which a later one may not overlap."""
+    from review import addform
+    v = a.get('value') if isinstance(a.get('value'), dict) else {}
+    if search is None: return 'the PDF\'s text can\'t be searched here'
+    lang = str(v.get('lang') or '').strip(); custom = False
+    if not langtag.valid_part(lang):
+        c = langtag.custom(lang)
+        if not c: return 'not a language tag the PDF can take'
+        lang, custom = c, not langtag.valid_part(c)
+    form = addform.norm(a.get('target'))
+    res = search.find(form)
+    if res.get('state') == 'untagged':                 # a listed form with no row (the AI left it untagged): tagged at its own places
+        lp = wo.get('language_parts') or {}
+        i = addform.listed_form(lp, form)
+        if i is None or lp['forms'][i].get('tag'): return 'already listed'
+        lp['forms'][i].update({'lang': lang, 'tag': True, 'decided': 'added', 'added': {'by': (reviewer or '').strip() or None, 'on': v.get('added_on')},
+                               **({'custom': True} if custom else {}), **({'note': a['note']} if a.get('note') else {}), **tag})
+        return None
+    rows, why = addform.chosen(res, v)
+    if why: return why
+    segs = [(r[0], m, x, y) for r in rows for m, x, y in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1])]
+    if any(x <= y_ and x_ <= y for pg_, m, x, y in segs for x_, y_ in taken[(pg_, m)]): return 'overlaps another added word form'
+    lp = wo.get('language_parts')
+    if lp is None: lp = wo['language_parts'] = {'version': 2, 'forms': [], 'parts': []}
+    elif not langreq.has_forms(lp): return 'this run\'s language tags are in an older form'
+    for pg_, m, x, y in segs: taken[(pg_, m)].append((x, y))
+    fi = len(lp['forms'])
+    lp['forms'].append({'key': f'added|{form}', 'form': form, 'group': 'added', 'class': ['added'], 'lang': lang, 'tag': True,
+                        'places': len(rows), 'decided': 'added', 'added': {'by': (reviewer or '').strip() or None, 'on': v.get('added_on')},
+                        **({'custom': True} if custom else {}), **({'note': a['note']} if a.get('note') else {}), **tag})
+    for r in rows:
+        if isinstance(r[1], int): lp['parts'].append([r[0], r[1], r[2], r[3], fi])
+        else: lp['parts'].append([r[0], r[1], fi] + ([r[2]] if len(r) > 2 else [])); lp['version'] = 3
+    return None
+
+def word_form_search(R, run_dir, data, ai_wo, digest, items):
+    """The review server's "Add a Word Form" search (review/addform.Search) for this review: the PDF the decisions are made
+    on, the AI's language_parts (forms already listed, rows not to overlap), the page labels, the word forms held back
+    (the language step's list, and every candidate the audit found that the list lacks), the pages apply.py rewrites
+    from OCR (page readings, and the pages of OCR words given a reading), the document's language, and where each row
+    sits on the page (its fold and its place there)."""
+    from review import addform
+    labels = _index(digest)[0]
+    lp = ai_wo.get('language_parts') or {}
+    have = {addform.key(f.get('form')) for f in (lp.get('forms') or []) if isinstance(f, dict)} if langreq.has_forms(lp) else set()
+    held = [h for h in (held_back_info(R, run_dir) or {}).get('forms') or [] if isinstance(h, str)]
+    lc = load(os.path.join(R, '_audit', 'lang_candidates.json')) or load(os.path.join(run_dir or R, '_audit', 'lang_candidates.json'))
+    if isinstance(lc, dict):
+        held += [f['form'] for f in langreq.forms(lc.get('places') or []) if addform.key(f['form']) not in have]
+    words = {w.get('id'): w for w in digest.get('ocr_words') or [] if isinstance(w, dict)}
+    rewritten = {r.get('page') for r in ai_wo.get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)}
+    for w in ai_wo.get('ocr_words') or []:
+        if isinstance(w, dict): rewritten |= {p for p in (words.get(w.get('id')) or {}).get('pages') or [] if isinstance(p, int)}
+    where = {}
+    for g in language_summary(items)['groups']:
+        for n_, i in enumerate(g['ids']): where[i] = {'id': i, 'group': g['group'], 'index': n_}
+    forms = lp.get('forms') or []
+    def row_of(f):
+        i = next((k for k, x in enumerate(forms) if x is f), None)
+        return where.get(f'language:{f.get("key") or i}')
+    return addform.Search(data.get('pdf'), lp, labels=labels, held=held, rewritten=rewritten,
+                          doc_lang=(ai_wo.get('document') or {}).get('lang'), row_of=row_of)
+
+def word_form_view(res):
+    """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how
+    many more there are."""
+    from review import addform
+    r = dict(res)
+    if r.get('places') is not None:
+        r['more'] = max(0, len(r['places']) - addform.SHOWN)
+        r['places'] = [{k: v for k, v in p.items() if k != 'rows'} for p in r['places'][:addform.SHOWN]]
+    return r
 
 def unreviewed(items, decisions):
     return [it['id'] for it in items if not (decisions.get(it['id']) or {}).get('status')
@@ -1522,6 +1606,16 @@ FIX = {
     'the first page is after the last': 'The first page comes after the last. Put the lower page number first.',
     'it lands inside its own pages': 'The section would be read before itself. Choose a page outside its own pages, or reject the move.',
     'the same order marks this figure as decoration': 'This figure is also marked as decoration. Keep the alt text or the decoration choice, and reject the other.',
+    # "Add a Word Form" (#176 round 08, item 13): review/core.add_form and review/addform.chosen
+    'the PDF\'s text can\'t be searched here': 'This word form can\'t be checked here. Remove it, and add it again on the review page.',
+    'not a language tag the PDF can take': 'Choose a language from the list, or a valid tag under "Custom Tag".',
+    'already listed': 'This word form is already listed. Remove this addition and decide the word form in its row.',
+    'not in the PDF': 'This word form is no longer found in the PDF\'s text. Remove it.',
+    'no places chosen': 'Select at least one place, or remove this word form.',
+    'a place is no longer in the PDF': 'A place chosen for this word form is no longer in the PDF\'s text. Remove the word form and add it again.',
+    'a place can\'t take a language tag': 'A place chosen for this word form can\'t take a language tag. Remove the word form and add it again.',
+    'overlaps another added word form': 'A place of this word form is also a place of another added word form. Remove one of the two.',
+    'this run\'s language tags are in an older form': 'This run\'s language tags were made by an older version of the pipeline, so no word form can be added. Remove it.',
 }
 CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves', 'its pages overlap another section move',
             'it lands inside the pages of another section move', 'added twice', 'already decided: change it on its card',
@@ -1543,7 +1637,7 @@ def languages():
     named = {**langtag.NAMES, 'en-US': 'English (US)', 'en-GB': 'English (UK)'}
     return sorted(([t, n] for t, n in named.items()), key=lambda x: x[1])
 
-def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=None):
+def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=None, forms=None):
     """The check's verdict on the reviewed order, card by card, and the gaps left after it: ({fields, conflicts, unplaced}, gaps).
     The order is built as for Finish (apply_decisions, add_entries), each entry marked with its card first, then checked.
       fields:    [{card, why, fix, origin, parts?}]  a card whose own value fails a rule (parts: which of a move's page boxes)
@@ -1560,7 +1654,7 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
         except (KeyError, IndexError, TypeError): x = None
         if isinstance(x, dict): x['_card'] = it['id']
     wo = apply_decisions(marked, items, decisions)
-    refused = add_entries(wo, additions, adds, reviewer, mark=True)
+    refused = add_entries(wo, additions, adds, reviewer, mark=True, forms=forms)
     ids = {it['id'] for it in items} | {f'add:{a.get("kind")}:{a.get("target")}' for a in additions or [] if isinstance(a, dict)}
     moves, tables = list(readorder.moves(wo)), list(wo.get('tables') or [])
     dropped = check(R, wo)
@@ -1720,6 +1814,9 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     notes.update({f'add:{a["kind"]}:{a["target"]}': a['note'] for a in additions or [] if a.get('note')})
     changes = diff(ai_wo, wo)
     lang = language_review(items, decisions) if items else None
+    added_forms = sum(1 for a in additions or [] if isinstance(a, dict) and a.get('kind') == 'language_form')
+    if added_forms:                                    # "Add a Word Form" (#176 round 08, item 13): decided by the person who added it
+        lang = {**(lang or {'forms': 0, 'approved': 0, 'changed': 0, 'rejected': 0, 'not_reviewed': 0}), 'added': added_forms}
     if held_back:                                      # #159: word forms not sent; accepted now by this reviewer, or earlier for the same forms
         acc = ({'by': reviewer.strip(), 'date': date, 'count': held_back['count'], 'sha': held_back.get('sha')} if accept_held_back
                else held_back.get('accepted'))

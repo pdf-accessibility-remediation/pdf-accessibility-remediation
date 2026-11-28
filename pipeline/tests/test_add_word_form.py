@@ -1,0 +1,196 @@
+"""#176 round 08 item 13: "Add a Word Form" on the review page's "Languages" section (report 06 §10 with review 07 §2):
+the search (review/addform.py, lib/langcands match_phrase), the addition (review/core.add_entries, add_form), the
+server's /lang-find, Finish, apply.py and verify, review.md's line, and the page's handling. Synthetic pages
+(tests/langpdf.py); no book content."""
+import os, sys, json, copy, hashlib, threading, subprocess
+import pikepdf
+import pytest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import langpdf  # noqa: E402
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+from review import addform, core, server  # noqa: E402
+from lib import langcands  # noqa: E402
+
+K = 'unknown|Genji'
+RUNS = [{'text': 'Hello there and the mono of things'}, {'font': 'F3', 'text': 'Moxibustion kyū is old; kyū works.'},
+        {'text': 'They read the Tale of Genji and Genji alone.'}]
+
+def pdf(tmp_path, name='book.pdf'): return langpdf.build(str(tmp_path / name), RUNS)
+
+def lp_with_genji():
+    """The AI's language_parts: "Genji" (the second, standalone one: run 2, characters 32-36) as a row."""
+    f = {'key': K, 'form': 'Genji', 'group': 'unknown', 'class': ['unknown'], 'lang': 'ja-Latn', 'confidence': 'high', 'why': 'language',
+         'tag': True, 'places': 1}
+    return {'version': 2, 'forms': [f], 'parts': [[1, 2, 32, 36, 0]]}
+
+def search(src, **kw): return addform.Search(src, lp_with_genji(), labels={1: 'iv'}, **kw)
+
+
+# ------------------------------------------------------------------ the search
+def test_every_place_is_found_case_ignored_marks_kept(tmp_path):
+    s = search(pdf(tmp_path))
+    r = s.find('KYŪ')
+    assert r['state'] == 'found' and r['total'] == 2 and r['ok'] == 2 and [p['text'] for p in r['places']] == ['kyū', 'kyū']
+    assert r['places'][0]['label'] == 'iv' and 'Moxibustion kyū is old' in r['places'][0]['context']
+    n = s.find('kyu')
+    assert n['state'] == 'not_found' and n['variants'] == ['kyū']               # "Found with different letters"
+    assert s.find('nothing like this')['state'] == 'not_found' and s.find('   ')['state'] == 'empty'
+
+def test_any_word_is_searched_not_only_the_finders_candidates(tmp_path):
+    """"Hello" and "things" are English and no candidates; a person may still add them."""
+    s = search(pdf(tmp_path))
+    assert s.find('the mono of things')['state'] == 'found'
+    assert langcands.in_english('Hello') and s.find('hello')['state'] == 'found'
+
+def test_a_form_already_listed_opens_its_row(tmp_path):
+    """Review 07 §2.3: any row of the same form, case and spacing ignored, whatever its group."""
+    s = addform.Search(pdf(tmp_path), lp_with_genji(), row_of=lambda f: {'id': 'language:' + f['key'], 'group': 'Japanese (Romanized)', 'index': 0})
+    r = s.find('  genji ')
+    assert r['state'] == 'listed' and r['listed'] == 'Genji' and r['row']['id'] == 'language:' + K
+
+def test_a_held_back_form_opens_where_it_is_listed(tmp_path):
+    r = search(pdf(tmp_path), held=['Moxibustion']).find('moxibustion')
+    assert r['state'] == 'held' and r['listed'] == 'Moxibustion'
+
+def test_an_overlapping_place_cant_be_ticked(tmp_path):
+    """Review 07 §2.1: the listed row is the second "Genji"; "Genji alone" holds that place, so it can't be ticked, and the
+    title "Tale of Genji" (the first "Genji") is free."""
+    s = search(pdf(tmp_path))
+    r = s.find('Genji alone')
+    (p,) = r['places']
+    assert not p['ok'] and p['why'] == 'holds' and p['other'] == 'Genji'
+    t = s.find('Tale of Genji')
+    assert t['places'][0]['ok']
+
+def test_an_english_list_form_starts_unticked(tmp_path):
+    s = search(pdf(tmp_path))
+    assert s.find('mono')['english'] is True and s.find('Tale of Genji')['english'] is False
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert 'const tickAll = !r.english;' in page
+
+def test_a_page_rewritten_from_ocr_is_refused(tmp_path):
+    (p,) = search(pdf(tmp_path), rewritten={1}).find('Tale of Genji')['places']
+    assert not p['ok'] and p['why'] == 'page'
+
+def test_place_ids_are_the_same_in_a_new_search(tmp_path):
+    """The addition names places by id: a later server (a "Review Again") finds the same ids."""
+    src = pdf(tmp_path)
+    assert [p['id'] for p in search(src).find('kyū')['places']] == [p['id'] for p in search(src).find('kyū')['places']]
+
+def test_a_phrase_stops_at_a_bracket(tmp_path):
+    src = langpdf.build(str(tmp_path / 'b.pdf'), [{'font': 'F3', 'text': 'Treated by moxibustion (kyū) twice.'}])
+    assert addform.Search(src, {}).find('moxibustion kyū')['state'] == 'not_found'
+
+
+# ------------------------------------------------------------------ the addition
+def addition(form, places=None, lang='ja-Latn', all_=False):
+    v = {'lang': lang, 'count': 1, 'added_on': '2026-11-27'}
+    v.update({'all': True} if all_ else {'places': places or []})
+    return {'kind': 'language_form', 'target': form, 'value': v}
+
+def test_an_addition_becomes_a_tagged_form_with_its_rows(tmp_path):
+    s = search(pdf(tmp_path))
+    pid = s.find('Tale of Genji')['places'][0]['id']
+    wo = {'language_parts': lp_with_genji()}
+    assert core.add_entries(wo, [addition('Tale of Genji', [pid]), addition('kyū', all_=True)], {}, 'Kim', forms=s) == []
+    f = wo['language_parts']['forms']
+    assert f[1]['form'] == 'Tale of Genji' and f[1]['decided'] == 'added' and f[1]['tag'] and f[1]['added'] == {'by': 'Kim', 'on': '2026-11-27'}
+    assert f[2]['places'] == 2 and wo['language_parts']['parts'][1:] == [[1, 2, 14, 26, 1], [1, 1, 12, 14, 2], [1, 1, 24, 26, 2]]
+    assert f[0]['tag'] and wo['language_parts']['parts'][0] == [1, 2, 32, 36, 0]                # the listed row untouched
+
+def test_refusals_each_have_a_fix(tmp_path):
+    s = search(pdf(tmp_path))
+    wo = {'language_parts': lp_with_genji()}
+    def why(*adds): return [r['why'] for r in core.add_entries(wo, list(adds), {}, 'Kim', forms=s)]
+    whys = [why(addition('Genji', ['x']))[0], why(addition('kyū', []))[0], why(addition('kyū', ['1:9.0-1']))[0],
+            why(addition('Genji alone', [s.find('Genji alone')['places'][0]['id']]))[0],
+            why(addition('Tale of Genji', [s.find('Tale of Genji')['places'][0]['id']], lang='klingon'))[0],
+            why(addition('nothing like this', all_=True))[0], why(addition('Tale', all_=True), addition('Tale', all_=True))[0]]
+    assert whys == ['already listed', 'no places chosen', 'a place is no longer in the PDF', "a place can't take a language tag",
+                    'not a language tag the PDF can take', 'not in the PDF', 'added twice'], whys
+    assert all(w in core.FIX for w in whys + ["the PDF's text can't be searched here", 'overlaps another added word form',
+                                                "this run's language tags are in an older form"])
+    assert core.add_entries({}, [addition('kyū', all_=True)], {}, 'Kim')[0]['why'] == "the PDF's text can't be searched here"
+    assert [x['form'] for x in wo['language_parts']['forms']] == ['Genji', 'Tale']               # only the first "Tale" was added
+
+def test_two_additions_may_not_overlap(tmp_path):
+    s = search(pdf(tmp_path))
+    a = addition('Tale of Genji', [s.find('Tale of Genji')['places'][0]['id']])
+    b = addition('Tale', [s.find('Tale')['places'][0]['id']])
+    wo = {}
+    assert [r['why'] for r in core.add_entries(wo, [a, b], {}, 'Kim', forms=s)] == ['overlaps another added word form']
+
+def test_a_custom_tag_is_canonical_and_marked(tmp_path):
+    s = search(pdf(tmp_path)); wo = {}
+    assert core.add_entries(wo, [addition('kyū', all_=True, lang='TLH')], {}, 'Kim', forms=s) == []
+    f = wo['language_parts']['forms'][0]
+    assert (f['lang'], f.get('custom')) == ('tlh', True)
+
+def test_the_page_keeps_word_form_additions_and_lists_them_apart():
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable)" in page   # never dropped at load (Review Again)
+    assert "const cardAdds = () => state.additions.filter(a => a.kind !== 'language_form');" in page
+    for t in ('Add a Word Form', 'Find in the PDF', 'Add the Word Form', 'Remove This Word Form', 'Searching the PDF…',
+              "document.getElementById('langAddH').focus();", '<legend>Places of "', 'Added by a person: ',
+              "This place can\\'t be tagged: the word is drawn in two pieces.", "This page can\\'t take language tags."):
+        assert t in page, t
+
+def test_a_reopened_session_copies_word_form_additions():
+    """sessions.open_session copies the earlier session's additions as they are (no filter by kind)."""
+    import inspect
+    from review import sessions as S
+    assert "additions = copy.deepcopy(sv.get('additions') or [])" in inspect.getsource(S.open_session)
+
+
+# ------------------------------------------------------------------ end to end: the server, Finish, apply.py, verify
+@pytest.fixture
+def R(tmp_path, monkeypatch):
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off')
+    src = pdf(tmp_path)
+    R = tmp_path / 'run'; R.mkdir()
+    subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(R / '_audit')], check=True, capture_output=True, cwd=PIPE,
+                   env=dict(os.environ, VERAPDF='off'))
+    sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
+    core.save(str(R / 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': sha}, 'language_parts': lp_with_genji()})
+    core.prepare(str(R), str(src))
+    return R
+
+def test_find_finish_apply_and_verify(R, monkeypatch, tmp_path):
+    from test_review_acrobat import call, start
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        st, b, _ = call(port, '/lang-find', {'form': 'Tale of Genji'})
+        r = json.loads(b)
+        assert st == 200 and r['state'] == 'found' and r['more'] == 0 and 'rows' not in r['places'][0]
+        assert call(port, '/lang-find', {'form': 'x' * 201})[0] == 400
+        lid = next(it['id'] for it in core.load(str(R / 'review_items.json'))['items'] if it.get('kind') == core.LANG_KIND)
+        add = [addition('Tale of Genji', [r['places'][0]['id']])]
+        st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {lid: {'status': 'approved'}}, 'additions': add, 'accept_unreviewed': True,
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+        assert st == 200 and json.loads(b).get('finished'), b
+    finally: t.join(15)
+    wo = core.load(str(R / 'workorder.json')); rv = core.load(str(R / 'review.json'))
+    assert [f['form'] for f in wo['language_parts']['forms']] == ['Genji', 'Tale of Genji']
+    assert rv['language']['added'] == 1 and rv['language']['not_reviewed'] == 0
+    out = tmp_path / 'o.pdf'; p = tmp_path / 'wo.json'; p.write_text(json.dumps(wo))
+    subprocess.run([sys.executable, os.path.join(PIPE, 'apply.py'), core.load(str(R / 'review_items.json'))['pdf'], str(p), str(out)],
+                   check=True, capture_output=True, cwd=PIPE, env=dict(os.environ, VERAPDF='off'))
+    log = json.load(open(str(out) + '.log.json'))
+    assert not log['language_parts'].get('refused'), log['language_parts']
+    with pikepdf.open(str(out)) as d:
+        langs = sorted(str(o.Lang) for o in d.objects if isinstance(o, pikepdf.Dictionary) and '/S' in o and '/Lang' in o)
+    assert langs == ['ja-Latn', 'ja-Latn']                                                  # "Genji" and the added title
+
+def test_a_listed_form_with_no_row_is_tagged_at_its_own_places(tmp_path):
+    """A form the AI left untagged (a name, part of English) is listed but has no row: the addition tags that form at its
+    places, never a second form of the same word."""
+    lp = lp_with_genji(); lp['forms'][0].update(tag=False, lang=None, why='name')
+    s = addform.Search(pdf(tmp_path), lp, row_of=lambda f: None)
+    r = s.find('genji')
+    assert r['state'] == 'untagged' and r['why'] == 'name' and r['total'] == 1
+    wo = {'language_parts': copy.deepcopy(lp)}
+    assert core.add_entries(wo, [{'kind': 'language_form', 'target': 'genji', 'value': {'lang': 'ja-Latn', 'all': True, 'added_on': '2026-11-27'}}],
+                            {}, 'Kim', forms=s) == []
+    (f,) = wo['language_parts']['forms']
+    assert (f['tag'], f['lang'], f['decided'], f['added']['by']) == (True, 'ja-Latn', 'added', 'Kim') and wo['language_parts']['parts'] == lp['parts']

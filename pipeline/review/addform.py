@@ -1,0 +1,197 @@
+"""review/addform.py: "Add a Word Form" in the review page's "Languages" section (#176 round 08, item 13; report 06 §10
+with review 07 §2). A person types a word or phrase as the PDF prints it; Search.find() lists every place it occurs in
+the PDF's text, any word at all, not only the finder's candidates, and says which places can take a language tag. The
+person ticks places and picks a language; the addition is checked again when it is applied (core.add_entries) against
+the same search, so no place the search did not give is ever tagged, and no AI request is made.
+
+    s = Search(pdf, lp, labels=…, held=…, rewritten=…, doc_lang=…, row_of=…)
+    s.find('Tale of Genji')   -> {state: empty | listed | held | not_found | found, …}
+
+How places are found:
+- the pages: each page's text (PDFium, read once per server), marks and case folded, holds the phrase's words in a row
+  (a word broken by a hyphen at a line end read joined);
+- the places: the finder's own word splitter on those pages only (lib/langcands.book with only=), words in a row, case
+  ignored and marks kept, a line-end hyphen joined as the finder joins it; places in the shape every word form's places
+  have (segments when a place spans runs, #172), so apply.py places them and verify checks them as any other;
+- what can't take a tag, said in place of the tick box: a word drawn in two pieces the joined reading can't map; a page
+  apply.py refuses for language (a run not in the tag tree, a page rewritten from OCR); a place overlapping a row's place
+  (mcsplit refuses overlaps, which would cost that row's tag too, review 07 §2.1).
+"""
+import os, re, threading, unicodedata, collections
+
+SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select All" takes every one
+CONTEXT = 6                                            # words of context on each side, as the rows show it
+
+def norm(text):
+    """The form as recorded: NFC, single spaces."""
+    return ' '.join(unicodedata.normalize('NFC', str(text or '')).split())
+
+def key(text):
+    """Two forms are the same word form when this is equal: case and spacing ignored, marks kept (review 07 §2.3)."""
+    return norm(text).casefold().replace(' ', '')
+
+def fold(text):
+    """Marks and case removed, for the page filter and for "Found with different letters"."""
+    d = unicodedata.normalize('NFD', str(text or '')).casefold()
+    return unicodedata.normalize('NFC', ''.join(c for c in d if not unicodedata.combining(c)))
+
+_NONWORD = re.compile(r"[^\wʻʼ'’‘ʻ]+")
+
+def _page_fold(t):
+    """A page's text for the filter: folded, every run of non-word characters one space, and a hyphen at a line end
+    joined ("infor-\\nmation")."""
+    t = re.sub('[-­‐]\\s*[\\r\\n]+\\s*|[￾\x02]\\s*', '', fold(t))   # PDFium marks a line-end hyphen U+FFFE
+    return ' ' + _NONWORD.sub(' ', t).strip() + ' '
+
+def place_id(rows):
+    """One occurrence's stable id from its rows ([page, mcid, first, last], or [page, segments(, breaks)] across runs):
+    the same after any later search of the same PDF."""
+    out = []
+    for r in rows:
+        if isinstance(r[1], int): out.append(f'{r[0]}:{r[1]}.{r[2]}-{r[3]}')     # [page, mcid, first, last]
+        else: out.append(f'{r[0]}:' + '+'.join(f'{m}.{a}-{b}' for m, a, b in r[1]))
+    return ';'.join(out)
+
+class Search:
+    """One per review server (the PDF opened once, about ten seconds on a long book). find() is cached per form and safe
+    from several request threads.
+    lp: the AI's language_parts (forms and rows): its forms are "already listed", its rows' places may not be overlapped.
+    labels: {page: printed label}. held: the word forms the language step held back. rewritten: pages whose text apply.py
+    rewrites from OCR (no language tag there). row_of(form key) -> {id, group, index} of an existing row, for the page."""
+    def __init__(self, pdf, lp=None, labels=None, held=(), rewritten=(), doc_lang=None, row_of=None):
+        self.pdf, self.labels, self.doc_lang, self.row_of = pdf, labels or {}, doc_lang, row_of
+        self.rewritten = set(rewritten or ())
+        self.lock, self.cache, self._open = threading.Lock(), {}, None
+        lp = lp or {}
+        from lib import langreq
+        forms = lp.get('forms') or [] if langreq.has_forms(lp) else []
+        self.listed = {}
+        for f in forms:
+            if isinstance(f, dict) and f.get('form'): self.listed.setdefault(key(f['form']), f)
+        self.held = {key(h): h for h in held or () if isinstance(h, str)}
+        self.rows = collections.defaultdict(list)       # (page, mcid) -> [(first, last, form)] of every row of the list
+        for page, segs, fi in langreq.rows(lp):
+            f = forms[fi] if 0 <= fi < len(forms) else {}
+            for m, a, b in segs: self.rows[(page, m)].append((a, b, f.get('form') or ''))
+
+    def _load(self):
+        if self._open is None:
+            import pikepdf, pypdfium2 as pdfium
+            from lib import plumb_fix, plpages  # noqa: F401
+            doc = pdfium.PdfDocument(self.pdf); texts = []
+            for i in range(len(doc)):
+                tp = doc[i].get_textpage(); texts.append(_page_fold(tp.get_text_range())); tp.close()
+            doc.close()
+            from lib import langjoin
+            pdf = pikepdf.open(self.pdf)
+            self._open = {'PL': plpages.Pages(self.pdf), 'pdf': pdf, 'texts': texts, 'struct': langjoin.Structure(pdf)}
+        return self._open
+
+    def close(self):
+        if self._open: self._open['pdf'].close(); self._open = None
+
+    def find(self, text):
+        k = key(text)
+        with self.lock:
+            if k not in self.cache: self.cache[k] = self._find(text)
+            return self.cache[k]
+
+    def _find(self, text):
+        from lib import langcands
+        form = norm(text); words = langcands.phrase_words(form)
+        if not words: return {'state': 'empty', 'form': form}
+        k = key(form)
+        if k in self.listed:
+            f = self.listed[k]; row = self.row_of(f) if self.row_of else None
+            if row is None and self.row_of and not f.get('tag') and not f.get('current'):
+                # listed, but no row: the AI left it untagged (a name, part of English), so nobody decides it on the page. The
+                # addition tags that form at its own places instead of adding it twice (core.add_form)
+                return {'state': 'untagged', 'form': form, 'listed': f.get('form'), 'why': f.get('why'), 'total': f.get('places') or 0}
+            return {'state': 'listed', 'form': form, 'listed': f.get('form'), 'row': row}
+        if k in self.held: return {'state': 'held', 'form': form, 'listed': self.held[k]}
+        o = self._load()
+        want = ' ' + ' '.join(_NONWORD.sub(' ', fold(w)).strip() for w in words) + ' '
+        pages = {n for n, t in enumerate(o['texts'], 1) if want in t}
+        if not pages: return {'state': 'not_found', 'form': form, 'variants': []}
+        res = langcands.book(o['PL'], pages=pages, doc_lang=self.doc_lang, grow=True, pdf=o['pdf'], only=words)
+        ws = res['words']
+        occ = collections.OrderedDict()
+        for p in res['places']: occ.setdefault((p['page'], p.get('occ')), []).append(p)
+        pieces = {(u['page'], u.get('occ')) for u in res.get('unplaced') or [] if u.get('reason') == 'pieces'}
+        struct = o['struct']
+        out = []
+        for (pno, n), ps in sorted(occ.items(), key=lambda kv: (kv[0][0], kv[1][0].get('w0') or 0)):
+            rows = []
+            for p in ps:
+                segs = p.get('segments') or [[p['mcid'], p['first'], p['last']]]
+                rows.append([pno, segs, p['breaks']] if len(segs) > 1 and p.get('breaks') else [pno, segs] if len(segs) > 1 else [pno, p['mcid'], p['first'], p['last']])
+            pl = {'id': place_id(rows), 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
+                  'text': ps[0].get('form') or ' '.join(p['text'] for p in ps), 'context': self._context(ws, pno, ps), 'rows': rows, 'ok': True}
+            why = self._why(struct, pno, rows) if (pno, n) not in pieces else ('pieces', None)
+            if why: pl['ok'] = False; pl['why'], pl['other'] = why
+            out.append(pl)
+        for (pno, n) in sorted(pieces - set(occ)):                 # occurrences with no place at all
+            out.append({'id': f'{pno}:pieces:{n}', 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
+                        'text': form, 'context': '', 'rows': [], 'ok': False, 'why': 'pieces', 'other': None})
+        if not out:
+            return {'state': 'not_found', 'form': form, 'variants': self._variants(ws, words)}
+        english = all(langcands.in_english(w) for w in words)
+        return {'state': 'found', 'form': form, 'places': out, 'total': len(out), 'ok': sum(1 for p in out if p['ok']),
+                'english': english}
+
+    def _context(self, ws, pno, ps):
+        w = ws.get(str(pno)) or []
+        w0 = min((p.get('w0') for p in ps if p.get('w0') is not None), default=None)
+        w1 = max((p.get('w1') for p in ps if p.get('w1') is not None), default=None)
+        if w0 is None: return ''
+        return ' '.join(w[max(0, w0 - CONTEXT):w1 + 1 + CONTEXT])
+
+    def _why(self, struct, pno, rows):
+        """('page' | 'part' | 'holds' | 'overlaps', other form) when the place can't be added, else None."""
+        if pno in self.rewritten: return 'page', None
+        if struct.ok:
+            o = self._load()
+            struct.use_streams(pno, o['PL'].pages[pno - 1].chars)
+        for r in rows:
+            segs = [[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]
+            for m, a, b in segs:
+                if not struct.ok: return 'page', None
+                try: el = struct.parent(pno, m)
+                except Exception: el = None
+                if el is None: return 'page', None
+                for a_, b_, f in self.rows.get((pno, m)) or []:
+                    if a_ <= b and a <= b_:
+                        return ('part' if a_ <= a and b <= b_ else 'holds' if a <= a_ and b_ <= b else 'overlaps'), f
+        return None
+
+    def _variants(self, ws, words):
+        """The printed forms on the candidate pages that match only with marks or case removed ("Found with different
+        letters"), most frequent first."""
+        from lib import langcands
+        want = [fold(w) for w in words]; c = collections.Counter()
+        for shown in ws.values():
+            cores = [langcands.phrase_words(x) for x in shown]
+            flat = [w for x in cores for w in x]
+            for i in range(len(flat) - len(want) + 1):
+                if [fold(w) for w in flat[i:i + len(want)]] == want: c[' '.join(flat[i:i + len(want)])] += 1
+        return [f for f, _ in c.most_common(5)]
+
+def listed_form(lp, form):
+    """The index of the form in language_parts whose form is the same word form (key), or None."""
+    k = key(form)
+    return next((i for i, f in enumerate((lp or {}).get('forms') or []) if isinstance(f, dict) and key(f.get('form')) == k), None)
+
+def chosen(res, value):
+    """The places an addition names (value: {places: [ids]} or {all: true}), as rows; (rows, why) with why None when
+    every named place is in the search and can take a tag."""
+    if not isinstance(res, dict) or res.get('state') != 'found': return [], {'listed': 'already listed', 'held': 'already listed'}.get((res or {}).get('state'), 'not in the PDF')
+    by = {p['id']: p for p in res['places']}
+    if value.get('all') is True: pick = [p for p in res['places'] if p['ok']]
+    else:
+        ids = [i for i in value.get('places') or [] if isinstance(i, str)]
+        if not ids: return [], 'no places chosen'
+        if any(i not in by for i in ids): return [], 'a place is no longer in the PDF'
+        pick = [by[i] for i in ids]
+        if any(not p['ok'] for p in pick): return [], 'a place can\'t take a language tag'
+    if not pick: return [], 'no places chosen'
+    return [r for p in pick for r in p['rows']], None

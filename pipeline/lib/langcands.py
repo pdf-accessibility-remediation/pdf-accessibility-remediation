@@ -262,11 +262,14 @@ def _core_span(cs):
     return i0, i1
 
 def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=None, grow=False, keep=None, removed=None, info=None, words0=None, extra=(),
-                adjacent=None, can_map=None):
+                adjacent=None, can_map=None, only=None):
     """chars: one page's pdfplumber characters in content order (plpages). Returns (places, words): the page's candidate
     places, and the page's words in reading order (for context: each place names its words by index). keep: joined
     spellings (lower case) the hyphen check must not take for English, because the book prints them whole (#140, book());
-    removed: a list the caller supplies, to which the spellings the hyphen check took for English are appended."""
+    removed: a list the caller supplies, to which the spellings the hyphen check took for English are appended.
+    only: "Add a Word Form" (#176 round 08, item 13): a phrase's words (as a person typed them); the page's places are then
+    every occurrence of that phrase, word for word, case ignored and marks kept, a word broken by a line-end hyphen read
+    joined (with or without its hyphen), whatever the word list says (see match_phrase)."""
     italic = italic or (lambda fn: bool(ITALIC.search((fn or '').split('+')[-1])))
     cjk_doc = scripts.primary(doc_lang) in scripts.CJK_DOC          # a Chinese, Japanese or Korean document
     idx, runs = {}, collections.defaultdict(list)           # id(char) -> (mcid, index in its run); mcid -> chars
@@ -494,6 +497,12 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
         if grp[0].get('half_cls'): form, cls, first_m = grp[0]['phrase']   # a second half in its own run: its first half's
         if grp[-1].get('hy_to', {}).get('half_cls'): grp[-1]['hy_to']['phrase'] = (form, cls, grp[-1]['mcid'])    # form and classes (#140): one form, two places
         emit(grp, (k, j), form, cls, first_m)
+    if only is not None:                             # #176 round 08 item 13: one phrase, every occurrence, no classes
+        places.clear()
+        match_phrase(words, only, idx, emit, adjacent, italic, places)
+        for p in places: p.pop('_first_mcid', None)
+        places.sort(key=lambda p: (p['mcid'], p['first']))
+        return places, [w['all'] for w in words]
     covered = set()                                  # #176 item 7 c: the words the real candidates' phrases hold
     k, last_end = 0, -1
     while k < len(words):
@@ -657,6 +666,56 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     if info is not None: info['words'] = words           # book(): words read whole across runs that got no place (#161)
     return out, [w['all'] for w in words]
 
+def phrase_words(text):
+    """A typed phrase as the words "Add a Word Form" matches: split at spaces, NFC, each word's leading and trailing
+    punctuation dropped as the finder drops it from a word's core (quotes, brackets, commas, periods)."""
+    out = []
+    for t in unicodedata.normalize('NFC', str(text or '')).split():
+        t = re.sub(r"^[^\w\u02bb\u02bc‘ʻ]+|[^\w\u02bb\u02bc’ʼ]+$", '', t)
+        if t: out.append(t)
+    return out
+
+def match_phrase(words, only, idx, emit, adjacent, italic, places):
+    """Every occurrence of the phrase `only` (phrase_words) in the page's words, as places through emit() (which appends
+    to `places`), each carrying `occ` (its occurrence's number on the page): one occurrence is two places when a word
+    broken at a line end has its halves in two runs, or when the phrase runs on into a run that is not the next one of
+    the same element (adjacent). Words compare case-folded, marks kept; a broken word compares joined, without and with
+    its hyphen."""
+    want = [w.casefold() for w in only]
+    if not want: return
+    def forms(x):
+        t = unicodedata.normalize('NFC', x.get('joined', x['text'])).casefold(); out = {t}
+        if 'hy_to' in x: out.add(unicodedata.normalize('NFC', x['text'] + '-' + x['hy_to']['text']).casefold())
+        return out
+    def runs_of(x): return [idx[id(c)][0] for c in x['chars'] if id(c) in idx]
+    def usable(x): return bool(x['text']) and bool(x['chars']) and 'joined_from' not in x
+    n_, occ = 0, 0
+    while n_ < len(words):
+        if not usable(words[n_]): n_ += 1; continue
+        i, grp, ok = n_, [], True
+        for t in want:
+            if i >= len(words) or not usable(words[i]) or t not in forms(words[i]): ok = False; break
+            if grp and (BRACKET_CLOSE.search(grp[-1]['all']) or BRACKET_OPEN.match(words[i]['all'])): ok = False; break   # as rule a
+            grp.append(words[i]); i += 1
+            if 'hy_to' in grp[-1] and i < len(words) and words[i] is grp[-1]['hy_to']: grp.append(words[i]); i += 1
+        if not ok: n_ += 1; continue
+        form = ' '.join(x.get('joined', x['text']) for x in grp if 'joined_from' not in x)
+        pieces, cur = [], [grp[0]]
+        for a, b in zip(grp, grp[1:]):
+            ra, rb = runs_of(a), runs_of(b)
+            if ra and rb and ra[-1] != rb[0] and (a.get('hy_to') is b or adjacent is None or not adjacent(ra[-1], rb[0])):
+                pieces.append(cur); cur = []
+            cur.append(b)
+        pieces.append(cur)
+        occ += 1; n0, k = len(places), n_
+        for pc in pieces:
+            for x in pc:
+                x['cls'] = ['added']; x['form'] = form; x['italic'] = all(italic(c.get('fontname')) for c in x['chars'] if c['text'].strip())
+            emit(pc, (k, k + len(pc) - 1), form, ['added'])
+            k += len(pc)
+        for p in places[n0:]: p['occ'] = occ
+        n_ = i
+
 _TOKEN = re.compile(r"[^\W\d_](?:[^\W\d_]|['’ʻ‘])*[^\W\d_]|[^\W\d_]")
 def whole_spellings(words):
     """The spellings a book prints whole (#140): every word-shaped token, lower case, of its pages' words ({page: [word
@@ -695,7 +754,7 @@ def rules_from_env(value=None, grow=None):
     if grow: rules.add('grow')
     return rules, (f'LANG_FINDER_RULES={v}' if v else '')
 
-def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules=None):
+def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules=None, only=None):
     """Every page's places, the page word lists (for context), and counts. PL: plpages.Pages. doc_lang: the document's
     language (its /Lang, or the work order's): in a Chinese, Japanese or Korean document, Latin-script words are
     candidates ('latin') and CJK text in the document's own language is not. spoken: {'forms': {OCR form: reading},
@@ -708,7 +767,10 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
     every page and collects the spellings the check removed; the book's whole spellings are the word-shaped tokens of its
     pages' words that don't end in a hyphen (whole_spellings: URLs and bibliography entries count); pass 2 reads again
     only the pages with a removed spelling the book prints whole. With pages=…, the whole spellings come from those pages
-    only. Places from a joined reading carry `source` (join, inrun, cross) and, when they span runs, `segments`."""
+    only. Places from a joined reading carry `source` (join, inrun, cross) and, when they span runs, `segments`.
+    only (#176 round 08 item 13, "Add a Word Form"): phrase_words of a typed phrase; the places are its occurrences
+    (page_places' only), the second pass is skipped, and `unplaced` lists the occurrences the joined reading can't map
+    to the PDF's runs (reason "pieces": a word drawn in two pieces)."""
     from lib import langjoin, gaptext, latinlist
     asked = sorted(set(DEFAULT_RULES if rules is None else rules) | ({'grow'} if grow else set()))
     rules = set(DEFAULT_RULES if rules is None else rules)
@@ -737,13 +799,16 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
         elif grow and struct.ok:
             adj = lambda a, b, _R=R: _R.adjacent(struct, a, b)
         places, words_ = page_places(pno, chars, lambda p, _c=chars: _c, doc_lang=doc_lang, grow=grow, keep=keep, removed=removed, info=info,
-                                     words0=R.words if R else None, extra=extra, adjacent=adj,
+                                     words0=R.words if R else None, extra=extra, adjacent=adj, only=only,
                                      can_map=(lambda segs, _R=R: _R.can_map(segs, struct)) if R else (lambda segs, _r=runs_, _p=pno: langjoin.pieces_fill(_r, segs)
                                               and struct.in_order(_p, segs, {m_: ''.join(c['text'] for c in cs_) for m_, cs_ in _r.items()})) if adj else None,
                                      spoken={'forms': (spoken or {}).get('forms') or {}, 'reading': ((spoken or {}).get('pages') or {}).get(pno)} if spoken else None)
         if R:
             gaptext._LINES.pop(id(chars), None)
-            places = [q for q in (R.map(p) for p in places) if q is not None]
+            mapped = [(p, R.map(p)) for p in places]
+            if only is not None:                     # item 13: an occurrence the PDF's runs can't hold, for the page to say so
+                unplaced.extend({'page': pno, 'form': p['form'], 'reason': 'pieces', 'occ': p.get('occ')} for p, q in mapped if q is None)
+            places = [q for p, q in mapped if q is not None]
             if collect:
                 for w in info.get('words') or []:
                     if not w.get('chars') or w.get('mcid') is not None or not w.get('cls'): continue
@@ -760,7 +825,7 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
         if pages and pno not in pages: continue
         rm = []; by_page[pno], words[str(pno)] = read(pno, pg, removed=rm, collect=True)
         if rm: gone[pno] = set(rm)
-    if gone:
+    if gone and only is None:
         whole = whole_spellings(words)
         for pno, rm in gone.items():
             if rm & whole: by_page[pno], words[str(pno)] = read(pno, PL.pages[pno - 1], keep=rm & whole)

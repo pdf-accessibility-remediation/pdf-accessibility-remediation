@@ -1410,6 +1410,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     if tagged_:
         L += [f'**Tagged ({len(tagged_)} word forms):**', '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["lang"]) or f["lang"]}' + (' (changed by the reviewer)' if f.get('decided') == 'changed' else '')
+                   + ((' (added by a person' + (f', {(f.get("added") or {})["by"]}' if (f.get('added') or {}).get('by') else '') + ')') if f.get('decided') == 'added' else '')   # #176 round 08 item 13
                    + (' (by the reading printed beside it)' if f.get('rule') and f.get('decided') != 'changed' else '')
                    + (' (group approval)' if isinstance(f.get('group_approval'), dict) and f.get('decided') != 'changed' else '')
                    + f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"} · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',

@@ -137,6 +137,15 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
     adds = data['addable']
+    form_search, form_lock = {}, threading.Lock()      # "Add a Word Form" (#176 round 08, item 13): the PDF opens at the first search
+    def word_search():
+        with form_lock:
+            if 's' not in form_search: form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items)
+            return form_search['s']
+    class Forms:                                      # what add_entries checks an added word form against: asked only when there is one
+        def find(self, form): return word_search().find(form)
+    forms = None if ocr_only else Forms()
+    if not ocr_only: data['word_forms_addable'] = bool(data.get('pdf')) and os.path.isfile(data.get('pdf') or '')
     saved = core.load(os.path.join(R, 'review_decisions.json'), {}) or {}
     done = threading.Event(); finishing = threading.Event(); result = {}
     lang_ctx = {}                                     # the language rows' sentences, read once when a fold first opens (#118)
@@ -223,8 +232,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             d = saved.get('decisions') if isinstance(saved.get('decisions'), dict) else {}
             a = [x for x in saved.get('additions') or [] if isinstance(x, dict)] if isinstance(saved.get('additions'), list) else []
             rv = str(saved.get('reviewer') or '').strip()
-            wo = core.apply_decisions(ai, items, d); core.add_entries(wo, a, adds, rv)   # as /keep's build()
-            probs, gaps = core.problems(R, ai, items, d, a, adds, rv, set_in)
+            wo = core.apply_decisions(ai, items, d); core.add_entries(wo, a, adds, rv, forms=forms)   # as /keep's build()
+            probs, gaps = core.problems(R, ai, items, d, a, adds, rv, set_in, forms=forms)
             return {'problems': probs, 'gaps': gaps, 'move_previews': core.move_previews(data, d, a, wo)}
         except Exception: return None
 
@@ -523,6 +532,12 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 t = langtag.custom(body.get('tag')) if isinstance(body.get('tag'), str) and len(body['tag']) <= 64 else None
                 if not t: return self.send(400, {'error': langtag.CUSTOM_REFUSED})   # Patrick, round 08
                 return self.send(200, {'tag': t, 'name': langtag.name(t)})
+            if self.path == '/lang-find' and not ocr_only:   # "Add a Word Form": every place a typed word or phrase occurs (item 13)
+                f = body.get('form')
+                if not isinstance(f, str) or len(f) > 200: return self.send(400, {'error': 'Type the word or phrase as the PDF prints it, in 200 characters or fewer.'})
+                if not data.get('word_forms_addable'): return self.send(400, {'error': 'The PDF\'s text can\'t be searched for this review.'})
+                try: return self.send(200, core.word_form_view(word_search().find(f)))
+                except Exception: return self.send(500, {'error': 'The PDF\'s text could not be searched.'})
             if self.path == '/acrobat' and not ocr_only and copies is not None:   # #143: a review copy, opened at a page
                 return self.send(*acrobat_open(body))
             if ocr_only or self.path not in ('/save', '/keep', '/finish', '/draft'): return self.send(404, {'error': 'not found'})
@@ -544,9 +559,9 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 return True
             def build():
                 wo = core.apply_decisions(ai, items, decisions)
-                return wo, core.add_entries(wo, additions, adds, reviewer)
+                return wo, core.add_entries(wo, additions, adds, reviewer, forms=forms)
             def checked():                              # the check's verdict card by card, and the gaps left after it
-                return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in)
+                return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in, forms=forms)
             if self.path == '/keep':
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: nothing more is kept.'})

@@ -127,6 +127,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-pdf { background: none; border: 0; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; cursor: pointer; }   /* #143: a page link that opens Acrobat, in the page's accent color (Patrick, 6d) */
 .lang-pdf:hover:not(:disabled) { background: none; }
 .lang-flag { color: var(--warn, #8a4b00); }
+/* "Add a Word Form" (#176 round 08, item 13): its rows are not in a fold's grid, so they lay out on their own */
+.lang-added-list .lang-row { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
+.lang-addblock { margin: .6em 0 1em; } #langAddBox { margin-top: .6em; } .lang-add-pl { margin: 4px 0; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -277,7 +281,8 @@ try {
   const s = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [] }, s);
 } catch (e) {}
-state.additions = (state.additions || []).filter(a => addById[aid(a)]);
+state.additions = (state.additions || []).filter(a => addById[aid(a)] || (a.kind === 'language_form' && DATA.word_forms_addable));   // item 13: a word form has no addable target
+const cardAdds = () => state.additions.filter(a => a.kind !== 'language_form');   // the "Added by You" cards (word forms are listed under "Languages")
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
 const RETURN_TO = DATA.return_to || null;             // the app's run page (review_workorder.py --return-to), else the terminal
@@ -392,7 +397,8 @@ function tableReading(r) {             // shown, not edited here: reject the car
 let PROBS = null, GAPS = [], marks = {}, lastInput = 0, settleTimer = null, lineText = '';
 const ERR_IDS = {}; let errN = 0;
 const errId = id => ERR_IDS[id] || (ERR_IDS[id] = 'err-' + (++errN));   // card ids hold spaces: never in an id list
-const cardName = id => { const t = byId[id] || addById[id]; return t ? (t.kind || '') + ': ' + String(t.label).slice(0, 80) : id; };
+const cardName = id => { if (String(id).startsWith('add:language_form:')) return 'Added word form: "' + String(id).slice(18, 98) + '"';   // item 13
+  const t = byId[id] || addById[id]; return t ? (t.kind || '') + ': ' + String(t.label).slice(0, 80) : id; };
 const probLink = id => byId[id] || addById[id] ? '<a href="#card-' + esc(id) + '" data-card="card-' + esc(id) + '">' + esc(cardName(id)) + '</a>' : esc(cardName(id));   // in a card: goCard
 const NOT_YOURS = { ai: ' This is the AI\'s choice: reject it to continue, or change it.',
                     earlier: ' This choice was carried over from an earlier session: reject it to continue, or change it.' };
@@ -800,7 +806,7 @@ function handSections() {
   return out;
 }
 function sections() {
-  const mine = view !== 'left' && state.additions.length ? [{ id: 'added', title: 'Added by you', adds: true, items: state.additions }] : [];
+  const mine = view !== 'left' && cardAdds().length ? [{ id: 'added', title: 'Added by you', adds: true, items: cardAdds() }] : [];
   const hs = handSections();
   return hs.filter(s => s.hand).concat(mine, aiSections(), hs.filter(s => s.earlier));   // the earlier review last: reference, not work
 }
@@ -1385,7 +1391,7 @@ function nav() {
   const hs = handSections(), todo = DATA.hand_edit ? (DATA.hand_edit.targets || []).filter(t => !added(t)).length : 0;
   if (hs.length) h += '<h2>' + tc('Edited by hand') + '</h2>' + hs.map(s => '<a href="#' + s.id + '" data-view="' + esc(view === 'left' ? 'priority' : view) + '"><span>' + esc(tc(s.title)) +
     '</span><span>' + (s.hand ? todo : s.count) + '</span></a>').join('');
-  h += state.additions.length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(view === 'left' ? 'priority' : view) + '"><span>Added by You</span><span>' + state.additions.length + '</span></a>' : '';
+  h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(view === 'left' ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.map(([n, c]) => '<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span><span>' + c + '</span></a>').join('');
   if ((DATA.languages || {}).total) h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeft()) + '</span></a>';   // review 08, L4
   h += '<h2>All Decisions</h2>' + kinds.map(k => '<a href="#kind-' + k.replace(/\W+/g, '-') + '" data-view="all"><span>' + esc(tc(k)) + '</span><span>' + items.filter(it => it.kind === k).length + '</span></a>').join('');
@@ -1985,6 +1991,177 @@ function langUnplaced(u) {
     (u.forms.length ? '<p>' + u.forms.map(f => esc(f[0]) + ' (' + f[1].slice(0, 3).map(p => 'PDF page ' + p).join(', ') + (f[1].length > 3 ? ' …' : '') + ')').join(' · ') + '</p>' : '') +
     '</details></div>';
 }
+// "Add a Word Form" (#176 round 08, item 13; report 06 §10, review 07 §2): a person types a word or phrase as the PDF prints
+// it; the server lists every place it occurs (any word in the text, not only the AI's), the person selects places and a
+// language, and the word form is added (state.additions, kind language_form), tagged like the others when the review is
+// applied. No AI request is made. A place that can't take a tag says why in place of its box.
+let LADD = null;                                         // the last search: {res, all (every place, past the ones shown)}
+const LADD_WHY = { pieces: () => 'This place can\'t be tagged: the word is drawn in two pieces.',
+  page: () => 'This page can\'t take language tags.',
+  part: o => 'This place is part of the word form "' + esc(o) + '", already listed.',
+  holds: o => 'This place holds the word form "' + esc(o) + '", already listed.',
+  overlaps: o => 'This place overlaps the word form "' + esc(o) + '", already listed.' };
+const langAdds = () => state.additions.filter(a => a.kind === 'language_form');
+const langNameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || c;
+const pdfPage = (n, lab) => 'PDF ' + esc(n) + (lab && String(lab) !== String(n) ? ' (printed ' + esc(lab) + ')' : '');
+function langAddBlock() {
+  if (!DATA.word_forms_addable) return '';
+  const rows = langAdds().map(a => {
+    const id = aid(a), n = (a.value || {}).count;
+    return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
+      '<div class="lang-meta lang-status">Added by a person: ' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div></div>' +
+      '<div class="controls lang-info">' + (finished ? '' : '<button type="button" data-ladd="remove" aria-label="Remove This Word Form: ' + esc(a.target) + '">Remove This Word Form</button>') + '</div></div>';
+  }).join('');
+  return '<div class="lang-addblock">' + (finished ? '' : '<button type="button" id="langAddOpen" aria-expanded="false" aria-controls="langAddBox">Add a Word Form</button>') +
+    '<div id="langAddBox" class="pp-note" hidden><label for="langAddField">Word or Phrase, as Printed in the PDF</label> ' +
+    '<input type="text" id="langAddField" size="32" maxlength="200" autocomplete="off" aria-describedby="langAddErr"> ' +
+    '<button type="button" id="langAddFind">Find in the PDF</button><div class="field-err" id="langAddErr" hidden></div>' +
+    '<p class="lang-meta" id="langAddStatus" role="status"></p><div id="langAddResult"></div></div>' +
+    (rows ? '<h3>' + esc(tc('Added by a person')) + '</h3><div class="lang-added-list">' + rows + '</div>' : '') + '</div>';
+}
+function langAddRestore() {                              // a redraw keeps the panel as it was
+  if (!LADD || !document.getElementById('langAddBox')) return;
+  document.getElementById('langAddBox').hidden = false; document.getElementById('langAddOpen').setAttribute('aria-expanded', 'true');
+  document.getElementById('langAddField').value = LADD.typed || '';
+  if (LADD.res && LADD.res.state === 'found') document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
+  if (LADD.res && LADD.res.state === 'untagged') document.getElementById('langAddResult').innerHTML = langAddUntaggedHtml(LADD.res);
+}
+function langAddErr(msg, html) {                         // an empty or not-found search: the field stays focused, marked (as "Custom Tag")
+  const f = document.getElementById('langAddField'), e = document.getElementById('langAddErr');
+  if (!msg) { f.removeAttribute('aria-invalid'); e.hidden = true; e.innerHTML = ''; return; }
+  f.setAttribute('aria-invalid', 'true'); e.innerHTML = html ? msg : esc(msg); e.hidden = false; f.focus();
+}
+function langAddResultHtml(r) {
+  const tickAll = !r.english;                            // review 07 §2.2: a form on the English word list starts with nothing selected
+  const pl = r.places.map((p, i) => {
+    const txt = pdfPage(p.page, p.label) + ': ' + esc(p.context || p.text);
+    if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + LADD_WHY[p.why](p.other) + '</span></div>';
+    const on = LADD.picked ? LADD.picked.has(p.id) : tickAll;
+    return '<div class="lang-add-pl"><input type="checkbox" id="ladd-' + i + '" data-pid="' + esc(p.id) + '"' + (on ? ' checked' : '') + '> <label for="ladd-' + i + '">' + txt + '</label></div>';
+  }).join('');
+  const opts = '<option value="">Choose a Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (LADD.lang === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
+    (LADD.lang && !LANGS.names.some(x => x.code === LADD.lang) ? '<option value="' + esc(LADD.lang) + '" selected>' + esc(langNameOf(LADD.lang)) + ' · ' + esc(LADD.lang) + '</option>' : '') +
+    '<option value="__custom">Custom Tag</option>';
+  return '<h3 id="langAddH" tabindex="-1">Places of "' + esc(r.form) + '"</h3>' +
+    '<p>' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') + ' in the PDF' + (r.ok < r.total ? ', ' + fmtN(r.ok) + ' of them can be tagged' : '') + '.' +
+    (r.english ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
+    '<fieldset><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>' + pl +
+    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</fieldset>' +
+    '<p><label for="langAddLang">Language</label> <select id="langAddLang" aria-describedby="langAddSaveErr">' + opts + '</select></p>' +
+    '<div class="lang-custom" id="langAddCustom" hidden><label for="langAddTag">Language Tag</label> <input type="text" id="langAddTag" size="14" autocomplete="off" aria-describedby="langAddTagErr">' +
+    ' <button type="button" data-ladd="customuse">Use This Tag</button><div class="field-err" id="langAddTagErr" hidden></div></div>' +
+    '<p><button type="button" data-ladd="save">Add the Word Form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>';
+}
+const LADD_AI = { name: 'as a name', english: 'as part of English', indeterminate: 'as not a word of a known language', unsure: 'as not sure', varies: 'as varying' };
+function langAddUntaggedHtml(r) {
+  const opts = '<option value="">Choose a Language</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (LADD.lang === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
+    (LADD.lang && !LANGS.names.some(x => x.code === LADD.lang) ? '<option value="' + esc(LADD.lang) + '" selected>' + esc(langNameOf(LADD.lang)) + ' · ' + esc(LADD.lang) + '</option>' : '') +
+    '<option value="__custom">Custom Tag</option>';
+  return '<h3 id="langAddH" tabindex="-1">"' + esc(r.listed) + '"</h3>' +
+    '<p>The AI left this word form untagged' + (LADD_AI[r.why] ? ' ' + LADD_AI[r.why] : '') + ', at ' + fmtN(r.total) + ' place' + (r.total === 1 ? '' : 's') +
+    '. Choose a language to tag it at every one of them.</p>' +
+    '<p><label for="langAddLang">Language</label> <select id="langAddLang" aria-describedby="langAddSaveErr">' + opts + '</select></p>' +
+    '<div class="lang-custom" id="langAddCustom" hidden><label for="langAddTag">Language Tag</label> <input type="text" id="langAddTag" size="14" autocomplete="off" aria-describedby="langAddTagErr">' +
+    ' <button type="button" data-ladd="customuse">Use This Tag</button><div class="field-err" id="langAddTagErr" hidden></div></div>' +
+    '<p><button type="button" data-ladd="save">Add the Word Form</button></p><div class="field-err" id="langAddSaveErr" hidden></div>';
+}
+async function langAddFind() {
+  const f = document.getElementById('langAddField'), st = document.getElementById('langAddStatus'), out = document.getElementById('langAddResult');
+  const typed = f.value; langAddErr(null); out.innerHTML = '';
+  if (!typed.trim()) return langAddErr('Type a word or phrase as the PDF prints it.');
+  st.textContent = 'Searching the PDF…';
+  let s, b;
+  try { [s, b] = await post('/lang-find', { form: typed }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  st.textContent = '';
+  if (s !== 200) return langAddErr(b.error || 'The PDF\'s text could not be searched.');
+  LADD = { typed, res: b, picked: null, lang: null };
+  if (b.state === 'empty') return langAddErr('Type a word or phrase as the PDF prints it.');
+  if (b.state === 'not_found') return langAddErr('This word form is not in the PDF\'s text. Check the spelling, or copy it from the PDF.' +
+    ((b.variants || []).length ? ' Found with different letters: ' + b.variants.map(v => '"' + esc(v) + '"').join(', ') + '.' : ''), true);
+  if (langAdds().some(a => normKey(a.target) === normKey(b.form))) return langAddErr('This word form is already added below.');
+  if (b.state === 'held') {                              // review 07 §2.3: opened where it is listed, never added twice
+    st.textContent = 'This word form is already listed, under "Word Forms Not Sent".';
+    const d = document.getElementById('langHeldList'); if (d) { d.open = true; d.querySelector('summary').focus(); }
+    return;
+  }
+  if (b.state === 'untagged') {                          // listed, but left untagged by the AI with no row: tagged here at its places
+    out.innerHTML = langAddUntaggedHtml(b); document.getElementById('langAddH').focus(); return;
+  }
+  if (b.state === 'listed') {
+    st.textContent = 'This word form is already listed: its row is opened.';
+    const r = b.row; if (!r) return;
+    const g = LANGS.groups.find(x => x.group === r.group); if (!g) return;
+    await langGo(g.group, Math.floor(r.index / LANG_PAGE) + 1);
+    const sel = document.querySelector('#lang-' + CSS.escape(r.id) + ' select[data-lang=change]'); if (sel) sel.focus();
+    return;
+  }
+  out.innerHTML = langAddResultHtml(b);
+  document.getElementById('langAddH').focus();            // review 07 §2.5: focus on the results' heading
+}
+const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
+function langAddPicked() {
+  return new Set([...document.querySelectorAll('#langAddResult input[data-pid]')].filter(x => x.checked).map(x => x.dataset.pid));
+}
+async function langAddCustomUse() {
+  const f = document.getElementById('langAddTag'), err = document.getElementById('langAddTagErr');
+  let s, b;
+  try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (e) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+  if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+  if (b.name) CUSTOM_NAMES[b.tag] = b.name;
+  LADD.lang = b.tag; LADD.picked = langAddPicked();
+  document.getElementById('langAddResult').innerHTML = LADD.res.state === 'untagged' ? langAddUntaggedHtml(LADD.res) : langAddResultHtml(LADD.res);
+  document.getElementById('langAddLang').focus();
+}
+function langAddSave() {
+  const r = LADD && LADD.res, err = document.getElementById('langAddSaveErr'), sel = document.getElementById('langAddLang');
+  const say = m => { err.textContent = m; err.hidden = false; };
+  const picked = langAddPicked(), lang = sel.value && sel.value !== '__custom' ? sel.value : '';
+  const all = !!(LADD.all && r.more) || r.state === 'untagged';
+  if (!picked.size && !all) { say('Select at least one place.'); const c = document.querySelector('#langAddResult input[data-pid]'); if (c) c.focus(); return; }
+  if (!lang) { sel.setAttribute('aria-invalid', 'true'); say('Choose the language of these places.'); sel.focus(); return; }
+  const count = r.state === 'untagged' ? r.total : all ? r.ok : picked.size;
+  state.additions.push({ kind: 'language_form', target: r.form,
+    value: Object.assign({ lang, count, added_on: new Date().toISOString().slice(0, 10) }, all ? { all: true } : { places: [...picked] }) });
+  LADD = null; persist(); renderLanguages(); progress();
+  const st = document.getElementById('langAddStatus');
+  document.getElementById('langAddOpen').focus();
+  if (st) st.textContent = 'Added "' + r.form + '": ' + langNameOf(lang) + ' · ' + fmtN(count) + ' place' + (count === 1 ? '' : 's') + '.';
+}
+langBox.addEventListener('click', e => {
+  if (e.target.id === 'langAddOpen') {
+    const box = document.getElementById('langAddBox'), open = box.hidden; box.hidden = !open; e.target.setAttribute('aria-expanded', String(open));
+    if (open) document.getElementById('langAddField').focus();
+    return;
+  }
+  if (e.target.id === 'langAddFind') { if (!finished) langAddFind(); return; }
+  const b = e.target.closest('button[data-ladd]'); if (!b || finished) return;
+  const act = b.dataset.ladd;
+  if (act === 'all' || act === 'none') {
+    document.querySelectorAll('#langAddResult input[data-pid]').forEach(x => { x.checked = act === 'all'; });
+    if (LADD) LADD.all = act === 'all'; return;
+  }
+  if (act === 'customuse') { langAddCustomUse(); return; }
+  if (act === 'save') { langAddSave(); return; }
+  if (act === 'remove') {
+    const id = b.closest('[data-aid]').dataset.aid;
+    state.additions = state.additions.filter(a => aid(a) !== id); persist(); renderLanguages(); progress();
+    const o = document.getElementById('langAddOpen'); if (o) o.focus();
+    const st = document.getElementById('langAddStatus'); if (st) st.textContent = 'The word form was removed.';
+  }
+});
+langBox.addEventListener('change', e => {
+  if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) LADD.all = false; return; }   // a single change: only the boxes shown
+  if (e.target.id === 'langAddLang') {
+    e.target.removeAttribute('aria-invalid');
+    const c = document.getElementById('langAddCustom'); c.hidden = e.target.value !== '__custom';
+    if (!c.hidden) document.getElementById('langAddTag').focus(); else if (LADD) LADD.lang = e.target.value;
+  }
+});
+langBox.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'langAddField') { e.preventDefault(); if (!finished) langAddFind(); }
+  else if (e.target.id === 'langAddTag') { e.preventDefault(); if (!finished) langAddCustomUse(); }
+});
 // #143: Open in Acrobat. Each page in a row's places, and "Show All Word Forms in Acrobat", ask the server for a review copy
 // with a box around each language tag (amber and thick for the word form opened, thin and blue for the rest; dashed before
 // the tags exist), opened at that page in Acrobat or Acrobat Reader, or, with neither on this computer, a link to it in the
@@ -2054,12 +2231,13 @@ async function acroOpen(page, form, all) {
   say('The boxes are taking a long time to prepare. Try again in a minute.');
 }
 function renderLanguages() {
-  if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced) || OCR_ONLY) { langBox.hidden = true; return; }
+  if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced && !DATA.word_forms_addable) || OCR_ONLY) { langBox.hidden = true; return; }
   const open = new Set([...langBox.querySelectorAll('details[open]')].map(d => d.dataset.group));
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
     LANGS.groups.map(langFold).join('');
+  langAddRestore();
   langBox.querySelectorAll('details').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });
 }
 async function langLoad(group, page) {                  // one page of the fold's rows, in place of the page shown
