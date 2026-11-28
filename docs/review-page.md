@@ -242,14 +242,15 @@ It opens with one paragraph, the same on every PDF:
   selects "Find in the PDF" (or Enter); "Searching the PDF…" is said in the status line while the server looks.
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     marks kept, a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
-    finder's own word splitter with `only=`). Opening the PDF takes some seconds the first time; a search then takes
+    finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
+    longer run of characters, since that text has no spaces between words. Opening the PDF takes some seconds the first time; a search then takes
     about a second (cadaverous: "Kyoto", 18 places, 1.5 s).
   - **Not in the text:** "This word form is not in the PDF's text. Check the spelling, or copy it from the PDF.", with
     "Found with different letters: …" when it matches only with other marks or case. The field stays focused and marked.
   - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): that row opens, with
     focus on its "Change Language". A form under "Word Forms Not Sent" opens that list instead. A form the AI left
-    untagged with no row (a name, part of English) is offered as it is: "The AI left this word form untagged as a name,
-    at 4 places. Choose a language to tag it at every one of them."
+    untagged with no row (a name, part of English) is searched like any other, its places listed with "The AI left this
+    word form untagged as a name: select the places to tag."; its own untagged places don't count as an overlap.
   - **Otherwise** the places are listed under "Places of "…"" (focus moves to that heading), as a group of boxes, each
     labelled with its page ("PDF 12 (printed x)") and the words around it, with "Select All" and "Clear All"; the first
     200 are listed, with "And N more places, not listed: "Select All" selects them too.". Every place is selected at

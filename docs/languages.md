@@ -48,7 +48,7 @@ approved.
        but that is no common English word ("chichi", "kami", "mono", "yulan"), and a particle before one ("to Nihon"),
        so "shinkō no chichi" and "Chūgoku igaku koten to Nihon" go out whole, not in pieces. Short English words never
        join as a particle ("Shugendō in Kyushu" stays apart). Measured free on the 19 reference books: 222 of the 258
-       pieces joined; 299 word forms added and 450 gone (about $0.96 at worst to send); no tagged place lost, 216 tagged
+       pieces joined; 299 word forms added and 450 gone (about $0.87 at worst to send); no tagged place lost, 216 tagged
        places part of a longer form now, so asked again. It also lets a Hawaiian verse line in italics cross a slash
        into Hawaiian words the English list holds ("E maliu mai oe / i ka leo o ka pule"); English after a slash still
        never joins.
@@ -73,9 +73,10 @@ approved.
        never used as saved answers): of 13,470 forms with a v3 answer, 1,066 came back different. Most go both ways
        about equally (Central Bikol and Bikol, Javanese with and without "-Latn", Japanese organization names as a name
        or tagged). Italic loanwords now come back tagged, as the Italics rule says (vajra, oni, shoji, bunraku). One kind
-       moved the wrong way: 22 roman-type words that the English list doesn't hold, all tagged by v3, came back English
-       ("akamai", "opihi", "wayang kulit" at 41 places), from v4's line "a loanword in roman type is part of English". A
-       fix to that line is proposed and not yet made.
+       moved one way only: 22 roman-type words that the English list doesn't hold, all tagged by v3, came back English,
+       after v4's line "a loanword in roman type is part of English". About half are in a general English dictionary
+       (heiau, lomilomi, tokonoma: right by the rule); the other half are not ("wayang kulit" at 41 places, kamishibai,
+       shibui). Dropping that line is proposed and not yet made.
    - **A comma or semicolon ends a phrase** (L3, 2026-11-21): consecutive candidates in one run are one phrase up to a
      word ending in `,` or `;` (with any closing quote or bracket after it), and title growth doesn't step across one
      either, in either direction or over a slash. Lists ("topeng, wayang"), an author and a title ("Saitō, “Hōshasei”"),
