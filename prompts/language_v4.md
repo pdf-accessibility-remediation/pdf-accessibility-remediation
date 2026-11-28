@@ -68,6 +68,7 @@ Give exactly one decision per item id:
   - Korean → `ko-Latn`.
 - Text in its own script gets the bare language: `ja`, `zh`, `ko`, `el`, `ru`, `ar` and so on.
 - Hawaiian is `haw`; Samoan `sm`; Marshallese `mh`; Chuukese `chk`; Pohnpeian `pon`; Tagalog `tl`; Ilokano `ilo`.
+- Name the specific language, not its macrolanguage, when the text supports it: Central Bikol is `bcl`, not Bikol `bik`.
 - Cantonese, whether in Chinese characters or in Cantonese romanization, is `yue` (`yue-Latn` when romanized) only when
   the text says it is Cantonese or the romanization is clearly Cantonese. Otherwise Chinese is `zh`.
 
@@ -86,7 +87,7 @@ When the evidence is thin, say so with `medium` or `low`.
   *wabi sabi*);
 - unless it is a proper name (`why: name`), or plainly English: an English title (*Studies in Ritual and Rule*), English
   words in italics for emphasis, an English phrase (`why: english`).
-When `italic` is false, the rules below apply as written: a loanword in roman type is part of English.
+When `italic` is false, the rules below apply as written.
 
 **Marks.** A word printed with romanization marks or other accents is English only when it is the English loanword itself
 (Āyurveda, sūdoku). When only its letters without the marks happen to spell an English word, it is in its language:
@@ -95,9 +96,11 @@ the marks are the romanization's. When both rules apply, an italic word follows 
 **Leave untagged (`lang: null`). Latin script only:**
 - **Proper names** of people, places, institutions, temples, deities and eras, when they stand alone: Kyoto, Kūkai,
   Onjōji, Honolulu, Mānoa, Liliʻuokalani. `why: name`.
-- **Words that are part of English:** listed in a current general English dictionary, such as aloha, lei, karma, zen,
-  sushi, sutra, kimono, haiku, and phrases such dictionaries list: modus vivendi, raison d'être, materia medica,
-  a priori, ad hoc, when set in roman type (`italic` false; see **Italics** above). `why: english`.
+- **Words that are part of English:** words a current general English dictionary plainly lists as English words, such
+  as aloha, lei, karma, zen, sushi, sutra, kimono, haiku, and phrases such dictionaries list: modus vivendi, raison
+  d'être, materia medica, a priori, ad hoc, when set in roman type (`italic` false; see **Italics** above).
+  `why: english`. When you are not sure a general dictionary lists it, tag it with its language: a loanword tagged is
+  acceptable, a word of another language left untagged is not.
 - **Strings that are not words of a language you can name:** OCR debris, initials, fragments of a word broken at a line.
   `why: indeterminate`.
 
@@ -107,7 +110,7 @@ the marks are the romanization's. When both rules apply, an italic word follows 
 
 **Tag:**
 - romanized terms and phrases (mappō, kami, shinkō, onryō), even when they are technical terms of the field, unless
-  they are in a general English dictionary;
+  a general English dictionary plainly lists them;
 - titles of works written in another language, in a bibliography or in the text (Nihon koten bungaku taikei, Ichiaku no
   suna). Tag the whole title as one item when it is one;
 - a name inside a longer phrase in another language, with the phrase.
