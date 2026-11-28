@@ -2347,7 +2347,9 @@ function acroFlag(r) {                                   // the check, only whil
   const b = BOXES || {}, f = (b.flags || {})[r.form_key], ns = (b.not_shown || {})[r.form_key];
   let h = '';
   if (f && b.source !== 'input' && String(rowLang(r) || '').toLowerCase() === String(f.lang || '').toLowerCase())
-    h += '<div class="lang-meta lang-flag">' + fmtN(f.count) + ' place' + (f.count === 1 ? '' : 's') + ' where the tag does not cover the word: ' + f.pages.map(acroLink).join(', ') + '</div>';
+    h += '<div class="lang-meta lang-flag">' + fmtN(f.count) + ' place' + (f.count === 1 ? '' : 's') + ' where the tag does not cover the word: ' + f.pages.map(acroLink).join(', ') +
+      ((f.spoken_pages || []).length ? '. ' + (f.spoken_pages.length === f.count ? (f.count === 1 ? 'It is' : 'They are') : 'On ' + f.spoken_pages.map(p => 'PDF ' + esc(p)).join(', ') + ' it is') +
+        ' inside text that has its own spoken text (often a heading whose spelling was corrected for screen readers), which a screen reader reads in its place, so the word cannot have a language tag of its own there.' : '') + '</div>';   // round 18 (Patrick's paid run: "Māras" in two chapter headings)
   if (ns) h += '<div class="lang-meta">' + fmtN(ns) + ' place' + (ns === 1 ? '' : 's') + ' could not be shown in Acrobat.</div>';
   return h;
 }

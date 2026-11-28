@@ -484,3 +484,15 @@ def test_round08_gap_links_never_nest(tmp_path):
     h = out.stdout.strip()
     assert h.count('<a ') == 4 and '<a href="#c">H4 &quot;Deep&quot;</a> then' in h and '&quot;Deep&quot;</a>; <a href="#c">' in h
     assert '<a href="#c"><a' not in h and h.count('</a>') == 4
+
+
+def test_a_place_inside_spoken_text_says_so(tmp_path):
+    """Round 18 (Patrick's paid run: "Māras" in two chapter headings whose spelling was corrected as spoken text): a place
+    whose words sit under an element with its own spoken text is flagged with those pages, and the row says why."""
+    src = book(tmp_path)
+    t = edit(src, str(tmp_path / 't.pdf'), lambda p: elem_of(p, 1).__setitem__('/ActualText', pikepdf.String('Kokinshu')))
+    assert LB.from_tags(t, src, places())['flags'][K] == {'lang': 'ja-Latn', 'pages': [1], 'count': 1, 'spoken_pages': [1]}
+    t2 = edit(src, str(tmp_path / 't2.pdf'), lambda p: tag(p, 2, 'ja-Latn'))                 # untagged for another reason: no reason given
+    assert 'spoken_pages' not in LB.from_tags(t2, src, places())['flags'][K]
+    page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'review', 'page.html'), encoding='utf-8').read()
+    assert "inside text that has its own spoken text (often a heading whose spelling was corrected for screen readers)" in page

@@ -381,7 +381,10 @@ All Word Forms in Acrobat":
   is then a list of every word form. The boxes don't print and are locked.
 - **The check:** when the boxes come from tags, a row whose tag doesn't cover one of its places says so ("2 places where
   the tag does not cover the word: PDF 58, PDF 61"). It is shown only while the row's choice is the one the tags were
-  built from: a choice you just changed is not flagged. A place the copy can't show (a page whose MediaBox doesn't
+  built from: a choice you just changed is not flagged. When such a place is inside text with its own spoken text (a
+  heading whose spelling was corrected for screen readers, say), the row says so: a screen reader reads that spoken text
+  in place of the words, so the word can't carry a language tag of its own there (round 18: "Māras" in two chapter
+  headings of a long book). A place the copy can't show (a page whose MediaBox doesn't
   start at 0 0, a number used by two streams) is counted under the row.
 - **How to confirm a tag** with Acrobat's own box: after "Build a Draft PDF", open a page link, select the word at the
   amber box, then in the "Accessibility Tags" panel use the options menu's "Find Tag from Selection". Acrobat selects

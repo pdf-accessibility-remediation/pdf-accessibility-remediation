@@ -224,11 +224,13 @@ def from_tags(tagged_pdf, input_pdf, places, doc_lang=None):
             while e is not None and len(out) < 60:
                 out.append(e); e = par.get(e.objgen)
             return out
-        el_lang = {}
+        el_lang, spoken = {}, set()
         pages_with = set()
         for k, e in own.items():
             for x in chain(e):
-                if x.objgen not in el_lang: el_lang[x.objgen] = str(x.Lang) if '/Lang' in x else None
+                if x.objgen not in el_lang:
+                    el_lang[x.objgen] = str(x.Lang) if '/Lang' in x else None
+                    if '/ActualText' in x or '/Alt' in x: spoken.add(x.objgen)   # round 18: read in place of its words
                 if el_lang[x.objgen]: pages_with.add(k[0])
         need = pages_with | _places_pages(places)
         frames = {p: frame(pdf.pages[p - 1]) for p in need if 1 <= p <= len(pdf.pages)}
@@ -278,19 +280,24 @@ def from_tags(tagged_pdf, input_pdf, places, doc_lang=None):
         return None
     form_of_char, flags, not_shown = {}, {}, collections.Counter()
     for key, p in places.items():
-        bad = []
+        bad, under = [], []
         for pg, segs in p['rows']:
             cs = _place_chars(ichars.get(pg, []), segs)
             if not cs: not_shown[key] += 1; continue
-            ok = True
+            ok, spk = True, False
             for c in cs:
                 if not c['text'].strip(): continue
                 d = find(pg, c)
                 if d is None: ok = False; continue
                 form_of_char[id(d)] = key
-                if p.get('lang') and not same_tag(inner_lang(d, pg), p['lang']): ok = False
-            if not ok and p.get('lang'): bad.append(pg)
-        if bad: flags[key] = {'lang': p.get('lang'), 'pages': sorted(set(bad)), 'count': len(bad)}
+                if p.get('lang') and not same_tag(inner_lang(d, pg), p['lang']):
+                    ok = False
+                    if any(og in spoken for og in chain_of.get((pg, d.get('mcs'), d.get('mcid')), ())): spk = True
+            if not ok and p.get('lang'):
+                bad.append(pg)
+                if spk: under.append(pg)
+        if bad: flags[key] = {'lang': p.get('lang'), 'pages': sorted(set(bad)), 'count': len(bad),
+                              **({'spoken_pages': sorted(set(under))} if under else {})}   # round 18: inside text with its own spoken or alt text
     ilang = {}
     if input_pdf:                                         # the input's own language over a box's characters: the publisher's tag
         with pikepdf.open(input_pdf) as ipdf:
