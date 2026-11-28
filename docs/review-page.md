@@ -328,6 +328,24 @@ On a book with more boxes than one copy should hold (`ACROBAT_RANGE_BOXES`, 4,00
 range of pages each ("Show PDF 5–277 in Acrobat"), with the line "The full copy can be slow to open on a large book. A
 range of pages opens quicker:" (round 14, from Patrick's measurement: copies of 500 to 2,000 boxes opened at once or in a
 few seconds; 8,461 took about 16 s to load and stayed slow for minutes, every box drawn).
+
+**Quick View** (round 16, Patrick): "Show All Word Forms in Acrobat (Quick View)", beside "Show All Word Forms in
+Acrobat", opens a review copy with every box **drawn on its page** rather than added as a comment, with the line "Quick
+View draws boxes on the pages rather than adding comments, so word forms and languages aren't visible on hover."
+- **What it gives:** the whole book opens at once, however many boxes it has (Patrick's timing: 5,951 box comments
+  kept Acrobat slow for minutes; the drawn copy opened at once). It opens at the first page with boxes, in the same
+  colors, and dashed or solid as the boxes' source is (below).
+- **What it loses:** the boxes aren't comments, so hovering one shows nothing, Acrobat's "Comments" list is empty, and
+  no box is amber (there is no word form opened). To see a word form and its language, open its page link or a range.
+- **How it is drawn:** each page's own content is wrapped as it was, then the boxes are drawn after it as page
+  decoration (an artifact, outside the tag tree), so the copy's tags and reading order are the book's own. The copy is
+  marked "(Review Copy, Not for Release)" like the others, and is thrown away the same way.
+
+**While the whole book's boxes are prepared** (a first open of the section, or after a change), "Show All Word Forms
+in Acrobat", Quick View and the range buttons are greyed, the status line says "Preparing the boxes…", and selecting
+them does nothing until the boxes are ready. They stay in the keyboard order, so a screen reader still finds them
+(announced as unavailable). The page links in the rows stay active: each boxes only its own pages.
+
 Acrobat opens a **review copy** of the whole book, marked "(Review Copy, Not for Release)" in its title, with a box
 around each language tag: on the page opened and the pages before and after it for a page link, on every page for "Show
 All Word Forms in Acrobat":
