@@ -1120,3 +1120,44 @@ def test_closing_the_search_between_two_text_pages_closes_pdfiums_document_under
     s.close(); assert s._pdoc is None
     fg.__exit__(None, None, None); t.join(30); assert out == [None]
     with pytest.raises(RuntimeError): s._text_pages()                               # never half a book's text after close
+
+
+# ------------------------------------------------------------------ round 24: review 23's L2 and N5
+def test_a_close_at_any_step_of_the_preload_leaves_no_handle_open(tmp_path):
+    """Review 23 L2: close() can fall between any two steps of the preload (after a pause, before the tag tree or the
+    characters' handle is opened); every later step refuses, so neither pikepdf nor pdfplumber is left open."""
+    src = two_pages(tmp_path)
+    for k in range(1, 9):
+        s = addform.Search(src, {}); real = s._pause; n = {'c': 0}
+        def pause(s=s, real=real, n=n, k=k):
+            real(); n['c'] += 1
+            if n['c'] == k: s.close()                                  # closed just after this pause returned
+        s._pause = pause
+        out = s.preload()
+        if out is None:
+            assert s._pdf is None and (s._PL is None or s._PL._pl is None) and s._pdoc is None, k
+            with pytest.raises(RuntimeError): s._pages()
+            with pytest.raises(RuntimeError):
+                with s._pk: s._tree()
+        else: s.close()                                                # k past the last pause: the preload finished
+
+def test_a_closed_search_ends_the_preloads_wait_at_once(tmp_path):
+    """Review 23 L2: a close while the boxes hold the gate ends the waiting preload at once (no wait for the boxes)."""
+    import time
+    from review import server
+    s = addform.Search(two_pages(tmp_path), {}); fg = server.Foreground(); s.fg = fg
+    out = []
+    with fg:
+        t = threading.Thread(target=lambda: out.append(s.preload())); t.start()
+        time.sleep(0.3); s.close(); t.join(2)
+        assert not t.is_alive() and out == [None]                      # ended while the gate is still held
+
+def test_the_check_drops_picked_on_a_tag_the_pdf_already_has():
+    """Review 23 N5: a hand-edited `picked` on a form with `current` (the publisher's tag) is dropped with a note, so the
+    language changes at every place, never at some only."""
+    from lib import workorder_check
+    lp = lp_kyu_tagged(); lp['forms'][1].update(current='ja', picked=['1:1.24-26'])
+    dropped = workorder_check.check_language_parts({'language_parts': lp}, 1)
+    assert [d['why'] for d in dropped if d.get('item') == 'kyū'] == ['picked on a tag the PDF already has: the language changes at every place']
+    assert 'picked' not in lp['forms'][1] and lp['forms'][1]['tag']
+

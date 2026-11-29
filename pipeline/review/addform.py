@@ -106,6 +106,7 @@ class Search:
 
     def _pages(self):
         with self._pl_lock:
+            if self._closed: raise RuntimeError('closed')   # review 23 L2: never a handle opened after close()
             if self._PL is None:
                 from lib import plumb_fix, plpages  # noqa: F401
                 self._PL = plpages.Lazy(self.pdf)
@@ -113,6 +114,7 @@ class Search:
 
     def _tree(self):
         """(pikepdf, langjoin.Structure); the caller holds self._pk."""
+        if self._closed: raise RuntimeError('closed')       # review 23 L2
         if self._pdf is None:
             import pikepdf
             from lib import langjoin
@@ -121,7 +123,7 @@ class Search:
 
     def _pause(self):
         if self._closed: raise RuntimeError('closed')
-        if self.fg is not None: self.fg.wait_idle()
+        if self.fg is not None: self.fg.wait_idle(stop=lambda: self._closed)   # review 23 L2: a close ends the wait at once
         if self._closed: raise RuntimeError('closed')
 
     def preload(self):
@@ -152,7 +154,8 @@ class Search:
             if self._pdoc is not None: self._pdoc.close(); self._pdoc = None   # under the lock, never by the garbage collector
         with self._pk:
             if self._pdf is not None: self._pdf.close(); self._pdf = None
-        if self._PL is not None: self._PL.close()
+        with self._pl_lock:                              # after _closed is set, _pages() opens no new handle
+            if self._PL is not None: self._PL.close()
 
     def find(self, text):
         k = key(text)

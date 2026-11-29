@@ -313,6 +313,9 @@ def _check_rows(lp, pages, dropped):
     for page, segs, fi in langreq.rows(lp): mine.setdefault(fi, set()).add(langreq.row_id(page, segs))
     for i, f in enumerate(forms):
         if not isinstance(f.get('picked'), list): continue
+        if f.get('current'):                            # review 23 N5: a publisher's tag changes per word form only
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'picked on a tag the PDF already has: the language changes at every place'})
+            f.pop('picked'); continue
         pk = [x for x in f['picked'] if x in mine.get(i, ())]
         if len(pk) < len(f['picked']):
             dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'picked names {len(f["picked"]) - len(pk)} place(s) not among the form\'s own'})

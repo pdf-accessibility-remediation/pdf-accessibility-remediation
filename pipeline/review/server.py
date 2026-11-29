@@ -79,9 +79,10 @@ class Foreground:
         return self
     def __exit__(self, *exc):
         with self.cv: self.n -= 1; self.cv.notify_all()
-    def wait_idle(self):
+    def wait_idle(self, stop=None):
+        """Returns once nothing is under way, or at once when stop() says so (review 23 L2: a search closed meanwhile)."""
         with self.cv:
-            while self.n: self.cv.wait(0.5)
+            while self.n and not (stop and stop()): self.cv.wait(0.2)
 
 def local_request(handler, port):
     """The request names this server as its host (no DNS rebinding) and, if it says where it comes from, the page.
