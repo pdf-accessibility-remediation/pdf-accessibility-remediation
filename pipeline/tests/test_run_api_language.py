@@ -130,3 +130,34 @@ def test_review_md_names_a_charge_not_known_apart_from_the_cost(tmp_path):
     assert ' · up to $0.500 more for 1 AI request(s) of the language step or the page readings whose charge is not known' in md
     assert rec['language_run']['stopped_in_flight'][0]['worst_usd'] == 0.5
     assert round(rec['cost_total_usd'] - ((rec['run'].get('usage') or {}).get('cost_usd') or 0), 6) == 0.25        # the known cost only
+
+def test_review_md_says_a_form_was_tagged_at_the_places_the_reviewer_chose(tmp_path):
+    """Round 21 (Patrick): a row's "Places" fold with a place unticked: review.md's Tagged list (and the group-approval
+    list) says "tagged at N of its M places, chosen by the reviewer"; with all ticked (no `picked`) the plain count."""
+    saved = {'schema': 'language-run/1', 'model': 'anthropic/claude-sonnet-5.5', 'cost_usd': 0.05,
+             'decisions': {'marks|Onjōji': {'lang': 'ja-Latn', 'confidence': 'high', 'why': 'language'}}}
+    (tmp_path / 'book.language.json').write_text(json.dumps(saved))
+    r, R = run_api(tmp_path, runs=[{'font': 'F3', 'text': 'The temple of Onjōji, and Onjōji again.'}],
+                   LANG_REPLY=str(tmp_path / 'book.language.json'), LANG_TAGS='off', KEEP='1')
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    md = open(R / 'review.md', encoding='utf-8').read()
+    assert '- "Onjōji": Japanese (Romanized) · 2 places · ' in md
+    wo = json.load(open(R / 'workorder.json', encoding='utf-8'))
+    sys.path.insert(0, HERE); from lib import langreq
+    fi = next(i for i, f in enumerate(wo['language_parts']['forms']) if f['form'] == 'Onjōji')
+    rows = [langreq.row_id(pg, segs) for pg, segs, i in langreq.rows(wo['language_parts']) if i == fi]
+    assert len(rows) == 2
+    wo['language_parts']['forms'][fi]['picked'] = rows[1:]
+    (R / 'workorder.json').write_text(json.dumps(wo, ensure_ascii=False), encoding='utf-8')
+    pdf = next(p for p in R.glob('*_remediated.pdf'))
+    def report():
+        r2 = subprocess.run([sys.executable, 'report.py', str(R), str(R / '_audit'), f'--pdf={pdf}', f'--input={tmp_path / "book.pdf"}', '--lang-tags=off', '--keep'],
+                            cwd=HERE, env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True, timeout=300)
+        assert r2.returncode == 0, r2.stdout[-2000:] + r2.stderr[-2000:]
+        return open(R / 'review.md', encoding='utf-8').read()
+    md = report()
+    assert '- "Onjōji": Japanese (Romanized) · tagged at 1 of its 2 places, chosen by the reviewer · ' in md
+    wo['language_parts']['forms'][fi]['group_approval'] = {'button': 'all_shown', 'lang': 'ja-Latn', 'evidence': 'high confidence'}
+    (R / 'workorder.json').write_text(json.dumps(wo, ensure_ascii=False), encoding='utf-8')
+    md = report()
+    assert ' · Approve All Shown · high confidence · tagged at 1 of its 2 places, chosen by the reviewer · ' in md

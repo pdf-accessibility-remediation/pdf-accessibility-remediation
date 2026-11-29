@@ -1191,6 +1191,13 @@ def apply_decisions(ai_wo, items, decisions):
                 if not langtag.valid_part(f['lang']) and langtag.registered(f['lang']): f['custom'] = True   # Patrick (6g): a person's own tag
                 else: f.pop('custom', None)
             elif st in ('approved', 'changed'): f['decided'] = 'tagged' if f.get('tag') else 'kept' if f.get('current') else 'untagged'   # "Keep the Tag" (review 08, M5)
+            if (st in ('approved', 'changed') and f.get('why') != 'varies' and not f.get('current') and f.get('tag')
+                    and isinstance(d.get('places'), list)):   # round 21 (Patrick): any row's "Places" fold, a place unticked
+                mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
+                pk = {y for x in d['places'] if isinstance(x, str) for y in x.split(';')} & mine   # an occurrence's rows together
+                if pk < mine:                             # all ticked: nothing recorded, the form tagged everywhere as before
+                    if pk: f['picked'] = sorted(pk)
+                    else: f['tag'] = False; f['decided'] = 'untagged'   # none ticked: left untagged
             continue
         if it['loc'] is None: continue                   # a reading-order finding: not in the work order
         if st == 'rejected' and it['key'] not in SEEN_ONLY: drop.append(it['loc'])
@@ -1371,7 +1378,8 @@ VARIES_LINE = 'The AI was unsure: this word form is a name in some places and a 
 def varies_places(lp, it, search):
     """Round 18 (Patrick): a row the AI answered "varies" lists its own places for a person to choose: [{id, page, label,
     context}] in the form's order, each with the words around it when the search finds it (context ['before', 'form',
-    'after'] as "Add a Word Form" shows it), else '' (the page still names it)."""
+    'after'] as "Add a Word Form" shows it), else '' (the page still names it). Round 21 (Patrick): every other row's
+    "Places" fold lists them the same way (all ticked there), without the "varies" line."""
     fi = (it.get('loc') or [None, None, None])[2]
     forms = (lp or {}).get('forms') or []
     if not isinstance(fi, int) or not 0 <= fi < len(forms): return {'places': [], 'total': 0}
@@ -1396,7 +1404,7 @@ def varies_places(lp, it, search):
         if oid in seen: continue
         seen.add(oid)
         out.append({'id': oid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or ''})
-    return {'places': out, 'total': len(out), 'line': VARIES_LINE}
+    return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' else {})}
 
 def word_form_view(res, others=(), search=None, released=()):
     """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how

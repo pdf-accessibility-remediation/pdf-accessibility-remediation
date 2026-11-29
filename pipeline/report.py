@@ -1416,6 +1416,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["group_approval"].get("lang") or f["lang"]) or f["lang"]}'
                    f' · {({"all_shown": "Approve All Shown", "readings": "Matching Readings", "printed_reading": "Printed Reading"}).get(f["group_approval"].get("button"), "group approval")}'
                    f' · {excerpt(f["group_approval"].get("evidence") or "")}'
+                   + (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list) else '')   # round 21
                    + f' · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
                    key=f'lang:group:{f.get("key")}', pages=sorted(pages_of_.get(i) or [])[:4]) for i, f in grp_]
         L.append('')

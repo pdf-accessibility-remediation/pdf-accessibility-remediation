@@ -836,7 +836,8 @@ def test_a_varying_form_is_tagged_at_the_ticked_places_only(tmp_path, monkeypatc
         v = json.loads(b)
         assert st == 200 and [p['id'] for p in v['places']] == ['1:1.12-14', '1:1.24-26'] and v['line'] == core.VARIES_LINE
         assert v['places'][1]['context'][1] == 'kyū' and 'works' in v['places'][1]['context'][2]   # the "Add a Word Form" context
-        assert call(port, '/lang-places?id=' + urllib.parse.quote(gid))[0] == 404                   # not a varying form
+        st, b, _ = call(port, '/lang-places?id=' + urllib.parse.quote(gid))                       # round 21: any row's "Places" fold
+        assert st == 200 and [p['id'] for p in json.loads(b)['places']] == ['1:2.32-36'] and 'line' not in json.loads(b)
         st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {gid: {'status': 'approved'},
                                           vid: {'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.24-26', 'not:a.place']}},
                                           'additions': [], 'accept_unreviewed': True,
@@ -864,8 +865,99 @@ def test_no_place_ticked_leaves_a_varying_form_untagged():
 def test_round18_varies_page_items():
     p = page_src()
     assert "The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag." in p
-    assert "fetch('/lang-places?id=' + encodeURIComponent(r.id))" in p and "if (VTICK[id] || VARIES[id]) dec(id).places = [...langVTicked(id)];" in p
-    assert "'Tagged at ' + fmtN(d.places.reduce((n, x) => n + String(x).split(';').length, 0)) + ' of '" in p and "if (st !== 'changed') delete d.places;" in p
+    assert "fetch('/lang-places?id=' + encodeURIComponent(r.id))" in p and "else if (VTICK[id] || VARIES[id]) d.places = [...langVTicked(id)]; return; }" in p
+    assert "'Tagged at ' + fmtN(d.places.reduce((n, x) => n + String(x).split(';').length, 0)) + ' of '" in p and "if (st === 'rejected') delete d.places;" in p
+
+
+# ------------------------------------------------------------------ round 21: every row's "Places (N)" fold
+def lp_kyu_tagged():
+    """"kyū" twice, tagged Japanese (romanized) by the AI: an ordinary row (not "varies"), all its places ticked by default."""
+    lp = lp_varies(); f = lp['forms'][1]
+    f.update(lang='ja-Latn', confidence='high', why='language', tag=True, person=False)
+    return lp
+
+KYU = {'id': 'language:marks|kyū', 'kind': core.LANG_KIND, 'key': 'language_parts', 'loc': ['language_parts', 'forms', 1], 'context': {}}
+
+def _kyu(decision, lp=None):
+    return core.apply_decisions({'language_parts': lp or lp_kyu_tagged()}, [KYU], {KYU['id']: decision})['language_parts']['forms'][1]
+
+def test_an_unticked_place_of_an_ordinary_row_is_left_untagged():
+    """Patrick, round 21: unticking a place in "Places" leaves it untagged, approved (the AI's language) or changed; with all
+    ticked nothing is recorded (nothing changes from today); with none ticked the form is left untagged; ids not of the
+    form's own places are dropped; "Leave Untagged" ignores the ticks."""
+    f = _kyu({'status': 'approved', 'places': ['1:1.24-26']})
+    assert f['tag'] and f['lang'] == 'ja-Latn' and f['decided'] == 'tagged' and f['picked'] == ['1:1.24-26']
+    f = _kyu({'status': 'changed', 'value': 'ain', 'places': ['1:1.12-14', 'not:a.place']})
+    assert f['tag'] and f['lang'] == 'ain' and f['decided'] == 'changed' and f['picked'] == ['1:1.12-14']
+    for d in ({'status': 'approved'}, {'status': 'approved', 'places': ['1:1.24-26', '1:1.12-14']}):    # all ticked: as before
+        f = _kyu(d); assert f['tag'] and 'picked' not in f and f['decided'] == 'tagged'
+    f = _kyu({'status': 'approved', 'places': []})
+    assert not f['tag'] and f['decided'] == 'untagged' and 'picked' not in f
+    f = _kyu({'status': 'rejected', 'places': ['1:1.24-26']})
+    assert not f['tag'] and f['decided'] == 'untagged' and 'picked' not in f
+
+def test_the_pdfs_own_tag_and_an_untagged_ai_row_ignore_the_ticks():
+    """Round 21: a row the PDF already tags has no fold (its places would mean removing a tag place by place: not built), so a
+    `places` sent for it changes nothing; an AI row left untagged and approved ("Leave Untagged") stays untagged."""
+    lp = lp_kyu_tagged(); lp['forms'][1].update(current='ja-Latn', tag=False, lang=None)
+    f = _kyu({'status': 'approved', 'places': ['1:1.24-26']}, lp)
+    assert f['decided'] == 'kept' and 'picked' not in f
+    lp = lp_kyu_tagged(); lp['forms'][1].update(tag=False, lang=None, why='name')
+    f = _kyu({'status': 'approved', 'places': ['1:1.24-26']}, lp)
+    assert not f['tag'] and f['decided'] == 'untagged' and 'picked' not in f
+
+def test_a_broken_word_stays_whole_in_an_ordinary_rows_fold():
+    lp = lp_kyu_tagged()
+    lp['parts'] = [p for p in lp['parts'] if p[-1] != 1] + [[1, 1, 12, 13, 1], [1, 2, 0, 0, 1], [1, 1, 24, 26, 1]]
+    f = _kyu({'status': 'approved', 'places': ['1:1.12-13;1:2.0-0']}, lp)
+    assert f['picked'] == ['1:1.12-13', '1:2.0-0']
+
+def test_an_ordinary_row_is_tagged_at_the_ticked_places_only(tmp_path, monkeypatch):
+    """Round 21 end to end: the server lists an ordinary row's places (no "varies" line), "Finish Review" records the ticks,
+    apply.py tags only the ticked place, verify checks it, and the boxes follow it."""
+    from test_review_acrobat import call, start
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off')
+    src = pdf(tmp_path)
+    R = tmp_path / 'run'; R.mkdir()
+    subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(R / '_audit')], check=True, capture_output=True, cwd=PIPE,
+                   env=dict(os.environ, VERAPDF='off'))
+    sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
+    core.save(str(R / 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': sha}, 'language_parts': lp_kyu_tagged()})
+    core.prepare(str(R), str(src))
+    items = core.load(str(R / 'review_items.json'))['items']
+    kid = next(it['id'] for it in items if it.get('kind') == core.LANG_KIND and it['label'] == 'kyū')
+    gid = next(it['id'] for it in items if it.get('kind') == core.LANG_KIND and it['label'] == 'Genji')
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        st, b, _ = call(port, '/lang-places?id=' + urllib.parse.quote(kid))
+        v = json.loads(b)
+        assert st == 200 and [p['id'] for p in v['places']] == ['1:1.12-14', '1:1.24-26'] and 'line' not in v
+        st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {gid: {'status': 'approved'},
+                                          kid: {'status': 'approved', 'places': ['1:1.24-26']}},
+                                          'additions': [], 'accept_unreviewed': True,
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+        assert st == 200 and json.loads(b).get('finished'), b
+    finally: t.join(15)
+    wo = core.load(str(R / 'workorder.json'))
+    f = next(x for x in wo['language_parts']['forms'] if x['form'] == 'kyū')
+    assert f['tag'] and f['lang'] == 'ja-Latn' and f['picked'] == ['1:1.24-26']
+    out = tmp_path / 'o.pdf'; p = tmp_path / 'wo.json'; p.write_text(json.dumps(wo))
+    subprocess.run([sys.executable, os.path.join(PIPE, 'apply.py'), src, str(p), str(out)], check=True, capture_output=True, cwd=PIPE, env=dict(os.environ, VERAPDF='off'))
+    subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), src, str(out)], check=True, capture_output=True, cwd=PIPE, env=dict(os.environ, VERAPDF='off'))
+    log, ver = json.load(open(str(out) + '.log.json')), json.load(open(str(out) + '.verify.json'))
+    spans = [s_ for s_ in log['language_parts']['spans'] if s_.get('text') == 'kyū']
+    assert len(spans) == 1 and ver['language']['spans_written'] == 2, log['language_parts']   # one "kyū" of two, and "Genji"
+    assert ver['language']['all_match'], ver['language']
+    from lib import langreq
+    assert [(x['first'], x['form']) for x in langreq.expand(wo['language_parts']) if x['form'] == 'kyū'] == [(24, 'kyū')]   # boxes and draft read this
+
+def test_round21_places_fold_page_items():
+    p = page_src()
+    assert "<summary>Places (' + fmtN(r.places) + ')</summary>'" in p and 'langPFoldHtml(r) + acroFlag(r)' in p
+    assert "function langPFold(r) { return !langVaries(r) && !r.current && (r.places || 0) > 0; }" in p
+    assert "if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));" in p   # all ticked: nothing recorded
+    assert "return 'Left untagged (no place selected)';" in p and "(d.status === 'changed' ? 'Tagged at ' : 'Approved at ')" in p
+    assert "if (!d.open || !d.dataset.group) return;" in p                                     # a nested fold never loads a language
 
 
 def test_a_broken_words_halves_are_one_entry_ticked_together():

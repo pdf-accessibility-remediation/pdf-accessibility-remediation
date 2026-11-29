@@ -489,11 +489,11 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 except ValueError: start = 0
                 if 'contexts' not in lang_ctx: lang_ctx['contexts'] = core.language_contexts(run_dir); lang_ctx['refused'] = core.language_refused(run_dir)
                 return self.send(200, core.language_rows(data['items'], (q.get('group') or [''])[0], start, contexts=lang_ctx['contexts'], refused=lang_ctx['refused']))
-            if path == '/lang-places' and not ocr_only:   # round 18: a varying form's own places, for a person to choose
-                from urllib.parse import parse_qs
+            if path == '/lang-places' and not ocr_only:   # round 18: a form's own places, for a person to choose (round 21: any
+                from urllib.parse import parse_qs        #   row but one with the PDF's own tag)
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 iid = (q.get('id') or [''])[0]
-                it = next((x for x in data['items'] if x.get('id') == iid and x.get('kind') == core.LANG_KIND and (x.get('context') or {}).get('why') == 'varies'), None)
+                it = next((x for x in data['items'] if x.get('id') == iid and x.get('kind') == core.LANG_KIND and not (x.get('context') or {}).get('current')), None)
                 if it is None: return self.send(404, {'error': 'That word form is not one whose places are chosen.'})
                 try: return self.send(200, core.varies_places(ai.get('language_parts'), it, word_search() if data.get('word_forms_addable') else None))
                 except Exception: return self.send(500, {'error': 'The places could not be listed.'})

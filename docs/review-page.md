@@ -249,6 +249,19 @@ It opens with one paragraph, the same on every PDF:
   unticking a place afterwards changes it at once. With nothing ticked, the form is left untagged. The choice is kept
   per place (each place's id in the decision); "Build a Draft PDF", the Acrobat boxes and the finished PDF tag only
   those places, verify checks them, and review.md says "tagged at 3 of its 47 places, chosen by the reviewer".
+- **Every other row has a fold, "Places (N)"** (round 21, Patrick), under the row's place count and page links (which
+  stay: the first 8, then "…"). Opened, it lists every place of the word form the same way (page, then the words around
+  it with the form in bold; a word broken at a line end is one entry whose two halves are ticked together), **all
+  ticked**. The places are fetched the first time the fold opens (the first opening on a book also opens the PDF's text,
+  some seconds). An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
+  one chosen in "Change Language". The status reads "Approved at 38 of 40 places: Japanese (Romanized) · ja-Latn" (or
+  "Tagged at 2 of 3 places: …" after "Change Language"), and "Left untagged (no place selected)" with none ticked. With
+  every place ticked nothing is recorded and nothing changes from before; "Leave Untagged" ignores the ticks, and
+  "Clear Choice" ticks every place again. The ticks are kept per place in the decision, as for a form that varies, and
+  checked the same way on the server (only the form's own places count); "Build a Draft PDF", the Acrobat boxes, the
+  finished PDF, verify and review.md follow them ("tagged at 38 of its 40 places, chosen by the reviewer", also in the
+  group-approval list). Rows for the PDF's own tags ("Keep the Tag" / "Remove the Tag") have no fold: an unticked place
+  there would mean removing the publisher's tag at that one place, which the executor does per word form only.
 - **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
   the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
   PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
