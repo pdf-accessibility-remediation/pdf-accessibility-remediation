@@ -252,7 +252,8 @@ It opens with one paragraph, the same on every PDF:
 - **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
   the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
   PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
-  status line while the server looks. Every message under the field has a "×" button named "Dismiss", right beside it.
+  status line while the server looks. Every message under the field has a "×" button named "Dismiss", right beside it;
+  a hidden message takes no space, so the summary line sits 4 px under the field (round 21).
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     marks kept, a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
     finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a

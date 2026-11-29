@@ -135,7 +135,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
 .lang-addblock { margin: .6em 0 1em; }
 .lang-msg { display: flex; align-items: center; gap: 8px; margin: 8px 0; }   /* round 12: centered between its neighbours; round 14: the × beside the text */
-#langAddStatus:empty { display: none; } #langAddStatus { margin: 6px 0; } .lang-add-sum { margin: 6px 0 4px; } #langAddResult fieldset { margin-top: 0; }   /* round 14: less space */
+.lang-msg[hidden] { display: none; }   /* round 21 (Patrick): a hidden message takes no space (its margins put 16px above the summary line) */
+#langAddStatus:empty { display: none; } #langAddStatus { margin: 6px 0; } .lang-add-sum { margin: 4px 0; } #langAddResult fieldset { margin-top: 0; }   /* round 14: less space */
 .lang-added .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lang-added .lang-acts2 { display: inline-flex; gap: 6px; white-space: nowrap; }   /* round 14: "Change Places" and "Remove" on one line */
 .lang-link { color: var(--accent); } .lang-add-sum:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lang-added-h { margin: 1em 0 0; padding-bottom: 4px; } .lang-dupe { grid-column: 1 / -1; flex: 1 0 100%; margin: 0 0 4px; } .lang-row-places { flex: 1 0 100%; } #langAddBox { margin-top: .6em; } .lang-add-pl { margin: 4px 0; }
