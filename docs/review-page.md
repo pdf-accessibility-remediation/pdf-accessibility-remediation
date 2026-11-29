@@ -206,7 +206,10 @@ It opens with one paragraph, the same on every PDF:
   the AI left untagged: "Leave Untagged", "Change Language"). "Change Language" sits right after the last button, and
   the text block starts at the list's edge. The rows of one fold line up on that edge; it may differ from fold to fold,
   since the buttons differ. A decided row has "Clear Choice" at its bottom right. At phone width the row stacks, with no
-  sideways scroll.
+  sideways scroll. The "Places (N)" fold sits midway between the place line above it and the buttons below it, 8 px
+  from each (round 22, Patrick). Every "Change Language" list draws its own arrow, 2 px left of where the browser
+  draws one (a native list's arrow can't be moved), the same size and in the text color; in forced-colors (high
+  contrast) mode the browser's own arrow is kept.
 - **"Clear Choice"**, at the bottom right of a row that has a choice, puts the row back as if never decided ("Not
   reviewed"), and the counts update. An undecided row doesn't show it.
 - **The status** reads "Not reviewed", "Approved: Chinese · zh", "Tagged: Chinese · zh" (after "Change Language"),

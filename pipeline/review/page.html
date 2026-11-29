@@ -11,11 +11,13 @@
   --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a; --line: #d9d9d4;
   --accent: #1f5fae; --ok: #1d7a3e; --change: #9a5b00; --reject: #b3261e; --seen: #5a4fa8; --flag: #fff4d6;
   --warn: #9a4f0a;                     /* round 14: 6.0:1 on --panel, 5.6 on --bg, 5.5 on --flag (the grey text: 6.4) */
+  --sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%231d1d1b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");   /* round 22: --ink */
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #161615; --panel: #1f1f1e; --ink: #ecece8; --muted: #a3a39c; --line: #3a3a37;
           --accent: #7fb0f0; --ok: #6fcf8f; --change: #f0b45c; --reject: #f08a80; --seen: #b3a9f5; --flag: #3a3220;
-          --warn: #d98c3f; }                  /* round 14: 6.1:1 on --panel, 6.7 on --bg, 4.7 on --flag (the grey text: 6.5) */
+          --warn: #d98c3f;                    /* round 14: 6.1:1 on --panel, 6.7 on --bg, 4.7 on --flag (the grey text: 6.5) */
+          --sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ecece8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }   /* --ink */
 }
 * { box-sizing: border-box; }
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
@@ -145,12 +147,19 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .acro-main { display: flex; flex-wrap: wrap; gap: 6px; }
 .lang-acro p.acro-line { margin: 8px 0; }                    /* round 16: the same space above and below the line */
 .lang-acro button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }   /* round 16: greyed, still focusable */
-.lang-pfold { margin: 4px 0 0; } .lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }   /* round 21: a row's "Places (N)" */
+#languages details.lang-pfold { margin: 8px 0 2px; }   /* round 22 (Patrick): centred, 8px above it and 8px below (2px + the row's 6px gap) */
+.lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }   /* round 21: a row's "Places (N)" */
 .lang-pfold fieldset { margin: 4px 0 0; padding: 4px 8px; max-height: 18em; overflow-y: auto; } .lang-pfold legend { font-weight: 600; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .lang-acts select { width: 15em; max-width: 100%; }
+/* round 22 (Patrick): the arrow of every "Change Language" list 2px further left than the browser's own. A native list's
+   arrow can't be moved, so these lists draw their own (the same chevron, in the text color), and keep the browser's in
+   forced-colors (high contrast) mode, where a drawn arrow would vanish */
+select[data-lang=change], select[data-ladd=rowlang] { appearance: none; -webkit-appearance: none; padding-right: 24px; line-height: 1.3;
+  background: var(--bg) var(--sel-arrow) no-repeat right 4.2px center / 9px 5.4px; }
+@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang] { appearance: auto; -webkit-appearance: auto; background-image: none; padding-right: 6px; } }
 .lang-clear { margin-left: auto; white-space: nowrap; }        /* bottom right of a decided row */
 .lang-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
 /* review 31, Patrick's pages: every control a real button of at least 44x44 px; the page shown in blue, bold, with a border */
