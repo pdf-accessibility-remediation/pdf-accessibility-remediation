@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run November 27, 2026, at 11:00 AM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.232 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run November 28, 2026, at 2:42 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.232 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 32.4s · reuse saved reply 1.2s · apply 91.1s · verify 42.8s · total 168.2s
+Time: intake 0.8s · audit 37.8s · reuse saved reply 1.4s · apply 102.2s · verify 45.5s · total 187.7s
 
 ## Overview
 
@@ -37,7 +37,7 @@ Automated checks are evidence, not sign-off.
 | Page-level figure wrap: PDF 1 (printed Cover), PDF 5 (printed iv) wrapped as one Figure · not wrapped: PDF 85 (printed 72) (has 2 annotation(s) (links)); PDF 157 (printed 144) (has 2 annotation(s) (links)); PDF 158 (printed 145) (has 2 annotation(s) (links)) | 5 pages, PDF 1 (printed Cover) to PDF 158 (printed 145) | [Automated Checks](#automated-checks) |
 | Executor applied every decision: 117 rejected · 0 failed (listed under "Decisions not applied") | see §16 | [§16](#16-decisions-not-applied-117) |
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 251 checks) | PDF 85 (printed 72) | [§12](#12-verapdf-wcag-22-machine-profile-before-and-after) |
-| 68 Han-only runs need Japanese or Chinese (han_review.csv) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§15](#15-deferred-by-the-executor) |
+| 68 runs of text in Chinese characters only need Japanese or Chinese, in the review page's "Languages" section | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§15](#15-deferred-by-the-executor) |
 | … and 8 more | | §14, §15 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
@@ -267,7 +267,7 @@ Reviewer note from the AI: The original H1 style (58 section headings inside cha
 
 ### 15. Deferred by the Executor
 
-- **68 Han-only CJK runs** need a Japanese / Chinese decision: fill in `han_review.csv`.
+- **68 runs of text in Chinese characters only** have no language tag: choose Japanese or Chinese for them in the review page's "Languages" section.
 - link on a page with no tagged text (PDF 85 (printed 72)): tied to tagged text on PDF 84 (printed 71)
 - link on a page with no tagged text (PDF 85 (printed 72)): tied to tagged text on PDF 84 (printed 71)
 - link on a page with no tagged text (PDF 157 (printed 144)): tied to tagged text on PDF 156 (printed 143)
@@ -453,7 +453,7 @@ Line-end hyphens (checklist 3.3): 1,258 of 1,406 words broken at a line end are 
 
 ## Accessibility Evaluation
 
-A person evaluates this version of `teika_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page (or with manual_checks.py; docs/release.md). The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
+A person evaluates this version of `teika_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
 
 **PAC 2026.** Open `teika_remediated.pdf` in PAC 2026 (https://pac.pdf-accessibility.org/en, Windows) and run its WCAG check. Anything it fails that is not listed above is a gap in the automated checks: note it in the issue tracker. Each item is Pass, Fail or Not Applicable, with notes:
 
