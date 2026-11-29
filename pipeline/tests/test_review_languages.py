@@ -362,7 +362,7 @@ def test_a_decided_row_has_clear_choice():
     the same as never decided (the whole draft is saved, so it stays deleted)."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert '(d.status ? \'<button type="button" class="lang-clear" data-lang="clear"' in page and '>Clear Choice</button>' in page
-    assert "if (act === 'clear') delete state.decisions[id];" in page and "const id = b.closest('.lang-row').dataset.id;" in page
+    assert "if (act === 'clear') { delete state.decisions[id]; delete VTICK[id]; }" in page and "const id = b.closest('.lang-row').dataset.id;" in page
 
 
 ARG_MAX_LINUX = 100_000      # under Linux's 128 KB limit on one argument (MAX_ARG_STRLEN): CI runs there

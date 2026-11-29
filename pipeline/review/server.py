@@ -176,6 +176,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             f = forms[fi]; k = f.get('key') or f'form{fi}'
             if f.get('decided') in ('untagged', 'remove') and not f.get('tag'): continue   # round 12: left untagged by the reviewer
             if not (f.get('tag') and f.get('lang')) and not (every_row and k in keys): continue
+            if f.get('tag') and not langreq.picked_ok(f, pg, segs): continue   # round 18: a place a person left out of a varying form
             out.setdefault(k, {'form': f.get('form') or '', 'lang': f.get('lang') if f.get('tag') else None, 'rows': []})['rows'].append((pg, [tuple(x) for x in segs]))
         return out
     def box_source():
@@ -486,6 +487,14 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
                 except ValueError: start = 0
                 if 'contexts' not in lang_ctx: lang_ctx['contexts'] = core.language_contexts(run_dir); lang_ctx['refused'] = core.language_refused(run_dir)
                 return self.send(200, core.language_rows(data['items'], (q.get('group') or [''])[0], start, contexts=lang_ctx['contexts'], refused=lang_ctx['refused']))
+            if path == '/lang-places' and not ocr_only:   # round 18: a varying form's own places, for a person to choose
+                from urllib.parse import parse_qs
+                q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+                iid = (q.get('id') or [''])[0]
+                it = next((x for x in data['items'] if x.get('id') == iid and x.get('kind') == core.LANG_KIND and (x.get('context') or {}).get('why') == 'varies'), None)
+                if it is None: return self.send(404, {'error': 'That word form is not one whose places are chosen.'})
+                try: return self.send(200, core.varies_places(ai.get('language_parts'), it, word_search() if data.get('word_forms_addable') else None))
+                except Exception: return self.send(500, {'error': 'The places could not be listed.'})
             if path in text_urls:                      # the OCR text of a page the section can show; any other number: 404
                 n = text_urls[path]
                 try: return self.send(200, {'page': n, 'text': page_text(n)})

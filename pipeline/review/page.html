@@ -143,6 +143,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .acro-main { display: flex; flex-wrap: wrap; gap: 6px; }
 .lang-acro p.acro-line { margin: 8px 0; }                    /* round 16: the same space above and below the line */
 .lang-acro button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }   /* round 16: greyed, still focusable */
+.lang-varies fieldset { margin: 6px 0 0; padding: 4px 8px; max-height: 18em; overflow-y: auto; }
+.lang-varies legend { font-weight: 600; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -1824,6 +1826,7 @@ function langStatusHtml(r, d) {
   const nameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || null;   // 6g: a custom tag with no name shows the tag
   const val = (name, code) => esc(name || code || '') + langCode(name ? code : '');
   if (!d || !d.status) return 'Not reviewed';
+  if (d.status === 'changed' && Array.isArray(d.places)) return 'Tagged at ' + fmtN(d.places.length) + ' of ' + fmtN(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + ': ' + val(nameOf(d.value), d.value);   // round 18: a varying form
   if (d.status === 'changed') return 'Tagged: ' + val(nameOf(d.value), d.value);
   if (r.current) return (d.status === 'rejected' ? 'Removed: ' : 'Kept: ') + val(r.current_name, r.written || r.current_written || r.current);
   if (d.status === 'rejected' || !r.ai) return 'Left untagged';
@@ -1871,12 +1874,45 @@ function boldIn(text, form) {                            // round 12: a row's co
   const t = String(text || ''), f = String(form || ''), i = f ? t.toLowerCase().indexOf(f.toLowerCase()) : -1;
   return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<b>' + esc(t.slice(i, i + f.length)) + '</b>' + esc(t.slice(i + f.length));
 }
+// Round 18 (Patrick): a word form the AI answered "varies" (a name in some places, a word in others) is decided place by
+// place: its places listed with their context (as "Add a Word Form" lists them), none ticked, and the row's language
+// choice applies to the ticked places only. Unticked places stay untagged. The ticks are kept in the decision (`places`,
+// the places' ids) once a language is chosen, and before that on the page (VTICK).
+const VARIES = {}, VTICK = {};
+function langVaries(r) { return r.why === 'varies' && !r.current; }
+function langVTicked(id) {
+  if (!VTICK[id]) VTICK[id] = new Set(((state.decisions[id] || {}).places) || []);
+  return VTICK[id];
+}
+function langVariesHtml(r, d) {
+  if (!langVaries(r)) return '';
+  return '<div class="lang-varies"><div class="lang-meta">The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.</div>' +
+    '<fieldset class="lang-vplaces"><legend>Places of "' + esc(r.form) + '"</legend><div id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></div>';
+}
+function langVariesList(r) {
+  const v = VARIES[r.id];
+  if (!v) { langVariesLoad(r); return '<p class="lang-meta">Loading the places…</p>'; }
+  if (v.error) return '<p class="lang-meta">' + esc(v.error) + '</p>';
+  const tick = langVTicked(r.id), n = 'lvp-' + r.id.replace(/[^A-Za-z0-9_-]/g, '_');
+  return v.places.map((p, i) => '<div class="lang-add-pl"><input type="checkbox" id="' + esc(n + '-' + i) + '" data-lang="vplace" value="' + esc(p.id) + '"' + (tick.has(p.id) ? ' checked' : '') +
+    '> <label for="' + esc(n + '-' + i) + '">' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</label></div>').join('');
+}
+async function langVariesLoad(r) {
+  if (VARIES[r.id]) return;
+  VARIES[r.id] = null;
+  let v;
+  try { const x = await fetch('/lang-places?id=' + encodeURIComponent(r.id)); v = await x.json(); if (x.status !== 200) v = { error: v.error || 'The places could not be listed.' }; }
+  catch (e) { v = { error: 'The places could not be listed. Reload the page.' }; }
+  VARIES[r.id] = v;
+  const box = document.getElementById('lv-' + r.id); if (box) box.innerHTML = langVariesList(r);
+}
 function langRowHtml(r) {
   const d = state.decisions[r.id] || {};
   // #159 (scale check): the full list is built when the control is reached (langFillSelect): 92 options on each of
   // thousands of rows made every redraw slow. Until then it holds the prompt and the current choice only.
   const cur0 = d.value ? (LANGS.names.find(x => x.code === d.value) || { code: d.value, name: CUSTOM_NAMES[d.value] || d.value }) : null;
-  const opts = '<option value="">Change Language</option>' + (cur0 ? '<option value="' + esc(cur0.code) + '" selected>' + esc(cur0.name) + (cur0.name !== cur0.code ? ' · ' + esc(cur0.code) : '') + '</option>' : '') +   // the value written (review 12, C)
+  const varies = langVaries(r);
+  const opts = '<option value="">' + (varies ? 'Language for Selected Places' : 'Change Language') + '</option>' + (cur0 ? '<option value="' + esc(cur0.code) + '" selected>' + esc(cur0.name) + (cur0.name !== cur0.code ? ' · ' + esc(cur0.code) : '') + '</option>' : '') +   // the value written (review 12, C)
     '<option value="__custom">Custom Tag</option>';
   const pagesTxt = (r.pages || []).slice(0, 8).map(acroLink).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');   // #143: each page opens Acrobat there
   const cur = r.current_name ? esc(r.current_name) + (r.current_written ? ' (written "' + esc(r.current_written) + '")' : '')   // review 08, L4: a name, never a code
@@ -1894,10 +1930,10 @@ function langRowHtml(r) {
     '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
-    (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
+    (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
     '<div class="lang-btns"><button type="button" data-lang="keep">' + keep + '</button>' + (drop ? '<button type="button" data-lang="drop">' + drop + '</button>' : '') + '</div>' +
     '<div class="lang-acts">' +
-    '<select data-lang="change" data-lazy="1" aria-label="Change Language for ' + esc(r.form) + '">' + opts + '</select>' +
+    '<select data-lang="change" data-lazy="1" aria-label="' + (varies ? 'Language for the Selected Places of ' : 'Change Language for ') + esc(r.form) + '">' + opts + '</select>' +
     (d.status ? '<button type="button" class="lang-clear" data-lang="clear" aria-label="Clear Choice for ' + esc(r.form) + '">Clear Choice</button>' : '') +   // back to "Not reviewed"
     '<div class="lang-custom" hidden><label for="lc-' + esc(r.id) + '">Language Tag</label> <input type="text" id="lc-' + esc(r.id) + '" data-lang="customfield" size="14" autocomplete="off" aria-describedby="lce-' + esc(r.id) + '">' +
     ' <button type="button" data-lang="customuse">Confirm</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
@@ -2436,6 +2472,7 @@ function langGoField(field) {                            // "Go" or Enter in "Go
 }
 function langSet(id, st, value, bulk) {                  // bulk: the group-approval button ('all_shown', 'readings', 'printed_reading'), else none
   const d = dec(id); d.status = st; if (value !== undefined) d.value = value; else delete d.value;
+  if (st !== 'changed') delete d.places;                  // round 18: a varying form's places go with a language only
   if (bulk) d.bulk = bulk; else delete d.bulk;
 }
 function langReadingLeft(g) { return (g.reading_ids || []).filter(id => !(state.decisions[id] || {}).status); }
@@ -2481,7 +2518,7 @@ langBox.addEventListener('click', e => {
   }
   else if (act === 'clear' || act === 'keep' || act === 'drop') {  // one row (review 14, Note 1: no other act reaches a row)
     const id = b.closest('.lang-row').dataset.id;
-    if (act === 'clear') delete state.decisions[id];               // the row as if never decided (2026-11-14): "Not reviewed", the counts again
+    if (act === 'clear') { delete state.decisions[id]; delete VTICK[id]; }   // the row as if never decided (2026-11-14): "Not reviewed", the counts again
     else langSet(id, act === 'keep' ? 'approved' : 'rejected');
     persist(); langRedrawRow(id); progressLang();                  // #159: that row and its fold's bar only
     const again = document.querySelector('#lang-' + CSS.escape(id) + ' button[data-lang="' + act + '"], #lang-' + CSS.escape(id) + ' button[data-lang="keep"]');
@@ -2503,6 +2540,15 @@ langBox.addEventListener('input', e => {                 // the message goes onc
   e.target.removeAttribute('aria-invalid');
   const err = document.getElementById(e.target.getAttribute('aria-describedby')); if (err) { err.hidden = true; err.textContent = ''; }
 });
+langBox.addEventListener('change', e => {                 // round 18: a varying form's place ticked or unticked
+  const cb = e.target.closest('input[data-lang="vplace"]'); if (!cb || finished) return;
+  const row = cb.closest('.lang-row'), id = row.dataset.id, t = langVTicked(id);
+  if (cb.checked) t.add(cb.value); else t.delete(cb.value);
+  const d = state.decisions[id];
+  if (d && d.status === 'changed') { d.places = [...t]; persist(); progressLang(); }
+  const r = Object.values(langRows).flat().find(x => x.id === id), st = row.querySelector('.lang-status');
+  if (r && st) st.innerHTML = langStatusHtml(r, state.decisions[id]);   // the status only: focus stays on the box
+});
 langBox.addEventListener('change', e => {
   const sel = e.target.closest('select[data-lang=change]'); if (!sel || finished || !sel.value) return;
   const id = sel.closest('.lang-row').dataset.id;
@@ -2511,6 +2557,7 @@ langBox.addEventListener('change', e => {
     sel.value = (state.decisions[id] || {}).value || ''; return;
   }
   langSet(id, 'changed', sel.value);
+  if (VTICK[id] || VARIES[id]) dec(id).places = [...langVTicked(id)];   // round 18: a varying form: the ticked places only
   persist(); langRedrawRow(id); progressLang();
   const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel) nsel.focus();
 });

@@ -1318,7 +1318,8 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import langtag as LT
     forms_ = lp_.get('forms') or []
     pages_of_ = collections.defaultdict(set)
-    for pg_, _segs_, fi_ in langreq_.rows(lp_): pages_of_[fi_].add(pg_)
+    for pg_, _segs_, fi_ in langreq_.rows(lp_):
+        if langreq_.picked_ok(lp_['forms'][fi_], pg_, _segs_): pages_of_[fi_].add(pg_)   # round 18: a varying form's chosen places only
     tagged_ = [(i, f) for i, f in enumerate(forms_) if f.get('tag') and f.get('lang')]
     person_ = [(i, f) for i, f in enumerate(forms_) if not f.get('tag') and f.get('person') and f.get('decided') not in ('untagged', 'remove', 'kept')]
     exempt_ = collections.Counter(f.get('why') for f in forms_ if not f.get('tag') and not f.get('person'))
@@ -1421,7 +1422,8 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
                    + ((' (added by a person' + (f', {(f.get("added") or {})["by"]}' if (f.get('added') or {}).get('by') else '') + ')') if f.get('decided') == 'added' else '')   # #176 round 08 item 13
                    + (' (by the reading printed beside it)' if f.get('rule') and f.get('decided') != 'changed' else '')
                    + (' (group approval)' if isinstance(f.get('group_approval'), dict) and f.get('decided') != 'changed' else '')
-                   + f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"} · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
+                   + (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list)   # round 18
+                      else f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"}') + f' · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
                    key=f'lang:{f.get("key")}', pages=sorted(pages_of_.get(i) or [])[:4]) for i, f in tagged_]
         L.append('')
 if n == 0: L.append('Nothing flagged.')

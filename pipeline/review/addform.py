@@ -99,13 +99,21 @@ class Search:
             if k not in self.cache: self.cache[k] = self._find(text)
             return self.cache[k]
 
-    def _find(self, text):
+    def occurrences(self, text):
+        """Round 18: every place a listed word form occurs, with its context, for a row whose places a person chooses (a
+        form the AI found to vary). find() answers "already listed" for such a form."""
+        k = ('occ', key(text))
+        with self.lock:
+            if k not in self.cache: self.cache[k] = self._find(text, listed=False)
+            return self.cache[k]
+
+    def _find(self, text, listed=True):
         from lib import langcands
         form = norm(text); words = langcands.phrase_words(form)
         if not words: return {'state': 'empty', 'form': form}
         k = key(form)
         ai_left = None
-        if k in self.listed:
+        if k in self.listed and listed:
             f = self.listed[k]; row = self.row_of(f) if self.row_of else None
             if row is None and self.row_of and not f.get('tag') and not f.get('current'):
                 # listed, but no row: the AI left it untagged (a name, part of English), so nobody decides it on the page. Its

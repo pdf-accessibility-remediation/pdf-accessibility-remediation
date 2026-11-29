@@ -1179,6 +1179,10 @@ def apply_decisions(ai_wo, items, decisions):
             if st == 'rejected': f['tag'] = False; f['decided'] = 'remove' if f.get('current') else 'untagged'   # the PDF's own tag: removed
             elif st == 'changed' and d.get('value'):
                 f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
+                if f.get('why') == 'varies' and isinstance(d.get('places'), list):   # round 18: the places a person ticked, only
+                    mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
+                    f['picked'] = sorted({x for x in d['places'] if isinstance(x, str)} & mine)
+                    if not f['picked']: f['tag'] = False; f['decided'] = 'untagged'; f.pop('picked')   # none ticked: left untagged
                 if not langtag.valid_part(f['lang']): f['lang'] = langtag.custom(f['lang']) or f['lang']   # review 07 M3: a saved
                                                   # custom value in canonical form, so the check below never drops it untagged
                 if not langtag.valid_part(f['lang']) and langtag.registered(f['lang']): f['custom'] = True   # Patrick (6g): a person's own tag
@@ -1358,6 +1362,27 @@ def released_keys(items, decisions):
         if c.get('current') or not c.get('form_key'): continue
         if st == 'rejected' or (st == 'approved' and not it.get('ai')): out.append(c['form_key'])
     return out
+
+VARIES_LINE = 'The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.'
+
+def varies_places(lp, it, search):
+    """Round 18 (Patrick): a row the AI answered "varies" lists its own places for a person to choose: [{id, page, label,
+    context}] in the form's order, each with the words around it when the search finds it (context ['before', 'form',
+    'after'] as "Add a Word Form" shows it), else '' (the page still names it)."""
+    fi = (it.get('loc') or [None, None, None])[2]
+    forms = (lp or {}).get('forms') or []
+    if not isinstance(fi, int) or not 0 <= fi < len(forms): return {'places': [], 'total': 0}
+    f = forms[fi]
+    try: res = search.occurrences(f.get('form') or '') if search is not None else {}
+    except Exception: res = {}
+    found = {p['id']: p for p in res.get('places') or []} if res.get('state') == 'found' else {}
+    labels = getattr(search, 'labels', {}) or {}
+    out = []
+    for pg, segs, fi_ in langreq.rows(lp):
+        if fi_ != fi: continue
+        pid = langreq.row_id(pg, segs); sp = found.get(pid) or {}
+        out.append({'id': pid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or ''})
+    return {'places': out, 'total': len(out), 'line': VARIES_LINE}
 
 def word_form_view(res, others=(), search=None, released=()):
     """A search's answer for the page: the first addform.SHOWN places (no rows: the page names places by id), with how

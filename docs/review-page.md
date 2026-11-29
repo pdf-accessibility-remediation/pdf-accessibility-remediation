@@ -240,6 +240,15 @@ It opens with one paragraph, the same on every PDF:
   Japanese · ja", or "low confidence" when the AI named no language. A reason with no such wording is not shown, and no
   reason shows no parentheses. Every low-confidence answer is a row a person decides, in any script (note 6e, #176
   round 08: 127 rows on the 19 reference books, at most 26 in one book); before, only non-Latin ones were.
+- **A form the AI found to vary** ("it varies": a name in some places, a word in others; "Kōshin" in a long book is a
+  person's name on one page and a rite elsewhere) is decided place by place (round 18, Patrick). Its row lists every
+  place with the words around it, the form in bold (as "Add a Word Form" lists them), with nothing ticked, under the
+  line "The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag."
+  The row's language list reads "Language for Selected Places": the language goes to the ticked places only, and
+  unticked places stay untagged. The status reads "Tagged at 3 of 47 places: Japanese (Romanized) · ja-Latn"; ticking or
+  unticking a place afterwards changes it at once. With nothing ticked, the form is left untagged. The choice is kept
+  per place (each place's id in the decision); "Build a Draft PDF", the Acrobat boxes and the finished PDF tag only
+  those places, verify checks them, and review.md says "tagged at 3 of its 47 places, chosen by the reviewer".
 - **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
   the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
   PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the

@@ -2,7 +2,7 @@
 the search (review/addform.py, lib/langcands match_phrase), the addition (review/core.add_entries, add_form), the
 server's /lang-find, Finish, apply.py and verify, review.md's line, and the page's handling. Synthetic pages
 (tests/langpdf.py); no book content."""
-import os, sys, json, copy, hashlib, threading, subprocess
+import os, sys, json, copy, hashlib, threading, subprocess, urllib.parse
 import pikepdf
 import pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -796,3 +796,73 @@ def test_quick_view_closes_marked_content_a_page_leaves_open(tmp_path):
             if op in ('BMC', 'BDC'): depth += 1
             elif op == 'EMC': depth -= 1
         assert at_artifact == 0 and depth == 0
+
+
+# ------------------------------------------------------------------ round 18: a word form that varies, decided place by place
+def lp_varies():
+    """"kyū" twice in the second run (characters 12-14 and 24-26), answered "varies" by the AI: left untagged, for a person."""
+    lp = lp_with_genji()
+    lp['forms'].append({'key': 'marks|kyū', 'form': 'kyū', 'group': 'marks', 'class': ['marks'], 'lang': None, 'confidence': 'low',
+                        'why': 'varies', 'evidence': 'a name in one place', 'tag': False, 'person': True, 'places': 2})
+    lp['parts'] += [[1, 1, 12, 14, 1], [1, 1, 24, 26, 1]]
+    return lp
+
+def test_langreq_expand_tags_only_the_picked_places():
+    from lib import langreq
+    lp = lp_varies(); f = lp['forms'][1]
+    f.update(tag=True, lang='ja-Latn', picked=['1:1.24-26'])
+    assert [(p['first'], p['form']) for p in langreq.expand(lp) if p['form'] == 'kyū'] == [(24, 'kyū')]
+    f.pop('picked')
+    assert len([p for p in langreq.expand(lp) if p['form'] == 'kyū']) == 2                      # no choice of places: all, as before
+
+def test_a_varying_form_is_tagged_at_the_ticked_places_only(tmp_path, monkeypatch):
+    """Patrick, round 18: the row lists its places with their context, nothing ticked; the language applies to the ticked
+    places only; recorded per place; apply.py tags only those and verify checks them."""
+    from test_review_acrobat import call, start
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off')
+    src = pdf(tmp_path)
+    R = tmp_path / 'run'; R.mkdir()
+    subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(R / '_audit')], check=True, capture_output=True, cwd=PIPE,
+                   env=dict(os.environ, VERAPDF='off'))
+    sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
+    core.save(str(R / 'workorder.ai.json'), {'schema': 'workorder/0.1', 'source': {'sha256': sha}, 'language_parts': lp_varies()})
+    core.prepare(str(R), str(src))
+    items = core.load(str(R / 'review_items.json'))['items']
+    vid = next(it['id'] for it in items if it.get('kind') == core.LANG_KIND and it['label'] == 'kyū')
+    gid = next(it['id'] for it in items if it.get('kind') == core.LANG_KIND and it['label'] == 'Genji')
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        st, b, _ = call(port, '/lang-places?id=' + urllib.parse.quote(vid))
+        v = json.loads(b)
+        assert st == 200 and [p['id'] for p in v['places']] == ['1:1.12-14', '1:1.24-26'] and v['line'] == core.VARIES_LINE
+        assert v['places'][1]['context'][1] == 'kyū' and 'works' in v['places'][1]['context'][2]   # the "Add a Word Form" context
+        assert call(port, '/lang-places?id=' + urllib.parse.quote(gid))[0] == 404                   # not a varying form
+        st, b, _ = call(port, '/finish', {'reviewer': 'Kim', 'decisions': {gid: {'status': 'approved'},
+                                          vid: {'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.24-26', 'not:a.place']}},
+                                          'additions': [], 'accept_unreviewed': True,
+                                          'gaps_ack': {'h1': 'later', 'figures_without_alt': 'later', 'no_title': 'later'}})
+        assert st == 200 and json.loads(b).get('finished'), b
+    finally: t.join(15)
+    wo = core.load(str(R / 'workorder.json'))
+    f = next(x for x in wo['language_parts']['forms'] if x['form'] == 'kyū')
+    assert f['tag'] and f['lang'] == 'ja-Latn' and f['picked'] == ['1:1.24-26']                 # an id not of its places is dropped
+    out = tmp_path / 'o.pdf'; p = tmp_path / 'wo.json'; p.write_text(json.dumps(wo))
+    subprocess.run([sys.executable, os.path.join(PIPE, 'apply.py'), src, str(p), str(out)], check=True, capture_output=True, cwd=PIPE, env=dict(os.environ, VERAPDF='off'))
+    subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), src, str(out)], check=True, capture_output=True, cwd=PIPE, env=dict(os.environ, VERAPDF='off'))
+    log, ver = json.load(open(str(out) + '.log.json')), json.load(open(str(out) + '.verify.json'))
+    spans = [s_ for s_ in log['language_parts']['spans'] if s_.get('text') == 'kyū']
+    assert len(spans) == 1 and ver['language']['spans_written'] == 2, log['language_parts']   # one "kyū" of two, and "Genji"
+    assert ver['language']['all_match'], ver['language']
+
+def test_no_place_ticked_leaves_a_varying_form_untagged():
+    lp = lp_varies(); ai = {'language_parts': lp}
+    it = {'id': 'language:marks|kyū', 'kind': core.LANG_KIND, 'key': 'language_parts', 'loc': ['language_parts', 'forms', 1], 'context': {}}
+    wo = core.apply_decisions(ai, [it], {it['id']: {'status': 'changed', 'value': 'ja-Latn', 'places': []}})
+    f = wo['language_parts']['forms'][1]
+    assert not f['tag'] and f['decided'] == 'untagged' and 'picked' not in f
+
+def test_round18_varies_page_items():
+    p = page_src()
+    assert "The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag." in p
+    assert "fetch('/lang-places?id=' + encodeURIComponent(r.id))" in p and "if (VTICK[id] || VARIES[id]) dec(id).places = [...langVTicked(id)];" in p
+    assert "'Tagged at ' + fmtN(d.places.length) + ' of '" in p and "if (st !== 'changed') delete d.places;" in p
