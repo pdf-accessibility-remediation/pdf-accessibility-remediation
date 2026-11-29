@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run November 28, 2026, at 2:37 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run November 28, 2026, at 3:29 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.3s · audit 44.1s · reuse saved reply 1.6s · apply 126.3s · verify 64.8s · total 238.1s
+Time: intake 1.4s · audit 39.9s · reuse saved reply 1.3s · apply 119.0s · verify 61.5s · total 223.1s
 
 ## Overview
 
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Figures: none below 150 ppi: 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 96 ppi on PDF 336 (printed 321); 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| 35 runs of text in Chinese characters only need Japanese or Chinese, in the review page's "Languages" section | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-deferred-by-the-executor) |
+| 35 runs of text in Chinese characters only have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-deferred-by-the-executor) |
 | Cover figure (obj 21024 0) is the last container in the reading order (Article on PDF 1, after the Index) | PDF 1 (printed Cover) | [§10](#10-deferred-by-the-ai) |
 | Caption of Figure 5.2 (map of Afro-Asian conferences) has reversed, garbled text in the text layer (e.g. 'y… | PDF 318 (printed 303) | [§10](#10-deferred-by-the-ai) |
 | Index text layer: page numbers are missing or out of order in many entries (e.g. 'Aboriginal Australians, ,… | PDF 368 (printed 353), PDF 386 (printed 371) | [§10](#10-deferred-by-the-ai) |
@@ -286,7 +286,7 @@ Reviewer note from the AI: The tree is already well tagged by InDesign, with a c
 
 ### 11. Deferred by the Executor
 
-- **35 runs of text in Chinese characters only** have no language tag: choose Japanese or Chinese for them in the review page's "Languages" section.
+- **35 runs of text in Chinese characters only** have no language tag: the language step, which names their language, was not run.
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 
 ### 12. Language Tags

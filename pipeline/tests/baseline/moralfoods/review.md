@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run November 28, 2026, at 2:39 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run November 28, 2026, at 3:31 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 47.2s · reuse saved reply 1.5s · apply 148.9s · verify 65.4s · total 263.8s
+Time: intake 0.8s · audit 45.8s · reuse saved reply 1.6s · apply 134.3s · verify 60.4s · total 242.9s
 
 ## Overview
 
@@ -273,7 +273,7 @@ Reviewer note from the AI: Headings: the book title (TPT, PDF 4) is the only H1.
 
 ### 16. Deferred by the Executor
 
-- **1,020 runs of text in Chinese characters only** have no language tag: choose Japanese or Chinese for them in the review page's "Languages" section.
+- **1,020 runs of text in Chinese characters only** have no language tag: the language step, which names their language, was not run.
 - link on a page with no tagged text (PDF 5 (printed iv)): tied to tagged text on PDF 4 (printed iii)
 - link on a page with no tagged text (PDF 5 (printed iv)): tied to tagged text on PDF 4 (printed iii)
 
