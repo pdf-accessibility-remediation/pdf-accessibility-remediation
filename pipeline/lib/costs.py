@@ -388,15 +388,33 @@ def _lang_est(lr):
     e = (lr or {}).get('estimate') if isinstance(lr, dict) else None
     return e if isinstance(e, dict) and e.get('to_send') else None
 
+def shown_from_env(env):
+    """Round 20 (Patrick: cost figures must be accurate): the Expected Cost and Max Estimated Cost the run page showed and the
+    person agreed to with "Start Remediation" (the app passes them: SHOWN_EXPECTED_USD, SHOWN_CEILING_USD). decide.py
+    records them into run.json as `shown`, so the cost line after the run compares with those, never with figures worked
+    out again while sending. None without them (the terminal, a batch, a replay)."""
+    def num(k):
+        try: return round(float(env[k]), 4) if env.get(k) else None
+        except ValueError: return None
+    c, e = num('SHOWN_CEILING_USD'), num('SHOWN_EXPECTED_USD')
+    return {'ceiling_usd': c, 'expected_usd': e} if c is not None else None
+
+def _shown(run, k):
+    """Round 20: the figure the person saw and agreed to at "Start Remediation" (run.json `shown`, decide.py), when recorded."""
+    v = (run.get('shown') or {}).get(k) if isinstance(run.get('shown'), dict) else None
+    return v if isinstance(v, (int, float)) else None
+
 def _expected_usd(run, pr=None, le=None):
     """The expected figure that was shown, for the whole run (round 18, Patrick: the work order's alone was compared with a
     cost that included the language step). pr: the page readings' estimate, when they were read; le: the language step's."""
+    if _shown(run, 'ceiling_usd') is not None: return _shown(run, 'expected_usd')   # round 20: what was shown (None: no figure was)
     x = costhistory.with_language(costhistory.with_pages((run.get('estimate') or {}).get('expected'), pr), le)
     return x.get('usd') if isinstance(x, dict) else None
 
 def _estimate_usd(run, pr=None, le=None):
     """The Max Estimated Cost that was shown: the work order's and figure requests', with the pages that were to be read and
     the language step's requests (round 18), as decide.py showed it before sending."""
+    if _shown(run, 'ceiling_usd') is not None: return _shown(run, 'ceiling_usd')   # round 20: the maximum shown at the click
     c = (run.get('estimate') or {}).get('worst_case_total_usd')
     if c is None: return c
     if isinstance(pr, dict) and pr.get('to_read'): c += pr.get('worst_case_usd') or 0

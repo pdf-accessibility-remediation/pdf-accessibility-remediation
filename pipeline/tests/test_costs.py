@@ -579,3 +579,27 @@ def test_the_estimate_counts_the_language_step(tmp_path):
     rec['language_run']['estimate']['to_send'] = 0                       # nothing sent by the language step: the work order's alone
     (tmp_path / 'record.json').write_text(json.dumps(rec))
     assert C.cost_words(C.actual(str(tmp_path))).endswith('(expected $0.21, max estimated $0.62)')
+
+
+def test_the_cost_line_compares_with_the_figures_shown_at_the_click(tmp_path):
+    """Round 20 (Patrick: cost figures must be accurate): the run page showed "Expected Cost: $4.15" and "Max Estimated Cost:
+    $6.15" and the person agreed to them; the language step's estimate at sending was a little lower. The figures shown at
+    the click (run.json `shown`, decide.py from the app's SHOWN_*) are the ones the cost line compares with; a run without
+    them keeps the figures worked out from its estimates."""
+    assert C.shown_from_env({'SHOWN_CEILING_USD': '6.1501', 'SHOWN_EXPECTED_USD': '4.1504'}) == {'ceiling_usd': 6.1501, 'expected_usd': 4.1504}
+    assert C.shown_from_env({'SHOWN_CEILING_USD': '6.1501'}) == {'ceiling_usd': 6.1501, 'expected_usd': None}
+    assert C.shown_from_env({}) is None and C.shown_from_env({'SHOWN_CEILING_USD': 'x'}) is None
+    rec = {'run': {'estimate': {'worst_case_total_usd': 0.6241, 'expected': {'usd': 0.213}}, 'usage': {'cost_usd': 0.198}},
+           'language_run': {'cost_usd': 3.3088, 'requests': [{'cost_usd': 0.16}] * 21,
+                            'estimate': {'to_send': 21, 'worst_case_usd': 5.5057, 'expected': {'usd': 3.8274}}}, 'cost_total_usd': 3.506814}
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (expected $4.04, max estimated $6.13)'   # an older run: as before
+    rec['run']['shown'] = {'ceiling_usd': 6.1501, 'expected_usd': 4.1504}
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (expected $4.15, max estimated $6.15)'
+    rec['run']['shown'] = {'ceiling_usd': 6.1501, 'expected_usd': None}                          # no expected figure was shown
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (max estimated $6.15)'
+    W = tmp_path / 'w'; W.mkdir()                                                                # while running: run.json, no record yet
+    (W / 'run.json').write_text(json.dumps({'estimate': {'worst_case_total_usd': 0.6}, 'usage': {'cost_usd': 0.2}, 'shown': {'ceiling_usd': 6.1501, 'expected_usd': 4.1504}}))
+    a = C.actual(str(W)); assert (a['expected_usd'], a['estimate_usd']) == (4.1504, 6.1501)
