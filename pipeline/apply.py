@@ -4134,6 +4134,7 @@ def plan_pair(pno, r, again=False):
     # a half tag_run tagged as a whole run (teika's italic romanized words): its language Span moves into the pair Span
     # as a child, keeping its /Lang; the pair Span carries the same language (case A, without withdrawing anything)
     wrapped = {}
+    in_pair = {id(c_) for c_ in cs}                     # round 20 (step times): built once, not per character
     for k in segkeys:
         m = k[0]
         if (pno, m) not in _LANG_UNDO: continue
@@ -4141,10 +4142,10 @@ def plan_pair(pno, r, again=False):
         sp_ = x_[1] if kind_ == 'wrap' else o_
         rc = run_chars(pno, m)
         if not same(sp_, own_[m]) or '/Lang' not in sp_: return left('language_whole_run', 'the tag is not over the half alone')
-        outside = ''.join(c['text'] for c in rc if id(c) not in {id(c_) for c_ in cs}).strip()
+        outside = ''.join(c['text'] for c in rc if id(c) not in in_pair).strip()
         if re.search(r'[^\W_]', outside): return left('language_whole_run', f'its run holds more: "{outside[:20]}"')
         wrapped[m] = sp_
-    if wrapped and any(id(c) not in {id(c_) for c_ in cs} and c['text'].strip() for m in wrapped for c in run_chars(pno, m)):
+    if wrapped and any(id(c) not in in_pair and c['text'].strip() for m in wrapped for c in run_chars(pno, m)):
         # punctuation beside a half tagged whole ("suki."): the pair covers the whole runs, and its spoken text keeps the punctuation
         allc = []
         for k in keys: allc += run_chars(pno, k[0])
