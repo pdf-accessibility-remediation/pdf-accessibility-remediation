@@ -798,10 +798,20 @@ function handSummary() {
   if ((he.outside_pages || []).length) li.push('New images that no figure holds: ' + esc(pp(he.outside_pages)) + '. Check whether each is a figure or decoration.');
   if (he.text_same) li.push('Text changed on ' + plural(he.text_same, 'page', 'pages') + ': only the spaces between words, so it reads the same.');
   if ((he.text_differs || []).length) li.push('<b>The text reads differently on ' + esc(pp(he.text_differs)) + ': compare it with the print.</b>');
+  // the tag changes (#101): things to check, not decisions (no card)
+  if (he.tags_compared === false) li.push('Tags were not compared: ' + esc(he.tags_why || 'the tags could not be read') + '.');
+  if (he.tags_rebuilt) li.push('<b>The tags were rebuilt: most of them match nothing in the file it was made from. Check the reading order, headings and tables of the whole PDF.</b>');
+  if ((he.order_pages || []).length) li.push('<b>The reading order changed on ' + esc(pp(he.order_pages)) + ': listen to these pages in order and compare them with the print.</b>');
+  if (he.tables) li.push('<b>' + plural(he.tables, 'table', 'tables') + ' changed (' + esc(pp(he.table_pages || [])) + '): check that each data cell is still read with its headers.</b>');
+  if (he.headings) li.push(plural(he.headings, 'heading change', 'heading changes') + ' (' + esc(pp(he.heading_pages || [])) + ')'
+    + ((he.heading_levels || []).length ? ': ' + he.heading_levels.slice(0, 5).map(h => '“' + esc(h.text) + '” ' + esc(h.before) + ' → ' + esc(h.after)).join('; ')
+       + (he.heading_levels.length > 5 ? '; and ' + (he.heading_levels.length - 5) + ' more (listed in the report)' : '') : '')
+    + '. Check that the levels still follow the outline.');
+  if (he.tags_removed) li.push('<b>' + plural(he.tags_removed, 'tag', 'tags') + ' removed (' + esc(pp(he.removed_pages || [])) + '): the text is still on the page, but screen readers skip it.</b>');
   for (const d of he.ai_deferrals || []) li.push('Left to you by the AI' + ((d.pages || []).length ? ' (' + esc(pp(d.pages)) + ')' : '') + ': <b>' + esc(d.what) + '</b>. ' + esc(d.why));
   for (const x of he.text_checks || []) li.push('Suggested by the AI, PDF ' + esc(x.page) + ': <b>' + esc({ correction: 'a correction', damage: 'damage', unsure: 'not sure' }[x.verdict] || x.verdict) + '</b>. ' + esc(x.why) + ' Compare it with the print.');
   return '<div class="he-sum"><dl class="fields">' + rows.join('') + '</dl><h3>' + esc(tc('What the edit changed')) + '</h3>' +
-    (li.length ? '<ul>' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="ctx">No figure, image or text change was found.</p>') +
+    (li.length ? '<ul>' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="ctx">' + (he.tags_compared ? 'No figure, image, text or tag change was found.' : 'No figure, image or text change was found.') + '</p>') +
     ((he.carried || []).length ? '<p>Carried from the earlier run, no action needed: ' + esc(he.carried.map(c => c.what).join('; ')) +
       ', so the contents links keep their descriptions.</p>' : '') +
     '<h3>' + esc(tc('Still to review')) + '</h3><ul id="heTodo">' + todoHtml() + '</ul></div>';

@@ -39,6 +39,8 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Ready to Ship?** The line at the top of the report's Overview that says whether the PDF can be released, or what is still open. See [Accessibility evaluation and release](release.md).
 
+**Rebuilt tags.** After a hand edit, tags most of which match nothing in the file the edit was made from, as when Acrobat's Autotag tags the whole PDF again. The review then says so once, instead of listing each change. See [Editing the PDF by hand](hand-edits.md).
+
 **Remediation.** Making a PDF accessible: adding or correcting its tags, alt text, language, reading order and the like.
 
 **Reviewer.** The person who checks the AI's decisions and the report before a PDF ships, usually library staff. See [Reviewing the work order](review-step.md).
