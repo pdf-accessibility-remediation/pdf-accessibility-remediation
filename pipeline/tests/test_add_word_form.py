@@ -1119,3 +1119,4 @@ def test_closing_the_search_between_two_text_pages_closes_pdfiums_document_under
     time.sleep(0.5); assert s._pdoc is not None and s._texts[0] is not None and s._texts[1] is None   # stopped between pages
     s.close(); assert s._pdoc is None
     fg.__exit__(None, None, None); t.join(30); assert out == [None]
+    with pytest.raises(RuntimeError): s._text_pages()                               # never half a book's text after close

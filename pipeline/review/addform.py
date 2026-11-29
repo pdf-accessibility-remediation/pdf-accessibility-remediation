@@ -92,11 +92,11 @@ class Search:
         In the background, waits before each page while the server's foreground work is under way."""
         while True:
             if background: self._pause()
-            if self._texts is not None and self._pdoc is None: return self._texts   # all read (_pdoc is set before _texts)
+            if self._texts is not None and self._pdoc is None and not self._closed: return self._texts   # all read (_pdoc is set before _texts)
             with self.pdfium_lock:                       # never beside the page images' pdfium (a crash, exit 133, on bikol);
+                if self._closed: raise RuntimeError('closed')
                 if self._texts is not None and self._pdoc is None: return self._texts   # every object closed under it
                 import pypdfium2 as pdfium
-                if self._closed: raise RuntimeError('closed')
                 if self._pdoc is None:
                     self._pdoc = pdfium.PdfDocument(self.pdf); self._texts = [None] * len(self._pdoc)
                 i = self._texts.index(None)
