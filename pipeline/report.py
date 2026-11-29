@@ -194,6 +194,8 @@ if intake and (intake.get('result') or {}).get('pdf'):
 elif he and he.get('input'):                          # the edited file with its stale alt text removed (_handedit/input.pdf)
     src = {**src, 'file': he['edited']['file'], 'sha256': he['edited']['sha256']}
 han = log.get('han_only', [])
+han_left = G0.han_open(han, wo)   # review 19 M1
+han_shown = han if han_left is None else han_left     # the runs the line and "What Needs a Person" count
 # the review's sessions (reviews/sessions/): a re-apply brings them in review_session.json; after a first review
 # (REVIEW=1) session 001 is recorded here, before the working files are tidied
 rv_session = load('review_session.json')
@@ -237,7 +239,8 @@ record = {
     'intake': intake, **({'hand_edit': he} if he else {}),
     'run': run, 'workorder': wo, 'validation_dropped': val.get('dropped', []),
     'apply': {'applied': log.get('applied'), 'rejected': log.get('rejected'), 'failed': log.get('failed'),
-              'deferred': log.get('deferred'), 'han_only_runs': len(han), 'han_only_pages': sorted({h['page'] for h in han if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
+              'deferred': log.get('deferred'), 'han_only_runs': len(han), 'han_only_open': None if han_left is None else len(han_left),   # review 19 M1: None: the language step was not run
+              'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
@@ -1291,10 +1294,10 @@ if d_ai or wo.get('notes_for_reviewer'):
     if wo.get('notes_for_reviewer'): L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
     L.append('')
 d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
-if han or d_ex:
+if han_shown or d_ex:
     n += 1; L += [f'### {n}. Deferred by the executor', '']
-    if han: L.append(line(f'- **{G0.han_words(len(han))}** {"has" if len(han) == 1 else "have"} no language tag: choose Japanese or Chinese for '   # round 18 (Patrick): no spreadsheet
-                          f'{"it" if len(han) == 1 else "them"} in the review page\'s "Languages" section.', key='exec:han', pages=[h['page'] for h in han]))
+    if han_shown: L.append(line(f'- **{G0.han_words(len(han_shown))}** ' + G0.han_need(len(han_shown), han_left is not None, md=True),   # review 19 M1
+                                key='exec:han', pages=[h['page'] for h in han_shown]))
     L += [line(f'- {d.get("what") or "(not described)"}' + (f' ({pg(d["page"])})' if 'page' in d else '') + (f': {d["why"]}' if 'why' in d else ''),
                key=f'exec:{d.get("what") or "not described"}', pages=[d.get('page')], scope=d.get('scope')) for d in d_ex]
     L.append('')
@@ -1465,7 +1468,7 @@ L = [_title_heading(l) for l in L]
 # review.md as data: sections of items (record.json `sections`); review.md and review.html are both drawn from them.
 # "Overview" is computed once from them (lib/glance.py), kept in record.json, and placed before the evidence line.
 from lib import glance as G
-record['glance'] = G.glance(record, None, PLAB, [h['page'] for h in han], sections=to_sections(L), release=REL_DATA)
+record['glance'] = G.glance(record, None, PLAB, [h['page'] for h in han_shown], sections=to_sections(L), release=REL_DATA)
 at = next((k for k, l in enumerate(L) if l.startswith('Automated checks are evidence, not legal sign-off')), len(L))
 L[at:at] = G.glance_md(record['glance'])
 record['sections_version'] = SECTIONS_VERSION; record['sections'] = to_sections(L)

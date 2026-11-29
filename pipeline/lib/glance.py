@@ -270,6 +270,28 @@ def as_earlier(g, rel, sha, current_label):
     return dict(g, ready=False, status=REL.earlier_status(rel, sha, current_label))
 
 HAN_FIND = 'in Chinese characters only'
+def han_open(han, wo):
+    """Review 19 M1: which Han-only runs a person can still decide, and whether the language step ran (its forms are in the
+    work order). Ran: the runs whose word form no person decided yet, or that no form holds ("Add a Word Form" reaches
+    them); a run whose form a person decided (left untagged, say) is left out. Not run: None, and the line says so."""
+    lp = (wo or {}).get('language_parts') if isinstance((wo or {}).get('language_parts'), dict) else {}
+    if not (langreq.has_forms(lp) and lp.get('forms')): return None
+    forms = lp['forms']
+    of = {}
+    for pg_, segs_, fi_ in langreq.rows(lp):
+        for m_, _a, _b in segs_: of.setdefault((pg_, m_), []).append(forms[fi_])
+    return [h for h in han if not any(isinstance(f, dict) and f.get('decided') for f in of.get((h.get('page'), h.get('mcid')), []))]
+
+def han_need(n, ran, md=False):
+    """Review 19 M1: what the Han-only runs need, as the language step left them. ran: the step ran (the runs counted are
+    those no person decided yet), so a person chooses on the review page's "Languages" section; not run: said plainly,
+    with no place to go. md: review.md's line (after the bold count), else the "What Needs a Person" item."""
+    if not ran:
+        return ('ha' + ('s' if n == 1 else 've') + ' no language tag: the language step, which names their language, was not run.') if md \
+            else 'have no language tag (the language step was not run)'
+    return (('has' if n == 1 else 'have') + ' no language tag: choose Japanese or Chinese for ' + ('it' if n == 1 else 'them') +
+            ' in the review page\'s "Languages" section.') if md else 'need Japanese or Chinese, in the review page\'s "Languages" section'
+
 def han_words(n):
     """The Han-only runs as a person reads them (review.md's line under "Deferred by the executor" and the "What Needs a
     Person" item): text in Chinese characters only, which apply.py could not tag Japanese or Chinese itself."""
@@ -410,7 +432,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 key=({'- **No ToUnicode map**': 'fonts:no_tounicode', '- **Not embedded**': 'fonts:not_embedded'}.get(hint) if hint
                      else f'wcag:{wsc.group(1)}' if (wsc := re.search(r'\((1\.1\.1|1\.3\.1|2\.4\.\d)\)$', name))
                      else 'intake:ocr' if name.startswith('OCR text added') else f'check:{name}'))
-    han_n = ap.get('han_only_runs') or 0
+    han_n = (ap.get('han_only_open') if 'han_only_open' in ap and ap['han_only_open'] is not None else ap.get('han_only_runs')) or 0   # review 19 M1: still open
+    han_ran = 'han_only_open' not in ap or ap.get('han_only_open') is not None                          # a record before it: as before
     groups = {}
     for d in ap.get('deferred') or []:
         if d.get('what') == 'Han-only runs (ja vs zh)' or d.get('scope') == 'pdfua': continue    # WCAG only: a PDF/UA-only deferral is not counted
@@ -419,7 +442,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     s_ex = sec('Deferred by the executor')
     if han_n:
         hp = han_pages or []; n_exec += 1
-        add(3, 'executor', f'{han_words(han_n)} need Japanese or Chinese, in the review page\'s "Languages" section', hp, s_ex, han_n,
+        add(3, 'executor', f'{han_words(han_n)} {han_need(han_n, han_ran)}', hp, s_ex, han_n,
             find=HAN_FIND, key='exec:han')   # round 18 (Patrick): the spreadsheet is gone; the review page is where they are decided
     for what, ps in groups.items():
         real = [p for p in ps if p is not None]; n_exec += len(set(real)) + (1 if len(real) < len(ps) and not real else 0)
