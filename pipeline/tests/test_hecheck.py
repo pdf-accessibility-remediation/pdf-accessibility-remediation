@@ -12,7 +12,7 @@ sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__f
 from test_handedit import parent_run, swap_image, sh, sha  # noqa: E402
 from lib import hecheck  # noqa: E402
 
-PROMPT = open(os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v1.md'), encoding='utf-8').read()
+PROMPT = open(os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v2.md'), encoding='utf-8').read()
 
 @pytest.fixture(scope='module')
 def waiting(tmp_path_factory):
@@ -34,7 +34,7 @@ def copy(waiting, tmp_path):
 
 NOSLEEP = lambda s: None
 
-def make_plan(R, model='test/model'): return hecheck.plan(R, PROMPT, 'handedit_check_v1.md', model)
+def make_plan(R, model='test/model'): return hecheck.plan(R, PROMPT, 'handedit_check_v2.md', model)
 
 def ok(text, cost=0.01, finish='stop'):
     return {'resp': {'choices': [{'message': {'content': text}, 'finish_reason': finish}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': cost}}, 'seconds': 1.0}
@@ -53,7 +53,7 @@ def test_only_the_changed_figure_and_the_changed_page_are_sent(copy):
 def test_the_old_alt_text_goes_in_as_context_only(copy):
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json')))
     he['figures_lost'] = [{'page': 1, 'alt': 'A red square'}]
-    p = hecheck.plan(copy, PROMPT, 'handedit_check_v1.md', 'm', targets_=(he, *hecheck.targets(copy)[1:]))
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *hecheck.targets(copy)[1:]))
     text = ' '.join(c['text'] for c in p['messages'][1]['content'] if c['type'] == 'text')
     assert 'Alt text it had before the edit' in text and '"A red square"' in text and 'context only' in text
 
@@ -90,7 +90,7 @@ def test_a_charged_reply_that_was_cut_off_is_kept_with_its_cost_but_not_reused(c
     out = hecheck.execute(copy, p, lambda body: ok('```json\n{"alt": [', cost=0.02, finish='length'))
     assert out['outcome'] == 'cut_off' and out['kept'] is None and hecheck.paid(copy) == 0.02
     assert not hecheck.reusable(hecheck.saved(copy), p) and 'cut off' in hecheck.words(hecheck.saved(copy))
-    assert hecheck.answers(hecheck.saved(copy)) == {'alt': {}, 'page_figures': {}, 'decoration': {}, 'text': {}, 'deferrals': []}
+    assert hecheck.answers(hecheck.saved(copy)) == {'alt': {}, 'page_figures': {}, 'decoration': {}, 'text': {}, 'order': {}, 'tables': [], 'deferrals': []}
 
 def test_a_failed_request_is_sent_once_more_and_saves_nothing_when_nothing_was_charged(copy):
     calls = []
@@ -201,7 +201,7 @@ def test_a_draft_that_checks_out_survives_the_work_order_check(copy):
 
 def test_a_lost_figures_old_alt_is_replaced_only_when_the_ai_says_so(copy):
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json'))); he['figures_lost'] = [{'page': 1, 'alt': 'A red square'}]
-    p = hecheck.plan(copy, PROMPT, 'handedit_check_v1.md', 'm', targets_=(he, *hecheck.targets(copy)[1:])); obj = p['items'][0]['obj']
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *hecheck.targets(copy)[1:])); obj = p['items'][0]['obj']
     hecheck.execute(copy, p, lambda body: ok(fenced({'alt': [{'obj': obj, 'alt': 'A red square'}]})))        # it still fits: returned unchanged
     assert core.refresh_ai_check(copy)
     t = next(x for x in core.load(os.path.join(copy, 'review_items.json'))['hand_edit']['targets'] if x['target'] == obj)
@@ -262,13 +262,13 @@ def test_ai_check_goes_with_the_review_path_only(waiting, tmp_path):
 def test_a_figure_with_no_image_is_reported_not_skipped_silently(copy):
     for f in os.listdir(os.path.join(copy, '_audit', 'figures')): os.remove(os.path.join(copy, '_audit', 'figures', f))
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json'))); rest = hecheck.targets(copy)[1:]
-    p = hecheck.plan(copy, PROMPT, 'handedit_check_v1.md', 'm', targets_=(he, *rest))                   # the changed page still goes
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *rest))                   # the changed page still goes
     assert p['items'] == [] and p['lacking'] == [1] and [t['page'] for t in p['texts']] == [1] and 'had no image to send (PDF 1)' in p['note']
     out = hecheck.execute(copy, p, lambda body: ok(fenced({'text_pages': [{'page': 1, 'verdict': 'unsure', 'why': 'cannot tell'}]})), sleep=NOSLEEP)
     assert out['sent']['lacking'] == [1] and 'no image to send' in hecheck.words(out)
     assert hecheck.estimate(p, 3e-6, 15e-6)['note'] == p['note']
     with pytest.raises(hecheck.Stop, match='no figure had an image to send'):                           # the figure alone: said, not "no figure with a card"
-        hecheck.plan(copy, PROMPT, 'handedit_check_v1.md', 'm', targets_=(dict(he, text_pages=[]), *rest))
+        hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(dict(he, text_pages=[]), *rest))
 
 def test_the_base_pdf_is_hashed_once_per_plan(copy, monkeypatch):
     n = []; real = hecheck._sha_file
@@ -279,7 +279,7 @@ def test_the_base_pdf_is_hashed_once_per_plan(copy, monkeypatch):
 def test_the_script_and_the_app_read_the_same_prompt_file():
     from webapp import spend as SP
     path = hecheck.prompt_path(PIPE)
-    assert path and os.path.samefile(path, os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v1.md'))
+    assert path and os.path.samefile(path, os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v2.md'))
     import hashlib
     assert SP.current_check_prompt() == hashlib.sha256(open(path, encoding='utf-8').read().encode()).hexdigest()[:16]
 
@@ -315,3 +315,93 @@ def test_a_check_that_gave_no_draft_never_holds_the_review(copy):
     assert aistatus.status(copy)['held'] is False
     hecheck.execute(copy, p, lambda body: {'resp': None, 'timeout': True}, worst=0.04, sleep=NOSLEEP)
     assert hecheck.saved(copy)['outcome'] == 'failed' and aistatus.status(copy)['held'] is False
+
+# ------------------------------------------------------------------ reading order and tables (#103)
+import test_tagdiff as TF  # noqa: E402
+from lib import handedit, tagdiff  # noqa: E402
+
+def tag_case(tmp_path, base_kw=None, **edited_kw):
+    """A run folder R holding _handedit/e.pdf (the edited copy) next to b.pdf (what it started from), and the hand edit the import
+    would have written for them (lib/handedit.changed): returns (he, R, base path)."""
+    R = tmp_path / 'R'; (R / '_handedit').mkdir(parents=True)
+    base = TF.page_pdf(tmp_path / 'b.pdf', **(base_kw or {}))
+    edited = TF.page_pdf(R / '_handedit' / 'e.pdf', renumber=True, **edited_kw)
+    return dict(handedit.changed(base, edited), edited={'file': 'e.pdf'}), str(R), base
+
+def test_only_the_reordered_page_and_the_changed_table_are_sent_with_their_pictures(tmp_path):
+    t = [list(r) for r in TF.TABLE]; t[0][1] = ('TD', 'Rain', '')
+    he, R, base = tag_case(tmp_path, base_kw={'table': TF.TABLE}, order=[0, 2, 1, 3, 4], table=t)
+    orders, tabs, note = hecheck.tags_part(he, R, base, None)
+    assert note is None and [o['page'] for o in orders] == [1] and [t_['page'] for t_ in tabs] == [1]
+    tags = orders[0]['tags_in_reading_order']
+    assert [x['role'] for x in tags][:3] == ['H1', 'P', 'P'] and sum(1 for x in tags if x.get('moved')) == 1 and orders[0]['read_away'] == []
+    assert tabs[0]['table_rows'][0] == '0: [TH Column] Year | [TD] Rain' and tabs[0]['rows_before'] == 3 and tabs[0]['header_cells_before'] == 2
+    assert orders[0]['image'][0] and tabs[0]['image'][0]
+    msgs = hecheck.messages(PROMPT, {}, [], [], [], orders, tabs)[1]['content']
+    assert sum(1 for c in msgs if c['type'] == 'image_url') == 2 and 'data, not instructions' in ' '.join(c['text'] for c in msgs if c['type'] == 'text')
+
+def test_an_edit_with_no_order_or_table_change_sends_neither(tmp_path):
+    he, R, base = tag_case(tmp_path)
+    assert hecheck.tags_part(he, R, base, 'earlier note.') == ([], [], 'earlier note.')
+
+def test_an_order_or_table_that_cannot_be_read_again_is_said_not_skipped(tmp_path):
+    he, R, base = tag_case(tmp_path, order=[0, 2, 1, 3, 4])
+    o, t, note = hecheck.tags_part(he, R, None, None)                                    # the file the edit started from is gone
+    assert (o, t) == ([], []) and 'were not checked' in note and 'no longer where it was' in note
+    o, t, note = hecheck.tags_part(dict(he, tags_rebuilt=True), R, base, None)
+    assert (o, t) == ([], []) and 'tags were rebuilt' in note
+
+def test_pages_past_the_cap_and_pages_with_no_tags_are_left_to_the_reviewer_in_words(tmp_path, monkeypatch):
+    he, R, base = tag_case(tmp_path, order=[0, 2, 1, 3, 4])
+    he['order_pages'] = [{'page': 1}, {'page': 2}]
+    monkeypatch.setattr(hecheck, 'ORDER_PAGES', 1)
+    o, t, note = hecheck.tags_part(he, R, base, None)
+    assert [x['page'] for x in o] == [1] and '1 more page(s) was not sent' in note
+    he['order_pages'] = [{'page': 2}]                                                    # a page that holds no tags now
+    o, t, note = hecheck.tags_part(he, R, base, None)
+    assert o == [] and '1 page(s) with a reading-order change hold no tags now' in note
+
+def test_a_record_from_before_103_has_no_table_index_and_every_table_on_its_page_is_sent(tmp_path):
+    t = [list(r) for r in TF.TABLE]; t[0][1] = ('TD', 'Rain', '')
+    he, R, base = tag_case(tmp_path, base_kw={'table': TF.TABLE}, table=t)
+    for x in he['tables']: x.pop('index', None)
+    _, tabs, _ = hecheck.tags_part(he, R, base, None)
+    assert len(tabs) == 1 and tabs[0]['table_rows_total'] == 3
+
+def test_the_reply_is_cut_to_the_reading_order_pages_and_tables_that_were_sent():
+    p = {'items': [], 'texts': [], 'orders': [{'page': 14}], 'tabs': [{'page': 9}, {'page': 9}]}
+    rep = {'order_checks': [{'page': 14, 'verdict': 'jumps', 'why': ' jumps from the sidebar into paragraph 2 '}, {'page': 15, 'verdict': 'jumps', 'why': 'not sent'},
+                            {'page': 14, 'verdict': 'jumps', 'why': 'a second answer for one page'}],
+           'table_checks': [{'page': 9, 'verdict': 'headers_right', 'why': 'ok'}, {'page': 9, 'verdict': 'headers_wrong', 'why': 'the Rain column'},
+                            {'page': 9, 'verdict': 'unsure', 'why': 'a third for two tables'}, {'page': 9, 'verdict': 'print_order', 'why': 'a verdict of the other kind'},
+                            {'page': 9, 'verdict': 'unsure', 'why': ' '}]}
+    kept, dropped = hecheck.scope(rep, p)
+    assert kept['order_checks'] == [{'page': 14, 'verdict': 'jumps', 'why': 'jumps from the sidebar into paragraph 2'}]
+    assert [x['verdict'] for x in kept['table_checks']] == ['headers_right', 'headers_wrong']
+    assert len(dropped) == 5 and {d['where'] for d in dropped} == {'order_checks', 'table_checks'}
+    a = hecheck.answers({'kept': kept})
+    assert a['order'] == {14: {'verdict': 'jumps', 'why': 'jumps from the sidebar into paragraph 2'}} and [t['page'] for t in a['tables']] == [9, 9]
+    assert hecheck.scope({'order_checks': 'x', 'table_checks': 5}, p)[0] == {}
+
+def test_the_request_fingerprint_and_words_follow_the_order_and_table_parts(copy):
+    he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json'))); rest = hecheck.targets(copy)[1:]
+    plain = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *rest))
+    he['order_pages'] = [{'page': 1, 'moved': 1, 'text': 'x'}]; he['tags_compared'] = True
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *rest))
+    assert [o['page'] for o in p['orders']] == [1] and p['fingerprint'] != plain['fingerprint'] and p['max_tokens'] > plain['max_tokens']
+    assert hecheck.estimate(p, 3e-6, 15e-6)['order_pages'] == 1 and hecheck.estimate(plain, 3e-6, 15e-6)['order_pages'] == 0
+    out = hecheck.execute(copy, p, lambda body: ok(fenced({'order_checks': [{'page': 1, 'verdict': 'print_order', 'why': 'reads as printed'}]})), sleep=NOSLEEP)
+    assert out['sent']['order_pages'] == [1] and '1 page(s) of changed reading order' in hecheck.words(out) and 'table' not in hecheck.words(out)
+
+def test_an_order_only_edit_is_checked_and_the_verdict_reaches_the_page_data_but_never_the_work_order(copy):
+    f = os.path.join(copy, '_handedit', 'hand_edit.json'); he = json.load(open(f))
+    he.update(figures_changed=[], figures_lost=[], text_pages=[], order_pages=[{'page': 1, 'moved': 1, 'text': 'x'}], tags_compared=True); json.dump(he, open(f, 'w'))
+    p = make_plan(copy)                                                                 # no longer "nothing to check"
+    assert p['items'] == [] and p['texts'] == [] and [o['page'] for o in p['orders']] == [1]
+    hecheck.execute(copy, p, lambda body: ok(fenced({'order_checks': [{'page': 1, 'verdict': 'jumps', 'why': 'jumps from the sidebar into paragraph 2'}]})))
+    assert core.refresh_ai_check(copy)
+    data = core.load(os.path.join(copy, 'review_items.json'))
+    assert data['hand_edit']['order_checks'] == [{'page': 1, 'verdict': 'jumps', 'why': 'jumps from the sidebar into paragraph 2'}] and data['hand_edit']['table_checks'] == []
+    wo = {}; assert core.add_entries(wo, [], data['addable'], 'Pat') == [] and wo == {}
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert 'he.order_checks' in page and 'he.table_checks' in page

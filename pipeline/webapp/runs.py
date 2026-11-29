@@ -713,7 +713,7 @@ def waiting_state(s, run, R, nm=None):
 
 def ai_check_view(s, R):
     """What the run page offers for the AI's check of a hand edit (#100): for an edited copy waiting for its first review, the check
-    already made ({words, cost_usd, outcome}) and the estimate on disk ({ceiling_usd, fingerprint, blocked, figures, text_pages}).
+    already made ({words, cost_usd, outcome}) and the estimate on disk ({ceiling_usd, fingerprint, blocked, figures, text_pages, order_pages, tables}).
     None for every other run."""
     from lib import editlinks as EL, hecheck, costs
     from . import spend as SP
@@ -723,7 +723,7 @@ def ai_check_view(s, R):
     try: e = costs.estimate(R, 'handedit_check', costs.limits_of(s), credit_read=SP.credit_read(s))
     except Exception: e = None
     if e: out['estimate'] = {'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words'),
-                             'figures': e.get('figures'), 'text_pages': e.get('text_pages'), 'note': e.get('note')}
+                             'figures': e.get('figures'), 'text_pages': e.get('text_pages'), 'order_pages': e.get('order_pages'), 'tables': e.get('tables'), 'note': e.get('note')}
     return out
 
 def start_ai_check(s, run, R, step, body=None):

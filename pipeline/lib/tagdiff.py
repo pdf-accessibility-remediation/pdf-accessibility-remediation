@@ -17,7 +17,7 @@ listed by its pages even when each page reads as before. Lost figures are lib/ha
 text that is gone from a page is a text change there, never a removed tag. Neither file is written to.
 """
 import re, difflib, collections
-from lib import gaptext
+from lib import gaptext, readorder
 import pikepdf
 
 CAP = 200                  # entries kept per list; the full count goes in '<key>_total'
@@ -114,9 +114,9 @@ def _pairs(a, b):
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
     return [(blk.a + k, blk.b + k) for blk in sm.get_matching_blocks() for k in range(blk.size)]
 
-def order(base, ed):
-    """Pages where tags that hold content in both files are read at a new place in the order: [{page, moved, text}], page
-    order; text is the first moved tag's. Tags only in one file (new, removed, text changed) never count."""
+def moved(base, ed):
+    """The edited file's tags (elements of ed, tree order) that hold content in both files and are read at a new place in the
+    order, each with a page. Tags only in one file (new, removed, text changed) never count."""
     ob, oe = _owners(base), _owners(ed)
     kb, ke = [_okey(e) for e in ob], [_okey(e) for e in oe]
     common = collections.Counter(kb) & collections.Counter(ke)
@@ -127,12 +127,73 @@ def order(base, ed):
         return out
     a, b = only(ob, kb), only(oe, ke)
     kept = {j for _, j in _pairs([k for _, k in a], [k for _, k in b])}
+    return [e for j, (e, _) in enumerate(b) if j not in kept and e['page']]
+
+def order(base, ed):
+    """Pages where tags that hold content in both files are read at a new place in the order: [{page, moved, text}], page
+    order; text is the first moved tag's."""
     pages = {}
-    for j, (e, _) in enumerate(b):
-        if j in kept or not e['page']: continue
+    for e in moved(base, ed):
         p = pages.setdefault(e['page'], {'page': e['page'], 'moved': 0, 'text': _clip(e['own'] or e['text'])})
         p['moved'] += 1
     return [pages[p] for p in sorted(pages)]
+
+TAG_CLIP = 80              # characters of a tag's text in what the AI check sends (#103)
+
+def _flat(t): return re.sub(r'\s+', ' ', t or '').strip()[:TAG_CLIP]
+
+def page_order(ed, mv, page, n=60):
+    """What the AI check reads of one page's reading order (#103): the page's content-owning tags in the new tree order,
+    [{role, text, moved?, read_after?}]. mv: moved()'s tags. A moved tag read right after a tag of another page says so
+    (read_after: {page, text}), so a section moved elsewhere shows even when the page reads as before. Over n tags, the
+    ones within two places of a moved tag are kept first. Returns (tags, how many were left out)."""
+    own = _owners(ed); ids = {id(e) for e in mv}
+    idx = [i for i, e in enumerate(own) if e['page'] == page]; total = len(idx)
+    if total > n:
+        near = [i for k, i in enumerate(idx) if any(id(own[idx[j]]) in ids for j in range(max(0, k - 2), min(total, k + 3)))]
+        idx = (near or idx)[:n]
+    out = []
+    for i in idx:
+        e = own[i]; t = {'role': e['role'], 'text': _flat(e['own'])}
+        if id(e) in ids:
+            t['moved'] = True
+            if i and own[i - 1]['page'] not in (None, page): t['read_after'] = {'page': own[i - 1]['page'], 'text': _flat(own[i - 1]['own'])}
+        out.append(t)
+    return out, total - len(out)
+
+def containers(els):
+    """The elements as lib/readorder.py's entries: one per section or Div, with its parent container, its first and last
+    PDF pages (from the marked content below it) and skip for a container of figures or notes."""
+    n = len(els); cont = [readorder.is_container(e['style'], e['role']) for e in els]; up = [None] * n
+    for i, e in enumerate(els):
+        for k in e['kids']: up[k] = i
+    par = []
+    for i in range(n):
+        j = up[i]
+        while j is not None and not cont[j]: j = up[j]
+        par.append(j)
+    lo, hi = [None] * n, [None] * n
+    for i in range(n - 1, -1, -1):                 # children come after their parent
+        ps = [r[0] for r in els[i]['runs'] if r[0]] + [x for k in els[i]['kids'] for x in (lo[k], hi[k]) if x]
+        if ps: lo[i], hi[i] = min(ps), max(ps)
+    return [{'id': i, 'parent': par[i], 'style': e['style'], 'first': lo[i], 'last': hi[i], 'depth': e['depth'], 'text': _clip(e['own']),
+             'skip': readorder.skip(e['role'], [els[k]['role'] for k in e['kids']])} for i, e in enumerate(els) if cont[i]]
+
+def read_away(ed, pages):
+    """Containers of the edited file that lib/readorder.py reads away from their printed place (out_of_order) or well after
+    it (read_late), for the AI check: {page: [{tag, pages: [first, last], text, read_between | read_after_page}]} for each
+    page in `pages` that the container touches."""
+    ents = containers(ed); flagged = readorder.out_of_order(ents)
+    late = readorder.read_late(ents, [x['i'] for x in flagged])
+    out = {p: [] for p in pages}
+    def put(x, extra):
+        e = ents[x['i']]
+        for p in pages:
+            if e['first'] is not None and e['first'] <= p <= e['last']:
+                out[p].append({'tag': e['style'], 'pages': [e['first'], e['last']], 'text': e['text'], **extra})
+    for x in flagged: put(x, {'read_between': [x['prev'], x['next']]})
+    for x in late: put(x, {'read_after_page': x['after']})
+    return out
 
 def headings(base, ed):
     """Headings added, removed or given a new level: [{page, change: added|removed|level, text, level | before, after}].
@@ -154,20 +215,42 @@ def headings(base, ed):
     out += [{'page': e['page'], 'change': 'added', 'text': _clip(e['text']), 'level': e['role']} for j, e in enumerate(he) if j not in pe]
     return sorted(out, key=lambda x: (x['page'] or 0, ('level', 'removed', 'added').index(x['change'])))
 
-def _rows(els, i, depth=0):
-    """A table's rows (through THead/TBody/TFoot), each a list of (TH|TD, scope, rowspan, colspan, text key)."""
+def _row_els(els, i, depth=0):
+    """A table's rows (through THead/TBody/TFoot), each the indexes of its TH/TD cells."""
     rows = []
     for k in els[i]['kids']:
         r = els[k]['role']
-        if r == 'TR':
-            rows.append([(els[c]['role'], els[c]['attrs'].get('Scope', ''), els[c]['attrs'].get('RowSpan', '1'),
-                          els[c]['attrs'].get('ColSpan', '1'), _key(els[c]['text'])) for c in els[k]['kids'] if els[c]['role'] in ('TH', 'TD')])
-        elif r in SECTIONS and depth < 3: rows += _rows(els, k, depth + 1)
+        if r == 'TR': rows.append([c for c in els[k]['kids'] if els[c]['role'] in ('TH', 'TD')])
+        elif r in SECTIONS and depth < 3: rows += _row_els(els, k, depth + 1)
     return rows
+
+def _rows(els, i):
+    """A table's rows, each a list of (TH|TD, scope, rowspan, colspan, text key)."""
+    return [[(els[c]['role'], els[c]['attrs'].get('Scope', ''), els[c]['attrs'].get('RowSpan', '1'),
+              els[c]['attrs'].get('ColSpan', '1'), _key(els[c]['text'])) for c in row] for row in _row_els(els, i)]
+
+def grid(els, index, rows=30, cell=40):
+    """One table as the AI check reads it (#103): the index-th Table of els as {page, rows: [text], rows_total}, one text per row
+    numbered from 0 as in the work order's row_shapes: cells joined by " | ", each "[TH Column] text" with its Scope, and
+    RowSpan / ColSpan when they are not 1 ("[TD r2 c3] text"). None when there is no such table."""
+    ts = [i for i, e in enumerate(els) if e['role'] == 'Table']
+    if not 0 <= index < len(ts): return None
+    rs = _row_els(els, ts[index]); out = []
+    for r in rs[:rows]:
+        cs = []
+        for c in r:
+            a = els[c]['attrs']; tag = els[c]['role'] + (' ' + a['Scope'] if a.get('Scope') else '')
+            if a.get('RowSpan', '1') != '1': tag += ' r' + a['RowSpan']
+            if a.get('ColSpan', '1') != '1': tag += ' c' + a['ColSpan']
+            t = re.sub(r'\s+', ' ', els[c]['text'] or '').strip()
+            cs.append(f'[{tag}] ' + (t if len(t) <= cell else t[:cell - 1].rstrip() + '…'))
+        out.append(f'{len(out)}: ' + ' | '.join(cs))
+    return {'page': els[ts[index]]['page'], 'rows': out, 'rows_total': len(rs)}
 
 def tables(base, ed):
     """Tables whose structure changed: [{page, change: 'structure', rows: [before, after], header_cells: [before, after],
-    scope_changed, cells_changed}], or {page, change: 'added'|'removed', rows}. Tables are paired by their text, then
+    scope_changed, cells_changed, index}], or {page, change: 'added'|'removed', rows} ('index': the table's place among the
+    edited file's tables, for the AI check, #103; a removed table has none). Tables are paired by their text, then
     the ones left by page, in order; text alone changing in a cell is a text change, not counted here."""
     def tabs(els): return [{'page': els[i]['page'], 'rows': _rows(els, i)} for i, e in enumerate(els) if e['role'] == 'Table']
     tb, te = tabs(base), tabs(ed)
@@ -192,9 +275,9 @@ def tables(base, ed):
                 elif ca[1] != cb[1]: scope += 1
         if scope or cells:
             out.append({'page': te[j]['page'], 'change': 'structure', 'rows': [len(a), len(b)], 'header_cells': [heads(a), heads(b)],
-                        'scope_changed': scope, 'cells_changed': cells})
+                        'scope_changed': scope, 'cells_changed': cells, 'index': j})
     out += [{'page': t['page'], 'change': 'removed', 'rows': len(t['rows'])} for i, t in enumerate(tb) if i not in pa]
-    out += [{'page': t['page'], 'change': 'added', 'rows': len(t['rows'])} for j, t in enumerate(te) if j not in pe]
+    out += [{'page': t['page'], 'change': 'added', 'rows': len(t['rows']), 'index': j} for j, t in enumerate(te) if j not in pe]
     return sorted(out, key=lambda x: x['page'] or 0)
 
 def removed(base, ed, ed_chars):

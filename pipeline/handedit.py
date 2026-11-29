@@ -23,7 +23,7 @@ Then it runs run_api.sh on it:
                    afterwards, or press Apply in the app
     --to pipeline  the whole pipeline: a new paid AI call (run_api.sh asks y/N first); ESTIMATE=1 and REPLY= work as usual
     --ai-check     with --to review: after the review stop, one small paid AI request that drafts alt text for the figures the
-                   edit touched and says how each changed page reads (handedit_check.py, #100). It shows its estimate and asks
+                   edit touched and says how each changed page, reading order and table reads (handedit_check.py, #100, #103). It shows its estimate and asks
                    y/N (MAX_USD and BOOK_MAX_USD apply; ESTIMATE=1 shows the estimate and sends nothing). The answers are
                    suggestions on the review page's cards; nothing is applied without the review.
 --no-run prints the run_api.sh command instead. RUN_DIR's hand_edits.json lists the new run. Nothing in RUN_DIR other than

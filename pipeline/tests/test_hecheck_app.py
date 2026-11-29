@@ -24,7 +24,7 @@ def waiting_copy(t, name='bk', label='he1'):
     return R
 
 def estimate_file(R, worst=0.03, model=MODEL, prompt=PROMPT, credit=14.3, **kw):
-    e = {'schema': 'handedit-check-estimate/1', 'model': model, 'prompt_file': 'handedit_check_v1.md', 'prompt_sha256': prompt, 'fingerprint': 'f1',
+    e = {'schema': 'handedit-check-estimate/1', 'model': model, 'prompt_file': 'handedit_check_v2.md', 'prompt_sha256': prompt, 'fingerprint': 'f1',
          'figures': 2, 'text_pages': 1, 'input_est': 3000, 'max_tokens': 3500, 'worst_case_usd': worst, 'cap_usd': 2.0, 'price_per_million': [3.0, 15.0], 'note': None, **kw}
     if credit is not None: e['credit_available_usd'] = credit
     (R / '_handedit').mkdir(parents=True, exist_ok=True)
@@ -32,7 +32,7 @@ def estimate_file(R, worst=0.03, model=MODEL, prompt=PROMPT, credit=14.3, **kw):
 
 def saved_check(R, cost=0.02, outcome='done'):
     (R / '_handedit').mkdir(parents=True, exist_ok=True)
-    (R / hecheck.SAVED).write_text(json.dumps({'schema': hecheck.FORMAT, 'cost_usd': cost, 'outcome': outcome, 'model': 'm', 'prompt_file': 'handedit_check_v1.md',
+    (R / hecheck.SAVED).write_text(json.dumps({'schema': hecheck.FORMAT, 'cost_usd': cost, 'outcome': outcome, 'model': 'm', 'prompt_file': 'handedit_check_v2.md',
                                               'prompt_sha256': 'abc', 'date': '2026-11-18T10:00:00', 'sent': {'figures': [{'obj': '1 0', 'page': 1}], 'text_pages': []},
                                               'kept': {'alt': [{'obj': '1 0', 'alt': 'A green square.'}]}, 'dropped': []}))
 
@@ -77,11 +77,11 @@ def test_a_finished_record_counts_the_check_once(tmp_path):
 # ------------------------------------------------------------------ lib/origin.py
 def test_ai_call_shows_the_checks_cost_and_still_says_no_work_order_call():
     rec = {'run': {'no_model': 'no AI call: a PDF edited by hand'}, 'document': {'pages': 4},
-           'hand_edit': {'ai_check': {'cost_usd': 0.021, 'model': 'anthropic/x', 'prompt_file': 'handedit_check_v1.md', 'prompt_sha256': 'abc', 'date': '2026-11-18'}}}
+           'hand_edit': {'ai_check': {'cost_usd': 0.021, 'model': 'anthropic/x', 'prompt_file': 'handedit_check_v2.md', 'prompt_sha256': 'abc', 'date': '2026-11-18'}}}
     ai = origin.summary(rec)
     assert ai['cost_usd'] == 0.021 and ai['no_model'] and ai['hand_edit_check']['model'] == 'anthropic/x'
     cost, model = origin.words(ai)
-    assert '$0.021' in cost and 'no AI call for the work order' in cost and 'handedit_check_v1' in model and 'None' not in cost + model
+    assert '$0.021' in cost and 'no AI call for the work order' in cost and 'handedit_check_v2' in model and 'None' not in cost + model
     assert origin.words(origin.summary({'run': {'no_model': 'no AI call: x'}}))[0] == '$0: no AI call'   # no check: as before
 
 # ------------------------------------------------------------------ webapp/spend.py

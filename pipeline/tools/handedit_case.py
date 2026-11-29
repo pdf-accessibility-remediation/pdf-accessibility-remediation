@@ -1,7 +1,7 @@
 """handedit_case.py: a real book edited by hand and brought back for review (handedit.py import, #62). No model, no cost.
 
     python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check]
-    python3 tools/handedit_case.py --case reorder [--book hawaii3] [--out DIR]
+    python3 tools/handedit_case.py --case reorder [--book hawaii3] [--out DIR] [--ai-check]
 
 The unit tests bring back a one-page PDF; this brings back a real book's remediated result, so apply.py's automatic steps
 (off-page text, the list rule, tab order, font maps, figure order) run a second time on a file that already holds them.
@@ -24,6 +24,9 @@ review.md says so ("drafted by the AI, approved by …"); record.json holds the 
 with the next one under its host (tools/reorder_case.py's shuffle; the pages do not change). Checks: import lists the
 reading order changed on the swapped sections' pages and nothing else (no figure, text, table, heading or removed tag);
 the review stop and the apply of the unchanged work order run; review.md has the CHECK line; nothing it came from changed.
+--ai-check with --case reorder (#103) adds the AI's check of the reordered pages with a saved reply (handedit_check.py --reply, no
+cost): the pages it sent are the listed ones, its verdicts are in the review page's data and never the work order, and
+record.json holds the check at $0.
 The runs go to DIR, relative to the folder the tool is run in (default: a temporary folder, kept when a check fails). veraPDF is off. Exit 1 on any FAIL.
 """
 import sys, os, json, shutil, argparse, subprocess, tempfile, hashlib
@@ -79,7 +82,6 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--book', default='hawaii3'); ap.add_argument('--out'); ap.add_argument('--ai-check', action='store_true')
     ap.add_argument('--case', choices=('image', 'reorder'), default='image')
     a = ap.parse_args()
-    if a.case == 'reorder' and a.ai_check: sys.exit('--ai-check goes with the image case')
     reply = os.path.join(PIPE, 'tests', 'baseline', a.book, 'reply.txt')
     if not os.path.exists(reply): sys.exit(f'no saved reply for {a.book} in tests/baseline/')
     out = os.path.abspath(a.out) if a.out else tempfile.mkdtemp(prefix='handedit-case-')   # every command below runs in pipeline/ (#144)
@@ -188,6 +190,16 @@ def reorder(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails):
     check(not others and not he.get('tags_rebuilt'), 'nothing else is listed' + (f': {", ".join(others)}' if others else ''))
     items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
     check(items['hand_edit'].get('order_pages') == pages, 'the review page\'s summary has the same pages')
+    if a.ai_check:
+        rp = os.path.join(out, 'ai_reply.txt'); said = {'page': pages[0], 'verdict': 'jumps', 'why': 'jumps from the swapped section into the next one (the test\'s saved reply)'}
+        open(rp, 'w', encoding='utf-8').write('```json\n' + json.dumps({'order_checks': [said] + [{'page': x, 'verdict': 'print_order', 'why': 'reads as printed (test)'} for x in pages[1:]]}) + '\n```\n')
+        run([sys.executable, 'handedit_check.py', C, '--reply', rp])
+        sent = (json.load(open(os.path.join(C, '_handedit', 'ai_check.json'), encoding='utf-8')).get('sent') or {}).get('order_pages') or []
+        items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
+        got = items['hand_edit'].get('order_checks') or []
+        check(sent and set(sent) <= set(pages), f'the check sent only listed pages (PDF {", ".join(map(str, sent)) or "none"})')
+        check([x['page'] for x in got] == sorted(sent) and any(x['verdict'] == 'jumps' for x in got), 'the verdicts are in the review page\'s data, one for each page sent')
+        check(not (json.load(open(os.path.join(C, 'workorder.json'), encoding='utf-8')) or {}).get('order_checks'), 'no verdict is in the work order')
     run([sys.executable, 'review_workorder.py', C, '--reviewer', 'handedit_case', '--note', 'handedit_case: a reorder, nothing to decide'])
     print('▶ apply the reviewed order')
     run(['bash', 'run_api.sh', os.path.join(C, '_handedit', he['edited']['file']), a.book, 'he'], RUN_DIR=C, OUT=prec['document']['output'])
@@ -197,6 +209,9 @@ def reorder(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails):
     check(not (rec.get('apply') or {}).get('failed'), 'apply.py failed nothing')
     check((rec.get('hand_edit') or {}).get('order_pages') == he['order_pages'], 'record.json hand_edit keeps the order pages')
     check('CHECK: the reading order changed on PDF' in md and 'None' not in md, 'review.md has the reading-order CHECK line and prints no None')
+    if a.ai_check:
+        ck = (rec.get('hand_edit') or {}).get('ai_check') or {}
+        check(ck.get('outcome') == 'done' and rec.get('cost_total_usd') == 0 and (ck.get('sent') or {}).get('order_pages'), 'record.json holds the check (answered, order pages sent, $0)')
     finish(a, out, fails)
 
 if __name__ == '__main__': main()

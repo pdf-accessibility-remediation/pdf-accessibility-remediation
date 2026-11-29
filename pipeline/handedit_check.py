@@ -4,8 +4,9 @@
 
 RUN_DIR is a run made by `handedit.py import … --to review` that waits for its first review. One request goes to the AI with
 only what the import found (lib/hecheck.py): the figures that hold a new image or lost their tag (the ones with a card in the
-review page's Edited by Hand section), and the pages whose text reads differently, with their old and new wording and a picture
-of the page. The answers are suggestions for those cards, marked as the AI's; a person approves or changes each one, and nothing
+review page's Edited by Hand section), the pages whose text reads differently, with their old and new wording and a picture
+of the page, and (#103) the pages whose reading order changed and the tables whose tags changed, with the new tag order or grid
+and a picture. The answers are suggestions for those cards, marked as the AI's; a person approves or changes each one, and nothing
 is applied without that review.
 
     RUN_DIR/_handedit/ai_check.json            the request's answer, its cost and what was sent (a later run with the same
@@ -72,7 +73,8 @@ def main(argv=None):
     if model.startswith('auto:'): sys.exit(f'refused: {model} is a choice of the work order\'s step, not a model: name one (--model or MODEL=, for example anthropic/claude-sonnet-5.5)')
     try: p = hecheck.plan(R, prompt, os.path.basename(prompt_file), model)
     except hecheck.Stop as e: sys.exit(f'refused: {e}')
-    print(f'AI check of the hand edit: {len(p["items"])} figure(s), {len(p["texts"])} page(s) of changed text · {model}')
+    print(f'AI check of the hand edit: {len(p["items"])} figure(s), {len(p["texts"])} page(s) of changed text, '
+          f'{len(p["orders"])} page(s) of changed reading order, {len(p["tabs"])} changed table(s) · {model}')
     if p.get('note'): print('note: ' + p['note'])
     s = hecheck.saved(R)
     if hecheck.reusable(s, p) and not reply_file:
