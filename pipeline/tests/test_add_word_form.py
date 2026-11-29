@@ -991,3 +991,16 @@ def test_the_search_reads_with_pdfium_only_under_the_servers_lock(tmp_path):
     t.join(30); assert done == ['found']
     server_src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
     assert "form_search['s'].pdfium_lock = render_lock" in server_src
+
+def test_the_check_keeps_a_person_s_places_and_refuses_a_broken_list():
+    """Round 21: `picked` (round 18's varying forms, round 21's Places fold) is a known key, so the review page never says
+    the choice is left out; a value that is not a list of place ids is dropped and the form left untagged (never tagged
+    at every place by mistake)."""
+    from lib import workorder_check
+    lp = lp_kyu_tagged(); lp['forms'][1]['picked'] = ['1:1.24-26']
+    dropped = workorder_check.check_language_parts({'language_parts': lp}, 1)
+    assert not [d for d in dropped if 'picked' in str(d.get('why'))] and lp['forms'][1]['picked'] == ['1:1.24-26'] and lp['forms'][1]['tag']
+    lp = lp_kyu_tagged(); lp['forms'][1]['picked'] = '1:1.24-26'
+    dropped = workorder_check.check_language_parts({'language_parts': lp}, 1)
+    assert [d['why'] for d in dropped if d.get('item') == 'kyū'] == ['picked not a list of places']
+    assert 'picked' not in lp['forms'][1] and not lp['forms'][1]['tag']
