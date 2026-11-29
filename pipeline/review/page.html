@@ -135,7 +135,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
 .lang-addblock { margin: .6em 0 1em; }
 .lang-msg { display: flex; align-items: center; gap: 8px; margin: 8px 0; }   /* round 12: centered between its neighbours; round 14: the × beside the text */
-.lang-msg[hidden] { display: none; }   /* round 21 (Patrick): a hidden message takes no space (its margins put 16px above the summary line) */
+.lang-msg[hidden] { display: none; }
+.lang-msg .msg-x { color: var(--muted); font-size: 15px; }   /* round 22 (Patrick): the "×" in the page's grey (6.4:1 on --panel light, 6.5 dark), a little smaller; its target stays 28 x 28 px */   /* round 21 (Patrick): a hidden message takes no space (its margins put 16px above the summary line) */
 #langAddStatus:empty { display: none; } #langAddStatus { margin: 6px 0; } .lang-add-sum { margin: 4px 0; } #langAddResult fieldset { margin-top: 0; }   /* round 14: less space */
 .lang-added .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lang-added .lang-acts2 { display: inline-flex; gap: 6px; white-space: nowrap; }   /* round 14: "Change Places" and "Remove" on one line */
 .lang-link { color: var(--accent); } .lang-add-sum:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -144,8 +145,6 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .acro-main { display: flex; flex-wrap: wrap; gap: 6px; }
 .lang-acro p.acro-line { margin: 8px 0; }                    /* round 16: the same space above and below the line */
 .lang-acro button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }   /* round 16: greyed, still focusable */
-.lang-varies fieldset { margin: 6px 0 0; padding: 4px 8px; max-height: 18em; overflow-y: auto; }
-.lang-varies legend { font-weight: 600; }
 .lang-pfold { margin: 4px 0 0; } .lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }   /* round 21: a row's "Places (N)" */
 .lang-pfold fieldset { margin: 4px 0 0; padding: 4px 8px; max-height: 18em; overflow-y: auto; } .lang-pfold legend { font-weight: 600; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
@@ -1921,10 +1920,15 @@ function langPFoldHtml(r) {
     '<fieldset class="lang-vplaces"><legend>Places of "' + esc(r.form) + '"</legend><div id="lv-' + esc(r.id) + '">' +
     (PFOPEN.has(r.id) ? langVariesList(r) : '') + '</div></fieldset></details>';
 }
+// Round 22 (Patrick): a row the AI found to vary lists its places in a fold like the others, "Places (47, varies)", open
+// by default so the choice is in view; a fold the person closed stays closed across a redraw (PVSHUT), and one opened again
+// stays open.
+const PVSHUT = new Set();
 function langVariesHtml(r, d) {
   if (!langVaries(r)) return '';
   return '<div class="lang-varies"><div class="lang-meta">The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.</div>' +
-    '<fieldset class="lang-vplaces"><legend>Places of "' + esc(r.form) + '"</legend><div id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></div>';
+    '<details class="lang-pfold" data-pv="' + esc(r.id) + '"' + (PVSHUT.has(r.id) ? '' : ' open') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>' +
+    '<fieldset class="lang-vplaces"><legend>Places of "' + esc(r.form) + '"</legend><div id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></details></div>';
 }
 function langVariesList(r) {
   const v = VARIES[r.id];
@@ -2526,6 +2530,7 @@ langBox.addEventListener('click', e => {                 // #159: the acceptance
 });
 langBox.addEventListener('toggle', e => {
   const d = e.target; if (d.tagName !== 'DETAILS') return;
+  if (d.dataset.pv) { if (d.open) PVSHUT.delete(d.dataset.pv); else PVSHUT.add(d.dataset.pv); return; }   // round 22: a "varies" fold, its list already there
   if (d.dataset.pf) {                                      // round 21: a row's "Places" fold, its places fetched when first opened
     const id = d.dataset.pf; if (d.open) PFOPEN.add(id); else { PFOPEN.delete(id); return; }
     const r = Object.values(langRows).flat().find(x => x.id === id); if (!r) return;

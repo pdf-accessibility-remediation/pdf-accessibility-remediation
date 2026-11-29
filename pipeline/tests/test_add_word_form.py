@@ -1029,3 +1029,89 @@ def test_the_check_keeps_only_a_forms_own_places_in_picked():
         lp = lp_kyu_tagged(); lp['forms'][1]['picked'] = list(bad)
         workorder_check.check_language_parts({'language_parts': lp}, 1)
         assert not lp['forms'][1]['tag'] and 'picked' not in lp['forms'][1], bad
+
+
+# ------------------------------------------------------------------ round 22, item 10: the places preload
+def two_pages(tmp_path):
+    return langpdf.build_across_pages(str(tmp_path / 'two.pdf'), ['Moxibustion and Engishiki works', 'more words'], ['nothing of the kind here', 'and so on'],
+                                      [('1', 0)], [0, 1])
+
+def test_lazy_pages_read_each_page_when_first_used_as_pages_reads_it(tmp_path):
+    """plpages.Lazy gives the same characters as plpages.Pages (with `pg`), a page read only when used, and closes its
+    handle once every page is read."""
+    from lib import plumb_fix, plpages  # noqa: F401
+    src = two_pages(tmp_path)
+    full, lazy = plpages.Pages(src), plpages.Lazy(src)
+    assert len(lazy.pages) == 2 and lazy.missing() == [1, 2]
+    assert lazy.pages[1].chars == full.pages[1].chars and lazy.missing() == [1]
+    assert lazy.pages[0].width == full.pages[0].width and lazy.pages[0].vis == full.pages[0].vis and lazy.missing() == []
+    assert lazy._pl is None and lazy.pages[0].chars[0]['pg'] == 1
+
+def test_the_preload_reads_everything_and_a_search_after_it_gives_the_same_answer(tmp_path):
+    src = two_pages(tmp_path)
+    s = addform.Search(src, {}); assert s.preload() is not None
+    assert s._PL.missing() == [] and s._texts and None not in s._texts and s._pdf is not None and s._pdoc is None
+    assert s.find('Engishiki') == addform.Search(src, {}).find('Engishiki')
+
+def test_the_preload_waits_while_the_foreground_works_and_a_search_reads_only_what_it_needs(tmp_path):
+    """Round 22 (Patrick): page images, Acrobat boxes and searches come first: while the server's gate counts work under way,
+    the preload reads nothing; a search then reads only the pages its word is on (here page 1, not page 2); once the gate
+    is idle the preload reads the rest. Closing the search stops a waiting preload."""
+    import time, sys
+    sys.path.insert(0, os.path.join(PIPE, 'review')); from review import server
+    src = two_pages(tmp_path)
+    s = addform.Search(src, {}); fg = server.Foreground(); s.fg = fg
+    out = []
+    with fg:
+        t = threading.Thread(target=lambda: out.append(s.preload())); t.start()
+        time.sleep(0.5); assert s._texts is None and not out                       # waiting: nothing read
+        with fg: r = s.find('Engishiki')                                                 # nested, as a request inside the gate
+        assert r['state'] == 'found' and r['total'] == 1 and s._PL.missing() == [2]   # the search read page 1 only
+        assert not out
+    t.join(30); assert out and out[0] is not None and s._PL.missing() == []
+    s2 = addform.Search(src, {}); s2.fg = fg; out2 = []
+    with fg:
+        t = threading.Thread(target=lambda: out2.append(s2.preload())); t.start()
+        time.sleep(0.3); s2.close()
+    t.join(30); assert out2 == [None]                                               # stopped, before reading
+
+def test_the_server_starts_the_preload_and_holds_the_gate_for_its_work():
+    src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
+    assert "form_search['s'].fg = fg" in src and "try: preload['seconds'] = word_search().preload()" in src
+    assert "with fg: self.get()" in src and "with fg: self.post()" in src and "with fg: _boxes_work(src, key)" in src
+    assert "srv.shutdown(); stop_draft(); stop_preload()" in src
+    from review import server
+    fg = server.Foreground()
+    with fg:
+        with fg: assert fg.n == 2
+    assert fg.n == 0; fg.wait_idle()
+    assert server.SWITCH == 0.0005 and "was = sys.getswitchinterval(); sys.setswitchinterval(SWITCH)" in src and "finally: sys.setswitchinterval(was)" in src
+
+def test_round22_page_items():
+    """Round 22 (Patrick): the "varies" list is a fold "Places (N, varies)", open by default, kept as the person left it;
+    the "×" of "Add a Word Form"'s messages in the page's grey, a little smaller, its target still 28 x 28 px; every list of
+    places shows 10 words of context on each side."""
+    p = page_src()
+    assert "'<details class=\"lang-pfold\" data-pv=\"' + esc(r.id) + '\"' + (PVSHUT.has(r.id) ? '' : ' open') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>'" in p
+    assert "if (d.dataset.pv) { if (d.open) PVSHUT.delete(d.dataset.pv); else PVSHUT.add(d.dataset.pv); return; }" in p
+    assert "'<fieldset class=\"lang-vplaces\"><legend>Places of \"' + esc(r.form) + '\"</legend>" in p      # the legend unchanged
+    assert ".lang-msg .msg-x { color: var(--muted); font-size: 15px; }" in p and ".npad-bar button, .msg-x { min-width: 28px; min-height: 28px;" in p
+    assert addform.CONTEXT == 10
+
+def test_closing_the_search_between_two_text_pages_closes_pdfiums_document_under_the_lock(tmp_path):
+    """Round 22 (advisor): a server stopping mid-preload leaves no pdfium document to the garbage collector (closed in
+    whatever thread runs, beside a page image: the exit-133 crash the lock is for); close() closes it under the lock."""
+    import time
+    from review import server
+    src = two_pages(tmp_path)
+    s = addform.Search(src, {}); fg = server.Foreground(); s.fg = fg
+    calls = {'n': 0}; real = s._pause
+    def pause():                                                   # the gate goes busy after the first page is read
+        calls['n'] += 1
+        if calls['n'] == 2: fg.__enter__()
+        real()
+    s._pause = pause
+    out = []; t = threading.Thread(target=lambda: out.append(s.preload())); t.start()
+    time.sleep(0.5); assert s._pdoc is not None and s._texts[0] is not None and s._texts[1] is None   # stopped between pages
+    s.close(); assert s._pdoc is None
+    fg.__exit__(None, None, None); t.join(30); assert out == [None]

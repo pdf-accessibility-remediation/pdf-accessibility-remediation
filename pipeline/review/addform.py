@@ -20,7 +20,7 @@ How places are found:
 import os, re, threading, unicodedata, collections
 
 SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select All" takes every one
-CONTEXT = 6                                            # words of context on each side, as the rows show it
+CONTEXT = 10                                           # words of context on each side (round 22, Patrick: 10, was 6); the row's own line is apart
 
 def norm(text):
     """The form as recorded: NFC, single spaces."""
@@ -63,8 +63,15 @@ class Search:
     def __init__(self, pdf, lp=None, labels=None, held=(), rewritten=(), doc_lang=None, row_of=None):
         self.pdf, self.labels, self.doc_lang, self.row_of = pdf, labels or {}, doc_lang, row_of
         self.rewritten = set(rewritten or ())
-        self.lock, self.cache, self._open = threading.Lock(), {}, None
+        self.lock, self.cache = threading.Lock(), {}
         self.pdfium_lock = _PDFIUM                       # final round: the review server passes its render_lock (pdfium is not thread-safe)
+        # round 22 (Patrick, item 10): the PDF is read in parts, each by whoever needs it first: the server's preload (in
+        # the background, a page at a time, waiting while fg says a page image, Acrobat boxes or a search is under way) or
+        # a search, which reads only what it lacks. fg: the server's foreground gate (wait_idle()), None outside a server.
+        self.fg, self._closed = None, False
+        self._texts, self._pdoc = None, None             # pdfium's text per page, read under pdfium_lock (which guards both)
+        self._PL, self._pl_lock = None, threading.Lock()  # plpages.Lazy: each page read when first used
+        self._pdf, self._struct, self._pk = None, None, threading.Lock()   # pikepdf and the tag tree: one user at a time
         lp = lp or {}
         from lib import langreq
         forms = lp.get('forms') or [] if langreq.has_forms(lp) else []
@@ -80,23 +87,72 @@ class Search:
             f = forms[fi] if 0 <= fi < len(forms) else {}
             for m, a, b in segs: self.rows[(page, m)].append((a, b, f.get('form') or '', f.get('key') or f.get('form') or ''))
 
-    def _load(self):
-        if self._open is None:
-            import pikepdf, pypdfium2 as pdfium
-            from lib import plumb_fix, plpages  # noqa: F401
-            with self.pdfium_lock:                       # never beside the page images' pdfium (a crash, exit 133, on bikol)
-                doc = pdfium.PdfDocument(self.pdf); texts = []
-                for i in range(len(doc)):                # every object closed here, under the lock: one left to the garbage
-                    pg = doc[i]; tp = pg.get_textpage()      # collector is closed in whatever thread it runs, beside a render
-                    texts.append(_page_fold(tp.get_text_range())); tp.close(); pg.close()
-                doc.close()
+    def _text_pages(self, background=False):
+        """Every page's folded text (pdfium), one page per hold of pdfium_lock, so a page image waits for one page at most.
+        In the background, waits before each page while the server's foreground work is under way."""
+        while True:
+            if background: self._pause()
+            if self._texts is not None and self._pdoc is None: return self._texts   # all read (_pdoc is set before _texts)
+            with self.pdfium_lock:                       # never beside the page images' pdfium (a crash, exit 133, on bikol);
+                if self._texts is not None and self._pdoc is None: return self._texts   # every object closed under it
+                import pypdfium2 as pdfium
+                if self._closed: raise RuntimeError('closed')
+                if self._pdoc is None:
+                    self._pdoc = pdfium.PdfDocument(self.pdf); self._texts = [None] * len(self._pdoc)
+                i = self._texts.index(None)
+                pg = self._pdoc[i]; tp = pg.get_textpage()
+                self._texts[i] = _page_fold(tp.get_text_range()); tp.close(); pg.close()
+                if None not in self._texts: self._pdoc.close(); self._pdoc = None
+
+    def _pages(self):
+        with self._pl_lock:
+            if self._PL is None:
+                from lib import plumb_fix, plpages  # noqa: F401
+                self._PL = plpages.Lazy(self.pdf)
+            return self._PL
+
+    def _tree(self):
+        """(pikepdf, langjoin.Structure); the caller holds self._pk."""
+        if self._pdf is None:
+            import pikepdf
             from lib import langjoin
-            pdf = pikepdf.open(self.pdf)
-            self._open = {'PL': plpages.Pages(self.pdf), 'pdf': pdf, 'texts': texts, 'struct': langjoin.Structure(pdf)}
-        return self._open
+            self._pdf = pikepdf.open(self.pdf); self._struct = langjoin.Structure(self._pdf)
+        return self._pdf, self._struct
+
+    def _pause(self):
+        if self._closed: raise RuntimeError('closed')
+        if self.fg is not None: self.fg.wait_idle()
+        if self._closed: raise RuntimeError('closed')
+
+    def preload(self):
+        """Round 22 (item 10): read what a search needs before the first one, in the background: every page's text, the
+        tag tree, then each page's characters, a page at a time, giving way to the server's foreground work before each.
+        Returns the seconds it took, or None when it stopped (the server closing, or the PDF unreadable)."""
+        import time
+        t = time.time()
+        try:
+            self._text_pages(background=True)
+            self._pause()
+            with self._pk: self._tree()
+            PL = self._pages()
+            for n in PL.missing():
+                self._pause(); PL.page(n)
+        except Exception: return None
+        return round(time.time() - t, 1)
+
+    def _load(self):
+        """What a search reads from: the parts the preload has read, and what it lacks read now."""
+        texts = self._text_pages()
+        with self._pk: pdf, struct = self._tree()
+        return {'PL': self._pages(), 'pdf': pdf, 'texts': texts, 'struct': struct}
 
     def close(self):
-        if self._open: self._open['pdf'].close(); self._open = None
+        self._closed = True
+        with self.pdfium_lock:                           # a text read stopped between pages: its document closed here,
+            if self._pdoc is not None: self._pdoc.close(); self._pdoc = None   # under the lock, never by the garbage collector
+        with self._pk:
+            if self._pdf is not None: self._pdf.close(); self._pdf = None
+        if self._PL is not None: self._PL.close()
 
     def find(self, text):
         k = key(text)
@@ -133,6 +189,10 @@ class Search:
         want = fold(words[0]) if cjk else ' ' + ' '.join(_NONWORD.sub(' ', fold(w)).strip() for w in words) + ' '
         pages = {n for n, t in enumerate(o['texts'], 1) if want in (t.replace(' ', '') if cjk else t)}   # CJK: inside a run of characters
         if not pages: return {'state': 'not_found', 'form': form, 'variants': []}
+        with self._pk: return self._found(form, words, k, ai_left, o, pages)   # pikepdf: one user at a time (the preload too)
+
+    def _found(self, form, words, k, ai_left, o, pages):
+        from lib import langcands
         res = langcands.book(o['PL'], pages=pages, doc_lang=self.doc_lang, grow=True, pdf=o['pdf'], only=words)
         ws = res['words']
         occ = collections.OrderedDict()
@@ -175,8 +235,7 @@ class Search:
         added, else None. The keys let a request release forms the reviewer has decided to leave untagged (review 11 L3)."""
         if pno in self.rewritten: return 'page', None
         if struct.ok:
-            o = self._load()
-            struct.use_streams(pno, o['PL'].pages[pno - 1].chars)
+            struct.use_streams(pno, self._pages().pages[pno - 1].chars)
         for r in rows:
             segs = [[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]
             for m, a, b in segs:

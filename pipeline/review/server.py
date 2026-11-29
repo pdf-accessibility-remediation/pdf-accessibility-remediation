@@ -66,6 +66,23 @@ class Server(ThreadingHTTPServer):
     cards overflows the queue, and the browser gets a reset connection: a broken thumbnail until something asks again."""
     request_queue_size = 128
 
+PRELOAD = os.environ.get('PLACES_PRELOAD', '1') != '0'   # round 22: off only to measure without it
+
+class Foreground:
+    """Round 22 (Patrick, item 10): page images, Acrobat boxes and searches always come first. Every request to the server
+    (page images and searches among them) and the boxes worked out in the background hold this while they work (`with
+    fg:`, counted, so they may nest); the places preload calls wait_idle() before each page it reads, so it reads only
+    while none is under way and never delays one by more than the page in hand."""
+    def __init__(self): self.n, self.cv = 0, threading.Condition()
+    def __enter__(self):
+        with self.cv: self.n += 1
+        return self
+    def __exit__(self, *exc):
+        with self.cv: self.n -= 1; self.cv.notify_all()
+    def wait_idle(self):
+        with self.cv:
+            while self.n: self.cv.wait(0.5)
+
 def local_request(handler, port):
     """The request names this server as its host (no DNS rebinding) and, if it says where it comes from, the page.
     Shared with the app (webapp/server.py)."""
@@ -118,7 +135,19 @@ def draft_name(book):
     stem = re.sub(r'[^\w.\- ]+', '_', stem).strip(' ._') or 'book'
     return f'{stem}_draft.pdf'
 
-def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run_dir=None, lock_held=False, data=None, wo=None):
+SWITCH = 0.0005   # round 22 (item 10): Python's thread switch interval while the page is served (the default is 0.005 s)
+
+def serve(*a, **k):
+    """The review server (_serve). While it runs, Python hands the interpreter between threads every 0.5 ms, not every
+    5 ms: a search's many short pdfium and pikepdf calls otherwise wait up to 5 ms each for the Acrobat boxes' thread
+    (round 22: on cadaverous a "Places" fold opened while the boxes were worked out took 35 s, 16 s at 0.5 ms; the boxes
+    took as long either way)."""
+    import sys
+    was = sys.getswitchinterval(); sys.setswitchinterval(SWITCH)
+    try: return _serve(*a, **k)
+    finally: sys.setswitchinterval(was)
+
+def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run_dir=None, lock_held=False, data=None, wo=None):
     """files: {url: path} served as they are, beside the review's own (review_workorder.py --reopen: the current result).
     return_to: the app's run page, which the page goes to after Finish and links back to. run_dir: the run folder (default
     R). lock_held: this process holds the run's reviews/.lock (a reopen, the OCR-only page). data (with wo, the work order
@@ -138,12 +167,14 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
     adds = data['addable']
+    fg = Foreground()                                 # round 22 (item 10): page images, Acrobat boxes and searches under way
     form_search, form_lock = {}, threading.Lock()      # "Add a Word Form" (#176 round 08, item 13): the PDF opens at the first search
     def word_search():
         with form_lock:
             if 's' not in form_search:
                 form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items)
                 form_search['s'].pdfium_lock = render_lock   # final round: one pdfium user at a time with the page images
+                form_search['s'].fg = fg                   # round 22: its preload gives way to the foreground work
             return form_search['s']
     class Forms:                                      # what add_entries checks an added word form against: asked only when there is one
         def find(self, form): return word_search().find(form)
@@ -210,6 +241,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         return {'kind': 'input', 'pdf': data.get('pdf'), 'places': hit, 'basis': basis}
     def boxes_key(src): return (src['kind'], src['pdf'], AC_sha(src['pdf']), src.get('basis') or '')
     def boxes_work(src, key):
+        with fg: _boxes_work(src, key)                # round 22: the places preload waits while the boxes are worked out
+    def _boxes_work(src, key):
         from lib import langboxes as LB
         try:
             t = time.time()
@@ -319,6 +352,14 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
             if not ocr_only: boxes()                  #   stopped server left on the Windows side are swept (review 03 M4)
             if AC.platform() == 'wsl': AC.sweep(AC.windows_temp())
         except Exception: pass
+        if PRELOAD and not ocr_only and data.get('word_forms_addable') and any(it.get('kind') == core.LANG_KIND for it in items):
+            try: preload['seconds'] = word_search().preload()   # round 22 (Patrick, item 10): the places' text read before the
+            except Exception: pass                    #   first "Places" fold, a page at a time, after the foreground work
+
+    preload = {}
+    def stop_preload():
+        with form_lock: s_ = form_search.get('s')
+        if s_ is not None: s_.close()                 # the preload stops before its next page
 
     FIRST_TEXTS = 2                                   # the OCR pages whose text comes with the page: the first screen's
     def first_texts(oc):
@@ -461,7 +502,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
 
         def do_GET(self):                              # through the gate too: a page image PDFium is still rendering when the
             if not enter(): return self.send(503, {'error': 'The review page is closing.'})   # process ends crashes it (exit 139)
-            try: self.get()
+            try:
+                with fg: self.get()                    # round 22: every request comes before the places preload
             finally: leave()
 
         def get(self):
@@ -542,7 +584,8 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
 
         def do_POST(self):
             if not enter(): return self.send(503, {'error': 'The review page is closing.'})
-            try: self.post()
+            try:
+                with fg: self.post()
             finally: leave()
 
         def post(self):
@@ -725,6 +768,7 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         close_gate()                                   # a Finish or a verdict under way is written whole first
         if launched and serving.wait(5): srv.shutdown()   # never when serve_forever didn't start: shutdown() would wait forever
         stop_draft()                                   # a draft being built is stopped, never waited for
+        stop_preload()
         if page_text: page_text.close()
         if not done.is_set() or ocr_only:
             print('\nstopped: ' + ('the OCR review page is closed.' if ocr_only else 'the review is not finished. Run the same command again to carry on.'))
@@ -732,6 +776,6 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
         print('\nCtrl+C came while Finish was being recorded: the review is recorded')
         return result
     close_gate()                                       # a request that came in as the page closed: let it end
-    srv.shutdown(); stop_draft()
+    srv.shutdown(); stop_draft(); stop_preload()
     if page_text: page_text.close()
     return result

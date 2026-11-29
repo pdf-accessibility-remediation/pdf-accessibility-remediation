@@ -23,3 +23,38 @@ class Pages:
             for n, p in enumerate(pl.pages, 1):
                 self.pages.append(Page(p)); p.close()
                 for c in self.pages[-1].chars: c['pg'] = n          # gaptext: a gap filled by another glyph is no space
+
+class _OnePage:
+    """A page of Lazy, read when one of its attributes (chars, images, width, height, vis) is first used."""
+    __slots__ = ('_owner', '_n')
+    def __init__(self, owner, n): self._owner, self._n = owner, n
+    def __getattr__(self, k):
+        if k.startswith('_'): raise AttributeError(k)
+        return getattr(self._owner.page(self._n), k)
+
+class Lazy:
+    """Round 22 (#176, item 10): Pages read one page at a time, each when first used (the same Page, the same `pg` on each
+    character), from one pdfplumber handle under a lock, so several threads can share it: the review server's places
+    preload reads the pages in order while a search reads the pages it needs. `pages` is a list of stand-ins; the handle
+    is closed once every page is read (or by close())."""
+    def __init__(self, path):
+        import threading
+        self.lock = threading.Lock(); self._got = {}
+        self._pl = pdfplumber.open(path)
+        self.pages = [_OnePage(self, n) for n in range(1, len(self._pl.pages) + 1)]
+    def page(self, n):
+        p = self._got.get(n)
+        if p is not None: return p
+        with self.lock:
+            if n not in self._got:
+                if self._pl is None: raise ValueError('the PDF is closed')
+                pp = self._pl.pages[n - 1]; pg = Page(pp); pp.close()
+                for c in pg.chars: c['pg'] = n
+                self._got[n] = pg
+                if len(self._got) == len(self.pages): self._pl.close(); self._pl = None
+            return self._got[n]
+    def missing(self):
+        return [n for n in range(1, len(self.pages) + 1) if n not in self._got]
+    def close(self):
+        with self.lock:
+            if self._pl is not None: self._pl.close(); self._pl = None

@@ -241,9 +241,11 @@ It opens with one paragraph, the same on every PDF:
   reason shows no parentheses. Every low-confidence answer is a row a person decides, in any script (note 6e, #176
   round 08: 127 rows on the 19 reference books, at most 26 in one book); before, only non-Latin ones were.
 - **A form the AI found to vary** ("it varies": a name in some places, a word in others; "Kōshin" in a long book is a
-  person's name on one page and a rite elsewhere) is decided place by place (round 18, Patrick). Its row lists every
-  place with the words around it, the form in bold (as "Add a Word Form" lists them), with nothing ticked, under the
-  line "The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag."
+  person's name on one page and a rite elsewhere) is decided place by place (round 18, Patrick). Under the line "The AI
+  was unsure: this word form is a name in some places and a word in others. Select the places to tag.", its row has a
+  fold "Places (47, varies)" (round 22, Patrick), open from the start so the choice is in view; it can be closed, and
+  stays closed (or open again) as the person left it when the row is redrawn. It lists every place with the words
+  around it, the form in bold (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
   The row's language list reads "Language for Selected Places": the language goes to the ticked places only, and
   unticked places stay untagged. The status reads "Tagged at 3 of 47 places: Japanese (Romanized) · ja-Latn"; ticking or
   unticking a place afterwards changes it at once. With nothing ticked, the form is left untagged. The choice is kept
@@ -253,8 +255,8 @@ It opens with one paragraph, the same on every PDF:
   stay: the first 8, then "…"). Opened, it lists every place of the word form the same way (page, then the words around
   it with the form in bold; a word broken at a line end is one entry whose two halves are ticked together, and each half
   counts as a place in "Places (N)" and the status, as in review.md, so "Places (40)" may list 39 entries), **all
-  ticked**. The places are fetched the first time the fold opens (the first opening on a book also opens the PDF's text,
-  some seconds). An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
+  ticked**. The places are fetched the first time the fold opens. The PDF's text they come from is read in the
+  background when the review page opens (round 22, below), so the first fold no longer waits for it. An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
   one chosen in "Change Language". The status reads "Approved at 38 of 40 places: Japanese (Romanized) · ja-Latn" (or
   "Tagged at 2 of 3 places: …" after "Change Language"), and "Left untagged (no place selected)" with none ticked. With
   every place ticked nothing is recorded and nothing changes from before; "Leave Untagged" ignores the ticks (and keeps
@@ -267,13 +269,16 @@ It opens with one paragraph, the same on every PDF:
 - **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
   the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
   PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
-  status line while the server looks. Every message under the field has a "×" button named "Dismiss", right beside it;
-  a hidden message takes no space, so the summary line sits 4 px under the field (round 21).
+  status line while the server looks. Every message under the field has a "×" button named "Dismiss", right beside it,
+  in the page's grey and a little smaller (15 px; round 22), its target still 28 × 28 px (WCAG 2.5.8 asks 24); a hidden
+  message takes no space, so the summary line sits 4 px under the field (round 21).
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     marks kept, a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
     finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
-    longer run of characters, since that text has no spaces between words. Opening the PDF takes some seconds the first time; a search then takes
-    about a second (cadaverous: "Kyoto", 18 places, 1.5 s).
+    longer run of characters, since that text has no spaces between words. A search takes about a second (cadaverous:
+    "Kyoto", 18 places, 1.5 s) once the PDF's text is read; see "The places' text, read in the background" below.
+  - **Context:** every list of places ("Add a Word Form", "Places (N)" and a varying form's list) shows 10 words on each
+    side of the place (round 22, Patrick; 6 before). The row's own line of context is unchanged.
   - **Not in the text:** "This word form is not in the PDF's text. Check the spelling, or copy it from the PDF.", with
     "Found with different letters: …" when it matches only with other marks or case. The field stays focused and marked.
   - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): "This word form
@@ -344,6 +349,38 @@ It opens with one paragraph, the same on every PDF:
 - The fold's bar counts the whole language ("4,542 of 4,722 not reviewed"; `language_summary` sends each fold's row ids),
   not only the page shown.
 - "Language Tags" on "Ready to Ship?" reads "Approved" once every form is decided.
+
+### The places' text, read in the background
+
+The places of "Places (N)", a varying form's list and "Add a Word Form" come from the PDF's text: each page's text
+(PDFium), the tag tree (pikepdf) and each page's characters (pdfplumber). Before round 22 a search read all of it at
+once, the first time one was made: on cadaverous (323 pages) the first "Places" fold took 13–35 s, the reading of every
+page's characters about 9 s of it.
+
+From round 22 (Patrick, item 10; `review/addform.py` `Search.preload`, `review/server.py` `Foreground`):
+- **When the review page opens,** the server reads that text in the background: every page's text, one page per hold
+  of the page images' lock; then the tag tree; then each page's characters, one page at a time (`lib/plpages.Lazy`).
+- **Page images, Acrobat boxes and searches always come first.** Every request to the server, and the boxes worked out
+  in the background, hold the server's foreground gate while they work; the preload waits before each page while the
+  gate is held, so it delays none of them by more than the page in hand. At the start the boxes are worked out first
+  (on cadaverous about 25 s), then the preload reads (about 10 s).
+- **A fold opened before the preload ends** reads only what it lacks: the text of pages not read yet, the tag tree if
+  not built, and the characters of the pages its word form is on (16 of 323 for "Shōyūki"), never the whole book.
+- **While the page is served** Python switches between threads every 0.5 ms, not every 5 ms, so a search's many short
+  PDFium and pikepdf calls don't wait behind the boxes' thread (it halved a fold opened while the boxes were being
+  worked out; the boxes took as long). `PLACES_PRELOAD=0` turns the preload off (for measuring).
+
+Measured on copies of cadaverous (`runs/176-line-end-hyphens/round22/preload/`), the time to open "Shōyūki"'s fold
+(88 places):
+
+| Fold opened | Before (two runs) | Round 22 |
+|---|---:|---:|
+| Right after the page opens | 35.0 s, 19.4 s | 5.0 s |
+| 2 s later, while the boxes are worked out | 33.7 s, 34.2 s | 13.5 s |
+| 45 s later (the preload done) | 17.8 s, 13.2 s | 1.1 s |
+
+A page image took 0.01–0.17 s in every run, before and after, also during the preload and during a fold's search.
+The machine was busy (load 12–14), so single runs vary; `summary.txt` there has every run.
 
 ### Open in Acrobat
 
