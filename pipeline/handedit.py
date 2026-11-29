@@ -14,8 +14,9 @@ import makes a new run of the same book, beside RUN_DIR (runs/<name>/<LABEL>/; d
                               so the old alt is never reused for a new image; the run works on it (document.pipeline_input)
     _handedit/hand_edit.json  the link: parent run, base (output or original) and its sha256, the edited sha256, who, when,
                               the note, the figures whose alt was removed, the figures that lost their tag and the pages
-                              whose text changed (Acrobat's Edit PDF can do both to pages nobody touched); record.json
-                              keeps it as `hand_edit`
+                              whose text changed (Acrobat's Edit PDF can do both to pages nobody touched), and the tag
+                              changes (lib/tagdiff.py, #101): pages read in a new order, tables, headings, tags removed;
+                              record.json keeps it as `hand_edit`
 Then it runs run_api.sh on it:
     --to review    (default) no AI call (DECIDE=none) and stops for review (REVIEW=1): a person writes the new alt text on
                    the review page, where each changed figure shows as a figure with no alt; rerun the printed command
@@ -62,6 +63,19 @@ def log(R, kind, entry):
     tmp = p + '.tmp'
     with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
     os.replace(tmp, p)
+
+TAG_KEYS = ('tags_compared', 'tags_why', 'tags_rebuilt', 'order_pages', 'tables', 'headings', 'tags_removed')   # lib/tagdiff.compare
+def tag_words(ch):
+    """One console line for the tag changes, or '' when there are none."""
+    if ch.get('tags_compared') is False: return f'tags not compared: {ch.get("tags_why") or "the tags could not be read"}'
+    if ch.get('tags_rebuilt'): return '⚠ the tags were rebuilt: most of them match nothing in the file it was made from'
+    def pdfs(xs): return ', '.join(str(p) for p in sorted({x['page'] for x in xs if x.get('page')}))
+    n = {k: ch.get(f'{k}_total') or len(ch.get(k) or []) for k in ('order_pages', 'tables', 'headings', 'tags_removed')}
+    return '; '.join(x for x in (
+        f'⚠ reading order changed on PDF {pdfs(ch["order_pages"])}' if n['order_pages'] else '',
+        f'{n["tables"]} table(s) changed (PDF {pdfs(ch["tables"])})' if n['tables'] else '',
+        f'{n["headings"]} heading change(s) (PDF {pdfs(ch["headings"])})' if n['headings'] else '',
+        f'⚠ {n["tags_removed"]} tag(s) removed, their content left untagged or as decoration (PDF {pdfs(ch["tags_removed"])})' if n['tags_removed'] else '') if x)
 
 def finished(R):
     rec = load(os.path.join(R, 'record.json'))
@@ -145,7 +159,7 @@ def bring_back(argv):
         shutil.copyfile(edited, copy)
         if sha_file(copy) != ed_sha: die(f'the copy of {edited} does not match it (sha256): the file changed while it was copied')
         from lib import handedit
-        print('▶ comparing the edited PDF with the file it was made from (images, page by page)')
+        print('▶ comparing the edited PDF with the file it was made from (images, text and tags, page by page)')
         ch = handedit.changed(base_pdf, copy)
         objs = [f['obj'] for f in ch['figures'] if f.get('alt')]     # a figure with no alt has nothing stale to remove
         missing, inp = [], None
@@ -161,7 +175,8 @@ def bring_back(argv):
               'pages': ch['pages'], 'figures_changed': [{'page': f['page'], 'alt': f['alt']} for f in ch['figures']],
               'alt_not_removed': [f for f in ch['figures'] if f['obj'] in missing],
               'outside_figures': ch['outside_figures'], 'images_new': len(ch['new_images']), 'images_removed': len(ch['removed_images']),
-              'figures_lost': ch['figures_lost'], 'text_pages': ch['text_pages']}
+              'figures_lost': ch['figures_lost'], 'text_pages': ch['text_pages'],
+              **{k: v for k, v in ch.items() if k in TAG_KEYS or k.endswith('_total')}}
         with open(os.path.join(H, 'hand_edit.json'), 'w', encoding='utf-8') as f: json.dump(he, f, ensure_ascii=False, indent=1)
         log(R, 'children', {'when': he['when'], 'run': C, 'by': by, 'note': note, 'to': to, 'edited_sha256': ed_sha})
         import report_html
@@ -175,6 +190,8 @@ def bring_back(argv):
             print('  ' + '; '.join(x for x in (
                 f'⚠ {len(ch["figures_lost"])} figure(s) lost their tag (PDF ' + ', '.join(str(f['page']) for f in ch['figures_lost']) + ')' if ch['figures_lost'] else '',
                 f'text changed on {len(tp)} page(s), of which {same} read the same with spaces from gaps' if tp else '') if x))
+        tags = tag_words(ch)
+        if tags: print('  ' + tags)
         if missing: print(f'  ⚠ alt text left on {len(missing)} figure(s) that could not be found again: check them on the review page')
     else: print(f'▶ {C}: the edited PDF is already in place; carrying on')
 

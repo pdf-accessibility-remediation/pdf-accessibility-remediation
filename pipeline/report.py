@@ -267,6 +267,57 @@ def pgr(a, b):
     return f'PDF {a}–{b}' + ((f' (printed {la} to {lb})' if '–' in la + lb else f' (printed {la}–{lb})') if la and lb and (la != str(a) or lb != str(b)) else '')
 def pgs(ns): return ', '.join([pg(n) for n in sorted({n for n in ns if n is not None}, key=int)] + ([NO_PAGE] if any(n is None for n in ns) else []))
 def nc(v): return 'not counted' if v is None else v      # a count the verify file left empty
+def hand_edit_tags(he):
+    """The "Edited by hand" lines for the tag changes (lib/tagdiff.py, #101). A hand edit imported before tags were
+    compared has no tags_compared: nothing is said, since nothing was looked at."""
+    if 'tags_compared' not in he: return []
+    if not he['tags_compared']:
+        return ['', line(f'- Tags were not compared: {he.get("tags_why") or "the tags could not be read"}.', key='hand_edit:tags')]
+    if he.get('tags_rebuilt'):
+        return ['', line('- **CHECK: the tags were rebuilt in the edit**: most of them match no tag in the file it was made from (as after '
+                         'Acrobat\'s Autotag), so they are not listed one by one. Check the reading order, headings and tables of the whole PDF.',
+                         key='hand_edit:tags_rebuilt')]
+    def total(k): return he.get(f'{k}_total') or len(he.get(k) or [])
+    def more(k): return f' (the first {len(he[k])} of {total(k)})' if he.get(f'{k}_total') else ''
+    out = []
+    op = he.get('order_pages') or []
+    if op:
+        out += ['', line(f'- **CHECK: the reading order changed on {pgs([x["page"] for x in op])}**{more("order_pages")}: '
+                         + ('a tag is' if sum(x.get('moved') or 0 for x in op) == 1 else 'tags are') + ' now read at another place. '
+                         'Listen to these pages in order and compare them with the print.', key='hand_edit:order', pages=[x['page'] for x in op]), '',
+                '| Page | Tags read at a new place | First of them |', '|---|---|---|']
+        out += [f'| {pg(x.get("page"))} | {x.get("moved") or 0} | "{excerpt(x.get("text"), n=80) or "no text"}" |' for x in op]
+    tb = he.get('tables') or []
+    if tb:
+        out += ['', line(f'- **CHECK: {total("tables")} table{"s" if total("tables") != 1 else ""} changed in the edit**{more("tables")}: '
+                         'check that each data cell is still read with its headers.', key='hand_edit:tables', pages=[x['page'] for x in tb]), '',
+                '| Page | Change | Rows before → after | Header cells before → after | Cells with a new scope | Cells changed or added |',
+                '|---|---|---|---|---|---|']
+        for x in tb:
+            if x.get('change') == 'structure':
+                r, h = x.get('rows') or [0, 0], x.get('header_cells') or [0, 0]
+                out.append(f'| {pg(x.get("page"))} | structure | {r[0]} → {r[1]} | {h[0]} → {h[1]} | {x.get("scope_changed", 0)} | {x.get("cells_changed", 0)} |')
+            else:
+                out.append(f'| {pg(x.get("page"))} | table {"tagged" if x.get("change") == "added" else "no longer tagged as a table"} | '
+                           f'{x.get("rows", 0)} rows | not compared | not compared | not compared |')
+    hd = he.get('headings') or []
+    if hd:
+        out += ['', line(f'- {total("headings")} heading change{"s" if total("headings") != 1 else ""} in the edit{more("headings")}, '
+                         f'on {pgs([x["page"] for x in hd])}: check that the heading levels still follow the PDF\'s outline.',
+                         key='hand_edit:headings', pages=[x['page'] for x in hd]), '',
+                '| Page | Heading | Change |', '|---|---|---|']
+        out += [f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | '
+                + ({'level': f'{x.get("before")} → {x.get("after")}', 'added': f'made a heading ({x.get("level")})',
+                    'removed': f'no longer a heading (was {x.get("level")})'}.get(x.get('change'), 'changed')) + ' |' for x in hd]
+    tr = he.get('tags_removed') or []
+    if tr:
+        out += ['', line(f'- **CHECK: {total("tags_removed")} tag{"s" if total("tags_removed") != 1 else ""} removed in the edit**{more("tags_removed")}, '
+                         f'on {pgs([x["page"] for x in tr])}: the text is still on the page but screen readers skip it. Tag it again in Acrobat, '
+                         'or check that it is meant to be decoration.', key='hand_edit:tags_removed', pages=[x['page'] for x in tr]), '',
+                '| Page | Tag it had | Text | Now |', '|---|---|---|---|']
+        out += [f'| {pg(x.get("page"))} | {x.get("role") or "not recorded"} | "{excerpt(x.get("text"), n=80)}" | '
+                + ('marked as decoration' if x.get('now') == 'artifact' else 'in no tag') + ' |' for x in tr]
+    return out
 def xl(build, **kw):
     """A line built by build(X), where X(text) is an excerpt of book text (about 100 characters, at a word boundary);
     each excerpt's whole text goes with the line, for review.html's \"show full text\"."""
@@ -711,6 +762,7 @@ if he:                                                # handedit.py import: what
     if diff:
         L += ['', line(f'- **CHECK: the text reads differently after the edit on {pgs(diff)}.** Compare these pages with the run it came from '
                        'and with the print.', key='hand_edit:text_changed', pages=diff)]
+    L += hand_edit_tags(he)                           # #101: reading order, tables, headings, tags removed
     ck = he.get('ai_check')
     if ck:                                            # #100: what the AI was asked, what it said, and who decided
         from lib import hecheck

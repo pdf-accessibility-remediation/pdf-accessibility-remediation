@@ -173,6 +173,46 @@ def test_a_hand_edited_pdf_comes_back_for_review_and_is_recorded(tmp_path):
     assert 'Edited by Hand' in md and '"A red square" | "A green square"' in md and 'None' not in md
     assert 'CHECK: the text reads differently after the edit on PDF 1' in md and 'lost' not in md
     assert '**Decisions (no AI call):**' in md and 'started from an empty work order (no AI call)' in md and '**AI decisions:**' not in md
+    assert h['tags_compared'] is True and all(h[k] == [] for k in ('order_pages', 'tables', 'headings', 'tags_removed'))   # #101
+    assert items['hand_edit']['tags_compared'] is True and items['hand_edit']['order_pages'] == [] and 'Tags were not compared' not in md
+
+def test_tag_changes_reach_hand_edit_json_review_md_and_the_page(tmp_path):
+    """#101: the paragraph re-tagged as a heading in the edit (Acrobat's Tags panel): listed in hand_edit.json, on the
+    console, on the review page's summary and in review.md."""
+    src, P = parent_run(tmp_path)
+    out = os.path.join(P, json.load(open(os.path.join(P, 'record.json')))['document']['output'])
+    pdf = pikepdf.open(out); stack = [pdf.Root.StructTreeRoot]
+    while stack:
+        n = stack.pop()
+        if str(n.get('/S')) == '/P': n.S = pikepdf.Name.H2; break
+        k = n.get('/K'); stack += [x for x in (k if isinstance(k, pikepdf.Array) else [k]) if isinstance(x, pikepdf.Dictionary)]
+    else: raise AssertionError('no P tag in the result')
+    pdf.save(tmp_path / 'edited.pdf'); edited = str(tmp_path / 'edited.pdf')
+    r = sh([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'Pat', '--note', 'made the first line a heading', '--label', 'he2'])
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert '1 heading change(s) (PDF 1)' in r.stdout
+    C = os.path.join(os.path.dirname(P), 'he2'); h = he_json(P, 'he2')
+    assert h['tags_compared'] is True and h['headings'] == [{'page': 1, 'change': 'added', 'text': 'Two figures.', 'level': 'H2'}]
+    assert h['order_pages'] == [] and h['tables'] == [] and h['tags_removed'] == [] and h['figures_changed'] == [] and h['text_pages'] == []
+    items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))['hand_edit']
+    assert items['headings'] == 1 and items['heading_pages'] == [1] and items['heading_levels'] == [] and items['tags_removed'] == 0
+    assert sh([sys.executable, 'review_workorder.py', C, '--reviewer', 'Pat', '--note', 'test file']).returncode == 0
+    r = sh(['bash', 'run_api.sh', os.path.join(C, '_handedit', h['edited']['file']), 'book', 'he2'], RUN_DIR=C, OUT=os.path.basename(out))
+    assert r.returncode == 0, r.stdout + r.stderr
+    md = open(os.path.join(C, 'review.md'), encoding='utf-8').read()
+    assert '1 heading change in the edit, on PDF 1' in md and '| PDF 1 | "Two figures." | made a heading (H2) |' in md
+    assert 'None' not in md and 'lost' not in md and 'reading order changed' not in md
+    rec = json.load(open(os.path.join(C, 'record.json'), encoding='utf-8'))
+    assert rec['hand_edit']['headings'] == h['headings']
+    assert '"hand_edit:headings"' in json.dumps(rec['sections'])               # the line keeps its key (review.html, glance)
+
+def test_an_old_hand_edit_json_without_tag_keys_says_nothing_about_tags():
+    from review import core
+    he = core.hand_edit(None, {'by': 'Pat', 'figures_changed': [{'page': 2, 'alt': 'old'}]})   # imported before #101
+    assert he['tags_compared'] is None and he['order_pages'] == [] and he['tables'] == 0 and he['tags_removed'] == 0
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "he.tags_compared ? 'No figure, image, text or tag change was found.' : 'No figure, image or text change was found.'" in page
+    assert "if 'tags_compared' not in he: return []" in open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()
 
 def test_import_refuses_an_unchanged_file_a_missing_note_and_an_in_place_edit(tmp_path):
     src, P = parent_run(tmp_path)
