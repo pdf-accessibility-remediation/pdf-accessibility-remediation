@@ -470,3 +470,21 @@ def test_a_replay_reads_a_refused_tag_again_against_todays_table(tmp_path, monke
     assert run(src3, A3, R3, monkeypatch, '--response-file', saved2) == []      # path 2: the record's dropped answers
     assert {p['lang'] for p in tagged(R3)} == {'ty-Latn'} and len(tagged(R3)) == 3
     assert not [e for e in load(R3 / 'language_run.json').get('dropped') or [] if e.get('code') == 'tag']
+
+
+def test_the_expected_figure_before_the_work_order_prices_the_pdfs_own_title(tmp_path, monkeypatch):
+    """Round 20 (Patrick: "Get the Estimate" showed $3.94 for the language step, sending $3.83, same 21 requests): before
+    the work order, the expected figure prices each request's book field with the PDF's own title and language, so it
+    matches the figure at sending when the AI's title is the PDF's; the maximum keeps the reserve."""
+    from lib import costhistory
+    src, A, R = folders(tmp_path, runs=[{'font': 'F3', 'text': f'The temple of Onjōji{i} and mappō{i}, later ryōgen{i}.'} for i in range(12)])
+    (A / 'digest.json').write_text(json.dumps({'document': {'title': 'A Book of Temples', 'xmp_title': 'A Book of Temples', 'lang': 'en'}}))
+    got = []
+    real = costhistory.expected
+    monkeypatch.setattr(costhistory, 'expected', lambda rows, *a, **k: (got.append(sum(r['input_est'] for r in rows)), real(rows, *a, **k))[1])
+    (R / 'workorder.json').unlink()
+    run(src, A, R, monkeypatch, '--dry-run'); before = load(R / 'language_estimate.json')
+    (R / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'A Book of Temples'}}))
+    run(src, A, R, monkeypatch, '--dry-run'); after = load(R / 'language_estimate.json')
+    assert len(got) == 2 and got[0] == got[1]                                       # the same input behind both expected figures
+    assert before['worst_case_usd'] > after['worst_case_usd']                       # the maximum still reserves the title

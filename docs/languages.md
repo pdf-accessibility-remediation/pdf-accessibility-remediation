@@ -408,6 +408,11 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   costliest), or the PDF's own metadata title when that is longer, and 35 characters for the language. The real run then
   fits the amount shown, and may send a few more word forms than the estimate held back, since a real title is shorter.
   A title longer than the reserve could still hold back the last few forms; the record and the review page then say so.
+  The reserve is for the maximum only (round 20): the expected figure prices the PDF's own metadata title and language,
+  the likeliest stand-in for the AI's, so it matches the figure at sending to within the AI's title's extra words. On a
+  long book (21 requests) the reserve had added 5,988 input tokens and about $0.11 to the expected figure ($3.94 at "Get
+  the Estimate" against $3.83 at sending); priced with the PDF's own title it is $3.902 against $3.911 for the AI's
+  title. The maximum still reads a little higher before the work order ($5.53 against $5.51 there), by design.
 - **More word forms after the estimate hold the review.** The estimate is made before the work order, from the words the
   audit found under the PDF's own language setting. After the work order the step finds its words again, and the set can
   change: the work order names a different language and one of the two is Chinese, Japanese or Korean (in such a document

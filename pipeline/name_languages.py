@@ -167,6 +167,15 @@ def price_book(audit_dir, wo_path):
     metas = [str(d.get(k)) for k in ('title', 'xmp_title') if isinstance(d.get(k), str) and d.get(k)]
     return {'title': max([RESERVE_TITLE] + metas, key=langreq.tokens), 'language': RESERVE_LANG}
 
+def likely_book(audit_dir):
+    """Round 20 (Patrick: the estimate at "Get the Estimate" read $3.94 and the one at sending $3.83 for the same 21
+    requests): before the work order exists, the expected figure prices each request's `book` field with the PDF's own
+    title and language, the likeliest stand-in for the AI's, while the maximum keeps price_book's reserve (a ceiling must
+    not read low). The two can still differ by the AI's title against the PDF's: its extra tokens in every request."""
+    d = (_load(os.path.join(audit_dir, 'digest.json')) or {}).get('document') or {}
+    metas = [str(d.get(k)) for k in ('title', 'xmp_title') if isinstance(d.get(k), str) and d.get(k)]
+    return {'title': max(metas, key=langreq.tokens) if metas else '', 'language': str(d.get('lang') or '')}
+
 def fill(fs, book, words, prompt, prompt_sha, answered, pin, pout, room, pbook=None):
     """(sent, held) for the dollar fill: whole requests (langreq's chunks, in order) while the running worst case of the
     requests still to send fits room['usd'] (a request answered before costs nothing), then the largest part of the next
@@ -460,6 +469,7 @@ def main():
     # the PDF's (review 29 M4); the rest is held back and shown, never the step refused or left out whole for its cost.
     room = fill_room(args, R, spent_now := costs.book_spent(R))
     pbook = price_book(args.audit_dir, wo_path) if args.dry_run else None     # review 31 M2: the title and language reserved
+    lbook = likely_book(args.audit_dir) if pbook else None                     # round 20: the expected figure's stand-in
     sent, more = fill(sent, {'title': title, 'language': doc_lang}, words, prompt, prompt_sha, answered, pin, pout, room, pbook)
     if more: held, held_why = more + held, 'dollars'
     sent_ids = {x['id'] for x in sent}
@@ -469,7 +479,8 @@ def main():
     for n, r in enumerate(reqs, 1):
         text = langreq.user_text(r); sha = hashlib.sha256((prompt_sha + text).encode()).hexdigest()[:16]
         mt = costs.allowance('language', len(r['items'])); ins = langreq.size(dict(r, book=pbook) if pbook else r, prompt)
-        todo.append({'n': n, 'req': r, 'sha256': sha, 'max_tokens': mt, 'input_est': ins, 'worst': ins * pin + mt * pout, 'reused': sha in answered})
+        ins_x = langreq.size(dict(r, book=lbook), prompt) if lbook else ins
+        todo.append({'n': n, 'req': r, 'sha256': sha, 'max_tokens': mt, 'input_est': ins, 'input_exp': ins_x, 'worst': ins * pin + mt * pout, 'reused': sha in answered})
     send = [t for t in todo if not t['reused']]
     worst = sum(t['worst'] for t in send)
     est = {'forms': len(fs), 'local': len(local), 'sent': len(sent), 'held_back': len(held), **(held_summary(held, held_why, room) if held else {}),
@@ -478,7 +489,7 @@ def main():
            'worst_case_usd': round(worst, 4), 'per_call_worst_usd': round(max((t['worst'] for t in send), default=0), 4), 'cap_usd': args.max_usd,
            'price_per_million': [round(pin * 1e6, 4), round(pout * 1e6, 4)], 'max_tokens': [t['max_tokens'] for t in send], 'words_sent': sum(len(s['text'].split()) for r in reqs for s in r['snippets'])}
     if send:
-        try: est['expected'] = costhistory.expected([{'kind': 'language', 'input_est': t['input_est'], 'max_tokens': t['max_tokens']} for t in send], model, pin, pout, worst)
+        try: est['expected'] = costhistory.expected([{'kind': 'language', 'input_est': t['input_exp'], 'max_tokens': t['max_tokens']} for t in send], model, pin, pout, worst)
         except Exception as ex: est['expected'] = {'none': 'error'}; print(f'note: the expected cost could not be worked out ({type(ex).__name__})')
     over_cap = worst > args.max_usd
     kept = {}
