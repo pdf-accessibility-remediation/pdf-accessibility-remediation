@@ -86,8 +86,9 @@ class Search:
             from lib import plumb_fix, plpages  # noqa: F401
             with self.pdfium_lock:                       # never beside the page images' pdfium (a crash, exit 133, on bikol)
                 doc = pdfium.PdfDocument(self.pdf); texts = []
-                for i in range(len(doc)):
-                    tp = doc[i].get_textpage(); texts.append(_page_fold(tp.get_text_range())); tp.close()
+                for i in range(len(doc)):                # every object closed here, under the lock: one left to the garbage
+                    pg = doc[i]; tp = pg.get_textpage()      # collector is closed in whatever thread it runs, beside a render
+                    texts.append(_page_fold(tp.get_text_range())); tp.close(); pg.close()
                 doc.close()
             from lib import langjoin
             pdf = pikepdf.open(self.pdf)

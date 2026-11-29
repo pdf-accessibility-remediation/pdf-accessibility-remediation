@@ -825,7 +825,10 @@ def render_pages(pdf, pages, out_dir, scale=1.0):
     try:
         for p in pages:
             path = os.path.join(out_dir, f'page_{p:03d}.png')
-            if not os.path.exists(path): doc[p - 1].render(scale=scale).to_pil().save(path)
+            if os.path.exists(path): continue
+            pg = doc[p - 1]; bm = pg.render(scale=scale)       # final round: closed here, not by the garbage collector in
+            try: bm.to_pil().save(path)                        # another thread beside the review server's other pdfium use
+            finally: bm.close(); pg.close()
     finally: doc.close()
 
 def hand_edit_raw(R):
