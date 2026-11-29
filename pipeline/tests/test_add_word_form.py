@@ -1098,7 +1098,7 @@ def test_round22_page_items():
     assert ".lang-msg .msg-x { color: var(--muted); font-size: 15px; }" in p and ".npad-bar button, .msg-x { min-width: 28px; min-height: 28px;" in p
     assert addform.CONTEXT == 10
     assert "#languages details.lang-pfold { margin: 8px 0 2px; }" in p                       # item 5: 8px above, 2px + the row's 6px gap below
-    assert "select[data-lang=change], select[data-ladd=rowlang] { appearance: none; -webkit-appearance: none; padding-right: 24px; line-height: 1.3;" in p
+    assert "select[data-lang=change], select[data-ladd=rowlang] { appearance: none; -webkit-appearance: none; padding: 4px 24px 4px 10px; line-height: 1.3;" in p
     assert "no-repeat right 4.2px center / 9px 5.4px; }" in p and p.count("--sel-arrow: url(") == 2   # item 6: light and dark
     assert "@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang] { appearance: auto;" in p
 
@@ -1161,3 +1161,41 @@ def test_the_check_drops_picked_on_a_tag_the_pdf_already_has():
     assert [d['why'] for d in dropped if d.get('item') == 'kyū'] == ['picked on a tag the PDF already has: the language changes at every place']
     assert 'picked' not in lp['forms'][1] and lp['forms'][1]['tag']
 
+
+# ------------------------------------------------------------------ round 24 (Patrick): items 6 and 8
+def lp_name3():
+    """"kyū" three times, left untagged by the AI as a name: its places start unticked on the page (item 8)."""
+    lp = lp_varies(); f = lp['forms'][1]
+    f.update(why='name', confidence='high', lang=None, tag=False, person=False, places=3)
+    lp['parts'] = [p for p in lp['parts'] if p[-1] != 1] + [[1, 1, 12, 14, 1], [1, 1, 24, 26, 1], [1, 3, 0, 2, 1]]
+    return lp
+
+def test_a_name_row_is_tagged_only_where_the_reviewer_ticks():
+    """Item 8: a row the AI left untagged starts with no place ticked. A language chosen with none ticked records nothing
+    on the page, so the form stays untagged; after "Select All" the page sends no `places` (every place, no `picked`);
+    with two ticked, `picked` holds those two."""
+    wo = core.apply_decisions({'language_parts': lp_name3()}, [KYU], {})                       # nothing recorded
+    f = wo['language_parts']['forms'][1]; assert not f['tag'] and 'picked' not in f
+    f = _kyu({'status': 'changed', 'value': 'ja-Latn'}, lp_name3())                           # "Select All", then a language
+    assert f['tag'] and f['lang'] == 'ja-Latn' and 'picked' not in f
+    from lib import langreq
+    assert len([p for p in langreq.expand({'version': 2, 'forms': [lp_name3()['forms'][0], f], 'parts': lp_name3()['parts']}) if p['form'] == 'kyū']) == 3
+    f = _kyu({'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.12-14', '1:3.0-2']}, lp_name3())   # two ticked
+    assert f['tag'] and f['picked'] == ['1:1.12-14', '1:3.0-2']
+    f = _kyu({'status': 'approved', 'places': ['1:1.12-14']}, lp_name3())                     # "Leave Untagged", any ticks
+    assert not f['tag'] and f['decided'] == 'untagged' and 'picked' not in f
+
+def test_round24_page_items():
+    p = page_src()
+    assert "function langUnticked(r) { return !r.current && (langVaries(r) || !r.ai); }" in p
+    assert "const LANG_TICK_FIRST = 'Select the places to tag first, or \"Select All\".';" in p
+    assert "'<span class=\"lang-meta lang-tickmsg\" role=\"status\"></span>'" in p
+    assert "if (langNeedsTicks(id)) { sel.value = (state.decisions[id] || {}).value || ''; return; }" in p   # focus stays on the list
+    assert "if (langNeedsTicks(id)) { f.focus(); return; }" in p                                           # "Custom Tag" too
+    assert "'<div class=\"lang-bar\"><button type=\"button\" data-lang=\"vall\">Select All</button> <button type=\"button\" data-lang=\"vnone\">Clear All</button></div>'" in p
+    assert "row.querySelectorAll('input[data-lang=\"vplace\"]').forEach(cb => { cb.checked = on; if (on) t.add(cb.value); else t.delete(cb.value); });" in p
+    assert "langTicked(row, r);\n}, true);" in p                                                          # as ticks one by one
+    assert "padding: 4px 24px 4px 10px; line-height: 1.3;" in p and ".lang-acts select.lang-vsel { width: 16.5em; }" in p   # review 23 L1
+    assert "#languages fieldset > legend + .lang-bar, .lang-vplaces .lang-bar { margin: 0 0 6px; }" in p                  # item 7
+    assert "#languages fieldset:has(> legend + .lang-bar), .lang-pfold fieldset.lang-vplaces { padding-top: 6px; }" in p
+    assert "langBox.querySelectorAll('details[open][data-group]')" in p and "langBox.querySelectorAll('details[data-group]').forEach(" in p   # one open fold never opens all

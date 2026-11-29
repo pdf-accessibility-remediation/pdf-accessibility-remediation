@@ -137,8 +137,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
 .lang-addblock { margin: .6em 0 1em; }
 .lang-msg { display: flex; align-items: center; gap: 8px; margin: 8px 0; }   /* round 12: centered between its neighbours; round 14: the × beside the text */
-.lang-msg[hidden] { display: none; }
-.lang-msg .msg-x { color: var(--muted); font-size: 15px; }   /* round 22 (Patrick): the "×" in the page's grey (6.4:1 on --panel light, 6.5 dark), a little smaller; its target stays 28 x 28 px */   /* round 21 (Patrick): a hidden message takes no space (its margins put 16px above the summary line) */
+.lang-msg[hidden] { display: none; }   /* round 21 (Patrick): a hidden message takes no space (its margins put 16px above the summary line) */
+.lang-msg .msg-x { color: var(--muted); font-size: 15px; }   /* round 22 (Patrick): the "×" in the page's grey (6.0:1 on --bg light, 7.1 dark, where the message sits), a little smaller; its target stays 28 x 28 px */
 #langAddStatus:empty { display: none; } #langAddStatus { margin: 6px 0; } .lang-add-sum { margin: 4px 0; } #langAddResult fieldset { margin-top: 0; }   /* round 14: less space */
 .lang-added .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .lang-added .lang-acts2 { display: inline-flex; gap: 6px; white-space: nowrap; }   /* round 14: "Change Places" and "Remove" on one line */
 .lang-link { color: var(--accent); } .lang-add-sum:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -150,17 +150,23 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 #languages details.lang-pfold { margin: 8px 0 2px; }   /* round 22 (Patrick): centred, 8px above it and 8px below (2px + the row's 6px gap) */
 .lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }   /* round 21: a row's "Places (N)" */
 .lang-pfold fieldset { margin: 4px 0 0; padding: 4px 8px; max-height: 18em; overflow-y: auto; } .lang-pfold legend { font-weight: 600; }
+/* round 24 (Patrick, item 7): in every place list with "Select All" and "Clear All", the bar midway: 6px from the legend
+   line (the fieldset's padding) and 6px from the first place (its margin, which takes in the place's 4px) */
+#languages fieldset > legend + .lang-bar, .lang-vplaces .lang-bar { margin: 0 0 6px; }
+#languages fieldset:has(> legend + .lang-bar), .lang-pfold fieldset.lang-vplaces { padding-top: 6px; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .lang-acts select { width: 15em; max-width: 100%; }
+.lang-acts select.lang-vsel { width: 16.5em; }   /* round 24 (review 23 L1): "Language for Selected Places" whole (204px of text, 34px of padding) */
 /* round 22 (Patrick): the arrow of every "Change Language" list 2px further left than the browser's own. A native list's
    arrow can't be moved, so these lists draw their own (the same chevron, in the text color), and keep the browser's in
    forced-colors (high contrast) mode, where a drawn arrow would vanish */
-select[data-lang=change], select[data-ladd=rowlang] { appearance: none; -webkit-appearance: none; padding-right: 24px; line-height: 1.3;
+select[data-lang=change], select[data-ladd=rowlang] { appearance: none; -webkit-appearance: none; padding: 4px 24px 4px 10px; line-height: 1.3;   /* round 24 (review 23 L1): the text where the browser's own list puts it */
   background: var(--bg) var(--sel-arrow) no-repeat right 4.2px center / 9px 5.4px; }
-@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang] { appearance: auto; -webkit-appearance: auto; background-image: none; padding-right: 6px; } }
-.lang-clear { margin-left: auto; white-space: nowrap; }        /* bottom right of a decided row */
+@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang] { appearance: auto; -webkit-appearance: auto; background-image: none; padding: 4px 6px; } }
+.lang-clear { margin-left: auto; white-space: nowrap; }
+.lang-tickmsg { color: var(--warn); } .lang-tickmsg:empty { display: none; }   /* round 24: "Select the places to tag first, …" beside the list */        /* bottom right of a decided row */
 .lang-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
 /* review 31, Patrick's pages: every control a real button of at least 44x44 px; the page shown in blue, bold, with a border */
 .lang-pager { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0; }
@@ -1898,8 +1904,8 @@ function boldIn(text, form) {                            // round 12: a row's co
 const VARIES = {}, VTICK = {};
 function langVaries(r) { return r.why === 'varies' && !r.current; }
 function langVTicked(id) {
-  if (!VTICK[id]) VTICK[id] = new Set(((state.decisions[id] || {}).places) || []);
-  return VTICK[id];
+  const r = Object.values(langRows).flat().find(x => x.id === id);
+  return r ? langTicks(r) : (VTICK[id] || (VTICK[id] = new Set(((state.decisions[id] || {}).places) || [])));
 }
 // Round 21 (Patrick): every other row (not one the PDF already tags) has a fold, "Places (N)", listing its places the
 // same way, all ticked by default: an unticked place stays untagged, the ticked ones get the row's language. The ticks are
@@ -1907,12 +1913,34 @@ function langVTicked(id) {
 // nothing is recorded and nothing changes. The places are fetched when the fold is first opened (PFOPEN: open folds).
 const PFOPEN = new Set();
 function langPFold(r) { return !langVaries(r) && !r.current && (r.places || 0) > 0; }
-function langTicks(r) {                                  // the ticked places: a varying form starts with none, any other with all
-  if (langVaries(r)) return langVTicked(r.id);
-  if (!VTICK[r.id]) { const d = state.decisions[r.id] || {}, v = VARIES[r.id];
-    VTICK[r.id] = new Set(Array.isArray(d.places) ? d.places : ((v && v.places) || []).map(p => p.id)); }
+// Round 24 (Patrick, item 8): a row the AI left untagged (a name, part of English, not sure, not a known language, or
+// "varies") starts with no place ticked; a row the AI tagged starts with all. A saved choice keeps its places; one saved
+// without places (a language for every place) starts with all.
+function langUnticked(r) { return !r.current && (langVaries(r) || !r.ai); }
+function langTicks(r) {                                  // the ticked places (VTICK), kept once the list is loaded
+  if (VTICK[r.id]) return VTICK[r.id];
+  const d = state.decisions[r.id] || {}, v = VARIES[r.id];
+  const all = !langUnticked(r) || (d.status === 'changed' && !Array.isArray(d.places));
+  if (!Array.isArray(d.places) && all && !(v && v.places)) return new Set();   // not loaded yet: nothing to keep
+  VTICK[r.id] = new Set(Array.isArray(d.places) ? d.places : all ? v.places.map(p => p.id) : []);
   return VTICK[r.id];
 }
+function langHasTicks(r) {                               // round 24: whether any place is ticked, loaded or not
+  if (VTICK[r.id]) return VTICK[r.id].size > 0;
+  const d = state.decisions[r.id] || {};
+  if (Array.isArray(d.places)) return d.places.length > 0;
+  return !langUnticked(r) || d.status === 'changed';
+}
+const LANG_TICK_FIRST = 'Select the places to tag first, or "Select All".';
+function langNeedsTicks(id) {                            // round 24: a language chosen with no place ticked records nothing
+  const row = document.getElementById('lang-' + id), r = Object.values(langRows).flat().find(x => x.id === id);
+  if (!row || !r || !langUnticked(r) || langHasTicks(r)) return false;
+  const f = row.querySelector('details[data-pf], details[data-pv]');
+  if (f && !f.open) f.open = true;                       // the toggle listener lists the places (and keeps it open)
+  const m = row.querySelector('.lang-tickmsg'); if (m) m.textContent = LANG_TICK_FIRST;
+  return true;
+}
+function langTickMsgClear(row) { const m = row && row.querySelector('.lang-tickmsg'); if (m && m.textContent) m.textContent = ''; }
 function langSyncPlaces(id, r) {                         // the decision's `places` from the ticks, after a choice or a tick
   const d = state.decisions[id]; if (!d || (!VTICK[id] && !d.places)) return;   // nothing ticked or saved: nothing to keep in step
   r = r || Object.values(langRows).flat().find(x => x.id === id); if (!r) return;
@@ -1944,7 +1972,8 @@ function langVariesList(r) {
   if (!v) { langVariesLoad(r); return '<p class="lang-meta">Loading the places…</p>'; }
   if (v.error) return '<p class="lang-meta">' + esc(v.error) + '</p>';
   const tick = langTicks(r), n = 'lvp-' + r.id.replace(/[^A-Za-z0-9_-]/g, '_');
-  return v.places.map((p, i) => '<div class="lang-add-pl"><input type="checkbox" id="' + esc(n + '-' + i) + '" data-lang="vplace" value="' + esc(p.id) + '"' + (tick.has(p.id) ? ' checked' : '') +
+  return '<div class="lang-bar"><button type="button" data-lang="vall">Select All</button> <button type="button" data-lang="vnone">Clear All</button></div>' +   // round 24, item 6
+    v.places.map((p, i) => '<div class="lang-add-pl"><input type="checkbox" id="' + esc(n + '-' + i) + '" data-lang="vplace" value="' + esc(p.id) + '"' + (tick.has(p.id) ? ' checked' : '') +
     '> <label for="' + esc(n + '-' + i) + '">' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</label></div>').join('');
 }
 async function langVariesLoad(r) {
@@ -1984,7 +2013,8 @@ function langRowHtml(r) {
     (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + langPFoldHtml(r) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
     '<div class="lang-btns"><button type="button" data-lang="keep">' + keep + '</button>' + (drop ? '<button type="button" data-lang="drop">' + drop + '</button>' : '') + '</div>' +
     '<div class="lang-acts">' +
-    '<select data-lang="change" data-lazy="1" aria-label="' + (varies ? 'Language for the Selected Places of ' : 'Change Language for ') + esc(r.form) + '">' + opts + '</select>' +
+    '<select data-lang="change" data-lazy="1"' + (varies ? ' class="lang-vsel"' : '') + ' aria-label="' + (varies ? 'Language for the Selected Places of ' : 'Change Language for ') + esc(r.form) + '">' + opts + '</select>' +
+    '<span class="lang-meta lang-tickmsg" role="status"></span>' +   // round 24: "Select the places to tag first, …"
     (d.status ? '<button type="button" class="lang-clear" data-lang="clear" aria-label="Clear Choice for ' + esc(r.form) + '">Clear Choice</button>' : '') +   // back to "Not reviewed"
     '<div class="lang-custom" hidden><label for="lc-' + esc(r.id) + '">Language Tag</label> <input type="text" id="lc-' + esc(r.id) + '" data-lang="customfield" size="14" autocomplete="off" aria-describedby="lce-' + esc(r.id) + '">' +
     ' <button type="button" data-lang="customuse">Confirm</button><div class="field-err" id="lce-' + esc(r.id) + '" hidden></div></div>' +
@@ -2378,6 +2408,7 @@ async function langCustom(row) {                         // "Confirm" (round 12;
   if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   const id = row.dataset.id;
+  if (langNeedsTicks(id)) { f.focus(); return; }          // round 24: no place ticked, nothing recorded
   langSet(id, 'changed', b.tag); persist(); langRedrawRow(id); progressLang();
   const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel) nsel.focus();
 }
@@ -2483,14 +2514,14 @@ async function acroOpen(page, form, all, range, quick) {
 }
 function renderLanguages() {
   if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced && !DATA.word_forms_addable) || OCR_ONLY) { langBox.hidden = true; return; }
-  const open = new Set([...langBox.querySelectorAll('details[open]')].map(d => d.dataset.group));
+  const open = new Set([...langBox.querySelectorAll('details[open][data-group]')].map(d => d.dataset.group));   // round 24: language folds only
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
     '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
     LANGS.groups.map(langFold).join('');
   langAddRestore();
-  langBox.querySelectorAll('details').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });
-}
+  langBox.querySelectorAll('details[data-group]').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });   // a row's "Places"
+}                                                        //   fold has no group: it keeps its own state (PFOPEN, PVSHUT), never all opened at once
 async function langLoad(group, page) {                  // one page of the fold's rows, in place of the page shown
   page = page || 1;
   const seq = (langSeq[group] || 0) + 1; langSeq[group] = seq;
@@ -2606,11 +2637,23 @@ langBox.addEventListener('change', e => {                 // round 18: a varying
   if (!r) return;
   const t = langTicks(r);
   if (cb.checked) t.add(cb.value); else t.delete(cb.value);
-  const d = state.decisions[id];
-  if (d && (d.status === 'changed' || (d.status === 'approved' && langPFold(r)))) { langSyncPlaces(id, r); persist(); progressLang(); }
-  const st = row.querySelector('.lang-status');
-  if (r && st) st.innerHTML = langStatusHtml(r, state.decisions[id]);   // the status only: focus stays on the box
+  langTicked(row, r);
 });
+function langTicked(row, r) {                            // after a tick, or "Select All" / "Clear All" (round 24): as one by one
+  const id = r.id, d = state.decisions[id];
+  if (d && (d.status === 'changed' || (d.status === 'approved' && langPFold(r)))) { langSyncPlaces(id, r); persist(); progressLang(); }
+  if (langHasTicks(r)) langTickMsgClear(row);
+  const st = row.querySelector('.lang-status');
+  if (st) st.innerHTML = langStatusHtml(r, state.decisions[id]);   // the status only: focus stays where it is
+}
+langBox.addEventListener('click', e => {                 // round 24 (Patrick, item 6): "Select All" / "Clear All" in a fold's list
+  const b = e.target.closest('button[data-lang="vall"], button[data-lang="vnone"]'); if (!b || finished) return;
+  e.stopImmediatePropagation();
+  const row = b.closest('.lang-row'), r = row && Object.values(langRows).flat().find(x => x.id === row.dataset.id); if (!r) return;
+  const t = langTicks(r), on = b.dataset.lang === 'vall';
+  row.querySelectorAll('input[data-lang="vplace"]').forEach(cb => { cb.checked = on; if (on) t.add(cb.value); else t.delete(cb.value); });
+  langTicked(row, r);
+}, true);
 langBox.addEventListener('change', e => {
   const sel = e.target.closest('select[data-lang=change]'); if (!sel || finished || !sel.value) return;
   const id = sel.closest('.lang-row').dataset.id;
@@ -2618,6 +2661,7 @@ langBox.addEventListener('change', e => {
     const box = sel.closest('.lang-row').querySelector('.lang-custom'); box.hidden = false; box.querySelector('input').focus();
     sel.value = (state.decisions[id] || {}).value || ''; return;
   }
+  if (langNeedsTicks(id)) { sel.value = (state.decisions[id] || {}).value || ''; return; }   // round 24: focus stays on the list
   langSet(id, 'changed', sel.value);                     // round 18/21: the ticked places only (langSet keeps them)
   persist(); langRedrawRow(id); progressLang();
   const nsel = document.querySelector('#lang-' + CSS.escape(id) + ' select[data-lang=change]'); if (nsel) nsel.focus();

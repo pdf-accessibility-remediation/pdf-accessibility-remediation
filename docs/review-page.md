@@ -208,8 +208,15 @@ It opens with one paragraph, the same on every PDF:
   since the buttons differ. A decided row has "Clear Choice" at its bottom right. At phone width the row stacks, with no
   sideways scroll. The "Places (N)" fold sits midway between the place line above it and the buttons below it, 8 px
   from each (round 22, Patrick). Every "Change Language" list draws its own arrow, 2 px left of where the browser
-  draws one (a native list's arrow can't be moved), the same size and in the text color; in forced-colors (high
-  contrast) mode the browser's own arrow is kept.
+  draws one (a native list's arrow can't be moved), the same size and in the text color; its text starts where the
+  browser's own list puts it (round 24, review 23 L1: a 10 px left padding, measured 19 px from the reference edge in
+  both). In forced-colors (high contrast) mode the browser's own arrow is kept. A varying form's list, "Language for
+  Selected Places", is 16.5 em wide (15 em for the others) so its label shows whole, also at phone width.
+- **Place lists** ("Places (N)", a varying form's list, "Add a Word Form"'s list and an added form's "Change Places")
+  have "Select All" and "Clear All" at the top (round 24, Patrick, item 6, for the folds). In a fold they tick or untick
+  every place, and the status, the saved choice and the Acrobat boxes follow exactly as for ticks made one by one;
+  focus stays on the button and the status line says the result. The button bar sits midway: 6 px from the legend line
+  ("Places of "…"") and 6 px from the first place (item 7, measured at 800 and 375 px, light and dark).
 - **"Clear Choice"**, at the bottom right of a row that has a choice, puts the row back as if never decided ("Not
   reviewed"), and the counts update. An undecided row doesn't show it.
 - **The status** reads "Not reviewed", "Approved: Chinese · zh", "Tagged: Chinese · zh" (after "Change Language"),
@@ -249,6 +256,12 @@ It opens with one paragraph, the same on every PDF:
   fold "Places (47, varies)" (round 22, Patrick), open from the start so the choice is in view; it can be closed, and
   stays closed (or open again) as the person left it when the row is redrawn. It lists every place with the words
   around it, the form in bold (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
+  Every other row the AI left untagged (under "Left Untagged by the AI": a name, part of English, not sure, not a word
+  of a known language, or no answer) starts with no place ticked too (round 24, Patrick, item 8); rows the AI tagged
+  start with all. **On a row that starts unticked, a language chosen (or a "Custom Tag" confirmed) with no place
+  ticked records nothing:** the row stays "Not reviewed", its fold opens if closed, and "Select the places to tag
+  first, or "Select All"." shows beside the list (a status message; focus stays on the list). "Leave Untagged" works
+  with any ticks. Ticks changed after a choice keep updating it.
   The row's language list reads "Language for Selected Places": the language goes to the ticked places only, and
   unticked places stay untagged. The status reads "Tagged at 3 of 47 places: Japanese (Romanized) · ja-Latn"; ticking or
   unticking a place afterwards changes it at once. With nothing ticked, the form is left untagged. The choice is kept
@@ -258,13 +271,13 @@ It opens with one paragraph, the same on every PDF:
   stay: the first 8, then "…"). Opened, it lists every place of the word form the same way (page, then the words around
   it with the form in bold; a word broken at a line end is one entry whose two halves are ticked together, and each half
   counts as a place in "Places (N)" and the status, as in review.md, so "Places (40)" may list 39 entries), **all
-  ticked**. The places are fetched the first time the fold opens. The PDF's text they come from is read in the
+  ticked** on a row the AI tagged (none on a row it left untagged: above). The places are fetched the first time the fold opens. The PDF's text they come from is read in the
   background when the review page opens (round 22, below), so the first fold no longer waits for it. An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
   one chosen in "Change Language". The status reads "Approved at 38 of 40 places: Japanese (Romanized) · ja-Latn" (or
   "Tagged at 2 of 3 places: …" after "Change Language"), and "Left untagged (no place selected)" with none ticked. With
   every place ticked nothing is recorded and nothing changes from before; "Leave Untagged" ignores the ticks (and keeps
   none in the decision), and
-  "Clear Choice" ticks every place again. The ticks are kept per place in the decision, as for a form that varies, and
+  "Clear Choice" puts the ticks back as they started (all, or none on a row the AI left untagged). The ticks are kept per place in the decision, as for a form that varies, and
   checked the same way on the server (only the form's own places count); "Build a Draft PDF", the Acrobat boxes, the
   finished PDF, verify and review.md follow them ("tagged at 38 of its 40 places, chosen by the reviewer", also in the
   group-approval list). Rows for the PDF's own tags ("Keep the Tag" / "Remove the Tag") have no fold: an unticked place
@@ -371,7 +384,12 @@ From round 22 (Patrick, item 10; `review/addform.py` `Search.preload`, `review/s
   not built, and the characters of the pages its word form is on (16 of 323 for "Shōyūki"), never the whole book.
 - **While the page is served** Python switches between threads every 0.5 ms, not every 5 ms, so a search's many short
   PDFium and pikepdf calls don't wait behind the boxes' thread (it halved a fold opened while the boxes were being
-  worked out; the boxes took as long). `PLACES_PRELOAD=0` turns the preload off (for measuring).
+  worked out; the boxes took as long). `PLACES_PRELOAD=0` turns the preload off (for measuring, or on a machine
+  short of memory).
+- **What it holds in memory** (review 23 L3; Patrick, 2026-11-29: kept as is, no size limit): every page's characters,
+  as the first search held them before round 22, now from every open of a review with language rows. On teika (281
+  pages, 621,029 characters) the review server's memory grows by about 290 MB and stays there while the page is open
+  (about 470 bytes a character), so a book of 2 million characters holds about 1 GB.
 
 Measured on copies of cadaverous (`runs/176-line-end-hyphens/round22/preload/`), the time to open "Shōyūki"'s fold
 (88 places):
