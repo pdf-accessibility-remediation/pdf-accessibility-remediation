@@ -521,7 +521,20 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
         w = words[k]
         if not w.get('cls') or w['mcid'] is None or not real(w): k += 1; continue   # italic English-list words: after (below)
         j = k
-        while j + 1 < len(words) and words[j + 1].get('cls') and words[j + 1]['mcid'] == w['mcid'] and not words[j].get('half_cls') \
+        def next_run(j):
+            """Round 18 (Patrick's paid run: "Taishō Shinshū" / "Daizōkyō", a line end between them on PDF 11): a phrase's next
+            candidate word in the next run of the same element, at a clean break, as italic growth enters it (in_run): the
+            earlier word ends no phrase, the later opens none, and they are not a line-end hyphen's two halves. Growth on only."""
+            a, b = words[j], words[j + 1]
+            def piece(i):                            # a piece of an English word the PDF draws apart ("princi" "ples", "socie" "ty"),
+                t = words[i]['text']                 # as same() refuses it: never carried into the next run
+                return t.isalpha() and any(0 <= n_ < len(words) and words[n_]['text'].isalpha()
+                                           and in_english(words[n_]['text'] + t if n_ < i else t + words[n_]['text']) for n_ in (i - 1, i + 1))
+            return grow and adjacent is not None and a['mcid'] is not None and b['mcid'] is not None and a['mcid'] != b['mcid'] \
+                and adjacent(a['mcid'], b['mcid']) and not RUN_END.search(a['all']) and not RUN_OPEN.match(b['all']) and a.get('hy_to') is not b \
+                and not piece(j) and not piece(j + 1) \
+                and not any(x.get('hy_to') or x.get('half_cls') for x in (a, b))   # half of a word broken at a line end ("socie-" "ty")
+        while j + 1 < len(words) and words[j + 1].get('cls') and (words[j + 1]['mcid'] == words[j]['mcid'] or next_run(j)) and not words[j].get('half_cls') \
                 and not phrase_end(j) and real(words[j + 1]):           # a phrase ends at the second half of a broken word (#140): its form stays the first half's;
             j += 1                               # and at a comma or semicolon (L3)
         if grow and real(w):                         # a title's whole extent (review 06, M4): the voice switches once, not mid-title

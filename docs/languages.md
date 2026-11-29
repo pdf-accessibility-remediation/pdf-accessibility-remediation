@@ -43,6 +43,13 @@ approved.
        last in the requests, so a dollar limit holds them back first ("italic words in the English word list").
      - **Growth crosses an English word between two candidates in one italic run** (`grow_english`): "yoi no sō" is one
        form, while an English word at the run's edge still stops it.
+     - **A phrase in roman type crosses a line end too** (round 18, with growth on): consecutive candidates such as
+       "Taishō Shinshū" / "Daizōkyō" enter the next run of the same element at a clean break, as an italic title does,
+       so they are one word form. Never at a phrase end, an opening bracket or quote, half of a word broken at a line
+       end, or a piece of an English word the PDF draws apart ("princi" "ples"). Measured free on the 19 reference
+       books: 421 phrases joined from 896 places, no character of a place lost
+       (`runs/176-line-end-hyphens/round18/measure9/compare-final.txt`). A few joins hold a piece of a word broken
+       without a hyphen ("nonmalefi cence"), as the two separate places did before.
      - **Growth takes a romanized word on the English list at a title's edge** (`grow_romanized`, round 08, on by
        default): in an italic run, growth takes an italic word of Hepburn or pinyin shape that the English list holds
        but that is no common English word ("chichi", "kami", "mono", "yulan"), and a particle before one ("to Nihon"),

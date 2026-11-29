@@ -173,3 +173,21 @@ def test_a_grown_word_alone_beside_a_passage_is_no_place(tmp_path, monkeypatch):
     monkeypatch.undo()
     on, off = with_and_without_adjacency(tmp_path, monkeypatch, before)
     assert on == off and not any('Shin' == f for _, f, _, _ in on), on
+
+
+# ------------------------------------------------------------------ round 18 of #176: roman phrases across a line end
+def test_a_roman_phrase_broken_at_a_line_end_is_one_place(tmp_path):
+    """Patrick's paid run: "Taishō Shinshū" / "Daizōkyō" on a long book's PDF 11 were two word forms, the line end between
+    them. A phrase of candidates in roman type enters the next run of its element at a clean break, as an italic title does."""
+    lines = [[R('in the Taishô Shinshû')], [R('Daizôkyô Database for an')]]   # latin-1: the builder's encoding
+    assert places(tmp_path, lines) == [(0, 'Taishô Shinshû Daizôkyô', [[0, 7, 20], [1, 0, 7]])]
+
+
+def test_a_roman_phrase_stops_at_a_phrase_end_another_element_or_without_growth(tmp_path):
+    comma = [[R('in the Taishô Shinshû,')], [R('Daizôkyô Database')]]
+    assert [x[1] for x in places(tmp_path, comma)] == ['Taishô Shinshû', 'Daizôkyô']
+    other = [[R('in the Taishô Shinshû')], [R('Daizôkyô Database', parent='P1')]]
+    assert [x[1] for x in places(tmp_path, other, 'o.pdf')] == ['Taishô Shinshû', 'Daizôkyô']
+    src = langpdf.build_lines(str(tmp_path / 'g.pdf'), [[R('in the Taishô Shinshû')], [R('Daizôkyô Database')]])
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=False, pdf=pdf)
+    assert [p['form'] for p in real(c['places'])] == ['Taishô Shinshû', 'Daizôkyô']        # growth off: as before
