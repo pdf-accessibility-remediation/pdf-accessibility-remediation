@@ -1826,7 +1826,7 @@ function langStatusHtml(r, d) {
   const nameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || null;   // 6g: a custom tag with no name shows the tag
   const val = (name, code) => esc(name || code || '') + langCode(name ? code : '');
   if (!d || !d.status) return 'Not reviewed';
-  if (d.status === 'changed' && Array.isArray(d.places)) return 'Tagged at ' + fmtN(d.places.length) + ' of ' + fmtN(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + ': ' + val(nameOf(d.value), d.value);   // round 18: a varying form
+  if (d.status === 'changed' && Array.isArray(d.places)) return 'Tagged at ' + fmtN(d.places.reduce((n, x) => n + String(x).split(';').length, 0)) + ' of ' + fmtN(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + ': ' + val(nameOf(d.value), d.value);   // round 18: a varying form
   if (d.status === 'changed') return 'Tagged: ' + val(nameOf(d.value), d.value);
   if (r.current) return (d.status === 'rejected' ? 'Removed: ' : 'Kept: ') + val(r.current_name, r.written || r.current_written || r.current);
   if (d.status === 'rejected' || !r.ai) return 'Left untagged';

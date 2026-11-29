@@ -865,4 +865,23 @@ def test_round18_varies_page_items():
     p = page_src()
     assert "The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag." in p
     assert "fetch('/lang-places?id=' + encodeURIComponent(r.id))" in p and "if (VTICK[id] || VARIES[id]) dec(id).places = [...langVTicked(id)];" in p
-    assert "'Tagged at ' + fmtN(d.places.length) + ' of '" in p and "if (st !== 'changed') delete d.places;" in p
+    assert "'Tagged at ' + fmtN(d.places.reduce((n, x) => n + String(x).split(';').length, 0)) + ' of '" in p and "if (st !== 'changed') delete d.places;" in p
+
+
+def test_a_broken_words_halves_are_one_entry_ticked_together():
+    """Review 19 L2: a varying form placed per half (a word broken at a line end, #140) is one entry in the list, its id
+    both rows' ids joined by ";", so a tick takes both halves; the decision's id gives the form both rows."""
+    lp = lp_varies()
+    lp['parts'] = [p for p in lp['parts'] if p[-1] != 1] + [[1, 1, 12, 13, 1], [1, 2, 0, 0, 1], [1, 1, 24, 26, 1]]   # "ky-" / "ū", then a whole one
+    lp['forms'][1]['places'] = 3
+    class S:
+        labels = {}
+        def occurrences(self, form):
+            return {'state': 'found', 'places': [
+                {'id': '1:1.12-13;1:2.0-0', 'rows': [[1, 1, 12, 13], [1, 2, 0, 0]], 'context': ['old;', 'kyū', 'works'], 'label': None},
+                {'id': '1:1.24-26', 'rows': [[1, 1, 24, 26]], 'context': ['is', 'kyū', 'works'], 'label': None}]}
+    it = {'id': 'language:marks|kyū', 'kind': core.LANG_KIND, 'key': 'language_parts', 'loc': ['language_parts', 'forms', 1], 'context': {'why': 'varies'}}
+    v = core.varies_places(lp, it, S())
+    assert [p['id'] for p in v['places']] == ['1:1.12-13;1:2.0-0', '1:1.24-26'] and v['places'][0]['context'][1] == 'kyū'
+    wo = core.apply_decisions({'language_parts': lp}, [it], {it['id']: {'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.12-13;1:2.0-0']}})
+    assert wo['language_parts']['forms'][1]['picked'] == ['1:1.12-13', '1:2.0-0']                    # both halves, never one

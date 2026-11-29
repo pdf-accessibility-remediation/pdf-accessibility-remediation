@@ -1181,7 +1181,7 @@ def apply_decisions(ai_wo, items, decisions):
                 f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
                 if f.get('why') == 'varies' and isinstance(d.get('places'), list):   # round 18: the places a person ticked, only
                     mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
-                    f['picked'] = sorted({x for x in d['places'] if isinstance(x, str)} & mine)
+                    f['picked'] = sorted({y for x in d['places'] if isinstance(x, str) for y in x.split(';')} & mine)   # an occurrence's rows together (review 19 L2)
                     if not f['picked']: f['tag'] = False; f['decided'] = 'untagged'; f.pop('picked')   # none ticked: left untagged
                 if not langtag.valid_part(f['lang']): f['lang'] = langtag.custom(f['lang']) or f['lang']   # review 07 M3: a saved
                                                   # custom value in canonical form, so the check below never drops it untagged
@@ -1377,11 +1377,22 @@ def varies_places(lp, it, search):
     except Exception: res = {}
     found = {p['id']: p for p in res.get('places') or []} if res.get('state') == 'found' else {}
     labels = getattr(search, 'labels', {}) or {}
-    out = []
-    for pg, segs, fi_ in langreq.rows(lp):
-        if fi_ != fi: continue
-        pid = langreq.row_id(pg, segs); sp = found.get(pid) or {}
-        out.append({'id': pid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or ''})
+    mine = [(pg, segs) for pg, segs, fi_ in langreq.rows(lp) if fi_ == fi]
+    ids = {langreq.row_id(pg, segs) for pg, segs in mine}
+    # review 19 L2: one occurrence the search reads as several rows (a word broken at a line end: its two halves) is one
+    # entry, its id the rows' ids joined by ";", so its halves are ticked together, never half a word
+    occ_of = {}
+    for sp in found.values():
+        rids = [langreq.row_id(r[0], [[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]) for r in sp.get('rows') or []]
+        if len(rids) > 1 and set(rids) <= ids:
+            for x in rids: occ_of[x] = (';'.join(rids), sp)
+    out, seen = [], set()
+    for pg, segs in mine:
+        pid = langreq.row_id(pg, segs)
+        oid, sp = occ_of.get(pid) or (pid, found.get(pid) or {})
+        if oid in seen: continue
+        seen.add(oid)
+        out.append({'id': oid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or ''})
     return {'places': out, 'total': len(out), 'line': VARIES_LINE}
 
 def word_form_view(res, others=(), search=None, released=()):
