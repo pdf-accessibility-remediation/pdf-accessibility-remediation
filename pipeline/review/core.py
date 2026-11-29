@@ -1182,7 +1182,8 @@ def apply_decisions(ai_wo, items, decisions):
             if st == 'rejected': f['tag'] = False; f['decided'] = 'remove' if f.get('current') else 'untagged'   # the PDF's own tag: removed
             elif st == 'changed' and d.get('value'):
                 f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
-                if f.get('why') == 'varies' and isinstance(d.get('places'), list):   # round 18: the places a person ticked, only
+                if f.get('why') == 'varies' and not f.get('current') and isinstance(d.get('places'), list):   # round 18: the places a person
+                    # ticked, only; never on the PDF's own tag, changed per word form only (review 21 L1)
                     mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(wo['language_parts']) if fi_ == it['loc'][2]}
                     f['picked'] = sorted({y for x in d['places'] if isinstance(x, str) for y in x.split(';')} & mine)   # an occurrence's rows together (review 19 L2)
                     if not f['picked']: f['tag'] = False; f['decided'] = 'untagged'; f.pop('picked')   # none ticked: left untagged

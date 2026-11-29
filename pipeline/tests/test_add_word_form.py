@@ -958,6 +958,7 @@ def test_round21_places_fold_page_items():
     assert "if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));" in p   # all ticked: nothing recorded
     assert "return 'Left untagged (no place selected)';" in p and "(d.status === 'changed' ? 'Tagged at ' : 'Approved at ')" in p
     assert "if (!d.open || !d.dataset.group) return;" in p                                     # a nested fold never loads a language
+    assert "if (d.status === 'rejected' || r.current || !(r.ai || d.status === 'changed')) { delete d.places; return; }" in p   # review 21 N2
 
 
 def test_a_broken_words_halves_are_one_entry_ticked_together():
@@ -1004,3 +1005,27 @@ def test_the_check_keeps_a_person_s_places_and_refuses_a_broken_list():
     dropped = workorder_check.check_language_parts({'language_parts': lp}, 1)
     assert [d['why'] for d in dropped if d.get('item') == 'kyū'] == ['picked not a list of places']
     assert 'picked' not in lp['forms'][1] and not lp['forms'][1]['tag']
+
+# ------------------------------------------------------------------ round 22: review 21's L1 and L3
+def test_a_current_varies_row_changed_with_places_changes_the_language_everywhere():
+    """Review 21 L1: a row the PDF already tags, answered "varies" by the AI, changed with `places` posted by hand: the
+    publisher's tag is changed per word form only, so the language changes at every place and no `picked` is written."""
+    lp = lp_varies(); lp['forms'][1].update(current='ja')
+    wo = core.apply_decisions({'language_parts': lp}, [KYU], {KYU['id']: {'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.24-26']}})
+    f = wo['language_parts']['forms'][1]
+    assert f['tag'] and f['lang'] == 'ja-Latn' and f['decided'] == 'changed' and 'picked' not in f
+    from lib import langreq
+    assert len([p for p in langreq.expand(wo['language_parts']) if p['form'] == 'kyū']) == 2   # both places
+
+def test_the_check_keeps_only_a_forms_own_places_in_picked():
+    """Review 21 L3: a hand-edited or replayed `picked` keeps only ids among the form's own rows (a dropped entry when any
+    go); an empty list, or one naming none of them, leaves the form untagged with no `picked`."""
+    from lib import workorder_check
+    lp = lp_kyu_tagged(); lp['forms'][1]['picked'] = ['1:1.24-26', '9:9.0-1']
+    dropped = workorder_check.check_language_parts({'language_parts': lp}, 1)
+    assert [d['why'] for d in dropped if d.get('item') == 'kyū'] == ["picked names 1 place(s) not among the form's own"]
+    assert lp['forms'][1]['picked'] == ['1:1.24-26'] and lp['forms'][1]['tag']
+    for bad in ([], ['9:9.0-1'], ['1:2.32-36']):                      # none, a foreign id, another form's place
+        lp = lp_kyu_tagged(); lp['forms'][1]['picked'] = list(bad)
+        workorder_check.check_language_parts({'language_parts': lp}, 1)
+        assert not lp['forms'][1]['tag'] and 'picked' not in lp['forms'][1], bad

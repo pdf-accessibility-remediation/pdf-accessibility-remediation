@@ -1352,7 +1352,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [line(f'**Reviewed without missing AI suggestions:** {ai_override["by"]} on {DT.day(ai_override.get("date"))}'
                    + (f' ({"; ".join(ai_override["missing"])})' if ai_override.get('missing') else ''), entry=False), '']
     by_lang = collections.Counter()
-    for i, f in tagged_: by_lang[f['lang']] += f.get('places') or 0
+    for i, f in tagged_: by_lang[f['lang']] += len(f['picked']) if isinstance(f.get('picked'), list) else f.get('places') or 0   # review 21 L2: chosen places only
     if by_lang: L += ['| Language | Word forms | Places |', '|---|---:|---:|'] + [line(f'| {LT.name(k) or k} | {sum(1 for _, f in tagged_ if f["lang"] == k)} | {v} |', entry=False)
                                                                               for k, v in by_lang.most_common()] + ['']
     if exempt_: L += [line('Left untagged by the AI: ' + ' · '.join(f'{c} {({"name": "names", "english": "part of English", "indeterminate": "not words of a known language", "unsure": "not sure", "varies": "mixed"}).get(w, w or "no answer")}'

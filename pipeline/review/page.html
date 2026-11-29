@@ -1910,7 +1910,7 @@ function langSyncPlaces(id, r) {                         // the decision's `plac
   r = r || Object.values(langRows).flat().find(x => x.id === id); if (!r) return;
   if (langVaries(r)) { if (d.status !== 'changed') delete d.places; else if (VTICK[id] || VARIES[id]) d.places = [...langVTicked(id)]; return; }
   const v = VARIES[id];
-  if (d.status === 'rejected' || r.current) { delete d.places; return; }
+  if (d.status === 'rejected' || r.current || !(r.ai || d.status === 'changed')) { delete d.places; return; }   // review 21 N2: "Leave Untagged" keeps no ticks
   if (!VTICK[id] || !v || !v.places) return;            // never opened: the saved choice, if any, stands
   const all = v.places.map(p => p.id), t = VTICK[id];
   if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));

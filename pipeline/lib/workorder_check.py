@@ -309,4 +309,13 @@ def _check_rows(lp, pages, dropped):
         if why: dropped.append({'where': 'language_parts', 'item': r, 'why': why})
         else: keep.append(r)
     lp['parts'] = keep
+    mine = {}                                           # review 21 L3: `picked` names only the form's own places
+    for page, segs, fi in langreq.rows(lp): mine.setdefault(fi, set()).add(langreq.row_id(page, segs))
+    for i, f in enumerate(forms):
+        if not isinstance(f.get('picked'), list): continue
+        pk = [x for x in f['picked'] if x in mine.get(i, ())]
+        if len(pk) < len(f['picked']):
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'picked names {len(f["picked"]) - len(pk)} place(s) not among the form\'s own'})
+        if pk: f['picked'] = pk
+        else: f['tag'] = False; f.pop('picked')       # no place of its own left (or none named): left untagged
     return dropped

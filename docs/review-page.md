@@ -251,12 +251,14 @@ It opens with one paragraph, the same on every PDF:
   those places, verify checks them, and review.md says "tagged at 3 of its 47 places, chosen by the reviewer".
 - **Every other row has a fold, "Places (N)"** (round 21, Patrick), under the row's place count and page links (which
   stay: the first 8, then "…"). Opened, it lists every place of the word form the same way (page, then the words around
-  it with the form in bold; a word broken at a line end is one entry whose two halves are ticked together), **all
+  it with the form in bold; a word broken at a line end is one entry whose two halves are ticked together, and each half
+  counts as a place in "Places (N)" and the status, as in review.md, so "Places (40)" may list 39 entries), **all
   ticked**. The places are fetched the first time the fold opens (the first opening on a book also opens the PDF's text,
   some seconds). An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
   one chosen in "Change Language". The status reads "Approved at 38 of 40 places: Japanese (Romanized) · ja-Latn" (or
   "Tagged at 2 of 3 places: …" after "Change Language"), and "Left untagged (no place selected)" with none ticked. With
-  every place ticked nothing is recorded and nothing changes from before; "Leave Untagged" ignores the ticks, and
+  every place ticked nothing is recorded and nothing changes from before; "Leave Untagged" ignores the ticks (and keeps
+  none in the decision), and
   "Clear Choice" ticks every place again. The ticks are kept per place in the decision, as for a form that varies, and
   checked the same way on the server (only the form's own places count); "Build a Draft PDF", the Acrobat boxes, the
   finished PDF, verify and review.md follow them ("tagged at 38 of its 40 places, chosen by the reviewer", also in the

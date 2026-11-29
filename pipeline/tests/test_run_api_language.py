@@ -141,7 +141,7 @@ def test_review_md_says_a_form_was_tagged_at_the_places_the_reviewer_chose(tmp_p
                    LANG_REPLY=str(tmp_path / 'book.language.json'), LANG_TAGS='off', KEEP='1')
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
     md = open(R / 'review.md', encoding='utf-8').read()
-    assert '- "Onjōji": Japanese (Romanized) · 2 places · ' in md
+    assert '- "Onjōji": Japanese (Romanized) · 2 places · ' in md and '| Japanese (Romanized) | 1 | 2 |' in md
     wo = json.load(open(R / 'workorder.json', encoding='utf-8'))
     sys.path.insert(0, HERE); from lib import langreq
     fi = next(i for i, f in enumerate(wo['language_parts']['forms']) if f['form'] == 'Onjōji')
@@ -157,6 +157,7 @@ def test_review_md_says_a_form_was_tagged_at_the_places_the_reviewer_chose(tmp_p
         return open(R / 'review.md', encoding='utf-8').read()
     md = report()
     assert '- "Onjōji": Japanese (Romanized) · tagged at 1 of its 2 places, chosen by the reviewer · ' in md
+    assert '| Japanese (Romanized) | 1 | 1 |' in md                     # review 21 L2: the table counts the chosen places only
     wo['language_parts']['forms'][fi]['group_approval'] = {'button': 'all_shown', 'lang': 'ja-Latn', 'evidence': 'high confidence'}
     (R / 'workorder.json').write_text(json.dumps(wo, ensure_ascii=False), encoding='utf-8')
     md = report()
