@@ -31,7 +31,7 @@ def test_a_deprecated_region_is_replaced_or_refused():
 
 def test_the_registry_keeps_prefixes_preferred_values_and_its_date():
     reg = langtag._registry()
-    assert 'File-Date 2026-11-18' in reg['source'] and 'iana.org' in reg['source']
+    assert reg['source'] == 'IANA Language Subtag Registry, File-Date 2026-11-18 (https://www.iana.org/assignments/language-subtag-registry)'   # exact (CodeQL: no substring test on a URL)
     assert reg['variant']['hepburn'] == ['ja-Latn'] and reg['variant']['1901'] == ['de']
     assert reg['region']['bu'] == {'deprecated': True, 'preferred': 'MM'}
     assert reg['language']['und'] == {'scope': 'special'}
