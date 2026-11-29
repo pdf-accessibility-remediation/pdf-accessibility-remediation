@@ -102,7 +102,13 @@ person's approval is needed.
   inside a line: keep; both: the more frequent), then the English word list. Neither: left as printed.
 - **The Span:** each half is split off its line's run (`lib/mcsplit.py`), and the Span holds the first half, the hyphen
   (or the publisher's own hyphen Span, which keeps its spoken text) and the second half. It is written in the language
-  step's late pass, beside the language tags, with the same render check.
+  step's late pass, beside the language tags, with the same render check (each edited page drawn once before and once
+  after all its edits, and the whole page compared).
+- **Time (round 21):** the step added about half to apply's time on the 19 reference books (performing 67.7 → 105.3 s,
+  dwellings 38.5 → 70.7 s). Most of it was not the render check: each split scanned its page's instructions from the
+  first one (now once per page, carried from split to split: `split_run`'s `state`), and the same large /K arrays were
+  read again and again (now kept until the next write to the tag tree, in this step and the language late pass only;
+  `APPLY_TREE_CHECK=1` compares every kept answer with a new read). The output is the same object for object.
 - **With a language tag:** a tag exactly over the word moves onto the Span (and a word whose halves were each tagged
   whole keeps those tags inside it); a wider tag holds the Span; a tag over one half only leaves the word as printed. A
   word is never left without a language tag it would have had: a Span that can't be written gives its tag back.

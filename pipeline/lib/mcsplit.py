@@ -192,27 +192,45 @@ def _font_state(ins, upto, fonts):
         elif op == 'Q' and gs: cur = gs.pop()
     return cur
 
-def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=None, span=None):
+def _scan_state(ins, a, b, st, fonts):
+    """The state _font_state and split_run's text-object count track, carried from instruction a to just before b: st is
+    [text-object depth, font in force, saved fonts (q/Q)], changed in place (round 21: one pass, not one per question)."""
+    for i in range(a, b):
+        x = ins[i]; op = str(x.operator)
+        if op == 'BT': st[0] += 1
+        elif op == 'ET': st[0] -= 1
+        elif op == 'Tf': st[1] = (str(x.operands[0]), fonts.get(x.operands[0]) if fonts is not None else None)
+        elif op == 'q': st[2].append(st[1])
+        elif op == 'Q' and st[2]: st[1] = st[2].pop()
+    return st
+
+def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=None, span=None, state=None):
     """ins: the page's instructions. fonts: the page's /Font resources. cuts: [(first, last), …], indexes of the run's
     characters, not overlapping. new_mcid(): the next free MCID on the page. expect_n: how many characters pdfplumber
     lists for this MCID; any other count of codes here refuses the run (the content changed since, or a code the two
     count differently).
     hint: where the run's BDC is expected (find_run). span: a list the run's (start, end) and the new instructions' length
     change are put in, for a caller that keeps BDC positions up to date.
+    state: a dict a caller keeps per stream (round 21, apply.py's slowdown: every split scanned the stream from its first
+    instruction, two or three times): the text-object depth and font in force just before this run's BDC, kept with the
+    instructions returned, so the next split of the same list scans only from there. Used only when the list given is the
+    one this call returned last time (`is`) and the run starts at or after the kept place; anything else scans from the
+    start. The answer is the same either way: a split changes only what lies inside its run, and keeps every BT, ET, Tf,
+    q and Q there.
     Returns (new instructions, pieces) with pieces [(mcid, kind, cut index or None)], or raises Refuse."""
     n0 = len(ins)
+    ins_given = ins
     ins = list(ins)
     se = find_run(ins, mcid, res, hint)
     if se is None: raise Refuse('the text is not drawn in the page content')
     start, end = se
     p0 = _props(ins[start], res); tag = ins[start].operands[0]
     if '/ActualText' in p0 or '/Alt' in p0: raise Refuse('the text has its own spoken text')
-    bt = 0
-    for x in ins[:start]:
-        op = str(x.operator)
-        if op == 'BT': bt += 1
-        elif op == 'ET': bt -= 1
-    inside = bt > 0
+    kept = state.get('at') if state is not None and state.get('ins') is ins_given else None
+    if kept is not None and kept[0] <= start: st = _scan_state(ins, kept[0], start, [kept[1], kept[2], list(kept[3])], fonts)
+    else: st = _scan_state(ins, 0, start, [0, None, []], fonts)
+    at_start = (start, st[0], st[1], tuple(st[2]))
+    inside = st[0] > 0
     # 1. the run's text objects (segments): (open, close) instruction indexes, exclusive of the marks
     segs, d, k, b0 = [], 0, start + 1, None
     if inside:
@@ -233,10 +251,11 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
         if b0 is not None or not segs: raise Refuse('the text has no closed text object')
     # 2. units: character codes in content order (a nested spoken-text span's codes form one group)
     units = []                       # dict(seg, i, e, b0, b1, group)
-    fcur = _font_state(ins, (segs[0][0] if not inside else start), fonts)
+    fcur = st[1]                     # the font in force before the run's BDC (inside a text object, where its codes start)
+    fst, fat = [st[0], st[1], list(st[2])], start   # carried on to each text object's BT (as _font_state(ins, a) reads it)
     gid, q = 0, []
     for s, (a, z) in enumerate(segs):
-        if not inside: fcur = _font_state(ins, a, fonts)
+        if not inside: _scan_state(ins, fat, a, fst, fonts); fat = a; fcur = fst[1]
         depth, group = 0, None
         for i in range(a + 1, z):
             x = ins[i]; op = str(x.operator)
@@ -298,6 +317,7 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
         pieces.append([None, kind, ci, units[at]['seg']])
     if len(pieces) == 1 and pieces[0][1] == 'run':
         if span is not None: span[:] = [start, end, 0]
+        if state is not None: state['ins'], state['at'] = ins, at_start
         return ins, [(mcid, 'run', None)]
     for k_, pc in enumerate(pieces): pc[0] = mcid if k_ == 0 else new_mcid()
     # 4. rewrite each segment: cut showing operators where the piece changes, and put marks between pieces
@@ -377,4 +397,5 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
         out += ins[j:end]
         out += ins[end + 1:]
     if span is not None: span[:] = [start, end, len(out) - n0]
+    if state is not None: state['ins'], state['at'] = out, at_start
     return out, [(pc[0], pc[1], pc[2]) for pc in pieces]

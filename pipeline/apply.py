@@ -115,9 +115,30 @@ def obj(ref):
     return pdf.get_object((n, g))
 
 # ------------------------------------------------------------------ tree helpers
-def kids(n):
+def _kids(n):
     k = n.get('/K')
     return [] if k is None else (list(k) if isinstance(k, pikepdf.Array) else [k])
+# Round 21 (apply's slowdown with #176's line-end step: dwellings read the same large /K arrays about 52,000 more times):
+# while _KC['on'] (op_hyphens and fix_language_parts only, see kids_kept), an element's kids and its run positions
+# (mc_entry_index) are read once and kept until the next write to the tag tree. Every such write goes through tree_set,
+# which raises TREE_V (the rule the kept index already relies on), and a kept answer is used only while TREE_V is the one
+# it was read at; a direct object (objgen (0, 0)) is never kept. kids() hands out a copy, so a caller may change its list.
+_KC = {'on': False, 'v': None, 'kids': {}, 'mci': {}}
+def _kc_fresh():
+    if _KC['v'] != TREE_V: _KC['v'] = TREE_V; _KC['kids'].clear(); _KC['mci'].clear()
+def kids(n):
+    if _KC['on'] and getattr(n, 'objgen', (0, 0)) != (0, 0):
+        _kc_fresh()
+        c = _KC['kids'].get(n.objgen)
+        if c is None: c = _KC['kids'][n.objgen] = _kids(n)
+        elif TREE_CHECK and [_kog(x) for x in c] != [_kog(x) for x in _kids(n)]: _stale('a kept /K differs from a new read')
+        return list(c)
+    return _kids(n)
+def _kog(x): return x.objgen if isinstance(x, pikepdf.Object) and x.objgen != (0, 0) else (x.unparse() if isinstance(x, pikepdf.Object) else x)
+class kids_kept:
+    """with kids_kept(): kids() and mc_entry_index() keep their answers until the next tag-tree write (round 21)."""
+    def __enter__(self): self.was = _KC['on']; _KC['on'] = True
+    def __exit__(self, *a): _KC['on'] = self.was; _KC['v'] = None; _KC['kids'].clear(); _KC['mci'].clear()
 # The tag-tree index (reindex(), all_elems() below) is kept between steps and walked again only after a write to the tree
 # (#93 (improve performance: home and batch pages, first-time "Review Again", and PDF pipeline step timing), Part 3, C2).
 # Every write of a key the index reads goes through tree_set(), which raises TREE_V first (so a write that fails halfway
@@ -340,6 +361,19 @@ def kid_key(el, k, pg):
     return None
 def mc_entry_index(el, pg, m, stream=None):
     """The index in el's /K of the kid for run m on page pg, in the page's content (stream None) or in a form (its objgen)."""
+    if _KC['on'] and el.objgen != (0, 0):              # round 21: every run's first position, read once per tree version; the
+        _kc_fresh()                                     #   key holds what kid_key reads besides the kids: the element's page
+        key = (el.objgen, pg, eff_pg.get(el.objgen))
+        mp = _KC['mci'].get(key)
+        if mp is None:
+            mp = {}
+            for i, k in enumerate(kids(el)):
+                kk = kid_key(el, k, pg)
+                if kk is not None and kk not in mp: mp[kk] = i
+            _KC['mci'][key] = mp
+        if TREE_CHECK and mp.get((stream, m)) != next((i for i, k in enumerate(_kids(el)) if kid_key(el, k, pg) == (stream, m)), None):
+            _stale('a kept run position differs from a new read')
+        return mp.get((stream, m))
     for i, k in enumerate(kids(el)):
         if kid_key(el, k, pg) == (stream, m): return i
     return None
@@ -4278,6 +4312,8 @@ def op_hyphens(spec):
     """Plans every line-end pair the finder (lib/hyphens) decides to join. Runs on every book (ALWAYS); writes nothing."""
     if not HY_STEP or spec is False:
         HYR['off'] = True; return
+    with kids_kept(): _op_hyphens()
+def _op_hyphens():
     import time
     t0 = time.time()
     reindex()
@@ -4334,6 +4370,8 @@ def fix_language_parts():
     #176: a line-end pair (op_hyphens) is a phrase of its own kind in these groups. Before a group that holds a pair is
     refused at any check, it is tried again with its pairs taken out (review 03 H1): a pair never costs a language tag.
     Then #172's second pass, for the places it retries, and for the pairs that wait for it."""
+    with kids_kept(): _fix_language_parts()
+def _fix_language_parts():
     _fix_language_pass()
     for ph in _HY_PHRASES:                         # this pass's pairs: written, waiting, or refused with their reason
         h = ph['hyphen']
@@ -4353,7 +4391,7 @@ def fix_language_parts():
         for h in waiting:                          # planned again against the second pass's own places (review 03 H1.3)
             pno_, r_ = HY_CAND[h]
             plan_pair(pno_, r_, again=True)
-        fix_language_parts()
+        _fix_language_parts()
 
 
 def _fix_language_pass():
@@ -4486,6 +4524,7 @@ def _fix_language_pass():
             used = set(_page_forms(pno)['sources']) | mcsplit.drawn_mcids(pins, res) | owned_on[pno] | fowned_on[pno]
             nxt = [max(used | {-1}) + 1]
             bidx = {}                                  # review 05 M2: each stream's BDCs indexed once, positions kept up to date
+            sstate = {}                                # round 21: each stream's scan state kept from one split to the next
             def hint(k, m):                            # (split_run checks the hint and scans the stream itself if it is off)
                 if k not in bidx: bidx[k] = mcsplit.bdc_index(streams[k], sres(k))
                 return bidx[k].get(m)
@@ -4508,7 +4547,7 @@ def _fix_language_pass():
                 try:
                     sp_ = []
                     ins2, pieces = mcsplit.split_run(streams[k], fonts, m, [(p['first'], p['last']) for p in parts], new_mcid, expect_n=len(run_chars(pno, m)), res=sres(k),
-                                                     hint=hint(k, m), span=sp_)
+                                                     hint=hint(k, m), span=sp_, state=sstate.setdefault(k, {}))
                     if sp_: shifted(k, sp_[1], sp_[2])
                 except mcsplit.Refuse as e: refused[unit(job, m)] = str(e); continue
                 # the blank pieces a phrase's split leaves inside it (after its first segment, before its last) lose their /Lang too
