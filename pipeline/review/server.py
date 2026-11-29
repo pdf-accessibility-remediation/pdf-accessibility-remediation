@@ -141,7 +141,9 @@ def serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run
     form_search, form_lock = {}, threading.Lock()      # "Add a Word Form" (#176 round 08, item 13): the PDF opens at the first search
     def word_search():
         with form_lock:
-            if 's' not in form_search: form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items)
+            if 's' not in form_search:
+                form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items)
+                form_search['s'].pdfium_lock = render_lock   # final round: one pdfium user at a time with the page images
             return form_search['s']
     class Forms:                                      # what add_entries checks an added word form against: asked only when there is one
         def find(self, form): return word_search().find(form)

@@ -885,3 +885,17 @@ def test_a_broken_words_halves_are_one_entry_ticked_together():
     assert [p['id'] for p in v['places']] == ['1:1.12-13;1:2.0-0', '1:1.24-26'] and v['places'][0]['context'][1] == 'kyū'
     wo = core.apply_decisions({'language_parts': lp}, [it], {it['id']: {'status': 'changed', 'value': 'ja-Latn', 'places': ['1:1.12-13;1:2.0-0']}})
     assert wo['language_parts']['forms'][1]['picked'] == ['1:1.12-13', '1:2.0-0']                    # both halves, never one
+
+def test_the_search_reads_with_pdfium_only_under_the_servers_lock(tmp_path):
+    """Final round (a crash, exit 133, on bikol: the first search opened the PDF with pdfium while the page images were
+    rendering): the search's pdfium read waits for the lock the server's page images hold."""
+    import time
+    src = pdf(tmp_path)
+    s = addform.Search(src, lp_with_genji()); lk = threading.Lock(); s.pdfium_lock = lk
+    done = []
+    with lk:
+        t = threading.Thread(target=lambda: done.append(s.find('Tale of Genji')['state'])); t.start()
+        time.sleep(0.5); assert not done                                             # held: the search waits
+    t.join(30); assert done == ['found']
+    server_src = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
+    assert "form_search['s'].pdfium_lock = render_lock" in server_src

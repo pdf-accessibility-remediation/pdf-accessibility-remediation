@@ -52,6 +52,8 @@ def place_id(rows):
         else: out.append(f'{r[0]}:' + '+'.join(f'{m}.{a}-{b}' for m, a, b in r[1]))
     return ';'.join(out)
 
+_PDFIUM = threading.Lock()                              # pdfium in this process, when no server lock is given
+
 class Search:
     """One per review server (the PDF opened once, about ten seconds on a long book). find() is cached per form and safe
     from several request threads.
@@ -62,6 +64,7 @@ class Search:
         self.pdf, self.labels, self.doc_lang, self.row_of = pdf, labels or {}, doc_lang, row_of
         self.rewritten = set(rewritten or ())
         self.lock, self.cache, self._open = threading.Lock(), {}, None
+        self.pdfium_lock = _PDFIUM                       # final round: the review server passes its render_lock (pdfium is not thread-safe)
         lp = lp or {}
         from lib import langreq
         forms = lp.get('forms') or [] if langreq.has_forms(lp) else []
@@ -81,10 +84,11 @@ class Search:
         if self._open is None:
             import pikepdf, pypdfium2 as pdfium
             from lib import plumb_fix, plpages  # noqa: F401
-            doc = pdfium.PdfDocument(self.pdf); texts = []
-            for i in range(len(doc)):
-                tp = doc[i].get_textpage(); texts.append(_page_fold(tp.get_text_range())); tp.close()
-            doc.close()
+            with self.pdfium_lock:                       # never beside the page images' pdfium (a crash, exit 133, on bikol)
+                doc = pdfium.PdfDocument(self.pdf); texts = []
+                for i in range(len(doc)):
+                    tp = doc[i].get_textpage(); texts.append(_page_fold(tp.get_text_range())); tp.close()
+                doc.close()
             from lib import langjoin
             pdf = pikepdf.open(self.pdf)
             self._open = {'PL': plpages.Pages(self.pdf), 'pdf': pdf, 'texts': texts, 'struct': langjoin.Structure(pdf)}
