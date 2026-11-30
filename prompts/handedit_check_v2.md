@@ -20,6 +20,7 @@ Parts of the book's digest, cut to the figures attached here and their pages (`s
 - A sidebar or box read at the end of its page, or between paragraphs only at a sentence break, is acceptable only when the text makes sense that way; say what you saw.
 - `jumps`: the reading leaves the main text and comes back in the middle of a sentence or paragraph, goes back up the page, or reads a section from another place. Say where: "jumps from the sidebar into paragraph 2".
 - A section moved is seen only through `read_after` and `read_away`: a page can read cleanly on its own and still be read at the wrong place in the book. If a `moved` tag has `read_after` naming a page that is printed AFTER this one (or a section is listed in `read_away`), the page is `jumps`: say that the section is read after PDF N instead of in its printed place. A `read_after` naming an earlier printed page, the one just before it, is normal and is not a jump.
+- Judge only what the edit could have changed: whether the listed tags are read in the printed order. Leave out anything else you notice about the page's tagging (a name split into separate spans, a missing language, a heading level); it was there before the edit and is not for this check. If it matters, it belongs in `deferrals`, never in a verdict's `why`.
 - Only the tags listed are known to you. If the picture shows text the list does not hold, or you cannot match the tags to the page, answer `unsure`.
 
 **Tables.** Each table comes with a picture of its page and `table_rows`: its rows numbered from 0, cells joined by " | ", each written `[TH Column] text` (the tag, its Scope, then `r2` / `c3` when it spans rows or columns). `table_rows_total` is the real row count when the list is cut. `rows_before` / `rows_after` and `header_cells_before` / `header_cells_after` say what the edit changed. Read the table by row, as a screen reader does:
@@ -28,6 +29,7 @@ Parts of the book's digest, cut to the figures attached here and their pages (`s
 - A row in the body holding one label that heads the rows below it ("Moiety 1") is a group row; column names repeated further down (at a page break) stay headers and head nothing new.
 - A column with two levels of header, or a header cell spanning rows or columns, needs Scope on each header or its cells' headers listed by ID. A `TH` with no Scope on a table with two levels of header is wrong.
 - Empty cells are never headers.
+- Judge only the table's headers, scopes and spans, as the edit left them. Leave out anything else about the page (its text, its tagging elsewhere).
 - `headers_right`: every data cell is read with the headers the picture shows for it. `headers_wrong`: a header is a data cell, a data cell is a header, a Scope is the wrong way round, or a span does not match the picture. `unsure`: you cannot tell from the rows and the picture.
 
 ## What to return

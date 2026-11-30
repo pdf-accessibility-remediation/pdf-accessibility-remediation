@@ -136,7 +136,7 @@ It never sees the rest of the PDF. An old alt text goes in as context only, and 
 
 For a page whose text changed, the summary says whether the AI reads the change as a correction or as damage, and why.
 
-For a page whose reading order changed, it says whether the page "reads in print order" or "does not follow the print", with a reason such as "jumps from the sidebar into paragraph 2". A section moved to another place is caught too: each of its pages is marked, even when it reads cleanly on its own. For a table, it says whether each cell is "read with its headers" or the headers look wrong, and why.
+For a page whose reading order changed, it says whether the page "reads in print order" or "does not follow the print", with a reason such as "jumps from the sidebar into paragraph 2". A section moved to another place is caught too: each of its pages is marked, even when it reads cleanly on its own. For a table, it says whether each cell is "read with its headers" or the headers look wrong, and why. It judges only the order or the headers the edit left: anything else it notices about the page's tagging is listed in the summary as left to you, not put in its verdict.
 
 These are opinions for you to check by listening to the page, not decisions. Nothing is applied until the review is finished, and `review.md` says which alt texts were "drafted by the AI, approved by" the reviewer.
 

@@ -2,7 +2,7 @@
 
     python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check]
     python3 tools/handedit_case.py --case reorder [--book hawaii3] [--out DIR] [--ai-check]
-    python3 tools/handedit_case.py --case table [--book migrant] [--out DIR] [--ai-check]
+    python3 tools/handedit_case.py --case table [--edit header|scope] [--book migrant] [--out DIR] [--ai-check]
 
 The unit tests bring back a one-page PDF; this brings back a real book's remediated result, so apply.py's automatic steps
 (off-page text, the list rule, tab order, font maps, figure order) run a second time on a file that already holds them.
@@ -30,7 +30,8 @@ cost): the pages it sent are the listed ones, its verdicts are in the review pag
 record.json holds the check at $0.
 --case table (#103): the copy's first table with a header cell has that cell made a data cell, as in Acrobat's Tags panel. Checks:
 import lists exactly that table (one header cell fewer) and nothing else; with --ai-check a saved reply's table verdict reaches the
-review page's data and never the work order; the apply runs. Use a book that has a table (migrant; hawaii3 has none).
+review page's data and never the work order; the apply runs. --edit scope flips the first header cell's Scope (Column/Row)
+instead: the table is listed with one scope changed and no header cell fewer. Use a book that has a table (migrant; hawaii3 has none).
 The runs go to DIR, relative to the folder the tool is run in (default: a temporary folder, kept when a check fails). veraPDF is off. Exit 1 on any FAIL.
 """
 import sys, os, json, shutil, argparse, subprocess, tempfile, hashlib
@@ -84,7 +85,7 @@ def swap_one(src, dst):
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--book', default='hawaii3'); ap.add_argument('--out'); ap.add_argument('--ai-check', action='store_true')
-    ap.add_argument('--case', choices=('image', 'reorder', 'table'), default='image')
+    ap.add_argument('--case', choices=('image', 'reorder', 'table'), default='image'); ap.add_argument('--edit', choices=('header', 'scope'), default='header')
     a = ap.parse_args()
     reply = os.path.join(PIPE, 'tests', 'baseline', a.book, 'reply.txt')
     if not os.path.exists(reply): sys.exit(f'no saved reply for {a.book} in tests/baseline/')
@@ -174,9 +175,9 @@ def finish(a, out, fails):
     if not fails and not a.out: shutil.rmtree(out, ignore_errors=True)
     sys.exit(1 if fails else 0)
 
-def first_header(src, dst):
-    """Copy src to dst with the first TH of the first table that has one made a TD (RoleMap is left as it is). Returns that
-    cell's page, or None when the PDF has no such table."""
+def first_header(src, dst, edit='header'):
+    """Copy src to dst with the first TH of the first table that has one made a TD (RoleMap is left as it is), or, for
+    edit='scope', that TH's Scope flipped between Column and Row. Returns that cell's page, or None when there is no such cell."""
     with pikepdf.open(src) as pdf:
         pidx = {g.obj.objgen: i + 1 for i, g in enumerate(pdf.pages)}; st = pdf.Root.StructTreeRoot; seen = set(); found = []
         def kids(n):
@@ -188,7 +189,12 @@ def first_header(src, dst):
                 seen.add(n.objgen)
             sty = str(n.get('/S', '')); p = n.get('/Pg'); pg = pidx.get(p.objgen, pg) if isinstance(p, pikepdf.Dictionary) else pg
             if sty == '/Table': table = True
-            if table and sty == '/TH': n.S = pikepdf.Name('/TD'); found.append(pg); return
+            if table and sty == '/TH' and edit == 'header': n.S = pikepdf.Name('/TD'); found.append(pg); return
+            if table and sty == '/TH':
+                a = n.get('/A')
+                for d in (list(a) if isinstance(a, pikepdf.Array) else [a] if a is not None else []):
+                    if isinstance(d, pikepdf.Dictionary) and str(d.get('/O')) == '/Table' and str(d.get('/Scope')) in ('/Column', '/Row'):
+                        d.Scope = pikepdf.Name('/Row' if str(d.Scope) == '/Column' else '/Column'); found.append(pg); return
             for k in kids(n): walk(k, table, pg, d + 1)
         for k in kids(st): walk(k, False, None)
         if not found: return None
@@ -196,21 +202,23 @@ def first_header(src, dst):
 
 def table(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails):
     """--case table: a header cell made a data cell in the copy's tag tree, brought back for review and applied."""
-    page = first_header(copy, edited)
-    if page is None: sys.exit(f'{a.book} has no table with a header cell: use --book migrant')
+    page = first_header(copy, edited, a.edit)
+    if page is None: sys.exit(f'{a.book} has no table with a header cell' + (' that has a Scope' if a.edit == 'scope' else '') + ': use --book migrant')
     ed_sha = sha(edited)
-    print(f'▶ made a header cell on PDF {page} a data cell in the tag tree; import --to review')
-    run([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'handedit_case', '--note', f'made a header cell on PDF {page} a data cell', '--label', 'he'])
+    print('▶ ' + (f'made a header cell on PDF {page} a data cell' if a.edit == 'header' else f'flipped the Scope of a header cell on PDF {page}') + ' in the tag tree; import --to review')
+    run([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'handedit_case', '--note', f'a table edit on PDF {page} ({a.edit})', '--label', 'he'])
     C = os.path.join(runs, a.book, 'he')
     he = json.load(open(os.path.join(C, '_handedit', 'hand_edit.json'), encoding='utf-8'))
     t = he.get('tables') or []
-    check(he.get('tags_compared') is True and len(t) == 1 and t[0]['change'] == 'structure' and t[0]['page'] == page and t[0]['header_cells'][1] == t[0]['header_cells'][0] - 1,
-          f'import lists the one table on PDF {page} with one header cell fewer ({json.dumps(t)[:160]})')
+    check(he.get('tags_compared') is True and len(t) == 1 and t[0]['change'] == 'structure' and t[0]['page'] == page
+          and ((t[0]['header_cells'][1] == t[0]['header_cells'][0] - 1 and t[0]['cells_changed'] == 1) if a.edit == 'header' else
+               (t[0]['scope_changed'] == 1 and not t[0]['cells_changed'] and t[0]['header_cells'][0] == t[0]['header_cells'][1])),
+          f'import lists the one table on PDF {page} with ' + ('one header cell fewer' if a.edit == 'header' else 'one scope changed') + f' ({json.dumps(t)[:160]})')
     others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'order_pages', 'headings', 'tags_removed', 'outside_figures') if he.get(k)}
     check(not others and not he.get('tags_rebuilt'), 'nothing else is listed' + (f': {", ".join(others)}' if others else ''))
     if a.ai_check:
         rp = os.path.join(out, 'ai_reply.txt')
-        open(rp, 'w', encoding='utf-8').write('```json\n' + json.dumps({'table_checks': [{'page': page, 'verdict': 'headers_wrong', 'why': 'a header cell is now a data cell (the test\'s saved reply)'}]}) + '\n```\n')
+        open(rp, 'w', encoding='utf-8').write('```json\n' + json.dumps({'table_checks': [{'page': page, 'verdict': 'headers_wrong', 'why': 'a header cell was changed (the test\'s saved reply)'}]}) + '\n```\n')
         run([sys.executable, 'handedit_check.py', C, '--reply', rp])
         sent = (json.load(open(os.path.join(C, '_handedit', 'ai_check.json'), encoding='utf-8')).get('sent') or {}).get('tables') or []
         items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))

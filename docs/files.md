@@ -220,7 +220,7 @@ It swaps one section with the next in a copy of a tagged sample (default hawaii3
 
 It takes the result of a run from its saved reply, replaces one figure's image in an exported copy, brings it back for review (no AI call), writes its alt by hand, and applies it. It checks the figure found, the hashes, the safety checks and the alt texts, and prints what `apply.py` changed again.
 
-`python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check]`. A relative `DIR` is taken from the folder you run the tool in. With `--ai-check` it also runs the AI check from a saved reply it writes itself (no cost) and checks that the draft is only a suggestion until it is approved. PASS/FAIL per check, exit 1 on any FAIL. Local, no AI, veraPDF off.
+`python3 tools/handedit_case.py [--case image|reorder|table] [--edit header|scope] [--book hawaii3] [--out DIR] [--ai-check]`. A relative `DIR` is taken from the folder you run the tool in. `--case reorder` swaps a section in the copy's tag tree instead, and `--case table` changes a table's header cell (`--edit header` makes it a data cell, `--edit scope` flips its scope); the table case needs a book that has a table, `--book migrant`. They check that import lists only that change. With `--ai-check` it also runs the AI check from a saved reply it writes itself (no cost) and checks that the answer is only a suggestion until it is approved. PASS/FAIL per check, exit 1 on any FAIL. Local, no AI, veraPDF off.
 
 ## Shared helpers (`lib/`)
 
