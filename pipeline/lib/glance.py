@@ -88,7 +88,7 @@ def marks_sentence(m):
     head = (f'All {m["ocr"]} accented letters a fresh OCR reading found{on} are missing from the OCR text' if m['per_100'] >= 100 else
             f'About {m["per_100"]} of every 100 accented letters a fresh OCR reading found{on} are missing from the OCR text')
     return (f'{head}{" (" + "; ".join(where) + ")" if where else ""}: the spoken text drops their tone marks and accents there, and most likely on the other pages. '
-            'Correct the text before approving it (PAGE_READS=all has the AI read the pages whole, see docs/ocr-words.md).')
+            'Correct the text before approving it (the AI can be asked to read these pages whole; see the OCR documentation).')   # review 25 I: no setting or file name
 
 NO_PAGE = 'page: not on this tag'
 SAFETY = [('Every page looks the same as the original', 'pages look the same'),
