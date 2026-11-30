@@ -460,3 +460,21 @@ def test_a_piece_in_a_refused_rule_run_is_refused_and_the_place_tagged_in_part(t
     assert not [x for x in L.get('local_rule_places') or [] if x.get('key')]
     e = next(iter(langresult.read(w['language_parts'], L)['forms'].values()))
     assert len(e['tagged']) == 1 and list(e['part'].values()) == [{'tagged': 2, 'of': 3, 'why': SPOKEN}]
+
+
+def test_a_piece_from_a_taken_back_rule_run_leaves_the_place_tagged_in_part():
+    """Review 31 L1: a fixed rule's run taken back late refuses its local_rule_places with their piece and pieces (apply.py,
+    as rule_held_refused does); read then counts the place tagged in part, not refused whole. A hand-made log, as
+    apply.py writes it: two pieces tagged, the third (in the taken-back kana run) refused."""
+    pid = '1:1.0-7+2.0-0+3.1-7'
+    w = {'version': 3, 'forms': [{'key': 'x|v', 'form': 'velunka と pasquet', 'lang': 'haw', 'tag': True, 'places': 1}],
+         'parts': [[1, [[1, 0, 7], [2, 0, 0], [3, 1, 7]], 0, ['word', 'word']]]}
+    log = {'record': 2, 'spans': [{'page': 1, 'mcid': 1, 'lang': 'haw', 'key': 'x|v', 'pid': pid}, {'page': 1, 'mcid': 3, 'lang': 'haw', 'key': 'x|v', 'pid': pid}],
+           'refused_places': [{'page': 1, 'mcid': 2, 'why': 'the page would look different', 'text': 'velunka と pasquet', 'lang': 'haw',
+                               'key': 'x|v', 'pid': pid, 'piece': 1, 'pieces': 3}]}
+    e = langresult.read(w, log)['forms']['x|v']
+    assert e['tagged'] == [pid] and e['refused'] == {}
+    assert e['part'] == {pid: {'tagged': 2, 'of': 3, 'why': 'the page would look different'}}
+    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()   # the take-back path passes the piece on
+    i = src.index("LANG['local_rule_places'].remove(x)         # review 27 L1")
+    assert "**({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {})})   # review 31 L1" in src[i:i + 400]

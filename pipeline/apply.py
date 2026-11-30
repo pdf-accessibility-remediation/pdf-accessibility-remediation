@@ -4653,7 +4653,8 @@ def _fix_language_pass():
                 LANG['spans'].remove(sp_); LANG['whole'] -= 1; lang_refuse(pno, m, why, sp_)
                 for x in [x for x in LANG.get('local_rule_places') or [] if x['page'] == pno and x['mcid'] == m] if sp_.get('source') == 'rule' else []:
                     LANG['local_rule_places'].remove(x)         # review 27 L1: the rule's run taken back: its word forms' places too
-                    lang_refuse(pno, m, why, {'text': x.get('text'), 'lang': x.get('form_lang'), 'key': x.get('key'), 'pid': x.get('pid')})
+                    lang_refuse(pno, m, why, {'text': x.get('text'), 'lang': x.get('form_lang'), 'key': x.get('key'), 'pid': x.get('pid'),
+                                              **({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {})})   # review 31 L1
             del _LANG_UNDO[(pg_, m)]
         for t in [t for t in _LANG_UNSET if t[0] == pno]:
             _pg, m, el, val, how = t
