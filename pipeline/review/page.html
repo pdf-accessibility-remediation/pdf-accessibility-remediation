@@ -113,7 +113,8 @@ dialog .buttons { display: flex; flex-wrap: wrap; gap: 10px; justify-content: fl
 section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
 .card { background: var(--panel); border: 1px solid var(--line); border-left: 5px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 10px; }
 /* #118: the Languages section, one fold per language, one row per word form */
-#languages details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px; padding: 6px 12px; }
+#languages { --lang-fold-gap: 10px; }   /* round 38 (Patrick): the gap between two folds, also used around "Added by a Person" */
+#languages details { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; margin: 0 0 var(--lang-fold-gap); padding: 6px 12px; }
 #languages summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 /* one row per word form (round 24, Patrick's correction of round 23): the fold's rows share two columns (a subgrid), so
    rows within a fold line up. Column 1 is as wide as the fold's widest set of buttons; "Change Language" sits beside the
@@ -143,7 +144,9 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 /* "Add a Word Form" (#176 round 08, item 13): its rows are not in a fold's grid, so they lay out on their own */
 .lang-added-list .lang-row { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
 .lang-added-list .lang-left { contain: none; min-width: 12em; } .lang-added-list .lang-info { flex: 0 0 auto; }
-.lang-addblock { margin: .6em 0 1em; }
+.lang-addblock { margin: .6em 0 var(--lang-fold-gap); }   /* round 38 (Patrick): to the first language fold as between folds (was 1em); the
+   "Added by a Person" fold's own bottom margin, the same value, collapses into it */
+#languages #langAddedFold { margin-top: var(--lang-fold-gap); }   /* round 38: from the button (or the open add box) as between folds (was 0) */
 .lang-msg { display: flex; align-items: center; gap: 8px; margin: 8px 0; }   /* round 12: centered between its neighbours; round 14: the × beside the text */
 .lang-msg[hidden] { display: none; }   /* round 21 (Patrick): a hidden message takes no space (its margins put 16px above the summary line) */
 .lang-msg .msg-x { color: var(--muted); font-size: 15px; }   /* round 22 (Patrick): the "×" in the page's grey (6.0:1 on --bg light, 7.1 dark, where the message sits), a little smaller; its target stays 28 x 28 px */

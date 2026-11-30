@@ -1304,6 +1304,16 @@ def test_round30_page_items():
     assert "if path == '/lang-italics' and not ocr_only:" in srv and "async function langItalics(group, seq)" in p and "langItalics(group, seq);" in p
 
 
+def test_round38_gaps_around_added_by_a_person():
+    """The gaps above and below "Added by a Person" (and from the button to the first fold when there is none) are the
+    language folds' own gap, one custom property, not a number of their own."""
+    p = page_src()
+    assert "#languages { --lang-fold-gap: 10px; }" in p
+    assert "margin: 0 0 var(--lang-fold-gap); padding: 6px 12px; }" in p           # the folds
+    assert ".lang-addblock { margin: .6em 0 var(--lang-fold-gap); }" in p and ".lang-addblock { margin: .6em 0 1em; }" not in p
+    assert "#languages #langAddedFold { margin-top: var(--lang-fold-gap); }" in p
+    assert "margin: 0 0 10px; padding: 6px 12px; }" not in p
+
 def test_round36_page_items():
     """A: the "i" 1px closer to the last button and 2px closer to the count, centred with them; B: the "varies" fold starts
     closed; C: "Loading the places…" 2px lower than round 28's."""

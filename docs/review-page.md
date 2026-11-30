@@ -321,7 +321,9 @@ It opens with one paragraph, the same on every PDF:
   there would mean removing the publisher's tag at that one place, which the executor does per word form only.
 - **"Added by a Person"** (round 30, Patrick) is a fold like the language groups, "Added by a Person: 1 word form (18
   places)", where the added rows were listed before. It opens by itself when a word form is added, and when a "See here"
-  link leads to an added row; otherwise it keeps the state the person left it in across redraws.
+  link leads to an added row; otherwise it keeps the state the person left it in across redraws. The gap above it (from "Add a Word
+  Form", or from the open add box) and the gap below it (to the first language fold) are the gap between two language
+  folds; with no added word form, the button sits that same gap above the first fold (round 38, Patrick).
 - **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
   the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
   PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
