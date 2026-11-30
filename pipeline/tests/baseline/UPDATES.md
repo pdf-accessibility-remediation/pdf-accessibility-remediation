@@ -83,3 +83,5 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-11-29 · ko-essay, ja-tategaki · Python 3.14 · workorder_v12.md: #74: re-seeded from the same runs with their language decisions (lang_reply.json, replayed with LANG_REPLY=): review.md now lists the language step's tags (mulberry paper and conservation English on ko-essay; moss named English and not placed on ja-tategaki) instead of "the language step was not run"; expect.json gains ko-essay's two en Spans
 
 - 2026-11-29 · ko-hanja-scan · Python 3.14 · workorder_v12.md: #74: ko-hanja-scan added, a scanned Korean page pair in mixed Hangul and Hanja made for the test (tools/cjk_samples.py): intake's kor OCR frozen, its two CJK page readings (#119) replayed from pages_reply.json; both pages matched, 74 OCR words rewritten
+
+- 2026-11-29 · romanization-ocr · Python 3.14 · workorder_v12.md: #71: the 'OCR text reviewed by a person' row says how many accented letters the existing OCR layer lacks, and where: All 222 a fresh OCR reading found on 6 sample pages (PDF 12, 17, 21, 30, 35, 39), and how to correct them. No record field changed; expect.json and the reply unchanged
