@@ -1,6 +1,6 @@
 """handedit_case.py: a real book edited by hand and brought back for review (handedit.py import, #62). No model, no cost.
 
-    python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check]
+    python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check [--ask]]
     python3 tools/handedit_case.py --case reorder [--book hawaii3] [--out DIR] [--ai-check]
     python3 tools/handedit_case.py --case table [--edit header|scope] [--book migrant] [--out DIR] [--ai-check]
 
@@ -21,6 +21,9 @@ Checks, PASS or FAIL each:
 --ai-check (#100) adds the AI's check of the hand edit with a saved reply, written here from the figure's own id, so it costs nothing
 (handedit_check.py --reply): its draft must be the card's default, marked as the AI's; the person approves it as it is, and
 review.md says so ("drafted by the AI, approved by …"); record.json holds the check and the run's total cost stays $0.
+--ai-check --ask (#179): the first saved reply defers the figure (with its id), so its card has no draft and says why; then a request
+(handedit_check.py --ask alt:<id> --hint …, a second saved reply, no cost) drafts it: the card's default is the second draft with the
+AI's concern, the deferral is gone, the first check's answers stay, record.json holds the check and its one request, and the cost is $0.
 --case reorder (#101): instead of an image, the copy's tag tree is edited as in Acrobat's Order panel: one section swapped
 with the next one under its host (tools/reorder_case.py's shuffle; the pages do not change). Checks: import lists the
 reading order changed on the swapped sections' pages and nothing else (no figure, text, table, heading or removed tag);
@@ -84,9 +87,10 @@ def swap_one(src, dst):
     return f['page'], f['alt']
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--book', default='hawaii3'); ap.add_argument('--out'); ap.add_argument('--ai-check', action='store_true')
+    ap = argparse.ArgumentParser(); ap.add_argument('--book', default='hawaii3'); ap.add_argument('--out'); ap.add_argument('--ai-check', action='store_true'); ap.add_argument('--ask', action='store_true')
     ap.add_argument('--case', choices=('image', 'reorder', 'table'), default='image'); ap.add_argument('--edit', choices=('header', 'scope'), default='header')
     a = ap.parse_args()
+    if a.ask and not (a.ai_check and a.case == 'image'): ap.error('--ask goes with --ai-check, for the image case')
     reply = os.path.join(PIPE, 'tests', 'baseline', a.book, 'reply.txt')
     if not os.path.exists(reply): sys.exit(f'no saved reply for {a.book} in tests/baseline/')
     out = os.path.abspath(a.out) if a.out else tempfile.mkdtemp(prefix='handedit-case-')   # every command below runs in pipeline/ (#144)
@@ -117,13 +121,30 @@ def main():
     AI_ALT = 'A solid green rectangle (drafted by the AI in the test)'
     if new_bare and a.ai_check:
         rp = os.path.join(out, 'ai_reply.txt')
-        open(rp, 'w', encoding='utf-8').write('```json\n' + json.dumps({'alt': [{'obj': new_bare[0], 'alt': AI_ALT}], 'deferrals': [{'what': 'Cover description', 'why': 'the picture may sit in another object', 'pages': [page]}]}) + '\n```\n')
+        defer = {'what': 'Cover description', 'why': 'the picture may sit in another object', 'pages': [page], **({'obj': new_bare[0]} if a.ask else {})}
+        open(rp, 'w', encoding='utf-8').write('```json\n' + json.dumps({**({} if a.ask else {'alt': [{'obj': new_bare[0], 'alt': AI_ALT}]}), 'deferrals': [defer]}) + '\n```\n')
         run([sys.executable, 'handedit_check.py', C, '--reply', rp])
         items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
         card = next((x for x in items['addable']['alt'] if x['target'] == new_bare[0]), {})
+        if a.ask:
+            t = next((x for x in items['hand_edit']['targets'] if x['target'] == new_bare[0]), {})
+            check(card.get('default') == '' and t.get('ai_deferral') == defer['why'], 'the deferred figure has no draft, and its card says why the AI left it')
+            AI_ALT = 'A solid green rectangle, redone after a request (test)'
+            rp2 = os.path.join(out, 'ai_ask_reply.txt')
+            open(rp2, 'w', encoding='utf-8').write('```json\n' + json.dumps({'alt': [{'obj': new_bare[0], 'alt': AI_ALT, 'concern': 'the caption names a red square'}]}) + '\n```\n')
+            run([sys.executable, 'handedit_check.py', C, '--ask', f'alt:{new_bare[0]}', '--hint', 'a plain green rectangle, under 20 words', '--reply', rp2])
+            items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
+            card = next((x for x in items['addable']['alt'] if x['target'] == new_bare[0]), {})
+            t = next((x for x in items['hand_edit']['targets'] if x['target'] == new_bare[0]), {})
+            sv = json.load(open(os.path.join(C, '_handedit', 'ai_check.json'), encoding='utf-8'))
+            check(card.get('default') == AI_ALT and (card.get('context') or {}).get('ai_concern') == 'the caption names a red square' and t.get('ai_asked') == 'alt',
+                  'the second draft is the card\'s default, with the AI\'s concern, marked as drafted after a request')
+            check(not items['hand_edit'].get('ai_deferrals') and 'ai_deferral' not in t, 'the deferral is gone once the figure has a draft')
+            check(len(sv.get('asks') or []) == 1 and sv['asks'][0]['outcome'] == 'done' and sv['asks'][0]['asks'][0].get('hint') and sv['outcome'] == 'done',
+                  'the request is one round of the saved check, with its hint; the check itself still stands')
         check(card.get('default') == AI_ALT and (card.get('context') or {}).get('suggested_by_ai'), 'the AI\'s draft is the card\'s default, marked as suggested by the AI')
         check(not any(x.get('alt') for x in wo.get('alt') or []), 'nothing is in the work order before a person adds it')
-        check([d['what'] for d in items['hand_edit'].get('ai_deferrals') or []] == ['Cover description'], 'what the AI left to a person is in the review page\'s data')
+        if not a.ask: check([d['what'] for d in items['hand_edit'].get('ai_deferrals') or []] == ['Cover description'], 'what the AI left to a person is in the review page\'s data')
         refused = core.add_entries(wo, [{'kind': 'alt', 'target': new_bare[0], 'value': card.get('default')}], items['addable'], 'handedit_case')
         check(not refused and (wo.get('alt') or [{}])[0].get('ai_draft') == 'approved', 'the person adds the draft as it is: marked approved')
         json.dump(wo, open(wo_p, 'w', encoding='utf-8'), indent=1)
@@ -156,7 +177,8 @@ def main():
     check(any(f['alt'] == want for f in after), 'the new alt text is in the result')
     if a.ai_check:
         md = open(os.path.join(C, 'review.md'), encoding='utf-8').read()
-        check('The AI left this to a person: **Cover description**' in md, 'review.md lists what the AI left to a person')
+        if a.ask: check('Cover description' not in md, 'review.md lists no deferral for a figure the AI drafted after a request')
+        else: check('The AI left this to a person: **Cover description**' in md, 'review.md lists what the AI left to a person')
         check('drafted by the AI, approved by handedit_case' in md, 'review.md says the alt text was drafted by the AI and approved by the reviewer')
         ck = h.get('ai_check') or {}
         check(ck.get('outcome') == 'done' and rec.get('cost_total_usd') == 0 and 'None' not in md, 'record.json holds the check (answered, $0) and review.md prints no None')

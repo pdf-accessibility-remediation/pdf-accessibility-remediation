@@ -928,18 +928,26 @@ def hand_edit_ai(R, data):
     for t in he.get('targets') or []:
         it = by_id.get(f'add:{t["kind"]}:{t["target"]}')
         if not it: continue
+        name = t['target'] if t['kind'] == 'alt' else f'page {t["target"]}'
+        for k in ('ai_concern', 'ai_asked', 'ai_deferral'): t.pop(k, None)           # a request may have changed these since the last refresh (#179)
         txt = (ans['alt'] if t['kind'] == 'alt' else ans['page_figures']).get(t['target'])
         if txt:
             t['ai'] = True; t['suggest'] = txt; it['default'] = txt
             it['context'].pop('suggested_from_before_edit', None); it['context']['suggested_by_ai'] = True
+            if ans['concern'].get(name): t['ai_concern'] = it['context']['ai_concern'] = ans['concern'][name]          # one line from the AI
+            else: it['context'].pop('ai_concern', None)
+            if name in ans['asked']: t['ai_asked'] = ans['asked'][name]                                                  # drafted after a request of the reviewer
         elif t['kind'] == 'alt' and t['target'] in ans['decoration']:
             t['ai_decoration'] = it['context']['ai_decoration'] = ans['decoration'][t['target']] or 'it says nothing'
+        elif ans['why_deferred'].get(name): t['ai_deferral'] = ans['why_deferred'][name]                                 # said why; the run page's Ask the AI for More asks again
     he.pop('ai_estimate', None)
     he['ai_check'] = {'model': s.get('model'), 'cost_usd': hecheck.total(s), 'date': s.get('date'), 'outcome': s.get('outcome'), 'words': hecheck.words(s)}
     he['text_checks'] = [{'page': p, **v} for p, v in sorted(ans['text'].items())]
     he['order_checks'] = [{'page': p, **v} for p, v in sorted(ans['order'].items())]     # #103: the AI's reading of each reading-order page
     he['table_checks'] = sorted(ans['tables'], key=lambda t: t['page'])                      # ... and of each changed table
     he['ai_deferrals'] = ans['deferrals']          # what the AI left to a person: shown in the summary, never applied
+    he['ai_unanswered'] = ans['unanswered']        # #179: requests of the reviewer with no usable answer: listed, nothing applied for them
+    he['ai_reads_as'] = {str(pg): v['reads_as'] for pg, v in sorted(ans['text'].items()) if v.get('reads_as')}   # what a page read again shows
     return True
 
 def refresh_ai_check(R):

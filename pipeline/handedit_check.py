@@ -1,6 +1,7 @@
 """handedit_check.py: the AI's check of a PDF edited by hand (issue #100). PAID, once, and only when you say yes.
 
     python handedit_check.py RUN_DIR [--dry-run] [--reply FILE] [--model ID] [--max-usd N] [--book-max-usd N] [--yes]
+    python handedit_check.py RUN_DIR --ask alt:<obj> [--hint TEXT] [--ask alt_long:<obj> …] [--ask reread:<page> …] [--asks FILE]
 
 RUN_DIR is a run made by `handedit.py import … --to review` that waits for its first review. One request goes to the AI with
 only what the import found (lib/hecheck.py): the figures that hold a new image or lost their tag (the ones with a card in the
@@ -12,6 +13,13 @@ is applied without that review.
     RUN_DIR/_handedit/ai_check.json            the request's answer, its cost and what was sent (a later run with the same
                                                figures, pages, model and instructions reuses it at no cost)
     RUN_DIR/_handedit/ai_check_estimate.json   the estimate (what the app's Spend shows, lib/costs.py)
+
+After a finished check, --ask sends the reviewer's own requests (#179), and only those: `alt:<obj>` (alt text for that figure; `page N` names a
+whole-page figure), `alt_long:<obj>` (alt text that ends with "Long description: …") and `reread:<page>` (that page's text read again from a sharper
+picture). `--hint TEXT` belongs to the --ask before it: one line, at most 300 characters, sent as the reviewer's words. --asks FILE reads
+[{"kind", "target", "hint"}] (the app's Spend writes it). The answers are merged into ai_check.json (other answers stay; a figure's deferral goes);
+a request whose answer is missing, or an alt_long answer with no "Long description:", is listed as unanswered and nothing is applied for it. The estimate
+is saved to RUN_DIR/_handedit/ai_ask_estimate.json. A request that fails or is cut off leaves the earlier answers as they were, and every charge counts.
 
 --dry-run prints and saves the estimate and stops (ESTIMATE=1 does the same). The step refuses before any request when its worst
 case passes --max-usd (default MAX_USD, else the per-request limit of lib/costs.py DEFAULT_LIMITS), when the PDF's spending so
@@ -51,15 +59,45 @@ def refresh(R):
         core.refresh_ai_check(R)
     except Exception as e: print(f'note: the review page\'s data was not updated ({type(e).__name__}: {e}); it reads the answers when it opens')
 
+def say_unanswered(out):
+    """The requests of the latest round that got no usable answer, in words (nothing is applied for them)."""
+    for u in ((out.get('asks') or [{}])[-1].get('unanswered') or []):
+        print(f'unanswered: {u["kind"]} {u["target"]}: {u["why"]}')
+
 def num(name, default):
     try: return float(os.environ.get(name) or default)
     except ValueError: sys.exit(f'refused: {name} must be a number: {os.environ.get(name)}')
+
+class AskAction(argparse.Action):
+    """--ask KIND:TARGET, kept in order, so a --hint after it belongs to it."""
+    def __call__(self, parser, ns, value, option_string=None):
+        kind, _, target = value.partition(':')
+        if not target: parser.error(f'--ask takes KIND:TARGET, for example alt:12 0 or reread:3 (got {value!r})')
+        ns.ask_list.append({'kind': kind.strip(), 'target': target.strip()})
+
+class HintAction(argparse.Action):
+    def __call__(self, parser, ns, value, option_string=None):
+        if not ns.ask_list: parser.error('--hint goes after the --ask it belongs to')
+        ns.ask_list[-1]['hint'] = value
+
+def read_asks(args):
+    """The requests of --ask and --asks FILE, uncleaned ([] when there are none); exits 1 when the file can't be read."""
+    raw = list(args.ask_list)
+    if args.asks:
+        try:
+            with open(os.path.abspath(args.asks), encoding='utf-8') as f: more = json.load(f)
+        except (OSError, ValueError) as e: sys.exit(f'refused: the requests in {args.asks} cannot be read ({e})')
+        if not isinstance(more, list): sys.exit(f'refused: {args.asks} must hold a list of requests')
+        raw += more
+    return raw
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument('run_dir'); ap.add_argument('--dry-run', action='store_true'); ap.add_argument('--reply', default=None)
     ap.add_argument('--model', default=None); ap.add_argument('--yes', action='store_true')
     ap.add_argument('--max-usd', type=float, default=None); ap.add_argument('--book-max-usd', type=float, default=None)
+    ap.add_argument('--ask', action=AskAction, metavar='KIND:TARGET'); ap.add_argument('--hint', action=HintAction)
+    ap.add_argument('--asks', default=None, metavar='FILE'); ap.set_defaults(ask_list=[])
     args = ap.parse_args(argv)
     R = os.path.abspath(args.run_dir)                         # from the folder the command runs in, as run_api.sh's paths are (#144)
     reply_file = os.path.abspath(args.reply) if args.reply else None
@@ -71,20 +109,29 @@ def main(argv=None):
     prompt = open(prompt_file, encoding='utf-8').read()
     model = args.model or os.environ.get('MODEL') or re.search(r"^DEFAULT_MODEL = '([^']+)'", open(os.path.join(HERE, 'decide.py'), encoding='utf-8').read(), re.M).group(1)
     if model.startswith('auto:'): sys.exit(f'refused: {model} is a choice of the work order\'s step, not a model: name one (--model or MODEL=, for example anthropic/claude-sonnet-5.5)')
-    try: p = hecheck.plan(R, prompt, os.path.basename(prompt_file), model)
+    raw = read_asks(args); asks = None
+    if raw or args.asks:
+        try: asks, refused = hecheck.clean_asks(raw, hecheck.saved(R))
+        except hecheck.Stop as e: sys.exit(f'refused: {e}')
+        for r in refused: print(f'not sent: {r["kind"] or "request"} {r["target"] if r["target"] is not None else ""}: {r["why"]}')
+        if not asks: sys.exit('refused: no request is left to send')
+    try: p = hecheck.plan(R, prompt, os.path.basename(prompt_file), model, asks=asks)
     except hecheck.Stop as e: sys.exit(f'refused: {e}')
-    print(f'AI check of the hand edit: {len(p["items"])} figure(s), {len(p["texts"])} page(s) of changed text, '
-          f'{len(p["orders"])} page(s) of changed reading order, {len(p["tabs"])} changed table(s) · {model}')
+    what = 'AI requests for the hand edit' if asks else 'AI check of the hand edit'
+    print(f'{what}: {len(p["items"])} figure(s), {len(p["texts"])} page(s) of changed text'
+          + ('' if asks else f', {len(p["orders"])} page(s) of changed reading order, {len(p["tabs"])} changed table(s)') + f' · {model}')
     if p.get('note'): print('note: ' + p['note'])
     s = hecheck.saved(R)
-    if hecheck.reusable(s, p) and not reply_file:
+    if not asks and hecheck.reusable(s, p) and not reply_file:
         print(f'AI check of the hand edit: already made with the same figures, pages, model and instructions: no cost (${s.get("cost_usd") or 0:.4f} was paid before)')
         refresh(R); return 0
     if reply_file:
         try: text = open(reply_file, encoding='utf-8').read()
         except OSError as e: sys.exit(f'refused: the saved reply {reply_file} cannot be read ({e})')
-        out = hecheck.from_reply(R, p, text)
-        print(f'AI check of the hand edit: saved reply used, no cost ({hecheck.words(out)})'); refresh(R); return 0
+        try: out = hecheck.from_reply(R, p, text)
+        except hecheck.Stop as e: sys.exit(f'failed: {e}')
+        print(f'{what}: saved reply used, no cost ({hecheck.words(out)})'); say_unanswered(out); refresh(R)
+        return 0 if not asks or out['asks'][-1]['outcome'] == 'done' else 1
     load_env()
     key = os.environ.get('OPENROUTER_API_KEY')
     try:
@@ -99,10 +146,10 @@ def main(argv=None):
         try: credit = get('https://openrouter.ai/api/v1/key', key).get('data', {}).get('limit_remaining')
         except (urllib.error.URLError, TimeoutError, ValueError): credit = None
     if isinstance(credit, (int, float)) and not isinstance(credit, bool): est['credit_available_usd'] = round(float(credit), 4)
-    est_path = os.path.join(R, hecheck.ESTIMATE)
+    est_path = os.path.join(R, hecheck.ASK_ESTIMATE if asks else hecheck.ESTIMATE)
     with open(est_path, 'w', encoding='utf-8') as f: json.dump(est, f, indent=1)
     spent = costs.book_spent(R)
-    print(f'AI check of the hand edit: Max Estimated Cost: ${worst:.2f} · Limit: ${max_usd:.2f}')
+    print(f'{what}: Max Estimated Cost: ${worst:.2f} · Limit: ${max_usd:.2f}')
     if worst > max_usd:
         sys.exit(f'refused before any AI request: the check could cost up to ${worst:.2f}, more than the limit of ${max_usd:.2f}. '
                  f'To run it, raise the limit for this run: MAX_USD={int(worst) + 1}')
@@ -119,7 +166,12 @@ def main(argv=None):
     send = aisend.openrouter(key, 600)                        # the other AI steps' sender: its one retry rule, a timeout counted at its worst case
     try: out = hecheck.execute(R, p, send, worst=worst, limits={'check': (max_usd, 0.0), 'per-PDF': (book_max, spent)})
     except hecheck.Stop as e: sys.exit(f'failed: {e}')
-    print(f'AI check of the hand edit: ${out.get("cost_usd") or 0:.4f} · {hecheck.words(out)}')
+    if asks:
+        r = out['asks'][-1]
+        print(f'{what}: ${(r.get("cost_usd") or 0) + (r.get("worst_usd") or 0):.4f} · the reply was {"answered" if r["outcome"] == "done" else {"cut_off": "cut off", "unreadable": "unreadable", "failed": "a failure"}[r["outcome"]] + ", so the earlier answers stay as they were"}')
+        say_unanswered(out); refresh(R)
+        return 0 if r['outcome'] == 'done' else 1
+    print(f'{what}: ${out.get("cost_usd") or 0:.4f} · {hecheck.words(out)}')
     refresh(R)
     return 0 if out['outcome'] == 'done' else 1
 

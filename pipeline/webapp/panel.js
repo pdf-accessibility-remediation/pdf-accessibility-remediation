@@ -579,7 +579,64 @@ function aiCheckBlock(s) {
   h += '<div class="pp-row">';
   if (again) h += '<button type="button" id="pp-ai-est" data-act="ai-estimate">' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
   if (e && again && !e.blocked) h += '<button type="button" class="pp-primary" id="pp-ai-spend" data-act="ai-check" data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Draft with the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
-  return h + '</div>';
+  return h + '</div>' + askBlock(c);
+}
+// Ask the AI for More (#179): after a finished check, requests for particular figures and pages. The picks live in askDraft (not the DOM), so the
+// page's refresh never loses a hint; Spend shows only while the picks are exactly the ones the estimate on disk was made for.
+let askDraft = {}, askCur = null;
+const HINT_MAX = 300;
+function oneLine(t, n) {
+  t = String(t || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+  return t.length <= n ? t : t.slice(0, n - 1).trimEnd() + '…';
+}
+function askList(c) {
+  const a = c && c.asks, out = []; if (!a) return out;
+  for (const f of a.figures) {
+    const d = askDraft['f:' + f.target] || {}, ch = d.choice !== undefined ? d.choice : (f.ticked ? 'alt' : 'none');
+    if (ch === 'none') continue;
+    const h = oneLine(d.hint, HINT_MAX); out.push(Object.assign({ kind: ch, target: f.target }, h ? { hint: h } : {}));
+  }
+  for (const g of a.pages) { const d = askDraft['p:' + g.page]; if (d !== undefined ? d : g.ticked) out.push({ kind: 'reread', target: g.page }); }
+  return out;
+}
+const askKey = l => JSON.stringify(l.map(x => [x.kind, x.target, x.hint || '']));
+function askSync() {                                              // the buttons follow the picks, without redrawing the form
+  const c = askCur, l = askList(c), e = c && c.asks && c.asks.estimate;
+  const est = $('pp-ask-est'), sp = $('pp-ask-spend');
+  if (est) est.disabled = !l.length;
+  if (sp) sp.hidden = !(e && !e.blocked && l.length && askKey(l) === askKey(e.asks));
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.classList || !t.classList.contains('pp-ask')) return;
+  const k = t.dataset.k;
+  if (k === 'choice' || k === 'hint') { const d = askDraft['f:' + t.dataset.t] = askDraft['f:' + t.dataset.t] || {}; d[k] = t.value; }
+  else if (k === 'page') askDraft['p:' + t.dataset.t] = t.checked;
+  askSync();
+});
+function askBlock(c) {
+  askCur = c; const a = c.asks; if (!a || !c.done || c.done.outcome !== 'done') return '';
+  const kinds = [['none', 'Nothing'], ['alt', 'Alt Text'], ['alt_long', 'Alt Text and Long Description']];
+  let h = '<h3>' + esc(tc('Ask the AI for More')) + '</h3><p>Pick what the AI should do for a figure or page, with a hint in your own words if it helps (for example "placeholder for a map of Oʻahu" or "under 20 words"). Only what you pick is sent, and the answers are added to the ones above.</p>';
+  if (a.unanswered && a.unanswered.length) h += '<p class="pp-note">Not answered by the AI last time: ' + a.unanswered.map(u => esc((u.kind === 'reread' ? 'PDF ' + u.target : 'figure ' + u.target) + ' (' + u.why + ')')).join('; ') + '.</p>';
+  const state = f => f.state === 'drafted' ? 'the AI drafted alt text' + (f.asked ? ' (after your request)' : '') : f.state === 'decoration' ? 'the AI called it decoration' : 'no draft' + (f.why ? ': ' + f.why : '');
+  a.figures.forEach((f, i) => {
+    const d = askDraft['f:' + f.target] || {}, ch = d.choice !== undefined ? d.choice : (f.ticked ? 'alt' : 'none');
+    h += '<div class="pp-row pp-askrow"><label for="pp-ask-c' + i + '">' + esc('Figure on PDF ' + f.page + ' (' + (f.edit === 'lost_tag' ? 'lost its tag' : 'new image') + '; ' + state(f) + ')') + '</label>' +
+      '<select id="pp-ask-c' + i + '" class="pp-ask" data-k="choice" data-t="' + esc(f.target) + '">' + kinds.map(k => '<option value="' + k[0] + '"' + (k[0] === ch ? ' selected' : '') + '>' + esc(k[1]) + '</option>').join('') + '</select>' +
+      '<input type="text" class="pp-ask" data-k="hint" data-t="' + esc(f.target) + '" maxlength="' + HINT_MAX + '" value="' + esc(d.hint || '') + '" placeholder="Hint (optional)" aria-label="' + esc('Hint for the figure on PDF ' + f.page) + '"></div>';
+  });
+  a.pages.forEach((g, i) => {
+    const d = askDraft['p:' + g.page], on = d !== undefined ? d : g.ticked;
+    h += '<div class="pp-row pp-askrow"><label><input type="checkbox" class="pp-ask" data-k="page" data-t="' + g.page + '"' + (on ? ' checked' : '') + '> ' +
+      esc(tc('Read Again') + ': PDF ' + g.page + (g.verdict ? ' (the AI said ' + g.verdict + ')' : '')) + '</label></div>';
+  });
+  const e = a.estimate;
+  if (e) h += '<p>' + esc(tc('Max Estimated Cost')) + ': $' + Number(e.ceiling_usd).toFixed(2) + ' (' + esc((e.asks || []).length + ' request' + ((e.asks || []).length === 1 ? '' : 's')) + ')' +
+    (e.note ? ' ' + esc(e.note) : '') + '</p>' + (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '');
+  const l = askList(c), same = e && !e.blocked && l.length && askKey(l) === askKey(e.asks || []);
+  h += '<div class="pp-row"><button type="button" id="pp-ask-est" data-act="ai-ask-estimate"' + (l.length ? '' : ' disabled') + '>' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
+  if (e && !e.blocked) h += '<button type="button" class="pp-primary" id="pp-ask-spend" data-act="ai-ask"' + (same ? '' : ' hidden') + ' data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Ask the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
+  return h + '</div><p class="pp-note" id="pp-ask-note"></p>';
 }
 function waitingBlock(s) {
   const w = s.waiting, active = (s.jobs || []).filter(j => j.status === 'queued' || j.status === 'running');
@@ -843,10 +900,12 @@ box.addEventListener('click', async e => {
       return poll(true);
     } catch (e) { return msg('The app is not running. ' + START, false, true); }
   }
-  if (act === 'ai-estimate' || act === 'ai-check') {              // the AI check of a hand edit: a free estimate, then its own Spend
+  if (act === 'ai-estimate' || act === 'ai-check' || act === 'ai-ask-estimate' || act === 'ai-ask') {   // the AI check of a hand edit: a free estimate, then its own Spend (#179: the same for the reviewer's requests)
     b.disabled = true;
     try {
-      const [c, r] = await api(API + '/' + act, act === 'ai-check' ? { fingerprint: b.dataset.fp } : {});
+      const body = act === 'ai-check' ? { fingerprint: b.dataset.fp } : act === 'ai-ask-estimate' ? { asks: askList(askCur) } :
+        act === 'ai-ask' ? { fingerprint: b.dataset.fp, asks: askList(askCur) } : {};
+      const [c, r] = await api(API + '/' + act, body);
       if (c !== 202) { b.disabled = false; return msg(r.error || 'The app refused this.', false, true); }
       await poll(true); const hd = $('jh-' + r.job.id); if (hd) hd.focus(); return;
     } catch (e) { b.disabled = false; return msg('The app is not running. ' + START, false, true); }
