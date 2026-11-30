@@ -540,13 +540,27 @@ count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
 ### Group approval
 
-Each language fold has up to three buttons (#124, #132). None touches a low-confidence row, a row whose answer varies from
+Each language fold has up to three buttons (#124, #132).
+
+- **"Undo (N)"** (round 32, Patrick) appears beside a group approval once it is used, its screen-reader name saying what
+  it undoes ("Undo Approve All on This Page, 22 word forms"). It returns to "Not reviewed" exactly the rows that approval
+  set and that still hold it: a row changed by hand since keeps the person's choice, and the two fold-wide buttons' rows
+  count on every page. The result is saved like any choice, the status line says "22 word forms returned to Not
+  reviewed.", and focus goes back to the approval's button. It stays until the next group approval in that language
+  (page changes included); N counts the rows it would still return. The approval buttons themselves don't change.
+- **The "i"** (round 32, Patrick), a grey circular button after the bar's last button, named "About these buttons",
+  opens the "Details" pop-up: one line for each button the bar shows, and one for "Undo". It opens when the pointer rests
+  on the "i" and stays while the pointer is on the "i" or the pop-up, closing 300 ms after it leaves both; opened by a
+  click, a tap, Enter or Space it stays until closed. Its "×" ("Close") or Escape closes it without moving the pointer,
+  and focus goes back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay
+  whole on the screen, also at 375 px; it may cover rows while open. The "i" is 24 × 24 px in the page's grey (6.0:1
+  light, 7.1:1 dark); the pop-up has the panel's background and text (WCAG 1.4.13). None touches a low-confidence row, a row whose answer varies from
 place to place, or a publisher's tag, and a single decision is the same as before.
 
 - **"Approve All on This Page (N)"** approves the rows on the page shown that the AI tagged with high confidence, never
   words in Chinese characters alone, and nothing on other pages (it was "Approve All Shown" before pages; a decision keeps
-  the stored value `all_shown`, so older drafts still read "(in a group approval)"). Where a language has more than one
-  page, a line under the bar says that it covers this page only, and that the other two buttons cover every page. A button
+  the stored value `all_shown`, so older drafts still read "(in a group approval)"). What each button covers is in the
+  bar's "Details" pop-up (below; before round 32, a line under the bar on languages with more than one page). A button
   for a whole language waits for #162 (Language step: decide dictionaries' languages by their entries, and leave catalogs'
   scientific names untagged).
 - **"Approve Characters with Matching Readings (N)"** approves every undecided row of the fold, shown or not, that is

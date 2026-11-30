@@ -194,8 +194,8 @@ def test_group_approval_is_on_with_its_two_buttons():
     i = page.index('data-lang="bulk"'); assert page.rfind('LANG_BULK && g.bulk ?', 0, i) > i - 120     # each button only under the switch
     i = page.index('data-lang="readings"'); assert page.rfind("LANG_BULK && (g.reading_ids || []).length ?", 0, i) > i - 120
     assert '>Approve All on This Page (' in page and '>Approve Characters with Matching Readings (' in page   # review 31: pages
-    assert "langSet(r.id, 'approved', undefined, 'all_shown')" in page and "langSet(id, 'approved', undefined, 'readings')" in page
-    assert "if (r.bulk && !(state.decisions[r.id] || {}).status)" in page                   # Approve All on This Page: its own rows only
+    assert "for (const id of ids) langSet(id, 'approved', undefined, 'all_shown');" in page and "langSet(id, 'approved', undefined, 'readings')" in page
+    assert "filter(r => r.bulk && !(state.decisions[r.id] || {}).status)" in page           # Approve All on This Page: its own rows only
     assert "else if (act === 'clear' || act === 'keep' || act === 'drop') {" in page        # #159: one handler for a row's own choices
     assert "' (in a group approval: matching reading)'" in page and "' (in a group approval)'" in page   # a restored draft says how
 
@@ -381,7 +381,7 @@ def _pager_js(cases, folder):
             + chunk('const langRows = {};', '// The section') + chunk('function langBar(g) {', 'function langFold(g) {')
             + '\nconst cases = ' + json.dumps(cases) + ';\nLANGS.groups = cases.map(c => c.g);\n'
             + 'const out = cases.map(c => { langPage[c.g.group] = c.p; langRows[c.g.group] = c.rows || []; Object.assign(state.decisions, c.dec || {}); '
-            + 'return {pager: langPager(c.g, "t"), note: langNote(c.g), bar: langBar(c.g)}; });\n'
+            + 'return {pager: langPager(c.g, "t"), note: langInfo(c.g), bar: langBar(c.g)}; });\n'
             + '(typeof print === "function" ? print : console.log)(JSON.stringify(out));')
     cmd = js_file_cmd(code, folder)
     assert len(code) > ARG_MAX_LINUX or len(cases) == 1                     # the cases that broke CI are this large
@@ -409,9 +409,15 @@ def test_pages_come_in_blocks_of_ten_with_arrows_only_where_a_block_is(tmp_path)
     assert 'aria-label="Page 45" aria-current="page">45<' in a and 'aria-label="Go to Page" title="Go to Page">...<' in a
     assert '<label for="lang-gi-0t">Go to Page</label>' in a and 'aria-describedby="lang-ge-0t"' in a and 'aria-controls="lang-go-0t"' in a
     assert 'id="lang-gi-1t"' in b                                                                             # ids per fold
-    assert out[0]['note'] == '<p class="lang-meta lang-note">"Approve All on This Page" approves only the word forms on this page.</p>'
-    assert out[4]['note'].endswith('"Approve Characters with Matching Readings" and "Approve Forms Decided by Their Printed Reading" '
-                                   'approve every matching word form of this language, on every page.</p>')
+    # round 32 (Patrick, item 1): the help line moved into the "i"'s "Details" pop-up, one line per button the bar shows
+    assert '<p>&quot;Approve All on This Page&quot; approves only the word forms on this page that the AI tagged with high confidence.' in out[0]['note']
+    assert 'Matching Readings' not in out[0]['note'] and out[0]['note'].count('<p>') == 2                     # Approve All, and Undo
+    assert 'Matching Readings&quot; approves every matching word form of this language, on every page' in out[4]['note']
+    assert 'Printed Reading&quot; approves every matching word form of this language, on every page' in out[4]['note']
+    assert out[4]['note'].count('<p>') == 4 and '&quot;Undo&quot; returns the rows that button approved to &quot;Not reviewed&quot;' in out[4]['note']
+    assert 'aria-label="About these buttons" aria-expanded="false" aria-controls="lang-pop-4"' in out[4]['note'] and 'id="lang-pop-4" hidden' in out[4]['note']
+    assert '<h3 class="lang-pop-h">Details</h3>' in out[0]['note'] and 'data-lang="popx" aria-label="Close"' in out[0]['note']
+    assert out[0]['bar'].index('data-lang="bulk"') < out[0]['bar'].index('class="lang-i"') < out[0]['bar'].index('not reviewed')   # after the last button
 
 def test_the_fold_counts_the_whole_language_and_approves_one_page(tmp_path):
     """review 31: the bar's "not reviewed" counts every word form of the language (the server's ids), not the page's;
@@ -432,3 +438,68 @@ def test_the_summary_sends_every_id_and_the_page_size():
     assert s['page'] == core.LANG_PAGE == 25                                    # Patrick, round 12: 25 a page
     assert g['ids'] == [r['id'] for r in core.language_rows(items, g['group'])['rows']]
 
+
+
+def _undo_js(code_tail, folder):
+    """Round 32 (Patrick, item 2): the page's own LUNDO, langUndoLeft and langUndoBtn (with langBar) run in a JS engine."""
+    import subprocess
+    from test_dates import js_runner, js_file_cmd
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
+    def chunk(start, end): i = page.index(start); return page[i:page.index(end, i)]
+    code = (chunk('const esc = ', '\n') + '\n' + chunk('function fmtN(', '\n') + '\n'
+            + 'const LANG_BULK = true; const state = {decisions: {}}; const LANGS = {groups: [], page: 25};\n'
+            + 'function langReadingLeft(g) { return g.reading_ids || []; } function langRuleLeft(g) { return g.rule_ids || []; }\n'
+            + chunk('const langRows = {};', '// The section') + chunk('function langBar(g) {', 'function langFold(g) {') + code_tail
+            + '\n(typeof print === "function" ? print : console.log)(JSON.stringify(out));')
+    out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+def test_undo_returns_exactly_the_rows_a_group_approval_set(tmp_path):
+    """Item 2: after each of the three group approvals, "Undo (N)" names what it undoes and returns to "Not reviewed" only
+    the rows that action approved and that still hold that approval; a row changed by hand in between keeps the person's
+    choice; the fold-wide buttons' rows count on every page (ids not on the page shown)."""
+    out = _undo_js(r'''
+const g = {group: 'Chinese', count: 60, bulk: 3, ids: [], reading_ids: ['r1', 'r2', 'r3'], rule_ids: ['p1', 'p2']};
+for (let i = 0; i < 60; i++) g.ids.push('w' + i);
+LANGS.groups = [g]; langRows.Chinese = [{id: 'w0', bulk: true}, {id: 'w1', bulk: true}, {id: 'w2', bulk: true}];
+const set = (id, bulk) => { state.decisions[id] = {status: 'approved', bulk}; };
+const out = {};
+// "Approve All on This Page": three rows; then w1 changed by hand
+['w0', 'w1', 'w2'].forEach(id => set(id, 'all_shown')); LUNDO.Chinese = {act: 'bulk', ids: ['w0', 'w1', 'w2']};
+state.decisions.w1 = {status: 'changed', value: 'ja'};
+out.bulk = {left: langUndoLeft('Chinese'), btn: langUndoBtn(g, 'bulk'), other: langUndoBtn(g, 'readings'), bar: langBar(g)};
+// "Approve Characters with Matching Readings": rows on other pages too (r1..r3 are not on the page shown)
+['r1', 'r2', 'r3'].forEach(id => set(id, 'readings')); LUNDO.Chinese = {act: 'readings', ids: ['r1', 'r2', 'r3']};
+state.decisions.r3 = {status: 'rejected'};
+out.readings = {left: langUndoLeft('Chinese'), btn: langUndoBtn(g, 'readings'), gone: langUndoBtn(g, 'bulk')};
+// "Approve Forms Decided by Their Printed Reading", then one row re-approved by hand (no group approval any more)
+['p1', 'p2'].forEach(id => set(id, 'printed_reading')); LUNDO.Chinese = {act: 'printed_reading', ids: ['p1', 'p2']};
+state.decisions.p2 = {status: 'approved'};
+out.printed = {left: langUndoLeft('Chinese'), btn: langUndoBtn(g, 'printed_reading')};
+state.decisions.p1 = {status: 'approved'}; out.none = langUndoBtn(g, 'printed_reading');
+''', tmp_path)
+    assert out['bulk']['left'] == ['w0', 'w2'] and out['bulk']['other'] == ''
+    assert out['bulk']['btn'] == '<button type="button" class="lang-undo" data-lang="undo" aria-label="Undo Approve All on This Page, 2 word forms">Undo (2)</button>'
+    assert out['bulk']['bar'].index('data-lang="bulk"') < out['bulk']['bar'].index('data-lang="undo"') < out['bulk']['bar'].index('data-lang="readings"')
+    assert out['readings']['left'] == ['r1', 'r2'] and 'Undo Approve Characters with Matching Readings, 2 word forms' in out['readings']['btn']
+    assert out['readings']['gone'] == ''                                     # the next group approval replaced the earlier undo
+    assert out['printed']['left'] == ['p1'] and 'aria-label="Undo Approve Forms Decided by Their Printed Reading, 1 word form">Undo (1)<' in out['printed']['btn']
+    assert out['none'] == ''                                                 # nothing left to undo: no button
+
+def test_round32_page_rules():
+    """Items 1 and 2: the "i" pop-up opens on hover and on selection, closes 300 ms after the pointer leaves both, stays when
+    opened by a click, a tap or the keyboard; "×" and Escape close it and focus goes back to the "i"; an undo records
+    exactly what each group approval set, announces the result and puts focus back on the approval's button."""
+    page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "if (act === 'info') { const kb = e.detail === 0; if (LPOP && LPOP.btn === b && LPOP.pinned) langPopClose(kb); else langPopOpen(b, true, kb); return; }" in page
+    assert "langPopOpen(i, false, false)" in page and "LPOP.timer = setTimeout(() => langPopClose(false), 300);" in page
+    assert "if (to === LPOP.btn || to === LPOP.pop) return;" in page                        # crossing between them keeps it
+    assert "document.addEventListener('keydown', e => { if (e.key === 'Escape' && LPOP) { e.preventDefault(); e.stopPropagation(); langPopClose(true); } }, true);" in page
+    assert "if (act === 'popx') { langPopClose(true); return; }" in page and "if (focusBack && btn.isConnected) btn.focus();" in page
+    assert "const x = Math.max(16, Math.min(ir.right - pw, window.innerWidth - 16 - pw));" in page   # whole on the screen
+    assert ".lang-i { width: 24px; height: 24px; min-width: 24px;" in page and "border: 1.5px solid var(--muted); color: var(--muted);" in page
+    assert "if (ids.length) LUNDO[group] = { act, ids };" in page and page.count("if (ids.length) LUNDO[group] = { act, ids };") == 3
+    assert "live.textContent = fmtN(ids.length) + ' word form' + (ids.length === 1 ? '' : 's') + ' returned to Not reviewed.';" in page
+    assert "langRefocus(group, u.act);" in page and "function langNote(" not in page
