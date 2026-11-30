@@ -157,7 +157,7 @@ def uploaded_again(s, ej):
     return p if p and _sha_now(p) == sha else None
 
 def current_check_prompt():
-    """The AI check of a hand edit's prompt (handedit_check_v1.md): its sha256[:16] as handedit_check.py computes it, or None."""
+    """The AI check of a hand edit's prompt (handedit_check_v2.md): its sha256[:16] as handedit_check.py computes it, or None."""
     import hashlib
     from lib import hecheck
     p = hecheck.prompt_path(config.PIPELINE)                  # the one lookup handedit_check.py uses, so the two always read the same file

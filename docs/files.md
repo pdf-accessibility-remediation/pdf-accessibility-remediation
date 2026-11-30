@@ -63,7 +63,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `review_ocr.py` | Records a reviewer's verdict on a PDF's OCR text, or opens the OCR-only review page (see [review_ocr.py](#review_ocrpy)) |
 | `manual_checks.py` | The accessibility evaluation from the terminal: `--show`, `--record pac\|screen-reader FILE.json [--for-sha SHA]`, `--refresh`, `--template pac\|screen-reader`; through `review/manual.py` |
 | `handedit.py` | A PDF edited by hand in Acrobat: exports a copy, and brings an edited one back as a new run (see [handedit.py](#handeditpy)) |
-| `handedit_check.py` | The AI's check of a PDF edited by hand: drafts for the figures and changed text it touched (see [handedit_check.py](#handedit_checkpy)) |
+| `handedit_check.py` | The AI's check of a PDF edited by hand: drafts for the figures it touched and opinions on the changed text, reading order and tables (see [handedit_check.py](#handedit_checkpy)) |
 | `app.py` | The app: one start command, then a run's page in the browser with buttons that run `review_workorder.py`'s own commands as queued jobs. See [The app](app.md) |
 | `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
@@ -229,7 +229,7 @@ It swaps one section with the next in a copy of a tagged sample (default hawaii3
 
 It takes the result of a run from its saved reply, replaces one figure's image in an exported copy, brings it back for review (no AI call), writes its alt by hand, and applies it. It checks the figure found, the hashes, the safety checks and the alt texts, and prints what `apply.py` changed again.
 
-`python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check]`. A relative `DIR` is taken from the folder you run the tool in. With `--ai-check` it also runs the AI check from a saved reply it writes itself (no cost) and checks that the draft is only a suggestion until it is approved. PASS/FAIL per check, exit 1 on any FAIL. Local, no AI, veraPDF off.
+`python3 tools/handedit_case.py [--case image|reorder|table] [--edit header|scope] [--book hawaii3] [--out DIR] [--ai-check]`. A relative `DIR` is taken from the folder you run the tool in. `--case reorder` swaps a section in the copy's tag tree instead, and `--case table` changes a table's header cell (`--edit header` makes it a data cell, `--edit scope` flips its scope); the table case needs a book that has a table, `--book migrant`. They check that import lists only that change. With `--ai-check` it also runs the AI check from a saved reply it writes itself (no cost) and checks that the answer is only a suggestion until it is approved. PASS/FAIL per check, exit 1 on any FAIL. Local, no AI, veraPDF off.
 
 ## Shared helpers (`lib/`)
 

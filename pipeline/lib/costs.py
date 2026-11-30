@@ -369,8 +369,8 @@ def handedit_estimate(R, limits=None, credit_read=None):
     elif credit is None: blocked = {'code': 'no_credit', 'words': 'The credit couldn\'t be checked, so the cost can\'t be compared with it.'}
     covered = {'estimate': {k: v for k, v in e.items() if k not in ('credit_available_usd', 'cap_usd')}, 'spent': spent}
     return {'schema': SCHEMA, 'kind': 'handedit_check', 'model': model, 'claude': claude, 'prices_checked': prices, 'prompt_sha256': e.get('prompt_sha256'),
-            'requests': 1, 'images': int(e.get('figures') or 0) + int(e.get('text_pages') or 0), 'figures': int(e.get('figures') or 0),
-            'text_pages': int(e.get('text_pages') or 0), 'input_tokens': e.get('input_est'), 'ceiling_usd': round(worst, 4), 'per_call_ceiling_usd': worst,
+            'requests': 1, 'images': int(e.get('figures') or 0) + int(e.get('text_pages') or 0) + int(e.get('order_pages') or 0) + int(e.get('tables') or 0),
+            'figures': int(e.get('figures') or 0), 'text_pages': int(e.get('text_pages') or 0), 'order_pages': int(e.get('order_pages') or 0), 'tables': int(e.get('tables') or 0), 'input_tokens': e.get('input_est'), 'ceiling_usd': round(worst, 4), 'per_call_ceiling_usd': worst,
             'spent_before_usd': spent, 'limits': {'per_call_usd': L['per_call_usd'], 'per_book_usd': L['per_book_usd']}, 'credit_usd': credit, 'fits': fits,
             'blocked': blocked, 'expected': None, 'note': e.get('note'),
             'fingerprint': hashlib.sha256(json.dumps(covered, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),

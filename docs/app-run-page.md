@@ -87,9 +87,9 @@ A run made from an edited copy says which run it came from, with a link.
 
 ### Draft with the AI
 
-An edited copy that waits for its review can ask the AI for a first draft (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). **Draft with the AI** on its run page works in two steps:
+An edited copy that waits for its review can ask the AI for a first draft of the alt text and an opinion on the changed text, reading order and tables (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). **Draft with the AI** on its run page works in two steps:
 
-1. **Get an Estimate** is free. It shows the **Max Estimated Cost**, usually a few cents, and how many figures and changed pages would be sent.
+1. **Get an Estimate** is free. It shows the **Max Estimated Cost**, usually a few cents, and how many figures, changed pages, reading-order pages and tables would be sent.
 2. **Draft with the AI** sends the one request, with the cost shown on the button. It is refused when the estimate changed since it was shown, or when it is over the limits or the credit.
 
 The drafts appear on the review page's cards as suggestions. Nothing is applied without the review. Once the check has run, the card shows what it did and what it cost.
