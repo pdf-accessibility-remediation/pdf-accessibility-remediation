@@ -223,12 +223,22 @@ It opens with one paragraph, the same on every PDF:
   focus stays on the button and the status line says the result. The button bar sits midway: 6 px from the legend line
   ("Places of "…"") and 6 px from the first place (item 7, measured at 800 and 375 px, light and dark). The bar scrolls
   with the list, so a long list shows more places (Patrick, round 26). While a fold's places load, "Loading the
-  places…" sits midway in the box, 6 px from the legend line and 6 px from the box's inner edge (round 26).
-  "Add a Word Form"'s list is a scrolling box like the folds' (18 em high), taller: 28 em (420 px); tabbing to a place
-  scrolls it into view (round 26). Its search shows "Searching the PDF…" above the box, not inside it.
-- **The word form in a place's context** is shown in a pill (round 26, Patrick): bold, on a light tint with a thin
-  border and rounded ends (light: text 14.5:1 on the tint, the border 3.4:1 on the panel; dark: 12.2:1 and 3.9:1); in
-  forced-colors mode the border and bold stay. It is used in every place list and in each row's own line of context,
+  places…" sits midway between the box's top line and its bottom line as seen: its ink 14 px from each at 1:1 (one
+  pixel either way at some scroll positions; round 28, measured to the visible lines). "Add a Word Form"'s list is a
+  scrolling box like the folds' (18 em high), taller: 28 em (420 px); tabbing to a place scrolls it into view (round
+  26). Its search shows "Searching the PDF…" above the box, not inside it.
+- **The scrollbar** of a place list runs flush from the box's top line to its bottom border (round 28, Patrick): the
+  box no longer scrolls itself (its scrollbar started under the legend, about 9 px below the line); a list inside it
+  scrolls, reaching up to the line's inner edge, the legend still on the line and drawn over the list (scrolled places
+  pass under it). The box keeps its height and the places their place. At phone width a legend that wraps onto two
+  lines (a long word form) sits lower than the list's fixed offset assumes, so those boxes keep a gap of about 11 px.
+- **A closed "Places (N)" fold** has its text centred as seen: 14 px from its top and bottom lines at 1:1 (round 28,
+  Patrick; it was 15 and 12; the box is 1 px taller so the space splits evenly).
+- **The language lists are as tall as the buttons beside them** (33.75 px; round 28, Patrick; 29.5 px before), with
+  their text start and arrow unchanged.
+- **The word form in a place's context** is shown in a pill (round 26, Patrick): on a light tint with a thin border
+  and rounded ends, not bold (round 28: the pill alone marks it; light: text 14.5:1 on the tint, the border 3.4:1 on
+  the panel; dark: 12.2:1 and 3.9:1); in forced-colors mode the border stays. It is used in every place list and in each row's own line of context,
   where it replaces the [brackets] the language step put round the place (only the bracketed words that are the form;
   other brackets in the text stay). Punctuation printed against the form ("(Ton'ishō", "Ishinpō,") stays outside the
   pill; a form broken at a line end ("scrip- ture") is one pill; a pill that wraps keeps its rounded ends on each line,

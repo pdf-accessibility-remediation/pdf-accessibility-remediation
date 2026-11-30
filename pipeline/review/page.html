@@ -127,9 +127,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-info { grid-column: 2; grid-row: 1; min-width: 0; }
 .lang-status { margin-top: 4px; }
 .lang-form { font-weight: 600; overflow-wrap: anywhere; }
-/* round 26 (Patrick, item 5): the word form inside a place's context, in a pill: lightly tinted, a thin border, bold. Each
-   line of a form that wraps gets its own rounded piece (box-decoration-break); in forced colors the border and bold stay */
-.form-pill { font-weight: 700; color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line); border-radius: .55em;
+/* round 26 (Patrick, item 5): the word form inside a place's context, in a pill: lightly tinted, a thin border (round 28:
+   not bold, the pill alone marks it). Each line of a form that wraps gets its own rounded piece (box-decoration-break); in
+   forced colors the border stays */
+.form-pill { color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line); border-radius: .55em;
              padding: 0 .3em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .lang-ctx, .lang-meta { color: var(--muted, #555); font-size: .92em; overflow-wrap: anywhere; }
 .lang-code { color: var(--muted, #555); font-weight: 400; font-size: .92em; }
@@ -154,14 +155,27 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-acro p.acro-line { margin: 8px 0; }                    /* round 16: the same space above and below the line */
 .lang-acro button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }   /* round 16: greyed, still focusable */
 #languages details.lang-pfold { margin: 8px 0 2px; }   /* round 22 (Patrick): centred, 8px above it and 8px below (2px + the row's 6px gap) */
-.lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }   /* round 21: a row's "Places (N)" */
-.lang-pfold fieldset { margin: 4px 0 0; padding: 4px 8px; max-height: 18em; overflow-y: auto; } .lang-pfold legend { font-weight: 600; }
+.lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }
+#languages details.lang-pfold > summary { padding: 3px 0 6px; }   /* round 28 (Patrick, item 1): the closed box's text centred as seen, its ink 14px from each line (was 4px 0: 15px above, 12px below; 1px taller, so the 28 rows split evenly) */   /* round 21: a row's "Places (N)" */
+.lang-pfold fieldset { margin: 4px 0 0; } .lang-pfold legend { font-weight: 600; }
 /* round 24 (Patrick, item 7): in every place list with "Select All" and "Clear All", the bar midway: 6px from the legend
    line (the fieldset's padding) and 6px from the first place (its margin, which takes in the place's 4px) */
-#languages fieldset > legend + .lang-bar, .lang-vplaces .lang-bar { margin: 0 0 6px; }
-#languages fieldset:has(> legend + .lang-bar), .lang-pfold fieldset.lang-vplaces { padding-top: 6px; }
-.lang-vplaces p.lang-loading { margin: 0 0 2px; }   /* round 26 (Patrick, item 1): midway, 6px under the legend line (the fieldset's padding) and 6px over the box's edge (2px + its 4px) */
-#langAddResult fieldset { max-height: 28em; overflow-y: auto; }   /* round 26 (Patrick, item 2): a scrolling box like the folds' (18em), taller: 28em, 420px */
+#languages fieldset > legend + .lang-bar, .lang-pscroll > .lang-bar { margin: 0 0 6px; }
+#languages fieldset:has(> legend + .lang-bar) { padding-top: 6px; }   /* an added form's "Change Places" (not a scrolling list) */
+/* round 28 (Patrick, item 4): a place list's box no longer scrolls itself (its scrollbar started under the legend, a gap
+   below the box's top line); a list inside it does, reaching up to the top line's inner edge (the line runs through the
+   legend's middle: half the legend's 1.45em line, less the 2px line's lower half), so its scrollbar runs flush from the
+   top line to the bottom border. The legend stays on the line; the contents stay 6px under the legend (item 7). The box
+   keeps its height: 18em for the folds, 28em for "Add a Word Form" (round 26) */
+#languages fieldset.lang-plist { padding: 0 0 0 8px; max-height: none; overflow: visible; }   /* the left 8px keeps the legend where it was */
+.lang-pscroll { margin-top: calc(1px - 0.725em); padding: calc(0.725em + 5px) 8px 4px 0; overflow-y: auto; max-height: calc(18em - 0.725em - 3px); }
+#langAddResult .lang-pscroll { max-height: calc(28em - 0.725em - 3px); }
+#languages fieldset.lang-plist > legend { position: relative; z-index: 1; background: var(--panel); }   /* the list scrolls up */
+#langAddResult fieldset.lang-plist > legend { background: var(--bg); }                                   /*   under its legend */
+/* round 28 (Patrick, item 3): "Loading the places…" midway between the box's top line and its bottom line as seen: its
+   ink (capitals to descenders) equally far from both, measured on 1:1 screenshots (the list's 15.875px top padding less
+   6.5px; 7.5px + the list's 4px below) */
+.lang-pscroll > p.lang-loading { margin: -6.5px 0 7.5px; }
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -170,7 +184,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 /* round 22 (Patrick): the arrow of every "Change Language" list 2px further left than the browser's own. A native list's
    arrow can't be moved, so these lists draw their own (the same chevron, in the text color), and keep the browser's in
    forced-colors (high contrast) mode, where a drawn arrow would vanish */
-select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none; -webkit-appearance: none; padding: 4px 24px 4px 10px; line-height: 1.3;   /* round 24 (review 23 L1): the text where the browser's own list puts it */
+select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none; -webkit-appearance: none; padding: 6.125px 24px 6.125px 10px; line-height: 1.3;   /* round 28 (Patrick, item 5): as tall as the buttons beside it (33.75px: 19.5 + 2 x 6.125 + 2) */   /* round 24 (review 23 L1): the text where the browser's own list puts it */
   background: var(--bg) var(--sel-arrow) no-repeat right 5px center / 9px 5.4px; }
 @media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: auto; -webkit-appearance: auto; background-image: none; padding: 4px 6px; } }
 .lang-clear { margin-left: auto; white-space: nowrap; }
@@ -1901,9 +1915,9 @@ function langDict(r) {
     '"' + (guessLatin ? '' : ', used in English text') + '. Decide whether it should be tagged as Latin.</div>';
   return '';
 }
-function formPill(t) {                                   // round 26 (Patrick, item 5): punctuation printed against the form
+function formPill(t) {                                   // round 26 (Patrick, item 5): punctuation printed against the form;
   const m = /^([^\p{L}\p{N}\p{M}]*)([\s\S]*?)([^\p{L}\p{N}\p{M}]*)$/u.exec(String(t || ''));   // ("(Ton'ishō", "Ishinpō,") stays outside
-  return m && m[2] ? esc(m[1]) + '<b class="form-pill">' + esc(m[2]) + '</b>' + esc(m[3]) : '<b class="form-pill">' + esc(t) + '</b>';
+  return m && m[2] ? esc(m[1]) + '<span class="form-pill">' + esc(m[2]) + '</span>' + esc(m[3]) : '<span class="form-pill">' + esc(t) + '</span>';   // round 28: not bold
 }
 const pillKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s\-\u00ad\u2010]+/g, '');
 function boldIn(text, form) {                            // a row's context line: its word form in a pill (round 26; was bold, round 12)
@@ -1972,7 +1986,7 @@ function langSyncPlaces(id, r) {                         // the decision's `plac
 function langPFoldHtml(r) {
   if (!langPFold(r)) return '';
   return '<details class="lang-pfold" data-pf="' + esc(r.id) + '"' + (PFOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + fmtN(r.places) + ')</summary>' +
-    '<fieldset class="lang-vplaces"><legend>Places of "' + esc(r.form) + '"</legend><div id="lv-' + esc(r.id) + '">' +
+    '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll" id="lv-' + esc(r.id) + '">' +
     (PFOPEN.has(r.id) ? langVariesList(r) : '') + '</div></fieldset></details>';
 }
 // Round 22 (Patrick): a row the AI found to vary lists its places in a fold like the others, "Places (47, varies)", open
@@ -1983,7 +1997,7 @@ function langVariesHtml(r, d) {
   if (!langVaries(r)) return '';
   return '<div class="lang-varies"><div class="lang-meta">The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.</div>' +
     '<details class="lang-pfold" data-pv="' + esc(r.id) + '"' + (PVSHUT.has(r.id) ? '' : ' open') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>' +
-    '<fieldset class="lang-vplaces"><legend>Places of "' + esc(r.form) + '"</legend><div id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></details></div>';
+    '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll" id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></details></div>';
 }
 function langVariesList(r) {
   const v = VARIES[r.id];
@@ -2249,8 +2263,8 @@ function langAddResultHtml(r) {
       : nameLeft(r) ? ' The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if any.'
       : ' The AI left this word form untagged' + (LADD_AI[r.ai_left.why] ? ' ' + LADD_AI[r.ai_left.why] : '') + ': select the places to tag.') : '') +
     (r.english && !none ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
-    '<fieldset><legend>Places of "' + esc(r.form) + '"</legend>' + (none ? '' : '<div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>') + pl +
-    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed' + (none ? '.' : ': "Select All" selects them too.') + '</p>' : '') + '</fieldset>' +
+    '<fieldset class="lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll">' + (none ? '' : '<div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>') + pl +
+    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed' + (none ? '.' : ': "Select All" selects them too.') + '</p>' : '') + '</div></fieldset>' +
     (none ? '' :
     '<p><label for="langAddLang">Language</label> <select id="langAddLang" aria-describedby="langAddSaveErr">' + opts + '</select></p>' +
     '<div class="lang-custom" id="langAddCustom" hidden><label for="langAddTag">Language Tag</label> <input type="text" id="langAddTag" size="14" autocomplete="off" aria-describedby="langAddTagErr">' +
