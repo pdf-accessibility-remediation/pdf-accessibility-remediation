@@ -87,6 +87,16 @@ def test_a_place_inside_a_fixed_rule_run_is_recorded_and_not_counted_twice(tmp_p
     assert e['tagged'] == [] and e['rule'] == {'1:0.0-0': 'ja'}
 
 
+def test_every_reason_the_executor_records_has_plain_words():
+    """Review 25 N1: each reason apply.py passes to lang_refuse (directly, through run_at, or plan_phrase's no()) is worded."""
+    import re
+    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
+    whys = set(re.findall(r"lang_refuse\([^,]+,\s*[^,]+,\s*'([^']+)'", src)) | set(re.findall(r"return no\('([^']+)'\)", src))
+    whys |= set(re.findall(r'return no\("([^"]+)"\)', src)) | set(re.findall(r"refuse_unit\(pno, u, '([^']+)'\)", src))
+    whys |= set(re.findall(r"return [a-z_]+, [a-z_]+, '([^']+)'", src)) | {SPOKEN, 'inside a Figure', 'inside a Formula', 'the page would look different'}
+    assert whys and not [w for w in whys if w not in langresult.WHY_WORDS]
+
+
 def test_an_older_record_is_not_read_as_exact():
     """A record written before these fields (no `record` mark) is never read as exact: the readers don't subtract."""
     w = lp([{'key': 'x|a', 'form': 'a', 'lang': 'fr', 'tag': True}], [[1, 0, 0, 0, 0]])
@@ -196,6 +206,16 @@ def test_a_search_greys_a_run_a_tag_cant_reach(tmp_path):
     r = s.find('Demons')
     bad = [p for p in r['places'] if not p['ok']]
     assert r['total'] == 2 and len(bad) == 1 and (bad[0]['why'], bad[0]['other']) == ('untag', 'In a heading with its own spoken text')
+    s.close()
+
+
+def test_a_search_greys_part_of_a_rotated_run(tmp_path):
+    """Review 25 E: the executor's rule (part of a run with rotated or vertical characters is refused) in the search."""
+    src = langpdf.build(str(tmp_path / 'rot.pdf'), [{'text': 'Maras here', 'body': ['0 1 -1 0 300 400 Tm', '(Maras here) Tj']}, {'text': 'Maras there'}])
+    s = addform.Search(src)
+    r = s.find('Maras')
+    assert r['total'] == 2 and r['ok'] == 1
+    assert [(p['why'], p['other']) for p in r['places'] if not p['ok']] == [('untag', 'In rotated or vertical text')]
     s.close()
 
 

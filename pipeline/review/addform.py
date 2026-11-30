@@ -291,6 +291,12 @@ class Search:
         for r in rows:
             for m, a, b in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]):
                 if (pno, m) in self.untag: return 'untag', self.untag[(pno, m)], []
+        chars = self._pages().pages[pno - 1].chars
+        for r in rows:                                  # review 25 E: the executor's rule (apply.py language_parts): part of a run
+            for m, a, b in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]):   # with rotated or vertical characters is refused
+                cs = [c for c in chars if c.get('mcid') == m]
+                if any(c.get('upright') is False for c in cs) and re.search(r'[^\W_]', ''.join(c['text'] for k, c in enumerate(cs) if k < a or k > b)):
+                    return 'untag', 'In rotated or vertical text', []
         if struct.ok:
             struct.use_streams(pno, self._pages().pages[pno - 1].chars)
         for r in rows:

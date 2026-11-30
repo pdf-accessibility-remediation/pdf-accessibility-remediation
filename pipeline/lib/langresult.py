@@ -20,6 +20,7 @@ WHY_WORDS = {
     'page text rewritten from OCR: whole pieces of text only': 'On a page whose text is rewritten from OCR',
     'rotated or vertical text: whole pieces of text only': 'In rotated or vertical text',
     'this text is not in the tag tree': 'This text is not tagged in the PDF',
+    'the tag tree names this text twice': 'The PDF\'s tags name this text twice',
     'the characters do not line up with the text': 'The PDF\'s characters do not line up with the text',
     'page not in the book': 'The page is not in the PDF',
     'text inside it is tagged by a fixed rule': 'Part of a run the fixed rule tags',

@@ -534,7 +534,9 @@ All Word Forms in Acrobat":
   - **In the lists:** the row's "Places", "Change Places" and "Add a Word Form" show such a place with no box to tick,
     in grey, with the executor's reason in plain words: "In a heading with its own spoken text: left untagged.", "A tag
     here would change how the page looks: left untagged.", "Inside a figure, which is read by its alt text: left
-    untagged.", and so on. "Select All" leaves it out.
+    untagged.", and so on. "Select All" leaves it out. "Change Places" and "Add a Word Form" also grey part of a run
+    with rotated or vertical characters ("In rotated or vertical text"), which the executor refuses; the row lists know
+    that place only from a result, since it needs each page's characters.
   - **The row:** "Places (17 of 19)": the places a tag can reach of the places listed. The status counts only those:
     "Approved at 16 of 17 places". While the row's choice tags the word form it says which place and what to expect:
     "2 places are left untagged: the heading on PDF 141, the heading on PDF 182. The word is inside a heading that has
