@@ -181,7 +181,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 /* round 28 (Patrick, item 3): "Loading the places…" midway between the box's top line and its bottom line as seen: its
    ink (capitals to descenders) equally far from both, measured on 1:1 screenshots (the list's 15.875px top padding less
    6.5px; 7.5px + the list's 4px below) */
-.lang-pscroll > p.lang-loading { margin: 9.375px 0 7.5px; } .lang-pscroll:has(> p.lang-loading)::before { display: none; }   /* round 30: no cover while loading; the same place as round 28's */
+.lang-pscroll > p.lang-loading { margin: 11.375px 0 5.5px; } .lang-pscroll:has(> p.lang-loading)::before { display: none; }   /* round 30: no cover while loading; the same place as round 28's */
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -208,7 +208,7 @@ select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-a
 .lang-go .field-err { flex-basis: 100%; }
 .lang-page-h { font-size: 1em; margin: 8px 0; }
 /* round 32 (Patrick): the "i" after a group's buttons (grey: --muted, 6.0:1 light, 7.1 dark) and its "Details" pop-up */
-.lang-iwrap { position: relative; display: inline-flex; }
+.lang-iwrap { position: relative; display: inline-flex; align-self: center; margin: 0 -2px 0 -1px; }   /* round 36 (Patrick): 1px less on its left, 2px less on its right (its target may overlap the gaps) */
 .lang-i { width: 24px; height: 24px; min-width: 24px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted);
           display: inline-flex; align-items: center; justify-content: center; }   /* round 34 (Patrick): the target stays 24 x 24px (WCAG 2.5.8) */
 .lang-i:hover:not(:disabled) { background: transparent; }
@@ -2008,14 +2008,14 @@ function langPFoldHtml(r) {
     '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll" id="lv-' + esc(r.id) + '">' +
     (PFOPEN.has(r.id) ? langVariesList(r) : '') + '</div></fieldset></details>';
 }
-// Round 22 (Patrick): a row the AI found to vary lists its places in a fold like the others, "Places (47, varies)", open
-// by default so the choice is in view; a fold the person closed stays closed across a redraw (PVSHUT), and one opened again
-// stays open.
-const PVSHUT = new Set();
+// Round 22 (Patrick): a row the AI found to vary lists its places in a fold like the others, "Places (47, varies)"; round
+// 36: closed at first, like every other "Places" fold; a fold the person opened stays open across a redraw (PVOPEN), and
+// one closed again stays closed.
+const PVOPEN = new Set();                                // round 36 (Patrick): starts closed, like every other "Places" fold
 function langVariesHtml(r, d) {
   if (!langVaries(r)) return '';
   return '<div class="lang-varies"><div class="lang-meta">The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.</div>' +
-    '<details class="lang-pfold" data-pv="' + esc(r.id) + '"' + (PVSHUT.has(r.id) ? '' : ' open') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>' +
+    '<details class="lang-pfold" data-pv="' + esc(r.id) + '"' + (PVOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>' +
     '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll" id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></details></div>';
 }
 function langVariesList(r) {
@@ -2611,7 +2611,7 @@ function renderLanguages() {
     LANGS.groups.map(langFold).join('');
   langAddRestore();
   langBox.querySelectorAll('details[data-group]').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });   // a row's "Places"
-}                                                        //   fold has no group: it keeps its own state (PFOPEN, PVSHUT), never all opened at once
+}                                                        //   fold has no group: it keeps its own state (PFOPEN, PVOPEN), never all opened at once
 async function langLoad(group, page) {                  // one page of the fold's rows, in place of the page shown
   page = page || 1;
   const seq = (langSeq[group] || 0) + 1; langSeq[group] = seq;
@@ -2676,7 +2676,7 @@ langBox.addEventListener('click', e => {                 // #159: the acceptance
 langBox.addEventListener('toggle', e => {
   const d = e.target; if (d.tagName !== 'DETAILS') return;
   if (d.id === 'langAddedFold') { ADDED_OPEN = d.open; return; }   // round 30: kept across redraws
-  if (d.dataset.pv) { if (d.open) PVSHUT.delete(d.dataset.pv); else PVSHUT.add(d.dataset.pv); return; }   // round 22: a "varies" fold, its list already there
+  if (d.dataset.pv) { if (d.open) PVOPEN.add(d.dataset.pv); else PVOPEN.delete(d.dataset.pv); return; }   // round 22: a "varies" fold, its list already there
   if (d.dataset.pf) {                                      // round 21: a row's "Places" fold, its places fetched when first opened
     const id = d.dataset.pf; if (d.open) PFOPEN.add(id); else { PFOPEN.delete(id); return; }
     const r = Object.values(langRows).flat().find(x => x.id === id); if (!r) return;
@@ -2836,7 +2836,7 @@ langBox.addEventListener('change', e => {
 function progressLang() {
   const n = Object.entries(state.decisions).filter(([k, d]) => k.startsWith('language:') && d && d.status).length;
   const el = document.getElementById('progress');
-  if (el && LANGS.total) el.textContent = el.textContent.replace(/ · languages: .*$/, '') + ' · languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
+  if (el && LANGS.total) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
   const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = fmtN(langLeft());     // the sidebar's count (review 08, L4)
 }
 LANG_READY = true; renderLanguages(); progressLang();

@@ -1092,8 +1092,8 @@ def test_round22_page_items():
     the "×" of "Add a Word Form"'s messages in the page's grey, a little smaller, its target still 28 x 28 px; every list of
     places shows 10 words of context on each side."""
     p = page_src()
-    assert "'<details class=\"lang-pfold\" data-pv=\"' + esc(r.id) + '\"' + (PVSHUT.has(r.id) ? '' : ' open') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>'" in p
-    assert "if (d.dataset.pv) { if (d.open) PVSHUT.delete(d.dataset.pv); else PVSHUT.add(d.dataset.pv); return; }" in p
+    assert "'<details class=\"lang-pfold\" data-pv=\"' + esc(r.id) + '\"' + (PVOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>'" in p
+    assert "if (d.dataset.pv) { if (d.open) PVOPEN.add(d.dataset.pv); else PVOPEN.delete(d.dataset.pv); return; }" in p
     assert "'<fieldset class=\"lang-vplaces lang-plist\"><legend>Places of \"' + esc(r.form) + '\"</legend>" in p      # the legend unchanged
     assert ".lang-msg .msg-x { color: var(--muted); font-size: 15px; }" in p and ".npad-bar button, .msg-x { min-width: 28px; min-height: 28px;" in p
     assert addform.CONTEXT == 10
@@ -1220,7 +1220,7 @@ def test_round26_page_items():
     """Items 1, 2, 3 and 5: the loading line midway; "Add a Word Form"'s list a 28em scrolling box; every language list
     with the drawn arrow; the word form in a pill (punctuation outside, a row's [brackets] replaced only round the form)."""
     p = page_src()
-    assert ".lang-pscroll > p.lang-loading { margin: 9.375px 0 7.5px; } .lang-pscroll:has(> p.lang-loading)::before { display: none; }" in p and "'<p class=\"lang-meta lang-loading\">Loading the places…</p>'" in p   # round 28
+    assert ".lang-pscroll > p.lang-loading { margin: 11.375px 0 5.5px; } .lang-pscroll:has(> p.lang-loading)::before { display: none; }" in p and "'<p class=\"lang-meta lang-loading\">Loading the places…</p>'" in p   # round 28
     assert "#langAddResult .lang-pscroll { max-height: calc(28em - 0.725em - 3px); }" in p
     assert "select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none;" in p
     assert ".form-pill { color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line);" in p
@@ -1302,3 +1302,13 @@ def test_round30_page_items():
     assert ".lang-pscroll::before { content: ''; display: block; position: sticky; top: 0; height: calc(0.725em + 5px);" in p   # scrolled places hidden under the legend
     srv = open(os.path.join(PIPE, 'review', 'server.py'), encoding='utf-8').read()
     assert "if path == '/lang-italics' and not ocr_only:" in srv and "async function langItalics(group, seq)" in p and "langItalics(group, seq);" in p
+
+
+def test_round36_page_items():
+    """A: the "i" 1px closer to the last button and 2px closer to the count, centred with them; B: the "varies" fold starts
+    closed; C: "Loading the places…" 2px lower than round 28's."""
+    p = page_src()
+    assert ".lang-iwrap { position: relative; display: inline-flex; align-self: center; margin: 0 -2px 0 -1px; }" in p
+    assert "const PVOPEN = new Set();" in p and "PVSHUT" not in p
+    assert ".lang-pscroll > p.lang-loading { margin: 11.375px 0 5.5px; }" in p
+    assert "el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided'" in p   # D

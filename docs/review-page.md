@@ -198,6 +198,8 @@ It opens with one paragraph, the same on every PDF:
 > For Hawaiian, most screen readers have no Hawaiian voice, so those words are read with the default voice; the tag is
 > still required.
 
+- **The header's progress line** counts the language rows too: "0 of 64 reviewed · Languages: 0 of 2,336 decided"
+  ("Languages" capitalized as the section's name, round 36, Patrick).
 - **Folds by language** (for example "Japanese (Romanized)", "Hawaiian"), plus "Left Untagged by the AI" (non-Latin
   text the AI left untagged) and "Existing Language Tags" (the publisher's own tags).
 - **Each row:** the word form on the left with its status under it, and beside them the text block: the AI's answer,
@@ -223,8 +225,8 @@ It opens with one paragraph, the same on every PDF:
   focus stays on the button and the status line says the result. The button bar sits midway: 6 px from the legend line
   ("Places of "…"") and 6 px from the first place (item 7, measured at 800 and 375 px, light and dark). The bar scrolls
   with the list, so a long list shows more places (Patrick, round 26). While a fold's places load, "Loading the
-  places…" sits midway between the box's top line and its bottom line as seen: its ink 14 px from each at 1:1 (one
-  pixel either way at some scroll positions; round 28, measured to the visible lines). "Add a Word Form"'s list is a
+  places…" sits between the box's top line and its bottom line: round 28 put its ink 14 px from each at 1:1 (one pixel
+  either way at some scroll positions, measured to the visible lines), and round 36 (Patrick) moved it 2 px lower. "Add a Word Form"'s list is a
   scrolling box like the folds' (18 em high), taller: 28 em (420 px); tabbing to a place scrolls it into view (round
   26). Its search shows "Searching the PDF…" above the box, not inside it.
 - **The scrollbar** of a place list runs flush from the box's top line to its bottom border (round 28, Patrick): the
@@ -287,8 +289,9 @@ It opens with one paragraph, the same on every PDF:
 - **A form the AI found to vary** ("it varies": a name in some places, a word in others; "Kōshin" in a long book is a
   person's name on one page and a rite elsewhere) is decided place by place (round 18, Patrick). Under the line "The AI
   was unsure: this word form is a name in some places and a word in others. Select the places to tag.", its row has a
-  fold "Places (47, varies)" (round 22, Patrick), open from the start so the choice is in view; it can be closed, and
-  stays closed (or open again) as the person left it when the row is redrawn. It lists every place with the words
+  fold "Places (47, varies)" (round 22, Patrick), closed at first like every other "Places" fold (round 36; open at
+  first before, so opening its language group opened it too); once opened or closed it stays as the person left it
+  when the row is redrawn. It lists every place with the words
   around it, the form in a pill (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
   Every other row the AI left untagged (under "Left Untagged by the AI": a name, part of English, not sure, not a word
   of a known language, or no answer) starts with no place ticked too (round 24, Patrick, item 8); rows the AI tagged
@@ -551,7 +554,8 @@ Each language fold has up to three buttons (#124, #132).
   reload, a reopened page or a restarted review page keeps every "Undo (N)" with its count; it lasts until that button is
   used again or its Undo is used, and "Finish Review" ends it. A draft from before has no record and loads with no Undo.
   The status line says "22 word forms returned to Not reviewed." and focus goes back to the button.
-- **The "i"** (round 32, Patrick), a grey circle drawn at 18 px (round 34) whose click and tap area stays 24 × 24 px
+- **The "i"** (round 32, Patrick; round 36: 1 px closer to the last button and 2 px closer to the count, centred with
+  them, its target overlapping only the gaps), a grey circle drawn at 18 px (round 34) whose click and tap area stays 24 × 24 px
   (WCAG 2.5.8), after the bar's last button, named "About these buttons", opens the "Details" pop-up: one line for each
   button the bar shows, and one for "Undo", in Patrick's wording (round 34). It opens when the pointer rests on the "i"
   and stays while the pointer is on the "i" or the pop-up, closing 300 ms after it leaves both; opened by a click, a tap,
