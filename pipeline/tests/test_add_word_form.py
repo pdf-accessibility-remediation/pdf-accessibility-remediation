@@ -430,9 +430,9 @@ def test_round12_a_reason_links_to_the_row_that_holds_the_form(tmp_path):
     assert all(cr('#d98c3f', bg) >= 4.5 for bg in ('#1f1f1e', '#161615', '#3a3220'))
 
 def test_round12_the_form_is_bold_in_contexts():
-    """8: in each place's context and in the language rows' context lines."""
+    """8: in each place's context and in the language rows' context lines (round 26: bold, in a pill)."""
     p = page_src()
-    assert "'<b>' + esc(c[1]) + '</b>'" in p and "boldIn(r.snippet, r.form)" in p
+    assert "formPill(c[1])" in p and "boldIn(r.snippet, r.form)" in p and "return m && m[2] ? esc(m[1]) + '<b class=\"form-pill\">' + esc(m[2]) + '</b>' + esc(m[3])" in p
 
 
 # ------------------------------------------------------------------ round 12, item 12: the boxes and the draft
@@ -1098,9 +1098,9 @@ def test_round22_page_items():
     assert ".lang-msg .msg-x { color: var(--muted); font-size: 15px; }" in p and ".npad-bar button, .msg-x { min-width: 28px; min-height: 28px;" in p
     assert addform.CONTEXT == 10
     assert "#languages details.lang-pfold { margin: 8px 0 2px; }" in p                       # item 5: 8px above, 2px + the row's 6px gap below
-    assert "select[data-lang=change], select[data-ladd=rowlang] { appearance: none; -webkit-appearance: none; padding: 4px 24px 4px 10px; line-height: 1.3;" in p
-    assert "no-repeat right 4.2px center / 9px 5.4px; }" in p and p.count("--sel-arrow: url(") == 2   # item 6: light and dark
-    assert "@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang] { appearance: auto;" in p
+    assert "select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none; -webkit-appearance: none; padding: 4px 24px 4px 10px; line-height: 1.3;" in p
+    assert "no-repeat right 5px center / 9px 5.4px; }" in p and p.count("--sel-arrow: url(") == 2   # item 6: light and dark
+    assert "@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: auto;" in p
 
 def test_closing_the_search_between_two_text_pages_closes_pdfiums_document_under_the_lock(tmp_path):
     """Round 22 (advisor): a server stopping mid-preload leaves no pdfium document to the garbage collector (closed in
@@ -1215,3 +1215,14 @@ def test_context_counts_words_not_numbers_and_stops_at_25_pieces():
     index = ['Kōshin'] + [f'{n},' for n in range(1, 80)] + ['see', 'also']
     b, f, a = s._context({'7': index}, 7, [{'w0': 0, 'w1': 0}])
     assert b == '' and f == 'Kōshin' and a.split() == [f'{n},' for n in range(1, 26)]   # 25 pieces, no word reached
+
+def test_round26_page_items():
+    """Items 1, 2, 3 and 5: the loading line midway; "Add a Word Form"'s list a 28em scrolling box; every language list
+    with the drawn arrow; the word form in a pill (punctuation outside, a row's [brackets] replaced only round the form)."""
+    p = page_src()
+    assert ".lang-vplaces p.lang-loading { margin: 0 0 2px; }" in p and "'<p class=\"lang-meta lang-loading\">Loading the places…</p>'" in p
+    assert "#langAddResult fieldset { max-height: 28em; overflow-y: auto; }" in p
+    assert "select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none;" in p
+    assert ".form-pill { font-weight: 700; color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line);" in p
+    assert "box-decoration-break: clone;" in p and p.count("--pill-bg: #") == 2
+    assert "for (const m of t.matchAll(/\\[([^\\[\\]]+)\\]/g)) if (f && pillKey(m[1]) === pillKey(f))" in p

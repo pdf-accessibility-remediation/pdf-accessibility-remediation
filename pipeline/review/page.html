@@ -11,12 +11,14 @@
   --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #5f5f5a; --line: #d9d9d4;
   --accent: #1f5fae; --ok: #1d7a3e; --change: #9a5b00; --reject: #b3261e; --seen: #5a4fa8; --flag: #fff4d6;
   --warn: #9a4f0a;                     /* round 14: 6.0:1 on --panel, 5.6 on --bg, 5.5 on --flag (the grey text: 6.4) */
+  --pill-bg: #e6eefa; --pill-line: #6f8bb8;   /* round 26: the word form's pill (--ink on it: 14.5:1; the border 3.4:1 on --panel) */
   --sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%231d1d1b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");   /* round 22: --ink */
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #161615; --panel: #1f1f1e; --ink: #ecece8; --muted: #a3a39c; --line: #3a3a37;
           --accent: #7fb0f0; --ok: #6fcf8f; --change: #f0b45c; --reject: #f08a80; --seen: #b3a9f5; --flag: #3a3220;
           --warn: #d98c3f;                    /* round 14: 6.1:1 on --panel, 6.7 on --bg, 4.7 on --flag (the grey text: 6.5) */
+          --pill-bg: #1d2a3f; --pill-line: #5f7ea8;   /* --ink on it: 12.2:1; the border 3.9:1 on --panel */
           --sel-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ecece8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }   /* --ink */
 }
 * { box-sizing: border-box; }
@@ -125,6 +127,10 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-info { grid-column: 2; grid-row: 1; min-width: 0; }
 .lang-status { margin-top: 4px; }
 .lang-form { font-weight: 600; overflow-wrap: anywhere; }
+/* round 26 (Patrick, item 5): the word form inside a place's context, in a pill: lightly tinted, a thin border, bold. Each
+   line of a form that wraps gets its own rounded piece (box-decoration-break); in forced colors the border and bold stay */
+.form-pill { font-weight: 700; color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line); border-radius: .55em;
+             padding: 0 .3em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .lang-ctx, .lang-meta { color: var(--muted, #555); font-size: .92em; overflow-wrap: anywhere; }
 .lang-code { color: var(--muted, #555); font-weight: 400; font-size: .92em; }
 .lang-btns { grid-column: 1; grid-row: 2; display: flex; gap: 6px; align-self: center; }
@@ -154,6 +160,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
    line (the fieldset's padding) and 6px from the first place (its margin, which takes in the place's 4px) */
 #languages fieldset > legend + .lang-bar, .lang-vplaces .lang-bar { margin: 0 0 6px; }
 #languages fieldset:has(> legend + .lang-bar), .lang-pfold fieldset.lang-vplaces { padding-top: 6px; }
+.lang-vplaces p.lang-loading { margin: 0 0 2px; }   /* round 26 (Patrick, item 1): midway, 6px under the legend line (the fieldset's padding) and 6px over the box's edge (2px + its 4px) */
+#langAddResult fieldset { max-height: 28em; overflow-y: auto; }   /* round 26 (Patrick, item 2): a scrolling box like the folds' (18em), taller: 28em, 420px */
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -162,9 +170,9 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 /* round 22 (Patrick): the arrow of every "Change Language" list 2px further left than the browser's own. A native list's
    arrow can't be moved, so these lists draw their own (the same chevron, in the text color), and keep the browser's in
    forced-colors (high contrast) mode, where a drawn arrow would vanish */
-select[data-lang=change], select[data-ladd=rowlang] { appearance: none; -webkit-appearance: none; padding: 4px 24px 4px 10px; line-height: 1.3;   /* round 24 (review 23 L1): the text where the browser's own list puts it */
-  background: var(--bg) var(--sel-arrow) no-repeat right 4.2px center / 9px 5.4px; }
-@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang] { appearance: auto; -webkit-appearance: auto; background-image: none; padding: 4px 6px; } }
+select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none; -webkit-appearance: none; padding: 4px 24px 4px 10px; line-height: 1.3;   /* round 24 (review 23 L1): the text where the browser's own list puts it */
+  background: var(--bg) var(--sel-arrow) no-repeat right 5px center / 9px 5.4px; }
+@media (forced-colors: active) { select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: auto; -webkit-appearance: auto; background-image: none; padding: 4px 6px; } }
 .lang-clear { margin-left: auto; white-space: nowrap; }
 .lang-tickmsg { color: var(--warn); } .lang-tickmsg:empty { display: none; }   /* round 24: "Select the places to tag first, …" beside the list */        /* bottom right of a decided row */
 .lang-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
@@ -1893,9 +1901,19 @@ function langDict(r) {
     '"' + (guessLatin ? '' : ', used in English text') + '. Decide whether it should be tagged as Latin.</div>';
   return '';
 }
-function boldIn(text, form) {                            // round 12: a row's context line, its word form in bold (first match, case ignored)
-  const t = String(text || ''), f = String(form || ''), i = f ? t.toLowerCase().indexOf(f.toLowerCase()) : -1;
-  return i < 0 ? esc(t) : esc(t.slice(0, i)) + '<b>' + esc(t.slice(i, i + f.length)) + '</b>' + esc(t.slice(i + f.length));
+function formPill(t) {                                   // round 26 (Patrick, item 5): punctuation printed against the form
+  const m = /^([^\p{L}\p{N}\p{M}]*)([\s\S]*?)([^\p{L}\p{N}\p{M}]*)$/u.exec(String(t || ''));   // ("(Ton'ishō", "Ishinpō,") stays outside
+  return m && m[2] ? esc(m[1]) + '<b class="form-pill">' + esc(m[2]) + '</b>' + esc(m[3]) : '<b class="form-pill">' + esc(t) + '</b>';
+}
+const pillKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s\-\u00ad\u2010]+/g, '');
+function boldIn(text, form) {                            // a row's context line: its word form in a pill (round 26; was bold, round 12)
+  const t = String(text || ''), f = String(form || '');
+  // the language step marks the place in [brackets]: the bracketed words that are the form (a word broken at a line end,
+  // "scrip- ture", read joined) become the pill, without the brackets; else the first match, case ignored
+  for (const m of t.matchAll(/\[([^\[\]]+)\]/g)) if (f && pillKey(m[1]) === pillKey(f))
+    return esc(t.slice(0, m.index)) + formPill(m[1]) + esc(t.slice(m.index + m[0].length));
+  const i = f ? t.toLowerCase().indexOf(f.toLowerCase()) : -1;
+  return i < 0 ? esc(t) : esc(t.slice(0, i)) + formPill(t.slice(i, i + f.length)) + esc(t.slice(i + f.length));
 }
 // Round 18 (Patrick): a word form the AI answered "varies" (a name in some places, a word in others) is decided place by
 // place: its places listed with their context (as "Add a Word Form" lists them), none ticked, and the row's language
@@ -1969,7 +1987,7 @@ function langVariesHtml(r, d) {
 }
 function langVariesList(r) {
   const v = VARIES[r.id];
-  if (!v) { langVariesLoad(r); return '<p class="lang-meta">Loading the places…</p>'; }
+  if (!v) { langVariesLoad(r); return '<p class="lang-meta lang-loading">Loading the places…</p>'; }
   if (v.error) return '<p class="lang-meta">' + esc(v.error) + '</p>';
   const tick = langTicks(r), n = 'lvp-' + r.id.replace(/[^A-Za-z0-9_-]/g, '_');
   return '<div class="lang-bar"><button type="button" data-lang="vall">Select All</button> <button type="button" data-lang="vnone">Clear All</button></div>' +   // round 24, item 6
@@ -2209,7 +2227,7 @@ function langAddErr(msg, html, note) {                   // a message under the 
 }
 function ctxHtml(p) {                                    // round 12: the place's words around the form, the form in bold
   const c = p.context;
-  if (c && typeof c === 'object') return esc(c[0]) + (c[0] ? ' ' : '') + '<b>' + esc(c[1]) + '</b>' + (c[2] ? ' ' : '') + esc(c[2]);
+  if (c && typeof c === 'object') return esc(c[0]) + (c[0] ? ' ' : '') + formPill(c[1]) + (c[2] ? ' ' : '') + esc(c[2]);
   return esc(c || p.text);
 }
 const nameLeft = r => !!(r.ai_left && !r.ai_left.held && r.ai_left.why === 'name');

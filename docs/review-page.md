@@ -207,16 +207,32 @@ It opens with one paragraph, the same on every PDF:
   the text block starts at the list's edge. The rows of one fold line up on that edge; it may differ from fold to fold,
   since the buttons differ. A decided row has "Clear Choice" at its bottom right. At phone width the row stacks, with no
   sideways scroll. The "Places (N)" fold sits midway between the place line above it and the buttons below it, 8 px
-  from each (round 22, Patrick). Every "Change Language" list draws its own arrow, 2 px left of where the browser
-  draws one (a native list's arrow can't be moved), the same size and in the text color; its text starts where the
-  browser's own list puts it (round 24, review 23 L1: a 10 px left padding, measured 19 px from the reference edge in
-  both). In forced-colors (high contrast) mode the browser's own arrow is kept. A varying form's list, "Language for
+  from each (round 22, Patrick). Every language list on the page ("Change Language", "Language for Selected Places",
+  an added form's list, "Add a Word Form"'s "Choose a Language" and the "Document Language" card's list; round 26)
+  draws its own arrow, 2 px left of where the browser draws one (a native list's arrow can't be moved), the same size
+  and in the text color; its text starts where the browser's own list puts it (round 24, review 23 L1: a 10 px left
+  padding). Round 26 measured it more finely (each arrow's centre weighted by its pixels, against the list's own border,
+  on 1:1 screenshots): the browser's arrow sits 7.8–8.0 px from the right border and the drawn one 9.95 px, so 2.0–2.15
+  px further in, with the text at 12.0 px in both. The round-22 setting was about 1.4 px by this measure (2.0 by a
+  count of whole pixel columns), so the arrow moved 0.8 px further in (`right 5px`). In forced-colors (high contrast)
+  mode the browser's own arrow is kept. A varying form's list, "Language for
   Selected Places", is 16.5 em wide (15 em for the others) so its label shows whole, also at phone width.
 - **Place lists** ("Places (N)", a varying form's list, "Add a Word Form"'s list and an added form's "Change Places")
   have "Select All" and "Clear All" at the top (round 24, Patrick, item 6, for the folds). In a fold they tick or untick
   every place, and the status, the saved choice and the Acrobat boxes follow exactly as for ticks made one by one;
   focus stays on the button and the status line says the result. The button bar sits midway: 6 px from the legend line
-  ("Places of "…"") and 6 px from the first place (item 7, measured at 800 and 375 px, light and dark).
+  ("Places of "…"") and 6 px from the first place (item 7, measured at 800 and 375 px, light and dark). The bar scrolls
+  with the list, so a long list shows more places (Patrick, round 26). While a fold's places load, "Loading the
+  places…" sits midway in the box, 6 px from the legend line and 6 px from the box's inner edge (round 26).
+  "Add a Word Form"'s list is a scrolling box like the folds' (18 em high), taller: 28 em (420 px); tabbing to a place
+  scrolls it into view (round 26). Its search shows "Searching the PDF…" above the box, not inside it.
+- **The word form in a place's context** is shown in a pill (round 26, Patrick): bold, on a light tint with a thin
+  border and rounded ends (light: text 14.5:1 on the tint, the border 3.4:1 on the panel; dark: 12.2:1 and 3.9:1); in
+  forced-colors mode the border and bold stay. It is used in every place list and in each row's own line of context,
+  where it replaces the [brackets] the language step put round the place (only the bracketed words that are the form;
+  other brackets in the text stay). Punctuation printed against the form ("(Ton'ishō", "Ishinpō,") stays outside the
+  pill; a form broken at a line end ("scrip- ture") is one pill; a pill that wraps keeps its rounded ends on each line,
+  with no sideways scroll at 375 px.
 - **"Clear Choice"**, at the bottom right of a row that has a choice, puts the row back as if never decided ("Not
   reviewed"), and the counts update. An undecided row doesn't show it.
 - **The status** reads "Not reviewed", "Approved: Chinese · zh", "Tagged: Chinese · zh" (after "Change Language"),
@@ -255,7 +271,7 @@ It opens with one paragraph, the same on every PDF:
   was unsure: this word form is a name in some places and a word in others. Select the places to tag.", its row has a
   fold "Places (47, varies)" (round 22, Patrick), open from the start so the choice is in view; it can be closed, and
   stays closed (or open again) as the person left it when the row is redrawn. It lists every place with the words
-  around it, the form in bold (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
+  around it, the form in a pill (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
   Every other row the AI left untagged (under "Left Untagged by the AI": a name, part of English, not sure, not a word
   of a known language, or no answer) starts with no place ticked too (round 24, Patrick, item 8); rows the AI tagged
   start with all. **On a row that starts unticked, a language chosen (or a "Custom Tag" confirmed) with no place
@@ -269,7 +285,7 @@ It opens with one paragraph, the same on every PDF:
   those places, verify checks them, and review.md says "tagged at 3 of its 47 places, chosen by the reviewer".
 - **Every other row has a fold, "Places (N)"** (round 21, Patrick), under the row's place count and page links (which
   stay: the first 8, then "…"). Opened, it lists every place of the word form the same way (page, then the words around
-  it with the form in bold; a word broken at a line end is one entry whose two halves are ticked together, and each half
+  it with the form in a pill; a word broken at a line end is one entry whose two halves are ticked together, and each half
   counts as a place in "Places (N)" and the status, as in review.md, so "Places (40)" may list 39 entries), **all
   ticked** on a row the AI tagged (none on a row it left untagged: above). The places are fetched the first time the fold opens. The PDF's text they come from is read in the
   background when the review page opens (round 22, below), so the first fold no longer waits for it. An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
@@ -294,7 +310,10 @@ It opens with one paragraph, the same on every PDF:
     longer run of characters, since that text has no spaces between words. A search takes about a second (cadaverous:
     "Kyoto", 18 places, 1.5 s) once the PDF's text is read; see "The places' text, read in the background" below.
   - **Context:** every list of places ("Add a Word Form", "Places (N)" and a varying form's list) shows 10 words on each
-    side of the place (round 22, Patrick; 6 before). The row's own line of context is unchanged.
+    side of the place (round 22, Patrick; 6 before). From round 26 (Patrick) a word is a piece with at least one
+    letter, in any script (Chinese and Japanese characters count); numbers and punctuation between the words are shown
+    as printed but not counted, and each side stops at 25 pieces even before 10 words, so an index line of page numbers
+    doesn't run on (`review/addform.py` `side`, `CONTEXT_PIECES`). The row's own line of context is unchanged.
   - **Not in the text:** "This word form is not in the PDF's text. Check the spelling, or copy it from the PDF.", with
     "Found with different letters: …" when it matches only with other marks or case. The field stays focused and marked.
   - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): "This word form
@@ -312,7 +331,8 @@ It opens with one paragraph, the same on every PDF:
     first, except when every word of the form is an English word ("mono", "Kyoto"), or when the AI left it untagged as
     a name ("The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if
     any."): then none is. When no place can be tagged, the places are listed with their reasons and nothing else.
-    Each place shows the words around it, the word form in bold; the summary line ("4 places in the PDF") takes focus.
+    Each place shows the words around it, the word form in a pill (round 26; bold before); the summary line ("4 places
+    in the PDF") takes focus.
   - **A place that can't take a tag** says why in place of its box: "This place can't be tagged: the word is drawn in two
     pieces.", "This page can't take language tags." (a run not in the tag tree, or a page whose text is rewritten from
     OCR), or "Part of "Genji", already listed." ("Holds" or "Overlaps" for the other cases), "listed" a link to that
