@@ -712,12 +712,18 @@ def apos_drop(w):
     "Ton'ishō" = "Tonishō", except an ʻokina. Inside a word of Hawaiian shape (only Hawaiian letters, ending in a vowel:
     ocrwords.hawaiian_shape) every mark ' ’ ‘ ʼ ʻ that starts the word or follows a vowel is one mark, the ʻokina, so
     "Hawai'i", "Hawai‘i" and "Hawaiʻi" match and "pa‘u" is not "pau"; a mark after a consonant is never an ʻokina (Hawaiian
-    syllables are (C)V) and is dropped: "Kan'ei" = "Kanei", "Man’anpō" = "Mananpō". Outside such words ʻ is kept."""
+    syllables are (C)V) and is dropped: "Kan'ei" = "Kanei", "Man’anpō" = "Mananpō". Outside such words ʻ is kept.
+    Review 29 M2, in this order: a word that starts with an opening mark (‘ or ') and ends with a closing one (’ or ') is
+    in quotation marks, dropped first ("‘aloha’" = "aloha"); a mark is an ʻokina only when the next letter is a vowel
+    ("‘mana’" = "mana", "‘He" = "He"); everything else as above."""
     from lib import ocrwords
     w = str(w or '')
-    def okina_at(i):                                     # a mark that starts the word or follows a vowel, and comes before a letter
+    q = re.match(r"^([^\w'\u2018\u2019\u02bc\u02bb]*)['\u2018](\w(?:.*\w)?)['\u2019]([^\w'\u2018\u2019\u02bc\u02bb]*)$", w)
+    if q: w = q.group(1) + q.group(2) + q.group(3)       # quotation marks on both ends: dropped, then the rules on what is inside
+    def okina_at(i):                                     # starts the word or follows a vowel, and the next letter is a vowel
         prev = next((c for c in reversed(w[:i]) if c.isalpha()), None)
-        return any(c.isalpha() for c in w[i + 1:]) and (prev is None or prev.lower() in ocrwords.HAW_VOWELS)
+        nxt = w[i + 1] if i + 1 < len(w) else ''
+        return nxt.isalpha() and nxt.lower() in ocrwords.HAW_VOWELS and (prev is None or prev.lower() in ocrwords.HAW_VOWELS)
     letters = ''.join("'" if ch in _MARKS and okina_at(i) else ch for i, ch in enumerate(w) if ch.isalpha() or (ch in _MARKS and okina_at(i)))
     if not ("'" in letters and ocrwords.hawaiian_shape(letters.lower().lstrip("'") or 'x')):
         return w.translate(_APOS_DROP)

@@ -1415,10 +1415,22 @@ def lang_refuse(pno, m, why, part=None, source=None):
                                    **({'key': part['key'], 'pid': part.get('pid')} if part.get('key') else {'source': part.get('source') or source or 'other'}),
                                    **({'piece': part['piece'], 'pieces': part['pieces']} if part.get('pieces') else {})})   # review 27 A: one of a place's pieces
 _RULE_HELD = collections.defaultdict(list)       # review 27 L1: (page, mcid) -> word form places inside a fixed rule's run, until it is tagged
-def rule_held_refused(pno, m, why):
-    """The fixed rule's run (pno, m) was not tagged: the word form places it would have held are refused with its reason."""
-    for x in _RULE_HELD.pop((pno, m), []):
-        lang_refuse(pno, m, why, {'text': x.get('text'), 'lang': x.get('form_lang'), 'key': x.get('key'), 'pid': x.get('pid')})
+def run_refusal(pno, m):
+    """Why the fixed rule's run (pno, m) was not tagged: its own refusal's reason, else 'this text is not in the tag tree'
+    (the one path that rejects without a refusal)."""
+    return next((x['why'] for x in reversed(LANG['refused_places']) if x['page'] == pno and x['mcid'] == m and x.get('source') in ('rule', 'explicit')),
+                'this text is not in the tag tree')
+def rule_held_refused(pno, m, why, held=None):
+    """The fixed rule's run (pno, m) was not tagged: the word form places (or #172's pieces) it would have held are refused
+    with its reason."""
+    for x in (held if held is not None else _RULE_HELD.pop((pno, m), [])):
+        lang_refuse(pno, m, why, {'text': x.get('text'), 'lang': x.get('form_lang'), 'key': x.get('key'), 'pid': x.get('pid'),
+                                  **({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {})})
+def rule_held_done(pno, m):
+    """After the page's rule loop tagged or refused the run (pno, m): its held places are the rule's, or refused."""
+    if (pno, m) not in _RULE_HELD: return
+    if (pno, m) in _LANG_WHOLE: LANG.setdefault('local_rule_places', []).extend(_RULE_HELD.pop((pno, m)))
+    else: rule_held_refused(pno, m, run_refusal(pno, m))
 def unspoken_owner(o):
     """Why a tag under this element would never be heard: it or an ancestor has its own spoken text or alt text, or is a
     Figure or Formula (review 02, M9.3). None when a tag there is read."""
@@ -1733,8 +1745,12 @@ def queue_fallback(p, why, when):
             t = ''.join(c['text'] for c in run_chars(pno, m)); k = scripts.kind(t)
             what, val = ('tag', explicit[(pno, m)]) if (pno, m) in explicit else (scripts.action(k, t, doc_lang, spec.get('kana_runs')) if k else (None, None))
             if what == 'tag':                            # a fixed rule (kana, hangul, an explicit run) tags that run itself
-                LANG.setdefault('local_rule_places', []).append({'page': pno, 'mcid': m, 'key': p.get('key'), 'pid': p.get('pid'), 'text': p.get('form'),
-                                                                 'lang': val, 'form_lang': p.get('lang'), 'piece': i, 'pieces': n})
+                x_ = {'page': pno, 'mcid': m, 'key': p.get('key'), 'pid': p.get('pid'), 'text': p.get('form'), 'lang': val, 'form_lang': p.get('lang'), 'piece': i, 'pieces': n}
+                if any(sp['page'] == pno and sp['mcid'] == m and sp.get('whole') and sp.get('source') in ('rule', 'explicit') for sp in LANG['spans']):
+                    LANG.setdefault('local_rule_places', []).append(x_)   # its run is tagged already
+                elif FB['second'] or any(x['page'] == pno and x['mcid'] == m and x.get('source') in ('rule', 'explicit') for x in LANG['refused_places']):
+                    rule_held_refused(pno, m, run_refusal(pno, m), [x_])   # review 29 L1: its run was refused: so is the piece
+                else: _RULE_HELD[(pno, m)].append(x_)        # the page's rule loop decides its run later: held until then
                 continue
             FB['parts'].append({k_: v for k_, v in p.items() if k_ not in ('segments', 'breaks')} | {'mcid': m, 'first': a, 'last': b, 'fallback': True, 'piece': i, 'pieces': n})
         else: FB['phrases'].append(dict(p, segments=g, breaks=['inside'] * (len(g) - 1), mcid=g[0][0], first=g[0][1], last=g[0][2], piece=i, pieces=n))
@@ -1891,12 +1907,15 @@ def op_language(spec):
     for (pno, m), (k, val) in sorted(local_tag.items()):
         counts[f'{k or "explicit"}: tag'] += 1
         o_, _f, why = run_at(pno, m, len(run_chars(pno, m)))    # the page's content or a form's (#165)
-        if o_ is None and why == 'this text is not in the tag tree': reject(f'lang {PG(pno)} m{m}', 'run not in tree'); continue   # as before #165
+        if o_ is None and why == 'this text is not in the tag tree':   # as before #165; review 29 M1: its held places refused too
+            reject(f'lang {PG(pno)} m{m}', 'run not in tree'); rule_held_refused(pno, m, 'this text is not in the tag tree'); continue
         src = 'explicit' if (pno, m) in explicit else 'rule'
         if why: reject(f'lang {PG(pno)} m{m}', why); lang_refuse(pno, m, why, whole_part(pno, m, val), source=src); rule_held_refused(pno, m, why); continue
         tag_run(pno, m, val, source=src, part={'script': k} if src == 'rule' else None)
         if (pno, m) in _LANG_WHOLE: LANG.setdefault('local_rule_places', []).extend(_RULE_HELD.pop((pno, m), []))   # review 27 L1: tagged
-        else: rule_held_refused(pno, m, next((x['why'] for x in reversed(LANG['refused_places']) if x['page'] == pno and x['mcid'] == m), 'not tagged'))
+        else: rule_held_refused(pno, m, run_refusal(pno, m))
+    for (pno, m) in list(_RULE_HELD):                    # review 29 M1: a safety net, nothing held is left unrecorded
+        rule_held_refused(pno, m, run_refusal(pno, m))
     language_parts(keep)
     phrase_runs = set()
     FB['ctx'] = (explicit, doc_lang, spec)
@@ -1928,14 +1947,17 @@ def op_language(spec):
             if (pno, m) in covered: continue                      # the language step decided this run
             if (pno, m) in explicit:
                 if ok_here(m, explicit[(pno, m)]): tag_run(pno, m, explicit[(pno, m)], source='explicit')
+                rule_held_done(pno, m)                    # review 29 L1
                 continue
             k = scripts.kind(t)
             if k is None: continue
             what, val = scripts.action(k, t, doc_lang, spec.get('kana_runs'))
             counts[f'{k}: {what}'] += 1
             if what == 'tag' and ok_here(m, val): tag_run(pno, m, val, source='rule', part={'script': k})
+            if what == 'tag': rule_held_done(pno, m)      # review 29 L1: #172's pieces held for this run
             elif what == 'defer' and k == 'han_only': han.append({'page': pno, 'mcid': m})   # round 18 (Patrick): the page and run only; a person decides them on the review page
             elif what == 'defer': log['deferred'].append({'page': pno, 'mcid': m, 'what': val})
+    for (pno_, m_) in list(_RULE_HELD): rule_held_done(pno_, m_)   # review 29 M1, L1: nothing held is left unrecorded
     if han: log['deferred'].append({'what': 'Han-only runs (ja vs zh)', 'count': len(han)})
     log['han_only'] = han
     log['language_runs'] = {'document_lang': doc_lang, 'runs': dict(counts)}

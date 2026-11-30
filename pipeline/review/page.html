@@ -2293,7 +2293,7 @@ function langAddedOpen() { ADDED_OPEN = true; const d = document.getElementById(
 function langAddBlock() {
   if (!DATA.word_forms_addable) return '';
   const rows = langAdds().map(a => {
-    const id = aid(a), n = (a.value || {}).count;
+    const id = aid(a), more = (LANGS.added_more || {})[a.target] || {}, n = Math.max(((a.value || {}).count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
     return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
       '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div>' +
       langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
@@ -2303,7 +2303,7 @@ function langAddBlock() {
       '<button type="button" data-ladd="remove" aria-label="Remove ' + esc(a.target) + '">Remove</button></span>' +
       '<div class="lang-custom" hidden><label for="lrt-' + esc(id) + '">Language Tag</label> <input type="text" id="lrt-' + esc(id) + '" data-ladd="rowtag" size="14" autocomplete="off" aria-describedby="lrte-' + esc(id) + '">' +
       ' <button type="button" data-ladd="rowtaguse">Confirm</button><div class="field-err" id="lrte-' + esc(id) + '" hidden></div></div>') + '</div>' +
-      langUntagNote({ untag: (LANGS.added_untag || {})[a.target] }, true) +   // review 25 C9: an earlier addition's places the result left untagged
+      langUntagNote({ untag: (LANGS.added_untag || {})[a.target], part: more.part }, true) +   // review 25 C9, 29 N1
       '<div class="lang-row-places" hidden></div></div>';
   }).join('');
   return '<div class="lang-addblock">' + (finished ? '' : '<button type="button" id="langAddOpen" aria-expanded="false" aria-controls="langAddBox">Add a Word Form</button>') +

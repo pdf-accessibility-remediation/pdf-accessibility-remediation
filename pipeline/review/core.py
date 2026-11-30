@@ -1430,10 +1430,13 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
             if hit: lst.append({'id': pid, 'page': pg, 'why': words(hit[0], hit[1]), **({'heading': True} if hit[1] else {})})
             elif pg in rewritten: lst.append({'id': pid, 'page': pg, 'why': words('page text rewritten from OCR: whole pieces of text only')})
         if lst: out[key] = lst
-    added = {}                                          # review 25 C9: earlier additions ("Added by a Person"), from the result
+    added, added_more = {}, {}                          # review 25 C9: earlier additions ("Added by a Person"), from the result
     for k, e in (res['forms'].items() if exact else ()):
         if not str(k).startswith('added|'): continue
         lst = []
+        jn = list(e['joined'])                          # review 29 N1: a broken word's second half, and places tagged in part
+        pt = [{'id': pid, 'page': e['pages'][pid], **v, 'why': words(v['why'])} for pid, v in e['part'].items()]
+        if jn or pt: added_more[str(k).split('|', 1)[1]] = {'joined': len(jn), 'part': pt}
         for pid in e['places']:
             pg = e['pages'][pid]
             try: w = walk.get((pg, int(pid.split(':', 1)[1].split('.', 1)[0])))
@@ -1446,7 +1449,7 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
                 lst.append({'id': pid, 'page': pg, 'why': langresult.RULE_WHY.format(script='Hangul' if str(lg).startswith('ko') else 'kana', lang=langtag.name(lg) or lg), 'rule': lg})
         if lst: added[str(k).split('|', 1)[1]] = lst
     return {'result': result, 'exact': exact, 'runs': {k: words(v[0], v[1]) for k, v in walk.items()}, 'rows': out, 'added': added,
-            'joined': joined, 'part': part}
+            'added_more': added_more, 'joined': joined, 'part': part}
 
 def mark_untaggable(items, ut):
     """Review 25: each language row's context gets `untag` (lang_untaggable's list for its form) and `ptag`, its places a

@@ -408,8 +408,55 @@ def test_a_refused_word_forms_place_names_its_word(tmp_path):
 @pytest.mark.parametrize('a, b, same', [("Hawai'i", 'Hawai‘i', True), ("Hawai'i", 'Hawaiʻi', True), ('Hawai‘i', 'Hawaiʻi', True),
                                          ('pa‘u', 'pau', False), ("Kan'ei", 'Kanei', True), ('Man’anpō', 'Mananpō', True),
                                          ('En’i', 'Eni', True), ('Nin’ō', 'Ninō', True), ("Ton'ishō", 'Tonishō', True),
-                                         ('‘āina', 'ʻāina', True), ('aloha’', 'aloha', True)])
+                                         ('‘āina', 'ʻāina', True), ('aloha’', 'aloha', True),
+                                         ('‘aloha’', 'aloha', True), ("'aina'", 'aina', True), ('‘mana’', 'mana', True),   # review 29 B
+                                         ('‘ōlelo', 'ʻōlelo', True), ('‘He', 'He', True)])
 def test_the_okina_rule_of_review_27(a, b, same):
     """Review 27 C (M3), Patrick: inside a word of Hawaiian shape ' ’ ‘ ʼ ʻ are one mark, the ʻokina; a mark after a
     consonant is never an ʻokina and is dropped, as round 28 drops apostrophes."""
     assert (addform.key(a) == addform.key(b)) is same
+
+
+# ------------------------------------------------------------------ review 29
+
+def test_a_rule_run_not_in_the_tag_tree_releases_its_held_place(tmp_path):
+    """Review 29 A (M1): a word form's place inside a kana run that isn't in the tag tree is refused with the form's key
+    and that reason; the language log is kept, and review.md doesn't count the place as tagged."""
+    def fn(pdf):
+        e = elem_of(pdf, 0); k = e.K
+        ks = list(k) if isinstance(k, pikepdf.Array) else [k]
+        e.K = pikepdf.Array([x for x in ks if not (isinstance(x, int) and x == 0)])
+        pdf.Root.StructTreeRoot.ParentTree.Nums[1][0] = pikepdf.Dictionary()
+    src = langpdf.build(str(tmp_path / 'src.pdf'), [{'text': 'と', 'font': 'F2'}, {'text': 'plain words'}])
+    edit(src, fn)
+    R, A = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A.mkdir()
+    forms = [{'key': 'x|to', 'form': 'と', 'lang': 'ja', 'tag': True, 'places': 1}]
+    wo = R / 'workorder.json'; wo.write_text(json.dumps({'language_parts': lp(forms, [[1, 0, 0, 0, 0]])}))
+    out = str(R / 'book.pdf'); run('apply.py', src, wo, out); run('verify.py', src, out)
+    log = json.load(open(out + '.log.json'))['language_parts']
+    assert [(x.get('key'), x['why'], x.get('text')) for x in log['refused_places']] == [('x|to', 'this text is not in the tag tree', 'と')]
+    assert not log.get('local_rule_places')
+    e = langresult.read({'version': 2, 'forms': forms, 'parts': [[1, 0, 0, 0, 0]]}, log)['forms']['x|to']
+    assert e['tagged'] == [] and e['refused'] == {'1:0.0-0': 'this text is not in the tag tree'}
+    assert langresult.why_words(e['refused']['1:0.0-0']) == 'This text is not tagged in the PDF'
+    run('report.py', R, A, '--keep')
+    md = (R / 'review.md').read_text(encoding='utf-8')
+    assert '"と": Japanese' not in md and '| Japanese |' not in md and '"と" (Japanese) · PDF 1' in md
+
+
+def test_a_piece_in_a_refused_rule_run_is_refused_and_the_place_tagged_in_part(tmp_path):
+    """Review 29 C (L1): one piece of a grown place sits in a kana run the fixed rule would tag, and that run is under
+    spoken text (refused): the piece is refused with the run's reason, and the place reads "tagged in part"."""
+    import test_language_phrases as T
+    line = [{'text': 'The ', 'lang': 'en-US'}, {'text': 'velunka ', 'lang': 'en-US'}, {'text': 'と', 'font': 'F2', 'parent': 'P1'},
+            {'text': ' pasquet ', 'lang': 'en-US'}, {'text': 'here.', 'lang': 'en-US'}]
+    src = langpdf.build_lines(str(tmp_path / 'src.pdf'), [line], at_parent={'P1': 'to'})
+    w = T.wo_breaks([[1, 0, 7], [2, 0, 0], [3, 1, 7]], ['word', 'word'], form='velunka と pasquet')
+    p = tmp_path / 'wo.json'; p.write_text(json.dumps(w))
+    out = str(tmp_path / 'out.pdf'); run('apply.py', src, p, out)
+    L = json.load(open(out + '.log.json'))['language_parts']
+    mine = [x for x in L['refused_places'] if x.get('key')]
+    assert [(x['why'], x.get('piece'), x.get('pieces')) for x in mine] == [(SPOKEN, 1, 3)]
+    assert not [x for x in L.get('local_rule_places') or [] if x.get('key')]
+    e = next(iter(langresult.read(w['language_parts'], L)['forms'].values()))
+    assert len(e['tagged']) == 1 and list(e['part'].values()) == [{'tagged': 2, 'of': 3, 'why': SPOKEN}]

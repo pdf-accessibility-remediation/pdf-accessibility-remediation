@@ -530,6 +530,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
                          'languages': {**core.language_summary(data['items']),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
+                                       'added_more': untag.get('added_more') or {},                                # review 29 N1
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
                                        'unplaced': None if ocr_only else core.unplaced_info(R, run_dir)}}   # by /languages.json; #159, #161
                 boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc,
