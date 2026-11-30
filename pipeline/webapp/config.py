@@ -42,6 +42,7 @@ JOB_ENV = ('REVIEW', 'AUTO', 'ESTIMATE', 'OCR_LANG', 'RUN_DIR', 'INTAKE_REUSE', 
            'PAGE_READS', 'PAGE_READS_MAX_USD',                                 # #49: page readings, set by Spend from the estimate shown
            'LANG_TAGS', 'LANGUAGE_MAX_USD', 'LANGUAGE_MODEL',                  # #118: the language step, the same way
            'LANG_HELD_SHOWN',                                                  # review 33 F1: word forms the estimate shown held back
+           'SHOWN_CEILING_USD', 'SHOWN_EXPECTED_USD',                           # round 20 of #176: the cost figures agreed to at the click
            'REOCR',                                                            # #121: read the existing OCR text again (keeps the page images)
            'KEEP_CJK_PAGES',                                                   # review 06 H1: pages kept at intake's CJK stop
            'AI_RETRY')                                                         # #151: "Ask the AI Again" (spend.py authorize_retry only)

@@ -10,12 +10,18 @@ from lib import plumb_fix, plpages, langcands  # noqa: F401,E402
 from test_language_parts import apply_verify, part  # noqa: E402
 
 
+
+def real(places):
+    """The places of real candidates: an italic word on the English list (#176 item 7 c, class `italic_english`) is a place of its
+    own, never joined to one; these tests check growth and phrase ends, so they leave those places out."""
+    return [p for p in places if p['class'] != ['italic_english']]
+
 def body(*pieces): return [f'/{f} 11 Tf ' + langpdf.show(f, t) for f, t in pieces]
 
 
-def grown(tmp_path, runs, name='s.pdf'):
+def grown(tmp_path, runs, name='s.pdf', rules=None):
     src = langpdf.build(str(tmp_path / name), [{'body': b} if isinstance(b, list) else b for b in runs])
-    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True)
+    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, rules=rules); c['places'] = real(c['places'])
     return src, [(p['mcid'], p['form'], p['text']) for p in c['places']], c['words']['1']
 
 
@@ -70,9 +76,17 @@ def test_a_roman_slash_joins_italic_words_and_a_roman_word_beyond_stops_it(tmp_p
 def test_a_hawaiian_line_crosses_a_slash_only_into_words_off_the_english_list(tmp_path):
     """8, as decided after the measurement (report 18: no Hawaiian book changed): growth crosses the slash only when the
     word beyond isn't on the English list. "i ka leo o ka pule" are English-list spellings, so the line stops at the slash
-    and the English after it never joins; "maliu mai" beyond the slash joins."""
-    _, ps, _ = grown(tmp_path, [body(('F1', 'The chant '), ('F6', 'E maliu mai oe / i ka leo o ka pule'), ('F1', ' was sung at dawn by the family.'))])
+    and the English after it never joins; "maliu mai" beyond the slash joins.
+    #176 round 08 item 10 (grow_romanized, on by default): italic English-list words of Hepburn or pinyin shape that are
+    no common English word join at a romanized phrase's edge, so the Hawaiian line now crosses into "i ka leo o ka pule"
+    (all Hawaiian); with that rule off, as before. English beyond the slash still never joins."""
+    line = body(('F1', 'The chant '), ('F6', 'E maliu mai oe / i ka leo o ka pule'), ('F1', ' was sung at dawn by the family.'))
+    _, ps, _ = grown(tmp_path, [line], rules=set(langcands.DEFAULT_RULES) - {'grow_romanized'})
     assert ps == [(0, 'E maliu mai oe', 'E maliu mai oe')]
+    _, ps, _ = grown(tmp_path, [line], 'r.pdf')
+    assert ps == [(0, 'E maliu mai oe i ka leo o ka pule', 'E maliu mai oe / i ka leo o ka pule')]
+    _, ps, _ = grown(tmp_path, [body(('F1', 'The chant '), ('F6', 'E maliu mai oe / and the rain fell'), ('F1', ' was sung at dawn.'))], 'en.pdf')
+    assert [p[1] for p in ps][:1] == ['E maliu mai oe']
     _, ps, _ = grown(tmp_path, [body(('F1', 'The chant '), ('F6', 'E maliu mai oe / maliu mai'), ('F1', ' was sung at dawn by the family.'))], 't.pdf')
     assert ps == [(0, 'E maliu mai oe maliu mai', 'E maliu mai oe / maliu mai')]
 
@@ -82,7 +96,7 @@ def test_apply_tags_the_grown_line_with_its_slashes_and_verify_matches(tmp_path)
     every tag, the five checks clean."""
     runs = [{'body': body(('F1', 'In the poem '), ('F6', 'tamayura no / tsuyu mo namida mo / todomarazu'), ('F1', ', she wept.'))}]
     src = langpdf.build(str(tmp_path / 'g.pdf'), runs)
-    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True)
+    c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True); c['places'] = real(c['places'])
     (p,) = c['places']
     _, out, log, v = apply_verify(tmp_path, runs, [part(1, p['mcid'], p['first'], p['last'], 'ja-Latn')])
     lp = log['language_parts']

@@ -222,6 +222,9 @@ def authorize(s, kind, run, R, fingerprint):
         if est['bounds'].get('PAGE_READS_MAX_USD') is not None:   # #49: the pages read whole, as the estimate showed them
             env.update(PAGE_READS='1', PAGE_READS_MAX_USD=f'{est["bounds"]["PAGE_READS_MAX_USD"]:.2f}')
         env.update(language_env(est))                       # #118: the language step only as the estimate showed it
+        env['SHOWN_CEILING_USD'] = f'{est["ceiling_usd"]:.4f}'   # round 20 (Patrick): the figures shown and agreed to at the click,
+        if (est['expected'] or {}).get('usd') is not None:       # recorded by decide.py into run.json, so the cost line reads them
+            env['SHOWN_EXPECTED_USD'] = f'{est["expected"]["usd"]:.4f}'
         if env.get('LANG_TAGS') == 'on':                    # review 33 F1: the word forms the run page said were held back
             from lib import aistatus
             try:

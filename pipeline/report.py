@@ -10,7 +10,6 @@ Reads the working files that audit.py, decide.py, apply.py and verify.py left be
     review.md        for the human reviewer: what the AI decided, what to check, what was deferred
     record.json      everything vital in one machine-readable file (run, work order, apply and
                      verify results, Claude's raw reply). `apply.py` accepts it as a work order.
-    han_review.csv   only when Han-only CJK runs need a ja/zh decision
 
 Then it deletes the working files (request.json, response.json, reply.txt, run.json,
 validation.json, workorder.json, the apply log, the verify JSON; after a REVIEW=1 run also workorder.ai.json,
@@ -27,7 +26,7 @@ run the review is kept as session 001 in reviews/sessions/ and the AI's order as
     --intake=DIR         where the run's _intake/ is (a re-apply works in reviews/work/)
     --lang-tags=on|off   the language step's switch (run_api.sh LANG_TAGS): "off" is recorded as turned off
 """
-import sys, os, re, csv, json, shutil, datetime, collections
+import sys, os, re, json, shutil, datetime, collections
 from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, VERSION as SECTIONS_VERSION
 from lib.glance import WCAG_NAMES
 from lib import glance as G0
@@ -36,11 +35,20 @@ from lib import readorder
 from lib import origin
 from lib import costs
 from lib.lowres import LOW_PPI
+from lib import langresult as langresult_
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 KEEP = '--keep' in sys.argv
 R, A = args[0], args[1]
+
+PROMPT_KINDS = {'workorder': 'work-order prompt', 'figures': 'figure prompt', 'language': 'language prompt'}
+def prompt_words(f):
+    """A prompt as a person reads it (round 18 of #176: no file names in review.md): "workorder_v12.md" is "work-order prompt
+    v12"; a name of another form is shown without its extension."""
+    m = re.match(r'([a-z]+)_v(\d+)\.md$', os.path.basename(str(f)))
+    return f'{PROMPT_KINDS.get(m.group(1), m.group(1) + " prompt")} v{m.group(2)}' if m else 'prompt ' + os.path.splitext(os.path.basename(str(f)))[0]
+
 def opt(name): return next((a.split('=', 1)[1] for a in sys.argv[1:] if a.startswith(f'--{name}=')), None)
 PDF, INPUT, FROM_RECORD, INTAKE_DIR = opt('pdf'), opt('input'), opt('from-record'), opt('intake')
 if not PDF:
@@ -56,10 +64,16 @@ log = load(PDF + '.log.json', default={}); ver = load(PDF + '.verify.json', defa
 lang_log = log.get('language_parts') or {}; ver_lang = ver.get('language') or {}            # #118: the language step's tags
 lang_refused = sum((lang_log.get('refused') or {}).values())
 LANG_REFUSED_SHOWN = 20                       # refused language-tag places listed in review.md under each reason; the rest are in the record
-NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to the word', 'tag': 'the AI gave a language that cannot be written into the PDF',   # #137
-                   'invalid': 'the answer was not in the expected form', 'not_answered': 'the reply skipped the word',
-                   'cut_off': "the AI's reply stopped before the word", 'failed': 'the request did not finish',
-                   'unreadable': 'the reply could not be read'}                                   # #151 (review 22 M3)
+NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to', 'tag': 'the AI gave a language that cannot be written into the PDF for',   # #137
+                   'invalid': 'the answer was not in the expected form for', 'not_answered': 'the reply skipped',
+                   'cut_off': "the AI's reply stopped before", 'failed': 'the request did not finish for',
+                   'unreadable': 'the reply could not be read for'}                               # #151 (review 22 M3)
+def forms_named(fs, most=3):
+    """Round 18 (Patrick read "matched to the word 1" as a word form "1"; 1 was the count): the word forms themselves,
+    quoted: 'the word form "Enchin washō"', 'the word forms "a", "b", "c" and 4 more'."""
+    q = [f'"{f}"' for f in fs[:most]]; more = len(fs) - len(q)
+    if len(fs) == 1: return f'the word form {q[0]}'
+    return 'the word forms ' + (', '.join(q) + f' and {more:,} more' if more else ', '.join(q[:-1]) + ' and ' + q[-1])
 digest = load('digest.json', base=A, default={})
 fulltext = load('fulltext.json', base=A, default={}) or {}   # the whole texts the digest shortens (local only, never sent)
 vera_before = load('verapdf.json', base=A, default=None)   # veraPDF on the original, from the audit
@@ -181,6 +195,8 @@ if intake and (intake.get('result') or {}).get('pdf'):
 elif he and he.get('input'):                          # the edited file with its stale alt text removed (_handedit/input.pdf)
     src = {**src, 'file': he['edited']['file'], 'sha256': he['edited']['sha256']}
 han = log.get('han_only', [])
+han_left = G0.han_open(han, wo)   # review 19 M1
+han_shown = han if han_left is None else han_left     # the runs the line and "What Needs a Person" count
 # the review's sessions (reviews/sessions/): a re-apply brings them in review_session.json; after a first review
 # (REVIEW=1) session 001 is recorded here, before the working files are tidied
 rv_session = load('review_session.json')
@@ -188,6 +204,32 @@ if rv and rv_session is None and not KEEP:
     from review import sessions as RS
     rv_session = RS.first_session(R, A, PDF)
 
+HY_GROUPS = (('keep', ('keep their hyphen', 'keeps its hyphen'), ('keep',)),
+             ('unsure', ('can\'t be told by the word list or the book', 'can\'t be told by the word list or the book'), ('unsure',)),
+             ('place', ('sit at a page or column break, or have something between the halves',
+                        'sits at a page or column break, or has something between the halves'), ('page_break', 'up', 'far', 'not_below', 'between')),
+             ('cut', ('have a half cut short by a space inside the word', 'has a half cut short by a space inside the word'),
+              ('cut_short', 'halves', 'no_second_half')),
+             ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
+             ('lang', ('have a language tag over part of the word', 'has a language tag over part of the word'),
+              ('language_part_of_word', 'language_whole_run')))
+def hyphen_line(h, vh):
+    """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
+    A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check")."""
+    if h.get('off'): return ['', 'Line-end hyphens: not joined (the step was turned off for this run).']
+    words, joined = vh.get('line_end_words'), vh.get('joined')
+    if not words: return []
+    by = dict(vh.get('left_by_reason') or {}); parts = []
+    for _k, (many, one), keys in HY_GROUPS:
+        n_ = sum(by.pop(k, 0) for k in keys)
+        if n_: parts.append(f'{n_:,} {one if n_ == 1 else many}')
+    rest = sum(by.values())
+    if rest: parts.append(f'{rest:,} {"was" if rest == 1 else "were"} refused by a check')
+    left = words - (joined or 0)
+    line = (f'Line-end hyphens (checklist 3.3): {joined or 0:,} of {words:,} words broken at a line end are given their whole spelling as '
+            f'spoken text, so a screen reader reads them whole' + (f'; {left:,} {"is" if left == 1 else "are"} left as printed ({"; ".join(parts)})' if left else '') + '.')
+    if vh.get('mismatches'): line += f' **The check after the run found {vh["mismatches"]} that do not match their pair.**'
+    return ['', line]
 # ------------------------------------------------------------------ record.json
 record = {
     'schema': 'record/0.1', 'written': datetime.datetime.now().isoformat(timespec='seconds'),
@@ -198,7 +240,8 @@ record = {
     'intake': intake, **({'hand_edit': he} if he else {}),
     'run': run, 'workorder': wo, 'validation_dropped': val.get('dropped', []),
     'apply': {'applied': log.get('applied'), 'rejected': log.get('rejected'), 'failed': log.get('failed'),
-              'deferred': log.get('deferred'), 'han_only_runs': len(han), 'empty_notes_removed': log.get('empty_notes_removed', []),
+              'deferred': log.get('deferred'), 'han_only_runs': len(han), 'han_only_open': None if han_left is None else len(han_left),   # review 19 M1: None: the language step was not run
+              'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
@@ -211,8 +254,15 @@ record = {
               'tabs_set': log.get('tabs_set'), **({'text_rule_guard': log['text_rule_guard']} if log.get('text_rule_guard') else {}),
               **({'language_parts': {k: v for k, v in log['language_parts'].items() if k != 'spans'}       # #118: counts, refusals, the render check;
                                     | {'spans': len(log['language_parts'].get('spans') or []),         # each Span is in the PDF and checked by verify.py
-                                       'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or []))}}
-                 if log.get('language_parts') else {})},
+                                       'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or [])),
+                                       'rule_spans': langresult_.rule_spans(log['language_parts'].get('spans')),   # review 25 D: the fixed rule's runs by language
+                                       'hyphen_joined': [{'key': x['key'], 'pids': x['pids']} for x in log['language_parts'].get('spans') or []   # review 27 B
+                                                         if x.get('hyphen') and x.get('key') and len(x.get('pids') or []) > 1]}}
+                 if log.get('language_parts') else {}),
+              **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
+                             | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
+                                             **({'case': x['case']} if x.get('case') else {})} for x in log['hyphens'].get('written') or []]}}
+                 if (log.get('hyphens') or {}).get('line_end') or (log.get('hyphens') or {}).get('off') else {})},
     'verify': {k: v for k, v in ver.items() if k != 'verapdf'},
     'verapdf': {'before': vera_before, 'after': ver.get('verapdf')}, 'timing_seconds': timing, **({'timing_peak_gb': {k: round(v / 2 ** 30, 2) for k, v in timing_peak.items()}} if timing_peak else {}), 'raw_reply': reply,
     **({'raw_reply_passes': passes} if passes else {}), 'environment': log.get('environment'),
@@ -242,10 +292,6 @@ RUN_DIR = os.path.dirname(os.path.abspath(FROM_RECORD)) if FROM_RECORD else R
 REL_DATA = REL.load(RUN_DIR, record)
 record['manual_checks'], record['release'] = REL.mirror(REL_DATA, record['document']['output_sha256'])
 json.dump(record, open(os.path.join(R, 'record.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-if han:
-    with open(os.path.join(R, 'han_review.csv'), 'w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f); w.writerow(['pdf_page', 'printed_page', 'mcid', 'han_text', 'decision (ja / zh / ko / other)', 'note'])
-        for h in han: w.writerow([h['page'], h.get('label'), h['mcid'], h['text'], '', ''])
 
 # ------------------------------------------------------------------ review.md
 # Every page is cited by its PDF page (what the checker, Acrobat and the executor count), with the printed label from
@@ -447,7 +493,7 @@ def intake_rows():
                 good, text = G0.ocr_verdict_row(v)
                 rows.append((G0.OCR_ROW, ok(good), text))
             else: rows.append(('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not yet reviewed '
-                               '(checklist rule 2; record a verdict on the review page\'s OCR Text section, or with review_ocr.py)'))
+                               '(checklist rule 2; record a verdict on the review page\'s OCR Text section)'))
     if not (o and o.get('pages_with_ocr_text')) and G0.ocr_layer_flagged(intake):   # the existing OCR layer needs the approval
         v = (intake.get('review') or {}).get('ocr_text_approved')
         if isinstance(v, dict):
@@ -456,7 +502,7 @@ def intake_rows():
         else:
             mm = G0.marks_missing(intake)              # #71: how much of the marks the layer lacks, and where
             rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not yet '
-                         'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section, or with review_ocr.py)'
+                         'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section)'
                          + (f'. {G0.marks_sentence(mm)}' if mm else '')))
     cov = (intake.get('checks') or {}).get('coverage') or {}
     rows.append(('Auto-tagging kept every page as it was', 'OK', f'appearance and text unchanged on all {intake["original"].get("pages")} pages'
@@ -644,7 +690,7 @@ def fig_block():
                 f'({n1} with the work order, then {", ".join(str(len(p["objs"])) for p in ps)}). Each figure request saw its figures with '
                 'their captions, the lines of their pages, the book\'s title, language, scan quality and section headings, and '
                 'alt texts from the first request as style examples, not the rest of the book'
-                + (f' (prompt `{fpr["prompt_file"]}` ({fpr.get("prompt_sha256") or "hash not recorded"}); the first request was told in a note, '
+                + (f' ({prompt_words(fpr["prompt_file"])} ({fpr.get("prompt_sha256") or "hash not recorded"}); the first request was told in a note, '
                    f'{(fpr.get("note") or {}).get("version") or "version not recorded"})' if fpr.get('prompt_file') else '') + '.', entry=False), '']
     for p in ps:
         c = p.get('call') or {}; cu = c.get('usage') or {}
@@ -664,7 +710,7 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
      f'{nc(src.get("pages"))} pages · run {DT.when(run.get("started"), "start time not recorded")} · '
      + (f'{run["no_model"]} · ' if run.get('no_model') else         # decide.py --no-model: a PDF edited by hand
         (f'model `{mp["model"]}`' if mp.get('model') else 'model not recorded') + ' · '
-        + (f'prompt `{mp["prompt_file"]}` ({mp.get("prompt_sha256") or "hash not recorded"})' if mp.get('prompt_file') else 'prompt not recorded') + ' · ')
+        + (f'{prompt_words(mp["prompt_file"])} ({mp.get("prompt_sha256") or "hash not recorded"})' if mp.get('prompt_file') else 'prompt not recorded') + ' · ')
      + (('AI cost $0 for the work order' + (f'; the AI\'s check of the hand edit cost ${cost_check:.3f}' if cost_check else '')) if run.get('no_model') else f'AI cost {origin.words(ai)[0]} · this run: no new AI request' if run.get('response_from')
         else f'AI cost {origin.words(ai)[0]}' if ai.get('cost_usd') is not None else 'cost: AI request did not finish') + ' · '
      + ('no tokens for the work order' if run.get('no_model') and cost_check else 'no tokens' if run.get('no_model') else f'{u["prompt_tokens"]} in / {u["completion_tokens"]} out tokens' if u.get('prompt_tokens') is not None and u.get('completion_tokens') is not None
@@ -790,7 +836,7 @@ if rv:
                   (f'{rv["reviewer"]} made the work order on {DT.day(rv["date"])} ({rv.get("method")}); there was no AI call, so every decision is theirs.'
                    if run.get('no_model') else
                    f'{rv["reviewer"]} reviewed the AI\'s work order on {DT.day(rv["date"])}, before it was applied ({rv.get("method")}). '
-                   'The result is what was applied; the AI\'s version is in `record.json` (`workorder_ai`).'), '']
+                   'The result is what was applied; the AI\'s version is kept in the run\'s record.'), '']
     if rv_session:
         sid, ss = rv_session['session'], {x['id']: x for x in rv_session.get('sessions') or []}
         me = ss.get(sid) or {}; frm = me.get('from')
@@ -799,9 +845,7 @@ if rv:
         L += [f'This result comes from review session {int(sid)}, started from {start}'
               + (f': {me["carried"]} choices carried from it, {me.get("since_start", 0)} changed in this session' if me.get('carried') else '')
               + (f'; {me["not_carried"]} previous choices did not carry (their decision is not the same)' if me.get('not_carried') else '')
-              + f'. Every session is kept in `reviews/sessions/` and every previous result in `reviews/versions/`: '
-              f'`python3 review_workorder.py {rv_session.get("run") or "<run>"} --sessions` (from `pipeline/`) lists them, '
-              '`--reopen` reviews again.', '']
+              + '. Every session and every previous result is kept with the run; "Review Again" on the run page reviews it again.', '']
     if rv.get('changes'):
         L += ['| Decision | Change | AI | Person |', '|---|---|---|---|']
         L += [f'| {c["where"]}' + (f' `{c["id"]}`' if c.get('id') else '') + f' | {c["change"]} | '
@@ -1255,9 +1299,9 @@ if vw_afterefore or vw_after or v_ua or (v_after and not v_ran(v_after)):
         L.append('')
     if v_new: L += [f'**Newly failing after this run: {", ".join(v_new)}.** The run made these; look at them first.', '']
     nokey = sorted({rid for rid, r in {**vw_afterefore, **vw_after}.items() if r.get('who') == 'model' and not r.get('key')})
-    if nokey: L += [f'The AI was told about these rules without a work-order key to fix them (add one to `KEY` in `pipeline/vera.py`): {", ".join(nokey)}.', '']
+    if nokey: L += [f'The AI was told about these rules but had no way to fix them in its work order: {", ".join(nokey)}.', '']
     if v_ran(v_after) and v_after['totals']['unclassified']:
-        L += [line('Not yet classified as WCAG', pdfua(' or PDF/UA-only'), f' (counted as WCAG until someone adds them to `pipeline/verapdf/rules.json`): {", ".join(v_after["totals"]["unclassified"])}.'), '']
+        L += [line('Not yet classified as WCAG', pdfua(' or PDF/UA-only'), f' (counted as WCAG until they are classified): {", ".join(v_after["totals"]["unclassified"])}.'), '']
     if v_ua:
         L += [line('PDF/UA-only, not required for WCAG (not counted):', scope='pdfua'), line('', scope='pdfua')]
         L += [line(f'- {r["id"]}: {r["why"]} ({r["failed"]} checks' + (f', {pgs(r["pages"])}' if r['pages'] else '') + ')'
@@ -1309,9 +1353,11 @@ if d_ai or wo.get('notes_for_reviewer'):
     if wo.get('notes_for_reviewer'): L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
     L.append('')
 d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
-if han or d_ex:
+if han_shown or d_ex:
     n += 1; L += [f'### {n}. Deferred by the executor', '']
-    if han: L.append(line(f'- **{len(han)} Han-only CJK runs** need a Japanese / Chinese decision: fill in `han_review.csv`.', key='exec:han', pages=[h['page'] for h in han]))
+    if han_shown: L.append(line(f'- **{G0.han_words(len(han_shown), explain=True)}** '   # round 34: explained here too (the overview may not list it)
+                                + G0.han_need(len(han_shown), han_left is not None, md=True),   # review 19 M1
+                                key='exec:han', pages=[h['page'] for h in han_shown]))
     L += [line(f'- {d.get("what") or "(not described)"}' + (f' ({pg(d["page"])})' if 'page' in d else '') + (f': {d["why"]}' if 'why' in d else ''),
                key=f'exec:{d.get("what") or "not described"}', pages=[d.get('page')], scope=d.get('scope')) for d in d_ex]
     L.append('')
@@ -1335,7 +1381,8 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import langtag as LT
     forms_ = lp_.get('forms') or []
     pages_of_ = collections.defaultdict(set)
-    for pg_, _segs_, fi_ in langreq_.rows(lp_): pages_of_[fi_].add(pg_)
+    for pg_, _segs_, fi_ in langreq_.rows(lp_):
+        if langreq_.picked_ok(lp_['forms'][fi_], pg_, _segs_): pages_of_[fi_].add(pg_)   # round 18: a varying form's chosen places only
     tagged_ = [(i, f) for i, f in enumerate(forms_) if f.get('tag') and f.get('lang')]
     person_ = [(i, f) for i, f in enumerate(forms_) if not f.get('tag') and f.get('person') and f.get('decided') not in ('untagged', 'remove', 'kept')]
     exempt_ = collections.Counter(f.get('why') for f in forms_ if not f.get('tag') and not f.get('person'))
@@ -1364,16 +1411,27 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     if isinstance(ai_override, dict) and ai_override.get('by'):          # #151: the person chose to review without what was missing
         L += [line(f'**Reviewed without missing AI suggestions:** {ai_override["by"]} on {DT.day(ai_override.get("date"))}'
                    + (f' ({"; ".join(ai_override["missing"])})' if ai_override.get('missing') else ''), entry=False), '']
+    res_ = langresult_.read(lp_, lang_log)                                  # review 25: what the executor tagged, per word form (exact
+    def _res(i, f): return res_['forms'].get(f.get('key') or f'form{i}') if res_['exact'] else None   #   from a record that says so)
+    def _tagged_n(i, f):
+        e = _res(i, f)
+        if e is not None: return len(e['tagged'])
+        return len(f['picked']) if isinstance(f.get('picked'), list) else f.get('places') or 0      # review 21 L2: chosen places only
+    tagged_ok_ = [(i, f) for i, f in tagged_ if _tagged_n(i, f) > 0] if res_['exact'] else tagged_   # a form with nothing tagged is not "Tagged"
     by_lang = collections.Counter()
-    for i, f in tagged_: by_lang[f['lang']] += f.get('places') or 0
-    if by_lang: L += ['| Language | Word forms | Places |', '|---|---:|---:|'] + [line(f'| {LT.name(k) or k} | {sum(1 for _, f in tagged_ if f["lang"] == k)} | {v} |', entry=False)
+    for i, f in tagged_ok_: by_lang[f['lang']] += _tagged_n(i, f)
+    if by_lang: L += ['| Language | Word forms | Places |', '|---|---:|---:|'] + [line(f'| {LT.name(k) or k} | {sum(1 for _, f in tagged_ok_ if f["lang"] == k)} | {v} |', entry=False)
                                                                               for k, v in by_lang.most_common()] + ['']
+    _rs = res_['rule_spans'] if res_['exact'] else {}
+    if _rs:                                                               # review 25 D: the fixed rule's own runs, not word forms
+        L += [line(f'Runs of {({"kana": "kana", "hangul": "Hangul"}).get(sc, sc)} tagged {LT.name(lg) or lg} by the fixed rule: {n:,}', entry=False)
+              for lg, by in sorted(_rs.items(), key=lambda x: -sum(x[1].values())) for sc, n in sorted(by.items(), key=lambda x: -x[1])] + ['']
     if exempt_: L += [line('Left untagged by the AI: ' + ' · '.join(f'{c} {({"name": "names", "english": "part of English", "indeterminate": "not words of a known language", "unsure": "not sure", "varies": "mixed"}).get(w, w or "no answer")}'
                                                             for w, c in exempt_.most_common()) + ' (Latin script: no decision needed).', entry=False), '']
     noans_ = collections.Counter(f.get('no_answer') for f in forms_ if f.get('no_answer') in NO_ANSWER_WORDS)   # #137: no AI answer, by reason
     if noans_:
         L += [line(f'**No AI answer ({sum(noans_.values())} word form{"" if sum(noans_.values()) == 1 else "s"}):** '
-                   + ' · '.join(f'{NO_ANSWER_WORDS[k]} {c}' for k, c in noans_.most_common())
+                   + ' · '.join(f'{NO_ANSWER_WORDS[k]} {forms_named([f.get("form") or "" for f in forms_ if f.get("no_answer") == k])}' for k, c in noans_.most_common())
                    + '. A person decides each of these with no suggestion from the AI.', entry=False), '']
     if person_:
         L += [f'**Not tagged, for a person to decide ({len(person_)}):**', '']
@@ -1384,17 +1442,29 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [f'**Not placed by the executor ({lang_refused}):** the page and its text stay as they were; the words are read in the book\'s language.', '']
         places_ = [x for x in lang_log.get('refused_places') or [] if isinstance(x, dict)]
         for w, c in sorted((lang_log.get('refused') or {}).items(), key=lambda x: -x[1]):
-            L.append(line(f'- {w}: {c}', entry=False))
             ps_ = by_page([x for x in places_ if x.get('why') == w])          # each place under its reason, as the record keeps it
+            if w == langreq_.SPOKEN_WHY and ps_:                              # round 40 (Patrick): which place, and what to expect
+                try:
+                    from lib import langboxes as _LB
+                    _hd = _LB.spoken_roles(os.path.join(R, PDF), {(x.get('page'), x.get('mcid')) for x in ps_})
+                except Exception: _hd = {}
+                _n = sum(1 for x in ps_ if _hd.get((x.get('page'), x.get('mcid'))))
+                _where = 'a heading' if _n == len(ps_) else 'a heading or other text' if _n else 'text'
+                L.append(line(f'- {c} place{"s are" if c != 1 else " is"} left untagged: '
+                              + ', '.join(('the heading on ' if _hd.get((x.get('page'), x.get('mcid'))) else '') + pg(x.get('page')) for x in ps_)
+                              + ('' if len(ps_) == c else f', and {c - len(ps_)} more') + f'. The word is inside {_where} that has its own spoken text, which a '
+                              'screen reader reads instead of the printed words, so a language tag would be ignored; the word is read in the language of the '
+                              'text around it.', entry=False))
+            else: L.append(line(f'- {w}: {c}', entry=False))
             shown_ = ps_[:LANG_REFUSED_SHOWN]
             L += [xl(lambda X, x=x: '  - ' + (f'"{X(x["text"])}"' if (x.get('text') or '').strip() else 'a run whose words were not recorded')
                      + (f' ({LT.name(x["lang"]) or x["lang"]})' if x.get('lang') else '') + f' · {pg(x.get("page"))}',
                      key=f'lang:refused:{x.get("page")}:{x.get("mcid")}:{i}', pages=[x.get('page')]) for i, x in enumerate(shown_)]
             more_, listed_ = c - len(shown_), len(ps_) - len(shown_)
             if more_ > 0:
-                L.append(line(f'  - and {more_} more' + (', in `record.json` (`apply.language_parts.refused_places`)' if listed_ == more_ else
-                              f'; `record.json` lists {listed_} of them (`apply.language_parts.refused_places` keeps the first 200 places)' if listed_ else
-                              ' (`record.json` keeps only the first 200 places)'), entry=False))
+                L.append(line(f'  - and {more_} more' + (', listed in the run\'s record' if listed_ == more_ else
+                              f'; the run\'s record lists {listed_} of them (it keeps the first 200 places)' if listed_ else
+                              ' (the run\'s record keeps only the first 200 places)'), entry=False))
         L.append('')
     nc_, nn_ = lang_log.get('names_converted') or [], lang_log.get('names_not_converted') or []      # review 08, M4
     if nc_:
@@ -1419,30 +1489,46 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     rule_ = [f for _, f in tagged_ if f.get('rule') and f.get('decided') != 'changed']      # #123: decided by the reading printed beside them
     grp_ = [(i, f) for i, f in tagged_ if isinstance(f.get('group_approval'), dict)]   # #124: approved with a group-approval button
     if rule_:
-        L += [line(f'Decided by the reading printed beside the characters at every place, not by the AI (#123): {len(rule_)} word form'
-                   f'{"" if len(rule_) == 1 else "s"} in Chinese characters ('
+        L += [line(f'Decided by the reading printed beside the characters at every place, not by the AI: {len(rule_)} word form'
+                   f'{"" if len(rule_) == 1 else "s"} in Han characters ('
                    + ', '.join(f'{LT.name(k) or k} {v}' for k, v in collections.Counter(f["lang"] for f in rule_).most_common()) + '); a person decides each on the review page, like the AI\'s.', entry=False), '']
     if grp_:
         by_btn = collections.Counter(f['group_approval'].get('button') for _, f in grp_)
         L += [f'**Approved in a group approval ({len(grp_)} word forms):** '
-              + ' · '.join(f'{ {"all_shown": "Approve All Shown", "readings": "Approve Characters with Matching Readings", "printed_reading": "Approve Forms Decided by Their Printed Reading"}.get(b, b)}: {c}' for b, c in by_btn.most_common()), '']
+              + ' · '.join(f'{ {"all_shown": "Approve All Shown", "readings": "Approve Forms with Matching Readings", "printed_reading": "Approve Forms Decided by Their Printed Reading"}.get(b, b)}: {c}' for b, c in by_btn.most_common()), '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["group_approval"].get("lang") or f["lang"]) or f["lang"]}'
                    f' · {({"all_shown": "Approve All Shown", "readings": "Matching Readings", "printed_reading": "Printed Reading"}).get(f["group_approval"].get("button"), "group approval")}'
                    f' · {excerpt(f["group_approval"].get("evidence") or "")}'
+                   + (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list) else '')   # round 21
                    + f' · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
                    key=f'lang:group:{f.get("key")}', pages=sorted(pages_of_.get(i) or [])[:4]) for i, f in grp_]
         L.append('')
-    if tagged_:
+    def _done(i, f):                                                     # review 25 D: the places tagged, the rest apart
+        e = _res(i, f)
+        if e is None:
+            return (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list)   # round 18
+                    else f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"}'), sorted(pages_of_.get(i) or [])[:4]
+        n, left, rule = len(e['tagged']), len(e['refused']), len(e['rule'])
+        words = (f' · tagged at {n} of its {(f.get("places") or 0) - len(e["joined"])} places, chosen by the reviewer' if isinstance(f.get('picked'), list)
+                 else f' · {n} place{"" if n == 1 else "s"} tagged')
+        pt = list(e['part'].values())                                 # review 27 A: a place #172 split, some pieces refused
+        if pt: words += f' ({len(pt)} in part: ' + ', '.join(f'{x["tagged"]} of {x["of"]} words' for x in pt[:3]) + (' …' if len(pt) > 3 else '') + ')'
+        words += (f', {left} left untagged' if left else '') + (f', {rule} inside runs the fixed rule tags' if rule else '')
+        return words, sorted({e['pages'][p] for p in e['tagged']})[:4]
+    if tagged_ok_:
+        tagged_ = tagged_ok_
         L += [f'**Tagged ({len(tagged_)} word forms):**', '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["lang"]) or f["lang"]}' + (' (changed by the reviewer)' if f.get('decided') == 'changed' else '')
+                   + ((' (added by a person' + (f', {(f.get("added") or {})["by"]}' if (f.get('added') or {}).get('by') else '') + ')') if f.get('decided') == 'added' else '')   # #176 round 08 item 13
                    + (' (by the reading printed beside it)' if f.get('rule') and f.get('decided') != 'changed' else '')
                    + (' (group approval)' if isinstance(f.get('group_approval'), dict) and f.get('decided') != 'changed' else '')
-                   + f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"} · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
-                   key=f'lang:{f.get("key")}', pages=sorted(pages_of_.get(i) or [])[:4]) for i, f in tagged_]
+                   + _done(i, f)[0] + f' · {", ".join(pg(p) for p in _done(i, f)[1])}',
+                   key=f'lang:{f.get("key")}', pages=_done(i, f)[1]) for i, f in tagged_]
         L.append('')
 if n == 0: L.append('Nothing flagged.')
 
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()]
+L += hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {})          # #176 (line-end hyphens, checklist 3.3)
 L += [''] + REL.section_md(REL_DATA, record['document']['output_sha256'], PDF)   # results in full once any is recorded (a reapply: this run's own)
 # A list line with no page puts the page wording at the end ("- what, page: not on this tag"), never first, and identical
 # lines of that kind are written once with a count. Lines that have a page are left exactly as they are.
@@ -1478,7 +1564,7 @@ L = [_title_heading(l) for l in L]
 # review.md as data: sections of items (record.json `sections`); review.md and review.html are both drawn from them.
 # "Overview" is computed once from them (lib/glance.py), kept in record.json, and placed before the evidence line.
 from lib import glance as G
-record['glance'] = G.glance(record, None, PLAB, [h['page'] for h in han], sections=to_sections(L), release=REL_DATA)
+record['glance'] = G.glance(record, None, PLAB, [h['page'] for h in han_shown], sections=to_sections(L), release=REL_DATA)
 at = next((k for k, l in enumerate(L) if l.startswith('Automated checks are evidence, not legal sign-off')), len(L))
 L[at:at] = G.glance_md(record['glance'])
 record['sections_version'] = SECTIONS_VERSION; record['sections'] = to_sections(L)
@@ -1519,5 +1605,5 @@ if not KEEP:
         if os.path.exists(p): os.remove(p)
     if os.path.isdir(A) and os.path.exists(os.path.join(A, 'digest.json')): shutil.rmtree(A)
     if os.path.isdir(os.path.join(R, 'review_pages')): shutil.rmtree(os.path.join(R, 'review_pages'))   # page images: copies of book pages
-print(f'review: {os.path.join(R, "review.md")} · record: {os.path.join(R, "record.json")}' + (f' · han_review.csv ({len(han)} rows)' if han else '')
+print(f'review: {os.path.join(R, "review.md")} · record: {os.path.join(R, "record.json")}'
       + ('' if KEEP else ' · working files removed'))

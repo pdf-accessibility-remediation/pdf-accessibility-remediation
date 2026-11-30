@@ -1,7 +1,7 @@
 """Verify work/remediated.pdf against the original. Read-only."""
 import sys, json, re, collections
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
+from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
@@ -45,6 +45,9 @@ def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 
 _CM = set()
 _TXT, _POS = collections.defaultdict(list), {}     # per (page, MCID) in the result: its text, and where its first character sits
 _ORD = {}                                          # per (page, MCID): its first character's index in the page's content order (#150)
+_HYW = (_alog.get('hyphens') or {}).get('written') or []   # #176: the pairs apply.py joined, and the runs whose characters their check reads
+_HYK = {(r['page'], m) for r in _HYW for m in (r.get('mcids') or []) + [x for ch in r.get('children') or [] for x in ch.get('mcids') or []]}
+_HYC = collections.defaultdict(list)
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
@@ -71,6 +74,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         for n_c, c in enumerate(cb):
             if c.get('mcid') is None: continue
             k = (i + 1, c['mcid']); _TXT[k].append(c['text'])
+            if k in _HYK: _HYC[k].append({'text': c['text'], 'top': c['top'], 'size': c.get('size')})
             if k not in _POS: _POS[k] = (c['top'], c['x0'], c['size']); _ORD[k] = n_c
             ks_ = (i + 1, c.get('mcs'), c['mcid']); _TXS[ks_].append(c['text'])
             if ks_ not in _POSS: _POSS[ks_] = (c['top'], c['x0'], c['size'])
@@ -403,6 +407,7 @@ def _lang_section():
                     ek = (list(e_.get('/K')) if isinstance(e_.get('/K'), pikepdf.Array) else [e_.get('/K')]) if e_ is not None else []
                     em = [int(x) if isinstance(x, int) else int(x.MCID) for x in ek if isinstance(x, int) or (isinstance(x, pikepdf.Dictionary) and '/MCID' in x)]
                     if e_ is None: ch_why = 'a child tag is not where the place had it'; break
+                    if any(isinstance(x, pikepdf.Dictionary) and '/S' in x for x in ek): ch_why = 'a child tag holds another tag'; break   # #176 review 03 L2: one level
                     if not (isinstance(e_.get('/P'), pikepdf.Dictionary) and e_.P.objgen == el.objgen) or em != ch['mcids']:
                         ch_why = 'a child tag holds other runs'; break
                 order = []                               # every run the Span reads, in its order: its own and its children's
@@ -474,6 +479,65 @@ def _lang_section():
             'marks_with_lang': sum(langs_seen.values()), 'marks_languages': dict(langs_seen.most_common(8)),
             'invalid_values': dict(invalid)}
 out['language'] = _lang_section()
+def _hyphen_section():
+    """#176 (line-end hyphens, checklist 3.3): every Span apply.py wrote over a word broken at a line end is in the tree,
+    carries the joined word as its spoken text, holds exactly the pair's runs (its own, and the publisher's hyphen Span as
+    its one child), sits under the halves' element (or a language Span there, case B), and its spoken text passes sponsor
+    rule 1 against its characters. Plus the checklist's count: the line-end words before and after, left by reason."""
+    hl = _alog.get('hyphens') or {}
+    if not hl: return None
+    mism = []
+    for r in _HYW:
+        keys = [(r['page'], m) for m in r.get('mcids') or []]
+        ogs = {own_of(k) for k in keys}
+        if not keys and r.get('children'):            # every piece a child tag (halves tagged whole): the pair Span is their parent
+            o_ = own_of((r['page'], r['children'][0]['mcids'][0])); e0 = pdf.get_object(o_) if o_ else None
+            ogs = {e0.P.objgen} if e0 is not None and isinstance(e0.get('/P'), pikepdf.Dictionary) else {None}
+        el = pdf.get_object(next(iter(ogs))) if len(ogs) == 1 and None not in ogs else None
+        why = None
+        if el is None: why = 'not in the tag tree' if None in ogs or not ogs else 'its runs sit under different tags'
+        elif str(el.get('/ActualText', '')) != r['spoken']: why = 'its spoken text is not the joined word'
+        elif mapped(str(el.get('/S', '')).lstrip('/')) != 'Span': why = 'its tag is not a Span'
+        elif str(el.get('/Lang', '')) != str(r.get('lang') or ''): why = f'its tag says {str(el.get("/Lang", "")) or "no language"}'
+        else:
+            ks = list(el.get('/K')) if isinstance(el.get('/K'), pikepdf.Array) else [el.get('/K')]
+            order, kid_m = [], []
+            chil = {c_['at']: c_ for c_ in r.get('children') or []}
+            for n_, x in enumerate(ks):
+                if isinstance(x, int) or (isinstance(x, pikepdf.Dictionary) and '/MCID' in x):
+                    m_ = int(x) if isinstance(x, int) else int(x.MCID); kid_m.append(m_); order.append((r['page'], m_))
+                elif isinstance(x, pikepdf.Dictionary) and '/S' in x:
+                    c_ = chil.get(n_)
+                    ek = list(x.get('/K')) if isinstance(x.get('/K'), pikepdf.Array) else [x.get('/K')]
+                    if c_ is None: why = 'it holds a tag the pair did not have'; break
+                    if '/Lang' in x and str(x.Lang) != str(r.get('lang') or ''): why = f'a child tag says {x.Lang}'; break   # review 05 L2: wrapped halves
+                    if any(isinstance(y, pikepdf.Dictionary) and '/S' in y for y in ek): why = 'a child tag holds another tag'; break
+                    em = [int(y) if isinstance(y, int) else int(y.MCID) for y in ek if isinstance(y, int) or (isinstance(y, pikepdf.Dictionary) and '/MCID' in y)]
+                    if em != c_['mcids'] or not (isinstance(x.get('/P'), pikepdf.Dictionary) and x.P.objgen == el.objgen): why = 'a child tag holds other runs'; break
+                    order += [(r['page'], m_) for m_ in em]
+            if why is None:
+                par = el.get('/P')
+                ptype = str(par.get('/S', '')).lstrip('/') if isinstance(par, pikepdf.Dictionary) else None
+                if kid_m != (r.get('mcids') or []): why = 'its tag holds other runs'
+                elif ptype != r.get('parent_type') and not (r.get('case') == 'B' and isinstance(par, pikepdf.Dictionary) and '/Lang' in par
+                                                              and isinstance(par.get('/P'), pikepdf.Dictionary) and str(par.P.get('/S', '')).lstrip('/') == r.get('parent_type')):
+                    why = 'its tag is not where the pair was'
+                else:
+                    cs = [c for k in order for c in _HYC.get(k, ())]
+                    got = ''.join(c['text'] for c in cs)
+                    if re.sub(r'\s+', '', got) != re.sub(r'\s+', '', r['text']): why = 'its marked content holds other text'
+                    elif not hyphens.spoken_matches_print(r['spoken'], cs): why = 'its spoken text adds or changes words (sponsor rule 1)'
+        if why: mism.append({'page': r['page'], 'word': r['text'], 'spoken': r['spoken'], 'why': why})
+    left = dict(hl.get('left') or {})
+    not_words = {k: left.pop(k) for k in ('mid_line', 'same_line_next', 'not_line_end') if k in left}   # not a word broken at a line end
+    refused = dict(hl.get('refused') or {})
+    words_ = (hl.get('line_end') or 0) - sum(not_words.values())
+    joined = len(_HYW) - len(mism)
+    return {'written': len(_HYW), 'all_match': not mism, 'mismatches': len(mism), 'mismatch_examples': mism[:20],
+            'line_end_words': words_, 'joined': joined, 'left': words_ - joined,
+            'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}}, 'not_line_end_words': not_words, 'off': bool(hl.get('off'))}
+_hy = _hyphen_section()
+if _hy is not None: out['hyphens'] = _hy
 out['untagged_objects'] = {'total': sum(free.values()), 'by_kind': dict(free),
                            'top_pages': [[p, dict(c)] for p, c in sorted(free_pages.items(), key=lambda kv: -sum(kv[1].values()))[:8]]}
 def _glyph_count(f):

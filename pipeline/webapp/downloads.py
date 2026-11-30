@@ -13,8 +13,8 @@ stream from the open handles. A promotion moves files by rename, which never tou
 two versions. A version id comes only from the run's own list: no path is ever built from the request.
 
 The ZIP is opened by library staff (Patrick, 2026-11-01): one folder named as the ZIP, holding only the PDF (stored, never
-compressed again, under its own name), review.html (the evaluation's results are in it), han_review.csv when the book has
-one (review.html sends staff to it; review 30 S1), and READ-ME.txt in plain words. No accessibility statement (Patrick,
+compressed again, under its own name), review.html (the evaluation's results are in it), and READ-ME.txt in plain words.
+(The Han-only spreadsheet once shipped here is gone, round 18 of #176: those runs are decided on the review page.) No accessibility statement (Patrick,
 2026-11-01: writing one is for the institution that adopts the pipeline; a folder shipped before keeps its files, never
 zipped). Never review.md or evaluation-results.json (they stay in the run folder and in release/shipped/NNN/), record.json (it holds the AI's raw reply),
 digests, crops, reviews/, _intake/, release/drafts.json, dot-files or working files: the list is an allow-list. The ZIP's
@@ -160,13 +160,11 @@ def prepare(R, run, v, what, wait=runlock.REQUEST_WAIT):
             try:
                 rel = REL.load(R)
                 members.append((out, open(ver['pdf'], 'rb'), zipfile.ZIP_STORED))
-                han = os.path.join(ver['dir'], 'han_review.csv')              # the Han-only runs a person checks, when the book has them
-                names = [out, 'review.html'] + (['han_review.csv'] if os.path.isfile(han) else []) + ['READ-ME.txt']
+                names = [out, 'review.html', 'READ-ME.txt']
                 p = os.path.join(ver['dir'], 'review.html')
                 if os.path.isfile(p):                                         # read now (small): its links are made to fit the ZIP
                     with open(p, encoding='utf-8') as f: page = zip_page(f.read(), names)
                     members.append(('review.html', io.BytesIO(page.encode('utf-8')), zipfile.ZIP_DEFLATED))
-                if os.path.isfile(han): members.append(('han_review.csv', open(han, 'rb'), zipfile.ZIP_DEFLATED))
                 cur_label = _version_label(S.current_id(rec))
                 book = MP.book(rec)['title']
                 return {'name': zip_name, 'ctype': 'application/zip', 'members': members, 'folder': zip_name[:-4], 'rel': rel, 'version': ver, 'R': R,
@@ -204,10 +202,8 @@ class _Out:
     def write(self, b): self.w.write(b); return len(b)
     def flush(self): self.w.flush()
 
-HAN_WORDS = 'han_review.csv: passages in Chinese or Japanese a person needs to check, as a spreadsheet.'   # Patrick, 2026-11-01
 FILE_WORDS = {'review.html': 'review.html: the report on this version (what was changed, what was checked, and the results of the '
                               'accessibility evaluation). Open it in a web browser.',
-              'han_review.csv': HAN_WORDS,
               'READ-ME.txt': 'READ-ME.txt: this file.'}
 
 SOFTWARE = (('python', 'Python'), ('pikepdf', 'pikepdf'), ('pdfplumber', 'pdfplumber'), ('pypdfium2', 'pypdfium2'), ('pillow', 'Pillow'),

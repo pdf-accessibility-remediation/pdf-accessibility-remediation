@@ -252,10 +252,12 @@ def check_language_parts(wo, pages, places=None):
     lp['parts'] = keep
     return dropped
 
-FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evidence', 'current', 'tag', 'person', 'places', 'context',
+FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evidence', 'current', 'tag', 'person', 'places', 'context', 'custom',
              'decided', 'note', 'rule', 'reading', 'group_approval', 'no_answer',
              'carried',                         # where a publisher's tag sits (review 12, C of #118): to_rows writes it (review 17 §4)
-             'latin_list', 'latin_phrase'}      # proposal 14: the review page's dictionary marks (review 15, M1)
+             'latin_list', 'latin_phrase',      # proposal 14: the review page's dictionary marks (review 15, M1)
+             'added',                           # #176 round 08 item 13: a word form a person added ({by, on})
+             'picked'}                          # #176 round 18/21: the places a person ticked (langreq.row_id strings)
 RULES = {'reading'}                                    # lib/hanreading.RULE: the one local rule (#123)
 from lib.langreq import NO_ANSWER   # why a form has no AI answer (#137); one list, so a new reason is never dropped here (#151, review 22 M3)
 READING_KEYS = {'lang', 'langs', 'text', 'with', 'places', 'back'}
@@ -273,7 +275,7 @@ def _check_rows(lp, pages, dropped):
         if not isinstance(f, dict): forms[i] = f = {'tag': False}; dropped.append({'where': 'language_parts.forms', 'item': i, 'why': 'not an object'})
         extra = set(f) - FORM_KEYS - {'_card'}            # _card: the review page's marker for its own check (review/core.problems; review 08, M1)
         if extra: dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'unknown keys: {sorted(extra)}'})
-        if f.get('lang') is not None and not langtag.valid_part(f.get('lang')):
+        if f.get('lang') is not None and not langtag.valid_part(f.get('lang')) and not (f.get('custom') and langtag.registered(f.get('lang'))):   # 6g: a person's custom tag
             dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'language tag not allowed: {f.get("lang")!r}'
                             + (f' (shortest form: {langtag.shortest(f.get("lang"))})' if langtag.shortest(f.get('lang')) not in (None, f.get('lang')) else '')})
             f['tag'] = False; f['lang'] = None
@@ -286,6 +288,8 @@ def _check_rows(lp, pages, dropped):
         if r is not None and not (isinstance(r, dict) and set(r) <= READING_KEYS and (r.get('lang') is None or langtag.valid_part(r.get('lang')))
                                   and isinstance(r.get('langs', []), list) and all(langtag.valid_part(x) for x in r.get('langs', []))):
             dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'reading not a reading record'}); f.pop('reading')
+        if 'picked' in f and not (isinstance(f['picked'], list) and all(isinstance(x, str) for x in f['picked'])):   # round 21: else every place
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'picked not a list of places'}); f['tag'] = False; f.pop('picked')
         g = f.get('group_approval')
         if g is not None and not (isinstance(g, dict) and g.get('button') in GROUP_APPROVALS):
             dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'group_approval not one of the group-approval buttons'}); f.pop('group_approval')
@@ -305,4 +309,16 @@ def _check_rows(lp, pages, dropped):
         if why: dropped.append({'where': 'language_parts', 'item': r, 'why': why})
         else: keep.append(r)
     lp['parts'] = keep
+    mine = {}                                           # review 21 L3: `picked` names only the form's own places
+    for page, segs, fi in langreq.rows(lp): mine.setdefault(fi, set()).add(langreq.row_id(page, segs))
+    for i, f in enumerate(forms):
+        if not isinstance(f.get('picked'), list): continue
+        if f.get('current'):                            # review 23 N5: a publisher's tag changes per word form only
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'picked on a tag the PDF already has: the language changes at every place'})
+            f.pop('picked'); continue
+        pk = [x for x in f['picked'] if x in mine.get(i, ())]
+        if len(pk) < len(f['picked']):
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'picked names {len(f["picked"]) - len(pk)} place(s) not among the form\'s own'})
+        if pk: f['picked'] = pk
+        else: f['tag'] = False; f.pop('picked')       # no place of its own left (or none named): left untagged
     return dropped

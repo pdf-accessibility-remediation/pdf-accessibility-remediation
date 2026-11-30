@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run November 15, 2026, at 10:07 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run November 30, 2026, at 12:27 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 56.8s · reuse saved reply 1.6s · apply 194.8s · verify 62.2s · total 316.2s
+Time: intake 0.8s · audit 45.4s · reuse saved reply 1.3s · apply 131.9s · verify 55.9s · total 235.3s
 
 ## Overview
 
@@ -273,7 +273,7 @@ Reviewer note from the AI: Headings: the book title (TPT, PDF 4) is the only H1.
 
 ### 16. Deferred by the Executor
 
-- **1020 Han-only CJK runs** need a Japanese / Chinese decision: fill in `han_review.csv`.
+- **1,020 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - link on a page with no tagged text (PDF 5 (printed iv)): tied to tagged text on PDF 4 (printed iii)
 - link on a page with no tagged text (PDF 5 (printed iv)): tied to tagged text on PDF 4 (printed iii)
 
@@ -287,6 +287,9 @@ Rejected by validation or by the executor; nothing was half-applied.
 ### 18. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
+
+Runs of kana tagged Japanese by the fixed rule: 167
+Runs of Hangul tagged Korean by the fixed rule: 150
 
 ## What Was Changed
 
@@ -329,12 +332,15 @@ Words and passages in another language get a language tag, so a screen reader sw
 | figure: alt text from the work order (page figure) | 1 |
 | structure: empty tag removed (proven empty) | 7 |
 | artifact: untagged path with no content (rule, border, line) | 12 |
+| hyphens: word joined across a line end (spoken text) | 1553 |
 | tag tree index: entries repaired | 1 |
 | tab order: /Tabs /S set on pages with annotations | 1 |
 
+Line-end hyphens (checklist 3.3): 1,553 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 103 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 22 were refused by a check).
+
 ## Accessibility Evaluation
 
-A person evaluates this version of `moralfoods_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page (or with manual_checks.py; docs/release.md). The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
+A person evaluates this version of `moralfoods_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
 
 **PAC 2026.** Open `moralfoods_remediated.pdf` in PAC 2026 (https://pac.pdf-accessibility.org/en, Windows) and run its WCAG check. Anything it fails that is not listed above is a gap in the automated checks: note it in the issue tracker. Each item is Pass, Fail or Not Applicable, with notes:
 

@@ -13,6 +13,12 @@ from test_language_phrases import wo_of, apply_verify, spans  # noqa: E402
 import test_langcands_adjacent as ADJ  # noqa: E402
 
 
+
+def real(places):
+    """The places of real candidates: an italic word on the English list (#176 item 7 c, class `italic_english`) is a place of its
+    own, never joined to one; these tests check growth and phrase ends, so they leave those places out."""
+    return [p for p in places if p['class'] != ['italic_english']]
+
 def I(t, **k): return dict(text=t, font='F6', **k)
 def R(t, **k): return dict(text=t, **k)
 
@@ -24,7 +30,7 @@ def book(tmp_path, lines, name='s.pdf'):
         kinds = []
         for pno, pg in enumerate(PL.pages, 1):
             r = langjoin.reading(pno, pg.chars, st, {'join', 'inrun', 'cross'}); kinds.append(r.kind if r else 'runs')
-        c = langcands.book(PL, doc_lang='en', grow=True, pdf=pdf)
+        c = langcands.book(PL, doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     return c, kinds
 
 

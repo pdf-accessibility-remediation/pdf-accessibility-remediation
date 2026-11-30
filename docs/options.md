@@ -44,10 +44,12 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `LANGUAGE_MAX_USD=30` | The limit on what the language step could cost, in dollars (default 25) |
 | `LANG_HELD_SHOWN=12` | Set by the app's Spend and by `batch_api.sh`, not by hand: how many word forms the estimate shown held back. With `AUTO=1`, more held back after the work order holds the review instead of sending (see [Word forms not sent](languages.md#word-forms-not-sent)). Unset in a terminal run, which compares with its own first estimate |
 | `LANGUAGE_MAX_FORMS=2000` | An override: send at most this many word forms to the language step. Off by default: the dollar limits alone decide (see [Word forms not sent](languages.md#word-forms-not-sent)) |
-| `LANG_FINDER_RULES=-inrun,-cross` | Testing only, in a terminal (the app never sets it): the language finder runs without the named rules (`join`: words across runs on OCR pages, #150; `inrun` and `cross`: letters set apart from their word, #161), or with only those listed. `italic` (italic words of 2+ letters not in the English list, #136) is on by default since 2026-11-21: on four test books 46% of the forms it adds were tagged (80%, 65%, 18% and 1% by book); its names and English cost money in the language step but add no rows; `-italic` turns it off. A list may also name #136's two rules that stay off by default: `looser` (unknown words of 3+ letters, capitalized too) and `continuation` (a hyphenated word whose second part touches the hyphen but is drawn elsewhere). review.md says "Read with testing settings" |
+| `LANG_FINDER_RULES=-inrun,-cross` | Testing only, in a terminal (the app never sets it): the language finder runs without the named rules (`join`: words across runs on OCR pages, #150; `inrun` and `cross`: letters set apart from their word, #161), or with only those listed. `italic` (italic words of 2+ letters not in the English list, #136) is on by default since 2026-11-21: on four test books 46% of the forms it adds were tagged (80%, 65%, 18% and 1% by book); its names and English cost money in the language step but add no rows; `-italic` turns it off. #176's five rules are on by default too (`brackets`, `marked`, `italic_english`, `grow_english`, and since round 08 `grow_romanized`: growth takes an italic romanized word on the English list at a title's edge); each can be turned off the same way. A list may also name #136's two rules that stay off by default: `looser` (unknown words of 3+ letters, capitalized too) and `continuation` (a hyphenated word whose second part touches the hyphen but is drawn elsewhere). review.md says "Read with testing settings" |
+| `ACROBAT_RANGE_BOXES=4000` | The review page's "Show PDF a–b in Acrobat" copies hold up to this many boxes each (#176 round 14); a book with fewer boxes shows only "Show All Word Forms in Acrobat" |
+| `PLACES_PRELOAD=0` | The review server does not read the PDF's text for the places lists in the background when the page opens (#176 round 22; from round 42 the read starts whenever "Add a Word Form" is available, with or without language rows); the first "Places" fold or "Add a Word Form" search reads what it needs instead. For measuring only |
 | `LANG_GROW=off` | The language step tags only the candidate words of a title, not its whole extent. By default (on, since #136) it tags a title's whole extent (romanized words around a candidate, inside quotes or italics, or before a Chinese-character gloss), so the voice switches once (see [Language tags](#language-tags)) |
-| `LANG_GROUP=on` | Adjacent single Chinese characters become one word form for the language step and the review page (fewer rows). Off by default |
-| `LANG_READING_RULE=off` | Every word form in Chinese characters goes to the AI, even one with a reading printed beside every place (by default those are decided locally, #123; see [Language tags](#language-tags)) |
+| `LANG_GROUP=on` | Adjacent single Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) become one word form for the language step and the review page (fewer rows). Off by default |
+| `LANG_READING_RULE=off` | Every word form in Han characters goes to the AI, even one with a reading printed beside every place (by default those are decided locally, #123; see [Language tags](#language-tags)) |
 | `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per book. A relative path is taken from the folder you run the command in |
 | `PAGES_REPLY=…` | Saved page readings (a `page_reads_run.json`, or the regression test's `pages_reply.json`) put into the work order instead of reading the pages, with no request and no cost (#74). Only where the audit lists pages to read. A relative path is taken from the folder you run the command in |
 | `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests, its page readings and its language step (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)) |
@@ -141,7 +143,7 @@ No request is made:
 
 A retry that reuses the run's own reply keeps the tags already paid for.
 
-Words in Chinese characters alone with a reading printed beside every place (kana or a Hepburn word, pinyin, hangul or
+Words in Han characters alone with a reading printed beside every place (kana or a Hepburn word, pinyin, hangul or
 a Korean romanization), all naming one language, are decided locally and
 never sent (#123; `LANG_READING_RULE=off` sends them too). They are left out of the estimate. A PDF whose word forms
 are all decided this way sends nothing: the step runs without asking, and the app runs it with a $0 limit. See
@@ -163,7 +165,7 @@ Two options change what is sent (`language_run.json` records them under `options
   word that joins its neighbour into an English word (an English word the PDF draws in pieces: "Se lections").
   A spaced " / " between romanized pieces of a verse line doesn't stop a title, when the word beyond it isn't English
   (see [Language tags](languages.md#running-it)).
-- `LANG_GROUP=on` (off by default): adjacent single Chinese characters are one word form.
+- `LANG_GROUP=on` (off by default): adjacent single Han characters are one word form.
 
 The italics rule (on by default since 2026-11-21, #136) also adds to what is sent: an italic word of two or more letters
 not in the English list is a candidate. Measured on four test books, 46% of the forms it adds were tagged; the names and
@@ -178,7 +180,7 @@ A scan with Chinese, Japanese or Korean text on pages to be OCR'd stops until `O
 - `jpn+eng` for Japanese
 - `chi_tra+eng` or `chi_sim+eng` for Chinese
 
-Chinese characters with no kana are read in the document's language by OCR; the language step may name them Japanese or Chinese for a person to approve ([Language tags](languages.md)).
+Han characters with no kana are read in the document's language by OCR; the language step may name them Japanese or Chinese for a person to approve ([Language tags](languages.md)).
 
 For **vertical** Japanese, which the stop message points out, use `jpn_vert+jpn+eng`. With `jpn+eng` alone the OCR text is mostly junk. On one 13-page sample it gave 5% Japanese and left 8 pages without text, against 85% and every page with the `_vert` pack.
 
@@ -293,7 +295,12 @@ It predicts output tokens from the input estimate, so a price change needs no ne
 
 A saved reply (`REPLY=`, `FROM=`), a cut-off call and `decide.py` called on its own add nothing.
 
-To rebuild the seed, run `python3 tools/cost_seed.py`. It keeps every label it gave, and writes the link from each PDF to its label only to `runs/.cost-book-labels.json`. So a call in both the seed and the local file counts once, and a PDF in both counts as one PDF. On a computer without that file, a seed PDF run again there counts as one more PDF.
+To rebuild the seed, run `python3 tools/cost_seed.py`. It reads the work orders and figure requests from each run's record,
+and the language step's requests from each `language_run.json` (prompt `language_v3` or later, a cost reported by
+OpenRouter; a request copied into another folder counts once). `--only language` keeps the seed's other rows as they are
+and replaces only the language rows; `--skip PATTERN` leaves out run folders whose path matches (the language seed of
+2026-11-27 left out the stress runs of the form limits: `--skip '(^|/)s[0-9]{3,5}(/|$|-)'`). Page readings have no seed
+yet (too few). It keeps every label it gave, and writes the link from each PDF to its label only to `runs/.cost-book-labels.json`. So a call in both the seed and the local file counts once, and a PDF in both counts as one PDF. On a computer without that file, a seed PDF run again there counts as one more PDF.
 
 ### How Expected Cost was tested
 
@@ -303,6 +310,11 @@ Caveats:
 - The rule was picked on these same calls.
 - The data for the current prompt is thin; on it the bill has run about 10% under the figure.
 - Very large PDFs are overpredicted. The 18 work orders larger than any learned from (from two PDFs, up to 1.45 times the largest at the time) came in at a median of 0.85.
+
+**Language requests** (seeded 2026-11-27: 392 requests from 41 PDFs, all on `language_v3`): each predicted forward in
+time, never from its own PDF, 228 of 261 fell in the range (87%), 79% within 25% of the bill and 97% within 50%; the
+median bill was 1.01 times the figure. The 5 requests larger than any learned at the time came in at 0.84. Before the
+seed, a new computer showed no Expected Cost for the language step until it had made 12 requests on 6 PDFs.
 
 **Figure requests** are thinner: 19 calls from 6 PDFs, tested by holding each PDF out in turn, because no earlier set is large enough to predict forward from.
 - The bill fell in the range on 14 of 19, and within 25% on 58%.

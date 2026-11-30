@@ -1585,7 +1585,7 @@ def main():
         if pft: flag('Placeholder tag tree', f'tag tree with one figure per page and {tinfo["text_elements"]} text elements ({els}): '
                      f'page-sized figures on {pft["figure_pages"]} of {len(pdf.pages)} pages, text elements on {pft["text_pages"]}, so it says '
                      'nothing about the text: treated as untagged. The old tree (with its element counts and any publisher alt text) is '
-                     'recorded in intake.json and removed from intake\'s working copy (the original is unchanged); the book is auto-tagged, '
+                     'recorded in the run\'s intake record and removed from intake\'s working copy (the original is unchanged); the book is auto-tagged, '
                      'which tags the text of its few text elements again', check=False)
         else: flag('Placeholder tag tree', f'the PDF has a tag tree with no text structure ({els}; MarkInfo '
              f'{ {None: "missing", True: "true", False: "Marked false"}[tinfo["markinfo"]]}): it is treated as untagged. The old '
@@ -1594,7 +1594,7 @@ def main():
              check=False)
         if pub:
             flag('Publisher alt text', f'{len(pub)} figures in the old tag tree carry the publisher\'s alt text (e.g. "{pub[0]["alt"][:80]}"). '
-                 'It is recorded in intake.json (tag_tree.figures) but not yet carried into intake.pdf: a person compares it '
+                 'It is recorded in the run\'s intake record but not yet carried into the auto-tagged PDF: a person compares it '
                  'with the alt text the pipeline writes', sorted({f['page'] for f in pub if f['page']})[:20])
     # ---- 1. triage
     t0 = time.time()
@@ -1632,7 +1632,7 @@ def main():
             if sc['hangul'] or found_['hangul']: langs.append('kor'); lang_why.append('hangul found: Korean (text-layer test only)')
             if viet >= VIET_MIN: langs.append('vie'); lang_why.append('Vietnamese letters found (text-layer test only)')
             han_no_kana = (sc['han'] or found_['han']) and 'jpn' not in langs
-            if han_no_kana: lang_why.append('Chinese characters with no kana: Chinese or Japanese is not guessed')
+            if han_no_kana: lang_why.append('Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) with no kana: Chinese or Japanese is not guessed')
             score_lang, ocr_lang = '+'.join(langs), 'eng'
         def installed(lang, what):
             missing = [l for l in lang.split('+') if l not in tv['tesseract_langs']]
@@ -1682,7 +1682,7 @@ def main():
             top = rec['private_use']['ranges'][0]
             flag('Private-use characters', f'{n_pua} characters on {len(pua_pages)} pages of the text layer use private-use codes '
                  f'(most: {top["range"]}, {top["what"]}): a screen reader may read nothing or nonsense for them (checklist 3.6). '
-                 'Ranges in intake.json; first 20 pages listed', pua_pages[:20])
+                 'Every range is in the run\'s intake record; the first 20 pages are listed', pua_pages[:20])
         # ---- 2. text-layer test (1.2)
         tt = {'pages': [], 'verdict': 'not tested', 'median_cer': None}
         if text_pages:
@@ -2182,11 +2182,11 @@ def main():
             flag('Read differently, drawn the same', f'on these pages the auto-tagger split text runs without changing what is drawn: '
                  'the same glyphs in the same places, fonts and spoken text, and a second reader (pdfplumber) reads the same text. '
                  f'The PDFium text check reads {n} characters differently: {n - ld} symbols, {ld} letters and digits'
-                 + (f' ("{letters}")' if letters else '') + ' (each page listed in intake.json)', [r['page'] for r in rdl], check=False)
+                 + (f' ("{letters}")' if letters else '') + ' (each page listed in the run\'s intake record)', [r['page'] for r in rdl], check=False)
         if cmp['reordered']:
             flag('Text reordered by auto-tagging', 'on these pages the text holds exactly the same characters as before, in a different '
                  'order: the tagger re-sequenced text runs, so text extraction meets some fragments elsewhere. Nothing was lost; '
-                 'the moved fragments are listed in intake.json and review.md, and the tag tree sets the reading order',
+                 'the moved fragments are listed in the run\'s intake record and in this report, and the tag tree sets the reading order',
                  [r['page'] for r in cmp['reordered']], check=False)
         if cmp['tile_passed']:
             flag('Appearance passed at 300 dpi', f'these pages differed by more than {NEAR:.2%} of a softened 72-dpi page after '

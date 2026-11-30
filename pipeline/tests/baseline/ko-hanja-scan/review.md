@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run November 29, 2026, at 2:31 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.045 ($0.022 per page), from the original AI request on November 29, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run November 29, 2026, at 8:05 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.045 ($0.022 per page), from the original AI request on November 29, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
-Libraries: python 3.14.8 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
+Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.1s · reuse saved reply 0.4s · apply 0.4s · verify 1.1s · total 3.1s
+Time: intake 0.1s · audit 1.4s · reuse saved reply 1.4s · apply 0.4s · verify 1.2s · total 4.5s
 
 ## Overview
 
@@ -79,7 +79,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Text layer agrees with OCR of the page (checklist 1.2) | OK | no page had a text layer: every page was OCR'd |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
 | OCR text added where pages had none (checklist 3.1) | **CHECK** | 2 pages (skip mode, Tesseract 5.5.3, kor); cjk ocr: needs a person; ocr text looks like junk (see "Intake") |
-| OCR text reviewed by a person | **CHECK** | machine OCR on 2 pages: not yet reviewed (checklist rule 2; record a verdict on the review page's OCR Text section, or with review_ocr.py) |
+| OCR text reviewed by a person | **CHECK** | machine OCR on 2 pages: not yet reviewed (checklist rule 2; record a verdict on the review page's OCR Text section) |
 | Auto-tagging kept every page as it was | OK | appearance and text unchanged on all 2 pages (OCR'd pages: text added) |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
@@ -129,7 +129,7 @@ Tesseract misreads and drops Chinese, Japanese and Korean characters, most of al
 
 ### 5. veraPDF (WCAG 2.2 machine profile), Before and After
 
-veraPDF 1.30.0, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 2 rules failing (the AI can act on 0, the pipeline on 2, only a person on 0). After: 0.
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 2 rules failing (the AI can act on 0, the pipeline on 2, only a person on 0). After: 0.
 
 | Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |
 |---|---|---|---|---:|---:|---|---|
@@ -162,7 +162,7 @@ Reviewer note from the AI: Short scanned Korean document, 2 pages. The only stru
 
 ## Accessibility Evaluation
 
-A person evaluates this version of `ko-hanja-scan_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page (or with manual_checks.py; docs/release.md). The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
+A person evaluates this version of `ko-hanja-scan_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
 
 **PAC 2026.** Open `ko-hanja-scan_remediated.pdf` in PAC 2026 (https://pac.pdf-accessibility.org/en, Windows) and run its WCAG check. Anything it fails that is not listed above is a gap in the automated checks: note it in the issue tracker. Each item is Pass, Fail or Not Applicable, with notes:
 

@@ -176,3 +176,32 @@ def test_count_all_agrees_with_count_codes_on_every_run(tmp_path):
         one, ch = mcsplit.drop_lang(one, m); n1 += ch
     many, n2 = mcsplit.drop_lang_many(ins, [0, 1, 3, 5])
     assert n1 == n2 == 3 and pikepdf.unparse_content_stream(one) == pikepdf.unparse_content_stream(many)
+
+
+def test_a_kept_scan_state_splits_exactly_as_a_scan_from_the_start(tmp_path):
+    """Round 21 (apply's slowdown): split_run's `state` lets the next split of the same list scan only from the last run's
+    BDC. Splitting every run in turn, with and without it, gives the same instructions and pieces; a list the last call
+    didn't return (here: a copy) is scanned from the start; a run before the kept place is scanned from the start too."""
+    runs = [{'text': 'Plain text with mappo inside.'}, {'font': 'F2', 'text': '地獄と極楽'}, {'font': 'F3', 'text': 'The age of mappō was near.'},
+            {'text': 'Outside run with a word.', 'outside': True}, {'body': ['[(Ker) -120 (ned) 33 (text here)] TJ']}, {'font': 'F3', 'text': 'Onjōji and Enryakuji.'}]
+    src = langpdf.build(str(tmp_path / 's.pdf'), runs)
+    pdf = pikepdf.open(src); page = pdf.pages[0]; fonts = page.obj.Resources.Font
+    by = chars_by_mcid(src)
+    base = list(pikepdf.parse_content_stream(page))
+    order = sorted(by)
+    def run_all(seq, use_state, copy_between=False):
+        ins, state, nxt, out = list(base), ({} if use_state else None), [max(mcsplit.drawn_mcids(base)) + 1], []
+        def new_mcid():
+            nxt[0] += 1; return nxt[0] - 1
+        for m in seq:
+            n = len(by[m]); cut = (1, min(3, n - 1)) if n > 3 else (0, 0)
+            try: ins, pieces = mcsplit.split_run(ins, fonts, m, [cut], new_mcid, expect_n=n, state=state)
+            except mcsplit.Refuse as e: pieces = ('refused', str(e))
+            out.append(pieces)
+            if copy_between: ins = list(ins)
+        return pikepdf.unparse_content_stream(ins), out
+    ref = run_all(order, False)
+    assert run_all(order, True) == ref
+    assert run_all(order, True, copy_between=True) == ref                     # never the kept place for another list
+    assert run_all(list(reversed(order)), True) == run_all(list(reversed(order)), False)   # runs before the kept place
+    assert sum(1 for p in ref[1] if p and p[0] != 'refused') >= 4

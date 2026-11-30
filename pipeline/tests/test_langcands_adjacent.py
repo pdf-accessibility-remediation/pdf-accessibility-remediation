@@ -11,13 +11,19 @@ from lib import plumb_fix, plpages, langcands  # noqa: F401,E402
 from test_language_phrases import wo_of, apply_verify, spans  # noqa: E402
 
 
+
+def real(places):
+    """The places of real candidates: an italic word on the English list (#176 item 7 c, class `italic_english`) is a place of its
+    own, never joined to one; these tests check growth and phrase ends, so they leave those places out."""
+    return [p for p in places if p['class'] != ['italic_english']]
+
 def I(t, **k): return dict(text=t, font='F6', **k)          # italic
 def R(t, **k): return dict(text=t, **k)                     # roman
 
 
 def places(tmp_path, lines, name='s.pdf'):
     src = langpdf.build_lines(str(tmp_path / name), lines)
-    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     return [(p['mcid'], p['form'], p.get('segments')) for p in c['places']]
 
 
@@ -54,7 +60,7 @@ def test_two_titles_one_after_the_other_stay_two(tmp_path):
 
 def test_apply_tags_the_joined_title_once_and_verify_matches(tmp_path):
     src = langpdf.build_lines(str(tmp_path / 'g.pdf'), BROKEN)
-    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     (p,) = c['places']
     _, out, log, v = apply_verify(tmp_path, BROKEN, wo_of([('Shoku gosen wakashu', 'ja-Latn', [[1, p['segments']]])]))
     sp = spans(out)
@@ -77,7 +83,7 @@ PARTIAL = [[mixed([('F1', 'See the anthology '), ('F6', 'Shoku gosen')])], [mixe
 def test_a_title_starting_and_ending_mid_run_is_tagged_once_and_verify_matches(tmp_path):
     """Review 22, probe 1: one run per line, the title starting mid-line and ending mid-line on the next."""
     src = langpdf.build_lines(str(tmp_path / 'p.pdf'), PARTIAL)
-    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     (p,) = c['places']
     assert p['form'] == 'Shoku gosen wakashu' and p['segments'] == [[0, 18, 28], [1, 0, 6]]
     _, out, log, v = apply_verify(tmp_path, PARTIAL, wo_of([(p['form'], 'ja-Latn', [[1, p['segments']]])]), name='q.pdf')
@@ -97,7 +103,7 @@ def with_and_without_adjacency(tmp_path, monkeypatch, lines):
 
 def full(tmp_path, lines, name):
     src = langpdf.build_lines(str(tmp_path / name), lines)
-    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     return [(p['mcid'], p['form'], p['class'][0], p.get('segments')) for p in c['places']]
 
 
@@ -124,7 +130,7 @@ def test_a_title_over_three_lines_seeded_in_the_first_is_one_place(tmp_path):
     """Proposal 23 §3 (review 22's probe 4, review 24's probe C): with the italics rule on, the seed is "Shoku" in line 1;
     adjacency is asked of the run of the word before, so growth chains through all three lines. One Span, verify matching."""
     src = langpdf.build_lines(str(tmp_path / 'c.pdf'), THREE)
-    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     (p,) = c['places']
     assert p['form'] == 'Shoku gosen wakashu' and p['segments'] == [[0, 4, 8], [1, 0, 4], [2, 0, 6]]
     _, out, log, v = apply_verify(tmp_path, THREE, wo_of([(p['form'], 'ja-Latn', [[1, p['segments']]])]), name='c2.pdf')
@@ -152,7 +158,7 @@ def test_a_run_that_comes_back_after_another_gives_one_place_per_stretch(tmp_pat
         el.K = pikepdf.Array([0, 1])
         pdf.Root.StructTreeRoot.ParentTree.Nums[1] = pdf.make_indirect(pikepdf.Array([el, el]))
         pdf.save(src)
-    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf)
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=True, pdf=pdf); c['places'] = real(c['places'])
     got = [(p['mcid'], p['first'], p['last'], p['form'], p.get('segments')) for p in c['places']]
     assert got == [(0, 4, 8, 'Shoku', None), (0, 9, 15, 'wakashu', None), (1, 0, 4, 'gosen', None)], got
 
@@ -167,3 +173,21 @@ def test_a_grown_word_alone_beside_a_passage_is_no_place(tmp_path, monkeypatch):
     monkeypatch.undo()
     on, off = with_and_without_adjacency(tmp_path, monkeypatch, before)
     assert on == off and not any('Shin' == f for _, f, _, _ in on), on
+
+
+# ------------------------------------------------------------------ round 18 of #176: roman phrases across a line end
+def test_a_roman_phrase_broken_at_a_line_end_is_one_place(tmp_path):
+    """Patrick's paid run: "Taishō Shinshū" / "Daizōkyō" on a long book's PDF 11 were two word forms, the line end between
+    them. A phrase of candidates in roman type enters the next run of its element at a clean break, as an italic title does."""
+    lines = [[R('in the Taishô Shinshû')], [R('Daizôkyô Database for an')]]   # latin-1: the builder's encoding
+    assert places(tmp_path, lines) == [(0, 'Taishô Shinshû Daizôkyô', [[0, 7, 20], [1, 0, 7]])]
+
+
+def test_a_roman_phrase_stops_at_a_phrase_end_another_element_or_without_growth(tmp_path):
+    comma = [[R('in the Taishô Shinshû,')], [R('Daizôkyô Database')]]
+    assert [x[1] for x in places(tmp_path, comma)] == ['Taishô Shinshû', 'Daizôkyô']
+    other = [[R('in the Taishô Shinshû')], [R('Daizôkyô Database', parent='P1')]]
+    assert [x[1] for x in places(tmp_path, other, 'o.pdf')] == ['Taishô Shinshû', 'Daizôkyô']
+    src = langpdf.build_lines(str(tmp_path / 'g.pdf'), [[R('in the Taishô Shinshû')], [R('Daizôkyô Database')]])
+    with pikepdf.open(src) as pdf: c = langcands.book(plpages.Pages(src), doc_lang='en', grow=False, pdf=pdf)
+    assert [p['form'] for p in real(c['places'])] == ['Taishô Shinshû', 'Daizôkyô']        # growth off: as before

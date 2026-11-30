@@ -444,7 +444,47 @@ def test_an_audit_from_before_the_joined_reading_is_found_again(tmp_path, monkey
     est = load(R / 'language_estimate.json')
     assert est['forms'] == 3                                      # ryōgen found again, not the old audit's two
     same = load(A / 'lang_candidates.json'); same['version'] = 2
-    json.dump(old | {'version': 2, 'reading': {'rules': ['inrun'], 'asked': ['cross', 'grow', 'inrun', 'italic', 'join'], 'parents': 'not given'}},   # grow and italic: on by default (#136)
+    json.dump(old | {'version': 2, 'reading': {'rules': ['inrun'], 'asked': sorted(set(langcands.DEFAULT_RULES) | {'grow'}), 'parents': 'not given'}},   # grow and italic: on by default (#136), and #176 item 7's four
               open(A / 'lang_candidates.json', 'w', encoding='utf-8'), ensure_ascii=False)
     os.remove(R / 'language_estimate.json')
     assert run(src, A, R, monkeypatch, '--dry-run') == [] and load(R / 'language_estimate.json')['forms'] == 2   # today's: kept as saved
+
+
+def test_a_replay_reads_a_refused_tag_again_against_todays_table(tmp_path, monkeypatch):
+    """#176 round 12 (Patrick, pharmakon el-Latn): an answer refused as "tag not allowed" when its run was made is read
+    again on a replay, against today's tag table, so it tags. Both replay paths: the saved reply text parsed again, and a
+    record that keeps no reply text (its dropped answers)."""
+    from lib import langtag
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch, reply=answer_all('ty-Latn'))                    # not in today's table: refused, no tags
+    lr = load(R / 'language_run.json')
+    assert not tagged(R) and {e['code'] for e in lr['dropped']} == {'tag'} and {e['lang'] for e in lr['dropped']} == {'ty-Latn'}
+    monkeypatch.setitem(langtag.NAMES, 'ty-Latn', 'Tahitian (Romanized)')       # "allowed since"
+    saved = tmp_path / 'saved.language.json'; saved.write_text(json.dumps(lr))
+    (tmp_path / 'b').mkdir(); src2, A2, R2 = folders(tmp_path / 'b')
+    assert run(src2, A2, R2, monkeypatch, '--response-file', saved) == []       # path 1: the reply text, parsed again
+    assert {p['lang'] for p in tagged(R2)} == {'ty-Latn'} and len(tagged(R2)) == 3
+    lr_nt = dict(lr, requests=[{k: v for k, v in x.items() if k != 'text'} for x in lr['requests']])
+    saved2 = tmp_path / 'saved2.language.json'; saved2.write_text(json.dumps(lr_nt))
+    (tmp_path / 'c').mkdir(); src3, A3, R3 = folders(tmp_path / 'c')
+    assert run(src3, A3, R3, monkeypatch, '--response-file', saved2) == []      # path 2: the record's dropped answers
+    assert {p['lang'] for p in tagged(R3)} == {'ty-Latn'} and len(tagged(R3)) == 3
+    assert not [e for e in load(R3 / 'language_run.json').get('dropped') or [] if e.get('code') == 'tag']
+
+
+def test_the_expected_figure_before_the_work_order_prices_the_pdfs_own_title(tmp_path, monkeypatch):
+    """Round 20 (Patrick: "Get the Estimate" showed $3.94 for the language step, sending $3.83, same 21 requests): before
+    the work order, the expected figure prices each request's book field with the PDF's own title and language, so it
+    matches the figure at sending when the AI's title is the PDF's; the maximum keeps the reserve."""
+    from lib import costhistory
+    src, A, R = folders(tmp_path, runs=[{'font': 'F3', 'text': f'The temple of Onjōji{i} and mappō{i}, later ryōgen{i}.'} for i in range(12)])
+    (A / 'digest.json').write_text(json.dumps({'document': {'title': 'A Book of Temples', 'xmp_title': 'A Book of Temples', 'lang': 'en'}}))
+    got = []
+    real = costhistory.expected
+    monkeypatch.setattr(costhistory, 'expected', lambda rows, *a, **k: (got.append(sum(r['input_est'] for r in rows)), real(rows, *a, **k))[1])
+    (R / 'workorder.json').unlink()
+    run(src, A, R, monkeypatch, '--dry-run'); before = load(R / 'language_estimate.json')
+    (R / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'A Book of Temples'}}))
+    run(src, A, R, monkeypatch, '--dry-run'); after = load(R / 'language_estimate.json')
+    assert len(got) == 2 and got[0] == got[1]                                       # the same input behind both expected figures
+    assert before['worst_case_usd'] > after['worst_case_usd']                       # the maximum still reserves the title

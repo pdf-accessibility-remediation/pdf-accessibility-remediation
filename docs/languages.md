@@ -7,7 +7,7 @@ approved.
 ## How it works
 
 1. **The audit finds candidates** (`lib/langcands.py`, `lang_candidates.json`): words with marks that English does not
-   use (kahakō, macrons, ʻokina), runs in another script (Chinese characters, kana, hangul, Greek, Cyrillic, …) and
+   use (kahakō, macrons, ʻokina), runs in another script (Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean; kana, hangul, Greek, Cyrillic, …) and
    words outside the English word list (SCOWL 2020.12.07). Each printed form is one candidate, with every place it
    occurs. A publisher's own `/Lang` tags are listed too ("existing").
    - **A word that ends in a hyphen is joined with the next word** only when the hyphen is at a real line end (the
@@ -26,6 +26,70 @@ approved.
        for in the language step's requests but add no rows to the review page: a person decides only the tagged ones.
        Across 34 test books the rule adds about 5,200 word forms, a median of $0.23 a book at worst to send (at most $0.94).
      - `LANG_FINDER_RULES=-italic` turns it off for a measurement (testing only, see [Options](options.md)).
+   - **Four more rules (#176, on by default since 2026-11-27).** Each can be turned off for a measurement with
+     `LANG_FINDER_RULES` (`-brackets`, `-marked`, `-italic_english`, `-grow_english`, and `-grow_romanized` below).
+     - **A bracket ends a phrase** (`brackets`): a parenthesis or other bracket between two words ends a candidate
+       phrase, so "moxibustion (kyū)" is two places, "moxibustion" and "kyū".
+     - **A marked word is a candidate even when its plain letters are English** (`marked`): a word with romanization
+       marks, other accents or an ʻokina whose letters without the marks are on the English list ("hōe", "māras",
+       "sūtra", "Hawaiʻi") is a candidate. The AI answers "english" for a loanword in roman type (sūtra, Mahāyāna) and
+       gives the language for the rest. A word the list holds with its accent ("café") is English, as before. This
+       replaces the rule of 2026-11-12 for marked words; words without marks keep it.
+     - **Italic words on the English list are candidates** (`italic_english`, the wide version): the author's italics
+       are the signal ("mono", "kami", "qi", "ki", "ja"). Such a word never joins a real candidate in a phrase,
+       grows no title and counts toward no passage. An italic English title around a foreign word stays in pieces
+       ("Studies of" + "mappoji" + "temples"), so the foreign word keeps the place it had. Inside a real candidate's
+       phrase or grown title such a word is a title word, as before ("Shin" of "Shin kokin wakashū"). These forms go
+       last in the requests, so a dollar limit holds them back first ("italic words in the English word list").
+     - **Growth crosses an English word between two candidates in one italic run** (`grow_english`): "yoi no sō" is one
+       form, while an English word at the run's edge still stops it.
+     - **A phrase in roman type crosses a line end too** (round 18, with growth on): consecutive candidates such as
+       "Taishō Shinshū" / "Daizōkyō" enter the next run of the same element at a clean break, as an italic title does,
+       so they are one word form. Never at a phrase end, an opening bracket or quote, half of a word broken at a line
+       end, or a piece of an English word the PDF draws apart ("princi" "ples"). Measured free on the 19 reference
+       books: 421 phrases joined from 896 places, no character of a place lost
+       (`runs/176-line-end-hyphens/round18/measure9/compare-final.txt`). A few joins hold a piece of a word broken
+       without a hyphen ("nonmalefi cence"), as the two separate places did before.
+     - **Growth takes a romanized word on the English list at a title's edge** (`grow_romanized`, round 08, on by
+       default): in an italic run, growth takes an italic word of Hepburn or pinyin shape that the English list holds
+       but that is no common English word ("chichi", "kami", "mono", "yulan"), and a particle before one ("to Nihon"),
+       so "shinkō no chichi" and "Chūgoku igaku koten to Nihon" go out whole, not in pieces. Short English words never
+       join as a particle ("Shugendō in Kyushu" stays apart). Measured free on the 19 reference books: 222 of the 258
+       pieces joined; 299 word forms added and 450 gone (about $0.87 at worst to send); no tagged place lost, 216 tagged
+       places part of a longer form now, so asked again. It also lets a Hawaiian verse line in italics cross a slash
+       into Hawaiian words the English list holds ("E maliu mai oe / i ka leo o ka pule"); English after a slash still
+       never joins.
+     - **What they add** (measured free on the 19 reference books, 2026-11-27):
+       - 10,579 word forms in all, about $18.81 at worst to send and $11.56 expected; the median worst case is $0.99 a
+         book, at most $1.91. The italic rule's added forms (9,498) are most of it.
+       - Every place the saved answers tagged before keeps a place: 30,383 keep their word form. 456 became part of a
+         longer form, mostly a foreign phrase ("saróng búlan", "Zoku honchō ōjōden"). 47 were split, mostly by the
+         bracket rule ("moxibustion kyū"). No tagged place was lost, but those 503 places (456 absorbed, 47 split) need a
+         new answer, asked in a paid language run or decided by a person: on a rerun from saved answers they show as
+         "No AI answer" rows until then.
+     - **What they come back as** (a paid test on four books with language_v4, 2026-11-27, $3.50 for 3,787 forms):
+       - Of the italic rule's forms, 259 of about 3,440 came back tagged with a language: qi, kami, mono, saṃsāra,
+         Bushidō, sushi, cited words such as *adobe*.
+       - Most of the rest are italic English titles and front matter, answered "english"; these add no review rows.
+       - Marked words come back tagged (hōe, māras, undō) or as names (Taishō, Śiva), and loanwords in roman type as
+         English (Mahāyāna, sūtra).
+       - No wrong language was found among the tagged forms.
+       - A narrower italic rule (common English words only beside other foreign text) would send about 18% fewer forms
+         and miss a few cited loanwords; the wide one is on.
+     - **language_v4 against language_v3** (round 08, a paid check on six books, $17.61; a test of the prompt, its answers
+       never used as saved answers): of 13,470 forms with a v3 answer, 1,066 came back different. Most go both ways
+       about equally (Central Bikol and Bikol, Javanese with and without "-Latn", Japanese organization names as a name
+       or tagged). Italic loanwords now come back tagged, as the Italics rule says (vajra, oni, shoji, bunraku). One kind
+       moved one way only: 22 roman-type words that the English list doesn't hold, all tagged by v3, came back English,
+       after v4's line "a loanword in roman type is part of English". About half are in a general English dictionary
+       (heiau, lomilomi, tokonoma: right by the rule); the other half are not ("wayang kulit" at 41 places, kamishibai,
+       shibui). That line was dropped (Patrick, round 08b): a word is left
+       untagged as English only when a current general English dictionary plainly lists it, and when unsure it is
+       tagged (a loanword tagged is acceptable, a word of another language left untagged is not). The prompt also names
+       the specific language rather than its macrolanguage when the text supports it (Central Bikol bcl, not bik).
+     - **A language written as the text "null"** (round 10): one reply in the round 08b check wrote it 43 times. The step
+       reads it as no language when the answer's reason leaves the word untagged (english, name, indeterminate); with
+       any other reason it stays an unwritable tag, a "No AI answer" row. All 43 read as no language.
    - **A comma or semicolon ends a phrase** (L3, 2026-11-21): consecutive candidates in one run are one phrase up to a
      word ending in `,` or `;` (with any closing quote or bracket after it), and title growth doesn't step across one
      either, in either direction or over a slash. Lists ("topeng, wayang"), an author and a title ("Saitō, “Hōshasei”"),
@@ -87,7 +151,7 @@ approved.
        forms would be held back than were shown, the review holds (see "Word forms not sent").
      - `LANG_FINDER_RULES` (testing only, see [Options](options.md)) turns rules off for a measurement; a run that used
        it says so in review.md.
-2. **The language step asks the AI** (`name_languages.py`, prompt `prompts/language_v3.md`): each word form with its
+2. **The language step asks the AI** (`name_languages.py`, prompt `prompts/language_v4.md`): each word form with its
    context, each snippet once per request, through OpenRouter with `data_collection: deny`. The context
    (`lib/langreq.py` `CTX`) is 10 words on each side of up to two places per form (a word is a piece with a letter or
    a CJK character; numbers and punctuation ride along without counting); a piece of CJK characters with no spaces
@@ -95,7 +159,7 @@ approved.
    form lists the numbers of the snippets that hold it. This setup was chosen by paid experiments (2026-11-14, 473 test
    items, 3 runs per variant) against 5, 15 and 30 words, 15 space-separated pieces, a sentence each side, and unjoined
    or unnumbered snippets: longer contexts gave more wrong answers, and so did 5 words. Against 15 pieces, 10 words gave
-   fewer wrong answers where the reading beside Chinese characters was removed and left a few more to a person, at the
+   fewer wrong answers where the reading beside Han characters was removed and left a few more to a person, at the
    same cost; the differences are small (a few items). Requests of 150 and 50 forms: see [Request size](#request-size).
    The review page shows each form's first
    place exactly as it is sent; rows of runs made before this keep the context stored when their language step ran. The AI names
@@ -133,7 +197,14 @@ approved.
    forms): …", in plain words). Phrases English dictionaries
    list (*a priori*, *ad hoc*) count as English. (language_v3 is language_v1 with these two lines from language_v2,
    adopted after a paid check on the test items, 2026-11-13: 248 and 249 right against 246 and 232, the same one wrong
-   medium-confidence answer, no reply cut off.)
+   medium-confidence answer, no reply cut off.) **language_v4** (2026-11-27, #176) adds two rules:
+   - an italic word or phrase is tagged even when English dictionaries list it, unless it is a name or plainly English
+     (an English title, emphasis), and a loanword in roman type stays English;
+   - a word whose marks are the romanization's is in its language even when its plain letters spell an English word.
+   It names the class `italic_english`. A new language request on v4 never reuses an answer given on v3, since the
+   request's fingerprint includes the prompt; a `FROM=` rerun still applies saved answers by word form, and a form
+   that is new or changed has no saved answer: the step's line counts it as "not decided", and the review page shows
+   it as a row with no AI answer.
 3. **The decisions go into the work order** as `language_parts` (version 2: one row per word form, with its places;
    version 3 when a place spans several runs: such a row is `[page, [[mcid, first, last], …], form]`, every other row as
    in version 2. Only `lib/langreq.py` reads rows by their shape: `rows()` and `has_forms()`).
@@ -148,9 +219,35 @@ approved.
    another language (then it stays for a person: see [veraPDF](verapdf.md), 7.2-29).
    A tag the executor can't place (the page would look different, the words sit under an element with its own spoken
    text, …) is left out, and the page and its text stay as they were. review.md's "Not placed by the executor (N)" counts
-   these by reason. Under each reason it lists every place: the words (an excerpt), the language and the page, as
+   these by reason. A place under an element with its own spoken text gets a sentence instead of the bare reason
+   (round 40, Patrick): "2 places are left untagged: the heading on PDF 141 (printed 125), the heading on PDF 182
+   (printed 166). The word is inside a heading that has its own spoken text, which a screen reader reads instead of the
+   printed words, so a language tag would be ignored; the word is read in the language of the text around it." ("inside
+   text that has its own spoken text", and the page alone, when it is not a heading, read from the result's tag tree.)
+   #180 (Executor: spoken text on a whole heading hides the language of words inside it) would make them taggable.
+   **What was tagged, exactly** (round 42, review 25, Patrick's rule): the executor records every refused place, with no
+   limit, each with its word form's key and place id (`key`, `pid`), or its source when no word form asked for it
+   (`rule`: kana or Hangul by the fixed rule, `removal`: a publisher's tag a person removed or kept, `explicit`, `other`);
+   the places a fixed rule's run already tags (`local_rule_places`, with the rule's language); and its Spans' source,
+   kept in the record as `rule_spans` (the fixed rule's runs by language and script). `lib/langresult.py` reads them for
+   review.md and the review page. The Language Tags table counts each word form's places less the refused ones and those
+   inside a fixed rule's run; a word form with no place tagged leaves the table and "Tagged"; a line under the table
+   gives the fixed rule's runs ("Runs of kana tagged Japanese by the fixed rule: 177"). With those, the table reconciles
+   with the executor's spans language by language. Each "Tagged" line says what was tagged ("17 places tagged, 2 left
+   untagged", or "… inside runs the fixed rule tags") and lists only tagged pages. A record from before these fields
+   is read as before, never with a subtraction it can't back.
+   **Counted per place** (round 46, review 27; round 48, review 29): the table counts places, and reconciles with the executor's spans
+   counted per place. A place #172 split into pieces (a grown place refused whole and retried word by word) counts
+   once: tagged when any piece is tagged, said as "1 in part: 2 of 3 words" on its "Tagged" line when other pieces were
+   refused, refused when none is; each piece's span or refusal records its place (`key`, `pid`) and its index
+   (`piece` of `pieces`). A word broken at a line end whose halves are two places and one pair Span (hyphen case A)
+   counts once: the Span records the word form's key and both halves' place ids, kept in the record as
+   `hyphen_joined`. A word form's place inside a run the fixed rule tags is recorded only once that run is tagged; when
+   the run is refused or taken back, the place is refused with the run's reason. A refusal names the word (its `text`,
+   from the word form when the place has no text of its own).
+   Under each reason it lists every place: the words (an excerpt), the language and the page, as
    `"mono no aware" (Japanese (Romanized)) · PDF 12 (printed 3)`. It shows 20 per reason; the rest are in
-   `record.json` (`apply.language_parts.refused_places`, the first 200 places in all). review.html shows the same list,
+   `record.json` (`apply.language_parts.refused_places`, every place). review.html shows the same list,
    nested under each reason.
    **A place across several runs** gets one Span over its runs, written in the executor's last step, after every check:
    all its runs under one element, next to each other, none tagged by a fixed rule (kana, hangul), and the page looking
@@ -192,8 +289,11 @@ Since #165 (tags on text inside a form XObject) it also reaches text drawn insid
 whose text sits in forms (most of the collection) kana and hangul are tagged too, whether or not the book goes through
 the language step.
 AI parts in the same language as the local tag are dropped; AI parts in another language are split under it.
-Chinese characters with no kana (Han-only) may be named Japanese or Chinese by the AI; a person approves it before the
-book ships. Han the AI leaves untagged goes to a person (`han_review.csv`), as before.
+Han characters with no kana (Han-only) may be named Japanese or Chinese by the AI; a person approves it before the
+book ships. Han the AI leaves untagged, which the executor finds when it applies the work order, is listed for a person
+under "Deferred by the executor" and in "What Needs a Person" ("2 runs of text in Han characters only need Japanese
+or Chinese, in the review page's "Languages" section"): a person chooses the language there, with "Change Language" or
+"Add a Word Form".
 
 **Vertical text (tategaki, #74).** Words are read down a column: a Latin word set sideways in it ("moss" in Japanese
 text) is one word, and a candidate like any other (before #74 each of its letters was a word of its own, so it never
@@ -285,6 +385,13 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
     - **A word broken by a line-end hyphen** is one word form tagged in its two pieces. Growth never steps across the
       hyphen, on any page, so a title's words after it are tagged only where they are candidates of their own
       ("Zhong-" ‖ "guo shi": "Zhongguo" in two tags; "shi" alone on an OCR page, untagged on a publisher page).
+    - **A broken word that is also a language place** (#176): the executor's line-end hyphen step gives the word one
+      Span with the joined word as spoken text. Where the language tag covers exactly the word (one place over it, or
+      one per half), the Span carries the language and the per-half tags are not written (one tag per word in the
+      record, where there were two); where each half was tagged as a whole run, those tags move inside the Span
+      whole; a wider tag (a title running across the line) holds the Span; a tag over one half only leaves the word as
+      printed. If the Span can't be written, the language places are written as without it, or listed as refused. See
+      [Work order: words broken by a hyphen at a line end](work-order.md#words-broken-by-a-hyphen-at-a-line-end).
     - **A grown title apply.py refuses is tagged piece by piece** (#172). The finder records, for each title over several
       runs, where growth joined two words ("word") and where one word crosses runs ("inside": a split word, a dropped
       letter). A word broken by a line-end hyphen is two places from the start (one per piece), never one place over
@@ -304,7 +411,7 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
 - **What wasn't measured:** the finder's misses (words in another language that the English word list removes) were not
   measured against a person.
 
-`LANG_GROUP=on` (off by default) makes adjacent single Chinese characters one word form. See
+`LANG_GROUP=on` (off by default) makes adjacent single Han characters one word form. See
 [Options](options.md#language-tags).
 
 The step is on by default (`LANG_TAGS=on`, see [Options](options.md#language-tags)). It has its own model
@@ -329,10 +436,15 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   page says it beside the cost and on the "Ask the AI Again" card, and a batch's estimate lists each PDF that holds word
   forms back with its count and the limit that held them back. This is a warning, not a refusal.
 - **The title is priced in advance.** The estimate is made before the work order names the PDF's title and language,
-  which every request carries. It prices them at a reserve instead: 300 characters at the rate of Chinese characters (the
+  which every request carries. It prices them at a reserve instead: 300 characters at the rate of Han characters (the
   costliest), or the PDF's own metadata title when that is longer, and 35 characters for the language. The real run then
   fits the amount shown, and may send a few more word forms than the estimate held back, since a real title is shorter.
   A title longer than the reserve could still hold back the last few forms; the record and the review page then say so.
+  The reserve is for the maximum only (round 20): the expected figure prices the PDF's own metadata title and language,
+  the likeliest stand-in for the AI's, so it matches the figure at sending to within the AI's title's extra words. On a
+  long book (21 requests) the reserve had added 5,988 input tokens and about $0.11 to the expected figure ($3.94 at "Get
+  the Estimate" against $3.83 at sending); priced with the PDF's own title it is $3.902 against $3.911 for the AI's
+  title. The maximum still reads a little higher before the work order ($5.53 against $5.51 there), by design.
 - **More word forms after the estimate hold the review.** The estimate is made before the work order, from the words the
   audit found under the PDF's own language setting. After the work order the step finds its words again, and the set can
   change: the work order names a different language and one of the two is Chinese, Japanese or Korean (in such a document

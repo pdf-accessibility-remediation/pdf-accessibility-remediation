@@ -79,11 +79,11 @@ def write_run(R, rec, say=print, text=None):
     md = os.path.join(R, 'review.md'); labels = None
     try:
         labels = H.labels_of(R, rec)
-        if rec.get('sections_version') == 1: text = G.refresh(rec, labels, H.han_pages(R), release=rel)
+        if rec.get('sections_version') == 1: text = G.refresh(rec, labels, H.han_pages(R, rec), release=rel)
         else:
             if text is None: text = open(md, encoding='utf-8').read() if os.path.exists(md) else None
             if text is not None:
-                rec['glance'] = G.glance(rec, text, labels, H.han_pages(R), release=rel)
+                rec['glance'] = G.glance(rec, text, labels, H.han_pages(R, rec), release=rel)
                 text = G.replace_block(text, G.glance_md(rec['glance']))
                 if REL.any_recorded(rel):                    # the evaluation section, in full once a result is recorded (13 §7.2)
                     text = REL.replace_section_md(text, REL.section_md(rel, cur, (rec.get('document') or {}).get('output') or 'the remediated PDF'))
@@ -251,7 +251,6 @@ def _fill_shipped(T, R, entry, say=print):
     files = [f'{pdf}: the remediated PDF as shipped.',
              'review.html: the report on this version as shipped (what was changed, what was checked, and the accessibility '
              'evaluation\'s results). Open it in a web browser. review.md is the same report as text.']
-    if os.path.isfile(os.path.join(T, 'han_review.csv')): files.append('han_review.csv: passages in Chinese or Japanese a person needs to check, as a spreadsheet.')
     files += ['evaluation-results.json: the accessibility evaluation\'s results recorded on this file, for the archive.',
               'record.json: the run\'s full record, kept here for the archive.', 'READ-ME.txt: this file.']
     put_text(os.path.join(T, 'READ-ME.txt'), '\n'.join(
@@ -266,7 +265,7 @@ def ship(R, by, note=None, shown_sha=None, via='manual_checks.py', wait=runlock.
     when the record has none); then the gate, worked out here from the full glance (report_html.glance_of, then
     webapp.manualpage.app_glance and ship_gate: current Ready, the file unchanged, no live shipment of this hash). It never
     reads runs.ready(), which is for display (its review.md path carries no current status).
-    The copy: the PDF (hashed while copied) and han_review.csv into release/shipped/NNN.tmp; shipped.json appended
+    The copy: the PDF (hashed while copied) into release/shipped/NNN.tmp; shipped.json appended
     (`shipped` as local isoformat with seconds, note (a)); write_run(); the Shipped review.md, review.html, record.json,
     and evaluation results written into NNN.tmp; then the rename to NNN, the last step. Any failure before
     or at the rename: NNN.tmp removed, shipped.json restored, and write_run() run again so no page says Shipped.
@@ -307,7 +306,6 @@ def ship(R, by, note=None, shown_sha=None, via='manual_checks.py', wait=runlock.
             try:
                 got = _copy_hashing(os.path.join(R, out), os.path.join(T, out))
                 if got != disk: raise S.Refused(ship_words(CHANGED))
-                if os.path.isfile(os.path.join(R, 'han_review.csv')): shutil.copy2(os.path.join(R, 'han_review.csv'), os.path.join(T, 'han_review.csv'))
                 sid = S.current_id(rec)                               # a run reviewed before sessions were kept is 001, as the dialog says
                 sid = sid if str(sid).isdigit() else None
                 pac, sr = (REL.latest(rel, s, disk) for s in ('pac', 'screen_reader'))

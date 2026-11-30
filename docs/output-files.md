@@ -18,7 +18,6 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 | `record.json` | the archive | Everything vital about the run in one file (see [record.json](#recordjson)) |
 | `reviews/` | a later review | What is needed to review the run again after code changes (see [The reviews folder](#the-reviews-folder)) |
 | `release/` | the archive | The accessibility evaluation's results and each shipment (see [The release folder](#the-release-folder)) |
-| `han_review.csv` | a Japanese / Chinese reader | Only when the PDF has Han-only CJK runs the language step left untagged: one row per run, with a blank decision column |
 | `language_run.json` | the archive | The language step's requests, replies, cost and decisions (see [Language tags](languages.md)) |
 | `_intake/intake.md` | a reviewer | Untagged originals only: the intake record in plain words (see [Intake files](#intake-files)) |
 | `_intake/intake.json` | the archive | Untagged originals only: what intake measured and did (see [Intake files](#intake-files)) |
@@ -148,6 +147,9 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
 
 - the AI's deferrals
 - the executor's deferrals, counted by kind and page: 13 captions on 4 pages count 4, and all Han-only runs count 1
+  - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
+    page's "Languages" section, or says the language step was not run (review 19 M1). Its pages come from record.json's
+    `apply.han_only_pages`: a dashboard rebuilt for a run made before round 18 of #176 shows the item with no pages.
 - CHECK rows, leaving out "Nothing deferred by the executor", which only points at that list
 
 One item can be counted twice when a CHECK row and a deferral describe the same failure, for example veraPDF 7.1-3 and the AI's deferral about it.

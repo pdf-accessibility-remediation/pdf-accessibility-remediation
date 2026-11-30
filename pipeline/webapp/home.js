@@ -169,6 +169,16 @@ function words(j) {
   if (j.kind === 'review' && !j.past_finish) return j.url ? 'Waiting for you: the review page is open' : 'Opening the review page';
   return 'Running' + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) + ' (' + j.step.n + ' of ' + j.step.total + ')' : '');
 }
+// round 18 (Patrick): an estimate job that runs reads "Getting the estimate: Auditing the PDF (2 of 6)", not "Get the estimate:
+// Running: …"; the same for every estimate job ("Getting a new estimate: …", "Getting an estimate for the AI check …")
+const ESTIMATING = ['estimate', 'batch-estimate', 'ai-estimate', 'ai-retry-estimate'];
+function ing(a) { return a.replace(/^Get (the|a new|an) /, (_m, w) => 'Getting ' + w + ' '); }
+function jobLine(j) {
+  const a = j.action || j.kind;
+  if (j.status === 'running' && ESTIMATING.includes(j.kind) && ing(a) !== a)
+    return ing(a) + (j.step ? ': ' + j.step.words.charAt(0).toUpperCase() + j.step.words.slice(1) + ' (' + j.step.n + ' of ' + j.step.total + ')' : '');
+  return a + ': ' + words(j);
+}
 function href(j) { return j.kind === 'batch' || j.kind === 'batch-estimate' ? '/batch/' + encodeURIComponent(j.run.split('/')[1]) + '/' : '/run/' + enc(j.run) + '/'; }
 // #93 (Patrick's test of the app): the first answer comes with the page (home.py first_answer), so the list is drawn at once,
 // with no "Loading…"; every later one is asked for. Read once, then removed.
@@ -189,7 +199,7 @@ async function poll() {
     });
     primed = true;
     const h = act.length ? '<ul class="hm-active">' + act.map((j, i) => '<li><span class="hm-run" id="hm-a' + i + '">' + esc(j.book_name || j.run) +
-      (j.run_name && j.kind !== 'batch' ? ' <span class="pp-note">(' + esc(j.run_name) + ')</span>' : '') + '</span> ' + esc(j.action || j.kind) + ': ' + esc(words(j)) +
+      (j.run_name && j.kind !== 'batch' ? ' <span class="pp-note">(' + esc(j.run_name) + ')</span>' : '') + '</span> ' + esc(jobLine(j)) +
       ' <a class="pp-btn" href="' + esc(href(j)) + '" aria-describedby="hm-a' + i + '">Open</a></li>').join('') + '</ul>'
       : '';
     const box = $('hm-active'); if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }

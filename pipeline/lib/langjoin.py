@@ -90,6 +90,7 @@ def single_use_forms(pdf):
 # only, of letters and marks; and (checked where the place is known) no spoken text on or around its runs, every run of
 # it a whole piece of the place. One rule for the finder (Structure) and apply.py (plan_phrase).
 CHILD_KEYS = {'/Type', '/S', '/P', '/K', '/Pg', '/C', '/ID'}
+HYPHEN_KEYS = CHILD_KEYS | {'/ActualText'}       # #176: a publisher's hyphen Span (spoken text U+00AD) may also carry its spoken text
 
 
 class ChildRule:
@@ -115,7 +116,7 @@ class ChildRule:
             for d in (list(a) if isinstance(a, pikepdf.Array) else [a]):
                 if isinstance(d, pikepdf.Dictionary) and isinstance(d.get('/Headers'), pikepdf.Array):
                     ids |= {bytes(h) for h in d.Headers if isinstance(h, pikepdf.String)}
-            if set(map(str, o.keys())) <= CHILD_KEYS: cands.add(o.objgen)
+            if set(map(str, o.keys())) <= HYPHEN_KEYS: cands.add(o.objgen)   # #176 review 03 M1: hyphen Spans are scanned too
         from lib import strays
         self._ids, self._refd = ids, strays._referenced(self.pdf, cands)
 
@@ -136,6 +137,24 @@ class ChildRule:
                 elif self._refd.get(og): w = 'something refers to the child tag'
         self._why[og] = w
         return w
+
+
+def why_hyphen(rule, el):
+    """#176 (line-end hyphens), review 03 M1: why el, a publisher's tag over a line-end hyphen, can't move whole into the
+    word's new Span (None when it can): no keys beyond a letters child's and /ActualText; a Span after the role map; its
+    spoken text U+00AD (soft hyphen) or empty, or none; only marked content in /K; no table header names its /ID; nothing
+    else refers to it. The run, page, stream, parent and place in /K are checked by apply.py (op_hyphens)."""
+    extra = sorted(set(map(str, el.keys())) - HYPHEN_KEYS)
+    if extra: return "the hyphen's tag carries " + ', '.join(extra)
+    if rule.mapped(str(el.get('/S', '')).lstrip('/')) != 'Span': return "the hyphen's tag is not a Span"
+    if '/ActualText' in el and str(el.ActualText) not in ('\u00ad', ''): return "the hyphen's tag has other spoken text"
+    k = el.get('/K'); ks = list(k) if isinstance(k, pikepdf.Array) else ([k] if k is not None else [])
+    if not ks or not all(isinstance(x, int) or (isinstance(x, pikepdf.Dictionary) and str(x.get('/Type')) == '/MCR') for x in ks):
+        return "the hyphen's tag holds something other than text"
+    if rule._ids is None: rule._scan()
+    if '/ID' in el and bytes(el.ID) in rule._ids: return "a table header names the hyphen's tag"
+    if rule._refd.get(el.objgen): return "something refers to the hyphen's tag"
+    return None
 
 
 def letters_only(t):

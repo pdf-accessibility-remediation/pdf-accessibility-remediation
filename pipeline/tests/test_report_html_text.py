@@ -58,3 +58,18 @@ def test_no_link_a_browser_reads_with_another_scheme(addr):
     for attr in re.findall(r'href="([^"]*)"', out):
         assert browser_scheme(attr) in (None, 'http', 'https'), (addr, attr)
     assert browser_scheme('javascript&#58;x') == 'javascript' and browser_scheme(' \x01java\tscript:x') == 'javascript'   # the helper itself
+
+
+def test_a_sections_search_counts_what_its_heading_counts():
+    """Round 18 of #176: review.html's "15. Language Tags" read "2336 items" while its search said "of 2341 shown": the
+    search counted the nested place lines under a list item, which the heading counts with their parent. Nested lines are
+    marked and left out of the search's counts."""
+    import report_html as RH
+    items = [{'kind': 'li', 'id': 's-1', 'text': '- Tags refused at 2 places:', 'entry': False},
+             {'kind': 'p', 'id': 's-2', 'text': '  - "Māras" (Sanskrit (Romanized)) · PDF 141'},
+             {'kind': 'p', 'id': 's-3', 'text': '  - "Māras," (Sanskrit (Romanized)) · PDF 182'},
+             {'kind': 'li', 'id': 's-4', 'text': '- "Kōshin" (Japanese (Romanized))'}]
+    html_, _ = RH.items_html(items, set())
+    assert html_.count('data-sub="1"') == 2 and '<li id="s-4">' in html_
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'report_html.py'), encoding='utf-8').read()
+    assert """li[id]:not([data-entry="no"]):not([data-sub])""" in src and "if (on && !it.hasAttribute('data-sub'))" in src

@@ -54,8 +54,9 @@ def test_the_pdf_and_the_record_zip(mapp):
     assert st == 200 and h['Content-Type'] == 'application/zip' and 'Content-Length' not in h
     z = zipfile.ZipFile(io.BytesIO(body)); assert z.testzip() is None
     folder = 'sample_remediated_record_no-review_not-ready'
-    assert sorted(z.namelist()) == sorted(f'{folder}/{n}' for n in ('sample_remediated.pdf', 'review.html', 'han_review.csv', 'READ-ME.txt'))
-    # no review.md, evaluation-results.json or statement .md: the ZIP is for staff (Patrick, 2026-11-01; han_review.csv: review 30 S1)
+    assert sorted(z.namelist()) == sorted(f'{folder}/{n}' for n in ('sample_remediated.pdf', 'review.html', 'READ-ME.txt'))
+    # no review.md, evaluation-results.json or statement .md: the ZIP is for staff (Patrick, 2026-11-01); no han_review.csv, even one
+    # a run made before round 18 of #176 left in its folder (Patrick: those runs are decided on the review page)
     pdf = z.getinfo(f'{folder}/sample_remediated.pdf')
     assert pdf.compress_type == zipfile.ZIP_STORED and z.read(pdf) == open(os.path.join(R, 'sample_remediated.pdf'), 'rb').read()
     rd = z.read(f'{folder}/READ-ME.txt').decode()
@@ -112,7 +113,8 @@ def test_an_earlier_version_is_listed_named_and_described_as_earlier(tmp_path):
     with pytest.raises(DL.Refused): DL.prepare(R, 'r', '001', 'pdf')
 
 def test_a_failure_after_opening_closes_every_handle(tmp_path, monkeypatch):
-    """prepare() opened the PDF and han_review.csv, then a later step failed: both are closed before the error goes on (35)."""
+    """prepare() opened the PDF, then a later step failed: it is closed before the error goes on (35). A han_review.csv
+    left in the folder is never opened (round 18 of #176)."""
     import builtins
     R = make_run(str(tmp_path / 'r'), record_sha=True)
     open(os.path.join(R, 'han_review.csv'), 'w').write('pdf_page,text\n1,漢\n')
@@ -123,9 +125,9 @@ def test_a_failure_after_opening_closes_every_handle(tmp_path, monkeypatch):
         return f
     monkeypatch.setattr(DL, 'open', tracking, raising=False)                     # the module's open(): its own lookups only
     def boom(rec): raise RuntimeError('a later step failed')
-    monkeypatch.setattr(MP, 'book', boom)                                         # after both files are open
+    monkeypatch.setattr(MP, 'book', boom)                                         # after the PDF is open
     with pytest.raises(RuntimeError, match='a later step failed'): DL.prepare(R, 'r', 'current', 'record')
-    assert {os.path.basename(f.name) for f in opened} == {'sample_remediated.pdf', 'han_review.csv'}
+    assert {os.path.basename(f.name) for f in opened} == {'sample_remediated.pdf'}
     assert all(f.closed for f in opened)
 
 @pytest.mark.parametrize('name', ['../outside.pdf', 'a/b.pdf', 'a\\b.pdf', '..pdf', '.hidden.pdf', 'bad\nname.pdf', ''])

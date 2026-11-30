@@ -57,6 +57,7 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          'jv-Latn': 'Javanese (Latin script)',            # jv has no Suppress-Script (it has its own script too): kept as written
          'ryu-Latn': 'Okinawan (Romanized)', 'bo-Latn': 'Tibetan (Romanized)', 'hi-Latn': 'Hindi (Romanized)',
          'ar-Latn': 'Arabic (Romanized)', 'ks-Latn': 'Kashmiri (Romanized)', 'kk-Latn': 'Kazakh (Romanized)',
+         'el-Latn': 'Greek (Romanized)',                  # Patrick (6f): "pharmakon" answered el-Latn on cadaverous, refused before
          'qaa': 'Placeholder (local use)'}
 
 # The table's languages whose Suppress-Script in the IANA registry is Latn (File-Date 2026-09-17): for them a "-Latn"
@@ -110,6 +111,95 @@ def name(tag):
     parts = t.split('-')
     if len(parts) > 1 and f'{parts[0]}-{parts[1]}' in NAMES: return NAMES[f'{parts[0]}-{parts[1]}']
     return NAMES.get(parts[0])
+
+_REG = {}
+def _registry():
+    """The IANA Language Subtag Registry's subtags (lib/langtag_registry.json, File-Date 2026-11-18, downloaded from IANA
+    on 2026-11-27 and converted by tools/langtag_registry.py: each variant with its Prefix tags, each deprecated region with
+    its Preferred-Value), loaded once."""
+    if not _REG:
+        import json, os
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'langtag_registry.json'), encoding='utf-8') as f: _REG.update(json.load(f))
+    return _REG
+
+# "Custom Tag"'s refusal (Patrick, round 08): the review server's 400 reply and the page's own fallback say the same
+CUSTOM_REFUSED = ('This is not a valid language tag. A tag is a language code, sometimes followed by a script or region, '
+                  'such as ja-Latn or haw.')
+NO_VOICE_SCRIPTS = {'zyyy', 'zxxx', 'zzzz'}       # common, unwritten, unknown: no script to read (review 07, M3)
+def _private_region(r):
+    """AA, QM-QZ, XA-XZ and ZZ: the regions BCP 47 leaves to private use."""
+    r = r.lower()
+    return r in ('aa', 'zz') or len(r) == 2 and (r[0] == 'q' and 'm' <= r[1] <= 'z' or r[0] == 'x')
+
+CUSTOM_COLLECTION = 'This tag names a group of languages, not one language. Choose the language itself.'   # Patrick, round 10
+CUSTOM_DEPRECATED = 'This tag is no longer in use.'
+CUSTOM_MESSAGES = {'invalid': CUSTOM_REFUSED, 'collection': CUSTOM_COLLECTION, 'deprecated': CUSTOM_DEPRECATED}
+
+def custom(value):
+    """A person's own language tag ("Custom Tag" on the review page, Patrick 6g): the canonical tag, or None (see
+    custom_why for why)."""
+    return custom_why(value)[0]
+
+def custom_why(value):
+    """(the canonical tag, None) when value is a well-formed BCP 47 tag of registered subtags (a language, then optionally
+    a script, a region and variants; no extensions or private use), else (None, why): 'invalid', 'collection' or
+    'deprecated' (CUSTOM_MESSAGES words each for the page). Canonical as the pipeline's other tags: case, the shortest
+    language subtag, a deprecated language, region or variant replaced by its preferred value, a suppressed script left
+    out ('ms-Latn' → 'ms', 'en-Latn-US' → 'en-US').
+    Refused as invalid (review 07, M3): tags with no voice to switch to (und, mul, mis, zxx: the registry's special scope),
+    the scripts Zyyy, Zxxx and Zzzz, private use (qaa-qtz, Qaaa-Qabx, AA, QM-QZ, XA-XZ, ZZ), a variant given twice, and a
+    variant whose registered Prefix the tag before it doesn't start with ('fr-hepburn'; 'ja-Latn-hepburn' passes; a
+    variant with no Prefix fits any tag, RFC 5646 §3.1.8). Refused as a collection (round 10, review 09 L1): a language
+    whose Scope is collection ("Bihari languages"), which no voice reads. Refused as deprecated (round 10): a deprecated
+    language, region, script or variant with no replacement (vaidika, CS)."""
+    t = norm(value) if isinstance(value, str) else None
+    if not t: return None, 'invalid'
+    reg = _registry(); parts = t.split('-'); dep = reg.get('deprecated') or {}
+    lang = SHORT.get(parts[0], parts[0])
+    info = reg['language'].get(lang)
+    if info is None or lang == 'qaa': return None, 'invalid'
+    if isinstance(info, dict) and info.get('deprecated'):
+        if not info.get('preferred'): return None, 'deprecated'
+        lang = info['preferred']; info = reg['language'].get(lang, 0)
+    if isinstance(info, dict) and info.get('scope') in ('special', 'private-use'): return None, 'invalid'
+    if isinstance(info, dict) and info.get('scope') == 'collection': return None, 'collection'
+    rest, out = parts[1:], [lang]
+    if rest and len(rest[0]) == 4 and rest[0].isalpha():
+        sc = rest[0].lower()
+        if sc not in reg['script'] or sc in NO_VOICE_SCRIPTS or sc.startswith('qa'): return None, 'invalid'
+        if sc in (dep.get('script') or {}):
+            if not dep['script'][sc]: return None, 'deprecated'
+            sc = dep['script'][sc]
+        if not (isinstance(info, dict) and str(info.get('suppress', '')).lower() == sc): out.append(sc.title())
+        rest = rest[1:]
+    if rest and (len(rest[0]) == 2 and rest[0].isalpha() or len(rest[0]) == 3 and rest[0].isdigit()):
+        rg = reg['region'].get(rest[0].lower(), None) if isinstance(reg['region'], dict) else (0 if rest[0].lower() in reg['region'] else None)
+        if rg is None or _private_region(rest[0]): return None, 'invalid'
+        if isinstance(rg, dict) and rg.get('deprecated'):
+            if not rg.get('preferred'): return None, 'deprecated'
+            out.append(rg['preferred'])
+        else: out.append(rest[0])
+        rest = rest[1:]
+    seen = set()
+    for v in rest:
+        vl = v.lower()
+        if vl in (dep.get('variant') or {}):
+            if not dep['variant'][vl]: return None, 'deprecated'
+            vl = dep['variant'][vl]
+        if vl in seen: return None, 'invalid'
+        seen.add(vl)
+        variants = reg['variant']
+        if vl not in variants: return None, 'invalid'
+        prefixes = variants.get(vl) if isinstance(variants, dict) else []
+        before = '-'.join(out).lower()
+        if prefixes and not any(before == p.lower() or before.startswith(p.lower() + '-') for p in prefixes): return None, 'invalid'
+        out.append(vl)
+    tag = '-'.join(out)
+    return (norm(tag), None) if norm(tag) else (None, 'invalid')
+
+def registered(tag):
+    """True for a tag custom() would give back unchanged: a person's custom tag the executor may write."""
+    return isinstance(tag, str) and custom(tag) == tag
 
 # A language's name written where a code belongs ("Hawaiian", "Marshallese "): the code, only when the name has one
 # certain meaning (#118; review 02 of the scoping: hawaii3 writes "Hawaii", "Hawaiian", "Marshallese"). "Hawaii" is the

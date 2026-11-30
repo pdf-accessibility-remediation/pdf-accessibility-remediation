@@ -7,6 +7,7 @@
    "document: title": 1,
    "figure: alt text": 4,
    "flatten: false list → paragraphs": 11,
+   "hyphens: word joined across a line end (spoken text)": 147,
    "links: /Contents set": 17,
    "links: URL-only description replaced by the sentence around it": 2,
    "links: joined existing Link": 17,
@@ -81,7 +82,7 @@
    "Lbl": 135,
    "Link": 17,
    "P": 411,
-   "Span": 34
+   "Span": 181
   },
   "untagged_chars": 0
  }

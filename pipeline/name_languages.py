@@ -7,7 +7,7 @@ read_pages.py, with its own model (LANGUAGE_MODEL) and limit (LANGUAGE_MAX_USD).
 The candidates are the audit's (AUDIT_DIR/lang_candidates.json, lib/langcands.py). On a scanned book whose work order
 gives OCR words or pages a reading (ocr_words, page_readings), they are found again over what a screen reader speaks
 (review 02, M5). The PDF's own language tags (lib/langcands.existing) go too, so a person can confirm, correct or remove
-them. lib/langreq.py builds the requests with prompts/language_v3.md: one decision per printed form, about 15 words of
+them. lib/langreq.py builds the requests with prompts/language_v4.md: one decision per printed form, about 15 words of
 context, each snippet once per request, data_collection deny. The decisions become workorder.json's `language_parts`.
 
     RUN_DIR/language_estimate.json   --dry-run: the worst case and expected cost (lib/costs.py adds it to the PDF's)
@@ -27,7 +27,7 @@ or a Korean romanization), all naming one language, are decided by a local rule 
 never counted in the estimate, the same way every time. Their
 decisions carry `rule: "reading"` and the reading as evidence; a person approves them on the review page like the AI's.
 Every Han-only form's reading (#124: bibliographies left out) is kept in its language_parts entry as `reading`, for the
-review page's "Approve Characters with Matching Readings". LANG_READING_RULE=off turns the rule off (every form to the AI).
+review page's "Approve Forms with Matching Readings". LANG_READING_RULE=off turns the rule off (every form to the AI).
 
 Two options (review 08, M6): title growth, on by default since #136 (Patrick, 2026-11-20; LANG_GROW=off turns it off),
 finds the candidates with a title's whole extent (lib/langcands.book grow=True), and LANG_GROUP=on (--group, off by
@@ -36,11 +36,12 @@ under `options`.
 """
 import sys, os, re, json, time, hashlib, argparse, urllib.request, urllib.error, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib import aistatus, plumb_fix, plpages, langcands, langreq, costhistory, costs, workorder_check, hanreading, aisend  # noqa: F401
+from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend  # noqa: F401
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 RULE_NAME = hanreading.RULE
-PROMPT_NAME = 'language_v3.md'                   # v1 with v2's form echo and dictionary-phrase line (adopted 2026-11-13, 11 §2)
+PROMPT_NAME = 'language_v4.md'                   # v3 with the italics and marks rules (#176 item 7 e, Patrick 2026-11-26); v3: v1 with
+                                                 # v2's form echo and dictionary-phrase line (adopted 2026-11-13, 11 §2)
 DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'   # kept after round 15's experiment: Opus 5.5 no more accurate at 2.2 times the cost
 CHARS_PER_TOKEN = 3.5
 
@@ -165,6 +166,15 @@ def price_book(audit_dir, wo_path):
     d = (_load(os.path.join(audit_dir, 'digest.json')) or {}).get('document') or {}
     metas = [str(d.get(k)) for k in ('title', 'xmp_title') if isinstance(d.get(k), str) and d.get(k)]
     return {'title': max([RESERVE_TITLE] + metas, key=langreq.tokens), 'language': RESERVE_LANG}
+
+def likely_book(audit_dir):
+    """Round 20 (Patrick: the estimate at "Get the Estimate" read $3.94 and the one at sending $3.83 for the same 21
+    requests): before the work order exists, the expected figure prices each request's `book` field with the PDF's own
+    title and language, the likeliest stand-in for the AI's, while the maximum keeps price_book's reserve (a ceiling must
+    not read low). The two can still differ by the AI's title against the PDF's: its extra tokens in every request."""
+    d = (_load(os.path.join(audit_dir, 'digest.json')) or {}).get('document') or {}
+    metas = [str(d.get(k)) for k in ('title', 'xmp_title') if isinstance(d.get(k), str) and d.get(k)]
+    return {'title': max(metas, key=langreq.tokens) if metas else '', 'language': str(d.get('lang') or '')}
 
 def fill(fs, book, words, prompt, prompt_sha, answered, pin, pout, room, pbook=None):
     """(sent, held) for the dollar fill: whole requests (langreq's chunks, in order) while the running worst case of the
@@ -364,7 +374,7 @@ def main():
     reqs = langreq.requests({'title': title, 'language': doc_lang}, sent, words)
     rule_rec = {'rule': RULE_NAME, 'decided': len(local), **{k: v for k, v in rule.items() if k != 'decided'}}
     if local or rule.get('off'):
-        print(f'language step: {len(local)} word form{"" if len(local) == 1 else "s"} in Chinese characters decided by the reading printed '
+        print(f'language step: {len(local)} word form{"" if len(local) == 1 else "s"} in Han characters decided by the reading printed '
               f'beside every place (no AI request)' + (f' · {", ".join(f"{k} {v}" for k, v in sorted(rule.get("by_language", {}).items()))}' if local else '')
               + (f' · rule off: {rule["off"]}' if rule.get('off') else ''))
     # --- replay: decisions by printed form (M4), never a request
@@ -397,6 +407,13 @@ def main():
             if not any(x.get('text') for x in old['requests']):      # a finished run's record keeps no reply text: its own list
                 ik = {i: k for x in old['requests'] for i, k in (x.get('id_keys') or {}).items()}
                 drops = keyed([{**e, 'code': e.get('code') or code_of(e.get('why'))} for e in old.get('dropped') or [] if isinstance(e, dict)], ik, form_of)
+                # #176 round 12 (Patrick): an answer refused as "tag not allowed" when its run was made is read again against
+                # today's tag table (pharmakon, el-Latn, allowed since): it decides the form as a parsed answer would
+                for e in [e for e in drops if e.get('code') == 'tag' and e.get('key') and e['key'] not in found]:
+                    lg = langtag.without_suppressed_script(e.get('lang'))
+                    if lg and langtag.valid_part(lg) and e.get('confidence') in langreq.CONF:
+                        found[e['key']] = {'lang': lg, 'confidence': e['confidence'], 'why': 'language'}
+                        drops.remove(e)
                 why_by_key = {e['key']: e['code'] for e in drops if e.get('key') and e.get('code') in langreq.NO_ANSWER}
             old['decisions'] = found; old['_drops'], old['_why'] = drops, why_by_key
         if not isinstance(old, dict) or not (old.get('decisions') or (local and not ai_fs)):   # #123: a book decided wholly by the rule
@@ -452,6 +469,7 @@ def main():
     # the PDF's (review 29 M4); the rest is held back and shown, never the step refused or left out whole for its cost.
     room = fill_room(args, R, spent_now := costs.book_spent(R))
     pbook = price_book(args.audit_dir, wo_path) if args.dry_run else None     # review 31 M2: the title and language reserved
+    lbook = likely_book(args.audit_dir) if pbook else None                     # round 20: the expected figure's stand-in
     sent, more = fill(sent, {'title': title, 'language': doc_lang}, words, prompt, prompt_sha, answered, pin, pout, room, pbook)
     if more: held, held_why = more + held, 'dollars'
     sent_ids = {x['id'] for x in sent}
@@ -461,7 +479,8 @@ def main():
     for n, r in enumerate(reqs, 1):
         text = langreq.user_text(r); sha = hashlib.sha256((prompt_sha + text).encode()).hexdigest()[:16]
         mt = costs.allowance('language', len(r['items'])); ins = langreq.size(dict(r, book=pbook) if pbook else r, prompt)
-        todo.append({'n': n, 'req': r, 'sha256': sha, 'max_tokens': mt, 'input_est': ins, 'worst': ins * pin + mt * pout, 'reused': sha in answered})
+        ins_x = langreq.size(dict(r, book=lbook), prompt) if lbook else ins
+        todo.append({'n': n, 'req': r, 'sha256': sha, 'max_tokens': mt, 'input_est': ins, 'input_exp': ins_x, 'worst': ins * pin + mt * pout, 'reused': sha in answered})
     send = [t for t in todo if not t['reused']]
     worst = sum(t['worst'] for t in send)
     est = {'forms': len(fs), 'local': len(local), 'sent': len(sent), 'held_back': len(held), **(held_summary(held, held_why, room) if held else {}),
@@ -470,7 +489,7 @@ def main():
            'worst_case_usd': round(worst, 4), 'per_call_worst_usd': round(max((t['worst'] for t in send), default=0), 4), 'cap_usd': args.max_usd,
            'price_per_million': [round(pin * 1e6, 4), round(pout * 1e6, 4)], 'max_tokens': [t['max_tokens'] for t in send], 'words_sent': sum(len(s['text'].split()) for r in reqs for s in r['snippets'])}
     if send:
-        try: est['expected'] = costhistory.expected([{'kind': 'language', 'input_est': t['input_est'], 'max_tokens': t['max_tokens']} for t in send], model, pin, pout, worst)
+        try: est['expected'] = costhistory.expected([{'kind': 'language', 'input_est': t['input_exp'], 'max_tokens': t['max_tokens']} for t in send], model, pin, pout, worst)
         except Exception as ex: est['expected'] = {'none': 'error'}; print(f'note: the expected cost could not be worked out ({type(ex).__name__})')
     over_cap = worst > args.max_usd
     kept = {}
@@ -568,8 +587,8 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
     person = []
     for f in fs:
         d = dec.get(f['id'])
-        non_latin = any(c.startswith('cjk:') or c.startswith('script:') for c in f['class'])
-        if f['group'] == 'existing' or (non_latin and (not d or not d.get('lang') or d.get('confidence') == 'low')):
+        non_latin = any(c.startswith(langreq.NON_LATIN) for c in f['class'])
+        if f['group'] == 'existing' or (not d and non_latin) or (d and langreq.needs_person(f, d)):   # note 6e: low in any script
             person.append({'form': f['form'], 'group': f['group'], 'places': len(f['places']), 'current': f.get('current'),
                            'answer': d, 'pages': sorted({p['page'] for p in f['places']})[:20]})
     rec['needs_person'] = person; rec['parts'] = len(langreq.expand(wo.get('language_parts'))); rec['parts_dropped'] = dropped[:50]

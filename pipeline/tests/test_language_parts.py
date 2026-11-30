@@ -454,18 +454,18 @@ def test_refused_places_past_twenty_point_to_the_record(tmp_path):
     why = 'the page would look different'
     md, _ = _refused_report(tmp_path, [{'page': 1, 'mcid': 0, 'why': why, 'text': f'word{i}', 'lang': 'ja-Latn'} for i in range(25)])
     shown = [l for l in md.splitlines() if l.startswith('  - "word')]
-    assert len(shown) == 20 and '  - and 5 more, in `record.json` (`apply.language_parts.refused_places`)' in md
+    assert len(shown) == 20 and '  - and 5 more, listed in the run\'s record' in md   # round 18: no file names in review.md
     (tmp_path / 'b').mkdir()
     md, _ = _refused_report(tmp_path / 'b', [{'page': 1, 'mcid': 0, 'why': why}], refused={why: 230})
     assert '  - a run whose words were not recorded · PDF 1' in md
-    assert '  - and 229 more (`record.json` keeps only the first 200 places)' in md
+    assert '  - and 229 more (the run\'s record keeps only the first 200 places)' in md
 
 def test_refused_whole_run_records_its_words(tmp_path):
     """A whole-run tag refused (here: under an element with its own spoken text) keeps the run's words and language for
     review.md, as a refused part does."""
     t = 'The city of Heiankyo was the capital.'
     src, out, log, v = apply_verify(tmp_path, [{'text': t, 'actual_text': t.replace('Heiankyo', 'Heian-kyo')}], [part(1, 0, 0, len(t) - 1, 'ja-Latn')])
-    assert log['language_parts']['refused_places'] == [{'page': 1, 'mcid': 0, 'why': 'under an element with its own spoken or alt text', 'text': t, 'lang': 'ja-Latn'}]
+    assert log['language_parts']['refused_places'] == [{'page': 1, 'mcid': 0, 'why': 'under an element with its own spoken or alt text', 'text': t, 'lang': 'ja-Latn', 'source': 'other'}]   # review 25 C: a v1 part names no word form
 
 def test_the_new_language_tags_are_written_and_checked(tmp_path):
     """#137, round 11: tags added to the table (Central Bikol, Balinese, Javanese in Latin script) go through the work-order
