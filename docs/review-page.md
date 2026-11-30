@@ -529,8 +529,13 @@ All Word Forms in Acrobat":
   - **Before a result** (the first review of a run stopped before apply), they are predicted from the PDF's structure:
     spoken text it already has and the spoken text the work order will add (the AI's spoken text decisions on headings
     and other elements, so "Māras" in cadaverous's chapter titles is greyed on the first review), figures, formulas, and
-    pages rewritten from OCR. One grey line under the section's introduction says: "These counts are final once the PDF
-    is processed. A few places may then turn out not to be taggable, where a tag would change how the page looks."
+    pages rewritten from OCR. Rotated or vertical text, and where a tag would change how the page looks, are known only
+    once the PDF is processed (finding them before the first review is #187 (Review step: find places a language tag
+    can't reach before the first review), a later branch). There is no section-wide notice (round 43, Patrick: these
+    cases are rare). A result made before this exact record (no `record: 2` in the apply log) is read as before.
+  - **On the row:** under its status ("Not reviewed", "Approved: …"), in orange: "1 place can't be tagged" or
+    "2 places can't be tagged" (round 43, Patrick), on every row with such a place, and on an earlier addition under
+    "Added by a Person". A place inside a fixed rule's run is tagged with that run, so it isn't counted there.
   - **In the lists:** the row's "Places", "Change Places" and "Add a Word Form" show such a place with no box to tick,
     in grey, with the executor's reason in plain words: "In a heading with its own spoken text: left untagged.", "A tag
     here would change how the page looks: left untagged.", "Inside a figure, which is read by its alt text: left
@@ -545,10 +550,11 @@ All Word Forms in Acrobat":
     named the same way ("A tag here would change how the page looks."), with the pages beside each reason when there
     are several. A place inside a fixed rule's run is said apart: "1 place is tagged with the whole run around it by a
     fixed rule, not as this word form: PDF 9." An earlier addition under "Added by a Person" gets the same note.
-  - **The folds' totals** ("Sanskrit (Romanized): 51 word forms (284 places)") are the places that language will get,
-    from every row's current choice (its ticked places, a changed language, "Leave Untagged"), less the places a tag
-    can't reach, and change as you decide. A fold with no single language ("Left Untagged by the AI", the PDF's own
-    tags) shows the places it lists.
+  - **The folds' headings** ("Sanskrit (Romanized): 51 word forms (284 places)") count the rows the fold lists and
+    their places, less the places a tag can't reach. They stay fixed while you decide (round 43, Patrick, replacing
+    round 42's totals that followed each choice): a language change, "Leave Untagged" or an untick shows in that row's
+    own status ("Approved at 16 of 17 places", "Tagged: Pali (Romanized)"), not in a heading. A fold with no single
+    language ("Left Untagged by the AI", the PDF's own tags) shows the places it lists.
   - #180 (Executor: spoken text on a whole heading hides the language of words inside it) would make the spoken-text
     places taggable. A place the copy can't show (a page whose MediaBox doesn't start at 0 0, a number used by two
     streams) is counted under the row.

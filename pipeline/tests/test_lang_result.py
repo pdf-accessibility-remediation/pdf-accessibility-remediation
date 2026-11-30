@@ -252,16 +252,18 @@ def js(code, tmp_path):
 def chunk(p, a, b): i = p.index(a); return p[i:p.index(b, i)]
 
 
-def test_the_rows_note_the_title_the_status_and_the_live_totals(tmp_path):
+def test_the_rows_note_the_title_the_status_and_the_fixed_totals(tmp_path):
     p = page_src()
     assert "<summary>Places (' + langPlacesN(r) + ')</summary>'" in p and "<summary>Places (' + langPlacesN(r) + ', varies)</summary>'" in p
     assert "const k = langTickedN(r, d.places), n = langPtag(r);" in p
-    assert "LANGS.predicted && LANGS.total ? '<p class=\"lang-meta\" id=\"langPredicted\">' + LANG_PREDICTED + '</p>'" in p
-    assert "const LANG_PREDICTED = 'These counts are final once the PDF is processed. A few places may then turn out not to be taggable, where a tag would change how the page looks.';" in p
+    assert 'These counts are final' not in p and 'langPredicted' not in p           # round 43 (Patrick): no section-wide notice
+    assert 'langTotals' not in p and 'langTotalsCache' not in p                    # round 43: the folds' headings stay fixed
+    assert "langStatusHtml(r, d) + '</div>' + langCantLine(r.untag) + '</div>'" in p   # the orange line under the row's status
+    assert "langCantLine((LANGS.added_untag || {})[a.target])" in p
     code = ('const esc = s => String(s); const fmtN = n => String(n); const acroLink = p => "PDF " + p;\n'
             'const state = {decisions: {}}; const LANGS = {groups: []};\n'
             'function rowLang(r) { const d = state.decisions[r.id] || {}; if (d.status === "rejected") return null; if (d.status === "changed") return d.value; return r.ai; }\n'
-            + chunk(p, 'function langPtag(r)', '\nfunction acroFlag(r)') + '\n'
+            + chunk(p, 'function langPtag(r)', '\nfunction acroFlag(r)') + '\n' + chunk(p, 'function langCantLine(ut) {', '\n}\n') + '\n}\n'
             'const out = []; const P = typeof print === "function" ? print : console.log;\n'
             'const maras = {id: "m", ai: "sa-Latn", places: 19, ptag: 17, untag: [{id: "141:1.0-4", page: 141, why: "In a heading with its own spoken text", heading: true}, {id: "182:2.0-4", page: 182, why: "In a heading with its own spoken text", heading: true}]};\n'
             'out.push(langPlacesN(maras));\n'
@@ -273,10 +275,11 @@ def test_the_rows_note_the_title_the_status_and_the_live_totals(tmp_path):
             '                {group: "Left Untagged by the AI", code: null, places: 3, tally: []}];\n'
             'out.push(langGroupPlaces(LANGS.groups[0]) + " | " + langGroupPlaces(LANGS.groups[1]));\n'
             'state.decisions.m = {status: "approved", places: ["141:1.0-4", "5:1.0-4", "7:1.0-4"]}; state.decisions.d = {status: "rejected"};\n'
-            'state.decisions.u = {status: "changed", value: "sa-Latn"}; langTotalsCache = null;\n'
+            'state.decisions.u = {status: "changed", value: "sa-Latn"};\n'
             'out.push(langGroupPlaces(LANGS.groups[0]));\n'
-            'state.decisions.m = {status: "changed", value: "pi-Latn"}; langTotalsCache = null;\n'
-            'out.push(langGroupPlaces(LANGS.groups[0]) + " | pi " + langTotals()["pi-latn"]);\n'
+            'state.decisions.m = {status: "changed", value: "pi-Latn"};\n'
+            'out.push(langGroupPlaces(LANGS.groups[0]));\n'
+            'out.push(langCantLine(maras.untag) + " | " + langCantLine([{id: "a", page: 2, why: "x"}]) + " | " + langCantLine([{id: "k", page: 9, why: "y", rule: "ja"}]) + "|");\n'
             'P(out.join("\\n"));')
     o = js(code, tmp_path).split('\n')
     assert o[0] == '17 of 19'
@@ -288,9 +291,11 @@ def test_the_rows_note_the_title_the_status_and_the_live_totals(tmp_path):
     assert o[3] == ('<div class="lang-meta">1 place is tagged with the whole run around it by a fixed rule, not as this word form: PDF 9. '
                     'Part of a run of kana tagged Japanese by a fixed rule.</div>')
     assert o[4] == '3'                                                      # the grey place ticked in an older choice is not counted
-    assert o[5] == '19 places | 3 places'                                   # 17 + 2; the untagged fold lists its places
-    assert o[6] == '5 places'                                               # 2 ticked that can be tagged + "Leave Untagged" + 3 tagged by a person
-    assert o[7] == '3 places | pi 17'                                       # a changed language moves its places
+    assert o[5] == '22 places | 3 places'                                   # round 43: the rows listed, less the grey places (17 + 2 + 3); the untagged fold lists its places
+    assert o[6] == '22 places'                                              # unticked places, "Leave Untagged", a person's tag: the heading stays
+    assert o[7] == '22 places'                                              # a changed language: the heading stays
+    assert o[8] == ('<div class="lang-meta lang-flag lang-cant">2 places can\'t be tagged</div> | '
+                    '<div class="lang-meta lang-flag lang-cant">1 place can\'t be tagged</div> | |')   # a fixed rule's run place: tagged there, not counted
 
 
 def test_undo_keeps_a_row_whose_places_were_unticked_by_hand(tmp_path):

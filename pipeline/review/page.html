@@ -129,7 +129,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-row[data-status] { border-left-color: var(--accent); }                     /* marked without moving the content */
 .lang-left { grid-column: 1; grid-row: 1; min-width: 0; contain: inline-size; }
 .lang-info { grid-column: 2; grid-row: 1; min-width: 0; }
-.lang-status { margin-top: 4px; }
+.lang-status { margin-top: 4px; } .lang-cant { margin-top: 2px; }   /* round 43: "2 places can't be tagged" under the status, in --warn */
 .lang-form { font-weight: 600; overflow-wrap: anywhere; }
 /* round 26 (Patrick, item 5): the word form inside a place's context, in a pill: lightly tinted, a thin border (round 28:
    not bold, the pill alone marks it). Each line of a form that wraps gets its own rounded piece (box-decoration-break); in
@@ -1901,9 +1901,13 @@ function langPages(g) { return Math.max(1, Math.ceil(g.count / LANG_PAGE)); }
 function langIdx(g) { return LANGS.groups.indexOf(g); }  // the fold's number, for its controls' ids (names have spaces)
 // The section's introduction, one paragraph, the same on every PDF (Patrick, 2026-11-13): plain text, no markup
 const LANG_INTRO = 'Words and passages in another language found in the PDF. A screen reader switches to a language\'s voice for the words tagged with it. Decide each word form: the choice applies to every place it appears. Words in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) alone are decided one by one, because the same characters are used in Chinese and Japanese, unless the reading printed beside them (kana, a Hepburn or pinyin reading, hangul) names the same language: those can be approved together. Language tags already in the PDF are also decided one by one, so a person confirms each of them. For Hawaiian, most screen readers have no Hawaiian voice, so those words are read with the default voice; the tag is still required.';
-// Review 25 E (Patrick, For Patrick 4): before the PDF is processed (the first review), the places a tag can't reach are
-// predicted from the PDF's structure and the spoken text the work order adds; this one line says the counts may still move
-const LANG_PREDICTED = 'These counts are final once the PDF is processed. A few places may then turn out not to be taggable, where a tag would change how the page looks.';
+// Round 43 (Patrick): no section-wide notice. A row with places a tag can't reach (exact with a result; before one,
+// predicted from spoken text in the PDF or the work order, figures, formulas, pages rewritten from OCR) says how many under
+// its status, in orange; a place inside a fixed rule's run is tagged with that run, so it isn't counted here
+function langCantLine(ut) {
+  const n = (ut || []).filter(u => !u.rule).length;
+  return n ? '<div class="lang-meta lang-flag lang-cant">' + fmtN(n) + ' place' + (n === 1 ? '' : 's') + ' can\'t be tagged</div>' : '';
+}
 // The status under the word form, as "label: value" (review 14, 4; Patrick, 2026-11-13): HTML, the code in grey
 function langStatusHtml(r, d) {
   const nameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || null;   // 6g: a custom tag with no name shows the tag
@@ -2085,7 +2089,7 @@ function langRowHtml(r) {
   const drop = r.current ? 'Remove the Tag' : r.ai ? 'Leave Untagged' : null;
   return '<div class="lang-row" id="lang-' + esc(r.id) + '" data-id="' + esc(r.id) + '"' + (d.status ? ' data-status="' + esc(d.status) + '"' : '') + '>' +
     '<div class="lang-left"><div class="lang-form' + (r.italic_all ? ' it' : '') + '" lang="' + esc(r.ai || '') + '">' + esc(r.form) + '</div>' +   // the status outside the lang element
-    '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div></div>' +
+    '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div>' + langCantLine(r.untag) + '</div>' +   // round 43
     '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form, r.italic_first) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
@@ -2283,7 +2287,8 @@ function langAddBlock() {
   const rows = langAdds().map(a => {
     const id = aid(a), n = (a.value || {}).count;
     return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
-      '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div></div>' +
+      '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div>' +
+      langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
       '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
       '<option value="__custom">Custom Tag</option></select>' +                    // round 14: last, as in the AI rows' list
       '<span class="lang-acts2"><button type="button" data-ladd="rowplaces" aria-expanded="false">Change Places</button>' +
@@ -2615,26 +2620,11 @@ function langUntagNote(r, always) {                     // always: an added word
       rule.map(u => acroLink(u.page)).join(', ') + '. ' + esc(rule[0].why) + '.</div>';
   return h;
 }
-// Review 25 E (Patrick, For Patrick 3): each fold's total is the places its language will get, from every row's current
-// choice (its ticked places, a changed language, "Leave Untagged"), less the places a tag can't reach; a fold with no
-// single language (left untagged by the AI, the PDF's own tags) shows the places it lists.
-var langTotalsCache = null;
-function langTotals() {
-  if (langTotalsCache) return langTotalsCache;
-  const t = {};
-  for (const g of LANGS.groups) for (const [id, base, ptag, unticked, no] of g.tally || []) {
-    const d = state.decisions[id] || {};
-    const lang = d.status === 'rejected' ? null : d.status === 'changed' ? d.value : base;
-    if (!lang) continue;
-    let n;
-    if (Array.isArray(d.places)) { const x = new Set(no); n = d.places.reduce((k, p) => k + String(p).split(';').filter(y => !x.has(y)).length, 0); }
-    else n = unticked && d.status !== 'changed' ? 0 : ptag;
-    const k = String(lang).toLowerCase(); t[k] = (t[k] || 0) + n;
-  }
-  return (langTotalsCache = t);
-}
+// Round 43 (Patrick, replacing round 42's live totals): a language fold's heading counts the rows it lists and their
+// places, less the places a tag can't reach (the grey ones); it stays fixed while a person decides (each row's status
+// shows its choice). A fold with no single language (left untagged by the AI, the PDF's own tags) shows the places it lists.
 function langGroupPlaces(g) {
-  const n = g.code ? (langTotals()[String(g.code).toLowerCase()] || 0) : g.places;
+  const n = g.code ? (g.tally || []).reduce((k, t) => k + (t[2] || 0), 0) : g.places;
   return fmtN(n) + ' place' + (n === 1 ? '' : 's');
 }
 function acroFlag(r) {                                   // the check, only while the row's choice is the one the tags were built from
@@ -2699,7 +2689,7 @@ function renderLanguages() {
   const open = new Set([...langBox.querySelectorAll('details[open][data-group]')].map(d => d.dataset.group));   // round 24: language folds only
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p class="lang-intro">' + LANG_INTRO + '</p>' + (LANGS.predicted && LANGS.total ? '<p class="lang-meta" id="langPredicted">' + LANG_PREDICTED + '</p>' : '') + acroBlock() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
     LANGS.groups.map(langFold).join('');
   langAddRestore();
   langBox.querySelectorAll('details[data-group]').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });   // a row's "Places"
@@ -2941,8 +2931,6 @@ function progressLang() {
   const el = document.getElementById('progress');
   if (el && LANGS.total) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
   const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = fmtN(langLeft());     // the sidebar's count (review 08, L4)
-  langTotalsCache = null;                                 // review 25 E: the folds' totals follow every choice
-  document.querySelectorAll('#languages .lang-gplaces').forEach(el => { const g = LANGS.groups.find(x => x.group === el.dataset.g); if (g) el.textContent = langGroupPlaces(g); });
 }
 LANG_READY = true; renderLanguages(); progressLang();
 
