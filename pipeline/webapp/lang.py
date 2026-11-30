@@ -4,7 +4,7 @@ which stops (exit 4) before any OCR when pages need it, leaving intake.py --lang
 page (or the PDF's row on the batch page) then asks, with intake's suggestion preselected and its evidence in plain words:
 
     kana → Japanese, Hangul → Korean, Vietnamese letters → Vietnamese, Latin only → English;
-    Chinese characters with no kana, or more than one CJK script: nothing preselected (Japanese and Chinese are never
+    Han characters with no kana, or more than one CJK script: nothing preselected (Japanese and Chinese are never
     guessed: a person picks Chinese (Traditional), Chinese (Simplified) or Japanese).
 
 The full intake still checks every page to be OCR'd for Chinese, Japanese or Korean text: when it finds some and the
@@ -14,17 +14,20 @@ back with that evidence, offering only the CJK languages.
 An answer of English leaves OCR_LANG unset (English is intake's own default), so the run is exactly what it was before
 this question existed; any other answer sets OCR_LANG. The catalogue language (part 2 of #37) is not read here.
 """
-import os, json
+import os, re, json
 from . import books as BK
 
 CJK = ('chi_tra', 'chi_sim', 'jpn', 'kor')
 KEEP = 'keep'                                        # #121: "Keep the Existing OCR Text", the default answer to a re-OCR question
 KEEP_FILE = 'reocr_choice.json'                      # _intake/<this>: the person kept the existing OCR text (the question goes)
 CJK_KEEP_FILE = 'cjk_keep.json'                      # review 06 H1: _intake/<this>: pages kept at intake's CJK stop, by whom, when
-SCRIPT_WORDS = {'kana': 'Japanese', 'hangul': 'Korean', 'han': 'Chinese characters', 'Latin': 'Latin script', 'Japanese': 'Japanese', 'Hiragana': 'Japanese', 'Katakana': 'Japanese', 'Korean': 'Korean',
-                'Hangul': 'Korean', 'Han': 'Chinese characters', 'HanS': 'Chinese characters', 'HanT': 'Chinese characters',
+SCRIPT_WORDS = {'kana': 'Japanese', 'hangul': 'Korean', 'han': 'Han characters', 'Latin': 'Latin script', 'Japanese': 'Japanese', 'Hiragana': 'Japanese', 'Katakana': 'Japanese', 'Korean': 'Korean',
+                'Hangul': 'Korean', 'Han': 'Han characters', 'HanS': 'Han characters', 'HanT': 'Han characters',
                 'Cyrillic': 'Cyrillic script', 'Greek': 'Greek script', 'Arabic': 'Arabic script', 'Hebrew': 'Hebrew script',
                 'Devanagari': 'Devanagari script', 'Thai': 'Thai script'}
+
+HAN_RE = re.compile(r'Han characters?')
+HAN_SAYS = ' (used in Chinese, and as kanji in Japanese and hanja in Korean)'
 
 def _load(p):
     try: return json.load(open(p, encoding='utf-8'))
@@ -39,7 +42,7 @@ def evidence(lj):
     tl = e.get('text_layer') or {}
     if tl.get('kana'): out.append(f'The PDF\'s text holds {_n(tl["kana"], "Japanese kana character")}.')
     if tl.get('hangul'): out.append(f'The PDF\'s text holds {_n(tl["hangul"], "Korean (Hangul) letter")}.')
-    if tl.get('han'): out.append(f'The PDF\'s text holds {_n(tl["han"], "Chinese character")}.')
+    if tl.get('han'): out.append(f'The PDF\'s text holds {_n(tl["han"], "Han character")}.')
     if (e.get('vietnamese_letters') or 0) >= 50: out.append(f'The PDF\'s text holds {_n(e["vietnamese_letters"], "Vietnamese letter")}.')
     if tl.get('latin') and not any(tl.get(k) for k in ('kana', 'hangul', 'han')) and lj.get('found') != 'other': out.append('The PDF\'s text is in Latin letters.')
     ss, n = e.get('scan_scripts') or {}, e.get('sampled_scans') or 0
@@ -55,7 +58,9 @@ def evidence(lj):
     to = e.get('text_other_scripts') or {}
     if sum(to.values()) >= 50: out.append('The PDF\'s text holds ' + ', '.join(f'{_n(v, k.title() + " letter")}' for k, v in sorted(to.items(), key=lambda x: -x[1])[:3]) + '.')
     if lj.get('found') == 'other': out.append('A script other than Latin was found, so the language is asked rather than taken as English.')
-    if lj.get('han_only'): out.append('Chinese characters with no Japanese kana can be Chinese or Japanese, so the language isn\'t chosen for you.')
+    if lj.get('han_only'): out.append('Han characters with no Japanese kana can be Chinese or Japanese, so the language isn\'t chosen for you.')
+    for i, t in enumerate(out):                        # round 34 (Patrick): the first mention says what Han characters are
+        if HAN_RE.search(t): out[i] = HAN_RE.sub(lambda m: m.group(0) + HAN_SAYS, t, count=1); break
     return out
 
 def stopped_to_ask(j):

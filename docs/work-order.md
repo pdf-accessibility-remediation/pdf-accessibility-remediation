@@ -49,7 +49,7 @@ The executor tags CJK runs with their language where it differs from the documen
 - hangul runs: `ko`
 - kana runs: the work order's `kana_runs` (`ja` when it gives none)
 
-A run in the document's own language needs no tag: Chinese characters in a Chinese, Japanese or Korean document (Japanese kanji, Korean hanja), hangul in a Korean one, kana in a Japanese one.
+A run in the document's own language needs no tag: Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) in a Chinese, Japanese or Korean document (Japanese kanji, Korean hanja), hangul in a Korean one, kana in a Japanese one.
 
 Other language tags come from the language step, not the work order (from `workorder_v11.md`; see [Language tags](languages.md)). Han-only runs the AI leaves untagged and runs mixing CJK with Latin letters are listed for a reviewer in review.md, under "Deferred by the executor"; Han-only runs are decided on the review page's "Languages" section.
 

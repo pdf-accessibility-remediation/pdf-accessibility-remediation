@@ -147,7 +147,7 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
 
 - the AI's deferrals
 - the executor's deferrals, counted by kind and page: 13 captions on 4 pages count 4, and all Han-only runs count 1
-  - the Han-only item (text in Chinese characters only, with no language tag) counts the runs still to decide on the review
+  - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run (review 19 M1). Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before round 18 of #176 shows the item with no pages.
 - CHECK rows, leaving out "Nothing deferred by the executor", which only points at that list

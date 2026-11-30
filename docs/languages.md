@@ -7,7 +7,7 @@ approved.
 ## How it works
 
 1. **The audit finds candidates** (`lib/langcands.py`, `lang_candidates.json`): words with marks that English does not
-   use (kahakō, macrons, ʻokina), runs in another script (Chinese characters, kana, hangul, Greek, Cyrillic, …) and
+   use (kahakō, macrons, ʻokina), runs in another script (Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean; kana, hangul, Greek, Cyrillic, …) and
    words outside the English word list (SCOWL 2020.12.07). Each printed form is one candidate, with every place it
    occurs. A publisher's own `/Lang` tags are listed too ("existing").
    - **A word that ends in a hyphen is joined with the next word** only when the hyphen is at a real line end (the
@@ -159,7 +159,7 @@ approved.
    form lists the numbers of the snippets that hold it. This setup was chosen by paid experiments (2026-11-14, 473 test
    items, 3 runs per variant) against 5, 15 and 30 words, 15 space-separated pieces, a sentence each side, and unjoined
    or unnumbered snippets: longer contexts gave more wrong answers, and so did 5 words. Against 15 pieces, 10 words gave
-   fewer wrong answers where the reading beside Chinese characters was removed and left a few more to a person, at the
+   fewer wrong answers where the reading beside Han characters was removed and left a few more to a person, at the
    same cost; the differences are small (a few items). Requests of 150 and 50 forms: see [Request size](#request-size).
    The review page shows each form's first
    place exactly as it is sent; rows of runs made before this keep the context stored when their language step ran. The AI names
@@ -263,9 +263,9 @@ Since #165 (tags on text inside a form XObject) it also reaches text drawn insid
 whose text sits in forms (most of the collection) kana and hangul are tagged too, whether or not the book goes through
 the language step.
 AI parts in the same language as the local tag are dropped; AI parts in another language are split under it.
-Chinese characters with no kana (Han-only) may be named Japanese or Chinese by the AI; a person approves it before the
+Han characters with no kana (Han-only) may be named Japanese or Chinese by the AI; a person approves it before the
 book ships. Han the AI leaves untagged, which the executor finds when it applies the work order, is listed for a person
-under "Deferred by the executor" and in "What Needs a Person" ("2 runs of text in Chinese characters only need Japanese
+under "Deferred by the executor" and in "What Needs a Person" ("2 runs of text in Han characters only need Japanese
 or Chinese, in the review page's "Languages" section"): a person chooses the language there, with "Change Language" or
 "Add a Word Form".
 
@@ -379,7 +379,7 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
 - **What wasn't measured:** the finder's misses (words in another language that the English word list removes) were not
   measured against a person.
 
-`LANG_GROUP=on` (off by default) makes adjacent single Chinese characters one word form. See
+`LANG_GROUP=on` (off by default) makes adjacent single Han characters one word form. See
 [Options](options.md#language-tags).
 
 The step is on by default (`LANG_TAGS=on`, see [Options](options.md#language-tags)). It has its own model
@@ -404,7 +404,7 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   page says it beside the cost and on the "Ask the AI Again" card, and a batch's estimate lists each PDF that holds word
   forms back with its count and the limit that held them back. This is a warning, not a refusal.
 - **The title is priced in advance.** The estimate is made before the work order names the PDF's title and language,
-  which every request carries. It prices them at a reserve instead: 300 characters at the rate of Chinese characters (the
+  which every request carries. It prices them at a reserve instead: 300 characters at the rate of Han characters (the
   costliest), or the PDF's own metadata title when that is longer, and 35 characters for the language. The real run then
   fits the amount shown, and may send a few more word forms than the estimate held back, since a real title is shorter.
   A title longer than the reserve could still hold back the last few forms; the record and the review page then say so.

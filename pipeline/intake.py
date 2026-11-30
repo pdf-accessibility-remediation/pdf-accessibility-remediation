@@ -1632,7 +1632,7 @@ def main():
             if sc['hangul'] or found_['hangul']: langs.append('kor'); lang_why.append('hangul found: Korean (text-layer test only)')
             if viet >= VIET_MIN: langs.append('vie'); lang_why.append('Vietnamese letters found (text-layer test only)')
             han_no_kana = (sc['han'] or found_['han']) and 'jpn' not in langs
-            if han_no_kana: lang_why.append('Chinese characters with no kana: Chinese or Japanese is not guessed')
+            if han_no_kana: lang_why.append('Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) with no kana: Chinese or Japanese is not guessed')
             score_lang, ocr_lang = '+'.join(langs), 'eng'
         def installed(lang, what):
             missing = [l for l in lang.split('+') if l not in tv['tesseract_langs']]

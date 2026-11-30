@@ -28,10 +28,10 @@ def _han_issues(ap):
     """The "What Needs a Person" items about Han-only runs, for a record with just these apply fields."""
     rec = {'apply': ap, 'workorder': {}, 'verify': {}, 'sections': [{'title': '15. Deferred by the executor', 'anchor': '15-deferred-by-the-executor',
                                                                        'level': 3, 'items': []}]}
-    return [x['text'] for x in G.glance(rec, None, han_pages=[3], sections=rec['sections'])['issues'] if 'Chinese characters' in x['text']]
+    return [x['text'] for x in G.glance(rec, None, han_pages=[3], sections=rec['sections'])['issues'] if 'Han characters' in x['text']]
 
 def test_what_needs_a_person_counts_only_the_open_runs():
-    assert _han_issues({'han_only_runs': 5, 'han_only_open': None}) == ['5 runs of text in Chinese characters only have no language tag (the language step was not run)']
-    assert _han_issues({'han_only_runs': 5, 'han_only_open': 2}) == ['2 runs of text in Chinese characters only need Japanese or Chinese, in the review page\'s "Languages" section']
+    assert _han_issues({'han_only_runs': 5, 'han_only_open': None}) == ['5 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run)']
+    assert _han_issues({'han_only_runs': 5, 'han_only_open': 2}) == ['2 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) need Japanese or Chinese, in the review page\'s "Languages" section']
     assert _han_issues({'han_only_runs': 5, 'han_only_open': 0}) == []                       # every form decided: nothing asked
-    assert _han_issues({'han_only_runs': 5}) == ['5 runs of text in Chinese characters only need Japanese or Chinese, in the review page\'s "Languages" section']   # a record before it
+    assert _han_issues({'han_only_runs': 5}) == ['5 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) need Japanese or Chinese, in the review page\'s "Languages" section']   # a record before it

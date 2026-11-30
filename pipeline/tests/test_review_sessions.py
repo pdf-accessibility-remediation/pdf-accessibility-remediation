@@ -591,3 +591,33 @@ def test_keep_and_save_together_never_cut_the_draft(tmp_path):
     t.join(5)
     assert st == 200 and b['finished'] and not [e for e in errs if e[1] not in (None, 503)]
     assert S.load(p['draft'])['session_name'] == 'final' and S.load(p['draft'])['session_notes'] == 'done'
+
+def test_the_draft_keeps_each_group_approvals_undo_across_a_restart(tmp_path):
+    """Round 34 (Patrick, item 2): each group approval's record (which button, which rows) is kept in the session's draft,
+    so a restarted review page hands it back to the page (its "Undo (N)" with its count); a value of another shape is
+    dropped."""
+    R, rec, ai, dg = run_folder(tmp_path)
+    S.check_basis(R, rec)
+    p = S.P(R); items = core.build_items(ai, dg)
+    S.save(p['items'], {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS,
+                        'add_kinds': core.ADD_KINDS, 'items': items, 'addable': core.addable(ai, dg),
+                        'session': {'key': 'abc:002', 'id': '002', 'reopened': True, 'name_default': 'Session 2'}})
+    def serve():
+        port = free_port()
+        t = threading.Thread(target=lambda: __import__('review.server', fromlist=['serve']).serve(p['dir'], '2026-10-31', port, open_browser=False), daemon=True)
+        t.start(); up(port); return port, t
+    def call(port, path, body=None):
+        req = urllib.request.Request(f'http://127.0.0.1:{port}{path}', data=json.dumps(body).encode() if body is not None else None,
+                                     headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'})
+        with urllib.request.urlopen(req, timeout=20) as r: return r.status, r.read().decode('utf-8')
+    bu = {'Japanese': {'bulk': ['language:a', 'language:b'], 'printed_reading': ['language:c']}}
+    base = {'reviewer': 'Kim', 'decisions': ALL, 'additions': []}
+    port, t = serve()
+    call(port, '/keep', dict(base, bulk_undo=bu, saved_at='2026-10-31T12:00:01.000Z'))
+    assert S.load(p['draft'])['bulk_undo'] == bu
+    port2, t2 = serve()                                                             # the review page restarted
+    st, html = call(port2, '/')
+    assert st == 200 and '"bulk_undo": {"Japanese": {"bulk": ["language:a", "language:b"], "printed_reading": ["language:c"]}}' in html
+    call(port2, '/keep', dict(base, bulk_undo={'Japanese': {'nope': ['x']}}, saved_at='2026-10-31T12:00:02.000Z'))
+    assert 'bulk_undo' not in S.load(p['draft'])
+    call(port2, '/finish', dict(base, saved_at='2026-10-31T12:00:03.000Z', gaps_ack={'figures_without_alt': 'later'})); t2.join(5)

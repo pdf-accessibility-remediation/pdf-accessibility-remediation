@@ -1296,7 +1296,8 @@ if d_ai or wo.get('notes_for_reviewer'):
 d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
 if han_shown or d_ex:
     n += 1; L += [f'### {n}. Deferred by the executor', '']
-    if han_shown: L.append(line(f'- **{G0.han_words(len(han_shown))}** ' + G0.han_need(len(han_shown), han_left is not None, md=True),   # review 19 M1
+    if han_shown: L.append(line(f'- **{G0.han_words(len(han_shown), explain=True)}** '   # round 34: explained here too (the overview may not list it)
+                                + G0.han_need(len(han_shown), han_left is not None, md=True),   # review 19 M1
                                 key='exec:han', pages=[h['page'] for h in han_shown]))
     L += [line(f'- {d.get("what") or "(not described)"}' + (f' ({pg(d["page"])})' if 'page' in d else '') + (f': {d["why"]}' if 'why' in d else ''),
                key=f'exec:{d.get("what") or "not described"}', pages=[d.get('page')], scope=d.get('scope')) for d in d_ex]
@@ -1407,12 +1408,12 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     grp_ = [(i, f) for i, f in tagged_ if isinstance(f.get('group_approval'), dict)]   # #124: approved with a group-approval button
     if rule_:
         L += [line(f'Decided by the reading printed beside the characters at every place, not by the AI: {len(rule_)} word form'
-                   f'{"" if len(rule_) == 1 else "s"} in Chinese characters ('
+                   f'{"" if len(rule_) == 1 else "s"} in Han characters ('
                    + ', '.join(f'{LT.name(k) or k} {v}' for k, v in collections.Counter(f["lang"] for f in rule_).most_common()) + '); a person decides each on the review page, like the AI\'s.', entry=False), '']
     if grp_:
         by_btn = collections.Counter(f['group_approval'].get('button') for _, f in grp_)
         L += [f'**Approved in a group approval ({len(grp_)} word forms):** '
-              + ' · '.join(f'{ {"all_shown": "Approve All Shown", "readings": "Approve Characters with Matching Readings", "printed_reading": "Approve Forms Decided by Their Printed Reading"}.get(b, b)}: {c}' for b, c in by_btn.most_common()), '']
+              + ' · '.join(f'{ {"all_shown": "Approve All Shown", "readings": "Approve Forms with Matching Readings", "printed_reading": "Approve Forms Decided by Their Printed Reading"}.get(b, b)}: {c}' for b, c in by_btn.most_common()), '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["group_approval"].get("lang") or f["lang"]) or f["lang"]}'
                    f' · {({"all_shown": "Approve All Shown", "readings": "Matching Readings", "printed_reading": "Printed Reading"}).get(f["group_approval"].get("button"), "group approval")}'
                    f' · {excerpt(f["group_approval"].get("evidence") or "")}'

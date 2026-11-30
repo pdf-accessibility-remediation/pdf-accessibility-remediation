@@ -978,8 +978,8 @@ LANG_UNTAGGED, LANG_EXISTING = 'Left Untagged by the AI', 'Existing Language Tag
 LANG_PAGE = 25                                     # rows the review page asks for at a time (Patrick, round 12: 25)
 
 # ---- #124: group approval. Three buttons per language fold: "Approve All Shown" (`bulk`: one language, high confidence,
-#      not Chinese characters alone, not a publisher's tag, not tagged differently in different places), "Approve
-#      Characters with Matching Readings" (`reading_bulk`: rows the AI decided whose printed reading agrees) and, #132
+#      not Han characters alone, not a publisher's tag, not tagged differently in different places), "Approve
+#      Forms with Matching Readings" (`reading_bulk`: rows the AI decided whose printed reading agrees) and, #132
 #      (reading-rule follow-up), "Approve Forms Decided by Their Printed Reading" (`rule_bulk`: rows the reading rule decided,
 #      with no AI answer behind them). The page marks each decision it makes with its button (`bulk`: one of GROUP_BUTTONS;
 #      true in a draft saved before #124 is 'all_shown'); the server counts it only when the row qualifies for that button,
@@ -988,7 +988,7 @@ GROUP_BUTTONS = ('all_shown', 'readings', 'printed_reading')
 GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk'}   # each button's row flag
 
 def reading_match(f, rd):
-    """#124: a row written only in Chinese characters qualifies for "Approve Characters with Matching Readings" when its
+    """#124: a row written only in Chinese characters qualifies for "Approve Forms with Matching Readings" when its
     tag (high or medium confidence, one language, never a publisher's tag) has the language the reading printed beside
     the characters names (lib/hanreading.py: computed from the text, never from the AI's evidence; bibliography entries
     are not evidence), and no reading names another language."""
@@ -1051,7 +1051,7 @@ def lang_written(it):
 def language_summary(items):
     """The Languages section's folds, for the page's first load (the rows themselves come by language_rows). `code`: the
     one value the fold's rows write, when they all write the same (review 12, C), else None. `reading_ids`: the fold's
-    rows that "Approve Characters with Matching Readings" may approve (#124), whether their rows are loaded or not. `ids`:
+    rows that "Approve Forms with Matching Readings" may approve (#124), whether their rows are loaded or not. `ids`:
     every row of the fold, in the order the pages show them, so the fold's "not reviewed" count covers the whole language
     while one page of LANG_PAGE rows is loaded (review 31, Patrick's pages). `page`: LANG_PAGE."""
     g = collections.OrderedDict(); codes = collections.defaultdict(set)
@@ -1375,6 +1375,21 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items):
         return where.get(f'language:{f.get("key") or i}')
     return addform.Search(data.get('pdf'), lp, labels=labels, held=held, rewritten=rewritten,
                           doc_lang=(ai_wo.get('document') or {}).get('lang'), row_of=row_of)
+
+BULK_ACTS = ('bulk', 'readings', 'printed_reading')   # the review page's group-approval buttons (round 34: one Undo each)
+
+def bulk_undo_record(x):
+    """Round 34 (Patrick): the review page's record of each group approval's last use, {language: {button: [row ids]}},
+    kept in the session's draft so its "Undo (N)" survives a reload. Only what has that shape is kept (the three buttons,
+    row ids as text, sizes bounded); anything else is dropped, so a draft without it loads with no Undo."""
+    if not isinstance(x, dict): return None
+    out = {}
+    for g, acts in list(x.items())[:200]:
+        if not isinstance(g, str) or len(g) > 200 or not isinstance(acts, dict): continue
+        a = {k: [i for i in v if isinstance(i, str) and len(i) <= 400][:50000] for k, v in acts.items() if k in BULK_ACTS and isinstance(v, list)}
+        a = {k: v for k, v in a.items() if v}
+        if a: out[g] = a
+    return out or None
 
 def released_keys(items, decisions):
     """The keys of the word forms a reviewer has decided to leave untagged ("Leave Untagged" on a form the AI tagged, or

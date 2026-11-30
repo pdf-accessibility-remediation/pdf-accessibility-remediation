@@ -132,7 +132,7 @@ OCR uses `eng` unless `OCR_LANG` says otherwise. The scripts found in the text l
 
 ### Chinese, Japanese or Korean on pages to be OCR'd
 
-Before OCR, every planned page is read once with the Chinese, Japanese and Korean packs. When pages hold CJK text, the PDF **stops** unless `OCR_LANG` names a CJK language, for Chinese, Japanese and Korean alike. The language is never guessed: Chinese characters with no kana are never guessed as Chinese or Japanese.
+Before OCR, every planned page is read once with the Chinese, Japanese and Korean packs. When pages hold CJK text, the PDF **stops** unless `OCR_LANG` names a CJK language, for Chinese, Japanese and Korean alike. The language is never guessed: Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) with no kana are never guessed as Chinese or Japanese.
 
 With a CJK language set, the pages carry a CHECK "CJK OCR: needs a person", because CJK OCR is often wrong, and multi-column CJK lists may be read across the columns.
 
@@ -231,7 +231,7 @@ The app asks for the language of scanned pages only when it matters ([The home p
 - Japanese kana (suggests `jpn+eng`)
 - Korean Hangul (`kor+eng`)
 - Vietnamese letters (`vie+eng`)
-- Chinese characters with no kana, or more than one CJK script: nothing suggested, never guessed
+- Han characters with no kana, or more than one CJK script: nothing suggested, never guessed
 - another script, such as Cyrillic or Greek. A math book's Greek doesn't count, and IPA and other Latin extensions count as Latin.
 - a scanned page with text whose script couldn't be told
 
@@ -241,7 +241,7 @@ With a Latin text layer, English is preselected for the last two.
 - the Latin script only
 - no text to read on the sampled scanned pages, such as a cover or a picture. This is kept apart from "Latin".
 
-A weak "Japanese" reading counts as Chinese characters: asked, with nothing preselected, because Japanese and Chinese are never guessed from a weak reading. Kana in the text layer still suggests Japanese.
+A weak "Japanese" reading counts as Han characters: asked, with nothing preselected, because Japanese and Chinese are never guessed from a weak reading. Kana in the text layer still suggests Japanese.
 
 **Latin-script scans are OCR'd as English.** On a scan the app sees only the script, not the language, so a Hawaiian, Ilokano or Bikol scan is read with `eng`, as before this question existed. Lost ʻokina or kahakō are then caught at "OCR Text Approval" (a person reads the OCR text). The catalogue language (part 2 of #37, intake: suggest the OCR language) is the later fix.
 

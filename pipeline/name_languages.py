@@ -27,7 +27,7 @@ or a Korean romanization), all naming one language, are decided by a local rule 
 never counted in the estimate, the same way every time. Their
 decisions carry `rule: "reading"` and the reading as evidence; a person approves them on the review page like the AI's.
 Every Han-only form's reading (#124: bibliographies left out) is kept in its language_parts entry as `reading`, for the
-review page's "Approve Characters with Matching Readings". LANG_READING_RULE=off turns the rule off (every form to the AI).
+review page's "Approve Forms with Matching Readings". LANG_READING_RULE=off turns the rule off (every form to the AI).
 
 Two options (review 08, M6): title growth, on by default since #136 (Patrick, 2026-11-20; LANG_GROW=off turns it off),
 finds the candidates with a title's whole extent (lib/langcands.book grow=True), and LANG_GROUP=on (--group, off by
@@ -374,7 +374,7 @@ def main():
     reqs = langreq.requests({'title': title, 'language': doc_lang}, sent, words)
     rule_rec = {'rule': RULE_NAME, 'decided': len(local), **{k: v for k, v in rule.items() if k != 'decided'}}
     if local or rule.get('off'):
-        print(f'language step: {len(local)} word form{"" if len(local) == 1 else "s"} in Chinese characters decided by the reading printed '
+        print(f'language step: {len(local)} word form{"" if len(local) == 1 else "s"} in Han characters decided by the reading printed '
               f'beside every place (no AI request)' + (f' · {", ".join(f"{k} {v}" for k, v in sorted(rule.get("by_language", {}).items()))}' if local else '')
               + (f' · rule off: {rule["off"]}' if rule.get('off') else ''))
     # --- replay: decisions by printed form (M4), never a request

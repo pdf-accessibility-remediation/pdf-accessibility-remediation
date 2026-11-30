@@ -375,10 +375,10 @@ It opens with one paragraph, the same on every PDF:
   the run recorded: "its reply could not be matched to this word", "the AI gave a language that cannot be written into the PDF",
   "its answer was not in the expected form", "the reply skipped this word", "the AI’s reply stopped before this word"
   or "its request did not finish". A run made before these reasons were recorded shows "No AI answer" alone.
-- **A form decided by the reading rule** (#123: Chinese characters alone with a reading printed beside every place)
+- **A form decided by the reading rule** (#123: Han characters alone, the characters used in Chinese and as kanji in Japanese and hanja in Korean, with a reading printed beside every place)
   says "The reading printed beside it tags it as Japanese (a fixed rule, not the AI: every place has the reading)". A
   person approves it like the AI's.
-- **The reading printed beside the characters**, for a form in Chinese characters alone that has one outside a
+- **The reading printed beside the characters**, for a form in Han characters alone that has one outside a
   bibliography, is shown under the text block: 'Reading printed beside it: "fujō" (Japanese)', with ", not the language
   of the tag" when it names another language, both languages when its readings disagree, and "at 1 of 3 places" when
   not every place has it. It is worked out from the text around the characters (`lib/hanreading.py`), never from the AI.
@@ -542,29 +542,31 @@ count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
 Each language fold has up to three buttons (#124, #132).
 
-- **"Undo (N)"** (round 32, Patrick) appears beside a group approval once it is used, its screen-reader name saying what
-  it undoes ("Undo Approve All on This Page, 22 word forms"). It returns to "Not reviewed" exactly the rows that approval
-  set and that still hold it: a row changed by hand since keeps the person's choice, and the two fold-wide buttons' rows
-  count on every page. The result is saved like any choice, the status line says "22 word forms returned to Not
-  reviewed.", and focus goes back to the approval's button. It stays until the next group approval in that language
-  (page changes included); N counts the rows it would still return. The approval buttons themselves don't change.
-- **The "i"** (round 32, Patrick), a grey circular button after the bar's last button, named "About these buttons",
-  opens the "Details" pop-up: one line for each button the bar shows, and one for "Undo". It opens when the pointer rests
-  on the "i" and stays while the pointer is on the "i" or the pop-up, closing 300 ms after it leaves both; opened by a
-  click, a tap, Enter or Space it stays until closed. Its "×" ("Close") or Escape closes it without moving the pointer,
-  and focus goes back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay
-  whole on the screen, also at 375 px; it may cover rows while open. The "i" is 24 × 24 px in the page's grey (6.0:1
-  light, 7.1:1 dark); the pop-up has the panel's background and text (WCAG 1.4.13). None touches a low-confidence row, a row whose answer varies from
-place to place, or a publisher's tag, and a single decision is the same as before.
-
+- **"Undo (N)"** (round 32; round 34, Patrick: one per button, kept across a reload) appears right after each group
+  approval once it is used, independent of the others, its screen-reader name saying what it undoes ("Undo Approve All
+  on This Page, 22 word forms"). It returns to "Not reviewed" exactly the rows that button's last use approved and that
+  still hold that approval: a row changed by hand since keeps the person's choice, rows decided before the button was
+  used were never part of it, and the two fold-wide buttons' rows count on every page. Each button's last approval
+  (which button, which rows) is saved with the review session like any choice (`bulk_undo` in the session's draft), so a
+  reload, a reopened page or a restarted review page keeps every "Undo (N)" with its count; it lasts until that button is
+  used again or its Undo is used, and "Finish Review" ends it. A draft from before has no record and loads with no Undo.
+  The status line says "22 word forms returned to Not reviewed." and focus goes back to the button.
+- **The "i"** (round 32, Patrick), a grey circle drawn at 18 px (round 34) whose click and tap area stays 24 × 24 px
+  (WCAG 2.5.8), after the bar's last button, named "About these buttons", opens the "Details" pop-up: one line for each
+  button the bar shows, and one for "Undo", in Patrick's wording (round 34). It opens when the pointer rests on the "i"
+  and stays while the pointer is on the "i" or the pop-up, closing 300 ms after it leaves both; opened by a click, a tap,
+  Enter or Space it stays until closed. Its "×" ("Close") or Escape closes it without moving the pointer, and focus goes
+  back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay whole on the
+  screen, also at 375 px; it may cover rows while open. The circle is in the page's grey (6.0:1 light, 7.1:1 dark); the
+  pop-up has the panel's background and text (WCAG 1.4.13).
 - **"Approve All on This Page (N)"** approves the rows on the page shown that the AI tagged with high confidence, never
-  words in Chinese characters alone, and nothing on other pages (it was "Approve All Shown" before pages; a decision keeps
+  words in Han characters alone, and nothing on other pages (it was "Approve All Shown" before pages; a decision keeps
   the stored value `all_shown`, so older drafts still read "(in a group approval)"). What each button covers is in the
   bar's "Details" pop-up (below; before round 32, a line under the bar on languages with more than one page). A button
   for a whole language waits for #162 (Language step: decide dictionaries' languages by their entries, and leave catalogs'
   scientific names untagged).
-- **"Approve Characters with Matching Readings (N)"** approves every undecided row of the fold, shown or not, that is
-  written in Chinese characters alone and whose reading printed beside the characters names the row's language: kana
+- **"Approve Forms with Matching Readings (N)"** approves every undecided row of the fold, shown or not, that is
+  written in Han characters alone and whose reading printed beside the characters names the row's language: kana
   or a Hepburn word (Japanese), real pinyin syllables (Chinese), hangul or a Korean romanization (Korean), or kana in
   the same phrase as the characters (大福もち). The tag must
   be high or medium confidence; a row with no reading, readings of two languages, or a reading of another language is
@@ -572,7 +574,7 @@ place to place, or a publisher's tag, and a single decision is the same as befor
   glossary or index is, since the AI's language must match it too. Only rows the AI decided are included: the reading
   stands as a second check on the AI's language.
 - **"Approve Forms Decided by Their Printed Reading (N)"** (#132) approves every undecided row of the fold, shown or not,
-  that the reading rule decided (#123): Chinese characters alone with the same reading printed beside every place, and
+  that the reading rule decided (#123): Han characters alone with the same reading printed beside every place, and
   no AI answer behind them. Its name says what stands behind it: only the printed reading. A rule decision can be wrong
   (a Korean name whose romanization looks like pinyin was decided Chinese on a test book), and it stays one click
   away here, so a reviewer who doubts a row decides it on its own first.
