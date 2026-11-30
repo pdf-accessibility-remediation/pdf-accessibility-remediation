@@ -2735,7 +2735,7 @@ langBox.addEventListener('click', e => {
   langRefocus(group, act);
 });
 // Round 32 (Patrick, item 1): the "Details" pop-up of a group's "i" (WCAG 1.4.13). It opens when the pointer rests on the
-// "i" and stays while the pointer is on the "i" or the pop-up, closing 300 ms after it leaves both (the gap between them
+// "i" and stays while the pointer is on the "i" or the pop-up, closing 150 ms after it leaves both (the gap between them
 // can be crossed); opened by a click, a tap or the keyboard it stays until closed. "×" or Escape close it without moving
 // the pointer, and focus goes back to the "i"; it also goes back when the "i" opened from the keyboard is used again.
 let LPOP = null;                                         // {btn, pop, pinned, timer}
@@ -2770,7 +2770,7 @@ langBox.addEventListener('mouseout', e => {
   const from = e.target.closest && e.target.closest('.lang-i, .lang-pop'); if (from !== LPOP.btn && from !== LPOP.pop) return;
   const to = e.relatedTarget && e.relatedTarget.closest ? e.relatedTarget.closest('.lang-i, .lang-pop') : null;
   if (to === LPOP.btn || to === LPOP.pop) return;
-  clearTimeout(LPOP.timer); LPOP.timer = setTimeout(() => langPopClose(false), 300);
+  clearTimeout(LPOP.timer); LPOP.timer = setTimeout(() => langPopClose(false), 150);   // round 36 (Patrick, E): 150 ms, was 300
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && LPOP) { e.preventDefault(); e.stopPropagation(); langPopClose(true); } }, true);
 function langUndo(group, act) {                           // round 32 (Patrick, item 2): a button's last group approval, undone

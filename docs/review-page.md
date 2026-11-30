@@ -558,7 +558,7 @@ Each language fold has up to three buttons (#124, #132).
   them, its target overlapping only the gaps), a grey circle drawn at 18 px (round 34) whose click and tap area stays 24 × 24 px
   (WCAG 2.5.8), after the bar's last button, named "About these buttons", opens the "Details" pop-up: one line for each
   button the bar shows, and one for "Undo", in Patrick's wording (round 34). It opens when the pointer rests on the "i"
-  and stays while the pointer is on the "i" or the pop-up, closing 300 ms after it leaves both; opened by a click, a tap,
+  and stays while the pointer is on the "i" or the pop-up, closing 150 ms after it leaves both (round 36, Patrick; 300 ms before); opened by a click, a tap,
   Enter or Space it stays until closed. Its "×" ("Close") or Escape closes it without moving the pointer, and focus goes
   back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay whole on the
   screen, also at 375 px; it may cover rows while open. The circle is in the page's grey (6.0:1 light, 7.1:1 dark); the

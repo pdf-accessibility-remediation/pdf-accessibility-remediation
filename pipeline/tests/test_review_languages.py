@@ -497,12 +497,12 @@ state.bulk_undo = undefined; out.old = langUndoBtn(g, 'printed_reading');
     assert out['left'] == ['bulk', 'printed_reading'] and out['replaced'] == ['w9'] and out['old'] == ''
 
 def test_round32_page_rules():
-    """Items 1 and 2: the "i" pop-up opens on hover and on selection, closes 300 ms after the pointer leaves both, stays when
+    """Items 1 and 2: the "i" pop-up opens on hover and on selection, closes 150 ms after the pointer leaves both (round 36; 300 ms before), stays when
     opened by a click, a tap or the keyboard; "×" and Escape close it and focus goes back to the "i"; an undo records
     exactly what each group approval set, announces the result and puts focus back on the approval's button."""
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert "if (act === 'info') { const kb = e.detail === 0; if (LPOP && LPOP.btn === b && LPOP.pinned) langPopClose(kb); else langPopOpen(b, true, kb); return; }" in page
-    assert "langPopOpen(i, false, false)" in page and "LPOP.timer = setTimeout(() => langPopClose(false), 300);" in page
+    assert "langPopOpen(i, false, false)" in page and "LPOP.timer = setTimeout(() => langPopClose(false), 150);" in page
     assert "if (to === LPOP.btn || to === LPOP.pop) return;" in page                        # crossing between them keeps it
     assert "document.addEventListener('keydown', e => { if (e.key === 'Escape' && LPOP) { e.preventDefault(); e.stopPropagation(); langPopClose(true); } }, true);" in page
     assert "if (act === 'popx') { langPopClose(true); return; }" in page and "if (focusBack && btn.isConnected) btn.focus();" in page
