@@ -371,7 +371,8 @@ def dryrun_key(pdf, wo):
     for f in dryrun_code():
         h.update(os.path.basename(f).encode() + b'\0'); h.update(open(f, 'rb').read()); h.update(b'\0')
     for f in (dry_run, section_moves, trial_order, trial_result): h.update(inspect.getsource(f).encode())   # #93: the result's builders
-    vs = {'python': sys.version.split()[0], 'executable': sys.executable}
+    vs = {'python': sys.version.split()[0], 'executable': os.path.realpath(sys.executable)}   # round 36: the interpreter itself, so
+    # .venv/bin/python and .venv/bin/python3 (one interpreter, two names) match and a kept result is reused either way
     for pkg in DRYRUN_PKGS:
         try: vs[pkg] = version(pkg)
         except Exception: vs[pkg] = 'not installed'

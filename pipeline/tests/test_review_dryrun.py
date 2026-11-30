@@ -260,3 +260,17 @@ def test_a_kept_section_move_is_the_trial_runs(tmp_path, monkeypatch, before_pag
     fresh = core.dry_run(str(F), str(src))
     strip = lambda d: {k: v for k, v in d.items() if k not in ('seconds', 'made')}
     assert strip(kept) == strip(fresh)
+
+
+def test_the_trial_key_names_the_interpreter_itself(tmp_path, monkeypatch):
+    """Round 36 (round 28 item 7): one interpreter under two names (.venv/bin/python, .venv/bin/python3) gives one key, so
+    a kept result (the run's own apply, or an earlier trial) is reused whichever name started the review."""
+    import sys
+    real = tmp_path / 'python3.13'; real.write_text('')
+    for n in ('python', 'python3'): (tmp_path / n).symlink_to(real)
+    src = tmp_path / 'b.pdf'; src.write_bytes(b'%PDF-1.4\n')
+    keys = []
+    for n in ('python', 'python3'):
+        monkeypatch.setattr(sys, 'executable', str(tmp_path / n))
+        keys.append(core.dryrun_key(str(src), {'version': 1}))
+    assert keys[0] == keys[1] and keys[0]['versions']['executable'] == os.path.realpath(str(real))
