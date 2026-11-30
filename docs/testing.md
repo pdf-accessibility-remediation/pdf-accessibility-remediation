@@ -13,7 +13,7 @@ There are five kinds of tests. None of them makes an AI request, and none costs 
 | Test | What it checks | Run it (from `pipeline/`) | Time |
 |---|---|---|---|
 | **Unit tests** | That each small rule in `lib/` does its job, using made-up inputs; plus a few small synthetic PDFs through the real pdfplumber, `audit.py`, `apply.py` and `verify.py` | `python -m pytest tests -q` | a few seconds |
-| **Regression test** | That whole books still come out the same, using saved AI replies | `python3 tools/regression.py --jobs 3` | about 10 minutes for all nine books (21 one at a time; `--books northkorea` about 2) |
+| **Regression test** | That whole books still come out the same, using saved AI replies | `python3 tools/regression.py --jobs 3` | about 10 minutes for all twelve books (21 one at a time; `--books northkorea` about 2, ko-essay, ja-tategaki and ko-hanja-scan about 5 seconds each) |
 | **Reorder case** | That `move_section` works on a real book's tag tree, from a hand-written reply (one move, or `--moves 2`: two, made in turn) | `python3 tools/reorder_case.py [--moves 2]` | about 3 minutes each |
 | **Hand-edit case** | That a real book's result, edited by hand (one figure's image replaced) and brought back for review, is applied again safely: the figure is found, its alt is written again, nothing else changes | `python3 tools/handedit_case.py` | a few minutes |
 | **Intake cases** | That intake sorts pages and tag trees correctly, using small synthetic PDFs | `python3 tools/intake_cases.py <out_dir>` | under a minute |
@@ -107,13 +107,14 @@ For whoever changes `apply.py` (#93). `reindex()` (page, parent and owner of eve
 
 ## Regression test
 
-`tools/regression.py` runs the books in `pipeline/tests/baseline/` (hawaii3, globalasias, northkorea, fishers, moralfoods, teika, migrant, ilokano and romanization-ocr; sources and licenses in `samples/README.md` in the repository) through the whole pipeline with `run_api.sh` and `REPLY=`, so the saved AI reply is used instead of an AI request. Each book's folder holds:
+`tools/regression.py` runs the books in `pipeline/tests/baseline/` (hawaii3, globalasias, northkorea, fishers, moralfoods, teika, migrant, ilokano, romanization-ocr, ko-essay, ja-tategaki and ko-hanja-scan; sources and licenses in `samples/README.md` in the repository) through the whole pipeline with `run_api.sh` and `REPLY=`, so the saved AI reply is used instead of an AI request. Each book's folder holds:
 
 | File | What it is |
 |---|---|
 | `reply.txt`, `reply.txt.meta.json` | The saved AI reply, with the model and temperature that produced it, and for a scanned book the OCR-word list the reply was written for (`ocr_words_fingerprint`, `ocr_words_sent`, `ocr_words_list`). This is the run's fixed input (see [Saved replies and OCR words](#saved-replies-and-ocr-words)) |
 | `review.md` | The report the last accepted run wrote |
-| `_intake/` | Untagged books only (ilokano): `intake.json` and `intake.pdf`, the intake result the reply was written for. It is reused (`INTAKE_REUSE=1`, as `FROM=` batches do) instead of rerunning OCR and auto-tagging, whose output varies with the Tesseract and OpenDataLoader versions. A note is printed when `requirements.txt` pins another OpenDataLoader than the one that made it; re-seed then |
+| `_intake/` | Untagged and scanned-without-text books only (ilokano, ko-hanja-scan): `intake.json` and `intake.pdf`, the intake result the reply was written for. It is reused (`INTAKE_REUSE=1`, as `FROM=` batches do) instead of rerunning OCR and auto-tagging, whose output varies with the Tesseract and OpenDataLoader versions. A note is printed when `requirements.txt` pins another OpenDataLoader than the one that made it; re-seed then |
+| `lang_reply.json`, `pages_reply.json` | Books whose seeding run had them (ko-essay, ja-tategaki; ko-hanja-scan): the language step's decisions and the page readings, from its `record.json` (`--seed`). They are replayed with `LANG_REPLY=` and `PAGES_REPLY=`, so the paid steps after the work order are tested too, with no request. A book without them replays with the language step not run (#74) |
 | `expect.json` | A fingerprint of that run's `record.json`: veraPDF rules before and after, what `apply.py` did, what the work-order checks dropped, the tag counts, headings and figures `verify.py` found |
 
 Every run's `apply.py` runs in its check mode (`APPLY_TREE_CHECK=1`, [above](#applypys-kept-tag-tree-index-and-its-check-mode)): a `TREE INDEX STALE:` line in a run's log fails the PDF.
@@ -142,7 +143,7 @@ The test prints one line per book (identical, or the fields and lines that diffe
 
 `--jobs N` runs N books at once (default: the `JOBS` environment variable, as for `batch_api.sh`, else 1). The biggest books start first, and the report still lists the books in their usual order. A book whose run fails is reported with the end of its log while the others carry on.
 
-Each book needs about 0.5–1.5 GB of memory: with 8 GB, `--jobs 3` peaked at about 5 GB used and took about 10 minutes for all nine books, against 21 one at a time. No run can be shorter than the slowest book (migrant, about 4 minutes).
+Each book needs about 0.5–1.5 GB of memory: with 8 GB, `--jobs 3` peaked at about 5 GB used and took about 10 minutes for the first nine books, against 21 one at a time (ko-essay, ja-tategaki and ko-hanja-scan add seconds). No run can be shorter than the slowest book (migrant, about 4 minutes).
 
 On WSL, check `free -h`; if memory is short, raise `memory=` in `C:\Users\<you>\.wslconfig` and run `wsl --shutdown`. CI does not use `--jobs`: each book is its own job there.
 
@@ -165,14 +166,23 @@ CI runs the regression test on 3.14 only, and the unit tests on both versions [S
 | migrant | `lists`, a table running over two pages (one Table tag), notes, a cover move refused (no host) |
 | romanization-ocr | a scanned book whose OCR layer drops every tone mark (made from an open-access book for this test): the OCR-layer check (doubtful, diacritics missing), `ocr_words` (10 misread forms in 15 places), OCR fonts, OCR text approval |
 | ilokano | an untagged book: an OpenDataLoader tag tree, so the one-item list rule (15 lists) and word breaks that rely on gaps |
+| ko-essay | a document written in Korean (`ko`, made for this test, #74): Hanja read in the document's language, a Japanese word in kana and English words tagged, two-byte Type0 fonts (Chrome's tagged PDF) |
+| ja-tategaki | a document written in Japanese (`ja`) set vertically (made for this test, #74): kanji read in the document's language, furigana (`Ruby`, `RT`), a Korean word and an English word set sideways in a column, tagged |
+| ko-hanja-scan | a scanned book in Korean with Hanja (made for this test, #74): intake's Korean OCR (frozen), which reads none of the Hanja, and the CJK page readings (#119) matched to the OCR lines on both pages, 74 OCR words rewritten (Hanja read: 0% → 96%) |
 
 **Covered only in part:** `move_section`. teika's moves are dropped by the work-order check, and the cover moves of globalasias and migrant are refused by the executor, so none is made. The synthetic test above and `tools/reorder_case.py` cover moves that are made.
 
 **Not covered by the regression test:**
 - intake itself: frozen here; `tools/intake_cases.py` tests it on synthetic PDFs
-- OCR made by intake on a real book: romanization-ocr's layer comes with the file
-- a book written mainly in Chinese, Japanese or Korean
-- vertical text, math, forms and PDF 2.0
+- OCR made by intake on a real book: romanization-ocr's layer comes with the file, and ko-hanja-scan is made for the test
+- a published book written mainly in Chinese, Japanese or Korean: none could be committed (2026-11-29: ScholarSpace's
+  Japanese items carry no Creative Commons license, its Chinese ones are CC BY-NC-ND and untagged, and it has no Korean
+  item), so ko-essay, ja-tategaki and ko-hanja-scan are made for the test (`tools/cjk_samples.py`)
+- intake's own CJK handling (no CJK pack, the sampled check on 14-page scans, vertical text): intake is frozen here;
+  `tools/intake_cases.py` covers it in CI, with every CJK Tesseract pack installed
+- the language step's AI answers on the first nine books: their seeding runs kept no language decisions, so they replay
+  with the step not run; re-seed one to add them
+- math, forms and PDF 2.0
 
 To check all the tagged samples, rerun them from saved replies before and after your change, then compare the two batches with [compare_runs.py](batch-runs.md):
 
@@ -207,7 +217,7 @@ Make one update per PR, with its own reason. Don't fold several unrelated change
 
 **After a prompt change:** the saved replies were written for one prompt version (`meta.json` → `prompt`). When `decide.py` uses a new prompt, the test stops and asks for a re-seed instead of showing a diff. To re-seed:
 
-1. Run the baseline books with the new prompt. This is a paid request, about $1.90 for the nine (v10, 2026-11-03: $1.49 for the seven tagged books, $0.30 for romanization-ocr; ilokano about $0.10); ask first. ilokano and romanization-ocr are single runs (`bash run_api.sh ../samples/untagged/ilokano.pdf ilokano <label>`), the others a batch.
+1. Run the baseline books with the new prompt. This is a paid request, about $2.05 for the twelve (v10, 2026-11-03: $1.49 for the seven tagged books, $0.30 for romanization-ocr; ilokano about $0.10; v12, 2026-11-29: $0.05 each for ko-essay and ja-tategaki, $0.04 for ko-hanja-scan with its page readings); ask first. ko-hanja-scan is a single run with `OCR_LANG=kor`. ilokano and romanization-ocr are single runs (`bash run_api.sh ../samples/untagged/ilokano.pdf ilokano <label>`), the others a batch.
 2. Run `python3 tools/regression.py --update --seed ../runs/batches/<label> --reason "prompt vN"` for the tagged books, and `--update --books ilokano --seed ../runs/ilokano/<label>` for ilokano (a single run folder; its `_intake/` is copied too), and the same for romanization-ocr.
 
 `--seed` copies each book's `raw_reply` from its `record.json`.

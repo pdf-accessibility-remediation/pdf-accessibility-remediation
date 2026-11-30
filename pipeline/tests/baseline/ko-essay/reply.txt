@@ -1,0 +1,22 @@
+```json
+{
+  "schema": "workorder/0.2",
+  "document": {
+    "title": "한지 이야기",
+    "lang": "ko",
+    "display_doc_title": true
+  },
+  "tables": [
+    {
+      "obj": "37 0",
+      "title_rows": 0,
+      "header_rows": 1,
+      "header_cols": 0,
+      "note_rows": 0,
+      "why": "Real 3-column table. Row 0 (나라 | 이름 | 주원료) names the columns. Its caption 종이의 이름 is already a separate Caption element just before the table, so it is not a title row.",
+      "confidence": 0.85
+    }
+  ],
+  "notes_for_reviewer": "The file is a short, already well-tagged Korean essay (2 pages): one H1, three H2s, one real numbered list and one real table. The existing tags, heading levels, title and language (ko) are kept. The digest lists no figures, links, running heads, orphan or untagged content, and no veraPDF failures that a work-order key can fix. The Hanja, kana and Latin passages (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The table header cells read '나라 나라', '이름 이름' and '주원료 주원료', so the text appears doubled. This is probably the header row repeating at the page break, since PDF 2 begins with '나라 이름 주원료'. Please check in Acrobat that the repeated header on PDF 2 is not read twice."
+}
+```
