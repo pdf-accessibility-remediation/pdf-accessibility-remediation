@@ -1329,7 +1329,7 @@ def test_round36_page_items():
     """A: the "i" 1px closer to the last button and 2px closer to the count, centred with them; B: the "varies" fold starts
     closed; C: "Loading the places…" 2px lower than round 28's."""
     p = page_src()
-    assert ".lang-iwrap { position: relative; display: inline-flex; align-self: center; margin: 0 -2px 0 -1px; }" in p
+    assert ".lang-iwrap { position: relative; display: inline-flex; align-self: center; margin: 0 -4px 0 -1px; }" in p
     assert "const PVOPEN = new Set();" in p and "PVSHUT" not in p
     assert ".lang-pscroll > p.lang-loading { margin: 11.375px 0 5.5px; }" in p
     assert "el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided'" in p   # D
