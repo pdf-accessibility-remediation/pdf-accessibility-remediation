@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run November 29, 2026, at 6:41 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run November 30, 2026, at 12:25 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.6s · audit 61.5s · reuse saved reply 1.5s · apply 117.0s · verify 59.1s · total 240.7s
+Time: intake 1.3s · audit 40.2s · reuse saved reply 1.3s · apply 112.8s · verify 60.2s · total 215.8s
 
 ## Overview
 
@@ -295,6 +295,9 @@ Words and passages in another language get a language tag, so a screen reader sw
 
 **Words not tagged (1):** each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another language; the list gives their pages.
 "Ngô" (PDF 88 (printed 73))
+
+Runs of kana tagged Japanese by the fixed rule: 10
+Runs of Hangul tagged Korean by the fixed rule: 2
 
 ## What Was Changed
 
