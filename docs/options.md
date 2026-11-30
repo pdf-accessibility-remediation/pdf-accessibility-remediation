@@ -51,6 +51,7 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `LANG_GROUP=on` | Adjacent single Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) become one word form for the language step and the review page (fewer rows). Off by default |
 | `LANG_READING_RULE=off` | Every word form in Han characters goes to the AI, even one with a reading printed beside every place (by default those are decided locally, #123; see [Language tags](#language-tags)) |
 | `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per book. A relative path is taken from the folder you run the command in |
+| `PAGES_REPLY=…` | Saved page readings (a `page_reads_run.json`, or the regression test's `pages_reply.json`) put into the work order instead of reading the pages, with no request and no cost (#74). Only where the audit lists pages to read. A relative path is taken from the folder you run the command in |
 | `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests, its page readings and its language step (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)) |
 | `FIGURE_PASSES=off` | No figure requests: figures past the first request's 100 images go to a reviewer (see [Files](files.md)) |
 

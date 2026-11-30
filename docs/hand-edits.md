@@ -109,6 +109,17 @@ New images that no figure holds are listed too, so you can decide whether each i
   - **Read the same:** only space characters went. The page still reads the same with spaces taken from the gaps between words, as the pipeline reads it. `review.md` says so in one line.
   - **Reads differently:** `review.md` marks the pages as a CHECK, and the summary at the top of the review page's Edited by Hand section names them. Compare them with the earlier run and with the print.
 
+## Tags and reading order that changed
+
+`import` also compares the tags of the two files, so edits made in Acrobat's Tags or Order panel are listed too (#101). Tags are matched by what they hold, not by their place in the file, because Acrobat renumbers everything when it saves. Four kinds of change are listed in `review.md` and in the summary at the top of the review page's Edited by Hand section:
+
+- **Reading order.** The pages where content is now read at another place in the order: two paragraphs swapped on a page, or a whole section moved after the next one. `review.md` marks them as a CHECK. Listen to those pages in order and compare them with the print.
+- **Tables.** A table whose rows, header cells or header scope changed, or a table that was tagged or untagged. `review.md` gives the counts before and after. Check that each data cell is still read with its headers.
+- **Headings.** A heading added, removed or given another level, with its text and both levels. Check that the levels still follow the PDF's outline.
+- **Tags removed.** Text that a tag held and that is now in no tag, or marked as decoration (an [artifact](glossary.md)). The text is still drawn, but a screen reader skips it. Tag it again in Acrobat, or check that it is meant to be decoration. Text deleted with its tag is listed as text that changed instead.
+
+If most tags match nothing in the file it was made from, as after Acrobat's Autotag, the tags were [rebuilt](glossary.md). `review.md` and the review page say so once, without a long list, and you check the whole PDF. A file with no tags is not compared, and the report says why.
+
 ## Asking the AI to check the edit
 
 By default nothing about an edit goes to the AI, so a reviewer writes the alt text for every new image and reads every page whose text changed. You can ask the AI for a first draft of both, with one small request.
@@ -170,7 +181,8 @@ The original is checked against `record.json` (`document.sha256`). The run's ear
 
 ## Limits
 
-- **Only images, figure tags and text are compared.** Other changes to tags or reading order are not listed. The new run's audit, veraPDF and the review show their effect, and your `--note` says what you changed.
+- **Some tag changes are not listed.** Images, figure tags, text, reading order, tables, headings and removed tags are compared. A tag given another role (a paragraph made a list item, say), alt text changed on a figure whose image stayed the same, attributes other than a table cell's scope and spans, and form fields are not. Tags are matched by their text, so two tags with the same text that swap places are not seen.
+- **What is not listed still shows its effect.** The new run's audit, veraPDF and the review show it, and your `--note` says what you changed.
 - **Image resolution is measured, not image quality.** The check reads the pixels stored in the PDF. An image that was enlarged before it went into the PDF passes, and heavy compression isn't judged. Scanned PDFs are left out, because intake already flags scans under 300 dpi (see [Intake](intake.md)). So are scanned pages that intake kept as figures (a plate, a map or a photo page), whole-page figures, images under an inch across and drawings that hold no image.
 - **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`), `--base original` and `--label` are terminal options.
 - **PDF 2.0.** An edited file saved as PDF 2.0 is refused (exit 3; see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)).
@@ -206,6 +218,12 @@ The original is checked against `record.json` (`document.sha256`). The run's ear
 - `outside_figures`; `images_new`, `images_removed`
 - `figures_lost`: page and the alt text the figure had
 - `text_pages`: page, characters before and after, `heard_same`
+- `tags_compared`: whether the tags were compared (`lib/tagdiff.py`, #101); when false, `tags_why` says why in words. A record made before #101 has neither, and nothing is said about tags
+- `order_pages`: page, how many tags are read at a new place (`moved`), the first one's text. Order is compared over the whole PDF: the tags that hold content in both files, keyed by role and text (with white space taken out), are matched in order with `difflib.SequenceMatcher`, and those outside the matched runs moved
+- `tables`: page and `change` (`structure`, with `rows`, `header_cells`, `scope_changed` and `cells_changed`; or `added` / `removed`). Tables are paired by their cells' text, then in order on the same page
+- `headings`: page, `change` (`added`, `removed`, `level`), text, and `level` or `before` / `after`
+- `tags_removed`: page, role, text and `now` (`untagged` or `artifact`): a base tag whose text no tag on that page holds any more, while the text is still drawn there. Figures are left out (`figures_lost`)
+- `tags_rebuilt`: true when more than half of at least 20 text tags match nothing; the four lists are then empty. Each list keeps at most 200 entries, with `<list>_total` beside it when it was cut
 
 **Low-resolution figures** (#97): `lib/lowres.py` divides each image's stored pixel size (pdfplumber's `srcsize`) by its drawn size in inches, short side with short side, and takes a figure's lowest image of at least 72 pt on its long side, rounded to a whole ppi (an image made at 150 ppi can measure 149.9). Left out: scanned PDFs (`is_scan`), whole-page crops (`image_is_whole_page`) and page scans intake kept as figures (`kept_by_picture_test`, #128). Figures under `LOW_PPI` (150) go into the digest as `low_resolution: [{obj, page, ppi}]`, with `low_resolution_rule`, both only when a figure is flagged: a PDF with none keeps a digest byte-identical to its earlier audits, so its older runs still pin. `decide.py` removes both before sending, so the AI never sees them and its request is unchanged. `report.py` writes the CHECK row only when the list has entries (up to 20 figures named), and `review/core.py` puts `low_ppi` on the card of each listed figure.
 

@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        book: [hawaii3, globalasias, northkorea, fishers, moralfoods, teika, migrant, ilokano, romanization-ocr]   # pipeline/tests/baseline/meta.json, one job each
+        book: [hawaii3, globalasias, northkorea, fishers, moralfoods, teika, migrant, ilokano, romanization-ocr, ko-essay, ja-tategaki, ko-hanja-scan]   # pipeline/tests/baseline/meta.json, one job each
         python: ["3.14"]                        # the version the baseline was made with (meta.json)
     name: regression (${{ matrix.book }}, Python ${{ matrix.python }})
     steps:

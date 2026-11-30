@@ -4,7 +4,8 @@
     imgs = handedit.page_images(path)              # {page: [{'sha256', 'box'}]}: each image drawn on a page, by its stream
     figs = handedit.figures(path)                  # [{'obj', 'page', 'alt', 'shas'}]: each Figure and the images it holds
     ch   = handedit.changed(base_path, edited_path) # new images per page, figures whose image changed or that were lost,
-                                                   # pages whose text changed, pages added or removed
+                                                   # pages whose text changed, pages added or removed, and the tag changes
+                                                   # of lib/tagdiff.py (reading order, tables, headings, tags removed)
     left = handedit.strip_stale_alt(edited_path, out_path, objs)   # a copy with /Alt and /ActualText removed from those figures
 
 An image is the same when its stream's raw bytes are the same (sha256), compared page by page, so an Acrobat save that
@@ -13,12 +14,12 @@ the base file: its old alt text described the old image, so it is removed in a w
 AI, or by a person on the review page). A figure is "lost" when the base file's Figure held an image and no Figure on the
 edited page holds it any more (Acrobat's Edit PDF can rewrite a page and drop its tags, as its automatic text recognition
 did to a cover). A page's text "changed" when its characters differ; it still reads the same (`heard_same`) when the text
-with spaces from gaps (lib/gaptext.py) is the same, as when Acrobat drops space characters between words. The edited file
-itself is never written to.
+with spaces from gaps (lib/gaptext.py) is the same, as when Acrobat drops space characters between words. The tag tree is
+compared by lib/tagdiff.py (#101), from the same characters. The edited file itself is never written to.
 """
 import re, hashlib
 from lib import plumb_fix  # noqa: F401  patches pdfplumber first, so each image carries the nearest enclosing MCID
-from lib import gaptext, plpages
+from lib import gaptext, plpages, tagdiff
 import pdfplumber, pikepdf
 
 def _sha(img):
@@ -92,7 +93,8 @@ def changed(base, edited):
     """What the person changed: {'pages': (base count, edited count), 'new_images': [{page, box}],
     'removed_images': [{page, box}], 'figures': [{obj, page, alt}] whose image is new (obj in the EDITED file),
     'outside_figures': [{page, box}] new images that no Figure holds, 'figures_lost': [{page, alt}] base figures that held an
-    image and that no edited Figure stands for, 'text_pages': [{page, chars_before, chars_after, heard_same}]}."""
+    image and that no edited Figure stands for, 'text_pages': [{page, chars_before, chars_after, heard_same}]}, and
+    lib/tagdiff.compare's keys: 'tags_compared', 'order_pages', 'tables', 'headings', 'tags_removed' (or 'tags_why'), …"""
     (bi, bc), (ei, ec) = read(base), read(edited)
     new, gone = [], []
     for pg, ims in ei.items():
@@ -125,7 +127,8 @@ def changed(base, edited):
         if [c['text'] for c in a] != [c['text'] for c in b]:
             text.append({'page': pg, 'chars_before': len(a), 'chars_after': len(b), 'heard_same': heard(a) == heard(b)})
     return {'pages': [len(bi), len(ei)], 'new_images': [{'page': i['page'], 'box': i['box']} for i in new],
-            'removed_images': gone, 'figures': figs, 'outside_figures': outside, 'figures_lost': lost, 'text_pages': text}
+            'removed_images': gone, 'figures': figs, 'outside_figures': outside, 'figures_lost': lost, 'text_pages': text,
+            **tagdiff.compare(base, edited, bc, ec)}
 
 def strip_stale_alt(edited, out, objs):
     """Write a copy of `edited` to `out` with /Alt and /ActualText removed from the Figure elements `objs` ("N G" in the edited

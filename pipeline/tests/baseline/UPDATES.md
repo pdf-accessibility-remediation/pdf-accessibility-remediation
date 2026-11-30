@@ -87,3 +87,11 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-11-28 · globalasias, moralfoods, teika · Python 3.13 · workorder_v12.md: Branch 176 round 20 (review 19 M1): the Han-only line in review.md and the What Needs a Person row follow the language step; these baselines replay with it not run, so they read '… have no language tag: the language step, which names their language, was not run.' and '… have no language tag (the language step was not run)' instead of sending a person to Languages. No record field changed
 
 - 2026-11-29 · globalasias, moralfoods, teika · Python 3.13 · workorder_v12.md: Branch 176 round 34 (Patrick): 'Chinese characters' becomes 'Han characters', explained at its first mention ('runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)'): the What Needs a Person row and the Han-only line under Deferred by the executor; nothing else moves
+
+- 2026-11-29 · ko-essay · Python 3.14 · workorder_v12.md: #74: ko-essay added, a Korean document made for the test (tools/cjk_samples.py): document language ko, Hanja read in it, わし and English words tagged
+
+- 2026-11-29 · ja-tategaki · Python 3.14 · workorder_v12.md: #74: ja-tategaki added, a vertical Japanese document made for the test: document language ja, kanji read in it, furigana, 김치 tagged, moss named English and not placed (vertical text)
+
+- 2026-11-29 · ko-essay, ja-tategaki · Python 3.14 · workorder_v12.md: #74: re-seeded from the same runs with their language decisions (lang_reply.json, replayed with LANG_REPLY=): review.md now lists the language step's tags (mulberry paper and conservation English on ko-essay; moss named English and not placed on ja-tategaki) instead of "the language step was not run"; expect.json gains ko-essay's two en Spans
+
+- 2026-11-29 · ko-hanja-scan · Python 3.14 · workorder_v12.md: #74: ko-hanja-scan added, a scanned Korean page pair in mixed Hangul and Hanja made for the test (tools/cjk_samples.py): intake's kor OCR frozen, its two CJK page readings (#119) replayed from pages_reply.json; both pages matched, 74 OCR words rewritten

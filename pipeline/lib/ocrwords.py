@@ -26,13 +26,19 @@ def core(t):
     """The word without the punctuation around it (the executor splits words the same way)."""
     return re.sub(r'^\W+|\W+$', '', t)
 
+def _column(p, c):
+    """#74: p and c are one after the other in a column of vertical text (tategaki), where each glyph's top is below the last
+    one's: the top test below is for horizontal lines only (a new column is a new line, which gaptext.breaks marks)."""
+    return gaptext._vertical(p, c) and gaptext._same_line(p, c)
+
 def words(chars, page_chars=None):
     """chars: a page's characters in content order. Yields one list of characters per word, in tagged content only."""
     cs, brk = gaptext.breaks(chars, page_chars)
     word = []
     for i, c in enumerate(cs):
         if c.get('_soft') and word: continue          # lib/langjoin (#161): a space between a letter and its word, kept in place, read through
-        if c.get('mcid') is None or c['text'].isspace() or brk[i] or (word and abs(c['top'] - word[-1]['top']) > 3 and not c.get('_join')):   # _join: a drop cap's word (lib/langjoin)
+        if c.get('mcid') is None or c['text'].isspace() or brk[i] or (word and abs(c['top'] - word[-1]['top']) > 3 and not c.get('_join')
+                                                                       and not _column(word[-1], c)):   # _join: a drop cap's word (lib/langjoin)
             if word: yield word
             word = []
         if c.get('mcid') is not None and not c['text'].isspace(): word.append(c)

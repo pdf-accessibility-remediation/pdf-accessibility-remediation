@@ -269,6 +269,12 @@ under "Deferred by the executor" and in "What Needs a Person" ("2 runs of text i
 or Chinese, in the review page's "Languages" section"): a person chooses the language there, with "Change Language" or
 "Add a Word Form".
 
+**Vertical text (tategaki, #74).** Words are read down a column: a Latin word set sideways in it ("moss" in Japanese
+text) is one word, and a candidate like any other (before #74 each of its letters was a word of its own, so it never
+was). The executor tags rotated or vertical text in whole pieces only, so a word inside a longer run is named but not
+placed: it is listed under "Not placed by the executor" for a person. The regression book ja-tategaki keeps both
+tested (its replay applies the saved language decisions, `lang_reply.json`).
+
 **Decided by the reading printed beside them (#123).** Before any request, `lib/hanreading.py` decides a Han-only word
 form without the AI when every place of it has a reading directly beside it and all of them name the same language:
 

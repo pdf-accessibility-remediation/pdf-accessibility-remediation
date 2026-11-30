@@ -1,0 +1,247 @@
+"""lib/tagdiff.py: what a hand edit changed in the tags (#101): reading order, tables, headings, tags removed. For
+lib/handedit.py's changed(), which already holds both files' characters from its one pdfplumber pass.
+
+    from lib import tagdiff
+    els = tagdiff.walk(path, chars)                # [{role, style, page, depth, runs, kids, seq, attrs, own, text}], tree order
+    d   = tagdiff.compare(base_path, edited_path, base_chars, edited_chars)
+        # {'tags_compared': True, 'order_pages': [{page, moved, text}], 'tables': [{page, change, …}],
+        #  'headings': [{page, change, text, …}], 'tags_removed': [{page, role, text, now}]}, with 'tags_rebuilt': True
+        # when most tags have no match, '<key>_total' when a list was cut at CAP, or {'tags_compared': False, 'tags_why'}
+
+chars: {page: [pdfplumber characters with 'mcid', 'mcs', 'tag' and 'pg']}, as lib/handedit.read() gives them (lib/plumb_fix
+must have patched pdfplumber). Tags are matched by role and by what they hold (their text with all white space taken out,
+or for a tag with no text its page and how many runs it holds), never by object number: an Acrobat save renumbers every
+object. So a pair of tags holding the same text read in a new order is seen once, as one moved; two with identical text
+swapped is not seen. Reading order is compared over the whole PDF, so a section moved to another place in the order is
+listed by its pages even when each page reads as before. Lost figures are lib/handedit's figures_lost, never a removed tag;
+text that is gone from a page is a text change there, never a removed tag. Neither file is written to.
+"""
+import re, difflib, collections
+from lib import gaptext
+import pikepdf
+
+CAP = 200                  # entries kept per list; the full count goes in '<key>_total'
+REBUILT = 0.5              # more than this share of the base file's text tags with no match: the tags were rebuilt
+REBUILT_MIN = 20           # ... counted only when it has at least this many (a tiny PDF is listed, never called rebuilt)
+CLIP = 60
+HEADING = re.compile(r'H[1-6]?')
+SECTIONS = ('THead', 'TBody', 'TFoot')
+
+def _kids(n):
+    k = n.get('/K'); return [] if k is None else (list(k) if isinstance(k, pikepdf.Array) else [k])
+
+def _key(t): return re.sub(r'\s+', '', t or '')
+def _clip(t): t = re.sub(r'\s+', ' ', t or '').strip(); return t if len(t) <= CLIP else t[:CLIP - 1].rstrip() + '…'
+
+def _table_attrs(n):
+    """Scope, RowSpan and ColSpan of a table cell, from its /A (one dictionary or an array of them, /O /Table)."""
+    a = n.get('/A'); out = {}
+    for d in (a if isinstance(a, pikepdf.Array) else [a] if a is not None else []):
+        if isinstance(d, pikepdf.Dictionary) and str(d.get('/O')) == '/Table':
+            for k in ('/Scope', '/RowSpan', '/ColSpan'):
+                if k in d: out[k[1:]] = str(d[k]).lstrip('/')
+    return out
+
+def walk(path, chars):
+    """Every structure element in tree order: role (RoleMap applied), style (as tagged), page, depth, runs (its own marked
+    content, (page, stream, mcid)), kids (indexes), seq (its kids in /K order: ('run', key) or ('el', index)), attrs (a table
+    cell's Scope and spans), own (its own runs' text) and text (a heading's or table cell's whole text, nested tags
+    included; own for any other tag). None when the file has no tag tree."""
+    by = collections.defaultdict(list)
+    for pg, cs in chars.items():
+        for c in cs:
+            if c.get('mcid') is not None: by[(pg, c.get('mcs'), c['mcid'])].append(c)
+    def heard(cs): return gaptext.gap_text(cs, lambda pg: chars.get(pg, []))
+    out = []
+    with pikepdf.open(path) as pdf:
+        st = pdf.Root.get('/StructTreeRoot')
+        if st is None: return None
+        pidx = {p.obj.objgen: i + 1 for i, p in enumerate(pdf.pages)}
+        rm = {str(k).lstrip('/'): str(v).lstrip('/') for k, v in (st.get('/RoleMap') or {}).items()}
+        def mapped(s):
+            seen = set()
+            while s in rm and s not in seen: seen.add(s); s = rm[s]
+            return s
+        def pg_of(n, pg):
+            p = n.get('/Pg'); return pidx.get(p.objgen, pg) if isinstance(p, pikepdf.Dictionary) else pg
+        stack, seen = [(k, None, None, 0) for k in reversed(_kids(st))], set()
+        while stack:
+            n, par, pg, depth = stack.pop()
+            if not isinstance(n, pikepdf.Dictionary) or str(n.get('/Type')) in ('/MCR', '/OBJR') or depth > 40: continue
+            if n.is_indirect:
+                if n.objgen in seen: continue
+                seen.add(n.objgen)
+            pg = pg_of(n, pg); style = str(n.get('/S', '')).lstrip('/')
+            e = {'role': mapped(style), 'style': style, 'page': pg, 'depth': depth, 'runs': [], 'kids': [], 'seq': [], 'attrs': {}}
+            i = len(out); out.append(e)
+            if par is not None: out[par]['kids'].append(i); out[par]['seq'].append(('el', i))
+            if e['role'] in ('TH', 'TD'): e['attrs'] = _table_attrs(n)
+            for k in _kids(n):
+                r = None
+                if isinstance(k, int): r = (pg, None, int(k))
+                elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
+                    stm = k.get('/Stm')
+                    r = (pg_of(k, pg), stm.objgen[0] if isinstance(stm, pikepdf.Stream) else None, int(k.MCID))
+                if r: e['runs'].append(r); e['seq'].append(('run', r))
+            if e['runs'] and e['runs'][0][0]: e['page'] = e['runs'][0][0]
+            for k in reversed(_kids(n)): stack.append((k, i, pg, depth + 1))
+    memo = {}
+    def all_chars(i, depth=0):
+        if i in memo: return memo[i]
+        cs = []
+        for kind, x in out[i]['seq']:
+            if kind == 'run': cs += by.get(x, [])
+            elif depth < 40: cs += all_chars(x, depth + 1)
+        memo[i] = cs; return cs
+    for i in range(len(out) - 1, -1, -1):          # children come after their parent: fill them first
+        e = out[i]
+        e['own'] = heard([c for r in e['runs'] for c in by.get(r, [])]) if e['runs'] else ''
+        # the whole text only where it is compared (a heading, a table cell): a Document's would be the whole PDF's
+        e['text'] = heard(all_chars(i)) if HEADING.fullmatch(e['role'] or '') or e['role'] in ('TH', 'TD') else e['own']
+        if e['page'] is None:                      # a grouping tag with no /Pg: the page of its first kid that has one
+            e['page'] = next((out[k]['page'] for k in e['kids'] if out[k]['page']), None)
+    return out
+
+def _owners(els):
+    """The tags that hold marked content of their own, in tree order (what a reader hears, tag by tag)."""
+    return [e for e in els if e['runs']]
+
+def _okey(e):
+    t = _key(e['own']); return (e['role'], t) if t else (e['role'], e['page'], len(e['runs']))
+
+def _pairs(a, b):
+    """Index pairs (i in a, j in b) of the longest matching runs of two key lists."""
+    sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    return [(blk.a + k, blk.b + k) for blk in sm.get_matching_blocks() for k in range(blk.size)]
+
+def order(base, ed):
+    """Pages where tags that hold content in both files are read at a new place in the order: [{page, moved, text}], page
+    order; text is the first moved tag's. Tags only in one file (new, removed, text changed) never count."""
+    ob, oe = _owners(base), _owners(ed)
+    kb, ke = [_okey(e) for e in ob], [_okey(e) for e in oe]
+    common = collections.Counter(kb) & collections.Counter(ke)
+    def only(es, ks):
+        left, out = dict(common), []
+        for e, k in zip(es, ks):
+            if left.get(k, 0) > 0: left[k] -= 1; out.append((e, k))
+        return out
+    a, b = only(ob, kb), only(oe, ke)
+    kept = {j for _, j in _pairs([k for _, k in a], [k for _, k in b])}
+    pages = {}
+    for j, (e, _) in enumerate(b):
+        if j in kept or not e['page']: continue
+        p = pages.setdefault(e['page'], {'page': e['page'], 'moved': 0, 'text': _clip(e['own'] or e['text'])})
+        p['moved'] += 1
+    return [pages[p] for p in sorted(pages)]
+
+def headings(base, ed):
+    """Headings added, removed or given a new level: [{page, change: added|removed|level, text, level | before, after}].
+    Paired by their text (in order), so a heading whose words changed is one removed and one added."""
+    hb = [e for e in base if HEADING.fullmatch(e['role'] or '')]
+    he = [e for e in ed if HEADING.fullmatch(e['role'] or '')]
+    pairs = _pairs([_key(e['text']) for e in hb], [_key(e['text']) for e in he])
+    pa, pe, out = {i for i, _ in pairs}, {j for _, j in pairs}, []
+    free = collections.defaultdict(list)            # a heading read at another place (a moved section) is paired too:
+    for j, e in enumerate(he):                      # its move is order_pages', not a heading removed and one added
+        if j not in pe: free[_key(e['text'])].append(j)
+    for i, e in enumerate(hb):
+        if i not in pa and free.get(_key(e['text'])):
+            j = free[_key(e['text'])].pop(0); pairs.append((i, j)); pa.add(i); pe.add(j)
+    for i, j in pairs:
+        if hb[i]['role'] != he[j]['role']:
+            out.append({'page': he[j]['page'], 'change': 'level', 'text': _clip(he[j]['text']), 'before': hb[i]['role'], 'after': he[j]['role']})
+    out += [{'page': e['page'], 'change': 'removed', 'text': _clip(e['text']), 'level': e['role']} for i, e in enumerate(hb) if i not in pa]
+    out += [{'page': e['page'], 'change': 'added', 'text': _clip(e['text']), 'level': e['role']} for j, e in enumerate(he) if j not in pe]
+    return sorted(out, key=lambda x: (x['page'] or 0, ('level', 'removed', 'added').index(x['change'])))
+
+def _rows(els, i, depth=0):
+    """A table's rows (through THead/TBody/TFoot), each a list of (TH|TD, scope, rowspan, colspan, text key)."""
+    rows = []
+    for k in els[i]['kids']:
+        r = els[k]['role']
+        if r == 'TR':
+            rows.append([(els[c]['role'], els[c]['attrs'].get('Scope', ''), els[c]['attrs'].get('RowSpan', '1'),
+                          els[c]['attrs'].get('ColSpan', '1'), _key(els[c]['text'])) for c in els[k]['kids'] if els[c]['role'] in ('TH', 'TD')])
+        elif r in SECTIONS and depth < 3: rows += _rows(els, k, depth + 1)
+    return rows
+
+def tables(base, ed):
+    """Tables whose structure changed: [{page, change: 'structure', rows: [before, after], header_cells: [before, after],
+    scope_changed, cells_changed}], or {page, change: 'added'|'removed', rows}. Tables are paired by their text, then
+    the ones left by page, in order; text alone changing in a cell is a text change, not counted here."""
+    def tabs(els): return [{'page': els[i]['page'], 'rows': _rows(els, i)} for i, e in enumerate(els) if e['role'] == 'Table']
+    tb, te = tabs(base), tabs(ed)
+    def tkey(t): return '|'.join(c[4] for r in t['rows'] for c in r)
+    pairs = _pairs([tkey(t) for t in tb], [tkey(t) for t in te])
+    pa, pe = {i for i, _ in pairs}, {j for _, j in pairs}
+    for i, t in enumerate(tb):                        # left over: the next one on the same page, in order
+        if i in pa: continue
+        j = next((j for j, u in enumerate(te) if j not in pe and u['page'] == t['page']), None)
+        if j is not None: pairs.append((i, j)); pa.add(i); pe.add(j)
+    out = []
+    for i, j in sorted(pairs):
+        a, b = tb[i]['rows'], te[j]['rows']
+        def heads(rows): return sum(1 for r in rows for c in r if c[0] == 'TH')
+        scope = cells = 0
+        for r in range(max(len(a), len(b))):
+            ra, rb = a[r] if r < len(a) else [], b[r] if r < len(b) else []
+            for c in range(max(len(ra), len(rb))):
+                ca, cb = ra[c] if c < len(ra) else None, rb[c] if c < len(rb) else None
+                if ca is None or cb is None: cells += 1
+                elif (ca[0], ca[2], ca[3]) != (cb[0], cb[2], cb[3]): cells += 1
+                elif ca[1] != cb[1]: scope += 1
+        if scope or cells:
+            out.append({'page': te[j]['page'], 'change': 'structure', 'rows': [len(a), len(b)], 'header_cells': [heads(a), heads(b)],
+                        'scope_changed': scope, 'cells_changed': cells})
+    out += [{'page': t['page'], 'change': 'removed', 'rows': len(t['rows'])} for i, t in enumerate(tb) if i not in pa]
+    out += [{'page': t['page'], 'change': 'added', 'rows': len(t['rows'])} for j, t in enumerate(te) if j not in pe]
+    return sorted(out, key=lambda x: x['page'] or 0)
+
+def removed(base, ed, ed_chars):
+    """Tags of the base file that held text, are gone from the edited file, and whose text is still on the page, now
+    outside any tag ('untagged') or marked as decoration ('artifact'): [{page, role, text, now}]. Figures are left out
+    (lib/handedit's figures_lost), and so is text that is gone (a text change)."""
+    have = collections.defaultdict(set); owned = set()
+    for e in _owners(ed):
+        have[e['page']].add(_key(e['own'])); owned.update(e['runs'])
+    loose = {}
+    def outside(pg):
+        if pg not in loose:
+            art, un = [], []
+            for c in ed_chars.get(pg, []):
+                if c.get('tag') == 'Artifact': art.append(c['text'])
+                elif c.get('mcid') is None or (pg, c.get('mcs'), c['mcid']) not in owned: un.append(c['text'])
+            loose[pg] = (_key(''.join(art)), _key(''.join(un)))
+        return loose[pg]
+    out = []
+    for e in _owners(base):
+        k = _key(e['own'])
+        if not k or e['role'] == 'Figure' or k in have.get(e['page'], ()): continue
+        art, un = outside(e['page'])
+        now = 'artifact' if k in art else 'untagged' if k in un else None
+        if now: out.append({'page': e['page'], 'role': e['role'], 'text': _clip(e['own']), 'now': now})
+    return out
+
+def _rebuilt(base, ed):
+    kb = [_key(e['own']) for e in _owners(base) if _key(e['own'])]
+    ke = {_key(e['own']) for e in _owners(ed)}
+    return len(kb) >= REBUILT_MIN and sum(1 for k in kb if k not in ke) > REBUILT * len(kb)
+
+def compare(base_path, ed_path, base_chars, ed_chars):
+    """The tag changes from base_path to ed_path (see the module docstring)."""
+    try:
+        base, ed = walk(base_path, base_chars), walk(ed_path, ed_chars)
+    except (pikepdf.PdfError, ValueError, KeyError, AttributeError, TypeError) as x:
+        return {'tags_compared': False, 'tags_why': 'the tags could not be read'}
+    if not base: return {'tags_compared': False, 'tags_why': 'the PDF it was made from has no tags'}
+    if not ed: return {'tags_compared': False, 'tags_why': 'the edited PDF has no tags'}
+    out = {'tags_compared': True}
+    if _rebuilt(base, ed):
+        out['tags_rebuilt'] = True
+        for k in ('order_pages', 'tables', 'headings', 'tags_removed'): out[k] = []
+        return out
+    for k, v in (('order_pages', order(base, ed)), ('tables', tables(base, ed)), ('headings', headings(base, ed)),
+                 ('tags_removed', removed(base, ed, ed_chars))):
+        out[k] = v[:CAP]
+        if len(v) > CAP: out[f'{k}_total'] = len(v)
+    return out

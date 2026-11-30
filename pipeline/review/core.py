@@ -852,7 +852,20 @@ def hand_edit(R, he=None):
             'outside_pages': sorted({x['page'] for x in he.get('outside_figures') or [] if x.get('page')}),
             'lost': [{'page': f.get('page'), 'alt': f.get('alt')} for f in he.get('figures_lost') or []],
             'text_differs': sorted(x['page'] for x in he.get('text_pages') or [] if not x.get('heard_same')),
-            'text_same': sum(1 for x in he.get('text_pages') or [] if x.get('heard_same'))}
+            'text_same': sum(1 for x in he.get('text_pages') or [] if x.get('heard_same')), **hand_edit_tags(he)}
+
+def hand_edit_tags(he):
+    """The tag changes (lib/tagdiff.py, #101) as the page shows them: pages, and counts (the full count when a list was
+    cut). tags_compared is None for a hand edit imported before tags were compared, so the page says nothing about them."""
+    def pages(k): return sorted({x['page'] for x in he.get(k) or [] if isinstance(x, dict) and x.get('page')})
+    def total(k): return he.get(f'{k}_total') or len(he.get(k) or [])
+    hd = [x for x in he.get('headings') or [] if isinstance(x, dict)]
+    return {'tags_compared': he.get('tags_compared'), 'tags_why': he.get('tags_why'), 'tags_rebuilt': bool(he.get('tags_rebuilt')),
+            'order_pages': pages('order_pages'), 'tables': total('tables'), 'table_pages': pages('tables'),
+            'headings': total('headings'), 'heading_pages': pages('headings'),
+            'heading_levels': [{'page': x.get('page'), 'text': x.get('text'), 'before': x.get('before'), 'after': x.get('after')}
+                               for x in hd if x.get('change') == 'level'],
+            'tags_removed': total('tags_removed'), 'removed_pages': pages('tags_removed')}
 
 def carried_words(key, v):
     """A carried decision in plain words, for the Edited by Hand summary: "contents pages (PDF 6–11)"."""
