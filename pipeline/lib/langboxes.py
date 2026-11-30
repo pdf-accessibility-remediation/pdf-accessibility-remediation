@@ -121,6 +121,45 @@ def _elements(pdf):
     return own, par
 
 
+HEADINGS = {'/H1', '/H2', '/H3', '/H4', '/H5', '/H6'}
+
+def spoken_runs(pdf_path):
+    """Round 40 (Patrick): {(page, MCID): True when the nearest element above that run with its own spoken (or alt) text is
+    a heading (H1-H6, or a role the PDF maps to one), else False}, for every run of pdf_path (the result: the executor
+    writes a heading's spoken text there) that sits under such an element: a language tag there is never heard. A run's
+    first piece keeps its MCID through the executor's splits, so the input's (page, MCID) finds it. A Span's spoken text is
+    not counted: it covers part of a run (a word joined across a line end), and the run's other words are heard."""
+    if not pdf_path or not os.path.isfile(pdf_path): return {}
+    out = {}
+    with pikepdf.open(pdf_path) as pdf:
+        own, par = _elements(pdf)
+        st = pdf.Root.get('/StructTreeRoot'); rm = st.get('/RoleMap') if st is not None else None
+        def mapped(s):
+            for _ in range(10):
+                if s in HEADINGS or not isinstance(rm, pikepdf.Dictionary) or s not in rm: return s
+                s = str(rm[s])
+            return s
+        owner = {}                                        # element objgen -> heading or not, or None (nothing above it speaks)
+        for (pg, stm, m), e in own.items():
+            if pg is None or (pg, m) in out: continue
+            path, n, hit = [], e, None
+            for _ in range(200):
+                if n is None: break
+                if n.objgen in owner: hit = owner[n.objgen]; break
+                path.append(n.objgen)
+                if ('/ActualText' in n or '/Alt' in n) and mapped(str(n.get('/S'))) != '/Span':   # a Span's spoken text (a line-end
+                    hit = mapped(str(n.get('/S'))) in HEADINGS; break                       # hyphen's) covers part of a run, not the run
+                n = par.get(n.objgen)
+            for og in path: owner[og] = hit
+            if hit is not None: out[(pg, m)] = hit
+    return out
+
+def spoken_roles(pdf_path, keys):
+    """Round 40: spoken_runs() for the given (page, MCID) runs only; a run not found is left out (worded as text)."""
+    keys = {(p, m) for p, m in keys or () if isinstance(p, int) and isinstance(m, int)}
+    if not keys: return {}
+    return {k: v for k, v in spoken_runs(pdf_path).items() if k in keys}
+
 def _marks_langs(pdf, pages):
     """{(page, stream objnum or None, MCID): the /Lang in that run's own marks}, from each page's content and the forms
     it draws directly."""

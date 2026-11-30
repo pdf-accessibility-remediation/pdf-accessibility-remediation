@@ -953,7 +953,7 @@ def test_an_ordinary_row_is_tagged_at_the_ticked_places_only(tmp_path, monkeypat
 
 def test_round21_places_fold_page_items():
     p = page_src()
-    assert "<summary>Places (' + fmtN(r.places) + ')</summary>'" in p and 'langPFoldHtml(r) + acroFlag(r)' in p
+    assert "<summary>Places (' + fmtN(r.places) + ')</summary>'" in p and 'langPFoldHtml(r) + langSpokenNote(r) + acroFlag(r)' in p   # round 40: the spoken-text note between them
     assert "function langPFold(r) { return !langVaries(r) && !r.current && (r.places || 0) > 0; }" in p
     assert "if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));" in p   # all ticked: nothing recorded
     assert "return 'Left untagged (no place selected)';" in p and "(d.status === 'changed' ? 'Tagged at ' : 'Approved at ')" in p

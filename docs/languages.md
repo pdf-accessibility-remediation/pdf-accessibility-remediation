@@ -219,7 +219,14 @@ approved.
    another language (then it stays for a person: see [veraPDF](verapdf.md), 7.2-29).
    A tag the executor can't place (the page would look different, the words sit under an element with its own spoken
    text, …) is left out, and the page and its text stay as they were. review.md's "Not placed by the executor (N)" counts
-   these by reason. Under each reason it lists every place: the words (an excerpt), the language and the page, as
+   these by reason. A place under an element with its own spoken text gets a sentence instead of the bare reason
+   (round 40, Patrick): "2 places are left untagged: the heading on PDF 141 (printed 125), the heading on PDF 182
+   (printed 166). The word is inside a heading that has its own spoken text, which a screen reader reads instead of the
+   printed words, so a language tag would be ignored; the word is read in the language of the text around it." ("inside
+   text that has its own spoken text", and the page alone, when it is not a heading, read from the result's tag tree.)
+   The Language Tags table's "Places" leaves these places out: they are not tagged. #180 (Executor: spoken text on a
+   whole heading hides the language of words inside it) would make them taggable.
+   Under each reason it lists every place: the words (an excerpt), the language and the page, as
    `"mono no aware" (Japanese (Romanized)) · PDF 12 (printed 3)`. It shows 20 per reason; the rest are in
    `record.json` (`apply.language_parts.refused_places`, the first 200 places in all). review.html shows the same list,
    nested under each reason.

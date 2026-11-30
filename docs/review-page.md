@@ -363,8 +363,9 @@ It opens with one paragraph, the same on every PDF:
     in the PDF") takes focus.
   - **A place that can't take a tag** says why in place of its box: "This place can't be tagged: the word is drawn in two
     pieces.", "This page can't take language tags." (a run not in the tag tree, or a page whose text is rewritten from
-    OCR), or "Part of "Genji", already listed." ("Holds" or "Overlaps" for the other cases), "listed" a link to that
-    row, in an orange checked at 4.5:1 in both themes:
+    OCR), "In a heading with its own spoken text: left untagged." ("In text …" when the text with spoken text is not a
+    heading; round 40, below), or "Part of "Genji", already listed." ("Holds" or "Overlaps" for the other cases),
+    "listed" a link to that row, in an orange checked at 4.5:1 in both themes:
     a tag over a listed row's place would cost that row its tag. Only forms a person decides block a place: tagged
     ones and those with a row on the page. A form the AI left untagged with no row (an italic English "Tale of") doesn't
     stop "Tale of Genji". At "Finish Review" an addition is checked again against the choices made: one that overlaps a
@@ -515,7 +516,20 @@ All Word Forms in Acrobat":
   built from: a choice you just changed is not flagged. When such a place is inside text with its own spoken text (a
   heading whose spelling was corrected for screen readers, say), the row says so: a screen reader reads that spoken text
   in place of the words, so the word can't carry a language tag of its own there (round 18: "Māras" in two chapter
-  headings of a long book). A place the copy can't show (a page whose MediaBox doesn't
+  headings of a long book).
+- **Places left untagged inside spoken text** (round 40, Patrick; "Māras" in cadaverous, PDF 141 and PDF 182). The
+  executor leaves untagged a place inside an element with its own spoken text, which a screen reader reads instead of
+  the printed words. The current result's record lists those places, and its tag tree says whether the element is a
+  heading (H1–H6, or a role mapped to one). The row then says, while its choice tags the word form: "2 places are left
+  untagged: the heading on PDF 141, the heading on PDF 182. The word is inside a heading that has its own spoken text,
+  which a screen reader reads instead of the printed words, so a language tag would be ignored. In Acrobat these places
+  have no box; the word is read in the language of the text around it." ("inside text that has its own spoken text",
+  and the page alone, when it is not a heading.) In the row's "Places" list, "Change Places" and "Add a Word Form", such
+  a place has no box to tick: it is shown in grey with "In a heading with its own spoken text: left untagged." The
+  places are known only from a result: before one exists (the first review of a run stopped before apply) the list
+  shows them like any other place, and the executor leaves them untagged when it applies. The group's total leaves
+  them out; "Places (N)" still counts every place the list shows. #180 (Executor: spoken text on a whole heading hides
+  the language of words inside it) would make them taggable. A place the copy can't show (a page whose MediaBox doesn't
   start at 0 0, a number used by two streams) is counted under the row.
 - **How to confirm a tag** with Acrobat's own box: after "Build a Draft PDF", open a page link, select the word at the
   amber box, then in the "Accessibility Tags" panel use the options menu's "Find Tag from Selection". Acrobat selects

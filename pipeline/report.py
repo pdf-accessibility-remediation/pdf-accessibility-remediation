@@ -1408,7 +1408,13 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [line(f'**Reviewed without missing AI suggestions:** {ai_override["by"]} on {DT.day(ai_override.get("date"))}'
                    + (f' ({"; ".join(ai_override["missing"])})' if ai_override.get('missing') else ''), entry=False), '']
     by_lang = collections.Counter()
-    for i, f in tagged_: by_lang[f['lang']] += len(f['picked']) if isinstance(f.get('picked'), list) else f.get('places') or 0   # review 21 L2: chosen places only
+    spoken_ = langreq_.spoken_by_form(lp_, lang_log.get('refused_places'))   # round 40: places left untagged inside text with its own spoken text
+    def _untagged(i, f):
+        xs = spoken_.get(i) or []
+        if not isinstance(f.get('picked'), list): return len(xs)
+        runs = {(pt.split(':', 1)[0], sg.split('.', 1)[0]) for p in f['picked'] for pt in str(p).split(';') if ':' in pt for sg in pt.split(':', 1)[1].split('+')}
+        return sum(1 for x in xs if (str(x['page']), str(x['mcid'])) in runs)   # a picked id: "12:40.3-9", "12:40.3-9+41.0-4", halves joined by ";"
+    for i, f in tagged_: by_lang[f['lang']] += max((len(f['picked']) if isinstance(f.get('picked'), list) else f.get('places') or 0) - _untagged(i, f), 0)   # review 21 L2: chosen places only; round 40: not those left untagged
     if by_lang: L += ['| Language | Word forms | Places |', '|---|---:|---:|'] + [line(f'| {LT.name(k) or k} | {sum(1 for _, f in tagged_ if f["lang"] == k)} | {v} |', entry=False)
                                                                               for k, v in by_lang.most_common()] + ['']
     if exempt_: L += [line('Left untagged by the AI: ' + ' · '.join(f'{c} {({"name": "names", "english": "part of English", "indeterminate": "not words of a known language", "unsure": "not sure", "varies": "mixed"}).get(w, w or "no answer")}'
@@ -1427,8 +1433,20 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [f'**Not placed by the executor ({lang_refused}):** the page and its text stay as they were; the words are read in the book\'s language.', '']
         places_ = [x for x in lang_log.get('refused_places') or [] if isinstance(x, dict)]
         for w, c in sorted((lang_log.get('refused') or {}).items(), key=lambda x: -x[1]):
-            L.append(line(f'- {w}: {c}', entry=False))
             ps_ = by_page([x for x in places_ if x.get('why') == w])          # each place under its reason, as the record keeps it
+            if w == langreq_.SPOKEN_WHY and ps_:                              # round 40 (Patrick): which place, and what to expect
+                try:
+                    from lib import langboxes as _LB
+                    _hd = _LB.spoken_roles(os.path.join(R, PDF), {(x.get('page'), x.get('mcid')) for x in ps_})
+                except Exception: _hd = {}
+                _n = sum(1 for x in ps_ if _hd.get((x.get('page'), x.get('mcid'))))
+                _where = 'a heading' if _n == len(ps_) else 'a heading or other text' if _n else 'text'
+                L.append(line(f'- {c} place{"s are" if c != 1 else " is"} left untagged: '
+                              + ', '.join(('the heading on ' if _hd.get((x.get('page'), x.get('mcid'))) else '') + pg(x.get('page')) for x in ps_)
+                              + ('' if len(ps_) == c else f', and {c - len(ps_)} more') + f'. The word is inside {_where} that has its own spoken text, which a '
+                              'screen reader reads instead of the printed words, so a language tag would be ignored; the word is read in the language of the '
+                              'text around it.', entry=False))
+            else: L.append(line(f'- {w}: {c}', entry=False))
             shown_ = ps_[:LANG_REFUSED_SHOWN]
             L += [xl(lambda X, x=x: '  - ' + (f'"{X(x["text"])}"' if (x.get('text') or '').strip() else 'a run whose words were not recorded')
                      + (f' ({LT.name(x["lang"]) or x["lang"]})' if x.get('lang') else '') + f' · {pg(x.get("page"))}',

@@ -462,6 +462,26 @@ def rows(lp):
         if page is None or not fi or not 0 <= fi[0] < n: continue
         yield page, segs, fi[0]
 
+SPOKEN_WHY = 'under an element with its own spoken or alt text'   # apply.py's refusal (unspoken_owner): a tag there is never heard
+
+def spoken_by_form(lp, refused):
+    """Round 40 (Patrick): {form index: [refused place]}: the places the executor left untagged because they sit inside an
+    element with its own spoken (or alt) text, which a screen reader reads instead of the printed words (a chapter title
+    whose spelling the spoken text corrects). `refused`: the apply log's refused_places ({page, mcid, why, text, lang});
+    each is matched to the work order's word form by its page, its run (MCID) and its language."""
+    forms = (lp or {}).get('forms') or []
+    at = collections.defaultdict(list)
+    for pg, segs, fi in rows(lp):
+        for sg in segs: at[(pg, sg[0])].append(fi)
+    out = collections.defaultdict(list)
+    for x in refused or []:
+        if not isinstance(x, dict) or x.get('why') != SPOKEN_WHY: continue
+        fis = list(dict.fromkeys(at.get((x.get('page'), x.get('mcid'))) or []))
+        same = [i for i in fis if (forms[i].get('lang') or '').lower() == (x.get('lang') or '').lower()]
+        fi = same[0] if same else fis[0] if len(fis) == 1 else None
+        if fi is not None: out[fi].append(x)
+    return dict(out)
+
 def to_rows(fs, decisions, tag_conf=('high', 'medium'), readings=None, reasons=None):
     """Decisions → language_parts, version 2 (review 06, record size): one entry per form, with the AI's answer and whether
     it is tagged (`tag`: high or medium confidence with a language), and the places as rows [page, mcid, first, last,

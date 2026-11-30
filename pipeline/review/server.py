@@ -167,13 +167,17 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if ocr_only and not digest: digest = core.load(os.path.join(S.P(run_dir)['audit'], 'digest.json'), {}) or {}   # the kept digest, if any
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
+    # round 40 (Patrick): places the current result left untagged inside text with its own spoken text (as box_source,
+    # only from a result: none before one exists)
+    spoken = core.spoken_places(run_dir) if not ocr_only and run_dir != R else {}
+    if spoken: core.mark_spoken(items, spoken)
     adds = data['addable']
     fg = Foreground()                                 # round 22 (item 10): page images, Acrobat boxes and searches under way
     form_search, form_lock = {}, threading.Lock()      # "Add a Word Form" (#176 round 08, item 13): the PDF opens at the first search
     def word_search():
         with form_lock:
             if 's' not in form_search:
-                form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items)
+                form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items, spoken=spoken)
                 form_search['s'].pdfium_lock = render_lock   # final round: one pdfium user at a time with the page images
                 form_search['s'].fg = fg                   # round 22: its preload gives way to the foreground work
             return form_search['s']

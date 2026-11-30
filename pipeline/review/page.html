@@ -1996,7 +1996,7 @@ function langTicks(r) {                                  // the ticked places (V
   const d = state.decisions[r.id] || {}, v = VARIES[r.id];
   const all = !langUnticked(r) || (d.status === 'changed' && !Array.isArray(d.places));
   if (!Array.isArray(d.places) && all && !(v && v.places)) return new Set();   // not loaded yet: nothing to keep
-  VTICK[r.id] = new Set(Array.isArray(d.places) ? d.places : all ? v.places.map(p => p.id) : []);
+  VTICK[r.id] = new Set(Array.isArray(d.places) ? d.places : all ? v.places.filter(p => !p.spoken).map(p => p.id) : []);   // round 40: never a place left untagged
   return VTICK[r.id];
 }
 function langHasTicks(r) {                               // round 24: whether any place is ticked, loaded or not
@@ -2022,7 +2022,7 @@ function langSyncPlaces(id, r) {                         // the decision's `plac
   const v = VARIES[id];
   if (d.status === 'rejected' || r.current || !(r.ai || d.status === 'changed')) { delete d.places; return; }   // review 21 N2: "Leave Untagged" keeps no ticks
   if (!VTICK[id] || !v || !v.places) return;            // never opened: the saved choice, if any, stands
-  const all = v.places.map(p => p.id), t = VTICK[id];
+  const all = v.places.filter(p => !p.spoken).map(p => p.id), t = VTICK[id];   // round 40: every place that can be tagged
   if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));
 }
 function langPFoldHtml(r) {
@@ -2047,7 +2047,9 @@ function langVariesList(r) {
   if (v.error) return '<p class="lang-meta">' + esc(v.error) + '</p>';
   const tick = langTicks(r), n = 'lvp-' + r.id.replace(/[^A-Za-z0-9_-]/g, '_');
   return '<div class="lang-bar"><button type="button" data-lang="vall">Select All</button> <button type="button" data-lang="vnone">Clear All</button></div>' +   // round 24, item 6
-    v.places.map((p, i) => '<div class="lang-add-pl"><input type="checkbox" id="' + esc(n + '-' + i) + '" data-lang="vplace" value="' + esc(p.id) + '"' + (tick.has(p.id) ? ' checked' : '') +
+    v.places.map((p, i) => p.spoken   // round 40: no box to tick, in grey, with why
+      ? '<div class="lang-add-pl lang-meta"><span>' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</span> <span class="lang-flag">' + spokenWhy(p.spoken.heading) + '</span></div>'
+      : '<div class="lang-add-pl"><input type="checkbox" id="' + esc(n + '-' + i) + '" data-lang="vplace" value="' + esc(p.id) + '"' + (tick.has(p.id) ? ' checked' : '') +
     '> <label for="' + esc(n + '-' + i) + '">' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</label></div>').join('');
 }
 async function langVariesLoad(r) {
@@ -2084,7 +2086,7 @@ function langRowHtml(r) {
     '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form, r.italic_first) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
-    (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + langPFoldHtml(r) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
+    (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + langPFoldHtml(r) + langSpokenNote(r) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
     '<div class="lang-btns"><button type="button" data-lang="keep">' + keep + '</button>' + (drop ? '<button type="button" data-lang="drop">' + drop + '</button>' : '') + '</div>' +
     '<div class="lang-acts">' +
     '<select data-lang="change" data-lazy="1"' + (varies ? ' class="lang-vsel"' : '') + ' aria-label="' + (varies ? 'Language for the Selected Places of ' : 'Change Language for ') + esc(r.form) + '">' + opts + '</select>' +
@@ -2233,7 +2235,11 @@ function langUnplaced(u) {
 // language, and the word form is added (state.additions, kind language_form), tagged like the others when the review is
 // applied. No AI request is made. A place that can't take a tag says why in place of its box.
 let LADD = null;                                         // the last search: {res, all (every place, past the ones shown)}
+// round 40 (Patrick): a place inside a heading (or other text) with its own spoken text, which a screen reader reads instead
+// of the printed words: the executor leaves it untagged (#180 would make it taggable)
+const spokenWhy = heading => (heading ? 'In a heading' : 'In text') + ' with its own spoken text: left untagged.';
 const LADD_WHY = { pieces: () => 'This place can\'t be tagged: the word is drawn in two pieces.',
+  spoken: o => spokenWhy(o === 'heading'),
   page: () => 'This page can\'t take language tags.',
   part: (o, ad, go) => 'Part of "' + esc(o) + '", already ' + ladLink(ad, go) + '.',      // round 12 (Patrick): "listed" opens that row
   holds: (o, ad, go) => 'Holds "' + esc(o) + '", already ' + ladLink(ad, go) + '.',
@@ -2574,13 +2580,32 @@ function rowLang(r) {                                    // the language this ro
   if (d.status === 'changed') return d.value || null;
   return r.written || r.ai || r.current || null;
 }
+// Round 40 (Patrick): the places of a row the current result left untagged inside text with its own spoken text (the
+// server's `spoken`: page, heading or not), said so a person can tell which place is meant and what to expect; shown
+// while the row's choice tags the word form. The boxes' check below no longer repeats them.
+function langSpokenNote(r) {
+  const sp = r.spoken || [];
+  if (!sp.length || !rowLang(r)) return '';
+  const n = sp.length, hd = sp.filter(x => x.heading).length;
+  const where = hd === n ? 'a heading' : hd ? 'a heading or other text' : 'text';
+  return '<div class="lang-meta lang-flag">' + fmtN(n) + ' place' + (n === 1 ? ' is' : 's are') + ' left untagged: ' +
+    sp.map(x => (x.heading ? 'the heading on ' : '') + acroLink(x.page)).join(', ') + '. The word is inside ' + where +
+    ' that has its own spoken text, which a screen reader reads instead of the printed words, so a language tag would be ignored. In Acrobat ' +
+    (n === 1 ? 'this place has' : 'these places have') + ' no box; the word is read in the language of the text around it.</div>';
+}
 function acroFlag(r) {                                   // the check, only while the row's choice is the one the tags were built from
   const b = BOXES || {}, f = (b.flags || {})[r.form_key], ns = (b.not_shown || {})[r.form_key];
   let h = '';
-  if (f && b.source !== 'input' && String(rowLang(r) || '').toLowerCase() === String(f.lang || '').toLowerCase())
-    h += '<div class="lang-meta lang-flag">' + fmtN(f.count) + ' place' + (f.count === 1 ? '' : 's') + ' where the tag does not cover the word: ' + f.pages.map(acroLink).join(', ') +
-      ((f.spoken_pages || []).length ? '. ' + (f.spoken_pages.length === f.count ? (f.count === 1 ? 'It is' : 'They are') : 'On ' + f.spoken_pages.map(p => 'PDF ' + esc(p)).join(', ') + ' it is') +
-        ' inside text that has its own spoken text (often a heading whose spelling was corrected for screen readers), which a screen reader reads in its place, so the word cannot have a language tag of its own there.' : '') + '</div>';   // round 18 (Patrick's paid run: "Māras" in two chapter headings)
+  if (f && b.source !== 'input' && String(rowLang(r) || '').toLowerCase() === String(f.lang || '').toLowerCase()) {
+    // round 40: the places langSpokenNote names are not counted again here; a draft's flag with spoken places the
+    // result did not have (r.spoken empty) keeps round 18's sentence
+    const said = new Set((r.spoken || []).map(x => x.page)), pages = f.pages.filter(p => !said.has(p)), cnt = f.count - (f.pages.length - pages.length);
+    const spk = (f.spoken_pages || []).filter(p => !said.has(p));
+    if (cnt > 0 && pages.length)
+      h += '<div class="lang-meta lang-flag">' + fmtN(cnt) + ' place' + (cnt === 1 ? '' : 's') + ' where the tag does not cover the word: ' + pages.map(acroLink).join(', ') +
+        (spk.length ? '. ' + (spk.length === cnt ? (cnt === 1 ? 'It is' : 'They are') : 'On ' + spk.map(p => 'PDF ' + esc(p)).join(', ') + ' it is') +
+          ' inside text that has its own spoken text (often a heading whose spelling was corrected for screen readers), which a screen reader reads in its place, so the word cannot have a language tag of its own there.' : '') + '</div>';   // round 18 (Patrick's paid run: "Māras" in two chapter headings)
+  }
   if (ns) h += '<div class="lang-meta">' + fmtN(ns) + ' place' + (ns === 1 ? '' : 's') + ' could not be shown in Acrobat.</div>';
   return h;
 }
