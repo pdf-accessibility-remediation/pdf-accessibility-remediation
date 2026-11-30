@@ -27,13 +27,21 @@ def norm(text):
     """The form as recorded: NFC, single spaces."""
     return ' '.join(unicodedata.normalize('NFC', str(text or '')).split())
 
+APOSTROPHES = "'\u2019\u2018\u02bc"                  # round 28 (Patrick): ' ’ ‘ ʼ, dropped when matching; the ʻokina
+_APOS = str.maketrans('', '', APOSTROPHES)             #   (U+02BB) is a letter and stays ("paʻu" is not "pau")
+
+def unapos(text):
+    """The text without apostrophes (APOSTROPHES): "Ton'ishō", "Ton’ishō" and "Tonishō" match."""
+    return str(text or '').translate(_APOS)
+
 def key(text):
-    """Two forms are the same word form when this is equal: case and spacing ignored, marks kept (review 07 §2.3)."""
-    return norm(text).casefold().replace(' ', '')
+    """Two forms are the same word form when this is equal: case, spacing and apostrophes ignored (round 28), marks kept
+    (review 07 §2.3)."""
+    return unapos(norm(text).casefold().replace(' ', ''))
 
 def fold(text):
-    """Marks and case removed, for the page filter and for "Found with different letters"."""
-    d = unicodedata.normalize('NFD', str(text or '')).casefold()
+    """Marks, case and apostrophes removed, for the page filter and for "Found with different letters"."""
+    d = unicodedata.normalize('NFD', unapos(text)).casefold()
     return unicodedata.normalize('NFC', ''.join(c for c in d if not unicodedata.combining(c)))
 
 _NONWORD = re.compile(r"[^\wʻʼ'’‘ʻ]+")
@@ -239,6 +247,9 @@ class Search:
         if not out:
             return {'state': 'not_found', 'form': form, 'variants': self._variants(ws, words)}
         english = all(langcands.in_english(w) for w in words)
+        printed = collections.Counter(p['text'] for p in out if p.get('ok') and p.get('text')).most_common(1)
+        if printed and printed[0][0] != form and key(printed[0][0]) == key(form):   # round 28: typed with another apostrophe
+            form = printed[0][0]                                                        #   (or none): recorded as printed
         return {'state': 'found', 'form': form, 'places': out, 'total': len(out), 'ok': sum(1 for p in out if p['ok']),
                 'english': english, **({'ai_left': ai_left} if ai_left else {})}
 

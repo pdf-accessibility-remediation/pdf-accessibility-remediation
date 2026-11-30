@@ -704,13 +704,14 @@ def match_phrase(words, only, idx, emit, adjacent, italic, places):
     """Every occurrence of the phrase `only` (phrase_words) in the page's words, as places through emit() (which appends
     to `places`), each carrying `occ` (its occurrence's number on the page): one occurrence is two places when a word
     broken at a line end has its halves in two runs, or when the phrase runs on into a run that is not the next one of
-    the same element (adjacent). Words compare case-folded, marks kept; a broken word compares joined, without and with
-    its hyphen."""
-    want = [w.casefold() for w in only]
+    the same element (adjacent). Words compare case-folded, marks kept, apostrophes ignored (round 28); a broken word
+    compares joined, without and with its hyphen."""
+    ap = str.maketrans('', '', "'\u2019\u2018\u02bc")   # round 28 (Patrick): apostrophes ' ’ ‘ ʼ ignored, the ʻokina kept
+    want = [w.casefold().translate(ap) for w in only]
     if not want: return
     def forms(x):
-        t = unicodedata.normalize('NFC', x.get('joined', x['text'])).casefold(); out = {t}
-        if 'hy_to' in x: out.add(unicodedata.normalize('NFC', x['text'] + '-' + x['hy_to']['text']).casefold())
+        t = unicodedata.normalize('NFC', x.get('joined', x['text'])).casefold().translate(ap); out = {t}
+        if 'hy_to' in x: out.add(unicodedata.normalize('NFC', x['text'] + '-' + x['hy_to']['text']).casefold().translate(ap))
         return out
     def runs_of(x): return [idx[id(c)][0] for c in x['chars'] if id(c) in idx]
     def usable(x): return bool(x['text']) and bool(x['chars']) and 'joined_from' not in x

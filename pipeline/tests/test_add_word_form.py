@@ -1226,3 +1226,23 @@ def test_round26_page_items():
     assert ".form-pill { font-weight: 700; color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line);" in p
     assert "box-decoration-break: clone;" in p and p.count("--pill-bg: #") == 2
     assert "for (const m of t.matchAll(/\\[([^\\[\\]]+)\\]/g)) if (f && pillKey(m[1]) === pillKey(f))" in p
+
+
+# ------------------------------------------------------------------ round 28 (Patrick): apostrophes ignored
+def test_the_search_ignores_apostrophes_but_not_the_okina(tmp_path):
+    """Item 6: ' ’ ‘ and ʼ are dropped when matching (the key, the page filter, the places), so "Ton'ishō", "Tonishō" and
+    "Ton’ishō" all find "Ton’ishō", recorded as printed; "Tonisho" (no macron: marks count in matching) gets "Found with
+    different letters: Ton’ishō". The ʻokina is a letter: "pau" doesn't find "paʻu"."""
+    src = langpdf.build(str(tmp_path / 'apos.pdf'), [{'font': 'F2', 'text': 'Notes of Ton’ishō and the Ton’ishō end'},
+                                                     {'font': 'F2', 'text': 'She wore a paʻu skirt'}])
+    s = addform.Search(src, {})
+    for typed in ('Ton’ishō', "Ton'ishō", 'Tonishō', 'Ton‘ishō'):
+        r = s.find(typed)
+        assert r['state'] == 'found' and r['total'] == 2 and r['form'] == 'Ton’ishō', (typed, r)
+    r = s.find('Tonisho'); assert r['state'] == 'not_found' and r['variants'] == ['Ton’ishō']
+    assert s.find('paʻu')['state'] == 'found'
+    r = s.find('pau'); assert r['state'] == 'not_found' and r['variants'] == []
+    assert addform.key("Ton'ishō") == addform.key('Ton’ishō') != addform.key('Tonisho') and addform.key('paʻu') != addform.key('pau')
+    s2 = addform.Search(src, {'version': 2, 'forms': [{'key': 'marks|Ton’ishō', 'form': 'Ton’ishō', 'tag': True, 'lang': 'ja-Latn'}], 'parts': []})
+    assert s2.find("Ton'ishō")['state'] == 'listed'                                   # the row of the same form, any apostrophe
+    assert "const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\\s'\\u2019\\u2018\\u02bc]+/g, '');" in page_src()

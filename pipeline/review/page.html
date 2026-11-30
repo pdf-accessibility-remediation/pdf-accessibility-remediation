@@ -2307,7 +2307,7 @@ async function langAddFind() {
   out.innerHTML = langAddResultHtml(b);
   document.getElementById('langAddH').focus();            // review 07 §2.5, round 12: focus on the summary line
 }
-const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/\s+/g, '');
+const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s'\u2019\u2018\u02bc]+/g, '');   // round 28: apostrophes too, as the server's key()
 function langAddPicked() {
   return new Set([...document.querySelectorAll('#langAddResult input[data-pid]')].filter(x => x.checked).map(x => x.dataset.pid));
 }

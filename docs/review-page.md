@@ -305,7 +305,9 @@ It opens with one paragraph, the same on every PDF:
   in the page's grey and a little smaller (15 px; round 22), its target still 28 × 28 px (WCAG 2.5.8 asks 24); a hidden
   message takes no space, so the summary line sits 4 px under the field (round 21).
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
-    marks kept, a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
+    apostrophes (' ’ ‘ ʼ) ignored (round 28, Patrick: "Ton'ishō", "Ton’ishō" and "Tonishō" all find "Ton’ishō", and the
+    form added is recorded as the PDF prints it; the ʻokina, U+02BB, is a letter, so "pau" doesn't find "paʻu"), marks
+    kept (a form typed without them, "Tonisho", gets "Found with different letters: "Ton’ishō""), a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
     finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
     longer run of characters, since that text has no spaces between words. A search takes about a second (cadaverous:
     "Kyoto", 18 places, 1.5 s) once the PDF's text is read; see "The places' text, read in the background" below.
