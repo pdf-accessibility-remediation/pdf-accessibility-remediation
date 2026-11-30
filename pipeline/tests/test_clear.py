@@ -24,7 +24,7 @@ def shipped_run(t, downloaded=True, shipped=True):
     (R / 'bk_remediated.pdf').write_bytes(pdf)
     (R / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf', 'output': 'bk_remediated.pdf', 'output_sha256': sha(pdf), 'pages': 3},
                                               'run': {'started': '2026-11-01T10:00:00'}, 'review': {'session': '001'}}))
-    for f, b in (('review.md', b'# r'), ('review.html', b'<html></html>'), ('han_review.csv', b'a,b'), ('workorder.ai.json', b'{}'),
+    for f, b in (('review.md', b'# r'), ('review.html', b'<html></html>'), ('workorder.ai.json', b'{}'),
                  ('reviews/versions/ai/bk_remediated.pdf', b'%PDF ai'), ('reviews/versions/ai/record.json', b'{"document": {"output": "bk_remediated.pdf"}}'),
                  ('reviews/versions/001/bk_remediated.pdf', b'%PDF 001'), ('reviews/versions/001/review.md', b'# 1'),
                  ('reviews/versions/001/record.json', b'{"document": {"output": "bk_remediated.pdf"}}'),

@@ -234,3 +234,25 @@ def test_a_second_halfs_place_does_not_renumber_the_forms():
     h = {**place(1, 2, 0, 5, 'exploitation', ['unknown'], 1), 'form': 'twentyexploitation', 'half': True}
     assert [f['form'] for f in langreq.forms([h, a, b])] == ['kiore', 'twentyexploitation'] == [f['form'] for f in langreq.forms([a, b])]
     assert len(langreq.forms([h, a, b])[1]['places']) == 2
+
+
+def test_a_null_text_language_reads_as_none_only_with_an_untagged_reason():
+    """Patrick (#176 round 10, review 09 item 3): "null" written as text (case and spacing ignored) is no language when the
+    reason leaves the word untagged (english, name, indeterminate); with language, unsure or varies it stays a refused tag,
+    a "No AI answer" row. round08/paid2's 43 such answers all carried english, name or indeterminate."""
+    from lib import langreq
+    ids = {str(n) for n in range(1, 8)}
+    rep = json.dumps({'decisions': [
+        {'id': '1', 'lang': 'null', 'confidence': 'high', 'why': 'english'},
+        {'id': '2', 'lang': ' NULL ', 'confidence': 'medium', 'why': 'name'},
+        {'id': '3', 'lang': 'Null', 'confidence': 'medium', 'why': 'indeterminate'},
+        {'id': '4', 'lang': 'null', 'confidence': 'high', 'why': 'language'},
+        {'id': '5', 'lang': 'null', 'confidence': 'low', 'why': 'unsure'},
+        {'id': '6', 'lang': 'null', 'confidence': 'medium', 'why': 'varies'},
+        {'id': '7', 'lang': None, 'confidence': 'high', 'why': 'english'}]})
+    out, dropped = langreq.parse(rep, ids)
+    assert {i: out[i]['lang'] for i in ('1', '2', '3', '7')} == {'1': None, '2': None, '3': None, '7': None}
+    assert sorted((d['id'], d['code']) for d in dropped) == [('4', 'tag'), ('5', 'tag'), ('6', 'tag')]
+    fs = [{'id': i, 'form': f'w{i}', 'class': ['unknown'], 'group': 'unknown', 'places': [{'page': 1, 'mcid': 0, 'first': 0, 'last': 1, 'text': 'ab'}]}
+          for i in ('1', '2', '3')]
+    assert not any(langreq.needs_person(f, out[f['id']]) for f in fs)                    # no row for any of the three

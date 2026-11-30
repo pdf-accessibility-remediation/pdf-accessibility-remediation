@@ -7,7 +7,7 @@ Each run is a dict:
     text      the text to draw (one string), or body: a list of content-stream lines drawn between the marks
     font      F1 Helvetica (WinAnsi) · F2 two-byte Type0 Identity-H with a bfchar ToUnicode map · F3 a simple font whose
               /Differences names macron glyphs and that has no ToUnicode map · F4 a simple font with a bfrange map ·
-              F5 a Type3 font · F6 Helvetica-Oblique (italic)
+              F5 a Type3 font · F6 Helvetica-Oblique (italic) · F7 Helvetica-Oblique with F3's macron codes (italic, ō ā ū ī)
     outside   True: the marks sit outside the text object (BDC BT … ET EMC), as in many InDesign books
     lang      a /Lang written inside the run's marks (the BDC), as most born-digital books carry 'en-US'
     tag       the structure type (P by default); span_lang: the run is already a Span with this /Lang
@@ -30,7 +30,7 @@ def _cmap(entries, ranges=()):
             + (f'{len(ranges)} beginbfrange\n{rng}endbfrange\n' if ranges else '')
             + 'endcmap\nCMapName currentdict /CMap defineresource pop\nend\nend\n').encode()
 
-T0_CHARS = [chr(c) for c in range(32, 127)] + list('ōāūīʻēŚṣṇ') + ['ﬁ'] + list('地獄と極楽中文한국어')   # CJK appended: earlier codes unchanged
+T0_CHARS = [chr(c) for c in range(32, 127)] + list('ōāūīʻēŚṣṇ') + ['ﬁ'] + list('地獄と極楽中文한국어') + ['\u2019']   # appended: earlier codes unchanged (’, round 28)
 
 def t0_hex(text):
     """F2's codes for text, as a hex string; 'ﬁ' stands for one ligature glyph that reads as 'fi'."""
@@ -66,11 +66,14 @@ def fonts(pdf):
                             FontMatrix=[0.001, 0, 0, 0.001, 0, 0], FirstChar=97, LastChar=122, Widths=[500] * 26,
                             Encoding=pikepdf.Dictionary(Type=pikepdf.Name.Encoding, Differences=pikepdf.Array([97] + [pikepdf.Name(f'/g{c}') for c in 'abcdefghijklmnopqrstuvwxyz'])),
                             CharProcs=pikepdf.Dictionary({f'/g{c}': glyph for c in 'abcdefghijklmnopqrstuvwxyz'}), Resources=pikepdf.Dictionary())
-    return pikepdf.Dictionary(F1=helv, F2=t0, F3=f3, F4=f4, F5=f5, F6=obl)
+    f7 = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name('/Helvetica-Oblique'),
+                            Encoding=pikepdf.Dictionary(Type=pikepdf.Name.Encoding, BaseEncoding=pikepdf.Name.WinAnsiEncoding,
+                                                        Differences=pikepdf.Array([128] + [pikepdf.Name(n) for n in F3_NAMES])))
+    return pikepdf.Dictionary(F1=helv, F2=t0, F3=f3, F4=f4, F5=f5, F6=obl, F7=f7)
 
 def show(font, text):
     if font == 'F2': return f'{t0_hex(text)} Tj'
-    if font == 'F3': return f'{f3_hex(text)} Tj'
+    if font in ('F3', 'F7'): return f'{f3_hex(text)} Tj'
     return f'{lit(text)} Tj'
 
 def build(path, runs, doc_lang='en', step=40):

@@ -346,8 +346,8 @@ def test_the_estimate_of_missing_marks_with_none_in_the_layer():
     assert m == {'per_100': 100, 'ocr': 222, 'layer': 0, 'sample': 3, 'pages': [4, 7]}
     assert G.marks_sentence(m) == ('All 222 accented letters a fresh OCR reading found on 3 sample pages are missing from the OCR text '
                                    '(PDF 4, PDF 7): the spoken text drops their tone marks and accents there, and most likely on the '
-                                   'other pages. Correct the text before approving it (PAGE_READS=all has the AI read the pages whole, '
-                                   'see docs/ocr-words.md).')
+                                   'other pages. Correct the text before approving it (the AI can be asked to read these pages whole; '
+                                   'see the OCR documentation).')   # review 25 I
     assert O.marks_words(m).startswith('On the 3 sample pages checked during intake, a new OCR reading found 222 letters with accent '
                                        'marks (ex. ā, ǐ), and the book\'s OCR text has none of them.')
 

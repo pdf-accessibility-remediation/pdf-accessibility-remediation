@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run November 19, 2026, at 7:20 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run November 30, 2026, at 12:25 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.1s · audit 74.3s · reuse saved reply 1.9s · apply 130.9s · verify 83.0s · total 292.2s
+Time: intake 1.3s · audit 40.2s · reuse saved reply 1.3s · apply 112.8s · verify 60.2s · total 215.8s
 
 ## Overview
 
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Figures: none below 150 ppi: 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 96 ppi on PDF 336 (printed 321); 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| 35 Han-only runs need Japanese or Chinese (han_review.csv) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-deferred-by-the-executor) |
+| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-deferred-by-the-executor) |
 | Cover figure (obj 21024 0) is the last container in the reading order (Article on PDF 1, after the Index) | PDF 1 (printed Cover) | [§10](#10-deferred-by-the-ai) |
 | Caption of Figure 5.2 (map of Afro-Asian conferences) has reversed, garbled text in the text layer (e.g. 'y… | PDF 318 (printed 303) | [§10](#10-deferred-by-the-ai) |
 | Index text layer: page numbers are missing or out of order in many entries (e.g. 'Aboriginal Australians, ,… | PDF 368 (printed 353), PDF 386 (printed 371) | [§10](#10-deferred-by-the-ai) |
@@ -286,7 +286,7 @@ Reviewer note from the AI: The tree is already well tagged by InDesign, with a c
 
 ### 11. Deferred by the Executor
 
-- **35 Han-only CJK runs** need a Japanese / Chinese decision: fill in `han_review.csv`.
+- **35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 
 ### 12. Language Tags
@@ -295,6 +295,9 @@ Words and passages in another language get a language tag, so a screen reader sw
 
 **Words not tagged (1):** each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another language; the list gives their pages.
 "Ngô" (PDF 88 (printed 73))
+
+Runs of kana tagged Japanese by the fixed rule: 10
+Runs of Hangul tagged Korean by the fixed rule: 2
 
 ## What Was Changed
 
@@ -315,12 +318,15 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: joined existing Link | 4029 |
 | links: URL-only description replaced by the sentence around it | 19 |
 | structure: empty tag removed (proven empty) | 1 |
+| hyphens: word joined across a line end (spoken text) | 1780 |
 | language: /Lang spelling tidied | 32 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
 
+Line-end hyphens (checklist 3.3): 1,780 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 237 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 86 were refused by a check).
+
 ## Accessibility Evaluation
 
-A person evaluates this version of `globalasias_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page (or with manual_checks.py; docs/release.md). The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
+A person evaluates this version of `globalasias_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
 
 **PAC 2026.** Open `globalasias_remediated.pdf` in PAC 2026 (https://pac.pdf-accessibility.org/en, Windows) and run its WCAG check. Anything it fails that is not listed above is a gap in the automated checks: note it in the issue tracker. Each item is Pass, Fail or Not Applicable, with notes:
 

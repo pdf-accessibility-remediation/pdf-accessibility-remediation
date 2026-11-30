@@ -165,10 +165,10 @@ def test_group_approvals_and_reading_rule_tags_are_listed_in_review_md(tmp_path)
     assert f['極楽']['group_approval'] == {'button': 'printed_reading', 'lang': 'ja', 'evidence': 'the reading printed beside it: と'}
     assert sorted((p['form'], p['lang']) for p in langreq.expand(rec['workorder']['language_parts'])) == [('中文', 'zh'), ('地獄', 'zh'), ('地獄', 'zh'), ('極楽', 'ja')]
     md = open(R / 'review.md', encoding='utf-8').read()
-    assert 'Decided by the reading printed beside the characters at every place, not by the AI (#123): 1 word form in Chinese characters (Japanese 1)' in md
-    assert ('**Approved in a group approval (2 word forms):** Approve Characters with Matching Readings: 1 · '
+    assert 'Decided by the reading printed beside the characters at every place, not by the AI: 1 word form in Han characters (Japanese 1)' in md
+    assert ('**Approved in a group approval (2 word forms):** Approve Forms with Matching Readings: 1 · '
             'Approve Forms Decided by Their Printed Reading: 1') in md or ('**Approved in a group approval (2 word forms):** '
-            'Approve Forms Decided by Their Printed Reading: 1 · Approve Characters with Matching Readings: 1') in md
+            'Approve Forms Decided by Their Printed Reading: 1 · Approve Forms with Matching Readings: 1') in md
     assert '- "極楽": Japanese · Printed Reading · the reading printed beside it: と' in md
     assert '- "地獄": Chinese · Matching Readings · the reading printed beside it: Zhongwen' in md
     assert '- "極楽": Japanese (by the reading printed beside it) (group approval) · 1 place' in md

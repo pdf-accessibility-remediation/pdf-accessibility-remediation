@@ -36,12 +36,14 @@ CONTEXT = CTX['size']           # kept for callers that read the old name
 SNIPPETS_PER_FORM = 2           # contexts per form: the first place, and one more (italic vs roman, or a later chapter)
 FORMS_PER_REQUEST = 150
 LOCAL = ('cjk:kana', 'cjk:hangul')                     # decided locally (lib/scripts.py), never sent
-ORDER = ['existing', 'cjk', 'marks', 'hawaiian', 'script', 'passage', 'accented', 'latin', 'unknown']   # request order (review 02, L4)
+ORDER = ['existing', 'cjk', 'marks', 'hawaiian', 'script', 'passage', 'accented', 'latin', 'unknown', 'italic_english']   # request order (review 02, L4);
+                                                    # italic words on the English list last (#176 item 7 c): held back first
 WHY = {'language', 'name', 'english', 'indeterminate', 'unsure', 'varies'}
 CONF = {'high', 'medium', 'low'}
 
 def group_of(classes):
-    c = classes[0] if classes else 'unknown'
+    classes = [c for c in classes if c != 'italic_english'] or classes   # a real candidate's phrase that took in an italic
+    c = classes[0] if classes else 'unknown'                            # English-list word keeps its own group (#176 item 7 c)
     for g in ORDER:
         if c == g or c.startswith(g + ':') or c.startswith(g): return g
     return 'unknown'
@@ -315,6 +317,8 @@ def echo_ok(e, i, forms, owners):
     k = _loose(e)
     return bool(k) and owners.get(k) == {i}
 
+NULL_TEXT_OK = ('english', 'name', 'indeterminate')   # reasons for which a language given as the text "null" reads as none
+
 def parse(text, ids, forms=None, marks=None):
     """The model's reply text → ({id: decision}, dropped). A decision: {lang (or None), confidence, why, note?}. A
     decision is dropped when its id is unknown or repeated, its form echo fits no item or another (echo_ok; marks: the
@@ -345,6 +349,10 @@ def parse(text, ids, forms=None, marks=None):
         if not isinstance(d, dict): drop(None, 'invalid', 'not an object'); continue
         i = str(d.get('id'))
         lang = langtag.without_suppressed_script(d.get('lang')); conf = d.get('confidence'); why = d.get('why')   # 'ms-Latn' → 'ms' (#137)
+        if isinstance(lang, str) and lang.strip().lower() == 'null' and why in NULL_TEXT_OK:
+            lang = None                              # Patrick (#176 round 10): the language written as the text "null" with a
+                                                     # reason that leaves the word untagged is no language; with any other
+                                                     # reason it stays an unwritable tag (a "No AI answer" row)
         if i not in ids: drop(i, 'unknown_id', 'unknown id', d); continue
         if i in out: drop(i, 'twice', 'answered twice', d); continue
         if forms and 'form' in d and not echo_ok(d['form'], i, forms, owners):     # the form echo (review 06, L1): an id off by one
@@ -366,7 +374,7 @@ NO_ANSWER = ('echo', 'tag', 'invalid', 'not_answered', 'cut_off', 'failed', 'unr
 KIND_WORDS = {'existing': 'language tags already in the PDF', 'cjk': 'words in Chinese, Japanese or Korean characters',   # #159: plain names
               'marks': 'words with macrons or other marks', 'hawaiian': 'Hawaiian-looking words', 'script': 'words in other scripts',
               'passage': 'passages', 'accented': 'words with accents', 'latin': 'other Latin-script words',
-              'unknown': 'words not in the English word list'}
+              'unknown': 'words not in the English word list', 'italic_english': 'italic words in the English word list'}
 
 def no_answer(ids, dropped, finish=None):
     """{id: NO_ANSWER code} for one request's ids with no decision: echo, tag or invalid from the id's own dropped answer;
@@ -401,9 +409,11 @@ NON_LATIN = ('cjk:', 'script:')
 
 def needs_person(f, d):
     """True when a form's place must be decided by a person even untagged (review 02, M6): CJK or another non-Latin
-    script the AI left untagged or low, an existing tag, or a form with no decision at all."""
+    script the AI left untagged, any answer of low confidence (a guess, with or without a language: the prompt promises
+    a person sees it; note 6e, #176 round 08, 127 rows on the 19 reference books), an existing tag, or a form with no
+    decision at all."""
     non_latin = any(c.startswith(NON_LATIN) for c in f['class'])
-    return f['group'] == 'existing' or not d or (non_latin and (not d.get('lang') or d.get('confidence') == 'low'))
+    return f['group'] == 'existing' or not d or d.get('confidence') == 'low' or (non_latin and not d.get('lang'))
 
 # ---- the rows of language_parts, version 2 and 3: the one reader (review 02, H2). Every other module reads rows through
 # rows() and has_forms(), never by a row's length or the version number: a version 3 row is [page, [[mcid, first, last],
@@ -452,6 +462,8 @@ def rows(lp):
         if page is None or not fi or not 0 <= fi[0] < n: continue
         yield page, segs, fi[0]
 
+SPOKEN_WHY = 'under an element with its own spoken or alt text'   # apply.py's refusal (unspoken_owner): a tag there is never heard
+
 def to_rows(fs, decisions, tag_conf=('high', 'medium'), readings=None, reasons=None):
     """Decisions → language_parts, version 2 (review 06, record size): one entry per form, with the AI's answer and whether
     it is tagged (`tag`: high or medium confidence with a language), and the places as rows [page, mcid, first, last,
@@ -490,6 +502,20 @@ def to_decide(forms):
     if not pick: return list(range(len(fs)))
     return sorted(set(pick) | {i for i, f in enumerate(fs) if f.get('latin_phrase')})
 
+def row_id(page, segs):
+    """One place's id from its page and segments [[mcid, first, last], …]: the same as review/addform.place_id gives the
+    search's occurrence ("12:40.3-9", or "12:40.3-9+41.0-4" across runs), so a person's choice of places (`picked`)
+    and a search's list name places alike."""
+    if len(segs) == 1: m, a, b = segs[0]; return f'{page}:{m}.{a}-{b}'
+    return f'{page}:' + '+'.join(f'{m}.{a}-{b}' for m, a, b in segs)
+
+def picked_ok(f, page, segs):
+    """Round 18 (a word form the AI found to vary: a name in some places, a word in others): a form a person tagged at
+    chosen places only carries `picked`, the ids of those places (row_id); every other place stays untagged. A form
+    without `picked` is tagged at all its places, as before."""
+    p = f.get('picked') if isinstance(f, dict) else None
+    return p is None or row_id(page, segs) in set(p)
+
 def expand(lp):
     """language_parts of any version → the parts to tag, as dicts {page, mcid, first, last, lang, form, text?}: version 1
     as written (every part tagged), versions 2 and 3 the rows of forms with `tag` true. A version 3 row across several runs
@@ -503,10 +529,11 @@ def expand(lp):
         page, segs, *fi = parse_row(r)
         if page is None or not fi or not 0 <= fi[0] < n: continue
         f = forms[fi[0]]
-        if f.get('tag') and f.get('lang'):
+        if f.get('tag') and f.get('lang') and picked_ok(f, page, segs):   # round 18: only a person's chosen places, when chosen
             m, a, b = segs[0]
             brk = row_breaks(r) if len(segs) > 1 else None
             out.append({'page': page, 'mcid': m, 'first': a, 'last': b, 'lang': f['lang'], 'form': f.get('form'),
+                        'key': f.get('key') or f'form{fi[0]}', 'pid': row_id(page, segs),   # review 25 C: the executor records them
                         'class': f.get('class'), 'confidence': f.get('confidence'), **({'segments': segs} if len(segs) > 1 else {}),
                         **({'breaks': brk} if brk is not None and not breaks_problem(segs, brk) else {})})
     return out

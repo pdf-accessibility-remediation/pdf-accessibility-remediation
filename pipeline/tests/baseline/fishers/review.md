@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run November 19, 2026, at 7:18 PM · model `anthropic/claude-sonnet-5.5` · prompt `workorder_v12.md` (762395b72330c407) · AI cost $0.220 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run November 28, 2026, at 2:36 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.220 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.3s · audit 90.4s · reuse saved reply 1.6s · apply 148.6s · verify 56.9s · total 299.8s
+Time: intake 1.2s · audit 41.4s · reuse saved reply 1.4s · apply 110.0s · verify 43.3s · total 197.3s
 
 ## Overview
 
@@ -20,13 +20,13 @@ Time: intake 2.3s · audit 90.4s · reuse saved reply 1.6s · apply 148.6s · ve
 - Work Order Approval: Not Approved (applied without a review)
 - ✓ OCR Text Approval: Not Applicable
 - ✓ Safety Checks: Passed
-- Language Tags: Not Done (the language step was not run · 1 word not tagged)
+- Language Tags: Not Done (the language step was not run · 2 words not tagged)
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 20 (11 deferred by the AI · 1 deferred by the executor · 8 CHECK rows)  
 **AI decisions:** 95 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 61 · link descriptions that were only a URL 12 · Document root 1 · title shown in the window 1  
+**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 60 · link descriptions that were only a URL 12 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 3 WCAG rules failing before (104 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
@@ -352,8 +352,8 @@ Reviewer note from the AI: Headings were retyped one element at a time because t
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
-**Words not tagged (1):** each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another language; the list gives their pages.
-"Huỳnh" (PDF 200 (printed 175))
+**Words not tagged (2):** each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another language; the list gives their pages.
+"Hưng" (PDF 80 (printed 55)) · "Huỳnh" (PDF 200 (printed 175))
 
 ## What Was Changed
 
@@ -387,12 +387,15 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: URL-only description replaced by the sentence around it | 12 |
 | notes: unique /ID added | 60 |
 | structure: empty tag removed (proven empty) | 163 |
-| tag tree index: entries repaired | 54 |
+| hyphens: word joined across a line end (spoken text) | 699 |
+| tag tree index: entries repaired | 53 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 7 |
+
+Line-end hyphens (checklist 3.3): 699 of 783 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 84 are left as printed (34 keep their hyphen; 12 can't be told by the word list or the book; 13 sit at a page or column break, or have something between the halves; 25 were refused by a check).
 
 ## Accessibility Evaluation
 
-A person evaluates this version of `fishers_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page (or with manual_checks.py; docs/release.md). The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
+A person evaluates this version of `fishers_remediated.pdf` with PAC 2026 and a screen reader, on the app's "Accessibility Evaluation" page. The "Ready to ship?" answer needs both parts. A Fail is recorded with its note and does not hold the book back. Each result is recorded against this version of the PDF (its sha256): after a new apply it no longer counts. The evaluation is a record of what a person found, not a legal certification.
 
 **PAC 2026.** Open `fishers_remediated.pdf` in PAC 2026 (https://pac.pdf-accessibility.org/en, Windows) and run its WCAG check. Anything it fails that is not listed above is a gap in the automated checks: note it in the issue tracker. Each item is Pass, Fail or Not Applicable, with notes:
 

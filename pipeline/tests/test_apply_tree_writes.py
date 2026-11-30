@@ -97,7 +97,7 @@ def test_rule_2_k_is_read_only_through_kids():
     tree = ast.parse(open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read())
     allowed = set()
     for f in ast.walk(tree):
-        if isinstance(f, ast.FunctionDef) and f.name in ('kids', 'tree_set'): allowed |= {id(n) for n in ast.walk(f)}
+        if isinstance(f, ast.FunctionDef) and f.name in ('kids', '_kids', 'tree_set'): allowed |= {id(n) for n in ast.walk(f)}   # _kids: kids' own reader (round 21)
     bad = []
     for n in ast.walk(tree):
         if id(n) in allowed: continue

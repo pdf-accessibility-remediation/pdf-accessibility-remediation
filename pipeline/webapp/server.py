@@ -8,7 +8,7 @@ Routes (GET; requests must name this server as their host, as review/server.py c
     /api/run/<run>             a run's state for the panel
     /run/<run>/                the run's review.html with the panel added at serve time (the file is not changed); a run
                                with no review.html: the panel, review.md and a line saying there is no dashboard
-    /run/<run>/<file>          the run's own files from a fixed list: review.md, han_review.csv, the remediated PDF named
+    /run/<run>/<file>          the run's own files from a fixed list: review.md, the remediated PDF named
                                in record.json; the same under reviews/versions/<id>/. Every page has a way back:
                                /run/<run>/review.html goes to the run page; a previous result's review.html gets a bar
                                (previous result, Back to the Current Result, Review Again from This Session); review.md is
@@ -59,7 +59,7 @@ RUNS_MOD = runs                                       # find_run's own `runs` is
 from review import manual as M
 from lib import release as REL, runlock
 
-FILES = ('review.html', 'review.md', 'han_review.csv')
+FILES = ('review.html', 'review.md')
 TYPES = {'.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.pdf': 'application/pdf',
          '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png'}
 RESERVED = ('ocr',)                                          # /run/<run>/checks is the Manual Checks page (#38)

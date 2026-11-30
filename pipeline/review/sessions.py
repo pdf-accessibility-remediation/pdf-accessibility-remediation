@@ -26,7 +26,7 @@ from . import core
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
-OUT_FILES = ('record.json', 'review.md', 'review.html', 'han_review.csv')   # a version: these and the remediated PDF
+OUT_FILES = ('record.json', 'review.md', 'review.html')   # a version: these and the remediated PDF
 
 def now(): return datetime.datetime.now().isoformat(timespec='seconds')
 def say_(*a): print(*a, flush=True)

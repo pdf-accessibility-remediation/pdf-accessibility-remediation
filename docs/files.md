@@ -20,7 +20,7 @@ This page lists what each script, module and data file in the repository does. I
 | `read_pages.py` | Scanned PDFs with mostly Hawaiian pages only: sends each such page image to the AI to transcribe as printed. Paid (see [read_pages.py](#read_pagespy)) |
 | `apply.py` | The executor. Original + work order → `<original>_remediated.pdf`. pikepdf only; checks each target first and rejects what doesn't fit. Keeps its tag-tree index between steps and walks the tree again only after a write through `tree_set()`; `APPLY_TREE_CHECK=1` (tests and `tools/regression.py` only) checks that kept index against a new walk ([Testing](testing.md#applypys-kept-tag-tree-index-and-its-check-mode)) |
 | `verify.py` | Checks the result against the original, adds the WCAG checks veraPDF does not make, and runs veraPDF on the result |
-| `report.py` | Writes `review.md`, `record.json`, `han_review.csv` and `review.html`, then removes the working files (see [report.py](#reportpy)) |
+| `report.py` | Writes `review.md`, `record.json` and `review.html`, then removes the working files (see [report.py](#reportpy)) |
 | `report_html.py` | The offline dashboards: `review.html` for a run (`report.py` runs it) and, with `--summary <batch>`, `summary.html` for a batch (`batch_api.sh` runs it). Also rebuilds them for any finished run. See [Output files](output-files.md) |
 | `vera.py` | Runs veraPDF with the pinned WCAG 2.2 machine profile (which includes the PDF/UA-1 rules), and condenses its report to one entry per failed rule: WCAG or PDF/UA-only, and who can fix it (for the AI, the work-order key). `--check`; or `vera.py FILE.pdf OUT.json` on its own |
 
@@ -118,6 +118,15 @@ After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<
 ### review/
 
 `palette.css` holds the dashboards' colors, light and dark, copied from `page.html`. `report_html.py` inlines it. Keep the two in step.
+
+### review/acrobat.py and lib/langboxes.py
+
+#143 (open the PDF in Acrobat at a word form): `lib/langboxes.py` finds the boxes (every element with its own language,
+from the tag tree of a draft or the current result, or the recorded places before the tags exist), checks each place
+against the language its characters carry, and writes the review copy (Square annotations with their own appearance,
+not printing and locked, an `/OpenAction` to the page, the title marked and `/ReviewCopy` in the document
+information). `review/acrobat.py` keeps the copies (written one at a time, the newest kept) and starts Acrobat. `review/server.py`
+serves `GET /boxes`, `POST /acrobat` and `GET /review-copy/<token>.pdf`. Nothing there writes the run folder.
 
 ### review/sessions.py
 
@@ -240,6 +249,9 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/ocrwords.py` | Which OCR words in a scanned PDF look misread, and where words break (spaces, and gaps by `gaptext.py`'s rule). Used by `audit.py` for the word sheets. See [OCR words](ocr-words.md) |
 | `lib/pagereads.py` | Which scanned pages are mostly Hawaiian (`audit.py`), and how a whole-page reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
+| `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a person's "Custom Tag" against |
+| `tools/langtag_registry.py` | Converts the IANA registry's text file into `lib/langtag_registry.json`; `--changes-since DATE` lists the subtags added or deprecated after a date |
+| `review/addform.py` | "Add a Word Form" on the review page (#176 round 08): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
 | `lib/sections.py` | `review.md`'s content as data (see [lib/sections.py](#libsectionspy)) |
 | `lib/origin.py` | The AI request behind a run's work order, for the cost per page (see [lib/origin.py](#liboriginpy)) |
 | `lib/release.py` | The accessibility evaluation's rules, with no writing (see [lib/release.py](#libreleasepy)) |
@@ -253,6 +265,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/hecheck.py` | The AI's check of a hand edit: what is sent, the reply cut to it, the saved answers and the estimate; built on `lib/figpasses.py` |
 | `lib/handedit.py` | What changed in a PDF edited by hand, for `handedit.py import`: the images on each page by their data's sha256, each Figure and the images it holds, the figures whose image is new, and a copy with their old alt text removed |
 | `lib/contentops.py` | The content-stream operators `verify.py`'s untagged-content loop acts on, and the filter that asks pikepdf for those only (an inline image named `BI ID EI`, all three); the loop and the filter share this one list |
+| `lib/hyphens.py` | Words broken by a hyphen at a line end (#176): the finder, break or keep, rule 2's position test, and sponsor rule 1's check of a spoken text against the print (one copy for `apply.py` and `verify.py`). record.json's `apply.hyphens` holds the counts, the reasons words were left, and every word joined (`written`: page, printed text, spoken text, language and case); `verify.hyphens` the check and checklist 3.3's count |
 | `lib/plumb_fix.py` | Fix for pdfplumber's nested marked-content bug. Required; imported before pdfplumber reads a page |
 
 ### lib/sections.py
@@ -277,7 +290,7 @@ The default dollar limits, each kind's output room, a step's Max Estimated Cost,
 
 ### lib/costhistory.py
 
-It learns output tokens from past AI requests: the last 80 per model and kind (work order, figure request, page reading). It adds a PDF's page readings to its figure (`with_pages`). It reads the seed plus the local ledger, with each call and each PDF counted once, and it is the only code that writes the ledger. See [What a run may cost](options.md#what-a-run-may-cost).
+It learns output tokens from past AI requests: the last 80 per model and kind (work order, figure request, page reading, language request). It adds a PDF's page readings to its figure (`with_pages`). It reads the seed plus the local ledger, with each call and each PDF counted once, and it is the only code that writes the ledger. See [What a run may cost](options.md#what-a-run-may-cost).
 
 ### lib/glance.py
 

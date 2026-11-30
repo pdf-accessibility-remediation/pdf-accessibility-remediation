@@ -49,9 +49,9 @@ The executor tags CJK runs with their language where it differs from the documen
 - hangul runs: `ko`
 - kana runs: the work order's `kana_runs` (`ja` when it gives none)
 
-A run in the document's own language needs no tag: Chinese characters in a Chinese, Japanese or Korean document (Japanese kanji, Korean hanja), hangul in a Korean one, kana in a Japanese one.
+A run in the document's own language needs no tag: Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) in a Chinese, Japanese or Korean document (Japanese kanji, Korean hanja), hangul in a Korean one, kana in a Japanese one.
 
-Other language tags come from the language step, not the work order (from `workorder_v11.md`; see [Language tags](languages.md)). Han-only runs the AI leaves untagged and runs mixing CJK with Latin letters go to a reviewer (`han_review.csv`).
+Other language tags come from the language step, not the work order (from `workorder_v11.md`; see [Language tags](languages.md)). Han-only runs the AI leaves untagged and runs mixing CJK with Latin letters are listed for a reviewer in review.md, under "Deferred by the executor"; Han-only runs are decided on the review page's "Languages" section.
 
 ### Text outside the visible page
 
@@ -85,6 +85,40 @@ The font program is swapped for a blank TrueType one: each character a defined, 
 ### Spoken text
 
 The executor checks every spoken text (ActualText) against the printed characters, because the AI may describe or restructure the PDF but never write its text. It may differ only in spacing, letter case and line-end hyphens (kept or dropped). Added or changed words or punctuation are rejected. review.md lists every accepted spoken text that differs from the print, and every rejected one.
+
+### Words broken by a hyphen at a line end
+
+A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the
+hyphen a silent spoken text. The executor gives each such word one Span over both halves, with the joined word as its
+spoken text ("anthology"), on every book (`apply.py` `op_hyphens`, `lib/hyphens.py`; sponsor checklist 3.3). The spoken
+text differs from the print only by the line-end hyphen, which sponsor rule 1 allows, and no AI decides it, so no
+person's approval is needed.
+
+- **Which hyphens:** a real line end (nothing to the hyphen's right on its line within one em, nothing to the left of the
+  next word on its line within one em), and the second half is the first word of the next line in the hyphen's column:
+  more than half an em and at most 2 em below, starting within 3 em of the hyphen line's start, nothing drawn between.
+- **Break, or a hyphen the word keeps:** a number keeps the hyphen ("1960-70"), and so does a capitalized second half
+  ("Anglo-Saxon"). Then the book's own spellings decide (the word printed whole elsewhere: break; printed with a hyphen
+  inside a line: keep; both: the more frequent), then the English word list. Neither: left as printed.
+- **The Span:** each half is split off its line's run (`lib/mcsplit.py`), and the Span holds the first half, the hyphen
+  (or the publisher's own hyphen Span, which keeps its spoken text) and the second half. It is written in the language
+  step's late pass, beside the language tags, with the same render check (each edited page drawn once before and once
+  after all its edits, and the whole page compared).
+- **Time (round 21):** the step added about half to apply's time on the 19 reference books (performing 67.7 → 105.3 s,
+  dwellings 38.5 → 70.7 s). Most of it was not the render check: each split scanned its page's instructions from the
+  first one (now once per page, carried from split to split: `split_run`'s `state`), and the same large /K arrays were
+  read again and again (now kept until the next write to the tag tree, in this step and the language late pass only;
+  `APPLY_TREE_CHECK=1` compares every kept answer with a new read). The output is the same object for object.
+- **With a language tag:** a tag exactly over the word moves onto the Span (and a word whose halves were each tagged
+  whole keeps those tags inside it); a wider tag holds the Span; a tag over one half only leaves the word as printed. A
+  word is never left without a language tag it would have had: a Span that can't be written gives its tag back.
+- **Left as printed, and counted:** page and column breaks, something drawn between the halves, a half inside a link,
+  halves under different tags, OCR text, a half cut short by a space inside the word ("per-" "for mance"), a half
+  whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside the line, and the
+  words the word list and the book can't tell.
+- review.md gives one line after "What was changed": how many words were joined, and why the others are left.
+  `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left (checklist 3.3's count
+  before and after). `APPLY_HYPHENS=off` turns the step off (measurement only).
 
 ### Text rules
 

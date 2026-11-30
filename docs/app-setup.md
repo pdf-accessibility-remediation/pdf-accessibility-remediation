@@ -92,6 +92,21 @@ The app's own tests do not weaken this: they unset `VERAPDF` and give, through `
 - **Scripts:** a run page (and any report page the app serves) runs only the app's own scripts, the app's own one-line calls to them (a fixed set of nine, see [Page changes in one step](app-run-page.md#page-changes-in-one-step)) and the page's one other inline script (the report's), each inline script identified by its sha256 when it is served. A `javascript:` link in a report's text, or any other script, does not run (and report_html.py no longer makes such a link live in the first place: only "#…", http:, https: and relative paths). review.html on disk is unchanged; opened as a file it has no such policy, and no buttons.
 - **Files:** only the files the run's pages need are served, and nothing outside the runs folder (never `.env`).
 
+## Acrobat
+
+The review page's "Open in Acrobat" links (#143, see [The review page](review-page.md#open-in-acrobat)) start Adobe
+Acrobat or Acrobat Reader on this computer:
+- **macOS:** with `open -b com.adobe.Acrobat.Pro`, then `com.adobe.Reader`; the review copy opens at its page by
+  itself, so macOS asks for no permission.
+- **Windows (the app under WSL):** `Acrobat.exe` or `AcroRd32.exe`, found in the registry's App Paths through `reg.exe`
+  (both registry views, the machine's and the user's), started through WSL with `/A "page=N"`. WSL is recognized by
+  `WSL_DISTRO_NAME` or "microsoft" in `/proc/version`. The copy is written to the Windows temporary folder.
+- **Linux, or WSL without Windows interop:** no Acrobat is started; the page offers the copy in the browser.
+- **Windows-side clean-up:** each review page's copies sit in a folder of their own in the Windows temporary folder, named
+  with its process number, and a later review page removes the folders whose review page has stopped. A review page in
+  another WSL distribution can't see that number, so it may take another distribution's open review page for stopped
+  and remove its copies: run the app's review pages from one WSL distribution.
+
 ## Limits
 
 - **The review page is still review/server.py,** on its own port. The app starts it and sends the browser there.

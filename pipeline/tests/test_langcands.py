@@ -221,7 +221,8 @@ def test_shin_joins_a_title_but_not_english_beyond_it(tmp_path):
     def places(name, text):
         src = langpdf.build(str(tmp_path / name), [{'body': [f'/F1 11 Tf ' + langpdf.show('F1', 'See the anthology '),
                                                              f'/F6 11 Tf ' + langpdf.show('F6', text), f'/F1 11 Tf ' + langpdf.show('F1', ' for more.')]}])
-        return [(p['form'], p['text']) for p in langcands.book(plpages.Pages(src), doc_lang='en', grow=True)['places']]
+        return [(p['form'], p['text']) for p in langcands.book(plpages.Pages(src), doc_lang='en', grow=True)['places']
+                if p['class'] != ['italic_english']]                 # an italic English-list word's own place (#176 item 7 c) left out
     assert not langcands.common_romanized('Shin') and langcands.common_romanized('King')
     assert places('a.pdf', 'Shin kokin wakashu') == [('Shin kokin wakashu', 'Shin kokin wakashu')]
     assert places('b.pdf', 'Shin splints, kokin wakashu') == [('kokin wakashu', 'kokin wakashu')]

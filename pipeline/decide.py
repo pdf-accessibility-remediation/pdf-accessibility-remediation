@@ -132,6 +132,7 @@ prompt = open(args.prompt, encoding='utf-8').read()
 run = {'started': datetime.datetime.now().isoformat(timespec='seconds'), 'source': digest['source'],
        'prompt_file': os.path.basename(args.prompt), 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()[:16],
        'digest_sha256': hashlib.sha256(open(os.path.join(args.audit_dir, 'digest.json'), 'rb').read()).hexdigest()[:16]}
+if costs.shown_from_env(os.environ): run['shown'] = costs.shown_from_env(os.environ)   # round 20: the figures agreed to at the click
 def save(name, obj):
     with open(os.path.join(args.run_dir, name), 'w', encoding='utf-8') as f:
         f.write(obj if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False, indent=1))

@@ -71,7 +71,7 @@ While a pop-up is open (New Run, New Batch, a Trash confirmation), the page behi
 When the language of scanned pages matters for OCR, the run page asks for it (#37), with its suggestion preselected and the evidence in plain words: "Of the 3 scanned pages checked, 2 look like Japanese; 1 has no text to read (a picture or a cover)". The rules are in [Intake](intake.md).
 
 - Japanese kana → Japanese; Korean (Hangul) → Korean; Vietnamese letters → Vietnamese.
-- Chinese characters with no kana, or more than one CJK script: nothing is preselected. Japanese and Chinese are never guessed: a person picks Chinese (Traditional), Chinese (Simplified) or Japanese.
+- Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) with no kana, or more than one CJK script: nothing is preselected. Japanese and Chinese are never guessed: a person picks Chinese (Traditional), Chinese (Simplified) or Japanese.
 - Another script, or text whose script couldn't be told: asked, with English preselected when the text layer is Latin.
 - **Not asked:** the Latin script only, or no text to read on the scanned pages (a cover, a picture). The run goes on as before, OCR'd as English.
 
@@ -87,7 +87,7 @@ The full intake still checks every page to be OCR'd for Chinese, Japanese or Kor
 
 **In a batch,** each waiting PDF has its own row with its list and **Continue**. With two or more waiting, each row also has **Use for All Waiting PDFs**, which gives the language chosen on that row to every PDF still waiting.
 - A PDF whose question doesn't offer that language keeps its question, and the page names it. (Intake's CJK stop offers only Chinese, Japanese and Korean.)
-- Nothing is preselected for a PDF with Chinese characters alone: the person chose the language.
+- Nothing is preselected for a PDF with Han characters alone: the person chose the language.
 - The page follows the estimates while you answer. A language chosen but not yet sent stays chosen when the page is drawn again, and the page isn't redrawn while a language list has focus.
 - After **Continue**, focus goes to the batch's status heading; no notice repeats it.
 

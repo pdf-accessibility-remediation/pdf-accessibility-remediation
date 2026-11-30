@@ -284,7 +284,8 @@ def spend_setup(setup, **kw):
 def test_spend_binds_the_estimate_shown(setup):
     s, R, est = spend_setup(setup)
     a = SP.authorize(s, 'workorder', 'bk/l1', str(R), est['fingerprint'])
-    assert a['env_set'] == {'OCR_LANG': 'eng', 'REVIEW': '1', 'AUTO': '1', 'MAX_USD': '0.63', 'MODEL': MODEL, 'FIGURE_RETRY_MAX_USD': '2.00', 'FIGURE_RETRY_BOOK_MAX_USD': '5.00'}
+    assert a['env_set'] == {'OCR_LANG': 'eng', 'REVIEW': '1', 'AUTO': '1', 'MAX_USD': '0.63', 'MODEL': MODEL, 'FIGURE_RETRY_MAX_USD': '2.00', 'FIGURE_RETRY_BOOK_MAX_USD': '5.00',
+                            'SHOWN_CEILING_USD': f'{est["ceiling_usd"]:.4f}', **({'SHOWN_EXPECTED_USD': f'{est["expected"]["usd"]:.4f}'} if (est['expected'] or {}).get('usd') is not None else {})}   # round 20
     assert a['argv'][1:] == ['run_api.sh', str(setup / 'samples' / 'bk.pdf'), 'bk', 'l1'] and a['extra']['fingerprint'] == est['fingerprint']
     j = NR.start_spend(s, 'bk/l1', str(R), {'kind': 'workorder', 'fingerprint': est['fingerprint']})
     assert j['paid'] and j['kind'] == 'spend' and j['env']['MAX_USD'] == '0.63'

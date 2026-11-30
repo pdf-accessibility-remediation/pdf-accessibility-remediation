@@ -205,6 +205,48 @@ def test_a_rebuilt_seed_has_one_row_per_finished_call_like_the_ledger():
     rows = cost_seed.calls_of(run, 'x')
     assert [r['output'] for r in rows] == [40000, 500, 600, 99999] and all(r['input_est'] == 5000 and r['kind'] == 'figure' for r in rows)   # the last: an older record, no per-call usage
 
+def lang_run(R, started, n=2, cost=0.12, base=1000):
+    """A run folder with a finished language step of n requests (#176 round 06, item 8): as name_languages.py keeps them."""
+    R.mkdir(parents=True); (R / '_intake').mkdir(); (R / 'language_requests').mkdir()
+    (R / '_intake' / 'intake.json').write_text(json.dumps({'original': {'sha256': 'b' * 64}}))
+    req = {'book': {'title': 'T', 'language': 'en'}, 'snippets': [{'s': 1, 'text': 'A made up [[1|velunka]] here.'}],
+           'items': [{'id': '1', 'form': 'velunka', 'class': ['unknown'], 'italic': False, 'places': 1, 's': [1]}]}
+    for i in range(1, n + 1):
+        (R / 'language_requests' / f'{i:03d}.request.json').write_text(json.dumps({'messages': [{'role': 'system', 'content': 'The prompt.'}, {'role': 'user', 'content': json.dumps(req)}]}))
+    rs = [{'n': i, 'ids': ['1'], 'finish': 'stop', 'input_tokens': base + i, 'output_tokens': 300 + i, 'cost_usd': cost, 'sent_at': base + 1.0 + i} for i in range(1, n + 1)]
+    (R / 'language_run.json').write_text(json.dumps({'model': MODEL, 'prompt_file': 'language_v3.md', 'started': started, 'requests': rs}))
+
+def test_a_rebuilt_seed_takes_the_language_steps_requests_once():
+    """#176 round 06, item 8: each finished, priced language request is a row of kind language, its input estimate counted
+    from the saved request; a copy of the run counts once; an older prompt, a cut-off and an unpriced request are left out;
+    --skip leaves out the stress runs."""
+    import cost_seed, tempfile, pathlib
+    from lib import langreq
+    with tempfile.TemporaryDirectory() as d:
+        T = pathlib.Path(d)
+        lang_run(T / 'book', '2026-11-20T10:00:00'); lang_run(T / 'copy', '2026-11-20T10:00:00'); lang_run(T / 's200', '2026-11-21T10:00:00', cost=0.2, base=5000)
+        R = T / 'old'; lang_run(R, '2026-11-19T10:00:00')
+        j = json.loads((R / 'language_run.json').read_text()); j['prompt_file'] = 'language_v1.md'; (R / 'language_run.json').write_text(json.dumps(j))
+        R = T / 'cut'; lang_run(R, '2026-11-18T10:00:00')
+        j = json.loads((R / 'language_run.json').read_text()); j['requests'][0]['finish'] = 'length'; j['requests'][1]['cost_usd'] = None
+        j['requests'][0]['sent_at'] = j['requests'][1]['sent_at'] = 99; (R / 'language_run.json').write_text(json.dumps(j))
+        rows, dropped, unproved = cost_seed.collect(str(T), skip=r'(^|/)s[0-9]{3,5}(/|$|-)')
+        assert [(r['kind'], r['input_billed'], r['output']) for r in rows] == [('language', 1001, 301), ('language', 1002, 302)] and unproved == 0
+        req = json.loads(json.loads((T / 'book' / 'language_requests' / '001.request.json').read_text())['messages'][1]['content'])
+        assert rows[0]['input_est'] == langreq.size(req, 'The prompt.') and rows[0]['prompt'] == 'language_v3.md' and rows[0]['forms'] == 1
+        assert len(cost_seed.collect(str(T))[0]) == 4                      # without --skip the stress run's two are in
+        assert cost_seed.collect(str(T), only='workorder')[0] == []
+
+def test_the_committed_seed_gives_the_language_step_a_figure():
+    """#176 round 06, item 8: 6 books and 12 requests at least (41 and 392 when seeded), so a new computer has an expected
+    cost for the language step; the backtest's forward check holds."""
+    L = [r for r in H.seed_rows() if r['kind'] == 'language']
+    assert len(L) >= 12 and len({r['book'] for r in L}) >= 6
+    x = H.expected([{'kind': 'language', 'input_est': 22000, 'max_tokens': 24000}], MODEL, ceiling=1.0, history=H.seed_rows(), **P)
+    assert 0.05 < x['usd'] < 0.3 and x['basis']['calls'] == 80
+    F = BT.forward(kind='language')
+    assert len(F) >= 200 and BT.rate(F, BT.inside) >= 0.80 and BT.rate(F, BT.within(0.5)) >= 0.95
+
 def test_the_committed_seed_alone_gives_a_figure():
     x = H.expected([{'kind': 'workorder', 'input_est': 60000, 'max_tokens': 48000}], MODEL, ceiling=0.61, history=H.seed_rows(), **P)
     assert 0.05 < x['usd'] < 0.61 and x['basis']['calls'] == 80
@@ -245,8 +287,8 @@ def test_the_committed_seed_holds_only_the_listed_fields():
     assert set(d) == {'format', 'rows'} and len(d['rows']) > 200
     for r in d['rows']:
         assert set(r) == set(H.SEED_KEYS)
-        assert r['kind'] in ('workorder', 'figure') and re.fullmatch(r'[a-z0-9-]+/[a-z0-9.\-]+', r['model'])
-        assert re.fullmatch(r'(workorder_v\d+|figures_v\d+)\.md', r['prompt']) and DATE.match(r['date']) and LABEL.match(r['book'])
+        assert r['kind'] in ('workorder', 'figure', 'language') and re.fullmatch(r'[a-z0-9-]+/[a-z0-9.\-]+', r['model'])
+        assert re.fullmatch(r'(workorder_v\d+|figures_v\d+|language_v\d+)\.md', r['prompt']) and DATE.match(r['date']) and LABEL.match(r['book'])
         assert all(isinstance(r[k], int) and not isinstance(r[k], bool) and r[k] >= 0 for k in ('input_est', 'input_billed', 'output', 'images', 'forms'))
 
 # ------------------------------------------------------------------ the backtest, on the committed seed
@@ -520,3 +562,44 @@ def test_a_batch_pdfs_language_step_is_bound_to_its_own_estimate(tmp_path):
     assert run({'to_send': 4, 'worst_case_usd': 12.3401, 'held_back': 5}, '30.00') == '12.35 5'
     assert run({'to_send': 4, 'worst_case_usd': 12.3, 'refused': {'why': 'book'}}, '30.00') == '30.00 0'
 
+
+
+def test_the_estimate_counts_the_language_step(tmp_path):
+    """Round 18 of #176 (Patrick's paid run of a long book): "AI Cost: $3.51 (expected $0.21, max estimated $0.62)" set the
+    whole cost beside the work order's estimate alone. The run's estimate now adds the language step's, as decide.py
+    showed it before sending: expected $0.213 + $3.8274, max $0.6241 + $5.5057."""
+    rec = {'run': {'estimate': {'worst_case_total_usd': 0.6241, 'expected': {'usd': 0.213, 'low': 0.15, 'high': 0.3, 'basis': {'calls': 80, 'books': 38}}},
+                   'usage': {'cost_usd': 0.198}},
+           'language_run': {'cost_usd': 3.3088, 'requests': [{'cost_usd': 0.16}] * 21,
+                            'estimate': {'to_send': 21, 'worst_case_usd': 5.5057, 'expected': {'usd': 3.8274, 'low': 2.9, 'high': 4.9, 'basis': {'calls': 80, 'books': 10}}}},
+           'cost_total_usd': 3.506814}
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    a = C.actual(str(tmp_path))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (expected $4.04, max estimated $6.13)', a
+    rec['language_run']['estimate']['to_send'] = 0                       # nothing sent by the language step: the work order's alone
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.cost_words(C.actual(str(tmp_path))).endswith('(expected $0.21, max estimated $0.62)')
+
+
+def test_the_cost_line_compares_with_the_figures_shown_at_the_click(tmp_path):
+    """Round 20 (Patrick: cost figures must be accurate): the run page showed "Expected Cost: $4.15" and "Max Estimated Cost:
+    $6.15" and the person agreed to them; the language step's estimate at sending was a little lower. The figures shown at
+    the click (run.json `shown`, decide.py from the app's SHOWN_*) are the ones the cost line compares with; a run without
+    them keeps the figures worked out from its estimates."""
+    assert C.shown_from_env({'SHOWN_CEILING_USD': '6.1501', 'SHOWN_EXPECTED_USD': '4.1504'}) == {'ceiling_usd': 6.1501, 'expected_usd': 4.1504}
+    assert C.shown_from_env({'SHOWN_CEILING_USD': '6.1501'}) == {'ceiling_usd': 6.1501, 'expected_usd': None}
+    assert C.shown_from_env({}) is None and C.shown_from_env({'SHOWN_CEILING_USD': 'x'}) is None
+    rec = {'run': {'estimate': {'worst_case_total_usd': 0.6241, 'expected': {'usd': 0.213}}, 'usage': {'cost_usd': 0.198}},
+           'language_run': {'cost_usd': 3.3088, 'requests': [{'cost_usd': 0.16}] * 21,
+                            'estimate': {'to_send': 21, 'worst_case_usd': 5.5057, 'expected': {'usd': 3.8274}}}, 'cost_total_usd': 3.506814}
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (expected $4.04, max estimated $6.13)'   # an older run: as before
+    rec['run']['shown'] = {'ceiling_usd': 6.1501, 'expected_usd': 4.1504}
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (expected $4.15, max estimated $6.15)'
+    rec['run']['shown'] = {'ceiling_usd': 6.1501, 'expected_usd': None}                          # no expected figure was shown
+    (tmp_path / 'record.json').write_text(json.dumps(rec))
+    assert C.after_line(str(tmp_path)) == 'AI Cost: $3.51 (max estimated $6.15)'
+    W = tmp_path / 'w'; W.mkdir()                                                                # while running: run.json, no record yet
+    (W / 'run.json').write_text(json.dumps({'estimate': {'worst_case_total_usd': 0.6}, 'usage': {'cost_usd': 0.2}, 'shown': {'ceiling_usd': 6.1501, 'expected_usd': 4.1504}}))
+    a = C.actual(str(W)); assert (a['expected_usd'], a['estimate_usd']) == (4.1504, 6.1501)
