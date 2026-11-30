@@ -1199,3 +1199,19 @@ def test_round24_page_items():
     assert "#languages fieldset > legend + .lang-bar, .lang-vplaces .lang-bar { margin: 0 0 6px; }" in p                  # item 7
     assert "#languages fieldset:has(> legend + .lang-bar), .lang-pfold fieldset.lang-vplaces { padding-top: 6px; }" in p
     assert "langBox.querySelectorAll('details[open][data-group]')" in p and "langBox.querySelectorAll('details[data-group]').forEach(" in p   # one open fold never opens all
+
+
+# ------------------------------------------------------------------ round 26 (Patrick): context counting
+def test_context_counts_words_not_numbers_and_stops_at_25_pieces():
+    """Item 4: 10 words on each side are 10 pieces with a letter (any script); numbers and punctuation between them are
+    shown as printed but not counted; at most 25 pieces on each side, so an index line of page numbers doesn't run on."""
+    s = addform.Search.__new__(addform.Search)
+    line = "the court physicians of the regent wrote Chūyūki, Kashō 1 (1106 ), 9 /21, DNK 6:210. On onmyōji and 陰陽師 too".split()
+    i = line.index('onmyōji')
+    before, form, after = s._context({'5': line}, 5, [{'w0': i, 'w1': i}])
+    assert form == 'onmyōji' and after == 'and 陰陽師 too'
+    assert before == 'court physicians of the regent wrote Chūyūki, Kashō 1 (1106 ), 9 /21, DNK 6:210. On'
+    assert sum(1 for x in before.split() if addform.is_word(x)) == 10 and addform.is_word('陰陽師') and not addform.is_word('6:210.')
+    index = ['Kōshin'] + [f'{n},' for n in range(1, 80)] + ['see', 'also']
+    b, f, a = s._context({'7': index}, 7, [{'w0': 0, 'w1': 0}])
+    assert b == '' and f == 'Kōshin' and a.split() == [f'{n},' for n in range(1, 26)]   # 25 pieces, no word reached

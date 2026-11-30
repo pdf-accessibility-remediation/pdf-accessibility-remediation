@@ -21,6 +21,7 @@ import os, re, threading, unicodedata, collections
 
 SHOWN = 200                                            # places listed at once (review 07 §2.2); "Select All" takes every one
 CONTEXT = 10                                           # words of context on each side (round 22, Patrick: 10, was 6); the row's own line is apart
+CONTEXT_PIECES = 25                                    # round 26 (Patrick): at most this many pieces on each side, words or not
 
 def norm(text):
     """The form as recorded: NFC, single spaces."""
@@ -42,6 +43,22 @@ def _page_fold(t):
     joined ("infor-\\nmation")."""
     t = re.sub('[-­‐]\\s*[\\r\\n]+\\s*|[￾\x02]\\s*', '', fold(t))   # PDFium marks a line-end hyphen U+FFFE
     return ' ' + _NONWORD.sub(' ', t).strip() + ' '
+
+def is_word(piece):
+    """Round 26 (Patrick): a piece counts as a word of context when it holds at least one letter, in any script (Chinese
+    and Japanese characters are letters too); numbers and punctuation are shown as printed but not counted."""
+    return any(c.isalpha() for c in str(piece))
+
+def side(w, i, step):
+    """Where the context on one side of a place ends: walking from piece i in direction step (-1 before, 1 after), the
+    pieces up to the CONTEXT-th word, at most CONTEXT_PIECES pieces (an index line of page numbers doesn't run on).
+    Returns a slice bound: the first piece's index before the place, one past the last piece's after it."""
+    words = taken = 0; end = i - step
+    while 0 <= i < len(w) and words < CONTEXT and taken < CONTEXT_PIECES:
+        taken += 1; end = i
+        if is_word(w[i]): words += 1
+        i += step
+    return end if step < 0 else end + 1
 
 def place_id(rows):
     """One occurrence's stable id from its rows ([page, mcid, first, last], or [page, segments(, breaks)] across runs):
@@ -231,7 +248,7 @@ class Search:
         w0 = min((p.get('w0') for p in ps if p.get('w0') is not None), default=None)
         w1 = max((p.get('w1') for p in ps if p.get('w1') is not None), default=None)
         if w0 is None: return ''
-        return [' '.join(w[max(0, w0 - CONTEXT):w0]), ' '.join(w[w0:w1 + 1]), ' '.join(w[w1 + 1:w1 + 1 + CONTEXT])]
+        return [' '.join(w[side(w, w0 - 1, -1):w0]), ' '.join(w[w0:w1 + 1]), ' '.join(w[w1 + 1:side(w, w1 + 1, 1)])]
 
     def _why(self, struct, pno, rows, skip=None):
         """('page' | 'part' | 'holds' | 'overlaps', other form, [the keys of every form it overlaps]) when the place can't be
