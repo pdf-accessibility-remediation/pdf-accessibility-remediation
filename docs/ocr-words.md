@@ -24,6 +24,26 @@ This page explains how the pipeline finds such misread words in a scanned PDF, h
 
 Only with `FIGURE_PASSES=off`, or when the sheets alone leave no room, do sheets go unsent. The words on them are then not read by the AI, and a deferral and `review.md` list them for a reviewer.
 
+## What OCR words fix, and what they only report
+
+`ocr_words` fixes **look-alike junk**: a word whose marked letters the OCR read as other characters (`nibbiina`,
+`t;l¢`, `Hawai‘i`). The junk makes the word a suspect, and one reading suits every place the form appears.
+
+It doesn't fix **dropped marks**: a word that only lost its accents (`chī` → `chi`, `Māui` → `Maui`) looks like an ordinary
+word, so it is never picked (`ocrwords.suspect`). On purpose: one reading is applied to every place of a form, and `chi`
+can be chī, chí, chǐ or chì.
+
+Those are **reported** instead (#71). When intake's test of an existing OCR layer finds the page images showing accent
+marks the layer lacks (`ocr_layer_test.diacritics`), review.md's "OCR text reviewed by a person" row and the review
+page's OCR Text section say how many are missing, and on which sample pages (romanization-ocr: all 222 found on 6
+sample pages). The reviewer corrects the text before approving it:
+
+- **Have the AI read the pages whole** ([below](#pages-read-whole)): a reading per place, so each `chi` gets its own
+  marks. By default only mostly-Hawaiian pages are read; `PAGE_READS=all` reads every scanned page with text, paid (about
+  3–4 cents a dense page). The app's runs never use `PAGE_READS=all`. Not yet measured on tone-marked romanization.
+- **Or record Not Approved**, or **Sent to a Language Reader**, until the text is corrected another way, such as by hand
+  ([Editing the PDF by hand](hand-edits.md)).
+
 ## Hawaiian
 
 Tesseract has no Hawaiian model, so intake OCRs a Hawaiian scan with `eng`. On clean type it turned every ʻokina (U+02BB) into `‘` (U+2018), and lost every kahakō: dropped (`Kalākaua` → `Kalakaua`, `Māui` → `Maui`) or misread (`ʻōlelo` → `‘dlelo`, `ʻāina` → `‘Gina`). Older OCR layers (Acrobat 8) show the same.

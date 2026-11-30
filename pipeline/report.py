@@ -495,8 +495,11 @@ def intake_rows():
         if isinstance(v, dict):
             good, text = G0.ocr_verdict_row(v)
             rows.append((G0.OCR_ROW, ok(good), text))
-        else: rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not yet '
-                           'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section)'))
+        else:
+            mm = G0.marks_missing(intake)              # #71: how much of the marks the layer lacks, and where
+            rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not yet '
+                         'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section)'
+                         + (f'. {G0.marks_sentence(mm)}' if mm else '')))
     cov = (intake.get('checks') or {}).get('coverage') or {}
     rows.append(('Auto-tagging kept every page as it was', 'OK', f'appearance and text unchanged on all {intake["original"].get("pages")} pages'
                  + (' (OCR\'d pages: text added)' if o else '')))

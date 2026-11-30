@@ -3,7 +3,8 @@ folders and a one-page synthetic PDF. No model, nothing sent.
 
     python -m pytest tests/test_ocr_verdict.py -q
 
-What is tested: the checks on a verdict (the three verdicts, one line, limits, "|" and "](" refused, pages within the
+What is tested: #71's estimate of the accent marks an existing OCR layer lacks (glance and the section's plain
+sentence; review.md's row is checked by the regression book romanization-ocr); the checks on a verdict (the three verdicts, one line, limits, "|" and "](" refused, pages within the
 book, a reason except for "sent to a language reader", "I read" for non-Latin pages); review.md's row wording for each
 verdict (the first two as review_ocr.py always wrote them); the writer (history kept, via and session, every file written
 whole, no reviews/ folder left behind) and its lock (review_ocr.py refused while another process holds reviews/.lock);
@@ -327,3 +328,53 @@ def test_finish_ocr_review_records_closes_and_leaves_no_reviews_folder(tmp_path)
         assert core.load(os.path.join(R, 'record.json'))['intake']['review']['ocr_text_approved']['verdict'] == 'not approved'
     finally:
         if p.poll() is None: p.kill()
+
+# ------------------------------------------------------------------ #71: accent marks the existing OCR text lacks
+def layer_intake(ocr_marks, layer_marks, flagged=True):
+    """A made-up intake whose OCR-layer test read ocr_marks accented letters on 3 sample pages (2 lacking them) and found
+    layer_marks in the layer; flagged=False: intake did not flag it (no diacritics record)."""
+    rows = [{'page': 4, 'verdict': 'usable', 'cer': 0.02, 'marked_vowels_ocr': ocr_marks // 2, 'marked_vowels_layer': layer_marks},
+            {'page': 7, 'verdict': 'usable', 'cer': 0.03, 'marked_vowels_ocr': ocr_marks - ocr_marks // 2, 'marked_vowels_layer': 0},
+            {'page': 9, 'verdict': 'usable', 'cer': 0.02, 'marked_vowels_ocr': 0, 'marked_vowels_layer': 0},
+            {'page': 2, 'verdict': 'not scored', 'reason': 'only 90 characters in the OCR layer'}]
+    ol = {'verdict': 'usable', 'median_cer': 0.02, 'scored': 3, 'sample': 4, 'pages': rows}
+    if flagged: ol['diacritics'] = {'marked_vowels_ocr': ocr_marks, 'marked_vowels_layer': layer_marks, 'pages': [4, 7]}
+    return {'original': {'file': 'book.pdf', 'pages': 10}, 'settings': {}, 'ocr_layer_test': ol, 'review': {'ocr_text_approved': None}}
+
+def test_the_estimate_of_missing_marks_with_none_in_the_layer():
+    m = G.marks_missing(layer_intake(222, 0))
+    assert m == {'per_100': 100, 'ocr': 222, 'layer': 0, 'sample': 3, 'pages': [4, 7]}
+    assert G.marks_sentence(m) == ('All 222 accented letters a fresh OCR reading found on 3 sample pages are missing from the OCR text '
+                                   '(PDF 4, PDF 7): the spoken text drops their tone marks and accents there, and most likely on the '
+                                   'other pages. Correct the text before approving it (PAGE_READS=all has the AI read the pages whole, '
+                                   'see docs/ocr-words.md).')
+    assert O.marks_words(m).startswith('On the 3 sample pages checked during intake, a new OCR reading found 222 letters with accent '
+                                       'marks (ex. ā, ǐ), and the book\'s OCR text has none of them.')
+
+def test_the_estimate_of_missing_marks_with_some_in_the_layer():
+    m = G.marks_missing(layer_intake(60, 9))
+    assert m['per_100'] == 85 and (m['ocr'], m['layer']) == (60, 9)
+    assert G.marks_sentence(m).startswith('About 85 of every 100 accented letters a fresh OCR reading found on 3 sample pages are '
+                                          'missing from the OCR text (60 found, 9 in the text; PDF 4, PDF 7): ')
+    assert 'about 85 of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR reading found are missing from the book\'s OCR text (60 found, 9 in the text)' in O.marks_words(m)
+
+def test_no_estimate_unless_intake_flagged_the_marks():
+    assert G.marks_missing(layer_intake(60, 30, flagged=False)) is None
+    assert G.marks_missing({'ocr': {'pages_with_ocr_text': [1]}}) is None              # OCR intake added: no layer test
+    assert G.marks_missing({'ocr_layer_test': {'diacritics': {'marked_vowels_ocr': 0, 'marked_vowels_layer': 0}}}) is None
+
+def test_the_ocr_section_names_the_pages_that_lack_marks_plainly(tmp_path):
+    """The page's sentence follows the section's plain-words rule, and its links are pages the section lists."""
+    R = run_folder(tmp_path, it=layer_intake(222, 0), pdf=False)
+    s = O.section(R)
+    assert s['marks']['pages'] == [4, 7] and set(s['marks']['pages']) <= {p['page'] for p in s['pages']}
+    assert s['marks']['text'].endswith('Correct the text before approving it; until then, record Not Approved or Sent to a Language Reader. Pages:')
+    for word in ('OCR_LANG', 'PAGE_READS', 'tokens', 'layer', 'for example', 'Tesseract', '.json', 'diacritic', 'vowel'):
+        assert word not in s['marks']['text'], word
+    assert O.section(run_folder(tmp_path / 'b', it=layer_intake(60, 30, flagged=False), pdf=False)) is None   # a usable layer: no section
+
+def test_no_pages_label_when_no_affected_page_is_listed():
+    """#71: "Pages:" only comes before links; with no listed page to link to, the sentence ends at its last full stop."""
+    m = G.marks_missing(layer_intake(222, 0))
+    assert O.marks_words(m, [4, 7]).endswith('Sent to a Language Reader. Pages:')
+    assert O.marks_words(m, []).endswith('Sent to a Language Reader.')

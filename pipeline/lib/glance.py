@@ -68,6 +68,28 @@ def ocr_layer_finding(intake):
     return ' and '.join(x for x in [f'{ol["verdict"]} ({ol["median_cer"]:.0%} character error)' if ol.get('verdict') in ('doubtful', 'unusable') and ol.get('median_cer') is not None else None,
                                     'not checked (no sample page could be scored)' if ol.get('verdict') == 'not enough pages scored' else None,
                                     'missing diacritics' if ol.get('diacritics') else None] if x)   # reads after "the existing OCR layer is"
+def marks_missing(intake):
+    """#71: how many of the accented letters a fresh OCR reading found on intake's sample pages the existing OCR layer
+    lacks, when intake flagged the layer for it (ocr_layer_test.diacritics): {'per_100': missing of every 100, 'ocr':
+    marked vowels read on the page images, 'layer': those in the layer, 'sample': the sample pages counted, 'pages': the
+    pages that lack them}. None otherwise. An estimate: the fresh reading finds marks only roughly, on a sample."""
+    ol = (intake or {}).get('ocr_layer_test') or {}; d = ol.get('diacritics') or {}
+    o, l = d.get('marked_vowels_ocr') or 0, d.get('marked_vowels_layer') or 0
+    if not o: return None
+    sample = sum(1 for r in ol.get('pages') or [] if isinstance(r, dict) and 'marked_vowels_ocr' in r)
+    return {'per_100': round(100 * max(o - l, 0) / o), 'ocr': o, 'layer': l, 'sample': sample or None,
+            'pages': sorted(p for p in d.get('pages') or [] if isinstance(p, int))}
+
+def marks_sentence(m):
+    """#71: review.md's sentence on the OCR approval row for marks_missing(intake)."""
+    on = f' on {m["sample"]} sample page{"" if m["sample"] == 1 else "s"}' if m.get('sample') else ''
+    counts = [] if m['per_100'] >= 100 else [f'{m["ocr"]} found, {m["layer"]} in the text']
+    where = counts + ([f'PDF {", PDF ".join(str(p) for p in m["pages"])}'] if m['pages'] else [])
+    head = (f'All {m["ocr"]} accented letters a fresh OCR reading found{on} are missing from the OCR text' if m['per_100'] >= 100 else
+            f'About {m["per_100"]} of every 100 accented letters a fresh OCR reading found{on} are missing from the OCR text')
+    return (f'{head}{" (" + "; ".join(where) + ")" if where else ""}: the spoken text drops their tone marks and accents there, and most likely on the other pages. '
+            'Correct the text before approving it (PAGE_READS=all has the AI read the pages whole, see docs/ocr-words.md).')
+
 NO_PAGE = 'page: not on this tag'
 SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('Published text unchanged', 'text unchanged'),

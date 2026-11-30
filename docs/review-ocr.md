@@ -19,6 +19,15 @@ Approving it is part of "Ready to ship?", because a person must approve AI and O
 
 **In plain words.** The section is for library staff, so it names no files, codes or tools. The opening lines say what intake did ("During intake, OCR added text to 6 pages, read as Chinese (Traditional) and English. PDF 1 is a picture with no text."), with the languages named from OCR_LANG as on the **I can read …** box. Or they say what the check of the PDF's own OCR text found. Examples in a finding follow "ex.".
 
+**Accent marks the PDF's own OCR text lacks (#71).** When intake found the existing OCR layer missing the accent marks a new
+OCR reading sees, a sentence after the opening lines says how many, on how many sample pages, and links to each page
+that lacks them (a link opens **Pages** first). For example: "On the 6 sample pages checked during intake, a new OCR
+reading found 222 letters with accent marks (ex. ā, ǐ), and the book's OCR text has none of them." With some marks in
+the text it says "about 94 of every 100 … are missing (222 found, 14 in the text)". It ends by asking for the text to be
+corrected before it is approved, with **Not Approved** or **Sent to a Language Reader** until then. The count is an
+estimate: the new reading finds marks only roughly, and only on the sample pages. review.md's "OCR text reviewed by a
+person" row says the same. How the text can be corrected: [What OCR words fix, and what they only report](ocr-words.md#what-ocr-words-fix-and-what-they-only-report).
+
 **Each page listed** shows the page image next to its text, as it is in the PDF the run worked on. Pages listed are every page intake added OCR text to, or, for a flagged layer, the pages the layer test scored. Under each are intake's findings for that page:
 - words read by OCR
 - words and symbols that look like junk ("33 of 374 words and symbols look like junk (9%), ex. TC# ® * MR & #1")

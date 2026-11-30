@@ -22,6 +22,7 @@ interleave); and for a finished run the record lock (lib/runlock.py), from the r
 import os, re, sys, json, fcntl, datetime, contextlib, threading
 from . import core
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
+from lib import glance as G
 
 APPROVED, NOT_APPROVED = 'approved', 'not approved'
 VERDICTS = (APPROVED, NOT_APPROVED, SENT)
@@ -303,6 +304,20 @@ def layer_words(ol):
               f'if {"it holds" if one else "they hold"} such text, it is not in the OCR text, and the page reaches the AI as a picture.')
     return s
 
+def marks_words(m, linked=None):
+    """#71: the OCR section's sentence on accent marks the book's OCR text lacks (glance.marks_missing), in plain words;
+    the page puts a link to each of `linked` (the affected pages the section lists) after it."""
+    on = f'On the {m["sample"]} sample page{"" if m["sample"] == 1 else "s"} checked during intake' if m.get('sample') else 'On the pages checked during intake'
+    if m['per_100'] >= 100:
+        s = (f'{on}, a new OCR reading found {m["ocr"]} letters with accent marks (ex. ā, ǐ), and the book\'s OCR text has none '
+             'of them.')
+    else:
+        s = (f'{on}, about {m["per_100"]} of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR reading found are '
+             f'missing from the book\'s OCR text ({m["ocr"]} found, {m["layer"]} in the text).')
+    return (s + ' A screen reader says those words without their accents, there and most likely on the other pages. Correct the '
+            'text before approving it; until then, record Not Approved or Sent to a Language Reader.'
+            + (' Pages:' if linked else ''))
+
 def _day(v):
     """An ISO date and time as people read it ("November 15, 2026"); lib/dates.py."""
     from lib import dates
@@ -377,6 +392,9 @@ def section(R, digest=None, wo=None):
         shown = pics[:12] + ([f'{len(pics) - 12} more'] if len(pics) > 12 else [])
         what.append(f'PDF {and_list(shown)} {"is a picture" if len(pics) == 1 else "are pictures"} with no text.')
     snaps = [{'session': s['id'], 'verdict': s.get('ocr_verdict')} for s in S.sessions(R) if 'ocr_verdict' in s] if rec else []
+    mm = G.marks_missing(intake) if flagged else None           # #71: links only to affected pages the section lists
+    linked = [p for p in mm['pages'] if p in pages] if mm else []
+    marks = {'text': marks_words(mm, linked), 'pages': linked} if mm else None
     return {'what': what, 'pages': [{'page': p, 'source': 'intake OCR' if p in added else 'existing OCR layer', 'findings': findings(p),
                                      'words': by_page.get(p, [])} for p in pages],
             'showable': showable_pages(intake), 'flagged': flagged,
@@ -384,6 +402,7 @@ def section(R, digest=None, wo=None):
             'languages': languages(intake, pages), 'lang': lang, 'lang_why': lang_why,
             'current': av if isinstance(av, dict) else None, 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
             'cjk_drafts': cjk_drafts(rec),                # #119 4b: shown beside their page images, approved with "I read …"
+            'marks': marks,                               # #71: the estimate, and links to its pages
             'snapshots': snaps, 'finished': rec is not None, 'ship': ship_line(rec), 'verdicts': list(VERDICTS),
             'limits': {'reviewer': WHO_MAX, 'reason': REASON_MAX, 'to': TO_MAX}}
 
