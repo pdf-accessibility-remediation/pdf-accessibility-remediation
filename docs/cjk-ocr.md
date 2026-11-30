@@ -96,6 +96,10 @@ nothing in the answer key) and **CER** (edit distance over the answer key's leng
 - **Vertical pages OCR'd as horizontal:** when intake reads a vertical page without a `_vert` pack, its OCR lines are noise
   and too few match: the page goes to a person as a draft (who can approve the reading, step 7). Intake already
   suggests the `_vert` pack. Changing intake to rerun such pages is left to intake's owner.
+- **Short CJK pages can lose their OCR text at intake** (found 2026-11-29, #74): intake keeps an image-only page's OCR
+  text only with 15 or more space-separated words (`intake.py`, `textlike`), and Tesseract's CJK text has few spaces, so a
+  page of Korean or Chinese with a few lines of text is kept as a picture, with nothing for a reading to attach to.
+  Left to intake's owner.
 - **The interim stop for CJK under an English-only OCR layer** (#119 item 8) is unchanged: intake is not changed by this
   work. A suggestion for intake's owner: with this step on, a book whose existing OCR layer lacks the CJK the image shows
   could go on to an intake OCR pass and then this step, instead of stopping.
@@ -108,3 +112,6 @@ nothing in the answer key) and **CER** (edit distance over the answer key's leng
   `score`). Paid requests are cached by their exact content and logged; `--max-usd` and `--total-usd` cap them.
 - Tests: `tests/test_cjkocr.py` (the module), `tests/test_cjk_page_readings.py` (an OCRmyPDF-shaped synthetic layer: the
   audit's listing, read_pages.py with a fake OpenRouter, apply.py and verify.py, and run_api.sh end to end).
+- Regression book (#74): ko-hanja-scan, two scanned pages of Korean with Hanja made for the test (`tools/cjk_samples.py`).
+  Intake's Korean OCR, frozen, reads none of the Hanja; the saved readings (`pages_reply.json`, replayed with
+  `PAGES_REPLY=`) match both pages and rewrite 74 OCR words, taking the Hanja read from 0% to 96%.

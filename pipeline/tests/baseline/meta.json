@@ -9,7 +9,10 @@
   "teika",
   "migrant",
   "ilokano",
-  "romanization-ocr"
+  "romanization-ocr",
+  "ko-essay",
+  "ja-tategaki",
+  "ko-hanja-scan"
  ],
  "python": "3.14"
 }

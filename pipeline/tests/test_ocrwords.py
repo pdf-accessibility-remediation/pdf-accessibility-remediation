@@ -52,6 +52,24 @@ def test_words_split_at_line_and_untagged_text():
     cs = [ch('k', 0), ch('a', 5), ch('m', 0, top=120), ch('e', 5, top=120), ch('x', 10, top=120, mcid=None), ch('o', 15, top=120)]
     assert as_text(ocrwords.words(cs)) == ['ka', 'me', 'o']
 
+def vch(text, top, x0=100, upright=False, size=10, mcid=1):
+    """A glyph in a column of vertical text: each one below the last (a rotated Latin letter is not upright)."""
+    return {'text': text, 'x0': x0, 'x1': x0 + size, 'top': top, 'bottom': top + size, 'size': size, 'upright': upright, 'mcid': mcid}
+
+def test_words_run_down_a_column_of_vertical_text():
+    """#74: in tategaki every glyph's top is below the last one's; the column is one line, so a Latin word set sideways in
+    it is one word (it was split into one-letter words and never became a language candidate), and a new column is a
+    new word."""
+    cs = [vch('m', 0), vch('o', 10), vch('s', 20), vch('s', 30), vch('a', 0, x0=80), vch('b', 10, x0=80)]
+    assert as_text(ocrwords.words(cs)) == ['moss', 'ab']
+    up = [vch('東', 0, upright=True), vch('京', 10, upright=True), vch('都', 0, x0=80, upright=True)]
+    assert as_text(ocrwords.words(up)) == ['東京', '都']
+
+def test_a_raised_note_mark_is_still_its_own_word():
+    """Horizontal text is unchanged by the column rule: a note mark set higher on the line stays apart from its word."""
+    cs = [ch('k', 0), ch('a', 5), ch('1', 10, top=94, size=6)]
+    assert as_text(ocrwords.words(cs)) == ['ka', '1']
+
 # ---- a reused reply's OCR-word readings (docs/ocr-words.md, "Reused replies")
 @pytest.mark.parametrize('saved, now, then_n, now_n, verdict, why', [
     ('abc', 'abc', 4, 4, 'same list', None),

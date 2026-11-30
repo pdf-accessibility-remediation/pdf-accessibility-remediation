@@ -1,0 +1,504 @@
+{
+ "schema": "intake/0.2",
+ "written": "2026-11-29T14:26:55",
+ "original": {
+  "file": "ko-hanja-scan.pdf",
+  "sha256": "c112e8577214c3babb3a7663b120861e7f62020db29b5aed2f67a585e64b73b3",
+  "pages": 2,
+  "encrypted": false,
+  "pdf_version": "1.4",
+  "producer": null
+ },
+ "settings": {
+  "FORCE_OCR": false,
+  "REOCR": false,
+  "OCR": "auto",
+  "OCR_LANG": "kor",
+  "plan_only": false,
+  "KEEP_CJK_PAGES": [],
+  "thresholds": {
+   "cer_ok": 0.05,
+   "cer_bad": 0.15,
+   "ocr_dpi": 300,
+   "sample": 20,
+   "extra": 4,
+   "min_scored": 5,
+   "score_min_chars": 300,
+   "score_image_cover": 0.25,
+   "cjk_chars": 20,
+   "cjk_share": 0.1,
+   "image_only_cover": 0.25,
+   "ocr_layer_cover": 0.5,
+   "pua_check": 100,
+   "front_skip_from": 40,
+   "front_skip_share": 0.05,
+   "front_skip_min": 6,
+   "outside_min_chars": 3,
+   "gap_share": 0.5,
+   "gap_min_breaks": 20,
+   "narrow_gap": 0.19,
+   "narrow_book_rate": 10,
+   "scan_min_cover": 0.05,
+   "tile_dpi": 300,
+   "tile_px": 75,
+   "tile_max": 50
+  }
+ },
+ "tools": {
+  "tesseract": "5.5.3",
+  "tesseract_langs": [
+   "afr",
+   "amh",
+   "ara",
+   "asm",
+   "aze",
+   "aze_cyrl",
+   "bel",
+   "ben",
+   "bod",
+   "bos",
+   "bre",
+   "bul",
+   "cat",
+   "ceb",
+   "ces",
+   "chi_sim",
+   "chi_sim_vert",
+   "chi_tra",
+   "chi_tra_vert",
+   "chr",
+   "cos",
+   "cym",
+   "dan",
+   "deu",
+   "div",
+   "dzo",
+   "ell",
+   "eng",
+   "enm",
+   "epo",
+   "equ",
+   "est",
+   "eus",
+   "fao",
+   "fas",
+   "fil",
+   "fin",
+   "fra",
+   "frk",
+   "frm",
+   "fry",
+   "gla",
+   "gle",
+   "glg",
+   "grc",
+   "guj",
+   "hat",
+   "heb",
+   "hin",
+   "hrv",
+   "hun",
+   "hye",
+   "iku",
+   "ind",
+   "isl",
+   "ita",
+   "ita_old",
+   "jav",
+   "jpn",
+   "jpn_vert",
+   "kan",
+   "kat",
+   "kat_old",
+   "kaz",
+   "khm",
+   "kir",
+   "kmr",
+   "kor",
+   "kor_vert",
+   "lao",
+   "lat",
+   "lav",
+   "lit",
+   "ltz",
+   "mal",
+   "mar",
+   "mkd",
+   "mlt",
+   "mon",
+   "mri",
+   "msa",
+   "mya",
+   "nep",
+   "nld",
+   "nor",
+   "oci",
+   "ori",
+   "osd",
+   "pan",
+   "pol",
+   "por",
+   "pus",
+   "que",
+   "ron",
+   "rus",
+   "san",
+   "script/Arabic",
+   "script/Armenian",
+   "script/Bengali",
+   "script/Canadian_Aboriginal",
+   "script/Cherokee",
+   "script/Cyrillic",
+   "script/Devanagari",
+   "script/Ethiopic",
+   "script/Fraktur",
+   "script/Georgian",
+   "script/Greek",
+   "script/Gujarati",
+   "script/Gurmukhi",
+   "script/HanS",
+   "script/HanS_vert",
+   "script/HanT",
+   "script/HanT_vert",
+   "script/Hangul",
+   "script/Hangul_vert",
+   "script/Hebrew",
+   "script/Japanese",
+   "script/Japanese_vert",
+   "script/Kannada",
+   "script/Khmer",
+   "script/Lao",
+   "script/Latin",
+   "script/Malayalam",
+   "script/Myanmar",
+   "script/Oriya",
+   "script/Sinhala",
+   "script/Syriac",
+   "script/Tamil",
+   "script/Telugu",
+   "script/Thaana",
+   "script/Thai",
+   "script/Tibetan",
+   "script/Vietnamese",
+   "sin",
+   "slk",
+   "slv",
+   "snd",
+   "spa",
+   "spa_old",
+   "sqi",
+   "srp",
+   "srp_latn",
+   "sun",
+   "swa",
+   "swe",
+   "syr",
+   "tam",
+   "tat",
+   "tel",
+   "tgk",
+   "tha",
+   "tir",
+   "ton",
+   "tur",
+   "uig",
+   "ukr",
+   "urd",
+   "uzb",
+   "uzb_cyrl",
+   "vie",
+   "yid",
+   "yor"
+  ],
+  "ocrmypdf": "17.13.0",
+  "java": 23,
+  "opendataloader_pdf": "2.5.12"
+ },
+ "status": "done",
+ "summary": "OCR 2 pages · auto-tagged",
+ "flags": [
+  {
+   "what": "CJK OCR: needs a person",
+   "why": "these pages hold CJK text, OCR'd with OCR_LANG=kor: CJK OCR is often wrong (on an earlier test book's glossary, many entries were junk) and multi-column CJK lists may be read across the columns; a person checks the text and its reading order",
+   "pages": [
+    1,
+    2
+   ],
+   "check": true
+  },
+  {
+   "what": "OCR text looks like junk",
+   "why": "on these pages 5% or more of the OCR tokens look like junk (symbols, capital clusters with no vowel, letters mixed with digits), e.g. \"\\00\", \"|\", \"=80#\\\", \"\\#\", \"@\": a person compares the text with the page image",
+   "pages": [
+    1,
+    2
+   ],
+   "check": true
+  }
+ ],
+ "steps": [
+  {
+   "step": "ocr",
+   "tool": "OCRmyPDF 17.13.0 / Tesseract 5.5.3",
+   "command": "ocrmypdf --mode skip --output-type pdf --optimize 0 --oversample 300 -l kor --pages 1,2 <in> <out>",
+   "seconds": 2.2,
+   "exit": 0,
+   "log_tail": "Starting processing with 2 workers concurrently\n    1 [tesseract] lots of diacritics - possibly poor OCR\nParsing 2 pages with HocrParser\nNo installed font has glyphs for the detected 'kor' text ('의' U+C758 HANGUL SYLLABLE YI), so it was added as an invisible text layer: it stays searchable and copyable, but appears blank when highlighted in a PDF viewer. Install the NotoSansKR font family (via your OS package manager or https://fonts.google.com/noto) for full rendering.\nPostprocessing...\nImage optimization ratio: 1.00 savings: 0.0%\nTotal file size ratio: 0.97 savings: -3.5%\n"
+  },
+  {
+   "step": "autotag",
+   "tool": "OpenDataLoader 2.5.12 (Java 23)",
+   "options": {
+    "format": "tagged-pdf",
+    "quiet": true,
+    "content_safety_off": "hidden-text"
+   },
+   "java_options": "-XX:MaxRAMPercentage=40",
+   "slot": 0,
+   "waited_for_slot_seconds": 0.0,
+   "seconds": 0.4,
+   "error": null
+  }
+ ],
+ "checks": {
+  "original": {
+   "pages": 2,
+   "bookmarks": 0,
+   "links": 0
+  },
+  "after_ocr": {
+   "pixels_differ": [],
+   "text_differs_outside_ocr_pages": [],
+   "pages_that_gained_text": [
+    1,
+    2
+   ],
+   "page_count": null,
+   "keepers": {
+    "pages": 2,
+    "bookmarks": 0,
+    "links": 0,
+    "page_labels": null
+   }
+  },
+  "actualtext_restored": {
+   "spans": 0,
+   "pages": {},
+   "values": {},
+   "misfits": []
+  },
+  "after_autotag": {
+   "pixels_differ": [],
+   "text_differs": [],
+   "page_count": null,
+   "tile_passed": [],
+   "reordered": [],
+   "read_differently": []
+  },
+  "placeholder_alt_removed": {
+   "figures": 0,
+   "links": 0
+  },
+  "strays": {
+   "removed": {
+    "page_kids": 0,
+    "stm_kids": 0,
+    "slots_cleared": 0,
+    "elements": 0
+   },
+   "kept": 0,
+   "kept_listed": [],
+   "pages": [],
+   "skipped": {}
+  },
+  "coverage": {
+   "tagged": 292,
+   "artifact": 0,
+   "untagged": 0,
+   "untagged_pages": []
+  },
+  "keepers_after": {
+   "pages": 2,
+   "bookmarks": 0,
+   "links": 0
+  }
+ },
+ "result": {
+  "pdf": "intake.pdf",
+  "sha256": "78cb51e03750a907e2a70e93a77d8284c6f11b16b2a3148a3d3d1784a4f07c7d"
+ },
+ "review": {
+  "ocr_text_approved": null
+ },
+ "tag_tree": {
+  "status": "untagged",
+  "markinfo": null
+ },
+ "triage": {
+  "pages": {
+   "image-only": [
+    1,
+    2
+   ]
+  },
+  "counts": {
+   "image-only": 2
+  },
+  "seconds": 0.0
+ },
+ "language": {
+  "text_layer_scripts": {},
+  "scan_scripts": {
+   "Korean": 2
+  },
+  "ocr_lang": "kor",
+  "score_lang": "kor",
+  "why": [
+   "set by OCR_LANG"
+  ]
+ },
+ "outside_page_area": {
+  "chars": 0,
+  "pages": [],
+  "per_page": {}
+ },
+ "word_breaks": {
+  "space_characters": 0,
+  "gaps_only": 0,
+  "pages_relying_on_gaps": [],
+  "share_of_text_pages": 0.0,
+  "narrow_gaps": 0,
+  "narrow_per_text_page": 0.0,
+  "pages_with_narrow_gaps": {}
+ },
+ "private_use": {
+  "count": 0,
+  "pages": [],
+  "ranges": []
+ },
+ "text_test": {
+  "pages": [],
+  "verdict": "not tested",
+  "median_cer": null
+ },
+ "plan": {
+  "ocr_mode": "skip",
+  "ocr_pages": [
+   1,
+   2
+  ],
+  "autotag": true
+ },
+ "cjk_probe": {
+  "langs": "chi_tra+chi_sim+jpn+kor",
+  "min_chars": 10,
+  "min_conf": 60,
+  "mode": "all",
+  "pages_checked": 2,
+  "pages_to_ocr": 2,
+  "cjk_characters": {
+   "1": 154,
+   "2": 152
+  },
+  "cjk_pages": [
+   1,
+   2
+  ],
+  "vertical_trial": {
+   "langs": "jpn_vert+chi_tra_vert+chi_sim_vert+kor_vert",
+   "gain": 1.5,
+   "pages": [
+    1,
+    2
+   ],
+   "cjk_characters_vertical": {
+    "1": 40,
+    "2": 41
+   },
+   "vertical_pages": []
+  }
+ },
+ "ocr": {
+  "mode": "skip",
+  "pages_with_ocr_text": [
+   1,
+   2
+  ],
+  "image_pages_without_text": [],
+  "per_page": [
+   {
+    "page": 1,
+    "words": 29,
+    "tokens": 37
+   },
+   {
+    "page": 2,
+    "words": 44,
+    "tokens": 57
+   }
+  ],
+  "unmapped_characters": {},
+  "junk": {
+   "1": {
+    "share": 0.135,
+    "junk": 5,
+    "tokens": 37,
+    "examples": [
+     "\\00",
+     "|",
+     "=80#\\",
+     "\\#",
+     "@"
+    ]
+   },
+   "2": {
+    "share": 0.105,
+    "junk": 6,
+    "tokens": 57,
+    "examples": [
+     "@@",
+     "@",
+     "\\#&",
+     "\\#",
+     "\\#",
+     "\\#"
+    ]
+   }
+  },
+  "scan_images_marked_decoration": [
+   1,
+   2
+  ],
+  "scan_images_kept_as_figure": {}
+ },
+ "cited_labels": {},
+ "glance": {
+  "schema": "intake-glance/0.1",
+  "status": "done",
+  "needs_person": 3,
+  "notes": 0,
+  "ocr_pages": [
+   1,
+   2
+  ],
+  "picture_pages": [],
+  "ocr_layer_flagged": false,
+  "placeholder_alt_removed": {
+   "figures": 0,
+   "links": 0
+  },
+  "text_test": {
+   "verdict": "not tested",
+   "median_cer": null,
+   "sampled": 0,
+   "suspicious_added": 0,
+   "front_matter_skipped": false,
+   "best": null,
+   "best_cer": null,
+   "worst": null,
+   "worst_cer": null,
+   "over_ok": [],
+   "over_bad": []
+  }
+ }
+}

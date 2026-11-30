@@ -615,6 +615,8 @@ function renderOcr() {
   ocrBox.hidden = false;
   let h = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><div class="ctx">' + OCR.what.map(esc).join(' ') +
     ' The text is shown as OCR read it and isn\'t edited on this page. Approving it is one of the conditions for <b>Ready to Ship?</b></div>' +
+    (OCR.marks ? '<p class="ctx" id="ocrMarks">' + esc(OCR.marks.text) + (OCR.marks.pages.length ? ' ' + OCR.marks.pages.map(n =>   // #71
+      '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>').join(', ') + '.' : '') + '</p>' : '') +
     '<p class="cur-verdict"><b>Current Verdict:</b> ' + esc(verdictText(cur)) + '</p>' +
     (hist.length ? '<details class="from-notes prev-verdicts"><summary>Previous Verdicts (' + hist.length + ')</summary><ul>' +
       hist.slice().reverse().map(v => '<li>' + esc(verdictText(v)) + '</li>').join('') + '</ul></details>' : '') +
@@ -639,6 +641,11 @@ function renderOcr() {
   ocrBox.innerHTML = h;
   ocrBox.querySelectorAll('pre.ocrtext').forEach(x => { if (OCR_TEXT[x.dataset.page] == null) textSeen.observe(x); });
   document.getElementById('ocrPagesFold').addEventListener('toggle', e => { ocrPagesOpen = e.target.open; });
+  document.querySelectorAll('#ocrMarks .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
+    e.preventDefault();                                                                                // links: open the pages,
+    const f = document.getElementById('ocrPagesFold'); if (!f.open) { f.open = true; ocrPagesOpen = true; }   // then go to the
+    goTo(document.getElementById(a.getAttribute('href').slice(1))); history.replaceState(null, '', a.getAttribute('href'));   // page, focused
+  }));
 }
 function ocrSay(t, err) { const m = document.getElementById('ocrMsg'); m.innerHTML = t; m.className = err ? 'err' : ''; m.focus({ preventScroll: false }); }
 ocrBox.addEventListener('change', e => {

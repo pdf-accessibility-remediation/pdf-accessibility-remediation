@@ -19,6 +19,9 @@ index it walks again and compares; a stop (the line "TREE INDEX STALE: …" in t
 An untagged book's folder also holds _intake/ (intake.json, intake.pdf): the intake result its reply was written for,
 reused with INTAKE_REUSE=1, so OCR and auto-tagging (which vary with the Tesseract and OpenDataLoader versions) are not
 rerun; tools/intake_cases.py tests intake itself.
+A book whose run had the language step's decisions or page readings also holds lang_reply.json and pages_reply.json
+(#74), written by --seed from its record.json and replayed with LANG_REPLY= and PAGES_REPLY= (no cost, no network);
+a book without them replays with the language step not run, as before.
 Exit 0 when every book matches, 1 otherwise. Needs veraPDF (vera.py --check); without it nothing is compared.
 --jobs N (default: $JOBS, as for batch_api.sh, else 1) runs N books at once; each needs about 0.5-1.5 GB of memory.
 
@@ -87,6 +90,8 @@ def run_book(book, run_dir):
     Runs in a worker thread with --jobs, so it reports instead of exiting."""
     env = dict(os.environ, REPLY=os.path.join(BASE, book, 'reply.txt'), RUN_DIR=run_dir, AUTO='1',
                APPLY_TREE_CHECK='1')     # always: apply.py checks its kept tag-tree index against a new walk (#93 C2, review 12 M3)
+    for f, var in (('lang_reply.json', 'LANG_REPLY'), ('pages_reply.json', 'PAGES_REPLY')):   # #74: the paid steps after the
+        if os.path.exists(os.path.join(BASE, book, f)): env[var] = os.path.join(BASE, book, f)     # work order, replayed too
     frozen = os.path.join(BASE, book, '_intake')
     if os.path.exists(os.path.join(frozen, 'intake.json')):    # an untagged book: reuse the intake result the reply was written for
         shutil.copytree(frozen, os.path.join(run_dir, '_intake')); env['INTAKE_REUSE'] = '1'   # (as batch_api.sh FROM= does)
@@ -100,6 +105,19 @@ def run_book(book, run_dir):
     if rc != 0 or not os.path.exists(os.path.join(run_dir, 'record.json')):
         return ''.join(open(log).readlines()[-30:]) + f'run_api.sh failed (exit {rc}); log: {log}'
     return None
+
+def saved_steps(r, d):
+    """#74: the language step's decisions (record.json language_run, replayed with LANG_REPLY=) and the page readings
+    (the work order's page_readings, replayed with PAGES_REPLY=) beside the reply, when the run had them; an older file
+    goes when the new run had none, so a book replays exactly what its record held."""
+    lr = r.get('language_run')
+    pages = (r.get('workorder') or {}).get('page_readings') or []
+    for name, keep, body in (('lang_reply.json', isinstance(lr, dict) and bool(lr.get('decisions')), lr),
+                             ('pages_reply.json', bool(pages), {'schema': 'pages-reply/1',
+                              'pages': [{**x, 'finish': 'stop'} for x in pages if isinstance(x, dict) and (x.get('text') or '').strip()]})):
+        p = os.path.join(d, name)
+        if keep: json.dump(body, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        elif os.path.exists(p): os.remove(p)
 
 def seed(src_dir, books):
     for b in books:
@@ -115,6 +133,7 @@ def seed(src_dir, books):
                    **origin.carried(r),                 # the original call's cost, model, prompt and date
                    **replies.write(r, os.path.join(BASE, b, 'reply.txt'))},   # its figure requests' answers, beside it (issue #63)
                   open(os.path.join(BASE, b, 'reply.txt.meta.json'), 'w'), indent=1)
+        saved_steps(r, os.path.join(BASE, b))
         prompt = os.path.basename(r['run'].get('prompt_file') or '')
         if prompt and prompt != prompt_name(): sys.exit(f'--seed: {b}\'s reply was made with {prompt}, but decide.py uses {prompt_name()}')
         old_in, new_in = os.path.join(os.path.dirname(p), '_intake'), os.path.join(BASE, b, '_intake')
