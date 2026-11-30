@@ -35,6 +35,7 @@ from lib import readorder
 from lib import origin
 from lib import costs
 from lib.lowres import LOW_PPI
+from lib import langresult as langresult_
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -253,7 +254,8 @@ record = {
               'tabs_set': log.get('tabs_set'), **({'text_rule_guard': log['text_rule_guard']} if log.get('text_rule_guard') else {}),
               **({'language_parts': {k: v for k, v in log['language_parts'].items() if k != 'spans'}       # #118: counts, refusals, the render check;
                                     | {'spans': len(log['language_parts'].get('spans') or []),         # each Span is in the PDF and checked by verify.py
-                                       'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or []))}}
+                                       'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or [])),
+                                       'rule_spans': langresult_.rule_spans(log['language_parts'].get('spans'))}}   # review 25 D: the fixed rule's runs by language
                  if log.get('language_parts') else {}),
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
@@ -1407,16 +1409,21 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
     if isinstance(ai_override, dict) and ai_override.get('by'):          # #151: the person chose to review without what was missing
         L += [line(f'**Reviewed without missing AI suggestions:** {ai_override["by"]} on {DT.day(ai_override.get("date"))}'
                    + (f' ({"; ".join(ai_override["missing"])})' if ai_override.get('missing') else ''), entry=False), '']
+    res_ = langresult_.read(lp_, lang_log)                                  # review 25: what the executor tagged, per word form (exact
+    def _res(i, f): return res_['forms'].get(f.get('key') or f'form{i}') if res_['exact'] else None   #   from a record that says so)
+    def _tagged_n(i, f):
+        e = _res(i, f)
+        if e is not None: return len(e['tagged'])
+        return len(f['picked']) if isinstance(f.get('picked'), list) else f.get('places') or 0      # review 21 L2: chosen places only
+    tagged_ok_ = [(i, f) for i, f in tagged_ if _tagged_n(i, f) > 0] if res_['exact'] else tagged_   # a form with nothing tagged is not "Tagged"
     by_lang = collections.Counter()
-    spoken_ = langreq_.spoken_by_form(lp_, lang_log.get('refused_places'))   # round 40: places left untagged inside text with its own spoken text
-    def _untagged(i, f):
-        xs = spoken_.get(i) or []
-        if not isinstance(f.get('picked'), list): return len(xs)
-        runs = {(pt.split(':', 1)[0], sg.split('.', 1)[0]) for p in f['picked'] for pt in str(p).split(';') if ':' in pt for sg in pt.split(':', 1)[1].split('+')}
-        return sum(1 for x in xs if (str(x['page']), str(x['mcid'])) in runs)   # a picked id: "12:40.3-9", "12:40.3-9+41.0-4", halves joined by ";"
-    for i, f in tagged_: by_lang[f['lang']] += max((len(f['picked']) if isinstance(f.get('picked'), list) else f.get('places') or 0) - _untagged(i, f), 0)   # review 21 L2: chosen places only; round 40: not those left untagged
-    if by_lang: L += ['| Language | Word forms | Places |', '|---|---:|---:|'] + [line(f'| {LT.name(k) or k} | {sum(1 for _, f in tagged_ if f["lang"] == k)} | {v} |', entry=False)
+    for i, f in tagged_ok_: by_lang[f['lang']] += _tagged_n(i, f)
+    if by_lang: L += ['| Language | Word forms | Places |', '|---|---:|---:|'] + [line(f'| {LT.name(k) or k} | {sum(1 for _, f in tagged_ok_ if f["lang"] == k)} | {v} |', entry=False)
                                                                               for k, v in by_lang.most_common()] + ['']
+    _rs = res_['rule_spans'] if res_['exact'] else {}
+    if _rs:                                                               # review 25 D: the fixed rule's own runs, not word forms
+        L += [line(f'Runs of {({"kana": "kana", "hangul": "Hangul"}).get(sc, sc)} tagged {LT.name(lg) or lg} by the fixed rule: {n:,}', entry=False)
+              for lg, by in sorted(_rs.items(), key=lambda x: -sum(x[1].values())) for sc, n in sorted(by.items(), key=lambda x: -x[1])] + ['']
     if exempt_: L += [line('Left untagged by the AI: ' + ' · '.join(f'{c} {({"name": "names", "english": "part of English", "indeterminate": "not words of a known language", "unsure": "not sure", "varies": "mixed"}).get(w, w or "no answer")}'
                                                             for w, c in exempt_.most_common()) + ' (Latin script: no decision needed).', entry=False), '']
     noans_ = collections.Counter(f.get('no_answer') for f in forms_ if f.get('no_answer') in NO_ANSWER_WORDS)   # #137: no AI answer, by reason
@@ -1494,15 +1501,25 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
                    + f' · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
                    key=f'lang:group:{f.get("key")}', pages=sorted(pages_of_.get(i) or [])[:4]) for i, f in grp_]
         L.append('')
-    if tagged_:
+    def _done(i, f):                                                     # review 25 D: the places tagged, the rest apart
+        e = _res(i, f)
+        if e is None:
+            return (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list)   # round 18
+                    else f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"}'), sorted(pages_of_.get(i) or [])[:4]
+        n, left, rule = len(e['tagged']), len(e['refused']), len(e['rule'])
+        words = (f' · tagged at {n} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list)
+                 else f' · {n} place{"" if n == 1 else "s"} tagged')
+        words += (f', {left} left untagged' if left else '') + (f', {rule} inside runs the fixed rule tags' if rule else '')
+        return words, sorted({e['pages'][p] for p in e['tagged']})[:4]
+    if tagged_ok_:
+        tagged_ = tagged_ok_
         L += [f'**Tagged ({len(tagged_)} word forms):**', '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["lang"]) or f["lang"]}' + (' (changed by the reviewer)' if f.get('decided') == 'changed' else '')
                    + ((' (added by a person' + (f', {(f.get("added") or {})["by"]}' if (f.get('added') or {}).get('by') else '') + ')') if f.get('decided') == 'added' else '')   # #176 round 08 item 13
                    + (' (by the reading printed beside it)' if f.get('rule') and f.get('decided') != 'changed' else '')
                    + (' (group approval)' if isinstance(f.get('group_approval'), dict) and f.get('decided') != 'changed' else '')
-                   + (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list)   # round 18
-                      else f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"}') + f' · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:4])}',
-                   key=f'lang:{f.get("key")}', pages=sorted(pages_of_.get(i) or [])[:4]) for i, f in tagged_]
+                   + _done(i, f)[0] + f' · {", ".join(pg(p) for p in _done(i, f)[1])}',
+                   key=f'lang:{f.get("key")}', pages=_done(i, f)[1]) for i, f in tagged_]
         L.append('')
 if n == 0: L.append('Nothing flagged.')
 

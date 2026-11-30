@@ -705,18 +705,27 @@ def phrase_words(text):
         if t: out.append(t)
     return out
 
+_APOS_DROP = str.maketrans('', '', "'\u2019\u2018\u02bc")
+def apos_drop(w):
+    """One word without its apostrophes (' ’ ‘ ʼ), unless the mark is an ʻokina printed as a quote: inside a word of Hawaiian
+    shape (ocrwords.okina_lookalike, ʼ read as '), as in "pa‘u", which is not "pau" (review 25 L2)."""
+    from lib import ocrwords
+    w = str(w or '')
+    core = re.sub(r'^\W+|\W+$', '', w)
+    if core and ocrwords.okina_lookalike(core.replace('\u02bc', "'")): return w
+    return w.translate(_APOS_DROP)
+
 def match_phrase(words, only, idx, emit, adjacent, italic, places):
     """Every occurrence of the phrase `only` (phrase_words) in the page's words, as places through emit() (which appends
     to `places`), each carrying `occ` (its occurrence's number on the page): one occurrence is two places when a word
     broken at a line end has its halves in two runs, or when the phrase runs on into a run that is not the next one of
     the same element (adjacent). Words compare case-folded, marks kept, apostrophes ignored (round 28); a broken word
     compares joined, without and with its hyphen."""
-    ap = str.maketrans('', '', "'\u2019\u2018\u02bc")   # round 28 (Patrick): apostrophes ' ’ ‘ ʼ ignored, the ʻokina kept
-    want = [w.casefold().translate(ap) for w in only]
-    if not want: return
+    want = [apos_drop(w.casefold()) for w in only]       # round 28 (Patrick): apostrophes ' ’ ‘ ʼ ignored, the ʻokina kept;
+    if not want: return                                  # review 25 L2: and a quote that is an ʻokina (a word of Hawaiian shape)
     def forms(x):
-        t = unicodedata.normalize('NFC', x.get('joined', x['text'])).casefold().translate(ap); out = {t}
-        if 'hy_to' in x: out.add(unicodedata.normalize('NFC', x['text'] + '-' + x['hy_to']['text']).casefold().translate(ap))
+        t = apos_drop(unicodedata.normalize('NFC', x.get('joined', x['text'])).casefold()); out = {t}
+        if 'hy_to' in x: out.add(apos_drop(unicodedata.normalize('NFC', x['text'] + '-' + x['hy_to']['text']).casefold()))
         return out
     def runs_of(x): return [idx[id(c)][0] for c in x['chars'] if id(c) in idx]
     def usable(x): return bool(x['text']) and bool(x['chars']) and 'joined_from' not in x

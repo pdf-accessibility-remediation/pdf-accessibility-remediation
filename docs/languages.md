@@ -224,11 +224,21 @@ approved.
    (printed 166). The word is inside a heading that has its own spoken text, which a screen reader reads instead of the
    printed words, so a language tag would be ignored; the word is read in the language of the text around it." ("inside
    text that has its own spoken text", and the page alone, when it is not a heading, read from the result's tag tree.)
-   The Language Tags table's "Places" leaves these places out: they are not tagged. #180 (Executor: spoken text on a
-   whole heading hides the language of words inside it) would make them taggable.
+   #180 (Executor: spoken text on a whole heading hides the language of words inside it) would make them taggable.
+   **What was tagged, exactly** (round 42, review 25, Patrick's rule): the executor records every refused place, with no
+   limit, each with its word form's key and place id (`key`, `pid`), or its source when no word form asked for it
+   (`rule`: kana or Hangul by the fixed rule, `removal`: a publisher's tag a person removed or kept, `explicit`, `other`);
+   the places a fixed rule's run already tags (`local_rule_places`, with the rule's language); and its Spans' source,
+   kept in the record as `rule_spans` (the fixed rule's runs by language and script). `lib/langresult.py` reads them for
+   review.md and the review page. The Language Tags table counts each word form's places less the refused ones and those
+   inside a fixed rule's run; a word form with no place tagged leaves the table and "Tagged"; a line under the table
+   gives the fixed rule's runs ("Runs of kana tagged Japanese by the fixed rule: 177"). With those, the table reconciles
+   with the executor's spans language by language. Each "Tagged" line says what was tagged ("17 places tagged, 2 left
+   untagged", or "… inside runs the fixed rule tags") and lists only tagged pages. A record from before these fields
+   is read as before, never with a subtraction it can't back.
    Under each reason it lists every place: the words (an excerpt), the language and the page, as
    `"mono no aware" (Japanese (Romanized)) · PDF 12 (printed 3)`. It shows 20 per reason; the rest are in
-   `record.json` (`apply.language_parts.refused_places`, the first 200 places in all). review.html shows the same list,
+   `record.json` (`apply.language_parts.refused_places`, every place). review.html shows the same list,
    nested under each reason.
    **A place across several runs** gets one Span over its runs, written in the executor's last step, after every check:
    all its runs under one element, next to each other, none tagged by a fixed rule (kana, hangul), and the page looking

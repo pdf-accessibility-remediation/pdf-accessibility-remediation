@@ -123,36 +123,45 @@ def _elements(pdf):
 
 HEADINGS = {'/H1', '/H2', '/H3', '/H4', '/H5', '/H6'}
 
-def spoken_runs(pdf_path):
-    """Round 40 (Patrick): {(page, MCID): True when the nearest element above that run with its own spoken (or alt) text is
-    a heading (H1-H6, or a role the PDF maps to one), else False}, for every run of pdf_path (the result: the executor
-    writes a heading's spoken text there) that sits under such an element: a language tag there is never heard. A run's
-    first piece keeps its MCID through the executor's splits, so the input's (page, MCID) finds it. A Span's spoken text is
-    not counted: it covers part of a run (a word joined across a line end), and the run's other words are heard."""
+def untaggable_runs(pdf_path, add_spoken=None):
+    """Review 25 E: {(page, MCID): (why, heading)} for every run of pdf_path that a language tag can't reach: under an element
+    with its own spoken (or alt) text (apply.py's SPOKEN_WHY; heading True when that element is H1-H6 or a role mapped to
+    one), or inside a Figure or Formula. add_spoken: {element objgen 'N G': role or None} that will get spoken text (the
+    work order's actual_text, before a result exists). A Span's own spoken text (a line-end hyphen's) covers part of a run
+    and is not counted. A run's first piece keeps its MCID through the executor's splits, so the input's (page, MCID)
+    finds it in the result."""
+    from lib import langreq
     if not pdf_path or not os.path.isfile(pdf_path): return {}
+    add = {tuple(int(x) for x in str(k).split()): v for k, v in (add_spoken or {}).items() if len(str(k).split()) == 2}
     out = {}
     with pikepdf.open(pdf_path) as pdf:
         own, par = _elements(pdf)
         st = pdf.Root.get('/StructTreeRoot'); rm = st.get('/RoleMap') if st is not None else None
         def mapped(s):
             for _ in range(10):
-                if s in HEADINGS or not isinstance(rm, pikepdf.Dictionary) or s not in rm: return s
+                if s in HEADINGS or s in ('/Figure', '/Formula') or not isinstance(rm, pikepdf.Dictionary) or s not in rm: return s
                 s = str(rm[s])
             return s
-        owner = {}                                        # element objgen -> heading or not, or None (nothing above it speaks)
+        owner = {}                                        # element objgen -> (why, heading), or None (nothing above it hides a tag)
         for (pg, stm, m), e in own.items():
             if pg is None or (pg, m) in out: continue
             path, n, hit = [], e, None
             for _ in range(200):
                 if n is None: break
                 if n.objgen in owner: hit = owner[n.objgen]; break
-                path.append(n.objgen)
-                if ('/ActualText' in n or '/Alt' in n) and mapped(str(n.get('/S'))) != '/Span':   # a Span's spoken text (a line-end
-                    hit = mapped(str(n.get('/S'))) in HEADINGS; break                       # hyphen's) covers part of a run, not the run
+                path.append(n.objgen); role = mapped(str(n.get('/S')))
+                if n.objgen in add: hit = (langreq.SPOKEN_WHY, (mapped(add[n.objgen]) if add[n.objgen] else role) in HEADINGS); break
+                if ('/ActualText' in n or '/Alt' in n) and role != '/Span': hit = (langreq.SPOKEN_WHY, role in HEADINGS); break
+                if role in ('/Figure', '/Formula'): hit = (f'inside a {role[1:]}', False); break
                 n = par.get(n.objgen)
             for og in path: owner[og] = hit
             if hit is not None: out[(pg, m)] = hit
     return out
+
+def spoken_runs(pdf_path):
+    """Round 40: {(page, MCID): heading or not} for the runs under spoken text (untaggable_runs, spoken text only)."""
+    from lib import langreq
+    return {k: v[1] for k, v in untaggable_runs(pdf_path).items() if v[0] == langreq.SPOKEN_WHY}
 
 def spoken_roles(pdf_path, keys):
     """Round 40: spoken_runs() for the given (page, MCID) runs only; a run not found is left out (worded as text)."""

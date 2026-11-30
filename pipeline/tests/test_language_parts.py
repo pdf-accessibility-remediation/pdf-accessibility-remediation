@@ -465,7 +465,7 @@ def test_refused_whole_run_records_its_words(tmp_path):
     review.md, as a refused part does."""
     t = 'The city of Heiankyo was the capital.'
     src, out, log, v = apply_verify(tmp_path, [{'text': t, 'actual_text': t.replace('Heiankyo', 'Heian-kyo')}], [part(1, 0, 0, len(t) - 1, 'ja-Latn')])
-    assert log['language_parts']['refused_places'] == [{'page': 1, 'mcid': 0, 'why': 'under an element with its own spoken or alt text', 'text': t, 'lang': 'ja-Latn'}]
+    assert log['language_parts']['refused_places'] == [{'page': 1, 'mcid': 0, 'why': 'under an element with its own spoken or alt text', 'text': t, 'lang': 'ja-Latn', 'source': 'other'}]   # review 25 C: a v1 part names no word form
 
 def test_the_new_language_tags_are_written_and_checked(tmp_path):
     """#137, round 11: tags added to the table (Central Bikol, Balinese, Javanese in Latin script) go through the work-order

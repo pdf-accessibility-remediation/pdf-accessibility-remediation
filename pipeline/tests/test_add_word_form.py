@@ -866,7 +866,7 @@ def test_round18_varies_page_items():
     p = page_src()
     assert "The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag." in p
     assert "fetch('/lang-places?id=' + encodeURIComponent(r.id))" in p and "else if (VTICK[id] || VARIES[id]) d.places = [...langVTicked(id)]; return; }" in p
-    assert "'Tagged at ' + fmtN(d.places.reduce((n, x) => n + String(x).split(';').length, 0)) + ' of '" in p and "if (st === 'rejected') delete d.places;" in p
+    assert "'Tagged at ' + fmtN(langTickedN(r, d.places)) + ' of ' + fmtN(langPtag(r))" in p   # review 25: places a tag can reach and "if (st === 'rejected') delete d.places;" in p
 
 
 # ------------------------------------------------------------------ round 21: every row's "Places (N)" fold
@@ -953,7 +953,7 @@ def test_an_ordinary_row_is_tagged_at_the_ticked_places_only(tmp_path, monkeypat
 
 def test_round21_places_fold_page_items():
     p = page_src()
-    assert "<summary>Places (' + fmtN(r.places) + ')</summary>'" in p and 'langPFoldHtml(r) + langSpokenNote(r) + acroFlag(r)' in p   # round 40: the spoken-text note between them
+    assert "<summary>Places (' + langPlacesN(r) + ')</summary>'" in p and 'langPFoldHtml(r) + langUntagNote(r) + acroFlag(r)' in p   # round 40, review 25: the note between them
     assert "function langPFold(r) { return !langVaries(r) && !r.current && (r.places || 0) > 0; }" in p
     assert "if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));" in p   # all ticked: nothing recorded
     assert "return 'Left untagged (no place selected)';" in p and "(d.status === 'changed' ? 'Tagged at ' : 'Approved at ')" in p
@@ -1092,7 +1092,7 @@ def test_round22_page_items():
     the "×" of "Add a Word Form"'s messages in the page's grey, a little smaller, its target still 28 x 28 px; every list of
     places shows 10 words of context on each side."""
     p = page_src()
-    assert "'<details class=\"lang-pfold\" data-pv=\"' + esc(r.id) + '\"' + (PVOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + fmtN(r.places) + ', varies)</summary>'" in p
+    assert "'<details class=\"lang-pfold\" data-pv=\"' + esc(r.id) + '\"' + (PVOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + langPlacesN(r) + ', varies)</summary>'" in p
     assert "if (d.dataset.pv) { if (d.open) PVOPEN.add(d.dataset.pv); else PVOPEN.delete(d.dataset.pv); return; }" in p
     assert "'<fieldset class=\"lang-vplaces lang-plist\"><legend>Places of \"' + esc(r.form) + '\"</legend>" in p      # the legend unchanged
     assert ".lang-msg .msg-x { color: var(--muted); font-size: 15px; }" in p and ".npad-bar button, .msg-x { min-width: 28px; min-height: 28px;" in p

@@ -1071,9 +1071,13 @@ def language_summary(items):
     g = collections.OrderedDict(); codes = collections.defaultdict(set)
     for it in items:
         if it.get('kind') != LANG_KIND: continue
-        k = lang_group(it); x = g.setdefault(k, {'group': k, 'count': 0, 'bulk': 0, 'places': 0, 'ids': [], 'reading_ids': [], 'rule_ids': []})
+        k = lang_group(it); x = g.setdefault(k, {'group': k, 'count': 0, 'bulk': 0, 'places': 0, 'ids': [], 'reading_ids': [], 'rule_ids': [], 'tally': []})
         c = it.get('context') or {}
-        x['count'] += 1; x['bulk'] += bool(c.get('bulk')); x['places'] += max((c.get('places') or 0) - len(c.get('spoken') or []), 0)   # round 40: not the places left untagged
+        x['count'] += 1; x['bulk'] += bool(c.get('bulk')); x['places'] += c.get('places') or 0
+        # review 25 E (Patrick, For Patrick 3): what each row would tag, for the page's live totals: [id, its language (the PDF's,
+        # the AI's), places a tag can reach, starts with none ticked (the AI left it untagged, or "varies"), the ids it can't]
+        x['tally'].append([it['id'], None if c.get('current') else (lang_written(it) or None), c.get('ptag', c.get('places') or 0),
+                           bool(not it.get('ai') or c.get('why') == 'varies'), [u['id'] for u in c.get('untag') or []]])
         x['ids'].append(it['id'])                                       # review 31 (pages): the fold counts the whole language
         if c.get('reading_bulk'): x['reading_ids'].append(it['id'])      # #124: every qualifying row of the fold, loaded or not
         if c.get('rule_bulk'): x['rule_ids'].append(it['id'])            # #132: the rows the reading rule decided
@@ -1122,7 +1126,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
         rd = c.get('reading') if isinstance(c.get('reading'), dict) else None
         out.append({'id': it['id'], 'form': it['label'], 'ai': it['ai'], 'lang_name': c.get('lang_name'), 'confidence': c.get('confidence'),
                     'evidence': c.get('evidence'), 'why': c.get('why'), 'current': c.get('current'), 'places': c.get('places'),
-                    'pages': c.get('page_list'), 'form_key': c.get('form_key'), **({'spoken': c['spoken']} if c.get('spoken') else {}),   # round 40
+                    'pages': c.get('page_list'), 'form_key': c.get('form_key'), **({'untag': c['untag']} if c.get('untag') else {}), 'ptag': c.get('ptag', c.get('places')),   # review 25
                     **({'refused_lang': (refused or {})[c.get('form_key')], 'refused_name': langtag.name((refused or {})[c.get('form_key')])}
                        if c.get('no_answer') == 'tag' and c.get('form_key') in (refused or {}) else {}), 'snippet': c.get('snippet') or (contexts or {}).get(c.get('form_key')),
                     **({'italic_all': True} if ital.get('all') else {}), **({'italic_first': True} if ital.get('first') else {}),
@@ -1362,44 +1366,97 @@ def add_form(wo, a, search, reviewer, tag, taken):
         else: lp['parts'].append([r[0], r[1], fi] + ([r[2]] if len(r) > 2 else [])); lp['version'] = 3
     return None
 
-def spoken_places(run_dir):
-    """Round 40 (Patrick): {form key: [{'page', 'mcid', 'heading'}]}: the places of each word form the current result left
-    untagged because they sit inside an element with its own spoken text (apply.py's refusal; a language tag there would
-    never be heard), with whether that element is a heading (read from the result's tag tree). Known only from a result:
-    {} for a review that has none yet (the first review of a run stopped before apply)."""
-    rec = load(os.path.join(run_dir, 'record.json')) if run_dir else None
-    if not isinstance(rec, dict): return {}
-    lp = (rec.get('workorder') or {}).get('language_parts') or {}
-    ref = (((rec.get('apply') or {}).get('language_parts') or {}).get('refused_places')) or []
-    by = langreq.spoken_by_form(lp, ref)
-    if not by: return {}
-    out_pdf = ((rec.get('document') or {}).get('output'))
-    try:
-        from lib import langboxes
-        roles = langboxes.spoken_roles(os.path.join(run_dir, out_pdf) if out_pdf else None, {(x['page'], x['mcid']) for xs in by.values() for x in xs})
-    except Exception: roles = {}
-    forms = lp.get('forms') or []
-    return {forms[fi].get('key') or f'form{fi}': sorted(({'page': x['page'], 'mcid': x['mcid'], 'heading': bool(roles.get((x['page'], x['mcid'])))}
-                                                         for x in xs), key=lambda x: (x['page'], x['mcid'])) for fi, xs in by.items()}
+def rewritten_pages(ai_wo, digest):
+    """The pages apply.py rewrites from OCR (page readings, and the pages of OCR words given a reading): no language tag
+    on part of a run there."""
+    words = {w.get('id'): w for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict)}
+    out = {r.get('page') for r in (ai_wo or {}).get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)}
+    for w in (ai_wo or {}).get('ocr_words') or []:
+        if isinstance(w, dict) and w.get('reading'):
+            pg = (words.get(w.get('id')) or {}).get('page')
+            if isinstance(pg, int): out.add(pg)
+    return out
 
-def result_spoken_runs(run_dir, R=None):
-    """Round 40: every run of the current result under an element with its own spoken text (langboxes.spoken_runs), for
-    "Add a Word Form" and "Change Places": {} with no result (as box_source: run_dir must differ from R)."""
+def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
+    """Review 25 A, E (Patrick's rule): the places of each language row that a tag can't reach, and the runs the search
+    greys. With a result (Review Again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
+    the word forms it tagged (lib/langresult.py); for the others (a form the AI left untagged that a person may tag) the
+    result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF and
+    the spoken text the work order will add (its actual_text), and the pages rewritten from OCR; where a tag would change
+    how the page looks is known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
+    'rows': {form key: [{'id': place id, 'page', 'why': words, 'heading'?, 'rule'?}]}}."""
+    from lib import langboxes, langresult
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     out_pdf = ((rec or {}).get('document') or {}).get('output') if isinstance(rec, dict) else None
-    if not out_pdf: return {}
+    res, walk, result = None, {}, bool(out_pdf and os.path.isfile(os.path.join(run_dir, out_pdf)))
     try:
-        from lib import langboxes
-        return langboxes.spoken_runs(os.path.join(run_dir, out_pdf))
-    except Exception: return {}
+        if result:
+            walk = langboxes.untaggable_runs(os.path.join(run_dir, out_pdf))
+            res = langresult.read((rec.get('workorder') or {}).get('language_parts'), (rec.get('apply') or {}).get('language_parts'))
+        else:
+            retyped = {str(r.get('obj')): '/' + str(r.get('type')).lstrip('/') for r in (ai_wo or {}).get('retype') or [] if isinstance(r, dict) and r.get('type')}
+            add = {str(a.get('obj')): retyped.get(str(a.get('obj'))) for a in (ai_wo or {}).get('actual_text') or [] if isinstance(a, dict) and a.get('obj')}
+            walk = langboxes.untaggable_runs(data.get('pdf'), add)
+    except Exception: walk = walk or {}
+    rewritten = rewritten_pages(ai_wo, digest)
+    words = lambda why, hd=False: langresult.why_words(why, hd)
+    lp = (ai_wo or {}).get('language_parts') or {}
+    forms = lp.get('forms') or []
+    rows_of = collections.defaultdict(list)
+    for pg, segs, fi in langreq.rows(lp): rows_of[fi].append((pg, segs))
+    exact = bool(res and res['exact'])
+    out = {}
+    for it in items or []:
+        if it.get('kind') != LANG_KIND: continue
+        c = it.get('context') or {}; key = c.get('form_key')
+        fi = (it.get('loc') or [None, None, None])[2]
+        if not key or not isinstance(fi, int) or c.get('current'): continue
+        lst = []
+        e = res['forms'].get(key) if exact else None
+        for pg, segs in rows_of.get(fi, []):
+            pid = langreq.row_id(pg, segs); w = walk.get((pg, segs[0][0]))
+            if e is not None and pid in e['pages']:
+                if pid in e['refused']:
+                    why = e['refused'][pid]; hd = bool(w and w[1]) if why == langreq.SPOKEN_WHY else False
+                    lst.append({'id': pid, 'page': pg, 'why': words(why, hd), **({'heading': True} if hd else {})})
+                elif pid in e['rule']:
+                    lg = e['rule'][pid]
+                    lst.append({'id': pid, 'page': pg, 'why': langresult.RULE_WHY.format(script='Hangul' if str(lg).startswith('ko') else 'kana',
+                                                                                            lang=langtag.name(lg) or lg), 'rule': lg})
+                continue
+            hit = next((walk[(pg, sg[0])] for sg in segs if (pg, sg[0]) in walk), None)
+            if hit: lst.append({'id': pid, 'page': pg, 'why': words(hit[0], hit[1]), **({'heading': True} if hit[1] else {})})
+            elif pg in rewritten: lst.append({'id': pid, 'page': pg, 'why': words('page text rewritten from OCR: whole pieces of text only')})
+        if lst: out[key] = lst
+    added = {}                                          # review 25 C9: earlier additions ("Added by a Person"), from the result
+    for k, e in (res['forms'].items() if exact else ()):
+        if not str(k).startswith('added|'): continue
+        lst = []
+        for pid in e['places']:
+            pg = e['pages'][pid]
+            try: w = walk.get((pg, int(pid.split(':', 1)[1].split('.', 1)[0])))
+            except (ValueError, IndexError): w = None
+            if pid in e['refused']:
+                why = e['refused'][pid]; hd = bool(w and w[1]) if why == langreq.SPOKEN_WHY else False
+                lst.append({'id': pid, 'page': pg, 'why': words(why, hd), **({'heading': True} if hd else {})})
+            elif pid in e['rule']:
+                lg = e['rule'][pid]
+                lst.append({'id': pid, 'page': pg, 'why': langresult.RULE_WHY.format(script='Hangul' if str(lg).startswith('ko') else 'kana', lang=langtag.name(lg) or lg), 'rule': lg})
+        if lst: added[str(k).split('|', 1)[1]] = lst
+    return {'result': result, 'exact': exact, 'runs': {k: words(v[0], v[1]) for k, v in walk.items()}, 'rows': out, 'added': added}
 
-def mark_spoken(items, spoken):
-    """Round 40: each language row's context gets `spoken`, its places spoken_places() found (none: no key)."""
+def mark_untaggable(items, ut):
+    """Review 25: each language row's context gets `untag` (lang_untaggable's list for its form) and `ptag`, its places a
+    tag can reach (the rows it has, less those)."""
     for it in items or []:
         c = it.get('context') or {}
-        if it.get('kind') == LANG_KIND and c.get('form_key') in (spoken or {}): c['spoken'] = spoken[c['form_key']]
+        if it.get('kind') != LANG_KIND: continue
+        lst = (ut or {}).get('rows', {}).get(c.get('form_key')) or []
+        if lst: c['untag'] = lst
+        else: c.pop('untag', None)
+        c['ptag'] = max((c.get('places') or 0) - len(lst), 0)
 
-def word_form_search(R, run_dir, data, ai_wo, digest, items, spoken=None):
+def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
     """The review server's "Add a Word Form" search (review/addform.Search) for this review: the PDF the decisions are made
     on, the AI's language_parts (forms already listed, rows not to overlap), the page labels, the word forms held back
     (the language step's list, and every candidate the audit found that the list lacks), the pages apply.py rewrites
@@ -1426,7 +1483,7 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, spoken=None):
         return where.get(f'language:{f.get("key") or i}')
     return addform.Search(data.get('pdf'), lp, labels=labels, held=held, rewritten=rewritten,
                           doc_lang=(ai_wo.get('document') or {}).get('lang'), row_of=row_of,
-                          spoken={**result_spoken_runs(run_dir, R), **{(x['page'], x['mcid']): x['heading'] for xs in (spoken or {}).values() for x in xs}})   # round 40
+                          untag=(untag or {}).get('runs'))   # review 25 E: the server's one walk (N2)
 
 BULK_ACTS = ('bulk', 'readings', 'printed_reading')   # the review page's group-approval buttons (round 34: one Undo each)
 
@@ -1485,10 +1542,12 @@ def varies_places(lp, it, search):
         oid, sp = occ_of.get(pid) or (pid, found.get(pid) or {})
         if oid in seen: continue
         seen.add(oid)
-        spk = next((x for x in (it.get('context') or {}).get('spoken') or [] if x['page'] == pg and any(sg[0] == x['mcid'] for sg in segs)), None)
+        ut = {u['id']: u for u in (it.get('context') or {}).get('untag') or []}
+        spk = next((ut[x] for x in oid.split(';') if x in ut), None)        # review 25: either half of a broken word
         out.append({'id': oid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or '',
                     **({'italic': bool(sp['italic'])} if 'italic' in sp else {}),   # round 30: the pill in italics where the PDF prints it so
-                    **({'spoken': {'heading': spk['heading']}} if spk else {})})    # round 40: inside text with its own spoken text: left untagged
+                    **({'untag': {'why': spk['why'], **({'heading': True} if spk.get('heading') else {}), **({'rule': spk['rule']} if spk.get('rule') else {})}}
+                       if spk else {})})   # review 25: no box, why
     return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' else {})}
 
 def word_form_view(res, others=(), search=None, released=()):

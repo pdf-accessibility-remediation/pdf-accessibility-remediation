@@ -31,8 +31,10 @@ APOSTROPHES = "'\u2019\u2018\u02bc"                  # round 28 (Patrick): ' ’
 _APOS = str.maketrans('', '', APOSTROPHES)             #   (U+02BB) is a letter and stays ("paʻu" is not "pau")
 
 def unapos(text):
-    """The text without apostrophes (APOSTROPHES): "Ton'ishō", "Ton’ishō" and "Tonishō" match."""
-    return str(text or '').translate(_APOS)
+    """The text without apostrophes (APOSTROPHES): "Ton'ishō", "Ton’ishō" and "Tonishō" match. Review 25 L2: a mark inside a
+    word of Hawaiian shape is an ʻokina printed as a quote (langcands.apos_drop), kept: "pa‘u" is not "pau"."""
+    from lib import langcands
+    return ''.join(langcands.apos_drop(w) for w in re.split(r'(\s+)', str(text or '')))
 
 def key(text):
     """Two forms are the same word form when this is equal: case, spacing and apostrophes ignored (round 28), marks kept
@@ -85,10 +87,10 @@ class Search:
     lp: the AI's language_parts (forms and rows): its forms are "already listed", its rows' places may not be overlapped.
     labels: {page: printed label}. held: the word forms the language step held back. rewritten: pages whose text apply.py
     rewrites from OCR (no language tag there). row_of(form key) -> {id, group, index} of an existing row, for the page."""
-    def __init__(self, pdf, lp=None, labels=None, held=(), rewritten=(), doc_lang=None, row_of=None, spoken=None):
+    def __init__(self, pdf, lp=None, labels=None, held=(), rewritten=(), doc_lang=None, row_of=None, untag=None):
         self.pdf, self.labels, self.doc_lang, self.row_of = pdf, labels or {}, doc_lang, row_of
         self.rewritten = set(rewritten or ())
-        self.spoken = dict(spoken or {})                 # round 40: (page, MCID) -> heading or not, runs inside text with its own spoken text
+        self.untag = dict(untag or {})                   # review 25 E: (page, MCID) -> why a tag can't reach that run, in words
         self.lock, self.cache = threading.Lock(), {}
         self.pdfium_lock = _PDFIUM                       # final round: the review server passes its render_lock (pdfium is not thread-safe)
         # round 22 (Patrick, item 10): the PDF is read in parts, each by whoever needs it first: the server's preload (in
@@ -281,14 +283,14 @@ class Search:
         return [' '.join(w[side(w, w0 - 1, -1):w0]), ' '.join(w[w0:w1 + 1]), ' '.join(w[w1 + 1:side(w, w1 + 1, 1)])]
 
     def _why(self, struct, pno, rows, skip=None):
-        """('page' | 'part' | 'holds' | 'overlaps' | 'spoken', other form, [the keys of every form it overlaps]) when the
+        """('page' | 'part' | 'holds' | 'overlaps' | 'untag', other form, [the keys of every form it overlaps]) when the
         place can't be added, else None. The keys let a request release forms the reviewer has decided to leave untagged
-        (review 11 L3). Round 40: 'spoken', with 'heading' or 'text' as the other, for a place inside an element with its own
-        spoken text in the current result (a tag there is never heard; #180 would make it taggable)."""
+        (review 11 L3). Review 25 E: 'untag', with the reason in words as the other, for a run a tag can't reach (spoken
+        text, a Figure or Formula: the server's one walk of the result, or of the PDF before a result)."""
         if pno in self.rewritten: return 'page', None
         for r in rows:
             for m, a, b in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]):
-                if (pno, m) in self.spoken: return 'spoken', 'heading' if self.spoken[(pno, m)] else 'text', []
+                if (pno, m) in self.untag: return 'untag', self.untag[(pno, m)], []
         if struct.ok:
             struct.use_streams(pno, self._pages().pages[pno - 1].chars)
         for r in rows:

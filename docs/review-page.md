@@ -332,7 +332,9 @@ It opens with one paragraph, the same on every PDF:
   message takes no space, so the summary line sits 4 px under the field (round 21).
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     apostrophes (' ’ ‘ ʼ) ignored (round 28, Patrick: "Ton'ishō", "Ton’ishō" and "Tonishō" all find "Ton’ishō", and the
-    form added is recorded as the PDF prints it; the ʻokina, U+02BB, is a letter, so "pau" doesn't find "paʻu"), marks
+    form added is recorded as the PDF prints it; the ʻokina, U+02BB, is a letter, so "pau" doesn't find "paʻu"; round 42:
+    a quote mark inside a word of Hawaiian shape is an ʻokina printed as a quote and is kept, so "pau" doesn't find
+    "pa‘u" either), marks
     kept (a form typed without them, "Tonisho", gets "Found with different letters: "Ton’ishō""), a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
     finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
     longer run of characters, since that text has no spaces between words. A search takes about a second (cadaverous:
@@ -517,20 +519,37 @@ All Word Forms in Acrobat":
   heading whose spelling was corrected for screen readers, say), the row says so: a screen reader reads that spoken text
   in place of the words, so the word can't carry a language tag of its own there (round 18: "Māras" in two chapter
   headings of a long book).
-- **Places left untagged inside spoken text** (round 40, Patrick; "Māras" in cadaverous, PDF 141 and PDF 182). The
-  executor leaves untagged a place inside an element with its own spoken text, which a screen reader reads instead of
-  the printed words. The current result's record lists those places, and its tag tree says whether the element is a
-  heading (H1–H6, or a role mapped to one). The row then says, while its choice tags the word form: "2 places are left
-  untagged: the heading on PDF 141, the heading on PDF 182. The word is inside a heading that has its own spoken text,
-  which a screen reader reads instead of the printed words, so a language tag would be ignored. In Acrobat these places
-  have no box; the word is read in the language of the text around it." ("inside text that has its own spoken text",
-  and the page alone, when it is not a heading.) In the row's "Places" list, "Change Places" and "Add a Word Form", such
-  a place has no box to tick: it is shown in grey with "In a heading with its own spoken text: left untagged." The
-  places are known only from a result: before one exists (the first review of a run stopped before apply) the list
-  shows them like any other place, and the executor leaves them untagged when it applies. The group's total leaves
-  them out; "Places (N)" still counts every place the list shows. #180 (Executor: spoken text on a whole heading hides
-  the language of words inside it) would make them taggable. A place the copy can't show (a page whose MediaBox doesn't
-  start at 0 0, a number used by two streams) is counted under the row.
+- **Places a tag can't reach** (round 40; round 42, review 25, Patrick's rule: every number and list about language
+  tags matches what the executor tagged in the current result).
+  - **Where they come from:** with a result (Review Again), the executor's own record: every place it refused, with its
+    word form and place id and its reason, nothing guessed and no limit on how many; and the places inside a run a fixed
+    rule tags (kana or Hangul), which are tagged there, with the run. The result's tag tree, walked once when the review
+    page starts, says whether a place under spoken text is in a heading (H1–H6, or a role mapped to one), and covers a
+    row the result never tried (a word form the AI left untagged that a person tags).
+  - **Before a result** (the first review of a run stopped before apply), they are predicted from the PDF's structure:
+    spoken text it already has and the spoken text the work order will add (the AI's spoken text decisions on headings
+    and other elements, so "Māras" in cadaverous's chapter titles is greyed on the first review), figures, formulas, and
+    pages rewritten from OCR. One grey line under the section's introduction says: "These counts are final once the PDF
+    is processed. A few places may then turn out not to be taggable, where a tag would change how the page looks."
+  - **In the lists:** the row's "Places", "Change Places" and "Add a Word Form" show such a place with no box to tick,
+    in grey, with the executor's reason in plain words: "In a heading with its own spoken text: left untagged.", "A tag
+    here would change how the page looks: left untagged.", "Inside a figure, which is read by its alt text: left
+    untagged.", and so on. "Select All" leaves it out.
+  - **The row:** "Places (17 of 19)": the places a tag can reach of the places listed. The status counts only those:
+    "Approved at 16 of 17 places". While the row's choice tags the word form it says which place and what to expect:
+    "2 places are left untagged: the heading on PDF 141, the heading on PDF 182. The word is inside a heading that has
+    its own spoken text, which a screen reader reads instead of the printed words, so a language tag would be ignored.
+    In Acrobat these places have no box; the word is read in the language of the text around it." Other reasons are
+    named the same way ("A tag here would change how the page looks."), with the pages beside each reason when there
+    are several. A place inside a fixed rule's run is said apart: "1 place is tagged with the whole run around it by a
+    fixed rule, not as this word form: PDF 9." An earlier addition under "Added by a Person" gets the same note.
+  - **The folds' totals** ("Sanskrit (Romanized): 51 word forms (284 places)") are the places that language will get,
+    from every row's current choice (its ticked places, a changed language, "Leave Untagged"), less the places a tag
+    can't reach, and change as you decide. A fold with no single language ("Left Untagged by the AI", the PDF's own
+    tags) shows the places it lists.
+  - #180 (Executor: spoken text on a whole heading hides the language of words inside it) would make the spoken-text
+    places taggable. A place the copy can't show (a page whose MediaBox doesn't start at 0 0, a number used by two
+    streams) is counted under the row.
 - **How to confirm a tag** with Acrobat's own box: after "Build a Draft PDF", open a page link, select the word at the
   amber box, then in the "Accessibility Tags" panel use the options menu's "Find Tag from Selection". Acrobat selects
   the word's tag and draws its own magenta box over the word, which should cover what the amber box covers. Before a
@@ -569,7 +588,8 @@ Each language fold has up to three buttons (#124, #132).
   (which button, which rows) is saved with the review session like any choice (`bulk_undo` in the session's draft), so a
   reload, a reopened page or a restarted review page keeps every "Undo (N)" with its count; it lasts until that button is
   used again or its Undo is used, and "Finish Review" ends it. A draft from before has no record and loads with no Undo.
-  The status line says "22 word forms returned to Not reviewed." and focus goes back to the button.
+  The status line says "22 word forms returned to Not reviewed." and focus goes back to the button. A row whose places you tick or untick by hand after a group approval is yours: Undo keeps it
+  (round 42, review 25).
 - **The "i"** (round 32, Patrick; round 36: 1 px closer to the last button and 2 px closer to the count, centred with
   them, its target overlapping only the gaps), a grey circle drawn at 18 px (round 34) whose click and tap area stays 24 × 24 px
   (WCAG 2.5.8), after the bar's last button, named "About these buttons", opens the "Details" pop-up: one line for each

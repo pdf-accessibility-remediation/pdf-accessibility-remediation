@@ -167,17 +167,17 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if ocr_only and not digest: digest = core.load(os.path.join(S.P(run_dir)['audit'], 'digest.json'), {}) or {}   # the kept digest, if any
     core.pages_to_render(items, data.get('pages', 0))        # also for runs prepared before every card had page images
     if not ocr_only and 'addable' not in data: data['addable'] = core.addable(ai, digest); data['add_kinds'] = core.ADD_KINDS
-    # round 40 (Patrick): places the current result left untagged inside text with its own spoken text (as box_source,
-    # only from a result: none before one exists)
-    spoken = core.spoken_places(run_dir) if not ocr_only and run_dir != R else {}
-    if spoken: core.mark_spoken(items, spoken)
+    # review 25 A, E (Patrick's rule): the places a tag can't reach, exact from the current result (as box_source: run_dir
+    # differs from R), else predicted; one walk of the tag tree, for the rows and the search (N2)
+    untag = core.lang_untaggable(R, run_dir, data, ai, digest, items) if not ocr_only else {'result': False, 'exact': False, 'runs': {}, 'rows': {}, 'added': {}}
+    core.mark_untaggable(items, untag)
     adds = data['addable']
     fg = Foreground()                                 # round 22 (item 10): page images, Acrobat boxes and searches under way
     form_search, form_lock = {}, threading.Lock()      # "Add a Word Form" (#176 round 08, item 13): the PDF opens at the first search
     def word_search():
         with form_lock:
             if 's' not in form_search:
-                form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items, spoken=spoken)
+                form_search['s'] = core.word_form_search(R, run_dir, data, ai, digest, items, untag=untag)
                 form_search['s'].pdfium_lock = render_lock   # final round: one pdfium user at a time with the page images
                 form_search['s'].fg = fg                   # round 22: its preload gives way to the foreground work
             return form_search['s']
@@ -366,7 +366,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             if not ocr_only: boxes()                  #   stopped server left on the Windows side are swept (review 03 M4)
             if AC.platform() == 'wsl': AC.sweep(AC.windows_temp())
         except Exception: pass
-        if PRELOAD and not ocr_only and data.get('word_forms_addable') and any(it.get('kind') == core.LANG_KIND for it in items):
+        if PRELOAD and not ocr_only and data.get('word_forms_addable'):   # review 25 J: also with no language rows ("Add a Word Form" is there)
             try: preload['seconds'] = word_search().preload()   # round 22 (Patrick, item 10): the places' text read before the
             except Exception: pass                    #   first "Places" fold, a page at a time, after the foreground work
 
@@ -528,7 +528,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 oc = ocr_section()
                 core.hand_edit_ai(R, data)            # an AI check made while the page was closed (#100): its answers are the cards' defaults
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
-                         'languages': {**core.language_summary(data['items']), 'held_back': None if ocr_only else core.held_back_info(R, run_dir),
+                         'languages': {**core.language_summary(data['items']), 'predicted': not untag['result'],   # review 25 E: before a result
+                                       'added_untag': untag.get('added') or {},                                    # review 25 C9
+                                       'held_back': None if ocr_only else core.held_back_info(R, run_dir),
                                        'unplaced': None if ocr_only else core.unplaced_info(R, run_dir)}}   # by /languages.json; #159, #161
                 boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc,
                                    'check': first_check(), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
