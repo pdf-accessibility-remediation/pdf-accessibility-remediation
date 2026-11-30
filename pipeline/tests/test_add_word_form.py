@@ -1304,6 +1304,17 @@ def test_round30_page_items():
     assert "if path == '/lang-italics' and not ocr_only:" in srv and "async function langItalics(group, seq)" in p and "langItalics(group, seq);" in p
 
 
+def test_round38_side_list_runs_flush():
+    """The side list's box (and so its scrollbar) runs from the header's line to the window's bottom: top var(--top),
+    max-height 100vh - var(--top), main's 16px padding cancelled; its text keeps 8px above and 16px below as padding.
+    --top is the header's unrounded height. The narrow drawer resets the margin."""
+    p = page_src()
+    assert ("nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; "
+            "top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto;") in p
+    assert "position: sticky; top: calc(var(--top, 0px) + 8px)" not in p and "max-height: calc(100vh - var(--top, 0px) - 24px)" not in p
+    assert "nav { position: fixed; top: 0; bottom: 0; left: 0; margin-top: 0; align-self: stretch;" in p
+    assert "header.getBoundingClientRect().height : 0) + 'px');" in p and "'sticky' ? header.offsetHeight : 0" not in p
+
 def test_round38_gaps_around_added_by_a_person():
     """The gaps above and below "Added by a Person" (and from the button to the first fold when there is none) are the
     language folds' own gap, one custom property, not a number of their own."""

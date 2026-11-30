@@ -125,7 +125,7 @@ There are three views of the decisions:
 - **All** lists every decision by kind.
 - **Not reviewed** lists what is left.
 
-A **page index** at the side lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button.
+A **page index** at the side lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it (round 38, Patrick).
 
 ### Check these first
 

@@ -88,7 +88,10 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 8px 
 #session { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #session b { color: inherit; } #session a { color: var(--accent); }
 main { display: flex; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
-nav { flex: 0 0 232px; padding-right: 12px; scrollbar-gutter: stable; position: sticky; top: calc(var(--top, 0px) + 8px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px) - 24px); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
+nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
+/* round 38 (Patrick): the list's box, and so its scrollbar, runs from the header's line (the window's top with the header
+   hidden) to the window's bottom; -16px cancels main's padding, so at the very top of the page too. Its text keeps its
+   place: 8px above (was top + 8px) and 16px below (was max-height - 24px) are padding inside it */
 nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
 nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: 4px; }
 nav a:hover { background: var(--line); }
@@ -322,7 +325,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
   .navbar { display: block; position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); padding: 8px 16px; }
   /* the side list becomes a drawer over the page: the cards never move */
   /* align-self: stretch, or the desktop flex-start makes the drawer as tall as its list and nothing scrolls */
-  nav { position: fixed; top: 0; bottom: 0; left: 0; align-self: stretch; width: min(300px, 85vw); max-height: none; overscroll-behavior: contain; z-index: 20; background: var(--panel);
+  nav { position: fixed; top: 0; bottom: 0; left: 0; margin-top: 0; align-self: stretch; width: min(300px, 85vw); max-height: none; overscroll-behavior: contain; z-index: 20; background: var(--panel);
         box-shadow: 2px 0 16px rgba(0,0,0,.35); padding: 8px 16px 16px; transform: translateX(-100%); visibility: hidden;
         transition: transform .2s ease, visibility 0s linear .2s; }
   body.nav-open nav { transform: none; visibility: visible; transition: transform .2s ease; }
@@ -1593,7 +1596,7 @@ document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('c
 const header = document.querySelector('header.top'), navBtn = document.getElementById('navToggle');
 const narrow = () => window.matchMedia('(max-width: 800px)').matches;
 function setTop() {                                    // the sticky header's height, so jumps land below it
-  document.documentElement.style.setProperty('--top', (getComputedStyle(header).position === 'sticky' ? header.offsetHeight : 0) + 'px');
+  document.documentElement.style.setProperty('--top', (getComputedStyle(header).position === 'sticky' ? header.getBoundingClientRect().height : 0) + 'px');   // round 38: unrounded, so the side list meets the header's line exactly
 }
 // Hide Header / Show Header: the choice is kept in this browser; each button says whether the header is shown (aria-expanded)
 const hideHdr = document.getElementById('hideHdr'), showHdr = document.getElementById('showHdr');
