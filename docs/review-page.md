@@ -229,11 +229,12 @@ It opens with one paragraph, the same on every PDF:
   26). Its search shows "Searching the PDF…" above the box, not inside it.
 - **The scrollbar** of a place list runs flush from the box's top line to its bottom border (round 28, Patrick): the
   box no longer scrolls itself (its scrollbar started under the legend, about 9 px below the line); a list inside it
-  scrolls, reaching up to the line's inner edge, the legend still on the line and drawn over the list (scrolled places
-  pass under it). The box keeps its height and the places their place. At phone width a legend that wraps onto two
+  scrolls, reaching up to the line's inner edge, the legend still on the line and drawn over the list. A cover held at
+  the list's top, reaching 6 px under the legend, hides places scrolled up there (round 30: in round 28 they showed
+  beside the legend, on its line). The box keeps its height and the places their place. At phone width a legend that wraps onto two
   lines (a long word form) sits lower than the list's fixed offset assumes, so those boxes keep a gap of about 11 px.
-- **A closed "Places (N)" fold** has its text centred as seen: 14 px from its top and bottom lines at 1:1 (round 28,
-  Patrick; it was 15 and 12; the box is 1 px taller so the space splits evenly).
+- **A closed "Places (N)" fold**: round 28 centred its text at 14 px from each line; round 30 (Patrick) moved it 1 px
+  lower (15 px above, 13 below at 1:1).
 - **The language lists are as tall as the buttons beside them** (33.75 px; round 28, Patrick; 29.5 px before), with
   their text start and arrow unchanged.
 - **The word form in a place's context** is shown in a pill (round 26, Patrick): on a light tint with a thin border
@@ -243,6 +244,13 @@ It opens with one paragraph, the same on every PDF:
   other brackets in the text stay). Punctuation printed against the form ("(Ton'ishō", "Ishinpō,") stays outside the
   pill; a form broken at a line end ("scrip- ture") is one pill; a pill that wraps keeps its rounded ends on each line,
   with no sideways scroll at 375 px.
+- **Italics as printed** (round 30, Patrick): a pill is in italics at the places the PDF prints the form in italics and
+  upright elsewhere, in every place list and in a row's context line (that place's italics); a row's title (the word
+  form above its status) is in italics only when every place is. Each place's italics come from its characters' fonts
+  by the finder's own rule (`lib/langcands.italic_font`); a form broken at a line end is italic when both halves are.
+  The rows show at once and their italics follow a moment later (the server reads the PDF's characters for them).
+  Screen readers hear no difference: the italics are visual only. On cadaverous 1,543 word forms are italic at every
+  place and 39 at some places only ("Ishinpō": 39 of 40).
 - **"Clear Choice"**, at the bottom right of a row that has a choice, puts the row back as if never decided ("Not
   reviewed"), and the counts update. An undecided row doesn't show it.
 - **The status** reads "Not reviewed", "Approved: Chinese · zh", "Tagged: Chinese · zh" (after "Change Language"),
@@ -308,6 +316,9 @@ It opens with one paragraph, the same on every PDF:
   finished PDF, verify and review.md follow them ("tagged at 38 of its 40 places, chosen by the reviewer", also in the
   group-approval list). Rows for the PDF's own tags ("Keep the Tag" / "Remove the Tag") have no fold: an unticked place
   there would mean removing the publisher's tag at that one place, which the executor does per word form only.
+- **"Added by a Person"** (round 30, Patrick) is a fold like the language groups, "Added by a Person: 1 word form (18
+  places)", where the added rows were listed before. It opens by itself when a word form is added, and when a "See here"
+  link leads to an added row; otherwise it keeps the state the person left it in across redraws.
 - **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
   the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
   PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the

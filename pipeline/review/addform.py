@@ -97,6 +97,7 @@ class Search:
         self._texts, self._pdoc = None, None             # pdfium's text per page, read under pdfium_lock (which guards both)
         self._PL, self._pl_lock = None, threading.Lock()  # plpages.Lazy: each page read when first used
         self._pdf, self._struct, self._pk = None, None, threading.Lock()   # pikepdf and the tag tree: one user at a time
+        self._runs = {}                                  # round 30: page -> {run: its characters}, for row_italic
         lp = lp or {}
         from lib import langreq
         forms = lp.get('forms') or [] if langreq.has_forms(lp) else []
@@ -173,6 +174,22 @@ class Search:
         with self._pk: pdf, struct = self._tree()
         return {'PL': self._pages(), 'pdf': pdf, 'texts': texts, 'struct': struct}
 
+    def row_italic(self, page, segs):
+        """Round 30: whether a row's place ([[run, first, last], …] on a page) is printed in italics, by the finder's rule
+        (langcands.italic_font) on its characters' fonts; None when its characters can't be read. A place across runs (a
+        word broken at a line end) is italic only when all its pieces are."""
+        from lib import langcands
+        try:
+            runs = self._runs.get(page)
+            if runs is None:
+                runs = collections.defaultdict(list)
+                for c in self._pages().pages[page - 1].chars:
+                    if c.get('mcid') is not None: runs[c['mcid']].append(c)
+                self._runs[page] = runs
+        except Exception: return None
+        cs = [c for m, a, b in segs for c in runs.get(m, [])[a:b + 1] if (c.get('text') or '').strip()]
+        return all(langcands.italic_font(c.get('fontname')) for c in cs) if cs else None
+
     def close(self):
         self._closed = True
         with self.pdfium_lock:                           # a text read stopped between pages: its document closed here,
@@ -234,7 +251,8 @@ class Search:
                 segs = p.get('segments') or [[p['mcid'], p['first'], p['last']]]
                 rows.append([pno, segs, p['breaks']] if len(segs) > 1 and p.get('breaks') else [pno, segs] if len(segs) > 1 else [pno, p['mcid'], p['first'], p['last']])
             pl = {'id': place_id(rows), 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
-                  'text': ps[0].get('form') or ' '.join(p['text'] for p in ps), 'context': self._context(ws, pno, ps), 'rows': rows, 'ok': True}
+                  'text': ps[0].get('form') or ' '.join(p['text'] for p in ps), 'context': self._context(ws, pno, ps), 'rows': rows, 'ok': True,
+                  'italic': all(bool(p.get('italic')) for p in ps)}   # round 30: printed in italics (the finder's rule; both halves of a broken word)
             why = self._why(struct, pno, rows, skip=k if ai_left else None) if (pno, n) not in pieces else ('pieces', None)
             if why:
                 pl['ok'] = False; pl['why'], pl['other'] = why[0], why[1]; pl['blockers'] = why[2] if len(why) > 2 else []

@@ -130,6 +130,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 /* round 26 (Patrick, item 5): the word form inside a place's context, in a pill: lightly tinted, a thin border (round 28:
    not bold, the pill alone marks it). Each line of a form that wraps gets its own rounded piece (box-decoration-break); in
    forced colors the border stays */
+.form-pill.it, .lang-form.it { font-style: italic; }   /* round 30 (Patrick): italics as printed: a place's pill, a row's title when every place is */
 .form-pill { color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line); border-radius: .55em;
              padding: 0 .3em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .lang-ctx, .lang-meta { color: var(--muted, #555); font-size: .92em; overflow-wrap: anywhere; }
@@ -156,7 +157,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-acro button[aria-disabled="true"] { opacity: .5; cursor: not-allowed; }   /* round 16: greyed, still focusable */
 #languages details.lang-pfold { margin: 8px 0 2px; }   /* round 22 (Patrick): centred, 8px above it and 8px below (2px + the row's 6px gap) */
 .lang-pfold summary { cursor: pointer; width: max-content; max-width: 100%; }
-#languages details.lang-pfold > summary { padding: 3px 0 6px; }   /* round 28 (Patrick, item 1): the closed box's text centred as seen, its ink 14px from each line (was 4px 0: 15px above, 12px below; 1px taller, so the 28 rows split evenly) */   /* round 21: a row's "Places (N)" */
+#languages details.lang-pfold > summary { padding: 4px 0 5px; }   /* round 30 (Patrick): 1px lower than round 28's */   /* round 28 (Patrick, item 1): the closed box's text centred as seen, its ink 14px from each line (was 4px 0: 15px above, 12px below; 1px taller, so the 28 rows split evenly) */   /* round 21: a row's "Places (N)" */
 .lang-pfold fieldset { margin: 4px 0 0; } .lang-pfold legend { font-weight: 600; }
 /* round 24 (Patrick, item 7): in every place list with "Select All" and "Clear All", the bar midway: 6px from the legend
    line (the fieldset's padding) and 6px from the first place (its margin, which takes in the place's 4px) */
@@ -168,14 +169,19 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
    top line to the bottom border. The legend stays on the line; the contents stay 6px under the legend (item 7). The box
    keeps its height: 18em for the folds, 28em for "Add a Word Form" (round 26) */
 #languages fieldset.lang-plist { padding: 0 0 0 8px; max-height: none; overflow: visible; }   /* the left 8px keeps the legend where it was */
-.lang-pscroll { margin-top: calc(1px - 0.725em); padding: calc(0.725em + 5px) 8px 4px 0; overflow-y: auto; max-height: calc(18em - 0.725em - 3px); }
+.lang-pscroll { margin-top: calc(1px - 0.725em); padding: 0 8px 4px 0; overflow-y: auto; max-height: calc(18em - 0.725em - 3px); }
+/* round 30: a cover held at the list's top, reaching 6px under the legend, so places scrolled up vanish where the bar
+   starts at rest (in round 28 they showed beside the legend, on its line); at rest it puts the contents 6px under the
+   legend (item 7) */
+.lang-pscroll::before { content: ''; display: block; position: sticky; top: 0; height: calc(0.725em + 5px); margin-right: -8px; background: var(--panel); z-index: 1; }
+#langAddResult .lang-pscroll::before { background: var(--bg); }
 #langAddResult .lang-pscroll { max-height: calc(28em - 0.725em - 3px); }
-#languages fieldset.lang-plist > legend { position: relative; z-index: 1; background: var(--panel); }   /* the list scrolls up */
+#languages fieldset.lang-plist > legend { position: relative; z-index: 2; background: var(--panel); }   /* the list scrolls up */
 #langAddResult fieldset.lang-plist > legend { background: var(--bg); }                                   /*   under its legend */
 /* round 28 (Patrick, item 3): "Loading the places…" midway between the box's top line and its bottom line as seen: its
    ink (capitals to descenders) equally far from both, measured on 1:1 screenshots (the list's 15.875px top padding less
    6.5px; 7.5px + the list's 4px below) */
-.lang-pscroll > p.lang-loading { margin: -6.5px 0 7.5px; }
+.lang-pscroll > p.lang-loading { margin: 9.375px 0 7.5px; } .lang-pscroll:has(> p.lang-loading)::before { display: none; }   /* round 30: no cover while loading; the same place as round 28's */
 .lang-intro { margin-bottom: .6em; } .draft-x { float: right; } .lang-acro { margin: .6em 0 1em; } .lang-acro p { margin: .6em 0 0; } .lang-acro #langAcroStatus:empty { display: none; }   /* 6b: the button evenly between the text above and the lines below */
 .lang-btns button { white-space: nowrap; }
 .lang-acts { grid-column: 2; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
@@ -1915,19 +1921,20 @@ function langDict(r) {
     '"' + (guessLatin ? '' : ', used in English text') + '. Decide whether it should be tagged as Latin.</div>';
   return '';
 }
-function formPill(t) {                                   // round 26 (Patrick, item 5): punctuation printed against the form;
+function formPill(t, it) {                               // round 26 (Patrick, item 5): punctuation printed against the form;
   const m = /^([^\p{L}\p{N}\p{M}]*)([\s\S]*?)([^\p{L}\p{N}\p{M}]*)$/u.exec(String(t || ''));   // ("(Ton'ishō", "Ishinpō,") stays outside
-  return m && m[2] ? esc(m[1]) + '<span class="form-pill">' + esc(m[2]) + '</span>' + esc(m[3]) : '<span class="form-pill">' + esc(t) + '</span>';   // round 28: not bold
+  const c = 'form-pill' + (it ? ' it' : '');              // round 30: in italics where the PDF prints that place in italics
+  return m && m[2] ? esc(m[1]) + '<span class="' + c + '">' + esc(m[2]) + '</span>' + esc(m[3]) : '<span class="' + c + '">' + esc(t) + '</span>';   // round 28: not bold
 }
 const pillKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s\-\u00ad\u2010]+/g, '');
-function boldIn(text, form) {                            // a row's context line: its word form in a pill (round 26; was bold, round 12)
-  const t = String(text || ''), f = String(form || '');
+function boldIn(text, form, it) {                        // a row's context line: its word form in a pill (round 26; was bold, round 12)
+  const t = String(text || ''), f = String(form || '');  // it: that place is printed in italics (round 30)
   // the language step marks the place in [brackets]: the bracketed words that are the form (a word broken at a line end,
   // "scrip- ture", read joined) become the pill, without the brackets; else the first match, case ignored
   for (const m of t.matchAll(/\[([^\[\]]+)\]/g)) if (f && pillKey(m[1]) === pillKey(f))
-    return esc(t.slice(0, m.index)) + formPill(m[1]) + esc(t.slice(m.index + m[0].length));
+    return esc(t.slice(0, m.index)) + formPill(m[1], it) + esc(t.slice(m.index + m[0].length));
   const i = f ? t.toLowerCase().indexOf(f.toLowerCase()) : -1;
-  return i < 0 ? esc(t) : esc(t.slice(0, i)) + formPill(t.slice(i, i + f.length)) + esc(t.slice(i + f.length));
+  return i < 0 ? esc(t) : esc(t.slice(0, i)) + formPill(t.slice(i, i + f.length), it) + esc(t.slice(i + f.length));
 }
 // Round 18 (Patrick): a word form the AI answered "varies" (a name in some places, a word in others) is decided place by
 // place: its places listed with their context (as "Add a Word Form" lists them), none ticked, and the row's language
@@ -2037,9 +2044,9 @@ function langRowHtml(r) {
   const keep = r.current ? 'Keep the Tag' : r.ai ? 'Approve' : 'Leave Untagged';
   const drop = r.current ? 'Remove the Tag' : r.ai ? 'Leave Untagged' : null;
   return '<div class="lang-row" id="lang-' + esc(r.id) + '" data-id="' + esc(r.id) + '"' + (d.status ? ' data-status="' + esc(d.status) + '"' : '') + '>' +
-    '<div class="lang-left"><div class="lang-form" lang="' + esc(r.ai || '') + '">' + esc(r.form) + '</div>' +   // the status outside the lang element
+    '<div class="lang-left"><div class="lang-form' + (r.italic_all ? ' it' : '') + '" lang="' + esc(r.ai || '') + '">' + esc(r.form) + '</div>' +   // the status outside the lang element
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div></div>' +
-    '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form) + '</div>' : '') +
+    '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form, r.italic_first) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
     (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + langPFoldHtml(r) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
@@ -2175,7 +2182,7 @@ const placeWhy = p => LADD_WHY[p.why](p.other, p.added, p.added ? { added: 'add:
 const LADD_DUPE_ROW = 'This word form already exists in the language rows.', LADD_DUPE_ADDED = 'This word form has already been added.';
 const LADD_EMPTY = 'Type a word form or phrase as the PDF prints it.';
 async function langGoTo(go) {                           // round 12: the link in a message or a place's reason: open the row, focus it
-  if (go.added) { const row = document.getElementById('card-' + go.added); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); } return; }
+  if (go.added) { langAddedOpen(); const row = document.getElementById('card-' + go.added); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); } return; }
   const g = LANGS.groups.find(x => x.group === go.group); if (!g) return;
   await langGo(g.group, Math.floor(go.index / LANG_PAGE) + 1);
   const row = document.getElementById('lang-' + go.id); if (row) { row.scrollIntoView({ block: 'center' }); const f = langRowFirst(row); if (f) f.focus(); }
@@ -2189,6 +2196,15 @@ const langOthers = form => langAdds().filter(a => normKey(a.target) !== normKey(
 const langAdds = () => state.additions.filter(a => a.kind === 'language_form');
 const langNameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || c;
 const pdfPage = (n, lab) => 'PDF ' + esc(n) + (lab && String(lab) !== String(n) ? ' (printed ' + esc(lab) + ')' : '');
+// Round 30 (Patrick): "Added by a Person" is a fold like the language groups, titled as they are; it opens by itself when a
+// word form is added or a link leads to an added row (ADDED_OPEN), and otherwise keeps the state the person left it in.
+let ADDED_OPEN = false;
+function langAddedFold(rows) {
+  const a = langAdds(), places = a.reduce((n, x) => n + (Number((x.value || {}).count) || 0), 0);
+  return '<details id="langAddedFold"' + (ADDED_OPEN ? ' open' : '') + '><summary>' + esc(tc('Added by a person')) + ': ' + fmtN(a.length) + ' word form' + (a.length === 1 ? '' : 's') +
+    ' (' + fmtN(places) + ' place' + (places === 1 ? '' : 's') + ')</summary><div class="lang-added-list">' + rows + '</div></details>';
+}
+function langAddedOpen() { ADDED_OPEN = true; const d = document.getElementById('langAddedFold'); if (d) d.open = true; }
 function langAddBlock() {
   if (!DATA.word_forms_addable) return '';
   const rows = langAdds().map(a => {
@@ -2208,7 +2224,7 @@ function langAddBlock() {
     '<input type="text" id="langAddField" size="32" maxlength="200" autocomplete="off" aria-describedby="langAddErr"> ' +
     '<button type="button" id="langAddFind">Find</button><div class="lang-msg" id="langAddErr" hidden></div>' +
     '<p class="lang-meta" id="langAddStatus" role="status"></p><div id="langAddResult"></div></div>' +
-    (rows ? '<h3 class="lang-added-h">' + esc(tc('Added by a person')) + '</h3><div class="lang-added-list">' + rows + '</div>' : '') + '</div>';
+    (rows ? langAddedFold(rows) : '') + '</div>';
 }
 function langOpts(cur, prompt) {                         // the language list of "Change Language", the current choice selected
   return '<option value="">' + esc(prompt) + '</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (cur === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
@@ -2241,7 +2257,7 @@ function langAddErr(msg, html, note) {                   // a message under the 
 }
 function ctxHtml(p) {                                    // round 12: the place's words around the form, the form in bold
   const c = p.context;
-  if (c && typeof c === 'object') return esc(c[0]) + (c[0] ? ' ' : '') + formPill(c[1]) + (c[2] ? ' ' : '') + esc(c[2]);
+  if (c && typeof c === 'object') return esc(c[0]) + (c[0] ? ' ' : '') + formPill(c[1], p.italic) + (c[2] ? ' ' : '') + esc(c[2]);
   return esc(c || p.text);
 }
 const nameLeft = r => !!(r.ai_left && !r.ai_left.held && r.ai_left.why === 'name');
@@ -2363,6 +2379,7 @@ function langAddSave() {
   if (!lang) { sel.setAttribute('aria-invalid', 'true'); say('Choose the language of these places.'); sel.focus(); return; }
   const pv = langAddValue(picked, LADD.all, r), count = pv.count;
   state.additions.push({ kind: 'language_form', target: r.form, value: Object.assign({ lang, added_on: localDay() }, pv) });
+  ADDED_OPEN = true;                                     // round 30: the new row in view
   LADD = null; persist(); renderLanguages(); progress();
   const st = document.getElementById('langAddStatus');
   document.getElementById('langAddOpen').focus();
@@ -2564,7 +2581,22 @@ async function langLoad(group, page) {                  // one page of the fold'
   langRows[group] = b.rows || []; langPage[group] = page;
   langRedrawFold(group);                                 // #159: this fold only
   const d = langFoldEl(group); if (d) d.open = true;
+  langItalics(group, seq);
   return true;
+}
+// Round 30 (Patrick): italics as printed. The shown rows' italics come after the rows (the server reads the PDF's
+// characters for them): a row's title in italics when every place is, its context line's pill when that place is.
+async function langItalics(group, seq) {
+  const rows = langRows[group] || [], keys = rows.map(r => r.form_key).filter(Boolean); if (!keys.length) return;
+  let b; try { const r = await fetch('/lang-italics?' + keys.map(k => 'k=' + encodeURIComponent(k)).join('&')); if (r.status !== 200) return; b = await r.json(); } catch (e) { return; }
+  if (langSeq[group] !== seq) return;                    // another page is shown now
+  for (const r of rows) {
+    const v = b[r.form_key]; if (!v) continue;
+    r.italic_all = !!v.all; r.italic_first = !!v.first;  // kept on the row, so a redraw keeps them
+    const el = document.getElementById('lang-' + r.id); if (!el) continue;
+    const t = el.querySelector('.lang-form'); if (t) t.classList.toggle('it', r.italic_all);
+    const pl = el.querySelector('.lang-ctx .form-pill'); if (pl) pl.classList.toggle('it', r.italic_first);
+  }
 }
 async function langGo(group, page) {                     // a page change: focus on its heading, and the rows said (WCAG 2.4.3, 4.1.3)
   if (!(await langLoad(group, page))) return;
@@ -2602,6 +2634,7 @@ langBox.addEventListener('click', e => {                 // #159: the acceptance
 });
 langBox.addEventListener('toggle', e => {
   const d = e.target; if (d.tagName !== 'DETAILS') return;
+  if (d.id === 'langAddedFold') { ADDED_OPEN = d.open; return; }   // round 30: kept across redraws
   if (d.dataset.pv) { if (d.open) PVSHUT.delete(d.dataset.pv); else PVSHUT.add(d.dataset.pv); return; }   // round 22: a "varies" fold, its list already there
   if (d.dataset.pf) {                                      // round 21: a row's "Places" fold, its places fetched when first opened
     const id = d.dataset.pf; if (d.open) PFOPEN.add(id); else { PFOPEN.delete(id); return; }

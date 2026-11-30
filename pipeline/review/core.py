@@ -1086,18 +1086,32 @@ def language_refused(R):
         if isinstance(e, dict) and e.get('code') == 'tag' and e.get('key') and isinstance(e.get('lang'), str): out.setdefault(e['key'], e['lang'])
     return out
 
-def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None):
-    """One page of a fold's rows: what the review page shows per word form."""
+def form_italics(lp, key, search):
+    """Round 30 (Patrick): {'all': every place of the word form printed in italics, 'first': its first place is}, read from
+    the PDF by the review server's search (row_italic: the finder's rule on the characters' fonts); None when no place can
+    be read. Visual only: the page sets the row's title and its context line's pill in italics accordingly."""
+    if search is None or not langreq.has_forms(lp): return None
+    forms = lp.get('forms') or []
+    fi = next((i for i, f in enumerate(forms) if isinstance(f, dict) and (f.get('key') or f'form{i}') == key), None)
+    if fi is None: return None
+    v = [x for x in (search.row_italic(pg, segs) for pg, segs, i in langreq.rows(lp) if i == fi) if x is not None]
+    return {'all': all(v), 'first': v[0]} if v else None
+
+def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None):
+    """One page of a fold's rows: what the review page shows per word form. italic_of(form key) -> form_italics' answer
+    (round 30), or None."""
     rows = [it for it in items if it.get('kind') == LANG_KIND and lang_group(it) == group]
     out = []
     for it in rows[start:start + n]:
         c = it.get('context') or {}
+        ital = (italic_of(c.get('form_key')) if italic_of and c.get('form_key') else None) or {}
         rd = c.get('reading') if isinstance(c.get('reading'), dict) else None
         out.append({'id': it['id'], 'form': it['label'], 'ai': it['ai'], 'lang_name': c.get('lang_name'), 'confidence': c.get('confidence'),
                     'evidence': c.get('evidence'), 'why': c.get('why'), 'current': c.get('current'), 'places': c.get('places'),
                     'pages': c.get('page_list'), 'form_key': c.get('form_key'),
                     **({'refused_lang': (refused or {})[c.get('form_key')], 'refused_name': langtag.name((refused or {})[c.get('form_key')])}
                        if c.get('no_answer') == 'tag' and c.get('form_key') in (refused or {}) else {}), 'snippet': c.get('snippet') or (contexts or {}).get(c.get('form_key')),
+                    **({'italic_all': True} if ital.get('all') else {}), **({'italic_first': True} if ital.get('first') else {}),
                     'bulk': bool(c.get('bulk')), 'needs_person': bool(c.get('needs_person')), 'written': lang_written(it), 'guess': c.get('guess'), 'guess_name': langtag.name(c['guess']) if c.get('guess') else None,
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
@@ -1404,7 +1418,8 @@ def varies_places(lp, it, search):
         oid, sp = occ_of.get(pid) or (pid, found.get(pid) or {})
         if oid in seen: continue
         seen.add(oid)
-        out.append({'id': oid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or ''})
+        out.append({'id': oid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or '',
+                    **({'italic': bool(sp['italic'])} if 'italic' in sp else {})})   # round 30: the pill in italics where the PDF prints it so
     return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' else {})}
 
 def word_form_view(res, others=(), search=None, released=()):

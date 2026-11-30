@@ -184,6 +184,15 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     saved = core.load(os.path.join(R, 'review_decisions.json'), {}) or {}
     done = threading.Event(); finishing = threading.Event(); result = {}
     lang_ctx = {}                                     # the language rows' sentences, read once when a fold first opens (#118)
+    def italic_of(key):
+        """Round 30: a word form's italics as printed (core.form_italics), read from the PDF once per form; None when the PDF's
+        text can't be searched here."""
+        if ocr_only or not data.get('word_forms_addable'): return None
+        cache = lang_ctx.setdefault('italics', {})
+        if key not in cache:
+            try: cache[key] = core.form_italics(ai.get('language_parts'), key, word_search())
+            except Exception: cache[key] = None
+        return cache[key]
     render_lock = threading.Lock()                    # pdfium is not thread-safe: one page image at a time
     write_lock = threading.Lock()                     # every write of this server, one at a time (auto-save, the Finish check and Finish can race)
     gate = threading.Condition(); inside = {'n': 0, 'closed': False}   # POSTs under way; closed: the server is stopping
@@ -531,7 +540,13 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 try: start = max(0, int((q.get('start') or ['0'])[0]))
                 except ValueError: start = 0
                 if 'contexts' not in lang_ctx: lang_ctx['contexts'] = core.language_contexts(run_dir); lang_ctx['refused'] = core.language_refused(run_dir)
-                return self.send(200, core.language_rows(data['items'], (q.get('group') or [''])[0], start, contexts=lang_ctx['contexts'], refused=lang_ctx['refused']))
+                return self.send(200, core.language_rows(data['items'], (q.get('group') or [''])[0], start, contexts=lang_ctx['contexts'],
+                                                         refused=lang_ctx['refused']))
+            if path == '/lang-italics' and not ocr_only:  # round 30: the shown rows' italics, asked for after the rows (they read
+                from urllib.parse import parse_qs        #   the PDF's characters: never a wait before the rows show)
+                q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+                keys = [k for k in (q.get('k') or [])[:100] if isinstance(k, str)]
+                return self.send(200, {k: v for k in keys for v in [italic_of(k)] if v})
             if path == '/lang-places' and not ocr_only:   # round 18: a form's own places, for a person to choose (round 21: any
                 from urllib.parse import parse_qs        #   row but one with the PDF's own tag)
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')

@@ -80,6 +80,11 @@ def period_end(t):
     core = re.sub(r'[.”"’»)\]}\s]+$', '', t.strip()).lstrip('“"‘«([{')
     return not _SHORT.fullmatch(core)
 ITALIC = re.compile(r'(?i)ital|oblique|-it$|-it[A-Z]|It$')
+
+def italic_font(fontname):
+    """The finder's rule for an italic font (its name, any subset prefix dropped): one rule, also used by the review page's
+    search for the italics it shows (round 30)."""
+    return bool(ITALIC.search((fontname or '').split('+')[-1]))
 NUMERAL = re.compile(r'(?i)[ivxlcdm]+|\d[\d,.]*\w{0,3}')
 
 # the shapes of romanized Japanese (Hepburn syllables) and Chinese (pinyin syllables), marks removed: a word in the English
@@ -270,7 +275,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     only: "Add a Word Form" (#176 round 08, item 13): a phrase's words (as a person typed them); the page's places are then
     every occurrence of that phrase, word for word, case ignored and marks kept, a word broken by a line-end hyphen read
     joined (with or without its hyphen), whatever the word list says (see match_phrase)."""
-    italic = italic or (lambda fn: bool(ITALIC.search((fn or '').split('+')[-1])))
+    italic = italic or italic_font
     cjk_doc = scripts.primary(doc_lang) in scripts.CJK_DOC          # a Chinese, Japanese or Korean document
     idx, runs = {}, collections.defaultdict(list)           # id(char) -> (mcid, index in its run); mcid -> chars
     for c in chars:
