@@ -706,14 +706,22 @@ def phrase_words(text):
     return out
 
 _APOS_DROP = str.maketrans('', '', "'\u2019\u2018\u02bc")
+_MARKS = "'\u2019\u2018\u02bc\u02bb"                # ' ’ ‘ ʼ and the ʻokina itself
 def apos_drop(w):
-    """One word without its apostrophes (' ’ ‘ ʼ), unless the mark is an ʻokina printed as a quote: inside a word of Hawaiian
-    shape (ocrwords.okina_lookalike, ʼ read as '), as in "pa‘u", which is not "pau" (review 25 L2)."""
+    """One word as matching compares it (round 28, review 25 L2, review 27 M3): apostrophes (' ’ ‘ ʼ) dropped, as in
+    "Ton'ishō" = "Tonishō", except an ʻokina. Inside a word of Hawaiian shape (only Hawaiian letters, ending in a vowel:
+    ocrwords.hawaiian_shape) every mark ' ’ ‘ ʼ ʻ that starts the word or follows a vowel is one mark, the ʻokina, so
+    "Hawai'i", "Hawai‘i" and "Hawaiʻi" match and "pa‘u" is not "pau"; a mark after a consonant is never an ʻokina (Hawaiian
+    syllables are (C)V) and is dropped: "Kan'ei" = "Kanei", "Man’anpō" = "Mananpō". Outside such words ʻ is kept."""
     from lib import ocrwords
     w = str(w or '')
-    core = re.sub(r'^\W+|\W+$', '', w)
-    if core and ocrwords.okina_lookalike(core.replace('\u02bc', "'")): return w
-    return w.translate(_APOS_DROP)
+    def okina_at(i):                                     # a mark that starts the word or follows a vowel, and comes before a letter
+        prev = next((c for c in reversed(w[:i]) if c.isalpha()), None)
+        return any(c.isalpha() for c in w[i + 1:]) and (prev is None or prev.lower() in ocrwords.HAW_VOWELS)
+    letters = ''.join("'" if ch in _MARKS and okina_at(i) else ch for i, ch in enumerate(w) if ch.isalpha() or (ch in _MARKS and okina_at(i)))
+    if not ("'" in letters and ocrwords.hawaiian_shape(letters.lower().lstrip("'") or 'x')):
+        return w.translate(_APOS_DROP)
+    return ''.join(('\u02bb' if okina_at(i) else '') if ch in _MARKS else ch for i, ch in enumerate(w))
 
 def match_phrase(words, only, idx, emit, adjacent, italic, places):
     """Every occurrence of the phrase `only` (phrase_words) in the page's words, as places through emit() (which appends

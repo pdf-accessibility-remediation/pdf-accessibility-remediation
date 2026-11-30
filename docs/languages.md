@@ -236,6 +236,15 @@ approved.
    with the executor's spans language by language. Each "Tagged" line says what was tagged ("17 places tagged, 2 left
    untagged", or "… inside runs the fixed rule tags") and lists only tagged pages. A record from before these fields
    is read as before, never with a subtraction it can't back.
+   **Counted per place** (round 44, review 27): the table counts places, and reconciles with the executor's spans
+   counted per place. A place #172 split into pieces (a grown place refused whole and retried word by word) counts
+   once: tagged when any piece is tagged, said as "1 in part: 2 of 3 words" on its "Tagged" line when other pieces were
+   refused, refused when none is; each piece's span or refusal records its place (`key`, `pid`) and its index
+   (`piece` of `pieces`). A word broken at a line end whose halves are two places and one pair Span (hyphen case A)
+   counts once: the Span records the word form's key and both halves' place ids, kept in the record as
+   `hyphen_joined`. A word form's place inside a run the fixed rule tags is recorded only once that run is tagged; when
+   the run is refused or taken back, the place is refused with the run's reason. A refusal names the word (its `text`,
+   from the word form when the place has no text of its own).
    Under each reason it lists every place: the words (an excerpt), the language and the page, as
    `"mono no aware" (Japanese (Romanized)) · PDF 12 (printed 3)`. It shows 20 per reason; the rest are in
    `record.json` (`apply.language_parts.refused_places`, every place). review.html shows the same list,

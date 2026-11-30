@@ -255,7 +255,9 @@ record = {
               **({'language_parts': {k: v for k, v in log['language_parts'].items() if k != 'spans'}       # #118: counts, refusals, the render check;
                                     | {'spans': len(log['language_parts'].get('spans') or []),         # each Span is in the PDF and checked by verify.py
                                        'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or [])),
-                                       'rule_spans': langresult_.rule_spans(log['language_parts'].get('spans'))}}   # review 25 D: the fixed rule's runs by language
+                                       'rule_spans': langresult_.rule_spans(log['language_parts'].get('spans')),   # review 25 D: the fixed rule's runs by language
+                                       'hyphen_joined': [{'key': x['key'], 'pids': x['pids']} for x in log['language_parts'].get('spans') or []   # review 27 B
+                                                         if x.get('hyphen') and x.get('key') and len(x.get('pids') or []) > 1]}}
                  if log.get('language_parts') else {}),
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
@@ -1507,8 +1509,10 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
             return (f' · tagged at {len(f["picked"])} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list)   # round 18
                     else f' · {f.get("places") or 0} place{"" if f.get("places") == 1 else "s"}'), sorted(pages_of_.get(i) or [])[:4]
         n, left, rule = len(e['tagged']), len(e['refused']), len(e['rule'])
-        words = (f' · tagged at {n} of its {f.get("places") or 0} places, chosen by the reviewer' if isinstance(f.get('picked'), list)
+        words = (f' · tagged at {n} of its {(f.get("places") or 0) - len(e["joined"])} places, chosen by the reviewer' if isinstance(f.get('picked'), list)
                  else f' · {n} place{"" if n == 1 else "s"} tagged')
+        pt = list(e['part'].values())                                 # review 27 A: a place #172 split, some pieces refused
+        if pt: words += f' ({len(pt)} in part: ' + ', '.join(f'{x["tagged"]} of {x["of"]} words' for x in pt[:3]) + (' …' if len(pt) > 3 else '') + ')'
         words += (f', {left} left untagged' if left else '') + (f', {rule} inside runs the fixed rule tags' if rule else '')
         return words, sorted({e['pages'][p] for p in e['tagged']})[:4]
     if tagged_ok_:

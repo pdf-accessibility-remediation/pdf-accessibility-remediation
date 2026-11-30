@@ -82,7 +82,7 @@ def test_a_place_inside_a_fixed_rule_run_is_recorded_and_not_counted_twice(tmp_p
     forms = [{'key': 'x|to', 'form': 'と', 'lang': 'ja', 'tag': True, 'places': 1}]
     log, w, _, _ = applied(tmp_path, [{'text': 'と', 'font': 'F2'}], forms, [[1, 0, 0, 0, 0]])
     assert log['dropped_by_local_rule'] == 1
-    assert log['local_rule_places'] == [{'page': 1, 'mcid': 0, 'key': 'x|to', 'pid': '1:0.0-0', 'lang': 'ja', 'form_lang': 'ja'}]
+    assert log['local_rule_places'] == [{'page': 1, 'mcid': 0, 'key': 'x|to', 'pid': '1:0.0-0', 'text': 'と', 'lang': 'ja', 'form_lang': 'ja'}]
     e = langresult.read(w['language_parts'], log)['forms']['x|to']
     assert e['tagged'] == [] and e['rule'] == {'1:0.0-0': 'ja'}
 
@@ -136,7 +136,7 @@ def test_more_than_200_refused_places_are_all_recorded_and_counted(tmp_path):
     core.mark_untaggable([it], ut)
     assert it['context']['ptag'] == 3
     g = core.language_summary([it])['groups'][0]
-    assert g['tally'] == [['language:x|Maras', 'sa-Latn', 3, False, [u['id'] for u in ut['rows']['x|Maras']]]]
+    assert g['tally'] == [3]                                                  # review 27 N1: each row's places a tag can reach
 
 
 # ------------------------------------------------------------------ D: review.md's lists follow the result
@@ -225,7 +225,7 @@ def test_an_okina_printed_as_a_quote_is_not_an_apostrophe():
     from lib import langcands
     assert addform.key('pa‘u') != addform.key('pau') and addform.key('pa’u') != addform.key('pau')
     assert addform.key("Ton'ishō") == addform.key('Tonishō') == addform.key('Ton’ishō')
-    assert langcands.apos_drop('pa‘u') == 'pa‘u' and langcands.apos_drop('don’t') == 'dont' and langcands.apos_drop('kaʼa') == 'kaʼa'
+    assert langcands.apos_drop('pa‘u') == 'pa\u02bbu' and langcands.apos_drop('don’t') == 'dont' and langcands.apos_drop('ka\u02bca') == 'ka\u02bba'   # review 27 C: folded to the ʻokina
 
 
 def test_a_search_for_pau_doesnt_list_pa_u(tmp_path):
@@ -271,7 +271,7 @@ def test_the_rows_note_the_title_the_status_and_the_fixed_totals(tmp_path):
             'out.push(langUntagNote({id: "s", ai: "sa-Latn", untag: [{id: "280:1.0-6", page: 280, why: "A tag here would change how the page looks"}]}));\n'
             'out.push(langUntagNote({id: "k", ai: "ja", untag: [{id: "9:1.0-0", page: 9, why: "Part of a run of kana tagged Japanese by a fixed rule", rule: "ja"}]}));\n'
             'out.push(String(langTickedN(maras, ["141:1.0-4", "5:1.0-4;6:1.0-4", "7:1.0-4"])));\n'
-            'LANGS.groups = [{group: "Sanskrit (Romanized)", code: "sa-Latn", places: 21, tally: [["m", "sa-Latn", 17, false, ["141:1.0-4", "182:2.0-4"]], ["d", "sa-Latn", 2, false, []], ["u", null, 3, true, []]]},\n'
+            'LANGS.groups = [{group: "Sanskrit (Romanized)", code: "sa-Latn", places: 21, tally: [17, 2, 3]},\n'
             '                {group: "Left Untagged by the AI", code: null, places: 3, tally: []}];\n'
             'out.push(langGroupPlaces(LANGS.groups[0]) + " | " + langGroupPlaces(LANGS.groups[1]));\n'
             'state.decisions.m = {status: "approved", places: ["141:1.0-4", "5:1.0-4", "7:1.0-4"]}; state.decisions.d = {status: "rejected"};\n'
@@ -320,3 +320,96 @@ def test_escape_belongs_to_the_pop_up_only_with_the_persons_focus():
     assert "if (!LPOP.btn.isConnected) { LPOP = null; return; }" in p
     assert "const a = document.activeElement, mine = LPOP.pinned || a === LPOP.btn || LPOP.pop.contains(a);" in p
     assert "if (!mine) { langPopClose(false); return; }" in p
+
+
+# ------------------------------------------------------------------ review 27: per place, on the executor's own paths
+
+def places_of_spans(log):
+    """The executor's spans counted per place (review 27): a word form's span by its (key, pid), a pair Span by its first
+    half, a fixed rule's span on its own; {lang: n}."""
+    import collections
+    seen, n = set(), collections.Counter()
+    for x in log['spans']:
+        if x.get('key'):
+            k = (x['key'], (x.get('pids') or [x.get('pid')])[0])
+            if k in seen: continue
+            seen.add(k)
+        n[x['lang']] += 1
+    return dict(n)
+
+
+def tagged_by_lang(w, log):
+    import collections
+    r = langresult.read(w['language_parts'], log); forms = {f.get('key'): f for f in w['language_parts']['forms']}
+    n = collections.Counter()
+    for k, e in r['forms'].items(): n[forms[k]['lang']] += len(e['tagged'])
+    for lg, by in r['rule_spans'].items(): n[lg] += sum(by.values())
+    return dict((k, v) for k, v in n.items() if v), r
+
+
+@pytest.mark.parametrize('path', ['planning', 'late'])
+def test_a_place_split_into_pieces_counts_once_and_in_part(tmp_path, path):
+    """Review 27 A (M1): #172's pieces carry their place and index; a place with any piece tagged is tagged (in part when
+    a piece was refused), and the table reconciles with the spans counted per place. The row is not grey."""
+    import test_language_phrases as T
+    if path == 'planning':
+        line = [dict(x) for x in T.OCR]; line[2]['parent'] = 'P1'; env = None
+    else:
+        line = [dict(x) for x in T.OCR[:3]] + [{'text': 'pasquet here.', 'lang': 'en-US'}]; env = {'APPLY_TEST_PIXEL_FAIL_RUN': '1:3'}
+    w = T.wo_breaks(T.SEGS, ['word', 'word'])
+    src, out, log, v = T.apply_verify(tmp_path, [line], w, env=env)
+    L = log['language_parts']
+    got, r = tagged_by_lang(w, L)
+    assert got == places_of_spans(L) == {'haw': 1}
+    e = next(iter(r['forms'].values()))
+    assert len(e['tagged']) == 1 and not e['refused']
+    if path == 'late':
+        assert [x.get('piece') for x in L['refused_places']] == [2] and L['refused_places'][0]['pieces'] == 3
+        assert list(e['part'].values()) == [{'tagged': 2, 'of': 3, 'why': 'the page would look different'}]
+    else:
+        assert e['part'] == {}
+
+
+def test_a_word_broken_at_a_line_end_counts_once(tmp_path):
+    """Review 27 B (M2): hyphen case A: the pair Span records the word form and both halves; the two per-half places are
+    one tagged place, and the table reconciles with the span."""
+    import test_hyphens as H, hyphenpdf
+    src = hyphenpdf.build(str(tmp_path / 'a.pdf'), [{'text': 'The old Kokin-'}, 'NL', {'text': 'shu of poems.'}] + H.WHOLE)
+    w = H.lang_wo([[1, 0, 8, 12, 0], [1, 1, 0, 2, 0]])
+    out, log, ver = H.apply_verify(tmp_path, src, w)
+    L = log['language_parts']
+    sp = [x for x in L['spans'] if x.get('hyphen')]
+    assert len(sp) == 1 and sp[0]['pids'] == ['1:0.8-12', '1:1.0-2'] and sp[0]['key']
+    got, r = tagged_by_lang(w, L)
+    assert got == places_of_spans(L) == {'ja-Latn': 1}
+    e = next(iter(r['forms'].values()))
+    assert e['tagged'] == ['1:0.8-12'] and e['joined'] == {'1:1.0-2': '1:0.8-12'}
+
+
+def test_a_refused_fixed_rule_run_refuses_the_word_forms_place_too(tmp_path):
+    """Review 27 D (L1) and E (L2): the run the fixed rule would tag is refused (spoken text): the word form's place in it is
+    refused with the run's reason and the word's text, never "tagged by the rule"; the page's orange count includes it."""
+    def fn(pdf): elem_of(pdf, 0).ActualText = pikepdf.String('to')
+    forms = [{'key': 'x|to', 'form': 'と', 'lang': 'ja', 'tag': True, 'places': 1}]
+    log, w, src, out = applied(tmp_path, [{'text': 'と', 'font': 'F2'}, {'text': 'plain words'}], forms, [[1, 0, 0, 0, 0]], fn)
+    assert not log.get('local_rule_places')
+    assert [(x.get('key'), x.get('pid'), x['why'], x.get('text')) for x in log['refused_places'] if x.get('key')] == [('x|to', '1:0.0-0', SPOKEN, 'と')]
+    e = langresult.read(w['language_parts'], log)['forms']['x|to']
+    assert e['refused'] == {'1:0.0-0': SPOKEN} and e['rule'] == {} and e['tagged'] == []
+
+
+def test_a_refused_word_forms_place_names_its_word(tmp_path):
+    """Review 27 E (L2): a refusal from a word form's part (which has `form`, no `text`) names the word."""
+    forms = [{'key': 'x|Maras', 'form': 'Maras', 'lang': 'sa-Latn', 'tag': True, 'places': 1}]
+    log, w, _, _ = applied(tmp_path, [{'text': 'Maras here', 'body': ['0 1 -1 0 300 400 Tm', '(Maras here) Tj']}], forms, [[1, 0, 0, 4, 0]])
+    assert [(x['why'], x.get('text'), x.get('key')) for x in log['refused_places']] == [('rotated or vertical text: whole pieces of text only', 'Maras', 'x|Maras')]
+
+
+@pytest.mark.parametrize('a, b, same', [("Hawai'i", 'Hawai‘i', True), ("Hawai'i", 'Hawaiʻi', True), ('Hawai‘i', 'Hawaiʻi', True),
+                                         ('pa‘u', 'pau', False), ("Kan'ei", 'Kanei', True), ('Man’anpō', 'Mananpō', True),
+                                         ('En’i', 'Eni', True), ('Nin’ō', 'Ninō', True), ("Ton'ishō", 'Tonishō', True),
+                                         ('‘āina', 'ʻāina', True), ('aloha’', 'aloha', True)])
+def test_the_okina_rule_of_review_27(a, b, same):
+    """Review 27 C (M3), Patrick: inside a word of Hawaiian shape ' ’ ‘ ʼ ʻ are one mark, the ʻokina; a mark after a
+    consonant is never an ʻokina and is dropped, as round 28 drops apostrophes."""
+    assert (addform.key(a) == addform.key(b)) is same

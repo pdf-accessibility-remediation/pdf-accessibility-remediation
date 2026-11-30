@@ -1410,8 +1410,15 @@ def lang_refuse(pno, m, why, part=None, source=None):
     rule), 'explicit' (a v10 run), 'removal' (a publisher's tag a person removed or kept), 'other'."""
     LANG['refused'][why] += 1
     part = part or {}
-    LANG['refused_places'].append({'page': pno, 'mcid': m, 'why': why, **({'text': part.get('text'), 'lang': part.get('lang')} if part else {}),
-                                   **({'key': part['key'], 'pid': part.get('pid')} if part.get('key') else {'source': part.get('source') or source or 'other'})})
+    LANG['refused_places'].append({'page': pno, 'mcid': m, 'why': why,
+                                   **({'text': part.get('text') if part.get('text') is not None else part.get('form'), 'lang': part.get('lang')} if part else {}),   # review 27 E
+                                   **({'key': part['key'], 'pid': part.get('pid')} if part.get('key') else {'source': part.get('source') or source or 'other'}),
+                                   **({'piece': part['piece'], 'pieces': part['pieces']} if part.get('pieces') else {})})   # review 27 A: one of a place's pieces
+_RULE_HELD = collections.defaultdict(list)       # review 27 L1: (page, mcid) -> word form places inside a fixed rule's run, until it is tagged
+def rule_held_refused(pno, m, why):
+    """The fixed rule's run (pno, m) was not tagged: the word form places it would have held are refused with its reason."""
+    for x in _RULE_HELD.pop((pno, m), []):
+        lang_refuse(pno, m, why, {'text': x.get('text'), 'lang': x.get('form_lang'), 'key': x.get('key'), 'pid': x.get('pid')})
 def unspoken_owner(o):
     """Why a tag under this element would never be heard: it or an ancestor has its own spoken text or alt text, or is a
     Figure or Formula (review 02, M9.3). None when a tag there is read."""
@@ -1719,14 +1726,18 @@ def queue_fallback(p, why, when):
     if groups is None: return False
     explicit, doc_lang, spec = FB['ctx']
     pno = p['page']; kept = []
-    for g in groups:
+    n = len(groups)                                  # review 27 A: each piece names its place (key, pid) and its index of n
+    for i, g in enumerate(groups):
         if len(g) == 1:
             m, a, b = g[0]
             t = ''.join(c['text'] for c in run_chars(pno, m)); k = scripts.kind(t)
-            what = 'tag' if (pno, m) in explicit else (scripts.action(k, t, doc_lang, spec.get('kana_runs'))[0] if k else None)
-            if what == 'tag': continue                   # a fixed rule (kana, hangul, an explicit run) tags that run itself
-            FB['parts'].append({k_: v for k_, v in p.items() if k_ not in ('segments', 'breaks')} | {'mcid': m, 'first': a, 'last': b, 'fallback': True})
-        else: FB['phrases'].append(dict(p, segments=g, breaks=['inside'] * (len(g) - 1), mcid=g[0][0], first=g[0][1], last=g[0][2]))
+            what, val = ('tag', explicit[(pno, m)]) if (pno, m) in explicit else (scripts.action(k, t, doc_lang, spec.get('kana_runs')) if k else (None, None))
+            if what == 'tag':                            # a fixed rule (kana, hangul, an explicit run) tags that run itself
+                LANG.setdefault('local_rule_places', []).append({'page': pno, 'mcid': m, 'key': p.get('key'), 'pid': p.get('pid'), 'text': p.get('form'),
+                                                                 'lang': val, 'form_lang': p.get('lang'), 'piece': i, 'pieces': n})
+                continue
+            FB['parts'].append({k_: v for k_, v in p.items() if k_ not in ('segments', 'breaks')} | {'mcid': m, 'first': a, 'last': b, 'fallback': True, 'piece': i, 'pieces': n})
+        else: FB['phrases'].append(dict(p, segments=g, breaks=['inside'] * (len(g) - 1), mcid=g[0][0], first=g[0][1], last=g[0][2], piece=i, pieces=n))
         kept.append(len(g))
     LANG.setdefault('fallback', []).append({'page': pno, 'text': p.get('form'), 'lang': p.get('lang'), 'why': why, 'when': when, 'groups': kept})
     return True
@@ -1742,7 +1753,8 @@ def plan_phrase(p, explicit, doc_lang, spec):
     m0 = segs[0][0]
     def no(why):
         if why != 'page not in the book' and FB['ctx'] is not None and queue_fallback(p, why, 'planning'): return None   # #172
-        lang_refuse(pno, m0, why, {'text': p.get('form'), 'lang': lang, 'key': p.get('key'), 'pid': p.get('pid')}); LANG['phrases_refused'] = LANG.get('phrases_refused', 0) + 1
+        lang_refuse(pno, m0, why, {'text': p.get('form'), 'lang': lang, 'key': p.get('key'), 'pid': p.get('pid'),
+                                   **({'piece': p['piece'], 'pieces': p['pieces']} if p.get('pieces') else {})}); LANG['phrases_refused'] = LANG.get('phrases_refused', 0) + 1
         return None
     if not (1 <= pno <= len(pages)): return no('page not in the book')
     if pno in rewritten_pages(): return no('page text rewritten from OCR: whole pieces of text only')
@@ -1869,8 +1881,8 @@ def op_language(spec):
                 rest = ''.join(c['text'] for i, c in enumerate(cs) if i < p['first'] or i > p['last'])
                 if scripts.primary(p['lang']) == scripts.primary(val) or not re.search(r'[^\W_]', rest):
                     LANG['dropped_by_local_rule'] = LANG.get('dropped_by_local_rule', 0) + 1
-                    LANG.setdefault('local_rule_places', []).append({'page': pno, 'mcid': m, 'key': p.get('key'), 'pid': p.get('pid'),   # review 25 D:
-                                                                     'lang': val, 'form_lang': p.get('lang')})                      # tagged by the run's Span
+                    _RULE_HELD[(pno, m)].append({'page': pno, 'mcid': m, 'key': p.get('key'), 'pid': p.get('pid'), 'text': p.get('form'),   # review 25 D, 27 L1:
+                                                 'lang': val, 'form_lang': p.get('lang')})                    # recorded once the run is tagged
                     continue
                 keep.append(p)
         else:
@@ -1881,8 +1893,10 @@ def op_language(spec):
         o_, _f, why = run_at(pno, m, len(run_chars(pno, m)))    # the page's content or a form's (#165)
         if o_ is None and why == 'this text is not in the tag tree': reject(f'lang {PG(pno)} m{m}', 'run not in tree'); continue   # as before #165
         src = 'explicit' if (pno, m) in explicit else 'rule'
-        if why: reject(f'lang {PG(pno)} m{m}', why); lang_refuse(pno, m, why, whole_part(pno, m, val), source=src); continue
+        if why: reject(f'lang {PG(pno)} m{m}', why); lang_refuse(pno, m, why, whole_part(pno, m, val), source=src); rule_held_refused(pno, m, why); continue
         tag_run(pno, m, val, source=src, part={'script': k} if src == 'rule' else None)
+        if (pno, m) in _LANG_WHOLE: LANG.setdefault('local_rule_places', []).extend(_RULE_HELD.pop((pno, m), []))   # review 27 L1: tagged
+        else: rule_held_refused(pno, m, next((x['why'] for x in reversed(LANG['refused_places']) if x['page'] == pno and x['mcid'] == m), 'not tagged'))
     language_parts(keep)
     phrase_runs = set()
     FB['ctx'] = (explicit, doc_lang, spec)
@@ -4290,6 +4304,7 @@ def plan_pair(pno, r, again=False):
            'spoken': r['spoken'], 'case': case, 'in_phrase': wider['gid'] if wider is not None else None, 'wrapped': bool(wrapped)}
     if case == 'A' and wrapped and not again: HYR['case_a'] += 1
     elif case == 'A':                              # the pair Span carries the language: the places over the word step back while it is on
+        ph_['lang_places'] = [x if k_ == 'part' else (x.get('place') or {}) for k_, x, _g in over]   # review 27 B: the word form's places it stands for
         for k_, x, _g in over:
             x['withdrawn_by'] = hid; withdrawn.append(x)
             if k_ == 'phrase':
@@ -4481,7 +4496,9 @@ def _fix_language_pass():
                 if 'hyphen' in ph or not _on(ph): continue
                 if not FB['second'] and fallback_groups(ph['place']) is not None:   # #172: tried again as its groups, after this pass
                     FB['late'].append((ph['place'], why)); late = True; continue
-                lang_refuse(pno, ph['segs'][0][0], why, {'text': ph['form'], 'lang': ph['lang'], 'key': ph['place'].get('key'), 'pid': ph['place'].get('pid')}); LANG['phrases_refused'] = LANG.get('phrases_refused', 0) + 1
+                pl_ = ph['place'] or {}
+                lang_refuse(pno, ph['segs'][0][0], why, {'text': ph['form'], 'lang': ph['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid'),
+                                                         **({'piece': pl_['piece'], 'pieces': pl_['pieces']} if pl_.get('pieces') else {})}); LANG['phrases_refused'] = LANG.get('phrases_refused', 0) + 1
             if late and not FB['second']:              # review 03 H1.3: a pair refused beside a place #172 retries waits for that pass
                 for ph in grp['phrases']:
                     if 'hyphen' in ph and ph['hyphen'] not in HY_DONE: HY_WAIT.append(ph['hyphen'])
@@ -4612,6 +4629,9 @@ def _fix_language_pass():
                     ks[i] = old; set_kids(o, ks); pt_set(pno, m, o, f); index_set(pno, m, o, f)
             for sp_ in [r for r in LANG['spans'] if r.get('whole') and r['page'] == pno and r['mcid'] == m]:
                 LANG['spans'].remove(sp_); LANG['whole'] -= 1; lang_refuse(pno, m, why, sp_)
+                for x in [x for x in LANG.get('local_rule_places') or [] if x['page'] == pno and x['mcid'] == m] if sp_.get('source') == 'rule' else []:
+                    LANG['local_rule_places'].remove(x)         # review 27 L1: the rule's run taken back: its word forms' places too
+                    lang_refuse(pno, m, why, {'text': x.get('text'), 'lang': x.get('form_lang'), 'key': x.get('key'), 'pid': x.get('pid')})
             del _LANG_UNDO[(pg_, m)]
         for t in [t for t in _LANG_UNSET if t[0] == pno]:
             _pg, m, el, val, how = t
@@ -4918,9 +4938,11 @@ def _fix_language_pass():
                 HYR['written'].append(rec); HYR['joined'] += 1; ok('hyphens: word joined across a line end (spoken text)')
                 if ph.get('lang') and not ph.get('wrapped'):   # case A: the pair Span is the word's language tag (verify reads it as a phrase);
                                                                # halves tag_run tagged whole keep their own records (their Spans move in whole)
+                    lp_ = [(x.get('key'), x.get('pid')) for x in ph.get('lang_places') or [] if x.get('key')]
                     LANG['spans'].append({'page': pno, 'mcid': mc_list[0] if mc_list else ph['segs'][0][0], 'mcids': mc_list, 'lang': ph['lang'],
                                           'text': ph['text'], 'whole': False, 'segments': len(ph['segs']), 'parent_type': S(ph['owner']),
-                                          'hyphen': True, 'spoken': ph['spoken'], **({'children': chil_rec} if chil_rec else {})})
+                                          'hyphen': True, 'spoken': ph['spoken'], **({'children': chil_rec} if chil_rec else {}),
+                                          **({'key': lp_[0][0], 'pids': sorted({pid for _k, pid in lp_ if pid})} if lp_ and len({k for k, _ in lp_}) == 1 else {})})   # review 27 B
                     LANG['hyphen_spans'] = LANG.get('hyphen_spans', 0) + 1
             for ph, inside in phrase_plans:                    # one Span over the phrase, at its first piece's place in the owner's /K
                 sp, mc_list, chil_rec = write_span(ph, inside, Lang=pikepdf.String(ph['lang']))

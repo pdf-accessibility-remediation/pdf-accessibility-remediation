@@ -2214,7 +2214,7 @@ function langPager(g, pos) {
 function langFold(g) {
   const rows = langRows[g.group] || [], pages = langPages(g), p = langPage[g.group] || 1;
   return '<details data-group="' + esc(g.group) + '"><summary>' + esc(g.group) + ': ' + fmtN(g.count) + ' word form' + (g.count === 1 ? '' : 's') +
-    ' (<span class="lang-gplaces" data-g="' + esc(g.group) + '">' + langGroupPlaces(g) + '</span>)</summary>' +
+    ' (' + langGroupPlaces(g) + ')</summary>' +
     langBar(g) +
     (pages > 1 ? langPager(g, 't') + '<h3 class="lang-page-h" id="lang-ph-' + langIdx(g) + '" tabindex="-1">Page ' + fmtN(p) + ' of ' + fmtN(pages) + '</h3>' : '') +
     '<div class="lang-list">' + rows.map(langRowHtml).join('') + '</div>' +
@@ -2601,14 +2601,15 @@ function rowLang(r) {                                    // the language this ro
 // or predicted before one), said so a person can tell which place is meant and what to expect (round 40's wording for
 // spoken text); shown while the row's choice tags the word form. The boxes' check below doesn't repeat their pages.
 function langPtag(r) { return r.ptag != null ? r.ptag : (r.places || 0); }
-function langPlacesN(r) { return (r.untag || []).length ? fmtN(langPtag(r)) + ' of ' + fmtN(r.places || 0) : fmtN(r.places || 0); }
+function langShown(r) { return Math.max((r.places || 0) - (r.joined || []).length, 0); }   // review 27 B: a broken word's halves are one place
+function langPlacesN(r) { return (r.untag || []).length ? fmtN(langPtag(r)) + ' of ' + fmtN(langShown(r)) : fmtN(langShown(r)); }
 function langTickedN(r, places) {                      // the rows a person ticked, less any a tag can't reach (an older choice)
-  const no = new Set((r.untag || []).map(u => u.id));
+  const no = new Set((r.untag || []).map(u => u.id).concat(r.joined || []));
   return (places || []).reduce((n, x) => n + String(x).split(';').filter(y => !no.has(y)).length, 0);
 }
 function langUntagNote(r, always) {                     // always: an added word form (it is tagged while it stands)
   const ut = r.untag || [];
-  if (!ut.length || (!always && !rowLang(r))) return '';
+  if ((!ut.length && !(r.part || []).length) || (!always && !rowLang(r))) return '';
   const left = ut.filter(u => !u.rule), rule = ut.filter(u => u.rule);
   const plural = (n, one, many) => fmtN(n) + ' ' + (n === 1 ? one : many);
   let h = '';
@@ -2623,6 +2624,10 @@ function langUntagNote(r, always) {                     // always: an added word
       Object.entries(byWhy).map(([w, ps]) => ' ' + esc(w) + (sp.length || Object.keys(byWhy).length > 1 ? ' (' + [...new Set(ps)].map(p => 'PDF ' + esc(p)).join(', ') + ').' : '.')).join('') +   // pages beside a reason only when there are several
       ' In Acrobat ' + (n === 1 ? 'this place has' : 'these places have') + ' no box; the word is read in the language of the text around it.</div>';
   }
+  const part = r.part || [];                             // review 27 A: tagged in some of its pieces
+  if (part.length)
+    h += '<div class="lang-meta">' + plural(part.length, 'place is', 'places are') + ' tagged in part: ' + part.map(u => acroLink(u.page) + ' (' + fmtN(u.tagged) + ' of ' + fmtN(u.of) + ' words)').join(', ') +
+      '. ' + esc(part[0].why) + ' for the rest.</div>';
   if (rule.length)
     h += '<div class="lang-meta">' + plural(rule.length, 'place is', 'places are') + ' tagged with the whole run around it by a fixed rule, not as this word form: ' +
       rule.map(u => acroLink(u.page)).join(', ') + '. ' + esc(rule[0].why) + '.</div>';
@@ -2632,7 +2637,7 @@ function langUntagNote(r, always) {                     // always: an added word
 // places, less the places a tag can't reach (the grey ones); it stays fixed while a person decides (each row's status
 // shows its choice). A fold with no single language (left untagged by the AI, the PDF's own tags) shows the places it lists.
 function langGroupPlaces(g) {
-  const n = g.code ? (g.tally || []).reduce((k, t) => k + (t[2] || 0), 0) : g.places;
+  const n = g.code ? (g.tally || []).reduce((k, t) => k + (t || 0), 0) : g.places;
   return fmtN(n) + ' place' + (n === 1 ? '' : 's');
 }
 function acroFlag(r) {                                   // the check, only while the row's choice is the one the tags were built from

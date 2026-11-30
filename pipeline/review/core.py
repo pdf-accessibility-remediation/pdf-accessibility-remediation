@@ -1076,10 +1076,7 @@ def language_summary(items):
         k = lang_group(it); x = g.setdefault(k, {'group': k, 'count': 0, 'bulk': 0, 'places': 0, 'ids': [], 'reading_ids': [], 'rule_ids': [], 'tally': []})
         c = it.get('context') or {}
         x['count'] += 1; x['bulk'] += bool(c.get('bulk')); x['places'] += c.get('places') or 0
-        # review 25 E (Patrick, For Patrick 3): what each row would tag, for the page's live totals: [id, its language (the PDF's,
-        # the AI's), places a tag can reach, starts with none ticked (the AI left it untagged, or "varies"), the ids it can't]
-        x['tally'].append([it['id'], None if c.get('current') else (lang_written(it) or None), c.get('ptag', c.get('places') or 0),
-                           bool(not it.get('ai') or c.get('why') == 'varies'), [u['id'] for u in c.get('untag') or []]])
+        x['tally'].append(c.get('ptag', c.get('places') or 0))   # round 43, review 27 N1: each row's places a tag can reach, for the fixed heading
         x['ids'].append(it['id'])                                       # review 31 (pages): the fold counts the whole language
         if c.get('reading_bulk'): x['reading_ids'].append(it['id'])      # #124: every qualifying row of the fold, loaded or not
         if c.get('rule_bulk'): x['rule_ids'].append(it['id'])            # #132: the rows the reading rule decided
@@ -1129,6 +1126,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
         out.append({'id': it['id'], 'form': it['label'], 'ai': it['ai'], 'lang_name': c.get('lang_name'), 'confidence': c.get('confidence'),
                     'evidence': c.get('evidence'), 'why': c.get('why'), 'current': c.get('current'), 'places': c.get('places'),
                     'pages': c.get('page_list'), 'form_key': c.get('form_key'), **({'untag': c['untag']} if c.get('untag') else {}), 'ptag': c.get('ptag', c.get('places')),   # review 25
+                    **({'joined': c['joined']} if c.get('joined') else {}), **({'part': c['part']} if c.get('part') else {}),   # review 27
                     **({'refused_lang': (refused or {})[c.get('form_key')], 'refused_name': langtag.name((refused or {})[c.get('form_key')])}
                        if c.get('no_answer') == 'tag' and c.get('form_key') in (refused or {}) else {}), 'snippet': c.get('snippet') or (contexts or {}).get(c.get('form_key')),
                     **({'italic_all': True} if ital.get('all') else {}), **({'italic_first': True} if ital.get('first') else {}),
@@ -1407,7 +1405,7 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     rows_of = collections.defaultdict(list)
     for pg, segs, fi in langreq.rows(lp): rows_of[fi].append((pg, segs))
     exact = bool(res and res['exact'])
-    out = {}
+    out, joined, part = {}, {}, {}
     for it in items or []:
         if it.get('kind') != LANG_KIND: continue
         c = it.get('context') or {}; key = c.get('form_key')
@@ -1418,6 +1416,8 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
         for pg, segs in rows_of.get(fi, []):
             pid = langreq.row_id(pg, segs); w = walk.get((pg, segs[0][0]))
             if e is not None and pid in e['pages']:
+                if pid in e['joined']: joined.setdefault(key, []).append(pid)          # review 27 B: one word with another half
+                if pid in e['part']: part.setdefault(key, []).append({'id': pid, 'page': pg, **e['part'][pid], 'why': words(e['part'][pid]['why'])})
                 if pid in e['refused']:
                     why = e['refused'][pid]; hd = bool(w and w[1]) if why == langreq.SPOKEN_WHY else False
                     lst.append({'id': pid, 'page': pg, 'why': words(why, hd), **({'heading': True} if hd else {})})
@@ -1445,7 +1445,8 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
                 lg = e['rule'][pid]
                 lst.append({'id': pid, 'page': pg, 'why': langresult.RULE_WHY.format(script='Hangul' if str(lg).startswith('ko') else 'kana', lang=langtag.name(lg) or lg), 'rule': lg})
         if lst: added[str(k).split('|', 1)[1]] = lst
-    return {'result': result, 'exact': exact, 'runs': {k: words(v[0], v[1]) for k, v in walk.items()}, 'rows': out, 'added': added}
+    return {'result': result, 'exact': exact, 'runs': {k: words(v[0], v[1]) for k, v in walk.items()}, 'rows': out, 'added': added,
+            'joined': joined, 'part': part}
 
 def mark_untaggable(items, ut):
     """Review 25: each language row's context gets `untag` (lang_untaggable's list for its form) and `ptag`, its places a
@@ -1456,7 +1457,12 @@ def mark_untaggable(items, ut):
         lst = (ut or {}).get('rows', {}).get(c.get('form_key')) or []
         if lst: c['untag'] = lst
         else: c.pop('untag', None)
-        c['ptag'] = max((c.get('places') or 0) - len(lst), 0)
+        jn = (ut or {}).get('joined', {}).get(c.get('form_key')) or []        # review 27: a broken word's second half is not a place of its own
+        pt = (ut or {}).get('part', {}).get(c.get('form_key')) or []          # ... and a place tagged in part is tagged
+        for k_, v_ in (('joined', jn), ('part', pt)):
+            if v_: c[k_] = v_
+            else: c.pop(k_, None)
+        c['ptag'] = max((c.get('places') or 0) - len(lst) - len(jn), 0)
 
 def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
     """The review server's "Add a Word Form" search (review/addform.Search) for this review: the PDF the decisions are made

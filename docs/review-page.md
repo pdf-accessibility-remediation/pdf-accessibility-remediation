@@ -333,8 +333,9 @@ It opens with one paragraph, the same on every PDF:
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
     apostrophes (' ’ ‘ ʼ) ignored (round 28, Patrick: "Ton'ishō", "Ton’ishō" and "Tonishō" all find "Ton’ishō", and the
     form added is recorded as the PDF prints it; the ʻokina, U+02BB, is a letter, so "pau" doesn't find "paʻu"; round 42:
-    a quote mark inside a word of Hawaiian shape is an ʻokina printed as a quote and is kept, so "pau" doesn't find
-    "pa‘u" either), marks
+    inside a word of Hawaiian shape, ' ’ ‘ ʼ and ʻ that start the word or follow a vowel are one mark, the ʻokina, so
+    "Hawai'i" typed on a keyboard finds "Hawai‘i" and "Hawaiʻi", and "pau" doesn't find "pa‘u"; a mark after a consonant
+    is never an ʻokina and is dropped as round 28 says, so "Kan'ei" finds "Kanei" (round 44, review 27)), marks
     kept (a form typed without them, "Tonisho", gets "Found with different letters: "Ton’ishō""), a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
     finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
     longer run of characters, since that text has no spaces between words. A search takes about a second (cadaverous:
@@ -549,7 +550,10 @@ All Word Forms in Acrobat":
     In Acrobat these places have no box; the word is read in the language of the text around it." Other reasons are
     named the same way ("A tag here would change how the page looks."), with the pages beside each reason when there
     are several. A place inside a fixed rule's run is said apart: "1 place is tagged with the whole run around it by a
-    fixed rule, not as this word form: PDF 9." An earlier addition under "Added by a Person" gets the same note.
+    fixed rule, not as this word form: PDF 9." A place tagged in some of its pieces (a grown place retried word by word)
+    is not grey; the note says "1 place is tagged in part: PDF 5 (2 of 3 words). A tag here would change how the page
+    looks for the rest." A word broken at a line end, tagged as one word, counts as one place in "Places (N)" and in the
+    fold's heading (round 44, review 27). An earlier addition under "Added by a Person" gets the same note.
   - **The folds' headings** ("Sanskrit (Romanized): 51 word forms (284 places)") count the rows the fold lists and
     their places, less the places a tag can't reach. They stay fixed while you decide (round 43, Patrick, replacing
     round 42's totals that followed each choice): a language change, "Leave Untagged" or an untick shows in that row's
