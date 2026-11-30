@@ -782,6 +782,13 @@ function sections() {
   const hs = handSections();
   return hs.filter(s => s.hand).concat(mine, aiSections(), hs.filter(s => s.earlier));   // the earlier review last: reference, not work
 }
+// the AI's reading of each changed reading order and table (#103): summary lines, suggestions for the reviewer, never decisions
+function heAiOrderTable(he) {
+  const out = [], sug = (x, what, words) => out.push('Suggested by the AI, ' + what + ' on PDF ' + esc(x.page) + ': <b>' + esc(words[x.verdict] || x.verdict) + '</b>. ' + esc(x.why) + ' Compare it with the print.');
+  for (const x of he.order_checks || []) sug(x, 'reading order', { print_order: 'reads in print order', jumps: 'does not follow the print', unsure: 'not sure' });
+  for (const x of he.table_checks || []) sug(x, 'table', { headers_right: 'each cell is read with its headers', headers_wrong: 'headers look wrong', unsure: 'not sure' });
+  return out;
+}
 function handSummary() {
   const he = DATA.hand_edit, pp = a => a.map(p => 'PDF ' + p).join(', '), plural = (n, one, many) => n + ' ' + (n === 1 ? one : many);
   const rows = [], row = (k, v) => rows.push('<dt>' + tc(k) + '</dt><dd>' + v + '</dd>');
@@ -809,9 +816,7 @@ function handSummary() {
     + '. Check that the levels still follow the outline.');
   if (he.tags_removed) li.push('<b>' + plural(he.tags_removed, 'tag', 'tags') + ' removed (' + esc(pp(he.removed_pages || [])) + '): the text is still on the page, but screen readers skip it.</b>');
   for (const d of he.ai_deferrals || []) li.push('Left to you by the AI' + ((d.pages || []).length ? ' (' + esc(pp(d.pages)) + ')' : '') + ': <b>' + esc(d.what) + '</b>. ' + esc(d.why));
-  const sug = (x, what, words) => li.push('Suggested by the AI, ' + what + ' on PDF ' + esc(x.page) + ': <b>' + esc(words[x.verdict] || x.verdict) + '</b>. ' + esc(x.why) + ' Compare it with the print.');
-  for (const x of he.order_checks || []) sug(x, 'reading order', { print_order: 'reads in print order', jumps: 'does not follow the print', unsure: 'not sure' });
-  for (const x of he.table_checks || []) sug(x, 'table', { headers_right: 'each cell is read with its headers', headers_wrong: 'headers look wrong', unsure: 'not sure' });
+  heAiOrderTable(he).forEach(x => li.push(x));
   for (const x of he.text_checks || []) li.push('Suggested by the AI, PDF ' + esc(x.page) + ': <b>' + esc({ correction: 'a correction', damage: 'damage', unsure: 'not sure' }[x.verdict] || x.verdict) + '</b>. ' + esc(x.why) + ' Compare it with the print.');
   return '<div class="he-sum"><dl class="fields">' + rows.join('') + '</dl><h3>' + esc(tc('What the edit changed')) + '</h3>' +
     (li.length ? '<ul>' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="ctx">' + (he.tags_compared ? 'No figure, image, text or tag change was found.' : 'No figure, image or text change was found.') + '</p>') +

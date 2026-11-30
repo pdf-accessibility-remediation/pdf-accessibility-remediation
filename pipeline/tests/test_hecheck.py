@@ -405,3 +405,23 @@ def test_an_order_only_edit_is_checked_and_the_verdict_reaches_the_page_data_but
     wo = {}; assert core.add_entries(wo, [], data['addable'], 'Pat') == [] and wo == {}
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert 'he.order_checks' in page and 'he.table_checks' in page
+
+def test_the_summary_words_for_the_ais_reading_order_and_table_verdicts():
+    """The review page's own function, run through a JavaScript engine (as test_review_languages.py does): the wording, the PDF
+    number, the reason escaped, an unknown verdict kept as it is, and nothing when the check said nothing."""
+    from test_dates import js_runner
+    run = js_runner()
+    if run is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    def chunk(start, end): i = page.index(start); return page[i:page.index(end, i)]
+    he = {'order_checks': [{'page': 236, 'verdict': 'jumps', 'why': 'jumps from the sidebar into <b>paragraph 2</b>'}, {'page': 14, 'verdict': 'print_order', 'why': 'reads as printed'}],
+          'table_checks': [{'page': 9, 'verdict': 'headers_wrong', 'why': 'the Rain column'}, {'page': 9, 'verdict': 'odd', 'why': 'x'}]}
+    code = (chunk('const esc = ', '\n') + '\n' + chunk('function heAiOrderTable(', 'function handSummary')
+            + '\nconst he = ' + json.dumps(he) + ';\n(typeof print === "function" ? print : console.log)(JSON.stringify([heAiOrderTable(he), heAiOrderTable({})]));')
+    out = subprocess.run(run + [code], capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    lines, none = json.loads(out.stdout)
+    assert none == [] and len(lines) == 4
+    assert lines[0] == ('Suggested by the AI, reading order on PDF 236: <b>does not follow the print</b>. jumps from the sidebar into &lt;b&gt;paragraph 2&lt;/b&gt; Compare it with the print.')
+    assert 'reading order on PDF 14: <b>reads in print order</b>' in lines[1]
+    assert 'table on PDF 9: <b>headers look wrong</b>. the Rain column' in lines[2] and 'PDF 9: <b>odd</b>' in lines[3]
