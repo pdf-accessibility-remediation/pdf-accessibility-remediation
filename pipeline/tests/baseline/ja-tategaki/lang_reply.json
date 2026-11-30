@@ -1,0 +1,85 @@
+{
+ "schema": "language-run/1",
+ "model": "anthropic/claude-sonnet-5.5",
+ "prompt_file": "language_v3.md",
+ "prompt_sha256": "81d14192662c05a9",
+ "started": "2026-11-29T14:07:52",
+ "estimate": {
+  "forms": 1,
+  "local": 0,
+  "sent": 1,
+  "held_back": 0,
+  "requests": 1,
+  "to_send": 1,
+  "reused": 0,
+  "worst_case_usd": 0.0177,
+  "per_call_worst_usd": 0.0177,
+  "cap_usd": 25.0,
+  "price_per_million": [
+   2.0,
+   10.0
+  ],
+  "max_tokens": [
+   1000
+  ],
+  "words_sent": 7,
+  "expected": {
+   "none": "too_few",
+   "kind": "language",
+   "calls": 1,
+   "books": 1
+  }
+ },
+ "fingerprint": "3b190b11e486205c",
+ "candidates": "the audit's",
+ "options": {
+  "grow": true,
+  "group": false
+ },
+ "reading_rule": {
+  "rule": "reading",
+  "decided": 0,
+  "han_only_forms": 0,
+  "by_language": {},
+  "not": {},
+  "backmatter": [],
+  "subject": null,
+  "toned": false
+ },
+ "local": {},
+ "decisions": {
+  "latin|moss": {
+   "lang": "en",
+   "confidence": "high",
+   "why": "language",
+   "evidence": "text says 英語で moss と呼ばれる (called moss in English)"
+  }
+ },
+ "cost_usd": 0.006998,
+ "dropped": [],
+ "dropped_count": 0,
+ "not_decided": 0,
+ "needs_person": [],
+ "parts": 1,
+ "parts_dropped": [],
+ "held_back": [],
+ "held_back_count": 0,
+ "not_decided_forms": {},
+ "parts_local": 0,
+ "requests": [
+  {
+   "n": 1,
+   "sha256": "da9ac3abc733e28b",
+   "id_keys": {
+    "1": "latin|moss"
+   },
+   "finish": "stop",
+   "input_tokens": 3119,
+   "output_tokens": 76,
+   "cost_usd": 0.006998,
+   "seconds": 1.5,
+   "sent_at": 1795997272.788,
+   "finished_at": 1795997274.254
+  }
+ ]
+}

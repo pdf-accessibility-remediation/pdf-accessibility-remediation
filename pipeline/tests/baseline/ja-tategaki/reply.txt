@@ -1,0 +1,19 @@
+```json
+{
+  "schema": "workorder/0.2",
+  "document": {"title": "庭の四季", "lang": "ja", "display_doc_title": true},
+  "deferrals": [
+    {
+      "what": "Reading order of the vertical (tategaki) text on PDF 1–2",
+      "why": "The first tagged line in page_map is scrambled because the text is set vertically, so geometry-based extraction is not reliable. The tag order in the tree looks correct (H1, P, P, H2, P …), but a person should check it with a screen reader. PDF 3 is set horizontally on purpose.",
+      "pages": [1, 2, 3]
+    },
+    {
+      "what": "Ruby markup (Ruby/RT) on PDF 1",
+      "why": "Each Ruby element holds a NonStruct base run and an RT run, with no RB or RP children. This is valid enough for the machine check (no failed rules), but a person may want to confirm that a screen reader speaks base and reading together.",
+      "pages": [1]
+    }
+  ],
+  "notes_for_reviewer": "The tag tree is already sound: one H1, three H2s at the right level, paragraphs as P, and the title and language (ja) already set. veraPDF reports no fixable failures, there are no figures, tables, lists, links or unowned content, and the RoleMap is empty, so there is nothing to change. The Korean (김치) and English (moss) passages are left to the language step. Spacing oddities in the text (e.g. '終わ りには', '4' split from '月') are in the source text and left unchanged."
+}
+```

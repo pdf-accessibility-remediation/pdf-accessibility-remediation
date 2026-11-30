@@ -35,7 +35,7 @@
 # was fine but a later step failed is reused at no cost.
 # Outputs go to runs/<short-name>/<run-label>/ (beside pipeline/). RUNS_DIR=/some/path overrides it.
 # RUN_DIR=/exact/folder sets the run folder itself (batch_api.sh uses it: runs/batches/<label>/<name>/).
-# A relative RUNS_DIR, RUN_DIR, REPLY, LANG_REPLY or COST_HISTORY is taken from the folder the command is run in, as the
+# A relative RUNS_DIR, RUN_DIR, REPLY, LANG_REPLY, PAGES_REPLY or COST_HISTORY is taken from the folder the command is run in, as the
 # PDF's path is (#144).
 # ASK_LANG=1 (the app, #45 D4): with no OCR_LANG and no intake yet, intake.py --languages runs first; when pages need OCR
 # and their language matters (not Latin script only, not "no text found") the run stops with exit 4 before any OCR
@@ -57,7 +57,7 @@ LANG_TAGS=${LANG_TAGS:-on}; [[ $LANG_TAGS == 0 || $LANG_TAGS == no ]] && LANG_TA
 case ${LANG_GROW:-on} in on|off|1|0) ;; *) echo "LANG_GROW is on (the default) or off: $LANG_GROW"; exit 1;; esac
 case ${LANG_GROUP:-off} in on|off|1|0) ;; *) echo "LANG_GROUP is on or off (the default): $LANG_GROUP"; exit 1;; esac
 abs_path() { python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$1"; }   # no folder needed; ".." and a final "/" go
-for v in RUNS_DIR RUN_DIR REPLY LANG_REPLY COST_HISTORY; do   # absolute, before the cd below: R is compared with other paths (#144)
+for v in RUNS_DIR RUN_DIR REPLY LANG_REPLY PAGES_REPLY COST_HISTORY; do   # absolute, before the cd below: R is compared with other paths (#144)
   [[ -z ${!v:-} ]] || printf -v "$v" '%s' "$(abs_path "${!v}")"
 done
 cd "$(dirname "$0")"
@@ -400,6 +400,17 @@ if [[ -n $RETRY ]]; then
       stage "retry: language tags via OpenRouter" bash -c 'python3 name_languages.py "$@" || echo "language tags not done (above): the review stays held"' _ "$A" "$R" --pdf "$PSRC" --outcome ${LANGUAGE_MODEL:+--model "$LANGUAGE_MODEL"} ${BOOK_MAX_USD:+--book-max-usd "$BOOK_MAX_USD"}
     else [[ -z ${AUTO:-} ]] && outcome language declined; echo "language suggestions not asked again (above)"; fi
   fi
+elif [[ -n ${PAGES_REPLY:-} && -z $REVIEWED && ${DECIDE:-} != none ]] && pages_listed; then
+  # #74: saved page readings (a page_reads_run.json, or tools/regression.py's pages_reply.json) put into the work order as
+  # decide.py puts this folder's own back on a retry: no request, no cost, no network (the regression test's scanned CJK book)
+  if python3 -c 'import json,sys
+run = json.load(open(sys.argv[1])); wo = json.load(open(sys.argv[2]))
+pages = [{"page": x["page"], "text": x["text"], **({"kind": "cjk"} if x.get("kind") == "cjk" else {})} for x in run.get("pages") or [] if x.get("finish") == "stop" and (x.get("text") or "").strip()]
+if not pages: sys.exit(1)
+wo["page_readings"] = pages; json.dump(wo, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+n = len(pages); print(f"page readings: {n} saved page reading" + ("s" if n != 1 else "") + f" from {sys.argv[1]} (no cost, no AI request)")' "$PAGES_REPLY" "$R/workorder.json"
+  then outcome pages saved
+  else echo "page readings: no saved readings in $PAGES_REPLY: not run"; outcome pages not_run; fi
 elif [[ ( -n $OWN_REPLY || -n $MERGED ) && -f $R/page_reads_run.json && $(pages_left) == 0 ]] && pages_listed; then
   echo "page readings: every page was read before: their readings are kept (no cost, no AI request)"
   outcome pages saved

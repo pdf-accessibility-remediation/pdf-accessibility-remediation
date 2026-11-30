@@ -490,10 +490,13 @@ if not args.response_file:                            # the lines a person reads
     for _x in _left:
         costs.mark_refused(args.run_dir, _x['kind'], 'book', _x['words'])
         print(f'  ⚠ {_x["words"].split(" To include ")[0]} To include them, raise the limit for this run: BOOK_MAX_USD={math.ceil(_x["could_usd"])}')
+    def pages_named(e):                       # #119: CJK pages are read by the same step (cjk_to_read), the rest are Hawaiian
+        cjk = e.get('cjk_to_read') or 0; haw = max((e.get('to_read') or 0) - cjk, 0)
+        return ' and '.join(f'{n} {k} page{"" if n == 1 else "s"}' for n, k in ((haw, 'Hawaiian'), (cjk, 'CJK')) if n) or '0 pages'
     _pr, _le = _kept.get('page_reads'), _kept.get('language')
     _pr_usd = _pr['worst_case_usd'] if _pr else 0
     _le_usd = _le['worst_case_usd'] if _le else 0
-    _pr_words = (f', including ${_pr_usd:.2f} for {_pr["to_read"]} Hawaiian page{"" if _pr["to_read"] == 1 else "s"} to be read by the AI' if _pr else '') \
+    _pr_words = (f', including ${_pr_usd:.2f} for {pages_named(_pr)} to be read by the AI' if _pr else '') \
         + (f', including ${_le_usd:.2f} for the language tags ({_le["to_send"]} AI request{"" if _le["to_send"] == 1 else "s"})' if _le else '')
     print(costhistory.terminal_line(costhistory.with_language(costhistory.with_pages(est_['expected'], _pr), _le)))
     n_ = 1 + len(reqs) + (_pr['to_read'] if _pr else 0) + (_le['to_send'] if _le else 0)

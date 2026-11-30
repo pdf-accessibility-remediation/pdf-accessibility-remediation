@@ -1,0 +1,68 @@
+{
+ "apply": {
+  "applied": {
+   "CJK page readings: printed text written into the OCR text": 74,
+   "bookmarks: built from heading tags": 1,
+   "document: DisplayDocTitle": 1,
+   "document: marked as tagged": 1,
+   "retype → P": 1
+  },
+  "deferred": 1,
+  "empty_notes_removed": 0,
+  "failed": 0,
+  "rejected": 0
+ },
+ "validation_dropped": [],
+ "verapdf": {
+  "after": {
+   "failed": {},
+   "totals": {
+    "ua_only_failed_checks": 0,
+    "ua_only_failed_rules": 0,
+    "unclassified": [],
+    "wcag_failed_checks": 0,
+    "wcag_failed_rules": 0
+   }
+  },
+  "before": {
+   "failed": {
+    "6.2-1": 1,
+    "7.1-10": 1
+   },
+   "totals": {
+    "ua_only_failed_checks": 0,
+    "ua_only_failed_rules": 0,
+    "unclassified": [],
+    "wcag_failed_checks": 2,
+    "wcag_failed_rules": 2
+   }
+  }
+ },
+ "verify": {
+  "artifact_chars": 0,
+  "figures": {
+   "count": 0,
+   "generic_or_empty": 0,
+   "with_nul": 0
+  },
+  "headings": {
+   "H1": 1
+  },
+  "pixel_pages_differing": [],
+  "skipped_levels": [],
+  "structure": {
+   "captions_not_grouped": 0,
+   "empty_tables": 0,
+   "empty_tags": 0,
+   "links_url_only": 0,
+   "paragraphs_holding_only_figures": 0
+  },
+  "text_pages_changed": [],
+  "tree_types": {
+   "Document": 1,
+   "H1": 1,
+   "P": 22
+  },
+  "untagged_chars": 0
+ }
+}
