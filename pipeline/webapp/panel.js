@@ -563,7 +563,7 @@ function dlMarked(sel) {                                          // the line un
 
 // A run stopped for its first review (REVIEW=1): "Open the Review Page"; "Finish Review" then applies at once (D3: run_api.sh's
 // second call); once applied, the page offers its first result (it never reloads by itself)
-// the AI's check of a hand edit (#100, docs/hand-edits.md): drafts of the new figures' alt text and a reading of the changed text, as
+// the AI's check of a hand edit (#100, docs/hand-edits.md): drafts of the new figures' alt text and a reading of the changed text, reading order and tables, as
 // suggestions the review page shows; a free estimate first, then its own Spend. Never sent on its own.
 function aiCheckBlock(s) {
   const c = s.ai_check; if (!c) return '';
@@ -571,9 +571,10 @@ function aiCheckBlock(s) {
   const again = !c.done || c.done.retry;                         // a check that gave no draft may be asked for again
   if (c.done) h += '<p>' + esc(c.done.outcome === 'done' ? 'Done: ' : 'It did not give a draft: ') + esc(c.done.words) + (c.done.cost_usd ? ' ($' + Number(c.done.cost_usd).toFixed(3) + ')' : '') +
     (c.done.outcome === 'done' ? '. The review page shows each suggestion on its card.' : '. You can ask again.') + '</p>';
-  if (!c.done) h += '<p>One small AI request can draft alt text for the figures the edit touched and say how each changed page reads. The answers are suggestions: you approve or change each one in the review.</p>';
+  if (!c.done) h += '<p>One small AI request can draft alt text for the figures the edit touched and say how each changed page, reading order and table reads. The answers are suggestions: you approve or change each one in the review.</p>';
   const e = c.estimate;
-  if (e && again) h += '<p>' + esc(tc('Max Estimated Cost')) + ': $' + Number(e.ceiling_usd).toFixed(2) + ' (' + esc((e.figures || 0) + ' figure' + (e.figures === 1 ? '' : 's') + ', ' + (e.text_pages || 0) + ' changed page' + (e.text_pages === 1 ? '' : 's')) + ')' +
+  if (e && again) h += '<p>' + esc(tc('Max Estimated Cost')) + ': $' + Number(e.ceiling_usd).toFixed(2) + ' (' + esc((e.figures || 0) + ' figure' + (e.figures === 1 ? '' : 's') + ', ' + (e.text_pages || 0) + ' changed page' + (e.text_pages === 1 ? '' : 's')
+    + (e.order_pages ? ', ' + e.order_pages + ' reading-order page' + (e.order_pages === 1 ? '' : 's') : '') + (e.tables ? ', ' + e.tables + ' table' + (e.tables === 1 ? '' : 's') : '')) + ')' +
     (e.note ? ' ' + esc(e.note) : '') + '</p>' + (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '');
   h += '<div class="pp-row">';
   if (again) h += '<button type="button" id="pp-ai-est" data-act="ai-estimate">' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';

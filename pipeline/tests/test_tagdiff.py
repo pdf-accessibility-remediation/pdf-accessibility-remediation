@@ -125,10 +125,10 @@ def test_a_rolemapped_heading_is_read_by_its_standard_level(tmp_path):
 def test_a_table_header_cell_made_a_data_cell_and_a_changed_scope_are_listed(tmp_path):
     t = [list(r) for r in TABLE]; t[0][1] = ('TD', 'Rain', '')
     ch = tag_changes(tmp_path, base_kw={'table': TABLE}, table=t)
-    assert ch['tables'] == [{'page': 1, 'change': 'structure', 'rows': [3, 3], 'header_cells': [2, 1], 'scope_changed': 0, 'cells_changed': 1}]
+    assert ch['tables'] == [{'page': 1, 'change': 'structure', 'rows': [3, 3], 'header_cells': [2, 1], 'scope_changed': 0, 'cells_changed': 1, 'index': 0}]
     t = [list(r) for r in TABLE]; t[0][0] = ('TH', 'Year', 'Row')
     ch = tag_changes(tmp_path, base_kw={'table': TABLE}, table=t)
-    assert ch['tables'] == [{'page': 1, 'change': 'structure', 'rows': [3, 3], 'header_cells': [2, 2], 'scope_changed': 1, 'cells_changed': 0}]
+    assert ch['tables'] == [{'page': 1, 'change': 'structure', 'rows': [3, 3], 'header_cells': [2, 2], 'scope_changed': 1, 'cells_changed': 0, 'index': 0}]
     nothing(ch, 'tables')
 
 def test_a_row_taken_out_and_a_table_untagged(tmp_path):
@@ -181,3 +181,42 @@ def test_lists_are_capped_with_a_total(tmp_path, monkeypatch):
     blocks = [('H1', t) for _, t in MANY]
     ch = tag_changes(tmp_path, base_kw={'blocks': blocks}, blocks=[('H2', t) for _, t in MANY])
     assert len(ch['headings']) == 2 and ch['headings_total'] == 30
+
+
+# ---- what the AI check reads (#103)
+def walked(tmp_path, name, **kw):
+    path = page_pdf(tmp_path / name, **kw); chars = handedit.read(path)[1]
+    return tagdiff.walk(path, chars)
+
+def test_moved_agrees_with_order_and_page_order_marks_only_the_swapped_tags(tmp_path):
+    base, ed = walked(tmp_path, 'b.pdf'), walked(tmp_path, 'e.pdf', order=[0, 2, 1, 3, 4])
+    mv = tagdiff.moved(base, ed)
+    assert len(mv) == 1 and tagdiff.order(base, ed) == [{'page': 1, 'moved': 1, 'text': tagdiff._clip(mv[0]['own'])}]
+    tags, left = tagdiff.page_order(ed, mv, 1)
+    assert left == 0 and [t['role'] for t in tags] == ['H1', 'P', 'P', 'H2', 'P'] and sum(1 for t in tags if t.get('moved')) == 1
+    assert tags[1]['text'].startswith('The second') and 'read_after' not in tags[1]
+
+def test_page_order_keeps_the_tags_near_a_moved_one_when_it_must_cut(tmp_path):
+    base, ed = walked(tmp_path, 'b.pdf'), walked(tmp_path, 'e.pdf', order=[0, 2, 1, 3, 4])
+    tags, left = tagdiff.page_order(ed, tagdiff.moved(base, ed), 1, n=2)
+    assert len(tags) == 2 and left == 3 and any(t.get('moved') for t in tags)
+
+def test_a_section_read_away_from_its_printed_place_is_listed_by_its_pages(tmp_path):
+    def els(name, order):
+        path = sections_pdf(str(tmp_path / name), order); return tagdiff.walk(path, handedit.read(path)[1])
+    assert tagdiff.read_away(els('a.pdf', (1, 2, 3, 4)), [1, 2, 3, 4]) == {1: [], 2: [], 3: [], 4: []}      # in print order: nothing
+    ed = els('b.pdf', (1, 3, 2, 4)); ents = tagdiff.containers(ed)
+    assert [e['style'] for e in ents] == ['Part', 'Sect', 'Sect', 'Sect', 'Sect'] and ents[0]['first'] == 1 and ents[0]['last'] == 4
+    got = tagdiff.read_away(ed, [1, 2, 3, 4])
+    flagged = [p for p, v in got.items() if v]
+    assert len(flagged) == 1 and flagged[0] in (2, 3)                                       # one of the swapped pair is read away
+    (x,) = got[flagged[0]]
+    assert x['tag'] == 'Sect' and x['pages'] == [flagged[0]] * 2 and x['read_between'][0] is not None
+
+def test_a_table_is_shown_in_the_work_orders_row_format_with_scope_and_its_index(tmp_path):
+    t = [list(r) for r in TABLE]; t[0][1] = ('TD', 'Rain', '')
+    base, ed = walked(tmp_path, 'b.pdf', table=TABLE), walked(tmp_path, 'e.pdf', table=t)
+    (x,) = tagdiff.tables(base, ed)
+    g = tagdiff.grid(ed, x['index'])
+    assert g == {'page': 1, 'rows_total': 3, 'rows': ['0: [TH Column] Year | [TD] Rain', '1: [TD] 1990 | [TD] 12', '2: [TD] 1991 | [TD] 14']}
+    assert tagdiff.grid(ed, 5) is None and tagdiff.grid(ed, 0, rows=1)['rows'] == ['0: [TH Column] Year | [TD] Rain']

@@ -15,7 +15,7 @@ There are five kinds of tests. None of them makes an AI request, and none costs 
 | **Unit tests** | That each small rule in `lib/` does its job, using made-up inputs; plus a few small synthetic PDFs through the real pdfplumber, `audit.py`, `apply.py` and `verify.py` | `python -m pytest tests -q` | a few seconds |
 | **Regression test** | That whole books still come out the same, using saved AI replies | `python3 tools/regression.py --jobs 3` | about 10 minutes for all twelve books (21 one at a time; `--books northkorea` about 2, ko-essay, ja-tategaki and ko-hanja-scan about 5 seconds each) |
 | **Reorder case** | That `move_section` works on a real book's tag tree, from a hand-written reply (one move, or `--moves 2`: two, made in turn) | `python3 tools/reorder_case.py [--moves 2]` | about 3 minutes each |
-| **Hand-edit case** | That a real book's result, edited by hand (one figure's image replaced) and brought back for review, is applied again safely: the figure is found, its alt is written again, nothing else changes | `python3 tools/handedit_case.py` | a few minutes |
+| **Hand-edit case** | That a real book's result, edited by hand (one figure's image replaced, or with `--case reorder` / `--case table` a section moved or a table header changed) and brought back for review, is applied again safely: the change is found, nothing else changes | `python3 tools/handedit_case.py` | a few minutes |
 | **Intake cases** | That intake sorts pages and tag trees correctly, using small synthetic PDFs | `python3 tools/intake_cases.py <out_dir>` | under a minute |
 
 Install the test tools once, in the same virtual environment: `pip install -r requirements-dev.txt` (it includes `requirements.txt` and adds pytest).
@@ -250,6 +250,8 @@ It checks that:
 - the parent's result and the edited file are unchanged, and `hand_edit` records both sha256s
 - `apply.py` fails nothing, and the safety checks pass
 - the new alt is in the result, while no other figure lost its alt
+
+`--case reorder` swaps a section in the copy's tag tree, and `--case table [--edit header|scope] --book migrant` makes a table's header cell a data cell (or flips its scope). For both, import must list only that change (the reading order, or that one table), and with `--ai-check` the saved reply's verdict must reach the review page's data and never the work order.
 
 It also prints what `apply.py` changed again on a file that already held the earlier fixes. `--out DIR` names where the runs go, relative to the folder you run the tool in; without it they go to a temporary folder, kept when a check fails. Run it after a change to `handedit.py`, `lib/handedit.py`, or an automatic step in `apply.py`. The unit tests (`tests/test_handedit.py`) do the same on a one-page PDF.
 
