@@ -466,6 +466,11 @@ def page_decisions(ds):
     """The page's own format: {status, value?, note?, bulk?} (set_in, ai and inferred stay in the session record)."""
     return {k: {x: d[x] for x in KEPT if x in d} for k, d in ds.items()}
 
+def preloaded(start):
+    """A reopened session's preloaded choices as the page holds them, for its "Set in an Earlier Session" view (#58): the
+    page lists a card while its choice is still this one (finish_session's test: the same status, value and note)."""
+    return page_decisions({k: d for k, d in (start or {}).items() if d.get('set_in')})
+
 def ocr_info(R, rec):
     """The OCR verdict for the page's banner: the current one (one per run, the latest wins) and each session's snapshot."""
     intake = load(os.path.join(R, '_intake', 'intake.json')) or rec.get('intake') or {}
@@ -577,6 +582,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
                                      (summary_text(src_s) if src_s and src_s.get('summary_only') else label(s['from']).capitalize())),
                        'carried': s.get('carried', 0), 'not_carried': s.get('not_carried') or [], 'gaps_ack': s.get('gaps_ack') or {},
                        'set_in': {k: d.get('set_in') for k, d in (s.get('start') or {}).items() if d.get('set_in')},
+                       'start': preloaded(s.get('start')),
                        'inferred': {k: d['status'] for k, d in (s.get('start') or {}).items() if d.get('inferred')},
                        'current': label(current_id(rec)), 'result': 'result/review.html', 'ocr': ocr_info(R, rec), 'reopened': True}
     save(p['items'], data)
