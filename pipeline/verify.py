@@ -48,7 +48,9 @@ _ORD = {}                                          # per (page, MCID): its first
 _HYW = (_alog.get('hyphens') or {}).get('written') or []   # #176: the pairs apply.py joined, and the runs whose characters their check reads
 _SPL = _alog.get('spoken_text') or {}                       # #180: the work order's spoken text, narrowed to the words that differ
 _SPW = _SPL.get('written') or []
-_HYK = {(r['page'], m) for r in _HYW + _SPW for m in (r.get('mcids') or []) + [x for ch in r.get('children') or [] for x in ch.get('mcids') or []]}
+_SWL = _alog.get('split_words') or {}                       # #177: words split by a marked space inside a line, joined
+_SWW = _SWL.get('written') or []
+_HYK = {(r['page'], m) for r in _HYW + _SPW + _SWW for m in (r.get('mcids') or []) + [x for ch in r.get('children') or [] for x in ch.get('mcids') or []]}
 _SPK = {(it['page'], k[1], k[2]) for it in _SPL.get('items') or [] for k in it.get('keys') or [] if it.get('page')}
 _SPC = collections.defaultdict(list)                        # #180: the characters of those elements' runs, for a gap-aware reading
 _HYC = collections.defaultdict(list)
@@ -551,6 +553,19 @@ def _hyphen_section():
             'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}}, 'not_line_end_words': not_words, 'off': bool(hl.get('off'))}
 _hy = _hyphen_section()
 if _hy is not None: out['hyphens'] = _hy
+def _split_section():
+    """#177 (words split inside a line, checklist 3.3–3.5): every Span apply.py wrote over a word the publisher split with a
+    marked space is in the tree, carries the joined word, holds exactly its runs, and passes sponsor rule 1; plus the
+    count before and after: the words found, joined, and left by reason."""
+    if not _SWL: return None
+    mism = _span_mism(_SWW)
+    left = dict(_SWL.get('left') or {}); refused = dict(_SWL.get('refused') or {})
+    joined = len(_SWW) - len(mism)
+    return {'written': len(_SWW), 'all_match': not mism, 'mismatches': len(mism), 'mismatch_examples': mism[:20],
+            'words': _SWL.get('found') or 0, 'joined': joined, 'left': (_SWL.get('found') or 0) - joined,
+            'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}}, 'off': bool(_SWL.get('off'))}
+_swv = _split_section()
+if _swv is not None: out['split_words'] = _swv
 out['untagged_objects'] = {'total': sum(free.values()), 'by_kind': dict(free),
                            'top_pages': [[p, dict(c)] for p, c in sorted(free_pages.items(), key=lambda kv: -sum(kv[1].values()))[:8]]}
 def _glyph_count(f):
@@ -809,7 +824,7 @@ def _sp_under_count():
     """Spans apply.py wrote (language, line-end pair, heading) that sit under another element with its own spoken or alt
     text; a Span with spoken text that carries the same language (case A) may hold a language Span. Must be 0."""
     bad, seen = [], set()
-    recs = [('lang', r) for r in (_alog.get('language_parts') or {}).get('spans') or []] + [('spoken', r) for r in _HYW + _SPW]
+    recs = [('lang', r) for r in (_alog.get('language_parts') or {}).get('spans') or []] + [('spoken', r) for r in _HYW + _SPW + _SWW]
     for kind, r in recs:
         ms = r.get('mcids') or [r.get('mcid')]
         og = own_of((r['page'], ms[0])) if ms and ms[0] is not None else None

@@ -214,6 +214,18 @@ HY_GROUPS = (('keep', ('keep their hyphen', 'keeps its hyphen'), ('keep',)),
              ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
              ('lang', ('have a language tag over part of the word', 'has a language tag over part of the word'),
               ('language_part_of_word', 'language_whole_run')))
+def split_line(h, vh):
+    """#177: review.md's one line on words the publisher split with a marked space inside a line (by verify.py's count)."""
+    words, joined = vh.get('words'), vh.get('joined')
+    if not words: return []
+    left = words - (joined or 0)
+    line = (f'Words split inside a line (checklist 3.3–3.5): {joined or 0:,} of {words:,} words the publisher drew with a marked space '
+            f'inside them are given their whole spelling as spoken text, so a screen reader reads them whole'
+            + (f'; {left:,} {"is" if left == 1 else "are"} left as printed' if left else '') + '.')
+    if vh.get('mismatches'): line += f' **The check after the run found {vh["mismatches"]} that do not match their word.**'
+    return ['', line]
+
+
 def hyphen_line(h, vh):
     """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
     A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check")."""
@@ -264,6 +276,8 @@ record = {
                                        'hyphen_joined': [{'key': x['key'], 'pids': x['pids']} for x in log['language_parts'].get('spans') or []   # review 27 B
                                                          if x.get('hyphen') and x.get('key') and len(x.get('pids') or []) > 1]}}
                  if log.get('language_parts') else {}),
+              **({'split_words': {k: v for k, v in log['split_words'].items() if k not in ('written', 'left_examples')}   # #177: counts and reasons
+                                 | {'written': len(log['split_words'].get('written') or [])}} if log.get('split_words') else {}),
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
                                              **({'case': x['case']} if x.get('case') else {})} for x in log['hyphens'].get('written') or []]}}
@@ -1539,6 +1553,7 @@ if n == 0: L.append('Nothing flagged.')
 
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()]
 L += hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {})          # #176 (line-end hyphens, checklist 3.3)
+L += split_line(log.get('split_words') or {}, ver.get('split_words') or {})    # #177 (words split inside a line, checklist 3.3–3.5)
 L += [''] + REL.section_md(REL_DATA, record['document']['output_sha256'], PDF)   # results in full once any is recorded (a reapply: this run's own)
 # A list line with no page puts the page wording at the end ("- what, page: not on this tag"), never first, and identical
 # lines of that kind are written once with a count. Lines that have a page are left exactly as they are.

@@ -145,6 +145,30 @@ person's approval is needed.
   `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left (checklist 3.3's count
   before and after). `APPLY_HYPHENS=off` turns the step off (measurement only).
 
+### Words split by a marked space inside a line
+
+Some publishers draw a space glyph inside a word ("Japa nese", "pre de ces sor") and mark it with silent spoken text (a
+span with spoken text U+00AD), often each piece and the space in a text object of its own. NVDA was heard reading such
+words in pieces (#177, Executor: join words split by a space inside a line for screen readers; sponsor checklist
+3.3–3.5). The executor gives each such word one Span over its pieces with the joined word as its spoken text
+("Japanese"), on every book (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1), so no
+person's approval is needed.
+- A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
+  each side. A marked space after a real space (the start of a word) is not one.
+- Found in the page's content and in forms the page draws once; a word in a form drawn more than once, or a stream whose
+  characters don't line up with its content, is left as printed and counted.
+- The Span is cut once per text object (`lib/mcsplit.py`'s crossing cuts) and written in the language step's late pass
+  like a line-end pair, with the same language cases: a word the language step tagged whole keeps its language on the
+  joined Span. A word a line-end pair or a heading's spoken text (#180) already covers is left to them.
+- A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
+  pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
+  counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left.
+- review.md has one line: "Words split inside a line (checklist 3.3–3.5): N of M words … are given their whole spelling as
+  spoken text". `APPLY_SPLITWORDS=off` turns the step off (the final listen's control file).
+- Cost, measured before the build on the most-marked books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
+  time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
+  pairs.
+
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.

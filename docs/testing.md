@@ -31,6 +31,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts; alt text for an image that was not sent; language tags
   - section moves, one or a list. Dropped, each alone: one where the audit finds nothing out of place in its pages or where it lands (kept when it lands before the flagged one of a swapped pair), a fourth, an overlapping one, and one landing inside another. The full reading order is used when given.
   - the [OCR word](ocr-words.md) readings, including the one-third limit and the quarter cost of OCR junk characters
+- `test_split_words.py` (#177, words split inside a line): a word drawn across text objects, several marked spaces in one
+  word, a marked space inside one text object, a marked space at a word start (not joined), a word across two runs, a word
+  inside a form XObject, a word the language step tagged whole (its language kept), the step turned off, and a heading's
+  spoken text taking the word first.
 - `test_heading_spoken.py` (#180, heading spoken text): `lib/spokenwords.py`'s word differences and missing spaces; then
   `apply.py` and `verify.py` on made-up pages: the label run narrowed with the title's foreign word tagged, the bookmark
   title, a spoken text that only adds the label | title space (carried on the label run), "not needed", a link or an alt

@@ -4544,6 +4544,8 @@ def unwrap_span(og, why):
         if r in HYR['written']:
             HYR['written'].remove(r); HYR['joined'] -= 1; HYR['refused'][why] += 1
         if r in SPOKEN['written']: SPOKEN['written'].remove(r)
+        if r in SPLITR['written']:
+            SPLITR['written'].remove(r); SPLITR['joined'] -= 1; SPLITR['refused'][why] += 1
 
 
 def spoken_whole(og, why, late=False):
@@ -4570,7 +4572,7 @@ def spoken_whole(og, why, late=False):
         lang_refuse(ph['page'], ph['segs'][0][0], sw, {'text': ph['form'], 'lang': ph['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid'),
                                                        **({'piece': pl_['piece'], 'pieces': pl_['pieces']} if pl_.get('pieces') else {})})
     for ph in ([] if late else _HY_PHRASES):
-        if not ph.get('kind') and HY_ON.get(ph['hyphen']) and _sp_under(ph['owner'], el): hy_off(ph['hyphen'], sw)
+        if ph.get('kind') != 'heading' and HY_ON.get(ph['hyphen']) and _sp_under(ph['owner'], el): hy_off(ph['hyphen'], sw)
     keep = []
     for p, w in FB['late']:
         if _sp_under(elem_of(p['page'], p['segments'][0][0]), el):
@@ -4732,6 +4734,176 @@ def plan_heading_spoken(og):
     return None
 
 
+# ------------------------------------------------------------------ #177: words split by a marked space inside a line
+# #177 (Executor: join words split by a space inside a line for screen readers; sponsor checklist 3.3–3.5): a publisher
+# draws a space glyph inside a word ("Japa nese") and marks it with silent spoken text (a span with spoken text U+00AD,
+# no MCID), often each piece and the space in a text object of its own. NVDA was heard reading such words in pieces. Each
+# such word gets one Span over its pieces with the joined word as its spoken text ("Japanese"), which differs from print
+# only in spacing (sponsor rule 1), so no person's approval is needed: the J way of the probe (handoff/176 02, §4),
+# planned with plan_spoken_span (crossing cuts, one per text object) and written in the late pass like a line-end pair.
+# A word that can't be joined is left as printed and counted by reason. APPLY_SPLITWORDS=off turns the step off (the
+# final NVDA listen's control file, and if that listen finds the publisher's marking already read whole).
+SW_STEP = os.environ.get('APPLY_SPLITWORDS', '') != 'off'
+SPLITR = log['split_words'] = {'found': 0, 'planned': 0, 'joined': 0, 'case_a': 0, 'case_b': 0, 'left': collections.Counter(),
+                               'refused': collections.Counter(), 'written': [], 'left_examples': []}
+SW_LEFT_WORDS = {'form_twice': 'drawn in a form the page draws more than once', 'glyphs': 'the characters do not line up with the content',
+                 'untagged': 'untagged text', 'rotated': 'rotated or vertical text', 'ocr_rewritten': 'page text rewritten from OCR',
+                 'pair': 'a line-end pair covers the word', 'heading': "a heading's spoken text covers the word",
+                 'runs': 'its pieces sit in runs of another shape', 'not_placeable': 'the text is not placeable',
+                 'streams': 'its pieces sit in different content streams', 'different_elements': 'its pieces sit under different tags',
+                 'language_whole_run': 'a piece is a whole run tagged with a language', 'rule1': 'the spoken text would not match the print',
+                 'spoken_owner': 'under an element with its own spoken or alt text', 'link': 'inside a link',
+                 'not_next': 'its pieces are not next to each other in the tag tree', 'text_between': 'other text sits between its pieces',
+                 'halves_runs': 'its pieces sit in runs of another shape', 'language_part_of_word': 'a language tag covers part of the word'}
+
+
+def sw_left(pno, why, word=''):
+    SPLITR['left'][why] += 1
+    if len(SPLITR['left_examples']) < 200: SPLITR['left_examples'].append({'page': pno, 'why': why, 'word': word})
+    return None
+
+
+def _sw_glyphs(ins, res):
+    """[(soft span number or None, MCID or None)] per character code drawn in these instructions, in content order (a
+    soft span: marked content with spoken text U+00AD and no MCID, the publisher's silent space)."""
+    out, stack, font, nsoft = [], [], None, 0
+    fonts = (res or {}).get('/Font') or {}
+    for x in ins:
+        op = str(x.operator)
+        if op in ('BDC', 'BMC'):
+            p = tagfix.bdc_props(x.operands, res) if op == 'BDC' else None
+            soft = isinstance(p, pikepdf.Dictionary) and '/MCID' not in p and str(p.get('/ActualText', '')) == '\xad'
+            if soft: nsoft += 1
+            stack.append((nsoft if soft else None, int(p.MCID) if isinstance(p, pikepdf.Dictionary) and '/MCID' in p else None))
+        elif op == 'EMC':
+            if stack: stack.pop()
+        elif op == 'Tf': font = fonts.get(x.operands[0])
+        elif op in ('Tj', 'TJ', "'", '"'):
+            try: nb = mcsplit.code_bytes(font)
+            except mcsplit.Refuse: nb = 1          # a font the splitter refuses: the count then won't line up, and the stream is left
+            ss = [x.operands[-1]] if op != 'TJ' else [a for a in x.operands[0] if isinstance(a, pikepdf.String)]
+            soft = next((s for s, _m in reversed(stack) if s is not None), None)
+            m = next((m for _s, m in reversed(stack) if m is not None), None)
+            for s in ss: out += [(soft, m)] * (len(bytes(s)) // (nb or 1))
+    return out
+
+
+def _sw_words(cs, gm):
+    """The words to join in one stream: [[character indexes]] of each stretch between real white space that holds a
+    marked space with a letter on each side (the probe's "inside a word" class), and the indexes of those spaces."""
+    groups = collections.OrderedDict()
+    for k, (soft, _m) in enumerate(gm):
+        if soft is not None: groups.setdefault(soft, []).append(k)
+    inside = set()
+    for ks in groups.values():
+        a, z = ks[0] - 1, ks[-1] + 1
+        if a < 0 or z >= len(cs): continue
+        if ''.join(cs[k]['text'] for k in ks).strip() == '' and re.match(r'[^\W\d_]', cs[a]['text'][-1:] or '') \
+                and re.match(r'[^\W\d_]', cs[z]['text'][:1] or ''): inside |= set(ks)
+    out, k = [], 0
+    while k < len(cs):
+        if not cs[k]['text'].strip() and k not in inside: k += 1; continue
+        j, has = k, False
+        while j < len(cs) and (cs[j]['text'].strip() or j in inside): has |= j in inside; j += 1
+        if has: out.append(list(range(k, j)))
+        k = j
+    return out, inside
+
+
+def op_split_words(spec):
+    """#177: finds and plans every word split by a marked space inside a line (page content, and forms the page draws
+    once). Runs on every book (ALWAYS) after the heading spoken text; writes nothing."""
+    if not SW_STEP or spec is False: SPLITR['off'] = True; return
+    import time
+    t0 = time.time()
+    with kids_kept():
+        reindex()
+        for pno in range(1, len(pages) + 1):
+            try: _sw_page(pno)
+            except Exception as e: log['failed'].append({'op': f'split_words page {pno}', 'error': f'{type(e).__name__}: {e}'[:300]})
+    SPLITR['plan_seconds'] = round(time.time() - t0, 2)
+
+
+def _sw_page(pno):
+    if pno not in _CONTENT:
+        try: _CONTENT[pno] = list(pikepdf.parse_content_stream(pages[pno - 1]))
+        except Exception: _CONTENT[pno] = None
+    if _CONTENT[pno] is None: return
+    res = _inherited(pages[pno - 1], '/Resources') or {}
+    streams = [(None, _CONTENT[pno], res, None)]
+    info = _page_forms(pno)
+    for og, d in (info.get('direct') or {}).items():
+        f = d['form']; fi = _form_ins(f)
+        if fi is None: continue
+        streams.append((og[0], list(fi), f.get('/Resources') or res, d['uses']))
+    pchars = PL.pages[pno - 1].chars
+    taken = {(m, j) for ph in _HY_PHRASES if ph['page'] == pno and HY_ON.get(ph['hyphen']) and ph.get('kind') != 'heading'
+             for m, a_, b_, _w in ph['segs'] for j in range(a_, b_ + 1)}
+    for mk, ins, sres, uses in streams:
+        if not any(str(x.operator) == 'BDC' and x.operands and isinstance(tagfix.bdc_props(x.operands, sres), pikepdf.Dictionary)
+                   and str(tagfix.bdc_props(x.operands, sres).get('/ActualText', '')) == '\xad' for x in ins): continue
+        gm = _sw_glyphs(ins, sres)
+        cs = [c for c in pchars if c.get('mcs') == mk]
+        words, inside = _sw_words(cs, gm) if len(gm) == len(cs) else ([], set())
+        if len(gm) != len(cs): sw_left(pno, 'glyphs'); continue      # nothing to count reliably: the stream is left as it is
+        if uses is not None and uses != 1:
+            for w in words: SPLITR['found'] += 1; sw_left(pno, 'form_twice', ''.join(cs[k]['text'] for k in w))
+            continue
+        for w in words:
+            SPLITR['found'] += 1
+            plan_split_word(pno, [cs[k] for k in w], {id(cs[k]) for k in w if k in inside}, taken)
+
+
+def plan_split_word(pno, wcs, spaces, taken):
+    """One word (its characters, marked spaces included) to a planned Span with the joined word as spoken text, or left."""
+    printed = ''.join(c['text'] for c in wcs)
+    spoken = ''.join(c['text'] for c in wcs if id(c) not in spaces)
+    def left(why, detail=None): return sw_left(pno, why, printed)
+    if any(c.get('mcid') is None for c in wcs): return left('untagged')
+    if any(c.get('upright') is False for c in wcs): return left('rotated')
+    if pno in rewritten_pages(): return left('ocr_rewritten')
+    if not hyphens.spoken_matches_print(spoken, [c for c in wcs if c['text'].strip()]): return left('rule1')
+    keys = []
+    for c in wcs:
+        k = (c['mcid'], c.get('mcs'))
+        if not keys or keys[-1] != k: keys.append(k)
+    if len(set(keys)) != len(keys): return left('runs')
+    pos = {}
+    for m, _s in keys:
+        for j, c in enumerate(run_chars(pno, m)): pos[id(c)] = (m, j)
+    if any(id(c) not in pos for c in wcs): return left('runs')
+    if any(pos[id(c)] in taken for c in wcs): return left('pair')
+    hl = {(m, j) for ph in _HY_PHRASES if ph.get('kind') == 'heading' and ph['page'] == pno and HY_ON.get(ph['hyphen'])
+          for m, a_, b_, _w in ph['segs'] for j in range(a_, b_ + 1)}
+    if any(pos[id(c)] in hl for c in wcs): return left('heading')
+    own_, fs_ = {}, {}
+    for m, _s in keys:
+        o_, f_, why = run_at(pno, m, len(run_chars(pno, m)))
+        if o_ is None or why: return left('not_placeable')
+        own_[m], fs_[m] = o_, f_
+    if len({stream_key(f_) for f_ in fs_.values()}) != 1: return left('streams')
+    fx = fs_[keys[0][0]]; sk = stream_key(fx)
+    if any(m in _hy_invisible(pno, fx) for m, _s in keys): return left('rule1')
+    wrapped = {}
+    in_word = {id(c) for c in wcs}
+    for m, _s in keys:
+        if (pno, m) not in _LANG_UNDO: continue
+        kind_, o_, x_, _f = _LANG_UNDO[(pno, m)]
+        sp_ = x_[1] if kind_ == 'wrap' else o_
+        outside = ''.join(c['text'] for c in run_chars(pno, m) if id(c) not in in_word).strip()
+        if not same(sp_, own_[m]) or '/Lang' not in sp_ or re.search(r'[^\W_]', outside): return left('language_whole_run')
+        wrapped[m] = sp_
+    if wrapped and (len(wrapped) != len(keys) or len({str(x.Lang) for x in wrapped.values()}) != 1): return left('language_part_of_word')
+    o = parent_of.get(wrapped[keys[0][0]].objgen) if keys[0][0] in wrapped else own_[keys[0][0]]
+    if o is None or any(not same(parent_of.get(wrapped[m].objgen) if m in wrapped else own_[m], o) for m, _s in keys): return left('different_elements')
+    hid = len(HY_CAND); HY_CAND[hid] = ('split', pno)
+    r_ = plan_spoken_span(pno, hid, o, keys, wcs, fx, sk, wrapped, {sp_.objgen: [m] for m, sp_ in wrapped.items()}, None,
+                          left, False, SPLITR, {'form': printed, 'text': printed, 'spoken': spoken}, kind='split', part_extra={'cross': True})
+    if r_ is not None:
+        for c in wcs: taken.add(pos[id(c)])
+    return r_
+
+
 def spoken_finish():
     """#180, after the late pass: a narrowed item every group of which was written stays narrowed; any other falls back
     to the whole element's spoken text (review 02 H1: whatever refused a group, a render check or not), taking back the
@@ -4753,6 +4925,8 @@ def spoken_finish():
         it = by_obj.get(x['obj'])
         if it: x.update({k: it[k] for k in ('outcome', 'why', 'groups', 'role') if k in it})
     if not SPOKEN['items']: log.pop('spoken_text', None)
+    if not SPLITR['found'] and not SPLITR['left'] and not SPLITR.get('off'): log.pop('split_words', None)   # #177: no marked word in the book
+    elif not SPLITR['found'] and SPLITR.get('off'): log.pop('split_words', None)
 
 
 def _on(x):
@@ -4766,6 +4940,13 @@ def _on(x):
         h = x.get(k)
         if h is not None: return bool(HY_ON.get(h)) == want
     return True
+
+
+def splits_first(ons):
+    """#177: of a refused unit's spoken phrases, the split words alone when it holds any (a pair is taken out only if the
+    unit still fails without them), else all of them."""
+    sp = [ph for ph in ons if ph.get('kind') == 'split']
+    return sp or ons
 
 
 def hy_off(hid, why):
@@ -4803,7 +4984,10 @@ def _fix_language_parts():
     _fix_language_pass()
     for ph in _HY_PHRASES:                         # this pass's pairs: written, waiting, or refused with their reason
         h = ph['hyphen']
-        if ph.get('kind'): continue                # #180: a heading's group is settled in spoken_finish (written, or the whole element)
+        if ph.get('kind') == 'heading': continue   # #180: a heading's group is settled in spoken_finish (written, or the whole element)
+        if ph.get('kind') == 'split':              # #177: a word split inside a line, written or left as printed with its reason
+            if h not in HY_DONE: SPLITR['refused'][HY_OFF.get(h) or 'not written'] += 1
+            continue
         if h in HY_DONE or (h in HY_WAIT and not FB['second']): continue
         HYR['refused'][HY_OFF.get(h) or 'not written'] += 1
         if len(HYR.setdefault('refused_examples', [])) < 200:
@@ -5008,7 +5192,7 @@ def _fix_language_pass():
             for u in bad:
                 ons = on_pairs(pno, u)
                 if ons:
-                    for ph in ons: hy_off(ph['hyphen'], refused[u])
+                    for ph in splits_first(ons): hy_off(ph['hyphen'], refused[u])   # #177: a split word goes before a line-end pair
                 else: refuse_unit(pno, u, refused[u]); act.discard(u)
     def take_back(pno, why):
         """The page keeps its original content (review 09, L3): tag_run's whole-run tags on it are taken back out of the tree
@@ -5110,8 +5294,12 @@ def _fix_language_pass():
         why_of = alone(pno, old, us)
         again = [u for u in us if why_of[u] is not None and on_pairs(pno, u)]
         for u in again:                            # review 03 H1.1: a unit that differs with its pairs is tried without them
-            for ph in on_pairs(pno, u): hy_off(ph['hyphen'], WHY[why_of[u]])
+            for ph in splits_first(on_pairs(pno, u)): hy_off(ph['hyphen'], WHY[why_of[u]])   # (#177: its split words first)
         if again: why_of.update(alone(pno, old, again))
+        again2 = [u for u in again if why_of[u] is not None and on_pairs(pno, u)]   # #177: still differs without its split words:
+        for u in again2:                                                           #   its pairs go too, as before
+            for ph in on_pairs(pno, u): hy_off(ph['hyphen'], WHY[why_of[u]])
+        if again2: why_of.update(alone(pno, old, again2))
         good = {u for u, w in why_of.items() if w is None}
         last = why0
         for keep in (good, 'no pairs', set()):         # review 05 M1: the units that drew the same alone, then the same with every
@@ -5343,6 +5531,8 @@ def _fix_language_pass():
                        'case': ph.get('case'), **({'lang': ph['lang']} if ph.get('lang') else {}), **({'children': chil_rec} if chil_rec else {})}
                 if ph.get('kind') == 'heading':            # #180: a heading's corrected words, spoken text on them only
                     SPOKEN['written'].append(rec); ok('spoken text: placed on the corrected words')
+                elif ph.get('kind') == 'split':            # #177: a word split by a marked space inside a line
+                    SPLITR['written'].append(rec); SPLITR['joined'] += 1; ok('split words: word joined inside a line (spoken text)')
                 else: HYR['written'].append(rec); HYR['joined'] += 1; ok('hyphens: word joined across a line end (spoken text)')
                 if _SP_PENDING: WROTE[sp.objgen] = ('heading' if ph.get('kind') else 'pair', [rec], ph['fx'])
                 if ph.get('lang') and not ph.get('wrapped'):   # case A: the pair Span is the word's language tag (verify reads it as a phrase);
@@ -5371,14 +5561,14 @@ def _fix_language_pass():
 STEPS = [('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
-         ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('spoken_words', op_spoken_words), ('links', op_links),
+         ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('spoken_words', op_spoken_words), ('split_words', op_split_words), ('links', op_links),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words'}    # mechanical: run whether or not the work order asks (#176: hyphens)
+ALWAYS = {'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words'}    # mechanical: run whether or not the work order asks (#176: hyphens)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 for key, fn in STEPS:
