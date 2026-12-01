@@ -204,7 +204,7 @@ def _scan_state(ins, a, b, st, fonts):
         elif op == 'Q' and st[2]: st[1] = st[2].pop()
     return st
 
-def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=None, span=None, state=None):
+def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=None, span=None, state=None, cross=()):
     """ins: the page's instructions. fonts: the page's /Font resources. cuts: [(first, last), …], indexes of the run's
     characters, not overlapping. new_mcid(): the next free MCID on the page. expect_n: how many characters pdfplumber
     lists for this MCID; any other count of codes here refuses the run (the content changed since, or a code the two
@@ -217,6 +217,9 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
     one this call returned last time (`is`) and the run starts at or after the kept place; anything else scans from the
     start. The answer is the same either way: a split changes only what lies inside its run, and keeps every BT, ET, Tf,
     q and Q there.
+    cross: indexes of cuts that may cross text objects (#180, #177: a word whose pieces and marked spaces the publisher
+    draws in text objects of their own). Such a cut becomes one 'span' piece per text object it touches, each with the
+    same cut index; any other cut across text objects is refused as before.
     Returns (new instructions, pieces) with pieces [(mcid, kind, cut index or None)], or raises Refuse."""
     n0 = len(ins)
     ins_given = ins
@@ -291,7 +294,7 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
         if not (0 <= f <= l < n): raise Refuse('the characters do not line up with the text')
         if f <= prev_last: raise Refuse('places overlap')
         prev_last = l
-        if units[f]['seg'] != units[l]['seg']: raise Refuse('the place crosses two text objects')
+        if units[f]['seg'] != units[l]['seg'] and ci not in cross: raise Refuse('the place crosses two text objects')
         for at in (f, l + 1):
             if 0 < at < n and units[at]['group'] is not None and units[at]['group'] == units[at - 1]['group']:
                 raise Refuse('a boundary falls inside a spoken-text span')
@@ -304,6 +307,11 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
         if first_u is not None: starts.setdefault(first_u, ('run', None))
     for at, kind, ci in bounds:
         if at < n: starts[at] = (kind, ci)
+    for ci in cross:                  # a crossing cut: each text object it reaches past its first starts another piece of it
+        if ci >= len(cuts): continue
+        f, l = cuts[ci]
+        for u in range(f + 1, l + 1):
+            if units[u]['seg'] != units[u - 1]['seg']: starts[u] = ('span', ci)
     plist = []                        # (first unit, kind, cut index)
     for at in sorted(starts):
         plist.append((at,) + starts[at])

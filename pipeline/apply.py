@@ -4611,7 +4611,8 @@ def _fix_language_pass():
                 try:
                     sp_ = []
                     ins2, pieces = mcsplit.split_run(streams[k], fonts, m, [(p['first'], p['last']) for p in parts], new_mcid, expect_n=len(run_chars(pno, m)), res=sres(k),
-                                                     hint=hint(k, m), span=sp_, state=sstate.setdefault(k, {}))
+                                                     hint=hint(k, m), span=sp_, state=sstate.setdefault(k, {}),
+                                                     cross={i for i, p in enumerate(parts) if p.get('cross')})   # #180: a spoken word across text objects
                     if sp_: shifted(k, sp_[1], sp_[2])
                 except mcsplit.Refuse as e: refused[unit(job, m)] = str(e); continue
                 # the blank pieces a phrase's split leaves inside it (after its first segment, before its last) lose their /Lang too
@@ -4840,7 +4841,7 @@ def _fix_language_pass():
                 if new is None: break
             try:                                               # first the page's whole plan, with nothing in the tree changed yet (review 08, L1)
                 built = []                                     # (owner, entry index, its new kids, [(mcid, element)], [Span records], run, pieces)
-                phrase_mc = collections.defaultdict(dict)      # phrase id -> {run: its phrase piece's MCID}
+                phrase_mc = collections.defaultdict(dict)      # phrase id -> {run: its phrase pieces' MCIDs, in order (#180: one per text object a crossing cut reaches)}
                 if os.environ.get('APPLY_FAIL_LANG_PAGE') == str(pno): raise RuntimeError('test: a failure while the page is planned')   # tests only
                 for m, pieces, parts in plans:
                     o, f = elem_of(pno, m), _STREAM[(pno, m)]
@@ -4851,7 +4852,7 @@ def _fix_language_pass():
                     for mc, kind, ci in pieces:
                         if kind == 'run' or 'phrase' in parts[ci]:         # a phrase's piece, or a pair's (#176 M2: 'phrase' names either)
                             new_k.append(kid_for(pno, mc, f, tmpl)); maps.append((mc, o))
-                            if kind != 'run': phrase_mc[parts[ci]['phrase']][m] = mc
+                            if kind != 'run': phrase_mc[parts[ci]['phrase']].setdefault(m, []).append(mc)
                         else:
                             part = parts[ci]
                             sp = new_elem('Span', o, [mc if f is None else kid_for(pno, mc, f, tmpl)], pg=pno, Lang=pikepdf.String(part['lang']))   # not in any /K until written below
@@ -4886,7 +4887,7 @@ def _fix_language_pass():
                     def end(seg, first_end):
                         m, _a, _b, w = seg
                         if m in tok_of: return tok_of[m]
-                        if not w and m in phrase_mc[gid]: return phrase_mc[gid][m]
+                        if not w and m in phrase_mc[gid]: return phrase_mc[gid][m][0 if first_end else -1]
                         if w and m not in split_of: return m
                         ps = {x for x, _, _ in split_of.get(m, [])} or {m}
                         # a whole run a case B pair cut: any of its pieces; a part the pair took whole: the pair's token only
@@ -4896,7 +4897,7 @@ def _fix_language_pass():
                     if first is None or last is None or first not in toks or last not in toks: raise ValueError(f'phrase on page {pno}: a piece is missing')
                     i0, i1 = toks.index(first), toks.index(last)
                     inside = toks[i0:i1 + 1]
-                    allowed = {phrase_mc[gid].get(m) for m, _, _, _ in ph['segs']} | {m for m, _, _, w in ph['segs'] if w} | set(ph['blank']) \
+                    allowed = {x for m, _, _, _ in ph['segs'] for x in phrase_mc[gid].get(m, [None])} | {m for m, _, _, w in ph['segs'] if w} | set(ph['blank']) \
                         | set(tok_of.values()) | extra
                     for m, _, _, w in ph['segs']:          # the blank pieces a split leaves inside the phrase
                         if not w: allowed |= {x for x, kind, _ in split_of.get(m, []) if kind == 'run'}
