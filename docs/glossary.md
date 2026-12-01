@@ -47,6 +47,8 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Reviewer.** The person who checks the AI's decisions and the report before a PDF ships, usually library staff. See [Reviewing the work order](review-step.md).
 
+**Row reading.** How a table's rows are used: title rows become the table's caption, note rows move after the table, header rows and columns head the data cells, group rows (such as "Moiety 1") head the rows below them, and repeated header rows head a new section of the table. The AI reads each table this way, and the review page can change it with the fields Title Rows, Header Rows, Header Columns, Note Rows, Group Rows and Repeated Header Rows. See [The review page](review-page.md).
+
 **Run.** One PDF taken through the pipeline once. Its results go to `runs/<short name>/<run label>/`. See [Running](running.md).
 
 **Run label.** The name of one run of a PDF, such as `api-run1`. A label that already holds a finished run can't be used again; rerunning an unfinished one resumes it. It defaults to a timestamp.

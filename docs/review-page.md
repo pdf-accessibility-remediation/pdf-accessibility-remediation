@@ -174,7 +174,8 @@ The box for a new value appears only when **Change** is selected. Edits are limi
 - a heading level from a list (H1–H6, P, Span, Caption, Note, Div), with a warning on a style mapping saying how many elements it changes
 - alt text, spoken text and OCR readings as text
 - the language from a list of named languages (English, English (US), Hawaiian, Japanese, …), or **Other**, which shows a box for a language tag such as `en-AU`. A tag that is not in the list opens under **Other**, kept exactly as it was.
-- table header rows and columns from two lists, 0–3
+- a table's reading: **Title Rows**, **Header Rows**, **Header Columns** and **Note Rows** from lists, 0–3, and **Group Rows** and **Repeated Header Rows** as row numbers separated by commas (see [row reading](glossary.md)). A value that is not a whole number shows its problem under the field.
+- the table's rows, listed on its card with their numbers, so you can count them from 1: the first rows, the last rows, and the rows that hold one thing, at most 14
 - a section move's pages as page numbers (the boxes take digits only)
 
 Artifact rules, reading-order decisions other than a section move, and the remaining keys (`sections`, `links` and the like) can only be approved or rejected. To edit a rule's pattern, edit `workorder.json` by hand (see [Without the page](review-again.md#without-the-page)).
@@ -682,7 +683,7 @@ In a run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md
 | Heading or tag change (`retype`) | an element the audit listed (headings, heading candidates, other elements) that the AI did not retype | a level from the list |
 | Alt text (`alt`) | a figure with no alt text from the AI, including figures whose images were not sent | text |
 | Alt text, whole page (`page_figures`) | a whole-page figure with no alt text from the AI | text |
-| Table headers (`tables`) | a table the AI neither gave headers nor flattened | header rows and columns, 0–3 |
+| Table headers (`tables`) | a table the AI neither gave headers nor flattened | title, header and note rows and header columns, 0–3; group and repeated header rows, row numbers |
 | Style mapping (`rolemap`) | a text style (mapped to a heading, P, Span and the like) the AI did not map | a level from the list |
 | Document (`document`) | the title or language, when the AI did not set it | text, or a language tag |
 | OCR words (`ocr_words`) | a word form the audit flagged that the AI gave no reading, including words whose sheet was not sent | the word as printed |
@@ -757,7 +758,7 @@ The logic is in `pipeline/review/core.py`, apart from the web layer (`server.py`
 
 - **Items** (`review_items.json`, from `core.build_items`): `{id, key, kind, label, page, page_label, pages, before, ai, edit, options, context, priority, images, loc, field}`.
   - `id` is stable for a given AI work order (`retype:1154 0`, `rolemap:H4`, `alt:4081 0`, `document.title`, `artifacts.text_rules:0`, `deferrals:2`, `key:sections`).
-  - `edit` is `level`, `text`, `lang`, `table` or null (approve or reject only).
+  - `edit` is `level`, `text`, `lang`, `table` or null (approve or reject only). A `table` card's value has six fields (`core.table_value`): `header_rows`, `header_cols`, `title_rows`, `note_rows` and the row lists `group_rows`, `repeat_rows`. A list is the work order's (rows from 0); a string is what the reviewer typed, counted from 1, and `core._rows` turns it into the work order's rows, keeping anything that is not a whole number for the check to refuse (#82).
 - **Decisions** (`review_decisions.json`, taken by `core.apply_decisions`): `{id: {status: approved | changed | rejected | seen, value?, note?}}`. `value` has the item's `ai` shape.
 - **Addable targets** (`review_items.json` → `addable`, from `core.addable`): `{kind: [{id, kind, target, label, page, page_label, before, default, edit, options, context, images}]}`. `id` is `add:<kind>:<target>`, for example `add:retype:1155 0`.
 - **Additions** (`review_decisions.json` → `additions`, taken by `core.add_entries`): `[{kind, target, value, note?}]`. `value` has the target's `default` shape. `add_entries` returns what it refused, `[{id, why}]`.

@@ -409,7 +409,7 @@ def from_summary(ai, final, rv, digest):
         if f is MISSING: decisions[it['id']] = {'status': 'rejected'}; continue
         if norm(f) == norm(e): decisions[it['id']] = {'status': 'approved'}; continue
         if not it['edit']: return None
-        if it['edit'] == 'table': v = {k: (f or {}).get(k) for k in ('header_rows', 'header_cols')}
+        if it['edit'] == 'table': v = core.table_value(f)
         elif it['field']: v = (f or {}).get(it['field']) if isinstance(f, dict) else None
         else: v = f
         decisions[it['id']] = {'status': 'changed', 'value': v}
@@ -419,7 +419,7 @@ def from_summary(ai, final, rv, digest):
         for x in final.get(k) or []:
             if isinstance(x, dict) and core._ident(x) not in mine: additions.append({'kind': k, 'target': x.get(tk), 'value': x.get(vk)})
     mine = {core._ident(x) for x in ai.get('tables') or []}
-    additions += [{'kind': 'tables', 'target': x.get('obj'), 'value': {'header_rows': x.get('header_rows'), 'header_cols': x.get('header_cols')}}
+    additions += [{'kind': 'tables', 'target': x.get('obj'), 'value': core.table_value(x)}
                   for x in final.get('tables') or [] if isinstance(x, dict) and core._ident(x) not in mine]
     for k in ('rolemap', 'document'):
         additions += [{'kind': k, 'target': t, 'value': v} for t, v in (final.get(k) or {}).items() if t not in (ai.get(k) or {})]

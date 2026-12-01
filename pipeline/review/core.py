@@ -151,8 +151,9 @@ def build_items(wo, digest, order=None, ro=None):
     for i, it in enumerate(wo.get('tables') or []):
         x = by_obj.get(it.get('obj')) or {}
         add(f'tables:{it.get("obj")}', 'tables', 'Table headers', ['tables', i],
-            {'header_rows': it.get('header_rows', 0), 'header_cols': it.get('header_cols', 0)}, f'Table {it.get("obj")}', page=x.get('page'),
+            table_value(it), f'Table {it.get("obj")}', page=x.get('page'),
             before={'header_cells': x.get('header_cells')}, edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
+            row_shapes=x.get('row_shapes'),
             row_reading={k: it[k] for k in ('title_rows', 'note_rows', 'group_rows', 'repeat_rows') if it.get(k)},
             why=it.get('why'), obj=it.get('obj'))
     for key in ('flatten', 'keep_lists'):
@@ -776,7 +777,8 @@ def addable(wo, digest, ro=None):
     for x in digest.get('tables') or []:
         if x['obj'] not in done:
             add('tables', x['obj'], f'Table {x["obj"]}', page=x.get('page'), before={'header_cells': x.get('header_cells')},
-                default={'header_rows': 1, 'header_cols': 0}, edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'))
+                default=table_value({'header_rows': 1}), edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
+                row_shapes=x.get('row_shapes'))
     rm = wo.get('rolemap') or {}
     for s, st in styles.items():
         if s in rm or (st.get('maps_to') or s) not in MAPPABLE: continue
@@ -1248,9 +1250,14 @@ def apply_decisions(ai_wo, items, decisions):
             for k in it['loc'][:-1]: parent = parent[k]
             last = it['loc'][-1]
             if it['edit'] == 'table':
-                for f in ('header_rows', 'header_cols'):
-                    try: parent[last][f] = int((v or {}).get(f, parent[last].get(f, 0)))
-                    except (TypeError, ValueError): parent[last][f] = (v or {}).get(f)
+                v = v or {}; cur = parent[last]
+                for f in ('header_rows', 'header_cols', 'title_rows', 'note_rows'):     # #82: a count the AI left out stays out while it is 0
+                    try: n = int(v.get(f, cur.get(f, 0)))
+                    except (TypeError, ValueError): n = v.get(f)
+                    if n == 0 and f not in cur and f not in ('header_rows', 'header_cols'): continue
+                    cur[f] = n
+                for f in ('group_rows', 'repeat_rows'):
+                    if f in v and (v[f] or f in cur): cur[f] = _rows(v[f])
             elif it['edit'] == 'move':                  # {pages: [a, b], before_page}: whole numbers, else left for the check to refuse
                 v = v or {}
                 def num(x):
@@ -1277,6 +1284,22 @@ def apply_decisions(ai_wo, items, decisions):
 def _int(v):
     try: return int(v)
     except (TypeError, ValueError): return v                # left as it is: the check refuses it with its reason
+
+def _rows(v):
+    """A table card's Group Rows or Repeated Header Rows (#82): what the reviewer typed ("2, 5", counted from 1, as the card's
+    row list counts) as the work order's row numbers (from 0). A list is already that. Anything that isn't a whole number
+    from 1 up is kept as it is, so the check refuses it with its reason (as the move card does for its pages)."""
+    if isinstance(v, list): return v
+    out = []
+    for t in re.split(r'[,\s]+', str(v or '').strip()):
+        if t: out.append(int(t) - 1 if re.fullmatch(r'\d+', t) else t)
+    return out
+
+def table_value(it):
+    """The six fields of a table card from a work-order item: the counts as they are, the row lists as the work order has them (from 0)."""
+    it = it if isinstance(it, dict) else {}
+    return {'header_rows': it.get('header_rows', 0), 'header_cols': it.get('header_cols', 0), 'title_rows': it.get('title_rows', 0),
+            'note_rows': it.get('note_rows', 0), 'group_rows': list(it.get('group_rows') or []), 'repeat_rows': list(it.get('repeat_rows') or [])}
 
 def ai_mark(t, v):
     """{'ai_draft': 'approved'} for an alt text the person added as the AI drafted it (the card's default, #100), 'changed' when
@@ -1321,8 +1344,9 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             wo.setdefault('page_figures', []).append({'page': target, 'alt': v, 'why': why, **ai_mark(t, v), **tag})
         elif k == 'tables':
             v = v if isinstance(v, dict) else {}
-            wo.setdefault('tables', []).append({'obj': target, 'header_rows': _int(v.get('header_rows', 0)),
-                                                'header_cols': _int(v.get('header_cols', 0)), 'why': why, **tag})
+            wo.setdefault('tables', []).append({'obj': target, 'header_rows': _int(v.get('header_rows', 0)), 'header_cols': _int(v.get('header_cols', 0)),
+                                                **{f: _int(v[f]) for f in ('title_rows', 'note_rows') if f in v},       # #82: all six reach the work order
+                                                **{f: _rows(v[f]) for f in ('group_rows', 'repeat_rows') if f in v}, 'why': why, **tag})
         elif k == 'rolemap': wo.setdefault('rolemap', {})[target] = v
         elif k == 'document': wo.setdefault('document', {})[target] = v
         elif k == 'ocr_words': wo.setdefault('ocr_words', []).append({'id': target, 'reads': v, **tag})
@@ -1814,8 +1838,8 @@ FIX = {
     'not a table listed in the digest': 'The audit found no such table. Reject this choice.',
     'also flattened': 'This table is also set to be flattened. Keep one of the two choices and reject the other.',
     'header_rows and header_cols must be whole numbers 0-3': 'Choose 0 to 3 header rows and 0 to 3 header columns.',
-    'title_rows and note_rows must be whole numbers 0-3': 'The table\'s title and note rows must be 0 to 3. Reject this choice.',
-    'group_rows and repeat_rows must list row numbers in the table': 'Some rows named here are not in the table. Reject this choice.',
+    'title_rows and note_rows must be whole numbers 0-3': 'Choose 0 to 3 title rows and 0 to 3 note rows.',
+    'group_rows and repeat_rows must list row numbers in the table': 'Group Rows and Repeated Header Rows must list row numbers that are in the table, as shown in the row list, separated by commas.',
     'no header rows or columns': 'Choose at least one header row or column. If the table has no headers, reject this choice.',
     'the same table twice': 'This table is decided twice. Keep one choice and reject or remove the other.',
     'the same page twice': 'This page has two readings. Keep one and reject the other.',
@@ -1858,21 +1882,21 @@ FIX = {
 # #82: a table reading that doesn't fit the table, by the code lib/tablegrid.py gives (every code in tablegrid.CODES needs one:
 # test_review_problems pins it). {row} is the row counted from 1, as the reviewer counts it (the work order counts from 0).
 TABLE_FIX = {
-    'row_not_in_table': 'This reading names row {row}, which is not in the table. Reject this choice.',
-    'no_data_rows': 'The title, header and note rows leave no data rows in this table. Choose fewer header rows, or reject this choice.',
-    'not_one_thing': 'Row {row} is read as a title, note or group row but holds more than one thing. Reject this choice.',
-    'outside_data_rows': 'Row {row} is read as a group or repeated header row but is not among the data rows. Choose fewer header rows, or reject this choice.',
-    'empty_group_row': 'Row {row} is read as a group row but is empty. Reject this choice.',
-    'group_and_repeat': 'Row {row} is read as both a group row and a repeated header row. Reject this choice.',
-    'removed_row_spans_down': 'A cell in row {row} reaches down into the next row, so that row can\'t be taken out of the table as a title or note. Reject this choice.',
+    'row_not_in_table': 'Row {row} is named in Group Rows or Repeated Header Rows but is not in the table. Change it, or reject this choice.',
+    'no_data_rows': 'The title, header and note rows leave no data rows in this table. Choose fewer title, header or note rows, or reject this choice.',
+    'not_one_thing': 'Row {row} is read as a title, note or group row but holds more than one thing. Change Title Rows, Note Rows or Group Rows, or reject this choice.',
+    'outside_data_rows': 'Row {row} is read as a group or repeated header row but is not among the data rows. Change Group Rows or Repeated Header Rows, or reject this choice.',
+    'empty_group_row': 'Row {row} is read as a group row but is empty. Take it out of Group Rows, or reject this choice.',
+    'group_and_repeat': 'Row {row} is in both Group Rows and Repeated Header Rows. Keep it in one of them.',
+    'removed_row_spans_down': 'A cell in row {row} reaches down into the next row, so that row can\'t be taken out of the table as a title or note. Lower Title Rows or Note Rows, or reject this choice.',
     'header_spans_into_data': 'A header cell in row {row} reaches down into the data rows. Change the number of header rows so the cell stays inside them, or reject this choice.',
     'too_few_columns': 'Row {row} has no more cells than there are header columns, so it would have no data cells. Choose fewer header columns, or reject this choice.',
     'span_across_header_cols': 'A cell in row {row} reaches across the edge of the header columns. Change the number of header columns, or reject this choice.',
-    'span_into_removed_row': 'A cell in row {row} reaches into a title or note row, so that row can\'t be taken out of the table. Reject this choice.',
-    'not_only_cells': 'Row {row} is read as a title or note row but holds something other than cells, so it can\'t be taken out of the table. Reject this choice.',
-    'link_in_removed_row': 'Row {row} is read as a title or note row but holds a link, so it can\'t be taken out of the table. Reject this choice.',
-    'has_caption': 'The table already has a caption, so its title rows can\'t become one. Reject this choice.',
-    'no_page_in_removed_row': 'The text of row {row}, read as a title or note, has no page in the tag tree, so it can\'t be taken out of the table. Reject this choice.',
+    'span_into_removed_row': 'A cell in row {row} reaches into a title or note row, so that row can\'t be taken out of the table. Lower Title Rows or Note Rows, or reject this choice.',
+    'not_only_cells': 'Row {row} is read as a title or note row but holds something other than cells, so it can\'t be taken out of the table. Lower Title Rows or Note Rows, or reject this choice.',
+    'link_in_removed_row': 'Row {row} is read as a title or note row but holds a link, so it can\'t be taken out of the table. Lower Title Rows or Note Rows, or reject this choice.',
+    'has_caption': 'The table already has a caption, so its title rows can\'t become one. Set Title Rows to 0, or reject this choice.',
+    'no_page_in_removed_row': 'The text of row {row}, read as a title or note, has no page in the tag tree, so it can\'t be taken out of the table. Lower Title Rows or Note Rows, or reject this choice.',
 }
 CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves', 'its pages overlap another section move',
             'it lands inside the pages of another section move', 'added twice', 'already decided: change it on its card',
