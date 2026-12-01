@@ -280,3 +280,32 @@ def test_late_fallback_takes_back_the_fixed_rules_places(tmp_path):
     la = log.get('language_parts') or {}
     assert log['spoken_text']['items'][0]['outcome'] == 'whole' and not la.get('local_rule_places')
     assert any(x.get('pid') == '1:1.0-0' for x in la.get('refused_places') or [])
+
+
+# ------------------------------------------------------------------ review 04 M6: verify's checks fail on a tampered file
+def _tampered(tmp_path, src, out, name, fn):
+    import shutil
+    t = str(tmp_path / f'{name}.pdf'); shutil.copy(out, t); shutil.copy(out + '.log.json', t + '.log.json')
+    with pikepdf.open(t, allow_overwriting_input=True) as pdf:
+        fn(pdf); pdf.save(t)
+    run('verify.py', src, t)
+    return json.load(open(t + '.verify.json'))
+
+
+def _objs(pdf, pred): return [o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and '/S' in o and pred(o)]
+
+
+def test_verify_catches_a_tampered_heading(tmp_path):
+    src = hyphenpdf.build(str(tmp_path / 't.pdf'), CHAPTER, parents=H2)
+    out, log, ver = go(tmp_path, src, 'Chapter 6 Demons, Kokinshu, and Worms', lang_rows([[1, 1, 8, 15, 0]], 'Kokinshu'))
+    group = lambda o: str(o.get('/ActualText', '')) == 'Chapter 6 '
+    def says_other(pdf):
+        for o in _objs(pdf, group): o.ActualText = pikepdf.String('Chapter 9 ')
+    def removed(pdf):
+        for o in _objs(pdf, group): del o['/ActualText']
+    def whole(pdf):
+        for o in _objs(pdf, lambda o: str(o.S) == '/H2'): o.ActualText = pikepdf.String('Chapter 6 Demons, Kokinshu, and Worms')
+    for name, fn, key in (('other', says_other, 'span_mismatches'), ('removed', removed, 'span_mismatches'), ('whole', whole, 'under_spoken_text')):
+        v = _tampered(tmp_path, src, out, name, fn)['spoken_text']
+        assert v[key] >= 1 and not v['all_match'], (name, v)
+    assert _tampered(tmp_path, src, out, 'other2', says_other)['spoken_text']['reads_otherwise'] == 1

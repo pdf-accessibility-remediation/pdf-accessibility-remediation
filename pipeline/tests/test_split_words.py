@@ -121,3 +121,17 @@ def test_a_failing_line_end_pair_does_not_cost_the_split_word_beside_it(tmp_path
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Japanese']
     assert log['split_words']['joined'] == 1 and log['hyphens']['joined'] == 0
+
+
+def test_verify_catches_a_tampered_split_word(tmp_path):
+    """Review 04 M6: a split word's Span changed or stripped of its spoken text fails verify's split_words check."""
+    from test_heading_spoken import _tampered, _objs
+    src = hyphenpdf.build(str(tmp_path / 't.pdf'), [JAPA] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    def other(pdf):
+        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'Japanese'): o.ActualText = pikepdf.String('Japanes')
+    def removed(pdf):
+        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'Japanese'): del o['/ActualText']
+    for name, fn in (('other', other), ('removed', removed)):
+        v = _tampered(tmp_path, src, out, name, fn)['split_words']
+        assert v['mismatches'] == 1 and not v['all_match'], (name, v)
