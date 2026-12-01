@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run November 29, 2026, at 6:41 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.232 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 1, 2026, at 12:38 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.232 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 53.2s · reuse saved reply 1.4s · apply 96.2s · verify 45.8s · total 197.3s
+Time: intake 0.7s · audit 39.8s · reuse saved reply 1.4s · apply 96.6s · verify 46.2s · total 184.7s
 
 ## Overview
 
@@ -201,19 +201,19 @@ Drawn content that is neither tagged nor marked as decoration (content reused on
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 4 (printed iii): printed "The Life and Works of a Medieval Japa nese Poet" → spoken "The Life and Works of a Medieval Japanese Poet"
-- Accepted, PDF 8 (printed vii): printed "Acknowl edgments ix" → spoken "Acknowledgments ix"
-- Accepted, PDF 10 (printed ix): printed "Acknowl edgments" → spoken "Acknowledgments"
-- Accepted, PDF 22 (printed 9): printed "Chapter One A Documentary Biography" → spoken "Chapter One A Documentary Biography"
-- Accepted, PDF 56 (printed 43): printed "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds" → spoken "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds"
-- Accepted, PDF 80 (printed 67): printed "Taste and Judgment in Medieval Japa nese Poetry" → spoken "Taste and Judgment in Medieval Japanese Poetry"
-- Accepted, PDF 101 (printed 88): printed "Chapter Three Teika’s Poetics" → spoken "Chapter Three Teika’s Poetics"
-- Accepted, PDF 114 (printed 101): printed "Revisiting MAIGETSUSHŌ and T EIKA JITTEI" → spoken "Revisiting Maigetsushō and Teika jittei"
-- Accepted, PDF 125 (printed 112): printed "Teika’s Judgments at S ENGOHYAKUBAN UTAAWASE" → spoken "Teika’s Judgments at Sengohyakuban utaawase"
-- Accepted, PDF 137 (printed 124): printed "Chapter Four Spirit of Han, Genius of Yamato" → spoken "Chapter Four Spirit of Han, Genius of Yamato"
-- Accepted, PDF 169 (printed 156): printed "China in T HE TALE OF MATSURA" → spoken "China in The Tale of Matsura"
-- Accepted, PDF 177 (printed 164): printed "Chapter Five Teika after Teika" → spoken "Chapter Five Teika after Teika"
-- Accepted, PDF 184 (printed 171): printed "Another Con temporary View: Kenreimon-in Ukyō no Daibu" → spoken "Another Contemporary View: Kenreimon-in Ukyō no Daibu"
+- Accepted, PDF 4 (printed iii): printed "The Life and Works of a Medieval Japa nese Poet" → spoken "The Life and Works of a Medieval Japanese Poet". Applied to “Japa nese” only.
+- Accepted, PDF 8 (printed vii): printed "Acknowl edgments ix" → spoken "Acknowledgments ix". Applied to the whole contents entry: the words sit inside a link.
+- Accepted, PDF 10 (printed ix): printed "Acknowl edgments" → spoken "Acknowledgments". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 22 (printed 9): printed "Chapter One A Documentary Biography" → spoken "Chapter One A Documentary Biography". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 56 (printed 43): printed "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds" → spoken "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 80 (printed 67): printed "Taste and Judgment in Medieval Japa nese Poetry" → spoken "Taste and Judgment in Medieval Japanese Poetry". Applied to “Japa nese” only.
+- Accepted, PDF 101 (printed 88): printed "Chapter Three Teika’s Poetics" → spoken "Chapter Three Teika’s Poetics". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 114 (printed 101): printed "Revisiting MAIGETSUSHŌ and T EIKA JITTEI" → spoken "Revisiting Maigetsushō and Teika jittei". Applied to “MAIGETSUSHŌ” and “TEIKA JITTEI” only.
+- Accepted, PDF 125 (printed 112): printed "Teika’s Judgments at S ENGOHYAKUBAN UTAAWASE" → spoken "Teika’s Judgments at Sengohyakuban utaawase". Applied to “SENGOHYAKUBAN UTAAWASE” only.
+- Accepted, PDF 137 (printed 124): printed "Chapter Four Spirit of Han, Genius of Yamato" → spoken "Chapter Four Spirit of Han, Genius of Yamato". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 169 (printed 156): printed "China in T HE TALE OF MATSURA" → spoken "China in The Tale of Matsura". Applied to “THE TALE OF MATSURA” only.
+- Accepted, PDF 177 (printed 164): printed "Chapter Five Teika after Teika" → spoken "Chapter Five Teika after Teika". Applied to “Chapter Five” only.
+- Accepted, PDF 184 (printed 171): printed "Another Con temporary View: Kenreimon-in Ukyō no Daibu" → spoken "Another Contemporary View: Kenreimon-in Ukyō no Daibu". Applied to “Con temporary” only.
 
 ### 11. Empty Tags (1 removed, 0 kept)
 
@@ -421,7 +421,6 @@ Each one:
 | document: /Lang | 1 |
 | heading: RoleMap level | 5 |
 | heading: merged into next | 7 |
-| heading: ActualText | 13 |
 | heading: standard tag H1 → H3 (retyped) | 58 |
 | retype → H1 | 1 |
 | table: header cells marked (work order) | 8 |
@@ -445,6 +444,8 @@ Each one:
 | figure: alt text from the work order (page figure) | 2 |
 | structure: empty tag removed (proven empty) | 1 |
 | artifact: untagged path with no content (rule, border, line) | 47 |
+| heading: ActualText | 6 |
+| spoken text: placed on the corrected words | 8 |
 | hyphens: word joined across a line end (spoken text) | 1258 |
 | tag tree index: entries repaired | 2 |
 | tab order: /Tabs /S set on pages with annotations | 194 |

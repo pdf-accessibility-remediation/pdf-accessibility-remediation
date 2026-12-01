@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run November 28, 2026, at 2:36 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.241 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 1, 2026, at 12:38 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.241 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 4.1s · audit 55.4s · reuse saved reply 1.6s · apply 252.2s · verify 76.7s · total 390.0s
+Time: intake 3.0s · audit 55.5s · reuse saved reply 1.4s · apply 231.9s · verify 65.1s · total 356.9s
 
 ## Overview
 
@@ -187,8 +187,8 @@ Listen through these spots with a screen reader.
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 2 (printed i): printed "MI GRANT ECOLOGIES" → spoken "Migrant Ecologies"
-- Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies"
+- Accepted, PDF 2 (printed i): printed "MI GRANT ECOLOGIES" → spoken "Migrant Ecologies". Applied to “MI GRANT ECOLOGIES” only.
+- Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies". Applied to “Mi grant” only.
 
 ### 6. Links Whose Description Was Only a URL (5)
 
@@ -313,7 +313,6 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
 | heading: RoleMap level | 3 |
-| heading: ActualText | 2 |
 | heading: standard tag H1 → H2 (retyped) | 48 |
 | table: header cells marked (work order) | 0 |
 | table: cells wrongly tagged as headers set back to data cells | 5 |
@@ -325,6 +324,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: joined existing Link | 6486 |
 | links: URL-only description replaced by the sentence around it | 5 |
 | order: figure moved to its page | 20 |
+| spoken text: placed on the corrected words | 2 |
 | hyphens: word joined across a line end (spoken text) | 980 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
