@@ -2,7 +2,7 @@
 
     from lib import carryover
     base, child, why = carryover.pick_files(parent_run, child_run, child_digest)  # the two files the decisions are matched between
-    part, carry = carryover.carry(parent_wo, base, child, same_pages)             # the work order's carried part + what was left out
+    part, carry = carryover.carry(parent_wo, base, child)                         # the work order's carried part + what was left out
 
 `handedit.py import … --base original` starts from the ORIGINAL, whose object numbers an editor renumbers, so the earlier work
 order's `"12 0"` names mean nothing in the edited file. Each object-keyed decision is moved to the element of the edited file
@@ -10,21 +10,23 @@ that holds the same thing:
   figures (`alt`, a figure in `artifacts.elements`, `move_to_document_start`)  the same set of image sha256 (lib/handedit.py)
   text elements (`retype`, `actual_text`, …)   the same role and text without white space, once in each file
   tables, lists (`tables`, `flatten`, `keep_lists`)   the same cell/item text, else the same place on the same page
-A match must be unique in both files; a repeated text or image is decided by its page only when both files have the same
-number of pages and the same number of such elements there. Anything else is not carried, with a reason in words: a person
-decides it on the review page. Page-based keys (contents pages, running-head rules, …) are carried only when the page count is
-the same; style-based keys (`rolemap`, `merges`, …) and the document's title and language as they are. Never carried: the OCR
+A match must be unique in both files; a repeated text or image is decided by its page when lib/pagemap.py finds that page again
+(`'same'`) and the same number of such elements are on it. Anything else is not carried, with a reason in words: a person
+decides it on the review page. Page-based keys (contents pages, running-head rules, …) are moved to the pages the edit gave them
+(#195): carried when the page map is sure, carried as a card to check (`how` `page_place`, and `sections`/`links` in `unsure_keys`,
+so decide.py does not apply them quietly) when a page is paired only by its place, listed when the edit removed the page;
+style-based keys (`rolemap`, `merges`, …) and the document's title and language as they are. Never carried: the OCR
 word readings, page readings and language parts (tied to the earlier OCR), deferrals and the reviewer's notes.
 `carry` returns the part of a work order that goes through lib/workorder_check.check() like any other, and a dict
-{'items': {item id: {'how', 'page_before', 'page'}}, 'keys': [...], 'not_carried': [{'key', 'obj', 'page', 'label', 'why'}]}.
+{'items': {item id: {'how', 'page_before', 'page'}}, 'keys': [...], 'unsure_keys': [...], 'pages': pagemap.summary,
+'not_carried': [{'key', 'obj', 'page', 'label', 'why'}]}.
 Nothing is sent anywhere and no file is written.
 """
 import os, json, re, copy, unicodedata
 from lib import plumb_fix  # noqa: F401  patches pdfplumber before it reads a page
-from lib import handedit, tagdiff
+from lib import handedit, tagdiff, pagemap
 
 OBJ_KEYS = ('retype', 'actual_text', 'alt', 'tables', 'flatten', 'keep_lists')    # lists of {'obj': …}
-PAGE_KEYS = ('sections', 'links', 'page_figures', 'move_section', 'adopt_orphans', 'toc')
 STYLE_KEYS = ('rolemap', 'merges', 'lists', 'notes', 'captions', 'document', 'language', 'fix_figure_order',
               'remove_empty_containers')
 WORDS = {'sections': 'contents, notes and index pages', 'links': 'contents-text fixes', 'page_figures': 'whole-page figures',
@@ -75,11 +77,12 @@ def _descend(els, i, depth=0):
     return out
 
 def read(path):
-    """{'els': tagdiff.walk, 'figs': handedit.figures, 'pages': count} of a PDF, or None when it has no tag tree."""
+    """{'els': tagdiff.walk, 'figs': handedit.figures, 'pages': count, 'fps': pagemap.fingerprints} of a PDF, or None when it has no
+    tag tree."""
     imgs, chars = handedit.read(path)
     els = tagdiff.walk(path, chars)
     if els is None: return None
-    return {'els': els, 'figs': handedit.figures(path, imgs), 'pages': len(imgs)}
+    return {'els': els, 'figs': handedit.figures(path, imgs), 'pages': len(imgs), 'fps': pagemap.fingerprints(imgs, chars)}
 
 class Side:
     """One file's targets, indexed once: figures by object, elements by object, tables and lists with their text and place."""
@@ -104,7 +107,7 @@ class Side:
 
 def _where(side, i): return (side.els[i]['page'], side.els[i]['role'])
 
-def _match_element(obj, base, child, same_pages, want):
+def _match_element(obj, base, child, pm, want):
     """(child obj, how) or (None, why) for an element-like target; want: 'text', 'table' or 'list'."""
     i = base.by_obj.get(obj)
     if i is None: return None, 'the earlier file has no such tag any more'
@@ -116,51 +119,56 @@ def _match_element(obj, base, child, same_pages, want):
     pb, pc = (pool(base), pool(child)) if key else ([], [])
     if len(pb) == 1 and len(pc) == 1: return child.els[pc[0]]['obj'], 'text'
     pg = base.els[i]['page']
-    if same_pages and pg:
-        hb = [j for j in pb if base.els[j]['page'] == pg]; hc = [j for j in pc if child.els[j]['page'] == pg]
-        if len(hb) == 1 and len(hc) == 1 and hb[0] == i: return child.els[hc[0]]['obj'], 'text'
+    cp, how, _ = pagemap.shift(pm, pg) if pg else (None, None, None)      # the page the edit gave it (#195)
+    if cp:
+        if how == 'same':                               # a repeat is settled only on a page found again as it was
+            hb = [j for j in pb if base.els[j]['page'] == pg]; hc = [j for j in pc if child.els[j]['page'] == cp]
+            if len(hb) == 1 and len(hc) == 1 and hb[0] == i: return child.els[hc[0]]['obj'], 'text'
         if kind != 'text':                              # a table or list whose text changed: the same place on the same page
-            at = lambda s: [j for j, (k, x) in s.kind.items() if k == kind and s.els[j]['role'] == role and s.els[j]['page'] == pg and s.els[j]['obj']]
-            ab, ac = at(base), at(child)
+            at = lambda s, q: [j for j, (k, x) in s.kind.items() if k == kind and s.els[j]['role'] == role and s.els[j]['page'] == q and s.els[j]['obj']]
+            ab, ac = at(base, pg), at(child, cp)
             if len(ab) == len(ac) and i in ab and _dims(base.els, i) == _dims(child.els, ac[ab.index(i)]):
                 return child.els[ac[ab.index(i)]]['obj'], 'position'
     if not key: return None, 'it holds no text to match by'
     if len(pb) > 1 or len(pc) > 1: return None, 'the same text appears more than once'
     return None, 'nothing in the edited PDF reads the same'
 
-def _match_figure(obj, base, child, same_pages):
+def _match_figure(obj, base, child, pm):
     f = base.figs[obj]; shas = tuple(s for s in f['shas'] if s)
     if not shas: return None
     pool = lambda s: [o for o, g in s.figs.items() if tuple(x for x in g['shas'] if x) == shas]
     pb, pc = pool(base), pool(child)
     if len(pb) == 1 and len(pc) == 1: return pc[0], 'image'
     if not pc: return None, 'its image is not in the edited PDF'
-    if same_pages:
-        hb = [o for o in pb if base.figs[o]['page'] == f['page']]; hc = [o for o in pc if child.figs[o]['page'] == f['page']]
+    cp, how, _ = pagemap.shift(pm, f['page']) if f['page'] else (None, None, None)
+    if cp and how == 'same':
+        hb = [o for o in pb if base.figs[o]['page'] == f['page']]; hc = [o for o in pc if child.figs[o]['page'] == cp]
         if len(hb) == len(hc) and obj in hb: return hc[hb.index(obj)], 'image'
     return None, 'the same picture appears more than once'
 
-def target(obj, key, base, child, same_pages):
+def target(obj, key, base, child, pm):
     """(child obj, how) or (None, why) for one parent target."""
     if obj in base.figs and key in ('alt', 'artifacts.elements', 'move_to_document_start'):
-        r = _match_figure(obj, base, child, same_pages)
+        r = _match_figure(obj, base, child, pm)
         if r is not None: return r
         if not base.figs[obj]['shas']: return None, 'it holds no image to match by'
     want = {'tables': 'table', 'keep_lists': 'list'}.get(key, 'any')
     if key == 'flatten': want = 'any'
-    return _match_element(obj, base, child, same_pages, want)
+    return _match_element(obj, base, child, pm, want)
 
 # ------------------------------------------------------------------ the work order
-def carry(parent_wo, base, child, same_pages):
-    """The part of `parent_wo` that carries onto the edited file (base, child: `read` results of the two files)."""
+def carry(parent_wo, base, child, pm=None):
+    """The part of `parent_wo` that carries onto the edited file (base, child: `read` results of the two files; pm: their page map
+    from lib/pagemap.py, made here when not given)."""
     B, C = Side(base), Side(child)
-    wo, items, not_carried, keys = {}, {}, [], []
-    def skip(key, obj, why, page=None):
+    pm = pm or pagemap.align(base['fps'], child['fps'])
+    wo, items, not_carried, keys, unsure = {}, {}, [], [], set()
+    def skip(key, obj, why, page=None, label=None):
         not_carried.append({'key': key, 'obj': obj, 'page': page if page is not None else (B.page(obj) if obj else None),
-                            'label': B.label(obj) if obj else WORDS.get(key, key), 'why': why})
+                            'label': label or (B.label(obj) if obj else WORDS.get(key, key)), 'why': why})
     def move(key, obj):
         if not isinstance(obj, str): skip(key, None, 'it names no tag'); return None
-        r = target(obj, key, B, C, same_pages)
+        r = target(obj, key, B, C, pm)
         if r[0] is None: skip(key, obj, r[1]); return None
         return r
     for key in OBJ_KEYS:
@@ -180,23 +188,96 @@ def carry(parent_wo, base, child, same_pages):
         if r[0] in used: skip('artifacts.elements', it['obj'], 'two earlier decisions match the same tag'); continue
         used.add(r[0]); els.append({**it, 'obj': r[0]})
         items[f'artifacts.elements:{r[0]}'] = {'how': r[1], 'page_before': B.page(it['obj']), 'page': C.page(r[0])}
-    rules = {k: a[k] for k in ('text_rules', 'untagged') if a.get(k)}
-    if rules and not same_pages: skip('artifacts', None, 'the page count changed, so the pages of these rules may have moved')
-    else: keys += ['artifacts'] if els or rules else []
-    if els or (rules and same_pages): wo['artifacts'] = {**({'elements': els} if els else {}), **(rules if same_pages else {})}
-    moves, mkeys = [], []
+    moves = []
     for o in parent_wo.get('move_to_document_start') or []:
         r = move('move_to_document_start', o)
         if r: moves.append(r[0]); items[f'move_to_document_start:{len(moves) - 1}'] = {'how': r[1], 'page_before': B.page(o), 'page': C.page(r[0])}
     if moves: wo['move_to_document_start'] = moves
-    for k in PAGE_KEYS:
+
+    # ---- page-based decisions: moved to the pages the edit gave them (#195)
+    def note(item_id, before, after, how):
+        """A card to check: the pages moved or were paired only by their place. Pages kept where they were stay as they are."""
+        if how == 'place' or before != after:
+            items[item_id] = {'how': 'page' if how == 'same' else 'page_place', 'page_before': before, 'page': after}
+    def pages_of(it):
+        return it.get('pages') if isinstance(it, dict) else None
+    def rules(sub):
+        """Running-head and untagged-text rules: each rule's `pages` range moved; a rule the edit took the pages of is listed."""
+        out = []
+        for it in a.get(sub) or []:
+            pr = pages_of(it)
+            if pr is None: out.append(it); continue
+            r, how, why = pagemap.shift_range(pm, pr)
+            if r is None: skip('artifacts', None, why, page=pr[0] if pr and isinstance(pr[0], int) else None, label=it.get('label') or WORDS['artifacts']); continue
+            out.append({**it, 'pages': r}); note(f'artifacts.{sub}:{len(out) - 1}', pr[0], r[0], how)
+        return out
+    text_rules, untagged = rules('text_rules'), rules('untagged')
+    if els or text_rules or untagged:
+        wo['artifacts'] = {**({'elements': els} if els else {}), **({'text_rules': text_rules} if text_rules else {}),
+                           **({'untagged': untagged} if untagged else {})}
+        keys.append('artifacts')
+    sec, sstate = parent_wo.get('sections'), None                # sstate: how sure the contents pages are (links follow it)
+    if isinstance(sec, dict) and sec:
+        out, hows = {k: copy.deepcopy(v) for k, v in sec.items() if k not in ('toc_pages', 'notes_pages', 'index_from')}, []
+        def part(label, why, pg0): skip('sections', None, why, page=pg0, label=label); unsure.add('sections')
+        if sec.get('toc_pages'):
+            new_pages = []
+            for p0 in sec['toc_pages'] if isinstance(sec['toc_pages'], list) else []:
+                n, how, why = pagemap.shift(pm, p0)
+                if n is None: part('contents pages', why, p0 if isinstance(p0, int) else None)
+                else: new_pages.append(n); hows.append(how)
+            if new_pages: out['toc_pages'] = sorted(set(new_pages))
+        if sec.get('notes_pages'):
+            r, how, why = pagemap.shift_range(pm, sec['notes_pages'])
+            if r is None: part('notes pages', why, None)
+            else: out['notes_pages'] = r; hows.append(how)
+        if sec.get('index_from'):
+            n, how, why = pagemap.shift(pm, sec['index_from'])
+            if n is None: part('the index', why, sec['index_from'] if isinstance(sec['index_from'], int) else None)
+            else:
+                if any(p > n for p in pm['added']): how = 'place'      # a page added after its first page may be inside the index
+                out['index_from'] = n; hows.append(how)
+        if out:
+            wo['sections'] = out; keys.append('sections')
+            sstate = 'place' if 'place' in hows or 'sections' in unsure else 'same'
+            if sstate == 'place': unsure.add('sections')
+        else: unsure.discard('sections')
+    for k in ('toc', 'adopt_orphans', 'move_section', 'page_figures', 'links'):
         v = parent_wo.get(k)
         if not v: continue
-        if same_pages: wo[k] = copy.deepcopy(v); keys.append(k)
-        else: skip(k, None, 'the page count changed, so its pages may have moved')
+        if k == 'toc':
+            r, how, why = pagemap.shift_range(pm, v.get('pages')) if isinstance(v, dict) and v.get('pages') is not None else (None, 'same', None)
+            if why: skip(k, None, why)
+            else: wo[k] = {**copy.deepcopy(v), **({'pages': r} if r else {})}; keys.append(k)
+        elif k == 'page_figures':
+            out = []
+            for it in v if isinstance(v, list) else []:
+                n, how, why = pagemap.shift(pm, it.get('page') if isinstance(it, dict) else None)
+                if n is None: skip(k, None, why, page=it.get('page') if isinstance(it, dict) else None, label=f'whole page {it.get("page")} as one figure' if isinstance(it, dict) else None); continue
+                out.append({**it, 'page': n}); note(f'page_figures:{n}', it['page'], n, how)
+            if out: wo[k] = out; keys.append(k)
+        elif k in ('adopt_orphans', 'move_section'):
+            out = []
+            for it in v if isinstance(v, list) else []:
+                r, how, why = pagemap.shift_range(pm, pages_of(it))
+                bp = it.get('before_page') if k == 'move_section' and isinstance(it, dict) else None
+                if r is not None and bp is not None:
+                    bn, bhow, why = pagemap.shift(pm, bp)
+                    if bn is None: r = None
+                    elif bhow == 'place': how = 'place'
+                if r is None: skip(k, None, why, page=it.get('pages', [None])[0] if isinstance(it, dict) and isinstance(it.get('pages'), list) and it['pages'] else None,
+                                   label=it.get('label') or it.get('why') or WORDS[k] if isinstance(it, dict) else WORDS[k]); continue
+                out.append({**it, 'pages': r, **({'before_page': bn} if bp is not None else {})})
+            if out: wo[k] = out; keys.append(k)
+        else:                                            # links: the contents text fixes, applied where the contents pages are
+            if sec and sstate is None: skip(k, None, 'it follows the contents pages, which were not carried')
+            else:
+                wo[k] = copy.deepcopy(v); keys.append(k)
+                if sstate == 'place' or (sstate is None and (pm['added'] or pm['removed'])): unsure.add(k)   # no map of the contents pages to lean on
     for k in STYLE_KEYS:
         if k in parent_wo and parent_wo[k] not in (None, {}, []): wo[k] = copy.deepcopy(parent_wo[k]); keys.append(k)
-    return wo, {'items': items, 'keys': sorted(set(keys)), 'not_carried': not_carried}
+    for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
+    return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}
 
 def apply_dropped(carry_info, dropped):
     """Move what lib/workorder_check.check() dropped from the carried part (its `dropped` list) into `not_carried`, in words."""

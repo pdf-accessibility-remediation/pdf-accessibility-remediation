@@ -221,9 +221,19 @@ An editor's save gives every object another number, so the earlier run's decisio
 | A heading or paragraph (level, spoken text, decoration) | The same text, once in each PDF |
 | A table, or a list that is not one | The same cell or item text, else the same place on the same page |
 
-A match must be unique. A repeated text or picture is decided by its page only when both PDFs have the same number of pages and of such items there. Decisions by page (contents pages, running-head rules) are carried only when the number of pages is the same; decisions by style (heading levels by style, the title, the language) are carried as they are.
+A match must be unique. A repeated text or picture is decided by its page only when that page is found again in the edited PDF as it was, and only one such item is left on it. Decisions by style (heading levels by style, the title, the language) are carried as they are.
 
 What matches comes back as an ordinary card marked "Carried From the Earlier Run", in Check First, because a match is less certain than the AI's own answer. It is applied unless you change or reject it.
+
+### When pages were added or removed
+
+Decisions tied to a page (contents, notes and index pages, running-head rules, whole-page figures, section moves, orphan text) follow the pages. The pipeline works out which earlier page each edited page is by comparing each page's text and pictures, then moves the page numbers with it. A cover page added at the start, for example, moves every later page by one.
+
+- **The page is found again as it was.** The decision is carried to its new page. The contents pages and their link fixes stay applied without a card, as they are when no page moved. Other decisions come back as cards marked with the page they moved from and to.
+- **The page is paired only by its place.** Its text or pictures were edited, or the page looks like another that was kept or removed, or a page was added inside the range the decision covers. The decision comes back as a card to check, and the contents pages and their link fixes are no longer applied quietly.
+- **The edit removed the page.** The decision is listed with that reason, and you decide it yourself.
+
+The summary says which pages were added or removed. Pages that were moved to another place by the edit are not followed: a moved page is read as removed and added. Of two pages the edit swapped, the one that stays in the longest run of pages in order is followed and the other is listed. An untagged PDF works the same way, with the pages compared between the two intake copies (tested on ilokano with an added page).
 
 What matches nothing, for example a figure whose image you replaced, is listed in the summary with the reason, and you decide it yourself. If the earlier run's files can't be read, nothing is carried and the summary says why. An untagged original works the same way: intake tags the earlier run's file and the edited one, and the decisions are matched between those two. Use `--to pipeline` to have the AI decide the whole PDF again.
 
@@ -233,6 +243,7 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 - **What is not listed still shows its effect.** The new run's audit, veraPDF and the review show it, and your `--note` says what you changed.
 - **Image resolution is measured, not image quality.** The check reads the pixels stored in the PDF. An image that was enlarged before it went into the PDF passes, and heavy compression isn't judged. Scanned PDFs are left out, because intake already flags scans under 300 dpi (see [Intake](intake.md)). So are scanned pages that intake kept as figures (a plate, a map or a photo page), whole-page figures, images under an inch across and drawings that hold no image.
 - **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`) and `--label` are terminal options. The app can start from the result or from the original, and it finds the original itself.
+- **Pages are matched by what they hold.** Two identical pages (blank ones, say) cannot be told apart when one of them was removed, and a page whose text was rewritten is paired only when it still reads about the same. A large block of pages that all changed is not guessed. These come back as cards or in the list, never applied quietly.
 - **Carrying by content is a best guess.** A decision follows a text or picture, so an edit that changes that text, or a decision about the same words in two places, is left to you. The OCR word readings, page readings and language parts of the earlier run are never carried.
 - **PDF 2.0.** An edited file saved as PDF 2.0 is refused (exit 3; see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)).
 
@@ -244,7 +255,23 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 
 `carry` matches each object-keyed entry of the parent's `record.json` `workorder` (`alt`, `retype`, `actual_text`, `tables`, `flatten`, `keep_lists`, `artifacts.elements`, `move_to_document_start`) with `handedit.figures` (image sha256) and `tagdiff.walk` (role and text without white space, cell text for tables; each element carries its `obj`).
 
-The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `not_carried` and, when nothing could be matched, `why`. `core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3, and on ilokano, an untagged PDF.
+The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `unsure_keys` (`sections` and `links` when a page was paired only by its place), `pages` (the page summary), `not_carried` and, when nothing could be matched, `why`.
+
+`core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3, and on ilokano, an untagged PDF.
+
+### Page alignment (#195)
+
+`lib/pagemap.py` aligns the pages of the earlier PDF and the edited one. `fingerprints` takes each page's text without white space and its image sha256 values (from `handedit.read`), and `align` runs `difflib.SequenceMatcher` over them in page order. An equal block is `same`, except for a fingerprint repeated a different number of times in the two files, which is `place`.
+
+A replaced block of equal length pairs page by page when the texts read alike (ratio of at least 0.6; pages with no text pair by their picture count); an unequal block pairs each earlier page with the most alike later one, in order, for blocks of at most 400 comparisons. Everything else is `added` or `removed`.
+
+The same page count with every page keeping its number is the identity: every page is `same`, as before.
+
+`shift` and `shift_range` return the new page or range with `same` or `place`, or the reason there is none. A range is `same` only when no page was added or removed inside it and every page is `same`.
+
+`carryover.carry` uses the map for the page keys (`sections`, `toc`, `page_figures`, `adopt_orphans`, `move_section`, `artifacts.text_rules` and `untagged`, and `links`, which follows `sections`) and for the repeat tie-break, which accepts `same` pages only. `decide.py` leaves `sections` and `links` quiet unless they are in `unsure_keys`.
+
+`handedit.changed` compares each edited page with its aligned earlier page, so an added page no longer makes every later figure look changed, and writes `page_map` (`before`, `after`, `added`, `removed`, `place`) to `hand_edit.json`; `core.carry_marks` and `report.py` word it. `--base output` still carries `sections` and `links` only when the page count is the same. `tools/handedit_case.py --base original --insert-page start|middle|end` checks it on hawaii3.
 
 ### What is recorded
 

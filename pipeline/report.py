@@ -32,6 +32,7 @@ from lib.glance import WCAG_NAMES
 from lib import glance as G0
 from lib import dates as DT
 from lib import readorder
+from lib import pagemap
 from lib import origin
 from lib import costs
 from lib.lowres import LOW_PPI
@@ -774,7 +775,7 @@ if he:                                                # handedit.py import: what
           f'- File before the edit: sha256 `{he.get("base_sha256") or "not recorded"}`; after: `{(he.get("edited") or {}).get("sha256") or "not recorded"}`. '
           'Neither file was changed by this run.']
     if run.get('carried_from_parent'):
-        L += ['- Carried from that run\'s work order, since the pages are the same: '
+        L += ['- Carried from that run\'s work order, ' + ('moved to the pages the edit gave them' if pagemap.words((run.get('carry') or {}).get('pages')) else 'since the pages are the same') + ': '
               + ' and '.join({'sections': 'which pages are contents, notes and index', 'links': 'its fixes to contents link text'}.get(k, f'`{k}`')
                              for k in run['carried_from_parent']) + ' (applied without a review card: nothing to decide). Its other decisions are already in the file.']
     cy = run.get('carry') or {}                       # #105: matched by content onto an edited original
@@ -788,6 +789,8 @@ if he:                                                # handedit.py import: what
               + (f' {len(cy["not_carried"])} did not match and were left to the reviewer: '
                  + '; '.join(f'{excerpt(x.get("label") or "a decision", n=50)}' + (f' ({pg(x["page"])})' if x.get('page') else '') + f', {x.get("why") or "no reason recorded"}'
                              for x in cy['not_carried'][:12]) + ('; and more' if len(cy['not_carried']) > 12 else '') + '.' if cy.get('not_carried') else '')]
+    if not cy.get('why') and pagemap.words(cy.get('pages')):          # #195: the edit added or removed pages
+        L += [f'- The edit changed the pages: {pagemap.words(cy["pages"])}. Decisions tied to a page were moved with their pages; one whose page the edit took out is listed as not matched.']
     who_ = (rv or {}).get('reviewer') or 'the reviewer'
     def drafted(it):
         """An alt text the AI drafted (hand_edit.ai_check) and the reviewer approved or changed, in words; '' for any other."""

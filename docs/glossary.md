@@ -41,6 +41,8 @@ These are the words the other pages use without explaining them each time. Each 
 
 **OCR layer.** The invisible text laid over a scanned page so it can be searched and read aloud. It comes from optical character recognition, so it can contain misread words. See [OCR words](ocr-words.md).
 
+**Page alignment.** Working out which page of the earlier PDF each page of an edited PDF is, by comparing the text and pictures of each page. Decisions tied to a page are moved with it, and a page found only by its place comes back as a card to check. See [Editing the PDF by hand](hand-edits.md#when-pages-were-added-or-removed).
+
 **Ready to Ship?** The line at the top of the report's Overview that says whether the PDF can be released, or what is still open. See [Accessibility evaluation and release](release.md).
 
 **Rebuilt tags.** After a hand edit, tags most of which match nothing in the file the edit was made from, as when Acrobat's Autotag tags the whole PDF again. The review then says so once, instead of listing each change. See [Editing the PDF by hand](hand-edits.md).

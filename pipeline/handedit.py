@@ -158,7 +158,7 @@ def bring_back(argv):
     if not old:
         shutil.copyfile(edited, copy)
         if sha_file(copy) != ed_sha: die(f'the copy of {edited} does not match it (sha256): the file changed while it was copied')
-        from lib import handedit
+        from lib import handedit, pagemap
         print('▶ comparing the edited PDF with the file it was made from (images, text and tags, page by page)')
         ch = handedit.changed(base_pdf, copy)
         objs = [f['obj'] for f in ch['figures'] if f.get('alt')]     # a figure with no alt has nothing stale to remove
@@ -172,7 +172,7 @@ def bring_back(argv):
               'parent': {'run': R, 'output': doc.get('output'), 'output_sha256': doc.get('output_sha256'),
                          'original': doc.get('file'), 'original_sha256': doc.get('sha256')},
               'edited': {'file': fname, 'sha256': ed_sha, 'given_as': edited}, 'input': inp,
-              'pages': ch['pages'], 'figures_changed': [{'page': f['page'], 'alt': f['alt']} for f in ch['figures']],
+              'pages': ch['pages'], 'page_map': ch['page_map'], 'figures_changed': [{'page': f['page'], 'alt': f['alt']} for f in ch['figures']],
               'alt_not_removed': [f for f in ch['figures'] if f['obj'] in missing],
               'outside_figures': ch['outside_figures'], 'images_new': len(ch['new_images']), 'images_removed': len(ch['removed_images']),
               'figures_lost': ch['figures_lost'], 'text_pages': ch['text_pages'],
@@ -185,6 +185,7 @@ def bring_back(argv):
               + (f', alt text removed from {len(objs) - len(missing)}' if objs else '')
               + (f'; {len(ch["outside_figures"])} new image(s) in no figure' if ch['outside_figures'] else '')
               + (f'; pages {ch["pages"][0]} → {ch["pages"][1]}' if ch['pages'][0] != ch['pages'][1] else ''))
+        if pagemap.words(ch['page_map']): print('  pages: ' + pagemap.words(ch['page_map']))
         tp = ch['text_pages']; same = sum(1 for x in tp if x['heard_same'])
         if ch['figures_lost'] or tp:
             print('  ' + '; '.join(x for x in (

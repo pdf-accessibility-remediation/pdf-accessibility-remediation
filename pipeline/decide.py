@@ -165,7 +165,8 @@ if args.no_model:
     # The parent run's page-based decisions still describe the same pages when the edit kept the page count: the contents,
     # notes and index pages (`sections`) and the contents-text fixes (`links`). apply.py always redoes the links from them,
     # so without them an edited result would lose its "Chapter, page 12" link descriptions. Object-based decisions are
-    # never carried by number: an edited file's object numbers differ. Under --base original they are matched by content (#105).
+    # never carried by number: an edited file's object numbers differ. Under --base original they are matched by content (#105),
+    # and the page-based ones follow the pages the edit gave them (#195: lib/pagemap.py), whatever the page count.
     he = os.path.join(args.run_dir, '_handedit', 'hand_edit.json')
     he = json.load(open(he, encoding='utf-8')) if os.path.exists(he) else {}
     pr = os.path.join((he.get('parent') or {}).get('run') or '', 'record.json')
@@ -183,9 +184,11 @@ if args.no_model:
             except Exception as ex: why = f'the PDFs could not be read again to match them ({type(ex).__name__})'
             if both and None in both: why, both = 'a PDF has no tags to match by', None
         if both:
-            part, carry = carryover.carry(pwo, both[0], both[1], same_pages)
+            part, carry = carryover.carry(pwo, both[0], both[1])
             wo.update(part)
-            quiet = [k for k in CARRY if k in carry['keys']]           # no card, as with --base output: apply.py redoes the link descriptions from them
+            # no card, as with --base output: apply.py redoes the link descriptions from them, unless the page map was not sure of
+            # where the contents pages went (#195): then they are cards like the rest
+            quiet = [k for k in CARRY if k in carry['keys'] and k not in carry['unsure_keys']]
             carry['keys'] = [k for k in carry['keys'] if k not in quiet]
             if quiet: run['carried_from_parent'] = quiet
         else: carry = {'items': {}, 'keys': [], 'not_carried': [], 'why': why}
