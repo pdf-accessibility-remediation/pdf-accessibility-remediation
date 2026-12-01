@@ -4807,6 +4807,16 @@ def _sw_glyphs(ins, res):
     return out
 
 
+SW_GAP_EM = 0.15          # review 04 M4: wider than this, the letters either side of a marked space are two words
+
+
+def sw_close(c1, c2):
+    """The letters either side of a marked space sit on one line (their tops less than half the type size apart) with a gap
+    under SW_GAP_EM of it: one word the publisher split, not two words (a line change, a table cell, a real space)."""
+    size = max(float(c1.get('size') or 0), float(c2.get('size') or 0), 1.0)
+    return abs(float(c2['top']) - float(c1['top'])) < 0.5 * size and float(c2['x0']) - float(c1['x1']) < SW_GAP_EM * size
+
+
 def _sw_words(cs, gm):
     """The words to join in one stream: [[character indexes]] of each stretch between real white space that holds a
     marked space with a letter on each side (the probe's "inside a word" class), and the indexes of those spaces."""
@@ -4818,7 +4828,7 @@ def _sw_words(cs, gm):
         a, z = ks[0] - 1, ks[-1] + 1
         if a < 0 or z >= len(cs): continue
         if ''.join(cs[k]['text'] for k in ks).strip() == '' and re.match(r'[^\W\d_]', cs[a]['text'][-1:] or '') \
-                and re.match(r'[^\W\d_]', cs[z]['text'][:1] or ''): inside |= set(ks)
+                and re.match(r'[^\W\d_]', cs[z]['text'][:1] or '') and sw_close(cs[a], cs[z]): inside |= set(ks)
     out, k = [], 0
     while k < len(cs):
         if not cs[k]['text'].strip() and k not in inside: k += 1; continue

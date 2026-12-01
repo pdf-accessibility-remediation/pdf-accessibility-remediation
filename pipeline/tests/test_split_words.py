@@ -11,6 +11,7 @@ from test_hyphens import apply_verify, spans  # noqa: E402
 from test_heading_spoken import lang_rows  # noqa: E402
 
 SOFT = ['/Span <</ActualText <FEFF00AD>>> BDC', '( ) Tj', 'EMC']   # U+00AD in UTF-16, as publishers write it
+SOFT_BACK = ['/Span <</ActualText <FEFF00AD>>> BDC', '[( ) 278] TJ', 'EMC']   # inside one text object: the next letter drawn over the space
 JAPA = {'objects': [(0, ['(The Japa) Tj']), (45.87, SOFT), (45.87, ['(nese poets wrote.) Tj'])]}   # "Japa" ends at 45.87 pt
 TAIL = ['NL', {'text': 'Plain words follow here.'}]
 
@@ -31,7 +32,7 @@ def test_word_drawn_across_text_objects(tmp_path):
 
 
 def test_several_marked_spaces_in_one_word(tmp_path):
-    word = {'objects': [(0, ['(pre) Tj']), (18.95, SOFT), (18.95, ['(de) Tj']), (31.18, SOFT), (31.18, ['(ces) Tj']), (48.92, SOFT), (48.92, ['(sor here.) Tj'])]}
+    word = {'objects': [(0, ['(pre) Tj']), (15.9, SOFT), (15.9, ['(de) Tj']), (28.13, SOFT), (28.13, ['(ces) Tj']), (45.25, SOFT), (45.25, ['(sor here.) Tj'])]}
     src = hyphenpdf.build(str(tmp_path / 'b.pdf'), [word] + TAIL)
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['predecessor']
@@ -39,7 +40,7 @@ def test_several_marked_spaces_in_one_word(tmp_path):
 
 
 def test_marked_space_inside_one_text_object(tmp_path):
-    src = hyphenpdf.build(str(tmp_path / 'c.pdf'), [{'raw': ['(World Chris) Tj', *SOFT, '(tian ity today.) Tj']}] + TAIL)
+    src = hyphenpdf.build(str(tmp_path / 'c.pdf'), [{'raw': ['(World Chris) Tj', *SOFT_BACK, '(tian ity today.) Tj']}] + TAIL)
     out, log, ver = apply_verify(tmp_path, src)
     assert [s[0] for s in spans(out)] == ['Christian']
     check(log, ver, 1)
@@ -100,3 +101,12 @@ def test_a_failing_split_word_does_not_cost_a_line_end_pair(tmp_path):
     out, log, ver = apply_verify(tmp_path, src, env={'APPLY_TEST_PAIR_FAIL': 'Japanese'})
     assert [s[0] for s in spans(out)] == ['inaugurated']
     assert log['hyphens']['joined'] == 1 and log['split_words']['joined'] == 0 and sum(log['split_words']['refused'].values()) == 1
+
+
+def test_a_marked_space_between_two_words_is_not_joined(tmp_path):
+    """Review 04 M4: a marked space whose letters sit a real gap apart ("Poems of" | "the court.", 2.5 pt at 11 pt), or on
+    another line, separates two words: not joined."""
+    gap = {'objects': [(0, ['(Poems of) Tj']), (45.85, SOFT), (48.35, ['(the court.) Tj'])]}
+    src = hyphenpdf.build(str(tmp_path / 'k.pdf'), [gap] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert spans(out) == [] and 'split_words' not in log
