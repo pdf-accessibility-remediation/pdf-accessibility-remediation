@@ -36,6 +36,7 @@ from lib import origin
 from lib import costs
 from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
+from lib import spokenwords as spokenwords_
 
 COUNT_WORDS = {'accepted_unreviewed': 'accepted without review'}   # the stored key stays; these are review.html's and the review page's words
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -246,6 +247,10 @@ record = {
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
               **({'actual_text_checked': log['actual_text_checked']} if log.get('actual_text_checked') else {}),
+              **({'spoken_text': {k: v for k, v in log['spoken_text'].items() if k != 'written'}                 # #180: each item's outcome
+                                 | {'items': [{k: v for k, v in x.items() if k != 'keys'} for x in log['spoken_text'].get('items') or []],
+                                    'written': len(log['spoken_text'].get('written') or [])}}
+                 if log.get('spoken_text') else {}),
               **({'alt_refused_copied_text': log['alt_refused_copied_text']} if log.get('alt_refused_copied_text') else {}),
               **({'section_move': log['section_move']} if log.get('section_move') else {}),   # where move_section put the section
               **({'section_moves': log['section_moves']} if len(log.get('section_moves') or []) > 1 else {}),   # each, when there are several
@@ -1150,8 +1155,13 @@ if atc.get('accepted_different') or atc.get('rejected'):
                   f'{len(atc.get("rejected") or [])} rejected)', '',
                   'A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). '
                   'Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.', '']
-    L += [xl(lambda X: f'- Accepted, {pg(x["page"])}: printed "{X(x["printed"])}" → spoken "{x["spoken"]}"') for x in by_page(atc.get('accepted_different') or [])]
+    L += [xl(lambda X: f'- Accepted, {pg(x["page"])}: printed "{X(x["printed"])}" → spoken "{x["spoken"]}". {spokenwords_.placed_words(x)}.') for x in by_page(atc.get('accepted_different') or [])]   # #180: where it went
     L += [xl(lambda X: f'- **Rejected**, {pg(x["page"])}: printed "{X(x["printed"])}" → spoken "{x["spoken"]}"') for x in by_page(atc.get('rejected') or [])] + ['']
+    _vs = ver.get('spoken_text') if isinstance(ver, dict) else None
+    if _vs and not _vs.get('all_match'):                 # #180: verify's reading of each item, and Spans under spoken text (must be 0)
+        L += [f'**Check:** {_vs.get("reads_otherwise", 0)} of these read otherwise than their spoken text, {_vs.get("span_mismatches", 0)} placed '
+              f'spoken texts do not match their words, and {_vs.get("under_spoken_text", 0)} language or spoken-text tags sit inside text with its own '
+              'spoken text. A person checks these in the tags.', '']
 arc = log.get('alt_refused_copied_text') or []
 if arc:                                                # review 06 H2: a kept page scan's alt text that copied the page's text
     n += 1; L += [f'### {n}. Alt text refused on page scans kept as pictures ({len(arc)})', '',

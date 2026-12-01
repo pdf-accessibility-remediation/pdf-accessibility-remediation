@@ -1404,6 +1404,7 @@ function card(it) {
   else if (['alt', 'page_figures', 'actual_text', 'ocr_words', 'document'].includes(it.key)) {
     row('Original', it.before == null || it.before === '' ? 'none' : esc(show(it.before)));
     row('AI\'s choice', '<b>' + esc(show(it.ai)) + '</b>');
+    if (it.key === 'actual_text' && c.placed) row('Result', esc(c.placed));   // #180 L5: where the last result put it
   } else if (it.key === 'tables')
     row('Change', 'Original: <b>' + esc(show(it.before.header_cells)) + '</b> header cells → AI: <b>' + esc(it.ai.header_rows) + '</b> header rows, <b>' + esc(it.ai.header_cols) + '</b> header columns' + tableReading(c.row_reading));
   else if (it.key === 'deferrals') row('Why', esc(c.why || '—'));

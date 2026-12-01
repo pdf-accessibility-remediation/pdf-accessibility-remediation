@@ -171,6 +171,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     # differs from R), else predicted; one walk of the tag tree, for the rows and the search (N2)
     untag = core.lang_untaggable(R, run_dir, data, ai, digest, items) if not ocr_only else {'result': False, 'exact': False, 'runs': {}, 'rows': {}, 'added': {}}
     core.mark_untaggable(items, untag)
+    if not ocr_only: core.mark_spoken(items, R, run_dir)           # #180 L5: where each spoken text went, from the result
     adds = data['addable']
     fg = Foreground()                                 # round 22 (item 10): page images, Acrobat boxes and searches under way
     form_search, form_lock = {}, threading.Lock()      # "Add a Word Form" (#176 round 08, item 13): the PDF opens at the first search

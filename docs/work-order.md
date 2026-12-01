@@ -86,6 +86,31 @@ The font program is swapped for a blank TrueType one: each character a defined, 
 
 The executor checks every spoken text (ActualText) against the printed characters, because the AI may describe or restructure the PDF but never write its text. It may differ only in spacing, letter case and line-end hyphens (kept or dropped). Added or changed words or punctuation are rejected. review.md lists every accepted spoken text that differs from the print, and every rejected one.
 
+**Where an accepted spoken text goes** (#180, Executor: spoken text on a whole heading hides the language of words inside
+it). A screen reader reads an element's spoken text in place of its words, so a spoken text on a whole heading would hide
+the language of any word inside it. The executor puts it only on the words that differ from the print (`lib/spokenwords.py`,
+`apply.py` `op_actual_text`, `op_spoken_words`, `spoken_finish`):
+- a word differs when the spoken text changes its letter case ("ChaPter" → "Chapter"), drops its line-end hyphen, or joins
+  it to the next word ("Japa nese" → "Japanese"); adjacent differing words share one Span with their spoken text;
+- a space the spoken text adds where the print has none (the label and title a merge joins: "ChaPter 6" | "Demons") is
+  kept, in the spoken text of a whole run beside it ("Chapter 6 "), or of the word next to it when that run holds a word
+  in another language (policy S, Patrick 2026-11-30). An element whose characters hold no space at all (an OCR layer) is
+  read from its gaps, as its body text is;
+- each such Span is written in the language step's late pass. A corrected word that is itself a language place gets one
+  Span with both its spoken text and its language; a language place over part of a corrected word is refused ("inside a
+  word given its spoken text"), and a line-end pair inside one gives way to the work order's spelling;
+- the outcome per item is recorded: "narrowed", "not needed" (the characters already read as the spoken text), or "whole"
+  with its reason, when the element keeps today's spoken text on all of it: it sits inside or holds a link (no narrowing
+  inside links on this branch), holds a picture or anything with its own alt text, runs across pages, sits on a page
+  rewritten from OCR, or a Span could not be placed for any reason at any stage. A whole fallback takes back the language
+  tags and pairs placed under the element, each listed with today's reason, so the records count exactly what was tagged;
+- bookmark titles built from headings take the accepted spoken text, whatever the outcome.
+`verify.py`'s `spoken_text` section reads each element back in tree order (a tag's spoken text where it has one, the
+printed characters elsewhere, white space collapsed) and compares it with the accepted spoken text; it reads the
+characters pdfplumber reads, so spoken text set inside the page content (a publisher's U+00AD spans, OCR-word spans) is
+not part of that reading. It also checks every placed Span and counts the language, pair and spoken-text tags that sit
+under another element's spoken or alt text, which must be 0.
+
 ### Words broken by a hyphen at a line end
 
 A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the

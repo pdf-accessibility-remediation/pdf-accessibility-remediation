@@ -147,6 +147,10 @@ Each card has labeled lines:
 - the element, for example **Text on the page**
 - **What this does:** a plain-language description of the effect, written by the page for each kind of decision, not by the AI
 - **Change**, or **Original** and **AI's choice**
+- **Result** (a "Spoken text" card, once a result exists: "Review Again"): where the executor put that spoken text, in
+  plain words (#180): "Applied to “ChaPter 6” only", "Not needed: the printed words already read this way", or "Applied
+  to the whole heading: the words sit inside a link" (the element named by its role: heading, paragraph, contents entry).
+  A result from before #180 reads "Applied to all of its text"
 - **AI's reason:** the AI's own short `why`
 
 Decoration rules are described in words (**Hides**, **Where on the page**, **Marked as**), with the AI's exact entry under a fold. An **AI confidence** below 1 is flagged on any kind of decision. The decision's ID (for example `retype:1154 0`: the kind of decision and the element's object number in the original PDF) is in small print at the bottom.
@@ -539,6 +543,10 @@ All Word Forms in Acrobat":
   - **On the row:** under its status ("Not reviewed", "Approved: …"), in orange: "1 place can't be tagged" or
     "2 places can't be tagged" (round 43, Patrick), on every row with such a place, and on an earlier addition under
     "Added by a Person". A place inside a fixed rule's run is tagged with that run, so it isn't counted there.
+  - **Before a result** (#180, review 02 H3): the work order's spoken text greys nothing, since it now goes on the
+    corrected words only and where it keeps a whole heading is known only after the PDF is processed. After "Review
+    Again", the places come from the executor's own refusals, as above. A real prediction before the first review is
+    #187 (Review step: find places a language tag can't reach before the first review).
   - **In the lists:** the row's "Places", "Change Places" and "Add a Word Form" show such a place with no box to tick,
     in grey, with the executor's reason in plain words: "In a heading with its own spoken text: left untagged.", "A tag
     here would change how the page looks: left untagged.", "Inside a figure, which is read by its alt text: left

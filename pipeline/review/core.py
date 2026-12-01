@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans  # noqa: E402
+from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, spokenwords  # noqa: E402
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -1381,9 +1381,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     """Review 25 A, E (Patrick's rule): the places of each language row that a tag can't reach, and the runs the search
     greys. With a result (Review Again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
     the word forms it tagged (lib/langresult.py); for the others (a form the AI left untagged that a person may tag) the
-    result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF and
-    the spoken text the work order will add (its actual_text), and the pages rewritten from OCR; where a tag would change
-    how the page looks is known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
+    result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF (its own
+    spoken text, Figure, Formula) and the pages rewritten from OCR; where a tag would change how the page looks, and where
+    the work order's spoken text keeps a whole element (#180), are known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
     'rows': {form key: [{'id': place id, 'page', 'why': words, 'heading'?, 'rule'?}]}}."""
     from lib import langboxes, langresult
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
@@ -1393,10 +1393,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
         if result:
             walk = langboxes.untaggable_runs(os.path.join(run_dir, out_pdf))
             res = langresult.read((rec.get('workorder') or {}).get('language_parts'), (rec.get('apply') or {}).get('language_parts'))
-        else:
-            retyped = {str(r.get('obj')): '/' + str(r.get('type')).lstrip('/') for r in (ai_wo or {}).get('retype') or [] if isinstance(r, dict) and r.get('type')}
-            add = {str(a.get('obj')): retyped.get(str(a.get('obj'))) for a in (ai_wo or {}).get('actual_text') or [] if isinstance(a, dict) and a.get('obj')}
-            walk = langboxes.untaggable_runs(data.get('pdf'), add)
+        else:                                       # #180, review 02 H3 (Patrick): the work order's spoken text no longer covers a
+            walk = langboxes.untaggable_runs(data.get('pdf'))   # whole element, and where it falls back is known only after the
+                                                    # PDF is processed (merges and links aren't applied to the review's PDF); #187
     except Exception: walk = walk or {}
     rewritten = rewritten_pages(ai_wo, digest)
     words = lambda why, hd=False: langresult.why_words(why, hd)
@@ -1450,6 +1449,19 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
         if lst: added[str(k).split('|', 1)[1]] = lst
     return {'result': result, 'exact': exact, 'runs': {k: words(v[0], v[1]) for k, v in walk.items()}, 'rows': out, 'added': added,
             'added_more': added_more, 'joined': joined, 'part': part}
+
+def mark_spoken(items, R, run_dir):
+    """#180, review 02 L5: with a result, each "Spoken text" row's context gets `placed`, where the executor put that spoken
+    text (on the corrected words only, not needed, or the whole element and why), from the result's record."""
+    rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
+    atc = ((rec or {}).get('apply') or {}).get('actual_text_checked') or {} if isinstance(rec, dict) else {}
+    sp = ((rec or {}).get('apply') or {}).get('spoken_text') or {} if isinstance(rec, dict) else {}
+    by = {x.get('obj'): x for x in (sp.get('items') or []) + (atc.get('accepted_different') or []) if isinstance(x, dict)}
+    for it in items or []:
+        if it.get('key') != 'actual_text': continue
+        c = it.setdefault('context', {}); x = by.get(c.get('obj'))
+        if rec is not None and x is not None: c['placed'] = spokenwords.placed_words(x)
+        else: c.pop('placed', None)
 
 def mark_untaggable(items, ut):
     """Review 25: each language row's context gets `untag` (lang_untaggable's list for its form) and `ptag`, its places a

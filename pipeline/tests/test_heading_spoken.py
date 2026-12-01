@@ -1,0 +1,222 @@
+"""#180 (Executor: spoken text on a whole heading hides the language of words inside it): the work order's spoken text on
+the words that differ from the print, not the whole element (lib/spokenwords, apply.py op_actual_text, op_spoken_words,
+spoken_finish), and verify.py's check of it. Tiny made-up pages (tests/hyphenpdf.py), no book content, veraPDF off.
+Review 02's findings by name: H1 (every refusal falls back to the whole element), H2 (the fallback takes back what was
+placed under it; verify's count of Spans under spoken text must be 0), M2 (a picture or alt text inside: whole), M3 (the
+reading invariant, gap-aware for an element with no space character), M4 (a line-end hyphen the finder leaves), L2
+(where a missing space goes), L4 (bookmark titles)."""
+import os, sys, json
+import pikepdf
+import pytest
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import spokenwords as SW  # noqa: E402
+import hyphenpdf  # noqa: E402
+from test_hyphens import run  # noqa: E402
+
+H2 = {'H': {'S': 'H2', 'in': None}}
+
+
+def heading_obj(path, s='/H2'):
+    with pikepdf.open(path) as pdf:
+        h = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == s)
+        return f'{h.objgen[0]} {h.objgen[1]}'
+
+
+def lang_rows(rows, form, lang='ja-Latn'):
+    f = {'key': f'unknown|{form}', 'form': form, 'group': 'unknown', 'class': ['unknown'], 'lang': lang, 'confidence': 'high',
+         'why': 'language', 'tag': True, 'places': len(rows)}
+    return {'version': 3, 'forms': [f], 'parts': rows}
+
+
+def go(tmp_path, src, spoken, lp=None, env=None, s='/H2', extra=None):
+    wo = {'actual_text': [{'obj': heading_obj(src, s), 'text': spoken}], **({'language_parts': lp} if lp else {}), **(extra or {})}
+    p = tmp_path / 'wo.json'; p.write_text(json.dumps(wo))
+    out = str(tmp_path / 'out.pdf')
+    run('apply.py', src, p, out, env=env); run('verify.py', src, out)
+    log, ver = json.load(open(out + '.log.json')), json.load(open(out + '.verify.json'))
+    assert ver['pixel_pages_differing'] == [] and ver['text_pages_changed'] == []
+    assert not log['failed'], log['failed']
+    assert ver['spoken_text']['under_spoken_text'] == 0, ver['spoken_text']['under_spoken_text_examples']   # H2
+    assert ver['spoken_text']['reads_otherwise'] == 0, ver['spoken_text']['reads_otherwise_examples']       # M3
+    assert ver['spoken_text']['span_mismatches'] == 0, ver['spoken_text']['span_mismatch_examples']
+    return out, log, ver
+
+
+def tree(path, s='/H2'):
+    """The heading's kids: ('mc', MCID) or (S, ActualText, Lang, its kids)."""
+    with pikepdf.open(path) as pdf:
+        h = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == s)
+        def kd(e):
+            ks = list(e.K) if isinstance(e.K, pikepdf.Array) else [e.K]
+            out = []
+            for k in ks:
+                if isinstance(k, int): out.append(('mc', int(k)))
+                elif '/S' in k: out.append((str(k.S), str(k.ActualText) if '/ActualText' in k else None, str(k.Lang) if '/Lang' in k else None, kd(k)))
+            return out
+        return str(h.ActualText) if '/ActualText' in h else None, kd(h)
+
+
+CHAPTER = [{'text': 'ChaPter 6', 'parent': 'H'}, 'NL', {'text': 'Demons, Kokinshu, and Worms', 'parent': 'H'}, 'NL', {'text': 'Body text here.'}]
+
+
+# ------------------------------------------------------------------ lib/spokenwords
+def test_analyse_finds_case_joins_and_missing_spaces():
+    def ch(t, x, top=0): return {'text': t, 'x0': x, 'x1': x + 5, 'top': top, 'bottom': top + 10, 'size': 10}
+    cs = [ch(c, i * 5) for i, c in enumerate('ChaPter 6')] + [ch(c, i * 5, 20) for i, c in enumerate('Japa nese')]
+    an = SW.analyse(cs, 'Chapter 6 Japanese')
+    words = [''.join(an['chars'][i]['text'] for i in w) for w in an['words']]
+    assert words == ['ChaPter', '6', 'Japa', 'nese']
+    assert an['differ'] == {0: {'letter case'}, 2: {'joined'}, 3: {'joined'}}
+    assert [(an['chars'][p]['text'], an['chars'][i]['text']) for p, i in an['missing']] == [('6', 'J')]
+    assert SW.analyse(cs, 'Chapter 7 Japanese') is None
+
+
+# ------------------------------------------------------------------ apply.py + verify.py
+def test_label_run_narrowed_and_title_word_tagged(tmp_path):
+    """The issue's target: a Span over "ChaPter 6" with its spoken text (and the boundary space, policy S), no spoken text on
+    the heading, and the language word in the title tagged."""
+    src = hyphenpdf.build(str(tmp_path / 'a.pdf'), CHAPTER, parents=H2)
+    out, log, ver = go(tmp_path, src, 'Chapter 6 Demons, Kokinshu, and Worms', lang_rows([[1, 1, 8, 15, 0]], 'Kokinshu'))
+    at, kd = tree(out)
+    assert at is None
+    assert kd[0] == ('/Span', 'Chapter 6 ', None, [('mc', 0)])
+    assert ('/Span', None, 'ja-Latn', [('mc', 3)]) in kd
+    sp = log['spoken_text']
+    assert sp['narrowed'] == 1 and sp['items'][0]['outcome'] == 'narrowed' and sp['items'][0]['groups'] == [{'printed': 'ChaPter 6', 'spoken': 'Chapter 6 '}]
+    assert [x['text'] for x in log['language_parts']['spans']] == ['Kokinshu'] and not log['language_parts'].get('refused')
+    assert ver['spoken_text']['narrowed'] == 1 and ver['spoken_text']['all_match']
+    assert log['actual_text_checked']['accepted_different'][0]['outcome'] == 'narrowed'
+
+
+def test_bookmark_title_is_the_spoken_text(tmp_path):
+    """L4: bookmarks built from heading tags take the accepted spoken text, not the raw characters."""
+    src = hyphenpdf.build(str(tmp_path / 'b.pdf'), CHAPTER, parents=H2)
+    out, log, ver = go(tmp_path, src, 'Chapter 6 Demons, Kokinshu, and Worms')
+    with pikepdf.open(out) as pdf:
+        assert str(pdf.Root.Outlines.First.Title) == 'Chapter 6 Demons, Kokinshu, and Worms'
+
+
+def test_spaces_only_carried_on_the_label_run(tmp_path):
+    """Policy S: a spoken text that only adds the label | title space keeps it, on the label run (no content edit)."""
+    src = hyphenpdf.build(str(tmp_path / 'c.pdf'), [{'text': 'Part II', 'parent': 'H'}, 'NL', {'text': 'Corpse Disease', 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Part II Corpse Disease')
+    assert tree(out) == (None, [('/Span', 'Part II ', None, [('mc', 0)]), ('mc', 1)])
+    assert log['spoken_text']['narrowed'] == 1
+
+
+def test_not_needed_when_the_print_already_reads_so(tmp_path):
+    src = hyphenpdf.build(str(tmp_path / 'd.pdf'), [{'text': 'Part II ', 'parent': 'H'}, 'NL', {'text': 'Corpse  Disease', 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Part II Corpse Disease')
+    assert tree(out) == (None, [('mc', 0), ('mc', 1)])
+    assert log['spoken_text']['not_needed'] == 1 and ver['spoken_text']['not_needed'] == 1
+
+
+def test_link_in_heading_keeps_the_whole_spoken_text(tmp_path):
+    """P1 (Patrick): no narrowing inside links on this branch; the language word under it is refused as today."""
+    src = hyphenpdf.build(str(tmp_path / 'e.pdf'), [{'text': 'ChaPter 6', 'parent': 'L'}, 'NL', {'text': 'Demons, Kokinshu, and Worms', 'parent': 'H'}],
+                          parents={'H': {'S': 'H2', 'in': None}, 'L': {'S': 'Link', 'in': 'H'}})
+    out, log, ver = go(tmp_path, src, 'Chapter 6 Demons, Kokinshu, and Worms', lang_rows([[1, 1, 8, 15, 0]], 'Kokinshu'))
+    assert tree(out)[0] == 'Chapter 6 Demons, Kokinshu, and Worms'
+    it = log['spoken_text']['items'][0]
+    assert it['outcome'] == 'whole' and it['why'] == 'the words sit inside a link'
+    assert log['language_parts']['refused'] == {'under an element with its own spoken or alt text': 1}
+
+
+def test_alt_text_inside_keeps_the_whole_spoken_text(tmp_path):
+    """M2: an element with its own alt text inside (a link object, a picture) keeps the whole spoken text."""
+    src = hyphenpdf.build(str(tmp_path / 'f.pdf'), [{'text': 'ChaPter 6', 'parent': 'H'}, 'NL',
+                                                     {'text': 'Demons and Worms', 'parent': 'H', 'child': {'S': 'Span', 'Alt': 'link object'}}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Chapter 6 Demons and Worms')
+    assert log['spoken_text']['items'][0]['why'] == 'it holds a picture or a link description'
+    assert tree(out)[0] == 'Chapter 6 Demons and Worms'
+
+
+def test_a_line_break_span_inside_does_not_keep_the_whole(tmp_path):
+    """A publisher's Span whose spoken text is only a line break (cadaverous PDF 141) hides nothing: the heading is narrowed."""
+    src = hyphenpdf.build(str(tmp_path / 'f2.pdf'), [{'text': 'ChaPter 6', 'parent': 'H'}, {'text': ' ', 'parent': 'H', 'child': {'S': 'Span', 'ActualText': '\n'}},
+                                                      'NL', {'text': 'Demons and Worms', 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Chapter 6 Demons and Worms')
+    assert log['spoken_text']['items'][0]['outcome'] == 'narrowed'
+
+
+def test_corrected_word_that_is_a_language_place_is_case_a(tmp_path):
+    """A corrected word that is itself the language place: one Span with the spoken text and the language (a whole run the
+    language step tagged moves in as its child, keeping its tag, as #176's case A does)."""
+    src = hyphenpdf.build(str(tmp_path / 'g.pdf'), [{'text': 'Revisiting ', 'parent': 'H'}, {'text': 'MAIGETSUSHO', 'parent': 'H'}, {'text': ' today', 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Revisiting Maigetsusho today', lang_rows([[1, 1, 0, 10, 0]], 'MAIGETSUSHO'))
+    at, kd = tree(out)
+    assert at is None and kd == [('mc', 0), ('/Span', 'Maigetsusho', 'ja-Latn', [('/Span', None, 'ja-Latn', [('mc', 1)])]), ('mc', 2)]
+    assert ver['language']['all_match']
+
+
+def test_language_place_over_part_of_a_corrected_word_is_refused(tmp_path):
+    """Q4 (Patrick): the correction wins; the place is refused with its own reason."""
+    src = hyphenpdf.build(str(tmp_path / 'h.pdf'), [{'text': 'Revisiting MAIGETSUSHO today', 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Revisiting Maigetsusho today', lang_rows([[1, 0, 11, 14, 0]], 'MAIG'))
+    assert log['spoken_text']['narrowed'] == 1
+    assert log['language_parts']['refused'] == {'inside a word given its spoken text': 1}
+
+
+def test_marked_split_word_cut_once_per_text_object(tmp_path):
+    """A heading word the publisher split with a marked space, each piece in a text object of its own: one Span over the
+    pieces, the joined word as its spoken text (#177's shape, review 02's 16 heading words)."""
+    word = {'objects': [(0, ['(Japa) Tj']), (23.85, ['/Span <</ActualText (\xad)>> BDC', '( ) Tj', 'EMC']), (23.85, ['(nese Poets) Tj'])], 'parent': 'H'}
+    src = hyphenpdf.build(str(tmp_path / 'i.pdf'), [word, 'NL', {'text': 'Body text here.'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Japanese Poets')
+    at, kd = tree(out)
+    assert at is None and kd[0][1] == 'Japanese' and len(kd[0][3]) == 3
+    assert log['spoken_text']['narrowed'] == 1
+
+
+def test_line_end_hyphen_the_finder_leaves_is_dropped_by_the_group(tmp_path):
+    """M4: with the line-end step off (the finder leaves the pair), the group drops the hyphen itself."""
+    src = hyphenpdf.build(str(tmp_path / 'j.pdf'), [{'text': 'Settlement and Entrench-', 'parent': 'H'}, 'NL', {'text': 'ment', 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Settlement and Entrenchment', env={'APPLY_HYPHENS': 'off'})
+    at, kd = tree(out)
+    assert at is None and kd[-1][1] == 'Entrenchment'
+
+
+def test_element_with_no_space_characters_reads_from_its_gaps(tmp_path):
+    """M3: an element whose characters hold no space at all (an OCR layer) counts gaps as spaces: no space is missing, and
+    verify reads it gap-aware."""
+    src = hyphenpdf.build(str(tmp_path / 'k.pdf'), [{'raw': ['[(SETTLEMENT,) -600 (Investment,) -600 (Entrenchment)] TJ'], 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, 'Settlement, Investment, Entrenchment')
+    at, kd = tree(out)
+    assert at is None and kd[0][1] == 'Settlement,'
+    assert ver['spoken_text']['all_match']
+
+
+def test_refused_group_falls_back_and_takes_back_the_title_tag(tmp_path):
+    """H1, H2: a heading group refused at the late pass (its split "looks different") falls back to the whole element's
+    spoken text, and the language Span already written under the heading is taken back and listed as refused."""
+    src = hyphenpdf.build(str(tmp_path / 'l.pdf'), [{'text': 'ChaPter 6 and ', 'parent': 'H'}, 'NL', {'text': 'Kokinshu Worms', 'parent': 'H'}], parents=H2)   # a cut in run 0
+    out, log, ver = go(tmp_path, src, 'Chapter 6 and Kokinshu Worms', lang_rows([[1, 1, 0, 7, 0]], 'Kokinshu'), env={'APPLY_TEST_PIXEL_FAIL_RUN': '1:0'})
+    at, kd = tree(out)
+    assert at == 'Chapter 6 and Kokinshu Worms'
+    assert not any(isinstance(k, tuple) and k[0] == '/Span' and k[2] for k in kd)
+    it = log['spoken_text']['items'][0]
+    assert it['outcome'] == 'whole' and it['why'] == 'the page would look different'
+    assert not log['language_parts'].get('spans')
+    assert log['language_parts']['refused'].get('under an element with its own spoken or alt text') == 1
+
+
+# ------------------------------------------------------------------ the review page's helper line and review.md (L5, L6)
+def test_placed_words():
+    assert SW.placed_words({'outcome': 'narrowed', 'groups': [{'printed': 'ChaPter 6'}]}) == 'Applied to “ChaPter 6” only'
+    assert SW.placed_words({'outcome': 'not_needed'}) == 'Not needed: the printed words already read this way'
+    assert SW.placed_words({'outcome': 'whole', 'role': 'contents entry', 'why': 'the words sit inside a link'}) == \
+        'Applied to the whole contents entry: the words sit inside a link'
+    assert SW.placed_words({'obj': '9 0', 'page': 3}) == 'Applied to all of its text'          # L6: a record from before #180
+
+
+def test_mark_spoken_reads_the_result(tmp_path):
+    from review import core
+    run = tmp_path / 'done'; run.mkdir()
+    (run / 'record.json').write_text(json.dumps({'apply': {'actual_text_checked': {'accepted_different': [
+        {'obj': '9 0', 'outcome': 'narrowed', 'groups': [{'printed': 'ChaPter 6', 'spoken': 'Chapter 6 '}], 'role': 'heading'}]}}}))
+    items = [{'key': 'actual_text', 'context': {'obj': '9 0'}}, {'key': 'actual_text', 'context': {'obj': '10 0'}}]
+    core.mark_spoken(items, str(tmp_path / 'review'), str(run))
+    assert items[0]['context']['placed'] == 'Applied to “ChaPter 6” only' and 'placed' not in items[1]['context']
+    core.mark_spoken(items, str(run), str(run))                                               # no result yet: nothing shown
+    assert 'placed' not in items[0]['context']
