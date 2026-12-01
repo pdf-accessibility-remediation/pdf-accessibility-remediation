@@ -359,6 +359,22 @@ def test_decisions_matched_onto_an_edited_original_are_cards_in_check_first_and_
     assert he['carry_why'] and he['not_carried'] == []
     core.carry_marks(items, {}, None)                                                # an older run: nothing changes
 
+def test_a_card_moved_with_its_page_says_so_and_the_summary_names_the_pages_the_edit_changed():
+    """#195: the running-head rule's card is marked (its id is `artifacts.text_rules:<i>`), and the pages line comes from the page summary."""
+    from review import core
+    items = [{'id': 'artifacts.text_rules:0', 'key': 'artifacts', 'priority': 4, 'context': {}}, {'id': 'key:sections', 'key': 'sections', 'priority': 2, 'context': {}}]
+    he = {}
+    core.carry_marks(items, he, {'items': {'artifacts.text_rules:0': {'how': 'page', 'page_before': 3, 'page': 4},
+                                           'key:sections': {'how': 'page_place', 'page_before': None, 'page': None}},
+                                 'keys': ['artifacts', 'sections'], 'unsure_keys': ['sections'], 'not_carried': [],
+                                 'pages': {'before': 7, 'after': 8, 'added': [1], 'removed': [], 'place': []}})
+    assert [it['priority'] for it in items] == [1, 1] and he['carried_cards'] == 2
+    assert items[0]['context']['carried_from_parent'] == {'how': 'its page, found again in the edited PDF', 'page_before': 3, 'page': 4}
+    assert items[1]['context']['carried_from_parent']['how'] == 'a page in the same place, whose text or pictures were edited'
+    assert he['carry_pages'] == '1 page added (PDF 1 of the edited PDF)'
+    he = {}; core.carry_marks([], he, {'items': {}, 'keys': [], 'not_carried': [], 'pages': {'before': 5, 'after': 5, 'added': [], 'removed': [], 'place': []}})
+    assert he['carry_pages'] is None                                                 # no page moved: nothing to say
+
 def test_carried_cards_have_their_pages_rendered_up_front(tmp_path, monkeypatch):
     from review import core
     R = tmp_path / 'child'; (R / '_audit').mkdir(parents=True); (R / '_handedit').mkdir()
@@ -487,3 +503,33 @@ def test_a_relative_run_dir_applies_to_the_working_copy(tmp_path):
     assert f'done: {C}\n' in r.stdout                                                    # R is absolute
     rec = json.load(open(os.path.join(C, 'record.json'), encoding='utf-8'))
     assert rec['document']['pipeline_input']['file'] == '_handedit/input.pdf'
+
+
+def with_blank_page(src, dst, at=0, text='Added by hand'):
+    """A copy of src with one new page (a line of text, no tags, no pictures) put in at index `at`."""
+    import pikepdf
+    with pikepdf.open(src) as pdf:
+        font = pdf.pages[0].obj.Resources.Font
+        pdf.pages.insert(at, pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], Resources=pikepdf.Dictionary(Font=font),
+                         Contents=pikepdf.Stream(pdf, f'BT /F1 11 Tf 72 500 Td ({text}) Tj ET'.encode('latin-1')))))
+        pdf.save(dst)
+    return str(dst)
+
+def test_a_page_added_in_front_does_not_make_every_later_figure_a_changed_one(tmp_path):
+    """#195: the pictures and text of each edited page are compared with the earlier page it is, not the one with its number."""
+    base = figures_pdf(tmp_path / 'a.pdf'); edited = with_blank_page(figures_pdf(tmp_path / 'b.pdf', shuffle=True), tmp_path / 'c.pdf')
+    ch = handedit.changed(base, edited)
+    assert ch['pages'] == [1, 2] and ch['page_map'] == {'before': 1, 'after': 2, 'added': [1], 'removed': [], 'place': []}
+    assert ch['figures'] == [] and ch['figures_lost'] == [] and ch['text_pages'] == []
+    assert [i['page'] for i in ch['new_images']] == [] and ch['removed_images'] == []
+
+def test_a_changed_image_on_a_page_that_moved_is_still_found(tmp_path):
+    base = figures_pdf(tmp_path / 'a.pdf')
+    edited = with_blank_page(figures_pdf(tmp_path / 'b.pdf', colors=(b'\x00\xff\x00', b'\xff\x00\x00'), shuffle=True), tmp_path / 'c.pdf')
+    ch = handedit.changed(base, edited)
+    assert [f['page'] for f in ch['figures']] == [2] and [i['page'] for i in ch['new_images']] == [2]      # the edited page it is on now
+
+def test_a_page_removed_is_not_a_lost_figure(tmp_path):
+    base = with_blank_page(figures_pdf(tmp_path / 'a.pdf'), tmp_path / 'a2.pdf', at=1, text='A second page')   # the figures stay on page 1
+    ch = handedit.changed(base, figures_pdf(tmp_path / 'b.pdf', shuffle=True))
+    assert ch['page_map']['removed'] == [2] and ch['figures_lost'] == [] and ch['figures'] == []

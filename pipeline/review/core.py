@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans  # noqa: E402
+from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap  # noqa: E402
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -869,7 +869,8 @@ def hand_edit_tags(he):
                                for x in hd if x.get('change') == 'level'],
             'tags_removed': total('tags_removed'), 'removed_pages': pages('tags_removed')}
 
-CARRY_HOW = {'image': 'the same picture', 'text': 'the same text', 'position': 'the same place on the page'}
+CARRY_HOW = {'image': 'the same picture', 'text': 'the same text', 'position': 'the same place on the page',
+             'page': 'its page, found again in the edited PDF', 'page_place': 'a page in the same place, whose text or pictures were edited'}
 def carry_marks(items, he, carry):
     """A PDF edited from the original (#105): the earlier decisions decide.py matched by content (run.json `carry`) are ordinary
     cards, marked `carried_from_parent` and put in Check First, since a match is no longer certain; what matched nothing is
@@ -887,6 +888,7 @@ def carry_marks(items, he, carry):
     he['not_carried'] = [{'label': x.get('label') or 'a decision', 'page': x.get('page'), 'why': x.get('why') or 'no reason was recorded'}
                          for x in carry.get('not_carried') or []]
     if carry.get('why'): he['carry_why'] = carry['why']
+    he['carry_pages'] = pagemap.words(carry.get('pages')) or None      # #195: pages the edit added or removed, in words
 
 def carried_words(key, v):
     """A carried decision in plain words, for the Edited by Hand summary: "contents pages (PDF 6–11)"."""

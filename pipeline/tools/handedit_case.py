@@ -31,6 +31,9 @@ were carried, how many not, and that the carried targets are not the earlier obj
 among them and the review gap names it; the carried alt texts of the unchanged figures are in the result; apply.py failed nothing.
 With an untagged book (--book ilokano) the original has no figures: any large image is replaced, intake tags both files, and the
 figure-specific checks are left out (28 of 29 carried on ilokano). No AI call; image case only, without --ai-check.
+--insert-page start|middle|end (#195, with --base original): one page of text with no tags is also added to the edited copy. Checks: the added
+page is in the import's page map and the carry's; the contents pages of the earlier work order moved with their pages; only the replaced figure
+is listed as changed and none lost (the pages after the added one are not read as changed); everything carried by content still is.
 --case reorder (#101): instead of an image, the copy's tag tree is edited as in Acrobat's Order panel: one section swapped
 with the next one under its host (tools/reorder_case.py's shuffle; the pages do not change). Checks: import lists the
 reading order changed on the swapped sections' pages and nothing else (no figure, text, table, heading or removed tag);
@@ -112,12 +115,25 @@ def swap_one(src, dst, renumber=False):
     pdf.save(dst)
     return f['page'], f['alt']
 
+def insert_page(path, where):
+    """Put one new page (a line of text drawn as decoration) into `path` at its start, middle or end, in place (#195). Returns its 0-based index."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        at = {'start': 0, 'middle': len(pdf.pages) // 2, 'end': len(pdf.pages)}[where]
+        font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
+        box = [float(x) for x in pdf.pages[0].MediaBox]
+        pdf.pages.insert(at, pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=box, Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)),
+                         Contents=pikepdf.Stream(pdf, b'/Artifact BMC BT /F1 14 Tf 72 500 Td (A page added by hand in the test.) Tj ET EMC'))))   # decoration: no tag needed
+        pdf.save(path)
+    return at
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('--book', default='hawaii3'); ap.add_argument('--out'); ap.add_argument('--ai-check', action='store_true'); ap.add_argument('--ask', action='store_true')
     ap.add_argument('--base', choices=('output', 'original'), default='output')
+    ap.add_argument('--insert-page', choices=('start', 'middle', 'end'), help='also add one page to the edited copy (#195)')
     ap.add_argument('--case', choices=('image', 'reorder', 'table'), default='image'); ap.add_argument('--edit', choices=('header', 'scope'), default='header')
     a = ap.parse_args()
     if a.ask and not (a.ai_check and a.case == 'image'): ap.error('--ask goes with --ai-check, for the image case')
+    if a.insert_page and (a.base != 'original' or a.case != 'image' or a.ai_check): ap.error('--insert-page goes with --base original, the image case, without --ai-check')
     if a.base == 'original' and (a.case != 'image' or a.ai_check): ap.error('--base original goes with the image case, without --ai-check')
     reply = os.path.join(PIPE, 'tests', 'baseline', a.book, 'reply.txt')
     if not os.path.exists(reply): sys.exit(f'no saved reply for {a.book} in tests/baseline/')
@@ -136,7 +152,10 @@ def main():
     if a.case == 'table': return table(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails)
     if a.case == 'reorder': return reorder(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails)
     bare = orig and not handedit.figures(sample(a.book))               # an untagged original: intake tags it, and no earlier figure holds the image
-    page, old_alt = (swap_any(copy, edited, renumber=True), None) if bare else swap_one(copy, edited, renumber=orig); ed_sha = sha(edited)
+    page, old_alt = (swap_any(copy, edited, renumber=True), None) if bare else swap_one(copy, edited, renumber=orig)
+    ins = insert_page(edited, a.insert_page) if a.insert_page else None
+    if ins is not None and ins < page: page += 1                               # the figure's page in the edited PDF
+    ed_sha = sha(edited)
     print(f'▶ replaced the image of a figure on PDF {page}; import --to review' + (' --base original' if orig else ''))
     run([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'handedit_case', '--note', f'replaced the image on PDF {page}', '--label', 'he']
         + (['--base', 'original', '--base-pdf', sample(a.book)] if orig else []))
@@ -161,6 +180,16 @@ def main():
         check(any(mine[k] - theirs[k] for k in core_keys), 'at least one carried decision now names another object number than the parent\'s')
         check(n_c + sum(1 for x in cy.get('not_carried') or [] if x.get('obj')) >= n_p - 0, 'every earlier decision is carried or listed with its reason')
         check(all(x.get('alt') != old_alt for x in wo.get('alt') or []) or not old_alt, 'the replaced figure\'s old alt text was not carried')
+        if ins is not None:                                                    # #195: a page was added, and the page-based decisions moved with their pages
+            check(he['page_map']['added'] == [ins + 1] and (cy.get('pages') or {}).get('added') == [ins + 1], f'the added page (PDF {ins + 1}) is in the page map of the import and of the carry')
+            sec, psec = wo.get('sections') or {}, pwo.get('sections') or {}
+            if psec.get('toc_pages'):
+                want = [p + 1 if p > ins else p for p in psec['toc_pages']]
+                check(sec.get('toc_pages') == want, f'the contents pages moved with their pages: {psec["toc_pages"]} -> {sec.get("toc_pages")}')
+                quiet = 'sections' in (run_j.get('carried_from_parent') or [])
+                print(f'  sections: {"quiet (the page map is sure)" if quiet else "a card to check (" + str(cy.get("unsure_keys")) + ")"}')
+            check(he['figures_changed'] and [f['page'] for f in he['figures_changed']] == [page] and not he['figures_lost'],
+                  'only the replaced figure is listed as changed, none lost: the pages after the added one are not read as changed')
         carried_alt = [x for x in wo.get('alt') or []]
     AI_ALT = 'A solid green rectangle (drafted by the AI in the test)'
     if new_bare and a.ai_check:
