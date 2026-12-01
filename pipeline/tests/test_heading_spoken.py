@@ -229,3 +229,54 @@ def test_mark_spoken_reads_the_result(tmp_path):
     assert items[0]['context']['placed'] == 'Applied to “ChaPter 6” only' and 'placed' not in items[1]['context']
     core.mark_spoken(items, str(run), str(run))                                               # no result yet: nothing shown
     assert 'placed' not in items[0]['context']
+
+
+# ------------------------------------------------------------------ review 04: the take-back (M1, M2, M3)
+def _form_result(lp, log):
+    from lib import langresult
+    r = langresult.read(lp, log.get('language_parts'))
+    return next(iter(r['forms'].values())) if r['forms'] else {}
+
+
+def test_late_fallback_refuses_a_case_a_place_by_its_own_id(tmp_path):
+    """M1: a corrected word that is also the language place (case A), in a heading that falls back after the late pass:
+    the place is refused under its own place id, so it isn't counted as tagged."""
+    src = hyphenpdf.build(str(tmp_path / 'm1.pdf'), [{'text': 'ChaPter 6 and ', 'parent': 'H'}, 'NL', {'text': 'KOKINSHU Worms', 'parent': 'H'}], parents=H2)
+    lp = lang_rows([[1, 1, 0, 7, 0]], 'KOKINSHU')
+    out, log, ver = go(tmp_path, src, 'Chapter 6 and Kokinshu Worms', lp, env={'APPLY_TEST_PIXEL_FAIL_RUN': '1:0'})
+    assert log['spoken_text']['items'][0]['outcome'] == 'whole'
+    e = _form_result(lp, log)
+    assert e['tagged'] == [] and list(e['refused']) == ['1:1.0-7']
+    assert 'spoken text: placed on the corrected words' not in log['applied']                  # L2: the unwrapped Span isn't counted
+
+
+def test_fallback_before_the_late_pass_sweeps_a_place_a_case_a_pair_withdrew(tmp_path):
+    """M2: a line-end pair that is also the language place (case A) inside a heading whose group can't be planned (its
+    word sits under two tags), so the heading falls back before the late pass: the place the pair withdrew is refused,
+    not written under the whole spoken text."""
+    src = hyphenpdf.build(str(tmp_path / 'm2.pdf'), [{'text': 'ChaP', 'parent': 'H'}, {'text': 'ter 6 ', 'parent': 'H', 'child': {'S': 'Span'}},
+                                                      {'text': 'old Kokin-', 'parent': 'H'}, 'NL', {'text': 'shu Worms', 'parent': 'H'},
+                                                      'NL', {'text': 'The words Kokinshu and wakashu stand whole here.'}], parents=H2)
+    lp = lang_rows([[1, [[2, 4, 9], [3, 0, 2]], 0, ['inside']]], 'Kokinshu')
+    out, log, ver = go(tmp_path, src, 'Chapter 6 old Kokinshu Worms', lp)
+    assert log['spoken_text']['items'][0]['outcome'] == 'whole' and log['hyphens']['planned'] == 1 and log['hyphens']['joined'] == 0
+    assert not (log.get('language_parts') or {}).get('spans')
+    assert _form_result(lp, log)['tagged'] == []
+
+
+def test_late_fallback_takes_back_the_fixed_rules_places(tmp_path):
+    """M3: a kana run under a heading, tagged whole by the fixed rule with a word form's place inside it: when the heading
+    falls back after the late pass, the rule's tag is taken back and the place moves to refused (as take_back does)."""
+    import langpdf
+    from test_lang_result import elem_of
+    src = langpdf.build(str(tmp_path / 'm3.pdf'), [{'text': 'ChaPter 6 ', 'tag': 'H2'}, {'text': 'と', 'font': 'F2'}])
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        h, p = elem_of(pdf, 0), elem_of(pdf, 1)
+        doc = h.P; doc.K = pikepdf.Array([x for x in doc.K if x.objgen != p.objgen]); h.K = pikepdf.Array([0, p]); p.P = h
+        pdf.save(src)
+    lp = {'version': 3, 'forms': [{'key': 'x|to', 'form': 'と', 'group': 'x', 'class': ['x'], 'lang': 'ja', 'confidence': 'high',
+                                   'why': 'language', 'tag': True, 'places': 1}], 'parts': [[1, 1, 0, 0, 0]]}
+    out, log, ver = go(tmp_path, src, 'Chapter 6 と', lp, env={'APPLY_TEST_PIXEL_FAIL_RUN': '1:0'})
+    la = log.get('language_parts') or {}
+    assert log['spoken_text']['items'][0]['outcome'] == 'whole' and not la.get('local_rule_places')
+    assert any(x.get('pid') == '1:1.0-0' for x in la.get('refused_places') or [])

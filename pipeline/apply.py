@@ -4514,6 +4514,24 @@ def undo_whole_tag(pno, m, why):
             parent_of.pop(sp.objgen, None); eff_pg.pop(sp.objgen, None)
     for sp_ in [r for r in LANG['spans'] if r.get('whole') and r['page'] == pno and r['mcid'] == m]:
         LANG['spans'].remove(sp_); LANG['whole'] -= 1; lang_refuse(pno, m, why, sp_)
+        for x in [x for x in LANG.get('local_rule_places') or [] if x['page'] == pno and x['mcid'] == m] if sp_.get('source') == 'rule' else []:
+            LANG['local_rule_places'].remove(x)        # review 04 M3: the fixed rule's run taken back: its word forms' places too (as take_back)
+            lang_refuse(pno, m, why, {'text': x.get('text'), 'lang': x.get('form_lang'), 'key': x.get('key'), 'pid': x.get('pid'),
+                                      **({'piece': x['piece'], 'pieces': x['pieces']} if x.get('pieces') else {})})
+
+
+def unok(k, n=1):
+    """review 04 L2: an applied count taken back with what it counted (a Span unwrapped by a late fallback)."""
+    log['applied'][k] -= n
+    if log['applied'][k] <= 0: del log['applied'][k]
+
+
+def lang_refuse_rec(r, why):
+    """A written language record listed as refused: by each of its places' ids when it stood for several (a case A
+    pair, heading group or split word carries 'pids'; review 04 M1), else as it is."""
+    if r.get('key') and r.get('pids'):
+        for pid in r['pids']: lang_refuse(r['page'], r['mcid'], why, {k: v for k, v in r.items() if k != 'pids'} | {'pid': pid})
+    else: lang_refuse(r['page'], r['mcid'], why, r)
 
 
 def unwrap_span(og, why):
@@ -4538,14 +4556,15 @@ def unwrap_span(og, why):
     for r in recs:
         if r in LANG['spans']:
             LANG['spans'].remove(r)
-            if r.get('segments'): LANG['phrases'] = LANG.get('phrases', 0) - (0 if r.get('hyphen') else 1)
-            else: LANG['split'] -= 1
-            lang_refuse(r['page'], r['mcid'], why, r)
+            if r.get('hyphen'): LANG['hyphen_spans'] = LANG.get('hyphen_spans', 0) - 1        # case A: counted with its Span below
+            elif r.get('segments'): LANG['phrases'] = LANG.get('phrases', 0) - 1; unok(f'language: {r["lang"]} Span (a place across {r["segments"]} runs)')
+            else: LANG['split'] -= 1; unok(f'language: {r["lang"]} Span (part of a run)')
+            lang_refuse_rec(r, why)
         if r in HYR['written']:
-            HYR['written'].remove(r); HYR['joined'] -= 1; HYR['refused'][why] += 1
-        if r in SPOKEN['written']: SPOKEN['written'].remove(r)
+            HYR['written'].remove(r); HYR['joined'] -= 1; HYR['refused'][why] += 1; unok('hyphens: word joined across a line end (spoken text)')
+        if r in SPOKEN['written']: SPOKEN['written'].remove(r); unok('spoken text: placed on the corrected words')
         if r in SPLITR['written']:
-            SPLITR['written'].remove(r); SPLITR['joined'] -= 1; SPLITR['refused'][why] += 1
+            SPLITR['written'].remove(r); SPLITR['joined'] -= 1; SPLITR['refused'][why] += 1; unok('split words: word joined inside a line (spoken text)')
 
 
 def spoken_whole(og, why, late=False):
@@ -4560,6 +4579,8 @@ def spoken_whole(og, why, late=False):
     P['item'].update(outcome='whole', why=_sp_why(why)); P['item'].pop('groups', None); SPOKEN['whole'][_sp_why(why)] += 1
     for h in P['hids']: hy_off(h, why)
     sw = langreq.SPOKEN_WHY
+    for ph in ([] if late else _HY_PHRASES):       # review 04 M2: pairs and split words under it go first, so the places a case A
+        if ph.get('kind') != 'heading' and HY_ON.get(ph['hyphen']) and _sp_under(ph['owner'], el): hy_off(ph['hyphen'], sw)   # one withdrew are swept too
     for (pno, m), parts in ([] if late else _LANG_SPLITS.items()):
         if not _sp_under(elem_of(pno, m), el): continue
         for p in parts:
@@ -4571,8 +4592,6 @@ def spoken_whole(og, why, late=False):
         ph['spoken_refused'] = True; pl_ = ph.get('place') or {}
         lang_refuse(ph['page'], ph['segs'][0][0], sw, {'text': ph['form'], 'lang': ph['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid'),
                                                        **({'piece': pl_['piece'], 'pieces': pl_['pieces']} if pl_.get('pieces') else {})})
-    for ph in ([] if late else _HY_PHRASES):
-        if ph.get('kind') != 'heading' and HY_ON.get(ph['hyphen']) and _sp_under(ph['owner'], el): hy_off(ph['hyphen'], sw)
     keep = []
     for p, w in FB['late']:
         if _sp_under(elem_of(p['page'], p['segments'][0][0]), el):
