@@ -24,8 +24,9 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/discard     Discard the open session: review_workorder.py --discard-open (marked abandoned, kept);
                                refused while its review page is open or past Finish
     /api/run/<run>/ocr         Review OCR Text: the OCR-only review page (review_ocr.py --serve), a job that waits on a person
-    /api/run/<run>/bring-back  {file, by, note}: Bring Back an Edited PDF: handedit.py import of a PDF in uploads/.edited/
-                               (sent by /upload), as a new run that stops for its review (no AI call); {resume: label} starts
+    /api/run/<run>/bring-back  {file, by, note, base}: Bring Back an Edited PDF: handedit.py import of a PDF in uploads/.edited/
+                               (sent by /upload; base "output" or "original", the original found by the app), as a new run that
+                               stops for its review (no AI call); {resume: label} starts
                                an edited copy brought back but never run; refused before anything runs
     /api/run/<run>/upload      the edited PDF's own bytes (Content-Type application/pdf, X-Pdfrem-Upload: 1, its name in
                                X-File-Name), at most upload_max_mb: saved in uploads/.edited/ (never listed as a book) under
@@ -502,7 +503,7 @@ def make(s, setup, code=None):
                 elif segs[-1] == 'discard': j = runs.start_discard(s, run, R)
                 elif segs[-1] == 'bring-back':
                     j = (runs.resume_bring_back(s, run, R, str(body['resume'])) if body.get('resume') else
-                         runs.start_bring_back(s, run, R, body.get('file'), body.get('by'), body.get('note')))
+                         runs.start_bring_back(s, run, R, body.get('file'), body.get('by'), body.get('note'), body.get('base') or 'output'))
                 elif segs[-1] == 'stop-other': return self.send(200, {'stopped': runs.stop_other(s, run, R)})
                 else: j = runs.stop_review(s, run, R); return self.send(200, {'stopped': j['id']})
             except ValueError as e: return self.send(409, {'error': str(e)})

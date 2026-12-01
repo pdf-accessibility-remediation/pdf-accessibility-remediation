@@ -2,7 +2,7 @@
 the app's run page and the offline dashboards (review.html, summary.html: #98) both show it. Standard library only.
 
     from lib import editlinks
-    kids = editlinks.copies(R)            # [{'label', 'run', 'when', 'by', 'note', 'to', 'state'}] from R/hand_edits.json
+    kids = editlinks.copies(R)            # [{'label', 'run', 'when', 'by', 'note', 'to', 'state', 'base'}] from R/hand_edits.json
     par  = editlinks.parent(R, rec)       # {'run', 'label', 'state'} from record.json hand_edit (or _handedit/), else None
     he   = editlinks.hand_edit(R, rec)    # that hand_edit itself (dict), else None
     href = editlinks.rel_page(R, P)       # "../handedit-x/review.html": P's review.html from R's folder, None without one
@@ -47,8 +47,10 @@ def copies(R):
     for c in (d.get('children') if isinstance(d, dict) else None) or []:
         if not isinstance(c, dict): continue
         P = _path(c.get('run'))
+        base = c.get('base') or ((_load(os.path.join(P, '_handedit', 'hand_edit.json')) or {}).get('base') if P else None)   # #194: older entries have none
         out.append({'label': os.path.basename(os.path.normpath(P)) if P else 'run not recorded', 'run': P,
-                    'when': c.get('when'), 'by': c.get('by'), 'note': c.get('note'), 'to': c.get('to'), 'state': state(P)})
+                    'when': c.get('when'), 'by': c.get('by'), 'note': c.get('note'), 'to': c.get('to'), 'state': state(P),
+                    'base': base if base in ('output', 'original') else None})
     return out
 
 def hand_edit(R, rec=None):

@@ -317,7 +317,7 @@ function actions(s) {
          '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + '</span></div>';
   if (!s.pinned) h += '<p class="pp-note">Review again first re-audits this run to pin it (free, a minute or more).</p>';
   h += '<div class="pp-row"><button type="button" id="pp-bring" data-act="bring-back">Bring Back an Edited PDF</button>' +
-       '<span class="pp-note">A copy you changed in Acrobat comes back as a new run for review (no AI call).</span></div>';
+       '<span class="pp-note">A copy you changed in Acrobat, of the result or of the original, comes back as a new run for review (no AI call).</span></div>';
   return h;
 }
 
@@ -328,7 +328,7 @@ function handEditBlock(s) {
   if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">open it</a>' : ' (its folder is gone)') + '.</p>';
   if ((he.children || []).length)
     h += '<h3>' + esc(tc('Edited copies')) + '</h3><ul>' + he.children.map(c => '<li><b>' + esc(c.label) + '</b> · ' + esc(c.state) +
-      (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
+      (c.base ? ' · edit of the ' + (c.base === 'original' ? 'original' : 'result') : '') + (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
       (c.url ? ' · <a href="' + esc(c.url) + '">Open</a>' : '') +
       (c.state === 'not started' ? (s.cleared ? ' · brought back but not run; this book\'s files were cleared, so it can\'t be started' : c.startable ? ' · brought back but not run yet <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start</button>'
                                                 : ' · brought back for the full pipeline (a paid AI call): start it in a terminal') : '') + '</li>').join('') + '</ul>';
@@ -341,10 +341,14 @@ function bringDlg(s, opener) {
   return new Promise(res => {
     const d = $('pp-dlg');
     d.innerHTML = '<h2 id="pp-dlg-h">Bring Back an Edited PDF</h2>' +
-      '<ol><li>Download this version with "Download the Remediated PDF."</li>' +
+      '<ol><li>Download this version with "Download the Remediated PDF," or use the original PDF this run was made from.</li>' +
       '<li>Edit it in Acrobat. First turn off text recognition: Edit, then Edit settings, and uncheck "Recognize scanned text."</li>' +
       '<li>Choose the edited PDF here.</li></ol>' +
       '<p>It comes back as a new run that stops for review: no AI call, no cost. This run is not changed.</p>' +
+      '<fieldset><legend>' + esc(tc('Made From')) + '</legend>' +
+      '<label><input type="radio" name="pp-bring-base" value="output" checked> ' + esc(tc('The remediated PDF')) + '</label><br>' +
+      '<label><input type="radio" name="pp-bring-base" value="original"> ' + esc(tc('The original PDF')) + '</label>' +
+      '<p class="pp-note">An edited original gets the earlier decisions carried onto it by what they are about. Check them in the review.</p></fieldset>' +
       '<p><label for="pp-bring-file">Edited PDF</label><br><input type="file" id="pp-bring-file" accept="application/pdf,.pdf"></p>' +
       '<p><label for="pp-bring-by">Edited By</label><br><input type="text" id="pp-bring-by" autocomplete="name"></p>' +
       '<p><label for="pp-bring-note">What You Changed</label><br><textarea id="pp-bring-note" rows="2" maxlength="200"></textarea></p>' +
@@ -367,6 +371,7 @@ function bringDlg(s, opener) {
     });
     d.querySelector('button[value=no]').addEventListener('click', () => done(null));
     d.querySelector('button[value=yes]').addEventListener('click', async ev => {
+      const base = (d.querySelector('input[name=pp-bring-base]:checked') || {}).value || 'output';
       const file = $('pp-bring-file').files[0], by = $('pp-bring-by').value.trim(), note = $('pp-bring-note').value.trim();
       if (!file) { err('Choose the edited PDF.'); $('pp-bring-file').focus(); return; }
       if (!by) { err('Enter your name in "Edited By."'); $('pp-bring-by').focus(); return; }
@@ -377,7 +382,7 @@ function bringDlg(s, opener) {
       if (c !== 200) { err(u.error || 'The PDF was not uploaded.'); ev.target.disabled = false; return; }
       err('Uploaded. Starting…');
       try {
-        const [c2, r] = await api(API + '/bring-back', { file: u.file, by, note });
+        const [c2, r] = await api(API + '/bring-back', { file: u.file, by, note, base });
         if (c2 === 202) return done(r.job);
         err(r.error || 'The app refused this.'); ev.target.disabled = false;
       } catch (e) { err('The app is not running. ' + START); ev.target.disabled = false; }

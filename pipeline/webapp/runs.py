@@ -104,8 +104,11 @@ def pdf_needed(s, R, rec):
     p = find_original(s, sha, name)
     if p: return p, None
     if moved_words(s, sha): return None, moved_words(s, sha)
-    return None, (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
-                  'Put a copy of it in one of them, then try again.')
+    return None, not_found_words(name)
+
+def not_found_words(name):
+    return (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
+            'Put a copy of it in one of them, then try again.')
 
 MOVED = ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, upload the same PDF again with '
          '"Choose PDFs" on the home page, then try again.')        # #93 (Patrick's test of the app): found again by its content
@@ -331,6 +334,32 @@ def after_interrupt(R, j):
 
 def run_path(run): return os.path.join(*run.split('/'))
 
+def original_for_edit(s, R, rec):
+    """(path, None) or (None, words): the run's original PDF for Bring Back an Edited PDF made from the original (#194), found by
+    the app and never named by the request. Tried in order: the run's own copy (source/), the copy a hand-edit child keeps
+    (_handedit/), the review basis's input, then samples/ and uploads/ by sha256. A file counts only when its sha256 is the
+    record's document.sha256; handedit.py checks it again."""
+    from lib import editlinks as EL
+    doc = rec.get('document') or {}; want = doc.get('sha256')
+    if not want: return None, 'This run\'s record doesn\'t say which PDF it was made from, so its original PDF can\'t be found.'
+    he = EL.hand_edit(R, rec) or {}
+    cands = [own_pdf(R)]
+    ef = (he.get('edited') or {}).get('file') if isinstance(he.get('edited'), dict) else None
+    if isinstance(ef, str) and ef: cands.append(os.path.join(R, '_handedit', ef))   # a hand-edit child's own source
+    cands.append(((S.basis(R) or {}).get('input') or {}).get('path'))
+    seen, differs = set(), False
+    for p in cands:
+        if not p or p in seen or not os.path.isfile(p): continue
+        seen.add(p)
+        if BK.hashes(s, [p]).get(p) == want: return p, None
+        differs = differs or p == cands[0]
+    p = find_original(s, want, doc.get('file'))
+    if p: return p, None
+    if moved_words(s, want): return None, moved_words(s, want)
+    if differs: return None, ('This run\'s copy of its original PDF is not the file the run was made from, and no other copy was found in the folder '
+                              'of original PDFs or of uploads. Put the right copy in one of them, then try again.')
+    return None, not_found_words(doc.get('file'))
+
 # ------------------------------------------------------------------ a PDF edited by hand (handedit.py, docs/hand-edits.md)
 def edited_dir(s):
     """Where Bring Back an Edited PDF keeps its uploads: the uploads folder's .edited/, a dot-folder, so an edited copy is
@@ -355,7 +384,7 @@ def hand_edits(s, R, rec, al=None):
         rel = os.path.relpath(os.path.abspath(P), os.path.abspath(s['runs'])).replace(os.sep, '/') if P else ''
         if st == 'not started' and rel in busy: st = 'being prepared'
         to = (load(os.path.join(P, '_handedit', 'hand_edit.json')) or {}).get('to') if st == 'not started' else None
-        kids.append({'label': c['label'], 'when': c['when'], 'by': c['by'],
+        kids.append({'label': c['label'], 'when': c['when'], 'by': c['by'], 'base': c.get('base'),
                      'note': c['note'], 'state': st, 'url': run_url(s, P) if st in ('finished', 'waiting for its review') else None,
                      'startable': st == 'not started' and to == 'review'})
     par = EL.parent(R, rec)
@@ -380,12 +409,18 @@ def resume_bring_back(s, run, R, label):
     f = os.path.join(P, '_handedit', (he.get('edited') or {}).get('file') or '')
     if not os.path.isfile(f): raise ValueError(f'The edited PDF of "{label}" is missing from its folder: bring it back again.')
     argv = [sys.executable, 'handedit.py', 'import', R, f, '--by', he.get('by') or '', '--note', he.get('note') or '', '--label', label]
+    if he.get('base') == 'original':                   # the same base again, with the original found afresh (#194)
+        op, why = original_for_edit(s, R, rec)
+        if not op: raise ValueError(why)
+        argv += ['--base', 'original', '--base-pdf', op]
     return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring Back an Edited PDF',
                        child=os.path.relpath(P, s['runs']).replace(os.sep, '/'))
 
-def start_bring_back(s, run, R, name, by, note):
+def start_bring_back(s, run, R, name, by, note, base='output'):
     """Bring Back an Edited PDF: handedit.py import of a PDF in the uploads folder, as a new run beside this one that stops for
-    its review (no AI call, $0; a paid run stays a terminal command). Refused, with words for the dialog, before anything runs."""
+    its review (no AI call, $0; a paid run stays a terminal command). base: 'output' (the edit was made from the run's result) or
+    'original' (#194: from its original, which the app finds by sha256 and passes as --base-pdf). Refused, with words for the
+    dialog, before anything runs."""
     rec = load(os.path.join(R, 'record.json'))
     if not rec: raise ValueError('This run is not finished: bring an edited PDF back to a finished run.')
     if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so an edited copy can\'t be compared with its result.')
@@ -397,19 +432,27 @@ def start_bring_back(s, run, R, name, by, note):
     for v, what in ((by, 'who edited the PDF'), (note, 'what was changed')):
         if not isinstance(v, str) or not v.strip(): raise ValueError(f'Say {what}.')
         if '\n' in v.strip() or len(v.strip()) > 200: raise ValueError(f'Say {what} in one line of at most 200 characters.')
+    if base not in ('output', 'original'): raise ValueError('Say which PDF the edit was made from: the remediated PDF or the original.')
     if not isinstance(name, str) or not name.lower().endswith('.pdf'): raise ValueError('Choose the edited PDF from the uploads folder.')
     p = config.entry(edited_dir(s), name) if s.get('uploads') else None   # a name from the folder's listing only, never a path
     if not p or not os.path.isfile(p): raise ValueError(f'"{name}" is not in the uploads folder: save it there, then try again.')
     h = hashlib.sha256()
     with open(p, 'rb') as f:
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
-    if h.hexdigest() == (ds['sha'] or (rec.get('document') or {}).get('output_sha256')):
+    orig = None
+    if base == 'original':
+        orig, why = original_for_edit(s, R, rec)
+        if not orig: raise ValueError(why)
+        if h.hexdigest() == (rec.get('document') or {}).get('sha256'):
+            raise ValueError(f'"{name}" is the same file as this run\'s original: nothing was edited.')
+    elif h.hexdigest() == (ds['sha'] or (rec.get('document') or {}).get('output_sha256')):
         raise ValueError(f'"{name}" is the same file as this run\'s result: nothing was edited.')
     import handedit as HE
-    base = 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'); label, n = base, 1
-    while os.path.exists(HE.child_dir(R, rec, label)[0]): n += 1; label = f'{base}-{n}'
+    stem = 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'); label, n = stem, 1
+    while os.path.exists(HE.child_dir(R, rec, label)[0]): n += 1; label = f'{stem}-{n}'
     C = HE.child_dir(R, rec, label)[0]
     argv = [sys.executable, 'handedit.py', 'import', R, p, '--by', by.strip(), '--note', note.strip(), '--label', label]
+    if orig: argv += ['--base', 'original', '--base-pdf', orig]
     return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring Back an Edited PDF',
                        child=os.path.relpath(C, s['runs']).replace(os.sep, '/'))
 
@@ -677,8 +720,7 @@ def first_original(s, R):
     p = find_original(s, sha, name)
     if p: return p, None
     if moved_words(s, sha): return None, moved_words(s, sha).replace('"Review Again" requires', 'Applying the reviewed decisions requires')
-    return None, (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
-                  'Put a copy of it in one of them, then try again.')
+    return None, not_found_words(name)
 
 def waiting_title(run, R):
     """A waiting run's heading: the original's file name (intake's record, else the path kept at the stop), else the run."""

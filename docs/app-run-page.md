@@ -64,7 +64,9 @@ The work-order review page has the same section, where **Record Verdict** record
 
 1. Download the current version with **Download the Remediated PDF**. Each such download is logged as an export of the run (with no name: the app has no logins).
 2. Edit it in Acrobat with text recognition off (Edit, then Edit settings, uncheck **Recognize scanned text**).
-3. Select **Bring Back an Edited PDF**, choose the edited file (**Edited PDF**), and fill in **Edited By** and **What You Changed**. **Bring Back** uploads the file, showing "Uploading… N%". Cancel or Escape stops the upload.
+3. Select **Bring Back an Edited PDF**, choose the edited file (**Edited PDF**), and fill in **Edited By** and **What You Changed**. Under **Made From**, keep **The Remediated PDF** for a copy of the result, or choose **The Original PDF** for an edit of the original. **Bring Back** uploads the file, showing "Uploading… N%". Cancel or Escape stops the upload.
+
+An edit of the original is checked against the file the run was made from, which the app finds itself; if it can't, it says so before anything runs. The earlier decisions are carried onto it by what they are about (see [Starting from the original](hand-edits.md#starting-from-the-original)).
 
 The new run is made beside this one, with no AI call ($0), and this run is not changed. The job's card then has **Open the Edited Run**, where the new run waits for **Open the Review Page** like any run stopped for review. **Finish Review** applies it at once.
 
@@ -77,7 +79,7 @@ It is refused, with the reason in the dialog, when:
 
 The full pipeline with a new AI call is not offered here, because a job cannot answer the cost question. Use `handedit.py import … --to pipeline` in a terminal.
 
-**Edited Copies** lists the runs made from edited copies of this one: who, when, the note, and its state:
+**Edited Copies** lists the runs made from edited copies of this one: which PDF the edit was made from (the result or the original), who, when, the note, and its state:
 - **finished** or **waiting for its review**, with **Open**
 - **being prepared:** its job is running
 - **not started:** brought back but never run (`handedit.py import --no-run`, or a job that failed or was stopped), with **Start**, which runs the same import again. A copy brought back for the full pipeline says to start it in a terminal, because it is a paid call.
@@ -228,7 +230,7 @@ How:
 - **`POST /api/run/<run>/ship`** is "Mark as Shipped" (`{by, note, shown_sha256}`; refused unless the gate is open), through `review/manual.py` `ship()`. Nothing in `release/shipped/` is served; the accessibility statement was dropped (see [Accessibility evaluation and release](evaluation.md#the-accessibility-statement-dropped)).
 - **`POST /api/run/<run>/remove-older-pdfs`** is "Clean Up Space" (`{by, chosen: [{id, sha256}]}`: the versions selected, each with the hash shown; refused when none is selected or one changed), through `review/prune.py` in the app's process.
 - **`POST /api/run/<run>/upload`** takes the edited PDF's own bytes (`Content-Type: application/pdf`, `X-Pdfrem-Upload: 1` as "Upload a PDF" sends, its name percent-encoded in `X-File-Name`, at most `upload_max_mb`; it must start with `%PDF-`). It is streamed into `uploads/.edited/`, and answers `{file, sha256, size}`. An upload that stops partway leaves nothing.
-- **`POST /api/run/<run>/bring-back`** is **Bring Back an Edited PDF** (`{file, by, note}`: a file name from `uploads/.edited/`'s own listing, never a path; or `{resume: label}`, **Start** for an edited copy never run), queued as a job. It answers 409 with the reason before anything runs.
+- **`POST /api/run/<run>/bring-back`** is **Bring Back an Edited PDF** (`{file, by, note, base}`: a file name from `uploads/.edited/`'s own listing, never a path; `base` is `output` (the default) or `original`, and the app finds the original by its sha256 and passes it as `--base-pdf`; or `{resume: label}`, **Start** for an edited copy never run), queued as a job. It answers 409 with the reason before anything runs.
 - **`POST /api/run/<run>/ai-estimate`** and **`POST /api/run/<run>/ai-check`** (`{fingerprint}`) are **Get an Estimate** and **Draft with the AI** for an edited copy waiting for its review: a free `handedit_check.py --dry-run` job, then a `spend` job of its own through `webapp/spend.py` (`authorize_handedit_check`), bound to the estimate shown. Both answer 409 with the reason for any other run.
 - **`POST /api/run/<run>/ai-ask-estimate`** (`{asks}`) and **`POST /api/run/<run>/ai-ask`** (`{fingerprint, asks}`) are **Get an Estimate** and **Ask the AI** under **Ask the AI for More**, offered after a finished check ([Asking the AI for more](hand-edits.md#asking-the-ai-for-more)): a free `handedit_check.py --asks … --dry-run` job, then a `spend` job of its own, bound to the estimate and to the requests it was made for. A changed request after the estimate answers 409.
 - **`/run/<run>/checks`** is the Accessibility Evaluation page ([The accessibility evaluation](evaluation.md)). `/run/<run>/checks/` (with a slash) redirects to it, so the page's return after "Record" (relative to its own address) never lands elsewhere. `GET /api/run/<run>/checks` is its data, and `POST /api/run/<run>/checks/draft` and `/checks/record` its saves (JSON from the app's own pages only, as every POST).

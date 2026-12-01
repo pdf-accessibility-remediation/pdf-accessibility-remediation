@@ -209,6 +209,10 @@ To edit the original instead of the remediated result:
 
 The original is checked against `record.json` (`document.sha256`).
 
+**In the app,** select **Bring Back an Edited PDF** and, under **Made From**, choose **The Original PDF**. The app finds the original itself: the copy it keeps with the run, else a copy in the folder of original PDFs or of uploads. It uses a copy only when it is the file the run was made from.
+
+If no such copy is found, the app says so before anything runs: put a copy in one of those folders and try again. **Edited Copies** on the run page, and the summary on the review page, say which PDF the edit was made from.
+
 An editor's save gives every object another number, so the earlier run's decisions can't be found by number. They are matched to the edited PDF by what each one is about, at no cost and with no AI request:
 
 | Decision about | Matched by |
@@ -228,7 +232,7 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 - **Some tag changes are not listed.** Images, figure tags, text, reading order, tables, headings and removed tags are compared. A tag given another role (a paragraph made a list item, say), alt text changed on a figure whose image stayed the same, attributes other than a table cell's scope and spans, and form fields are not. Tags are matched by their text, so two tags with the same text that swap places are not seen.
 - **What is not listed still shows its effect.** The new run's audit, veraPDF and the review show it, and your `--note` says what you changed.
 - **Image resolution is measured, not image quality.** The check reads the pixels stored in the PDF. An image that was enlarged before it went into the PDF passes, and heavy compression isn't judged. Scanned PDFs are left out, because intake already flags scans under 300 dpi (see [Intake](intake.md)). So are scanned pages that intake kept as figures (a plate, a map or a photo page), whole-page figures, images under an inch across and drawings that hold no image.
-- **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`), `--base original` and `--label` are terminal options.
+- **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`) and `--label` are terminal options. The app can start from the result or from the original, and it finds the original itself.
 - **Carrying by content is a best guess.** A decision follows a text or picture, so an edit that changes that text, or a decision about the same words in two places, is left to you. The OCR word readings, page readings and language parts of the earlier run are never carried.
 - **PDF 2.0.** An edited file saved as PDF 2.0 is refused (exit 3; see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)).
 
