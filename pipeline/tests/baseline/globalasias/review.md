@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run November 30, 2026, at 12:25 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 1, 2026, at 1:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.231 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.3s · audit 40.2s · reuse saved reply 1.3s · apply 112.8s · verify 60.2s · total 215.8s
+Time: intake 1.8s · audit 57.6s · reuse saved reply 1.4s · apply 148.5s · verify 72.9s · total 282.2s
 
 ## Overview
 
@@ -318,11 +318,14 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: joined existing Link | 4029 |
 | links: URL-only description replaced by the sentence around it | 19 |
 | structure: empty tag removed (proven empty) | 1 |
+| split words: word joined inside a line (spoken text) | 1480 |
 | hyphens: word joined across a line end (spoken text) | 1780 |
 | language: /Lang spelling tidied | 32 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
 
 Line-end hyphens (checklist 3.3): 1,780 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 237 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 86 were refused by a check).
+
+Words split inside a line (checklist 3.3–3.5): 1,480 of 1,577 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 97 are left as printed.
 
 ## Accessibility Evaluation
 

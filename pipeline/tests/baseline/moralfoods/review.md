@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 1, 2026, at 12:38 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 1, 2026, at 1:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 51.4s · reuse saved reply 1.3s · apply 138.3s · verify 53.7s · total 245.5s
+Time: intake 0.9s · audit 63.1s · reuse saved reply 1.3s · apply 162.9s · verify 56.8s · total 285.0s
 
 ## Overview
 
@@ -333,10 +333,13 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | artifact: untagged path with no content (rule, border, line) | 12 |
 | hyphens: word joined across a line end (spoken text) | 1553 |
 | spoken text: placed on the corrected words | 16 |
+| split words: word joined inside a line (spoken text) | 1 |
 | tag tree index: entries repaired | 1 |
 | tab order: /Tabs /S set on pages with annotations | 1 |
 
 Line-end hyphens (checklist 3.3): 1,553 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 103 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 22 were refused by a check).
+
+Words split inside a line (checklist 3.3–3.5): 1 of 2 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 1 is left as printed.
 
 ## Accessibility Evaluation
 

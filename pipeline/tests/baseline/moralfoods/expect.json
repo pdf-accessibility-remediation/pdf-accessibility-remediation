@@ -37,6 +37,7 @@
    "notes: Note with /ID": 838,
    "order: empty container removed": 8,
    "order: figure moved to its page": 7,
+   "split words: word joined inside a line (spoken text)": 1,
    "spoken text: placed on the corrected words": 16,
    "structure: empty tag removed (proven empty)": 7,
    "tab order: /Tabs /S set on pages with annotations": 1,
@@ -115,7 +116,7 @@
    "P": 1859,
    "Reference": 34,
    "Sect": 8,
-   "Span": 4415,
+   "Span": 4416,
    "TOC": 1,
    "TOCI": 34
   },

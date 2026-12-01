@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 1, 2026, at 12:38 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.232 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 1, 2026, at 1:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.232 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 39.8s · reuse saved reply 1.4s · apply 96.6s · verify 46.2s · total 184.7s
+Time: intake 0.7s · audit 49.4s · reuse saved reply 1.3s · apply 119.9s · verify 58.5s · total 229.8s
 
 ## Overview
 
@@ -447,10 +447,13 @@ Each one:
 | heading: ActualText | 6 |
 | spoken text: placed on the corrected words | 8 |
 | hyphens: word joined across a line end (spoken text) | 1258 |
+| split words: word joined inside a line (spoken text) | 990 |
 | tag tree index: entries repaired | 2 |
 | tab order: /Tabs /S set on pages with annotations | 194 |
 
 Line-end hyphens (checklist 3.3): 1,258 of 1,406 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 148 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 7 sit at a page or column break, or have something between the halves; 5 have a half cut short by a space inside the word; 63 were refused by a check).
+
+Words split inside a line (checklist 3.3–3.5): 990 of 1,074 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 84 are left as printed.
 
 ## Accessibility Evaluation
 

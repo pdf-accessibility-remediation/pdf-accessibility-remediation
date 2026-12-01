@@ -17,6 +17,7 @@
    "links: joined existing Link": 4029,
    "notes: Note with /ID": 57,
    "retype → H4": 3,
+   "split words: word joined inside a line (spoken text)": 1480,
    "structure: empty tag removed (proven empty)": 1,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 242
   },
@@ -94,7 +95,7 @@
    "Link": 4019,
    "Note": 57,
    "P": 2289,
-   "Span": 3745,
+   "Span": 5225,
    "TOC": 10,
    "TOCI": 78
   },
