@@ -105,6 +105,15 @@ def test_spaces_only_carried_on_the_label_run(tmp_path):
     assert log['spoken_text']['narrowed'] == 1
 
 
+def test_white_space_at_a_runs_edge_is_spoken(tmp_path):
+    """moralfoods PDF 102: a title run that starts with space characters, carried whole: its spoken text keeps one space
+    there, so the label and the title don't run together."""
+    src = hyphenpdf.build(str(tmp_path / 'c2.pdf'), [{'text': '4', 'parent': 'H'}, {'text': '  Eating Well', 'parent': 'H'}, 'NL',
+                                                      {'text': 'Chinese Nutrition', 'parent': 'H'}], parents=H2)
+    out, log, ver = go(tmp_path, src, '4 Eating Well Chinese Nutrition')
+    assert log['spoken_text']['items'][0]['outcome'] == 'narrowed'
+
+
 def test_not_needed_when_the_print_already_reads_so(tmp_path):
     src = hyphenpdf.build(str(tmp_path / 'd.pdf'), [{'text': 'Part II ', 'parent': 'H'}, 'NL', {'text': 'Corpse  Disease', 'parent': 'H'}], parents=H2)
     out, log, ver = go(tmp_path, src, 'Part II Corpse Disease')

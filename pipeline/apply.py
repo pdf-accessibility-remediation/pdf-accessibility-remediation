@@ -1096,7 +1096,10 @@ SP_WHY = {'link': 'the words sit inside a link', 'picture': 'it holds a picture 
 SP_ROLE = {'H': 'heading', 'P': 'paragraph', 'TOCI': 'contents entry', 'TOC': 'contents', 'LI': 'list item', 'Lbl': 'label',
            'TD': 'table cell', 'TH': 'table cell', 'Caption': 'caption', 'Span': 'text'}
 def sp_role(o):
-    t = mapped(S(o))
+    """The element's role in plain words, through the file's role map as it stands now (the work order's rolemap changes it)."""
+    rm = st.get('/RoleMap') or {}
+    t, seen = S(o), set()
+    while ('/' + t) in rm and t not in seen and not re.fullmatch(r'H\d?|P|TOCI?|LI|Lbl|TD|TH|Caption|Span', t): seen.add(t); t = str(rm['/' + t]).lstrip('/')
     return 'heading' if re.fullmatch(r'H\d?', t) else SP_ROLE.get(t, 'element')
 def _sp_why(why):
     """A refusal reason as review.md and the review page show it (plain words)."""
@@ -4645,8 +4648,8 @@ def plan_heading_spoken(og):
         else: merged.append([a, b])
     groups = []
     for a, b in merged:
-        lead = any(side == 'lead' and i == a for p, i, side in carried)
-        trail = any(side == 'trail' and p == b for p, i, side in carried)
+        lead = any(side == 'lead' and i == a for p, i, side in carried) or not ac[a]['text'].strip()    # white space the Span covers at
+        trail = any(side == 'trail' and p == b for p, i, side in carried) or not ac[b]['text'].strip()  #   its edge is spoken as one space
         idx = [q for q in range(a, b + 1) if ac[q]['text'].strip()]
         gsp = spokenwords.slice_of(an, spoken, idx, lead, trail)
         gcs = [ac[q] for q in idx]
@@ -4743,7 +4746,7 @@ def spoken_finish():
     for it in SPOKEN['items']:                     # where verify finds the element: its runs now, and its type (objects are numbered anew on save)
         el = _SP_EL.get(it['obj'])
         if el is None: continue
-        it['S'] = S(el)
+        it['S'] = S(el); it['role'] = sp_role(el)          # its role after retypes and role maps (a styled P becomes a heading)
         it['keys'] = [[p_, (sk[0] if isinstance(sk, tuple) else sk), m] for p_, sk, m in desc_runs(el, eff_pg.get(el.objgen))]
     by_obj = {x['obj']: x for x in SPOKEN['items']}
     for x in (log.get('actual_text_checked') or {}).get('accepted_different') or []:
