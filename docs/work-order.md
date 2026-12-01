@@ -109,7 +109,8 @@ the language of any word inside it. The executor puts it only on the words that 
 printed characters elsewhere, white space collapsed) and compares it with the accepted spoken text; it reads the
 characters pdfplumber reads, so spoken text set inside the page content (a publisher's U+00AD spans, OCR-word spans) is
 not part of that reading. It also checks every placed Span and counts the language, pair and spoken-text tags that sit
-under another element's spoken or alt text, which must be 0.
+under another element's spoken or alt text, which must be 0. That count is made only on books whose work order has
+spoken text (review 04 L3): the line-end pairs' and split words' own checks cover the other books.
 
 ### Words broken by a hyphen at a line end
 
@@ -154,12 +155,15 @@ words in pieces (#177, Executor: join words split by a space inside a line for s
 ("Japanese"), on every book (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1), so no
 person's approval is needed.
 - A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
-  each side. A marked space after a real space (the start of a word) is not one.
+  each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space). A marked space
+  after a real space (the start of a word), at a line change, in a table cell or across a real gap is two words, not one.
 - Found in the page's content and in forms the page draws once; a word in a form drawn more than once, or a stream whose
   characters don't line up with its content, is left as printed and counted.
 - The Span is cut once per text object (`lib/mcsplit.py`'s crossing cuts) and written in the language step's late pass
   like a line-end pair, with the same language cases: a word the language step tagged whole keeps its language on the
-  joined Span. A word a line-end pair or a heading's spoken text (#180) already covers is left to them.
+  joined Span. A word a line-end pair or a heading's spoken text (#180) already covers is left to them. When a run's split
+  is refused at one place, only the word or pair whose own place it was is taken out; when a page would draw differently,
+  its split words are tried out first, then its pairs with the split words put back, and only then both.
 - A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
   pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
   counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left.

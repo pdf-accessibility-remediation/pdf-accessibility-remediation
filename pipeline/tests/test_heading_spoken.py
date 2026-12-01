@@ -103,6 +103,7 @@ def test_spaces_only_carried_on_the_label_run(tmp_path):
     out, log, ver = go(tmp_path, src, 'Part II Corpse Disease')
     assert tree(out) == (None, [('/Span', 'Part II ', None, [('mc', 0)]), ('mc', 1)])
     assert log['spoken_text']['narrowed'] == 1
+    assert SW.placed_words(log['spoken_text']['items'][0]) == 'A space is added after “Part II”'
 
 
 def test_white_space_at_a_runs_edge_is_spoken(tmp_path):
@@ -217,6 +218,10 @@ def test_placed_words():
     assert SW.placed_words({'outcome': 'whole', 'role': 'contents entry', 'why': 'the words sit inside a link'}) == \
         'Applied to the whole contents entry: the words sit inside a link'
     assert SW.placed_words({'obj': '9 0', 'page': 3}) == 'Applied to all of its text'          # L6: a record from before #180
+    assert SW.placed_words({'outcome': 'narrowed', 'groups': [{'printed': 'and Solidarity', 'space': 'after'}]}) == \
+        'A space is added after “and Solidarity”'                                            # review 04 L4
+    assert SW.placed_words({'outcome': 'narrowed', 'groups': [{'printed': 'ChaPter 6'}, {'printed': 'Kūkai’s Irrigation', 'space': 'before'}]}) == \
+        'Applied to “ChaPter 6” only; a space is added before “Kūkai’s Irrigation”'
 
 
 def test_mark_spoken_reads_the_result(tmp_path):

@@ -148,8 +148,10 @@ Each card has labeled lines:
 - **What this does:** a plain-language description of the effect, written by the page for each kind of decision, not by the AI
 - **Change**, or **Original** and **AI's choice**
 - **Result** (a "Spoken text" card, once a result exists: "Review Again"): where the executor put that spoken text, in
-  plain words (#180): "Applied to “ChaPter 6” only", "Not needed: the printed words already read this way", or "Applied
-  to the whole heading: the words sit inside a link" (the element named by its role: heading, paragraph, contents entry).
+  plain words (#180): "Applied to “ChaPter 6” only", "A space is added after “Part II”" (when the only change is the
+  space between a label and its title), "Not needed: the printed words already read this way", or "Applied to the whole
+  heading: the words sit inside a link" (the element named by its role: heading, paragraph, contents entry). Book text is
+  quoted as it reads, with spaces at its gaps.
   A result from before #180 reads "Applied to all of its text"
 - **AI's reason:** the AI's own short `why`
 

@@ -4675,9 +4675,11 @@ def plan_heading_spoken(og):
         gsp = spokenwords.slice_of(an, spoken, idx, lead, trail)
         gcs = [ac[q] for q in idx]
         if not gcs or not hyphens.spoken_matches_print(gsp, gcs): return SP_WHY['match']
-        groups.append((a, b, gsp))
+        only_space = not any(an['word'][q] in an['differ'] for q in range(a, b + 1) if an['word'][q] is not None)   # review 04 L4
+        groups.append((a, b, gsp, ('after' if trail else 'before') if only_space else None))
     hids = []
-    for a, b, gsp in groups:
+    sp_kind = {}
+    for a, b, gsp, space in groups:
         gall = ac[a:b + 1]
         keys = []
         for c in gall:
@@ -4741,14 +4743,15 @@ def plan_heading_spoken(og):
         hid = len(HY_CAND); HY_CAND[hid] = ('heading', pno)
         fail = []
         printed = ''.join(c['text'] for c in gall)
+        shown = GT([c for c in gall]).strip() or printed.strip()          # review 04 L5: quoted as the gap text reads it
         r_ = plan_spoken_span(pno, hid, o, keys, gall, fx, sk, wrapped, {sp_.objgen: [m] for m, sp_ in wrapped.items()}, None,
                               lambda why, detail=None: fail.append(why), False, SPOKEN,
-                              {'form': printed.strip(), 'text': printed, 'spoken': gsp}, kind='heading', part_extra={'cross': True})
+                              {'form': shown, 'text': printed, 'spoken': gsp}, kind='heading', part_extra={'cross': True})
         if r_ is None:
             P['hids'] = hids; P['item']['detail'] = fail[0] if fail else None; return {'link': SP_WHY['link'], 'spoken_owner': SP_WHY['picture']}.get(fail[0] if fail else '', SP_WHY['separate'])
-        r_['element'] = og; hids.append(hid)
+        r_['element'] = og; hids.append(hid); sp_kind[hid] = space
     P['hids'] = hids
-    P['item']['groups'] = [{'printed': _HY_BY[h]['form'], 'spoken': _HY_BY[h]['spoken']} for h in hids]
+    P['item']['groups'] = [{'printed': _HY_BY[h]['form'], 'spoken': _HY_BY[h]['spoken'], **({'space': sp_kind[h]} if sp_kind.get(h) else {})} for h in hids]
     SPOKEN['groups'] += len(hids)
     return None
 

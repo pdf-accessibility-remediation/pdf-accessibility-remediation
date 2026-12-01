@@ -105,8 +105,15 @@ def placed_words(item):
     no outcome and reads as the whole element's (L6)."""
     oc = (item or {}).get('outcome')
     if oc == 'narrowed':
-        gs = [g.get('printed') or '' for g in item.get('groups') or [] if (g.get('printed') or '').strip()]
-        if gs: return 'Applied to ' + ' and '.join(f'“{g}”' for g in gs) + ' only'
+        gs = [g for g in item.get('groups') or [] if (g.get('printed') or '').strip()]
+        words = [g['printed'] for g in gs if not g.get('space')]
+        spaces = [g for g in gs if g.get('space')]             # review 04 L4: a group that only carries a space the print lacks
+        out = []
+        if words: out.append('Applied to ' + ' and '.join(f'“{w}”' for w in words) + ' only')
+        if spaces:
+            s_ = ' and '.join(f'{g["space"]} “{g["printed"]}”' for g in spaces)
+            out.append(('a space is added ' if words else 'A space is added ') + s_)
+        if out: return '; '.join(out)
     if oc == 'not_needed': return 'Not needed: the printed words already read this way'
     role = (item or {}).get('role')
     whole = f'Applied to the whole {role}' if role and role != 'element' else 'Applied to all of its text'
