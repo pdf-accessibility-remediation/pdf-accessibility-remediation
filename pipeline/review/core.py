@@ -869,6 +869,25 @@ def hand_edit_tags(he):
                                for x in hd if x.get('change') == 'level'],
             'tags_removed': total('tags_removed'), 'removed_pages': pages('tags_removed')}
 
+CARRY_HOW = {'image': 'the same picture', 'text': 'the same text', 'position': 'the same place on the page'}
+def carry_marks(items, he, carry):
+    """A PDF edited from the original (#105): the earlier decisions decide.py matched by content (run.json `carry`) are ordinary
+    cards, marked `carried_from_parent` and put in Check First, since a match is no longer certain; what matched nothing is
+    listed in the summary (he['not_carried']) with its reason, and a person decides it."""
+    if not isinstance(carry, dict): return
+    marks, keys = carry.get('items') or {}, set(carry.get('keys') or [])
+    n = 0
+    for it in items:
+        m = marks.get(it['id'])
+        if m is None and it['id'].split(':')[0] not in keys: continue
+        m = m or {}
+        it['context']['carried_from_parent'] = {'how': CARRY_HOW.get(m.get('how')), 'page_before': m.get('page_before'), 'page': m.get('page')}
+        it['priority'] = 1; n += 1
+    he['carried_cards'] = n
+    he['not_carried'] = [{'label': x.get('label') or 'a decision', 'page': x.get('page'), 'why': x.get('why') or 'no reason was recorded'}
+                         for x in carry.get('not_carried') or []]
+    if carry.get('why'): he['carry_why'] = carry['why']
+
 def carried_words(key, v):
     """A carried decision in plain words, for the Edited by Hand summary: "contents pages (PDF 6–11)"."""
     def span(ps):
@@ -1183,6 +1202,7 @@ def prepare(R, pdf):
         carried = [k for k in run.get('carried_from_parent') or [] if k in ai]
         he['carried'] = [{'key': k, 'what': carried_words(k, ai[k])} for k in carried]
         items[:] = [it for it in items if it['id'] not in {f'key:{k}' for k in carried}]
+        carry_marks(items, he, run.get('carry'))     # #105: decisions matched by content onto an edited original, as cards
         he['earlier'] = earlier_review(raw)          # the decisions it came from, for reference only
         if he['earlier'] and he['parent_pages_same']:   # a check card that comes back shows the note it had (it is still marked anew)
             prev = {x['id']: x for x in he['earlier']['items'] if x.get('note')}

@@ -777,6 +777,17 @@ if he:                                                # handedit.py import: what
         L += ['- Carried from that run\'s work order, since the pages are the same: '
               + ' and '.join({'sections': 'which pages are contents, notes and index', 'links': 'its fixes to contents link text'}.get(k, f'`{k}`')
                              for k in run['carried_from_parent']) + ' (applied without a review card: nothing to decide). Its other decisions are already in the file.']
+    cy = run.get('carry') or {}                       # #105: matched by content onto an edited original
+    if cy.get('why'): L += [f'- No earlier decision was carried onto this PDF: {cy["why"]}.']
+    elif cy.get('items') is not None and (cy['items'] or cy.get('keys') or cy.get('not_carried')):
+        done = {d.get('id'): d.get('status') for d in ((rv_session or {}).get('decisions') or [])}
+        mine = [i for i in cy['items']] + [i for i in done if i.split(':')[0] in (cy.get('keys') or [])]
+        seen = sum(1 for i in set(mine) if done.get(i) in ('approved', 'changed', 'rejected', 'seen'))
+        L += [f'- Carried from that run\'s work order by matching what each decision is about (the same picture, text or place), not its object number: '
+              f'{len(set(mine))} decision{"s" if len(set(mine)) != 1 else ""} came back as review cards, of which {seen} {"was" if seen == 1 else "were"} reviewed.'
+              + (f' {len(cy["not_carried"])} did not match and were left to the reviewer: '
+                 + '; '.join(f'{excerpt(x.get("label") or "a decision", n=50)}' + (f' ({pg(x["page"])})' if x.get('page') else '') + f', {x.get("why") or "no reason recorded"}'
+                             for x in cy['not_carried'][:12]) + ('; and more' if len(cy['not_carried']) > 12 else '') + '.' if cy.get('not_carried') else '')]
     who_ = (rv or {}).get('reviewer') or 'the reviewer'
     def drafted(it):
         """An alt text the AI drafted (hand_edit.ai_check) and the reviewer approved or changed, in words; '' for any other."""

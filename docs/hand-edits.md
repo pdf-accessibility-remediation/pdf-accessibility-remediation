@@ -82,9 +82,9 @@ The empty work order does take two decisions from the run it came from, when the
 
 Both are by page number, so they still fit. `apply.py` redoes every link's description on each run, and without them a contents link would lose its "Chapter title, page 12" description. They are listed in `record.json` `run.carried_from_parent` and in `review.md`'s "Edited by hand" section.
 
-No decision by object number is carried, because an edited file's object numbers differ.
+No decision by object number is carried from the remediated result, because it already holds them. An edited **original** (`--base original`, below) holds none of the earlier fixes, so there they are carried by what they are about.
 
-Choose `pipeline` when the edit was large, for example new pages, or when the edited file is the **original** (`--base original`, below), which holds none of the earlier fixes.
+Choose `pipeline` when the edit was large, for example new pages, or when you want the AI to decide the whole PDF again.
 
 ## Figures whose image changed
 
@@ -207,7 +207,21 @@ To edit the original instead of the remediated result:
 - export it with `export RUN --original --pdf ORIGINAL.pdf`;
 - bring it back with `import RUN EDITED.pdf --base original --base-pdf ORIGINAL.pdf …`.
 
-The original is checked against `record.json` (`document.sha256`). The run's earlier work order is not carried over, because the edited file's object numbers differ. Use `--to pipeline`, unless you will make every decision yourself on the review page.
+The original is checked against `record.json` (`document.sha256`).
+
+An editor's save gives every object another number, so the earlier run's decisions can't be found by number. They are matched to the edited PDF by what each one is about, at no cost and with no AI request:
+
+| Decision about | Matched by |
+|---|---|
+| A figure (alt text, decoration, moved to the start) | The same picture, by a fingerprint of its image |
+| A heading or paragraph (level, spoken text, decoration) | The same text, once in each PDF |
+| A table, or a list that is not one | The same cell or item text, else the same place on the same page |
+
+A match must be unique. A repeated text or picture is decided by its page only when both PDFs have the same number of pages and of such items there. Decisions by page (contents pages, running-head rules) are carried only when the number of pages is the same; decisions by style (heading levels by style, the title, the language) are carried as they are.
+
+What matches comes back as an ordinary card marked "Carried From the Earlier Run", in Check First, because a match is less certain than the AI's own answer. It is applied unless you change or reject it.
+
+What matches nothing, for example a figure whose image you replaced, is listed in the summary with the reason, and you decide it yourself. If the earlier run's files can't be read, nothing is carried and the summary says why. Use `--to pipeline` to have the AI decide the whole PDF again.
 
 ## Limits
 
@@ -215,9 +229,18 @@ The original is checked against `record.json` (`document.sha256`). The run's ear
 - **What is not listed still shows its effect.** The new run's audit, veraPDF and the review show it, and your `--note` says what you changed.
 - **Image resolution is measured, not image quality.** The check reads the pixels stored in the PDF. An image that was enlarged before it went into the PDF passes, and heavy compression isn't judged. Scanned PDFs are left out, because intake already flags scans under 300 dpi (see [Intake](intake.md)). So are scanned pages that intake kept as figures (a plate, a map or a photo page), whole-page figures, images under an inch across and drawings that hold no image.
 - **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`), `--base original` and `--label` are terminal options.
+- **Carrying by content is a best guess.** A decision follows a text or picture, so an edit that changes that text, or a decision about the same words in two places, is left to you. The OCR word readings, page readings and language parts of the earlier run are never carried.
 - **PDF 2.0.** An edited file saved as PDF 2.0 is refused (exit 3; see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)).
 
 ## For developers
+
+### Carrying decisions onto an edited original (#105)
+
+`decide.py --no-model` calls `lib/carryover.py` when `hand_edit.json` has `base: original`. `pick_files` takes the earlier run's pipeline input from `reviews/basis.json` (only while its sha256 is the recorded one) and the file the new run's digest was made from.
+
+`carry` matches each object-keyed entry of the parent's `record.json` `workorder` (`alt`, `retype`, `actual_text`, `tables`, `flatten`, `keep_lists`, `artifacts.elements`, `move_to_document_start`) with `handedit.figures` (image sha256) and `tagdiff.walk` (role and text without white space, cell text for tables; each element carries its `obj`).
+
+The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `not_carried` and, when nothing could be matched, `why`. `core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3.
 
 ### What is recorded
 

@@ -945,6 +945,9 @@ function handSummary() {
     ((he.ai_reads_as || {})[String(x.page)] ? ' Read again, the picture shows “' + esc(he.ai_reads_as[String(x.page)]) + '”.' : '') + ' Compare it with the print.');
   return '<div class="he-sum"><dl class="fields">' + rows.join('') + '</dl><h3>' + esc(tc('What the edit changed')) + '</h3>' +
     (li.length ? '<ul>' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="ctx">' + (he.tags_compared ? 'No figure, image, text or tag change was found.' : 'No figure, image or text change was found.') + '</p>') +
+    (he.carried_cards ? '<p>' + plural(he.carried_cards, 'decision', 'decisions') + ' from the earlier run were matched to this PDF by what they are about and are in Check First. Each is applied unless you change or reject it.</p>' : '') +
+    (he.carry_why ? '<p>No earlier decision was matched to this PDF: ' + esc(he.carry_why) + '.</p>' : '') +
+    ((he.not_carried || []).length ? '<p>Not carried from the earlier run (decide these yourself):</p><ul>' + he.not_carried.map(x => '<li><b>' + esc(x.label) + '</b>' + (x.page ? ' (PDF ' + esc(x.page) + ')' : '') + ': ' + esc(x.why) + '.</li>').join('') + '</ul>' : '') +
     ((he.carried || []).length ? '<p>Carried from the earlier run, no action needed: ' + esc(he.carried.map(c => c.what).join('; ')) +
       ', so the contents links keep their descriptions.</p>' : '') +
     '<h3>' + esc(tc('Still to review')) + '</h3><ul id="heTodo">' + todoHtml() + '</ul></div>';
@@ -1507,6 +1510,7 @@ function card(it) {
     '<label><input type="radio" name="st-' + esc(it.id) + '" data-act="status" value="' + v + '"' + (st === v ? ' checked' : '') + '> ' + l + '</label>').join('') +
     '<button type="button" class="clear" data-act="clear"' + (st ? '' : ' hidden') + ' title="Clear this choice: back to not reviewed">Clear</button></div>';
   if (it.edit && !SEEN_ONLY.has(it.key)) h += '<div class="edit"' + (st === 'changed' ? '' : ' hidden') + '><div class="edit-label">New Value</div>' + editor(it, d) + '</div>';
+  if (c.carried_from_parent) { const cf = c.carried_from_parent; h += '<div class="ctx"><b>' + esc(tc('Carried from the earlier run')) + '</b>' + (cf.how ? ': matched by ' + esc(cf.how) : '') + (cf.page_before && cf.page && cf.page_before !== cf.page ? ' (PDF ' + esc(cf.page_before) + ', now PDF ' + esc(cf.page) + ')' : '') + '. The edit may have changed what it was about: check it still fits.</div>'; }
   if (c.earlier_note) h += '<div class="ctx">' + esc(tc('Earlier note')) + ': “' + esc(c.earlier_note) + '” (' + esc(c.earlier_status || 'from the earlier review') + ', in the review this edited PDF came from)</div>';
   h += '<div class="note"><textarea data-act="note" placeholder="Note (optional)" aria-label="Note">' + esc(d.note || '') + '</textarea></div>';
   h += '<div class="id">ID <code>' + esc(it.id) + '</code></div>';
