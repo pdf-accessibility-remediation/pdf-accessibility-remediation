@@ -448,8 +448,8 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     elif h.hexdigest() == (ds['sha'] or (rec.get('document') or {}).get('output_sha256')):
         raise ValueError(f'"{name}" is the same file as this run\'s result: nothing was edited.')
     import handedit as HE
-    base = 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'); label, n = base, 1
-    while os.path.exists(HE.child_dir(R, rec, label)[0]): n += 1; label = f'{base}-{n}'
+    stem = 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'); label, n = stem, 1
+    while os.path.exists(HE.child_dir(R, rec, label)[0]): n += 1; label = f'{stem}-{n}'
     C = HE.child_dir(R, rec, label)[0]
     argv = [sys.executable, 'handedit.py', 'import', R, p, '--by', by.strip(), '--note', note.strip(), '--label', label]
     if orig: argv += ['--base', 'original', '--base-pdf', orig]
@@ -721,10 +721,6 @@ def first_original(s, R):
     if p: return p, None
     if moved_words(s, sha): return None, moved_words(s, sha).replace('"Review Again" requires', 'Applying the reviewed decisions requires')
     return None, not_found_words(name)
-
-def not_found_words(name):
-    return (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
-            'Put a copy of it in one of them, then try again.')
 
 def waiting_title(run, R):
     """A waiting run's heading: the original's file name (intake's record, else the path kept at the stop), else the run."""

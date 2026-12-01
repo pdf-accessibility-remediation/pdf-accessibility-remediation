@@ -64,7 +64,9 @@ The work-order review page has the same section, where **Record Verdict** record
 
 1. Download the current version with **Download the Remediated PDF**. Each such download is logged as an export of the run (with no name: the app has no logins).
 2. Edit it in Acrobat with text recognition off (Edit, then Edit settings, uncheck **Recognize scanned text**).
-3. Select **Bring Back an Edited PDF**, choose the edited file (**Edited PDF**), and fill in **Edited By** and **What You Changed**. Under **Made From**, keep **The Remediated PDF** for a copy of the result, or choose **The Original PDF** for an edit of the original: the app finds the original itself, checks that it is the file the run was made from, and carries the earlier decisions onto the edit by what they are about. If it can't find the original, it says so before anything runs. **Bring Back** uploads the file, showing "Uploading… N%". Cancel or Escape stops the upload.
+3. Select **Bring Back an Edited PDF**, choose the edited file (**Edited PDF**), and fill in **Edited By** and **What You Changed**. Under **Made From**, keep **The Remediated PDF** for a copy of the result, or choose **The Original PDF** for an edit of the original. **Bring Back** uploads the file, showing "Uploading… N%". Cancel or Escape stops the upload.
+
+An edit of the original is checked against the file the run was made from, which the app finds itself; if it can't, it says so before anything runs. The earlier decisions are carried onto it by what they are about (see [Starting from the original](hand-edits.md#starting-from-the-original)).
 
 The new run is made beside this one, with no AI call ($0), and this run is not changed. The job's card then has **Open the Edited Run**, where the new run waits for **Open the Review Page** like any run stopped for review. **Finish Review** applies it at once.
 
