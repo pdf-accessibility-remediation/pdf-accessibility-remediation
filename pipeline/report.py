@@ -33,6 +33,7 @@ from lib import glance as G0
 from lib import dates as DT
 from lib import readorder
 from lib import pagemap
+from lib import tagdiff
 from lib import origin
 from lib import costs
 from lib.lowres import LOW_PPI
@@ -364,6 +365,20 @@ def hand_edit_tags(he):
                 '| Page | Tag it had | Text | Now |', '|---|---|---|---|']
         out += [f'| {pg(x.get("page"))} | {x.get("role") or "not recorded"} | "{excerpt(x.get("text"), n=80)}" | '
                 + ('marked as decoration' if x.get('now') == 'artifact' else 'in no tag') + ' |' for x in tr]
+    rl = he.get('roles') or []
+    if rl:
+        out += ['', line(f'- **CHECK: {total("roles")} tag{"s" if total("roles") != 1 else ""} given another role in the edit**{more("roles")}, '
+                         f'on {pgs([x["page"] for x in rl])}: a screen reader now announces each as its new role. Check that the new role fits the print.',
+                         key='hand_edit:roles', pages=[x['page'] for x in rl]), '',
+                '| Page | Text | Role before | Role after |', '|---|---|---|---|']
+        out += [f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {tagdiff.role_words(x.get("before"))} | {tagdiff.role_words(x.get("after"))} |' for x in rl]
+    ls = he.get('lists') or []
+    if ls:
+        out += ['', line(f'- **CHECK: {total("lists")} list{"s" if total("lists") != 1 else ""} with items merged or split in the edit**{more("lists")}, '
+                         f'on {pgs([x["page"] for x in ls])}: a screen reader announces the items and their count differently. Check that each item is still one item of the list.',
+                         key='hand_edit:lists', pages=[x['page'] for x in ls]), '',
+                '| Page | First changed item | Items before → after |', '|---|---|---|']
+        out += [f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {(x.get("items") or [0, 0])[0]} → {(x.get("items") or [0, 0])[1]} |' for x in ls]
     return out
 def xl(build, **kw):
     """A line built by build(X), where X(text) is an excerpt of book text (about 100 characters, at a word boundary);

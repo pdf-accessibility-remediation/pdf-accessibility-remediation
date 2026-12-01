@@ -64,18 +64,20 @@ def log(R, kind, entry):
     with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
     os.replace(tmp, p)
 
-TAG_KEYS = ('tags_compared', 'tags_why', 'tags_rebuilt', 'order_pages', 'tables', 'headings', 'tags_removed')   # lib/tagdiff.compare
+TAG_KEYS = ('tags_compared', 'tags_why', 'tags_rebuilt', 'order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists')   # lib/tagdiff.compare
 def tag_words(ch):
     """One console line for the tag changes, or '' when there are none."""
     if ch.get('tags_compared') is False: return f'tags not compared: {ch.get("tags_why") or "the tags could not be read"}'
     if ch.get('tags_rebuilt'): return '⚠ the tags were rebuilt: most of them match nothing in the file it was made from'
     def pdfs(xs): return ', '.join(str(p) for p in sorted({x['page'] for x in xs if x.get('page')}))
-    n = {k: ch.get(f'{k}_total') or len(ch.get(k) or []) for k in ('order_pages', 'tables', 'headings', 'tags_removed')}
+    n = {k: ch.get(f'{k}_total') or len(ch.get(k) or []) for k in ('order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists')}
     return '; '.join(x for x in (
         f'⚠ reading order changed on PDF {pdfs(ch["order_pages"])}' if n['order_pages'] else '',
         f'{n["tables"]} table(s) changed (PDF {pdfs(ch["tables"])})' if n['tables'] else '',
         f'{n["headings"]} heading change(s) (PDF {pdfs(ch["headings"])})' if n['headings'] else '',
-        f'⚠ {n["tags_removed"]} tag(s) removed, their content left untagged or as decoration (PDF {pdfs(ch["tags_removed"])})' if n['tags_removed'] else '') if x)
+        f'⚠ {n["tags_removed"]} tag(s) removed, their content left untagged or as decoration (PDF {pdfs(ch["tags_removed"])})' if n['tags_removed'] else '',
+        f'⚠ {n["roles"]} tag(s) given another role (PDF {pdfs(ch["roles"])})' if n['roles'] else '',
+        f'⚠ {n["lists"]} list(s) with items merged or split (PDF {pdfs(ch["lists"])})' if n['lists'] else '') if x)
 
 def finished(R):
     rec = load(os.path.join(R, 'record.json'))

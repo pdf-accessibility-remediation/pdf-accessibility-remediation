@@ -310,7 +310,7 @@ def table(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails):
           and ((t[0]['header_cells'][1] == t[0]['header_cells'][0] - 1 and t[0]['cells_changed'] == 1) if a.edit == 'header' else
                (t[0]['scope_changed'] == 1 and not t[0]['cells_changed'] and t[0]['header_cells'][0] == t[0]['header_cells'][1])),
           f'import lists the one table on PDF {page} with ' + ('one header cell fewer' if a.edit == 'header' else 'one scope changed') + f' ({json.dumps(t)[:160]})')
-    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'order_pages', 'headings', 'tags_removed', 'outside_figures') if he.get(k)}
+    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'order_pages', 'headings', 'tags_removed', 'roles', 'lists', 'outside_figures') if he.get(k)}
     check(not others and not he.get('tags_rebuilt'), 'nothing else is listed' + (f': {", ".join(others)}' if others else ''))
     if a.ai_check:
         rp = os.path.join(out, 'ai_reply.txt')
@@ -351,7 +351,7 @@ def reorder(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails):
     near = set(range(a0, b0 + 1)) | set(range(nxt, npages + 1))       # the swapped section, and the one read before it now
     check(he.get('tags_compared') is True and pages and set(pages) <= near,
           f'import lists the reading order changed on the swapped sections\' pages (PDF {", ".join(map(str, pages)) or "none listed"})')
-    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'tables', 'headings', 'tags_removed', 'outside_figures') if he.get(k)}
+    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists', 'outside_figures') if he.get(k)}
     check(not others and not he.get('tags_rebuilt'), 'nothing else is listed' + (f': {", ".join(others)}' if others else ''))
     items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
     check(items['hand_edit'].get('order_pages') == pages, 'the review page\'s summary has the same pages')
