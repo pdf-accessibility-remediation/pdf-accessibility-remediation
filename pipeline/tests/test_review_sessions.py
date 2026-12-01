@@ -56,6 +56,16 @@ def test_carry_same_id_same_ai_only():
     assert list(carried) == ['retype:10 0 R']
     assert {m['id'] for m in missed} == {'retype:12 0 R', 'alt:99 0 R'}
 
+def test_the_page_gets_each_preloaded_choice_in_its_own_format():
+    """#58: the page's "Set in an Earlier Session" view compares each card with the choice it was preloaded with: the
+    page's format only (status, value, note, bulk; never ai, set_in or inferred), for the same ids as set_in."""
+    start = {'retype:10 0 R': {'status': 'changed', 'value': 'H3', 'note': 'n', 'ai': 'H2', 'set_in': '001'},
+             'alt:20 0 R': {'status': 'approved', 'bulk': 'all_shown', 'ai': 'x', 'set_in': '002', 'inferred': True},
+             'document.title': {'status': 'approved', 'ai': 'T'}}                       # no set_in: not preloaded
+    assert S.preloaded(start) == {'retype:10 0 R': {'status': 'changed', 'value': 'H3', 'note': 'n'},
+                                  'alt:20 0 R': {'status': 'approved', 'bulk': 'all_shown'}}
+    assert S.preloaded(None) == {}
+
 # ------------------------------------------------------------------ a review recorded before sessions were kept
 def test_summary_with_changes_is_rebuilt_per_card():
     ai, dg = ai_order(), digest()

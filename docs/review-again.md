@@ -31,7 +31,7 @@ python3 review_workorder.py ../runs/teika/rv1 --apply                 # apply a 
 
 ### What the page shows
 
-The page says which session it is, where it started, how many choices were preloaded, and any that could not be carried. Each preloaded card says which session set its choice.
+The page says which session it is, where it started, how many choices were preloaded, and any that could not be carried. Each preloaded card says which session set its choice. The **Set in an Earlier Session** view under **Show** lists the cards whose choice, value and note are still as they were preloaded, so you can check what carries over (#58). A card you change in this session leaves that view the next time you pick it. Finish records it as set in this session.
 
 The page links the current result's `review.html`, served by the review server, because a browser cannot open a local file from the page. It keeps the gap reasons given last time.
 

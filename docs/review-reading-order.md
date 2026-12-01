@@ -22,7 +22,7 @@ The group opens with the reading-order panel and is always listed, so a PDF with
 
 ### Reading Order in the Original (Before Changes)
 
-This panel is a fold at the top of group 5 in **Check first**, and at the top of the reading-order decisions in **All** (the first of "Reading order" and "Reading order check"). **Not reviewed** does not show it, because every finding left there is a card.
+This panel is a fold at the top of group 5 in **Check first**, and at the top of the reading-order decisions in **All** (the first of "Reading order" and "Reading order check"). **Not reviewed** and the views by choice (**Changed**, **Needs Fixing** and the others) do not show it, because they list cards only; each finding is also a card.
 
 Its heading says how many findings there are to check ("3 findings to check"). Inside are a short explanation, then the findings in sentences, each with a link to its card. The kinds of finding follow.
 

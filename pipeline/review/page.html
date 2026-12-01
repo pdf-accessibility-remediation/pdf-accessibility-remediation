@@ -31,7 +31,7 @@ header.top { position: sticky; top: 0; z-index: 5; background: var(--panel); bor
 .top h1 { font-size: 17px; margin: 0 0 6px; }
 .row { display: flex; flex-wrap: wrap; gap: 10px 32px; align-items: center; }
 .actions { display: flex; gap: 10px; }
-.show label { margin-left: 8px; }
+.show label { margin-left: 8px; white-space: nowrap; display: inline-block; } .show label[hidden] { display: none; }   /* #58: a view and its count never break apart */
 .bar { width: 160px; height: 8px; background: var(--line); border-radius: 4px; overflow: hidden; display: inline-block; vertical-align: middle; }
 .bar i { display: block; height: 100%; background: var(--accent); }
 button { font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
@@ -505,7 +505,7 @@ function settle() {
     if (w[id]) marks[id] = w[id]; else delete marks[id];
     if (el) markCard(el);
   }
-  checkLine();
+  checkLine(); updateCounts();                         // #58: "Needs Fixing" follows the check
 }
 function undescribe(f, eid) {
   const v = (f.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== eid).join(' ');
@@ -768,7 +768,7 @@ ocrBox.addEventListener('click', e => {
   const a = e.target.closest('a[data-view]');
   if (a) {                                             // an OCR word's card, in the All view
     e.preventDefault();
-    if (view !== 'all') { view = 'all'; document.querySelector('input[name=view][value=all]').checked = true; render(); }
+    if (view !== 'all') { setView('all'); render(); }
     return goTo(document.getElementById(a.getAttribute('href').slice(1)));     // ids hold ':' and spaces: not a CSS selector
   }
   if (e.target.id !== 'ocrMoreBtn') return;
@@ -882,7 +882,7 @@ if (OCR_ONLY) {                                        // the OCR section alone:
 // is added through "Added by You"), and the review it came from, read-only (already in the file, never applied again)
 const added = t => state.additions.find(a => aid(a) === 'add:' + t.kind + ':' + t.target);
 function handSections() {
-  const he = DATA.hand_edit; if (!he) return [];
+  const he = DATA.hand_edit; if (!he || (isFilter(view) && view !== 'left')) return [];   // #58: the choice views list cards only
   const ts = (he.targets || []).filter(t => view !== 'left' || !added(t));
   // the summary first (what the edit changed, and what to do), then a card per touched figure; the heading counts the cards
   const out = ts.length || view !== 'left' ? [{ id: 'edited', title: 'Edited by hand', hand: true, items: [{ summary: true }].concat(ts), count: ts.length }] : [];
@@ -891,7 +891,8 @@ function handSections() {
   return out;
 }
 function sections() {
-  const mine = view !== 'left' && cardAdds().length ? [{ id: 'added', title: 'Added by you', adds: true, items: cardAdds() }] : [];
+  const c = viewCtx(), adds = cardAdds().filter(a => addInView(view, aid(a), c));
+  const mine = adds.length ? [{ id: 'added', title: 'Added by you', adds: true, items: adds }] : [];
   const hs = handSections();
   return hs.filter(s => s.hand).concat(mine, aiSections(), hs.filter(s => s.earlier));   // the earlier review last: reference, not work
 }
@@ -984,6 +985,49 @@ function earlierList(er) {
       by[k].map(x => '<tr><td>' + esc(x.page != null ? pg(x.page, x.page_label) : '—') + '</td><td>' + esc(x.label || '') + '</td><td>' + esc(x.value || '—') +
         '</td><td>' + esc(x.status || '') + '</td><td>' + esc(x.note || '') + '</td></tr>').join('') + '</tbody></table></details>').join('') + '</div>';
 }
+// ---- views (#58): which cards each "Show" view lists, from the choices alone (tests/test_review_views.py runs this block).
+// c = {decisions, marks, start}: the page's choices, the cards the check marks, and a reopened review's preloaded choices.
+// Check First and All list every card; the others are filters. A card whose choice changes stays shown until the view is
+// chosen again (as in Not Reviewed), so it never vanishes while it is being edited; only the counts follow at once.
+const FILTER_VIEWS = ['left', 'changed', 'rejected', 'approved', 'added', 'fixing', 'earlier'];
+const VIEWS = ['priority', 'all'].concat(FILTER_VIEWS);
+const isFilter = v => FILTER_VIEWS.includes(v);
+function sameVal(x, y) {                               // as Python's ==: object keys in any order
+  if (x === y) return true;
+  if (!x || !y || typeof x !== 'object' || typeof y !== 'object' || Array.isArray(x) !== Array.isArray(y)) return false;
+  const kx = Object.keys(x), ky = Object.keys(y);
+  return kx.length === ky.length && kx.every(k => k in y && sameVal(x[k], y[k]));
+}
+// still the preloaded choice: the test review/sessions.py finish_session uses to keep a choice's earlier session
+const sameChoice = (a, b) => ['status', 'value', 'note'].every(k => sameVal(a[k], b[k]));
+function inView(v, id, c) {                            // a decision's card
+  const d = c.decisions[id] || {}, s = d.status;
+  if (v === 'left') return !s;
+  if (v === 'changed' || v === 'rejected') return s === v;
+  if (v === 'approved') return s === 'approved' || s === 'seen';   // Seen (a deferral, the AI's note, a finding) counts as approved
+  if (v === 'fixing') return !!c.marks[id];
+  if (v === 'earlier') return !!c.start[id] && sameChoice(c.start[id], d);
+  return !isFilter(v);                                 // "added" lists additions only
+}
+function addInView(v, id, c) {                         // an "Added by You" card
+  return v === 'added' || (v === 'fixing' && !!c.marks[id]) || !isFilter(v);
+}
+function viewCounts(c, ids, addIds) {                  // each filter view's number of cards
+  const n = {};
+  for (const v of FILTER_VIEWS) n[v] = ids.filter(id => inView(v, id, c)).length + addIds.filter(id => addInView(v, id, c)).length;
+  return n;
+}
+const EMPTY_WHY = { left: 'Every decision has a choice.', changed: 'No decision has a changed value.', rejected: 'No decision is rejected.',
+  approved: 'No decision is approved or marked as seen.', added: 'Nothing has been added. "Add a Decision" adds what the AI left out.',
+  fixing: 'The check finds nothing to fix on the cards.',
+  earlier: 'No choice is still as an earlier session left it: each has been changed or cleared in this session.' };
+// ---- end of views
+const viewCtx = () => ({ decisions: state.decisions, marks, start: (SESSION || {}).start || {} });
+function setView(v) { view = v; const r = document.querySelector('input[name=view][value=' + v + ']'); if (r) r.checked = true; }
+function updateCounts() {                              // the counts in the "Show" labels, after every choice and every check
+  const n = viewCounts(viewCtx(), items.map(it => it.id), cardAdds().map(aid));
+  document.querySelectorAll('[data-count]').forEach(el => { const t = '(' + fmtN(n[el.dataset.count]) + ')'; if (el.textContent !== t) el.textContent = t; });
+}
 function aiSections() {
   if (view === 'priority') {
     const out = [];
@@ -994,10 +1038,10 @@ function aiSections() {
     }
     return out;
   }
-  const kinds = [];
+  const kinds = [], c = viewCtx();
   for (const it of items) if (!kinds.includes(it.kind)) kinds.push(it.kind);
   return kinds.map(k => ({ id: 'kind-' + k.replace(/\W+/g, '-'), title: k,
-    items: items.filter(it => it.kind === k && (view !== 'left' || !(state.decisions[it.id] || {}).status))
+    items: items.filter(it => it.kind === k && (!isFilter(view) || inView(view, it.id, c)))
       .sort((a, b) => (a.page ?? 1e9) - (b.page ?? 1e9)) })).filter(s => s.items.length);
 }
 
@@ -1378,7 +1422,7 @@ function goCard(id) {                                  // a card from the panel:
   let t = document.getElementById(id);
   for (const v of ['priority', 'all']) {
     if (t) break;
-    view = v; document.querySelector('input[name=view][value=' + v + ']').checked = true; render(); t = document.getElementById(id);
+    setView(v); render(); t = document.getElementById(id);
   }
   goTo(t);
 }
@@ -1459,7 +1503,7 @@ function render() {
   document.getElementById('cards').innerHTML = (finished ? '<div class="done">Review finished. Go back to ' + NEXT + ' to continue the run.</div>' : '') +
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
-                 : '<p>Nothing to show here.</p>');
+                 : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
   placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll();
 }
 // the reading-order panel opens its group (Check First) or the reading-order decisions (All); Not reviewed lists cards only.
@@ -1497,9 +1541,9 @@ function nav() {
   if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav; return; }
   let h = ocrNav;
   const hs = handSections(), todo = DATA.hand_edit ? (DATA.hand_edit.targets || []).filter(t => !added(t)).length : 0;
-  if (hs.length) h += '<h2>' + tc('Edited by hand') + '</h2>' + hs.map(s => '<a href="#' + s.id + '" data-view="' + esc(view === 'left' ? 'priority' : view) + '"><span>' + esc(tc(s.title)) +
+  if (hs.length) h += '<h2>' + tc('Edited by hand') + '</h2>' + hs.map(s => '<a href="#' + s.id + '" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>' + esc(tc(s.title)) +
     '</span><span>' + (s.hand ? todo : s.count) + '</span></a>').join('');
-  h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(view === 'left' ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
+  h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.map(([n, c]) => '<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span><span>' + c + '</span></a>').join('');
   if ((DATA.languages || {}).total) h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeft()) + '</span></a>';   // review 08, L4
   h += '<h2>All Decisions</h2>' + kinds.map(k => '<a href="#kind-' + k.replace(/\W+/g, '-') + '" data-view="all"><span>' + esc(tc(k)) + '</span><span>' + items.filter(it => it.kind === k).length + '</span></a>').join('');
@@ -1514,6 +1558,7 @@ function progress() {
   document.getElementById('progress').textContent = n + ' of ' + items.length + ' reviewed' + (state.additions.length ? ' · ' + state.additions.length + ' added' : '');
   document.getElementById('bar').style.width = (items.length ? 100 * n / items.length : 0) + '%';
   if (typeof progressLang === 'function' && LANG_READY) progressLang();
+  updateCounts();
 }
 let LANG_READY = false;
 
@@ -1593,7 +1638,7 @@ cards.addEventListener('click', e => {
   const va = t.closest('#heTodo a[data-view]');                  // "Still to Review": to that group or card, in its view
   if (va) {
     e.preventDefault();
-    if (va.dataset.view !== view) { view = va.dataset.view; document.querySelector('input[name=view][value=' + view + ']').checked = true; render(); }
+    if (va.dataset.view !== view) { setView(va.dataset.view); render(); }
     return goTo(document.getElementById(va.getAttribute('href').slice(1)));
   }
   if (t.dataset && t.dataset.act === 'status' && t.dataset.was === '1') { t.dataset.was = ''; clearChoice(t.closest('.card')); return; }
@@ -1612,7 +1657,15 @@ document.addEventListener('keydown', e => {
   document.getElementById('zoom').style.display = 'none';
   if (document.body.classList.contains('nav-open')) setNav(false);
 });
-document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('change', () => { view = r.value; render(); }));
+// a view chosen by the reviewer (#58): kept in this browser, as Hide Header is; focus stays on the radio, and the number
+// of cards shown is said once (cleared first, so the same number after another view is said again)
+document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('change', () => {
+  view = r.value; try { localStorage.setItem('review:view', view); } catch (e) {}
+  render();
+  const live = document.getElementById('viewLive'), n = document.querySelectorAll('#cards .card').length;
+  live.textContent = '';
+  setTimeout(() => { live.textContent = n ? 'Showing ' + fmtN(n) + (n === 1 ? ' card.' : ' cards.') : 'Showing no cards. ' + (EMPTY_WHY[view] || ''); }, 100);
+}));
 const header = document.querySelector('header.top'), navBtn = document.getElementById('navToggle');
 const narrow = () => window.matchMedia('(max-width: 800px)').matches;
 function setTop() {                                    // the sticky header's height, so jumps land below it
@@ -1654,9 +1707,9 @@ document.getElementById('nav').addEventListener('click', e => {
   const a = e.target.closest('a'); if (!a) return;
   e.preventDefault();
   if (narrow()) setNav(false);
-  if (a.dataset.view && a.dataset.view !== view && !(view === 'left' && a.dataset.view === 'all')) {
-    view = a.dataset.view; document.querySelector('input[name=view][value=' + view + ']').checked = true; render();
-  }
+  const id = a.getAttribute('href').slice(1);
+  // a choice view (#58) stays while it shows the target; otherwise the link's own view (the page index: Check First)
+  if (a.dataset.view && a.dataset.view !== view && !(isFilter(view) && document.getElementById(id))) { setView(a.dataset.view); render(); }
   const t = document.getElementById(a.getAttribute('href').slice(1));   // by id: card ids hold ':' and spaces, not a CSS selector
   const fold = t && t.closest('details'); if (fold) fold.open = true;   // an OCR page inside the folded page list
   goTo(t);
@@ -1727,7 +1780,7 @@ panel.addEventListener('click', e => {
     const note = panel.querySelector('[data-add=note]').value;
     state.additions.push(Object.assign({ kind: t.kind, target: t.target, value }, note ? { note } : {}));
     persist(); panel.hidden = true;
-    if (view === 'left') { view = 'priority'; document.querySelector('input[name=view][value=priority]').checked = true; }
+    if (isFilter(view) && view !== 'added') setView('priority');   // a view that would not show the new card
     render(); msg('Added. It is checked as soon as it is saved, with the same rules as the AI\'s decisions.');
     goTo(document.getElementById('card-' + t.id));                // the new card, with focus
   }
@@ -1781,7 +1834,7 @@ function askGaps(gaps) {
 // every Finish: the session's name and notes for a last edit, and what finishing does with decisions not reviewed
 const finBtn = document.getElementById('finish');
 function showLeft(text) {
-  view = 'left'; document.querySelector('input[name=view][value=left]').checked = true; render();
+  setView('left'); render();
   msg(text + ' They are listed under "Not Reviewed."', true, true);
 }
 // names of buttons, views and sections in quotes, as they appear on screen (CLAUDE.md's interface rule)
@@ -2952,6 +3005,13 @@ function progressLang() {
 }
 LANG_READY = true; renderLanguages(); progressLang();
 
+// the view this browser last chose (#58); "Set in an Earlier Session" only in a review opened again
+const REOPENED = !!(SESSION && SESSION.reopened);
+document.getElementById('viewEarlier').hidden = !REOPENED;
+if (!OCR_ONLY) try {
+  const v = localStorage.getItem('review:view');
+  if (VIEWS.includes(v) && (v !== 'earlier' || REOPENED)) setView(v);
+} catch (e) {}
 render();
 // 15: the check of the saved choices (what /keep answers for them) comes with the page, so the line beside Finish and each
 // card's marks are drawn now; the quiet save below then finds the same
@@ -2972,7 +3032,14 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
     <span class="show" role="radiogroup" aria-label="Show">Show:
       <label><input type="radio" name="view" value="priority" checked> Check First</label>
       <label><input type="radio" name="view" value="all"> All</label>
-      <label><input type="radio" name="view" value="left"> Not Reviewed</label>
+      <label><input type="radio" name="view" value="left"> Not Reviewed <span data-count="left"></span></label>
+      <label><input type="radio" name="view" value="changed"> Changed <span data-count="changed"></span></label>
+      <label><input type="radio" name="view" value="rejected"> Rejected <span data-count="rejected"></span></label>
+      <label><input type="radio" name="view" value="approved"> Approved <span data-count="approved"></span></label>
+      <label><input type="radio" name="view" value="added"> Added by You <span data-count="added"></span></label>
+      <label><input type="radio" name="view" value="fixing"> Needs Fixing <span data-count="fixing"></span></label>
+      <label id="viewEarlier" hidden><input type="radio" name="view" value="earlier"> Set in an Earlier Session <span data-count="earlier"></span></label>
+      <span id="viewLive" class="sr-only" role="status"></span>
     </span>
     <span class="actions"><button id="addBtn" type="button">Add a Decision</button>
     <button id="draftBtn" type="button">Build a Draft PDF</button>
