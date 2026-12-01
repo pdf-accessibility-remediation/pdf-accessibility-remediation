@@ -99,11 +99,17 @@ the language of any word inside it. The executor puts it only on the words that 
 - each such Span is written in the language step's late pass. A corrected word that is itself a language place gets one
   Span with both its spoken text and its language; a language place over part of a corrected word is refused ("inside a
   word given its spoken text"), and a line-end pair inside one gives way to the work order's spelling;
+- links: a Link inside the heading that holds its words (a chapter title linking back to the contents) is narrowed like
+  any other text: the Span goes inside the Link, before the Link's annotation reference, which stays in the Link. A group
+  with words inside and outside a Link becomes one Span on each side, cut at a word boundary. The groups are planned after
+  the executor ties link annotations to their text (`op_links`), so a link it builds is planned for too;
 - the outcome per item is recorded: "narrowed", "not needed" (the characters already read as the spoken text), or "whole"
-  with its reason, when the element keeps today's spoken text on all of it: it sits inside or holds a link (no narrowing
-  inside links on this branch), holds a picture or anything with its own alt text, runs across pages, sits on a page
-  rewritten from OCR, or a Span could not be placed for any reason at any stage. A whole fallback takes back the language
-  tags and pairs placed under the element, each listed with today's reason, so the records count exactly what was tagged;
+  with its reason, when the element keeps today's spoken text on all of it: it sits inside a link, holds a link's
+  annotation directly, or holds a link with no words of its own (an empty link, such as "link object": today's spoken
+  text hides it, and narrowing would let a reader announce it); holds a picture or anything with its own alt text; runs
+  across pages; sits on a page rewritten from OCR; or a Span could not be placed for any reason at any stage. A whole
+  fallback takes back the language tags, pairs and split words placed under the element, each listed with today's
+  reason, so the records count exactly what was tagged;
 - bookmark titles built from headings take the accepted spoken text, whatever the outcome.
 `verify.py`'s `spoken_text` section reads each element back in tree order (a tag's spoken text where it has one, the
 printed characters elsewhere, white space collapsed) and compares it with the accepted spoken text; it reads the

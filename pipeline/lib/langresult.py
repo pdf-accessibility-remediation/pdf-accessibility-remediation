@@ -33,6 +33,7 @@ WHY_WORDS = {
     'the child tag holds more than letters': 'It shares a tag with other text',
     "the child tag's text has its own spoken text": 'In text with its own spoken text',
     'the page could not be planned': 'The page could not be changed safely',
+    'inside a link': 'Inside a link',
 }
 HEADING_WHY = 'In a heading with its own spoken text'
 RULE_WHY = 'Part of a run of {script} tagged {lang} by a fixed rule'

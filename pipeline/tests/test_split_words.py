@@ -90,7 +90,7 @@ def test_heading_spoken_text_takes_the_word_first(tmp_path):
         h = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == '/H2')
     out, log, ver = apply_verify(tmp_path, src, {'actual_text': [{'obj': f'{h.objgen[0]} {h.objgen[1]}', 'text': 'The Japanese poets wrote.'}]})
     assert [s[0] for s in spans(out)] == ['Japanese']
-    assert log['spoken_text']['narrowed'] == 1 and dict(log['split_words']['left']) == {'heading': 1}
+    assert log['spoken_text']['narrowed'] == 1 and dict(log['split_words']['refused']) == {"a heading's spoken text covers the word": 1}
 
 
 def test_a_failing_split_word_does_not_cost_a_line_end_pair(tmp_path):

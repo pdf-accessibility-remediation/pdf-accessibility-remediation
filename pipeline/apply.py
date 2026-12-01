@@ -1111,19 +1111,13 @@ def spoken_phase1(o, spoken, cs):
     """('whole', why) | ('not_needed', None) | ('narrow', None) for the element o with the accepted spoken text: the checks
     that don't depend on the language step (review 02 M2: a picture or anything with its own alt text inside keeps the
     whole spoken text, so nothing heard changes; P1, Patrick: text under a link keeps it too, on this branch)."""
-    n = parent_of.get(o.objgen)
-    for _ in range(200):
-        if n is None or not is_elem(n): break
-        if mapped(S(n)) == 'Link': return 'whole', SP_WHY['link']
-        n = parent_of.get(n.objgen)
+    if spoken_link_whole(o): return 'whole', SP_WHY['link']
     stack = [k for k in kids(o) if is_elem(k)]
     while stack:
         e = stack.pop()
-        if mapped(S(e)) == 'Link': return 'whole', SP_WHY['link']
         blank_at = '/ActualText' in e and str(e.ActualText).replace('\xad', '').strip() == ''   # a publisher's line-break or soft-hyphen Span
         if mapped(S(e)) in ('Figure', 'Formula') or '/Alt' in e or ('/ActualText' in e and not blank_at): return 'whole', SP_WHY['picture']
         stack += [k for k in kids(e) if is_elem(k)]
-    if any(is_objr(k) for k in kids(o)): return 'whole', SP_WHY['link']
     runs = desc_runs(o, eff_pg.get(o.objgen))
     if not runs: return 'whole', SP_WHY['untagged']
     if len({p_ for p_, _sk, _m in runs}) != 1: return 'whole', SP_WHY['pages']
@@ -1141,19 +1135,38 @@ def spoken_phase1(o, spoken, cs):
     if an is None: return 'whole', SP_WHY['match']
     if not an['differ'] and not an['missing']: return 'not_needed', None
     return 'narrow', None
-def spoken_phase1_links(o):
-    """Whether o sits under a Link or holds one (P1: no narrowing inside links on this branch)."""
+def spoken_link_whole(o):
+    """Step 6 (review 04 §5.2; Patrick, 2026-12-01): the links that keep an element's whole spoken text. A Link inside it
+    that holds its words is narrowed like any other text (the Span goes inside the Link, its annotation stays there). It
+    stays whole when it sits under a Link, holds a link's annotation directly, or holds a Link with no words of its own
+    (an empty link: today's spoken text hides it, and narrowing would let a reader announce it)."""
     n = parent_of.get(o.objgen)
     for _ in range(200):
         if n is None or not is_elem(n): break
         if mapped(S(n)) == 'Link': return True
         n = parent_of.get(n.objgen)
+    if any(is_objr(k) for k in kids(o)): return True
     stack = [k for k in kids(o) if is_elem(k)]
     while stack:
         e = stack.pop()
-        if mapped(S(e)) == 'Link': return True
+        if mapped(S(e)) == 'Link' and not desc_runs(e, eff_pg.get(e.objgen)): return True
         stack += [k for k in kids(e) if is_elem(k)]
-    return any(is_objr(k) for k in kids(o))
+    return False
+
+
+def spoken_owner_moved(P):
+    """The pre-late-pass check: a planned group whose runs no longer sit under the element it was planned in (a section
+    move, figure order), or an element that now sits in or holds a link that keeps it whole."""
+    el = P['el']
+    if el.objgen not in parent_of: return SP_WHY['other']
+    if spoken_link_whole(el): return SP_WHY['link']
+    for h in P['hids']:
+        ph = _HY_BY.get(h)
+        if ph is None: continue
+        for m, _a, _b, _w in ph['segs']:
+            e_ = elem_of(ph['page'], m)
+            if e_ is None or not (same(e_, ph['owner']) or same(parent_of.get(e_.objgen), ph['owner'])): return SP_WHY['other']
+    return None
 def op_actual_text(spec):
     res = log.setdefault('actual_text_checked', {'accepted_different': [], 'rejected': []})
     for it in spec:
@@ -4353,7 +4366,7 @@ def plan_spoken_span(pno, hid, o, segkeys, cs, fx, sk, wrapped, children, e, lef
     n_ = o
     for _ in range(200):
         if n_ is None or not is_elem(n_): break
-        if mapped(S(n_)) == 'Link': return left('link')
+        if mapped(S(n_)) == 'Link' and not (kind == 'heading' and same(n_, o)): return left('link')   # step 6: a heading group in its own Link
         n_ = parent_of.get(n_.objgen)
     ks = kids(o)
     def elem_at(el): return next((j for j, k in enumerate(ks) if is_elem(k) and same(k, el)), None)
@@ -4633,6 +4646,7 @@ def op_spoken_words(_spec):
 def plan_heading_spoken(og):
     """One narrowed item's groups: None when every group is planned, else the reason (the caller falls back)."""
     P = _SP_PENDING[og]; el, spoken = P['el'], P['spoken']
+    if spoken_link_whole(el): return SP_WHY['link']       # step 6: links op_links built (planning runs after it)
     runs = desc_runs(el, eff_pg.get(el.objgen))
     if not runs or len({p_ for p_, _s, _m in runs}) != 1: return SP_WHY['pages']
     pno = runs[0][0]
@@ -4667,11 +4681,39 @@ def plan_heading_spoken(og):
     for a, b in iv:
         if merged and a <= merged[-1][1]: merged[-1][1] = max(merged[-1][1], b)
         else: merged.append([a, b])
+    def owner_of_run(m):                           # a run's element, a whole-run language Span counting as its parent's
+        u = _LANG_UNDO.get((pno, m))
+        if u is not None and u[0] == 'wrap': return parent_of.get(u[2][1].objgen) or elem_of(pno, m)
+        return elem_of(pno, m)
+    pieces = []                                    # step 6 (review 04 §5.2 B): a group across an owner boundary (a Link that holds
+    for a, b in merged:                            #   part of it) is cut there, on a word boundary only, one Span per owner
+        lead = any(side == 'lead' and i == a for p, i, side in carried)
+        trail = any(side == 'trail' and p == b for p, i, side in carried)
+        cuts_, prev = [a], None
+        for q in range(a, b + 1):
+            if not ac[q]['text'].strip(): continue
+            o_ = owner_of_run(pos[id(ac[q])][0])
+            if prev is not None and o_ is not None and prev[1] is not None and not same(o_, prev[1]):
+                pq = prev[0]
+                if an['word'][pq] == an['word'][q] and not any(not ac[x]['text'].strip() for x in range(pq + 1, q)):
+                    return SP_WHY['link'] if any(mapped(S(x)) == 'Link' for x in (o_, prev[1])) else SP_WHY['separate']
+                cuts_.append(q)
+            prev = (q, o_)
+        bounds = list(zip(cuts_, [c - 1 for c in cuts_[1:]] + [b]))
+        for n_, (pa, pb) in enumerate(bounds):
+            la = lead if n_ == 0 else False
+            tb = trail if n_ == len(bounds) - 1 else False
+            if n_ < len(bounds) - 1:               # an inner boundary: the space the spoken text has there goes on the first piece
+                lastq = max(q for q in range(pa, pb + 1) if ac[q]['text'].strip() and q in an['span'])
+                nxtq = min(q for q in range(bounds[n_ + 1][0], bounds[n_ + 1][1] + 1) if ac[q]['text'].strip() and q in an['span'])
+                tb = tb or (spoken[an['span'][lastq][1]:an['span'][nxtq][0]].strip() == '' and an['span'][lastq][1] < an['span'][nxtq][0])
+            pieces.append((pa, pb, la, tb))
     groups = []
-    for a, b in merged:
-        lead = any(side == 'lead' and i == a for p, i, side in carried) or not ac[a]['text'].strip()    # white space the Span covers at
-        trail = any(side == 'trail' and p == b for p, i, side in carried) or not ac[b]['text'].strip()  #   its edge is spoken as one space
+    for a, b, lead, trail in pieces:
+        lead = lead or not ac[a]['text'].strip()   # white space the Span covers at its edge is spoken as one space
+        trail = trail or not ac[b]['text'].strip()
         idx = [q for q in range(a, b + 1) if ac[q]['text'].strip()]
+        if not idx: continue
         gsp = spokenwords.slice_of(an, spoken, idx, lead, trail)
         gcs = [ac[q] for q in idx]
         if not gcs or not hyphens.spoken_matches_print(gsp, gcs): return SP_WHY['match']
@@ -4736,8 +4778,8 @@ def plan_heading_spoken(og):
                         pl_ = x.get('place') or {}
                         lang_refuse(pno, x['segs'][0][0], SP_LANG_WHY, {'text': x['form'], 'lang': x['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid')})
         # Q5 (Patrick): a line-end pair over these letters gives way: the work order's spelling wins
-        for ph in _HY_PHRASES:
-            if ph.get('kind') or ph['page'] != pno or not HY_ON.get(ph['hyphen']): continue
+        for ph in _HY_PHRASES:                     # step 6: split words too, since op_split_words now runs before this planning
+            if ph.get('kind') == 'heading' or ph['page'] != pno or not HY_ON.get(ph['hyphen']): continue
             pl = {(m, j) for m, a_, b_, w_ in ph['segs'] for j in _hy_letters(pno, m, a_, b_)}
             if pl & gl: hy_off(ph['hyphen'], "a heading's spoken text covers the word")
         hid = len(HY_CAND); HY_CAND[hid] = ('heading', pno)
@@ -5013,9 +5055,9 @@ def fix_language_parts():
     Then #172's second pass, for the places it retries, and for the pairs that wait for it."""
     with kids_kept():
         reindex()
-        for og, P in list(_SP_PENDING.items()):    # #180, P1 (Patrick): a narrowed item whose text op_links put under a link since
-            el = P['el']                           #   planning keeps its whole spoken text (no narrowing inside links, this branch)
-            if el.objgen not in parent_of or spoken_phase1_links(el): spoken_whole(og, SP_WHY['link'])
+        for og, P in list(_SP_PENDING.items()):    # #180: a narrowed item whose groups' runs moved since planning keeps its whole
+            why = spoken_owner_moved(P)            #   spoken text (step 6: links are planned for, op_spoken_words runs after op_links)
+            if why: spoken_whole(og, why)
         _fix_language_parts()
 def _fix_language_parts():
     _fix_language_pass()
@@ -5238,6 +5280,7 @@ def _fix_language_pass():
                     for ph in splits_first(ons): hy_off(ph['hyphen'], refused[u])   # #177: a split word goes before a line-end pair
                 else: refuse_unit(pno, u, refused[u]); act.discard(u)
     blame = {}                                     # unit -> the spoken phrase (hid) whose own cut split_run refused (review 04 M5)
+    LINK_LOST = set()                              # (page, group) refused at the last check for a Link above its pieces
     def take_back(pno, why):
         """The page keeps its original content (review 09, L3): tag_run's whole-run tags on it are taken back out of the tree
         and listed as refused, and a publisher's /Lang that remove_existing took off an element is put back, since the marks
@@ -5404,11 +5447,11 @@ def _fix_language_pass():
                 for k in ks[i0 + 1:i1]:
                     kk = kid_key(o, k, pno)
                     if kk is None or kk[0] != sk or kk[1] not in ph['blank']: return False
-            if 'hyphen' in ph:                         # review 09 M1: a half under a Link (links ran after planning)
-                n_ = o
+            if 'hyphen' in ph:                         # review 09 M1: a half under a Link (links ran after planning); step 6: a
+                n_ = o                                 #   heading group planned in its own Link is the one exception
                 for _ in range(200):
                     if n_ is None or not is_elem(n_): break
-                    if mapped(S(n_)) == 'Link': return False
+                    if mapped(S(n_)) == 'Link' and not (ph.get('kind') == 'heading' and same(n_, o)): LINK_LOST.add((pno, g)); return False
                     n_ = parent_of.get(n_.objgen)
         return True
     def without_pairs(pno, act, old, why):
@@ -5437,12 +5480,15 @@ def _fix_language_pass():
             # since op_language (links, section moves, figure order) is refused, and the page keeps only its marks edits
             lost = [m for m, _, _ in plans if pno in lose or elem_of(pno, m) is None
                     or mc_entry_index(elem_of(pno, m), pno, m, stream_key(_STREAM.get((pno, m)))) is None]
+            LINK_LOST.clear()
             lost_g = [g for g in groups_on if pno in lose or not group_order_ok(job, g, pno)]
+            moved_why = 'inside a link' if lost_g and not lost and all((pno, g) in LINK_LOST for g in lost_g) \
+                else 'the text\'s tag entry moved before the split was written'   # review 04 §5.2 D: a link refusal says so
             if (lost or lost_g) and attempt == 0 and page_has_pairs(pno, act):
-                r_ = without_pairs(pno, act, old, 'the text\'s tag entry moved before the split was written')
+                r_ = without_pairs(pno, act, old, moved_why)
                 if r_ is not None: new, plans, dropped, act = r_; continue
             if lost or lost_g:
-                for u in act: refuse_unit(pno, u, 'the text\'s tag entry moved before the split was written')
+                for u in act: refuse_unit(pno, u, moved_why)
                 new, plans, dropped, _ = edit(pno, set()); groups_on = []; act = set()
                 if new is None: break
             try:                                               # first the page's whole plan, with nothing in the tree changed yet (review 08, L1)
@@ -5612,7 +5658,7 @@ def _fix_language_pass():
 STEPS = [('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
-         ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('spoken_words', op_spoken_words), ('split_words', op_split_words), ('links', op_links),
+         ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
          ('toc', op_toc_finalize), ('remove_empty_containers', op_remove_empty_containers)]
 wo.setdefault('links', {})                 # links are always tied to their text and described

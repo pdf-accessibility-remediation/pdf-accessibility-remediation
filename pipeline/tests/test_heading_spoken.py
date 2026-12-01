@@ -122,15 +122,110 @@ def test_not_needed_when_the_print_already_reads_so(tmp_path):
     assert log['spoken_text']['not_needed'] == 1 and ver['spoken_text']['not_needed'] == 1
 
 
-def test_link_in_heading_keeps_the_whole_spoken_text(tmp_path):
-    """P1 (Patrick): no narrowing inside links on this branch; the language word under it is refused as today."""
-    src = hyphenpdf.build(str(tmp_path / 'e.pdf'), [{'text': 'ChaPter 6', 'parent': 'L'}, 'NL', {'text': 'Demons, Kokinshu, and Worms', 'parent': 'H'}],
-                          parents={'H': {'S': 'H2', 'in': None}, 'L': {'S': 'Link', 'in': 'H'}})
+def _link_kids(path, s='/H2'):
+    """The heading's Link kids: [(its kids as 'mc'/'objr'/(S, ActualText, Lang))]."""
+    with pikepdf.open(path) as pdf:
+        out = []
+        for o in pdf.objects:
+            if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == '/Link':
+                ks = list(o.K) if isinstance(o.K, pikepdf.Array) else [o.K]
+                out.append([('objr' if str(k.get('/Type')) == '/OBJR' else (str(k.S), str(k.get('/ActualText', '')) or None, str(k.get('/Lang', '')) or None))
+                            if isinstance(k, pikepdf.Dictionary) else ('mc', int(k)) for k in ks])
+        return out
+
+
+def test_link_holding_the_label_is_narrowed_inside_the_link(tmp_path):
+    """Step 6 (review 04 §5.2 B): a source Link that holds the heading's label: the label's Span goes inside the Link, the
+    Link keeps its annotation, the heading has no spoken text of its own, and the title's foreign word is tagged."""
+    src = hyphenpdf.build(str(tmp_path / 'e.pdf'), [{'text': 'ChaPter 6', 'parent': 'H', 'child': {'S': 'Link'}}, 'NL',
+                                                     {'text': 'Demons, Kokinshu, and Worms', 'parent': 'H'}], parents=H2, objr=(0,))
+    _as_link(src)
     out, log, ver = go(tmp_path, src, 'Chapter 6 Demons, Kokinshu, and Worms', lang_rows([[1, 1, 8, 15, 0]], 'Kokinshu'))
-    assert tree(out)[0] == 'Chapter 6 Demons, Kokinshu, and Worms'
-    it = log['spoken_text']['items'][0]
-    assert it['outcome'] == 'whole' and it['why'] == 'the words sit inside a link'
-    assert log['language_parts']['refused'] == {'under an element with its own spoken or alt text': 1}
+    assert tree(out)[0] is None and log['spoken_text']['items'][0]['outcome'] == 'narrowed'
+    assert _link_kids(out) == [[('/Span', 'Chapter 6 ', None), 'objr']]
+    assert [x['text'] for x in log['language_parts']['spans']] == ['Kokinshu']
+    assert ver['tree']['stale_OBJRs'] == 0 and ver['tree']['annotations_unresolved'] == 0
+
+
+def _as_link(path):
+    """hyphenpdf's annotation (a note) made a real link annotation, as a publisher's Link element holds."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        for a in pdf.pages[0].obj.get('/Annots') or []:
+            a.Subtype = pikepdf.Name.Link; a.A = pikepdf.Dictionary(S=pikepdf.Name.URI, URI=pikepdf.String('https://example.org/'))
+            if '/Contents' in a: del a['/Contents']
+        pdf.save(path)
+    return path
+
+
+def _add_link_annotation(path, rect):
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        a = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=rect, Border=[0, 0, 0],
+                                                 A=pikepdf.Dictionary(S=pikepdf.Name.URI, URI=pikepdf.String('https://example.org/'))))
+        pdf.pages[0].obj.Annots = pikepdf.Array([a]); pdf.save(path)
+
+
+def test_link_the_executor_builds_over_the_label_is_narrowed_too(tmp_path):
+    """Step 6 (§5.2 C): a link annotation over the label that op_links ties to its text after the work order's other steps:
+    the heading's groups are planned after it, so the label's Span goes inside that Link."""
+    src = hyphenpdf.build(str(tmp_path / 'e2.pdf'), CHAPTER, parents=H2)
+    _add_link_annotation(src, [70, 736, 130, 752])
+    out, log, ver = go(tmp_path, src, 'Chapter 6 Demons, Kokinshu, and Worms')
+    assert tree(out)[0] is None and log['spoken_text']['items'][0]['outcome'] == 'narrowed'
+    assert _link_kids(out) == [[('/Span', 'Chapter 6 ', None), 'objr']]
+    assert ver['tree']['stale_OBJRs'] == 0
+
+
+def test_a_group_across_a_link_boundary_gives_one_span_per_owner(tmp_path):
+    """Step 6 (§5.2 B): "CHAPTER" outside the Link and "ONE" inside it, both corrected: one Span in the heading, one in the
+    Link, cut at the word boundary."""
+    src = hyphenpdf.build(str(tmp_path / 'e3.pdf'), [{'text': 'CHAPTER ', 'parent': 'H'}, {'text': 'ONE', 'parent': 'H', 'child': {'S': 'Link'}},
+                                                      'NL', {'text': 'Demons and Worms', 'parent': 'H'}], parents=H2, objr=(1,))
+    _as_link(src)
+    out, log, ver = go(tmp_path, src, 'Chapter One Demons and Worms')
+    at, kd = tree(out)
+    assert at is None and kd[0] == ('/Span', 'Chapter ', None, [('mc', 0)])
+    assert _link_kids(out) == [[('/Span', 'One ', None), 'objr']]
+
+
+def _empty_link(path, alt):
+    """The heading also holds a Link with only its annotation reference (no words), with or without /Alt."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        h = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == '/H2')
+        a = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=[300, 736, 310, 746], Border=[0, 0, 0],
+                                                 StructParent=2, A=pikepdf.Dictionary(S=pikepdf.Name.URI, URI=pikepdf.String('https://example.org/'))))
+        ln = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Link, P=h, Pg=pdf.pages[0].obj,
+                                                  K=pikepdf.Array([pikepdf.Dictionary(Type=pikepdf.Name.OBJR, Obj=a, Pg=pdf.pages[0].obj)]),
+                                                  **({'Alt': pikepdf.String(alt)} if alt else {})))
+        h.K = pikepdf.Array(list(h.K) + [ln])
+        pdf.pages[0].obj.Annots = pikepdf.Array([a])
+        nums = pdf.Root.StructTreeRoot.ParentTree.Nums; nums.append(2); nums.append(ln); pdf.Root.StructTreeRoot.ParentTreeNextKey = 3
+        pdf.save(path)
+
+
+def test_an_empty_link_keeps_the_whole_spoken_text(tmp_path):
+    """Step 6 (§5.2 A; Patrick, 2026-12-01): a heading that holds a Link with no words (evangelist's "link object", teika PDF
+    56) keeps its whole spoken text: narrowing would let a reader announce the link it hides today."""
+    for alt in ('link object', None):
+        d = tmp_path / ('alt' if alt else 'plain'); d.mkdir()
+        src = hyphenpdf.build(str(d / 'e4.pdf'), CHAPTER, parents=H2)
+        _empty_link(src, alt)
+        out, log, ver = go(d, src, 'Chapter 6 Demons, Kokinshu, and Worms', lang_rows([[1, 1, 8, 15, 0]], 'Kokinshu'))
+        it = log['spoken_text']['items'][0]
+        assert it['outcome'] == 'whole' and it['why'] == 'the words sit inside a link', alt
+        assert tree(out)[0] == 'Chapter 6 Demons, Kokinshu, and Worms'
+        assert log['language_parts']['refused'] == {'under an element with its own spoken or alt text': 1}
+
+
+def test_late_fallback_inside_a_link_takes_everything_back(tmp_path):
+    """Step 6 with H1/H2: the label's group in a Link refused at the late pass: the heading falls back, the title's tag is
+    taken back, and the Link keeps its words and its annotation."""
+    src = hyphenpdf.build(str(tmp_path / 'e5.pdf'), [{'text': 'ChaPter 6 and ', 'parent': 'H', 'child': {'S': 'Link'}}, 'NL',
+                                                      {'text': 'Kokinshu Worms', 'parent': 'H'}], parents=H2, objr=(0,))
+    _as_link(src)
+    out, log, ver = go(tmp_path, src, 'Chapter 6 and Kokinshu Worms', lang_rows([[1, 1, 0, 7, 0]], 'Kokinshu'), env={'APPLY_TEST_PIXEL_FAIL_RUN': '1:0'})
+    assert tree(out)[0] == 'Chapter 6 and Kokinshu Worms' and log['spoken_text']['items'][0]['outcome'] == 'whole'
+    assert _link_kids(out) == [[('mc', 0), 'objr']]
+    assert not log['language_parts'].get('spans') and ver['tree']['stale_OBJRs'] == 0
 
 
 def test_alt_text_inside_keeps_the_whole_spoken_text(tmp_path):

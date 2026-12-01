@@ -226,7 +226,7 @@ approved.
    text that has its own spoken text", and the page alone, when it is not a heading, read from the result's tag tree.)
    Since #180 (Executor: spoken text on a whole heading hides the language of words inside it) the work order's spoken
    text goes on the corrected words only ([work order](work-order.md), "Where an accepted spoken text goes"), so such
-   places are tagged; the sentence now appears only where a heading keeps its whole spoken text (a link, a picture, a
+   places are tagged; the sentence now appears only where a heading keeps its whole spoken text (an empty link, a picture, a
    Span that could not be placed), and a place over part of a corrected word is refused as "inside a word given its
    spoken text".
    **What was tagged, exactly** (round 42, review 25, Patrick's rule): the executor records every refused place, with no
