@@ -4251,6 +4251,19 @@ def plan_pair(pno, r, again=False):
             if info['sources'][child_m] != 1 or (fx is not None and child_m in info['page_mcids']): why = "the text's number is used twice on the page"
         if why: return left('hyphen_tag', why)
         children[e.objgen] = [child_m]
+    return plan_spoken_span(pno, hid, o, segkeys, cs, fx, sk, wrapped, children, e, left, again, HYR,
+                            {'form': f"{r['a']}-{r['b']}", 'text': r['text'], 'spoken': r['spoken']})
+
+
+def plan_spoken_span(pno, hid, o, segkeys, cs, fx, sk, wrapped, children, e, left, again, tally, fields, kind='pair'):
+    """#180 (refactor of #176's plan_pair): one Span with its own spoken text over the characters cs, which lie in the runs
+    segkeys [(MCID, stream)] of the element o, planned as a phrase of its own kind in fix_language_parts' late pass. Shared
+    by a line-end pair (kind 'pair') and a heading's corrected words (#180, kind 'heading'). Checks: no spoken text above o
+    and no Link; the pieces next to each other in o's /K (blank runs between); each run's share contiguous, with nothing
+    but space outside the pieces between runs; and how the language step's places lie over the characters (cases A and B,
+    #176 review 09; 10 §2). wrapped: {MCID: the language Span tag_run wrote over that whole run}; children: {objgen:
+    [MCID]} child tags the Span takes in whole; e: the publisher's hyphen Span (pairs only). tally: the counters to add to
+    (HYR for pairs). fields: form, text and spoken text. None when left (counted by `left`), else the plan."""
     if unspoken_owner(o): return left('spoken_owner')
     n_ = o
     for _ in range(200):
@@ -4321,10 +4334,11 @@ def plan_pair(pno, r, again=False):
             case, lang, wider = 'B', None, ph
         else: return left('language_part_of_word')
     gid = ('h', hid)
-    ph_ = {'gid': gid, 'page': pno, 'owner': o, 'segs': plan, 'blank': blank, 'lang': lang, 'form': f"{r['a']}-{r['b']}",
-           'text': r['text'], 'stream': sk, 'fx': fx, 'place': None, 'children': children, 'hyphen': hid,
-           'spoken': r['spoken'], 'case': case, 'in_phrase': wider['gid'] if wider is not None else None, 'wrapped': bool(wrapped)}
-    if case == 'A' and wrapped and not again: HYR['case_a'] += 1
+    ph_ = {'gid': gid, 'page': pno, 'owner': o, 'segs': plan, 'blank': blank, 'lang': lang, 'form': fields['form'],
+           'text': fields['text'], 'stream': sk, 'fx': fx, 'place': None, 'children': children, 'hyphen': hid,
+           'spoken': fields['spoken'], 'case': case, 'in_phrase': wider['gid'] if wider is not None else None, 'wrapped': bool(wrapped)}
+    if kind != 'pair': ph_['kind'] = kind
+    if case == 'A' and wrapped and not again: tally['case_a'] += 1
     elif case == 'A':                              # the pair Span carries the language: the places over the word step back while it is on
         ph_['lang_places'] = [x if k_ == 'part' else (x.get('place') or {}) for k_, x, _g in over]   # review 27 B: the word form's places it stands for
         for k_, x, _g in over:
@@ -4333,7 +4347,7 @@ def plan_pair(pno, r, again=False):
                 for m_, _a, _b, _w in x['segs']:
                     for p_ in _LANG_SPLITS.get((pno, m_), []):
                         if p_.get('phrase') == x['gid']: p_['withdrawn_by'] = hid
-        if not again: HYR['case_a'] += 1
+        if not again: tally['case_a'] += 1
     for m, a_, b_, whole in plan:
         if whole: continue
         if case == 'B':                            # review 03 M2: the phrase's part is cut at the pair's boundaries
@@ -4350,9 +4364,9 @@ def plan_pair(pno, r, again=False):
                                        'text': ''.join(c['text'] for c in run_chars(pno, m)[a_:b_ + 1])})
     if case == 'B':
         wider.setdefault('pairs', []).append(hid)
-        if not again: HYR['case_b'] += 1
+        if not again: tally['case_b'] += 1
     _HY_PHRASES.append(ph_); _HY_BY[hid] = ph_; HY_ON[hid] = True
-    if not again: HYR['planned'] += 1                  # review 05 L6: a pair planned again in the second pass is counted once
+    if not again: tally['planned'] += 1                # review 05 L6: a pair planned again in the second pass is counted once
     return ph_
 
 
