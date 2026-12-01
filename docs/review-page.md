@@ -683,7 +683,7 @@ In a run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md
 | Heading or tag change (`retype`) | an element the audit listed (headings, heading candidates, other elements) that the AI did not retype | a level from the list |
 | Alt text (`alt`) | a figure with no alt text from the AI, including figures whose images were not sent | text |
 | Alt text, whole page (`page_figures`) | a whole-page figure with no alt text from the AI | text |
-| Table headers (`tables`) | a table the AI neither gave headers nor flattened | title, header and note rows and header columns, 0–3; group and repeated header rows, row numbers |
+| Table rows and headers (`tables`) | a table the AI neither gave headers nor flattened | title, header and note rows and header columns, 0–3; group and repeated header rows, row numbers |
 | Style mapping (`rolemap`) | a text style (mapped to a heading, P, Span and the like) the AI did not map | a level from the list |
 | Document (`document`) | the title or language, when the AI did not set it | text, or a language tag |
 | OCR words (`ocr_words`) | a word form the audit flagged that the AI gave no reading, including words whose sheet was not sent | the word as printed |

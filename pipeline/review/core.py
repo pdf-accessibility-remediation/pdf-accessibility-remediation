@@ -37,7 +37,7 @@ SEEN_ONLY = {'deferrals', 'notes_for_reviewer', 'reading_order'}   # not applied
 LATE_LISTED = 12                                       # sections named on the "read late" card (the panel lists them all)
 PAGE_REF = re.compile(r'PDF (\d+)(?:\s*[–-]\s*(\d+))?')
 PAGE_PNG = re.compile(r'(\d+)\.png$')
-ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'page_figures': 'Alt text', 'tables': 'Table headers',
+ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
              'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move'}
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
@@ -150,7 +150,7 @@ def build_items(wo, digest, order=None, ro=None):
             page=it.get('page'), edit='text', field='alt', figure=pf.get('image'), why=it.get('why'))
     for i, it in enumerate(wo.get('tables') or []):
         x = by_obj.get(it.get('obj')) or {}
-        add(f'tables:{it.get("obj")}', 'tables', 'Table headers', ['tables', i],
+        add(f'tables:{it.get("obj")}', 'tables', 'Table rows and headers', ['tables', i],
             table_value(it), f'Table {it.get("obj")}', page=x.get('page'),
             before={'header_cells': x.get('header_cells')}, edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
             row_shapes=x.get('row_shapes'),

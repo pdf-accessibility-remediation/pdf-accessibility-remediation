@@ -74,8 +74,8 @@ def test_repeated_header_row_stays_a_header_and_heads_nothing_new():
     ([[C], [C], [C]], {'header_rows': 1, 'group_rows': [0]}, 'outside the data rows'),
     ([[C, C], [C, C], [C, C]], {'header_rows': 1, 'repeat_rows': [7]}, 'not in the table'),
     ([[C, C], [C, C], [C, C]], {'header_rows': 1, 'group_rows': [7]}, 'not in the table'),     # not an IndexError (#67)
-    ([[C, C], [C, tall(2)], [C]], {'header_rows': 1, 'note_rows': 1}, 'row 1 spans into the note row'),
-    ([[C], [C, C], [tall(3), C], [C], [C]], {'header_rows': 1, 'note_rows': 2}, 'row 2 spans into the note row'),
+    ([[C, C], [C, tall(2)], [C]], {'header_rows': 1, 'note_rows': 1}, 'row 2 spans into the note row'),
+    ([[C], [C, C], [tall(3), C], [C], [C]], {'header_rows': 1, 'note_rows': 2}, 'row 3 spans into the note row'),
     ([[tall(2), C], [C], [C, C]], {'header_rows': 1}, 'spans into the data rows'),
     ([[wide(2), C], [wide(2), C]], {'header_cols': 1}, 'across the header column edge'),
     ([[tall(2)], [C], [C]], {'title_rows': 1}, 'spans into the next row'),

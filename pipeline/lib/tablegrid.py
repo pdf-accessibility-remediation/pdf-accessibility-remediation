@@ -21,7 +21,8 @@ Placed = namedtuple('Placed', 'row index col0 col1 row1')     # row, index in th
 
 class Refused(Exception):
     """The reading doesn't fit the table: the sentence (str(e)) says why, for a person. code is a short name of the kind
-    (one of CODES: review/core.py FIX holds a fix for each), row the row it is about, counted from 0, or None."""
+    (one of CODES: review/core.py TABLE_FIX holds a fix for each), row the row it is about, counted from 0, or None. The sentence
+    counts rows from 1, as a person counts them on the page; the work order and `row` count from 0."""
     def __init__(self, why, code, row=None):
         super().__init__(why); self.code, self.row = code, row
 
@@ -58,18 +59,18 @@ def plan(rows, title_rows=0, note_rows=0, header_rows=0, header_cols=0, group_ro
     head = list(range(title_rows, title_rows + header_rows))
     body_first, body_end = title_rows + header_rows, n - note_rows
     for r in group + repeat:
-        if not 0 <= r < n: raise Refused(f'row {r} is not in the table', 'row_not_in_table', r)
+        if not 0 <= r < n: raise Refused(f'row {r + 1} is not in the table', 'row_not_in_table', r)
     if body_first >= body_end: raise Refused('the table has too few rows for this: no data rows would be left', 'no_data_rows')
     for name, rs in (('title', title), ('note', note), ('group', group)):
         for r in rs:
-            if not rows[r] or not one_label(rows[r]): raise Refused(f'row {r} is named a {name} row but holds more than one thing', 'not_one_thing', r)
+            if not rows[r] or not one_label(rows[r]): raise Refused(f'row {r + 1} is named a {name} row but holds more than one thing', 'not_one_thing', r)
     for r in group + repeat:
-        if not body_first <= r < body_end: raise Refused(f'row {r} is outside the data rows', 'outside_data_rows', r)
+        if not body_first <= r < body_end: raise Refused(f'row {r + 1} is outside the data rows', 'outside_data_rows', r)
     for r in group:
-        if all(c.empty for c in rows[r]): raise Refused(f'row {r} is named a group row but is empty', 'empty_group_row', r)
+        if all(c.empty for c in rows[r]): raise Refused(f'row {r + 1} is named a group row but is empty', 'empty_group_row', r)
     if set(group) & set(repeat): raise Refused('a row is named both a group row and a repeated header row', 'group_and_repeat', (set(group) & set(repeat)).pop())
     for p in (x for r in title + note for x in placed[r]):
-        if p.row1 - p.row > 1: raise Refused(f'row {p.row} spans into the next row, so it can\'t be taken out of the table', 'removed_row_spans_down', p.row)
+        if p.row1 - p.row > 1: raise Refused(f'row {p.row + 1} spans into the next row, so it can\'t be taken out of the table', 'removed_row_spans_down', p.row)
     for r in head:
         for p in placed[r]:
             if p.row1 > body_first: raise Refused('a header cell spans into the data rows', 'header_spans_into_data', r)
@@ -85,7 +86,7 @@ def plan(rows, title_rows=0, note_rows=0, header_rows=0, header_cols=0, group_ro
         if r in gone: continue
         for p in placed[r]:
             into = [x for x in range(p.row, p.row1) if x in gone]
-            if into: raise Refused(f'a cell in row {r} spans into the {"title" if into[0] in title else "note"} row, so that row can\'t be taken out of the table', 'span_into_removed_row', r)
+            if into: raise Refused(f'a cell in row {r + 1} spans into the {"title" if into[0] in title else "note"} row, so that row can\'t be taken out of the table', 'span_into_removed_row', r)
     # complex: a two-level column header, a row header spanning rows, or section rows
     colhead_spans = any(p.col1 - p.col0 > 1 for r in head for p in placed[r])
     rowhead_spans = header_cols and any(p.col0 < header_cols and p.row1 - p.row > 1 for r in range(body_first, body_end) for p in placed[r])

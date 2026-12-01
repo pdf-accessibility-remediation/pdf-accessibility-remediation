@@ -79,7 +79,7 @@ def grid(*rows):          # #82: a table's cells as the audit keeps them in full
 def test_a_table_reading_that_does_not_fit_lands_on_its_card_with_the_row_counted_from_one(tmp_path):
     lay = grid('xx', 'xx', 'xx', 'xx')
     p = probs(tmp_path, {}, ai=dict(ai_order(), tables=[{'obj': '30 0', 'header_rows': 1, 'title_rows': 1}]), layout=lay)   # the AI's own reading
-    assert [(x['card'], x['origin'], x['why']) for x in p['fields']] == [('tables:30 0', 'ai', 'row 0 is named a title row but holds more than one thing')]
+    assert [(x['card'], x['origin'], x['why']) for x in p['fields']] == [('tables:30 0', 'ai', 'row 1 is named a title row but holds more than one thing')]
     assert p['fields'][0]['fix'].startswith('Row 1 is read as a title, note or group row') and not p['unplaced']
     three = grid('xx', 'xx', 'xx')
     edit = {'tables:30 0': {'status': 'changed', 'value': {'header_rows': 3, 'header_cols': 0}}}            # Header Rows 3 on a 3-row table
@@ -134,7 +134,7 @@ def test_an_edited_row_reading_that_does_not_fit_shows_its_problem_at_once(tmp_p
     edit = lambda **kw: {'tables:30 0': {'status': 'changed', 'value': dict({'header_rows': 1, 'header_cols': 0}, **kw)}}
     assert probs(tmp_path, edit(title_rows=1), layout=lay)['fields'] == []                                                  # one title line: fits
     p = probs(tmp_path, edit(title_rows=2), layout=lay)['fields']                                                           # a second title row holding two cells
-    assert [(x['card'], x['why']) for x in p] == [('tables:30 0', 'row 1 is named a title row but holds more than one thing')]
+    assert [(x['card'], x['why']) for x in p] == [('tables:30 0', 'row 2 is named a title row but holds more than one thing')]
     assert p[0]['fix'].startswith('Row 2 is read as a title, note or group row') and 'Title Rows' in p[0]['fix']
 
 def test_the_page_has_the_four_row_fields_in_title_case_and_the_row_list():
