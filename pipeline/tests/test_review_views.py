@@ -104,7 +104,7 @@ def test_the_pages_scripts_parse(tmp_path):
     """A stray apostrophe in one of the page's single-quoted strings stops the whole page from loading (#82 caught one by hand).
     Each script is wrapped in a function that is never called: the engine parses it, and stops on a syntax error, but runs nothing."""
     if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
-    scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', PAGE, re.S)
+    scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', PAGE, re.S | re.I)
     assert scripts
     for i, code in enumerate(scripts):
         folder = tmp_path / str(i); folder.mkdir()
