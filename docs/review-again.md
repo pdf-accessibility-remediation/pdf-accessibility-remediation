@@ -100,7 +100,7 @@ So is a kept digest that this version of the review step cannot read (after a ch
 
 `--pin` keeps the digest with `fulltext.json`: the whole texts review.md quotes, so a re-apply quotes them as the first run did.
 
-A run pinned before `--pin` kept `fulltext.json` gets it added by a second `--pin`, but only when today's audit reproduces the kept digest byte for byte. Otherwise nothing is added and the run stays reviewable; a re-apply then quotes the digest's shortened excerpts.
+A run pinned before `--pin` kept `fulltext.json` gets it added by a second `--pin`, but only when today's audit reproduces the kept digest byte for byte. A kept `fulltext.json` from before the review page tested table readings has no table layout: a second `--pin` adds that one entry, under the same condition, and changes nothing else in the file. Until then the page cannot tell that a table's reading doesn't fit, and the executor rejects it after Finish. Otherwise nothing is added and the run stays reviewable; a re-apply then quotes the digest's shortened excerpts.
 
 `--reopen` also pins a `KEEP=1` review run, whose digest was not kept.
 

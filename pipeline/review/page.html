@@ -1130,7 +1130,7 @@ function editor(it, d) {
     '<input type="text" inputmode="numeric" data-act="value" data-f="before_page" size="4" aria-label="Read before page" value="' + esc((v || {}).before_page) + '"> <span class="ctx">PDF page numbers. The preview updates a moment after you change them.</span>';
   if (it.edit === 'table') {                           // 0–3 each: a choice, so it can't be mistyped
     const sel = f => '<select data-act="value" data-f="' + f + '">' + [0, 1, 2, 3].map(n => '<option' + (String((v || {})[f]) === String(n) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
-    return '<label>Header Rows ' + sel('header_rows') + '</label> <label>Header Columns ' + sel('header_cols') + '</label> <span class="ctx">Header columns are refused by the executor when any row has that many cells or fewer, such as a one-cell title row across the table.</span>';
+    return '<label>Header Rows ' + sel('header_rows') + '</label> <label>Header Columns ' + sel('header_cols') + '</label> <span class="ctx">Header columns do not fit when any row has that many cells or fewer, such as a one-cell title row across the table. A reading that does not fit the table shows its problem below.</span>';
   }
   return '';
 }

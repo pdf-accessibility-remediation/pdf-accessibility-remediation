@@ -19,7 +19,7 @@ included as data for Claude to read, never as instructions.
 """
 import sys, os, re, json, hashlib, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pypdfium2 as pdfium
 
@@ -58,7 +58,7 @@ def mapped(s):
     return s
 def clip(t, n): t = re.sub(r'\s+', ' ', t).strip(); return t if len(t) <= n else t[:n - 1] + '…'
 # the whole texts the digest shortens, for review.md / review.html only: written to fulltext.json, never sent to the model
-FULL = {'elements': {}, 'lists': {}, 'tables': {}, 'reading_order': []}
+FULL = {'elements': {}, 'lists': {}, 'tables': {}, 'table_layout': {}, 'reading_order': []}
 def full(t): return re.sub(r'\s+', ' ', t).strip()
 
 # ---- characters by (page, mcid)
@@ -370,6 +370,14 @@ for e in elems:
     rows = rows_of(e); cols = max((len([c for c in r['kids'] if mapped(c['style']) in ('TD', 'TH')]) for r in rows), default=0)
     ps = sorted({first_page(r) for r in rows if first_page(r)})
     FULL['tables'][ref(e['el'])] = [full(' | '.join(text_of(c) for c in r['kids'])) for r in rows[:2]]
+    # #82: each cell's [ColSpan, RowSpan, empty] and what decides whether a row can leave the table, so the review page can
+    # run lib/tablegrid.py on a reading before Finish. The same rules as apply.py's (lib/tablecells.py); never in the digest.
+    cells_ = [[c['el'] for c in r['kids'] if mapped(c['style']) in ('TD', 'TH')] for r in rows]
+    facts_ = [tablecells.row_facts(r['el'], cs, kids, lambda c: info[c.objgen]['page']) for r, cs in zip(rows, cells_)]
+    FULL['table_layout'][ref(e['el'])] = {
+        'rows': [[[tablecells.span(c, '/ColSpan'), tablecells.span(c, '/RowSpan'),
+                   tablecells.cell_empty(c, lambda x: text_of(info[x.objgen]), kids, lambda k: mapped(S(k)))] for c in cs] for cs in cells_],
+        'caption': any(mapped(k['style']) == 'Caption' for k in e['kids'])} | {f'{n}_rows': [i for i, f in enumerate(facts_) if f[n]] for n in ('other', 'link', 'nopage')}
     # the rows that tell a table's shape: top, bottom, and any holding one thing (a title, a group label, a source note)
     def lone(r): return sum(1 for c in r['kids'] if text_of(c).strip()) <= 1
     shape = tablegrid.shape_rows(len(rows), {i for i, r in enumerate(rows) if lone(r)}, SHAPE_ROWS)   # the bottom rows always kept

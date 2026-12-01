@@ -28,7 +28,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_listrule.py`: real list markers (`•`, `1.`, `(a)`, `iv)`), and the false one-item list made from a paragraph's first word.
 - `test_langtag.py`: language tags that are tidied (`en_US` → `en-US`), and values that are not tags (`english`).
 - `test_workorder_check.py`: one test for each reason the work-order checks drop an item:
-  - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts; alt text for an image that was not sent; language tags
+  - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts and, with the audit's table layout, a table reading that doesn't fit its cells; alt text for an image that was not sent; language tags
   - section moves, one or a list. Dropped, each alone: one where the audit finds nothing out of place in its pages or where it lands (kept when it lands before the flagged one of a swapped pair), a fourth, an overlapping one, and one landing inside another. The full reading order is used when given.
   - the [OCR word](ocr-words.md) readings, including the one-third limit and the quarter cost of OCR junk characters
 - `test_hyphens.py` (#176, line-end hyphens): the break-or-keep rules and rule 1's check; then `apply.py` and `verify.py` on made-up pages (`tests/hyphenpdf.py`): both halves in two runs, in one run, with a publisher's hyphen Span between them, inside a form XObject; left as printed (a link, a page break, a half cut short, too far below, spoken text in a half); the hyphen Span's admission (named by a `/Ref`, holding an annotation); the language cases (a place per half, one place, halves tagged whole, a wider place, a place over one half); and that a pair never costs a language tag (a failing pair beside a place, a refused pair giving its language back, a page planned again without its pairs, a pair waiting for #172's second pass, a page with only pairs counted in the hyphen record).
@@ -80,7 +80,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `run_api.sh` stops a locked PDF before the cost estimate, with and without intake.
   - The damaged file is the first 20 bytes of a PDF. A file cut in half is not enough, because qpdf rebuilds it and it opens.
 - `test_sections.py`: `review.md` turned into sections and back gives the same lines, and the WCAG-only view leaves out the PDF/UA-only parts.
-- `test_tablegrid.py`: where cells sit with spans counted, who heads what (plain grids, title, note, group and repeated rows, two-level headers, row headers spanning rows, empty cells, false header cells), and each reading that is refused.
+- `test_tablegrid.py`: where cells sit with spans counted, who heads what (plain grids, title, note, group and repeated rows, two-level headers, row headers spanning rows, empty cells, false header cells), each reading that is refused, with its code and row, and the rows that can't leave the table (`check_leaving`). `test_tablecells.py` pins what makes a cell empty and a row unable to leave its table, and that `apply.py` and `audit.py` use that one rule (#82).
 - `test_pagereads.py`: whole-page readings of Hawaiian pages (#49):
   - which pages are read (the share of longer words with Hawaiian shape)
   - which readings replace an OCR word at its place (marks, a misreading; not a garbled or split word), and each place getting its own reading (na and nā)

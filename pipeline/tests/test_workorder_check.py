@@ -187,6 +187,51 @@ def test_table_row_readings_are_checked():
     assert [it['obj'] for it in wo['tables']] == [20]
     assert whys(dropped, 'tables') == ['title_rows and note_rows must be whole numbers 0-3'] * 2 + ['group_rows and repeat_rows must list row numbers in the table'] * 3 + ['no header rows or columns']
 
+# #82: a reading tried on the table's real cells (fulltext.json's table_layout), as apply.py's op_tables will see them
+def layout(rows, caption=False, other=(), link=(), nopage=()):
+    """rows: one string per table row, one character per cell: x a cell with text, . an empty cell, W a wide one (ColSpan 2), T a tall one (RowSpan 2)."""
+    cell = {'x': [1, 1, False], '.': [1, 1, True], 'W': [2, 1, False], 'T': [1, 2, False]}
+    return {'rows': [[cell[c] for c in r] for r in rows], 'caption': caption, 'other_rows': list(other), 'link_rows': list(link), 'nopage_rows': list(nopage)}
+
+def table_check(reading, lay, with_layout=True):
+    wo = {'tables': [dict({'obj': 20}, **reading)]}
+    dropped = wc.check(wo, dict(digest(), tables=[{'obj': 20, 'rows': 6}]), set(), set(), tables={20: lay} if with_layout else None)
+    return wo, dropped
+
+def test_a_table_reading_that_does_not_fit_the_cells_is_dropped_with_its_code_and_row():
+    four = layout(['xx', 'xx', 'xx', 'xx'])
+    for reading, lay, code, row in (
+            ({'header_rows': 3, 'title_rows': 1, 'note_rows': 1}, four, 'no_data_rows', None),
+            ({'header_rows': 1, 'title_rows': 1}, four, 'not_one_thing', 0),
+            ({'header_rows': 1, 'group_rows': [5]}, four, 'row_not_in_table', 5),
+            ({'header_rows': 1, 'group_rows': [0]}, layout(['x', 'xx', 'xx', 'xx']), 'outside_data_rows', 0),
+            ({'header_rows': 1, 'note_rows': 1}, layout(['xx', 'xx', 'xT', 'x']), 'span_into_removed_row', 2),
+            ({'header_cols': 1, 'header_rows': 1}, layout(['xx', 'xx', 'x', 'xx']), 'too_few_columns', 2),
+            ({'header_cols': 1, 'header_rows': 1}, layout(['xx', 'xx', 'W', 'xx']), 'span_across_header_cols', 2),
+            ({'header_rows': 1, 'title_rows': 1}, layout(['x', 'xx', 'xx'], other=[0]), 'not_only_cells', 0),
+            ({'header_rows': 1, 'title_rows': 1}, layout(['x', 'xx', 'xx'], link=[0]), 'link_in_removed_row', 0),
+            ({'header_rows': 1, 'title_rows': 1}, layout(['x', 'xx', 'xx'], caption=True), 'has_caption', 0),
+            ({'header_rows': 1, 'note_rows': 1}, layout(['xx', 'xx', 'x'], nopage=[2]), 'no_page_in_removed_row', 2)):
+        wo, dropped = table_check(reading, lay)
+        assert not wo['tables'] and [(d['where'], d['code'], d['row']) for d in dropped] == [('tables', code, row)], reading
+        assert dropped[0]['why'] and dropped[0]['item']['obj'] == 20
+
+def test_a_table_reading_that_fits_is_kept_and_one_without_a_layout_is_judged_as_before():
+    lay = layout(['x', 'xx', 'xx', 'x'])
+    wo, dropped = table_check({'title_rows': 1, 'header_rows': 1, 'note_rows': 1}, lay)
+    assert len(wo['tables']) == 1 and not dropped
+    for reading in ({'header_rows': 1}, {'header_rows': 3, 'title_rows': 1, 'note_rows': 1}):        # the second fits no table of 4 rows
+        wo, dropped = table_check(reading, lay, with_layout=False)
+        assert len(wo['tables']) == 1 and not dropped                                                  # no layout: left to apply.py
+    wo = {'tables': [{'obj': 21, 'header_rows': 1}]}
+    assert wc.check(wo, digest(), set(), set(), tables={20: lay}) == [] and len(wo['tables']) == 1     # a table the layout doesn't list
+    for bad in ({'rows': 'x'}, {'rows': [[[1, 1, False, 9]]]}, {}):                                              # a layout this version can't read
+        assert len(table_check({'header_rows': 1}, bad)[0]['tables']) == 1
+
+def test_a_reading_dropped_by_an_older_rule_is_not_tried_on_the_layout():
+    wo, dropped = table_check({'header_rows': 0, 'header_cols': 0}, layout(['xx', 'xx']))
+    assert whys(dropped) == ['no header rows or columns'] and 'code' not in dropped[0]
+
 # #59: values that make a worse PDF than doing nothing
 def test_an_empty_title_is_refused_and_a_real_one_kept():
     for t in ('', '   ', None):

@@ -99,3 +99,14 @@ def test_an_empty_view_says_why_without_naming_a_file():
     why = PAGE[a:b]
     assert all("  " + v + ":" in why or "{ " + v + ":" in why or ", " + v + ":" in why for v in FILTERS)
     assert not re.search(r'\.(md|json|html|pdf)\b|--\w|review_|workorder', why)
+
+def test_the_pages_scripts_parse(tmp_path):
+    """A stray apostrophe in one of the page's single-quoted strings stops the whole page from loading (#82 caught one by hand).
+    Each script is wrapped in a function that is never called: the engine parses it, and stops on a syntax error, but runs nothing."""
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    scripts = re.findall(r'<script(?![^>]*\bsrc=)[^>]*>(.*?)</script>', PAGE, re.S)
+    assert scripts
+    for i, code in enumerate(scripts):
+        folder = tmp_path / str(i); folder.mkdir()
+        out = subprocess.run(js_file_cmd('function never_called() {\n' + code + '\n}', folder), capture_output=True, text=True, timeout=30)
+        assert out.returncode == 0, out.stderr

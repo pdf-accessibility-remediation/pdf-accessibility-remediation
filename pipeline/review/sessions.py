@@ -136,21 +136,30 @@ def reaudit(inp, out):
 
 def top_up(R, pdf=None, say=say_):
     """A run pinned before --pin kept fulltext.json: add it, only when today's audit reproduces the kept digest byte for
-    byte. Writes only reviews/_audit/fulltext.json. Returns what happened, as a sentence."""
+    byte. A kept fulltext.json from before #82 has no table_layout (each table's cells, which the review page's check
+    needs): that one key is added, and nothing else in the file changes. Writes only reviews/_audit/fulltext.json.
+    Returns what happened, as a sentence."""
     p = P(R); b = basis(R); ft = os.path.join(p['audit'], 'fulltext.json')
-    if os.path.exists(ft): return 'already pinned'
+    kept = load(ft) if os.path.exists(ft) else None
+    if kept is not None and (not isinstance(kept, dict) or 'table_layout' in kept): return 'already pinned'
     inp = (b.get('input') or {}).get('path')
     if pdf or not inp or not os.path.isfile(inp) or sha_file(inp) != (b.get('input') or {}).get('sha256'):
         inp = input_of(R, load(os.path.join(R, 'record.json')) or {}, pdf)[0]
     tmp = tempfile.mkdtemp(prefix='pin-')
+    what = 'fulltext.json' if kept is None else 'the table layout'
     try:
-        say(f'  already pinned, without fulltext.json: re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
+        say(f'  already pinned, without {what}: re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
         reaudit(inp, tmp)
         if sha_file(os.path.join(tmp, 'digest.json')) != sha_file(os.path.join(p['audit'], 'digest.json')):
-            return 'already pinned; fulltext.json not kept: today\'s audit does not reproduce the kept digest'
+            return f'already pinned; {what} not kept: today\'s audit does not reproduce the kept digest'
         if not os.path.exists(os.path.join(tmp, 'fulltext.json')): return 'already pinned; the audit wrote no fulltext.json'
-        shutil.copy2(os.path.join(tmp, 'fulltext.json'), ft)
-        return 'already pinned; fulltext.json added'
+        if kept is None:
+            shutil.copy2(os.path.join(tmp, 'fulltext.json'), ft)
+            return 'already pinned; fulltext.json added'
+        layout = (load(os.path.join(tmp, 'fulltext.json')) or {}).get('table_layout')
+        if layout is None: return 'already pinned; the audit wrote no table layout'
+        save(ft, {**kept, 'table_layout': layout})
+        return 'already pinned; the table layout added to fulltext.json'
     finally: shutil.rmtree(tmp, ignore_errors=True)
 
 def pin(R, pdf=None, say=say_):

@@ -2,8 +2,9 @@
 
     python -m pytest tests/test_tablegrid.py -q
 """
-import pytest
-from lib.tablegrid import Cell, Refused, place, plan
+import re, inspect, pytest
+from lib import tablegrid
+from lib.tablegrid import Cell, Refused, place, plan, check_leaving
 
 C = Cell()                 # an ordinary cell
 E = Cell(empty=True)
@@ -82,6 +83,39 @@ def test_repeated_header_row_stays_a_header_and_heads_nothing_new():
 ])
 def test_a_reading_that_does_not_fit_is_refused(rows, reading, why):
     with pytest.raises(Refused, match=why): plan(rows, **reading)
+
+@pytest.mark.parametrize('rows, reading, code, row', [               # #82: each refusal's short code, and the row it is about (from 0)
+    ([[C, C], [C, C]], {'header_rows': 2}, 'no_data_rows', None),
+    ([[C, C], [C, C], [C, C]], {'title_rows': 1}, 'not_one_thing', 0),
+    ([[C], [C], [C]], {'header_rows': 1, 'group_rows': [0]}, 'outside_data_rows', 0),
+    ([[C, C], [C, C], [C, C]], {'header_rows': 1, 'repeat_rows': [7]}, 'row_not_in_table', 7),
+    ([[C, C], [C, tall(2)], [C]], {'header_rows': 1, 'note_rows': 1}, 'span_into_removed_row', 1),
+    ([[tall(2), C], [C], [C, C]], {'header_rows': 1}, 'header_spans_into_data', 0),
+    ([[wide(2), C], [wide(2), C]], {'header_cols': 1}, 'span_across_header_cols', 0),
+    ([[tall(2)], [C], [C]], {'title_rows': 1}, 'removed_row_spans_down', 0),
+    ([[C, C], [E], [C, C]], {'header_rows': 1, 'group_rows': [1]}, 'empty_group_row', 1),
+    ([[C, C], [C], [C, C], [C, C]], {'header_rows': 1, 'group_rows': [1], 'repeat_rows': [1]}, 'group_and_repeat', 1),
+    ([[C], [C], [C], [C]], {'header_cols': 1, 'header_rows': 1}, 'too_few_columns', 1),
+])
+def test_a_refusal_has_a_code_and_a_row(rows, reading, code, row):
+    with pytest.raises(Refused) as e: plan(rows, **reading)
+    assert (e.value.code, e.value.row) == (code, row) and e.value.code in tablegrid.CODES
+
+def test_every_code_raised_is_listed_and_every_listed_code_is_raised():
+    src = inspect.getsource(tablegrid)
+    raised = set(re.findall(r"Refused\((?:f?'(?:[^'\\]|\\.)*'),\s*'(\w+)'", src))
+    assert raised == set(tablegrid.CODES)
+
+def test_title_and_note_rows_that_cannot_leave_are_refused_with_their_code():
+    p = plan([[C], [C, C], [C, C], [C]], title_rows=1, header_rows=1, note_rows=1)       # leaving: rows 0 and 3
+    check_leaving(p)                                                                      # nothing in the way
+    for kw, code, row in (({'other': [3]}, 'not_only_cells', 3), ({'link': [0]}, 'link_in_removed_row', 0),
+                          ({'caption': True}, 'has_caption', 0), ({'nopage': [3]}, 'no_page_in_removed_row', 3)):
+        with pytest.raises(Refused) as e: check_leaving(p, **kw)
+        assert (e.value.code, e.value.row) == (code, row)
+    check_leaving(p, other=[1], link=[2], nopage=[1])                                    # rows that stay don't matter
+    no_title = plan([[C, C], [C, C], [C]], header_rows=1, note_rows=1)
+    check_leaving(no_title, caption=True)                                                 # a caption is only in the way of title rows
 
 def test_one_label_row_with_empty_cells_counts():
     p = plan([[C, E], [C, C], [C, C]], title_rows=1, header_rows=1)

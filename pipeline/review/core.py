@@ -1754,8 +1754,9 @@ def check(R, wo):
     over --max-images, a reading of an OCR word whose sheet was not sent) are for the model, not for a person, who
     sees the page: they are off here. The AI's own unseen decisions were already dropped by decide.py."""
     digest = load(os.path.join(R, '_audit', 'digest.json'))
-    order = (load(os.path.join(R, '_audit', 'fulltext.json')) or {}).get('reading_order')   # the order the page's findings use
-    return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []}, order)
+    ft = load(os.path.join(R, '_audit', 'fulltext.json')) or {}
+    return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []},
+                                 ft.get('reading_order'), ft.get('table_layout'))     # the order the page's findings use; each table's cells (#82)
 
 def card_of(items, entry):
     """The id of the card a dropped entry ({where, item, why}) came from, or None: the items under the same key (and field),
@@ -1854,6 +1855,25 @@ FIX = {
     'overlaps the word form "X", which is tagged': 'A place of this word form overlaps a word form that is tagged. Remove this addition, or change its places to leave that word form out.',
     'this run\'s language tags are in an older form': 'This run\'s language tags were made by an older version of the pipeline, so no word form can be added. Remove it.',
 }
+# #82: a table reading that doesn't fit the table, by the code lib/tablegrid.py gives (every code in tablegrid.CODES needs one:
+# test_review_problems pins it). {row} is the row counted from 1, as the reviewer counts it (the work order counts from 0).
+TABLE_FIX = {
+    'row_not_in_table': 'This reading names row {row}, which is not in the table. Reject this choice.',
+    'no_data_rows': 'The title, header and note rows leave no data rows in this table. Choose fewer header rows, or reject this choice.',
+    'not_one_thing': 'Row {row} is read as a title, note or group row but holds more than one thing. Reject this choice.',
+    'outside_data_rows': 'Row {row} is read as a group or repeated header row but is not among the data rows. Choose fewer header rows, or reject this choice.',
+    'empty_group_row': 'Row {row} is read as a group row but is empty. Reject this choice.',
+    'group_and_repeat': 'Row {row} is read as both a group row and a repeated header row. Reject this choice.',
+    'removed_row_spans_down': 'A cell in row {row} reaches down into the next row, so that row can\'t be taken out of the table as a title or note. Reject this choice.',
+    'header_spans_into_data': 'A header cell in row {row} reaches down into the data rows. Change the number of header rows so the cell stays inside them, or reject this choice.',
+    'too_few_columns': 'Row {row} has no more cells than there are header columns, so it would have no data cells. Choose fewer header columns, or reject this choice.',
+    'span_across_header_cols': 'A cell in row {row} reaches across the edge of the header columns. Change the number of header columns, or reject this choice.',
+    'span_into_removed_row': 'A cell in row {row} reaches into a title or note row, so that row can\'t be taken out of the table. Reject this choice.',
+    'not_only_cells': 'Row {row} is read as a title or note row but holds something other than cells, so it can\'t be taken out of the table. Reject this choice.',
+    'link_in_removed_row': 'Row {row} is read as a title or note row but holds a link, so it can\'t be taken out of the table. Reject this choice.',
+    'has_caption': 'The table already has a caption, so its title rows can\'t become one. Reject this choice.',
+    'no_page_in_removed_row': 'The text of row {row}, read as a title or note, has no page in the tag tree, so it can\'t be taken out of the table. Reject this choice.',
+}
 CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves', 'its pages overlap another section move',
             'it lands inside the pages of another section move', 'added twice', 'already decided: change it on its card',
             'the AI marked this figure as decoration: reject that decision first',
@@ -1862,8 +1882,9 @@ CONFLICT = {'also flattened', 'the same table twice', 'more than N section moves
 
 def _key(why): return re.sub(r'the word form ".*?", which', 'the word form "X", which', re.sub(r'(more than|at most) \d+', r'\1 N', str(why)))   # review 11 L4
 
-def fix(why, pages):
-    """What to do about a reason, for the page."""
+def fix(why, pages, code=None, row=None):
+    """What to do about a reason, for the page. A table reading that doesn't fit comes with its code and row (from 0)."""
+    if code in TABLE_FIX: return TABLE_FIX[code].format(row=row + 1 if isinstance(row, int) else '')
     t = FIX.get(_key(why))
     return t.format(pages=pages, moves=readorder.MAX_MOVES) if t else str(why)[:1].upper() + str(why)[1:] + '.'
 
@@ -1932,11 +1953,11 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
     for d in dropped:
         why, c = d['why'], card(d)
         if c is None or c not in ids:
-            out['unplaced'].append({'where': d.get('where'), 'why': why, 'fix': fix(why, N)}); continue
+            out['unplaced'].append({'where': d.get('where'), 'why': why, 'fix': fix(why, N, d.get('code'), d.get('row'))}); continue
         if _key(why) in CONFLICT:
             cs = list(dict.fromkeys([x for x in others(why, d['item']) if x in ids] + [c]))
             out['conflicts'].append({'cards': cs, 'why': why, 'fix': fix(why, N), 'origin': origin(c)}); continue
-        p = {'card': c, 'why': why, 'fix': fix(why, N), 'origin': origin(c)}
+        p = {'card': c, 'why': why, 'fix': fix(why, N, d.get('code'), d.get('row')), 'origin': origin(c)}
         if why == 'bad pages' and isinstance(d['item'], dict):        # which of the move's boxes is wrong
             ps = d['item'].get('pages') if isinstance(d['item'].get('pages'), list) and len(d['item']['pages']) == 2 else None
             p['parts'] = ([f for f, v in zip(('a', 'b'), ps) if not page_ok(v)] if ps else ['a', 'b']) + ([] if page_ok(d['item'].get('before_page')) else ['before_page'])
