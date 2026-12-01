@@ -194,6 +194,11 @@ The work order (`tables`, worked out in `lib/tablegrid.py`) reads a table's rows
 - a cell that spans down into a title or note row ("a cell in row 12 spans into the note row")
 - a group or repeated row number that is not in the table
 - a title or note row whose text has no page in the tag tree
+- a title or note row that holds a link, or something other than cells
+- a table that already has a caption, when the reading names title rows
+- header rows that leave no data rows, or header columns wider than a data row
+
+The review page runs the same test when a table's choice is made or changed, so the reviewer sees the problem on the card before Finish Review, not in the report afterwards. The AI's own readings that don't fit are dropped by the same test and listed as not accepted. The PDF is tested again when the work order is applied, which also catches what the page can't know: text in a form that can't move, or a PDF audited before the page kept each table's cells ([Review Again](review-again.md)).
 
 One rejected table never stops the others. Spans are counted when placing cells.
 

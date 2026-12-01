@@ -350,7 +350,7 @@ def test_pin_keeps_the_run_id_of_a_basis_without_a_digest(tmp_path, monkeypatch)
     os.remove(os.path.join(S.P(R)['audit'], 'digest.json'))               # a KEEP=1 review run: basis written, digest not kept
     def fake_audit(inp, out):
         os.makedirs(out, exist_ok=True); S.save(os.path.join(out, 'digest.json'), dg)
-        S.save(os.path.join(out, 'fulltext.json'), {'elements': {'10 0 R': 'Introduction, in full'}})
+        S.save(os.path.join(out, 'fulltext.json'), {'elements': {'10 0 R': 'Introduction, in full'}, 'table_layout': {}})
     monkeypatch.setattr(S, 'reaudit', fake_audit)
     assert S.pin(R, say=lambda *a: None) == 'pinned'
     assert S.basis(R)['run_id'] == run_id and os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json'))
@@ -369,7 +369,7 @@ def test_top_up_adds_only_fulltext_and_a_second_run_changes_nothing(tmp_path, mo
     kept = open(os.path.join(S.P(R)['audit'], 'digest.json'), 'rb').read()
     def fake_audit(inp, out):                                                        # today's audit: the same digest, byte for byte
         os.makedirs(out, exist_ok=True); open(os.path.join(out, 'digest.json'), 'wb').write(kept)
-        S.save(os.path.join(out, 'fulltext.json'), {'elements': {'10 0 R': 'Introduction, in full'}})
+        S.save(os.path.join(out, 'fulltext.json'), {'elements': {'10 0 R': 'Introduction, in full'}, 'table_layout': {}})
     monkeypatch.setattr(S, 'reaudit', fake_audit)
     before = files_of(R)
     assert S.pin(R, say=lambda *a: None) == 'already pinned; fulltext.json added'
@@ -378,6 +378,23 @@ def test_top_up_adds_only_fulltext_and_a_second_run_changes_nothing(tmp_path, mo
     assert all(after[k] == v for k, v in before.items())                             # nothing else changed
     assert S.pin(R, say=lambda *a: None) == 'already pinned'
     assert files_of(R) == after                                                      # a second run changes nothing
+
+def test_top_up_adds_only_the_table_layout_to_a_fulltext_from_before_it(tmp_path, monkeypatch):      # #82
+    R, rec, ai, dg = run_folder(tmp_path)
+    kept = open(os.path.join(S.P(R)['audit'], 'digest.json'), 'rb').read()
+    ft = os.path.join(S.P(R)['audit'], 'fulltext.json')
+    S.save(ft, {'elements': {'10 0 R': 'kept as it was'}, 'reading_order': [{'id': 'part'}]})      # pinned before #82: no table_layout
+    lay = {'30 0': {'rows': [[[1, 1, False]]], 'caption': False, 'other_rows': [], 'link_rows': [], 'nopage_rows': []}}
+    def fake_audit(inp, out):
+        os.makedirs(out, exist_ok=True); open(os.path.join(out, 'digest.json'), 'wb').write(kept)
+        S.save(os.path.join(out, 'fulltext.json'), {'elements': {'10 0 R': 'changed text'}, 'table_layout': lay})
+    monkeypatch.setattr(S, 'reaudit', fake_audit)
+    before = files_of(R)
+    assert S.pin(R, say=lambda *a: None) == 'already pinned; the table layout added to fulltext.json'
+    assert S.load(ft) == {'elements': {'10 0 R': 'kept as it was'}, 'reading_order': [{'id': 'part'}], 'table_layout': lay}
+    after = files_of(R)
+    assert [k for k in after if after[k] != before.get(k)] == [os.path.join('reviews', '_audit', 'fulltext.json')]
+    assert S.pin(R, say=lambda *a: None) == 'already pinned' and files_of(R) == after
 
 def test_top_up_keeps_nothing_when_the_audit_does_not_reproduce(tmp_path, monkeypatch):
     R, rec, ai, dg = run_folder(tmp_path)

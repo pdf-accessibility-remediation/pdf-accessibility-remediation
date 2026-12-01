@@ -18,7 +18,7 @@ title, the XMP and the tags are the same as without it); Acrobat shows it under 
 """
 import sys, os, json, re, collections, hashlib, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, tablecells  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
@@ -2474,11 +2474,7 @@ def table_rows(t):
         elif mapped(S(k)) in ('THead', 'TBody', 'TFoot'): rows += [r for r in kids(k) if is_elem(r) and mapped(S(r)) == 'TR']
     return rows
 def row_cells(r): return [c for c in kids(r) if is_elem(c) and mapped(S(c)) in ('TD', 'TH')]
-def _table_dicts(cell):
-    a = cell.get('/A')
-    return [d for d in (a if isinstance(a, pikepdf.Array) else [a] if a is not None else []) if isinstance(d, pikepdf.Dictionary)]
-def table_attr(cell, key):                       # a value from the cell's /O /Table attributes, or None
-    return next((d[key] for d in _table_dicts(cell) if str(d.get('/O')) == '/Table' and key in d), None)
+_table_dicts, table_attr = tablecells.table_dicts, tablecells.table_attr   # lib/tablecells.py: the one rule audit.py's layout uses too
 def set_table_attr(cell, key, value):
     """Set key in the cell's own /O /Table attribute dict. One shared with other cells (indirect) is copied first, so
     no other cell changes; a cell with no such dict gets one beside its other attributes."""
@@ -2494,10 +2490,7 @@ def set_table_attr(cell, key, value):
     if a is None: cell.A = new
     elif arr is not None: arr.append(new)
     else: cell.A = pikepdf.Array([a, new])
-def span(cell, key):
-    v = table_attr(cell, key)
-    try: return max(1, int(v)) if v is not None else 1
-    except (TypeError, ValueError): return 1
+span = tablecells.span
 def del_table_attr(cell, key):
     if table_attr(cell, key) is None: return
     set_table_attr(cell, key, pikepdf.Name('/None'))    # gives the cell its own dict first, so no other cell changes
@@ -2505,13 +2498,7 @@ def del_table_attr(cell, key):
         if str(d.get('/O')) == '/Table' and key in d: del d[key]
 def cell_empty(c):
     """Nothing to read in it: a gap between columns, say. Such a cell never heads anything."""
-    if elem_gaptext(c).strip(): return False
-    stack = kids(c)
-    while stack:
-        k = stack.pop()
-        if is_objr(k) or (is_elem(k) and ('/ActualText' in k or '/Alt' in k or mapped(S(k)) in ('Figure', 'Formula'))): return False
-        if is_elem(k): stack += kids(k)
-    return '/ActualText' not in c and '/Alt' not in c
+    return tablecells.cell_empty(c, elem_gaptext, kids, lambda k: mapped(S(k)))
 def rebuild_idtree():
     first = {}
     for el, _ in all_elems():
@@ -2544,15 +2531,10 @@ def op_tables(spec):
                                    group_rows=it.get('group_rows') or (), repeat_rows=it.get('repeat_rows') or (), **reading)
         except tablegrid.Refused as e: reject(what, str(e)); continue
         leaving = plan['title'] + plan['note']
-        if any(len(row_cells(rows[r])) != len(kids(rows[r])) for r in leaving):
-            reject(what, 'a title or note row holds something other than cells'); continue
-        if any(is_objr(k) for r in leaving for c in grid[r] for k in kids(c)):
-            reject(what, 'a title or note row holds a link, so it stays in the table'); continue
-        if plan['title'] and any(is_elem(k) and mapped(S(k)) == 'Caption' for k in kids(t)):
-            reject(what, 'the table already has a caption, so its title rows stay in the table'); continue
-        if any(eff_pg.get(c.objgen) is None and any(isinstance(k, int) or (is_mcr(k) and '/Pg' not in k and '/Stm' not in k) for k in kids(c))
-               for r in leaving for c in grid[r]):
-            reject(what, 'a title or note row\'s text has no page in the tag tree, so it stays in the table'); continue
+        facts = {r: tablecells.row_facts(rows[r], grid[r], kids, lambda c: eff_pg.get(c.objgen)) for r in leaving}
+        try: tablegrid.check_leaving(plan, any(is_elem(k) and mapped(S(k)) == 'Caption' for k in kids(t)),
+                                     *[[r for r in leaving if facts[r][f]] for f in ('other', 'link', 'nopage')])
+        except tablegrid.Refused as e: reject(what, str(e)); continue
         why = stm_refusal([k for r in leaving for c in grid[r] for k in kids(c)])   # #166: the moved text's form entry must follow
         if why: reject(what, f'a title or note row stays in the table: {why}'); continue
         page0 = cell_page(t); n = demoted = linked = unlinked = 0

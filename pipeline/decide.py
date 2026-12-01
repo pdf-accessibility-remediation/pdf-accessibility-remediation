@@ -671,7 +671,9 @@ if args.response_file and words:                   # only a book whose audit lis
         wo.pop('ocr_words')                        # no deferral: the AI did not defer this, and review.md's OCR-words sentence
                                                    # and CHECK row already say it (one cause, counted once under "Needs a person")
 full = os.path.join(args.audit_dir, 'fulltext.json')    # the full reading order, for the section-move rule (older audits: the digest's lines)
-order = json.load(open(full, encoding='utf-8')).get('reading_order') if os.path.exists(full) else None
+ft = json.load(open(full, encoding='utf-8')) if os.path.exists(full) else {}
+order = ft.get('reading_order') if ft else None
+layouts = ft.get('table_layout')                        # #82: each table's cells, to try a row reading on (older audits: none)
 
 # ------------------------------------------------------------------ figure requests (issue #63)
 # Live: AI_PARALLEL at a time (lib/aisend.py; one retry each where it is safe), every cost recorded in run.json as it comes. A replay: the
@@ -685,7 +687,7 @@ if reqs and not args.response_file:
     run['figure_passes'] = {'requests': len([r for r in reqs if r['pass'] != 'probe']), 'figures': len(unsent), 'prompt_file': FIGURE_PROMPT_NAME,
                             'prompt_sha256': fig_sha, 'note': note, 'state': 'calling'}
     save('run.json', run)
-    valid = copy.deepcopy(wo); workorder_check.check(valid, digest, {f['obj'] for f in unsent}, words_sent, order)   # the examples: validated alts only
+    valid = copy.deepcopy(wo); workorder_check.check(valid, digest, {f['obj'] for f in unsent}, words_sent, order, layouts)   # the examples: validated alts only
     ex = figpasses.examples(valid, digest)
     body0 = {'model': model, 'usage': {'include': True}, 'provider': {'data_collection': 'deny'}, 'max_tokens': args.figure_max_tokens}
     if isinstance(run['temperature'], (int, float)): body0['temperature'] = run['temperature']
@@ -802,7 +804,7 @@ if fig_results:
         if objs_:
             pages_ = [int(o.split(' ')[1]) if str(o).startswith('page ') else (orig.get(o) or {}).get('page') for o in objs_]
             wo.setdefault('deferrals', []).append(figpasses.deferral(len(objs_), kind, pages_))
-dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order)      # the same checks run on a work order a person reviewed
+dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order, layouts)      # the same checks run on a work order a person reviewed
 if words_unsent:
     wo.setdefault('deferrals', []).append({'what': f'{len(words_unsent)} suspect OCR word forms were not read by the AI (over the image limit or budget)',
                                            'why': 'their word sheets were not sent; a person checks them against the scan. First: '

@@ -11,7 +11,7 @@ returns the problems and /finish refuses with needs "invalid" until they are fix
 """
 import os, re, json, inspect, threading, time, socket, urllib.request
 from review import core
-from lib import workorder_check
+from lib import workorder_check, tablegrid
 from test_review_sessions import up  # noqa: E402  (waits for the server to answer)
 
 def entry(id_, first, last, parent=None, depth=1, top=True, under=None, firsts=()):
@@ -39,16 +39,16 @@ def ai_order():
             'tables': [{'obj': '30 0', 'header_rows': 1, 'header_cols': 0}], 'document': {'title': 'The Book'},
             'move_section': [{'pages': [3, 3], 'before_page': 10}, {'pages': [70, 70], 'before_page': 80}]}
 
-def run(tmp_path, ai=None):
+def run(tmp_path, ai=None, layout=None):
     R = str(tmp_path); os.makedirs(os.path.join(R, '_audit'), exist_ok=True)
     core.save(os.path.join(R, '_audit', 'digest.json'), digest())
-    core.save(os.path.join(R, '_audit', 'fulltext.json'), {'reading_order': order()})
+    core.save(os.path.join(R, '_audit', 'fulltext.json'), dict({'reading_order': order()}, **({'table_layout': layout} if layout else {})))
     ai = ai or ai_order(); core.save(os.path.join(R, 'workorder.ai.json'), ai)
     ro = core.reading_order(digest(), {'reading_order': order()}, ai)
     return R, ai, core.build_items(ai, digest(), ro['entries'], ro), core.addable(ai, digest(), ro)
 
-def probs(tmp_path, decisions, additions=(), ai=None, set_in=None):
-    R, ai, items, adds = run(tmp_path, ai)
+def probs(tmp_path, decisions, additions=(), ai=None, set_in=None, layout=None):
+    R, ai, items, adds = run(tmp_path, ai, layout)
     return core.problems(R, ai, items, decisions, list(additions), adds, 'Kim', set_in)[0]
 
 # ------------------------------------------------------------------ core.problems
@@ -72,6 +72,82 @@ def test_table_headers_both_zero_and_the_same_table_twice(tmp_path):
     assert [(x['card'], x['why']) for x in p['fields']] == [('tables:30 0', 'no header rows or columns')]
     p = probs(tmp_path, {}, [{'kind': 'tables', 'target': '31 0', 'value': {'header_rows': 1, 'header_cols': 0}}] * 2)
     assert [(x['cards'], x['why']) for x in p['conflicts']] == [(['add:tables:31 0'], 'added twice')]
+
+def grid(*rows):          # #82: a table's cells as the audit keeps them in fulltext.json: one string per row, x a cell with text
+    return {'30 0': {'rows': [[[1, 1, False] for _ in r] for r in rows], 'caption': False, 'other_rows': [], 'link_rows': [], 'nopage_rows': []}}
+
+def test_a_table_reading_that_does_not_fit_lands_on_its_card_with_the_row_counted_from_one(tmp_path):
+    lay = grid('xx', 'xx', 'xx', 'xx')
+    p = probs(tmp_path, {}, ai=dict(ai_order(), tables=[{'obj': '30 0', 'header_rows': 1, 'title_rows': 1}]), layout=lay)   # the AI's own reading
+    assert [(x['card'], x['origin'], x['why']) for x in p['fields']] == [('tables:30 0', 'ai', 'row 1 is named a title row but holds more than one thing')]
+    assert p['fields'][0]['fix'].startswith('Row 1 is read as a title, note or group row') and not p['unplaced']
+    three = grid('xx', 'xx', 'xx')
+    edit = {'tables:30 0': {'status': 'changed', 'value': {'header_rows': 3, 'header_cols': 0}}}            # Header Rows 3 on a 3-row table
+    p = probs(tmp_path, edit, layout=three)                                                                   # a person's edit
+    assert [(x['card'], x['origin']) for x in p['fields']] == [('tables:30 0', 'review')]
+    assert p['fields'][0]['fix'].startswith('The title, header and note rows leave no data rows')
+    p = probs(tmp_path, {}, [{'kind': 'tables', 'target': '31 0', 'value': {'header_rows': 1, 'header_cols': 0}}], layout=lay)   # a table the layout doesn't list
+    assert p['fields'] == []
+    assert probs(tmp_path, {}, layout=lay)['fields'] == []                                                                   # a reading that fits
+    assert probs(tmp_path, edit)['fields'] == []                                                                             # no layout: as before
+
+# ---- #82 Part B: the table card edits the row reading
+def table_of(wo, obj='30 0'): return next(t for t in wo['tables'] if t['obj'] == obj)
+
+def test_the_table_card_holds_all_six_fields_and_the_rows_that_tell_its_shape(tmp_path):
+    ai = dict(ai_order(), tables=[{'obj': '30 0', 'header_rows': 1, 'title_rows': 1, 'group_rows': [2], 'repeat_rows': [4]}])
+    R, ai, items, adds = run(tmp_path, ai)
+    card = next(i for i in items if i['id'] == 'tables:30 0')
+    assert card['ai'] == {'header_rows': 1, 'header_cols': 0, 'title_rows': 1, 'note_rows': 0, 'group_rows': [2], 'repeat_rows': [4]}
+    assert next(a for a in adds['tables'] if a['target'] == '31 0')['default'] == {'header_rows': 1, 'header_cols': 0, 'title_rows': 0, 'note_rows': 0, 'group_rows': [], 'repeat_rows': []}
+
+def test_a_changed_card_sends_title_note_group_and_repeated_rows_to_the_work_order(tmp_path):
+    R, ai, items, adds = run(tmp_path)
+    v = {'header_rows': 1, 'header_cols': 0, 'title_rows': 2, 'note_rows': 1, 'group_rows': '3, 5', 'repeat_rows': ' 4 '}      # rows typed from 1
+    t = table_of(core.apply_decisions(ai, items, {'tables:30 0': {'status': 'changed', 'value': v}}))
+    assert (t['title_rows'], t['note_rows'], t['group_rows'], t['repeat_rows']) == (2, 1, [2, 4], [3])                    # the work order counts from 0
+    t = table_of(core.apply_decisions(ai, items, {'tables:30 0': {'status': 'changed', 'value': dict(v, title_rows=0, note_rows=0, group_rows='', repeat_rows='')}}))
+    assert t == {'obj': '30 0', 'header_rows': 1, 'header_cols': 0}                                                       # what the AI left out stays out
+    t = table_of(core.apply_decisions(ai, items, {'tables:30 0': {'status': 'changed', 'value': dict(v, group_rows=[2, 4])}}))
+    assert t['group_rows'] == [2, 4]                                                                                      # the AI's own list is already from 0
+
+def test_a_newly_added_table_choice_carries_all_six_fields(tmp_path):
+    R, ai, items, adds = run(tmp_path)
+    add = [{'kind': 'tables', 'target': '31 0', 'value': {'header_rows': 1, 'header_cols': 1, 'title_rows': 1, 'note_rows': 2, 'group_rows': '3', 'repeat_rows': ''}}]
+    wo = core.apply_decisions(ai, items, {}); core.add_entries(wo, add, adds, 'Kim')
+    t = table_of(wo, '31 0')
+    assert {k: t[k] for k in ('header_rows', 'header_cols', 'title_rows', 'note_rows', 'group_rows', 'repeat_rows')} == \
+        {'header_rows': 1, 'header_cols': 1, 'title_rows': 1, 'note_rows': 2, 'group_rows': [2], 'repeat_rows': []}
+
+def test_values_that_are_not_whole_numbers_are_left_for_the_check_to_refuse(tmp_path):
+    assert core._rows('2, x, 0, -1, 3') == [1, 'x', -1, '-1', 2]
+    for field, value in (('group_rows', '2, x'), ('repeat_rows', '0'), ('title_rows', 'two'), ('note_rows', 9)):
+        p = probs(tmp_path, {'tables:30 0': {'status': 'changed', 'value': {'header_rows': 1, 'header_cols': 0, field: value}}})
+        assert [(x['card'], x['origin']) for x in p['fields']] == [('tables:30 0', 'review')], field
+    p = probs(tmp_path, {'tables:30 0': {'status': 'changed', 'value': {'header_rows': 1, 'header_cols': 0, 'group_rows': '2, x'}}})
+    assert p['fields'][0]['fix'].startswith('Group Rows and Repeated Header Rows must list row numbers')
+    p = probs(tmp_path, {'tables:30 0': {'status': 'changed', 'value': {'header_rows': 1, 'header_cols': 0, 'title_rows': 'two'}}})
+    assert p['fields'][0]['fix'] == 'Choose 0 to 3 title rows and 0 to 3 note rows.'
+
+def test_an_edited_row_reading_that_does_not_fit_shows_its_problem_at_once(tmp_path):
+    lay = grid('x', 'xx', 'xx', 'xx')
+    edit = lambda **kw: {'tables:30 0': {'status': 'changed', 'value': dict({'header_rows': 1, 'header_cols': 0}, **kw)}}
+    assert probs(tmp_path, edit(title_rows=1), layout=lay)['fields'] == []                                                  # one title line: fits
+    p = probs(tmp_path, edit(title_rows=2), layout=lay)['fields']                                                           # a second title row holding two cells
+    assert [(x['card'], x['why']) for x in p] == [('tables:30 0', 'row 2 is named a title row but holds more than one thing')]
+    assert p[0]['fix'].startswith('Row 2 is read as a title, note or group row') and 'Title Rows' in p[0]['fix']
+
+def test_the_page_has_the_four_row_fields_in_title_case_and_the_row_list():
+    page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'review', 'page.html'), encoding='utf-8').read()
+    for label in ('Title Rows', 'Note Rows', 'Group Rows', 'Repeated Header Rows'): assert label in page
+    assert 'tableRowList' in page and 'row_shapes' in page
+
+def test_every_table_refusal_code_has_a_fix_in_plain_words():
+    assert set(core.TABLE_FIX) == set(tablegrid.CODES)
+    for code, t in core.TABLE_FIX.items():
+        assert t.endswith('.') and not re.search(r'\.(py|json|md)\b', t) and ('{row}' in t) == (code not in ('no_data_rows', 'has_caption')), code
+        assert core.fix('whatever the sentence says', 80, code, 11) == t.format(row=12)
+    assert core.fix('row 0 is not in the table', 80, 'row_not_in_table', None).endswith('reject this choice.')            # never fails on a missing row
 
 def test_overlapping_moves_are_one_conflict_naming_both_cards(tmp_path):
     p = probs(tmp_path, {'move_section:1': {'status': 'changed', 'value': {'pages': [3, 3], 'before_page': 80}}})

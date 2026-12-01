@@ -5,6 +5,7 @@ the header, the stored view and the wording are pinned in the page's source.
     python -m pytest tests/test_review_views.py -q
 """
 import os, re, json, subprocess
+from html.parser import HTMLParser
 import pytest
 from test_dates import js_runner, js_file_cmd
 
@@ -99,3 +100,32 @@ def test_an_empty_view_says_why_without_naming_a_file():
     why = PAGE[a:b]
     assert all("  " + v + ":" in why or "{ " + v + ":" in why or ", " + v + ":" in why for v in FILTERS)
     assert not re.search(r'\.(md|json|html|pdf)\b|--\w|review_|workorder', why)
+
+class _Scripts(HTMLParser):
+    """The text of each inline <script> (one with no src), read by the standard library's HTML parser, which ends a script at
+    any form of its closing tag (a regular expression written for "</script>" would miss "</script >")."""
+    def __init__(self): super().__init__(convert_charrefs=False); self.out, self.on = [], False
+    def handle_starttag(self, tag, attrs):
+        if tag == 'script' and not any(k == 'src' for k, _ in attrs): self.on = True; self.out.append('')
+    def handle_endtag(self, tag):
+        if tag == 'script': self.on = False
+    def handle_data(self, data):
+        if self.on: self.out[-1] += data
+
+def inline_scripts(html):
+    p = _Scripts(); p.feed(html); p.close()
+    return p.out
+
+def test_inline_scripts_are_found_whatever_the_closing_tag_looks_like():
+    assert inline_scripts('<script>a</script ><SCRIPT type="x">b</script foo="bar"><script src="u"></script><p>c</p>') == ['a', 'b']
+
+def test_the_pages_scripts_parse(tmp_path):
+    """A stray apostrophe in one of the page's single-quoted strings stops the whole page from loading (#82 caught one by hand).
+    Each script is wrapped in a function that is never called: the engine parses it, and stops on a syntax error, but runs nothing."""
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    scripts = inline_scripts(PAGE)
+    assert scripts
+    for i, code in enumerate(scripts):
+        folder = tmp_path / str(i); folder.mkdir()
+        out = subprocess.run(js_file_cmd('function never_called() {\n' + code + '\n}', folder), capture_output=True, text=True, timeout=30)
+        assert out.returncode == 0, out.stderr

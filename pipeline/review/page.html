@@ -247,6 +247,7 @@ button:disabled { opacity: .65; cursor: not-allowed; }   /* review 31: a disable
 .card .id code { font-size: 11px; }
 @media (max-width: 560px) { .fields { grid-template-columns: 1fr; } .fields dd { margin-bottom: 4px; } }
 .ctx { font-size: 14px; color: var(--muted); margin: 4px 0; overflow-wrap: anywhere; }
+ul.rowlist { margin: 0; padding-left: 18px; font-size: 14px; overflow-wrap: anywhere; }
 pre { font-size: 12px; background: var(--bg); padding: 6px; border-radius: 6px; overflow: auto; max-height: 220px; }
 .imgs { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .imgs figure { margin: 0; text-align: center; font-size: 12px; color: var(--muted); }
@@ -459,11 +460,19 @@ addEventListener('pagehide', () => {
   try { fetch('/keep', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body }); } catch (e) {}
 });
 // the gaps still open (from each auto-save), beside the save status: not announced; the Finish dialog lists them with Add links
-function tableReading(r) {             // shown, not edited here: reject the card if the row reading is wrong
+function tableReading(r) {             // the AI's row reading, in words; the card's fields change it (rows are counted from 1, as the row list does)
   if (!r) return '';
+  const nums = a => a.map(x => typeof x === 'number' ? x + 1 : x).join(', ');
   const part = [r.title_rows && r.title_rows + ' title row(s) become the caption', r.note_rows && r.note_rows + ' note row(s) move after the table',
-                r.group_rows && 'group rows ' + r.group_rows.join(', '), r.repeat_rows && 'repeated header rows ' + r.repeat_rows.join(', ')].filter(Boolean);
+                r.group_rows && 'group rows ' + nums(r.group_rows), r.repeat_rows && 'repeated header rows ' + nums(r.repeat_rows)].filter(Boolean);
   return part.length ? '; ' + esc(part.join('; ')) : '';
+}
+// the table's rows with their numbers, so a reviewer can count them: the rows that tell its shape (the audit's row_shapes, at most 14)
+function tableRowList(c) {
+  const rs = c.row_shapes || [];
+  if (!rs.length) return '';
+  return '<ul class="rowlist">' + rs.map(r => '<li>Row ' + (r.row + 1) + ': ' + (r.text ? '“' + esc(String(r.text).slice(0, 70)) + '”' : 'empty') + '</li>').join('') + '</ul>' +
+    (c.rows > rs.length ? '<span class="ctx">The table has ' + esc(c.rows) + ' rows; the rows that tell its shape are listed.</span>' : '');
 }
 // ---------------------------------------------------------------- field checks: the check's verdict on each card, from each save
 // Every save (/keep, and the Finish dialog's /save) returns problems: what the check (the rules the AI's decisions go
@@ -1130,7 +1139,12 @@ function editor(it, d) {
     '<input type="text" inputmode="numeric" data-act="value" data-f="before_page" size="4" aria-label="Read before page" value="' + esc((v || {}).before_page) + '"> <span class="ctx">PDF page numbers. The preview updates a moment after you change them.</span>';
   if (it.edit === 'table') {                           // 0–3 each: a choice, so it can't be mistyped
     const sel = f => '<select data-act="value" data-f="' + f + '">' + [0, 1, 2, 3].map(n => '<option' + (String((v || {})[f]) === String(n) ? ' selected' : '') + '>' + n + '</option>').join('') + '</select>';
-    return '<label>Header Rows ' + sel('header_rows') + '</label> <label>Header Columns ' + sel('header_cols') + '</label> <span class="ctx">Header columns are refused by the executor when any row has that many cells or fewer, such as a one-cell title row across the table.</span>';
+    const nums = f => { const x = (v || {})[f]; return typeof x === 'string' ? x : (x || []).map(r => typeof r === 'number' ? r + 1 : r).join(', '); };   // typed text as it is; the AI's rows from 1
+    const txt = (f, label) => '<label>' + label + ' <input type="text" data-act="value" data-f="' + f + '" size="10" aria-label="' + label + '" value="' + esc(nums(f)) + '"></label>';
+    return '<label>Title Rows ' + sel('title_rows') + '</label> <label>Header Rows ' + sel('header_rows') + '</label> <label>Header Columns ' + sel('header_cols') + '</label> <label>Note Rows ' + sel('note_rows') + '</label> ' +
+      txt('group_rows', 'Group Rows') + ' ' + txt('repeat_rows', 'Repeated Header Rows') +
+      ' <span class="ctx">Title rows come first and become the table\'s caption; note rows come last and move after the table. Group rows and repeated header rows are row numbers from the row list, separated by commas. ' +
+      'Header columns do not fit when any row has that many cells or fewer, such as a one-cell title row across the table. A reading that does not fit the table shows its problem below.</span>';
   }
   return '';
 }
@@ -1177,7 +1191,8 @@ function targetRows(t, row) {
   if (c.low_ppi != null) row('Image resolution', lowPpiWords(c.low_ppi));
   if (c.count != null) row(t.kind === 'ocr_words' ? 'Occurs' : 'Elements', esc(c.count) + (t.kind === 'ocr_words' ? ' times in the book' : ' in this style'));
   if (c.samples) row('Samples', c.samples.map(x => '“' + esc(String(x).slice(0, 120)) + '”').join(' · '));
-  if (c.first_rows) row('First rows', c.first_rows.map(x => '“' + esc(String(x).slice(0, 100)) + '”').join(' · '));
+  if (c.row_shapes) row('Rows', tableRowList(c));
+  else if (c.first_rows) row('First rows', c.first_rows.map(x => '“' + esc(String(x).slice(0, 100)) + '”').join(' · '));
 }
 function addCard(a) {
   const id = aid(a), t = addById[id], it = asItem(t, a.value), rows = [];
@@ -1477,7 +1492,8 @@ function card(it) {
   if (c.why && it.key !== 'deferrals') row('AI\'s reason', esc(c.why));
   if (c.count != null) row(it.key === 'ocr_words' ? 'Occurs' : 'Elements', it.key === 'ocr_words' ? (c.count === 1 ? 'once in the book' : esc(c.count) + ' times in the book') : esc(c.count) + ' in this style');
   if (c.samples) row('Samples', c.samples.map(x => '“' + esc(String(x).slice(0, 120)) + '”').join(' · '));
-  if (c.first || c.first_rows) row('First rows', (c.first || c.first_rows).map(x => '“' + esc(String(x).slice(0, 100)) + '”').join(' · '));
+  if (it.key === 'tables' && c.row_shapes) row('Rows', tableRowList(c));
+  else if (c.first || c.first_rows) row('First rows', (c.first || c.first_rows).map(x => '“' + esc(String(x).slice(0, 100)) + '”').join(' · '));
   if (c.page_refs) row('Pages named', esc(c.page_refs.join(', ')));
   if (c.low_ppi != null) row('Image resolution', lowPpiWords(c.low_ppi));
   const was = SESSION && SESSION.set_in && SESSION.set_in[it.id];
@@ -1610,7 +1626,7 @@ function onEdit(e) {
   else if (act === 'value') {
     if (it.edit === 'table') {
       const v = Object.assign({}, it.ai, d.value || {}); const n = el.value.trim();
-      v[el.dataset.f] = /^\d+$/.test(n) ? +n : n; d.value = v;
+      v[el.dataset.f] = el.dataset.f === 'group_rows' || el.dataset.f === 'repeat_rows' ? el.value : /^\d+$/.test(n) ? +n : n; d.value = v;   // row lists stay as typed: the server reads them (from 1)
     } else if (it.edit === 'move') {
       const v = Object.assign({}, it.ai, d.value || {}), n = el.value.trim(), x = /^\d+$/.test(n) ? +n : n;
       v.pages = (v.pages || []).slice();
