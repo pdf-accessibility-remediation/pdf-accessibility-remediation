@@ -110,3 +110,14 @@ def test_a_marked_space_between_two_words_is_not_joined(tmp_path):
     src = hyphenpdf.build(str(tmp_path / 'k.pdf'), [gap] + TAIL)
     out, log, ver = apply_verify(tmp_path, src)
     assert spans(out) == [] and 'split_words' not in log
+
+
+def test_a_failing_line_end_pair_does_not_cost_the_split_word_beside_it(tmp_path):
+    """Review 04 M5: a run holding a split word ("Japa|nese") and a line-end pair whose second half is drawn across two
+    text objects (its own cut is refused): the pair alone is taken out, the split word is joined."""
+    line1 = {'objects': [(0, ['(The Japa) Tj']), (45.87, SOFT), (45.87, ['(nese poets were conti-) Tj'])]}
+    line2 = {'objects': [(0, ['(nu) Tj']), (11.12, ['(ing their work here.) Tj'])]}
+    src = hyphenpdf.build(str(tmp_path / 'm5.pdf'), [line1, 'NL', line2] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['Japanese']
+    assert log['split_words']['joined'] == 1 and log['hyphens']['joined'] == 0

@@ -32,7 +32,10 @@ I, Op = pikepdf.ContentStreamInstruction, pikepdf.Operator
 SHOW = {'Tj', 'TJ', "'", '"'}
 DRAW = {'f', 'F', 'f*', 'B', 'B*', 'b', 'b*', 'S', 's', 'sh', 'Do', 'BI', 'INLINE IMAGE', 'EI'}
 
-class Refuse(Exception): pass
+class Refuse(Exception):
+    """A split refused, with why. `cut`: the index of the cut that caused it, when one did (review 04 M5: the caller blames
+    that place alone), else None."""
+    def __init__(self, why, cut=None): super().__init__(why); self.cut = cut
 
 # res (review 06 §2, S1): the /Resources of the stream these instructions come from. With it, a BDC that names its
 # property list (/P /MC0 BDC) is read through res's /Properties, as tagfix.bdc_props reads it; without it (None), only an
@@ -291,13 +294,13 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
     bounds = []                      # (unit index where a piece starts, kind, cut index)
     prev_last = -1
     for ci, (f, l) in sorted(enumerate(cuts), key=lambda t: t[1]):
-        if not (0 <= f <= l < n): raise Refuse('the characters do not line up with the text')
-        if f <= prev_last: raise Refuse('places overlap')
+        if not (0 <= f <= l < n): raise Refuse('the characters do not line up with the text', ci)
+        if f <= prev_last: raise Refuse('places overlap', ci)
         prev_last = l
-        if units[f]['seg'] != units[l]['seg'] and ci not in cross: raise Refuse('the place crosses two text objects')
+        if units[f]['seg'] != units[l]['seg'] and ci not in cross: raise Refuse('the place crosses two text objects', ci)
         for at in (f, l + 1):
             if 0 < at < n and units[at]['group'] is not None and units[at]['group'] == units[at - 1]['group']:
-                raise Refuse('a boundary falls inside a spoken-text span')
+                raise Refuse('a boundary falls inside a spoken-text span', ci)
         bounds.append((f, 'span', ci)); bounds.append((l + 1, 'run', None))
     del order
     # piece boundaries: the cuts, and each new segment

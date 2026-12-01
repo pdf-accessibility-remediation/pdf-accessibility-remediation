@@ -4978,6 +4978,11 @@ def splits_first(ons):
     return sp or ons
 
 
+def hy_on(hid):
+    """A phrase taken out while its unit was tried, put back (review 04 M5)."""
+    HY_ON[hid] = True; HY_OFF.pop(hid, None)
+
+
 def hy_off(hid, why):
     if HY_ON.get(hid): HY_ON[hid] = False; HY_OFF[hid] = why
 
@@ -5194,7 +5199,11 @@ def _fix_language_pass():
                                                      hint=hint(k, m), span=sp_, state=sstate.setdefault(k, {}),
                                                      cross={i for i, p in enumerate(parts) if p.get('cross')})   # #180: a spoken word across text objects
                     if sp_: shifted(k, sp_[1], sp_[2])
-                except mcsplit.Refuse as e: refused[unit(job, m)] = str(e); continue
+                except mcsplit.Refuse as e:
+                    refused[unit(job, m)] = str(e)
+                    if e.cut is not None and e.cut < len(parts) and parts[e.cut].get('hyphen') is not None:
+                        blame[unit(job, m)] = parts[e.cut]['hyphen']   # review 04 M5: the spoken phrase whose own cut failed
+                    continue
                 # the blank pieces a phrase's split leaves inside it (after its first segment, before its last) lose their /Lang too
                 for k_, (mc, kind, ci) in enumerate(pieces):
                     if kind != 'span' or 'phrase' not in parts[ci]: continue
@@ -5220,9 +5229,12 @@ def _fix_language_pass():
             if not bad: return new, plans, dropped, refused, act
             for u in bad:
                 ons = on_pairs(pno, u)
-                if ons:
+                h_ = blame.pop(u, None)
+                if h_ is not None and HY_ON.get(h_): hy_off(h_, refused[u])          # review 04 M5: only the phrase whose cut failed
+                elif ons:
                     for ph in splits_first(ons): hy_off(ph['hyphen'], refused[u])   # #177: a split word goes before a line-end pair
                 else: refuse_unit(pno, u, refused[u]); act.discard(u)
+    blame = {}                                     # unit -> the spoken phrase (hid) whose own cut split_run refused (review 04 M5)
     def take_back(pno, why):
         """The page keeps its original content (review 09, L3): tag_run's whole-run tags on it are taken back out of the tree
         and listed as refused, and a publisher's /Lang that remove_existing took off an element is put back, since the marks
@@ -5322,13 +5334,20 @@ def _fix_language_pass():
         us = sorted(act, key=unit_order)
         why_of = alone(pno, old, us)
         again = [u for u in us if why_of[u] is not None and on_pairs(pno, u)]
+        taken = {}
         for u in again:                            # review 03 H1.1: a unit that differs with its pairs is tried without them
-            for ph in splits_first(on_pairs(pno, u)): hy_off(ph['hyphen'], WHY[why_of[u]])   # (#177: its split words first)
+            offs = splits_first(on_pairs(pno, u)); taken[u] = [ph for ph in offs if ph.get('kind') == 'split']   # (#177: its split words first)
+            for ph in offs: hy_off(ph['hyphen'], WHY[why_of[u]])
         if again: why_of.update(alone(pno, old, again))
-        again2 = [u for u in again if why_of[u] is not None and on_pairs(pno, u)]   # #177: still differs without its split words:
-        for u in again2:                                                           #   its pairs go too, as before
+        again2 = [u for u in again if why_of[u] is not None and on_pairs(pno, u)]   # still differs without its split words: its pairs
+        for u in again2:                                                           #   go, and the split words come back (review 04 M5)
             for ph in on_pairs(pno, u): hy_off(ph['hyphen'], WHY[why_of[u]])
+            for ph in taken.get(u, []): hy_on(ph['hyphen'])
         if again2: why_of.update(alone(pno, old, again2))
+        again3 = [u for u in again2 if why_of[u] is not None and on_pairs(pno, u)]  # and if it still differs, they go again
+        for u in again3:
+            for ph in on_pairs(pno, u): hy_off(ph['hyphen'], WHY[why_of[u]])
+        if again3: why_of.update(alone(pno, old, again3))
         good = {u for u, w in why_of.items() if w is None}
         last = why0
         for keep in (good, 'no pairs', set()):         # review 05 M1: the units that drew the same alone, then the same with every
