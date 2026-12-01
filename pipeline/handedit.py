@@ -178,7 +178,7 @@ def bring_back(argv):
               'figures_lost': ch['figures_lost'], 'text_pages': ch['text_pages'],
               **{k: v for k, v in ch.items() if k in TAG_KEYS or k.endswith('_total')}}
         with open(os.path.join(H, 'hand_edit.json'), 'w', encoding='utf-8') as f: json.dump(he, f, ensure_ascii=False, indent=1)
-        log(R, 'children', {'when': he['when'], 'run': C, 'by': by, 'note': note, 'to': to, 'edited_sha256': ed_sha})
+        log(R, 'children', {'when': he['when'], 'run': C, 'by': by, 'note': note, 'to': to, 'base': base, 'edited_sha256': ed_sha})
         import report_html
         report_html.refresh_page(R)                                   # the parent's dashboards list the copy (#98)
         print(f'  {len(ch["new_images"])} new image(s); {len(ch["figures"])} figure(s) hold a new one'

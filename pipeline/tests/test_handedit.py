@@ -166,6 +166,7 @@ def test_a_hand_edited_pdf_comes_back_for_review_and_is_recorded(tmp_path):
     assert rec['document']['sha256'] == ed_sha and rec['document']['pipeline_input']['file'] == '_handedit/input.pdf'
     assert {p: sha(p) for p in keep} == keep and sha(edited) == ed_sha                    # nothing it came from was written to
     assert json.load(open(os.path.join(P, 'hand_edits.json')))['children'][0]['run'] == C
+    assert json.load(open(os.path.join(P, 'hand_edits.json')))['children'][0]['base'] == 'output'   # #194: the app's Edited Copies says it
     page = open(os.path.join(P, 'review.html'), encoding='utf-8').read()              # finished now: linked, relative
     assert '<a href="../he1/review.html">he1</a>' in page and 'Finished.' in page and str(tmp_path) not in page
     assert 'Made from a hand edit of <a href="../parent/review.html">book/parent</a>.' in open(os.path.join(C, 'review.html'), encoding='utf-8').read()
