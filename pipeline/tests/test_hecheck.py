@@ -12,7 +12,7 @@ sys.path.insert(0, PIPE); sys.path.insert(0, os.path.dirname(os.path.abspath(__f
 from test_handedit import parent_run, swap_image, sh, sha  # noqa: E402
 from lib import hecheck  # noqa: E402
 
-PROMPT = open(os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v2.md'), encoding='utf-8').read()
+PROMPT = open(os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v3.md'), encoding='utf-8').read()
 
 @pytest.fixture(scope='module')
 def waiting(tmp_path_factory):
@@ -34,7 +34,7 @@ def copy(waiting, tmp_path):
 
 NOSLEEP = lambda s: None
 
-def make_plan(R, model='test/model'): return hecheck.plan(R, PROMPT, 'handedit_check_v2.md', model)
+def make_plan(R, model='test/model'): return hecheck.plan(R, PROMPT, 'handedit_check_v3.md', model)
 
 def ok(text, cost=0.01, finish='stop'):
     return {'resp': {'choices': [{'message': {'content': text}, 'finish_reason': finish}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': cost}}, 'seconds': 1.0}
@@ -53,7 +53,7 @@ def test_only_the_changed_figure_and_the_changed_page_are_sent(copy):
 def test_the_old_alt_text_goes_in_as_context_only(copy):
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json')))
     he['figures_lost'] = [{'page': 1, 'alt': 'A red square'}]
-    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *hecheck.targets(copy)[1:]))
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v3.md', 'm', targets_=(he, *hecheck.targets(copy)[1:]))
     text = ' '.join(c['text'] for c in p['messages'][1]['content'] if c['type'] == 'text')
     assert 'Alt text it had before the edit' in text and '"A red square"' in text and 'context only' in text
 
@@ -90,7 +90,7 @@ def test_a_charged_reply_that_was_cut_off_is_kept_with_its_cost_but_not_reused(c
     out = hecheck.execute(copy, p, lambda body: ok('```json\n{"alt": [', cost=0.02, finish='length'))
     assert out['outcome'] == 'cut_off' and out['kept'] is None and hecheck.paid(copy) == 0.02
     assert not hecheck.reusable(hecheck.saved(copy), p) and 'cut off' in hecheck.words(hecheck.saved(copy))
-    assert hecheck.answers(hecheck.saved(copy)) == {'alt': {}, 'page_figures': {}, 'decoration': {}, 'text': {}, 'order': {}, 'tables': [], 'deferrals': []}
+    assert hecheck.answers(hecheck.saved(copy)) == {'alt': {}, 'page_figures': {}, 'decoration': {}, 'text': {}, 'order': {}, 'tables': [], 'deferrals': [], 'concern': {}, 'asked': {}, 'why_deferred': {}, 'unanswered': []}
 
 def test_a_failed_request_is_sent_once_more_and_saves_nothing_when_nothing_was_charged(copy):
     calls = []
@@ -201,7 +201,7 @@ def test_a_draft_that_checks_out_survives_the_work_order_check(copy):
 
 def test_a_lost_figures_old_alt_is_replaced_only_when_the_ai_says_so(copy):
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json'))); he['figures_lost'] = [{'page': 1, 'alt': 'A red square'}]
-    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *hecheck.targets(copy)[1:])); obj = p['items'][0]['obj']
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v3.md', 'm', targets_=(he, *hecheck.targets(copy)[1:])); obj = p['items'][0]['obj']
     hecheck.execute(copy, p, lambda body: ok(fenced({'alt': [{'obj': obj, 'alt': 'A red square'}]})))        # it still fits: returned unchanged
     assert core.refresh_ai_check(copy)
     t = next(x for x in core.load(os.path.join(copy, 'review_items.json'))['hand_edit']['targets'] if x['target'] == obj)
@@ -262,13 +262,13 @@ def test_ai_check_goes_with_the_review_path_only(waiting, tmp_path):
 def test_a_figure_with_no_image_is_reported_not_skipped_silently(copy):
     for f in os.listdir(os.path.join(copy, '_audit', 'figures')): os.remove(os.path.join(copy, '_audit', 'figures', f))
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json'))); rest = hecheck.targets(copy)[1:]
-    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *rest))                   # the changed page still goes
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v3.md', 'm', targets_=(he, *rest))                   # the changed page still goes
     assert p['items'] == [] and p['lacking'] == [1] and [t['page'] for t in p['texts']] == [1] and 'had no image to send (PDF 1)' in p['note']
     out = hecheck.execute(copy, p, lambda body: ok(fenced({'text_pages': [{'page': 1, 'verdict': 'unsure', 'why': 'cannot tell'}]})), sleep=NOSLEEP)
     assert out['sent']['lacking'] == [1] and 'no image to send' in hecheck.words(out)
     assert hecheck.estimate(p, 3e-6, 15e-6)['note'] == p['note']
     with pytest.raises(hecheck.Stop, match='no figure had an image to send'):                           # the figure alone: said, not "no figure with a card"
-        hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(dict(he, text_pages=[]), *rest))
+        hecheck.plan(copy, PROMPT, 'handedit_check_v3.md', 'm', targets_=(dict(he, text_pages=[]), *rest))
 
 def test_the_base_pdf_is_hashed_once_per_plan(copy, monkeypatch):
     n = []; real = hecheck._sha_file
@@ -279,7 +279,7 @@ def test_the_base_pdf_is_hashed_once_per_plan(copy, monkeypatch):
 def test_the_script_and_the_app_read_the_same_prompt_file():
     from webapp import spend as SP
     path = hecheck.prompt_path(PIPE)
-    assert path and os.path.samefile(path, os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v2.md'))
+    assert path and os.path.samefile(path, os.path.join(os.path.dirname(PIPE), 'prompts', 'handedit_check_v3.md'))
     import hashlib
     assert SP.current_check_prompt() == hashlib.sha256(open(path, encoding='utf-8').read().encode()).hexdigest()[:16]
 
@@ -385,9 +385,9 @@ def test_the_reply_is_cut_to_the_reading_order_pages_and_tables_that_were_sent()
 
 def test_the_request_fingerprint_and_words_follow_the_order_and_table_parts(copy):
     he = json.load(open(os.path.join(copy, '_handedit', 'hand_edit.json'))); rest = hecheck.targets(copy)[1:]
-    plain = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *rest))
+    plain = hecheck.plan(copy, PROMPT, 'handedit_check_v3.md', 'm', targets_=(he, *rest))
     he['order_pages'] = [{'page': 1, 'moved': 1, 'text': 'x'}]; he['tags_compared'] = True
-    p = hecheck.plan(copy, PROMPT, 'handedit_check_v2.md', 'm', targets_=(he, *rest))
+    p = hecheck.plan(copy, PROMPT, 'handedit_check_v3.md', 'm', targets_=(he, *rest))
     assert [o['page'] for o in p['orders']] == [1] and p['fingerprint'] != plain['fingerprint'] and p['max_tokens'] > plain['max_tokens']
     assert hecheck.estimate(p, 3e-6, 15e-6)['order_pages'] == 1 and hecheck.estimate(plain, 3e-6, 15e-6)['order_pages'] == 0
     out = hecheck.execute(copy, p, lambda body: ok(fenced({'order_checks': [{'page': 1, 'verdict': 'print_order', 'why': 'reads as printed'}]})), sleep=NOSLEEP)
@@ -425,3 +425,184 @@ def test_the_summary_words_for_the_ais_reading_order_and_table_verdicts():
     assert lines[0] == ('Suggested by the AI, reading order on PDF 236: <b>does not follow the print</b>. jumps from the sidebar into &lt;b&gt;paragraph 2&lt;/b&gt; Compare it with the print.')
     assert 'reading order on PDF 14: <b>reads in print order</b>' in lines[1]
     assert 'table on PDF 9: <b>headers look wrong</b>. the Rain column' in lines[2] and 'PDF 9: <b>odd</b>' in lines[3]
+
+# ------------------------------------------------------------------ the reviewer's requests after a finished check (#179)
+def checked(copy, alt=None, defer=True, verdict='unsure', cost=0.01):
+    """A finished check on the copy: the figure deferred (with its obj) or drafted, the changed page unsure. Returns the figure's obj."""
+    p = make_plan(copy); obj = p['items'][0]['obj']
+    rep = {'text_pages': [{'page': 1, 'verdict': verdict, 'why': 'a word changed'}]}
+    if alt: rep['alt'] = [{'obj': obj, 'alt': alt}]
+    if defer: rep['deferrals'] = [{'what': 'Cover', 'why': 'it may be a placeholder', 'pages': [1], 'obj': obj}]
+    hecheck.execute(copy, p, lambda body: ok(fenced(rep), cost=cost))
+    return obj
+
+def ask_plan(copy, asks): return hecheck.plan(copy, PROMPT, 'handedit_check_v3.md', 'test/model', asks=asks)
+
+def test_requests_are_cleaned_against_the_saved_check(copy):
+    obj = checked(copy)
+    asks, refused = hecheck.clean_asks([
+        {'kind': 'alt', 'target': obj, 'hint': '  under\n 20\twords \x07 ' + 'x ' * 400},
+        {'kind': 'alt_long', 'target': obj},                                   # the same figure twice
+        {'kind': 'bogus', 'target': obj}, {'kind': 'alt', 'target': '999 0'},   # an unknown kind, a figure that was not sent
+        {'kind': 'reread', 'target': 7}, {'kind': 'reread', 'target': 'x'}, 'junk',
+        {'kind': 'reread', 'target': '1', 'hint': ''}], hecheck.saved(copy))
+    assert [(a['kind'], a['target']) for a in asks] == [('alt', obj), ('reread', 1)]
+    h = asks[0]['hint']
+    assert h.startswith('under 20 words') and len(h) <= hecheck.HINT_CHARS and h.endswith('…') and '\n' not in h and '\x07' not in h and 'hint' not in asks[1]
+    assert len(refused) == 6 and all(r['why'] for r in refused)
+
+def test_a_request_before_a_finished_check_is_refused(copy):
+    with pytest.raises(hecheck.Stop, match='finished check'): hecheck.clean_asks([{'kind': 'alt', 'target': 'x'}], None)
+    p = make_plan(copy); obj = p['items'][0]['obj']; ask = [{'kind': 'alt', 'target': obj}]
+    hecheck.execute(copy, p, lambda body: ok('```json\n{"alt": [', finish='length'), sleep=NOSLEEP)
+    with pytest.raises(hecheck.Stop, match='did not finish'): hecheck.clean_asks(ask, hecheck.saved(copy))
+    before = open(os.path.join(copy, hecheck.SAVED)).read()
+    def nope(body): raise AssertionError('nothing may be sent')
+    with pytest.raises(hecheck.Stop, match='finished check'): hecheck.execute(copy, ask_plan(copy, ask), nope)
+    assert open(os.path.join(copy, hecheck.SAVED)).read() == before
+
+def test_a_request_sends_only_what_was_asked_and_its_fingerprint_follows_the_hint(copy, monkeypatch):
+    obj = checked(copy); full = make_plan(copy)
+    a1 = [{'kind': 'alt', 'target': obj, 'hint': 'placeholder for a map of Oʻahu'}]
+    p = ask_plan(copy, a1)
+    assert p['mode'] == 'ask' and [f['obj'] for f in p['items']] == [obj] and p['texts'] == [] and p['orders'] == [] and p['tabs'] == []
+    msgs = p['messages'][1]['content']
+    assert sum(1 for c in msgs if c['type'] == 'image_url') == 1                      # the figure only: no page
+    block = next(c['text'] for c in msgs if c['type'] == 'text' and c['text'].startswith('REQUESTS FROM THE REVIEWER'))
+    assert 'placeholder for a map of Oʻahu' in block and "reviewer's own words" in block and json.dumps(a1[0], ensure_ascii=False) in block
+    assert 'REQUESTS FROM THE REVIEWER' not in json.dumps(full['messages'][1])
+    assert ask_plan(copy, a1)['fingerprint'] == p['fingerprint']
+    assert ask_plan(copy, [dict(a1[0], hint='another')])['fingerprint'] != p['fingerprint'] != full['fingerprint']
+    seen = []; real = hecheck.page_image
+    monkeypatch.setattr(hecheck, 'page_image', lambda pdf, page, scale=1.3, side=hecheck.SIDE: seen.append((scale, side)) or real(pdf, page, scale, side))
+    r = ask_plan(copy, [{'kind': 'reread', 'target': 1}])
+    assert r['items'] == [] and [t['page'] for t in r['texts']] == [1] and seen == [(hecheck.SCALE_SHARP, hecheck.SIDE_SHARP)]   # a sharper picture
+
+def test_scope_keeps_concern_and_reads_as_and_lists_what_was_not_answered(copy):
+    obj = checked(copy)
+    p = ask_plan(copy, [{'kind': 'alt_long', 'target': obj}, {'kind': 'reread', 'target': 1}])
+    k, d = hecheck.scope({'alt': [{'obj': obj, 'alt': 'A map. Long description: north is up.', 'concern': ' does not\nmatch its caption '}],
+                          'text_pages': [{'page': 1, 'verdict': 'correction', 'why': 'fixed', 'reads_as': 'figures'}]}, p)
+    assert k['alt'][0]['concern'] == 'does not match its caption' and k['text_pages'][0]['reads_as'] == 'figures' and k['unanswered'] == []
+    k, d = hecheck.scope({'alt': [{'obj': obj, 'alt': 'A map of Oahu.'}]}, p)           # no "Long description:", and no reading
+    assert k.get('alt', []) == [] and [(u['kind'], u['target']) for u in k['unanswered']] == [('alt_long', obj), ('reread', 1)]
+    assert any('Long description' in x['why'] for x in d)
+    k, d = hecheck.scope({'artifacts': {'elements': [{'obj': obj, 'label': 'ornament'}]}}, p)
+    assert 'decoration' in k['unanswered'][0]['why'] and 'artifacts' not in k           # no alt text: the figure keeps what it had
+    k, d = hecheck.scope({'deferrals': [{'what': 'x', 'why': 'unclear', 'obj': obj}]}, p)
+    assert 'unclear' in k['unanswered'][0]['why']
+    k, d = hecheck.scope({'alt': [{'obj': obj, 'alt': 'ok', 'concern': ' \n '}]}, make_plan(copy))   # an empty concern is no concern; a check has no unanswered
+    assert 'concern' not in k['alt'][0] and 'unanswered' not in k
+
+def test_merge_keeps_every_other_answer():
+    prev = {'alt': [{'obj': 'a 0', 'alt': 'old a'}, {'obj': 'b 0', 'alt': 'old b'}], 'page_figures': [{'page': 3, 'alt': 'p3'}],
+            'artifacts': {'elements': [{'obj': 'c 0', 'label': 'x'}]},
+            'deferrals': [{'what': 'A', 'why': 'w', 'obj': 'c 0'}, {'what': 'B', 'why': 'w', 'pages': [2]}],
+            'text_pages': [{'page': 1, 'verdict': 'unsure', 'why': 'w'}, {'page': 2, 'verdict': 'damage', 'why': 'w'}]}
+    keep = json.loads(json.dumps(prev))
+    k = hecheck.merge(prev, {'alt': [{'obj': 'a 0', 'alt': 'new a'}, {'obj': 'c 0', 'alt': 'now c'}],
+                             'text_pages': [{'page': 1, 'verdict': 'correction', 'why': 'ok'}]}, [])
+    assert k['alt'] == [{'obj': 'b 0', 'alt': 'old b'}, {'obj': 'a 0', 'alt': 'new a'}, {'obj': 'c 0', 'alt': 'now c'}]
+    assert k['page_figures'] == prev['page_figures'] and 'artifacts' not in k           # c 0 is drafted now: its decoration note and deferral go
+    assert k['deferrals'] == [{'what': 'B', 'why': 'w', 'pages': [2]}]                  # a deferral with no obj stays
+    assert k['text_pages'] == [{'page': 2, 'verdict': 'damage', 'why': 'w'}, {'page': 1, 'verdict': 'correction', 'why': 'ok'}]
+    assert prev == keep                                                                # the argument is never changed
+    assert hecheck.merge(prev, {}, []) == prev
+
+def test_a_request_is_merged_into_the_saved_check_and_its_charge_added(copy):
+    obj = checked(copy, cost=0.01); before = hecheck.saved(copy)
+    p = ask_plan(copy, [{'kind': 'alt', 'target': obj, 'hint': 'a map'}, {'kind': 'reread', 'target': 1}])
+    reply = {'alt': [{'obj': obj, 'alt': 'A map of Oahu.', 'concern': 'the caption names another island'}],
+             'text_pages': [{'page': 1, 'verdict': 'correction', 'why': 'fixed', 'reads_as': 'figures'}]}
+    hecheck.execute(copy, p, lambda body: ok(fenced(reply), cost=0.02))
+    s = hecheck.saved(copy)
+    assert s['kept']['alt'] == [{'obj': obj, 'alt': 'A map of Oahu.', 'concern': 'the caption names another island'}]
+    assert s['kept']['text_pages'] == [{'page': 1, 'verdict': 'correction', 'why': 'fixed', 'reads_as': 'figures'}] and 'deferrals' not in s['kept']
+    assert s['outcome'] == 'done' and s['fingerprint'] == before['fingerprint'] and s['sent'] == before['sent'] and s['cost_usd'] == 0.01
+    assert len(s['asks']) == 1 and s['asks'][0]['outcome'] == 'done' and s['asks'][0]['unanswered'] == [] and s['asks'][0]['cost_usd'] == 0.02
+    assert s['earlier_cost_usd'] == 0.02 and hecheck.total(s) == 0.03 and hecheck.paid(copy) == 0.03
+    a = hecheck.answers(s)
+    assert a['alt'] == {obj: 'A map of Oahu.'} and a['concern'] == {obj: 'the caption names another island'} and a['asked'] == {obj: 'alt'}
+    assert a['why_deferred'] == {} and a['deferrals'] == [] and a['text'][1]['reads_as'] == 'figures' and 'later request' in hecheck.words(s)
+    assert hecheck.reusable(s, make_plan(copy))                                         # the same check asked again is still free, answers kept
+    assert hecheck.summary(s)['asks'][0]['asks'] == p['asks'] and 'reply' not in hecheck.summary(s)['asks'][0]
+
+def test_a_failed_or_cut_off_request_leaves_the_earlier_answers_and_counts_its_charge(copy):
+    obj = checked(copy, alt='A green square.', defer=False); first = hecheck.saved(copy)
+    p = ask_plan(copy, [{'kind': 'alt', 'target': obj}])
+    hecheck.execute(copy, p, lambda body: ok('```json\n{"alt": [', cost=0.02, finish='length'), sleep=NOSLEEP)
+    s = hecheck.saved(copy)
+    assert s['kept'] == first['kept'] and s['outcome'] == 'done' and s['asks'][-1]['outcome'] == 'cut_off' and hecheck.paid(copy) == 0.03
+    assert hecheck.answers(s)['unanswered'] == [] and hecheck.answers(s)['alt'] == {obj: 'A green square.'}
+    hecheck.execute(copy, p, lambda body: ok('no json here', cost=0.01), sleep=NOSLEEP)
+    s = hecheck.saved(copy); assert s['kept'] == first['kept'] and s['asks'][-1]['outcome'] == 'unreadable' and len(s['asks']) == 2 and hecheck.paid(copy) > 0.03
+    paid = hecheck.paid(copy); keep = open(os.path.join(copy, hecheck.SAVED)).read()
+    with pytest.raises(hecheck.Stop, match='429'): hecheck.execute(copy, p, lambda body: {'resp': None, 'code': 429, 'message': 'slow'}, sleep=NOSLEEP)
+    assert open(os.path.join(copy, hecheck.SAVED)).read() == keep                       # nothing charged: nothing saved
+    hecheck.execute(copy, p, lambda body: {'resp': None, 'timeout': True}, worst=0.04, sleep=NOSLEEP)
+    s = hecheck.saved(copy); assert s['kept'] == first['kept'] and s['asks'][-1]['outcome'] == 'failed' and hecheck.paid(copy) == round(paid + 0.08, 6)
+    with pytest.raises(hecheck.Stop, match='limit'): hecheck.execute(copy, p, lambda body: ok(fenced({})), worst=0.5, limits={'check': (0.1, 0.0)})
+
+def test_an_unanswered_request_applies_nothing_and_is_listed(copy):
+    obj = checked(copy); p = ask_plan(copy, [{'kind': 'alt_long', 'target': obj}])
+    hecheck.execute(copy, p, lambda body: ok(fenced({'alt': [{'obj': obj, 'alt': 'A map.'}]}), cost=0.01))
+    s = hecheck.saved(copy); a = hecheck.answers(s)
+    assert a['alt'] == {} and a['why_deferred'] == {obj: 'it may be a placeholder'} and a['asked'] == {}      # the deferral stays: still no draft
+    assert [(u['kind'], u['target']) for u in a['unanswered']] == [('alt_long', obj)] and 'long description' in a['unanswered'][0]['why']
+    assert any('Long description' in x['why'] for x in s['asks'][0]['dropped'])
+
+def test_the_cards_default_is_the_second_draft_and_the_deferral_says_why(copy):
+    obj = checked(copy)
+    assert core.refresh_ai_check(copy)
+    data = core.load(os.path.join(copy, 'review_items.json')); t = next(x for x in data['hand_edit']['targets'] if x['target'] == obj)
+    card = next(x for x in data['addable']['alt'] if x['target'] == obj)
+    assert card['default'] == '' and t['ai_deferral'] == 'it may be a placeholder' and not t.get('ai')
+    hecheck.execute(copy, ask_plan(copy, [{'kind': 'alt', 'target': obj, 'hint': 'a green square'}]),
+                    lambda body: ok(fenced({'alt': [{'obj': obj, 'alt': 'A green square.', 'concern': 'the caption says red'}]})))
+    assert core.refresh_ai_check(copy)
+    data = core.load(os.path.join(copy, 'review_items.json')); t = next(x for x in data['hand_edit']['targets'] if x['target'] == obj)
+    card = next(x for x in data['addable']['alt'] if x['target'] == obj)
+    assert card['default'] == 'A green square.' and card['context']['suggested_by_ai'] and card['context']['ai_concern'] == 'the caption says red'
+    assert t['ai'] and t['ai_concern'] == 'the caption says red' and t['ai_asked'] == 'alt' and 'ai_deferral' not in t and data['hand_edit']['ai_deferrals'] == []
+    again = json.loads(json.dumps(data)); core.hand_edit_ai(copy, again); assert again == data
+    wo = {}; core.add_entries(wo, [{'kind': 'alt', 'target': obj, 'value': 'A green square.'}], data['addable'], 'Pat')
+    assert wo['alt'][0]['ai_draft'] == 'approved'                                       # nothing reaches the work order but a person's addition
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert 'Ask the AI for More' in page and 'Concern from the AI' in page and 'he.ai_unanswered' in page
+
+def test_an_unanswered_request_and_a_reading_reach_the_summary_data(copy):
+    obj = checked(copy)
+    hecheck.execute(copy, ask_plan(copy, [{'kind': 'alt', 'target': obj}, {'kind': 'reread', 'target': 1}]),
+                    lambda body: ok(fenced({'text_pages': [{'page': 1, 'verdict': 'correction', 'why': 'fixed', 'reads_as': 'figures'}]})))
+    assert core.refresh_ai_check(copy)
+    he = core.load(os.path.join(copy, 'review_items.json'))['hand_edit']
+    assert [(u['kind'], u['target']) for u in he['ai_unanswered']] == [('alt', obj)] and he['ai_reads_as'] == {'1': 'figures'}
+    assert he['text_checks'][0]['verdict'] == 'correction' and he['ai_check']['cost_usd'] == 0.02
+
+def test_the_script_asks_from_a_relative_folder_at_no_cost_and_refuses_what_it_cannot(copy, tmp_path):
+    env = dict(os.environ, HTTPS_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9')
+    script = os.path.join(PIPE, 'handedit_check.py')
+    work = tmp_path / 'elsewhere'; work.mkdir(); rel = os.path.relpath(copy, work)
+    r = subprocess.run([sys.executable, script, rel, '--ask', 'alt:1 0'], cwd=work, capture_output=True, text=True, env=env)
+    assert r.returncode == 1 and r.stderr.startswith('refused:') and 'finished check' in r.stderr and 'Traceback' not in r.stderr    # no check yet
+    obj = checked(copy); before = hecheck.paid(copy)
+    (work / 'reply.txt').write_text(fenced({'alt': [{'obj': obj, 'alt': 'A green square.'}]}))
+    r = subprocess.run([sys.executable, script, rel, '--ask', f'alt:{obj}', '--hint', 'a green square', '--ask', 'alt:999 0', '--reply', 'reply.txt'],
+                       cwd=work, capture_output=True, text=True, env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'not sent: alt 999 0' in r.stdout and 'saved reply used, no cost' in r.stdout and 'AI requests for the hand edit' in r.stdout
+    s = hecheck.saved(copy); assert s['asks'][0]['asks'] == [{'kind': 'alt', 'target': obj, 'hint': 'a green square'}] and hecheck.paid(copy) == before
+    (work / 'asks.json').write_text(json.dumps([{'kind': 'reread', 'target': 1}, {'kind': 'reread', 'target': 4}]))
+    (work / 'reply2.txt').write_text(fenced({}))
+    r = subprocess.run([sys.executable, script, rel, '--asks', 'asks.json', '--reply', 'reply2.txt'], cwd=work, capture_output=True, text=True, env=env)
+    assert r.returncode == 0 and 'unanswered: reread 1' in r.stdout and 'not sent: reread 4' in r.stdout
+    r = subprocess.run([sys.executable, script, rel, '--ask', 'alt:x'], cwd=work, capture_output=True, text=True, env=env)
+    assert r.returncode == 1 and 'no request is left to send' in r.stderr
+    r = subprocess.run([sys.executable, script, rel, '--hint', 'x'], cwd=work, capture_output=True, text=True, env=env)
+    assert r.returncode == 2 and '--hint goes after' in r.stderr
+
+def test_the_dry_run_of_a_request_saves_its_own_estimate_and_sends_nothing(copy, tmp_path):
+    obj = checked(copy)
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'handedit_check.py'), copy, '--ask', f'alt:{obj}', '--dry-run'], capture_output=True, text=True,
+                       env=dict(os.environ, HTTPS_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9'))
+    assert 'AI requests for the hand edit: 1 figure(s)' in r.stdout and not os.path.isfile(os.path.join(copy, hecheck.ESTIMATE))   # the lookup then stops: no network here

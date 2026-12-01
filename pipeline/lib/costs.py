@@ -290,6 +290,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     credit_read: a fresher credit read ("Check Credit Again", U8) used when the estimate's own couldn't be read; the same checks
     apply to it, and the fingerprint never covers the credit."""
     if kind == 'handedit_check': return handedit_estimate(R, limits, credit_read)
+    if kind == 'handedit_ask': return handedit_estimate(R, limits, credit_read, ask=True)
     if kind not in KINDS: raise ValueError(f'unknown kind: {kind}')
     x = KINDS[kind](R)
     if x is None: return None
@@ -343,13 +344,14 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
                        **({'PAGE_READS_MAX_USD': bound(pr_total, per_book)} if pr else {}),
                        **({'LANGUAGE_MAX_USD': bound(le_total, per_book)} if le else {})}}
 
-def handedit_estimate(R, limits=None, credit_read=None):
+def handedit_estimate(R, limits=None, credit_read=None, ask=False):
     """The estimate of the AI's check of a hand edit (#100) in cost-estimate/1's shape, from the estimate file handedit_check.py
     --dry-run wrote (_handedit/ai_check_estimate.json), or None when there is none. One request: its worst case is the per-request
     and the PDF's addition, held to the same limits and the credit as the work order. The fingerprint covers the file's request
-    (figures, pages, model, instructions) and the money already spent, never the credit."""
+    (figures, pages, model, instructions) and the money already spent, never the credit. ask (#179): the estimate of the reviewer's
+    requests after a finished check (_handedit/ai_ask_estimate.json), which also holds the requests, so the fingerprint covers them."""
     from lib import hecheck
-    e = _load(os.path.join(R, hecheck.ESTIMATE))
+    e = _load(os.path.join(R, hecheck.ASK_ESTIMATE if ask else hecheck.ESTIMATE))
     if not isinstance(e, dict) or not isinstance(e.get('worst_case_usd'), (int, float)): return None
     L = limits or limits_of()
     worst, model = float(e['worst_case_usd']), e.get('model') or ''
@@ -368,11 +370,11 @@ def handedit_estimate(R, limits=None, credit_read=None):
     elif fits['credit'] is False: blocked = {'code': 'credit', 'words': f'This check could cost up to ${up(worst):.2f}, more than the ${credit:.2f} of credit left.'}
     elif credit is None: blocked = {'code': 'no_credit', 'words': 'The credit couldn\'t be checked, so the cost can\'t be compared with it.'}
     covered = {'estimate': {k: v for k, v in e.items() if k not in ('credit_available_usd', 'cap_usd')}, 'spent': spent}
-    return {'schema': SCHEMA, 'kind': 'handedit_check', 'model': model, 'claude': claude, 'prices_checked': prices, 'prompt_sha256': e.get('prompt_sha256'),
+    return {'schema': SCHEMA, 'kind': 'handedit_ask' if ask else 'handedit_check', 'model': model, 'claude': claude, 'prices_checked': prices, 'prompt_sha256': e.get('prompt_sha256'),
             'requests': 1, 'images': int(e.get('figures') or 0) + int(e.get('text_pages') or 0) + int(e.get('order_pages') or 0) + int(e.get('tables') or 0),
             'figures': int(e.get('figures') or 0), 'text_pages': int(e.get('text_pages') or 0), 'order_pages': int(e.get('order_pages') or 0), 'tables': int(e.get('tables') or 0), 'input_tokens': e.get('input_est'), 'ceiling_usd': round(worst, 4), 'per_call_ceiling_usd': worst,
             'spent_before_usd': spent, 'limits': {'per_call_usd': L['per_call_usd'], 'per_book_usd': L['per_book_usd']}, 'credit_usd': credit, 'fits': fits,
-            'blocked': blocked, 'expected': None, 'note': e.get('note'),
+            'blocked': blocked, 'expected': None, 'note': e.get('note'), **({'asks': e.get('asks') or []} if ask else {}),
             'fingerprint': hashlib.sha256(json.dumps(covered, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
             'bounds': {'MAX_USD': bound(worst, L['per_call_usd']), 'BOOK_MAX_USD': bound(worst + spent, L['per_book_usd'])}}
 

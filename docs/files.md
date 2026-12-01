@@ -113,6 +113,8 @@ See [Editing the PDF by hand](hand-edits.md).
 
 `python3 handedit_check.py RUN_DIR [--dry-run] [--reply FILE] [--model ID] [--max-usd N] [--book-max-usd N] [--yes]`. The AI's check of a PDF edited by hand: its estimate, the limits, y/N, one request, and its answers saved in `_handedit/ai_check.json` (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). `--reply` uses a saved answer at no cost. `handedit.py import … --ai-check` runs it for you.
 
+After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<figure id>`, `--ask reread:<page>` and `--asks FILE` send only the requests you name (see [Asking the AI for more](hand-edits.md#asking-the-ai-for-more)).
+
 ### review/
 
 `palette.css` holds the dashboards' colors, light and dark, copied from `page.html`. `report_html.py` inlines it. Keep the two in step.

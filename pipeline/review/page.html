@@ -930,7 +930,9 @@ function handSummary() {
   if (he.tags_removed) li.push('<b>' + plural(he.tags_removed, 'tag', 'tags') + ' removed (' + esc(pp(he.removed_pages || [])) + '): the text is still on the page, but screen readers skip it.</b>');
   for (const d of he.ai_deferrals || []) li.push('Left to you by the AI' + ((d.pages || []).length ? ' (' + esc(pp(d.pages)) + ')' : '') + ': <b>' + esc(d.what) + '</b>. ' + esc(d.why));
   heAiOrderTable(he).forEach(x => li.push(x));
-  for (const x of he.text_checks || []) li.push('Suggested by the AI, PDF ' + esc(x.page) + ': <b>' + esc({ correction: 'a correction', damage: 'damage', unsure: 'not sure' }[x.verdict] || x.verdict) + '</b>. ' + esc(x.why) + ' Compare it with the print.');
+  for (const x of he.ai_unanswered || []) li.push('Asked of the AI, not answered: <b>' + esc(x.kind === 'reread' ? 'PDF ' + x.target + ' read again' : 'figure ' + x.target) + '</b>. ' + esc(x.why) + '. Nothing was applied for it.');
+  for (const x of he.text_checks || []) li.push('Suggested by the AI, PDF ' + esc(x.page) + ': <b>' + esc({ correction: 'a correction', damage: 'damage', unsure: 'not sure' }[x.verdict] || x.verdict) + '</b>. ' + esc(x.why) +
+    ((he.ai_reads_as || {})[String(x.page)] ? ' Read again, the picture shows “' + esc(he.ai_reads_as[String(x.page)]) + '”.' : '') + ' Compare it with the print.');
   return '<div class="he-sum"><dl class="fields">' + rows.join('') + '</dl><h3>' + esc(tc('What the edit changed')) + '</h3>' +
     (li.length ? '<ul>' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="ctx">' + (he.tags_compared ? 'No figure, image, text or tag change was found.' : 'No figure, image or text change was found.') + '</p>') +
     ((he.carried || []).length ? '<p>Carried from the earlier run, no action needed: ' + esc(he.carried.map(c => c.what).join('; ')) +
@@ -960,8 +962,11 @@ function handCard(t) {
     ? 'This figure lost its tag in the edit, so a screen reader skipped it. It is now read as ' + (t.kind === 'page_figures' ? 'the whole page.' : 'a figure again.')
     : 'This figure holds a new image from the edit. Its old alt text described the old image, so it was removed.');
   if (t.old_alt) row('Alt text it had', '“' + esc(t.old_alt) + '”' + (t.why === 'lost_tag' && !t.ai ? ' (suggested as the start of its new alt text)' : ''));
-  if (t.ai) row('Suggested by the AI', '“' + esc(t.suggest) + '”' + (t.old_alt && t.suggest === t.old_alt ? ' (the AI says the old alt text still fits)' : ''));
+  if (t.ai) row('Suggested by the AI', '“' + esc(t.suggest) + '”' + (t.old_alt && t.suggest === t.old_alt ? ' (the AI says the old alt text still fits)' : '') +
+                (t.ai_asked ? ' (drafted after your request' + (t.ai_asked === 'alt_long' ? ', with a long description' : '') + ')' : ''));
   else if (t.ai_decoration) row('Suggested by the AI', 'This looks like decoration (' + esc(t.ai_decoration) + '). Add alt text only if it shows something a reader needs.');
+  else if (t.ai_deferral) row('Left to You by the AI', esc(t.ai_deferral) + ' To ask the AI about this figure, close this page and select Ask the AI for More on the run page.');
+  if (t.ai && t.ai_concern) row('Concern from the AI', esc(t.ai_concern));
   row('Now', a ? 'Added: “' + esc(String(a.value).slice(0, 160)) + '” · <a href="#card-' + esc(aid(a)) + '" data-card="card-' + esc(aid(a)) + '">' + esc(tc('go to your addition')) + '</a>'
                : 'No alt text yet.');
   return '<article class="card hand"' + (a ? ' data-done="1"' : '') + ' id="hand-' + esc(t.kind + '-' + t.target) + '"><dl class="fields">' + rows.join('') + '</dl>' +

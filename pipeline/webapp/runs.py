@@ -205,7 +205,9 @@ def heading(j):
     action (a review, the OCR page, a discard) keeps its action. The "Last Job:" line and Previous Jobs keep action()."""
     a, k = action(j), j['kind']
     test = ' (test: a saved reply)' if '(test: a saved reply)' in a else ' (test: saved replies)' if '(test: saved replies)' in a else ''
+    if k == 'spend' and j.get('ask'): return 'Processing: AI Requests for the Hand Edit' + test    # #179
     if k == 'spend' and j.get('check'): return 'Processing: AI Check of the Hand Edit' + test      # #100
+    if k == 'ai-estimate' and j.get('ask'): return 'Processing: Cost Estimate (AI Requests for the Hand Edit)'
     if k == 'ai-estimate': return 'Processing: Cost Estimate (AI Check of the Hand Edit)'
     if k == 'spend': return 'Processing: AI Request' + test
     if k == 'ai-retry': return 'Processing: Asking the AI Again'                      # #151
@@ -252,6 +254,9 @@ def result(R, j, v):
     if j['kind'] == 'spend' and j.get('check') and st == 'done':        # #100: the check of a hand edit, never "stopped for review"
         from lib import hecheck
         sv = hecheck.saved(R) if R else None
+        if j.get('ask'):                                                  # #179: a request's own outcome; the check's answers stay either way
+            r = ((sv or {}).get('asks') or [{}])[-1]
+            return ('answers ready' if r.get('outcome') == 'done' else 'finished, but the AI gave no answer, so the earlier answers stay') + when
         return ('drafts ready' if sv and sv.get('outcome') == 'done' else 'finished, but it gave no draft: ' + (hecheck.words(sv) or 'no answer was recorded')) + when
     if j['kind'] in ('spend', 'rerun', 'replay', 'ai-retry') and st == 'done':
         return ('stopped for review' if R and os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not os.path.isfile(os.path.join(R, 'record.json'))
@@ -724,6 +729,30 @@ def ai_check_view(s, R):
     except Exception: e = None
     if e: out['estimate'] = {'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words'),
                              'figures': e.get('figures'), 'text_pages': e.get('text_pages'), 'order_pages': e.get('order_pages'), 'tables': e.get('tables'), 'note': e.get('note')}
+    if sv and sv.get('outcome') == 'done': out['asks'] = asks_view(s, R, sv)
+    return out
+
+def asks_view(s, R, sv):
+    """Ask the AI for More (#179), after a finished check: one row per figure the check sent ({target, page, edit, state, why, ticked}) and one
+    per page of changed text it sent ({page, verdict, ticked}), the requests of earlier rounds that got no answer, and the estimate
+    on disk for requests ({ceiling_usd, fingerprint, blocked, asks, figures, text_pages, note}). A figure with no draft and not called
+    decoration is ticked (the AI left it to a person), and so is a page the AI was unsure of."""
+    from lib import hecheck, costs
+    from . import spend as SP
+    a = hecheck.answers(sv); sent = sv.get('sent') or {}
+    figs = []
+    for f in sent.get('figures') or []:
+        name = str(f.get('obj')); drafted = name in a['alt'] or (name.startswith('page ') and int(name[5:] or 0) in a['page_figures'])
+        state = 'drafted' if drafted else 'decoration' if name in a['decoration'] else 'none'
+        figs.append({'target': name, 'page': f.get('page'), 'edit': f.get('edit'), 'state': state, 'why': a['why_deferred'].get(name),
+                     'asked': a['asked'].get(name), 'ticked': state == 'none'})
+    pages = [{'page': pg, 'verdict': (a['text'].get(pg) or {}).get('verdict'), 'ticked': (a['text'].get(pg) or {}).get('verdict') == 'unsure'}
+             for pg in sent.get('text_pages') or []]
+    out = {'figures': figs, 'pages': pages, 'rounds': len(sv.get('asks') or []), 'unanswered': a['unanswered'], 'estimate': None}
+    try: e = costs.estimate(R, 'handedit_ask', costs.limits_of(s), credit_read=SP.credit_read(s))
+    except Exception: e = None
+    if e: out['estimate'] = {'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words'),
+                             'asks': e.get('asks') or [], 'figures': e.get('figures'), 'text_pages': e.get('text_pages'), 'note': e.get('note')}
     return out
 
 def start_ai_check(s, run, R, step, body=None):
@@ -734,6 +763,20 @@ def start_ai_check(s, run, R, step, body=None):
     if not EL.waiting(R) or not isinstance(EL.hand_edit(R), dict): raise ValueError('The AI check is for a PDF brought back from a hand edit that waits for its review.')
     if os.path.isfile(os.path.join(R, 'review.json')): raise ValueError('The review is finished: the AI check comes before it.')
     if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so the edit can\'t be checked.')
+    if step in ('ask-estimate', 'ask'):                                   # #179: the reviewer's requests, after a finished check
+        from lib import hecheck
+        try: asks, refused = hecheck.clean_asks((body or {}).get('asks'), hecheck.saved(R))
+        except hecheck.Stop as e: raise ValueError(str(e).capitalize() + '.')
+        if not asks:
+            raise ValueError('Nothing was asked for.' if not refused else 'Nothing can be asked: ' + '; '.join(r['why'] for r in refused[:3]) + '.')
+        if step == 'ask-estimate':
+            with open(os.path.join(R, hecheck.ASKS_FILE), 'w', encoding='utf-8') as f: json.dump(asks, f, ensure_ascii=False, indent=1)
+            return jobs.create(s['jobs'], 'ai-estimate', run, [sys.executable, 'handedit_check.py', R, '--asks', os.path.join(R, hecheck.ASKS_FILE), '--dry-run'],
+                               config.child_env(s), R=R, what='Get an estimate for the AI requests for the hand edit', ask=True)
+        try: a = SP.authorize(s, 'handedit_ask', run, R, str((body or {}).get('fingerprint') or ''), asks)
+        except SP.Refused as e: raise ValueError(str(e))
+        extra = dict(a['extra']); what = extra.pop('what')
+        return jobs.create(s['jobs'], 'spend', run, a['argv'], config.child_env(s, a['env_set']), env_set=a['env_set'], R=R, paid=True, what=what, check=True, ask=True, **extra)
     if step == 'estimate':
         return jobs.create(s['jobs'], 'ai-estimate', run, [sys.executable, 'handedit_check.py', R, '--dry-run'], config.child_env(s), R=R,
                            what='Get an estimate for the AI check of the hand edit')
