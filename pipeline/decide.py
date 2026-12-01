@@ -165,16 +165,38 @@ if args.no_model:
     # The parent run's page-based decisions still describe the same pages when the edit kept the page count: the contents,
     # notes and index pages (`sections`) and the contents-text fixes (`links`). apply.py always redoes the links from them,
     # so without them an edited result would lose its "Chapter, page 12" link descriptions. Object-based decisions are
-    # never carried: an edited file's object numbers differ.
+    # never carried by number: an edited file's object numbers differ. Under --base original they are matched by content (#105).
     he = os.path.join(args.run_dir, '_handedit', 'hand_edit.json')
     he = json.load(open(he, encoding='utf-8')) if os.path.exists(he) else {}
     pr = os.path.join((he.get('parent') or {}).get('run') or '', 'record.json')
-    if he and len(set(he.get('pages') or [0, 1])) == 1 and os.path.exists(pr):
+    same_pages = bool(he) and len(set(he.get('pages') or [0, 1])) == 1
+    carry = None
+    if he and he.get('base') == 'original' and os.path.exists(pr):
+        # #105: an edited ORIGINAL has other object numbers, so each earlier decision is matched to the edited file by what its
+        # target holds (lib/carryover.py) and comes back as a review card; what matches nothing is listed for a person.
+        from lib import carryover
+        pwo = json.load(open(pr, encoding='utf-8')).get('workorder') or {}
+        bpath, cpath, why = carryover.pick_files((he.get('parent') or {}).get('run'), args.run_dir, digest)
+        both = None
+        if not why:
+            try: both = carryover.read(bpath), carryover.read(cpath)
+            except Exception as ex: why = f'the PDFs could not be read again to match them ({type(ex).__name__})'
+            if both and None in both: why, both = 'a PDF has no tags to match by', None
+        if both:
+            part, carry = carryover.carry(pwo, both[0], both[1], same_pages)
+            wo.update(part)
+            quiet = [k for k in CARRY if k in carry['keys']]           # no card, as with --base output: apply.py redoes the link descriptions from them
+            carry['keys'] = [k for k in carry['keys'] if k not in quiet]
+            if quiet: run['carried_from_parent'] = quiet
+        else: carry = {'items': {}, 'keys': [], 'not_carried': [], 'why': why}
+    elif same_pages and os.path.exists(pr):
         pwo = json.load(open(pr, encoding='utf-8')).get('workorder') or {}
         carried = [k for k in CARRY if pwo.get(k)]
         for k in carried: wo[k] = pwo[k]
         if carried: run['carried_from_parent'] = carried
     dropped = workorder_check.check(wo, digest, set(), set())
+    if carry and not carry.get('why'): carryover.apply_dropped(carry, dropped)
+    if carry: run['carry'] = {'from': 'original', **carry}
     wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
     wo['decided_by'] = NO_MODEL
     for k in ('prompt_file', 'prompt_sha256'): run.pop(k)

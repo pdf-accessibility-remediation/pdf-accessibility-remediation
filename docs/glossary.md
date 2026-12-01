@@ -21,6 +21,8 @@ These are the words the other pages use without explaining them each time. Each 
 
 **CHECK.** A line in the report that needs a reviewer's attention before the PDF ships, for example a newly failing rule or OCR text that may be wrong. See [Output files](output-files.md).
 
+**Carried decision.** An earlier run's decision that is brought onto a PDF edited by hand. From the remediated result the decisions are already in the file. From an edited original they are matched to the PDF by what they are about (the same picture, text or place), shown as cards in Check First, and the ones that match nothing are listed. See [Starting from the original](hand-edits.md#starting-from-the-original).
+
 **Digest.** The short summary of a PDF that the audit writes and the AI reads: its tags, headings, figures, reading order and the veraPDF failures the AI can act on. See [Files](files.md).
 
 **Expected Cost and Max Estimated Cost.** Before an AI request, the pipeline shows what it usually costs (Expected Cost, from past requests of the same kind) and the most it could cost (Max Estimated Cost, which the dollar limits are checked against). See [What a run may cost](options.md#what-a-run-may-cost).

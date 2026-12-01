@@ -344,6 +344,37 @@ def test_carried_decisions_get_no_card_and_are_still_applied(tmp_path, monkeypat
     wo = core.apply_decisions(ai, d['items'], {})
     assert wo['sections'] == {'toc_pages': [6, 7, 8, 9, 10, 11]}                    # no card, still in the order Finish applies
 
+def test_decisions_matched_onto_an_edited_original_are_cards_in_check_first_and_the_rest_is_listed():
+    from review import core
+    items = [{'id': 'alt:5 0', 'key': 'alt', 'priority': 4, 'context': {}}, {'id': 'rolemap:Head', 'key': 'rolemap', 'priority': 2, 'context': {}},
+             {'id': 'alt:6 0', 'key': 'alt', 'priority': 4, 'context': {}}]
+    he = {}
+    core.carry_marks(items, he, {'items': {'alt:5 0': {'how': 'image', 'page_before': 2, 'page': 3}}, 'keys': ['rolemap'],
+                                 'not_carried': [{'key': 'alt', 'obj': '9 0', 'page': 4, 'label': 'A map', 'why': 'its image is not in the edited PDF'}]})
+    assert [it['priority'] for it in items] == [1, 1, 4] and he['carried_cards'] == 2
+    assert items[0]['context']['carried_from_parent'] == {'how': 'the same picture', 'page_before': 2, 'page': 3}
+    assert he['not_carried'] == [{'label': 'A map', 'page': 4, 'why': 'its image is not in the edited PDF'}]
+    he = {}; core.carry_marks([], he, {'items': {}, 'keys': [], 'not_carried': [], 'why': 'the edited PDF could not be found'})
+    assert he['carry_why'] and he['not_carried'] == []
+    core.carry_marks(items, {}, None)                                                # an older run: nothing changes
+
+def test_carried_cards_have_their_pages_rendered_up_front(tmp_path, monkeypatch):
+    from review import core
+    R = tmp_path / 'child'; (R / '_audit').mkdir(parents=True); (R / '_handedit').mkdir()
+    (R / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.2'})); (R / '_audit' / 'digest.json').write_text(json.dumps({'source': {'pages': 12}}))
+    (R / '_handedit' / 'hand_edit.json').write_text(json.dumps({'pages': [12, 12], 'base': 'original'}))
+    (R / 'run.json').write_text(json.dumps({'no_model': 'x', 'carry': {'items': {'alt:5 0': {'how': 'image', 'page_before': 7, 'page': 7}}, 'keys': [], 'not_carried': []}}))
+    card = lambda i, pg: {'id': i, 'key': 'alt', 'kind': 'Figures', 'priority': 4, 'images': [], 'context': {}, 'page': pg, 'loc': None}
+    seen = []
+    monkeypatch.setattr(core, 'dry_run', lambda R, pdf: {}); monkeypatch.setattr(core, 'reading_order_for', lambda *a: {'entries': []})
+    monkeypatch.setattr(core, 'build_items', lambda *a, **k: [card('alt:5 0', 7), card('alt:6 0', 11)] if len(a) > 2 else [])
+    monkeypatch.setattr(core, 'render_pages', lambda pdf, pages, *a: seen.append(list(pages)))
+    monkeypatch.setattr(core, 'addable', lambda *a: {k: [] for k in core.ADD_KINDS})
+    d = core.prepare(str(R), 'x.pdf')
+    assert len(seen) == 1 and 7 in seen[0] and 11 not in seen[0] and d['hand_edit']['carried_cards'] == 1   # the carried card's page, not the other card's
+    its = {it['id']: it for it in d['items']}                                          # marked once, though prepare marks twice
+    assert its['alt:5 0']['priority'] == 1 and its['alt:5 0']['context']['carried_from_parent']['page'] == 7 and its['alt:6 0']['priority'] == 4
+
 # ---- import paths: the original as base, an untagged file, PDF 2.0, pages added, a new image in no figure, a batch parent,
 #      running the same import again, and the hand_edit read back when reviewing again
 def no_run(P, edited, *more, label='x'):

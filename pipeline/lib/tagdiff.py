@@ -44,7 +44,8 @@ def _table_attrs(n):
 
 def walk(path, chars):
     """Every structure element in tree order: role (RoleMap applied), style (as tagged), page, depth, runs (its own marked
-    content, (page, stream, mcid)), kids (indexes), seq (its kids in /K order: ('run', key) or ('el', index)), attrs (a table
+    content, (page, stream, mcid)), obj ("N G", None when direct),
+    kids (indexes), seq (its kids in /K order: ('run', key) or ('el', index)), attrs (a table
     cell's Scope and spans), own (its own runs' text) and text (a heading's or table cell's whole text, nested tags
     included; own for any other tag). None when the file has no tag tree."""
     by = collections.defaultdict(list)
@@ -72,7 +73,8 @@ def walk(path, chars):
                 if n.objgen in seen: continue
                 seen.add(n.objgen)
             pg = pg_of(n, pg); style = str(n.get('/S', '')).lstrip('/')
-            e = {'role': mapped(style), 'style': style, 'page': pg, 'depth': depth, 'runs': [], 'kids': [], 'seq': [], 'attrs': {}}
+            e = {'role': mapped(style), 'style': style, 'page': pg, 'depth': depth, 'runs': [], 'kids': [], 'seq': [], 'attrs': {},
+                 'obj': f'{n.objgen[0]} {n.objgen[1]}' if n.is_indirect else None}   # "N G" as the work order names it (#105)
             i = len(out); out.append(e)
             if par is not None: out[par]['kids'].append(i); out[par]['seq'].append(('el', i))
             if e['role'] in ('TH', 'TD'): e['attrs'] = _table_attrs(n)

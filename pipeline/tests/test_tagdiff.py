@@ -21,8 +21,8 @@ def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=No
     with no marked content; artifact: drawn as /Artifact. table: rows of (TH|TD, text, scope). renumber: filler objects
     first, so every object number differs. rolemap: {custom: standard}."""
     pdf = pikepdf.new()
-    if renumber:
-        for _ in range(7): pdf.make_indirect(pikepdf.Dictionary(Filler=True))
+    if renumber:                                   # kept (a /Fillers array in the catalog), or the save drops them and nothing is renumbered
+        pdf.Root.Fillers = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(Filler=True)) for _ in range(7)])
     font = pikepdf.Dictionary(Type=N.Font, Subtype=N.Type1, BaseFont=N.Helvetica, Encoding=N.WinAnsiEncoding)
     pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=N.Page, MediaBox=[0, 0, 432, 576], StructParents=0,
                                                      Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)))))
