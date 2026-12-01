@@ -262,3 +262,12 @@ def test_decide_no_model_moves_the_contents_pages_after_a_page_was_added(tmp_pat
     wo, run = go('doubtful', ['A new cover'] + BOOK[:1] + ['Contents of this book, reworded'] + BOOK[2:])
     assert wo['sections']['toc_pages'] == [3] and 'carried_from_parent' not in run
     assert run['carry']['unsure_keys'] == ['links', 'sections'] and run['carry']['items']['key:sections']['how'] == 'page_place'
+
+
+def test_of_two_pages_the_edit_swapped_one_is_followed_and_the_other_is_listed(tmp_path):
+    """The in-order matching keeps one of two swapped pages (here the contents page, found again as it was on page 3); the page it
+    pushed out of the run (chapter one) is read as removed and added, so its decision is listed, not carried (no pairing of leftovers)."""
+    b, e = book_sides(tmp_path, [BOOK[0], BOOK[2], BOOK[1]] + BOOK[3:])
+    wo, c = carryover.carry({'toc': {'item_styles': ['P'], 'pages': [2, 2]}, 'page_figures': [{'page': 3, 'alt': 'chapter one plate'}]}, b, e)
+    assert wo['toc']['pages'] == [3, 3] and 'page_figures' not in wo
+    assert [(n['key'], n['why']) for n in c['not_carried']] == [('page_figures', 'the edit removed its page')]

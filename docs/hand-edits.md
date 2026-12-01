@@ -233,7 +233,7 @@ Decisions tied to a page (contents, notes and index pages, running-head rules, w
 - **The page is paired only by its place.** Its text or pictures were edited, or the page looks like another that was kept or removed, or a page was added inside the range the decision covers. The decision comes back as a card to check, and the contents pages and their link fixes are no longer applied quietly.
 - **The edit removed the page.** The decision is listed with that reason, and you decide it yourself.
 
-The summary says which pages were added or removed. Pages that were moved to another place by the edit are not followed: a moved page is read as removed and added. An untagged PDF whose intake pages differ from the original's is not tested yet.
+The summary says which pages were added or removed. Pages that were moved to another place by the edit are not followed: a moved page is read as removed and added. Of two pages the edit swapped, the one that stays in the longest run of pages in order is followed and the other is listed. An untagged PDF works the same way, with the pages compared between the two intake copies (tested on ilokano with an added page).
 
 What matches nothing, for example a figure whose image you replaced, is listed in the summary with the reason, and you decide it yourself. If the earlier run's files can't be read, nothing is carried and the summary says why. An untagged original works the same way: intake tags the earlier run's file and the edited one, and the decisions are matched between those two. Use `--to pipeline` to have the AI decide the whole PDF again.
 
@@ -255,11 +255,15 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 
 `carry` matches each object-keyed entry of the parent's `record.json` `workorder` (`alt`, `retype`, `actual_text`, `tables`, `flatten`, `keep_lists`, `artifacts.elements`, `move_to_document_start`) with `handedit.figures` (image sha256) and `tagdiff.walk` (role and text without white space, cell text for tables; each element carries its `obj`).
 
-The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `unsure_keys` (`sections` and `links` when a page was paired only by its place), `pages` (the page summary), `not_carried` and, when nothing could be matched, `why`. `core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3, and on ilokano, an untagged PDF.
+The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `unsure_keys` (`sections` and `links` when a page was paired only by its place), `pages` (the page summary), `not_carried` and, when nothing could be matched, `why`.
+
+`core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3, and on ilokano, an untagged PDF.
 
 ### Page alignment (#195)
 
-`lib/pagemap.py` aligns the pages of the earlier PDF and the edited one. `fingerprints` takes each page's text without white space and its image sha256 values (from `handedit.read`), and `align` runs `difflib.SequenceMatcher` over them in page order. An equal block is `same`, except for a fingerprint repeated a different number of times in the two files, which is `place`. A replaced block of equal length pairs page by page when the texts read alike (ratio of at least 0.6; pages with no text pair by their picture count); an unequal block pairs each earlier page with the most alike later one, in order, for blocks of at most 400 comparisons. Everything else is `added` or `removed`.
+`lib/pagemap.py` aligns the pages of the earlier PDF and the edited one. `fingerprints` takes each page's text without white space and its image sha256 values (from `handedit.read`), and `align` runs `difflib.SequenceMatcher` over them in page order. An equal block is `same`, except for a fingerprint repeated a different number of times in the two files, which is `place`.
+
+A replaced block of equal length pairs page by page when the texts read alike (ratio of at least 0.6; pages with no text pair by their picture count); an unequal block pairs each earlier page with the most alike later one, in order, for blocks of at most 400 comparisons. Everything else is `added` or `removed`.
 
 The same page count with every page keeping its number is the identity: every page is `same`, as before.
 

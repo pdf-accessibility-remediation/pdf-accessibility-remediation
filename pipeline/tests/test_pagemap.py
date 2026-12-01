@@ -106,3 +106,13 @@ def test_a_cover_that_is_one_picture_pairs_by_place_when_its_picture_was_replace
     assert pm['to'] == {1: 2, 2: 3, 3: 4} and pm['how'][1] == 'place' and pm['added'] == [1] and pm['removed'] == []
     pm = pagemap.align(fps(('', ['a']), ('', ['b'])), fps(('', ['c']), ('', ['d']), ('', ['e'])))      # two with one picture each side of the block: not guessed
     assert pm['to'] == {}
+
+def test_pages_reordered_by_the_edit_are_not_followed():
+    """A moved page is read as removed and added (no pairing of leftovers, #195): its decisions are listed, never carried."""
+    pm = align(BOOK, [BOOK[0], BOOK[3], BOOK[2], BOOK[1], BOOK[4]])              # pages 2 and 4 swapped
+    assert not pm['identity'] and pm['to'][1] == 1 and pm['to'][5] == 5
+    moved = [b for b in (2, 3, 4) if b not in pm['to']]
+    assert len(moved) >= 1 and set(moved) <= set(pm['removed'])
+    for b in moved: assert pagemap.shift(pm, b)[0] is None and pagemap.shift(pm, b)[2] == 'the edit removed its page'
+    pm = align(BOOK, BOOK[1:] + BOOK[:1])                                          # the first page moved to the end
+    assert pm['removed'] and pm['added'] and all(pagemap.shift(pm, b)[0] is None for b in pm['removed'])

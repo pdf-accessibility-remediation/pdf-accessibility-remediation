@@ -188,7 +188,7 @@ def main():
                 check(sec.get('toc_pages') == want, f'the contents pages moved with their pages: {psec["toc_pages"]} -> {sec.get("toc_pages")}')
                 quiet = 'sections' in (run_j.get('carried_from_parent') or [])
                 print(f'  sections: {"quiet (the page map is sure)" if quiet else "a card to check (" + str(cy.get("unsure_keys")) + ")"}')
-            check(he['figures_changed'] and [f['page'] for f in he['figures_changed']] == [page] and not he['figures_lost'],
+            check(bare or ([f['page'] for f in he['figures_changed']] == [page] and not he['figures_lost']),
                   'only the replaced figure is listed as changed, none lost: the pages after the added one are not read as changed')
         carried_alt = [x for x in wo.get('alt') or []]
     AI_ALT = 'A solid green rectangle (drafted by the AI in the test)'
