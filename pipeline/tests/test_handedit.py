@@ -358,6 +358,23 @@ def test_decisions_matched_onto_an_edited_original_are_cards_in_check_first_and_
     assert he['carry_why'] and he['not_carried'] == []
     core.carry_marks(items, {}, None)                                                # an older run: nothing changes
 
+def test_carried_cards_have_their_pages_rendered_up_front(tmp_path, monkeypatch):
+    from review import core
+    R = tmp_path / 'child'; (R / '_audit').mkdir(parents=True); (R / '_handedit').mkdir()
+    (R / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.2'})); (R / '_audit' / 'digest.json').write_text(json.dumps({'source': {'pages': 12}}))
+    (R / '_handedit' / 'hand_edit.json').write_text(json.dumps({'pages': [12, 12], 'base': 'original'}))
+    (R / 'run.json').write_text(json.dumps({'no_model': 'x', 'carry': {'items': {'alt:5 0': {'how': 'image', 'page_before': 7, 'page': 7}}, 'keys': [], 'not_carried': []}}))
+    card = lambda i, pg: {'id': i, 'key': 'alt', 'kind': 'Figures', 'priority': 4, 'images': [], 'context': {}, 'page': pg, 'loc': None}
+    seen = []
+    monkeypatch.setattr(core, 'dry_run', lambda R, pdf: {}); monkeypatch.setattr(core, 'reading_order_for', lambda *a: {'entries': []})
+    monkeypatch.setattr(core, 'build_items', lambda *a, **k: [card('alt:5 0', 7), card('alt:6 0', 11)] if len(a) > 2 else [])
+    monkeypatch.setattr(core, 'render_pages', lambda pdf, pages, *a: seen.append(list(pages)))
+    monkeypatch.setattr(core, 'addable', lambda *a: {k: [] for k in core.ADD_KINDS})
+    d = core.prepare(str(R), 'x.pdf')
+    assert len(seen) == 1 and 7 in seen[0] and 11 not in seen[0] and d['hand_edit']['carried_cards'] == 1   # the carried card's page, not the other card's
+    its = {it['id']: it for it in d['items']}                                          # marked once, though prepare marks twice
+    assert its['alt:5 0']['priority'] == 1 and its['alt:5 0']['context']['carried_from_parent']['page'] == 7 and its['alt:6 0']['priority'] == 4
+
 # ---- import paths: the original as base, an untagged file, PDF 2.0, pages added, a new image in no figure, a batch parent,
 #      running the same import again, and the hand_edit read back when reviewing again
 def no_run(P, edited, *more, label='x'):

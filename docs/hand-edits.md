@@ -221,7 +221,7 @@ A match must be unique. A repeated text or picture is decided by its page only w
 
 What matches comes back as an ordinary card marked "Carried From the Earlier Run", in Check First, because a match is less certain than the AI's own answer. It is applied unless you change or reject it.
 
-What matches nothing, for example a figure whose image you replaced, is listed in the summary with the reason, and you decide it yourself. If the earlier run's files can't be read, nothing is carried and the summary says why. Use `--to pipeline` to have the AI decide the whole PDF again.
+What matches nothing, for example a figure whose image you replaced, is listed in the summary with the reason, and you decide it yourself. If the earlier run's files can't be read, nothing is carried and the summary says why. An untagged original works the same way: intake tags the earlier run's file and the edited one, and the decisions are matched between those two. Use `--to pipeline` to have the AI decide the whole PDF again.
 
 ## Limits
 
@@ -240,7 +240,7 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 
 `carry` matches each object-keyed entry of the parent's `record.json` `workorder` (`alt`, `retype`, `actual_text`, `tables`, `flatten`, `keep_lists`, `artifacts.elements`, `move_to_document_start`) with `handedit.figures` (image sha256) and `tagdiff.walk` (role and text without white space, cell text for tables; each element carries its `obj`).
 
-The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `not_carried` and, when nothing could be matched, `why`. `core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3.
+The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `not_carried` and, when nothing could be matched, `why`. `core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3, and on ilokano, an untagged PDF.
 
 ### What is recorded
 

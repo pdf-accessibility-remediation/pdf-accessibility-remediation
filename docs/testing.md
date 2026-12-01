@@ -243,7 +243,7 @@ CI runs it (one move and `--moves 2`) whenever `pipeline/` changes. Run it yours
 
 ## Hand-edit case
 
-`tools/handedit_case.py` covers a PDF edited by hand and brought back (`handedit.py`, see [Editing the PDF by hand](hand-edits.md)) on a real book. It runs the book from its saved baseline reply, exports the result, replaces one figure's image in the copy (a solid image of the same size), and brings it back for review with no AI call. Then it writes that figure's alt text by hand (`review_workorder.py --reviewer`) and applies it.
+`tools/handedit_case.py` covers a PDF edited by hand and brought back (`handedit.py`, see [Editing the PDF by hand](hand-edits.md)) on a real book. It runs the book from its saved baseline reply, exports the result, replaces one figure's image in the copy (a solid image of the same size), and brings it back for review with no AI call. Then it writes that figure's alt text by hand (`review_workorder.py --reviewer`) and applies it. `--base original` edits the original instead and checks that the earlier decisions are carried onto it by content; with `--book ilokano` the original is untagged.
 
 It checks that:
 - the import lists only that figure, and removes its alt

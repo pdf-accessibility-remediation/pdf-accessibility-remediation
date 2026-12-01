@@ -29,7 +29,8 @@ AI's concern, the deferral is gone, the first check's answers stay, record.json 
 editor's save does), then brought back with --base original. Checks: the earlier decisions came back by content (run.json `carry`: how many
 were carried, how many not, and that the carried targets are not the earlier object numbers); the replaced figure's alt text is not
 among them and the review gap names it; the carried alt texts of the unchanged figures are in the result; apply.py failed nothing.
-No AI call; image case only, without --ai-check.
+With an untagged book (--book ilokano) the original has no figures: any large image is replaced, intake tags both files, and the
+figure-specific checks are left out (28 of 29 carried on ilokano). No AI call; image case only, without --ai-check.
 --case reorder (#101): instead of an image, the copy's tag tree is edited as in Acrobat's Order panel: one section swapped
 with the next one under its host (tools/reorder_case.py's shuffle; the pages do not change). Checks: import lists the
 reading order changed on the swapped sections' pages and nothing else (no figure, text, table, heading or removed tag);
@@ -67,6 +68,21 @@ def run(args, **kw):
     return r
 
 core_keys = ('alt', 'retype', 'actual_text', 'tables', 'flatten', 'keep_lists')
+
+def swap_any(src, dst, renumber=False):
+    """An untagged original has no figures: replace the first image of at least 100 x 100 pixels with a solid one of the same size,
+    renumbering as swap_one does. Returns the page."""
+    pdf = pikepdf.open(src)
+    for n, pg in enumerate(pdf.pages, 1):
+        for _, x in ((pg.obj.get('/Resources') or {}).get('/XObject') or {}).items():
+            if str(x.get('/Subtype')) == '/Image' and int(x.Width) >= 100 and int(x.Height) >= 100:
+                x.write(b'\x20\xa0\x60' * (int(x.Width) * int(x.Height)))
+                for k in ('/Filter', '/DecodeParms', '/SMask', '/Mask', '/Decode'):
+                    if k in x: del x[k]
+                x.ColorSpace = pikepdf.Name.DeviceRGB; x.BitsPerComponent = 8
+                if renumber: pdf.Root.Fillers = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(Filler=True)) for _ in range(5)])
+                pdf.save(dst); return n
+    sys.exit('no image of at least 100 x 100 pixels in this PDF')
 
 def swap_one(src, dst, renumber=False):
     """Replace the first figure's image (one that has alt text and one image stream) with a solid image of the same size.
@@ -119,19 +135,21 @@ def main():
     run([sys.executable, 'handedit.py', 'export', P, '--to', copy, '--by', 'handedit_case'] + (['--original', '--pdf', sample(a.book)] if orig else []))
     if a.case == 'table': return table(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails)
     if a.case == 'reorder': return reorder(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails)
-    page, old_alt = swap_one(copy, edited, renumber=orig); ed_sha = sha(edited)
+    bare = orig and not handedit.figures(sample(a.book))               # an untagged original: intake tags it, and no earlier figure holds the image
+    page, old_alt = (swap_any(copy, edited, renumber=True), None) if bare else swap_one(copy, edited, renumber=orig); ed_sha = sha(edited)
     print(f'▶ replaced the image of a figure on PDF {page}; import --to review' + (' --base original' if orig else ''))
     run([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'handedit_case', '--note', f'replaced the image on PDF {page}', '--label', 'he']
         + (['--base', 'original', '--base-pdf', sample(a.book)] if orig else []))
     C = os.path.join(runs, a.book, 'he')
     he = json.load(open(os.path.join(C, '_handedit', 'hand_edit.json'), encoding='utf-8'))
-    check([f['page'] for f in he['figures_changed']] == [page] and he['input'] and not he['alt_not_removed'],
-          f'import lists the one figure on PDF {page} and removed its alt ({len(he["figures_changed"])} listed)')
+    if not bare: check([f['page'] for f in he['figures_changed']] == [page] and he['input'] and not he['alt_not_removed'],
+                       f'import lists the one figure on PDF {page} and removed its alt ({len(he["figures_changed"])} listed)')
     digest = json.load(open(os.path.join(C, '_audit', 'digest.json'), encoding='utf-8'))
     wo_p = os.path.join(C, 'workorder.json'); wo = json.load(open(wo_p, encoding='utf-8'))
     gap = next((g for g in core.gaps(wo, digest) if g['id'] == 'figures_without_alt'), None)
     new_bare = [o for o in (gap or {}).get('objs', []) if (next((f for f in digest['figures'] if f['obj'] == o), {}) or {}).get('page') == page]
-    check(len(new_bare) == 1, f'the review gap names the figure on PDF {page} ({len((gap or {}).get("objs", []))} figures without alt in all)')
+    if not bare: check(len(new_bare) == 1, f'the review gap names the figure on PDF {page} ({len((gap or {}).get("objs", []))} figures without alt in all)')
+    else: print(f'  untagged original: intake tagged both files; the image on PDF {page} is in {len(he["outside_figures"])} new image(s) held by no figure')
     carried_alt = []
     if orig:
         pwo = prec.get('workorder') or {}; run_j = json.load(open(os.path.join(C, 'run.json'), encoding='utf-8')); cy = run_j.get('carry') or {}
@@ -200,7 +218,7 @@ def main():
           + (f', e.g. "{diff[0][0]}" → "{diff[0][1]}"' if diff else '') + ')')
     after = handedit.figures(os.path.join(C, rec['document']['output'])); was = handedit.figures(res)
     want = AI_ALT if a.ai_check else 'A solid green rectangle (test image)'
-    check(any(f['alt'] == want for f in after), 'the new alt text is in the result')
+    if not bare: check(any(f['alt'] == want for f in after), 'the new alt text is in the result')
     if a.ai_check:
         md = open(os.path.join(C, 'review.md'), encoding='utf-8').read()
         if a.ask: check('Cover description' not in md, 'review.md lists no deferral for a figure the AI drafted after a request')

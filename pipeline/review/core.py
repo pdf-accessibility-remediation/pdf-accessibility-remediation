@@ -1187,6 +1187,8 @@ def prepare(R, pdf):
     save(os.path.join(R, '_audit', 'dryrun.json'), dry_run(R, pdf))
     ro = reading_order_for(os.path.join(R, '_audit'), digest, ai)
     items = build_items(ai, digest, ro['entries'], ro)
+    run = load(os.path.join(R, 'run.json')) or (load(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')) or {}).get('run') or {}
+    carry_marks(items, {}, run.get('carry'))          # #105: cards carried onto an edited original are Check First, so their pages are rendered up front
     pages_to_render(items, digest['source']['pages'])
     first = sorted({int(PAGE_PNG.search(x).group(1)) for it in items if it['priority'] == 1 for x in it['images']})
     render_pages(pdf, first, os.path.join(R, 'review_pages'))
@@ -1198,7 +1200,6 @@ def prepare(R, pdf):
         he['targets'] = hand_edit_targets(he, data['addable'])
         # the earlier run's page-based decisions carried only so apply.py keeps its link descriptions (decide.py --no-model):
         # no card and nothing to review; they stay in the order and are applied as written
-        run = load(os.path.join(R, 'run.json')) or (load(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')) or {}).get('run') or {}
         carried = [k for k in run.get('carried_from_parent') or [] if k in ai]
         he['carried'] = [{'key': k, 'what': carried_words(k, ai[k])} for k in carried]
         items[:] = [it for it in items if it['id'] not in {f'key:{k}' for k in carried}]
