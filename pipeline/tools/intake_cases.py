@@ -164,6 +164,13 @@ def build(out):
     save('spreads-years-in-heads', pdf)
     pdf = pikepdf.new(); new_page(pdf, lines_at(50, 'One wide column of text runs across the whole width of this landscape page, line'),
                                   font=True, size=(792, 612)); save('landscape-one-column', pdf)
+    # #130: single landscape page with two columns under a spanning heading, and a rotated portrait table page
+    span_hd = 'BT /F1 12 Tf 40 585 Td (A wide single-page landscape title spanning both columns of the page) Tj ET\n'
+    pdf = pikepdf.new(); new_page(pdf, span_hd + blocks(36, 'Left') + blocks(340, 'Right'), font=True, size=(792, 612)); save('landscape-single-spanning', pdf)
+    pdf = pikepdf.new()
+    for _ in range(3): new_page(pdf, TEXT_LINES, font=True, size=(612, 792))
+    pg_rot = new_page(pdf, blocks(36, 'Left') + blocks(340, 'Right'), font=True, size=(612, 792)); pg_rot.obj.Rotate = 90
+    save('rotated-portrait-table', pdf)
     ja_img, en_img2 = text_image(JA), text_image(EN)
     pdf = pikepdf.new()
     for _ in range(14): new_page(pdf, FULL_IMAGE, [ja_img])
@@ -292,6 +299,10 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
     ('spreads with years in the running heads → page numbers, not years', 'spreads-years-in-heads', None, 'printed 12–13, 14–15',
      lambda j: ((j.get('spreads') or {}).get('printed') or {}) == {1: '12–13', 2: '14–15'} or ((j.get('spreads') or {}).get('printed') or {}) == {'1': '12–13', '2': '14–15'}),
     ('one wide column on a landscape page → not a spread', 'landscape-one-column', None, 'no spreads',
+     lambda j: not j.get('spreads')),
+    ('two columns under a spanning title on a landscape page → not a spread (#130)', 'landscape-single-spanning', None, 'no spreads',
+     lambda j: not j.get('spreads')),
+    ('rotated portrait table page in a portrait book → not a spread (#130)', 'rotated-portrait-table', None, 'no spreads',
      lambda j: not j.get('spreads')),
     ('OCR layer too short to score → "OCR layer not checked" CHECK, OCR text approval needed', 'ocr-layer-too-short', None,
      'verdict not enough pages scored; CHECK; intake glance asks for the OCR review',

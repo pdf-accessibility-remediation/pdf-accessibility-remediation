@@ -148,6 +148,10 @@ GUTTER_INK, GUTTER_MIN, SPREAD_SIDE = 0.10, 0.006, 0.25   # a gutter in the midd
                                            #   ink, 0.6%+ of the width) and 25%+ of the ink on each side; a landscape page of
                                            #   the same size next to one counts too (a chapter end leaves a half blank).
                                            #   Calibrated: mohr 16+1 of 17, reynolds-magazines 10 of 10, 0 in the 148 and the 30
+SPREAD_ROT_TOL = 0.08                      # #130: landscape page whose (W, H) matches portrait (H_p, W_p) within 8% is a rotated single page
+SPREAD_SPAN_MARGIN, SPREAD_SPAN_GAP = 0.03, 0.04   # #130: a text line reaching 3% past both sides of the gutter with max gap < 4% of width spans it
+SPREAD_SPAN_BOOK_SHARE, SPREAD_SPAN_BOOK_MIN, SPREAD_CONSIST_MIN = 0.15, 3, 0.60   # #130: when no two-up page numbers are confirmed, >=15% (and >=3)
+                                           #   spanning-line landscape pages or <60% gutter consistency over landscape text pages marks a single-page landscape book
 TAGGER_SLOTS, TAGGER_RAM_PCT = 2, 40       # #129: at most 2 auto-taggers at once on this machine (a lock shared by every job), each
                                            #   with a heap of up to 40% of memory; a book over TAGGER_LONG pages runs alone (it takes
 TAGGER_LONG, TAGGER_LONG_PCT = 1000, 50    #   every slot) with up to 50%. Measured on 16 GB: a 1,467-page book ran out of the default
@@ -318,47 +322,118 @@ def _gutter(img):
     mid = best[0] + best[1] // 2; tot = sum(ink) or 1
     if sum(ink[:mid]) / tot < SPREAD_SIDE or sum(ink[mid:]) / tot < SPREAD_SIDE: return None
     return round(mid / w, 3)
+def _has_spanning_line(pg, gutter_share=0.5):
+    """True when an unrotated landscape page has a text line crossing gutter_share * W with no wide word gap (#130)."""
+    W = float(pg.width)
+    if W <= 0: return False
+    chars = [c for c in pg.chars if (c.get('text') or '').strip()]
+    if len(chars) < 10: return False
+    gx = gutter_share * W; lo, hi, max_gap = gx - SPREAD_SPAN_MARGIN * W, gx + SPREAD_SPAN_MARGIN * W, SPREAD_SPAN_GAP * W
+    chars.sort(key=lambda c: (float(c['top']), float(c['x0'])))
+    lines, cur, y0 = [], [], None
+    for c in chars:
+        t = float(c['top'])
+        if y0 is None or abs(t - y0) <= 4.0:
+            cur.append(c); y0 = t if y0 is None else y0
+        else:
+            lines.append(cur); cur, y0 = [c], t
+    if cur: lines.append(cur)
+    for ln in lines:
+        ln.sort(key=lambda c: float(c['x0']))
+        if float(ln[0]['x0']) < lo and float(ln[-1]['x1']) > hi:
+            # Check that characters bridge across the gutter zone without a wide column gap
+            in_zone = [c for c in ln if float(c['x1']) >= lo and float(c['x0']) <= hi]
+            if not in_zone: continue
+            xs = sorted(ln, key=lambda c: float(c['x0']))
+            ok = True
+            for a, b in zip(xs, xs[1:]):
+                if float(a['x1']) <= hi and float(b['x0']) >= lo and (float(b['x0']) - float(a['x1'])) > max_gap:
+                    ok = False; break
+            if ok: return True
+    return False
 def detect_spreads(path):
     """Pages that hold two printed pages side by side: {'pages', 'gutter': {page: share}, 'vertical_fonts', 'printed'}.
     Never splits a page. 'printed' holds the two printed page numbers when the halves' top/bottom bands show a pair that
-    differ by one, and a neighbouring spread's pair is 2 higher or lower (not guessed otherwise)."""
+    differ by one, and a neighbouring spread's pair is 2 higher or lower (not guessed otherwise).
+    #130 filters: rotated single portrait pages (W~H_p, H~W_p), pages with text lines spanning the gutter, single-page
+    +1 numbering across consecutive landscape pages, and (when no two-up page numbers are confirmed) books where >=35% of
+    landscape text pages span the middle or <60% of landscape text pages show a gutter."""
     doc = pdfium.PdfDocument(path); size, gut = {}, {}
     try:
         for i in range(len(doc)):
             W, H = doc[i].get_size(); size[i + 1] = (round(W), round(H))
-            if W >= SPREAD_ASPECT * H:
-                g = _gutter(doc[i].render(scale=50 / 72, grayscale=True).to_pil())
-                if g: gut[i + 1] = g
+        port = [(w, h) for w, h in size.values() if h > w]
+        med_p = (sorted(w for w, _ in port)[len(port) // 2], sorted(h for _, h in port)[len(port) // 2]) if port else None
+        def rotated_single(w, h):
+            return med_p is not None and abs(w - med_p[1]) <= SPREAD_ROT_TOL * med_p[1] and abs(h - med_p[0]) <= SPREAD_ROT_TOL * med_p[0]
+        land_pages = [p for p, (w, h) in size.items() if w >= SPREAD_ASPECT * h and not rotated_single(w, h)]
+        for p in land_pages:
+            g = _gutter(doc[p - 1].render(scale=50 / 72, grayscale=True).to_pil())
+            if g: gut[p] = g
     finally: doc.close()
     if not gut: return None
-    for p in list(gut):                                  # a landscape neighbour of the same size: a spread with a blank half
-        for q in (p - 1, p + 1):
-            if q in size and q not in gut and size[q][0] >= SPREAD_ASPECT * size[q][1] \
-                    and abs(size[q][0] - size[p][0]) <= 0.03 * size[p][0] and abs(size[q][1] - size[p][1]) <= 0.03 * size[p][1]:
-                gut[q] = 0.5
-    pages = sorted(gut); vert = []
+    gut_raw = dict(gut)
     with pikepdf.open(path) as pdf:
-        for p in pages:
+        rot_all = {p: int(pdf.pages[p - 1].obj.get('/Rotate', 0)) % 360 for p in land_pages}
+        vert_all = set()
+        for p in land_pages:
             fonts = ((pdf.pages[p - 1].obj.get('/Resources') or {}).get('/Font') or {}).values()
-            if any(str(f.get('/Encoding')) == '/Identity-V' or 'Vert' in str(f.get('/BaseFont') or '') for f in fonts): vert.append(p)
-        rot = {p: int(pdf.pages[p - 1].obj.get('/Rotate', 0)) % 360 for p in pages}
+            if any(str(f.get('/Encoding')) == '/Identity-V' or 'Vert' in str(f.get('/BaseFont') or '') for f in fonts): vert_all.add(p)
     from lib import plumb_fix  # noqa: F401
     import pdfplumber
     printed, cand = {}, {}
+    span_pages, text_land, single_nums = set(), set(), {}
     with pdfplumber.open(path) as pl:
-        for p in pages:
-            if rot[p]: continue                         # rotated page: the bands are not where the reader sees them
-            pg = pl.pages[p - 1]; W, H = float(pg.width), float(pg.height); x = gut[p] * W; nums = {'L': set(), 'R': set()}
+        for p in land_pages:
+            if rot_all[p]: continue                     # rotated page: bands and char coordinates are not as displayed
+            pg = pl.pages[p - 1]; W, H = float(pg.width), float(pg.height)
+            n_ch = sum(1 for c in pg.chars if (c.get('text') or '').strip())
+            if n_ch >= 20:
+                text_land.add(p)
+                if p not in vert_all and _has_spanning_line(pg, gut.get(p, 0.5)): span_pages.add(p)
+            x = gut.get(p, 0.5) * W; nums = {'L': set(), 'R': set()}
             for top, bottom in ((0, 0.08 * H), (0.92 * H, H)):
                 for side, (x0, x1) in (('L', (0, x)), ('R', (x, W))):
                     for w in pg.crop((x0, top, x1, bottom)).extract_words():
                         if re.fullmatch(r'\d{1,4}', w['text']): nums[side].add(int(w['text']))
-            rf = p in vert                               # (first, second) in reading order, the second one higher
+            rf = p in vert_all                           # (first, second) in reading order, the second one higher
             cand[p] = [(r, l) if rf else (l, r) for r in nums['R'] for l in nums['L'] if (l == r + 1 if rf else r == l + 1)]
+            single_nums[p] = nums
+    # Per-page spanning-line guard: a page with text running continuously across the middle is a single page
+    for p in list(gut):
+        if p in span_pages: del gut[p]
+    if not gut: return None
+    # Same-size landscape neighbour propagation (only non-rotated-single, non-spanning pages)
+    land_set = set(land_pages)
+    for p in list(gut):
+        for q in (p - 1, p + 1):
+            if q in land_set and q not in gut and q not in span_pages \
+                    and abs(size[q][0] - size[p][0]) <= 0.03 * size[p][0] and abs(size[q][1] - size[p][1]) <= 0.03 * size[p][1]:
+                gut[q] = 0.5
     for p, pairs in cand.items():                       # a pair counts only when a neighbouring spread's pair is 2 higher or
-        ok_ = [(a, b) for a, b in pairs if any((a + 2 * (q - p), b + 2 * (q - p)) in cand.get(q, []) for q in (p - 1, p + 1))]
+        if p not in gut: continue
+        ok_ = [(a, b) for a, b in pairs if any((a + 2 * (q - p), b + 2 * (q - p)) in cand.get(q, []) for q in (p - 1, p + 1) if q in gut)]
         if len(ok_) == 1: printed[p] = f'{ok_[0][0]}–{ok_[0][1]}'   # lower (years in running heads do not rise by 2)
-    return {'pages': pages, 'gutter': gut, 'rotation': {p: r for p, r in rot.items() if r}, 'vertical_fonts': vert, 'printed': printed}
+    # Book-level single-page landscape guards when no two-up page numbers are confirmed (#130)
+    if not printed:
+        # 1. Single-page +1 numbering on the same half (or single band number per page) across >=2 consecutive landscape pairs
+        plus1 = 0
+        for p in sorted(single_nums):
+            if (p + 1) not in single_nums: continue
+            a, b = single_nums[p], single_nums[p + 1]
+            same_half = any((n + 1) in b[s] for s in ('L', 'R') for n in a[s])
+            solo_step = (len(a['L'] | a['R']) == 1 and len(b['L'] | b['R']) == 1
+                         and next(iter(a['L'] | a['R'])) + 1 == next(iter(b['L'] | b['R'])))
+            if same_half or solo_step: plus1 += 1
+        if plus1 >= 2: return None
+        # 2. Spanning-line share and gutter consistency across landscape text pages (multi-page landscape books)
+        if len(text_land) >= 3:
+            if len(span_pages) >= SPREAD_SPAN_BOOK_MIN and len(span_pages) / len(text_land) >= SPREAD_SPAN_BOOK_SHARE: return None
+            gut_text = sum(1 for p in text_land if p in gut_raw and p not in span_pages)
+            if gut_text / len(text_land) < SPREAD_CONSIST_MIN: return None
+    pages = sorted(gut)
+    return {'pages': pages, 'gutter': gut, 'rotation': {p: rot_all[p] for p in pages if rot_all[p]},
+            'vertical_fonts': sorted(p for p in pages if p in vert_all), 'printed': printed}
 def reorder_spreads(path, spreads, right_first):
     """After auto-tag, on spread pages only: reorder the tagger's elements of each page by half (the right half first for
     vertical CJK, else the left). Within a half, vertical CJK runs right to left by position; otherwise the tagger's order stays. Only the tree order changes, never page content.
