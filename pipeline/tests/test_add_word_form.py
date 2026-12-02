@@ -1225,7 +1225,7 @@ def test_round26_page_items():
     assert "select[data-lang=change], select[data-ladd=rowlang], #langAddLang, select[data-act=langpick] { appearance: none;" in p
     assert ".form-pill { color: var(--ink); background: var(--pill-bg); border: 1px solid var(--pill-line);" in p
     assert "box-decoration-break: clone;" in p and p.count("--pill-bg: #") == 2
-    assert "for (const m of t.matchAll(/\\[([^\\[\\]]+)\\]/g)) if (f && pillKey(m[1]) === pillKey(f))" in p
+    assert "for (const m of t.matchAll(/\\[([^\\[\\]]+)\\]/g)) if (fk && pillKey(m[1]) === fk)" in p
 
 
 # ------------------------------------------------------------------ round 28 (Patrick): apostrophes ignored
