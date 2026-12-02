@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap  # noqa: E402
+from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff  # noqa: E402
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -867,7 +867,11 @@ def hand_edit_tags(he):
             'headings': total('headings'), 'heading_pages': pages('headings'),
             'heading_levels': [{'page': x.get('page'), 'text': x.get('text'), 'before': x.get('before'), 'after': x.get('after')}
                                for x in hd if x.get('change') == 'level'],
-            'tags_removed': total('tags_removed'), 'removed_pages': pages('tags_removed')}
+            'tags_removed': total('tags_removed'), 'removed_pages': pages('tags_removed'),
+            'roles': total('roles'), 'role_pages': pages('roles'),
+            'role_changes': [{'page': x.get('page'), 'text': x.get('text'), 'before': tagdiff.role_words(x.get('before')), 'after': tagdiff.role_words(x.get('after'))}
+                             for x in he.get('roles') or [] if isinstance(x, dict)][:5],
+            'lists': total('lists'), 'list_pages': pages('lists')}
 
 CARRY_HOW = {'image': 'the same picture', 'text': 'the same text', 'position': 'the same place on the page',
              'page': 'its page, found again in the edited PDF', 'page_place': 'a page in the same place, whose text or pictures were edited'}

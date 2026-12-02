@@ -5,7 +5,8 @@ lib/handedit.py's changed(), which already holds both files' characters from its
     els = tagdiff.walk(path, chars)                # [{role, style, page, depth, runs, kids, seq, attrs, own, text}], tree order
     d   = tagdiff.compare(base_path, edited_path, base_chars, edited_chars)
         # {'tags_compared': True, 'order_pages': [{page, moved, text}], 'tables': [{page, change, …}],
-        #  'headings': [{page, change, text, …}], 'tags_removed': [{page, role, text, now}]}, with 'tags_rebuilt': True
+        #  'headings': [{page, change, text, …}], 'tags_removed': [{page, role, text, now}],
+        #  'roles': [{page, text, before, after}], 'lists': [{page, change, items, text}]}, with 'tags_rebuilt': True
         # when most tags have no match, '<key>_total' when a list was cut at CAP, or {'tags_compared': False, 'tags_why'}
 
 chars: {page: [pdfplumber characters with 'mcid', 'mcs', 'tag' and 'pg']}, as lib/handedit.read() gives them (lib/plumb_fix
@@ -24,8 +25,14 @@ CAP = 200                  # entries kept per list; the full count goes in '<key
 REBUILT = 0.5              # more than this share of the base file's text tags with no match: the tags were rebuilt
 REBUILT_MIN = 20           # ... counted only when it has at least this many (a tiny PDF is listed, never called rebuilt)
 CLIP = 60
+TAG_LISTS = ('order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists')   # the lists compare() returns
 HEADING = re.compile(r'H[1-6]?')
 SECTIONS = ('THead', 'TBody', 'TFoot')
+INLINE = ('Span', 'NonStruct', 'Private')     # a tag that only wraps text: what a reader hears is its parent's role (#182)
+NOT_BLOCK = ('Document', 'L', 'Table', 'TR') + SECTIONS
+ROLE_WORDS = {'P': 'paragraph', 'LBody': 'list item', 'LI': 'list item', 'Lbl': 'list label', 'L': 'list', 'Caption': 'caption',
+              'Span': 'span', 'BlockQuote': 'block quote', 'Quote': 'quote', 'Note': 'note', 'Code': 'code', 'Reference': 'reference',
+              'Link': 'link', 'TOC': 'table of contents', 'TOCI': 'contents entry', 'Formula': 'formula'}
 
 def _kids(n):
     k = n.get('/K'); return [] if k is None else (list(k) if isinstance(k, pikepdf.Array) else [k])
@@ -307,6 +314,78 @@ def removed(base, ed, ed_chars):
         if now: out.append({'page': e['page'], 'role': e['role'], 'text': _clip(e['own']), 'now': now})
     return out
 
+def role_words(r):
+    """A role as a person reads it: "list item (LBody)"; a role with no plain word is shown as written."""
+    return f'{ROLE_WORDS[r]} ({r})' if r in ROLE_WORDS else str(r or 'no role')
+
+def _up(els):
+    up = [None] * len(els)
+    for i, e in enumerate(els):
+        for k in e['kids']: up[k] = i
+    return up
+
+def _heard_role(els, up, i):
+    """The role a listener hears for a tag that holds content: its own, except that a bare Span (or NonStruct, Private) inside
+    a block tag takes the block's, so a tool wrapping a paragraph's text in a Span changes nothing."""
+    r = els[i]['role']; j = up[i]
+    if r in INLINE and j is not None:
+        pr = els[j]['role']
+        if pr and pr not in NOT_BLOCK and pr not in INLINE and not readorder.is_container(els[j]['style'], pr): return pr
+    return r
+
+def roles(base, ed):
+    """Tags that hold content in both files, with the same text, read as another role: [{page, text, before, after}], page
+    order (#182). Paired by their text (in order), then the ones left by their text wherever they sit, so a tag both moved and
+    re-tagged is still found. Left out: headings (headings()), table cells (tables()), figures (figures_lost), and a role
+    changed only by a RoleMap (the roles are compared after it)."""
+    ob = [(i, e) for i, e in enumerate(base) if e['runs'] and _key(e['own'])]
+    oe = [(j, e) for j, e in enumerate(ed) if e['runs'] and _key(e['own'])]
+    ub, ue = _up(base), _up(ed)
+    kb, ke = [_key(e['own']) for _, e in ob], [_key(e['own']) for _, e in oe]
+    pairs = _pairs(kb, ke); pa, pe = {i for i, _ in pairs}, {j for _, j in pairs}
+    free = collections.defaultdict(list)
+    for j, k in enumerate(ke):
+        if j not in pe: free[k].append(j)
+    for i, k in enumerate(kb):
+        if i not in pa and free.get(k):
+            j = free[k].pop(0); pairs.append((i, j)); pa.add(i); pe.add(j)
+    out = []
+    for i, j in pairs:
+        (bi, b), (ej, e) = ob[i], oe[j]
+        rb, re_ = _heard_role(base, ub, bi), _heard_role(ed, ue, ej)
+        if rb == re_ or any(HEADING.fullmatch(r or '') or r in ('TH', 'TD', 'Figure') for r in (rb, re_)): continue
+        out.append({'page': e['page'], 'text': _clip(e['own']), 'before': rb, 'after': re_})
+    return sorted(out, key=lambda x: x['page'] or 0)
+
+def _below(els, i, depth=0):
+    """The text of a tag and of every tag under it, in tree order, white space taken out."""
+    t = _key(els[i]['own'])
+    return t + ('' if depth > 40 else ''.join(_below(els, k, depth + 1) for k in els[i]['kids']))
+
+def lists(base, ed):
+    """Lists whose items were merged, split or divided again: [{page, change: 'items', items: [before, after], text}] (#182).
+    Lists are paired by their text, then the ones left by page, in order; a list added or removed outright is left to roles()
+    (its items change role). text is the first item that differs, from the edited list."""
+    def ls(els): return [{'page': els[i]['page'], 'items': [_below(els, k) for k in els[i]['kids'] if els[k]['role'] == 'LI'],
+                          'texts': [els[k] for k in els[i]['kids'] if els[k]['role'] == 'LI'], 'els': els} for i, e in enumerate(els) if e['role'] == 'L']
+    lb, le = ls(base), ls(ed)
+    def lkey(l): return ''.join(l['items'])
+    pairs = _pairs([lkey(l) for l in lb], [lkey(l) for l in le])
+    pa, pe = {i for i, _ in pairs}, {j for _, j in pairs}
+    for i, l in enumerate(lb):
+        if i in pa: continue
+        j = next((j for j, u in enumerate(le) if j not in pe and u['page'] == l['page']), None)
+        if j is not None: pairs.append((i, j)); pa.add(i); pe.add(j)
+    out = []
+    for i, j in sorted(pairs):
+        a, b = lb[i], le[j]
+        if a['items'] == b['items'] or not a['items'] or not b['items']: continue
+        diff = next((k for k in range(len(b['items'])) if k >= len(a['items']) or a['items'][k] != b['items'][k]), 0)
+        first = b['texts'][diff]
+        out.append({'page': b['page'], 'change': 'items', 'items': [len(a['items']), len(b['items'])],
+                    'text': _clip(' '.join(x['own'] for x in [first] + [b['els'][k] for k in first['kids']]))})
+    return sorted(out, key=lambda x: x['page'] or 0)
+
 def _rebuilt(base, ed):
     kb = [_key(e['own']) for e in _owners(base) if _key(e['own'])]
     ke = {_key(e['own']) for e in _owners(ed)}
@@ -323,10 +402,10 @@ def compare(base_path, ed_path, base_chars, ed_chars):
     out = {'tags_compared': True}
     if _rebuilt(base, ed):
         out['tags_rebuilt'] = True
-        for k in ('order_pages', 'tables', 'headings', 'tags_removed'): out[k] = []
+        for k in TAG_LISTS: out[k] = []
         return out
     for k, v in (('order_pages', order(base, ed)), ('tables', tables(base, ed)), ('headings', headings(base, ed)),
-                 ('tags_removed', removed(base, ed, ed_chars))):
+                 ('tags_removed', removed(base, ed, ed_chars)), ('roles', roles(base, ed)), ('lists', lists(base, ed))):
         out[k] = v[:CAP]
         if len(v) > CAP: out[f'{k}_total'] = len(v)
     return out

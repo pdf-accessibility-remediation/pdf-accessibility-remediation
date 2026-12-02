@@ -51,6 +51,10 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Reviewer.** The person who checks the AI's decisions and the report before a PDF ships, usually library staff. See [Reviewing the work order](review-step.md).
 
+**Role.** The type of a tag in the tag tree (paragraph, list item, caption, heading), which a screen reader announces. A hand edit can give a tag another role in Acrobat's Tags panel. See [Tags and reading order that changed](hand-edits.md#tags-and-reading-order-that-changed).
+
+**Role map.** A table inside a PDF that says which standard role each custom tag name stands for, so a tag named "Subhead" can be read as a heading. The comparison of a hand edit reads roles through it, so a rename that changes nothing is not listed.
+
 **Row reading.** How a table's rows are used: title rows become the table's caption, note rows move after the table, header rows and columns head the data cells, group rows (such as "Moiety 1") head the rows below them, and repeated header rows head a new section of the table. The AI reads each table this way, and the review page can change it with the fields Title Rows, Header Rows, Header Columns, Note Rows, Group Rows and Repeated Header Rows. See [The review page](review-page.md).
 
 **Run.** One PDF taken through the pipeline once. Its results go to `runs/<short name>/<run label>/`. See [Running](running.md).

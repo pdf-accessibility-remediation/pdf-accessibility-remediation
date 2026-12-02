@@ -938,6 +938,11 @@ function handSummary() {
        + (he.heading_levels.length > 5 ? '; and ' + (he.heading_levels.length - 5) + ' more (listed in the report)' : '') : '')
     + '. Check that the levels still follow the outline.');
   if (he.tags_removed) li.push('<b>' + plural(he.tags_removed, 'tag', 'tags') + ' removed (' + esc(pp(he.removed_pages || [])) + '): the text is still on the page, but screen readers skip it.</b>');
+  if (he.roles) li.push('<b>' + plural(he.roles, 'tag', 'tags') + ' given another role (' + esc(pp(he.role_pages || [])) + ')</b>'
+    + ((he.role_changes || []).length ? ': ' + he.role_changes.map(r => '“' + esc(r.text) + '” ' + esc(r.before) + ' → ' + esc(r.after)).join('; ')
+       + (he.roles > he.role_changes.length ? '; and ' + (he.roles - he.role_changes.length) + ' more (listed in the report)' : '') : '')
+    + '. A screen reader now announces each as its new role: check that it fits the print.');
+  if (he.lists) li.push('<b>' + plural(he.lists, 'list', 'lists') + ' with items merged or split (' + esc(pp(he.list_pages || [])) + '): check that each item is still one item of the list.</b>');
   for (const d of he.ai_deferrals || []) li.push('Left to you by the AI' + ((d.pages || []).length ? ' (' + esc(pp(d.pages)) + ')' : '') + ': <b>' + esc(d.what) + '</b>. ' + esc(d.why));
   heAiOrderTable(he).forEach(x => li.push(x));
   for (const x of he.ai_unanswered || []) li.push('Asked of the AI, not answered: <b>' + esc(x.kind === 'reread' ? 'PDF ' + x.target + ' read again' : 'figure ' + x.target) + '</b>. ' + esc(x.why) + '. Nothing was applied for it.');

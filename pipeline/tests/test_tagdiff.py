@@ -15,11 +15,12 @@ BLOCKS = [('H1', 'A Short History'), ('P', 'The first paragraph opens the page.'
           ('H2', 'Where the river runs'), ('P', 'The last paragraph closes the page.')]
 TABLE = [[('TH', 'Year', 'Column'), ('TH', 'Rain', 'Column')], [('TD', '1990', ''), ('TD', '12', '')], [('TD', '1991', ''), ('TD', '14', '')]]
 
-def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=None, renumber=False, rolemap=None):
+def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=None, renumber=False, rolemap=None, wrap=(), lists=None):
     """One page drawing blocks top to bottom (and a table under them). order: the block indexes in tag order (default
     as drawn); a block left out of order and not in untagged/artifact keeps its marked content but no tag. untagged: drawn
     with no marked content; artifact: drawn as /Artifact. table: rows of (TH|TD, text, scope). renumber: filler objects
-    first, so every object number differs. rolemap: {custom: standard}."""
+    first, so every object number differs. rolemap: {custom: standard}. wrap: block indexes whose text sits in a Span
+    under the tag. lists: lists of item texts, each an L > LI > LBody under the blocks (#182)."""
     pdf = pikepdf.new()
     if renumber:                                   # kept (a /Fillers array in the catalog), or the save drops them and nothing is renumbered
         pdf.Root.Fillers = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(Filler=True)) for _ in range(7)])
@@ -44,7 +45,16 @@ def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=No
     kids = []
     for i in (range(len(blocks)) if order is None else order):
         if i not in tags: continue
-        role, m = tags[i]; e = el(role, doc, K=m); owners[m] = e; kids.append(e)
+        role, m = tags[i]
+        if i in wrap:
+            e = el(role, doc, K=pikepdf.Array()); sp = el('Span', e, K=m); e.K = pikepdf.Array([sp]); owners[m] = sp
+        else: e = el(role, doc, K=m); owners[m] = e
+        kids.append(e)
+    for items in lists or []:
+        l = el('L', doc, K=pikepdf.Array()); lis = []
+        for text in items:
+            li = el('LI', l, K=pikepdf.Array()); m = mark(text); b = el('LBody', li, K=m); owners[m] = b; li.K = pikepdf.Array([b]); lis.append(li)
+        l.K = pikepdf.Array(lis); kids.append(l)
     if table:
         t = el('Table', doc, K=pikepdf.Array()); trs = []
         for row in table:
@@ -71,7 +81,7 @@ def tag_changes(tmp_path, base_kw=None, **edited_kw):
     return ch
 
 def nothing(ch, *but):
-    for k in ('order_pages', 'tables', 'headings', 'tags_removed'):
+    for k in ('order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists'):
         if k not in but: assert ch[k] == [], (k, ch[k])
     assert 'tags_rebuilt' not in ch
 
@@ -152,11 +162,58 @@ def test_text_deleted_with_its_tag_is_a_text_change_not_a_removed_tag(tmp_path):
 
 def test_a_retagged_paragraph_is_not_a_removed_tag(tmp_path):
     blocks = list(BLOCKS); blocks[1] = ('LBody', blocks[1][1])
-    assert tag_changes(tmp_path, blocks=blocks)['tags_removed'] == []
+    ch = tag_changes(tmp_path, blocks=blocks)
+    assert ch['tags_removed'] == [] and len(ch['roles']) == 1      # it is a role change instead (#182)
 
 def test_a_lost_figure_is_not_also_a_removed_tag(tmp_path):
     ch = handedit.changed(figures_pdf(tmp_path / 'a.pdf'), figures_pdf(tmp_path / 'b.pdf', shuffle=True, untag_first=True))
     assert len(ch['figures_lost']) == 1 and ch['tags_removed'] == []
+
+# ---- roles (#182)
+def role_entry(tmp_path, i, role, **kw):
+    blocks = list(BLOCKS); blocks[i] = (role, blocks[i][1])
+    return tag_changes(tmp_path, blocks=blocks, **kw)
+
+def test_a_paragraph_made_a_list_item_a_caption_or_a_span_is_listed_with_both_roles(tmp_path):
+    for role in ('LBody', 'Caption', 'Span'):
+        ch = role_entry(tmp_path, 1, role)
+        assert ch['roles'] == [{'page': 1, 'text': 'The first paragraph opens the page.', 'before': 'P', 'after': role}], role
+        nothing(ch, 'roles')
+
+def test_a_list_item_made_a_paragraph_is_listed(tmp_path):
+    blocks = list(BLOCKS); blocks[1] = ('LBody', blocks[1][1])
+    ch = tag_changes(tmp_path, base_kw={'blocks': blocks})
+    assert [(r['before'], r['after']) for r in ch['roles']] == [('LBody', 'P')]
+    nothing(ch, 'roles')
+
+def test_a_rolemapped_role_that_changes_nothing_is_not_listed(tmp_path):
+    base = list(BLOCKS); base[1] = ('Para', base[1][1])
+    nothing(tag_changes(tmp_path, base_kw={'blocks': base, 'rolemap': {'Para': 'P'}}, blocks=BLOCKS))
+    ch = tag_changes(tmp_path, base_kw={'blocks': base, 'rolemap': {'Para': 'P'}}, blocks=base, rolemap={'Para': 'Caption'})
+    assert [(r['before'], r['after']) for r in ch['roles']] == [('P', 'Caption')]
+
+def test_text_wrapped_in_a_span_under_the_same_tag_is_not_a_role_change(tmp_path):
+    nothing(tag_changes(tmp_path, wrap=(1, 2)))
+
+def test_a_paragraph_made_a_heading_is_a_heading_change_only(tmp_path):
+    ch = role_entry(tmp_path, 1, 'H2')
+    assert ch['roles'] == [] and len(ch['headings']) == 1
+    nothing(ch, 'headings')
+
+def test_a_retagged_paragraph_that_was_also_moved_is_still_listed(tmp_path):
+    ch = role_entry(tmp_path, 1, 'LBody', order=[0, 2, 3, 4, 1])
+    assert [(r['before'], r['after']) for r in ch['roles']] == [('P', 'LBody')]
+
+# ---- lists (#182)
+ITEMS = [['Apples are red.', 'Pears are green.', 'Plums are purple.']]
+
+def test_list_items_merged_or_split_are_listed_and_an_unchanged_list_is_not(tmp_path):
+    nothing(tag_changes(tmp_path, base_kw={'lists': ITEMS}, lists=ITEMS))
+    ch = tag_changes(tmp_path, base_kw={'lists': ITEMS}, lists=[['Apples are red.', 'Pears are green. Plums are purple.']])
+    assert ch['lists'] == [{'page': 1, 'change': 'items', 'items': [3, 2], 'text': 'Pears are green. Plums are purple.'}]
+    ch = tag_changes(tmp_path, base_kw={'lists': ITEMS}, lists=[['Apples are red.', 'Pears are green.', 'Plums', 'are purple.']])
+    assert [x['items'] for x in ch['lists']] == [[3, 4]]
+    nothing(ch, 'lists')
 
 # ---- what can't be compared, and size
 def test_an_untagged_file_says_tags_were_not_compared(tmp_path):
@@ -172,7 +229,7 @@ MANY = [('P', f'Paragraph number {n} of the long page.') for n in range(30)]
 def test_rebuilt_tags_are_said_once_not_listed(tmp_path):
     joined = [('P', ' '.join(t for _, t in MANY[i:i + 3])) for i in range(0, 30, 3)]   # Autotag made one tag of three
     ch = tag_changes(tmp_path, base_kw={'blocks': MANY}, blocks=joined)
-    assert ch['tags_rebuilt'] is True and all(ch[k] == [] for k in ('order_pages', 'tables', 'headings', 'tags_removed'))
+    assert ch['tags_rebuilt'] is True and all(ch[k] == [] for k in ('order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists'))
 
 def test_lists_are_capped_with_a_total(tmp_path, monkeypatch):
     monkeypatch.setattr(tagdiff, 'CAP', 2)
@@ -181,6 +238,8 @@ def test_lists_are_capped_with_a_total(tmp_path, monkeypatch):
     blocks = [('H1', t) for _, t in MANY]
     ch = tag_changes(tmp_path, base_kw={'blocks': blocks}, blocks=[('H2', t) for _, t in MANY])
     assert len(ch['headings']) == 2 and ch['headings_total'] == 30
+    ch = tag_changes(tmp_path, base_kw={'blocks': MANY}, blocks=[('LBody', t) for _, t in MANY])
+    assert len(ch['roles']) == 2 and ch['roles_total'] == 30
 
 
 # ---- what the AI check reads (#103)
