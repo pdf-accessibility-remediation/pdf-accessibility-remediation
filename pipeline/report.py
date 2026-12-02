@@ -1628,7 +1628,7 @@ if not KEEP:
     if os.path.exists(os.path.join(A, 'digest.json')): RS.keep_audit(R, A, wo_ai if rv and wo_ai is not None else wo, INPUT)
     for name in ('request.json', 'response.json', 'reply.txt', 'run.json', 'validation.json', 'workorder.json', 'passes.json',
                  PDF + '.log.json', PDF + '.verify.json', 'verify.txt', 'error.txt', 'timing.json', 'timing_peak.json', 'attempts.json',
-                 'workorder.ai.json', 'review.json', 'review_items.json', 'review_decisions.json', 'review_stop.json', 'page_reads_run.json',
+                 'workorder.ai.json', 'review.json', 'review_items.json', 'review_decisions.json', 'review_stop.json', 'trial_lang.json', 'page_reads_run.json',
                  'language_run.json', 'language_estimate.json', _aistatus.NAME, 'language_retry_estimate.json', 'page_reads_retry_estimate.json'):
         p = os.path.join(R, name)
         if os.path.exists(p): os.remove(p)

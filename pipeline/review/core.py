@@ -399,25 +399,32 @@ def dry_run(R, pdf):
     depends on has changed. It is a trial run's, or (#93) the run's own apply's, kept by keep_trial(). A result that failed or was skipped has no key, so it is never reused (issue #52).
     REVIEW_DRYRUN=off skips it; REVIEW_DRYRUN=fresh runs it even when a saved result matches."""
     if os.environ.get('REVIEW_DRYRUN') == 'off': return {'figure_moves': None, 'why': 'skipped: REVIEW_DRYRUN=off'}
+    from lib import langtrial
     t, tmp = time.time(), None
     try:
         ai = load(os.path.join(R, 'workorder.ai.json'))
         wo = trial_order(ai)
+        has_result = any(os.path.isfile(os.path.join(d, 'record.json')) for d in (
+            R, os.path.dirname(os.path.normpath(R)), os.path.dirname(os.path.dirname(os.path.normpath(R)))))
+        need_lang = langtrial.has_forms(ai) and not has_result
         try: key = dryrun_key(pdf, wo)
         except OSError: key = None                         # e.g. the PDF is gone: run as before (apply.py says why), keep no key
         try: old = load(os.path.join(R, '_audit', 'dryrun.json'))
         except ValueError: old = None                      # a cut-short or hand-edited file: run it again
         if (key and os.environ.get('REVIEW_DRYRUN') != 'fresh' and isinstance(old, dict) and old.get('key') == key
-                and isinstance(old.get('figure_moves'), list)):
+                and isinstance(old.get('figure_moves'), list) and (not need_lang or langtrial.valid(R, pdf, ai))):
             print(f'  figure moves and section moves: the apply.py result made {old.get("made") or "earlier"} is reused '
                   '(nothing it depends on has changed)', flush=True)
             return old
         print('  working out the figure moves and the section move: a trial run of apply.py on a copy (no model)…', flush=True)
         tmp = tempfile.mkdtemp(prefix='dryrun-')
-        code, log = run_apply(pdf, wo, os.path.join(tmp, 'out.pdf'))
+        run_wo, trial_lp = langtrial.trial_workorder(ai, wo) if need_lang else (wo, None)
+        code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'))
         if code != 0 or log is None:
             return {'figure_moves': None, 'why': f'the trial run of apply.py stopped (exit {code})'}
         res = trial_result(log, round(time.time() - t, 1), key)
+        if trial_lp is not None:
+            langtrial.save_trial(R, pdf, ai, trial_lp, log, res['seconds'])
         print(f'  figure moves: {len(res["figure_moves"])} ({res["seconds"]}s)', flush=True)
         return res
     except (OSError, ValueError, subprocess.SubprocessError) as e:
@@ -1444,10 +1451,10 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     the spoken text the work order will add (its actual_text), and the pages rewritten from OCR; where a tag would change
     how the page looks is known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
     'rows': {form key: [{'id': place id, 'page', 'why': words, 'heading'?, 'rule'?}]}}."""
-    from lib import langboxes, langresult
+    from lib import langboxes, langresult, langtrial
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     out_pdf = ((rec or {}).get('document') or {}).get('output') if isinstance(rec, dict) else None
-    res, walk, result = None, {}, bool(out_pdf and os.path.isfile(os.path.join(run_dir, out_pdf)))
+    res, walk, local_rules, result = None, {}, {}, bool(out_pdf and os.path.isfile(os.path.join(run_dir, out_pdf)))
     try:
         if result:
             walk = langboxes.untaggable_runs(os.path.join(run_dir, out_pdf))
@@ -1456,6 +1463,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
             retyped = {str(r.get('obj')): '/' + str(r.get('type')).lstrip('/') for r in (ai_wo or {}).get('retype') or [] if isinstance(r, dict) and r.get('type')}
             add = {str(a.get('obj')): retyped.get(str(a.get('obj'))) for a in (ai_wo or {}).get('actual_text') or [] if isinstance(a, dict) and a.get('obj')}
             walk = langboxes.untaggable_runs(data.get('pdf'), add)
+            res = langtrial.read_trial(R, data.get('pdf'), ai_wo)
+            if res is None:
+                local_rules = langtrial.predict_local_rules(data.get('pdf'), ai_wo)
     except Exception: walk = walk or {}
     rewritten = rewritten_pages(ai_wo, digest)
     words = lambda why, hd=False: langresult.why_words(why, hd)
@@ -1488,6 +1498,11 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
             hit = next((walk[(pg, sg[0])] for sg in segs if (pg, sg[0]) in walk), None)
             if hit: lst.append({'id': pid, 'page': pg, 'why': words(hit[0], hit[1]), **({'heading': True} if hit[1] else {})})
             elif pg in rewritten: lst.append({'id': pid, 'page': pg, 'why': words('page text rewritten from OCR: whole pieces of text only')})
+            else:
+                rlg = next((local_rules[(pg, sg[0])] for sg in segs if (pg, sg[0]) in local_rules), None)
+                if rlg:
+                    lst.append({'id': pid, 'page': pg, 'why': langresult.RULE_WHY.format(script='Hangul' if str(rlg).startswith('ko') else 'kana',
+                                                                                          lang=langtag.name(rlg) or rlg), 'rule': rlg})
         if lst: out[key] = lst
     added, added_more = {}, {}                          # review 25 C9: earlier additions ("Added by a Person"), from the result
     for k, e in (res['forms'].items() if exact else ()):
