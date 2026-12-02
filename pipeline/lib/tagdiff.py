@@ -14,8 +14,8 @@ must have patched pdfplumber). Tags are matched by role and by what they hold (t
 or for a tag with no text its page and how many runs it holds), never by object number: an Acrobat save renumbers every
 object. So a pair of tags holding the same text read in a new order is seen once, as one moved. Tags with the same key
 (identical text, or none: two figures) are told apart by where they are drawn (#183): a key held the same number of times in
-both files, every one with a place (`at`: its first character, or its image's box, from imgs: {page: [{box, mcid}]} as
-lib/handedit.read() gives them), is split by the rank of those places on the page, so a swap is seen and a small move or a
+both files, every one with a place (`at`: its first character, or its image's box from imgs: {page: [{box, mcid}]} as
+lib/handedit.read() gives them, or a layout /BBox, which is how a figure drawn as vector art is placed), is split by the rank of those places on the page, so a swap is seen and a small move or a
 save with new object numbers is not. Any other key is matched as before (a tag drawn nowhere has no place). Reading order is compared over the whole PDF, so a section moved to another place in the order is
 listed by its pages even when each page reads as before. Lost figures are lib/handedit's figures_lost, never a removed tag;
 text that is gone from a page is a text change there, never a removed tag. Neither file is written to.
@@ -52,13 +52,25 @@ def _table_attrs(n):
                 if k in d: out[k[1:]] = str(d[k]).lstrip('/')
     return out
 
+def _box(n, pg, pdf):
+    """(page, top, x0) of a tag's layout /BBox (its /A, /O /Layout), with top counted down from the page's top as pdfplumber
+    does; None when it has none or the page is unknown (#183: a figure drawn as vector art has no image to place it by)."""
+    a = n.get('/A')
+    for d in (a if isinstance(a, pikepdf.Array) else [a] if a is not None else []):
+        if isinstance(d, pikepdf.Dictionary) and str(d.get('/O')) == '/Layout' and '/BBox' in d and pg and 0 < pg <= len(pdf.pages):
+            try:
+                x0, _, _, y1 = (float(v) for v in d['/BBox']); top = float(pdf.pages[pg - 1].mediabox[3]) - y1
+                return (pg, top, x0)
+            except (TypeError, ValueError, IndexError, pikepdf.PdfError): return None
+    return None
+
 def walk(path, chars, imgs=None):
     """Every structure element in tree order: role (RoleMap applied), style (as tagged), page, depth, runs (its own marked
     content, (page, stream, mcid)), obj ("N G", None when direct),
     kids (indexes), seq (its kids in /K order: ('run', key) or ('el', index)), attrs (a table
-    cell's Scope and spans), own (its own runs' text), text (a heading's or table cell's whole text, nested tags
-    included; own for any other tag) and at ((page, top, x0) of its first character, else of its first image in imgs;
-    None when nothing of it is drawn, #183). None when the file has no tag tree."""
+    cell's Scope and spans), box (its layout /BBox as a place, see at), own (its own runs' text), text (a heading's or table cell's whole text, nested tags
+    included; own for any other tag) and at ((page, top, x0) of its first character, else of its first image in imgs, else
+    its layout /BBox; None when it has none of these, #183). None when the file has no tag tree."""
     by = collections.defaultdict(list)
     for pg, cs in chars.items():
         for c in cs:
@@ -89,6 +101,7 @@ def walk(path, chars, imgs=None):
             i = len(out); out.append(e)
             if par is not None: out[par]['kids'].append(i); out[par]['seq'].append(('el', i))
             if e['role'] in ('TH', 'TD'): e['attrs'] = _table_attrs(n)
+            e['box'] = _box(n, pg_of(n, pg), pdf)
             for k in _kids(n):
                 r = None
                 if isinstance(k, int): r = (pg, None, int(k))
@@ -121,7 +134,7 @@ def walk(path, chars, imgs=None):
     for i in range(len(out) - 1, -1, -1):          # children come after their parent: fill them first
         e = out[i]
         e['own'] = heard([c for r in e['runs'] for c in by.get(r, [])]) if e['runs'] else ''
-        e['at'] = place(e['runs'])
+        e['at'] = place(e['runs']) or e.get('box')
         # the whole text only where it is compared (a heading, a table cell): a Document's would be the whole PDF's
         e['text'] = heard(all_chars(i)) if HEADING.fullmatch(e['role'] or '') or e['role'] in ('TH', 'TD') else e['own']
         if e['page'] is None:                      # a grouping tag with no /Pg: the page of its first kid that has one

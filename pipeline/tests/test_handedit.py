@@ -14,11 +14,12 @@ PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue square', 'A red square'), shuffle=False,
-                text='(Two figures.) Tj', untag_first=False, fig_order=None):
+                text='(Two figures.) Tj', untag_first=False, fig_order=None, vector=False):
     """One page, a paragraph and two figures; figure i draws a 2x2 image of colors[i]. shuffle: the objects are made in
     another order, so their numbers differ from the first file's. text: how the paragraph is drawn. untag_first: the first
     image is drawn with no marked content and its Figure is gone, as Acrobat's Edit PDF leaves a page it rewrote.
-    fig_order: the Figure tags' order in the tag tree (indexes of the figures kept); the drawing does not change (#183)."""
+    fig_order: the Figure tags' order in the tag tree (indexes of the figures kept); the drawing does not change (#183).
+    vector: the figures are filled rectangles, not images, and each Figure tag has a layout /BBox (#183)."""
     pdf = pikepdf.new()
     font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
                               Encoding=pikepdf.Name.WinAnsiEncoding)
@@ -26,9 +27,10 @@ def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue s
         for _ in range(5): pdf.make_indirect(pikepdf.Dictionary(Filler=True))
     ims = {f'/Im{i + 1}': pikepdf.Stream(pdf, c * 4, Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=2, Height=2,
                                         ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8) for i, c in enumerate(colors)}
+    def draw(i, y): return f'0 0 1 rg 72 {y} 100 100 re f' if vector else f'q 100 0 0 100 72 {y} cm /Im{i} Do Q'
     content = (f'/P <</MCID 0>> BDC BT /F1 11 Tf 72 520 Td {text} ET EMC\n'
-               + ('q 100 0 0 100 72 300 cm /Im1 Do Q\n' if untag_first else '/Figure <</MCID 1>> BDC q 100 0 0 100 72 300 cm /Im1 Do Q EMC\n') +
-               '/Figure <</MCID 2>> BDC q 100 0 0 100 72 100 cm /Im2 Do Q EMC\n')
+               + (draw(1, 300) + '\n' if untag_first else f'/Figure <</MCID 1>> BDC {draw(1, 300)} EMC\n') +
+               f'/Figure <</MCID 2>> BDC {draw(2, 100)} EMC\n')
     page = pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], StructParents=0,
                               Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font), XObject=pikepdf.Dictionary(ims)),
                               Contents=pikepdf.Stream(pdf, content.encode('latin-1')))
@@ -36,8 +38,11 @@ def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue s
     root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot))
     doc = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document, P=root))
     p = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=doc, Pg=pg, K=0))
+    def layout(i):
+        if not vector: return {}
+        y = (300, 100)[i]; return {'A': pikepdf.Dictionary(O=pikepdf.Name('/Layout'), BBox=[72, y, 172, y + 100])}
     figs = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Figure, P=doc, Pg=pg, K=i + 1,
-                                                 Alt=pikepdf.String(a))) for i, a in enumerate(alts) if not (untag_first and i == 0)]
+                                                 Alt=pikepdf.String(a), **layout(i))) for i, a in enumerate(alts) if not (untag_first and i == 0)]
     doc.K = pikepdf.Array([p] + ([figs[i] for i in fig_order] if fig_order else figs)); root.K = doc
     root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=[0, pikepdf.Array([p] + ([None] if untag_first else []) + figs)]))
     pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')

@@ -116,6 +116,16 @@ def test_two_figures_with_no_text_swapped_on_a_page_are_an_order_change(tmp_path
     assert ch['figures'] == [] and ch['figures_lost'] == [] and ch['tags_compared'] is True
     nothing(ch, 'order_pages')
 
+def test_two_figures_drawn_as_vector_art_are_placed_by_their_layout_box(tmp_path):
+    a = figures_pdf(tmp_path / 'a.pdf', vector=True)
+    ch = handedit.changed(a, figures_pdf(tmp_path / 'b.pdf', shuffle=True, vector=True, fig_order=[1, 0]))
+    assert [(p['page'], p['moved']) for p in ch['order_pages']] == [(1, 1)] and ch['new_images'] == []
+    nothing(ch, 'order_pages')
+    nothing(handedit.changed(a, figures_pdf(tmp_path / 'c.pdf', shuffle=True, vector=True)))           # saved again: nothing
+    imgs, chars = handedit.read(a)
+    figs = [e for e in tagdiff.walk(a, chars, imgs) if e['role'] == 'Figure']
+    assert len(figs) == 2 and figs[0]['at'][1] < figs[1]['at'][1]                                     # the first is drawn higher up
+
 def test_two_paragraphs_with_the_same_words_swapped_are_an_order_change(tmp_path):
     ch = tag_changes(tmp_path, base_kw={'blocks': TWINS}, blocks=TWINS, order=[0, 2, 1, 3])
     assert [(p['page'], p['moved'], p['text']) for p in ch['order_pages']] == [(1, 1, 'The same words twice.')]
