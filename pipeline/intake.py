@@ -87,7 +87,7 @@ CJK_PROBE_DISTINCT = 20                    #   Strong CJK page (cjk_page_strong)
 CJK_PROBE_SHORT, CJK_PROBE_SHARE = 10, 0.50  #   different at >= 50% share (short pages & repetitive drills: zh-bridges p38 13/25=0.52),
 CJK_PROBE_REP_MIN, CJK_PROBE_REP_DISTINCT, CJK_PROBE_REP_LINE, CJK_PROBE_REP_CONF = 40, 12, 30, 85.0  #   or repetitive high-conf page (40+ clean, 12+ diff, 30+ on lines, med>=85)
 CJK_PROBE_MED_CONF, CJK_PROBE_LINE_CHARS = 75.0, 6  #   AND median conf >= 75.0 (handwriting/maps/woven photos: 71.6-74.6) AND >= 6 clean chars
-CJK_PROBE_WEAK_DISTINCT = 3                #   on lines with >= 2 clean chars (scattered map/chart specks: 0-4). Weak trigger for _vert: cd >= 3.
+CJK_PROBE_WEAK_DISTINCT, CJK_PROBE_WEAK_N60 = 3, 5  #   on lines with >= 2 clean chars (scattered map/chart specks: 0-4). Weak trigger for _vert: cd >= 3 or n60 >= 5 (horizontal Tesseract can read vertical CJK mostly at conf 60-79; _vert stays gated by cjk_page_strong + med60 >= 85).
                                            #   Calibrated (#121, #154, #120; runs/154-intake-checks/tsv_154.json, tsv_120.json):
                                            #   - #121 M3 (6 false, 22 real) + M2 (2 false picture-like Cost 22 p35, Cost 40 p41; 8 real): 0/10 false, 22/22 M3 real
                                            #     and 7/8 M2 real stop (Cost 23 p81 calligraphy plate 8/8 -> Tier-2 CHECK; Cost 23 stops on p366 30/28);
@@ -2113,7 +2113,8 @@ def main():
                         if mode == 'until the first CJK page': break
                 vhave = [l for l in VERT_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
                 vt, vt_det = {}, {}                      # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
-                weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details and details[p]['cd'] >= CJK_PROBE_WEAK_DISTINCT]
+                weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details
+                        and (details[p]['cd'] >= CJK_PROBE_WEAK_DISTINCT or details[p]['n60'] >= CJK_PROBE_WEAK_N60)]
                 if weak and vhave and '_vert' not in ocr_lang:   # pages where the horizontal packs found a weak clean CJK signal
                     for p in weak[:: max(1, len(weak) // VERT_SAMPLE)][:VERT_SAMPLE]:   # (vertical text reads poorly with
                         img = os.path.join(tmp, f'vert{p}.png'); render(doc, p - 1, OCR_DPI, img)   # them), spread

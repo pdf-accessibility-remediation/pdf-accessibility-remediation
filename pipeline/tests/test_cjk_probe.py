@@ -75,3 +75,80 @@ def test_cjk_possible_does_not_gate_ocr_layer_flagged():
     """L1: Tier-2 non-blocking possible CJK must not flip Ready to Ship? OCR Text Approval."""
     assert not glance.ocr_layer_flagged({'ocr_layer_test': {'verdict': 'usable', 'cjk_possible': {'pages': [10]}}})
     assert glance.ocr_layer_flagged({'ocr_layer_test': {'verdict': 'usable', 'cjk_on_images': {'pages': [10]}}})
+
+
+def _make_one_page_scan(path):
+    """Minimal 1-page image-only PDF (no text layer) so intake plans OCR and runs the CJK probe."""
+    import pikepdf, zlib
+    pdf = pikepdf.Pdf.new()
+    im = pdf.make_stream(zlib.compress(b'\xff' * (200 * 200 * 3)))
+    im['/Type'] = pikepdf.Name('/XObject')
+    im['/Subtype'] = pikepdf.Name('/Image')
+    im['/Width'] = 200
+    im['/Height'] = 200
+    im['/ColorSpace'] = pikepdf.Name('/DeviceRGB')
+    im['/BitsPerComponent'] = 8
+    im['/Filter'] = pikepdf.Name('/FlateDecode')
+    page = pdf.add_blank_page(page_size=(612, 792))
+    page['/Resources'] = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=im))
+    page['/Contents'] = pdf.make_stream(b'q 612 0 0 792 0 0 cm /Im0 Do Q\n')
+    pdf.save(str(path))
+
+
+def test_weak_vertical_trigger_catches_low_conf_horizontal_cjk_and_rejects_english_noise(tmp_path, monkeypatch):
+    """CI fix: horizontal Tesseract can read vertical Japanese mostly at conf 60-79 (cd < 3, n60 >= 5).
+    The widened weak trigger must still run _vert and stop with _vert hint on real vertical CJK,
+    while rejecting English noise whose _vert median confidence stays below VERT_PROBE_MED_CONF (85)."""
+    pdf_p = tmp_path / 'scan.pdf'
+    _make_one_page_scan(pdf_p)
+
+    # Horizontal probe reads 6 CJK chars at conf 68 (cd=0 < 3, n60=6 >= 5)
+    horiz_tsv = tsv_rows([(1, 1, 1, 144, 24, 68.0, '日本語の漢字')])
+    # Real vertical CJK: _vert emits per-char square boxes on vertical lines, conf 93 (strong, med60 >= 85)
+    chars_1 = '春はあけぼのやうやう白くなりゆく山ぎは'
+    chars_2 = '少しあかりて紫だちたる雲のほそくたなびきたる'
+    vert_cjk_tsv = tsv_rows(
+        [(1, 1, 1, 24, 24, 93.0, ch) for ch in chars_1]
+        + [(1, 1, 2, 24, 24, 94.0, ch) for ch in chars_2]
+    )
+    # English noise under _vert: passes cjk_page_strong (cn=15, cd=14, med60=82.0 >= 75),
+    # but stays below VERT_PROBE_MED_CONF (85.0) so it must not stop.
+    vert_eng_tsv = tsv_rows(
+        [(1, 1, 1, 24, 24, 82.0, ch) for ch in chars_1[:15]]
+        + [(1, 1, 2, 24, 24, 68.0, ch) for ch in chars_2[:13]]
+    )
+    vp_eng = intake.cjk_probe_tsv(vert_eng_tsv)
+    assert intake.cjk_page_strong(vp_eng) and vp_eng['med60'] < intake.VERT_PROBE_MED_CONF
+
+    all_langs = set(intake.CJK_PROBE_LANGS.split('+') + intake.VERT_PROBE_LANGS.split('+') + ['eng'])
+    monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': sorted(all_langs)})
+    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: open(out, 'wb').write(b'PNG'))
+    monkeypatch.setattr(intake, 'osd_detail', lambda img: {'script': None, 'conf': 0.0})
+
+    # Case 1: vertical Japanese page (cd < 3, n60 >= 5) -> triggers _vert, stops, suggests _vert
+    def fake_probe_vert(img, langs, detail=False):
+        tsv = vert_cjk_tsv if '_vert' in langs else horiz_tsv
+        d = intake.cjk_probe_tsv(tsv)
+        return d if detail else d['cn']
+    monkeypatch.setattr(intake, 'cjk_probe', fake_probe_vert)
+    out1 = tmp_path / 'out_vert'
+    monkeypatch.setattr(sys, 'argv', ['intake.py', str(pdf_p), str(out1), '--plan-only'])
+    rc1 = intake.main()
+    rec1 = __import__('json').load(open(out1 / 'intake.json'))
+    assert rc1 == 3 and rec1['status'] == 'stopped'
+    assert '_vert' in rec1['summary']
+    assert rec1['cjk_probe']['cjk_pages'] == [1]
+    assert rec1['cjk_probe']['vertical_trial']['vertical_pages'] == [1]
+
+    # Case 2: English scan with same weak horizontal signal (cd < 3, n60 >= 5) and _vert med60 < 85 -> planned, no stop
+    def fake_probe_eng(img, langs, detail=False):
+        tsv = vert_eng_tsv if '_vert' in langs else horiz_tsv
+        d = intake.cjk_probe_tsv(tsv)
+        return d if detail else d['cn']
+    monkeypatch.setattr(intake, 'cjk_probe', fake_probe_eng)
+    out2 = tmp_path / 'out_eng'
+    monkeypatch.setattr(sys, 'argv', ['intake.py', str(pdf_p), str(out2), '--plan-only'])
+    rc2 = intake.main()
+    rec2 = __import__('json').load(open(out2 / 'intake.json'))
+    assert rc2 == 0 and rec2['status'] == 'planned'
+    assert rec2['cjk_probe']['cjk_pages'] == []
