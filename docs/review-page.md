@@ -682,6 +682,8 @@ In a run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md
 |---|---|---|
 | Heading or tag change (`retype`) | an element the audit listed (headings, heading candidates, other elements) that the AI did not retype | a level from the list |
 | Alt text (`alt`) | a figure with no alt text from the AI, including figures whose images were not sent | text |
+| Spoken text (glyph in text) (`actual_text`) | a tiny inline glyph image inside running text (`glyph_in_text`, #125) that has no spoken text yet | the exact printed character(s) |
+| Mark as decoration (`decoration`) | a tiny inline image flagged `glyph_in_text` (#125) that is truly a decorative ornament with no meaning | short label (for example `ornament`) |
 | Alt text, whole page (`page_figures`) | a whole-page figure with no alt text from the AI | text |
 | Table rows and headers (`tables`) | a table the AI neither gave headers nor flattened | title, header and note rows and header columns, 0–3; group and repeated header rows, row numbers |
 | Style mapping (`rolemap`) | a text style (mapped to a heading, P, Span and the like) the AI did not map | a level from the list |
@@ -701,6 +703,7 @@ For example, after changing a half-title (PDF 2) from H1 to P on its card, add a
 In the Finish dialog and at **Finish**, the work order as it would be applied is checked for things that are still missing. Gaps don't block the review: you can add what is missing, or finish and give a reason.
 
 - **H1:** no element would be an H1, or more than one would. The count combines style mappings and single-element retypes. It is approximate, because the audit lists element counts per style; `review.md` has the exact count after the run.
+- **Tiny glyph images without spoken text (`glyphs_without_text`, #125):** inline glyph images inside running text that have neither spoken text (`/ActualText`), alt text, nor a reviewer decoration override. Its **Add** link opens the Spoken text (glyph in text) form.
 - **Figures without alt text** that are not marked as decoration. A figure past the first request's 100 images gets its alt text from a figure request (see [Files](files.md)). What is left are figures whose figure request did not finish, or every figure past 100 with `FIGURE_PASSES=off` (in an earlier test book that was 443 of 543 figures). The alt texts the figure requests wrote are decisions on the page like any other. The line names the pages, not the objects ("90 figures with no alt text and not marked as decoration, on PDF 26, 27, 34, …"); the object numbers stay in the review record and the logs.
 - **Whole-page figures without alt text.**
 - **No document title** once the order is applied: neither the order nor the PDF has one (WCAG 2.4.2). Its **Add** link opens the Document form.
@@ -722,6 +725,7 @@ When the run stops, it keeps:
 - `timing.json`: the time of each step so far. The second call adds its own, so the record has the whole run's.
 - `timing_peak.json`: each step's peak memory in bytes, written by the step itself at exit (`lib/peak.py`, #167), kept and added to the same way. report.py puts it in record.json as `timing_peak_gb`, beside `timing_seconds`, and removes the file.
 - `review_stop.json`: what the app's **Apply** needs to run the same second call. That is the original's path, the name and the settings it was run with (`OCR_LANG`, `INTAKE_REUSE`, `INTAKE` and `OUT`). The report removes it.
+- `trial_lang.json`: the compact language-tag reachability result from the unified trial pass (`lib/langtrial.py`, #187) written by `dry_run()` during `--prepare` so the first review greys out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs). Removed by `report.py` once a real result is built.
 
 The app's Apply runs the second call in the run's own folder (`RUN_DIR`). It finds the original from `review_stop.json`, or, if that file has moved, by its sha256 in the folder of original PDFs or of uploads.
 

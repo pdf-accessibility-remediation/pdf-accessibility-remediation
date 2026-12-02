@@ -19,7 +19,7 @@ included as data for Claude to read, never as instructions.
 """
 import sys, os, re, json, hashlib, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pypdfium2 as pdfium
 
@@ -223,6 +223,12 @@ for e in elems:
         else: f['outside_visible_area'] = True            # drawn only outside the visible page area: no crop
     if box and pg: fig_images[f['obj']] = ims
     if f['alt'] and '\x00' in f['alt']: f['alt_has_nul'] = True; f['alt'] = f['alt'].replace('\x00', '\\x00')
+    if '/ActualText' in e['el']:                        # #125 (M3): record existing /ActualText on Figure elements
+        at_val = str(e['el'].get('/ActualText', ''))
+        if '\x00' in at_val: f['actual_text_has_nul'] = True; at_val = at_val.replace('\x00', '\\x00')
+        f['actual_text'] = at_val
+    if box and pg and glyphtext.is_glyph_in_text(box, PL.pages[pg - 1].chars):   # #125: tiny glyph image inside running text
+        f['glyph_in_text'] = True
     if pg in KEPT and (f.get('area_pct') or 0) >= 100 * keptscans.PAGE_SCAN_AREA:   # review 06: the page scan intake's picture test kept (a plate, a map, a photo page)
         f['kept_by_picture_test'] = dict(KEPT[pg])
     figures.append(f)
@@ -582,6 +588,7 @@ digest = {
     **({'kept_page_scans_format': 'figures marked kept_by_picture_test are whole-page scans that intake kept because the image holds more than '
                                   'text (a plate, a map, a photo page): ink_outside_text is the share of the page inked outside the OCR text. '
                                   'Describe the picture; never copy the page\'s printed text into the alt text'} if any(f.get('kept_by_picture_test') for f in figures) else {}),
+    **({'glyph_in_text_format': glyphtext.FORMAT_NOTE} if any(f.get('glyph_in_text') for f in figures) else {}),
     'page_figures_format': 'pages with no tags at all that hold a drawing (map, plate, cover); the executor wraps each whole page in one Figure. Its letters are labels, not body text. Write page_figures alt text from the page image.',
     'page_figures': page_figures,
     'unowned_content_format': 'per page: counts of orphan runs (marked, no tag owns them) and untagged runs (not marked), by band; runs inside figures; up to 6 runs, top to bottom, EACH ITEM ONE SEPARATE RUN',

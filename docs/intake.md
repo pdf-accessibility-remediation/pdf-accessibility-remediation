@@ -67,6 +67,11 @@ A gap is **narrow** when it is under 19% of the type size: a text extractor may 
 
 A page that, as displayed, is landscape, with a gutter in the middle and ink on both sides, is a **spread**. A landscape page of the same size next to one counts too, because a chapter end leaves a half blank. Pages are never split. A CHECK lists them.
 
+Single landscape pages and rotated portrait tables are filtered out (#130):
+- A landscape page in a portrait book whose displayed width and height match the book's median portrait height and width within 8% is a rotated single portrait page (for example a sideways table), not a spread.
+- An unrotated horizontal-text landscape page with a continuous text line spanning the middle gutter is a single page (vertical-font CJK spreads are not checked with this horizontal line test).
+- When no two-up printed page-number pairs are confirmed in the book, a multi-page landscape book with consecutive single-page +1 page numbering, 15% or more (and at least 3) spanning-line landscape text pages, or under 60% gutter consistency across landscape text pages is treated as a single-page landscape book rather than a spread book.
+
 When the top or bottom band of each half shows a pair of page numbers that differ by one, and a neighbouring spread's pair is 2 higher or lower, both are kept. The page is then cited as "PDF 3 (printed 210–211)" in intake.md and review.md, and a range reads "printed 208–209 to 218–219". Years in the running heads, which do not rise, are not taken this way, and numbers are never guessed.
 
 ## 2. Is the text layer usable?
@@ -102,7 +107,10 @@ The test above can't score an existing OCR layer, because its pages are images. 
 - Latin pages with 10 or more math symbols are not scored.
 
 - **Chinese, Japanese or Korean missing (#121):** when the layer is in Latin letters, up to 3 of the sample page images are also read with the CJK packs (stopping at the first one that holds CJK). When none holds CJK, up to 8 pages whose scan looks like a picture (more ink outside the layer's text than the line in [Whole-page scans](#5-auto-tag)), spread through the book, are read too: a CJK page under a Latin layer looks like a picture, since its glyphs lie outside the layer's boxes, and the 3 sample pages may miss a book with CJK on only some pages. Each page read costs 1–20 seconds (a dense Chinese page about 17), so this sample is a trade: a book with CJK on a few pages that none of the 11 pages hits is still missed.
-- **What counts as a CJK page:** on a page that already has text, the CJK packs misread a few shapes again and again as CJK characters (vowels with kahakō, X marks in a table). A page counts as CJK when the packs read 10 or more CJK characters with 20 or more *different* ones, or with 10 or more different ones that are 60% or more of those read (a short page: a title, a caption). Measured: 6 misread pages read 3–11 different characters, and those with 10 or more read only 28–37% different; 22 real CJK pages read 17–263 different, and the shortest (17 different of 19) 89%. On page scans that look like pictures the rule is weaker: in a rerun of 35 books, 2 stopped on a page with no CJK on it (a map, 14 read with 12 different; a chart with rotated English labels, 30 read with 21 different), while real short CJK pages read 11 of 11 and 17 of 17, so no count or share separates them. The same rule holds for the CJK check before a re-OCR. An English layer over CJK print is Latin noise to the script model too, so this is the only way to see it.
+- **What counts as a CJK page (#154, #120):** on charts, word grids, halftones, accented Latin scans and handwriting, the CJK packs can misread small specks, rules or lone characters as CJK. One unified TSV rule (`cjk_probe_tsv()` and `cjk_page_strong()`, at 300 dpi) separates real CJK from noise for both pre-OCR scans and existing OCR layers: a token counts as clean CJK only when it is pure CJK (no mixed ASCII letters/digits, excluding repetitive punctuation/marks such as `・` and `ー`), at least 14 px tall, not a thin rule (aspect ratio at most 2.5), and confidence 80% or higher. A page counts as **strong CJK** (stopping the run) when its clean CJK characters have median confidence at least 75% across all CJK tokens (`conf >= 60`), at least 6 clean CJK letters sitting on lines holding 2+ CJK letters, and either:
+  - 10 or more distinct clean CJK letters with a distinct-to-total ratio of at least 0.50 (or 20+ distinct clean CJK letters at any ratio), or
+  - 12 or more distinct and 40 or more total clean CJK letters on 2+-letter lines at median confidence 85%+ (covering repetitive CJK drills and short synthetic scans).
+- **Two-tier OCR-layer check (#154):** on an existing Latin OCR layer, **strong CJK** pages stop the run with "OCR layer: CJK missing" (`cjk_on_images`), as before. Borderline pages that still reach the older low-confidence floor (`n60 >= 10` and `d60 >= 10`) without meeting `cjk_page_strong()` do **not** stop the run: they are recorded under `ocr_layer_test.cjk_possible` with a non-blocking CHECK "OCR layer: possible CJK" (which does not flip "OCR Text Approval" in `glance.ocr_layer_flagged()`).
 
 With diacritics missing, the run continues: the layer is never replaced unless a person asks for it (next section), since it may be the library's record; intake suggests reading the pages again (`reocr_suggested` in `intake.json`), and the app asks.
 
@@ -142,11 +150,11 @@ When no CJK is found, every page is still read, so a CJK glossary in an English 
 
 ### Vertical text
 
-Vertical CJK reads poorly with the horizontal packs. So on pages where they find only a few confident CJK characters, up to 3 of those pages are read again with the installed `_vert` packs. When one of them finds enough, all such pages count as CJK.
+Vertical CJK reads poorly with the horizontal packs. So on pages where horizontal probing finds at least 3 distinct clean CJK letters without already confirming strong horizontal CJK, up to 3 of those pages are read again with the installed `_vert` packs. A vertical trial counts as CJK only when it passes `cjk_page_strong()` with median confidence 85% or higher (filtering out English-scan vertical noise).
 
-When the `_vert` packs read clearly more CJK on most trial pages, the stop message suggests adding the `_vert` pack (for example `OCR_LANG=jpn_vert+jpn+eng`). With an `OCR_LANG` that has none, a CHECK says so.
+When the `_vert` packs read clearly more clean CJK on most trial pages, the stop message suggests adding the `_vert` pack (for example `OCR_LANG=jpn_vert+jpn+eng`). With an `OCR_LANG` that has none, a CHECK says so.
 
-**With `FORCE_OCR=1`** there is no CJK check. CJK text found in the PDF, with no CJK pack in `OCR_LANG`, flags the pages that get OCR text: a CHECK only when OCR is planned or kept; the scripts found are always recorded. A language with no installed pack is flagged.
+**With `FORCE_OCR=1`** the pre-OCR CJK check still runs on planned pages unless `OCR_LANG` already names a CJK pack. CJK text found in the PDF, with no CJK pack in `OCR_LANG`, flags the pages that get OCR text: a CHECK only when OCR is planned or kept; the scripts found are always recorded. A language with no installed pack is flagged.
 
 ## 4. OCR
 

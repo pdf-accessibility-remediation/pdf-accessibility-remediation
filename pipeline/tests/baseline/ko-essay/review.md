@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run November 30, 2026, at 12:30 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.049 ($0.025 per page), from the original AI request on November 29, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 2, 2026, at 10:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.050 ($0.025 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.1s · reuse saved reply 1.3s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.1s · total 4.2s
+Time: intake 0.1s · audit 1.4s · reuse saved reply 1.7s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.4s · total 5.2s
 
 ## Overview
 
@@ -98,7 +98,7 @@ Tables kept as tables (1): check header cells and reading order.
 ### 2. Deferred by the AI
 
 
-Reviewer note from the AI: The file is a short, already well-tagged Korean essay (2 pages): one H1, three H2s, one real numbered list and one real table. The existing tags, heading levels, title and language (ko) are kept. The digest lists no figures, links, running heads, orphan or untagged content, and no veraPDF failures that a work-order key can fix. The Hanja, kana and Latin passages (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The table header cells read '나라 나라', '이름 이름' and '주원료 주원료', so the text appears doubled. This is probably the header row repeating at the page break, since PDF 2 begins with '나라 이름 주원료'. Please check in Acrobat that the repeated header on PDF 2 is not read twice.
+Reviewer note from the AI: This is a 2-page Korean essay and its tag tree is already sound: one H1, three H2s, paragraphs, a real numbered list (4 items with labels) and a real table with a Caption. Nothing was retyped, flattened or turned into an artifact, and the file has no figures, links or unowned content. The only change requested is a header_rows=1 declaration for the table that runs from PDF 1 to PDF 2. The NonStruct elements are standard tags and need no rolemap entry. The Han, kana and Latin runs (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The digest shows line-end splits inside words (e.g. '나라 / 에서', '부르 / 고'); these come from line breaks in the source text, and the published text was not changed.
 
 ### 3. Deferred by the Executor
 
