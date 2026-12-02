@@ -209,7 +209,8 @@ def tags_part(he, R, base, note):
     if not base or not os.path.isfile(edited):
         return [], [], add('The reading order and the tables were not checked: the PDF the edit started from, or the edited copy, is no longer where it was.')
     try:
-        bw, ew = tagdiff.walk(base, handedit.read(base)[1]), tagdiff.walk(edited, handedit.read(edited)[1])
+        rb, re_ = handedit.read(base), handedit.read(edited)
+        bw, ew = tagdiff.walk(base, rb[1], rb[0]), tagdiff.walk(edited, re_[1], re_[0])
     except Exception: bw = ew = None
     if not bw or not ew: return [], [], add('The reading order and the tables were not checked: the tags could not be read again.')
     orders, tabs, skipped = [], [], 0

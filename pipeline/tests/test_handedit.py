@@ -14,10 +14,11 @@ PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue square', 'A red square'), shuffle=False,
-                text='(Two figures.) Tj', untag_first=False):
+                text='(Two figures.) Tj', untag_first=False, fig_order=None):
     """One page, a paragraph and two figures; figure i draws a 2x2 image of colors[i]. shuffle: the objects are made in
     another order, so their numbers differ from the first file's. text: how the paragraph is drawn. untag_first: the first
-    image is drawn with no marked content and its Figure is gone, as Acrobat's Edit PDF leaves a page it rewrote."""
+    image is drawn with no marked content and its Figure is gone, as Acrobat's Edit PDF leaves a page it rewrote.
+    fig_order: the Figure tags' order in the tag tree (indexes of the figures kept); the drawing does not change (#183)."""
     pdf = pikepdf.new()
     font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
                               Encoding=pikepdf.Name.WinAnsiEncoding)
@@ -37,7 +38,7 @@ def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue s
     p = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=doc, Pg=pg, K=0))
     figs = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Figure, P=doc, Pg=pg, K=i + 1,
                                                  Alt=pikepdf.String(a))) for i, a in enumerate(alts) if not (untag_first and i == 0)]
-    doc.K = pikepdf.Array([p] + figs); root.K = doc
+    doc.K = pikepdf.Array([p] + ([figs[i] for i in fig_order] if fig_order else figs)); root.K = doc
     root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=[0, pikepdf.Array([p] + ([None] if untag_first else []) + figs)]))
     pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
     pdf.save(path)

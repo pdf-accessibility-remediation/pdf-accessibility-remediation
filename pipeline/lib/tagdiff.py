@@ -2,8 +2,8 @@
 lib/handedit.py's changed(), which already holds both files' characters from its one pdfplumber pass.
 
     from lib import tagdiff
-    els = tagdiff.walk(path, chars)                # [{role, style, page, depth, runs, kids, seq, attrs, own, text}], tree order
-    d   = tagdiff.compare(base_path, edited_path, base_chars, edited_chars)
+    els = tagdiff.walk(path, chars, imgs)          # [{role, style, page, depth, runs, kids, seq, attrs, own, text, at}], tree order
+    d   = tagdiff.compare(base_path, edited_path, base_chars, edited_chars, base_imgs, edited_imgs)
         # {'tags_compared': True, 'order_pages': [{page, moved, text}], 'tables': [{page, change, …}],
         #  'headings': [{page, change, text, …}], 'tags_removed': [{page, role, text, now}],
         #  'roles': [{page, text, before, after}], 'lists': [{page, change, items, text}]}, with 'tags_rebuilt': True
@@ -12,8 +12,11 @@ lib/handedit.py's changed(), which already holds both files' characters from its
 chars: {page: [pdfplumber characters with 'mcid', 'mcs', 'tag' and 'pg']}, as lib/handedit.read() gives them (lib/plumb_fix
 must have patched pdfplumber). Tags are matched by role and by what they hold (their text with all white space taken out,
 or for a tag with no text its page and how many runs it holds), never by object number: an Acrobat save renumbers every
-object. So a pair of tags holding the same text read in a new order is seen once, as one moved; two with identical text
-swapped is not seen. Reading order is compared over the whole PDF, so a section moved to another place in the order is
+object. So a pair of tags holding the same text read in a new order is seen once, as one moved. Tags with the same key
+(identical text, or none: two figures) are told apart by where they are drawn (#183): a key held the same number of times in
+both files, every one with a place (`at`: its first character, or its image's box, from imgs: {page: [{box, mcid}]} as
+lib/handedit.read() gives them), is split by the rank of those places on the page, so a swap is seen and a small move or a
+save with new object numbers is not. Any other key is matched as before (a tag drawn nowhere has no place). Reading order is compared over the whole PDF, so a section moved to another place in the order is
 listed by its pages even when each page reads as before. Lost figures are lib/handedit's figures_lost, never a removed tag;
 text that is gone from a page is a text change there, never a removed tag. Neither file is written to.
 """
@@ -49,12 +52,13 @@ def _table_attrs(n):
                 if k in d: out[k[1:]] = str(d[k]).lstrip('/')
     return out
 
-def walk(path, chars):
+def walk(path, chars, imgs=None):
     """Every structure element in tree order: role (RoleMap applied), style (as tagged), page, depth, runs (its own marked
     content, (page, stream, mcid)), obj ("N G", None when direct),
     kids (indexes), seq (its kids in /K order: ('run', key) or ('el', index)), attrs (a table
-    cell's Scope and spans), own (its own runs' text) and text (a heading's or table cell's whole text, nested tags
-    included; own for any other tag). None when the file has no tag tree."""
+    cell's Scope and spans), own (its own runs' text), text (a heading's or table cell's whole text, nested tags
+    included; own for any other tag) and at ((page, top, x0) of its first character, else of its first image in imgs;
+    None when nothing of it is drawn, #183). None when the file has no tag tree."""
     by = collections.defaultdict(list)
     for pg, cs in chars.items():
         for c in cs:
@@ -94,6 +98,18 @@ def walk(path, chars):
                 if r: e['runs'].append(r); e['seq'].append(('run', r))
             if e['runs'] and e['runs'][0][0]: e['page'] = e['runs'][0][0]
             for k in reversed(_kids(n)): stack.append((k, i, pg, depth + 1))
+    pics = collections.defaultdict(dict)
+    for pg, ims in (imgs or {}).items():
+        for i in ims:
+            if i.get('mcid') is not None and i.get('box'): pics[pg].setdefault(i['mcid'], i['box'])
+    def place(runs):
+        for r in runs:
+            cs = by.get(r)
+            if cs: return (r[0], cs[0].get('top'), cs[0].get('x0'))
+        for r in runs:
+            b = pics.get(r[0], {}).get(r[2]) if r[1] is None else None
+            if b: return (r[0], b[1], b[0])
+        return None
     memo = {}
     def all_chars(i, depth=0):
         if i in memo: return memo[i]
@@ -105,6 +121,7 @@ def walk(path, chars):
     for i in range(len(out) - 1, -1, -1):          # children come after their parent: fill them first
         e = out[i]
         e['own'] = heard([c for r in e['runs'] for c in by.get(r, [])]) if e['runs'] else ''
+        e['at'] = place(e['runs'])
         # the whole text only where it is compared (a heading, a table cell): a Document's would be the whole PDF's
         e['text'] = heard(all_chars(i)) if HEADING.fullmatch(e['role'] or '') or e['role'] in ('TH', 'TD') else e['own']
         if e['page'] is None:                      # a grouping tag with no /Pg: the page of its first kid that has one
@@ -123,11 +140,25 @@ def _pairs(a, b):
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
     return [(blk.a + k, blk.b + k) for blk in sm.get_matching_blocks() for k in range(blk.size)]
 
+def _split_twins(es, ks, other):
+    """ks with each key that the two files hold the same number of times (more than once), every one drawn somewhere, made
+    (key, rank), the rank by place on the page (page, top, x0, tree order): twins are told apart by where they are (#183)."""
+    out = list(ks)
+    for k, n in collections.Counter(ks).items():
+        if n < 2 or other.get(k) != n: continue
+        idx = [i for i, x in enumerate(ks) if x == k]
+        if any(not (es[i]['at'] and None not in es[i]['at']) for i in idx): continue
+        for r, i in enumerate(sorted(idx, key=lambda i: (es[i]['at'][0], round(es[i]['at'][1]), round(es[i]['at'][2]), i))):
+            out[i] = (k, r)
+    return out
+
 def moved(base, ed):
     """The edited file's tags (elements of ed, tree order) that hold content in both files and are read at a new place in the
     order, each with a page. Tags only in one file (new, removed, text changed) never count."""
     ob, oe = _owners(base), _owners(ed)
     kb, ke = [_okey(e) for e in ob], [_okey(e) for e in oe]
+    cb, ce = collections.Counter(kb), collections.Counter(ke)
+    kb, ke = _split_twins(ob, kb, ce), _split_twins(oe, ke, cb)
     common = collections.Counter(kb) & collections.Counter(ke)
     def only(es, ks):
         left, out = dict(common), []
@@ -391,10 +422,10 @@ def _rebuilt(base, ed):
     ke = {_key(e['own']) for e in _owners(ed)}
     return len(kb) >= REBUILT_MIN and sum(1 for k in kb if k not in ke) > REBUILT * len(kb)
 
-def compare(base_path, ed_path, base_chars, ed_chars):
+def compare(base_path, ed_path, base_chars, ed_chars, base_imgs=None, ed_imgs=None):
     """The tag changes from base_path to ed_path (see the module docstring)."""
     try:
-        base, ed = walk(base_path, base_chars), walk(ed_path, ed_chars)
+        base, ed = walk(base_path, base_chars, base_imgs), walk(ed_path, ed_chars, ed_imgs)
     except (pikepdf.PdfError, ValueError, KeyError, AttributeError, TypeError) as x:
         return {'tags_compared': False, 'tags_why': 'the tags could not be read'}
     if not base: return {'tags_compared': False, 'tags_why': 'the PDF it was made from has no tags'}

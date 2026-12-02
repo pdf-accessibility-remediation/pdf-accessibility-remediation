@@ -111,9 +111,9 @@ New images that no figure holds are listed too, so you can decide whether each i
 
 ## Tags and reading order that changed
 
-`import` also compares the tags of the two files, so edits made in Acrobat's Tags or Order panel are listed too (#101). Tags are matched by what they hold, not by their place in the file, because Acrobat renumbers everything when it saves. Six kinds of change are listed in `review.md` and in the summary at the top of the review page's Edited by Hand section:
+`import` also compares the tags of the two files, so edits made in Acrobat's Tags or Order panel are listed too (#101). Tags are matched by what they hold, not by their place in the file, because Acrobat renumbers everything when it saves (only tags with the same text are also told apart by where they are drawn). Six kinds of change are listed in `review.md` and in the summary at the top of the review page's Edited by Hand section:
 
-- **Reading order.** The pages where content is now read at another place in the order: two paragraphs swapped on a page, or a whole section moved after the next one. `review.md` marks them as a CHECK. Listen to those pages in order and compare them with the print.
+- **Reading order.** The pages where content is now read at another place in the order: two paragraphs swapped on a page, or a whole section moved after the next one. Tags with the same text (or no text, such as two figures) are told apart by where they are drawn on the page, so a swap of two of them is listed too; a block that only moves a few points is not. `review.md` marks them as a CHECK. Listen to those pages in order and compare them with the print.
 - **Tables.** A table whose rows, header cells or header scope changed, or a table that was tagged or untagged. `review.md` gives the counts before and after. Check that each data cell is still read with its headers.
 - **Headings.** A heading added, removed or given another level, with its text and both levels. Check that the levels still follow the PDF's outline.
 - **Tags removed.** Text that a tag held and that is now in no tag, or marked as decoration (an [artifact](glossary.md)). The text is still drawn, but a screen reader skips it. Tag it again in Acrobat, or check that it is meant to be decoration. Text deleted with its tag is listed as text that changed instead.
@@ -241,7 +241,7 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 
 ## Limits
 
-- **Some tag changes are not listed.** Images, figure tags, text, reading order, tables, headings, removed tags, tag roles and list items are compared. Alt text changed on a figure whose image stayed the same, attributes other than a table cell's scope and spans, and form fields are not. Tags are matched by their text, so two tags with the same text that swap places are not seen.
+- **Some tag changes are not listed.** Images, figure tags, text, reading order, tables, headings, removed tags, tag roles and list items are compared. Alt text changed on a figure whose image stayed the same, attributes other than a table cell's scope and spans, and form fields are not.
   A role change on a figure or a table cell is left to the figure and table lists, and how Acrobat nests list items is not checked beyond their text.
 - **What is not listed still shows its effect.** The new run's audit, veraPDF and the review show it, and your `--note` says what you changed.
 - **Image resolution is measured, not image quality.** The check reads the pixels stored in the PDF. An image that was enlarged before it went into the PDF passes, and heavy compression isn't judged. Scanned PDFs are left out, because intake already flags scans under 300 dpi (see [Intake](intake.md)). So are scanned pages that intake kept as figures (a plate, a map or a photo page), whole-page figures, images under an inch across and drawings that hold no image.
