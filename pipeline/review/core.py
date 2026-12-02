@@ -37,7 +37,8 @@ SEEN_ONLY = {'deferrals', 'notes_for_reviewer', 'reading_order'}   # not applied
 LATE_LISTED = 12                                       # sections named on the "read late" card (the panel lists them all)
 PAGE_REF = re.compile(r'PDF (\d+)(?:\s*[–-]\s*(\d+))?')
 PAGE_PNG = re.compile(r'(\d+)\.png$')
-ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
+ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text': 'Spoken text (glyph in text)',
+             'decoration': 'Mark as decoration', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
              'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move'}
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
@@ -771,12 +772,24 @@ def addable(wo, digest, ro=None):
                 default=lv if lv in workorder_check.ALLOWED else 'P', edit='level', options=levels,
                 style=x.get('style'), size=x.get('size'), next=x.get('next'))
     has_alt = {it.get('obj') for it in wo.get('alt') or [] if isinstance(it, dict)}
+    has_at = {it.get('obj') for it in wo.get('actual_text') or [] if isinstance(it, dict)}
     decoration = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}
     for o, f in figs.items():
+        if f.get('glyph_in_text'):                       # #125 (M3): tiny inline glyph images get ActualText (or decoration override for ornaments)
+            if o not in has_at:
+                add('actual_text', o, f'Figure {o} (glyph in text)', page=f.get('page'), before=f.get('actual_text'),
+                    default=f.get('actual_text') or '', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
+                    next=(f.get('next') or {}).get('text'), decoration=f'artifacts.elements:{o}' if o in decoration else None,
+                    glyph_in_text=True)
+            if o not in decoration:
+                add('decoration', o, f'Figure {o} (inline ornament)', page=f.get('page'), before=f.get('actual_text') or f.get('alt'),
+                    default='ornament', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
+                    next=(f.get('next') or {}).get('text'), glyph_in_text=True)
         if o in has_alt: continue
         add('alt', o, f'Figure {o}', page=f.get('page'), before=f.get('alt'), default='', edit='text',
             figure=f.get('image'), area_pct=f.get('area_pct'), next=(f.get('next') or {}).get('text'),
-            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o))       # the AI hid it: reject that first
+            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o),
+            glyph_in_text=True if f.get('glyph_in_text') else None)       # the AI hid it: reject that first
     done = {it.get('page') for it in wo.get('page_figures') or [] if isinstance(it, dict)}
     for p, pf in pfigs.items():
         if p not in done: add('page_figures', p, f'Whole page {p} as one figure', page=p, default='', edit='text', figure=pf.get('image'))
@@ -1304,6 +1317,8 @@ def apply_decisions(ai_wo, items, decisions):
                 if it['key'] == 'alt' and it['field'] == 'alt' and isinstance(parent[last], dict) and _ws(v) != _ws(it.get('ai')):   # review 11 L3
                     parent[last]['changed_by'] = 'person'   # review 08, decision 2: a person's alt text; apply.py's alt-text guard
                                                             #   (lib/keptscans.py) checks the AI's, never a person's
+                elif it['key'] == 'artifacts' and isinstance(parent[last], dict) and _ws(v) != _ws(it.get('ai')):   # #125 (H1/M3): reviewer override on inline ornament
+                    parent[last]['changed_by'] = 'person'
             else: parent[last] = v
     for loc in sorted(drop, key=lambda l: [str(x) if not isinstance(x, int) else f'{x:09d}' for x in l], reverse=True):
         parent = wo
@@ -1374,6 +1389,14 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
                 no('the AI marked this figure as decoration: reject that decision first'); continue
             if any(it.get('obj') == target for it in wo.get('alt') or []): no('already decided: change it on its card'); continue
             wo.setdefault('alt', []).append({'obj': target, 'alt': v, 'why': why, **ai_mark(t, v), **tag})
+        elif k == 'actual_text':
+            if any(it.get('obj') == target for it in (wo.get('artifacts') or {}).get('elements') or []):
+                no('the AI marked this figure as decoration: reject that decision first'); continue
+            if any(it.get('obj') == target for it in wo.get('actual_text') or []): no('already decided: change it on its card'); continue
+            wo.setdefault('actual_text', []).append({'obj': target, 'text': v, 'why': why, **tag})
+        elif k == 'decoration':
+            if any(it.get('obj') == target for it in (wo.get('artifacts') or {}).get('elements') or []): no('already decided: change it on its card'); continue
+            wo.setdefault('artifacts', {}).setdefault('elements', []).append({'obj': target, 'type': 'Layout', 'label': str(v or '').strip() or 'ornament', 'why': why, **tag})
         elif k == 'page_figures':
             wo.setdefault('page_figures', []).append({'page': target, 'alt': v, 'why': why, **ai_mark(t, v), **tag})
         elif k == 'tables':
@@ -1683,10 +1706,20 @@ def gaps(wo, digest):
                     'Add one under Heading or tag change.', 'add': {'kind': 'retype'}})
     elif n > 1:
         out.append({'id': 'h1', 'what': f'About {n} H1s: ' + '; '.join(where) + '. A book should have one, the title.'})
-    # figures that end up with no alt and are not marked as decoration
+    # figures that end up with no alt or ActualText and are not marked as decoration (#125 M3)
     alt = {it.get('obj') for it in wo.get('alt') or [] if str(it.get('alt') or '').strip()}
+    at_objs = {it.get('obj') for it in wo.get('actual_text') or [] if str(it.get('text') or '').strip()}
     deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or []}
-    bare = [o for o, f in figs.items() if not str(f.get('alt') or '').strip() and o not in alt and o not in deco]
+    bare_all = [o for o, f in figs.items()
+                if not str(f.get('alt') or '').strip() and not str(f.get('actual_text') or '').strip()
+                and o not in alt and o not in at_objs and o not in deco]
+    bare_glyphs = [o for o in bare_all if figs[o].get('glyph_in_text')]
+    bare = [o for o in bare_all if not figs[o].get('glyph_in_text')]
+    if bare_glyphs:
+        pages = sorted({figs[o].get('page') for o in bare_glyphs if isinstance(figs[o].get('page'), int)})
+        on = (', on PDF ' + ', '.join(map(str, pages[:12])) + (f' and {len(pages) - 12} more pages' if len(pages) > 12 else '')) if pages else ''
+        out.append({'id': 'glyphs_without_text', 'what': f'{len(bare_glyphs)} tiny glyph image{"s" if len(bare_glyphs) != 1 else ""} inside running text '
+                    'with no spoken text (ActualText)' + on, 'add': {'kind': 'actual_text', 'target': bare_glyphs[0]}, 'objs': bare_glyphs})
     if bare:
         # pages, not object numbers (round 24): a person finds a figure by its page; the objects stay in 'objs' for the add form
         pages = sorted({figs[o].get('page') for o in bare if isinstance(figs[o].get('page'), int)})
@@ -2040,6 +2073,16 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
                 out['fields'].append({'card': c, 'origin': origin(c), 'tail': False, 'fix': ALT_COPIES_FIX if rep else ALT_CJK_FIX,
                                       'why': ('this alt text repeats the page\'s own printed text' if rep else
                                               'this alt text holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks')})
+    gf = {f['obj']: f for f in digest.get('figures') or [] if f.get('glyph_in_text')}
+    if gf:                                             # #125 (M3): warn on AI decoration of inline glyph images
+        from lib import glyphtext
+        for el in (wo.get('artifacts') or {}).get('elements') or []:
+            f = gf.get(el.get('obj')) if isinstance(el, dict) else None
+            c = el.get('_card') if isinstance(el, dict) else None
+            if not f or not c or c not in ids or el.get('changed_by') or glyphtext.is_person_why(el.get('why')): continue
+            out['fields'].append({'card': c, 'origin': origin(c), 'tail': False,
+                                  'fix': 'Reject this card and add spoken text (ActualText) under "Add a Decision", or edit its label if it is really a decorative ornament.',
+                                  'why': 'this is a tiny glyph image inside running text; the executor refuses AI decoration of it'})
     for r in refused:
         aid, why = r['id'], r['why']
         kind, _, target = aid[4:].partition(':')

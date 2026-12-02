@@ -68,7 +68,9 @@ def run_apply(tmp_path, monkeypatch, alt, why='', kept=True, sha_ok=True):
     ref = scan_pdf(src, LINE)
     sha = hashlib.sha256(open(src, 'rb').read()).hexdigest() if sha_ok else '0' * 64
     (d / 'intake.json').write_text(json.dumps({'result': {'pdf': 'intake.pdf', 'sha256': sha}, 'page_scans': {'kept_as_figure': {'1': 0.05} if kept else {}}}))
-    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'schema': 'workorder/0.2', 'alt': [{'obj': ref, 'alt': alt, 'why': why}]}))
+    wo_d = {'schema': 'workorder/0.2', 'alt': [{'obj': ref, 'alt': alt, 'why': why}]}
+    if why.startswith(('added by ', 'added in review')): wo_d['reviewed_by'] = 'Kim'
+    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps(wo_d))
     monkeypatch.setenv('VERAPDF', 'off')
     monkeypatch.setattr(sys, 'argv', ['apply.py', src, str(wo), str(tmp_path / 'out.pdf')])
     monkeypatch.syspath_prepend(PIPE)
@@ -169,7 +171,9 @@ def run_two(tmp_path, monkeypatch, items):
     refs = two_figure_pdf(src, LINE)
     sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
     (d / 'intake.json').write_text(json.dumps({'result': {'sha256': sha}, 'page_scans': {'kept_as_figure': {'1': 0.05}}}))
-    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'schema': 'workorder/0.2', 'alt': [{'obj': refs[i], **it} for i, it in items]}))
+    wo_d = {'schema': 'workorder/0.2', 'alt': [{'obj': refs[i], **it} for i, it in items]}
+    if any(it.get('changed_by') for _, it in items): wo_d['reviewed_by'] = 'Kim'
+    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps(wo_d))
     monkeypatch.setenv('VERAPDF', 'off')
     monkeypatch.setattr(sys, 'argv', ['apply.py', src, str(wo), str(tmp_path / 'out.pdf')])
     monkeypatch.syspath_prepend(PIPE)

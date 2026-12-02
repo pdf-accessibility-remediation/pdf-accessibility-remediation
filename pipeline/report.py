@@ -249,6 +249,7 @@ record = {
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
               **({'actual_text_checked': log['actual_text_checked']} if log.get('actual_text_checked') else {}),
               **({'alt_refused_copied_text': log['alt_refused_copied_text']} if log.get('alt_refused_copied_text') else {}),
+              **({'artifact_refused_glyph_in_text': log['artifact_refused_glyph_in_text']} if log.get('artifact_refused_glyph_in_text') else {}),
               **({'section_move': log['section_move']} if log.get('section_move') else {}),   # where move_section put the section
               **({'section_moves': log['section_moves']} if len(log.get('section_moves') or []) > 1 else {}),   # each, when there are several
               **({'figure_order_off': True} if log.get('figure_order_off') else {}),   # fix_figure_order: false for this book
@@ -1189,6 +1190,13 @@ if arc:                                                # review 06 H2: a kept pa
                   'not written (the AI must not write the book\'s text; sponsor rule 1). Each figure is left without alt text: a person '
                   'writes it, or marks the figure as decoration when the image is only text.', '']
     L += [xl(lambda X: f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text was "{X(x["alt"])}"') for x in by_page(arc)] + ['']
+arg = log.get('artifact_refused_glyph_in_text') or []
+if arg:                                                # #125: tiny glyph images inside running text refused as AI decoration
+    n += 1; L += [f'### {n}. Tiny glyph images inside running text refused as decoration ({len(arg)})', '',
+                  'These tiny images sit inline inside running text (for example a printed character, diacritic or symbol drawn as a bitmap). '
+                  'The AI marked them as decoration, which would drop characters from the text, so the executor left them as figures for a person '
+                  'to give spoken text (ActualText) in review, or to mark as decoration if an item is truly an ornament.', '']
+    L += [f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: AI label "{x.get("label") or "glyph"}"' for x in by_page(arg)] + ['']
 tg = log.get('text_rule_guard') or []
 if tg:
     n += 1; L += [f'### {n}. Text a running-head or page-number rule matched but left visible ({len(tg)})', '',
