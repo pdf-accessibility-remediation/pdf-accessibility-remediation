@@ -1,5 +1,5 @@
 {
- "prompt": "workorder_v12.md",
+ "prompt": "workorder_v13.md",
  "books": [
   "hawaii3",
   "globalasias",
@@ -14,5 +14,5 @@
   "ja-tategaki",
   "ko-hanja-scan"
  ],
- "python": "3.14"
+ "python": "3.13"
 }

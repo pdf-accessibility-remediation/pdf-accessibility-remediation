@@ -1,11 +1,8 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {"toc_pages": [7, 8]},
-  "document": {
-    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations",
-    "lang": "en-US",
-    "display_doc_title": true
+  "sections": {
+    "toc_pages": [7, 8]
   },
   "artifacts": {
     "elements": [
@@ -58,53 +55,64 @@
       {"obj": "544 0", "type": "Layout", "label": "page scan"},
       {"obj": "552 0", "type": "Layout", "label": "page scan"},
       {"obj": "564 0", "type": "Layout", "label": "page scan"}
+    ],
+    "text_rules": [
+      {"label": "running head (Yale/Pinyin part)", "pages": [11, 26], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head (Pinyin/Wade-Giles part)", "pages": [28, 49], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head (book title)", "pages": [12, 48], "regex": "Chinese Romanization Self-Study Guide", "band": "any", "type": "Pagination", "subtype": "Header"}
     ]
   },
+  "document": {
+    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations",
+    "lang": "en-US",
+    "display_doc_title": true
+  },
   "retype": [
-    {"obj": "76 0", "type": "P", "why": "title-page repeat of book title"},
+    {"obj": "76 0", "type": "P", "why": "half-title repeat, not a heading"},
     {"obj": "86 0", "type": "P", "why": "author name on title page"},
-    {"obj": "92 0", "type": "P", "why": "publisher name on the copyright page"},
-    {"obj": "93 0", "type": "P", "why": "publisher notice 'OPEN ACCESS'"},
+    {"obj": "92 0", "type": "P", "why": "publisher name"},
+    {"obj": "93 0", "type": "P", "why": "open access label"},
     {"obj": "105 0", "type": "H2"},
     {"obj": "110 0", "type": "P", "why": "contents entry"},
     {"obj": "112 0", "type": "P", "why": "contents entry"},
     {"obj": "123 0", "type": "H2"},
-    {"obj": "129 0", "type": "H2"},
-    {"obj": "130 0", "type": "P", "why": "repeats the chapter title in caps"},
-    {"obj": "132 0", "type": "H3"},
-    {"obj": "134 0", "type": "H4"},
-    {"obj": "136 0", "type": "H4"},
     {"obj": "143 0", "type": "H3"},
     {"obj": "165 0", "type": "P", "why": "running head"},
     {"obj": "179 0", "type": "H4"},
-    {"obj": "181 0", "type": "P", "why": "OCR fragment, not a heading"},
+    {"obj": "181 0", "type": "P", "why": "table fragment text"},
     {"obj": "255 0", "type": "H3"},
     {"obj": "262 0", "type": "H3"},
     {"obj": "271 0", "type": "H3"},
     {"obj": "295 0", "type": "H2"},
-    {"obj": "296 0", "type": "P", "why": "repeats the chapter title in caps"},
+    {"obj": "296 0", "type": "H3"},
     {"obj": "298 0", "type": "H3"},
     {"obj": "300 0", "type": "H4"},
     {"obj": "302 0", "type": "H4"},
     {"obj": "313 0", "type": "H3"},
-    {"obj": "335 0", "type": "P", "why": "stray page number"},
+    {"obj": "335 0", "type": "P", "why": "page number"},
     {"obj": "364 0", "type": "P", "why": "table fragment"},
     {"obj": "367 0", "type": "P", "why": "table fragment"},
-    {"obj": "478 0", "type": "P", "why": "body paragraph, not a heading"},
-    {"obj": "477 0", "type": "H4", "why": "printed subsection heading"},
+    {"obj": "477 0", "type": "H4", "why": "bold subsection heading F."},
+    {"obj": "478 0", "type": "P", "why": "paragraph text, not a heading"},
     {"obj": "482 0", "type": "H3"},
     {"obj": "506 0", "type": "H3"},
     {"obj": "523 0", "type": "H3"}
   ],
   "flatten": [
-    {"obj": "155 0", "why": "table of syllables, not a list"},
-    {"obj": "160 0", "why": "table of syllables, not a list"},
-    {"obj": "167 0", "why": "table of syllables, not a list"},
-    {"obj": "2104 0", "why": "table of syllables, not a list"},
-    {"obj": "168 0", "why": "table of syllables, not a list"},
-    {"obj": "177 0", "why": "table of syllables, not a list"},
-    {"obj": "178 0", "why": "table of syllables, not a list"},
-    {"obj": "484 0", "why": "word table, not a list"}
+    {"obj": "2069 0", "why": "page-number column of contents, not a list"},
+    {"obj": "2439 0", "why": "page-number column of contents, not a list"},
+    {"obj": "2441 0", "why": "page-number column of contents, not a list"},
+    {"obj": "2443 0", "why": "page-number column of contents, not a list"},
+    {"obj": "155 0", "why": "syllable table fragment, not a list"},
+    {"obj": "160 0", "why": "syllable table fragment, not a list"},
+    {"obj": "167 0", "why": "syllable table fragment, not a list"},
+    {"obj": "2104 0", "why": "syllable table fragment, not a list"},
+    {"obj": "168 0", "why": "syllable table fragment, not a list"},
+    {"obj": "177 0", "why": "syllable table fragment, not a list"},
+    {"obj": "178 0", "why": "syllable table fragment, not a list"},
+    {"obj": "2448 0", "why": "table cell fragment, not a list"},
+    {"obj": "2450 0", "why": "table cell fragment, not a list"},
+    {"obj": "2452 0", "why": "table cell fragment, not a list"}
   ],
   "tables": [
     {"obj": "324 0", "header_rows": 1, "header_cols": 1},
@@ -115,27 +123,31 @@
   "alt": [
     {"obj": "567 0", "alt": "University of Hawaiʻi Press logo"},
     {"obj": "89 0", "alt": "University of Hawaiʻi Press logo"},
-    {"obj": "474 0", "alt": "hao4-ma3-erh (Wade-Giles spelling)"},
-    {"obj": "476 0", "alt": "sheng1-erh (Wade-Giles spelling)"}
+    {"obj": "474 0", "alt": "hao4-ma3-erh (Wade-Giles syllables with tone numbers 4 and 3, with the -erh suffix)"},
+    {"obj": "476 0", "alt": "shêng1-êrh (Wade-Giles syllable with tone number 1 and the -êrh suffix)"}
   ],
   "ocr_words": {
+    "3": "k'ê",
     "5": "syūn",
     "11": "syūng",
+    "15": "EXERCISES‡",
     "16": "üan",
     "17": "üe",
     "18": "ün",
     "23": "bǐ",
-    "24": "mǐ"
+    "24": "mǐ",
+    "30": "lǜyèzi"
   },
   "remove_empty_containers": true,
   "deferrals": [
-    {"what": "Contents pages (TOC/TOCI structure)", "why": "The contents entries are tagged as nested L/LI lists with page numbers in separate lists, so they were left as they are. A person should check whether they should be TOC/TOCI.", "pages": [7, 8]},
-    {"what": "Other lists in the exercise and answer sections", "why": "Many are rows of exercise syllables tagged as numbered lists, and some may be real lists. Only the clearly false syllable-table lists were flattened; the rest need human review.", "pages": [10, 48]},
-    {"what": "Text layer quality (OCR)", "why": "Every page is a full-page scan with an OCR text layer, with about 52 suspect tokens per 1000. Tone marks, diacritics and table layouts are often misread, so a person should proof the text layer.", "pages": [12, 13, 14, 15, 32, 39, 47, 48]},
-    {"what": "Syllable tables on pages 12–14, 20 and 29–40", "why": "Most of these are tagged as plain paragraphs or lists rather than tables. Only the four tables on PDF 29 (printed 29) were given headers. A person should decide whether the others need table structure.", "pages": [12, 13, 14, 29, 38, 39]},
-    {"what": "Caption element 568 0 on page 1", "why": "It holds the OCR text of the logo ('UNIVE RS ITY of'), so it is a mis-tagged logo caption. The cover Figure was artifacted as a page scan, so a person should check the cover reading order.", "pages": [1]},
-    {"what": "OCR word forms not transcribed", "why": "The following were left alone because the crop was ambiguous or the OCR text matches the print apart from punctuation: ids 15 (EXERCISES‡), 30 (lǚ/lǜyèzi), 4 and 10 (Hawaiʻi with okina).", "pages": [22, 48]}
+    {"what": "Page numbers (printed numbers at the foot of each page) are tagged as text but not artifacted", "why": "They sit about 100 pt above the page bottom, outside the bottom band, and bare numbers cannot be told apart from tone numbers and table cells by a regex. A person should artifact them or check them in Acrobat.", "pages": [9, 49]},
+    {"what": "Contents (table of contents) is tagged as nested lists with the headings I., II. as H2 elements and page-number columns as separate lists", "why": "Structure is irregular. A person should confirm the TOC reading order and, if wanted, rebuild it as TOC/TOCI.", "pages": [7, 8]},
+    {"what": "Exercise and syllable lists on many pages (e.g. numbered rows of exercise syllables, comparison lists)", "why": "Many are tagged as lists but are really table-like columns of syllables. Only the clearest false lists were flattened. A person should review the rest.", "pages": [11, 49]},
+    {"what": "Running head merged into a list item on PDF 16 (printed 16)", "why": "The run 'Chinese Romanization Self-Study Guide 2. ren dzou …' is one run, so the running-head rule does not match it.", "pages": [16]},
+    {"what": "Chinese character shown as a small image inside running text on PDF 40 (printed 40, the character erh)", "why": "It is not listed as a figure in the digest, so it cannot be targeted here. A person should check it.", "pages": [40]},
+    {"what": "Poor OCR text layer (about 52 suspect tokens per 1000): tone numbers, tone marks and diacritics are often misread, and the heading 'IV. OVERALL REVIEW EXERCISES‡' is garbled ('EXERCISES:t:')", "why": "The text itself cannot be changed here. Only the listed word forms were corrected by ocr_words. Remaining errors need a person or re-OCR.", "pages": [10, 49]},
+    {"what": "Document-level reading order of the exercise tables (columns of syllables with blanks) and the alignment tables on PDF 12–14, 19–20, 32 and 37–39", "why": "They are tagged as plain paragraphs or lists, not as tables. A person should decide whether to retag them.", "pages": [12, 13, 14, 19, 20, 32, 37, 38, 39]}
   ],
-  "notes_for_reviewer": "Scanned and OCR'd book: every page has a full-page scan Figure, and the work order artifacts all of them as page scans, since the text layer carries the content. That includes the cover (PDF 1) and the copyright page (PDF 6), whose picture content (logos, design) is not in the text layer; a person may want to restore a described cover image. Headings were retyped per element because the auto-tagger assigned levels at random: H1 is the cover title, H2 is each front-matter or chapter title, H3 is the roman-numeral sections, H4 is the lettered subsections. Duplicate headings (caps repeats of chapter titles, running heads, title-page repeats) were demoted to P. Romanized Chinese terms (Yale, Pinyin and Wade-Giles forms) are handled by the language step."
+  "notes_for_reviewer": "A scanned book in which every page is a full-page image with an OCR text layer. The full-page scan figures were artifacted (Layout) because the text layer carries the content. The cover (PDF 1) and the open-access page (PDF 6) are artifacted as page scans, with the logos given alt text. The heading outline was rebuilt per element: H1 = book title on the cover, H2 = Contents, Preface and the two part titles, H3 = numbered sections (I.–V.), H4 = lettered subsections. The other decision for the reviewer is the running-head artifact rules. They match the exact running-head text with band 'any', because the heads sit about 100 pt below the page top, outside the top band. Check that they matched; if a rule matches nothing it will be reported."
 }
 ```
