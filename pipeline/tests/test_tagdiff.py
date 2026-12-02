@@ -15,12 +15,13 @@ BLOCKS = [('H1', 'A Short History'), ('P', 'The first paragraph opens the page.'
           ('H2', 'Where the river runs'), ('P', 'The last paragraph closes the page.')]
 TABLE = [[('TH', 'Year', 'Column'), ('TH', 'Rain', 'Column')], [('TD', '1990', ''), ('TD', '12', '')], [('TD', '1991', ''), ('TD', '14', '')]]
 
-def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=None, renumber=False, rolemap=None, wrap=(), lists=None):
+def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=None, renumber=False, rolemap=None, wrap=(), lists=None, nudge=None, row_order=None):
     """One page drawing blocks top to bottom (and a table under them). order: the block indexes in tag order (default
     as drawn); a block left out of order and not in untagged/artifact keeps its marked content but no tag. untagged: drawn
     with no marked content; artifact: drawn as /Artifact. table: rows of (TH|TD, text, scope). renumber: filler objects
     first, so every object number differs. rolemap: {custom: standard}. wrap: block indexes whose text sits in a Span
-    under the tag. lists: lists of item texts, each an L > LI > LBody under the blocks (#182)."""
+    under the tag. lists: lists of item texts, each an L > LI > LBody under the blocks (#182). nudge: {block index: points} the
+    block is drawn higher by; row_order: the table's rows in tag order, as drawn otherwise (#183)."""
     pdf = pikepdf.new()
     if renumber:                                   # kept (a /Fillers array in the catalog), or the save drops them and nothing is renumbered
         pdf.Root.Fillers = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(Filler=True)) for _ in range(7)])
@@ -32,15 +33,15 @@ def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=No
     doc = pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N.Document, P=root))
     draw, owners, y = [], [], 540
     def el(s, parent, **kw): return pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=pikepdf.Name('/' + s), P=parent, Pg=pg, **kw))
-    def mark(text, how='mc'):
+    def mark(text, how='mc', dy=0):
         nonlocal y
-        line = f'BT /F1 11 Tf 72 {y} Td ({text}) Tj ET'; y -= 18
+        line = f'BT /F1 11 Tf 72 {y + dy} Td ({text}) Tj ET'; y -= 18
         if how == 'none': draw.append(line + '\n'); return None
         if how == 'artifact': draw.append(f'/Artifact BMC {line} EMC\n'); return None
         m = len(owners); owners.append(None); draw.append(f'/Span <</MCID {m}>> BDC {line} EMC\n'); return m
     tags = {}
     for i, (role, text) in enumerate(blocks):
-        m = mark(text, 'none' if i in untagged else 'artifact' if i in artifact else 'mc')
+        m = mark(text, 'none' if i in untagged else 'artifact' if i in artifact else 'mc', (nudge or {}).get(i, 0))
         if m is not None: tags[i] = (role, m)
     kids = []
     for i in (range(len(blocks)) if order is None else order):
@@ -64,7 +65,7 @@ def page_pdf(path, blocks=BLOCKS, order=None, untagged=(), artifact=(), table=No
                 if scope: a.Scope = pikepdf.Name('/' + scope)
                 c = el(tag, tr, A=a); m = mark(text); c.K = m; owners[m] = c; cells.append(c)
             tr.K = pikepdf.Array(cells); trs.append(tr)
-        t.K = pikepdf.Array(trs); kids.append(t)
+        t.K = pikepdf.Array([trs[i] for i in (row_order or range(len(trs)))]); kids.append(t)
     doc.K = pikepdf.Array(kids); root.K = doc
     if rolemap: root.RoleMap = pikepdf.Dictionary({'/' + k: pikepdf.Name('/' + v) for k, v in rolemap.items()})
     root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=[0, pikepdf.Array([o if o is not None else pikepdf.Dictionary() for o in owners])]))
@@ -104,6 +105,58 @@ def test_the_same_file_saved_again_with_new_object_numbers_has_no_tag_changes(tm
     nothing(tag_changes(tmp_path, base_kw={'table': TABLE}, table=TABLE))
     ch = handedit.changed(figures_pdf(tmp_path / 'a.pdf'), figures_pdf(tmp_path / 'b.pdf', shuffle=True))
     assert ch['tags_compared'] is True; nothing(ch)
+
+# ---- tags that hold the same text, or none (#183)
+TWINS = [('H1', 'A Short History'), ('P', 'The same words twice.'), ('P', 'The same words twice.'), ('P', 'Something else entirely.')]
+ANSWERS = [[('TH', 'Answer', 'Column')], [('TD', 'Yes', '')], [('TD', 'No', '')], [('TD', 'Yes', '')], [('TD', 'No', '')]]
+
+def test_two_figures_with_no_text_swapped_on_a_page_are_an_order_change(tmp_path):
+    ch = handedit.changed(figures_pdf(tmp_path / 'a.pdf'), figures_pdf(tmp_path / 'b.pdf', shuffle=True, fig_order=[1, 0]))
+    assert [(p['page'], p['moved']) for p in ch['order_pages']] == [(1, 1)]
+    assert ch['figures'] == [] and ch['figures_lost'] == [] and ch['tags_compared'] is True
+    nothing(ch, 'order_pages')
+
+def test_two_figures_drawn_as_vector_art_are_placed_by_their_layout_box(tmp_path):
+    a = figures_pdf(tmp_path / 'a.pdf', vector=True)
+    ch = handedit.changed(a, figures_pdf(tmp_path / 'b.pdf', shuffle=True, vector=True, fig_order=[1, 0]))
+    assert [(p['page'], p['moved']) for p in ch['order_pages']] == [(1, 1)] and ch['new_images'] == []
+    nothing(ch, 'order_pages')
+    nothing(handedit.changed(a, figures_pdf(tmp_path / 'c.pdf', shuffle=True, vector=True)))           # saved again: nothing
+    imgs, chars = handedit.read(a)
+    figs = [e for e in tagdiff.walk(a, chars, imgs) if e['role'] == 'Figure']
+    assert len(figs) == 2 and figs[0]['at'][1] < figs[1]['at'][1]                                     # the first is drawn higher up
+
+def test_two_paragraphs_with_the_same_words_swapped_are_an_order_change(tmp_path):
+    ch = tag_changes(tmp_path, base_kw={'blocks': TWINS}, blocks=TWINS, order=[0, 2, 1, 3])
+    assert [(p['page'], p['moved'], p['text']) for p in ch['order_pages']] == [(1, 1, 'The same words twice.')]
+    nothing(ch, 'order_pages')
+
+def test_repeated_table_cells_read_in_a_new_order_are_an_order_change(tmp_path):
+    ch = tag_changes(tmp_path, base_kw={'table': ANSWERS}, table=ANSWERS, row_order=[0, 3, 2, 1, 4])    # the two Yes rows trade places
+    assert ch['order_pages'] and ch['order_pages'][0]['page'] == 1 and ch['tables'] == []
+    nothing(ch, 'order_pages')
+    nothing(tag_changes(tmp_path, base_kw={'table': ANSWERS}, table=ANSWERS))
+
+def test_a_block_that_only_moves_a_few_points_is_not_a_change_even_among_twins(tmp_path):
+    nothing(tag_changes(tmp_path, base_kw={'blocks': TWINS}, blocks=TWINS, nudge={1: 3, 3: 2}))        # twin and unique block both nudged
+    nothing(tag_changes(tmp_path, base_kw={'blocks': TWINS}, blocks=TWINS))                             # saved again, new object numbers
+
+def test_twins_are_not_told_apart_when_the_files_hold_a_different_number_of_them(tmp_path):
+    ch = tag_changes(tmp_path, base_kw={'blocks': TWINS}, blocks=TWINS + [TWINS[1]], order=[0, 2, 1, 3, 4])
+    assert ch['order_pages'] == []                         # one was added: matched as before, never guessed from position
+
+def test_page_order_marks_the_swapped_twin_and_figures_are_placed_by_their_image(tmp_path):
+    def walked_with(name, **kw):
+        path = page_pdf(tmp_path / name, blocks=TWINS, **kw); imgs, chars = handedit.read(path)
+        return tagdiff.walk(path, chars, imgs)
+    base, ed = walked_with('b.pdf'), walked_with('e.pdf', order=[0, 2, 1, 3])
+    mv = tagdiff.moved(base, ed)
+    tags, _ = tagdiff.page_order(ed, mv, 1)
+    assert len(mv) == 1 and sum(1 for t in tags if t.get('moved')) == 1
+    path = figures_pdf(tmp_path / 'f.pdf'); imgs, chars = handedit.read(path)
+    figs = [e for e in tagdiff.walk(path, chars, imgs) if e['role'] == 'Figure']
+    assert len(figs) == 2 and all(f['at'] for f in figs) and figs[0]['at'][1] < figs[1]['at'][1]     # the first is drawn higher up
+    assert all(f['at'] is None for f in tagdiff.walk(path, chars) if f['role'] == 'Figure')             # no images given: no place
 
 # ---- headings
 def test_a_heading_given_a_new_level_is_listed_with_both_levels(tmp_path):
