@@ -1,0 +1,108 @@
+/* webapp/settings.js: the Settings page (#87, webapp/prefs.py). Loaded in the page's head; Pdfrem.settings(), called at
+   the end of the page, wires it up.
+
+   Each box is saved when it changes (leaving it, or Enter): POST /api/settings {key, value}. A refusal is shown under its
+   field (aria-invalid, and the field's description names it) and read out; the box keeps what was typed, so it can be
+   corrected. A saved value is read out too, and the "Changes Made Here" table is drawn again from the server's answer.
+   "Reset to Defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check Again"
+   is POST /api/credit, which answers with dollars and a reason only. */
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const live = t => { const l = $('st-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
+const usd = v => '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const DOWN = 'The app didn\'t answer. Check that it is still running, then try again.';
+
+async function api(path, b) {
+  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });
+  let d = {}; try { d = await r.json(); } catch (e) {}
+  return [r.status, d];
+}
+
+function labelOf(f) { const l = f.querySelector('label'); return l ? l.textContent : ''; }
+
+function showError(f, text) {
+  const input = f.querySelector('input'), err = f.querySelector('.st-err');
+  err.textContent = text || ''; err.hidden = !text;
+  if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+}
+
+function valueOf(input) {
+  if (input.type === 'text') return input.value;
+  if (input.value.trim() === '') return null;            // the server says what to enter
+  const n = Number(input.value);
+  return Number.isFinite(n) ? n : null;
+}
+
+function hint(f, cores) {                                 // advice only: never a refusal
+  const h = f.querySelector('.st-hint'), input = f.querySelector('input');
+  if (!h || !cores) return;
+  const n = Number(input.value); h.hidden = !(Number.isFinite(n) && n > cores);
+}
+
+function fill(values) {                                   // the values as saved (after a reset, every box)
+  for (const f of document.querySelectorAll('.st-field')) {
+    const v = values[f.dataset.key]; if (!v) continue;
+    const input = f.querySelector('input');
+    input.value = input.type === 'text' ? v.value : (f.dataset.key.startsWith('limits.') ? Number(v.value).toFixed(2) : String(v.value));
+    input.dataset.saved = input.value;
+    showError(f, '');
+  }
+}
+
+async function save(f, cores) {
+  const input = f.querySelector('input');
+  if (input.value === input.dataset.saved) { showError(f, ''); return; }
+  let c, d;
+  try { [c, d] = await api('/api/settings', { key: f.dataset.key, value: valueOf(input) }); }
+  catch (e) { showError(f, DOWN); live(DOWN); return; }
+  if (c !== 200) {
+    const why = d.error || DOWN;
+    showError(f, why); live(labelOf(f) + ': ' + why); return;
+  }
+  const v = d.values[f.dataset.key];
+  input.value = input.type === 'text' ? v.value : (f.dataset.key.startsWith('limits.') ? Number(v.value).toFixed(2) : String(v.value));
+  input.dataset.saved = input.value; showError(f, ''); hint(f, cores);
+  const ok = f.querySelector('.st-saved'); if (ok) { ok.textContent = 'Saved'; setTimeout(() => { ok.textContent = ''; }, 4000); }
+  live(labelOf(f) + ' saved: ' + v.shown + '.');
+  if (d.log != null) $('st-log').innerHTML = d.log;       // the server's own escaped table
+}
+
+function settings() {
+  const data = JSON.parse(($('st-data') || {}).textContent || '{}'), cores = data.cores;
+  for (const f of document.querySelectorAll('.st-field')) {
+    const input = f.querySelector('input');
+    input.dataset.saved = input.value;
+    input.addEventListener('change', () => save(f, cores));
+    input.addEventListener('input', () => hint(f, cores));
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(f, cores); } });
+  }
+  const credit = $('st-credit-b');
+  credit.addEventListener('click', async () => {
+    credit.disabled = true; $('st-credit').textContent = 'Checking…';
+    try {
+      const [c, d] = await api('/api/credit', {});
+      const line = c === 200 && d.usd != null ? 'Credit: ' + usd(d.usd) + ', checked just now.' : (d.words || d.error || DOWN);
+      $('st-credit').textContent = line; live(line);
+    } catch (e) { $('st-credit').textContent = DOWN; live(DOWN); }
+    credit.disabled = false; credit.focus();
+  });
+  const dlg = $('st-confirm'), reset = $('st-reset');
+  reset.addEventListener('click', () => { dlg.showModal(); $('st-confirm-no').focus(); });
+  $('st-confirm-no').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => reset.focus());
+  $('st-confirm-yes').addEventListener('click', async () => {
+    let c, d;
+    try { [c, d] = await api('/api/settings/reset', {}); } catch (e) { c = 0; d = {}; }
+    dlg.close();
+    if (c !== 200) { live(DOWN); return; }
+    fill(d.values); for (const f of document.querySelectorAll('.st-field')) hint(f, cores);
+    if (d.log != null) $('st-log').innerHTML = d.log;
+    const p = $('st-problem'); if (p) p.remove();
+    live(d.changed ? 'Settings reset to their defaults. ' + d.changed + (d.changed === 1 ? ' setting changed.' : ' settings changed.')
+                   : 'Every setting already had its default value.');
+  });
+}
+
+const P = window.Pdfrem = window.Pdfrem || {}; P.settings = settings;
+})();

@@ -32,7 +32,7 @@ def _load(p):
 # page calls it right after the elements it fills, so the drawing happens while the page is read, before the browser can
 # show a frame of it, in every browser. These calls are the only inline scripts the app adds (server.py csp() allows
 # exactly these, by their hashes).
-CALLS = ('panel', 'strip', 'version', 'batchNav', 'batchPage', 'homeActive', 'homeAdded', 'home', 'checks')
+CALLS = ('panel', 'strip', 'version', 'batchNav', 'batchPage', 'homeActive', 'homeAdded', 'home', 'checks', 'settings')
 def call(name):
     """The page's call to one of its scripts' drawing functions (window.Pdfrem.<name>), as an inline script."""
     assert name in CALLS, name
@@ -324,7 +324,8 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
          '<title>PDF Accessibility Remediation</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
          '<script src="/app/shared.js"></script><script src="/app/home.js"></script></head>',   # 15: in the head; the calls below draw
          '<body class="pp-page hm-page" data-home="1"><a class="skip" href="#main">Skip to the content</a>',
-         '<header><h1>PDF Accessibility Remediation</h1></header><main id="main" tabindex="-1">']
+         '<header class="hm-hd"><h1>PDF Accessibility Remediation</h1><nav class="hm-hd-nav" aria-label="Settings">'
+         '<a class="pp-btn" href="/settings">Settings</a></nav></header><main id="main" tabindex="-1">']   # #87: Settings
     if test: B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
     first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"
     B.append('<section class="pp hm-card hm-c-act" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +

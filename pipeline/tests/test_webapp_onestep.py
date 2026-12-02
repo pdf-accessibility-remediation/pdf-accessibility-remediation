@@ -137,7 +137,7 @@ def test_every_call_the_pages_make_is_defined_and_allowed():
     """Each call (home.py CALLS) is defined by one of the app's scripts, and the page's policy allows exactly the calls it
     holds, by their sha256, beside the one other inline script a report may have; a second other inline script is still
     refused, and a call's text with anything added is not a call."""
-    js = ''.join(read(WEB, f) for f in ('panel.js', 'batch.js', 'home.js', 'manual.js'))
+    js = ''.join(read(WEB, f) for f in ('panel.js', 'batch.js', 'home.js', 'manual.js', 'settings.js'))
     for n in HM.CALLS: assert re.search(r'\bP\.' + n + r' = ', js), n
     sha = lambda t: "'sha256-" + base64.b64encode(hashlib.sha256(t.encode()).digest()).decode() + "'"
     page = '<!doctype html><p>x</p>' + HM.call('panel') + HM.call('strip') + '<script>var report = 1;</script>'

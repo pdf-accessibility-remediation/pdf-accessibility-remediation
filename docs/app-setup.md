@@ -25,6 +25,7 @@ Settings come from one place, read in this order (later wins):
 2. `pipeline/webapp/settings.local.json`: this machine's own values. It is git-ignored; create it by hand.
 3. `--config FILE`: a file of your own, for example for tests. It may not be either of the two files above.
 4. An exported `VERAPDF` (the launcher's path), which wins over every file.
+5. The [Settings page](home-settings.md) (#87), for the limits, the counts, the batch and upload sizes and the default reviewer name only. What it saves wins over the files. **Reset to Defaults** on that page goes back to the files' values.
 
 | Key | Default | What it sets |
 |---|---|---|
@@ -33,10 +34,12 @@ Settings come from one place, read in this order (later wins):
 | `runs`, `samples`, `uploads` | `../runs`, `../samples`, `../uploads` | The folders, relative to `pipeline/` (or absolute). See [The folders](#the-folders) |
 | `jobs` | `../runs/.app` | The job files, their logs, and the app's own small files |
 | `max_jobs` | `3` | How many single runs go at once. Open review pages do not count until they apply. A batch runs alone, and so does a single run of a book over 1,000 pages |
-| `batch_jobs` | `10` | How many PDFs of a batch are in progress at once (batch_api.sh's `JOBS`), and how many batch estimates go at once. Subject to change once the hardware limits are measured |
+| `batch_jobs` | `10` | How many PDFs of a started batch are in progress at once (batch_api.sh's `JOBS`). Subject to change once the hardware limits are measured |
+| `batch_estimate_jobs` | `batch_jobs` | How many PDFs of a batch are estimated at once. When it is not set, it takes `batch_jobs`, as before the two were separate settings |
 | `max_books_per_batch` | `50` | The most PDFs "New Batch" accepts. batch_api.sh in a terminal has no cap |
 | `upload_max_mb` | `1024` | The largest PDF "Upload a PDF" and **Bring Back an Edited PDF** accept, in MB |
 | `limits` | not set | The dollar limits (see [The limits](#the-limits)) |
+| `reviewer_default` | empty | The name the review page's Reviewer box starts with, when no name was saved |
 | `tools.VERAPDF` | empty | The veraPDF launcher. Empty: `verapdf` on the PATH |
 | `tools.path_prepend` | `[]` | Folders put first on the PATH the app's commands get, for example Java's |
 
@@ -60,9 +63,9 @@ Settings come from one place, read in this order (later wins):
 
 The most accepted is `LIMIT_CEILINGS` in `lib/costs.py`, ten times each default: a value above it, 0 or less, or an unknown key stops the app at start with the reason. An estimate's dry runs get `language_usd`, `page_reads_usd` and `per_book_usd` as `LANGUAGE_MAX_USD`, `PAGE_READS_MAX_USD` and `BOOK_MAX_USD` (the language step fills to the room left in the per-PDF limit), so a raised limit counts from the next "Get a New Estimate".
 
-When an estimate is over a limit, the page names the limit, what the PDF or batch could cost, and the amount the limit must be at least (the worst case rounded up to the next dollar), and says the app administrator can raise it. Library staff can't change a limit on the page.
+When an estimate is over a limit, the page names the limit, what the PDF or batch could cost, and the amount the limit must be at least (the worst case rounded up to the next dollar), and says the app administrator can raise it.
 
-A value here or in `settings.local.json` overrides them. A page to change the limits is a later issue (#87). See [What a run may cost](options.md#what-a-run-may-cost).
+A value here or in `settings.local.json` overrides them, and the [Settings page](home-settings.md) overrides both while the app runs. See [What a run may cost](options.md#what-a-run-may-cost).
 
 "Check Credit Again" keeps the last credit read for 10 minutes in `runs/.app/credit.json`: dollars and the reason a read failed, never the key.
 

@@ -72,8 +72,10 @@ On a PDF's page the list needs only the PDFs' statuses, so the page and its chec
 ### Runs at once
 
 - Up to 3 single runs go at once (`max_jobs`).
-- A batch's estimates go up to 10 at once (`batch_jobs`), in their own places.
-- A batch runs alone, with up to 10 PDFs in progress inside it.
+- A batch's estimates go up to 10 at once (`batch_estimate_jobs`), in their own places.
+- A batch runs alone, with up to 10 PDFs in progress inside it (`batch_jobs`).
+
+Each of these numbers can be changed on the [Settings page](home-settings.md).
 
 A queued batch starts only when no run is going, and the runs queued after it wait behind it. So jobs still start oldest first, and none waits forever. A waiting job's card says "Waiting to Start: it starts when the batch "Spring backlist" ends", or its place in line.
 

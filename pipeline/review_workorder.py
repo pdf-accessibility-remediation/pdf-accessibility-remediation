@@ -83,7 +83,8 @@ def finished(R, a):
                   + (f': {s.get("carried", 0)} choices preloaded' if s['from'] != 'ai' else ''))
             v = server.serve(S.P(R)['dir'], a.date, a.port, open_browser=not a.no_browser,
                              files={'/result/review.html': os.path.join(R, 'review.html'), '/result/review.md': os.path.join(R, 'review.md')},
-                             return_to=a.return_to, run_dir=R, lock_held=True)    # this process holds reviews/.lock
+                             return_to=a.return_to, run_dir=R, lock_held=True,    # this process holds reviews/.lock
+                             reviewer_default=a.reviewer_default)
             if not v:
                 print(f'{S.label(s["id"])} stays open: run the same command again to carry on'); return
             s = S.finish_session(R, s, rec)
@@ -109,6 +110,8 @@ def main():
     ap.add_argument('--pdf', help='with --prepare: the PDF the pipeline works on (the original, or _intake/intake.pdf)')
     ap.add_argument('--serve', action='store_true', help='open the review page on this computer')
     ap.add_argument('--port', type=int, default=8765); ap.add_argument('--no-browser', action='store_true')
+    ap.add_argument('--reviewer-default', metavar='NAME', help='with --serve or --reopen: the name the Reviewer box starts with '
+                    'when no name was saved (the app\'s Settings page, #87)')
     ap.add_argument('--reviewer', help='without --serve: record a review of a hand-edited workorder.json')
     ap.add_argument('--override', metavar='NAME', help='a run held because AI suggestions are missing (#151): review it without them, '
                     'recorded under this name ("Review Without the Missing Suggestions")')
@@ -193,7 +196,7 @@ def main():
             b = sessions.first_basis(R, d['pdf'])
             d['session'] = {'key': f'{b["run_id"]}:001', 'id': '001', 'first': True, 'name_default': 'Session 1'}
             core.save(os.path.join(R, 'review_items.json'), d)
-        v = server.serve(R, a.date, a.port, open_browser=not a.no_browser, return_to=a.return_to)
+        v = server.serve(R, a.date, a.port, open_browser=not a.no_browser, return_to=a.return_to, reviewer_default=a.reviewer_default)
         if v: print(f'review recorded: {v["reviewer"]} on {v["date"]} · {len(v["changes"])} changes · '
                     f'{len(v["dropped_on_check"])} dropped by the check · {len(v.get("gaps") or [])} gaps left open\nnext: {rerun}')
         return

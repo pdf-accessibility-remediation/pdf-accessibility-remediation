@@ -204,6 +204,10 @@ def _uploads_lock(U):
         finally: fcntl.flock(f, fcntl.LOCK_UN)
 
 def limit_bytes(s): return int(s.get('upload_max_mb') or 1024) * 1024 * 1024
+def limit_words(s):
+    """The upload limit as a refusal says it: "1 GB", "2 GB", else "500 MB" (#87: any size can be set on the Settings page)."""
+    mb = int(s.get('upload_max_mb') or 1024)
+    return f'{mb // 1024:,} GB' if mb % 1024 == 0 else f'{mb:,} MB'
 
 def receive(s, rfile, length, raw_name):
     """Keep one uploaded PDF in the uploads folder. length: the request's checked Content-Length. Returns the new book's
@@ -211,7 +215,7 @@ def receive(s, rfile, length, raw_name):
     U = s['uploads']
     name = clean_upload_name(raw_name)
     if not name: raise Refused(400, 'This file has no usable name. Rename it, then add it again.')
-    if length > limit_bytes(s): raise Refused(413, f'This file is larger than the limit of {limit_bytes(s) // (1024 * 1024 * 1024) or 1} GB.')
+    if length > limit_bytes(s): raise Refused(413, f'This file is larger than the limit of {limit_words(s)}.')
     os.makedirs(os.path.join(U, '.incoming'), exist_ok=True)
     if shutil.disk_usage(U).free < length + SPARE_BYTES: raise Refused(507, 'There isn\'t enough space on this computer to add this PDF.')
     tmp = os.path.join(U, '.incoming', secrets.token_hex(8) + '.part')

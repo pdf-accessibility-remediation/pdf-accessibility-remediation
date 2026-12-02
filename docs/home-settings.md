@@ -1,0 +1,71 @@
+---
+title: Settings
+parent: The home page (new runs and batches)
+grand_parent: Review and ship
+nav_order: 4
+---
+
+# Settings
+
+This page is for library staff who look after the app's limits: what the AI may cost, how many runs go at once, how large a batch or an upload may be, and the name the review page starts with. Each value is changed on the app's **Settings** page, opened with the **Settings** button at the top of the home page. Internals are at the end, under [For developers](#for-developers).
+
+## How a change works
+
+A change is saved as soon as you leave its box (or press Enter), and the page says "Saved" beside it. Nothing needs restarting. The new value counts from the next run, estimate or batch. Anything already running keeps the settings it started with: a batch that was started with a $250 limit keeps that limit, even if the limit is lowered while it runs.
+
+A value outside its range is refused. The reason appears under the box, for example "Enter a whole number from 1 to 8.", and is read out by a screen reader. The box keeps what you typed, so you can correct it.
+
+Anyone using the app can change these settings. The app has no logins yet.
+
+## Spending limits
+
+The app compares every estimate with these limits, in US dollars. "Start Remediation" is offered only when the estimate fits.
+
+| Setting | Default | Allowed |
+|---|---|---|
+| Per AI Request | $2 | above $0, at most $20 |
+| Language Step | $25 | above $0, at most $250 |
+| Page Readings | $25 | above $0, at most $250 |
+| Per PDF | $50 | above $0, at most $500 |
+| Per Batch | $250 | above $0, at most $2,500 |
+
+These are the app's own checks. The firm ceiling is the credit limit set on the app's OpenRouter key, which the key's owner sets on OpenRouter. The page says so beside the limits.
+
+A batch over its limit can start after the limit is raised: raise **Per Batch** on this page, then select "Get a New Estimate" on the batch page.
+
+## Runs at the same time
+
+| Setting | Default | Allowed | What it counts |
+|---|---|---|---|
+| Single Runs | 3 | 1 to 8 | Single runs going at once. A batch always runs on its own |
+| A Batch's Estimates | 10 | 1 to 16 | PDFs of a batch estimated at once. The estimate is free |
+| A Batch's AI Step | 10 | 1 to 16 | PDFs of a started batch worked on at once. This is the paid step |
+
+The page shows this computer's cores and memory. When a number is higher than the cores, a hint says it may slow the computer down while scans are read. The hint is advice only: the value is still saved.
+
+## Batch size, upload size and reviewer name
+
+- **Most PDFs in a Batch** (default 50, from 2 to 200): a batch with more PDFs is refused when it is made. A batch saved for later is checked again at "Get the Estimates".
+- **Largest PDF to Upload (MB)** (default 1024, from 1 to 4096): a larger PDF is refused, whether it is uploaded on the home page or brought back as an edited PDF.
+- **Default Reviewer Name** (empty by default, at most 80 characters): the name the review page's Reviewer box starts with. A name the reviewer has already typed for that review wins. The reviewer can change it on the review page.
+
+## AI credit
+
+The page shows the credit left on the app's OpenRouter key, from the last check. **Check Again** reads it now. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
+
+## Reset to Defaults and the record of changes
+
+**Reset to Defaults** puts every value back as the app was set up, after you confirm. "Changes Made Here", at the bottom of the page, lists the latest 20 changes: the date, the setting, and its old and new values. A reset is listed too, one line for each setting it changed.
+
+## For developers
+
+- The page is `webapp/prefs.py` (`GET /settings`) with `webapp/settings.js`. It saves with `POST /api/settings` (`{key, value}`: 200, or 400 `{key, error}` with the reason) and `POST /api/settings/reset`. Both are refused unless they come from the app's own pages, like every other POST.
+- The keys, ranges and the one check are in `webapp/config.py`: `EDITABLE`, `RANGES`, `check_value`. The dollar limits' defaults and ceilings stay in `lib/costs.py` (`DEFAULT_LIMITS`, `LIMIT_CEILINGS`).
+- What the page saves goes to `runs/.app/settings-chosen.json`, under `runs/.app/settings.lock`. `config.load()` reads it as the last layer, for these keys only. A file that can't be read, or that holds a value outside its range, is ignored as a whole. The app still starts, and the page says the files' values are in use. A value set back to the files' value is removed from the file, so it follows the files again.
+- Each change is appended to `runs/.app/settings-log.json` as `{setting, old, new, date}` (a reset adds `reset: true`).
+- A change is applied by replacing the key in the app's settings dictionary, which the dispatcher and every page read when they next need it. A job's limits are copied into its environment when the job is made, so a running job keeps its own.
+- These keys are left out of the settings fingerprint, so a second `python3 app.py` with different values still finds the running app.
+- The settings files are checked as before (a whole number above 0, or a dollar amount within its ceiling). The page's narrower ranges apply only to what the page saves.
+- `batch_estimate_jobs` takes `batch_jobs` when a settings file doesn't set it.
+- The default reviewer name reaches the review page as `review_workorder.py --reviewer-default=NAME`, added when the app makes the review job.
+- Tests: `tests/test_webapp_settings.py`.
