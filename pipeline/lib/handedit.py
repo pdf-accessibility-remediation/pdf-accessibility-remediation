@@ -134,7 +134,7 @@ def changed(base, edited):
     return {'pages': [len(bi), len(ei)], 'new_images': [{'page': i['page'], 'box': i['box']} for i in new],
             'removed_images': gone, 'figures': figs, 'outside_figures': outside, 'figures_lost': lost, 'text_pages': text,
             'page_map': pagemap.summary(pm),
-            **tagdiff.compare(base, edited, bc, ec)}
+            **tagdiff.compare(base, edited, bc, ec, bi, ei)}
 
 def strip_stale_alt(edited, out, objs):
     """Write a copy of `edited` to `out` with /Alt and /ActualText removed from the Figure elements `objs` ("N G" in the edited
