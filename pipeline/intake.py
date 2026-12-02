@@ -356,14 +356,15 @@ def detect_spreads(path):
     Never splits a page. 'printed' holds the two printed page numbers when the halves' top/bottom bands show a pair that
     differ by one, and a neighbouring spread's pair is 2 higher or lower (not guessed otherwise).
     #130 filters: rotated single portrait pages (W~H_p, H~W_p), pages with text lines spanning the gutter, single-page
-    +1 numbering across consecutive landscape pages, and (when no two-up page numbers are confirmed) books where >=35% of
+    +1 numbering across consecutive landscape pages, and (when no two-up page numbers are confirmed) books where >=15% (and >=3) of
     landscape text pages span the middle or <60% of landscape text pages show a gutter."""
     doc = pdfium.PdfDocument(path); size, gut = {}, {}
     try:
         for i in range(len(doc)):
             W, H = doc[i].get_size(); size[i + 1] = (round(W), round(H))
         port = [(w, h) for w, h in size.values() if h > w]
-        med_p = (sorted(w for w, _ in port)[len(port) // 2], sorted(h for _, h in port)[len(port) // 2]) if port else None
+        med_p = ((sorted(w for w, _ in port)[len(port) // 2], sorted(h for _, h in port)[len(port) // 2])
+                 if len(port) >= 4 and len(port) >= 0.5 * len(size) else None)
         def rotated_single(w, h):
             return med_p is not None and abs(w - med_p[1]) <= SPREAD_ROT_TOL * med_p[1] and abs(h - med_p[0]) <= SPREAD_ROT_TOL * med_p[0]
         land_pages = [p for p, (w, h) in size.items() if w >= SPREAD_ASPECT * h and not rotated_single(w, h)]

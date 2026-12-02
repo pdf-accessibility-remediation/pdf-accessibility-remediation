@@ -78,3 +78,18 @@ def test_real_two_up_spreads_still_detected(tmp_path):
     sp = intake.detect_spreads(p)
     assert sp is not None and sp['pages'] == [1, 2, 3]
     assert sp['printed'] == {1: '12–13', 2: '14–15', 3: '16–17'}
+
+
+def test_real_spread_book_with_portrait_covers_of_swapped_size_kept(tmp_path):
+    """#130 (review 04 H1): 1-2 portrait cover pages (612x792) in a spread book (792x612) must not drop the spreads."""
+    p = str(tmp_path / 'spread_with_covers.pdf')
+    pdf = pikepdf.new()
+    for _ in range(2):
+        _add_page(pdf, 'BT /F1 14 Tf 72 700 Td (Cover and Front Matter) Tj ET\n', (612, 792))
+    for k in range(6):
+        feet = f'BT /F1 9 Tf 180 20 Td ({10 + 2 * k}) Tj ET\nBT /F1 9 Tf 560 20 Td ({11 + 2 * k}) Tj ET\n'
+        _add_page(pdf, feet + _two_col(), (792, 612))
+    pdf.save(p)
+    sp = intake.detect_spreads(p)
+    assert sp is not None and sp['pages'] == [3, 4, 5, 6, 7, 8]
+    assert sp['printed'] == {3: '10–11', 4: '12–13', 5: '14–15', 6: '16–17', 7: '18–19', 8: '20–21'}

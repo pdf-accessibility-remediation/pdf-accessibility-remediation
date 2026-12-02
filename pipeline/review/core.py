@@ -781,10 +781,10 @@ def addable(wo, digest, ro=None):
                     default=f.get('actual_text') or '', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
                     next=(f.get('next') or {}).get('text'), decoration=f'artifacts.elements:{o}' if o in decoration else None,
                     glyph_in_text=True)
-            if o not in decoration:
-                add('decoration', o, f'Figure {o} (inline ornament)', page=f.get('page'), before=f.get('actual_text') or f.get('alt'),
-                    default='ornament', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
-                    next=(f.get('next') or {}).get('text'), glyph_in_text=True)
+            add('decoration', o, f'Figure {o} (inline ornament)', page=f.get('page'), before=f.get('actual_text') or f.get('alt'),
+                default='ornament', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
+                next=(f.get('next') or {}).get('text'), decoration=f'artifacts.elements:{o}' if o in decoration else None,
+                glyph_in_text=True)
         if o in has_alt: continue
         add('alt', o, f'Figure {o}', page=f.get('page'), before=f.get('alt'), default='', edit='text',
             figure=f.get('image'), area_pct=f.get('area_pct'), next=(f.get('next') or {}).get('text'),
@@ -1317,8 +1317,6 @@ def apply_decisions(ai_wo, items, decisions):
                 if it['key'] == 'alt' and it['field'] == 'alt' and isinstance(parent[last], dict) and _ws(v) != _ws(it.get('ai')):   # review 11 L3
                     parent[last]['changed_by'] = 'person'   # review 08, decision 2: a person's alt text; apply.py's alt-text guard
                                                             #   (lib/keptscans.py) checks the AI's, never a person's
-                elif it['key'] == 'artifacts' and isinstance(parent[last], dict) and _ws(v) != _ws(it.get('ai')):   # #125 (H1/M3): reviewer override on inline ornament
-                    parent[last]['changed_by'] = 'person'
             else: parent[last] = v
     for loc in sorted(drop, key=lambda l: [str(x) if not isinstance(x, int) else f'{x:09d}' for x in l], reverse=True):
         parent = wo
@@ -1395,7 +1393,8 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             if any(it.get('obj') == target for it in wo.get('actual_text') or []): no('already decided: change it on its card'); continue
             wo.setdefault('actual_text', []).append({'obj': target, 'text': v, 'why': why, **tag})
         elif k == 'decoration':
-            if any(it.get('obj') == target for it in (wo.get('artifacts') or {}).get('elements') or []): no('already decided: change it on its card'); continue
+            if any(it.get('obj') == target for it in (wo.get('artifacts') or {}).get('elements') or []):
+                no('the AI marked this figure as decoration: reject that decision first'); continue
             wo.setdefault('artifacts', {}).setdefault('elements', []).append({'obj': target, 'type': 'Layout', 'label': str(v or '').strip() or 'ornament', 'why': why, **tag})
         elif k == 'page_figures':
             wo.setdefault('page_figures', []).append({'page': target, 'alt': v, 'why': why, **ai_mark(t, v), **tag})
@@ -2081,7 +2080,7 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             c = el.get('_card') if isinstance(el, dict) else None
             if not f or not c or c not in ids or el.get('changed_by') or glyphtext.is_person_why(el.get('why')): continue
             out['fields'].append({'card': c, 'origin': origin(c), 'tail': False,
-                                  'fix': 'Reject this card and add spoken text (ActualText) under "Add a Decision", or edit its label if it is really a decorative ornament.',
+                                  'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".',
                                   'why': 'this is a tiny glyph image inside running text; the executor refuses AI decoration of it'})
     for r in refused:
         aid, why = r['id'], r['why']

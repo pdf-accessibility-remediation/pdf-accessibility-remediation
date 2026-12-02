@@ -164,7 +164,7 @@ def predict_local_rules(pdf_path, ai_wo):
             by_m = collections.defaultdict(list)
             for c in pl.page(pno).chars:
                 m = c.get('mcid')
-                if m is not None:
+                if m is not None and c.get('mcs') is None:
                     by_m[m].append(c.get('text') or '')
             for m, cs in by_m.items():
                 if (pno, m) in explicit:

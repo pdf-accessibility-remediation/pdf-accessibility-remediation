@@ -168,7 +168,7 @@ def build(out):
     span_hd = 'BT /F1 12 Tf 40 585 Td (A wide single-page landscape title spanning both columns of the page) Tj ET\n'
     pdf = pikepdf.new(); new_page(pdf, span_hd + blocks(36, 'Left') + blocks(340, 'Right'), font=True, size=(792, 612)); save('landscape-single-spanning', pdf)
     pdf = pikepdf.new()
-    for _ in range(3): new_page(pdf, TEXT_LINES, font=True, size=(612, 792))
+    for _ in range(4): new_page(pdf, TEXT_LINES, font=True, size=(612, 792))
     pg_rot = new_page(pdf, blocks(36, 'Left') + blocks(340, 'Right'), font=True, size=(612, 792)); pg_rot.obj.Rotate = 90
     save('rotated-portrait-table', pdf)
     ja_img, en_img2 = text_image(JA), text_image(EN)

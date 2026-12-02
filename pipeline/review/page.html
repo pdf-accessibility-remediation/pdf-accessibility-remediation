@@ -1101,7 +1101,7 @@ function explain(it) {
     case 'actual_text': return c.glyph_in_text
       ? 'Sets the printed letter or symbol screen readers speak for this tiny inline glyph image (ActualText). The page does not change. Enter only the exact character(s) printed here; if it is really a decorative ornament with no meaning, mark it as decoration instead.'
       : 'Sets the words screen readers speak for this element in place of the printed characters. The page does not change. For text elements, the executor only accepts words that are printed under the element (for a merged heading such as “Chapter Two”, that merge must be approved); for tiny glyph images inside running text, a reviewer enters the printed character(s) directly.';
-    case 'decoration': return 'Marks this inline ornament as decoration (Layout artifact), so screen readers skip it. Use only if the tiny image carries no letter, diacritic or symbol.';
+    case 'decoration': return 'Marks this inline ornament as decoration, so screen readers skip it. Use only if the tiny image carries no letter, diacritic or symbol.';
     case 'alt': return 'Sets the description screen readers give for this figure (its alt text). The page does not change.';
     case 'page_figures': return 'Wraps this whole page as one figure, with this description for screen readers.';
     case 'document':

@@ -173,3 +173,51 @@ def test_review_core_separates_glyph_gaps_and_supports_actual_text_and_decoratio
     assert ref == [] and wo['actual_text'][0]['text'] == 'ʻ' and wo['actual_text'][0]['why'] == 'added by Pat in review'
     gs2 = {g['id']: g for g in core.gaps(wo, dg)}
     assert 'glyphs_without_text' not in gs2 and 'figures_without_alt' in gs2
+
+
+def test_reviewer_can_reject_ai_decoration_on_glyph_and_readd_decoration_for_apply(tmp_path, monkeypatch):
+    """#125 (review 04 M1): when the AI marks a glyph_in_text Figure as decoration, addable() still offers 'decoration'
+    (blocked until the AI card is rejected), problems() gives the exact instructions, and rejecting then re-adding
+    'decoration' produces a person decision that apply.py accepts."""
+    pdf_p, g_ref, r_ref = _make_glyph_pdf(str(tmp_path / 'g_ai_deco.pdf'))
+    R = tmp_path / 'run'; (R / '_audit').mkdir(parents=True)
+    dg = {
+        'source': {'pages': 1, 'file': 'g_ai_deco.pdf'},
+        'document': {'title': 'Book'},
+        'styles': [{'style': 'H1', 'maps_to': 'H1', 'count': 1, 'pages': [1, 1]}],
+        'headings': [], 'heading_candidates': [], 'elements': [], 'lists': [], 'tables': [],
+        'figures': [
+            {'obj': g_ref, 'page': 1, 'single_run': True, 'glyph_in_text': True, 'area_pct': 0.1},
+            {'obj': r_ref, 'page': 1, 'single_run': True, 'area_pct': 10.0},
+        ],
+    }
+    core.save(str(R / '_audit' / 'digest.json'), dg)
+    ai_wo = {
+        'schema': 'workorder/0.2',
+        'artifacts': {'elements': [{'obj': g_ref, 'type': 'Layout', 'label': 'dot'}]},
+    }
+    adds = core.addable(ai_wo, dg)
+    deco_targets = {t['target']: t for t in adds.get('decoration') or []}
+    assert g_ref in deco_targets
+    assert deco_targets[g_ref]['context'].get('decoration') == f'artifacts.elements:{g_ref}'
+
+    items = core.build_items(ai_wo, dg)
+    # Before rejecting the AI card: problems() warns with M1 fix text, and add_entries refuses 'decoration'
+    probs, _gaps = core.problems(str(R), ai_wo, items, {}, [], adds, reviewer='Pat')
+    assert any(p['card'] == f'artifacts.elements:{g_ref}' and 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".' == p['fix']
+               for p in probs['fields'])
+    ref_before = core.add_entries(json.loads(json.dumps(ai_wo)), [{'kind': 'decoration', 'target': g_ref, 'value': 'inline ornament'}], adds, reviewer='Pat')
+    assert ref_before and 'reject that decision first' in ref_before[0]['why']
+
+    # Reject the AI decoration card and re-add 'decoration' through add_entries(), then apply.py accepts it
+    decisions = {f'artifacts.elements:{g_ref}': {'status': 'rejected'}}
+    wo_rev = core.apply_decisions(ai_wo, items, decisions)
+    ref_after = core.add_entries(wo_rev, [{'kind': 'decoration', 'target': g_ref, 'value': 'inline ornament'}], adds, reviewer='Pat')
+    assert ref_after == []
+    wo_rev['reviewed_by'] = 'Pat'
+    assert wo_rev['artifacts']['elements'] == [{'obj': g_ref, 'type': 'Layout', 'label': 'inline ornament', 'why': 'added by Pat in review'}]
+
+    log = _run_apply(pdf_p, wo_rev, tmp_path / 'out_deco.pdf', monkeypatch)
+    assert not log.get('artifact_refused_glyph_in_text')
+    assert not log.get('rejected')
+    assert log.get('applied', {}).get('artifact: "inline ornament"') == 1
