@@ -95,7 +95,7 @@ def changed(base, edited):
     'removed_images': [{page, box}], 'figures': [{obj, page, alt}] whose image is new (obj in the EDITED file),
     'outside_figures': [{page, box}] new images that no Figure holds, 'figures_lost': [{page, alt}] base figures that held an
     image and that no edited Figure stands for, 'text_pages': [{page, chars_before, chars_after, heard_same}]}, and
-    lib/tagdiff.compare's keys: 'tags_compared', 'order_pages', 'tables', 'headings', 'tags_removed' (or 'tags_why'), …"""
+    lib/tagdiff.compare's keys: 'tags_compared', 'order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists' (or 'tags_why'), …"""
     (bi, bc), (ei, ec) = read(base), read(edited)
     pm = pagemap.align(pagemap.fingerprints(bi, bc), pagemap.fingerprints(ei, ec))     # which earlier page each edited page is (#195)
     back = {e: b for b, e in pm['to'].items()}
