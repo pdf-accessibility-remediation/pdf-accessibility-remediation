@@ -182,6 +182,8 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .lang-pscroll::before { content: ''; display: block; position: sticky; top: 0; height: calc(0.725em + 5px); margin-right: -8px; background: var(--panel); z-index: 1; }
 #langAddResult .lang-pscroll::before { background: var(--bg); }
 #langAddResult .lang-pscroll { max-height: calc(28em - 0.725em - 3px); }
+.lang-pscroll[data-expanded="1"], #langAddResult .lang-pscroll[data-expanded="1"] { max-height: none; overflow-y: visible; }
+.lang-pscroll[data-expanded="1"]::before { position: static; }   /* review 02 M3: keep spacing under legend without sticking to viewport */
 #languages fieldset.lang-plist > legend { position: relative; z-index: 2; background: var(--panel); }   /* the list scrolls up */
 #langAddResult fieldset.lang-plist > legend { background: var(--bg); }                                   /*   under its legend */
 /* round 28 (Patrick, item 3): "Loading the places…" midway between the box's top line and its bottom line as seen: its
@@ -2169,10 +2171,11 @@ function langSyncPlaces(id, r) {                         // the decision's `plac
   const all = v.places.filter(p => !p.untag).map(p => p.id), t = VTICK[id];   // round 40, review 25: every place that can be tagged
   if (all.every(x => t.has(x))) delete d.places; else d.places = all.filter(x => t.has(x));
 }
+const PEXP = new Set();                                  // UI Fix 4: expanded "Places" folds kept across redraws
 function langPFoldHtml(r) {
   if (!langPFold(r)) return '';
   return '<details class="lang-pfold" data-pf="' + esc(r.id) + '"' + (PFOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + langPlacesN(r) + ')</summary>' +
-    '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll" id="lv-' + esc(r.id) + '">' +
+    '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll"' + (PEXP.has(r.id) ? ' data-expanded="1"' : '') + ' id="lv-' + esc(r.id) + '">' +
     (PFOPEN.has(r.id) ? langVariesList(r) : '') + '</div></fieldset></details>';
 }
 // Round 22 (Patrick): a row the AI found to vary lists its places in a fold like the others, "Places (47, varies)"; round
@@ -2183,18 +2186,33 @@ function langVariesHtml(r, d) {
   if (!langVaries(r)) return '';
   return '<div class="lang-varies"><div class="lang-meta">The AI was unsure: this word form is a name in some places and a word in others. Select the places to tag.</div>' +
     '<details class="lang-pfold" data-pv="' + esc(r.id) + '"' + (PVOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + langPlacesN(r) + ', varies)</summary>' +
-    '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll" id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></details></div>';
+    '<fieldset class="lang-vplaces lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll"' + (PEXP.has(r.id) ? ' data-expanded="1"' : '') + ' id="lv-' + esc(r.id) + '">' + langVariesList(r) + '</div></fieldset></details></div>';
 }
 function langVariesList(r) {
   const v = VARIES[r.id];
   if (!v) { langVariesLoad(r); return '<p class="lang-meta lang-loading">Loading the places…</p>'; }
   if (v.error) return '<p class="lang-meta">' + esc(v.error) + '</p>';
-  const tick = langTicks(r), n = 'lvp-' + r.id.replace(/[^A-Za-z0-9_-]/g, '_');
-  return '<div class="lang-bar"><button type="button" data-lang="vall">Select All</button> <button type="button" data-lang="vnone">Clear All</button></div>' +   // round 24, item 6
+  const tick = langTicks(r), n = 'lvp-' + r.id.replace(/[^A-Za-z0-9_-]/g, '_'), exp = PEXP.has(r.id);
+  return '<div class="lang-bar"><button type="button" data-lang="vall">Select All</button> <button type="button" data-lang="vnone">Clear All</button> ' +
+    '<button type="button" data-pexpand aria-expanded="' + (exp ? 'true' : 'false') + '"' + (exp ? '' : ' hidden') + '>' + (exp ? 'Show Less' : 'Show All') + '</button></div>' +   // round 24, item 6; UI Fix 4
     v.places.map((p, i) => p.untag   // round 40, review 25: no box to tick, in grey, with why
       ? '<div class="lang-add-pl lang-meta"><span>' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</span> <span class="lang-flag">' + untagWhy(p.untag) + '</span></div>'
       : '<div class="lang-add-pl"><input type="checkbox" id="' + esc(n + '-' + i) + '" data-lang="vplace" value="' + esc(p.id) + '"' + (tick.has(p.id) ? ' checked' : '') +
     '> <label for="' + esc(n + '-' + i) + '">' + pdfPage(p.page, p.label) + (p.context ? ': ' + ctxHtml(p) : '') + '</label></div>').join('');
+}
+function syncPlaceExpand(root) {                         // UI Fix 4: show "Show All" only when a .lang-pscroll list overflows
+  if (!root) return;
+  const boxes = root.matches && root.matches('.lang-pscroll') ? [root] : [...root.querySelectorAll('.lang-pscroll')];
+  for (const box of boxes) {
+    const btn = box.querySelector('button[data-pexpand]'); if (!btn) continue;
+    const exp = box.dataset.expanded === '1';
+    const show = exp || (box.clientHeight > 0 && box.scrollHeight > box.clientHeight + 2);
+    btn.hidden = !show;
+    btn.setAttribute('aria-expanded', exp ? 'true' : 'false');
+    btn.textContent = exp ? 'Show Less' : 'Show All';
+    const bar = btn.closest('.lang-bar[data-pbar-only]');
+    if (bar) bar.hidden = !show;
+  }
 }
 async function langVariesLoad(r) {
   if (VARIES[r.id]) return;
@@ -2203,7 +2221,7 @@ async function langVariesLoad(r) {
   try { const x = await fetch('/lang-places?id=' + encodeURIComponent(r.id)); v = await x.json(); if (x.status !== 200) v = { error: v.error || 'The places could not be listed.' }; }
   catch (e) { v = { error: 'The places could not be listed. Reload the page.' }; }
   VARIES[r.id] = v;
-  const box = document.getElementById('lv-' + r.id); if (box) box.innerHTML = langVariesList(r);
+  const box = document.getElementById('lv-' + r.id); if (box) { box.innerHTML = langVariesList(r); syncPlaceExpand(box); }
   if (langPFold(r)) { langTicks(r); langSyncPlaces(r.id, r); }   // round 21: the saved ticks met the loaded list
 }
 function langRowHtml(r) {
@@ -2265,14 +2283,14 @@ function langRedrawFold(group) {                         // #159: one fold only,
   const g = LANGS.groups.find(x => x.group === group), el = langFoldEl(group);
   if (!g || !el) { renderLanguages(); return; }
   const open = el.open, t = document.createElement('div'); t.innerHTML = langFold(g);
-  const nu = t.firstElementChild; nu.open = open; el.replaceWith(nu);
+  const nu = t.firstElementChild; nu.open = open; el.replaceWith(nu); syncPlaceExpand(nu);
 }
 function langRedrawRow(id) {                             // #159: one row and its fold's bar
   const row = document.getElementById('lang-' + id), fold = row && row.closest('details[data-group]');
   if (!row || !fold) { renderLanguages(); return; }
   const r = (langRows[fold.dataset.group] || []).find(x => x.id === id);
   if (!r) { langRedrawFold(fold.dataset.group); return; }
-  const t = document.createElement('div'); t.innerHTML = langRowHtml(r); row.replaceWith(t.firstElementChild);
+  const t = document.createElement('div'); t.innerHTML = langRowHtml(r); const nu = t.firstElementChild; row.replaceWith(nu); syncPlaceExpand(nu);
   const g = LANGS.groups.find(x => x.group === fold.dataset.group), bar = fold.querySelector('.lang-bar');
   if (g && bar) { const t2 = document.createElement('div'); t2.innerHTML = langBar(g); bar.replaceWith(t2.firstElementChild); }
 }
@@ -2456,7 +2474,7 @@ function langRowPlacesHtml(a, r) {                       // "Change Places" on a
     if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + placeWhy(p) + '</span></div>';
     return '<div class="lang-add-pl"><input type="checkbox" id="' + id + '" data-pid="' + esc(p.id) + '"' + (v.all || has.has(p.id) ? ' checked' : '') + '> <label for="' + id + '">' + txt + '</label></div>';
   }).join('');
-  return '<fieldset class="lang-plist"><legend>Places of "' + esc(a.target) + '"</legend><div class="lang-pscroll"><div class="lang-bar"><button type="button" data-ladd="rall">Select All</button> <button type="button" data-ladd="rnone">Clear All</button></div>' + pl +
+  return '<fieldset class="lang-plist"><legend>Places of "' + esc(a.target) + '"</legend><div class="lang-pscroll"><div class="lang-bar"><button type="button" data-ladd="rall">Select All</button> <button type="button" data-ladd="rnone">Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' + pl +
     (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</div></fieldset>' +
     '<p><button type="button" data-ladd="rsave">Save</button></p><div class="field-err" hidden></div>';
 }
@@ -2464,7 +2482,7 @@ function langAddRestore() {                              // a redraw keeps the p
   if (!LADD || !document.getElementById('langAddBox')) return;
   document.getElementById('langAddBox').hidden = false; const ob = document.getElementById('langAddOpen'); ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a Word Form');
   document.getElementById('langAddField').value = LADD.typed || '';
-  if (LADD.res && LADD.res.state === 'found') document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
+  if (LADD.res && LADD.res.state === 'found') { const out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out); }
 }
 function langAddErr(msg, html, note) {                   // a message under the field, with the draft notice's dismiss button (round 12).
   const f = document.getElementById('langAddField'), e = document.getElementById('langAddErr');   // an empty or not-found search marks the
@@ -2498,7 +2516,7 @@ function langAddResultHtml(r) {
       : nameLeft(r) ? ' The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if any.'
       : ' The AI left this word form untagged' + (LADD_AI[r.ai_left.why] ? ' ' + LADD_AI[r.ai_left.why] : '') + ': select the places to tag.') : '') +
     (r.english && !none ? (r.form.includes(' ') ? ' Its words are all English words' : ' This is also an English word') + ', so no place is selected: select the places where it is in another language.' : '') + '</p>' +
-    '<fieldset class="lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll">' + (none ? '' : '<div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button></div>') + pl +
+    '<fieldset class="lang-plist"><legend>Places of "' + esc(r.form) + '"</legend><div class="lang-pscroll">' + (none ? '<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' : '<div class="lang-bar"><button type="button" data-ladd="all">Select All</button> <button type="button" data-ladd="none">Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>') + pl +
     (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed' + (none ? '.' : ': "Select All" selects them too.') + '</p>' : '') + '</div></fieldset>' +
     (none ? '' :
     '<p><label for="langAddLang">Language</label> <select id="langAddLang" aria-describedby="langAddSaveErr">' + opts + '</select></p>' +
@@ -2515,7 +2533,7 @@ async function langRowPlaces(b, act) {                 // "Change Places" on an 
     let s, r;
     try { [s, r] = await post('/lang-find', { form: a.target, others: langOthers(a.target), decisions: langDecs() }); } catch (e) { s = 0; r = {}; }
     if (s !== 200 || r.state !== 'found') { box.hidden = false; box.innerHTML = '<p class="field-err">' + esc(r.error || 'The places could not be found again.') + '</p>'; return; }
-    box.innerHTML = langRowPlacesHtml(a, r); box.hidden = false; btn.setAttribute('aria-expanded', 'true');
+    box.innerHTML = langRowPlacesHtml(a, r); box.hidden = false; btn.setAttribute('aria-expanded', 'true'); syncPlaceExpand(box);
     if (a.value && a.value.all) box.dataset.all = '1';
     box.querySelector('legend').setAttribute('tabindex', '-1'); box.querySelector('input[data-pid], button').focus();
     box._res = r; return;
@@ -2553,7 +2571,7 @@ async function langAddFind() {
   if (b.state === 'listed') {                            // round 12 (Patrick): the reader stays here; "here" opens the row
     return langAddErr(esc(LADD_DUPE_ROW) + (b.row ? ' See <a href="#" data-ladd="goto" class="lang-link" aria-label="See the row for ' + esc(b.listed || b.form) + '" data-go="' + esc(JSON.stringify(b.row)) + '">here</a>' : ''), true, true);
   }
-  out.innerHTML = langAddResultHtml(b);
+  out.innerHTML = langAddResultHtml(b); syncPlaceExpand(out);
   document.getElementById('langAddH').focus();            // review 07 §2.5, round 12: focus on the summary line
 }
 const normKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s'\u2019\u2018\u02bc]+/g, '');   // round 28: apostrophes too, as the server's key()
@@ -2577,7 +2595,7 @@ async function langAddCustomUse() {
   if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
   if (b.name) CUSTOM_NAMES[b.tag] = b.name;
   LADD.lang = b.tag; LADD.picked = langAddPicked();
-  document.getElementById('langAddResult').innerHTML = langAddResultHtml(LADD.res);
+  const out = document.getElementById('langAddResult'); out.innerHTML = langAddResultHtml(LADD.res); syncPlaceExpand(out);
   document.getElementById('langAddLang').focus();
 }
 // what an addition records of its places (review 09 L2): every place, past the ones listed, only while "Select All" stands
@@ -2839,6 +2857,7 @@ function renderLanguages() {
     LANGS.groups.map(langFold).join('');
   langAddRestore();
   langBox.querySelectorAll('details[data-group]').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });   // a row's "Places"
+  syncPlaceExpand(langBox);
 }                                                        //   fold has no group: it keeps its own state (PFOPEN, PVOPEN), never all opened at once
 async function langLoad(group, page) {                  // one page of the fold's rows, in place of the page shown
   page = page || 1;
@@ -2904,16 +2923,29 @@ langBox.addEventListener('click', e => {                 // #159: the acceptance
 langBox.addEventListener('toggle', e => {
   const d = e.target; if (d.tagName !== 'DETAILS') return;
   if (d.id === 'langAddedFold') { ADDED_OPEN = d.open; return; }   // round 30: kept across redraws
-  if (d.dataset.pv) { if (d.open) PVOPEN.add(d.dataset.pv); else PVOPEN.delete(d.dataset.pv); return; }   // round 22: a "varies" fold, its list already there
+  if (d.dataset.pv) { if (d.open) { PVOPEN.add(d.dataset.pv); syncPlaceExpand(d); } else PVOPEN.delete(d.dataset.pv); return; }   // round 22: a "varies" fold, its list already there
   if (d.dataset.pf) {                                      // round 21: a row's "Places" fold, its places fetched when first opened
     const id = d.dataset.pf; if (d.open) PFOPEN.add(id); else { PFOPEN.delete(id); return; }
     const r = Object.values(langRows).flat().find(x => x.id === id); if (!r) return;
     const box = document.getElementById('lv-' + id); if (box && !box.firstChild) box.innerHTML = langVariesList(r);
+    if (box) syncPlaceExpand(box);
     return;
   }
   if (!d.open || !d.dataset.group) return;
   if (!langRows[d.dataset.group]) langLoad(d.dataset.group);
+  else syncPlaceExpand(d);
 }, true);
+langBox.addEventListener('click', e => {                  // UI Fix 4: "Show All" / "Show Less" on scrollable .lang-pscroll lists
+  const b = e.target.closest('button[data-pexpand]'); if (!b) return;
+  const box = b.closest('.lang-pscroll'); if (!box) return;
+  const exp = box.dataset.expanded !== '1';
+  if (exp) box.dataset.expanded = '1'; else delete box.dataset.expanded;
+  if (box.id && box.id.startsWith('lv-')) {
+    const id = box.id.slice(3);
+    if (exp) PEXP.add(id); else PEXP.delete(id);
+  }
+  syncPlaceExpand(box);
+});
 langBox.addEventListener('click', e => {
   const b = e.target.closest('button[data-lang]'); if (!b) return;
   const fold = b.closest('details'), group = fold && fold.dataset.group, act = b.dataset.lang;

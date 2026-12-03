@@ -409,7 +409,7 @@ def test_round12_a_name_starts_unticked_with_its_line(tmp_path):
 def test_round12_no_taggable_place_hides_the_controls():
     """4: 0 of N can be tagged: no "Select All", "Clear All", "Language" or "Add the Word Form"; the places still listed."""
     p = page_src()
-    assert "const none = !r.ok;" in p and "(none ? '' : '<div class=\"lang-bar\"><button type=\"button\" data-ladd=\"all\">Select All</button>" in p
+    assert "const none = !r.ok;" in p and '(none ? \'<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>\' : \'<div class="lang-bar"><button type="button" data-ladd="all">Select All</button>' in p
     assert "(none ? '' :\n    '<p><label for=\"langAddLang\">Language</label>" in p
 
 def test_round12_a_reason_links_to_the_row_that_holds_the_form(tmp_path):
@@ -1126,7 +1126,7 @@ def test_round22_page_items():
     places shows 10 words of context on each side."""
     p = page_src()
     assert "'<details class=\"lang-pfold\" data-pv=\"' + esc(r.id) + '\"' + (PVOPEN.has(r.id) ? ' open' : '') + '><summary>Places (' + langPlacesN(r) + ', varies)</summary>'" in p
-    assert "if (d.dataset.pv) { if (d.open) PVOPEN.add(d.dataset.pv); else PVOPEN.delete(d.dataset.pv); return; }" in p
+    assert "if (d.dataset.pv) { if (d.open) { PVOPEN.add(d.dataset.pv); syncPlaceExpand(d); } else PVOPEN.delete(d.dataset.pv); return; }" in p
     assert "'<fieldset class=\"lang-vplaces lang-plist\"><legend>Places of \"' + esc(r.form) + '\"</legend>" in p      # the legend unchanged
     assert ".lang-msg .msg-x { color: var(--muted); font-size: 15px; }" in p and ".npad-bar button, .msg-x { min-width: 28px; min-height: 28px;" in p
     assert addform.CONTEXT == 10
@@ -1225,7 +1225,7 @@ def test_round24_page_items():
     assert "'<span class=\"lang-meta lang-tickmsg\" role=\"status\"></span>'" in p
     assert "if (langNeedsTicks(id)) { sel.value = (state.decisions[id] || {}).value || ''; return; }" in p   # focus stays on the list
     assert "if (langNeedsTicks(id)) { f.focus(); return; }" in p                                           # "Custom Tag" too
-    assert "'<div class=\"lang-bar\"><button type=\"button\" data-lang=\"vall\">Select All</button> <button type=\"button\" data-lang=\"vnone\">Clear All</button></div>'" in p
+    assert "'<div class=\"lang-bar\"><button type=\"button\" data-lang=\"vall\">Select All</button> <button type=\"button\" data-lang=\"vnone\">Clear All</button> '" in p
     assert "row.querySelectorAll('input[data-lang=\"vplace\"]').forEach(cb => { cb.checked = on; if (on) t.add(cb.value); else t.delete(cb.value); });" in p
     assert "langTicked(row, r);\n}, true);" in p                                                          # as ticks one by one
     assert "padding: 6.125px 24px 6.125px 10px; line-height: 1.3;" in p and ".lang-acts select.lang-vsel { width: 16.5em; }" in p   # review 23 L1
@@ -1508,3 +1508,81 @@ def test_added_totals_fills_older_additions_lazily_without_mutating_base():
     # 4 places of 'older', minus 1 taken by 'other' at 1:0.0-0 -> 3 taggable places
     assert out2['older']['total'] == 3 and 'total' not in base2['older']
     assert 'other' not in out2 and fs.calls == ['older', 'other']
+
+
+def test_place_lists_show_all_toggle_and_overflow_behavior(tmp_path):
+    """UI Fix 4 + review 02 M3 & L3: "Show All" / "Show Less" appears beside "Clear All" in all four .lang-pscroll lists
+    only when overflowing, resets sticky ::before to static when expanded, hides the empty .lang-bar when none=true and
+    short, and restores PEXP expanded state directly on fold redraw."""
+    import test_dates
+    p = page_src()
+    assert '.lang-pscroll[data-expanded="1"], #langAddResult .lang-pscroll[data-expanded="1"] { max-height: none; overflow-y: visible; }' in p
+    assert '.lang-pscroll[data-expanded="1"]::before { position: static; }' in p   # review 02 M3
+    esc_a = p.index('const esc = '); esc_b = p.index('\n', esc_a) + 1
+    a1 = p.index('const PEXP = '); b1 = p.index('async function langVariesLoad(', a1)
+    a2 = p.index('function langRowPlacesHtml('); b2 = p.index('function langAddRestore(', a2)
+    a3 = p.index('function langAddResultHtml('); b3 = p.index('const LADD_AI = ', a3)
+    code = (p[esc_a:esc_b] +
+            'const fmtN = x => Number(x || 0).toLocaleString("en-US");\n' +
+            'const langPFold = () => true; const langVaries = () => true; const langPlacesN = () => 12;\n' +
+            'const PFOPEN = new Set(["r1"]); const VARIES = {r1: {places: [{id: "1:0.0-1", page: 1, context: "a"}]}, r2: {places: [{id: "1:0.0-1", page: 1, context: "a"}]}};\n' +
+            'const langTicks = () => new Set(); const langVariesLoad = () => {}; const untagWhy = () => "";\n' +
+            'const pdfPage = n => "PDF " + n; const ctxHtml = x => esc(x.context || x.text || ""); const placeWhy = () => "";\n' +
+            'const nameLeft = () => false; const LANGS = {names: []}; const langNameOf = c => c; const LADD = {picked: null, lang: null};\n' +
+            p[a1:b1] + p[a2:b2] + p[a3:b3] + '''
+const row1 = {id: "r1", form: "foo"};
+const row2 = {id: "r2", form: "bar"};
+PEXP.add("r1");
+const pfExpanded = langPFoldHtml(row1);
+const pvCollapsed = langVariesHtml(row2, {});
+const chg = langRowPlacesHtml({target: "foo", value: {places: []}}, {places: [{id: "1:0.0-1", page: 1, text: "foo", ok: true}], more: 0});
+const addOk = langAddResultHtml({form: "foo", total: 1, ok: 1, more: 0, places: [{id: "1:0.0-1", page: 1, text: "foo", ok: true}]});
+const addNone = langAddResultHtml({form: "foo", total: 1, ok: 0, more: 0, places: [{id: "1:0.0-1", page: 1, text: "foo", ok: false}]});
+// Simulate syncPlaceExpand on short, overflowing, expanded, and none-only boxes
+function makeBox(scrollH, clientH, expanded, barOnly) {
+  const attrs = {"aria-expanded": expanded ? "true" : "false"};
+  const bar = barOnly ? {hidden: !expanded} : null;
+  const btn = {
+    hidden: !expanded,
+    textContent: expanded ? "Show Less" : "Show All",
+    setAttribute(k, v) { attrs[k] = v; },
+    getAttribute(k) { return attrs[k]; },
+    closest(sel) { return sel === ".lang-bar[data-pbar-only]" ? bar : null; }
+  };
+  const box = {
+    dataset: expanded ? {expanded: "1"} : {},
+    scrollHeight: scrollH,
+    clientHeight: clientH,
+    matches(sel) { return sel === ".lang-pscroll"; },
+    querySelector(sel) { return sel === "button[data-pexpand]" ? btn : null; }
+  };
+  return {box, btn, bar, attrs};
+}
+const shortB = makeBox(120, 120, false, false); syncPlaceExpand(shortB.box);
+const overB = makeBox(400, 180, false, false); syncPlaceExpand(overB.box);
+const expB = makeBox(400, 400, true, false); syncPlaceExpand(expB.box);
+const noneShort = makeBox(100, 100, false, true); syncPlaceExpand(noneShort.box);
+const noneOver = makeBox(400, 180, false, true); syncPlaceExpand(noneOver.box);
+(typeof print === "function" ? print : console.log)(JSON.stringify({
+  pfExpanded, pvCollapsed, chg, addOk, addNone,
+  shortHidden: shortB.btn.hidden,
+  overHidden: overB.btn.hidden, overText: overB.btn.textContent, overAria: overB.attrs["aria-expanded"],
+  expHidden: expB.btn.hidden, expText: expB.btn.textContent, expAria: expB.attrs["aria-expanded"],
+  noneShortBarHidden: noneShort.bar.hidden, noneOverBarHidden: noneOver.bar.hidden,
+}));''')
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    out = json.loads(res.stdout)
+    # L3: PEXP restores data-expanded="1", visible "Show Less", and aria-expanded="true" directly in fold template
+    assert '<div class="lang-pscroll" data-expanded="1" id="lv-r1">' in out['pfExpanded']
+    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="true">Show Less</button></div>' in out['pfExpanded']
+    assert '<div class="lang-pscroll" id="lv-r2">' in out['pvCollapsed']
+    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['pvCollapsed']
+    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['chg']
+    assert 'Clear All</button> <button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['addOk']
+    assert '<div class="lang-bar" data-pbar-only hidden><button type="button" data-pexpand aria-expanded="false" hidden>Show All</button></div>' in out['addNone']
+    assert out['shortHidden'] is True and out['overHidden'] is False and out['overText'] == 'Show All' and out['overAria'] == 'false'
+    assert out['expHidden'] is False and out['expText'] == 'Show Less' and out['expAria'] == 'true'
+    assert out['noneShortBarHidden'] is True and out['noneOverBarHidden'] is False
