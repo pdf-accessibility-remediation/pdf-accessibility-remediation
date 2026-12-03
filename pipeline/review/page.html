@@ -2423,7 +2423,8 @@ function langAddBlock() {
   if (!DATA.word_forms_addable) return '';
   const rows = langAdds().map(a => {
     const id = aid(a), v = a.value || {}, more = (LANGS.added_more || {})[a.target] || {}, n = Math.max((v.count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
-    const tot = v.total ? Math.max(Number(v.total) - (more.joined || 0), n) : 0;
+    const rawTot = v.total || more.total;
+    const tot = rawTot ? Math.max(Number(rawTot) - (more.joined || 0), n) : 0;
     const plTxt = n ? (tot ? ' · ' + fmtN(n) + ' of ' + fmtN(tot) + ' place' + (tot === 1 ? '' : 's') : ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's')) : '';
     return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
       '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + plTxt + '</div>' +

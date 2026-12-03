@@ -1447,10 +1447,11 @@ def test_added_word_form_total_places_and_scrollable_change_places(tmp_path):
             'const langOpts = () => ""; const langCantLine = () => ""; const langUntagNote = () => "";\n' +
             'const langAddedFold = r => r; const tc = x => x; const aid = a => a.target;\n' +
             'const pdfPage = (n) => "PDF " + n; const ctxHtml = x => esc(x.text); const placeWhy = () => "";\n' +
-            'const DATA = {word_forms_addable: true}, LANGS = {}, finished = false;\n' +
+            'const DATA = {word_forms_addable: true}, LANGS = {added_more: {older: {total: 7}}}, finished = false;\n' +
             'const state = {additions: [\n' +
             '  {kind: "language_form", target: "foo", value: {lang: "en", count: 2, total: 15}},\n' +
             '  {kind: "language_form", target: "bar", value: {lang: "en", count: 1, total: 1}},\n' +
+            '  {kind: "language_form", target: "older", value: {lang: "ja", count: 3}},\n' +
             '  {kind: "language_form", target: "old", value: {lang: "ja", count: 3}},\n' +
             ']};\n' +
             'const langAdds = () => state.additions;\n')
@@ -1467,6 +1468,43 @@ const chg = langRowPlacesHtml(state.additions[0], {places: [{id: '1:0.0-2', page
     out = json.loads(res.stdout)
     assert 'English <span class="lang-code">· en</span> · 2 of 15 places' in out['blk']
     assert 'English <span class="lang-code">· en</span> · 1 of 1 place' in out['blk']
+    assert 'Japanese <span class="lang-code">· ja</span> · 3 of 7 places' in out['blk']
     assert 'Japanese <span class="lang-code">· ja</span> · 3 places' in out['blk']
     assert '<fieldset class="lang-plist"><legend>Places of "foo"</legend><div class="lang-pscroll"><div class="lang-bar">' in out['chg']
     assert '</div></fieldset>' in out['chg']
+
+
+def test_added_totals_fills_older_additions_lazily_without_mutating_base():
+    """UI Fix 3 + review 02 L2: core.added_totals() skips search factory when no older addition lacks total, copies
+    nested dicts from base_more without mutation, excludes target from others, and fills total via addform.Search."""
+    from review import core
+    called = []
+    def factory_fail():
+        called.append(True)
+        raise AssertionError('search should not be instantiated when every addition already has total')
+    base = {'foo': {'joined': 1, 'part': []}}
+    saved_ok = {'additions': [{'kind': 'language_form', 'target': 'foo', 'value': {'lang': 'ja', 'count': 2, 'total': 5}}]}
+    out = core.added_totals(saved_ok, [], factory_fail, base)
+    assert out == {'foo': {'joined': 1, 'part': []}} and out['foo'] is not base['foo'] and not called
+    # Older addition lacking total: factory called lazily, base_more untouched, target excluded from others
+    class FakeSearch:
+        def __init__(self): self.calls = []
+        def find(self, form):
+            self.calls.append(form)
+            if form == 'older':
+                return {'state': 'found', 'form': 'older', 'total': 4, 'ok': 4, 'places': [
+                    {'id': f'1:0.{i}-{i}', 'page': 1, 'ok': True, 'rows': [(1, [(0, i, i)])]} for i in range(4)]}
+            if form == 'other':
+                return {'state': 'found', 'form': 'other', 'total': 1, 'ok': 1, 'places': [
+                    {'id': '1:0.0-0', 'page': 1, 'ok': True, 'rows': [(1, [(0, 0, 0)])]}]}
+            return {'state': 'not_found', 'form': form}
+    fs = FakeSearch()
+    saved_old = {'additions': [
+        {'kind': 'language_form', 'target': 'older', 'value': {'lang': 'ja', 'count': 2, 'places': ['1:0.1-1', '1:0.2-2']}},
+        {'kind': 'language_form', 'target': 'other', 'value': {'lang': 'fr', 'count': 1, 'total': 1, 'places': ['1:0.0-0']}},
+    ]}
+    base2 = {'older': {'joined': 0, 'part': []}}
+    out2 = core.added_totals(saved_old, [], lambda: fs, base2)
+    # 4 places of 'older', minus 1 taken by 'other' at 1:0.0-0 -> 3 taggable places
+    assert out2['older']['total'] == 3 and 'total' not in base2['older']
+    assert 'other' not in out2 and fs.calls == ['older', 'other']
