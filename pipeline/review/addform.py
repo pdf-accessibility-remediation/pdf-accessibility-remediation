@@ -178,9 +178,10 @@ class Search:
         return {'PL': self._pages(), 'pdf': pdf, 'texts': texts, 'struct': struct}
 
     def row_italic(self, page, segs):
-        """Round 30: whether a row's place ([[run, first, last], …] on a page) is printed in italics, by the finder's rule
-        (langcands.italic_font) on its characters' fonts; None when its characters can't be read. A place across runs (a
-        word broken at a line end) is italic only when all its pieces are."""
+        """Round 30 (+ mixed italics): how a row's place ([[run, first, last], …] on a page) is printed in italics, by
+        the finder's rule (langcands.italic_font) on its characters' fonts: True when every non-space character is
+        italic, False when none is, [[chunk_lower, is_italic], …] when mixed (e.g. italic + upright multi-word form),
+        or None when its characters can't be read."""
         from lib import langcands
         try:
             runs = self._runs.get(page)
@@ -191,7 +192,16 @@ class Search:
                 self._runs[page] = runs
         except Exception: return None
         cs = [c for m, a, b in segs for c in runs.get(m, [])[a:b + 1] if (c.get('text') or '').strip()]
-        return all(langcands.italic_font(c.get('fontname')) for c in cs) if cs else None
+        if not cs: return None
+        flags = [bool(langcands.italic_font(c.get('fontname'))) for c in cs]
+        if all(flags): return True
+        if not any(flags): return False
+        out = []
+        for c, it in zip(cs, flags):
+            ch = unicodedata.normalize('NFC', c['text']).lower()
+            if out and out[-1][1] == it: out[-1][0] += ch
+            else: out.append([ch, it])
+        return out
 
     def close(self):
         self._closed = True
@@ -253,9 +263,12 @@ class Search:
             for p in ps:
                 segs = p.get('segments') or [[p['mcid'], p['first'], p['last']]]
                 rows.append([pno, segs, p['breaks']] if len(segs) > 1 and p.get('breaks') else [pno, segs] if len(segs) > 1 else [pno, p['mcid'], p['first'], p['last']])
+            segs_all = [s for r in rows for s in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1])]
+            it_pat = self.row_italic(pno, segs_all)
+            if it_pat is None: it_pat = all(bool(p.get('italic')) for p in ps)
             pl = {'id': place_id(rows), 'page': pno, 'label': self.labels.get(pno) or self.labels.get(str(pno)),
                   'text': ps[0].get('form') or ' '.join(p['text'] for p in ps), 'context': self._context(ws, pno, ps), 'rows': rows, 'ok': True,
-                  'italic': all(bool(p.get('italic')) for p in ps)}   # round 30: printed in italics (the finder's rule; both halves of a broken word)
+                  'italic': it_pat}   # round 30 (+ mixed italics): bool or [[chunk, bool], ...]
             why = self._why(struct, pno, rows, skip=k if ai_left else None) if (pno, n) not in pieces else ('pieces', None)
             if why:
                 pl['ok'] = False; pl['why'], pl['other'] = why[0], why[1]; pl['blockers'] = why[2] if len(why) > 2 else []

@@ -2063,10 +2063,47 @@ function langDict(r) {
     '"' + (guessLatin ? '' : ', used in English text') + '. Decide whether it should be tagged as Latin.</div>';
   return '';
 }
+function italicHtml(text, pat) {                         // mixed-italic word form: wrap each italic run in <em>
+  const s = String(text || '');
+  if (!Array.isArray(pat) || !pat.length) return esc(s);
+  const want = [];
+  for (const seg of pat) {
+    if (!Array.isArray(seg) || seg.length < 2) return esc(s);
+    for (const ch of String(seg[0] || '').normalize('NFC').toLowerCase()) if (ch.trim()) want.push([ch, !!seg[1]]);
+  }
+  if (!want.length) return esc(s);
+  const chars = [...s], flags = new Array(chars.length).fill(null);
+  let wi = 0;
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+    if (!c.trim()) continue;
+    const nc = [...c.normalize('NFC').toLowerCase()];
+    if (wi + nc.length <= want.length && nc.every((x, k) => x === want[wi + k][0])) {
+      flags[i] = want[wi][1]; wi += nc.length; continue;
+    }
+    if (/[\u00ad\-\u2010]/.test(c) && (wi === 0 || wi < want.length)) {
+      flags[i] = wi > 0 ? want[wi - 1][1] : want[0][1]; continue;
+    }
+    return esc(s);                                       // mismatch: fall back cleanly to upright
+  }
+  if (wi !== want.length) return esc(s);
+  for (let i = 0; i < chars.length; i++) {
+    if (flags[i] !== null) continue;
+    let prev = false, next = false;
+    for (let j = i - 1; j >= 0; j--) if (flags[j] !== null) { prev = flags[j]; break; }
+    for (let j = i + 1; j < chars.length; j++) if (flags[j] !== null) { next = flags[j]; break; }
+    flags[i] = prev && next;                             // space between two italic runs stays inside one <em>
+  }
+  let out = '', cur = null, buf = '';
+  const flush = () => { if (!buf) return; out += cur ? '<em>' + esc(buf) + '</em>' : esc(buf); buf = ''; };
+  for (let i = 0; i < chars.length; i++) { if (flags[i] !== cur) { flush(); cur = flags[i]; } buf += chars[i]; }
+  flush();
+  return out;
+}
 function formPill(t, it) {                               // round 26 (Patrick, item 5): punctuation printed against the form;
   const m = /^([^\p{L}\p{N}\p{M}]*)([\s\S]*?)([^\p{L}\p{N}\p{M}]*)$/u.exec(String(t || ''));   // ("(Ton'ishō", "Ishinpō,") stays outside
-  const c = 'form-pill' + (it ? ' it' : '');              // round 30: in italics where the PDF prints that place in italics
-  return m && m[2] ? esc(m[1]) + '<span class="' + c + '">' + esc(m[2]) + '</span>' + esc(m[3]) : '<span class="' + c + '">' + esc(t) + '</span>';   // round 28: not bold
+  const c = 'form-pill' + (it === true ? ' it' : '');    // round 30 (+ mixed italics): .it when all italic, <em> runs when mixed
+  return m && m[2] ? esc(m[1]) + '<span class="' + c + '">' + italicHtml(m[2], it) + '</span>' + esc(m[3]) : '<span class="' + c + '">' + italicHtml(t, it) + '</span>';   // round 28: not bold
 }
 const pillKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s\-\u00ad\u2010–—/()\[\]{}“”"‘’'«»„‚,.;:!?]+/g, '');
 function boldIn(text, form, it) {                        // a row's context line: its word form in a pill (round 26; was bold, round 12)
@@ -2188,7 +2225,7 @@ function langRowHtml(r) {
   const keep = r.current ? 'Keep the Tag' : r.ai ? 'Approve' : 'Leave Untagged';
   const drop = r.current ? 'Remove the Tag' : r.ai ? 'Leave Untagged' : null;
   return '<div class="lang-row" id="lang-' + esc(r.id) + '" data-id="' + esc(r.id) + '"' + (d.status ? ' data-status="' + esc(d.status) + '"' : '') + '>' +
-    '<div class="lang-left"><div class="lang-form' + (r.italic_all ? ' it' : '') + '" lang="' + esc(r.ai || '') + '">' + esc(r.form) + '</div>' +   // the status outside the lang element
+    '<div class="lang-left"><div class="lang-form' + (r.italic_all === true ? ' it' : '') + '" lang="' + esc(r.ai || '') + '">' + italicHtml(r.form, r.italic_all) + '</div>' +   // the status outside the lang element
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div>' + langCantLine(r.untag) + '</div>' +   // round 43
     '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form, r.italic_first) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
@@ -2385,9 +2422,11 @@ function langAddedOpen() { ADDED_OPEN = true; const d = document.getElementById(
 function langAddBlock() {
   if (!DATA.word_forms_addable) return '';
   const rows = langAdds().map(a => {
-    const id = aid(a), more = (LANGS.added_more || {})[a.target] || {}, n = Math.max(((a.value || {}).count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
-    return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
-      '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + (n ? ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's') : '') + '</div>' +
+    const id = aid(a), v = a.value || {}, more = (LANGS.added_more || {})[a.target] || {}, n = Math.max((v.count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
+    const tot = v.total ? Math.max(Number(v.total) - (more.joined || 0), n) : 0;
+    const plTxt = n ? (tot ? ' · ' + fmtN(n) + ' of ' + fmtN(tot) + ' place' + (tot === 1 ? '' : 's') : ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's')) : '';
+    return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc(v.lang || '') + '">' + esc(a.target) + '</div>' +
+      '<div class="lang-meta lang-status">' + esc(langNameOf(v.lang)) + langCode(v.lang) + plTxt + '</div>' +
       langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
       '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
       '<option value="__custom">Custom Tag</option></select>' +                    // round 14: last, as in the AI rows' list
@@ -2416,8 +2455,8 @@ function langRowPlacesHtml(a, r) {                       // "Change Places" on a
     if (!p.ok) return '<div class="lang-add-pl lang-meta"><span>' + txt + '</span> <span class="lang-flag">' + placeWhy(p) + '</span></div>';
     return '<div class="lang-add-pl"><input type="checkbox" id="' + id + '" data-pid="' + esc(p.id) + '"' + (v.all || has.has(p.id) ? ' checked' : '') + '> <label for="' + id + '">' + txt + '</label></div>';
   }).join('');
-  return '<fieldset><legend>Places of "' + esc(a.target) + '"</legend><div class="lang-bar"><button type="button" data-ladd="rall">Select All</button> <button type="button" data-ladd="rnone">Clear All</button></div>' + pl +
-    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</fieldset>' +
+  return '<fieldset class="lang-plist"><legend>Places of "' + esc(a.target) + '"</legend><div class="lang-pscroll"><div class="lang-bar"><button type="button" data-ladd="rall">Select All</button> <button type="button" data-ladd="rnone">Clear All</button></div>' + pl +
+    (r.more ? '<p class="lang-meta">And ' + fmtN(r.more) + ' more place' + (r.more === 1 ? '' : 's') + ', not listed: "Select All" selects them too.</p>' : '') + '</div></fieldset>' +
     '<p><button type="button" data-ladd="rsave">Save</button></p><div class="field-err" hidden></div>';
 }
 function langAddRestore() {                              // a redraw keeps the panel as it was
@@ -2547,7 +2586,8 @@ function localDay() {                                    // review 11 L2: the re
   return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate());
 }
 function langAddValue(picked, selectAll, r) {
-  return selectAll && r.more ? { all: true, count: r.ok } : { places: [...picked], count: [...picked].length };
+  const tot = typeof (r && r.ok) === 'number' ? { total: r.ok } : {};
+  return Object.assign(selectAll && r.more ? { all: true, count: r.ok } : { places: [...picked], count: [...picked].length }, tot);
 }
 function langAddSave() {
   const r = LADD && LADD.res, err = document.getElementById('langAddSaveErr'), sel = document.getElementById('langAddLang');
@@ -2820,10 +2860,10 @@ async function langItalics(group, seq) {
   if (langSeq[group] !== seq) return;                    // another page is shown now
   for (const r of rows) {
     const v = b[r.form_key]; if (!v) continue;
-    r.italic_all = !!v.all; r.italic_first = !!v.first;  // kept on the row, so a redraw keeps them
+    r.italic_all = Array.isArray(v.all) ? v.all : !!v.all; r.italic_first = Array.isArray(v.first) ? v.first : !!v.first;  // kept on the row, so a redraw keeps them
     const el = document.getElementById('lang-' + r.id); if (!el) continue;
-    const t = el.querySelector('.lang-form'); if (t) t.classList.toggle('it', r.italic_all);
-    const pl = el.querySelector('.lang-ctx .form-pill'); if (pl) pl.classList.toggle('it', r.italic_first);
+    const t = el.querySelector('.lang-form'); if (t) { t.classList.toggle('it', r.italic_all === true); t.innerHTML = italicHtml(r.form, r.italic_all); }
+    const pl = el.querySelector('.lang-ctx .form-pill'); if (pl) { pl.classList.toggle('it', r.italic_first === true); pl.innerHTML = italicHtml(pl.textContent, r.italic_first); }
   }
 }
 async function langGo(group, page) {                     // a page change: focus on its heading, and the rows said (WCAG 2.4.3, 4.1.3)

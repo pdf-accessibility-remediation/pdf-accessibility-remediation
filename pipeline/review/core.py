@@ -1167,7 +1167,9 @@ def form_italics(lp, key, search):
     fi = next((i for i, f in enumerate(forms) if isinstance(f, dict) and (f.get('key') or f'form{i}') == key), None)
     if fi is None: return None
     v = [x for x in (search.row_italic(pg, segs) for pg, segs, i in langreq.rows(lp) if i == fi) if x is not None]
-    return {'all': all(v), 'first': v[0]} if v else None
+    if not v: return None
+    first = v[0]
+    return {'all': first if all(x == first for x in v) else False, 'first': first}
 
 def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None):
     """One page of a fold's rows: what the review page shows per word form. italic_of(form key) -> form_italics' answer
@@ -1184,7 +1186,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
                     **({'joined': c['joined']} if c.get('joined') else {}), **({'part': c['part']} if c.get('part') else {}),   # review 27
                     **({'refused_lang': (refused or {})[c.get('form_key')], 'refused_name': langtag.name((refused or {})[c.get('form_key')])}
                        if c.get('no_answer') == 'tag' and c.get('form_key') in (refused or {}) else {}), 'snippet': c.get('snippet') or (contexts or {}).get(c.get('form_key')),
-                    **({'italic_all': True} if ital.get('all') else {}), **({'italic_first': True} if ital.get('first') else {}),
+                    **({'italic_all': ital['all']} if ital.get('all') else {}), **({'italic_first': ital['first']} if ital.get('first') else {}),
                     'bulk': bool(c.get('bulk')), 'needs_person': bool(c.get('needs_person')), 'written': lang_written(it), 'guess': c.get('guess'), 'guess_name': langtag.name(c['guess']) if c.get('guess') else None,
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
@@ -1664,7 +1666,7 @@ def varies_places(lp, it, search):
         ut = {u['id']: u for u in (it.get('context') or {}).get('untag') or []}
         spk = next((ut[x] for x in oid.split(';') if x in ut), None)        # review 25: either half of a broken word
         out.append({'id': oid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or '',
-                    **({'italic': bool(sp['italic'])} if 'italic' in sp else {}),   # round 30: the pill in italics where the PDF prints it so
+                    **({'italic': sp['italic']} if 'italic' in sp else {}),   # round 30 (+ mixed italics): bool or [[chunk, bool], ...]
                     **({'untag': {'why': spk['why'], **({'heading': True} if spk.get('heading') else {}), **({'rule': spk['rule']} if spk.get('rule') else {})}}
                        if spk else {})})   # review 25: no box, why
     return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' else {})}
