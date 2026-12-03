@@ -4710,6 +4710,16 @@ def plan_heading_spoken(og):
             pieces.append((pa, pb, la, tb))
     groups = []
     for a, b, lead, trail in pieces:
+        sp_trail = trail                           # Policy S's direction, before whole-run edge whitespace is preserved
+        cover_ = {id(ac[q]) for q in range(a, b + 1)}
+        m0 = pos[id(ac[a])][0]; rc0 = run_chars(pno, m0)
+        at0 = [j for j, c in enumerate(rc0) if id(c) in cover_]
+        if at0 and not ''.join(c['text'] for c in rc0[:at0[0]]).strip() and not ''.join(c['text'] for c in rc0[at0[-1] + 1:]).strip():
+            lead = lead or at0[0] > 0              # plan_spoken_span wraps the whole run: keep its leading space in the spoken text
+        m1 = pos[id(ac[b])][0]; rc1 = run_chars(pno, m1)
+        at1 = [j for j, c in enumerate(rc1) if id(c) in cover_]
+        if at1 and not ''.join(c['text'] for c in rc1[:at1[0]]).strip() and not ''.join(c['text'] for c in rc1[at1[-1] + 1:]).strip():
+            trail = trail or at1[-1] + 1 < len(rc1)   # likewise a trailing space outside [a, b] in the same run (performing, teika PDF 8)
         lead = lead or not ac[a]['text'].strip()   # white space the Span covers at its edge is spoken as one space
         trail = trail or not ac[b]['text'].strip()
         idx = [q for q in range(a, b + 1) if ac[q]['text'].strip()]
@@ -4718,7 +4728,7 @@ def plan_heading_spoken(og):
         gcs = [ac[q] for q in idx]
         if not gcs or not hyphens.spoken_matches_print(gsp, gcs): return SP_WHY['match']
         only_space = not any(an['word'][q] in an['differ'] for q in range(a, b + 1) if an['word'][q] is not None)   # review 04 L4
-        groups.append((a, b, gsp, ('after' if trail else 'before') if only_space else None))
+        groups.append((a, b, gsp, ('after' if sp_trail else 'before') if only_space else None))
     hids = []
     sp_kind = {}
     for a, b, gsp, space in groups:

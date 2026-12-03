@@ -409,3 +409,43 @@ def test_verify_catches_a_tampered_heading(tmp_path):
         v = _tampered(tmp_path, src, out, name, fn)['spoken_text']
         assert v[key] >= 1 and not v['all_match'], (name, v)
     assert _tampered(tmp_path, src, out, 'other2', says_other)['spoken_text']['reads_otherwise'] == 1
+
+
+def test_whole_run_trailing_space_is_kept_in_spoken_text(tmp_path):
+    """When a corrected word fills its run except for a trailing space (performing 'CHAPTER ' + '5', teika PDF 8
+    'Acknowl edgments ' + 'ix'), plan_spoken_span wraps the whole run: the Span's spoken text keeps that space."""
+    src = hyphenpdf.build(str(tmp_path / 'tr.pdf'), [{'text': 'CHAPTER ', 'parent': 'H'}, {'text': '5', 'parent': 'H', 'child': {'S': 'Link'}},
+                                                     'NL', {'text': 'Ethnic Awakenings', 'parent': 'H'}], parents=H2, objr=(1,))
+    _as_link(src)
+    out, log, ver = go(tmp_path, src, 'Chapter 5 Ethnic Awakenings')
+    at, kd = tree(out)
+    assert at is None and kd[0] == ('/Span', 'Chapter ', None, [('mc', 0)])
+    assert _link_kids(out) == [[('/Span', '5 ', None), 'objr']]
+    assert ver['spoken_text']['all_match'] and ver['spoken_text']['reads_otherwise'] == 0
+
+
+def test_verify_reads_narrowed_heading_without_own_pg(tmp_path):
+    """A narrowed heading whose /Pg sits only on its child Links (pearl, performing) still has its runs loaded in verify's
+    reading check, via each key's page number."""
+    src = hyphenpdf.build(str(tmp_path / 'nopg.pdf'), [{'text': 'CHAPTER ONE', 'parent': 'H', 'child': {'S': 'Link'}}, 'NL',
+                                                       {'text': 'Border Crossing', 'parent': 'H', 'child': {'S': 'Link'}}], parents=H2, objr=(0, 1))
+    _as_link(src)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        h = next(o for o in pdf.objects if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == '/H2')
+        if '/Pg' in h: del h['/Pg']
+        pdf.save(src)
+    out, log, ver = go(tmp_path, src, 'Chapter One Border Crossing')
+    assert log['spoken_text']['items'][0]['page'] is None
+    assert log['spoken_text']['items'][0]['outcome'] == 'narrowed'
+    assert ver['spoken_text']['all_match'] and ver['spoken_text']['reads_otherwise'] == 0
+
+
+def test_kept_hyphen_with_space_after_it_is_joined(tmp_path):
+    """A compound broken after its hyphen with a space ('Border- Crossing' -> 'Border-Crossing', pearl PDF 22): the hyphen is
+    kept, so removing the space after it still marks both words as joined."""
+    src = hyphenpdf.build(str(tmp_path / 'kh.pdf'), [{'text': 'CHAPTER ONE', 'parent': 'H', 'child': {'S': 'Link'}}, 'NL',
+                                                     {'text': 'Border- Crossing on the Frontier', 'parent': 'H', 'child': {'S': 'Link'}}], parents=H2, objr=(0, 1))
+    _as_link(src)
+    out, log, ver = go(tmp_path, src, 'Chapter One Border-Crossing on the Frontier')
+    assert log['spoken_text']['items'][0]['outcome'] == 'narrowed'
+    assert ver['spoken_text']['all_match'] and ver['spoken_text']['reads_otherwise'] == 0

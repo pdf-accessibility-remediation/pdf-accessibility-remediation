@@ -55,7 +55,7 @@ def analyse(chars, spoken, page_chars=None):
             gt_sp = word[p] != word[i]
             if gap and not raw_ws and not (nospace and gt_sp):
                 missing.append((p, i))
-            if (raw_ws or gt_sp) and not gap and cs[p]['text'][-1:] not in HY:
+            if (raw_ws or gt_sp) and not gap and span[p][0] < span[p][1]:
                 mark(word[p], 'joined'); mark(word[i], 'joined')
         ch = cs[i]['text']; L = len(nf(ch))
         seg = spoken[j:j + L]
