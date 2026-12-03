@@ -1402,7 +1402,7 @@ def test_mixed_italic_word_forms_backend_and_js(tmp_path):
     assert [p['italic'] for p in found] == [[['koan', True], ['practice', False]], [['koan', True], ['practice', False]]]
 
     p = page_src()
-    a = p.index('function italicHtml('); b = p.index('\n// Round 18', a)
+    a = p.index('function formPill('); b = p.index('\n// Round 18', a)
     esc_a = p.index('const esc = '); esc_b = p.index('\n', esc_a) + 1
     code = p[esc_a:esc_b] + p[a:b] + '''
 const out = [

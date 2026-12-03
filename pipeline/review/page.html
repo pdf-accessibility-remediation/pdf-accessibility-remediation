@@ -2063,6 +2063,11 @@ function langDict(r) {
     '"' + (guessLatin ? '' : ', used in English text') + '. Decide whether it should be tagged as Latin.</div>';
   return '';
 }
+function formPill(t, it) {                               // round 26 (Patrick, item 5): punctuation printed against the form;
+  const m = /^([^\p{L}\p{N}\p{M}]*)([\s\S]*?)([^\p{L}\p{N}\p{M}]*)$/u.exec(String(t || ''));   // ("(Ton'ishō", "Ishinpō,") stays outside
+  const c = 'form-pill' + (it === true ? ' it' : '');    // round 30 (+ mixed italics): .it when all italic, <em> runs when mixed
+  return m && m[2] ? esc(m[1]) + '<span class="' + c + '">' + italicHtml(m[2], it) + '</span>' + esc(m[3]) : '<span class="' + c + '">' + italicHtml(t, it) + '</span>';   // round 28: not bold
+}
 function italicHtml(text, pat) {                         // mixed-italic word form: wrap each italic run in <em>
   const s = String(text || '');
   if (!Array.isArray(pat) || !pat.length) return esc(s);
@@ -2099,11 +2104,6 @@ function italicHtml(text, pat) {                         // mixed-italic word fo
   for (let i = 0; i < chars.length; i++) { if (flags[i] !== cur) { flush(); cur = flags[i]; } buf += chars[i]; }
   flush();
   return out;
-}
-function formPill(t, it) {                               // round 26 (Patrick, item 5): punctuation printed against the form;
-  const m = /^([^\p{L}\p{N}\p{M}]*)([\s\S]*?)([^\p{L}\p{N}\p{M}]*)$/u.exec(String(t || ''));   // ("(Ton'ishō", "Ishinpō,") stays outside
-  const c = 'form-pill' + (it === true ? ' it' : '');    // round 30 (+ mixed italics): .it when all italic, <em> runs when mixed
-  return m && m[2] ? esc(m[1]) + '<span class="' + c + '">' + italicHtml(m[2], it) + '</span>' + esc(m[3]) : '<span class="' + c + '">' + italicHtml(t, it) + '</span>';   // round 28: not bold
 }
 const pillKey = t => String(t || '').normalize('NFC').toLowerCase().replace(/[\s\-\u00ad\u2010–—/()\[\]{}“”"‘’'«»„‚,.;:!?]+/g, '');
 function boldIn(text, form, it) {                        // a row's context line: its word form in a pill (round 26; was bold, round 12)
@@ -2425,8 +2425,8 @@ function langAddBlock() {
     const id = aid(a), v = a.value || {}, more = (LANGS.added_more || {})[a.target] || {}, n = Math.max((v.count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
     const tot = v.total ? Math.max(Number(v.total) - (more.joined || 0), n) : 0;
     const plTxt = n ? (tot ? ' · ' + fmtN(n) + ' of ' + fmtN(tot) + ' place' + (tot === 1 ? '' : 's') : ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's')) : '';
-    return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc(v.lang || '') + '">' + esc(a.target) + '</div>' +
-      '<div class="lang-meta lang-status">' + esc(langNameOf(v.lang)) + langCode(v.lang) + plTxt + '</div>' +
+    return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
+      '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + plTxt + '</div>' +
       langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
       '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
       '<option value="__custom">Custom Tag</option></select>' +                    // round 14: last, as in the AI rows' list
