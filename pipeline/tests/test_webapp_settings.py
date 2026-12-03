@@ -169,6 +169,15 @@ def test_a_log_edited_by_hand_shows_no_raw_values(setup):
     assert 'nonsense' not in page and 'None' not in page and 'fifty' not in page
     assert '<td>Per PDF</td><td>not recorded</td><td>not recorded</td>' in page and page.count('<tr><td>') == 1
 
+@pytest.mark.parametrize('kind, key', [('per_call', 'per_call_usd'), ('per_book', 'per_book_usd'), ('per_batch', 'per_batch_usd'),
+                                       ('language', 'language_usd'), ('page_reads', 'page_reads_usd')])
+def test_a_refusal_names_the_limit_as_the_settings_page_does(kind, key):
+    """A person told "It can be raised on the Settings page" finds the box by the name the refusal gave its limit."""
+    name = costs.OVER_LIMIT[kind][1]                                             # "per PDF", "for language suggestions", …
+    bare = name[len('for the '):] if name.startswith('for the ') else name[len('for '):] if name.startswith('for ') else name
+    assert PF.WORDS[f'limits.{key}'][0].lower() == bare.lower()
+    assert costs.over_limit_words(kind, 99, 1).endswith('It can be raised on the Settings page.')
+
 def test_machine_words():
     assert PF.machine_line({'cores': 8, 'memory_gb': 16}) == 'This computer has 8 cores and 16 GB of memory.'
     assert 'memory couldn' in PF.machine_line({'cores': 8, 'memory_gb': None})

@@ -24,8 +24,8 @@ The app compares every estimate with these limits, in US dollars. "Start Remedia
 | Setting | Default | Allowed |
 |---|---|---|
 | Per AI Request | $2 | above $0, at most $20 |
-| Language Step | $25 | above $0, at most $250 |
-| Page Readings | $25 | above $0, at most $250 |
+| Language Suggestions | $25 | above $0, at most $250 |
+| AI Reading of Scanned Pages | $25 | above $0, at most $250 |
 | Per PDF | $50 | above $0, at most $500 |
 | Per Batch | $250 | above $0, at most $2,500 |
 

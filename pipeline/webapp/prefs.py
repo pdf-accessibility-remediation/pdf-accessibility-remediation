@@ -23,11 +23,12 @@ E = HM.E
 LOG = 'settings-log.json'
 SHOWN = 20                                               # the log entries the page lists, newest first
 
-# key: (label, explanation). Labels are Title Case (lib/titles.py), explanations sentence case.
+# key: (label, explanation). Labels are Title Case (lib/titles.py), explanations sentence case. A limit's label is the name
+# the refusals give it (lib/costs.py OVER_LIMIT: "the limit for language suggestions"), so a person told to raise it finds it.
 WORDS = {
     'limits.per_call_usd': ('Per AI Request', 'The most a single request to the AI may cost.'),
-    'limits.language_usd': ('Language Step', 'The most the language step may cost for one PDF.'),
-    'limits.page_reads_usd': ('Page Readings', 'The most the AI\'s reading of scanned pages may cost for one PDF.'),
+    'limits.language_usd': ('Language Suggestions', 'The most the AI\'s language suggestions (the language step) may cost for one PDF.'),
+    'limits.page_reads_usd': ('AI Reading of Scanned Pages', 'The most the AI\'s reading of scanned pages may cost for one PDF.'),
     'limits.per_book_usd': ('Per PDF', 'The most one PDF may cost, every step together.'),
     'limits.per_batch_usd': ('Per Batch', 'The most a batch may cost, including what it has already spent.'),
     'max_jobs': ('Single Runs', 'How many single runs go at once. A batch always runs on its own.'),
