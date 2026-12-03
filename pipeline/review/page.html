@@ -590,6 +590,8 @@ if (SESSION && SESSION.reopened) {                    // a finished run reviewed
   el.innerHTML = 'OCR Text: <span id="hdrOcr"></span>';
 }
 // the OCR verdict is recorded on its own: never counted in "N of M reviewed" or in Finish's count of decisions not reviewed
+// #87: the app's Settings page's default name, only when no name was saved (a saved one, even from this browser, wins)
+if (!state.reviewer && typeof DATA.reviewer_default === 'string') state.reviewer = DATA.reviewer_default;
 const rv = document.getElementById('reviewer'); rv.value = state.reviewer;
 rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); });
 

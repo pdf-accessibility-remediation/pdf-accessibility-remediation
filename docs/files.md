@@ -150,7 +150,8 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 ### webapp/
 
 - `settings.json`: committed defaults. `settings.local.json` beside it is this machine's, git-ignored.
-- `config.py`: the settings, and the clean environment of each job
+- `config.py`: the settings, and the clean environment of each job. It also holds the Settings page's keys and ranges (`EDITABLE`, `RANGES`, `check_value`) and reads what that page saved
+- `prefs.py` and `settings.js`: the Settings page (#87). It saves to `runs/.app/settings-chosen.json` and logs each change in `runs/.app/settings-log.json`
 - `checks.py`: the setup status
 - `jobs.py` and `jobrun.py`: the queue on disk, and the process that runs one job
 - `server.py`: 127.0.0.1 only; serves the run's own files from a fixed list

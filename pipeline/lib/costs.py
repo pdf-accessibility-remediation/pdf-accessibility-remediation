@@ -140,7 +140,7 @@ def fit_optional(spent, wo_total, steps, per_book):
         out.append({'kind': kind, 'worst_case_usd': round(w, 4), 'could_usd': round(could, 4), 'limit_usd': per_book,
                     'words': f'{OPTIONAL_WORDS[kind][0]} left out of this run: with them, this PDF could cost up to ${up(could):.2f}, more '
                              f'than the limit of ${per_book:.2f} per PDF. The PDF is processed without {OPTIONAL_WORDS[kind][1]}. '
-                             f'To include {OPTIONAL_WORDS[kind][2]}, the app administrator can raise the limit per PDF.'})
+                             f'To include {OPTIONAL_WORDS[kind][2]}, raise the limit per PDF on the Settings page.'})
     return kept, out
 
 def mark_refused(R, kind, why, words):
@@ -277,13 +277,14 @@ OVER_LIMIT = {'per_call': ('One AI request', 'per AI request', 'To send it'),
 
 def over_limit_words(kind, worst, limit, spent=0):
     """One sentence for a refusal for a limit (#155): which limit, the most it could cost (worst plus what was spent), and
-    the amount to set, the worst case rounded up to the next whole dollar ($31.20 → $32, $25.00 → $25). Staff can't change
-    a limit, so it ends by naming who can (review 26, L2). The terminal keeps its own lines ("refusing …")."""
+    the amount to set, the worst case rounded up to the next whole dollar ($31.20 → $32, $25.00 → $25). It ends by saying
+    where the limit is raised: the app's Settings page (#87; before it, only whoever looked after the app could, review 26,
+    L2). The terminal keeps its own lines ("refusing …")."""
     what, name, to = OVER_LIMIT[kind]
     could = up(worst + (spent or 0))
     return (f'{what} could cost up to ${could:.2f}' + (f', including ${spent:.2f} already spent' if spent else '')
             + f', more than the limit of ${limit:.2f} {name}. {to}, the limit {name} must be at least ${math.ceil(could)}. '
-            'The app administrator can raise it.')
+            'It can be raised on the Settings page.')
 
 def estimate(R, kind='workorder', limits=None, credit_read=None):
     """The estimate of the paid step `kind` in run folder R, or None when there is none yet. limits: limits_of(settings).

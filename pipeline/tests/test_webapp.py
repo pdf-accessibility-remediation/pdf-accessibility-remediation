@@ -366,7 +366,10 @@ def test_ping_jobs_and_a_second_start(app):
     cfg = str(app['t'] / 'app.json')
     r = subprocess.run([sys.executable, 'app.py', '--config', cfg, '--no-browser'], cwd=HERE, env=app['env'], capture_output=True, text=True, timeout=60)
     assert r.returncode == 0 and 'already running' in r.stdout
-    other = app['t'] / 'other.json'; d = json.loads(open(cfg).read()); d['max_jobs'] = 5; other.write_text(json.dumps(d))
+    same = app['t'] / 'same.json'; d = json.loads(open(cfg).read()); d['max_jobs'] = 5; same.write_text(json.dumps(d))
+    r = subprocess.run([sys.executable, 'app.py', '--config', str(same), '--no-browser'], cwd=HERE, env=app['env'], capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0 and 'already running' in r.stdout          # #87: the Settings page's keys change while it runs
+    other = app['t'] / 'other.json'; d['uploads'] = str(app['t'] / 'uploads-2'); other.write_text(json.dumps(d))
     r = subprocess.run([sys.executable, 'app.py', '--config', str(other), '--no-browser'], cwd=HERE, env=app['env'], capture_output=True, text=True, timeout=60)
     assert r.returncode != 0 and 'other settings' in r.stderr
 

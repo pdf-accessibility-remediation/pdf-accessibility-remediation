@@ -31,6 +31,8 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/upload      the edited PDF's own bytes (Content-Type application/pdf, X-Pdfrem-Upload: 1, its name in
                                X-File-Name), at most upload_max_mb: saved in uploads/.edited/ (never listed as a book) under
                                a cleaned name, 200 {file, sha256, size}
+    /settings                  the Settings page (#87, webapp/prefs.py); POST /api/settings {key, value}: one setting, 200, or
+                               400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to Defaults
     /run/<run>/checks          the Manual Checks page (webapp/manualpage.py); GET /api/run/<run>/checks its data;
     POST /api/run/<run>/checks/draft and /checks/record: through review/manual.py in this process (no job), 200, 400 with
                                each problem tied to its field, or 409 with the refusal in its own words
@@ -39,7 +41,7 @@ OCR text is approved on the review page, or on the OCR-only page, both on the re
 
 Every response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another site cannot show a run
 page in a frame and trick a click. HTML pages also get script-src 'self' plus, by their sha256, the app's own calls the
-page makes (home.py CALLS: nine fixed one-line texts, 15) and the page's one other inline script (a report's), computed
+page makes (home.py CALLS: ten fixed one-line texts, 15) and the page's one other inline script (a report's), computed
 when it is served, so a javascript: link or any other script in a report's text never runs.
 
 A run is named by its path under the runs folder (teika/rv1, batches/d1/fishers): the shortest prefix of the request
@@ -132,7 +134,7 @@ def served(d, runs):
 
 STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.path.join(config.HERE, 'panel.css'),
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
-          'trash.js': os.path.join(config.HERE, 'trash.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css')}
+          'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
 
 FRAME = {'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'"}   # every response: never in a frame
@@ -159,7 +161,7 @@ CALL_TEXTS = {f'Pdfrem.{n}()' for n in HM.CALLS}           # the app's own calls
 
 def csp(page):
     """An HTML page's policy: no framing, and scripts only from the app itself, the app's own calls (home.py call():
-    nine fixed texts (round 15)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
+    ten fixed texts (round 15; #87 added the Settings page's)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
     summary.html have exactly one; a JSON data block is not a script). A page with any other count of other inline
     scripts gets none of those allowed. A javascript: link in the report's text never runs."""
     p = Scripts(); p.feed(page); p.close()
@@ -342,6 +344,16 @@ def make(s, setup, code=None):
                 try: n = NMS.set_book_name(s, b['key'], body.get('name'))
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 return self.send(202, {'name': n, 'location': '/?renamed=' + b['key']})
+            if p in ('/api/settings', '/api/settings/reset'):     # #87: the Settings page (webapp/prefs.py): one field, or Reset to Defaults
+                from . import prefs as PF
+                if p == '/api/settings/reset':
+                    done = PF.reset(s); jobs.tick(J, s)          # a raised count can start a waiting job now
+                    return self.send(200, {'values': PF.values(s), 'changed': len(done), 'log': PF.log_html(s)})
+                key = str(body.get('key') or '')
+                v, why = PF.change(s, key, body.get('value'))
+                if why: return self.send(400, {'key': key, 'error': why})
+                jobs.tick(J, s)
+                return self.send(200, {'key': key, 'values': PF.values(s), 'log': PF.log_html(s)})
             if p == '/api/credit':                                # U8: "Check Credit Again": a credit read (free, nothing of a book is sent)
                 from . import spend as SPD
                 d = SPD.check_credit(s)
@@ -525,7 +537,7 @@ def make(s, setup, code=None):
             n = (self.headers.get('Content-Length') or '').strip()
             if not n.isdecimal() or not n.isascii(): return self.send(411, {'error': 'the request has no valid length'})
             n = int(n)
-            if n > BK.limit_bytes(s): return self.send(413, {'error': f'The PDF is larger than the limit of {BK.limit_bytes(s) // (1 << 30) or 1} GB.'})
+            if n > BK.limit_bytes(s): return self.send(413, {'error': f'The PDF is larger than the limit of {BK.limit_words(s)}.'})
             try: name = BK.clean_upload_name(urllib.parse.unquote(self.headers.get('X-File-Name') or '', errors='strict'))
             except UnicodeDecodeError: name = None
             name = name or 'edited.pdf'
@@ -562,6 +574,9 @@ def make(s, setup, code=None):
             if not self.ours(): return self.send(403, {'error': f'open the app at http://127.0.0.1:{self.server.server_address[1]}/'})
             url = urllib.parse.urlsplit(self.path); q = urllib.parse.parse_qs(url.query)
             p = url.path
+            if p == '/settings':                                  # #87: the Settings page
+                from . import prefs as PF
+                return self.send(200, PF.page(s), 'text/html; charset=utf-8')
             if p == '/api/ping': return self.send(200, {'app': 'pdfrem', 'root': config.ROOT, 'settings': s['sha'], 'code': code})
             if p == '/api/setup': return self.send(200, setup)
             if p == '/api/jobs':                             # the newest first, up to ?limit= (default 50, at most 500); ?active=1:
@@ -722,7 +737,7 @@ def make(s, setup, code=None):
             if not n.isdecimal() or not n.isascii(): return self.send(411, {'error': 'the request has no valid length'})
             if int(n) > BK.limit_bytes(s):
                 self.close_connection = True
-                return self.send(413, {'error': f'This file is larger than the limit of {BK.limit_bytes(s) // (1 << 30) or 1} GB.'})
+                return self.send(413, {'error': f'This file is larger than the limit of {BK.limit_words(s)}.'})
             try: name = urllib.parse.unquote(self.headers.get('X-Pdfrem-Filename') or '', errors='strict')
             except UnicodeDecodeError: name = ''
             self.connection.settimeout(60)

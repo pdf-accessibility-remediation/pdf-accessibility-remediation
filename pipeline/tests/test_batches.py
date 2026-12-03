@@ -214,7 +214,7 @@ def test_a_retry_over_the_limit_counts_what_was_spent(two):
     st = BT.state(s, 'bb')
     assert st['spend']['ok'] is False and st['spend']['code'] == 'limit' and st['spend']['advice'] == 'You can also start a batch with fewer PDFs.'   # none would fit
     assert st['spend']['why'] == ('This batch could cost up to $1.30, including $0.70 already spent, more than the limit of $1.00 per batch. '
-                                  'To run the whole batch, the limit per batch must be at least $2. The app administrator can raise it.')
+                                  'To run the whole batch, the limit per batch must be at least $2. It can be raised on the Settings page.')
     with pytest.raises(ValueError): BT.spend(s, 'bb', {'fingerprint': st['fingerprint']})
 
 def test_batch_api_refuses_on_the_same_money(two, tmp_path):

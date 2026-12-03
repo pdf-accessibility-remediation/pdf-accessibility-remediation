@@ -148,11 +148,13 @@ def serve(*a, **k):
     try: return _serve(*a, **k)
     finally: sys.setswitchinterval(was)
 
-def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run_dir=None, lock_held=False, data=None, wo=None):
+def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, run_dir=None, lock_held=False, data=None, wo=None,
+           reviewer_default=None):
     """files: {url: path} served as they are, beside the review's own (review_workorder.py --reopen: the current result).
     return_to: the app's run page, which the page goes to after Finish and links back to. run_dir: the run folder (default
     R). lock_held: this process holds the run's reviews/.lock (a reopen, the OCR-only page). data (with wo, the work order
-    whose OCR-word readings the OCR section shows): the OCR-only page, which has no decisions."""
+    whose OCR-word readings the OCR section shows): the OCR-only page, which has no decisions. reviewer_default: the name the
+    Reviewer box starts with when no name was saved (#87: the app's Settings page, through --reviewer-default)."""
     from . import ocr as O, sessions as S
     R = os.path.abspath(R); run_dir = os.path.abspath(run_dir or R)
     if return_to: check_return_to(return_to)
@@ -533,7 +535,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                        'added_more': untag.get('added_more') or {},                                # review 29 N1
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
                                        'unplaced': None if ocr_only else core.unplaced_info(R, run_dir)}}   # by /languages.json; #159, #161
-                boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc,
+                boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc, 'reviewer_default': reviewer_default or '',
                                    'check': first_check(), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
                                    'img_sizes': img_sizes()},
                                   ensure_ascii=False).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')

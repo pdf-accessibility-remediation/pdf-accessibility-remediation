@@ -836,9 +836,13 @@ def start_first_review(s, run, R, port, app_pid=None):
     if not os.path.isfile(os.path.join(R, 'review_items.json')):
         raise ValueError('The review page was not prepared when this run stopped, so it can\'t be opened. Run the book again.')
     back = f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
-    argv = [sys.executable, 'review_workorder.py', R, '--serve', '--no-browser', '--return-to', back]
+    argv = [sys.executable, 'review_workorder.py', R, '--serve', '--no-browser', '--return-to', back] + reviewer_arg(s)
     return jobs.create(s['jobs'], 'review', run, argv, config.child_env(s), counted=False, R=R, what='Review the edited PDF' if S.no_model(R) else 'Review the AI\'s decisions',
                        app_pid=app_pid, first=True, auto_apply=True)
+
+def reviewer_arg(s):
+    """#87: the Settings page's default reviewer name for a review page the app opens, read when the job is made."""
+    return [f'--reviewer-default={s["reviewer_default"]}'] if s.get('reviewer_default') else []   # one argument: a name may start with -
 
 def auto_apply(s):
     """"Finish Review" applies at once (D3, Patrick 2026-11-06): after each dispatcher pass, a first review that has ended
@@ -901,8 +905,8 @@ def _held_text(t):
     """aistatus.lines()'s sentence after the colon (its counts already in plain words: "… (2 requests not finished).")."""
     return t.strip()
 
-HELD_BACK_RAISE = 'To send more of them, the app administrator can raise the limit for language suggestions; then select "Get a New Estimate".'
-HELD_BACK_RAISE_BOOK = 'To send more of them, the app administrator can raise the limit per PDF; then select "Get a New Estimate".'
+HELD_BACK_RAISE = 'To send more of them, raise the limit for language suggestions on the Settings page; then select "Get a New Estimate".'
+HELD_BACK_RAISE_BOOK = 'To send more of them, raise the limit per PDF on the Settings page; then select "Get a New Estimate".'
 
 def held_back_view(R, name='language_estimate.json'):
     """#159 (Patrick's decision: a warning before money is spent, never a refusal): the estimate's held-back word forms
@@ -1053,7 +1057,7 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
     back = f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
     py = [sys.executable, 'review_workorder.py', R]
     argv = py + ['--reopen'] + (['--from', str(src)] if src else []) + (['--discard-open'] if discard_open else []) + \
-           (['--pdf', pdf] if pdf else []) + ['--no-browser', '--return-to', back]
+           (['--pdf', pdf] if pdf else []) + ['--no-browser', '--return-to', back] + reviewer_arg(s)
     ss = S.sessions(R); op = [x for x in ss if x.get('status') == 'open']; done = [x for x in ss if x.get('status') in ('finished', 'applied')]
     start = 'the beginning' if S.no_model(R) else 'the AI\'s decisions'   # no AI call: a PDF edited by hand
     what = (f'Review again from {start}' if src == 'ai' else f'Review again from {S.label(f"{int(src):03d}")}' if src else

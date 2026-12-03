@@ -324,7 +324,7 @@ def test_the_run_page_warns_beside_the_cost_when_forms_are_held_back(setup):
     v = runs.held_back_view(str(W))
     assert v['held_back_words'] == ("2,400 of 31,127 word forms will not be sent to the AI: they don't fit within the limit for language "
                                     "suggestions ($25). They will not be tagged, and the PDF can't be Ready until someone accepts that.")
-    assert v['held_back_raise'].startswith('To send more of them, the app administrator can raise the limit for language suggestions')
+    assert v['held_back_raise'].startswith('To send more of them, raise the limit for language suggestions on the Settings page')
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert "(e.held_back_words ? '</p><p class=\"pp-warn-t\" id=\"pp-held-back\">' + esc(e.held_back_words)" in js
 
