@@ -214,8 +214,12 @@ def over(s, rows, nm=None):
                 r['status'], r['words'] = 'Reviewed', ('Reviewed: The Apply Couldn\'t Start' if j and j.get('then_job') == 'refused' else 'Reviewed, Not Applied')
         if not j: continue
         if j['status'] in jobs.ACTIVE:
-            r['status'] = r['words'] = ACTIVE_WORDS.get(j['kind'], 'Running') if j['status'] == 'running' else 'Waiting to Start'
-            r['active'] = True
+            past = j['kind'] == 'review' and j['status'] == 'running' and jobs.review_past_finish(jobs.run_dir(j, s['runs']), j.get('started'))   # review 02 M2
+            if j['kind'] in jobs.PERSON and not past:
+                r['status'] = r['words'] = ACTIVE_WORDS.get(j['kind'], 'Waiting for Review')
+            else:
+                r['status'] = r['words'] = 'Running' if past else (ACTIVE_WORDS.get(j['kind'], 'Running') if j['status'] == 'running' else 'Waiting to Start')
+                r['active'] = True
         elif j['status'] == 'needs-spend' and j['kind'] != 'ai-retry': r['status'], r['words'] = 'Estimate Ready', 'Waiting: open it and select "Get a New Estimate"'   # 05 M2
         elif j['status'] in ('failed', 'interrupted') and not r['finished'] and r['status'] not in ('Stopped', 'Waiting for Review', HELD_WORDS) \
                 and not (r['status'] == 'Waiting for a Language' and (r.get('lang_kind') in ('cjk', 'reocr') or LG.stopped_to_ask(j))):   # a later failure shows
