@@ -237,18 +237,29 @@ def dismiss(J, run):
     """"Dismiss" on a needs-spend card: the waiting paid job ends; nothing is sent."""
     with locked(J): return supersede(J, run, 'dismissed')
 
-def create(J, kind, run, argv, env, env_set=None, counted=True, then=None, paid=False, R=None, supersede_waiting=False, slots=1, **extra):
+def create(J, kind, run, argv, env, env_set=None, counted=True, then=None, paid=False, R=None, supersede_waiting=False, slots=1, reuse_same=False, **extra):
     """A queued job, refused (ValueError with the reason) when the run is busy or the job breaks the paid-path rule. env
     is the child's whole environment (config.child_env); env_set the variables the job itself set. supersede_waiting: a new
-    estimate (or Dismiss) ends the run's needs-spend jobs first, under the same lock (03 §1)."""
+    estimate (or Dismiss) ends the run's needs-spend jobs first, under the same lock (03 §1). reuse_same: when an active
+    job of the same run, kind, argv and then-argv already exists (and is not a review past Finish), return it instead of
+    refusing (checked before busy() so an active review server holding reviews/.lock is reused cleanly; review 02 L1)."""
     paid_rule(kind, paid, env, env_set, then, extra)
+    argv_ = list(argv)
+    then_argv = (then or {}).get('argv') if isinstance(then, dict) else None
     with locked(J):
+        if reuse_same and R is not None:
+            for j in all_jobs(J):
+                if (j['run'] == run and j['kind'] == kind and j['status'] in ACTIVE and j.get('argv') == argv_
+                        and ((j.get('then') or {}).get('argv') if isinstance(j.get('then'), dict) else None) == then_argv):
+                    if kind == 'review' and j['status'] == 'running' and review_past_finish(R, j.get('started')):
+                        continue
+                    return j
         jid = f'{datetime.datetime.now():%Y%m%d-%H%M%S-%f}-{kind}'
         if supersede_waiting: supersede(J, run, jid)
         if R is not None:
             why = busy(J, run, R, kind)
             if why: raise ValueError(why)
-        job = {'id': jid, 'kind': kind, 'run': run, 'dir': os.path.abspath(R) if R is not None else None, 'argv': list(argv), 'env': env,
+        job = {'id': jid, 'kind': kind, 'run': run, 'dir': os.path.abspath(R) if R is not None else None, 'argv': argv_, 'env': env,
                'env_set': env_set or {}, 'counted': counted, 'then': then, 'paid': paid, 'status': 'queued', 'created': now(), 'started': None,
                'ended': None, 'exit': None, 'pid': None, 'pgid': None, 'log': os.path.basename(log_path(J, jid)), **extra}
         if slots != 1: job['slots'] = int(slots)

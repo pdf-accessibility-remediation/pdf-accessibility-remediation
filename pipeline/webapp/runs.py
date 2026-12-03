@@ -838,7 +838,7 @@ def start_first_review(s, run, R, port, app_pid=None):
     back = f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
     argv = [sys.executable, 'review_workorder.py', R, '--serve', '--no-browser', '--return-to', back] + reviewer_arg(s)
     return jobs.create(s['jobs'], 'review', run, argv, config.child_env(s), counted=False, R=R, what='Review the edited PDF' if S.no_model(R) else 'Review the AI\'s decisions',
-                       app_pid=app_pid, first=True, auto_apply=True)
+                       reuse_same=True, app_pid=app_pid, first=True, auto_apply=True)
 
 def reviewer_arg(s):
     """#87: the Settings page's default reviewer name for a review page the app opens, read when the job is made."""
@@ -1066,8 +1066,8 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
     review = {'kind': 'review', 'argv': argv, 'env': config.child_env(s), 'counted': False, 'extra': {'what': what, 'app_pid': app_pid}}
     pinned = S.basis(R) and os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json'))
     if pinned:
-        return jobs.create(s['jobs'], 'review', run, argv, review['env'], counted=False, R=R, what=what, app_pid=app_pid)
-    return jobs.create(s['jobs'], 'pin', run, py + ['--pin'] + (['--pdf', pdf] if pdf else []), config.child_env(s), R=R, then=review,
+        return jobs.create(s['jobs'], 'review', run, argv, review['env'], counted=False, R=R, what=what, reuse_same=True, app_pid=app_pid)
+    return jobs.create(s['jobs'], 'pin', run, py + ['--pin'] + (['--pdf', pdf] if pdf else []), config.child_env(s), R=R, then=review, reuse_same=True,
                        what='Pin the run (a free re-audit), then ' + what[0].lower() + what[1:])
 
 def ocr_state(R):
@@ -1094,7 +1094,7 @@ def start_ocr(s, run, R, port, app_pid=None):
         if not pdf: raise ValueError(f'The book\'s original PDF ({doc.get("file") or "its file"}) wasn\'t found in the folder of original PDFs, '
                                      'so its pages can\'t be shown.')
         argv += ['--pdf', pdf]
-    return jobs.create(s['jobs'], 'ocr', run, argv, config.child_env(s), counted=False, R=R, what='Review OCR Text', app_pid=app_pid)
+    return jobs.create(s['jobs'], 'ocr', run, argv, config.child_env(s), counted=False, R=R, what='Review OCR Text', reuse_same=True, app_pid=app_pid)
 
 def start_apply(s, run, R):
     rec = load(os.path.join(R, 'record.json')) or {}
