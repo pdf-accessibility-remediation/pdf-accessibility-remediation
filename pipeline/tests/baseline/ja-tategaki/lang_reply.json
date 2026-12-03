@@ -1,9 +1,9 @@
 {
  "schema": "language-run/1",
  "model": "anthropic/claude-sonnet-5.5",
- "prompt_file": "language_v3.md",
- "prompt_sha256": "81d14192662c05a9",
- "started": "2026-11-29T14:07:52",
+ "prompt_file": "language_v4.md",
+ "prompt_sha256": "62046b46f9dc8291",
+ "started": "2026-12-02T10:41:21",
  "estimate": {
   "forms": 1,
   "local": 0,
@@ -12,8 +12,8 @@
   "requests": 1,
   "to_send": 1,
   "reused": 0,
-  "worst_case_usd": 0.0177,
-  "per_call_worst_usd": 0.0177,
+  "worst_case_usd": 0.0189,
+  "per_call_worst_usd": 0.0189,
   "cap_usd": 25.0,
   "price_per_million": [
    2.0,
@@ -26,8 +26,8 @@
   "expected": {
    "none": "too_few",
    "kind": "language",
-   "calls": 1,
-   "books": 1
+   "calls": 466,
+   "books": 42
   }
  },
  "fingerprint": "3b190b11e486205c",
@@ -52,10 +52,10 @@
    "lang": "en",
    "confidence": "high",
    "why": "language",
-   "evidence": "text says 英語で moss と呼ばれる (called moss in English)"
+   "evidence": "text says 英語で moss と呼ばれる; English word in Japanese text"
   }
  },
- "cost_usd": 0.006998,
+ "cost_usd": 0.007888,
  "dropped": [],
  "dropped_count": 0,
  "not_decided": 0,
@@ -69,17 +69,17 @@
  "requests": [
   {
    "n": 1,
-   "sha256": "da9ac3abc733e28b",
+   "sha256": "f9ea0965875e5502",
    "id_keys": {
     "1": "latin|moss"
    },
    "finish": "stop",
-   "input_tokens": 3119,
-   "output_tokens": 76,
-   "cost_usd": 0.006998,
-   "seconds": 1.5,
-   "sent_at": 1795997272.788,
-   "finished_at": 1795997274.254
+   "input_tokens": 3554,
+   "output_tokens": 78,
+   "cost_usd": 0.007888,
+   "seconds": 1.3,
+   "sent_at": 1796244081.339,
+   "finished_at": 1796244082.647
   }
  ]
 }

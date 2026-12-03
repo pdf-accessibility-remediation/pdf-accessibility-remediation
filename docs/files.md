@@ -251,6 +251,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/ocrwords.py` | Which OCR words in a scanned PDF look misread, and where words break (spaces, and gaps by `gaptext.py`'s rule). Used by `audit.py` for the word sheets. See [OCR words](ocr-words.md) |
 | `lib/pagereads.py` | Which scanned pages are mostly Hawaiian (`audit.py`), and how a whole-page reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
+| `lib/langtrial.py` | Pre-review language trial pass (#187): builds the all-forms trial work order for `review/core.py::dry_run()`, persists compact `trial_lang.json`, and provides standalone kana/Hangul fixed-rule prediction when `REVIEW_DRYRUN=off` |
+| `lib/glyphtext.py` | Detects tiny glyph images inside running text (#125) and provides H1 human-review provenance helpers (`strip_ai_provenance`, `is_person_decision`) |
 | `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a person's "Custom Tag" against |
 | `tools/langtag_registry.py` | Converts the IANA registry's text file into `lib/langtag_registry.json`; `--changes-since DATE` lists the subtags added or deprecated after a date |
 | `review/addform.py` | "Add a Word Form" on the review page (#176 round 08): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
@@ -302,8 +304,8 @@ The numbers: status, ready to ship, the five safety checks, the veraPDF finding,
 
 | File | Role |
 |---|---|
-| `prompts/workorder_v12.md` | The system prompt: rules and the work-order format. Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
-| `prompts/figures_v2.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v12.md`, copied word for word, and what a figure request may return. Its hash is recorded in `run.figure_passes` |
+| `prompts/workorder_v13.md` | The system prompt: rules and the work-order format. Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
+| `prompts/figures_v3.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v13.md`, copied word for word, and what a figure request may return. Its hash is recorded in `run.figure_passes` |
 | `prompts/page_reading_v1.md` | The page readings' prompt (`read_pages.py`): transcribe the page exactly as printed, with ʻokina and kahakō only where the page prints them. Its hash is recorded in `record.json` under `page_reads` |
 | `verapdf/` | `WCAG-2-2-Machine.xml` (the pinned profile), `rules.json` (each rule's WCAG success criteria, or why it is PDF/UA-only), `install.sh` |
 
@@ -311,6 +313,7 @@ The numbers: status, ready to ship, the five safety checks, the veraPDF finding,
 
 Older prompt versions are kept as a record; v8 and older are no longer used.
 
+- **v13** (with `figures_v3.md`, #125): adds the unified `glyph_in_text` rule — tiny images inside running text (printed letters, diacritics or symbols drawn as bitmaps) are never decorative and must be deferred together for a person rather than artifacted or invented. Work orders from v12 are still read.
 - **v12** (with `figures_v2.md`, review 06): in a scanned book, a whole-page Figure marked `kept_by_picture_test` (a page scan intake kept because its image holds more than text) is described, not artifacted, and its alt text never copies the page's printed text; other page scans are still artifacted. The executor refuses alt text that does (see [Intake](intake.md)). Work orders from v11 are still read.
 - **v11** moves language tags out of the work order into the language step (#118).
 
@@ -334,7 +337,7 @@ Each figure request sees:
 - the veraPDF failures that name those figures
 - ten alt texts the first request wrote, as style examples, picked evenly through the PDF from the ones that passed the checks
 
-Its instructions are `prompts/figures_v2.md`: the figure rules of `workorder_v12.md`, copied word for word (a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
+Its instructions are `prompts/figures_v3.md`: the figure rules of `workorder_v13.md`, copied word for word (a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
 
 The first request is told, in a note after the digest, which figures another request will answer. Any decision it still makes about them is dropped: each figure has one decision, from the request that saw it. Then the answers are merged into one work order, which goes through the same checks as always.
 

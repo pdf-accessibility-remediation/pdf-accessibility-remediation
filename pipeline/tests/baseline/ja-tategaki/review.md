@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run November 30, 2026, at 2:31 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.046 ($0.015 per page), from the original AI request on November 29, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 2, 2026, at 10:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.044 ($0.015 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.0s · reuse saved reply 1.2s · language tags: saved decisions 0.2s · apply 0.3s · verify 1.0s · total 3.8s
+Time: intake 0.2s · audit 1.9s · reuse saved reply 1.4s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.9s · total 6.0s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.1s · audit 1.0s · reuse saved reply 1.2s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 4 (2 deferred by the AI · 0 deferred by the executor · 2 CHECK rows)  
+**Needs a person:** 2 (0 deferred by the AI · 0 deferred by the executor · 2 CHECK rows)  
 **AI decisions:** 3 in the work order · 1 word form under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -35,8 +35,6 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | Executor applied every decision: 0 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") | see Automated Checks | [Automated Checks](#automated-checks) |
 | Reading order jumps back up a column (4 jumps) | PDF 1 | [§1](#1-wcag-checks-verapdf-does-not-make) |
-| Reading order of the vertical (tategaki) text on PDF 1–2 | PDF 1, PDF 2, PDF 3 | [§2](#2-deferred-by-the-ai) |
-| Ruby markup (Ruby/RT) on PDF 1 | PDF 1 | [§2](#2-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -98,10 +96,8 @@ Each item is something to look at, not a proven failure.
 
 ### 2. Deferred by the AI
 
-- **Reading order of the vertical (tategaki) text on PDF 1–2**: The first tagged line in page_map is scrambled because the text is set vertically, so geometry-based extraction is not reliable. The tag order in the tree looks correct (H1, P, P, H2, P …), but a person should check it with a screen reader. PDF 3 is set horizontally on purpose. [PDF 1, PDF 2, PDF 3]
-- **Ruby markup (Ruby/RT) on PDF 1**: Each Ruby element holds a NonStruct base run and an RT run, with no RB or RP children. This is valid enough for the machine check (no failed rules), but a person may want to confirm that a screen reader speaks base and reading together. [PDF 1]
 
-Reviewer note from the AI: The tag tree is already sound: one H1, three H2s at the right level, paragraphs as P, and the title and language (ja) already set. veraPDF reports no fixable failures, there are no figures, tables, lists, links or unowned content, and the RoleMap is empty, so there is nothing to change. The Korean (김치) and English (moss) passages are left to the language step. Spacing oddities in the text (e.g. '終わ りには', '4' split from '月') are in the source text and left unchanged.
+Reviewer note from the AI: The tag tree is already sound: one H1 (庭の四季, PDF 1), three H2 headings (秋と冬 on PDF 1, 庭の手入れ on PDF 2, 付記 on PDF 3), P paragraphs, and Ruby/RT pairs for the furigana. No rolemap, retype, figure, table or list changes are needed. veraPDF reports no fixable failures. I changed nothing except confirming the title and language. The Korean (김치) and English (moss) passages are left to the language step. Pages 1–2 are vertical text (tategaki), so the extracted text in page_map and front_matter looks scrambled. That is a side effect of vertical layout and not a tagging fault. Page 3 is horizontal. A person should check once with a screen reader that the tag order follows the vertical reading order (right to left, top to bottom) on PDF 1–2.
 
 ### 3. Language Tags
 

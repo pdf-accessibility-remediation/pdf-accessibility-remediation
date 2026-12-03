@@ -194,10 +194,11 @@ while st2:
     n = st2.pop()
     if isinstance(n, pikepdf.Array): st2.extend(list(n)); continue
     if not isinstance(n, pikepdf.Dictionary) or str(n.get('/Type')) in ('/MCR', '/OBJR'): continue
-    if mapped(str(n.get('/S')).lstrip('/')) == 'Figure': figs.append(str(n.get('/Alt', '')))
+    if mapped(str(n.get('/S')).lstrip('/')) == 'Figure': figs.append((str(n.get('/Alt', '')), str(n.get('/ActualText', ''))))
     if '/K' in n: st2.append(n.K)
-out['figures'] = {'count': len(figs), 'generic_or_empty': sum(1 for a in figs if re.fullmatch(r'(illustration|image|img|picture)?[\s_-]*\d*', a.strip(), re.I)),
-                  'with_nul': sum('\x00' in a for a in figs)}
+out['figures'] = {'count': len(figs),
+                  'generic_or_empty': sum(1 for a, at in figs if not at.strip() and re.fullmatch(r'(illustration|image|img|picture)?[\s_-]*\d*', a.strip(), re.I)),
+                  'with_nul': sum('\x00' in a or '\x00' in at for a, at in figs)}
 def _ids(node, acc):
     if '/Names' in node:
         nm = node.Names; acc += [bytes(nm[j]) for j in range(0, len(nm), 2)]

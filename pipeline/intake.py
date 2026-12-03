@@ -79,16 +79,21 @@ NARROW_GAP = 0.19                          # a gap-only word break narrower than
                                            #   Acrobat ran words together at 0.149-0.183 on bringing PDF 86 and spaced 0.198 on
                                            #   9798880703272 PDF 9 correctly
 NARROW_BOOK_RATE = 10                      # narrow breaks per text page, averaged over the book: at or above, a CHECK; below, a note
-CJK_PROBE_LANGS = 'chi_tra+chi_sim+jpn+kor'  # before OCR, each planned page is read once with these Tesseract packs:
-CJK_PROBE_MIN, CJK_PROBE_CONF = 10, 60     #   10 or more CJK characters at 60% confidence or more = the page holds CJK text.
-CJK_PROBE_DISTINCT = 20                    #   #121, pages with an existing OCR layer: and 20+ different CJK characters, or 10+
-CJK_PROBE_SHORT, CJK_PROBE_SHARE = 10, 0.6 #   different ones that are 60%+ of those read (a short page). Misreads repeat a few
-                                           #   shapes: 6 false pages (Hawaiian text, a bibliography, a table of X marks) read 3-11
-                                           #   different, and those with 10+ read 28-37% different; 22 real CJK pages read 17-263
-                                           #   different, the shortest (17 of 19) 89% (05-builder-report.md, M3). Those margins hold
-                                           #   for text pages only: on picture-like pages a map (14 read, 12 different) and a chart
-                                           #   with rotated labels (30, 21) pass, against real 11 of 11 and 17 of 17; an English
-                                           #   co-read did not separate them (07-builder-report.md, M2): a person keeps such pages
+CJK_PROBE_LANGS = 'chi_tra+chi_sim+jpn+kor'  # before OCR (and on existing OCR layers), each probed page is rendered at OCR_DPI (300)
+CJK_PROBE_MIN, CJK_PROBE_CONF = 10, 80     #   and read once with these Tesseract packs (--psm 3 tsv): clean CJK letters at 80%+
+CJK_PROBE_WEAK_CONF = 60                   #   confidence (pure-CJK token, h >= 14 px, aspect 0.35-2.5, excluding ・/ー/iteration marks);
+CJK_PROBE_MIN_H, CJK_PROBE_ASP = 14, (0.35, 2.5)  #   all CJK chars at 60%+ give median confidence (CJK_PROBE_MED_CONF) and Tier-2 CHECK.
+CJK_PROBE_DISTINCT = 20                    #   Strong CJK page (cjk_page_strong): >= 10 clean CJK letters with >= 20 different, or >= 10
+CJK_PROBE_SHORT, CJK_PROBE_SHARE = 10, 0.50  #   different at >= 50% share (short pages & repetitive drills: zh-bridges p38 13/25=0.52),
+CJK_PROBE_REP_MIN, CJK_PROBE_REP_DISTINCT, CJK_PROBE_REP_LINE, CJK_PROBE_REP_CONF = 40, 12, 30, 85.0  #   or repetitive high-conf page (40+ clean, 12+ diff, 30+ on lines, med>=85)
+CJK_PROBE_MED_CONF, CJK_PROBE_LINE_CHARS = 75.0, 6  #   AND median conf >= 75.0 (handwriting/maps/woven photos: 71.6-74.6) AND >= 6 clean chars
+CJK_PROBE_WEAK_DISTINCT, CJK_PROBE_WEAK_N60 = 3, 5  #   on lines with >= 2 clean chars (scattered map/chart specks: 0-4). Weak trigger for _vert: cd >= 3 or n60 >= 5 (horizontal Tesseract can read vertical CJK mostly at conf 60-79; _vert stays gated by cjk_page_strong + med60 >= 85).
+                                           #   Calibrated (#121, #154, #120; runs/154-intake-checks/tsv_154.json, tsv_120.json):
+                                           #   - #121 M3 (6 false, 22 real) + M2 (2 false picture-like Cost 22 p35, Cost 40 p41; 8 real): 0/10 false, 22/22 M3 real
+                                           #     and 7/8 M2 real stop (Cost 23 p81 calligraphy plate 8/8 -> Tier-2 CHECK; Cost 23 stops on p366 30/28);
+                                           #   - #154 77 survey stops (17 false, 60 real): 0/17 false stop (all go on with Tier-2 CHECK), 58/60 real stop + 2/60 CHECK (0 missed);
+                                           #   - #120 6 Latin scans + ko-prof p36 (13 false pages): 0/13 stop; 10/10 CJK/mixed books stop (vertical JA gets _vert hint).
+CJK_NOISE = frozenset('・ーヽヾゝゞゟヿ゠')   # katakana middle dot, prolonged sound mark, iteration marks: Tesseract reads dashes/lines as these
 PROBE_ALL_MAX, PROBE_SAMPLE = 12, 8        #   18-60 s a page on a newspaper scan: with more than 12 pages to OCR, the probe stops at
                                            #   the first CJK page when OCR_LANG has no CJK pack (the book stops either way) and reads
                                            #   8 spread pages when it has one (a full run then lists the CJK pages from the OCR text);
@@ -116,8 +121,9 @@ PUBLISHER_PLACEHOLDER_ALT = re.compile(r'(?i)\s*(decorative element|image( \d+)?
 OSD_SCRIPTS = {'Japanese': 'kana', 'Hiragana': 'kana', 'Katakana': 'kana', 'Korean': 'hangul', 'Hangul': 'hangul',
                'Han': 'han', 'HanS': 'han', 'HanT': 'han'}   # Tesseract OSD's script names (5.5.3 says "Korean", not "Hangul")
 VERT_PROBE_LANGS = 'jpn_vert+chi_tra_vert+chi_sim_vert+kor_vert'   # vertical-text trial on a few CJK pages to be OCR'd:
-VERT_SAMPLE, VERT_GAIN = 3, 1.5            #   when the _vert packs read 1.5x the confident CJK characters of the horizontal
-                                           #   packs on most of up to 3 pages, the text is likely vertical
+VERT_SAMPLE, VERT_GAIN, VERT_PROBE_MED_CONF = 3, 1.5, 85.0         #   when the _vert packs read a strong CJK page at med60 >= 85
+                                                                   #   (English _vert noise: 60.4-80.6; vertical JA: 93.1-95.6) and 1.5x
+                                                                   #   the horizontal clean CJK chars on most of up to 3 pages -> vertical
 VIET_LETTERS = set(chr(o) for o in range(0x1EA0, 0x1EFA)) | set('ĂăĐđƠơƯư')
 VIET_MIN = 50                              # this many Vietnamese letters in the sampled text layer: vie reads the 1.2 sample pages
 MATH_FONT = re.compile(r'(?i)CMMI|CMSY|CMEX|CMBSY|MSAM|MSBM|EUFM|EUSM|RSFS|STIX|Symbol|MT ?Extra|Math|esint|wasy')
@@ -142,6 +148,10 @@ GUTTER_INK, GUTTER_MIN, SPREAD_SIDE = 0.10, 0.006, 0.25   # a gutter in the midd
                                            #   ink, 0.6%+ of the width) and 25%+ of the ink on each side; a landscape page of
                                            #   the same size next to one counts too (a chapter end leaves a half blank).
                                            #   Calibrated: mohr 16+1 of 17, reynolds-magazines 10 of 10, 0 in the 148 and the 30
+SPREAD_ROT_TOL = 0.08                      # #130: landscape page whose (W, H) matches portrait (H_p, W_p) within 8% is a rotated single page
+SPREAD_SPAN_MARGIN, SPREAD_SPAN_GAP = 0.03, 0.04   # #130: a text line reaching 3% past both sides of the gutter with max gap < 4% of width spans it
+SPREAD_SPAN_BOOK_SHARE, SPREAD_SPAN_BOOK_MIN, SPREAD_CONSIST_MIN = 0.15, 3, 0.60   # #130: when no two-up page numbers are confirmed, >=15% (and >=3)
+                                           #   spanning-line landscape pages or <60% gutter consistency over landscape text pages marks a single-page landscape book
 TAGGER_SLOTS, TAGGER_RAM_PCT = 2, 40       # #129: at most 2 auto-taggers at once on this machine (a lock shared by every job), each
                                            #   with a heap of up to 40% of memory; a book over TAGGER_LONG pages runs alone (it takes
 TAGGER_LONG, TAGGER_LONG_PCT = 1000, 50    #   every slot) with up to 50%. Measured on 16 GB: a 1,467-page book ran out of the default
@@ -312,47 +322,119 @@ def _gutter(img):
     mid = best[0] + best[1] // 2; tot = sum(ink) or 1
     if sum(ink[:mid]) / tot < SPREAD_SIDE or sum(ink[mid:]) / tot < SPREAD_SIDE: return None
     return round(mid / w, 3)
+def _has_spanning_line(pg, gutter_share=0.5):
+    """True when an unrotated landscape page has a text line crossing gutter_share * W with no wide word gap (#130)."""
+    W = float(pg.width)
+    if W <= 0: return False
+    chars = [c for c in pg.chars if (c.get('text') or '').strip()]
+    if len(chars) < 10: return False
+    gx = gutter_share * W; lo, hi, max_gap = gx - SPREAD_SPAN_MARGIN * W, gx + SPREAD_SPAN_MARGIN * W, SPREAD_SPAN_GAP * W
+    chars.sort(key=lambda c: (float(c['top']), float(c['x0'])))
+    lines, cur, y0 = [], [], None
+    for c in chars:
+        t = float(c['top'])
+        if y0 is None or abs(t - y0) <= 4.0:
+            cur.append(c); y0 = t if y0 is None else y0
+        else:
+            lines.append(cur); cur, y0 = [c], t
+    if cur: lines.append(cur)
+    for ln in lines:
+        ln.sort(key=lambda c: float(c['x0']))
+        if float(ln[0]['x0']) < lo and float(ln[-1]['x1']) > hi:
+            # Check that characters bridge across the gutter zone without a wide column gap
+            in_zone = [c for c in ln if float(c['x1']) >= lo and float(c['x0']) <= hi]
+            if not in_zone: continue
+            xs = sorted(ln, key=lambda c: float(c['x0']))
+            ok = True
+            for a, b in zip(xs, xs[1:]):
+                if float(a['x1']) <= hi and float(b['x0']) >= lo and (float(b['x0']) - float(a['x1'])) > max_gap:
+                    ok = False; break
+            if ok: return True
+    return False
 def detect_spreads(path):
     """Pages that hold two printed pages side by side: {'pages', 'gutter': {page: share}, 'vertical_fonts', 'printed'}.
     Never splits a page. 'printed' holds the two printed page numbers when the halves' top/bottom bands show a pair that
-    differ by one, and a neighbouring spread's pair is 2 higher or lower (not guessed otherwise)."""
+    differ by one, and a neighbouring spread's pair is 2 higher or lower (not guessed otherwise).
+    #130 filters: rotated single portrait pages (W~H_p, H~W_p), pages with text lines spanning the gutter, single-page
+    +1 numbering across consecutive landscape pages, and (when no two-up page numbers are confirmed) books where >=15% (and >=3) of
+    landscape text pages span the middle or <60% of landscape text pages show a gutter."""
     doc = pdfium.PdfDocument(path); size, gut = {}, {}
     try:
         for i in range(len(doc)):
             W, H = doc[i].get_size(); size[i + 1] = (round(W), round(H))
-            if W >= SPREAD_ASPECT * H:
-                g = _gutter(doc[i].render(scale=50 / 72, grayscale=True).to_pil())
-                if g: gut[i + 1] = g
+        port = [(w, h) for w, h in size.values() if h > w]
+        med_p = ((sorted(w for w, _ in port)[len(port) // 2], sorted(h for _, h in port)[len(port) // 2])
+                 if len(port) >= 4 and len(port) >= 0.5 * len(size) else None)
+        def rotated_single(w, h):
+            return med_p is not None and abs(w - med_p[1]) <= SPREAD_ROT_TOL * med_p[1] and abs(h - med_p[0]) <= SPREAD_ROT_TOL * med_p[0]
+        land_pages = [p for p, (w, h) in size.items() if w >= SPREAD_ASPECT * h and not rotated_single(w, h)]
+        for p in land_pages:
+            g = _gutter(doc[p - 1].render(scale=50 / 72, grayscale=True).to_pil())
+            if g: gut[p] = g
     finally: doc.close()
     if not gut: return None
-    for p in list(gut):                                  # a landscape neighbour of the same size: a spread with a blank half
-        for q in (p - 1, p + 1):
-            if q in size and q not in gut and size[q][0] >= SPREAD_ASPECT * size[q][1] \
-                    and abs(size[q][0] - size[p][0]) <= 0.03 * size[p][0] and abs(size[q][1] - size[p][1]) <= 0.03 * size[p][1]:
-                gut[q] = 0.5
-    pages = sorted(gut); vert = []
+    gut_raw = dict(gut)
     with pikepdf.open(path) as pdf:
-        for p in pages:
+        rot_all = {p: int(pdf.pages[p - 1].obj.get('/Rotate', 0)) % 360 for p in land_pages}
+        vert_all = set()
+        for p in land_pages:
             fonts = ((pdf.pages[p - 1].obj.get('/Resources') or {}).get('/Font') or {}).values()
-            if any(str(f.get('/Encoding')) == '/Identity-V' or 'Vert' in str(f.get('/BaseFont') or '') for f in fonts): vert.append(p)
-        rot = {p: int(pdf.pages[p - 1].obj.get('/Rotate', 0)) % 360 for p in pages}
+            if any(str(f.get('/Encoding')) == '/Identity-V' or 'Vert' in str(f.get('/BaseFont') or '') for f in fonts): vert_all.add(p)
     from lib import plumb_fix  # noqa: F401
     import pdfplumber
     printed, cand = {}, {}
+    span_pages, text_land, single_nums = set(), set(), {}
     with pdfplumber.open(path) as pl:
-        for p in pages:
-            if rot[p]: continue                         # rotated page: the bands are not where the reader sees them
-            pg = pl.pages[p - 1]; W, H = float(pg.width), float(pg.height); x = gut[p] * W; nums = {'L': set(), 'R': set()}
+        for p in land_pages:
+            if rot_all[p]: continue                     # rotated page: bands and char coordinates are not as displayed
+            pg = pl.pages[p - 1]; W, H = float(pg.width), float(pg.height)
+            n_ch = sum(1 for c in pg.chars if (c.get('text') or '').strip())
+            if n_ch >= 20:
+                text_land.add(p)
+                if p not in vert_all and _has_spanning_line(pg, gut.get(p, 0.5)): span_pages.add(p)
+            x = gut.get(p, 0.5) * W; nums = {'L': set(), 'R': set()}
             for top, bottom in ((0, 0.08 * H), (0.92 * H, H)):
                 for side, (x0, x1) in (('L', (0, x)), ('R', (x, W))):
                     for w in pg.crop((x0, top, x1, bottom)).extract_words():
                         if re.fullmatch(r'\d{1,4}', w['text']): nums[side].add(int(w['text']))
-            rf = p in vert                               # (first, second) in reading order, the second one higher
+            rf = p in vert_all                           # (first, second) in reading order, the second one higher
             cand[p] = [(r, l) if rf else (l, r) for r in nums['R'] for l in nums['L'] if (l == r + 1 if rf else r == l + 1)]
+            single_nums[p] = nums
+    # Per-page spanning-line guard: a page with text running continuously across the middle is a single page
+    for p in list(gut):
+        if p in span_pages: del gut[p]
+    if not gut: return None
+    # Same-size landscape neighbour propagation (only non-rotated-single, non-spanning pages)
+    land_set = set(land_pages)
+    for p in list(gut):
+        for q in (p - 1, p + 1):
+            if q in land_set and q not in gut and q not in span_pages \
+                    and abs(size[q][0] - size[p][0]) <= 0.03 * size[p][0] and abs(size[q][1] - size[p][1]) <= 0.03 * size[p][1]:
+                gut[q] = 0.5
     for p, pairs in cand.items():                       # a pair counts only when a neighbouring spread's pair is 2 higher or
-        ok_ = [(a, b) for a, b in pairs if any((a + 2 * (q - p), b + 2 * (q - p)) in cand.get(q, []) for q in (p - 1, p + 1))]
+        if p not in gut: continue
+        ok_ = [(a, b) for a, b in pairs if any((a + 2 * (q - p), b + 2 * (q - p)) in cand.get(q, []) for q in (p - 1, p + 1) if q in gut)]
         if len(ok_) == 1: printed[p] = f'{ok_[0][0]}–{ok_[0][1]}'   # lower (years in running heads do not rise by 2)
-    return {'pages': pages, 'gutter': gut, 'rotation': {p: r for p, r in rot.items() if r}, 'vertical_fonts': vert, 'printed': printed}
+    # Book-level single-page landscape guards when no two-up page numbers are confirmed (#130)
+    if not printed:
+        # 1. Single-page +1 numbering on the same half (or single band number per page) across >=2 consecutive landscape pairs
+        plus1 = 0
+        for p in sorted(single_nums):
+            if (p + 1) not in single_nums: continue
+            a, b = single_nums[p], single_nums[p + 1]
+            same_half = any((n + 1) in b[s] for s in ('L', 'R') for n in a[s])
+            solo_step = (len(a['L'] | a['R']) == 1 and len(b['L'] | b['R']) == 1
+                         and next(iter(a['L'] | a['R'])) + 1 == next(iter(b['L'] | b['R'])))
+            if same_half or solo_step: plus1 += 1
+        if plus1 >= 2: return None
+        # 2. Spanning-line share and gutter consistency across landscape text pages (multi-page landscape books)
+        if len(text_land) >= 3:
+            if len(span_pages) >= SPREAD_SPAN_BOOK_MIN and len(span_pages) / len(text_land) >= SPREAD_SPAN_BOOK_SHARE: return None
+            gut_text = sum(1 for p in text_land if p in gut_raw and p not in span_pages)
+            if gut_text / len(text_land) < SPREAD_CONSIST_MIN: return None
+    pages = sorted(gut)
+    return {'pages': pages, 'gutter': gut, 'rotation': {p: rot_all[p] for p in pages if rot_all[p]},
+            'vertical_fonts': sorted(p for p in pages if p in vert_all), 'printed': printed}
 def reorder_spreads(path, spreads, right_first):
     """After auto-tag, on spread pages only: reorder the tagger's elements of each page by half (the right half first for
     vertical CJK, else the left). Within a half, vertical CJK runs right to left by position; otherwise the tagger's order stays. Only the tree order changes, never page content.
@@ -739,46 +821,99 @@ def textlike(text):
 def cjk_char(ch):
     o = ord(ch)
     return 0x3040 <= o <= 0x30ff or 0x4e00 <= o <= 0x9fff or 0x3400 <= o <= 0x4dbf or 0xac00 <= o <= 0xd7af or 0xf900 <= o <= 0xfaff
-def cjk_probe(img, langs, distinct=False):
-    """CJK characters Tesseract reads on the page image at CJK_PROBE_CONF confidence or more, with the CJK packs only.
-    distinct=True: (that count, how many different CJK characters). On a page of text, Tesseract's CJK packs misread a
-    few shapes again and again (kahako vowels, X marks in a table: 5-11 different characters), so on existing-layer pages
-    a page counts as CJK only by cjk_page (#121)."""
+def cjk_letter(ch):
+    """A CJK character excluding katakana punctuation/prolongation/iteration marks (・ーヽヾゝゞゟヿ゠) that Tesseract misreads from rules/dashes."""
+    return cjk_char(ch) and ch not in CJK_NOISE
+def cjk_probe_tsv(stdout):
+    """Parse Tesseract `--psm 3 tsv` output from a page image rendered at OCR_DPI (300 dpi: h >= CJK_PROBE_MIN_H px assumes
+    300 dpi, ~3.4 pt). Returns {'n60', 'd60', 'med60', 'cn', 'cd', 'ln2'}:
+      n60, d60, med60: all CJK characters at conf >= CJK_PROBE_WEAK_CONF (60) and their median confidence;
+      cn, cd: clean CJK letters at conf >= CJK_PROBE_CONF (80) in pure-CJK tokens (no ASCII letters) with glyph height
+              >= 14 px and per-character width/height in [0.35, 2.5];
+      ln2: clean CJK letters sitting on TSV lines with at least 2 clean CJK letters."""
     import csv, io
+    c60, confs60, clean = [], [], []
+    by_line = collections.defaultdict(list)
+    lo_asp, hi_asp = CJK_PROBE_ASP
+    for w in csv.DictReader(io.StringIO(stdout or ''), delimiter='\t', quoting=csv.QUOTE_NONE):
+        txt = (w.get('text') or '').strip()
+        if not txt: continue
+        try: conf = float(w.get('conf') or -1)
+        except ValueError: continue
+        if conf < CJK_PROBE_WEAK_CONF: continue
+        cj60 = [ch for ch in txt if cjk_char(ch)]
+        if cj60:
+            c60.extend(cj60); confs60.extend([conf] * len(cj60))
+        if conf < CJK_PROBE_CONF: continue
+        cj = [ch for ch in txt if cjk_letter(ch)]
+        if not cj or any(ch.isascii() and ch.isalpha() for ch in txt): continue
+        try:
+            bw, bh = int(w.get('width') or 0), int(w.get('height') or 0)
+            blk, par, ln = int(w.get('block_num') or 0), int(w.get('par_num') or 0), int(w.get('line_num') or 0)
+        except ValueError: continue
+        if bh >= CJK_PROBE_MIN_H and lo_asp <= (bw / max(len(txt), 1)) / bh <= hi_asp:
+            clean.extend(cj); by_line[(blk, par, ln)].extend(cj)
+    return {'n60': len(c60), 'd60': len(set(c60)), 'med60': round(statistics.median(confs60), 1) if confs60 else 0.0,
+            'cn': len(clean), 'cd': len(set(clean)), 'ln2': sum(len(v) for v in by_line.values() if len(v) >= 2)}
+def cjk_probe(img, langs, distinct=False, detail=False):
+    """CJK characters Tesseract reads on a page image rendered at OCR_DPI (300 dpi: h >= 14 px assumes 300 dpi), with the
+    CJK packs only. detail=True returns the full cjk_probe_tsv() dict; distinct=True returns (n60, d60); default returns cn."""
     r = run(['tesseract', img, 'stdout', '-l', langs, '--psm', '3', 'tsv'])
-    rows = [w for w in csv.DictReader(io.StringIO(r.stdout), delimiter='\t', quoting=csv.QUOTE_NONE) if float(w.get('conf') or -1) >= CJK_PROBE_CONF]
-    t = ''.join(w.get('text') or '' for w in rows); cj = [ch for ch in t if cjk_char(ch)]
-    return (len(cj), len(set(cj))) if distinct else len(cj)
+    p = cjk_probe_tsv(r.stdout)
+    if detail: return p
+    return (p['n60'], p['d60']) if distinct else p['cn']
+def cjk_page_strong(p):
+    """Strong CJK page signal (#154, #120), used to stop both existing-OCR-layer and image-only scans."""
+    cn, cd, med, ln2 = p['cn'], p['cd'], p['med60'], p['ln2']
+    if cn < CJK_PROBE_MIN or med < CJK_PROBE_MED_CONF or ln2 < CJK_PROBE_LINE_CHARS: return False
+    return (cd >= CJK_PROBE_DISTINCT or (cd >= CJK_PROBE_SHORT and cd / cn >= CJK_PROBE_SHARE)
+            or (cd >= CJK_PROBE_REP_DISTINCT and cn >= CJK_PROBE_REP_MIN and med >= CJK_PROBE_REP_CONF and ln2 >= CJK_PROBE_REP_LINE))
 def layer_cjk_hits(pick, pictures, keep, probe):
-    """#121, review 04 H2, review 06 H1: the pages of an existing OCR layer whose image holds CJK text the layer lacks.
+    """#121, #154: pages of an existing OCR layer whose image holds CJK text the layer lacks.
     Up to LAYER_CJK_SAMPLE spread pages of pick (the layer test's sample) and, when pictures (a callable: the layer's pages
     whose scan looks like a picture; None with REOCR) is given, up to LAYER_FIGURE_CJK_SAMPLE spread pages of those: every
     one probed, so all hits are shown at once and one "Keep" covers what the check reads (review 08 M2; with REOCR, the
-    sample stops at its first hit, which is all the redo needs). Pages in keep (KEEP_CJK_PAGES: kept by a person) are skipped; both samples are drawn as before, the kept pages
-    then left out, so no other page is probed in their place. probe(page) -> (CJK characters, different ones).
+    sample stops at its first hit, which is all the redo needs). Pages in keep (KEEP_CJK_PAGES: kept by a person) are skipped.
+    probe(page) -> cjk_probe_tsv dict (two-tier: strong -> hit [STOP], weak cjk_page(n60, d60) -> rec['possible'] [CHECK]),
+    or legacy (n, nd) tuple (evaluated with cjk_page(n, nd) for existing unit tests).
     Returns ({page: (n, nd)}, {page: 'sample page' | 'picture-like page'}, record)."""
-    t2 = time.time(); hit, by_ = {}, {}; checked = 0
+    def classify_probe(val):
+        if isinstance(val, dict):
+            if cjk_page_strong(val): return 'strong', (val['cn'], val['cd'])
+            if cjk_page(val['n60'], val['d60']): return 'possible', (val['n60'], val['d60'])
+            return None, None
+        n, nd = val
+        return ('strong', (n, nd)) if cjk_page(n, nd) else (None, None)
+    t2 = time.time(); hit, by_, poss, poss_by = {}, {}, {}, {}; checked = 0
     for i in pick[:: max(1, len(pick) // LAYER_CJK_SAMPLE)][:LAYER_CJK_SAMPLE]:
         if i in keep: continue
-        n, nd = probe(i); checked += 1
-        if cjk_page(n, nd):
-            hit[i] = (n, nd); by_[i] = 'sample page'
+        tier, pair = classify_probe(probe(i)); checked += 1
+        if tier == 'strong':
+            hit[i] = pair; by_[i] = 'sample page'
             if pictures is None: break
+        elif tier == 'possible':
+            poss[i] = pair; poss_by[i] = 'sample page'
     rec_ = {'pages_checked': checked, 'seconds': round(time.time() - t2, 1)}
     if pictures is not None:   # a page whose scan looks like a picture may be CJK text the layer lacks (its
         t3 = time.time(); pics = pictures(); checked = 0   #   glyphs lie outside the layer's boxes)
         for i in pics[:: max(1, len(pics) // LAYER_FIGURE_CJK_SAMPLE)][:LAYER_FIGURE_CJK_SAMPLE]:
             if i in keep or i in hit: continue
-            n, nd = probe(i); checked += 1
-            if cjk_page(n, nd): hit[i] = (n, nd); by_[i] = 'picture-like page'
+            tier, pair = classify_probe(probe(i)); checked += 1
+            if tier == 'strong':
+                hit[i] = pair; by_[i] = 'picture-like page'; poss.pop(i, None); poss_by.pop(i, None)
+            elif tier == 'possible' and i not in poss:
+                poss[i] = pair; poss_by[i] = 'picture-like page'
         rec_.update({'picture_like_pages': len(pics), 'picture_like_checked': checked, 'picture_like_seconds': round(time.time() - t3, 1)})
+    if poss:
+        rec_['possible'] = {'pages': sorted(poss), 'cjk_characters': {str(k): v[0] for k, v in sorted(poss.items())},
+                            'cjk_distinct': {str(k): v[1] for k, v in sorted(poss.items())},
+                            'found_by': {str(k): poss_by[k] for k in sorted(poss)}}
     if keep: rec_['kept_pages_skipped'] = sorted(keep)
     return hit, by_, rec_
 def cjk_page(n, nd):
-    """A page of an existing OCR layer holds CJK text: CJK_PROBE_MIN characters or more, with CJK_PROBE_DISTINCT different
-    ones, or CJK_PROBE_SHORT different ones that are CJK_PROBE_SHARE or more of those read (a short page: a title, a caption).
-    Misreads repeat a few shapes (#121; review 04 M3)."""
-    return n >= CJK_PROBE_MIN and (nd >= CJK_PROBE_DISTINCT or nd >= CJK_PROBE_SHORT and nd / n >= CJK_PROBE_SHARE)
+    """Legacy / Tier-2 CJK page floor (#121, #154): 10+ CJK characters at 60%+ with 20+ different, or 10+ different that are
+    60%+ of those read. Used as Tier-2 non-blocking CHECK when cjk_page_strong() does not fire."""
+    return n >= CJK_PROBE_MIN and (nd >= CJK_PROBE_DISTINCT or nd >= CJK_PROBE_SHORT and nd / n >= 0.6)
 def junk_stats(text):
     """Share of OCR tokens that look like junk: a symbol from JUNK_SYMBOLS, capitals with no vowel ("MBH"), or letters and
     digits mixed ("f7") other than ordinals; CJK tokens and plain numbers are fine."""
@@ -1859,11 +1994,12 @@ def main():
             if have and not any(r.get('script') in ('kana', 'hangul', 'han') for r in ol['pages']):   #   before, then these skipped)
                 def probe_(i):
                     img = os.path.join(tmp, f'olc{i}.png'); render(doc, i - 1, OCR_DPI, img)
-                    try: return cjk_probe(img, '+'.join(have), distinct=True)
+                    try: return cjk_probe(img, '+'.join(have), detail=True)
                     finally: os.remove(img)
                 pics = (lambda: [i for i in kinds['ocr-layer'] if not scan_page_is_text(doc, i)[0]]) if not settings['REOCR'] else None
                 hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics, keep_, probe_)
                 ol['cjk_probe']['langs'] = '+'.join(have)
+                poss = ol['cjk_probe'].pop('possible', None)
                 if hit:
                     ol['cjk_on_images'] = {'pages': sorted(hit), 'cjk_characters': {str(k): v[0] for k, v in sorted(hit.items())},
                                            'cjk_distinct': {str(k): v[1] for k, v in sorted(hit.items())},
@@ -1877,6 +2013,11 @@ def main():
                          ': the run stopped. Run it again with REOCR=1 and OCR_LANG naming the language (e.g. chi_tra+eng, jpn+eng, kor+eng), '
                          'or, where a page holds no such text (a map, a chart), with KEEP_CJK_PAGES naming the pages; in the app, choose under '
                          '"Language of the Scanned Pages"'), sorted(hit))
+                elif poss and not settings['REOCR']:     # #154 Tier 2: borderline probe (charts, maps, rotated CJK tables): CHECK only, never stops
+                    ol['cjk_possible'] = poss
+                    flag('OCR layer: possible CJK', 'The CJK check read a weak CJK signal on these pages (often charts, maps, dense diacritics '
+                         'or handwriting, occasionally rotated or sparse CJK text). The run continued; check whether these pages hold Chinese, '
+                         'Japanese or Korean text missing from the OCR layer', poss['pages'])
             if keep_:                                    # review 06 H1: a person kept the existing OCR text on these pages (the
                 ck = {}                                  #   app writes its name, date and the stop's counts in cjk_keep.json)
                 try: ck = json.load(open(os.path.join(OUTD, 'cjk_keep.json'), encoding='utf-8'))
@@ -1954,7 +2095,8 @@ def main():
                 flag('CJK check not run', f'none of the Tesseract packs {CJK_PROBE_LANGS} is installed: CJK text on the OCR pages '
                      'cannot be detected (brew install tesseract-lang)')
             else:
-                found = {}; cjk_lang = any(l in ocr_lang for l in ('chi', 'jpn', 'kor')); ps = plan['ocr_pages']
+                found, details, strong_h = {}, {}, set()
+                cjk_lang = any(l in ocr_lang for l in ('chi', 'jpn', 'kor')); ps = plan['ocr_pages']
                 sample = sorted({ps[int(k * (len(ps) - 1) / (PROBE_SAMPLE - 1))] for k in range(PROBE_SAMPLE)})   # spread through the book
                 if len(ps) <= PROBE_ALL_MAX: mode, todo = 'all', ps
                 elif cjk_lang or plan['ocr_mode'] == 'redo': mode, todo = 'sample', sample   # redo: hundreds of pages, a sample
@@ -1962,22 +2104,24 @@ def main():
                 checked = 0
                 for p in todo:
                     img = os.path.join(tmp, f'cjk{p}.png'); render(doc, p - 1, OCR_DPI, img)
-                    if plan['ocr_mode'] == 'redo' and p in (plan.get('reocr_pages') or []):   # a page of text: the share counts too
-                        n, nd = cjk_probe(img, '+'.join(have), distinct=True)
-                        if not cjk_page(n, nd): n = 0
-                    else: n = cjk_probe(img, '+'.join(have))
+                    pr_ = cjk_probe(img, '+'.join(have), detail=True)
                     os.remove(img); checked += 1
-                    if n: found[p] = n
-                    if mode == 'until the first CJK page' and n >= CJK_PROBE_MIN: break
+                    details[p] = pr_
+                    if pr_['cn']: found[p] = pr_['cn']
+                    if cjk_page_strong(pr_):
+                        strong_h.add(p)
+                        if mode == 'until the first CJK page': break
                 vhave = [l for l in VERT_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
-                vt = {}                                  # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
-                weak = [p for p in plan['ocr_pages'] if CJK_PROBE_MIN // 2 <= found.get(p, 0) < CJK_PROBE_MIN]
-                if weak and vhave and '_vert' not in ocr_lang:   # pages where the horizontal packs found a little CJK
+                vt, vt_det = {}, {}                      # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
+                weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details
+                        and (details[p]['cd'] >= CJK_PROBE_WEAK_DISTINCT or details[p]['n60'] >= CJK_PROBE_WEAK_N60)]
+                if weak and vhave and '_vert' not in ocr_lang:   # pages where the horizontal packs found a weak clean CJK signal
                     for p in weak[:: max(1, len(weak) // VERT_SAMPLE)][:VERT_SAMPLE]:   # (vertical text reads poorly with
                         img = os.path.join(tmp, f'vert{p}.png'); render(doc, p - 1, OCR_DPI, img)   # them), spread
-                        vt[p] = cjk_probe(img, '+'.join(vhave)); os.remove(img)
-                weak_cjk = any(n >= CJK_PROBE_MIN for n in vt.values())   # one confirmed: every such page counts as CJK
-                cjk_pages = sorted(p for p in plan['ocr_pages'] if found.get(p, 0) >= CJK_PROBE_MIN or weak_cjk and p in weak)
+                        vp_ = cjk_probe(img, '+'.join(vhave), detail=True); os.remove(img)
+                        vt_det[p] = vp_; vt[p] = vp_['cn']
+                weak_cjk = any(cjk_page_strong(vp_) and vp_['med60'] >= VERT_PROBE_MED_CONF for vp_ in vt_det.values())
+                cjk_pages = sorted(p for p in plan['ocr_pages'] if p in strong_h or weak_cjk and p in weak)
                 rec['cjk_probe'] = {'langs': '+'.join(have), 'min_chars': CJK_PROBE_MIN, 'min_conf': CJK_PROBE_CONF, 'mode': mode,
                                     'pages_checked': checked, 'pages_to_ocr': len(ps),
                                     'cjk_characters': {str(p): n for p, n in found.items()}, 'cjk_pages': cjk_pages}
@@ -1986,9 +2130,11 @@ def main():
                 if cjk_pages and vhave and '_vert' not in ocr_lang:
                     for p in sorted([p for p in cjk_pages if p not in vt], key=lambda p: -found.get(p, 0))[:max(0, VERT_SAMPLE - len(vt))]:
                         img = os.path.join(tmp, f'vert{p}.png'); render(doc, p - 1, OCR_DPI, img)
-                        vt[p] = cjk_probe(img, '+'.join(vhave)); os.remove(img)
+                        vp_ = cjk_probe(img, '+'.join(vhave), detail=True); os.remove(img)
+                        vt_det[p] = vp_; vt[p] = vp_['cn']
                     trial = sorted(p for p in vt if p in cjk_pages)
-                    vert = [p for p in trial if vt[p] >= VERT_GAIN * found.get(p, 0)]
+                    vert = [p for p in trial if cjk_page_strong(vt_det[p]) and vt_det[p]['med60'] >= VERT_PROBE_MED_CONF
+                            and vt[p] >= VERT_GAIN * found.get(p, 0)]
                     rec['cjk_probe']['vertical_trial'] = {'langs': '+'.join(vhave), 'gain': VERT_GAIN, 'pages': trial,
                                                           'cjk_characters_vertical': {str(p): n for p, n in vt.items()}, 'vertical_pages': vert}
                     if len(vert) * 2 <= len(trial): vert = []          # most trial pages must read better vertically

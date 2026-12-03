@@ -90,6 +90,8 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None):
             wo[key] = keep(key, wo[key], lambda it: None if it.get('obj') in objs else 'unknown obj')
     if 'actual_text' in wo:                     # #59: empty spoken text reads the passage as silence
         wo['actual_text'] = keep('actual_text', wo['actual_text'], lambda it: None if isinstance(it.get('text'), str) and it['text'].strip() else 'empty spoken text')
+        deco_at = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}   # #125 (M3)
+        wo['actual_text'] = keep('actual_text', wo['actual_text'], lambda it: 'the same order marks this figure as decoration' if it.get('obj') in deco_at else None)
     if 'retype' in wo: wo['retype'] = keep('retype', wo['retype'], lambda it: None if it.get('type') in ALLOWED else 'type not allowed')
     if 'alt' in wo:
         figs = {f['obj'] for f in digest['figures']}

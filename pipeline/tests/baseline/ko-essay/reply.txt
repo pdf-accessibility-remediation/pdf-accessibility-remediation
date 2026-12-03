@@ -12,11 +12,10 @@
       "title_rows": 0,
       "header_rows": 1,
       "header_cols": 0,
-      "note_rows": 0,
-      "why": "Real 3-column table. Row 0 (나라 | 이름 | 주원료) names the columns. Its caption 종이의 이름 is already a separate Caption element just before the table, so it is not a title row.",
-      "confidence": 0.85
+      "why": "Row 0 (나라 | 이름 | 주원료) names the three columns. The caption '종이의 이름' is already a Caption element outside the table. The header row is repeated at the top of PDF 2, which is the same TH cells continuing across the page break.",
+      "confidence": 0.9
     }
   ],
-  "notes_for_reviewer": "The file is a short, already well-tagged Korean essay (2 pages): one H1, three H2s, one real numbered list and one real table. The existing tags, heading levels, title and language (ko) are kept. The digest lists no figures, links, running heads, orphan or untagged content, and no veraPDF failures that a work-order key can fix. The Hanja, kana and Latin passages (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The table header cells read '나라 나라', '이름 이름' and '주원료 주원료', so the text appears doubled. This is probably the header row repeating at the page break, since PDF 2 begins with '나라 이름 주원료'. Please check in Acrobat that the repeated header on PDF 2 is not read twice."
+  "notes_for_reviewer": "This is a 2-page Korean essay and its tag tree is already sound: one H1, three H2s, paragraphs, a real numbered list (4 items with labels) and a real table with a Caption. Nothing was retyped, flattened or turned into an artifact, and the file has no figures, links or unowned content. The only change requested is a header_rows=1 declaration for the table that runs from PDF 1 to PDF 2. The NonStruct elements are standard tags and need no rolemap entry. The Han, kana and Latin runs (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The digest shows line-end splits inside words (e.g. '나라 / 에서', '부르 / 고'); these come from line breaks in the source text, and the published text was not changed."
 }
 ```

@@ -37,7 +37,8 @@ SEEN_ONLY = {'deferrals', 'notes_for_reviewer', 'reading_order'}   # not applied
 LATE_LISTED = 12                                       # sections named on the "read late" card (the panel lists them all)
 PAGE_REF = re.compile(r'PDF (\d+)(?:\s*[–-]\s*(\d+))?')
 PAGE_PNG = re.compile(r'(\d+)\.png$')
-ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
+ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text': 'Spoken text (glyph in text)',
+             'decoration': 'Mark as decoration', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
              'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move'}
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
@@ -399,25 +400,32 @@ def dry_run(R, pdf):
     depends on has changed. It is a trial run's, or (#93) the run's own apply's, kept by keep_trial(). A result that failed or was skipped has no key, so it is never reused (issue #52).
     REVIEW_DRYRUN=off skips it; REVIEW_DRYRUN=fresh runs it even when a saved result matches."""
     if os.environ.get('REVIEW_DRYRUN') == 'off': return {'figure_moves': None, 'why': 'skipped: REVIEW_DRYRUN=off'}
+    from lib import langtrial
     t, tmp = time.time(), None
     try:
         ai = load(os.path.join(R, 'workorder.ai.json'))
         wo = trial_order(ai)
+        has_result = any(os.path.isfile(os.path.join(d, 'record.json')) for d in (
+            R, os.path.dirname(os.path.normpath(R)), os.path.dirname(os.path.dirname(os.path.normpath(R)))))
+        need_lang = langtrial.has_forms(ai) and not has_result
         try: key = dryrun_key(pdf, wo)
         except OSError: key = None                         # e.g. the PDF is gone: run as before (apply.py says why), keep no key
         try: old = load(os.path.join(R, '_audit', 'dryrun.json'))
         except ValueError: old = None                      # a cut-short or hand-edited file: run it again
         if (key and os.environ.get('REVIEW_DRYRUN') != 'fresh' and isinstance(old, dict) and old.get('key') == key
-                and isinstance(old.get('figure_moves'), list)):
+                and isinstance(old.get('figure_moves'), list) and (not need_lang or langtrial.valid(R, pdf, ai))):
             print(f'  figure moves and section moves: the apply.py result made {old.get("made") or "earlier"} is reused '
                   '(nothing it depends on has changed)', flush=True)
             return old
         print('  working out the figure moves and the section move: a trial run of apply.py on a copy (no model)…', flush=True)
         tmp = tempfile.mkdtemp(prefix='dryrun-')
-        code, log = run_apply(pdf, wo, os.path.join(tmp, 'out.pdf'))
+        run_wo, trial_lp = langtrial.trial_workorder(ai, wo) if need_lang else (wo, None)
+        code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'))
         if code != 0 or log is None:
             return {'figure_moves': None, 'why': f'the trial run of apply.py stopped (exit {code})'}
         res = trial_result(log, round(time.time() - t, 1), key)
+        if trial_lp is not None:
+            langtrial.save_trial(R, pdf, ai, trial_lp, log, res['seconds'])
         print(f'  figure moves: {len(res["figure_moves"])} ({res["seconds"]}s)', flush=True)
         return res
     except (OSError, ValueError, subprocess.SubprocessError) as e:
@@ -764,12 +772,24 @@ def addable(wo, digest, ro=None):
                 default=lv if lv in workorder_check.ALLOWED else 'P', edit='level', options=levels,
                 style=x.get('style'), size=x.get('size'), next=x.get('next'))
     has_alt = {it.get('obj') for it in wo.get('alt') or [] if isinstance(it, dict)}
+    has_at = {it.get('obj') for it in wo.get('actual_text') or [] if isinstance(it, dict)}
     decoration = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}
     for o, f in figs.items():
+        if f.get('glyph_in_text'):                       # #125 (M3): tiny inline glyph images get ActualText (or decoration override for ornaments)
+            if o not in has_at:
+                add('actual_text', o, f'Figure {o} (glyph in text)', page=f.get('page'), before=f.get('actual_text'),
+                    default=f.get('actual_text') or '', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
+                    next=(f.get('next') or {}).get('text'), decoration=f'artifacts.elements:{o}' if o in decoration else None,
+                    glyph_in_text=True)
+            add('decoration', o, f'Figure {o} (inline ornament)', page=f.get('page'), before=f.get('actual_text') or f.get('alt'),
+                default='ornament', edit='text', figure=f.get('image'), area_pct=f.get('area_pct'),
+                next=(f.get('next') or {}).get('text'), decoration=f'artifacts.elements:{o}' if o in decoration else None,
+                glyph_in_text=True)
         if o in has_alt: continue
         add('alt', o, f'Figure {o}', page=f.get('page'), before=f.get('alt'), default='', edit='text',
             figure=f.get('image'), area_pct=f.get('area_pct'), next=(f.get('next') or {}).get('text'),
-            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o))       # the AI hid it: reject that first
+            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o),
+            glyph_in_text=True if f.get('glyph_in_text') else None)       # the AI hid it: reject that first
     done = {it.get('page') for it in wo.get('page_figures') or [] if isinstance(it, dict)}
     for p, pf in pfigs.items():
         if p not in done: add('page_figures', p, f'Whole page {p} as one figure', page=p, default='', edit='text', figure=pf.get('image'))
@@ -1367,6 +1387,15 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
                 no('the AI marked this figure as decoration: reject that decision first'); continue
             if any(it.get('obj') == target for it in wo.get('alt') or []): no('already decided: change it on its card'); continue
             wo.setdefault('alt', []).append({'obj': target, 'alt': v, 'why': why, **ai_mark(t, v), **tag})
+        elif k == 'actual_text':
+            if any(it.get('obj') == target for it in (wo.get('artifacts') or {}).get('elements') or []):
+                no('the AI marked this figure as decoration: reject that decision first'); continue
+            if any(it.get('obj') == target for it in wo.get('actual_text') or []): no('already decided: change it on its card'); continue
+            wo.setdefault('actual_text', []).append({'obj': target, 'text': v, 'why': why, **tag})
+        elif k == 'decoration':
+            if any(it.get('obj') == target for it in (wo.get('artifacts') or {}).get('elements') or []):
+                no('the AI marked this figure as decoration: reject that decision first'); continue
+            wo.setdefault('artifacts', {}).setdefault('elements', []).append({'obj': target, 'type': 'Layout', 'label': str(v or '').strip() or 'ornament', 'why': why, **tag})
         elif k == 'page_figures':
             wo.setdefault('page_figures', []).append({'page': target, 'alt': v, 'why': why, **ai_mark(t, v), **tag})
         elif k == 'tables':
@@ -1444,10 +1473,10 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     the spoken text the work order will add (its actual_text), and the pages rewritten from OCR; where a tag would change
     how the page looks is known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
     'rows': {form key: [{'id': place id, 'page', 'why': words, 'heading'?, 'rule'?}]}}."""
-    from lib import langboxes, langresult
+    from lib import langboxes, langresult, langtrial
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     out_pdf = ((rec or {}).get('document') or {}).get('output') if isinstance(rec, dict) else None
-    res, walk, result = None, {}, bool(out_pdf and os.path.isfile(os.path.join(run_dir, out_pdf)))
+    res, walk, local_rules, result = None, {}, {}, bool(out_pdf and os.path.isfile(os.path.join(run_dir, out_pdf)))
     try:
         if result:
             walk = langboxes.untaggable_runs(os.path.join(run_dir, out_pdf))
@@ -1456,6 +1485,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
             retyped = {str(r.get('obj')): '/' + str(r.get('type')).lstrip('/') for r in (ai_wo or {}).get('retype') or [] if isinstance(r, dict) and r.get('type')}
             add = {str(a.get('obj')): retyped.get(str(a.get('obj'))) for a in (ai_wo or {}).get('actual_text') or [] if isinstance(a, dict) and a.get('obj')}
             walk = langboxes.untaggable_runs(data.get('pdf'), add)
+            res = langtrial.read_trial(R, data.get('pdf'), ai_wo)
+            if res is None:
+                local_rules = langtrial.predict_local_rules(data.get('pdf'), ai_wo)
     except Exception: walk = walk or {}
     rewritten = rewritten_pages(ai_wo, digest)
     words = lambda why, hd=False: langresult.why_words(why, hd)
@@ -1488,6 +1520,11 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
             hit = next((walk[(pg, sg[0])] for sg in segs if (pg, sg[0]) in walk), None)
             if hit: lst.append({'id': pid, 'page': pg, 'why': words(hit[0], hit[1]), **({'heading': True} if hit[1] else {})})
             elif pg in rewritten: lst.append({'id': pid, 'page': pg, 'why': words('page text rewritten from OCR: whole pieces of text only')})
+            else:
+                rlg = next((local_rules[(pg, sg[0])] for sg in segs if (pg, sg[0]) in local_rules), None)
+                if rlg:
+                    lst.append({'id': pid, 'page': pg, 'why': langresult.RULE_WHY.format(script='Hangul' if str(rlg).startswith('ko') else 'kana',
+                                                                                          lang=langtag.name(rlg) or rlg), 'rule': rlg})
         if lst: out[key] = lst
     added, added_more = {}, {}                          # review 25 C9: earlier additions ("Added by a Person"), from the result
     for k, e in (res['forms'].items() if exact else ()):
@@ -1668,10 +1705,20 @@ def gaps(wo, digest):
                     'Add one under Heading or tag change.', 'add': {'kind': 'retype'}})
     elif n > 1:
         out.append({'id': 'h1', 'what': f'About {n} H1s: ' + '; '.join(where) + '. A book should have one, the title.'})
-    # figures that end up with no alt and are not marked as decoration
+    # figures that end up with no alt or ActualText and are not marked as decoration (#125 M3)
     alt = {it.get('obj') for it in wo.get('alt') or [] if str(it.get('alt') or '').strip()}
+    at_objs = {it.get('obj') for it in wo.get('actual_text') or [] if str(it.get('text') or '').strip()}
     deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or []}
-    bare = [o for o, f in figs.items() if not str(f.get('alt') or '').strip() and o not in alt and o not in deco]
+    bare_all = [o for o, f in figs.items()
+                if not str(f.get('alt') or '').strip() and not str(f.get('actual_text') or '').strip()
+                and o not in alt and o not in at_objs and o not in deco]
+    bare_glyphs = [o for o in bare_all if figs[o].get('glyph_in_text')]
+    bare = [o for o in bare_all if not figs[o].get('glyph_in_text')]
+    if bare_glyphs:
+        pages = sorted({figs[o].get('page') for o in bare_glyphs if isinstance(figs[o].get('page'), int)})
+        on = (', on PDF ' + ', '.join(map(str, pages[:12])) + (f' and {len(pages) - 12} more pages' if len(pages) > 12 else '')) if pages else ''
+        out.append({'id': 'glyphs_without_text', 'what': f'{len(bare_glyphs)} tiny glyph image{"s" if len(bare_glyphs) != 1 else ""} inside running text '
+                    'with no spoken text (ActualText)' + on, 'add': {'kind': 'actual_text', 'target': bare_glyphs[0]}, 'objs': bare_glyphs})
     if bare:
         # pages, not object numbers (round 24): a person finds a figure by its page; the objects stay in 'objs' for the add form
         pages = sorted({figs[o].get('page') for o in bare if isinstance(figs[o].get('page'), int)})
@@ -2025,6 +2072,16 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
                 out['fields'].append({'card': c, 'origin': origin(c), 'tail': False, 'fix': ALT_COPIES_FIX if rep else ALT_CJK_FIX,
                                       'why': ('this alt text repeats the page\'s own printed text' if rep else
                                               'this alt text holds Chinese, Japanese or Korean characters that the page\'s OCR text lacks')})
+    gf = {f['obj']: f for f in digest.get('figures') or [] if f.get('glyph_in_text')}
+    if gf:                                             # #125 (M3): warn on AI decoration of inline glyph images
+        from lib import glyphtext
+        for el in (wo.get('artifacts') or {}).get('elements') or []:
+            f = gf.get(el.get('obj')) if isinstance(el, dict) else None
+            c = el.get('_card') if isinstance(el, dict) else None
+            if not f or not c or c not in ids or el.get('changed_by') or glyphtext.is_person_why(el.get('why')): continue
+            out['fields'].append({'card': c, 'origin': origin(c), 'tail': False,
+                                  'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".',
+                                  'why': 'this is a tiny glyph image inside running text; the executor refuses AI decoration of it'})
     for r in refused:
         aid, why = r['id'], r['why']
         kind, _, target = aid[4:].partition(':')

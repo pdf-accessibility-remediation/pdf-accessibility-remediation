@@ -612,9 +612,10 @@ def _rule1(words, pos, put_space, notes=None, strict=False):
         english = langcands.in_english(''.join(lets)) and not all(langcands.in_english(x) for x in lets if x)
         lp = [i for i, x in enumerate(lets) if x]
         if strict:
+            cut = ENDS | STOPS | langcands.CUT         # #189: a bracket, quote, dash or slash across a run boundary is never a split word
             for i in range(1, len(pieces)):
                 a, b = pieces[i - 1], pieces[i]
-                if (notes is not None and pos[id(b[0])] in notes) or a[-1]['text'] in ENDS | STOPS or b[0]['text'] in ENDS | STOPS:
+                if (notes is not None and pos[id(b[0])] in notes) or a[-1]['text'] in cut or b[0]['text'] in cut:
                     put_space.add(pos[id(b[0])])
         for i0, i1 in zip(lp, lp[1:]):
             a, b = pieces[i0], pieces[i1]

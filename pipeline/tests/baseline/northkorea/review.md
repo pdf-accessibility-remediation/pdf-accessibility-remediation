@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run November 28, 2026, at 2:41 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.131 ($0.0005 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 2, 2026, at 10:53 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.112 ($0.0005 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 21.6s · reuse saved reply 1.2s · apply 40.9s · verify 31.6s · total 95.8s
+Time: intake 0.5s · audit 22.6s · reuse saved reply 1.1s · apply 36.9s · verify 30.0s · total 91.1s
 
 ## Overview
 
@@ -35,7 +35,7 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | Empty tags removed when proven empty: 13 removed · 1 kept: something refers to them or they carry an attribute (listed) | see §7 | [§7](#7-empty-tags-13-removed-1-kept) |
 | Every caption grouped with its figure: PDF 75 (printed 62) (caption inside root), PDF 75 (printed 62) (caption inside root) | PDF 75 (printed 62) | [§9](#9-structure-left-for-a-person) |
-| One Document root: P 707, H1 1, Figure 1, H2 10, TOC 1, H3 27, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 | see Automated Checks | [Automated Checks](#automated-checks) |
+| One Document root: H1 1, P 707, Figure 1, H2 10, TOC 1, H3 27, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 | see Automated Checks | [Automated Checks](#automated-checks) |
 | Fonts: embedded and mapped to Unicode: 1 not embedded · 0 without ToUnicode | see §5 | [§5](#5-fonts) |
 | elements still outside the Document | see §13 | [§13](#13-deferred-by-the-executor) |
 | … and 2 more | | §12 |
@@ -61,7 +61,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No link whose only text is a URL | OK | none |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
-| One Document root | **CHECK** | P 707, H1 1, Figure 1, H2 10, TOC 1, H3 27, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 |
+| One Document root | **CHECK** | H1 1, P 707, Figure 1, H2 10, TOC 1, H3 27, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
 | Headings: no skipped levels | OK | H1 1 · H2 11 · H3 27 · H4 16 |
@@ -97,9 +97,9 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | PDF 1 (printed Cover) | Cover Page of Language and Truth in North Korea
 
-Author: Sonia Ryang\x00 | Book cover: a bronze-coloured statue of a man in a long coat, one arm raised, stands over a map of the Korean peninsula whose northern part is filled with the North Korean flag (red field, white circle and red star, blue stripes) against a beige background with faint Korean characters. The title 'Language and Truth in North Korea' is at the top and the author's name, Sonia Ryang, at the bottom. |
-| PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawai‘i Press logo |
-| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons logo: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND) |
+Author: Sonia Ryang\x00 | Book cover of Language and Truth in North Korea by Sonia Ryang. A brown statue of a man with one arm raised stands over a map of the Korean peninsula in blue, with the red, white and blue North Korean flag at its center, on a beige background with faint Korean characters. |
+| PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawaiʻi Press logo |
+| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
 
 ### 2. Elements Retyped by the AI (58)
 
@@ -107,7 +107,7 @@ Check each one is (or is not) a heading as decided.
 
 | Page | Text | Before | After |
 |---|---|---|---|
-| PDF 2 (printed i) | LANGUAGE AND TRUTH IN NORTH KOREA | H1 | P |
+| PDF 4 (printed iii) | LANGUAGE AND TRUTH IN NORTH KOREA | H1 | P |
 | PDF 6 (printed v) | Contents | H1 | H2 |
 | PDF 8 (printed vii) | Acknowledgments | H1 | H2 |
 | PDF 12 (printed xi) | LANGUAGE AND TRUTH IN NORTH KOREA | H1 | P |
@@ -168,7 +168,7 @@ Check each one is (or is not) a heading as decided.
 
 ### 3. Lists and Tables
 
-- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (PDF 216 (printed 203): bibliography entries (publisher lines and '———' repeats) mis-tagged as a numbered list)
+- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (PDF 216 (printed 203): bibliography entries run together, not a numbered list)
 - Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
 - Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
 
@@ -245,10 +245,10 @@ Each item is something to look at, not a proven failure.
 
 ### 12. Deferred by the AI
 
-- **Reading order of the copyright container and the Index**: The digest shows the copyright page (Document > Article > Story) and the Index (Sect, PDF 228–236) as separate containers apart from the main run of headings and paragraphs. I can't tell from the digest whether the copyright page will be read first, in place, or last once the executor gathers root elements into the Document, so I made no move_section. A person should check where they fall. [PDF 5 (printed iv), PDF 228 (printed 215), PDF 229 (printed 216), PDF 230 (printed 217), PDF 231 (printed 218), PDF 232 (printed 219), PDF 233 (printed 220), PDF 234 (printed 221), PDF 235 (printed 222), PDF 236 (printed 223)]
-- **Split drop-cap words in the text layer**: Text extraction shows 'W riting' (Acknowledgments) and 'S onia Ryang' (About the Author) with a stray space after the initial letter. Those paragraphs are not listed in the digest, so I have no obj to target with ActualText. A person should check how a screen reader speaks them. [PDF 8 (printed vii), PDF 238 (printed 225)]
+- **Reading position of the Index container (Sect on PDF 228–236, printed 215–223)**: The reading_order shows this Sect outside the Document, listed before the front matter. Check that it ends up after the About the Author or References material in printed order once moved into the Document. [PDF 228 (printed 215), PDF 236 (printed 223)]
+- **Drop-cap words split in the text layer, e.g. 'W riting' on PDF 8 (printed vii) and 'S onia' on PDF 238 (printed 225)**: The text layer reads them as split words. The body paragraphs they begin were not individually checked. [PDF 8 (printed vii), PDF 238 (printed 225)]
 
-Reviewer note from the AI: The publisher's tags had 13 elements typed H1. I kept one H1, the title on the title page (PDF 4, printed iii), and demoted the half-title repeats on PDF 2 (printed i) and PDF 12 (printed xi) to P. Chapters, the Introduction, Conclusion and the front and back matter titles are now H2. Former H2 section heads are H3 and former H3 heads are H4, so there are no level skips. The two 'Table n.' titles on PDF 75 (printed 62) were typed H2 and are now Caption. The three figures had alt text ending in a NUL character; I replaced it with clean alt text. The two dialect tables each have one header row. Their first column (English) could be a row header, but I left it as data. The three numbered lists on PDF 86–88 (printed 73–75) look like real lists and are kept. This is a born-digital file (Aspose), not an OCR scan. The suspect-token rate probably reflects romanized Korean, not recognition errors. I found no running heads or page-number artifacts in the digest. Foreign-language runs are left for the language step.
+Reviewer note from the AI: All H1 elements were retyped per element so only the title on PDF 2 (printed i) stays H1. Contents, Acknowledgments, chapters, References, Index and About the Author are H2. Chapter sections are H3 and their subsections H4, so no level is skipped. The repeated title lines on PDF 4 (printed iii) and PDF 12 (printed xi) were demoted to P. The two table titles on PDF 75 (printed 62) were tagged H2 and are now Captions. The existing TOC/TOCI tagging was kept. The cover and logo alt text had NUL characters and was rewritten. The list on PDF 216 (printed 203) is bibliography text and was flattened; the three numbered lists on PDF 86–88 (printed 73–75) are real lists and kept. No running heads or unowned content were reported. The veraPDF check listed no fixable failures.
 
 ### 13. Deferred by the Executor
 
@@ -264,8 +264,8 @@ Reviewer note from the AI: The publisher's tags had 13 elements typed H1. I kept
 | retype → P | 2 |
 | retype → H2 | 11 |
 | retype → H3 | 27 |
-| retype → H4 | 16 |
 | retype → Caption | 2 |
+| retype → H4 | 16 |
 | flatten: false list → paragraphs | 1 |
 | table: header cells marked (work order) | 0 |
 | figure: alt text | 3 |

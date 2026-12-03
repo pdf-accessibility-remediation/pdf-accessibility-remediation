@@ -18,7 +18,7 @@ title, the XMP and the tags are the same as without it); Acrobat shows it under 
 """
 import sys, os, json, re, collections, hashlib, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, tablecells  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
@@ -543,6 +543,12 @@ def op_artifacts(spec):
     for item in spec.get('elements', []):
         o = obj(item['obj']); hit = by_obj.get(o.objgen)
         if hit is None: reject(f'artifact {item["obj"]}', 'not in the structure tree'); continue
+        if S(hit[0]) == 'Figure' and not glyphtext.is_person_decision(wo, item):   # #125 (H1): never artifact inline glyph images automatically
+            pg_g = eff_pg.get(hit[0].objgen) or min((p for p, _sk, _m in hit[2] if p), default=None)
+            if pg_g and glyph_in_text_figure(hit[0], pg_g):
+                reject(f'artifact {item["obj"]}', f'tiny glyph image inside running text on {PG(pg_g)} (Figure {item["obj"]}) refused as decoration; left for a person')
+                log.setdefault('artifact_refused_glyph_in_text', []).append({'obj': item['obj'], 'page': pg_g, 'label': item.get('label') or 'glyph'})
+                continue
         take(*hit, pikepdf.Dictionary(Type=pikepdf.Name('/' + item.get('type', 'Layout'))), item.get('label', 'element'))
     owned_now = {pm for _, _, ms in elems for pm in ms}
     elems_at = collections.defaultdict(list)        # (page, stream, MCID) -> its owning entries of elems, in elems' order
@@ -1087,6 +1093,12 @@ def op_actual_text(spec):
         shown = GT(cs)                                   # for people: a space where the print breaks onto a new line
         page = eff_pg.get(o.objgen)
         if not cs:
+            if S(o) == 'Figure' and page and glyph_in_text_figure(o, page):   # #125 (H1/M3): person-entered ActualText on a glyph-in-text Figure
+                if glyphtext.is_person_decision(wo, it):
+                    set_attr(it, '/ActualText', pikepdf.String(spoken)); ok('figure: ActualText (glyph in text)')
+                    continue
+                reject(f'actual_text {it["obj"]}', 'ActualText on a tiny glyph image requires a person in review (sponsor rule 1)')
+                res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': '', 'spoken': spoken}); continue
             reject(f'actual_text {it["obj"]}', 'no printed text found under this element to compare with (sponsor rule 1)')
             res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': '', 'spoken': spoken}); continue
         if not spoken_matches_print(spoken, cs):
@@ -1113,13 +1125,20 @@ def page_scan_figure(o, pg):
     if not ims: return False
     return keptscans.covers_page((min(i['x0'] for i in ims), min(i['top'] for i in ims), max(i['x1'] for i in ims),
                                   max(i['bottom'] for i in ims)), PL.pages[pg - 1].vis)
+def glyph_in_text_figure(o, pg):
+    """#125: True when Figure o on page pg draws a tiny image (<=18 pt) sitting inline with running text."""
+    rs = {(sk, m) for p, sk, m in desc_runs(o, eff_pg.get(o.objgen)) if p == pg}
+    ims = [i for i in PL.pages[pg - 1].images if (i.get('mcs'), i.get('mcid')) in rs]
+    if not ims: return False
+    box = [min(i['x0'] for i in ims), min(i['top'] for i in ims), max(i['x1'] for i in ims), max(i['bottom'] for i in ims)]
+    return glyphtext.is_glyph_in_text(box, PL.pages[pg - 1].chars)
 def op_alt(spec):
     for it in spec:
         o = obj(it['obj'])
         if S(o) != 'Figure': reject(f'alt {it["obj"]}', 'not a Figure'); continue
         if o.objgen in STRAY_EMPTIED and not kids(o):            # #168: it pointed only at a blank page image the tagger left out
             reject(f'alt {it["obj"]}', 'the figure holds nothing: its only reference pointed at no drawn content (removed)'); continue
-        if KEPT_SCANS and not it.get('changed_by') and not str(it.get('why') or '').startswith(('added by ', 'added in review')):
+        if KEPT_SCANS and not glyphtext.is_person_decision(wo, it):
             pg = eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None)   # a person's addition or change stands
             if pg in KEPT_SCANS and page_scan_figure(o, pg):   # the kept page scan itself (review 08 H1: not another figure on the
                 why = keptscans.copied_text(it['alt'], ''.join(c['text'] for c in PL.pages[pg - 1].chars))   # page): its alt must

@@ -538,7 +538,8 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             return grow and adjacent is not None and a['mcid'] is not None and b['mcid'] is not None and a['mcid'] != b['mcid'] \
                 and adjacent(a['mcid'], b['mcid']) and not RUN_END.search(a['all']) and not RUN_OPEN.match(b['all']) and a.get('hy_to') is not b \
                 and not piece(j) and not piece(j + 1) \
-                and not any(x.get('hy_to') or x.get('half_cls') for x in (a, b))   # half of a word broken at a line end ("socie-" "ty")
+                and not any(x.get('hy_to') or x.get('half_cls') for x in (a, b)) \
+                and is_italic(a) == is_italic(b)   # #189: a roman-to-italic font switch separates English prose from an italicized foreign term
         while j + 1 < len(words) and words[j + 1].get('cls') and (words[j + 1]['mcid'] == words[j]['mcid'] or next_run(j)) and not words[j].get('half_cls') \
                 and not phrase_end(j) and real(words[j + 1]):           # a phrase ends at the second half of a broken word (#140): its form stays the first half's;
             j += 1                               # and at a comma or semicolon (L3)

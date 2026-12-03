@@ -11,10 +11,10 @@
     "display_doc_title": true
   },
   "retype": [
-    {"obj": "2855 0", "type": "P", "why": "half-title repeat of the book title on PDF 2 (printed i); only one H1 should remain"},
-    {"obj": "3332 0", "type": "P", "why": "half-title repeat of the book title on PDF 12 (printed xi)"},
-    {"obj": "3216 0", "type": "H2", "why": "front matter title: Contents"},
-    {"obj": "3318 0", "type": "H2", "why": "front matter title: Acknowledgments"},
+    {"obj": "2856 0", "type": "P", "why": "title-page repeat of the book title; only one H1"},
+    {"obj": "3332 0", "type": "P", "why": "half-title repeat of the book title; only one H1"},
+    {"obj": "3216 0", "type": "H2"},
+    {"obj": "3318 0", "type": "H2"},
     {"obj": "3333 0", "type": "H2"},
     {"obj": "3349 0", "type": "H2"},
     {"obj": "3277 0", "type": "H2"},
@@ -24,7 +24,6 @@
     {"obj": "4046 0", "type": "H2"},
     {"obj": "4304 0", "type": "H2"},
     {"obj": "4594 0", "type": "H2"},
-
     {"obj": "3441 0", "type": "H3"},
     {"obj": "3423 0", "type": "H3"},
     {"obj": "3393 0", "type": "H3"},
@@ -52,7 +51,8 @@
     {"obj": "3997 0", "type": "H3"},
     {"obj": "4012 0", "type": "H3"},
     {"obj": "4037 0", "type": "H3"},
-
+    {"obj": "3723 0", "type": "Caption", "why": "table title, not a section heading"},
+    {"obj": "12107 0", "type": "Caption", "why": "table title, not a section heading"},
     {"obj": "3809 0", "type": "H4"},
     {"obj": "3816 0", "type": "H4"},
     {"obj": "3828 0", "type": "H4"},
@@ -68,37 +68,34 @@
     {"obj": "3965 0", "type": "H4"},
     {"obj": "3972 0", "type": "H4"},
     {"obj": "3975 0", "type": "H4"},
-    {"obj": "3979 0", "type": "H4"},
-
-    {"obj": "3723 0", "type": "Caption", "why": "Table 1 title (9 pt, not bold) tagged as a heading; it is a table caption"},
-    {"obj": "12107 0", "type": "Caption", "why": "Table 2 title tagged as a heading; it is a table caption"}
+    {"obj": "3979 0", "type": "H4"}
   ],
   "flatten": [
-    {"obj": "4166 0", "why": "PDF 216 (printed 203): bibliography entries (publisher lines and '———' repeats) mis-tagged as a numbered list"}
+    {"obj": "4166 0", "why": "PDF 216 (printed 203): bibliography entries run together, not a numbered list"}
   ],
   "tables": [
-    {"obj": "12035 0", "title_rows": 0, "header_rows": 1, "header_cols": 0},
-    {"obj": "12180 0", "title_rows": 0, "header_rows": 1, "header_cols": 0}
+    {"obj": "12035 0", "header_rows": 1, "header_cols": 0, "why": "Table 1, row 0 names the columns; its title is the Caption before it"},
+    {"obj": "12180 0", "header_rows": 1, "header_cols": 0, "why": "Table 2, row 0 names the columns; its title is the Caption before it"}
   ],
   "alt": [
-    {"obj": "10770 0", "alt": "Book cover: a bronze-coloured statue of a man in a long coat, one arm raised, stands over a map of the Korean peninsula whose northern part is filled with the North Korean flag (red field, white circle and red star, blue stripes) against a beige background with faint Korean characters. The title 'Language and Truth in North Korea' is at the top and the author's name, Sonia Ryang, at the bottom."},
-    {"obj": "3200 0", "alt": "University of Hawai‘i Press logo"},
-    {"obj": "18134 0", "alt": "Creative Commons logo: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND)"}
+    {"obj": "10770 0", "alt": "Book cover of Language and Truth in North Korea by Sonia Ryang. A brown statue of a man with one arm raised stands over a map of the Korean peninsula in blue, with the red, white and blue North Korean flag at its center, on a beige background with faint Korean characters."},
+    {"obj": "3200 0", "alt": "University of Hawaiʻi Press logo"},
+    {"obj": "18134 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"}
   ],
   "move_to_document_start": ["10770 0"],
   "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "Reading order of the copyright container and the Index",
-      "why": "The digest shows the copyright page (Document > Article > Story) and the Index (Sect, PDF 228–236) as separate containers apart from the main run of headings and paragraphs. I can't tell from the digest whether the copyright page will be read first, in place, or last once the executor gathers root elements into the Document, so I made no move_section. A person should check where they fall.",
-      "pages": [5, 228, 229, 230, 231, 232, 233, 234, 235, 236]
+      "what": "Reading position of the Index container (Sect on PDF 228–236, printed 215–223)",
+      "why": "The reading_order shows this Sect outside the Document, listed before the front matter. Check that it ends up after the About the Author or References material in printed order once moved into the Document.",
+      "pages": [228, 236]
     },
     {
-      "what": "Split drop-cap words in the text layer",
-      "why": "Text extraction shows 'W riting' (Acknowledgments) and 'S onia Ryang' (About the Author) with a stray space after the initial letter. Those paragraphs are not listed in the digest, so I have no obj to target with ActualText. A person should check how a screen reader speaks them.",
+      "what": "Drop-cap words split in the text layer, e.g. 'W riting' on PDF 8 (printed vii) and 'S onia' on PDF 238 (printed 225)",
+      "why": "The text layer reads them as split words. The body paragraphs they begin were not individually checked.",
       "pages": [8, 238]
     }
   ],
-  "notes_for_reviewer": "The publisher's tags had 13 elements typed H1. I kept one H1, the title on the title page (PDF 4, printed iii), and demoted the half-title repeats on PDF 2 (printed i) and PDF 12 (printed xi) to P. Chapters, the Introduction, Conclusion and the front and back matter titles are now H2. Former H2 section heads are H3 and former H3 heads are H4, so there are no level skips. The two 'Table n.' titles on PDF 75 (printed 62) were typed H2 and are now Caption. The three figures had alt text ending in a NUL character; I replaced it with clean alt text. The two dialect tables each have one header row. Their first column (English) could be a row header, but I left it as data. The three numbered lists on PDF 86–88 (printed 73–75) look like real lists and are kept. This is a born-digital file (Aspose), not an OCR scan. The suspect-token rate probably reflects romanized Korean, not recognition errors. I found no running heads or page-number artifacts in the digest. Foreign-language runs are left for the language step."
+  "notes_for_reviewer": "All H1 elements were retyped per element so only the title on PDF 2 (printed i) stays H1. Contents, Acknowledgments, chapters, References, Index and About the Author are H2. Chapter sections are H3 and their subsections H4, so no level is skipped. The repeated title lines on PDF 4 (printed iii) and PDF 12 (printed xi) were demoted to P. The two table titles on PDF 75 (printed 62) were tagged H2 and are now Captions. The existing TOC/TOCI tagging was kept. The cover and logo alt text had NUL characters and was rewritten. The list on PDF 216 (printed 203) is bibliography text and was flattened; the three numbered lists on PDF 86–88 (printed 73–75) are real lists and kept. No running heads or unowned content were reported. The veraPDF check listed no fixable failures."
 }
 ```
