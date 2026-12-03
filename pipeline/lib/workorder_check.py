@@ -3,7 +3,7 @@
 decide.py runs them on the model's reply; review_workorder.py runs the same checks on a work order a person has
 reviewed, so an edit is held to the same rules as the AI's decision.
 
-    dropped = check(wo, digest, not_sent, words_sent, order=None)
+    dropped = check(wo, digest, not_sent, words_sent, order=None, tables=None)
     dropped = check_language_parts(wo, pages, places=None)     (also run by check(); #118, language tagging)
 
 wo is changed in place: items that fail are removed and listed in `dropped` as {where, item, why}.
@@ -13,9 +13,12 @@ order: the audit's full reading order (fulltext.json's reading_order), for the s
 digest's reading_order lines are used. A move is kept only when the audit finds a section read out of place
 (lib/readorder.py) inside its pages, or at the page it lands before (of two swapped sections, either may be the one
 flagged): a move the audit gives no reason for only re-nests a section or leaves it where it is.
+tables: the audit's table layout (fulltext.json's table_layout, #82): each `tables` reading is tried on its table's cells
+with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's sentence, and its `code` and `row` (from 0)
+beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
 import re, unicodedata
-from lib import readorder, langtag, langreq
+from lib import readorder, langtag, langreq, tablegrid
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
 KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'actual_text', 'retype', 'flatten', 'alt',
@@ -36,7 +39,7 @@ def distance(ocr, reading):
         row = new
     return row[-1]
 
-def check(wo, digest, not_sent, words_sent, order=None):
+def check(wo, digest, not_sent, words_sent, order=None, tables=None):
     N = digest['source']['pages']
     objs = ({e['obj'] for e in digest['elements']} | {f['obj'] for f in digest['figures']} | {h['obj'] for h in digest.get('headings', [])}
             | {c['obj'] for c in digest.get('heading_candidates', [])})
@@ -45,7 +48,7 @@ def check(wo, digest, not_sent, words_sent, order=None):
     styles = {s['style'] for s in digest['styles']}
     words = {w['id']: w for w in digest.get('ocr_words') or []}
     dropped = []
-    def drop(where, item, why): dropped.append({'where': where, 'item': item, 'why': why})
+    def drop(where, item, why, **more): dropped.append({'where': where, 'item': item, 'why': why, **more})
     def page_ok(p): return isinstance(p, int) and 1 <= p <= N
     BACKWARDS = 'the first page is after the last'      # #59: each number in range, and the range in order
     def range_why(ps, bad='bad page range'):
@@ -87,6 +90,8 @@ def check(wo, digest, not_sent, words_sent, order=None):
             wo[key] = keep(key, wo[key], lambda it: None if it.get('obj') in objs else 'unknown obj')
     if 'actual_text' in wo:                     # #59: empty spoken text reads the passage as silence
         wo['actual_text'] = keep('actual_text', wo['actual_text'], lambda it: None if isinstance(it.get('text'), str) and it['text'].strip() else 'empty spoken text')
+        deco_at = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}   # #125 (M3)
+        wo['actual_text'] = keep('actual_text', wo['actual_text'], lambda it: 'the same order marks this figure as decoration' if it.get('obj') in deco_at else None)
     if 'retype' in wo: wo['retype'] = keep('retype', wo['retype'], lambda it: None if it.get('type') in ALLOWED else 'type not allowed')
     if 'alt' in wo:
         figs = {f['obj'] for f in digest['figures']}
@@ -152,6 +157,18 @@ def check(wo, digest, not_sent, words_sent, order=None):
                             else 'no header rows or columns' if not (it.get('header_rows', 0) or it.get('header_cols', 0)) else None)
         seen_t = set()
         wo['tables'] = keep('tables', wo['tables'], lambda it: 'the same table twice' if it['obj'] in seen_t else seen_t.add(it['obj']))
+        fitting = []
+        for it in wo['tables']:                 # #82: the reading tried on the real cells of the table, as apply.py will see them
+            lay = (tables or {}).get(it['obj'])
+            try:
+                if not lay: raise LookupError
+                plan = tablegrid.plan([[tablegrid.Cell(*c) for c in r] for r in lay['rows']], group_rows=it.get('group_rows') or (),
+                                      repeat_rows=it.get('repeat_rows') or (), **{k: it.get(k, 0) for k in ('title_rows', 'note_rows', 'header_rows', 'header_cols')})
+                tablegrid.check_leaving(plan, lay.get('caption'), lay.get('other_rows') or (), lay.get('link_rows') or (), lay.get('nopage_rows') or ())
+            except tablegrid.Refused as e: drop('tables', it, str(e), code=e.code, row=e.row); continue
+            except (LookupError, TypeError, ValueError): pass       # no layout, or one this version can't read: left to apply.py
+            fitting.append(it)
+        wo['tables'] = fitting
     if isinstance(wo.get('document'), dict) and 'lang' in wo['document']:     # a BCP 47 tag; spelling tidied (en_US -> en-US), never guessed
         from . import langtag
         tag = langtag.norm(wo['document']['lang'])

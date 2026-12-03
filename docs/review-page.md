@@ -40,7 +40,7 @@ Ctrl+C stops it without finishing. Your choices are saved to `review_decisions.j
 
 ### 3. Review the decisions
 
-Enter your name, then go through the cards. Each decision has **Approve**, **Change** or **Reject**, and a note. Deferrals and the AI's note to the reviewer have **Seen** only, because nothing applies them. **Add a decision** adds what the AI left out (see [Adding a decision](#adding-a-decision)).
+Enter your name, then go through the cards. A review page opened from the app may start with a name already in the box, the default set on the [Settings page](home-settings.md#batch-size-upload-size-and-reviewer-name); a name saved for this review wins. Each decision has **Approve**, **Change** or **Reject**, and a note. Deferrals and the AI's note to the reviewer have **Seen** only, because nothing applies them. **Add a decision** adds what the AI left out (see [Adding a decision](#adding-a-decision)).
 
 - **Saving is automatic;** there is no Save button (see [Saving](#saving)).
 - **Each choice is checked as it is saved,** with the same rules `decide.py` uses on the AI's reply (see [Checks as you go](#checks-as-you-go)). A choice the check doesn't accept is marked on its card, with a message under the field saying what to change. An example is `english` as a language, which is not a language tag. **Finish Review** refuses while any choice needs fixing.
@@ -120,10 +120,20 @@ They are not in `review.md`.
 
 A run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)) starts with two more sections: **Edited by Hand** (a card for each figure the edit touched, with an **Add Alt Text** button) and a read-only **Earlier Review** (the decisions of the run it came from, already in the file).
 
-There are three views of the decisions:
-- **Check these first:** the decisions most worth checking (below).
+**Show** in the header picks a view of the decisions:
+- **Check First:** the decisions most worth checking (below).
 - **All** lists every decision by kind.
-- **Not reviewed** lists what is left.
+- **Not Reviewed** lists what is left.
+- **Changed**, **Rejected** and **Approved** list the decisions with that choice. Approved includes the cards marked **Seen**.
+- **Added by You** lists your additions.
+- **Needs Fixing** lists the cards the check marks (see [Checks as you go](#checks-as-you-go)).
+- **Set in an Earlier Session**, in a review opened again, lists the choices still as an earlier session left them (see [Reviewing again](review-again.md#what-the-page-shows)).
+
+Each view after All shows its count, for example "Changed (4)", updated as you work (#58). A card whose choice you change stays in the view until you pick the view again, so it never disappears while you work on it. An empty view says "Nothing to show here" and why.
+
+Choosing a view keeps the focus on it, and a screen reader says how many cards are shown. This browser remembers the view, as it does **Hide Header**.
+
+The views after All list cards only: the **Edited by Hand** and **Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
 
 A **page index** at the side lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it (round 38, Patrick).
 
@@ -170,7 +180,8 @@ The box for a new value appears only when **Change** is selected. Edits are limi
 - a heading level from a list (H1–H6, P, Span, Caption, Note, Div), with a warning on a style mapping saying how many elements it changes
 - alt text, spoken text and OCR readings as text
 - the language from a list of named languages (English, English (US), Hawaiian, Japanese, …), or **Other**, which shows a box for a language tag such as `en-AU`. A tag that is not in the list opens under **Other**, kept exactly as it was.
-- table header rows and columns from two lists, 0–3
+- a table's reading: **Title Rows**, **Header Rows**, **Header Columns** and **Note Rows** from lists, 0–3, and **Group Rows** and **Repeated Header Rows** as row numbers separated by commas (see [row reading](glossary.md)). A value that is not a whole number shows its problem under the field.
+- the table's rows, listed on its card with their numbers, so you can count them from 1: the first rows, the last rows, and the rows that hold one thing, at most 14
 - a section move's pages as page numbers (the boxes take digits only)
 
 Artifact rules, reading-order decisions other than a section move, and the remaining keys (`sections`, `links` and the like) can only be approved or rejected. To edit a rule's pattern, edit `workorder.json` by hand (see [Without the page](review-again.md#without-the-page)).
@@ -660,6 +671,7 @@ Every save also runs the check: the same rules `decide.py` uses on the AI's repl
 - **Under the field.** A message says what is wrong and what to do, for example "Choose a language from the list, or choose Other and type a language tag such as en-US or haw."
 - **For screen readers,** the field is marked invalid and the message is tied to it, so it is read when the field has focus. When the card's value is not shown (the choice is **Approve**), the message is tied to the card's choices instead. For a section move, only the page box that is wrong is marked.
 - **Not while you type.** A new message waits until you leave the card, or stop typing for about a second, so a half-typed page number is not flagged. Leaving the card (Tab, or a click elsewhere) saves your change at once, so its message shows almost immediately. A problem you fix clears at once.
+- **A table reading that doesn't fit the table.** The check tries the table's header rows and columns, with any title, note, group and repeated header rows the AI read, on the table's real cells. When they don't fit, the card says why and names the row as counted on the page, from 1: "Row 1 is read as a title, note or group row but holds more than one thing". Finish Review waits until the choice is changed or rejected. A PDF audited before the page kept each table's cells is not tested here; the report lists a table that is refused later.
 - **Choices that clash** are a conflict: each card involved shows the message, with links to the others. Examples: two section moves whose pages overlap, a table that is both given headers and flattened, an addition the AI already decided.
 - **Choices you didn't make.** The check can flag one of the AI's choices that you never touched (it judges section moves against the full reading order), or a choice carried over from an earlier session that is no longer accepted. Its message adds "reject it to continue, or change it". **Reject** is on the card.
 - **Alt text on a page scan kept as a picture.** For a figure intake kept because its scan holds more than text, the AI's alt text may not repeat the page's own printed text (20 or more characters), or hold Chinese, Japanese or Korean characters the page's text lacks. The card says which, in one of two texts, each opening with what was found: "This alt text repeats the page's own printed text. This page is a scan kept as a picture: its alt text should describe the picture…", or "This alt text holds Chinese, Japanese or Korean characters that the page's OCR text lacks. The AI must not write the book's text…"; both end with what to do ("Select "Change" and describe the picture, or select "Reject" when the image is only printed text."), with no further line after it. **Finish Review** waits until the alt text is changed or rejected. Alt text you write or change yourself is not checked: the rule limits the AI, not a person (apply.py's check skips it too).
@@ -680,8 +692,10 @@ In a run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md
 |---|---|---|
 | Heading or tag change (`retype`) | an element the audit listed (headings, heading candidates, other elements) that the AI did not retype | a level from the list |
 | Alt text (`alt`) | a figure with no alt text from the AI, including figures whose images were not sent | text |
+| Spoken text (glyph in text) (`actual_text`) | a tiny inline glyph image inside running text (`glyph_in_text`, #125) that has no spoken text yet | the exact printed character(s) |
+| Mark as decoration (`decoration`) | a tiny inline image flagged `glyph_in_text` (#125) that is truly a decorative ornament with no meaning | short label (for example `ornament`) |
 | Alt text, whole page (`page_figures`) | a whole-page figure with no alt text from the AI | text |
-| Table headers (`tables`) | a table the AI neither gave headers nor flattened | header rows and columns, 0–3 |
+| Table rows and headers (`tables`) | a table the AI neither gave headers nor flattened | title, header and note rows and header columns, 0–3; group and repeated header rows, row numbers |
 | Style mapping (`rolemap`) | a text style (mapped to a heading, P, Span and the like) the AI did not map | a level from the list |
 | Document (`document`) | the title or language, when the AI did not set it | text, or a language tag |
 | OCR words (`ocr_words`) | a word form the audit flagged that the AI gave no reading, including words whose sheet was not sent | the word as printed |
@@ -699,12 +713,13 @@ For example, after changing a half-title (PDF 2) from H1 to P on its card, add a
 In the Finish dialog and at **Finish**, the work order as it would be applied is checked for things that are still missing. Gaps don't block the review: you can add what is missing, or finish and give a reason.
 
 - **H1:** no element would be an H1, or more than one would. The count combines style mappings and single-element retypes. It is approximate, because the audit lists element counts per style; `review.md` has the exact count after the run.
+- **Tiny glyph images without spoken text (`glyphs_without_text`, #125):** inline glyph images inside running text that have neither spoken text (`/ActualText`), alt text, nor a reviewer decoration override. Its **Add** link opens the Spoken text (glyph in text) form.
 - **Figures without alt text** that are not marked as decoration. A figure past the first request's 100 images gets its alt text from a figure request (see [Files](files.md)). What is left are figures whose figure request did not finish, or every figure past 100 with `FIGURE_PASSES=off` (in an earlier test book that was 443 of 543 figures). The alt texts the figure requests wrote are decisions on the page like any other. The line names the pages, not the objects ("90 figures with no alt text and not marked as decoration, on PDF 26, 27, 34, …"); the object numbers stay in the review record and the logs.
 - **Whole-page figures without alt text.**
 - **No document title** once the order is applied: neither the order nor the PDF has one (WCAG 2.4.2). Its **Add** link opens the Document form.
 - **Alt text a reader can't use:** a placeholder ("image", "figure 3", "picture"), a file name ("IMG_2041.jpg"), the caption beside the figure repeated word for word, or more than 300 characters (a longer description belongs in the text or a caption).
 - **Heading levels that skip** (an H2 followed by an H4), in page order, with the order's retypes and style mappings applied. The order within a page is approximate.
-- **Header columns the executor will refuse:** a table with as many header columns as a row has cells, or more, from the audit's first rows and column count.
+- **Header columns that don't fit:** a table with as many header columns as a row has cells, or more, from the audit's first rows and column count. This guess is for a PDF whose table cells were not kept; otherwise the table card shows the exact problem (above).
 
 The line beside **Finish Review** counts the open gaps ("1 gap open"). The Finish dialog lists each gap with an **Add** link that closes the dialog and opens the form at the right kind.
 
@@ -720,8 +735,11 @@ When the run stops, it keeps:
 - `timing.json`: the time of each step so far. The second call adds its own, so the record has the whole run's.
 - `timing_peak.json`: each step's peak memory in bytes, written by the step itself at exit (`lib/peak.py`, #167), kept and added to the same way. report.py puts it in record.json as `timing_peak_gb`, beside `timing_seconds`, and removes the file.
 - `review_stop.json`: what the app's **Apply** needs to run the same second call. That is the original's path, the name and the settings it was run with (`OCR_LANG`, `INTAKE_REUSE`, `INTAKE` and `OUT`). The report removes it.
+- `trial_lang.json`: the compact language-tag reachability result from the unified trial pass (`lib/langtrial.py`, #187) written by `dry_run()` during `--prepare` so the first review greys out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs). Removed by `report.py` once a real result is built.
 
 The app's Apply runs the second call in the run's own folder (`RUN_DIR`). It finds the original from `review_stop.json`, or, if that file has moved, by its sha256 in the folder of original PDFs or of uploads.
+
+The **Show** views (#58) are worked out in the page from the choices alone, in one block (`inView`, `viewCounts`) that `tests/test_review_views.py` runs through node. Needs Fixing follows the marks each save's check returns. A reopened session's page data carries `session.start`, each preloaded choice in the page's format (`sessions.preloaded`). A card is listed under Set in an Earlier Session while its status, value and note equal it, the same test Finish uses to keep a choice's earlier session. The chosen view is kept in the browser's `review:view`.
 
 Saving uses `POST /keep`, under the server's write lock. One review at a time is enforced by `reviews/.lock`, held from the moment the page opens until the re-apply ends.
 
@@ -754,12 +772,12 @@ The logic is in `pipeline/review/core.py`, apart from the web layer (`server.py`
 
 - **Items** (`review_items.json`, from `core.build_items`): `{id, key, kind, label, page, page_label, pages, before, ai, edit, options, context, priority, images, loc, field}`.
   - `id` is stable for a given AI work order (`retype:1154 0`, `rolemap:H4`, `alt:4081 0`, `document.title`, `artifacts.text_rules:0`, `deferrals:2`, `key:sections`).
-  - `edit` is `level`, `text`, `lang`, `table` or null (approve or reject only).
+  - `edit` is `level`, `text`, `lang`, `table` or null (approve or reject only). A `table` card's value has six fields (`core.table_value`): `header_rows`, `header_cols`, `title_rows`, `note_rows` and the row lists `group_rows`, `repeat_rows`. A list is the work order's (rows from 0); a string is what the reviewer typed, counted from 1, and `core._rows` turns it into the work order's rows, keeping anything that is not a whole number for the check to refuse (#82).
 - **Decisions** (`review_decisions.json`, taken by `core.apply_decisions`): `{id: {status: approved | changed | rejected | seen, value?, note?}}`. `value` has the item's `ai` shape.
 - **Addable targets** (`review_items.json` → `addable`, from `core.addable`): `{kind: [{id, kind, target, label, page, page_label, before, default, edit, options, context, images}]}`. `id` is `add:<kind>:<target>`, for example `add:retype:1155 0`.
 - **Additions** (`review_decisions.json` → `additions`, taken by `core.add_entries`): `[{kind, target, value, note?}]`. `value` has the target's `default` shape. `add_entries` returns what it refused, `[{id, why}]`.
 - **Problems** (`core.problems(R, ai_wo, items, decisions, additions, adds, reviewer, set_in)`, returned by `/keep`, `/save` and a refused `/finish` as `problems`): `{fields: [{card, why, fix, origin, parts?}], conflicts: [{cards, why, fix, origin}], unplaced: [{where, why, fix}]}`.
-  - `why` is the check's reason as recorded, and `fix` what to do in plain words (`core.FIX`).
+  - `why` is the check's reason as recorded, and `fix` what to do in plain words (`core.FIX`). A table reading that doesn't fit its table (#82) comes with a `code` and `row` (from 0) in the dropped entry: `core.fix(why, pages, code, row)` then takes its text from `core.TABLE_FIX` (one for each of `tablegrid.CODES`, with the row counted from 1). `core.check` hands the check each table's cells from `fulltext.json`'s `table_layout`; without it (a PDF pinned before #82) the reading is checked as before.
   - `origin` is `review`, `earlier` or `ai`.
   - `parts` names a move's wrong page boxes (`a`, `b`, `before_page`).
   - `/finish` answers `needs: "invalid"` while `fields` or `conflicts` is non-empty; `unplaced` never blocks it.

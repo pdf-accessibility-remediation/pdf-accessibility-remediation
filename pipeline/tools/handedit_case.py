@@ -1,6 +1,7 @@
 """handedit_case.py: a real book edited by hand and brought back for review (handedit.py import, #62). No model, no cost.
 
-    python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check]
+    python3 tools/handedit_case.py [--book hawaii3] [--out DIR] [--ai-check [--ask]]
+    python3 tools/handedit_case.py --base original [--book hawaii3] [--out DIR]
     python3 tools/handedit_case.py --case reorder [--book hawaii3] [--out DIR] [--ai-check]
     python3 tools/handedit_case.py --case table [--edit header|scope] [--book migrant] [--out DIR] [--ai-check]
 
@@ -21,6 +22,18 @@ Checks, PASS or FAIL each:
 --ai-check (#100) adds the AI's check of the hand edit with a saved reply, written here from the figure's own id, so it costs nothing
 (handedit_check.py --reply): its draft must be the card's default, marked as the AI's; the person approves it as it is, and
 review.md says so ("drafted by the AI, approved by …"); record.json holds the check and the run's total cost stays $0.
+--ai-check --ask (#179): the first saved reply defers the figure (with its id), so its card has no draft and says why; then a request
+(handedit_check.py --ask alt:<id> --hint …, a second saved reply, no cost) drafts it: the card's default is the second draft with the
+AI's concern, the deferral is gone, the first check's answers stay, record.json holds the check and its one request, and the cost is $0.
+--base original (#105): the ORIGINAL is exported and edited (one figure's image replaced, and its objects renumbered as an
+editor's save does), then brought back with --base original. Checks: the earlier decisions came back by content (run.json `carry`: how many
+were carried, how many not, and that the carried targets are not the earlier object numbers); the replaced figure's alt text is not
+among them and the review gap names it; the carried alt texts of the unchanged figures are in the result; apply.py failed nothing.
+With an untagged book (--book ilokano) the original has no figures: any large image is replaced, intake tags both files, and the
+figure-specific checks are left out (28 of 29 carried on ilokano). No AI call; image case only, without --ai-check.
+--insert-page start|middle|end (#195, with --base original): one page of text with no tags is also added to the edited copy. Checks: the added
+page is in the import's page map and the carry's; the contents pages of the earlier work order moved with their pages; only the replaced figure
+is listed as changed and none lost (the pages after the added one are not read as changed); everything carried by content still is.
 --case reorder (#101): instead of an image, the copy's tag tree is edited as in Acrobat's Order panel: one section swapped
 with the next one under its host (tools/reorder_case.py's shuffle; the pages do not change). Checks: import lists the
 reading order changed on the swapped sections' pages and nothing else (no figure, text, table, heading or removed tag);
@@ -57,8 +70,26 @@ def run(args, **kw):
     if r.returncode != 0: print(r.stdout[-3000:], r.stderr[-3000:], sep='\n'); sys.exit(f'failed: {" ".join(map(str, args[:3]))} …')
     return r
 
-def swap_one(src, dst):
+core_keys = ('alt', 'retype', 'actual_text', 'tables', 'flatten', 'keep_lists')
+
+def swap_any(src, dst, renumber=False):
+    """An untagged original has no figures: replace the first image of at least 100 x 100 pixels with a solid one of the same size,
+    renumbering as swap_one does. Returns the page."""
+    pdf = pikepdf.open(src)
+    for n, pg in enumerate(pdf.pages, 1):
+        for _, x in ((pg.obj.get('/Resources') or {}).get('/XObject') or {}).items():
+            if str(x.get('/Subtype')) == '/Image' and int(x.Width) >= 100 and int(x.Height) >= 100:
+                x.write(b'\x20\xa0\x60' * (int(x.Width) * int(x.Height)))
+                for k in ('/Filter', '/DecodeParms', '/SMask', '/Mask', '/Decode'):
+                    if k in x: del x[k]
+                x.ColorSpace = pikepdf.Name.DeviceRGB; x.BitsPerComponent = 8
+                if renumber: pdf.Root.Fillers = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(Filler=True)) for _ in range(5)])
+                pdf.save(dst); return n
+    sys.exit('no image of at least 100 x 100 pixels in this PDF')
+
+def swap_one(src, dst, renumber=False):
     """Replace the first figure's image (one that has alt text and one image stream) with a solid image of the same size.
+    renumber: filler objects in the catalog, so the save gives every object another number (as an editor's save does, #105).
     Returns (page, alt)."""
     figs = [f for f in handedit.figures(src) if f['alt'] and len(f['shas']) == 1 and f['shas'][0]]
     if not figs: sys.exit('no figure with alt text and one image in this book')
@@ -80,13 +111,30 @@ def swap_one(src, dst):
     for k in ('/Filter', '/DecodeParms', '/SMask', '/Mask', '/Decode'):
         if k in im: del im[k]
     im.ColorSpace = pikepdf.Name.DeviceRGB; im.BitsPerComponent = 8
+    if renumber: pdf.Root.Fillers = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(Filler=True)) for _ in range(5)])   # keys are written in order: these come first
     pdf.save(dst)
     return f['page'], f['alt']
 
+def insert_page(path, where):
+    """Put one new page (a line of text drawn as decoration) into `path` at its start, middle or end, in place (#195). Returns its 0-based index."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        at = {'start': 0, 'middle': len(pdf.pages) // 2, 'end': len(pdf.pages)}[where]
+        font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
+        box = [float(x) for x in pdf.pages[0].MediaBox]
+        pdf.pages.insert(at, pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=box, Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)),
+                         Contents=pikepdf.Stream(pdf, b'/Artifact BMC BT /F1 14 Tf 72 500 Td (A page added by hand in the test.) Tj ET EMC'))))   # decoration: no tag needed
+        pdf.save(path)
+    return at
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument('--book', default='hawaii3'); ap.add_argument('--out'); ap.add_argument('--ai-check', action='store_true')
+    ap = argparse.ArgumentParser(); ap.add_argument('--book', default='hawaii3'); ap.add_argument('--out'); ap.add_argument('--ai-check', action='store_true'); ap.add_argument('--ask', action='store_true')
+    ap.add_argument('--base', choices=('output', 'original'), default='output')
+    ap.add_argument('--insert-page', choices=('start', 'middle', 'end'), help='also add one page to the edited copy (#195)')
     ap.add_argument('--case', choices=('image', 'reorder', 'table'), default='image'); ap.add_argument('--edit', choices=('header', 'scope'), default='header')
     a = ap.parse_args()
+    if a.ask and not (a.ai_check and a.case == 'image'): ap.error('--ask goes with --ai-check, for the image case')
+    if a.insert_page and (a.base != 'original' or a.case != 'image' or a.ai_check): ap.error('--insert-page goes with --base original, the image case, without --ai-check')
+    if a.base == 'original' and (a.case != 'image' or a.ai_check): ap.error('--base original goes with the image case, without --ai-check')
     reply = os.path.join(PIPE, 'tests', 'baseline', a.book, 'reply.txt')
     if not os.path.exists(reply): sys.exit(f'no saved reply for {a.book} in tests/baseline/')
     out = os.path.abspath(a.out) if a.out else tempfile.mkdtemp(prefix='handedit-case-')   # every command below runs in pipeline/ (#144)
@@ -99,36 +147,82 @@ def main():
     P = os.path.join(runs, a.book, 'parent'); prec = json.load(open(os.path.join(P, 'record.json'), encoding='utf-8'))
     res = os.path.join(P, prec['document']['output']); res_sha = sha(res)
     copy = os.path.join(out, 'copy.pdf'); edited = os.path.join(out, 'edited.pdf')
-    run([sys.executable, 'handedit.py', 'export', P, '--to', copy, '--by', 'handedit_case'])
+    orig = a.base == 'original'
+    run([sys.executable, 'handedit.py', 'export', P, '--to', copy, '--by', 'handedit_case'] + (['--original', '--pdf', sample(a.book)] if orig else []))
     if a.case == 'table': return table(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails)
     if a.case == 'reorder': return reorder(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails)
-    page, old_alt = swap_one(copy, edited); ed_sha = sha(edited)
-    print(f'▶ replaced the image of a figure on PDF {page}; import --to review')
-    run([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'handedit_case', '--note', f'replaced the image on PDF {page}', '--label', 'he'])
+    bare = orig and not handedit.figures(sample(a.book))               # an untagged original: intake tags it, and no earlier figure holds the image
+    page, old_alt = (swap_any(copy, edited, renumber=True), None) if bare else swap_one(copy, edited, renumber=orig)
+    ins = insert_page(edited, a.insert_page) if a.insert_page else None
+    if ins is not None and ins < page: page += 1                               # the figure's page in the edited PDF
+    ed_sha = sha(edited)
+    print(f'▶ replaced the image of a figure on PDF {page}; import --to review' + (' --base original' if orig else ''))
+    run([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'handedit_case', '--note', f'replaced the image on PDF {page}', '--label', 'he']
+        + (['--base', 'original', '--base-pdf', sample(a.book)] if orig else []))
     C = os.path.join(runs, a.book, 'he')
     he = json.load(open(os.path.join(C, '_handedit', 'hand_edit.json'), encoding='utf-8'))
-    check([f['page'] for f in he['figures_changed']] == [page] and he['input'] and not he['alt_not_removed'],
-          f'import lists the one figure on PDF {page} and removed its alt ({len(he["figures_changed"])} listed)')
+    if not bare: check([f['page'] for f in he['figures_changed']] == [page] and he['input'] and not he['alt_not_removed'],
+                       f'import lists the one figure on PDF {page} and removed its alt ({len(he["figures_changed"])} listed)')
     digest = json.load(open(os.path.join(C, '_audit', 'digest.json'), encoding='utf-8'))
     wo_p = os.path.join(C, 'workorder.json'); wo = json.load(open(wo_p, encoding='utf-8'))
     gap = next((g for g in core.gaps(wo, digest) if g['id'] == 'figures_without_alt'), None)
     new_bare = [o for o in (gap or {}).get('objs', []) if (next((f for f in digest['figures'] if f['obj'] == o), {}) or {}).get('page') == page]
-    check(len(new_bare) == 1, f'the review gap names the figure on PDF {page} ({len((gap or {}).get("objs", []))} figures without alt in all)')
+    if not bare: check(len(new_bare) == 1, f'the review gap names the figure on PDF {page} ({len((gap or {}).get("objs", []))} figures without alt in all)')
+    else: print(f'  untagged original: intake tagged both files; the image on PDF {page} is in {len(he["outside_figures"])} new image(s) held by no figure')
+    carried_alt = []
+    if orig:
+        pwo = prec.get('workorder') or {}; run_j = json.load(open(os.path.join(C, 'run.json'), encoding='utf-8')); cy = run_j.get('carry') or {}
+        theirs = {k: {x.get('obj') for x in pwo.get(k) or []} for k in core_keys}; mine = {k: {x.get('obj') for x in wo.get(k) or []} for k in core_keys}
+        n_p, n_c = sum(len(v) for v in theirs.values()), sum(len(v) for v in mine.values())
+        print(f'  carried {n_c} of {n_p} object-based decisions ({sum(len(v) for v in mine.values() if v)} cards); {len(cy.get("not_carried") or [])} listed as not carried')
+        for x in (cy.get('not_carried') or [])[:8]: print(f'    not carried: {x.get("key")} {x.get("label")} (PDF {x.get("page")}): {x.get("why")}')
+        check(bool(cy) and not cy.get('why') and n_p > 0 and n_c > 0, 'the earlier decisions were matched by content (run.json carry)')
+        check(any(mine[k] - theirs[k] for k in core_keys), 'at least one carried decision now names another object number than the parent\'s')
+        check(n_c + sum(1 for x in cy.get('not_carried') or [] if x.get('obj')) >= n_p - 0, 'every earlier decision is carried or listed with its reason')
+        check(all(x.get('alt') != old_alt for x in wo.get('alt') or []) or not old_alt, 'the replaced figure\'s old alt text was not carried')
+        if ins is not None:                                                    # #195: a page was added, and the page-based decisions moved with their pages
+            check(he['page_map']['added'] == [ins + 1] and (cy.get('pages') or {}).get('added') == [ins + 1], f'the added page (PDF {ins + 1}) is in the page map of the import and of the carry')
+            sec, psec = wo.get('sections') or {}, pwo.get('sections') or {}
+            if psec.get('toc_pages'):
+                want = [p + 1 if p > ins else p for p in psec['toc_pages']]
+                check(sec.get('toc_pages') == want, f'the contents pages moved with their pages: {psec["toc_pages"]} -> {sec.get("toc_pages")}')
+                quiet = 'sections' in (run_j.get('carried_from_parent') or [])
+                print(f'  sections: {"quiet (the page map is sure)" if quiet else "a card to check (" + str(cy.get("unsure_keys")) + ")"}')
+            check(bare or ([f['page'] for f in he['figures_changed']] == [page] and not he['figures_lost']),
+                  'only the replaced figure is listed as changed, none lost: the pages after the added one are not read as changed')
+        carried_alt = [x for x in wo.get('alt') or []]
     AI_ALT = 'A solid green rectangle (drafted by the AI in the test)'
     if new_bare and a.ai_check:
         rp = os.path.join(out, 'ai_reply.txt')
-        open(rp, 'w', encoding='utf-8').write('```json\n' + json.dumps({'alt': [{'obj': new_bare[0], 'alt': AI_ALT}], 'deferrals': [{'what': 'Cover description', 'why': 'the picture may sit in another object', 'pages': [page]}]}) + '\n```\n')
+        defer = {'what': 'Cover description', 'why': 'the picture may sit in another object', 'pages': [page], **({'obj': new_bare[0]} if a.ask else {})}
+        open(rp, 'w', encoding='utf-8').write('```json\n' + json.dumps({**({} if a.ask else {'alt': [{'obj': new_bare[0], 'alt': AI_ALT}]}), 'deferrals': [defer]}) + '\n```\n')
         run([sys.executable, 'handedit_check.py', C, '--reply', rp])
         items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
         card = next((x for x in items['addable']['alt'] if x['target'] == new_bare[0]), {})
+        if a.ask:
+            t = next((x for x in items['hand_edit']['targets'] if x['target'] == new_bare[0]), {})
+            check(card.get('default') == '' and t.get('ai_deferral') == defer['why'], 'the deferred figure has no draft, and its card says why the AI left it')
+            AI_ALT = 'A solid green rectangle, redone after a request (test)'
+            rp2 = os.path.join(out, 'ai_ask_reply.txt')
+            open(rp2, 'w', encoding='utf-8').write('```json\n' + json.dumps({'alt': [{'obj': new_bare[0], 'alt': AI_ALT, 'concern': 'the caption names a red square'}]}) + '\n```\n')
+            run([sys.executable, 'handedit_check.py', C, '--ask', f'alt:{new_bare[0]}', '--hint', 'a plain green rectangle, under 20 words', '--reply', rp2])
+            items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
+            card = next((x for x in items['addable']['alt'] if x['target'] == new_bare[0]), {})
+            t = next((x for x in items['hand_edit']['targets'] if x['target'] == new_bare[0]), {})
+            sv = json.load(open(os.path.join(C, '_handedit', 'ai_check.json'), encoding='utf-8'))
+            check(card.get('default') == AI_ALT and (card.get('context') or {}).get('ai_concern') == 'the caption names a red square' and t.get('ai_asked') == 'alt',
+                  'the second draft is the card\'s default, with the AI\'s concern, marked as drafted after a request')
+            check(not items['hand_edit'].get('ai_deferrals') and 'ai_deferral' not in t, 'the deferral is gone once the figure has a draft')
+            check(len(sv.get('asks') or []) == 1 and sv['asks'][0]['outcome'] == 'done' and sv['asks'][0]['asks'][0].get('hint') and sv['outcome'] == 'done',
+                  'the request is one round of the saved check, with its hint; the check itself still stands')
         check(card.get('default') == AI_ALT and (card.get('context') or {}).get('suggested_by_ai'), 'the AI\'s draft is the card\'s default, marked as suggested by the AI')
         check(not any(x.get('alt') for x in wo.get('alt') or []), 'nothing is in the work order before a person adds it')
-        check([d['what'] for d in items['hand_edit'].get('ai_deferrals') or []] == ['Cover description'], 'what the AI left to a person is in the review page\'s data')
+        if not a.ask: check([d['what'] for d in items['hand_edit'].get('ai_deferrals') or []] == ['Cover description'], 'what the AI left to a person is in the review page\'s data')
         refused = core.add_entries(wo, [{'kind': 'alt', 'target': new_bare[0], 'value': card.get('default')}], items['addable'], 'handedit_case')
         check(not refused and (wo.get('alt') or [{}])[0].get('ai_draft') == 'approved', 'the person adds the draft as it is: marked approved')
         json.dump(wo, open(wo_p, 'w', encoding='utf-8'), indent=1)
     elif new_bare:
-        wo['alt'] = [{'obj': new_bare[0], 'alt': 'A solid green rectangle (test image)', 'why': 'handedit_case'}]
+        wo['alt'] = (wo.get('alt') or []) + [{'obj': new_bare[0], 'alt': 'A solid green rectangle (test image)', 'why': 'handedit_case'}]   # carried ones stay (#105)
         json.dump(wo, open(wo_p, 'w', encoding='utf-8'), indent=1)
     run([sys.executable, 'review_workorder.py', C, '--reviewer', 'handedit_case', '--note', 'handedit_case: only the new figure'])
     print('▶ apply the reviewed order')
@@ -136,7 +230,7 @@ def main():
     rec = json.load(open(os.path.join(C, 'record.json'), encoding='utf-8'))
     h = rec.get('hand_edit') or {}
     check(sha(res) == res_sha and sha(edited) == ed_sha, 'the parent\'s result and the edited file are unchanged')
-    check(h.get('base_sha256') == res_sha and (h.get('edited') or {}).get('sha256') == ed_sha and rec['document']['sha256'] == ed_sha,
+    check(h.get('base_sha256') == (sha(sample(a.book)) if orig else res_sha) and (h.get('edited') or {}).get('sha256') == ed_sha and rec['document']['sha256'] == ed_sha,
           'record.json hand_edit holds both sha256s; the edited file is the source')
     ss = (rec.get('glance') or {}).get('safety') or []
     check(not (rec.get('apply') or {}).get('failed'), f'apply.py failed nothing ({len((rec.get("apply") or {}).get("rejected") or [])} rejected)')
@@ -153,15 +247,17 @@ def main():
           + (f', e.g. "{diff[0][0]}" → "{diff[0][1]}"' if diff else '') + ')')
     after = handedit.figures(os.path.join(C, rec['document']['output'])); was = handedit.figures(res)
     want = AI_ALT if a.ai_check else 'A solid green rectangle (test image)'
-    check(any(f['alt'] == want for f in after), 'the new alt text is in the result')
+    if not bare: check(any(f['alt'] == want for f in after), 'the new alt text is in the result')
     if a.ai_check:
         md = open(os.path.join(C, 'review.md'), encoding='utf-8').read()
-        check('The AI left this to a person: **Cover description**' in md, 'review.md lists what the AI left to a person')
+        if a.ask: check('Cover description' not in md, 'review.md lists no deferral for a figure the AI drafted after a request')
+        else: check('The AI left this to a person: **Cover description**' in md, 'review.md lists what the AI left to a person')
         check('drafted by the AI, approved by handedit_case' in md, 'review.md says the alt text was drafted by the AI and approved by the reviewer')
         ck = h.get('ai_check') or {}
         check(ck.get('outcome') == 'done' and rec.get('cost_total_usd') == 0 and 'None' not in md, 'record.json holds the check (answered, $0) and review.md prints no None')
     lost = sum(1 for f in was if f['alt']) - sum(1 for f in after if f['alt'])
-    check(lost <= 0, f'no other figure lost its alt text ({sum(1 for f in after if f["alt"])} with alt after, {sum(1 for f in was if f["alt"])} before)')
+    if orig: check(all(any(f['alt'] == x['alt'] for f in after) for x in carried_alt), f'the {len(carried_alt)} carried alt texts are in the result')
+    else: check(lost <= 0, f'no other figure lost its alt text ({sum(1 for f in after if f["alt"])} with alt after, {sum(1 for f in was if f["alt"])} before)')
     print('\nWhat apply.py did again on the already-remediated file (read this):')
     ap_ = rec.get('apply') or {}
     for k, val in (ap_.get('applied') or {}).items():
@@ -214,7 +310,7 @@ def table(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails):
           and ((t[0]['header_cells'][1] == t[0]['header_cells'][0] - 1 and t[0]['cells_changed'] == 1) if a.edit == 'header' else
                (t[0]['scope_changed'] == 1 and not t[0]['cells_changed'] and t[0]['header_cells'][0] == t[0]['header_cells'][1])),
           f'import lists the one table on PDF {page} with ' + ('one header cell fewer' if a.edit == 'header' else 'one scope changed') + f' ({json.dumps(t)[:160]})')
-    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'order_pages', 'headings', 'tags_removed', 'outside_figures') if he.get(k)}
+    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'order_pages', 'headings', 'tags_removed', 'roles', 'lists', 'outside_figures') if he.get(k)}
     check(not others and not he.get('tags_rebuilt'), 'nothing else is listed' + (f': {", ".join(others)}' if others else ''))
     if a.ai_check:
         rp = os.path.join(out, 'ai_reply.txt')
@@ -255,7 +351,7 @@ def reorder(a, out, runs, P, prec, res, res_sha, copy, edited, check, fails):
     near = set(range(a0, b0 + 1)) | set(range(nxt, npages + 1))       # the swapped section, and the one read before it now
     check(he.get('tags_compared') is True and pages and set(pages) <= near,
           f'import lists the reading order changed on the swapped sections\' pages (PDF {", ".join(map(str, pages)) or "none listed"})')
-    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'tables', 'headings', 'tags_removed', 'outside_figures') if he.get(k)}
+    others = {k: he.get(k) for k in ('figures_changed', 'figures_lost', 'text_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists', 'outside_figures') if he.get(k)}
     check(not others and not he.get('tags_rebuilt'), 'nothing else is listed' + (f': {", ".join(others)}' if others else ''))
     items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))
     check(items['hand_edit'].get('order_pages') == pages, 'the review page\'s summary has the same pages')

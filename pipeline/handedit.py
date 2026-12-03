@@ -64,18 +64,20 @@ def log(R, kind, entry):
     with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1)
     os.replace(tmp, p)
 
-TAG_KEYS = ('tags_compared', 'tags_why', 'tags_rebuilt', 'order_pages', 'tables', 'headings', 'tags_removed')   # lib/tagdiff.compare
+TAG_KEYS = ('tags_compared', 'tags_why', 'tags_rebuilt', 'order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists')   # lib/tagdiff.compare
 def tag_words(ch):
     """One console line for the tag changes, or '' when there are none."""
     if ch.get('tags_compared') is False: return f'tags not compared: {ch.get("tags_why") or "the tags could not be read"}'
     if ch.get('tags_rebuilt'): return '⚠ the tags were rebuilt: most of them match nothing in the file it was made from'
     def pdfs(xs): return ', '.join(str(p) for p in sorted({x['page'] for x in xs if x.get('page')}))
-    n = {k: ch.get(f'{k}_total') or len(ch.get(k) or []) for k in ('order_pages', 'tables', 'headings', 'tags_removed')}
+    n = {k: ch.get(f'{k}_total') or len(ch.get(k) or []) for k in ('order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists')}
     return '; '.join(x for x in (
         f'⚠ reading order changed on PDF {pdfs(ch["order_pages"])}' if n['order_pages'] else '',
         f'{n["tables"]} table(s) changed (PDF {pdfs(ch["tables"])})' if n['tables'] else '',
         f'{n["headings"]} heading change(s) (PDF {pdfs(ch["headings"])})' if n['headings'] else '',
-        f'⚠ {n["tags_removed"]} tag(s) removed, their content left untagged or as decoration (PDF {pdfs(ch["tags_removed"])})' if n['tags_removed'] else '') if x)
+        f'⚠ {n["tags_removed"]} tag(s) removed, their content left untagged or as decoration (PDF {pdfs(ch["tags_removed"])})' if n['tags_removed'] else '',
+        f'⚠ {n["roles"]} tag(s) given another role (PDF {pdfs(ch["roles"])})' if n['roles'] else '',
+        f'⚠ {n["lists"]} list(s) with items merged or split (PDF {pdfs(ch["lists"])})' if n['lists'] else '') if x)
 
 def finished(R):
     rec = load(os.path.join(R, 'record.json'))
@@ -158,7 +160,7 @@ def bring_back(argv):
     if not old:
         shutil.copyfile(edited, copy)
         if sha_file(copy) != ed_sha: die(f'the copy of {edited} does not match it (sha256): the file changed while it was copied')
-        from lib import handedit
+        from lib import handedit, pagemap
         print('▶ comparing the edited PDF with the file it was made from (images, text and tags, page by page)')
         ch = handedit.changed(base_pdf, copy)
         objs = [f['obj'] for f in ch['figures'] if f.get('alt')]     # a figure with no alt has nothing stale to remove
@@ -172,19 +174,20 @@ def bring_back(argv):
               'parent': {'run': R, 'output': doc.get('output'), 'output_sha256': doc.get('output_sha256'),
                          'original': doc.get('file'), 'original_sha256': doc.get('sha256')},
               'edited': {'file': fname, 'sha256': ed_sha, 'given_as': edited}, 'input': inp,
-              'pages': ch['pages'], 'figures_changed': [{'page': f['page'], 'alt': f['alt']} for f in ch['figures']],
+              'pages': ch['pages'], 'page_map': ch['page_map'], 'figures_changed': [{'page': f['page'], 'alt': f['alt']} for f in ch['figures']],
               'alt_not_removed': [f for f in ch['figures'] if f['obj'] in missing],
               'outside_figures': ch['outside_figures'], 'images_new': len(ch['new_images']), 'images_removed': len(ch['removed_images']),
               'figures_lost': ch['figures_lost'], 'text_pages': ch['text_pages'],
               **{k: v for k, v in ch.items() if k in TAG_KEYS or k.endswith('_total')}}
         with open(os.path.join(H, 'hand_edit.json'), 'w', encoding='utf-8') as f: json.dump(he, f, ensure_ascii=False, indent=1)
-        log(R, 'children', {'when': he['when'], 'run': C, 'by': by, 'note': note, 'to': to, 'edited_sha256': ed_sha})
+        log(R, 'children', {'when': he['when'], 'run': C, 'by': by, 'note': note, 'to': to, 'base': base, 'edited_sha256': ed_sha})
         import report_html
         report_html.refresh_page(R)                                   # the parent's dashboards list the copy (#98)
         print(f'  {len(ch["new_images"])} new image(s); {len(ch["figures"])} figure(s) hold a new one'
               + (f', alt text removed from {len(objs) - len(missing)}' if objs else '')
               + (f'; {len(ch["outside_figures"])} new image(s) in no figure' if ch['outside_figures'] else '')
               + (f'; pages {ch["pages"][0]} → {ch["pages"][1]}' if ch['pages'][0] != ch['pages'][1] else ''))
+        if pagemap.words(ch['page_map']): print('  pages: ' + pagemap.words(ch['page_map']))
         tp = ch['text_pages']; same = sum(1 for x in tp if x['heard_same'])
         if ch['figures_lost'] or tp:
             print('  ' + '; '.join(x for x in (

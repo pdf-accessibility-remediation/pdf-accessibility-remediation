@@ -81,6 +81,87 @@ def test_a_refusal_from_handedit_is_the_job_cards_reason(setup):
     v = {'status': 'failed', 'outcome': 'refused: the edited PDF is not supported yet: PDF 2.0', 'exit': 3}
     assert runs.reason(v) == 'The edited PDF is not supported yet: PDF 2.0'
 
+# ------------------------------------------------------------------ #194: an edit made from the original
+ORIG = b'%PDF-1.7 the original'
+
+def with_original(R, where='source', data=ORIG, record=True):
+    """finished_run's record gains the original's sha256 and file; the original is put in <R>/source/ (or not)."""
+    rec = json.loads((R / 'record.json').read_text())
+    if record: rec['document'].update(sha256=hashlib.sha256(ORIG).hexdigest(), file='book.pdf')
+    (R / 'record.json').write_text(json.dumps(rec))
+    if where == 'source':
+        (R / 'source').mkdir(exist_ok=True); (R / 'source' / 'book.pdf').write_bytes(data); return R / 'source' / 'book.pdf'
+
+def test_an_edit_of_the_original_passes_base_and_the_original_found_by_the_app(setup):
+    s = settings(setup); R = finished_run(setup); upload(setup); o = with_original(R)
+    j = runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n', 'original')
+    assert j['argv'][-4:] == ['--base', 'original', '--base-pdf', str(o)]
+    assert 'DECIDE' not in j['env'] and j['kind'] == 'bring_back'                      # still the free review path
+
+def test_the_result_base_is_unchanged_and_an_unknown_base_is_refused(setup):
+    s = settings(setup); R = finished_run(setup); upload(setup); with_original(R)
+    with pytest.raises(ValueError, match='Say which PDF the edit was made from'): runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n', '../x')
+    j = runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n', 'output')
+    assert '--base' not in j['argv']
+
+def test_the_original_is_found_in_uploads_by_its_sha256(setup):
+    s = settings(setup); R = finished_run(setup); upload(setup); with_original(R, where=None)
+    (setup / 'uploads' / 'whatever.pdf').write_bytes(ORIG)
+    j = runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n', 'original')
+    assert j['argv'][-1] == str(setup / 'uploads' / 'whatever.pdf')
+
+@pytest.mark.parametrize('where, data, record, words', [
+    (None, ORIG, True, "wasn't found in the folder of original PDFs"),                    # nowhere
+    ('source', b'%PDF-1.7 another file', True, 'is not the file the run was made from'),   # its own copy is a different file
+    (None, ORIG, False, "doesn't say which PDF it was made from")])                        # the record names none
+def test_a_missing_or_wrong_original_is_refused_in_words_before_a_job(setup, where, data, record, words):
+    s = settings(setup); R = finished_run(setup); upload(setup); with_original(R, where, data, record)
+    with pytest.raises(ValueError, match=words): runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n', 'original')
+    assert jobs.all_jobs(s['jobs']) == []
+
+def test_an_edit_identical_to_the_original_is_refused(setup):
+    s = settings(setup); R = finished_run(setup); upload(setup, 'same.pdf', ORIG); with_original(R)
+    with pytest.raises(ValueError, match="same file as this run's original"): runs.start_bring_back(s, 'book/r1', str(R), 'same.pdf', 'Pat', 'n', 'original')
+
+def test_a_hand_edit_child_offers_its_own_source_as_the_original(setup):
+    s = settings(setup); R = finished_run(setup); upload(setup)
+    (R / '_handedit').mkdir(); (R / '_handedit' / 'edited.pdf').write_bytes(ORIG)
+    (R / '_handedit' / 'hand_edit.json').write_text(json.dumps({'edited': {'file': 'edited.pdf'}}))
+    with_original(R, where=None)
+    j = runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n', 'original')
+    assert j['argv'][-1] == str(R / '_handedit' / 'edited.pdf')
+
+def test_start_keeps_the_base_of_a_copy_never_run(setup):
+    s = settings(setup); R = finished_run(setup); C = child(setup, R, 'cold'); o = with_original(R)
+    hp = C / '_handedit' / 'hand_edit.json'; he = json.loads(hp.read_text()); he['base'] = 'original'; hp.write_text(json.dumps(he))
+    j = runs.resume_bring_back(s, 'book/r1', str(R), 'cold')
+    assert j['argv'][-4:] == ['--base', 'original', '--base-pdf', str(o)]
+    o.unlink()
+    jobs.update(s['jobs'], j['id'], status='done')
+    with pytest.raises(ValueError, match="wasn't found"): runs.resume_bring_back(s, 'book/r1', str(R), 'cold')
+
+def test_each_edited_copy_says_which_pdf_it_was_made_from(setup):
+    s = settings(setup); R = finished_run(setup)
+    child(setup, R, 'old'); child(setup, R, 'logged'); child(setup, R, 'result')
+    hp = setup / 'runs' / 'book' / 'old' / '_handedit' / 'hand_edit.json'; he = json.loads(hp.read_text()); he['base'] = 'original'; hp.write_text(json.dumps(he))
+    d = json.loads((R / 'hand_edits.json').read_text())
+    d['children'][1]['base'] = 'original'; d['children'][2]['base'] = 'output'; (R / 'hand_edits.json').write_text(json.dumps(d))
+    assert [(c['label'], c['base']) for c in runs.hand_edits(s, str(R), {})['children']] == [('old', 'original'), ('logged', 'original'), ('result', 'output')]
+
+def test_the_route_takes_base_and_the_panel_asks_for_it(app):
+    port, t, R = app['port'], app['t'], app['R']
+    rec = json.loads((R / 'record.json').read_text()); rec['document'].update(output_sha256=sha(R / 'book_remediated.pdf'), sha256=hashlib.sha256(ORIG).hexdigest(), file='book.pdf')
+    (R / 'record.json').write_text(json.dumps(rec)); upload(t)
+    st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', 'base': 'original'})
+    assert st == 409 and "wasn't found" in b['error']
+    (t / 'uploads' / 'book.pdf').write_bytes(ORIG)
+    st, b = post(port, '/api/run/book/r1/bring-back', {'file': 'edited.pdf', 'by': 'Pat', 'note': 'n', 'base': 'original'})
+    assert st == 202 and jobs.load(str(t / 'runs' / '.app'), b['job']['id'])['argv'][-3:-1] == ['original', '--base-pdf']
+    p = src('webapp/panel.js')
+    assert 'name="pp-bring-base" value="original"' in p and 'value="output" checked' in p and '{ file: u.file, by, note, base }' in p
+    assert "edit of the ' + (c.base === 'original'" in p and 'uploads folder' not in p
+    assert "he.base === 'original' ? 'the original PDF'" in src('review/page.html')    # the review page's summary already names it
+
 # ------------------------------------------------------------------ the run state
 def child(t, R, label, to='review', state='not started'):
     """An edited copy of R, as handedit.py import leaves it: its _handedit/ only (not started), stopped for review, or finished."""

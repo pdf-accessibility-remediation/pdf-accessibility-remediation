@@ -317,7 +317,7 @@ function actions(s) {
          '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + '</span></div>';
   if (!s.pinned) h += '<p class="pp-note">Review again first re-audits this run to pin it (free, a minute or more).</p>';
   h += '<div class="pp-row"><button type="button" id="pp-bring" data-act="bring-back">Bring Back an Edited PDF</button>' +
-       '<span class="pp-note">A copy you changed in Acrobat comes back as a new run for review (no AI call).</span></div>';
+       '<span class="pp-note">A copy you changed in Acrobat, of the result or of the original, comes back as a new run for review (no AI call).</span></div>';
   return h;
 }
 
@@ -328,7 +328,7 @@ function handEditBlock(s) {
   if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">open it</a>' : ' (its folder is gone)') + '.</p>';
   if ((he.children || []).length)
     h += '<h3>' + esc(tc('Edited copies')) + '</h3><ul>' + he.children.map(c => '<li><b>' + esc(c.label) + '</b> · ' + esc(c.state) +
-      (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
+      (c.base ? ' · edit of the ' + (c.base === 'original' ? 'original' : 'result') : '') + (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
       (c.url ? ' · <a href="' + esc(c.url) + '">Open</a>' : '') +
       (c.state === 'not started' ? (s.cleared ? ' · brought back but not run; this book\'s files were cleared, so it can\'t be started' : c.startable ? ' · brought back but not run yet <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start</button>'
                                                 : ' · brought back for the full pipeline (a paid AI call): start it in a terminal') : '') + '</li>').join('') + '</ul>';
@@ -341,10 +341,14 @@ function bringDlg(s, opener) {
   return new Promise(res => {
     const d = $('pp-dlg');
     d.innerHTML = '<h2 id="pp-dlg-h">Bring Back an Edited PDF</h2>' +
-      '<ol><li>Download this version with "Download the Remediated PDF."</li>' +
+      '<ol><li>Download this version with "Download the Remediated PDF," or use the original PDF this run was made from.</li>' +
       '<li>Edit it in Acrobat. First turn off text recognition: Edit, then Edit settings, and uncheck "Recognize scanned text."</li>' +
       '<li>Choose the edited PDF here.</li></ol>' +
       '<p>It comes back as a new run that stops for review: no AI call, no cost. This run is not changed.</p>' +
+      '<fieldset><legend>' + esc(tc('Made From')) + '</legend>' +
+      '<label><input type="radio" name="pp-bring-base" value="output" checked> ' + esc(tc('The remediated PDF')) + '</label><br>' +
+      '<label><input type="radio" name="pp-bring-base" value="original"> ' + esc(tc('The original PDF')) + '</label>' +
+      '<p class="pp-note">An edited original gets the earlier decisions carried onto it by what they are about. Check them in the review.</p></fieldset>' +
       '<p><label for="pp-bring-file">Edited PDF</label><br><input type="file" id="pp-bring-file" accept="application/pdf,.pdf"></p>' +
       '<p><label for="pp-bring-by">Edited By</label><br><input type="text" id="pp-bring-by" autocomplete="name"></p>' +
       '<p><label for="pp-bring-note">What You Changed</label><br><textarea id="pp-bring-note" rows="2" maxlength="200"></textarea></p>' +
@@ -367,6 +371,7 @@ function bringDlg(s, opener) {
     });
     d.querySelector('button[value=no]').addEventListener('click', () => done(null));
     d.querySelector('button[value=yes]').addEventListener('click', async ev => {
+      const base = (d.querySelector('input[name=pp-bring-base]:checked') || {}).value || 'output';
       const file = $('pp-bring-file').files[0], by = $('pp-bring-by').value.trim(), note = $('pp-bring-note').value.trim();
       if (!file) { err('Choose the edited PDF.'); $('pp-bring-file').focus(); return; }
       if (!by) { err('Enter your name in "Edited By."'); $('pp-bring-by').focus(); return; }
@@ -377,7 +382,7 @@ function bringDlg(s, opener) {
       if (c !== 200) { err(u.error || 'The PDF was not uploaded.'); ev.target.disabled = false; return; }
       err('Uploaded. Starting…');
       try {
-        const [c2, r] = await api(API + '/bring-back', { file: u.file, by, note });
+        const [c2, r] = await api(API + '/bring-back', { file: u.file, by, note, base });
         if (c2 === 202) return done(r.job);
         err(r.error || 'The app refused this.'); ev.target.disabled = false;
       } catch (e) { err('The app is not running. ' + START); ev.target.disabled = false; }
@@ -579,7 +584,64 @@ function aiCheckBlock(s) {
   h += '<div class="pp-row">';
   if (again) h += '<button type="button" id="pp-ai-est" data-act="ai-estimate">' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
   if (e && again && !e.blocked) h += '<button type="button" class="pp-primary" id="pp-ai-spend" data-act="ai-check" data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Draft with the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
-  return h + '</div>';
+  return h + '</div>' + askBlock(c);
+}
+// Ask the AI for More (#179): after a finished check, requests for particular figures and pages. The picks live in askDraft (not the DOM), so the
+// page's refresh never loses a hint; Spend shows only while the picks are exactly the ones the estimate on disk was made for.
+let askDraft = {}, askCur = null;
+const HINT_MAX = 300;
+function oneLine(t, n) {
+  t = String(t || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+  return t.length <= n ? t : t.slice(0, n - 1).trimEnd() + '…';
+}
+function askList(c) {
+  const a = c && c.asks, out = []; if (!a) return out;
+  for (const f of a.figures) {
+    const d = askDraft['f:' + f.target] || {}, ch = d.choice !== undefined ? d.choice : (f.ticked ? 'alt' : 'none');
+    if (ch === 'none') continue;
+    const h = oneLine(d.hint, HINT_MAX); out.push(Object.assign({ kind: ch, target: f.target }, h ? { hint: h } : {}));
+  }
+  for (const g of a.pages) { const d = askDraft['p:' + g.page]; if (d !== undefined ? d : g.ticked) out.push({ kind: 'reread', target: g.page }); }
+  return out;
+}
+const askKey = l => JSON.stringify(l.map(x => [x.kind, x.target, x.hint || '']));
+function askSync() {                                              // the buttons follow the picks, without redrawing the form
+  const c = askCur, l = askList(c), e = c && c.asks && c.asks.estimate;
+  const est = $('pp-ask-est'), sp = $('pp-ask-spend');
+  if (est) est.disabled = !l.length;
+  if (sp) sp.hidden = !(e && !e.blocked && l.length && askKey(l) === askKey(e.asks));
+}
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || !t.classList || !t.classList.contains('pp-ask')) return;
+  const k = t.dataset.k;
+  if (k === 'choice' || k === 'hint') { const d = askDraft['f:' + t.dataset.t] = askDraft['f:' + t.dataset.t] || {}; d[k] = t.value; }
+  else if (k === 'page') askDraft['p:' + t.dataset.t] = t.checked;
+  askSync();
+});
+function askBlock(c) {
+  askCur = c; const a = c.asks; if (!a || !c.done || c.done.outcome !== 'done') return '';
+  const kinds = [['none', 'Nothing'], ['alt', 'Alt Text'], ['alt_long', 'Alt Text and Long Description']];
+  let h = '<h3>' + esc(tc('Ask the AI for More')) + '</h3><p>Pick what the AI should do for a figure or page, with a hint in your own words if it helps (for example "placeholder for a map of Oʻahu" or "under 20 words"). Only what you pick is sent, and the answers are added to the ones above.</p>';
+  if (a.unanswered && a.unanswered.length) h += '<p class="pp-note">Not answered by the AI last time: ' + a.unanswered.map(u => esc((u.kind === 'reread' ? 'PDF ' + u.target : 'figure ' + u.target) + ' (' + u.why + ')')).join('; ') + '.</p>';
+  const state = f => f.state === 'drafted' ? 'the AI drafted alt text' + (f.asked ? ' (after your request)' : '') : f.state === 'decoration' ? 'the AI called it decoration' : 'no draft' + (f.why ? ': ' + f.why : '');
+  a.figures.forEach((f, i) => {
+    const d = askDraft['f:' + f.target] || {}, ch = d.choice !== undefined ? d.choice : (f.ticked ? 'alt' : 'none');
+    h += '<div class="pp-row pp-askrow"><label for="pp-ask-c' + i + '">' + esc('Figure on PDF ' + f.page + ' (' + (f.edit === 'lost_tag' ? 'lost its tag' : 'new image') + '; ' + state(f) + ')') + '</label>' +
+      '<select id="pp-ask-c' + i + '" class="pp-ask" data-k="choice" data-t="' + esc(f.target) + '">' + kinds.map(k => '<option value="' + k[0] + '"' + (k[0] === ch ? ' selected' : '') + '>' + esc(k[1]) + '</option>').join('') + '</select>' +
+      '<input type="text" class="pp-ask" data-k="hint" data-t="' + esc(f.target) + '" maxlength="' + HINT_MAX + '" value="' + esc(d.hint || '') + '" placeholder="Hint (optional)" aria-label="' + esc('Hint for the figure on PDF ' + f.page) + '"></div>';
+  });
+  a.pages.forEach((g, i) => {
+    const d = askDraft['p:' + g.page], on = d !== undefined ? d : g.ticked;
+    h += '<div class="pp-row pp-askrow"><label><input type="checkbox" class="pp-ask" data-k="page" data-t="' + g.page + '"' + (on ? ' checked' : '') + '> ' +
+      esc(tc('Read Again') + ': PDF ' + g.page + (g.verdict ? ' (the AI said ' + g.verdict + ')' : '')) + '</label></div>';
+  });
+  const e = a.estimate;
+  if (e) h += '<p>' + esc(tc('Max Estimated Cost')) + ': $' + Number(e.ceiling_usd).toFixed(2) + ' (' + esc((e.asks || []).length + ' request' + ((e.asks || []).length === 1 ? '' : 's')) + ')' +
+    (e.note ? ' ' + esc(e.note) : '') + '</p>' + (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '');
+  const l = askList(c), same = e && !e.blocked && l.length && askKey(l) === askKey(e.asks || []);
+  h += '<div class="pp-row"><button type="button" id="pp-ask-est" data-act="ai-ask-estimate"' + (l.length ? '' : ' disabled') + '>' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
+  if (e && !e.blocked) h += '<button type="button" class="pp-primary" id="pp-ask-spend" data-act="ai-ask"' + (same ? '' : ' hidden') + ' data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Ask the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
+  return h + '</div><p class="pp-note" id="pp-ask-note"></p>';
 }
 function waitingBlock(s) {
   const w = s.waiting, active = (s.jobs || []).filter(j => j.status === 'queued' || j.status === 'running');
@@ -835,10 +897,12 @@ box.addEventListener('click', async e => {
       return poll(true);
     } catch (e) { return msg('The app is not running. ' + START, false, true); }
   }
-  if (act === 'ai-estimate' || act === 'ai-check') {              // the AI check of a hand edit: a free estimate, then its own Spend
+  if (act === 'ai-estimate' || act === 'ai-check' || act === 'ai-ask-estimate' || act === 'ai-ask') {   // the AI check of a hand edit: a free estimate, then its own Spend (#179: the same for the reviewer's requests)
     b.disabled = true;
     try {
-      const [c, r] = await api(API + '/' + act, act === 'ai-check' ? { fingerprint: b.dataset.fp } : {});
+      const body = act === 'ai-check' ? { fingerprint: b.dataset.fp } : act === 'ai-ask-estimate' ? { asks: askList(askCur) } :
+        act === 'ai-ask' ? { fingerprint: b.dataset.fp, asks: askList(askCur) } : {};
+      const [c, r] = await api(API + '/' + act, body);
       if (c !== 202) { b.disabled = false; return msg(r.error || 'The app refused this.', false, true); }
       await poll(true); const hd = $('jh-' + r.job.id); if (hd) hd.focus(); return;
     } catch (e) { b.disabled = false; return msg('The app is not running. ' + START, false, true); }

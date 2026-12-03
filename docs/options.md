@@ -100,6 +100,8 @@ what it left out under "Max Estimated Cost".
 
 `handedit.py import … --ai-check` and `handedit_check.py` ask the AI to check a PDF edited by hand (its figures, text, reading order and tables): one small request, with the usual y/N question, `MAX_USD` and `BOOK_MAX_USD`, and `ESTIMATE=1` for the estimate only (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). The model is `--model` or `MODEL=`, else the default of the work order; an `auto:` choice is refused.
 
+After a finished check, `handedit_check.py RUN --ask alt:<figure id> [--hint TEXT]` (also `alt_long:<figure id>` and `reread:<page>`, and `--asks FILE`) sends only the requests you name, with the same y/N question and limits; the answers are added to the saved check (see [Asking the AI for more](hand-edits.md#asking-the-ai-for-more)).
+
 ### The trial run at the review stop
 
 At the review stop, the pipeline runs `apply.py` once as a trial. It works out which figures the executor moves, and whether it makes the AI's section move. It takes about as long as the apply step: about 2 minutes for a 250-page PDF.

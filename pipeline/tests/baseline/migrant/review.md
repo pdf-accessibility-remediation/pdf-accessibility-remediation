@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 2, 2026, at 6:02 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.241 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 2, 2026, at 10:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.246 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 3.2s · audit 54.6s · reuse saved reply 1.5s · apply 270.5s · verify 83.8s · total 413.6s
+Time: intake 3.3s · audit 57.0s · reuse saved reply 1.5s · apply 162.9s · verify 76.1s · total 300.8s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 3.2s · audit 54.6s · reuse saved reply 1.5s · apply 270.5s · ve
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 14 (9 deferred by the AI · 0 deferred by the executor · 5 CHECK rows)  
-**AI decisions:** 55 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · tag-tree index entries 43 · figures moved to their page 20 · link descriptions that were only a URL 5 · Document root 1 · title shown in the window 1  
+**Needs a person:** 11 (8 deferred by the AI · 0 deferred by the executor · 3 CHECK rows)  
+**AI decisions:** 52 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · tag-tree index entries 43 · link descriptions that were only a URL 5 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Figures: none below 150 ppi: 30 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 20 pages, PDF 11 (printed x) to PDF 135 (printed 118) | [Automated Checks](#automated-checks) |
-| Every caption grouped with its figure: PDF 31 (printed 14) (caption inside Div), PDF 121 (printed 104) (caption inside Div), PDF 126 (printed 109) (caption inside Div), PDF 126 (printed 109) (caption inside Div), PDF 126 (printed 109) (caption inside Div), PDF 213 (printed 196) (caption inside Div), PDF 221 (printed 204) (caption inside Div) | 5 pages, PDF 31 (printed 14) to PDF 221 (printed 204) | [§8](#8-structure-left-for-a-person) |
-| Executor applied every decision: 1 rejected · 0 failed (listed under "Decisions not applied") | see §12 | [§12](#12-decisions-not-applied-1) |
-| Reading order jumps back up a column (6 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§9](#9-wcag-checks-verapdf-does-not-make) |
-| Headings: none empty, very long or repeated in a row (2.4.6): 0 empty · 0 long · 6 repeated | see §9 | [§9](#9-wcag-checks-verapdf-does-not-make) |
-| … and 9 more | | §10 |
+| Reading order jumps back up a column (6 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§8](#8-wcag-checks-verapdf-does-not-make) |
+| Headings: none empty, very long or repeated in a row (2.4.6): 0 empty · 0 long · 6 repeated | see §8 | [§8](#8-wcag-checks-verapdf-does-not-make) |
+| Chapter titles, Preface, Introduction, About the Contributors and Index are not tagged as headings in the di… | 19 pages, PDF 14 (printed xiii) to PDF 302 (printed 285) | [§9](#9-deferred-by-the-ai) |
+| Chapter-opening paragraphs (style CO) start without their first letter (e.g. 'n 1994', 'hen in 2012'); the d… | 16 pages, PDF 18 (printed 1) to PDF 274 (printed 257) | [§9](#9-deferred-by-the-ai) |
+| … and 6 more | | §9 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -58,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tables | OK | none |
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
-| Every caption grouped with its figure | **CHECK** | PDF 31 (printed 14) (caption inside Div), PDF 121 (printed 104) (caption inside Div), PDF 126 (printed 109) (caption inside Div), PDF 126 (printed 109) (caption inside Div), PDF 126 (printed 109) (caption inside Div), PDF 213 (printed 196) (caption inside Div), PDF 221 (printed 204) (caption inside Div) |
+| Every caption grouped with its figure | OK | all grouped |
 | No link whose only text is a URL | OK | none |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 1013 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 1 rejected · 0 failed (listed under "Decisions not applied") |
+| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
 | Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
@@ -85,7 +85,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 35 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 2 of 248 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 3 already in the original, of 62 sections and blocks |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 3 already in the original, of 27 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Migrant Ecologies: Environmental Histories of the Pacific World" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | **CHECK** | 0 empty · 0 long · 6 repeated |
@@ -96,41 +96,41 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | COVER\x00 | Cover of Migrant Ecologies: Environmental Histories of the Pacific World, edited by James Beattie, Ryan Tucker Jones, and Edward Dallam Melillo. A teal band across the middle carries the title and editors' names. Behind it, a pale abstract painting is split by a vertical dark line. The left half is white with small dark curved boat-like marks. The right half has stacked panels of sea, sky and a grey arc in muted tones. |
-| PDF 3 (printed ii) | Logo | Perspectives on the Global Past series logo: two arrows in a circle |
-| PDF 5 (printed iv) | Logo\x00 | Knowledge Unlatched open access logo |
-| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons license logo: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND) |
-| PDF 11 (printed x) | Map of Pacific Ocean | Map of the Pacific World, western half (left page of a two-page spread). It shows the Pacific Ocean from Russia, Mongolia, China, Japan and Southeast Asia down to Australia, New Zealand and Antarctica. The Pacific island groups appear in between: the Philippines, Micronesia, Marshall Islands, Papua New Guinea, Solomon Islands, Fiji, Samoa and Tonga. A key in the lower left lists country abbreviations. |
-| PDF 12 (printed xi) | Map of Pacific Ocean | Map of the Pacific World, eastern half (right page of a two-page spread). It shows the North American west coast from Alaska and Canada through the United States and Mexico to Central and South America. It also shows Hawai‘i, Kiribati, French Polynesia, the Cook Islands, Pitcairn, Easter Island and the Galápagos in the eastern Pacific. A small inset globe shows the projection. Credit: G. Wallace Cartography & GIS. |
-| PDF 29 (printed 12) | Map of Fukushima Radioisotopes and migratory species | Graphic map of the North Pacific, printed rotated, titled 'Fukushima radioisotopes can track the routes and rates of migratory species.' Arrows trace juvenile bluefin tuna born in 2011 that fed in Japanese waters contaminated with cesium-134 from the Dai-ichi nuclear plant. They then migrated across the Pacific to feed off the California coast. Bluefin tuna born before the disaster lacked elevated cesium-134. Yellowfin tuna, which do not migrate and feed near Japan, did not contain it. Silhouettes of tuna, a turtle, a seabird and a shark mark the species. |
-| PDF 31 (printed 14) | Energy Distribution Tsunami | NOAA map of the maximum wave amplitudes of the March 11, 2011 Tohoku tsunami across the Pacific Ocean, printed rotated. Energy radiates from Japan in bands, shown in shades of grey from low to high amplitude. Triangular markers show sensor stations along coasts and islands such as Hawai‘i and Pago Pago. |
-| PDF 34 (printed 17) | Sooty Shearwater Migrations | Map of the Pacific showing the tracked migrations of three twenty-first-century sooty shearwaters. White lines loop from breeding grounds around New Zealand north to Japan, Alaska and California, then back down the eastern Pacific near South America, forming a large figure-eight across the ocean. |
-| PDF 50 (printed 33) | Map of Tuna Diaspora | Map of Pacific Ocean diasporas. Triangle lines connect Hawai‘i, Rapa Nui and Aotearoa as the Polynesian triangle. Dotted lines show sweet potato dispersal and marked points show breadfruit encounters. Arrows from the Northwest Coast, Columbia River and San Francisco to Hawai‘i, China and elsewhere show the spread of salmon, furs, sugar and labor, 1786–1893. Symbols mark tuna fisheries, canneries and consumers in places such as Samoa, Pago Pago, Fiji, Tonga and Niue. |
-| PDF 57 (printed 40) | Photo of shipping container | Photograph of stacked shipping containers, including Maersk and Cronos units, on a quayside at Pago Pago Harbor, American Samoa, with a green hill behind. |
-| PDF 72 (printed 55) | Railway Image | Nineteenth-century illustration titled 'Across the Continent: The Snow Sheds on the Central Pacific Railroad, in the Sierra Nevada Mountains.' A steam train emerges from a snow shed in a snowy mountain pass while workers and onlookers wave. |
-| PDF 75 (printed 58) | Dairy Farm on Aurora Road | Historic black-and-white photograph of a dairy factory building on Aurora Road in Taranaki, New Zealand, with horse-drawn carts, milk cans and people in front, in cleared land beside a ditch. |
-| PDF 78 (printed 61) | Chew Chong and Family | Studio photograph, around 1903, of Chew Chong and his family: an elderly man seated at the center, surrounded by women, men and a young boy in formal Victorian clothing. |
-| PDF 88 (printed 71) | Map of California | Map of California showing Spanish missions, forts (presidios) and towns (pueblos) from San Diego to Sonoma. It also labels the territories of native tribes, such as Chumash, Miwok, Ohlone, Yokuts and Pomo, with Oregon, Nevada and Arizona at the borders. |
-| PDF 89 (printed 72) | Vista del Presidio | Drawing by José Cardero, 1791–1792, of the Presidio of Monterey in California. A walled log fort stands on a plain near the coast, with ships offshore and small figures working in the foreground. |
-| PDF 92 (printed 75) | Cattle Roundup | Pen-and-ink drawing by Emanuel Wyttenbach of a rodeo at a mission. A mounted vaquero herds sheep and cattle across a yard in front of a long mission building with a bell gable. |
-| PDF 108 (printed 91) | Stoveboat Smashed | Painting by Charles Sidney Raleigh, 1877, of a whale's tail striking and smashing a whaleboat. Splintered oars and crew members are thrown through the air above a rough sea, with a sailing ship in the distance. |
-| PDF 110 (printed 93) | Portrait of Amos Haskins | Daguerreotype portrait of Captain Amos Haskins, a Wampanoag man, in a dark jacket and white cravat, seated and looking at the camera in an ornate frame. |
-| PDF 111 (printed 94) | Depiction of American whalemen in Japan | Japanese scroll painting by Usui Shozo showing three American whalemen standing in line, one holding a telescope and another raising a hat. Columns of Japanese text surround them and part of a ship's rigging appears at the left. |
-| PDF 121 (printed 104) | Cocospalme | Black-and-white photograph from 1900 of a coconut palm seen from below, with large fronds and a cluster of nuts at the crown of the trunk. |
-| PDF 126 (printed 109) | Fruit-Bearing Coconut Tree | Photograph, around 1900, of a fruit-bearing coconut palm with a man climbing the trunk toward the nuts. Cut fronds lie at the base and other palms and trees stand in the background. |
-| PDF 128 (printed 111) | Map of DHPG Plantation in Mulifanua | Historic survey map of the German plantation (DHPG) at Mulifanua, Samoa, 1900. Two panels, 'Le Utu Sao Vaa' and 'Fagalepolu & Fatuosofia', show the plantation divided into narrow numbered parcels, with a legend and scale bar. |
-| PDF 135 (printed 118) | Rongo, the Maori god of kumara | Photograph of Rongo, a carved stone figure of the Māori god of kumara and cultivated plants. The face has spiral eyes and a wide mouth, and the figure rests on a wooden floor. |
-| PDF 138 (printed 121) | Engraving Depicting Confiscation and Destruction of Idol Gods | Engraving of missionaries seated before a mission house among palm trees and mountains while islanders carry out and lay down carved idols for destruction. The caption inside reads 'And the idols he shall utterly abolish.' Isaiah ii. 18. |
-| PDF 162 (printed 145) | Man with a Horse | Photograph of Edwin Dun in riding clothes holding a saddled dark horse imported from the United States, in a field with farm buildings behind, Hokkaido, 1878. |
-| PDF 164 (printed 147) | Stacks of Lumber | Photograph of the Ōji paper manufacturing company at Tomakomai in the 1900s: tall smoking chimneys and factory buildings beyond stacks of cut logs in the foreground. |
-| PDF 165 (printed 148) | Ainu Men in Cano | Early modern ink-and-wash illustration of three Ainu men in a long wooden boat paddling across water, with Japanese text at the right edge. |
-| PDF 193 (printed 176) | Ka Nupepa Kuokoa | Masthead of the Hawaiian-language newspaper Ka Nupepa Kuokoa, January 7, 1871 (Buke X, Helu 1, Honolulu), in ornate decorative lettering inside a framed banner. |
-| PDF 196 (printed 179) | Growing Kona Coffee | Close-up photograph of a person's cupped hands holding freshly picked red Kona coffee cherries above a bucket full of more cherries. |
-| PDF 203 (printed 186) | Maunalua 1915 | Photograph from 1915 looking down from Kohelepelepe, Pu‘uma‘i, over the Maunalua landscape: a broad bay and coastal flats with scattered trees, tall poles in the foreground and hills beyond. |
-| PDF 213 (printed 196) | Endonyms | Map of the endonyms (Hawaiian place names) of Maunalua, O‘ahu, with a theoretical landscape of the area. It is printed rotated, with a 3-mile scale and a compass. Named valleys, ridges, fishing ponds, springs, heiau, ko‘a fishing shrines and cultural features are marked along the coast from Makapu‘u to Niu. An inset of O‘ahu shows the mapped area. |
-| PDF 221 (printed 204) | Exonyms | Map of the exonyms (English place names) of Hawai‘i Kai and the current landscape, printed rotated, with a 3-mile scale and a compass. Labeled sites include Koko Marina, Koko Head, Koko Crater, Toilet Bowl, Witches Brew, Spitting Caves, China Walls, Pele's Chair and Hawaii Kai Golf Course along the Kalwi Channel coast. An inset of O‘ahu shows the mapped area. |
-| PDF 248 (printed 231) | Drawing of two snipes (birds) | Nineteenth-century lithograph of two wading birds, Latham's snipe on the left and an Australian painted snipe on the right, standing on a shore with reeds behind. |
-| PDF 316 (printed 299) | Logo | Series logo: two arrows forming a circle |
+| PDF 1 (printed Cover) | COVER\x00 | Book cover of Migrant Ecologies: Environmental Histories of the Pacific World, edited by James Beattie, Ryan Tucker Jones, and Edward Dallam Melillo. A teal band with the title and editors crosses an abstract painting of white panels with small dark curved marks on the left and a gray-blue horizontal landscape on the right. A series logo of two arrows in a circle appears at upper left. |
+| PDF 3 (printed ii) | Logo | Perspectives on the Global Past series logo |
+| PDF 5 (printed iv) | Logo\x00 | Knowledge Unlatched logo |
+| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons logo: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND) |
+| PDF 11 (printed x) | Map of Pacific Ocean | Map of the Pacific World, western half: Russia, Mongolia, China, Japan, Southeast Asia, Indonesia, Papua New Guinea, Australia and New Zealand around the North Pacific, Coral and Tasman seas, with island groups such as the Marshall Islands, Samoa, Tonga and Fiji labeled, latitude and longitude lines, and a key of country abbreviations at lower left. The map continues on the facing page. |
+| PDF 12 (printed xi) | Map of Pacific Ocean | Map of the Pacific World, eastern half: Alaska, Canada, the United States, Mexico, Central America and South America on the eastern rim, Hawai‘i, Kiribati, French Polynesia, the Cook Islands, Pitcairn, the Galápagos and Easter Island in the ocean, and the South Pacific and Southern oceans. An inset globe at lower right shows the map projection. Continues the map on the facing page. |
+| PDF 29 (printed 12) | Map of Fukushima Radioisotopes and migratory species | Infographic titled 'Fukushima radioisotopes can track the routes and rates of migratory species.' A map of the North Pacific shows arrows from Japan across the ocean to the California coast. Juvenile bluefin tuna born in 2011 fed in Japanese waters contaminated with cesium-134 from the Dai-ichi nuclear plant and then migrated across the Pacific to feed off California. Bluefin born before the disaster did not have elevated cesium-134, but those caught in August 2011 did. Yellowfin tuna, which do not migrate and feed near Japan, did not contain cesium-134. Silhouettes of a seabird, a turtle and a shark also mark migratory routes. |
+| PDF 31 (printed 14) | Energy Distribution Tsunami | Map of the Pacific Ocean showing maximum wave amplitudes from the Japan (Tohoku) tsunami of March 11, 2011, from NOAA's Center for Tsunami Research. The energy radiates in beams from the Japan coast across the whole ocean toward North America, Hawai‘i, Pago Pago and Australia, with numbered recording stations marked by triangles and a color scale of wave height in centimeters. The page is turned sideways. |
+| PDF 34 (printed 17) | Sooty Shearwater Migrations | Map of the Pacific Ocean covered with white tracks of three twenty-first-century sooty shearwaters. The birds breed around New Zealand and fly in great loops north to Japan, Alaska and California, and back south, tracing a large figure-eight across the ocean. |
+| PDF 50 (printed 33) | Map of Tuna Diaspora | Map of the Pacific Ocean showing diasporas. Heavy lines link the Polynesian triangle of Hawai‘i, Rapa Nui and Aotearoa (New Zealand), with Samoa, Fiji, Tonga, Niue, Tahiti and the Marquesas inside it. Dotted arrows trace sweet potato dispersal from South America. Symbols mark breadfruit encounters, and curved lines show the salmon, fur, sugar and labor trade between the Northwest Coast, Hawai‘i, Canton and San Francisco. Symbols mark tuna fisheries, canneries and consumers. |
+| PDF 57 (printed 40) | Photo of shipping container | Photograph of stacked shipping containers on a dockside lot at Pago Pago Harbor, American Samoa, with a green hill behind them. Maersk and other carrier names are visible. |
+| PDF 72 (printed 55) | Railway Image | Engraving titled 'Across the Continent': a steam train of the Central Pacific Railroad emerges from a snow shed in the snowy Sierra Nevada mountains while a crowd of workers waves hats and cheers. |
+| PDF 75 (printed 58) | Dairy Farm on Aurora Road | Black-and-white photograph of a rural dairy factory on Aurora Road, New Zealand: low wooden buildings beside a muddy track, with horse-drawn carts loaded with milk cans and a few men standing nearby. |
+| PDF 78 (printed 61) | Chew Chong and Family | Studio portrait of the Chew Chong family: the elderly Chew Chong sits at the center, surrounded by seated and standing women, men and a young boy in late-nineteenth-century dress. |
+| PDF 88 (printed 71) | Map of California | Map of California showing missions, forts (presidios) and towns (pueblos) from San Diego to Sonoma, with the names of Native peoples such as the Pomo, Miwok, Yokuts, Chumash and Tongva in italic capitals. Nevada, Oregon, Arizona, Mexico and the Pacific Ocean are labeled around it, with a scale bar and north arrow. |
+| PDF 89 (printed 72) | Vista del Presidio | Drawing by José Cardero of the Presidio of Monterey, 1791–1792: a walled compound of low buildings on a rise above the bay, ships at anchor in the distance and small groups of people working in the plowed foreground. |
+| PDF 92 (printed 75) | Cattle Roundup | Pen-and-ink drawing by Emanuel Wyttenbach: a mounted herder drives cattle and a flock of sheep past the long arcaded front of a California mission building. |
+| PDF 108 (printed 91) | Stoveboat Smashed | Painting by Charles Sidney Raleigh (1877): a whale's tail has smashed a whaleboat, and the boat, oars, harpoons and crew are flung into the air above stormy water, with a sailing ship in the distance. |
+| PDF 110 (printed 93) | Portrait of Amos Haskins | Daguerreotype portrait of Captain Amos Haskins, a Wampanoag whaling captain, in the 1850s: a man with dark hair, in a dark jacket and white high-collared shirt, looks at the camera in an ornate frame. |
+| PDF 111 (printed 94) | Depiction of American whalemen in Japan | Japanese scroll painting by Usui Shozo of three American whalemen in Japan: three men in hats and coats, one holding a spyglass and another raising his hat, stand beside the rigging of a ship, with columns of Japanese text around them. |
+| PDF 121 (printed 104) | Cocospalme | Photograph from 1900 looking up at a coconut palm in Samoa, with a cluster of nuts under the crown of long fronds. |
+| PDF 126 (printed 109) | Fruit-Bearing Coconut Tree | Photograph of a fruit-bearing coconut palm, c. 1900, with a man climbing the trunk toward the cluster of nuts and cut fronds on the ground below. |
+| PDF 128 (printed 111) | Map of DHPG Plantation in Mulifanua | Historical map of the DHPG plantation at Mulifanua, 1900, in two panels titled 'Le Utu Sao Vaa' and 'Fagalepolu & Fatuosofia'. The plantation land is divided into numbered long strips and blocks, with a legend of plot types and the coast along the bottom. |
+| PDF 135 (printed 118) | Rongo, the Maori god of kumara | Photograph of a carved stone head, said to represent Rongo, the Māori god of kumara and cultivated plants, showing spiral-carved eyes and a mouth on a rough boulder. |
+| PDF 138 (printed 121) | Engraving Depicting Confiscation and Destruction of Idol Gods | Nineteenth-century engraving of the confiscation and destruction of idol gods in the Pacific: missionaries sit before a house, islanders bring wrapped idols in front of them, and palm trees and steep mountains rise behind. The caption beneath reads 'And the idols he shall utterly abolish.'—Isaiah ii. 18. |
+| PDF 162 (printed 145) | Man with a Horse | Photograph of Edwin Dun in 1878 in Hokkaido, a man in a dark jacket and riding boots holding the bridle of a saddled horse imported from the United States, with farm buildings behind. |
+| PDF 164 (printed 147) | Stacks of Lumber | Photograph of the Ōji paper manufacturing company in Tomakomai in the 1900s: stacks of logs in the foreground, with a large mill and two tall smokestacks behind. |
+| PDF 165 (printed 148) | Ainu Men in Cano | Early modern ink painting of three bearded Ainu men in robes paddling a long wooden canoe loaded with fish across a river or lake. |
+| PDF 193 (printed 176) | Ka Nupepa Kuokoa | Masthead of the Hawaiian-language newspaper Ka Nupepa Kuokoa, January 7, 1871, in ornate lettering, with the line 'Ke Kilohana Pookela no ka Lahui Hawaii' and the issue details 'Buke X, Helu 1, Honolulu, Ianuari 7, 1871'. |
+| PDF 196 (printed 179) | Growing Kona Coffee | Photograph of a woman's cupped hands holding red ripe Kona coffee cherries above a bucket full of harvested cherries. |
+| PDF 203 (printed 186) | Maunalua 1915 | Photograph taken in 1915 from atop Kohelepelepe, Pu‘uma‘i, looking over the dry, scrubby Maunalua landscape with tall poles in the foreground to the wide bay and coast beyond. |
+| PDF 213 (printed 196) | Endonyms | Map of the endonyms (Hawaiian place names) of Maunalua and a theoretical landscape of the area, on a shaded relief of the Maunalua coast from Makapu‘u to Niu Valley. It labels valleys, ko‘a fishing shrines, springs, fishing ponds, heiau and other cultural features, with a scale in miles, a compass rose and an inset of O‘ahu. The page is turned sideways. |
+| PDF 221 (printed 204) | Exonyms | Map of the exonyms of Hawaii Kai and the current landscape, on a shaded relief of the coast around Koko Head and Koko Marina. Labeled places include Pele's Chair, Sandy Beach, Cockroach Cove, Koko Crater, Toilet Bowl, Witches Brew, China Walls, Spitting Caves and Mariner's Ridge, with a scale in miles, a compass rose and an inset of O‘ahu. The page is turned sideways. |
+| PDF 248 (printed 231) | Drawing of two snipes (birds) | Nineteenth-century hand-colored illustration of two wading birds on a muddy shore with reeds: a Latham's snipe on the left with a long bill and mottled brown plumage, and an Australian painted snipe on the right with a black breast and white eye-ring. |
+| PDF 316 (printed 299) | Logo | Perspectives on the Global Past series logo |
 
 ### 2. Headings
 
@@ -138,7 +138,6 @@ Heading levels by style (as applied):
 
 | Style | Level | How | Elements |
 |---|---|---|---:|
-| TPT | H1 | RoleMap | 1 |
 | FMH | H2 | RoleMap | 1 |
 | ENH | H2 | RoleMap | 17 |
 | H1 | H2 | retype (standard tag) | 48 |
@@ -147,48 +146,29 @@ Spoken text set by the AI (should match what is printed):
 
 | Page | Text |
 |---|---|
-| PDF 2 (printed i) | Migrant Ecologies |
 | PDF 4 (printed iii) | Migrant Ecologies |
 
-### 3. Lists and Tables
+### 3. Elements Retyped by the AI (1)
 
-- Header cells marked by the AI on PDF 210 (printed 193): 1 header row(s), 0 header column(s), 0 cells changed to header cells; 5 false header cell(s) set back to data. Check they are the real headers.
+Check each one is (or is not) a heading as decided.
+
+| Page | Text | Before | After |
+|---|---|---|---|
+| PDF 4 (printed iii) | Mi grant Ecologies | TPT | H1 |
+
+### 4. Lists and Tables
+
+- Header cells marked by the AI on PDF 210 (printed 193): 1 header row(s), 1 header column(s), 14 cells changed to header cells; 5 false header cell(s) set back to data. Check they are the real headers.
 
 Tables kept as tables (1): check header cells and reading order.
 
 - PDF 210 (printed 193): 15 rows × 11 columns, 11 header cells. "Endonym (meaning) | | Last | | Traditional Use | | Exonym | | First | | Current Use"
 
-### 4. Reading Order Changes
-
-Listen through these spots with a screen reader.
-
-- Figure on PDF 29 (printed 12) moved to read with its page (it read after PDF 50 (printed 33); now after PDF 28 (printed 11))
-- Figure on PDF 50 (printed 33) moved to read with its page (it read after PDF 317 (printed 300); now after PDF 51 (printed 34))
-- Figure on PDF 57 (printed 40) moved to read with its page (it read after PDF 72 (printed 55); now after PDF 58 (printed 41))
-- Figure on PDF 72 (printed 55) moved to read with its page (it read after PDF 317 (printed 300); now after PDF 72 (printed 55))
-- Figure on PDF 75 (printed 58) moved to read with its page (it read after PDF 89 (printed 72); now after PDF 76 (printed 59))
-- Figure on PDF 78 (printed 61) moved to read with its page (it read after PDF 89 (printed 72); now after PDF 79 (printed 62))
-- Figure on PDF 88 (printed 71) moved to read with its page (it read after PDF 108 (printed 91); now after PDF 87 (printed 70))
-- Figure on PDF 89 (printed 72) moved to read with its page (it read after PDF 317 (printed 300); now after PDF 89 (printed 72))
-- Figure on PDF 92 (printed 75) moved to read with its page (it read after PDF 108 (printed 91); now after PDF 93 (printed 76))
-- Figure on PDF 108 (printed 91) moved to read with its page (it read after PDF 317 (printed 300); now after PDF 109 (printed 92))
-- Figure on PDF 111 (printed 94) moved to read with its page (it read after PDF 317 (printed 300); now after PDF 111 (printed 94))
-- Figure on PDF 128 (printed 111) moved to read with its page (it read after PDF 317 (printed 300); now after PDF 129 (printed 112))
-- Figure on PDF 135 (printed 118) moved to read with its page (it read after PDF 193 (printed 176); now after PDF 134 (printed 117))
-- Figure on PDF 138 (printed 121) moved to read with its page (it read after PDF 193 (printed 176); now after PDF 139 (printed 122))
-- Figure on PDF 162 (printed 145) moved to read with its page (it read after PDF 193 (printed 176); now after PDF 163 (printed 146))
-- Figure on PDF 164 (printed 147) moved to read with its page (it read after PDF 193 (printed 176); now after PDF 165 (printed 148))
-- Figure on PDF 165 (printed 148) moved to read with its page (it read after PDF 193 (printed 176); now after PDF 166 (printed 149))
-- Figure on PDF 193 (printed 176) moved to read with its page (it read after PDF 317 (printed 300); now after PDF 194 (printed 177))
-- Figure on PDF 196 (printed 179) moved to read with its page (it read after PDF 300 (printed 283); now after PDF 197 (printed 180))
-- Figure on PDF 203 (printed 186) moved to read with its page (it read after PDF 300 (printed 283); now after PDF 204 (printed 187))
-
-### 5. Spoken Text (ActualText) Checked Against the Print (2 accepted with differences, 0 rejected)
+### 5. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 0 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 2 (printed i): printed "MI GRANT ECOLOGIES" → spoken "Migrant Ecologies". Applied to “MI GRANT ECOLOGIES” only.
-- Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies". Applied to “Mi grant” only.
+- Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies"
 
 ### 6. Links Whose Description Was Only a URL (5)
 
@@ -247,17 +227,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 6754 MCID 33085 (Artifact)
 - IDTree: "AD221016-1502-22.3.20263-ADBE-000000000616" (H1)
 
-### 8. Structure Left for a Person
-
-- PDF 31 (printed 14): a caption is not grouped with a figure (it sits inside Div)
-- PDF 121 (printed 104): a caption is not grouped with a figure (it sits inside Div)
-- PDF 126 (printed 109): a caption is not grouped with a figure (it sits inside Div)
-- PDF 126 (printed 109): a caption is not grouped with a figure (it sits inside Div)
-- PDF 126 (printed 109): a caption is not grouped with a figure (it sits inside Div)
-- PDF 213 (printed 196): a caption is not grouped with a figure (it sits inside Div)
-- PDF 221 (printed 204): a caption is not grouped with a figure (it sits inside Div)
-
-### 9. WCAG Checks veraPDF Does Not Make
+### 8. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
@@ -273,31 +243,24 @@ Each item is something to look at, not a proven failure.
 - 2.4.6 PDF 270 (printed 253): the heading "NOTES" twice in a row
 - 2.4.6 PDF 288 (printed 271): the heading "NOTES" twice in a row
 
-### 10. Deferred by the AI
+### 9. Deferred by the AI
 
-- **Chapter titles and other major headings are not tagged as headings**: The Introduction, the 14 chapter titles, Preface, Map of the Pacific World and About the Contributors have no heading tag. The Index heading and the Notes titles are also not confirmed as headings. No element ids are given for them, so they cannot be retyped here. A person should tag them H2. In-chapter section heads (style H1) are currently mapped to H2 to avoid skipping levels; once chapter titles are H2, remap those sections to H3. [PDF 14 (printed xiii), PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 274 (printed 257), PDF 296 (printed 279), PDF 302 (printed 285)]
-- **Chapter opening drop caps**: The first letter of each chapter opening paragraph (CO style) is a separate element or missing from the paragraph (e.g. 'n 1994, a young environmental historian'). A person should check that the reading order puts the drop cap before its paragraph. [PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 274 (printed 257)]
-- **Table of contents**: The contents entries are Link elements on a plain page, not paragraph styles, so TOC/TOCI tagging cannot be done from the digest. A person should tag it as TOC. [PDF 8 (printed vii), PDF 9 (printed viii)]
-- **Table 11.1 continuation on the next page**: The '(Continued)' note and repeated header cells on the following page are Art/Story elements outside the Table. The 15-row, 11-column table has empty spacer columns and the source notes (TSN) sit outside it. A person should check that the table structure and headers are correct across the page break. [PDF 210 (printed 193), PDF 211 (printed 194)]
-- **Reading order at the end of the book and the copyright page**: The tree puts the series-editor page (Part, PDF 316) after the container that ends at PDF 317, and the copyright page (PDF 5) does not appear in a named container. The sections cannot be moved precisely from the digest. [PDF 5 (printed iv), PDF 316 (printed 299), PDF 317 (printed 300)]
-- **Index text**: In the Index (IX/IXA styles) the page numbers are extracted apart from their terms (e.g. 'activism, anti-war, , – 245249252'). The index reads wrongly to a screen reader, and ActualText cannot be written for hundreds of entries. A person should decide how to repair it. [PDF 302 (printed 285), PDF 315 (printed 298)]
-- **Stray spaces inside words in extracted text**: Many words have spurious spaces ('Mi grant', 'Rus sian', 'Eu ro pean', 'eigh teenth'). Only the book title is corrected here. [PDF 4 (printed iii), PDF 317 (printed 300)]
-- **Alt text for the open-access logo on PDF 5 (obj 1692 0)**: No image was supplied for this logo; the alt text 'Knowledge Unlatched open access logo' is inferred from the adjacent text and needs checking. [PDF 5 (printed iv)]
-- **Interior-page notes sections**: Notes are in separate per-chapter sections, not a single section, so sections.notes_pages is left unset. [PDF 16 (printed xv), PDF 288 (printed 271)]
+- **Chapter titles, Preface, Introduction, About the Contributors and Index are not tagged as headings in the digest, so they cannot be targeted. The section headings (style H1) are mapped to H2 as the best available level; once chapter titles become H2, these should drop to H3.**: Titles are probably in spans, drop-cap runs or untagged text; they need manual tagging as H2, then section headings as H3. [PDF 14 (printed xiii), PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 274 (printed 257), PDF 296 (printed 279), PDF 302 (printed 285)]
+- **Chapter-opening paragraphs (style CO) start without their first letter (e.g. 'n 1994', 'hen in 2012'); the drop caps are separate and may be untagged or tagged out of order.**: A person must check the drop caps and fix reading order or ActualText; this cannot be decided from the digest. [PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 274 (printed 257)]
+- **Table of contents entries (tagged as Link elements) not converted to TOC/TOCI.**: Entries are Link elements, not a paragraph style the toc key can select reliably. [PDF 8 (printed vii), PDF 9 (printed viii)]
+- **Table 11.1 continues across pages with loose Art elements ('(Continued)', repeated header words 'Current Use', 'First') outside the table, and the table has empty spacer columns (11 columns).**: A person should check that the repeated header and continuation notes are properly handled and that the cell structure is right. [PDF 210 (printed 193), PDF 211 (printed 194)]
+- **Figure 25491 0 is nested inside a Caption element (Figure 6.1).**: Caption and figure grouping may need a manual check. [PDF 121 (printed 104)]
+- **Spacing errors in extracted text (e.g. 'Mi grant', 'Rus sian', 'AMER I CA’S', 'Eu ro pean') from justified setting; index entries lose their page numbers in extraction (e.g. 'activism, anti-war, , –').**: A person must decide whether ActualText is worth adding for the many affected runs; the text itself is not changed here. [PDF 32 (printed 15), PDF 302 (printed 285), PDF 315 (printed 298)]
+- **Heading 'Perspectives on the Global Past' on the series-list page was left as an H2 by the style mapping.**: It is a back-matter series title, not a chapter section; a person should confirm its level. [PDF 316 (printed 299)]
+- **Poor text layer on a few pages (worst: 210, 183, 209, 224, 4, 207, 200, 188) and three full-page images.**: A person should review these pages; the full-page images may be scans or a cover. [PDF 4 (printed iii), PDF 183 (printed 166), PDF 188 (printed 171), PDF 200 (printed 183), PDF 207 (printed 190), PDF 209 (printed 192), PDF 210 (printed 193), PDF 224 (printed 207)]
 
-Reviewer note from the AI: veraPDF reported no machine-checkable failures. Decisions: the book title is H1 (the title-page text, TPT). Contents and the NOTES headings are H2. The in-chapter section heads (style 'H1') are mapped to H2 until chapter titles are tagged (see deferrals). The cover figure is moved to the front. Page-image figures got alt text, including the 35 captioned figures, the maps on PDF 11 and 12, and the logos. Figure and caption grouping is left to the executor. No running heads or page numbers were found tagged as text (the 'repeated_lines' entries are heading words), so there are no artifact rules.
+Reviewer note from the AI: Running heads and page numbers are not tagged (repeated_lines are false positives such as small-caps first words), so no artifacts were requested. Publisher alt text containing stray NUL characters was replaced. Alt text for the logos on PDF 3 and PDF 5 (printed ii and iv), which have no attached image, was inferred from the neighboring text and should be checked. Document language was set to en-US because the text uses American spelling, although it was en-GB. The endnote styles NTX and NUL were mapped to Note; NUL covers the unnumbered acknowledgment/epigraph notes.
 
-### 11. Deferred by the Executor
+### 10. Deferred by the Executor
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 
-### 12. Decisions Not Applied (1)
-
-Rejected by validation or by the executor; nothing was half-applied.
-
-- {"op": "move_section", "why": "1 candidate sections, host found: False"}
-
-### 13. Language Tags
+### 11. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -312,27 +275,23 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| heading: RoleMap level | 3 |
+| heading: RoleMap level | 2 |
+| heading: ActualText | 1 |
 | heading: standard tag H1 → H2 (retyped) | 48 |
-| table: header cells marked (work order) | 0 |
+| retype → H1 | 1 |
+| table: header cells marked (work order) | 14 |
 | table: cells wrongly tagged as headers set back to data cells | 5 |
 | figure: alt text | 35 |
-| figure: caption tied (figure moved out of its paragraph) | 35 |
 | list: built | 1 |
 | notes: Note with /ID | 1013 |
 | links: /Contents set | 6486 |
 | links: joined existing Link | 6486 |
 | links: URL-only description replaced by the sentence around it | 5 |
-| order: figure moved to its page | 20 |
-| spoken text: placed on the corrected words | 2 |
-| hyphens: word joined across a line end (spoken text) | 981 |
-| split words: word joined inside a line (spoken text) | 1628 |
+| hyphens: word joined across a line end (spoken text) | 980 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
 
-Line-end hyphens (checklist 3.3): 981 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 151 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 11 were refused by a check).
-
-Words split inside a line (checklist 3.3–3.5): 1,628 of 1,683 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 55 are left as printed.
+Line-end hyphens (checklist 3.3): 980 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 152 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 12 were refused by a check).
 
 ## Accessibility Evaluation
 

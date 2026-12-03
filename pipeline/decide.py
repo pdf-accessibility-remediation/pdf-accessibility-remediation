@@ -98,7 +98,7 @@ sys.path.insert(0, HERE); from lib import costs, costhistory       # the dollar 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir'); ap.add_argument('run_dir')
 ap.add_argument('--model', default=DEFAULT_MODEL, help=f'OpenRouter model id (default {DEFAULT_MODEL}); auto:sonnet / auto:opus / auto:haiku pick the newest Claude of that family')
-PROMPT_NAME = 'workorder_v12.md'
+PROMPT_NAME = 'workorder_v13.md'
 DEFAULT_PROMPT = next((p for p in (os.path.join(HERE, 'prompts', PROMPT_NAME),                    # pipeline/prompts/
                                    os.path.join(os.path.dirname(HERE), 'prompts', PROMPT_NAME))   # prompts/ next to pipeline
                        if os.path.isfile(p)), os.path.join(HERE, 'prompts', PROMPT_NAME))
@@ -107,7 +107,7 @@ ap.add_argument('--max-usd', type=float, default=costs.DEFAULT_LIMITS['per_call_
 ap.add_argument('--max-tokens', type=int, default=None, help=argparse.SUPPRESS)   # developer only, terminal only (MAX_TOKENS=): beats the doubling after a cut-off, still held to the dollar limits
 ap.add_argument('--no-images', action='store_true')
 ap.add_argument('--max-images', type=int, default=100, help="images sent per request (Anthropic's limit is 100); figures past it go to figure requests")
-FIGURE_PROMPT_NAME = 'figures_v2.md'
+FIGURE_PROMPT_NAME = 'figures_v3.md'
 FIGURE_PROMPT = next((p for p in (os.path.join(HERE, 'prompts', FIGURE_PROMPT_NAME), os.path.join(os.path.dirname(HERE), 'prompts', FIGURE_PROMPT_NAME))
                       if os.path.isfile(p)), os.path.join(HERE, 'prompts', FIGURE_PROMPT_NAME))
 ap.add_argument('--figure-requests', choices=('on', 'off'), default='on',
@@ -165,16 +165,41 @@ if args.no_model:
     # The parent run's page-based decisions still describe the same pages when the edit kept the page count: the contents,
     # notes and index pages (`sections`) and the contents-text fixes (`links`). apply.py always redoes the links from them,
     # so without them an edited result would lose its "Chapter, page 12" link descriptions. Object-based decisions are
-    # never carried: an edited file's object numbers differ.
+    # never carried by number: an edited file's object numbers differ. Under --base original they are matched by content (#105),
+    # and the page-based ones follow the pages the edit gave them (#195: lib/pagemap.py), whatever the page count.
     he = os.path.join(args.run_dir, '_handedit', 'hand_edit.json')
     he = json.load(open(he, encoding='utf-8')) if os.path.exists(he) else {}
     pr = os.path.join((he.get('parent') or {}).get('run') or '', 'record.json')
-    if he and len(set(he.get('pages') or [0, 1])) == 1 and os.path.exists(pr):
+    same_pages = bool(he) and len(set(he.get('pages') or [0, 1])) == 1
+    carry = None
+    if he and he.get('base') == 'original' and os.path.exists(pr):
+        # #105: an edited ORIGINAL has other object numbers, so each earlier decision is matched to the edited file by what its
+        # target holds (lib/carryover.py) and comes back as a review card; what matches nothing is listed for a person.
+        from lib import carryover
+        pwo = json.load(open(pr, encoding='utf-8')).get('workorder') or {}
+        bpath, cpath, why = carryover.pick_files((he.get('parent') or {}).get('run'), args.run_dir, digest)
+        both = None
+        if not why:
+            try: both = carryover.read(bpath), carryover.read(cpath)
+            except Exception as ex: why = f'the PDFs could not be read again to match them ({type(ex).__name__})'
+            if both and None in both: why, both = 'a PDF has no tags to match by', None
+        if both:
+            part, carry = carryover.carry(pwo, both[0], both[1])
+            wo.update(part)
+            # no card, as with --base output: apply.py redoes the link descriptions from them, unless the page map was not sure of
+            # where the contents pages went (#195): then they are cards like the rest
+            quiet = [k for k in CARRY if k in carry['keys'] and k not in carry['unsure_keys']]
+            carry['keys'] = [k for k in carry['keys'] if k not in quiet]
+            if quiet: run['carried_from_parent'] = quiet
+        else: carry = {'items': {}, 'keys': [], 'not_carried': [], 'why': why}
+    elif same_pages and os.path.exists(pr):
         pwo = json.load(open(pr, encoding='utf-8')).get('workorder') or {}
         carried = [k for k in CARRY if pwo.get(k)]
         for k in carried: wo[k] = pwo[k]
         if carried: run['carried_from_parent'] = carried
     dropped = workorder_check.check(wo, digest, set(), set())
+    if carry and not carry.get('why'): carryover.apply_dropped(carry, dropped)
+    if carry: run['carry'] = {'from': 'original', **carry}
     wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
     wo['decided_by'] = NO_MODEL
     for k in ('prompt_file', 'prompt_sha256'): run.pop(k)
@@ -304,7 +329,9 @@ images, logged = [], []
 for f, (b64, px) in zip(send, encoded):
     where = f'PDF {f["page"]}' + (f' (printed {f["label"]})' if f.get('label') and str(f['label']) != str(f['page']) else '')
     label = (f'Page figure: {where}, the whole page; nothing on it is tagged. Write its alt text in page_figures.'
-             if str(f['obj']).startswith('page ') else f'Figure obj "{f["obj"]}", {where}, {f.get("area_pct", "?")}% of the page.' + (' A page scan kept as a picture (kept_by_picture_test): describe the picture, never copy the page\'s text.' if f.get('kept_by_picture_test') else ''))
+             if str(f['obj']).startswith('page ') else f'Figure obj "{f["obj"]}", {where}, {f.get("area_pct", "?")}% of the page.'
+             + (' A page scan kept as a picture (kept_by_picture_test): describe the picture, never copy the page\'s text.' if f.get('kept_by_picture_test') else '')
+             + (' A tiny glyph image inside running text (glyph_in_text): never mark as decoration and never invent text; defer for a person.' if f.get('glyph_in_text') else ''))
     content += [{'type': 'text', 'text': label}, {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + b64}}]
     images.append(px); logged.append({'label': label, 'image': f['image']})
 for sh, (b64, px) in zip(sheets, sheet_b64):
@@ -655,7 +682,8 @@ if not isinstance(wo, dict):
 if len(blocks) > 1:
     print(f'note: the reply held {len(blocks)} JSON work orders; the last one (the model\'s final answer) is used. review.md shows this as a CHECK')
 
-sys.path.insert(0, HERE); from lib import workorder_check, ocrwords
+sys.path.insert(0, HERE); from lib import workorder_check, ocrwords, glyphtext
+glyphtext.strip_ai_provenance(wo)                  # #125 (H1): AI replies never carry human review provenance
 stale = []                                         # a reused reply's OCR-word ids may point into a list that has since changed
 if args.response_file and words:                   # only a book whose audit lists OCR-word forms (the rest get no new field)
     ow_ = run['ocr_words']
@@ -671,7 +699,9 @@ if args.response_file and words:                   # only a book whose audit lis
         wo.pop('ocr_words')                        # no deferral: the AI did not defer this, and review.md's OCR-words sentence
                                                    # and CHECK row already say it (one cause, counted once under "Needs a person")
 full = os.path.join(args.audit_dir, 'fulltext.json')    # the full reading order, for the section-move rule (older audits: the digest's lines)
-order = json.load(open(full, encoding='utf-8')).get('reading_order') if os.path.exists(full) else None
+ft = json.load(open(full, encoding='utf-8')) if os.path.exists(full) else {}
+order = ft.get('reading_order') if ft else None
+layouts = ft.get('table_layout')                        # #82: each table's cells, to try a row reading on (older audits: none)
 
 # ------------------------------------------------------------------ figure requests (issue #63)
 # Live: AI_PARALLEL at a time (lib/aisend.py; one retry each where it is safe), every cost recorded in run.json as it comes. A replay: the
@@ -685,7 +715,7 @@ if reqs and not args.response_file:
     run['figure_passes'] = {'requests': len([r for r in reqs if r['pass'] != 'probe']), 'figures': len(unsent), 'prompt_file': FIGURE_PROMPT_NAME,
                             'prompt_sha256': fig_sha, 'note': note, 'state': 'calling'}
     save('run.json', run)
-    valid = copy.deepcopy(wo); workorder_check.check(valid, digest, {f['obj'] for f in unsent}, words_sent, order)   # the examples: validated alts only
+    valid = copy.deepcopy(wo); workorder_check.check(valid, digest, {f['obj'] for f in unsent}, words_sent, order, layouts)   # the examples: validated alts only
     ex = figpasses.examples(valid, digest)
     body0 = {'model': model, 'usage': {'include': True}, 'provider': {'data_collection': 'deny'}, 'max_tokens': args.figure_max_tokens}
     if isinstance(run['temperature'], (int, float)): body0['temperature'] = run['temperature']
@@ -802,7 +832,8 @@ if fig_results:
         if objs_:
             pages_ = [int(o.split(' ')[1]) if str(o).startswith('page ') else (orig.get(o) or {}).get('page') for o in objs_]
             wo.setdefault('deferrals', []).append(figpasses.deferral(len(objs_), kind, pages_))
-dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order)      # the same checks run on a work order a person reviewed
+glyphtext.strip_ai_provenance(wo)                  # #125 (H1): strip provenance from merged figure-pass replies too
+dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order, layouts)      # the same checks run on a work order a person reviewed
 if words_unsent:
     wo.setdefault('deferrals', []).append({'what': f'{len(words_unsent)} suspect OCR word forms were not read by the AI (over the image limit or budget)',
                                            'why': 'their word sheets were not sent; a person checks them against the scan. First: '

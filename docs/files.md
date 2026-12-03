@@ -34,7 +34,7 @@ The digest holds styles, listed elements, figures with crops, a page map, the re
 
 Positions are measured in the visible page area (CropBox): running-head bands (top 70 pt, bottom 60 pt), figure sizes and crops. A figure drawn only outside it gets no crop, and is marked `outside_visible_area`.
 
-The whole texts the digest shortens (elements, first list items, first table rows), and the full reading order of the containers for the review page (with each container's child styles), go to `fulltext.json` beside it. That file is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
+The whole texts the digest shortens (elements, first list items, first table rows), and the full reading order of the containers for the review page (with each container's child styles), go to `fulltext.json` beside it. So does each table's layout (`table_layout`: every cell's spans and whether it is empty, whether the table has a Caption, and the rows that can't leave the table), for the review page's test of a table's reading (#82). That file is for review.md, review.html and the review page only: never sent to the AI. It is kept in the run's `reviews/_audit/` with the digest (not the crops), for a later review.
 
 Words and passages that may be in another language go to `lang_candidates.json` beside it (`lib/langcands.py`, #118). Each place is a page, a marked-content run and the first and last character within it, with its text, its classes and the page's words for context. Nothing in it is sent anywhere yet, and it is not in the digest. A word in the offline English list (`pipeline/data/english-words.txt`, SCOWL) is not a candidate on its own. The file is a working file, removed with the audit folder when the report is written.
 
@@ -113,6 +113,8 @@ See [Editing the PDF by hand](hand-edits.md).
 
 `python3 handedit_check.py RUN_DIR [--dry-run] [--reply FILE] [--model ID] [--max-usd N] [--book-max-usd N] [--yes]`. The AI's check of a PDF edited by hand: its estimate, the limits, y/N, one request, and its answers saved in `_handedit/ai_check.json` (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). `--reply` uses a saved answer at no cost. `handedit.py import … --ai-check` runs it for you.
 
+After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<figure id>`, `--ask reread:<page>` and `--asks FILE` send only the requests you name (see [Asking the AI for more](hand-edits.md#asking-the-ai-for-more)).
+
 ### review/
 
 `palette.css` holds the dashboards' colors, light and dark, copied from `page.html`. `report_html.py` inlines it. Keep the two in step.
@@ -148,7 +150,8 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 ### webapp/
 
 - `settings.json`: committed defaults. `settings.local.json` beside it is this machine's, git-ignored.
-- `config.py`: the settings, and the clean environment of each job
+- `config.py`: the settings, and the clean environment of each job. It also holds the Settings page's keys and ranges (`EDITABLE`, `RANGES`, `check_value`) and reads what that page saved
+- `prefs.py` and `settings.js`: the Settings page (#87). It saves to `runs/.app/settings-chosen.json` and logs each change in `runs/.app/settings-log.json`
 - `checks.py`: the setup status
 - `jobs.py` and `jobrun.py`: the queue on disk, and the process that runs one job
 - `server.py`: 127.0.0.1 only; serves the run's own files from a fixed list
@@ -229,13 +232,14 @@ It swaps one section with the next in a copy of a tagged sample (default hawaii3
 
 It takes the result of a run from its saved reply, replaces one figure's image in an exported copy, brings it back for review (no AI call), writes its alt by hand, and applies it. It checks the figure found, the hashes, the safety checks and the alt texts, and prints what `apply.py` changed again.
 
-`python3 tools/handedit_case.py [--case image|reorder|table] [--edit header|scope] [--book hawaii3] [--out DIR] [--ai-check]`. A relative `DIR` is taken from the folder you run the tool in. `--case reorder` swaps a section in the copy's tag tree instead, and `--case table` changes a table's header cell (`--edit header` makes it a data cell, `--edit scope` flips its scope); the table case needs a book that has a table, `--book migrant`. They check that import lists only that change. With `--ai-check` it also runs the AI check from a saved reply it writes itself (no cost) and checks that the answer is only a suggestion until it is approved. PASS/FAIL per check, exit 1 on any FAIL. Local, no AI, veraPDF off.
+`python3 tools/handedit_case.py [--case image|reorder|table] [--edit header|scope] [--book hawaii3] [--base output|original] [--out DIR] [--ai-check]`. `--base original` (#105) edits the original and checks that the earlier decisions are carried onto it by content; `--book ilokano` runs it on an untagged PDF. A relative `DIR` is taken from the folder you run the tool in. `--case reorder` swaps a section in the copy's tag tree instead, and `--case table` changes a table's header cell (`--edit header` makes it a data cell, `--edit scope` flips its scope); the table case needs a book that has a table, `--book migrant`. They check that import lists only that change. With `--ai-check` it also runs the AI check from a saved reply it writes itself (no cost) and checks that the answer is only a suggestion until it is approved. PASS/FAIL per check, exit 1 on any FAIL. Local, no AI, veraPDF off.
 
 ## Shared helpers (`lib/`)
 
 | File | Role |
 |---|---|
-| `lib/tablegrid.py` | Who heads what in a table, from its cells' spans and the work order's reading of its rows; refuses a reading that doesn't fit. Used by `apply.py`. No PDF here |
+| `lib/tablegrid.py` | Who heads what in a table, from its cells' spans and the work order's reading of its rows; refuses a reading that doesn't fit, with a short code and the row (`Refused`, `CODES`, `check_leaving`). Used by `apply.py` and `lib/workorder_check.py`. No PDF here |
+| `lib/tablecells.py` | What a table cell is made of: its spans, whether it is empty, and what keeps a title or note row from leaving its table. One rule, used by `apply.py` and `audit.py` (#82) |
 | `lib/workorder_check.py` | The checks every work order goes through before `apply.py`: used by `decide.py` on the AI's reply, and by `review_workorder.py` on a reviewed order |
 | `lib/support.py` | Says whether the pipeline supports a PDF: PDF 2.0 and namespaced tags are not supported yet. `intake.py` stops such a PDF for a reviewer; `audit.py` and `apply.py` check again; `scan.py` reports it |
 | `lib/gaptext.py` | Text as a reader hears it: a space where the PDF has a gap but no space character (over 0.10 em and 2.5 × the line's typical gap; not where another tag's glyph fills the gap). Used for the digest and review.md, and for matching text rules; never changes the PDF |
@@ -247,6 +251,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/ocrwords.py` | Which OCR words in a scanned PDF look misread, and where words break (spaces, and gaps by `gaptext.py`'s rule). Used by `audit.py` for the word sheets. See [OCR words](ocr-words.md) |
 | `lib/pagereads.py` | Which scanned pages are mostly Hawaiian (`audit.py`), and how a whole-page reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
+| `lib/langtrial.py` | Pre-review language trial pass (#187): builds the all-forms trial work order for `review/core.py::dry_run()`, persists compact `trial_lang.json`, and provides standalone kana/Hangul fixed-rule prediction when `REVIEW_DRYRUN=off` |
+| `lib/glyphtext.py` | Detects tiny glyph images inside running text (#125) and provides H1 human-review provenance helpers (`strip_ai_provenance`, `is_person_decision`) |
 | `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a person's "Custom Tag" against |
 | `tools/langtag_registry.py` | Converts the IANA registry's text file into `lib/langtag_registry.json`; `--changes-since DATE` lists the subtags added or deprecated after a date |
 | `review/addform.py` | "Add a Word Form" on the review page (#176 round 08): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
@@ -300,8 +306,8 @@ The numbers: status, ready to ship, the five safety checks, the veraPDF finding,
 
 | File | Role |
 |---|---|
-| `prompts/workorder_v12.md` | The system prompt: rules and the work-order format. Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
-| `prompts/figures_v2.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v12.md`, copied word for word, and what a figure request may return. Its hash is recorded in `run.figure_passes` |
+| `prompts/workorder_v13.md` | The system prompt: rules and the work-order format. Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
+| `prompts/figures_v3.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v13.md`, copied word for word, and what a figure request may return. Its hash is recorded in `run.figure_passes` |
 | `prompts/page_reading_v1.md` | The page readings' prompt (`read_pages.py`): transcribe the page exactly as printed, with ʻokina and kahakō only where the page prints them. Its hash is recorded in `record.json` under `page_reads` |
 | `verapdf/` | `WCAG-2-2-Machine.xml` (the pinned profile), `rules.json` (each rule's WCAG success criteria, or why it is PDF/UA-only), `install.sh` |
 
@@ -309,6 +315,7 @@ The numbers: status, ready to ship, the five safety checks, the veraPDF finding,
 
 Older prompt versions are kept as a record; v8 and older are no longer used.
 
+- **v13** (with `figures_v3.md`, #125): adds the unified `glyph_in_text` rule — tiny images inside running text (printed letters, diacritics or symbols drawn as bitmaps) are never decorative and must be deferred together for a person rather than artifacted or invented. Work orders from v12 are still read.
 - **v12** (with `figures_v2.md`, review 06): in a scanned book, a whole-page Figure marked `kept_by_picture_test` (a page scan intake kept because its image holds more than text) is described, not artifacted, and its alt text never copies the page's printed text; other page scans are still artifacted. The executor refuses alt text that does (see [Intake](intake.md)). Work orders from v11 are still read.
 - **v11** moves language tags out of the work order into the language step (#118).
 
@@ -332,7 +339,7 @@ Each figure request sees:
 - the veraPDF failures that name those figures
 - ten alt texts the first request wrote, as style examples, picked evenly through the PDF from the ones that passed the checks
 
-Its instructions are `prompts/figures_v2.md`: the figure rules of `workorder_v12.md`, copied word for word (a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
+Its instructions are `prompts/figures_v3.md`: the figure rules of `workorder_v13.md`, copied word for word (a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
 
 The first request is told, in a note after the digest, which figures another request will answer. Any decision it still makes about them is dropped: each figure has one decision, from the request that saw it. Then the answers are merged into one work order, which goes through the same checks as always.
 

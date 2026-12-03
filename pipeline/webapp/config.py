@@ -7,8 +7,10 @@ VERAPDF, the Java path) < --config FILE < an exported VERAPDF. Relative paths ar
     runs, samples, uploads, jobs   the folders (jobs: the queue, logs and the dispatch lock)
     max_jobs           (3) single runs at once; a batch runs alone (nothing else counted starts while it runs: D1)
     batch_jobs         books of a batch in progress at once (batch_api.sh's JOBS, 10)
+    batch_estimate_jobs   a batch's free estimates at once (#87; when not set, batch_jobs, as before the two were split)
     max_books_per_batch   the most books New Batch accepts (the app only: batch_api.sh in a terminal has no cap)
     upload_max_mb      "Add a Book": the largest PDF accepted, in MB (default 1024)
+    reviewer_default   the name the review page's Reviewer box starts with when its draft has none (#87; default empty)
     limits             dollars: per_call_usd (one AI call), language_usd (the language step), page_reads_usd (the page
                        readings, #49), per_book_usd (a PDF, #63), per_batch_usd (a batch); what the pages compare estimates
                        with, and the most a Spend may bind. An estimate job's dry runs get language_usd and page_reads_usd as
@@ -22,8 +24,13 @@ VERAPDF, the Java path) < --config FILE < an exported VERAPDF. Relative paths ar
     trash_dir          tests only, from --config only: where "Move to Trash" moves things instead of ~/.Trash (webapp/trash.py)
 
 The app never runs with veraPDF off: VERAPDF=off is refused from any source.
+
+The Settings page (#87, webapp/prefs.py) changes the EDITABLE keys while the app runs. What it saves is a last layer,
+<jobs>/settings-chosen.json, read for those keys only and only within RANGES (the files' own values are checked as
+before, more loosely); s['shipped'] keeps what the files give, for "Reset to Defaults". The EDITABLE keys are not part of
+the fingerprint, so a changed limit is still "the same app" for a second start.
 """
-import os, sys, json, hashlib
+import os, sys, json, math, hashlib
 from lib import costs
 
 HERE = os.path.dirname(os.path.abspath(__file__))           # pipeline/webapp/
@@ -97,13 +104,19 @@ def load(config=None, base=HERE, environ=None):
         raise Bad(f'host {s.get("host")!r}: the app has no logins yet, so it listens on 127.0.0.1 only')
     for k in ('port', 'max_jobs'):
         if not isinstance(s.get(k), int) or isinstance(s.get(k), bool) or s[k] < 1: raise Bad(f'{k} must be a whole number above 0: {s.get(k)!r}')
+    s.setdefault('batch_estimate_jobs', s.get('batch_jobs', 10))   # #87: split from batch_jobs, which set both before
     for k, dflt in (('batch_jobs', 10), ('upload_max_mb', 1024), ('max_books_per_batch', 50)):
         s.setdefault(k, dflt)
+    for k in ('batch_jobs', 'batch_estimate_jobs', 'upload_max_mb', 'max_books_per_batch'):
         if not isinstance(s[k], int) or isinstance(s[k], bool) or s[k] < 1: raise Bad(f'{k} must be a whole number above 0: {s[k]!r}')
+    if not isinstance(s.setdefault('reviewer_default', ''), str) or len(s['reviewer_default']) > NAME_MAX:
+        raise Bad(f'reviewer_default must be a name of at most {NAME_MAX} characters: {s["reviewer_default"]!r}')
     check_limits(s.setdefault('limits', {}))
     for k in FOLDERS:
         if not isinstance(s.get(k), str) or not s[k]: raise Bad(f'{k} must name a folder')
         s[k] = os.path.normpath(os.path.join(PIPELINE, os.path.expanduser(s[k])))
+    s['shipped'] = {k: get(s, k) for k in EDITABLE}         # what "Reset to Defaults" puts back: the files' values
+    chosen(s)
     if not os.path.isdir(s['runs']): raise Bad(f'the runs folder does not exist: {s["runs"]}')
     if not os.path.isdir(s['samples']): raise Bad(f'the samples folder does not exist: {s["samples"]}')
     t = s.setdefault('tools', {})
@@ -139,8 +152,71 @@ def code_fingerprint():
     return h.hexdigest()[:16]
 
 def fingerprint(s):
-    """Same folders and tools = the same app (the port is left out: --port starts a second server on purpose)."""
-    return hashlib.sha256(json.dumps({k: v for k, v in s.items() if k not in ('port', 'sha')}, sort_keys=True).encode()).hexdigest()[:16]
+    """Same folders and tools = the same app (the port is left out: --port starts a second server on purpose; so are the
+    Settings page's keys, which change while the app runs, #87)."""
+    skip = {'port', 'sha', 'shipped', 'chosen_problem'} | {k.split('.')[0] for k in EDITABLE}
+    return hashlib.sha256(json.dumps({k: v for k, v in s.items() if k not in skip}, sort_keys=True).encode()).hexdigest()[:16]
+
+# ------------------------------------------------------------------ the Settings page's keys (#87)
+# In the page's order. A dollar limit is 'limits.<key>' (lib/costs.py DEFAULT_LIMITS); its range is above 0 and at most
+# LIMIT_CEILINGS. The counts' and sizes' ranges are the page's only (a settings file may go outside them, as before).
+EDITABLE = tuple(f'limits.{k}' for k in costs.DEFAULT_LIMITS) + ('max_jobs', 'batch_estimate_jobs', 'batch_jobs',
+                                                                'max_books_per_batch', 'upload_max_mb', 'reviewer_default')
+RANGES = {'max_jobs': (1, 8), 'batch_estimate_jobs': (1, 16), 'batch_jobs': (1, 16), 'max_books_per_batch': (2, 200), 'upload_max_mb': (1, 4096)}
+NAME_MAX = 80
+CHOSEN = 'settings-chosen.json'                              # in the jobs folder: what the Settings page saved
+
+def get(s, key):
+    """A Settings page key's value in the settings `s` (a dollar limit as limits_of gives it, the default when unset)."""
+    if key.startswith('limits.'): return costs.limits_of(s)[key[7:]]
+    return s.get(key)
+
+def put(s, key, v):
+    """Set one key in `s`, in place, replacing each value whole (the dispatcher thread reads `s` while the server runs):
+    `limits` gets a new dict."""
+    if key.startswith('limits.'): s['limits'] = {**(s.get('limits') or {}), key[7:]: v}
+    else: s[key] = v
+
+def check_value(key, v):
+    """(the value to keep, None) or (None, the reason in the page's words) for one Settings page key."""
+    if key not in EDITABLE: return None, 'This is not a setting the page can change.'
+    if key.startswith('limits.'):
+        top = costs.LIMIT_CEILINGS[key[7:]]
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v) or not 0 < round(v, 2) <= top:
+            return None, f'Enter an amount above $0 and at most ${top:,.0f}.'
+        return round(float(v), 2), None
+    if key == 'reviewer_default':
+        if not isinstance(v, str): return None, 'Enter a name, or leave the box empty.'
+        v = ' '.join(v.split())
+        if len(v) > NAME_MAX: return None, f'Enter a name of at most {NAME_MAX} characters.'
+        return v, None
+    lo, hi = RANGES[key]
+    if isinstance(v, float) and v.is_integer(): v = int(v)
+    if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi: return None, f'Enter a whole number from {lo:,} to {hi:,}.'
+    return v, None
+
+def chosen_path(s): return os.path.join(s['jobs'], CHOSEN)
+
+def read_chosen(s):
+    """The Settings page's saved values: ({key: value}, None), or ({}, why) when the file can't be used (then none of it is)."""
+    p = chosen_path(s)
+    if not os.path.exists(p): return {}, None
+    try: d = json.load(open(p, encoding='utf-8'))
+    except (OSError, ValueError): return {}, 'The settings saved on this page could not be read, so the settings files\' values are in use.'
+    if not isinstance(d, dict): return {}, 'The settings saved on this page could not be read, so the settings files\' values are in use.'
+    out = {}
+    for k, v in d.items():
+        keep, why = check_value(k, v)
+        if why: return {}, 'A setting saved on this page is outside its range, so the settings files\' values are in use.'
+        out[k] = keep
+    return out, None
+
+def chosen(s):
+    """Lay the Settings page's saved values over `s` (in place). A file that can't be used is noted in s['chosen_problem']
+    (the page says so) and the app still starts."""
+    d, why = read_chosen(s)
+    s['chosen_problem'] = why
+    for k, v in d.items(): put(s, k, v)
 
 def child_env(s, job_env=None, environ=None):
     """A child's whole environment: the base variables, PATH with the venv's bin/ and the settings' folders first,

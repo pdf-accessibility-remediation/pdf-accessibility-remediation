@@ -16,8 +16,8 @@ those kinds; and never as a `then` (a paid job always comes from its own Spend c
 
 Runs are related (one blocks the other) when they are the same run or one is inside the other: a batch
 (batches/<label>) and its books (batches/<label>/<name>), in busy() and in tick(). Every counted job takes one place of
-max_jobs (3: up to three single runs at once), except a batch's estimates, which take up to batch_jobs places of their
-own (10, R12 of Patrick's test 2026-11-07); a batch runs alone, with its own batch_jobs books at a time: it starts
+max_jobs (3: up to three single runs at once), except a batch's estimates, which take up to batch_estimate_jobs places
+of their own (10, R12 of Patrick's test 2026-11-07; split from batch_jobs by #87); a batch runs alone, with its own batch_jobs books at a time: it starts
 only when no counted job runs, and nothing counted starts while it runs (D1, Patrick 2026-11-06). Jobs start oldest
 first, so nothing is passed over: a queued batch holds every newer job behind it until the runs before it end. Not
 queued: "Review Again"'s apply, which runs inside its own review process after "Finish Review" (accepted, 08 D1).
@@ -344,8 +344,8 @@ def tick(J, s):
                 nxt['log'] = os.path.basename(log_path(J, nxt['id']))
                 save(J, nxt); j['then_job'] = nxt['id']; save(J, j); jobs.append(nxt)
         running = [j for j in jobs if j['status'] == 'running']
-        # Two pools (R12, Patrick's test 2026-11-07): a batch's estimates take up to batch_jobs places (10, like its paid
-        # step); everything else counted takes up to max_jobs (3). A batch still runs alone (D1): nothing counted starts
+        # Two pools (R12, Patrick's test 2026-11-07): a batch's estimates take up to batch_estimate_jobs places (10, #87:
+        # its own setting, read at each pass, so a change on the Settings page counts at once); everything else counted takes up to max_jobs (3). A batch still runs alone (D1): nothing counted starts
         # while it runs, and it starts only when nothing counted runs.
         est = lambda j: j['kind'] == 'batch-estimate'
         n = sum(counts(j, s['runs']) for j in running if not est(j)); n_est = sum(counts(j, s['runs']) for j in running if est(j))
@@ -358,7 +358,7 @@ def tick(J, s):
                    for r in busy_runs): continue                # a stopped PDF's review page opens while its batch runs; its apply waits
             if j.get('counted', True):
                 if est(j):
-                    if held_est or batch_on or long_on or n_est + 1 > s.get('batch_jobs', 10):
+                    if held_est or batch_on or long_on or n_est + 1 > s.get('batch_estimate_jobs', s.get('batch_jobs', 10)):
                         held_est = True; continue
                     n_est += 1
                 else:

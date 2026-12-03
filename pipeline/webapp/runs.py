@@ -104,8 +104,11 @@ def pdf_needed(s, R, rec):
     p = find_original(s, sha, name)
     if p: return p, None
     if moved_words(s, sha): return None, moved_words(s, sha)
-    return None, (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
-                  'Put a copy of it in one of them, then try again.')
+    return None, not_found_words(name)
+
+def not_found_words(name):
+    return (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
+            'Put a copy of it in one of them, then try again.')
 
 MOVED = ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, upload the same PDF again with '
          '"Choose PDFs" on the home page, then try again.')        # #93 (Patrick's test of the app): found again by its content
@@ -205,7 +208,9 @@ def heading(j):
     action (a review, the OCR page, a discard) keeps its action. The "Last Job:" line and Previous Jobs keep action()."""
     a, k = action(j), j['kind']
     test = ' (test: a saved reply)' if '(test: a saved reply)' in a else ' (test: saved replies)' if '(test: saved replies)' in a else ''
+    if k == 'spend' and j.get('ask'): return 'Processing: AI Requests for the Hand Edit' + test    # #179
     if k == 'spend' and j.get('check'): return 'Processing: AI Check of the Hand Edit' + test      # #100
+    if k == 'ai-estimate' and j.get('ask'): return 'Processing: Cost Estimate (AI Requests for the Hand Edit)'
     if k == 'ai-estimate': return 'Processing: Cost Estimate (AI Check of the Hand Edit)'
     if k == 'spend': return 'Processing: AI Request' + test
     if k == 'ai-retry': return 'Processing: Asking the AI Again'                      # #151
@@ -252,6 +257,9 @@ def result(R, j, v):
     if j['kind'] == 'spend' and j.get('check') and st == 'done':        # #100: the check of a hand edit, never "stopped for review"
         from lib import hecheck
         sv = hecheck.saved(R) if R else None
+        if j.get('ask'):                                                  # #179: a request's own outcome; the check's answers stay either way
+            r = ((sv or {}).get('asks') or [{}])[-1]
+            return ('answers ready' if r.get('outcome') == 'done' else 'finished, but the AI gave no answer, so the earlier answers stay') + when
         return ('drafts ready' if sv and sv.get('outcome') == 'done' else 'finished, but it gave no draft: ' + (hecheck.words(sv) or 'no answer was recorded')) + when
     if j['kind'] in ('spend', 'rerun', 'replay', 'ai-retry') and st == 'done':
         return ('stopped for review' if R and os.path.isfile(os.path.join(R, 'workorder.ai.json')) and not os.path.isfile(os.path.join(R, 'record.json'))
@@ -326,6 +334,32 @@ def after_interrupt(R, j):
 
 def run_path(run): return os.path.join(*run.split('/'))
 
+def original_for_edit(s, R, rec):
+    """(path, None) or (None, words): the run's original PDF for Bring Back an Edited PDF made from the original (#194), found by
+    the app and never named by the request. Tried in order: the run's own copy (source/), the copy a hand-edit child keeps
+    (_handedit/), the review basis's input, then samples/ and uploads/ by sha256. A file counts only when its sha256 is the
+    record's document.sha256; handedit.py checks it again."""
+    from lib import editlinks as EL
+    doc = rec.get('document') or {}; want = doc.get('sha256')
+    if not want: return None, 'This run\'s record doesn\'t say which PDF it was made from, so its original PDF can\'t be found.'
+    he = EL.hand_edit(R, rec) or {}
+    cands = [own_pdf(R)]
+    ef = (he.get('edited') or {}).get('file') if isinstance(he.get('edited'), dict) else None
+    if isinstance(ef, str) and ef: cands.append(os.path.join(R, '_handedit', ef))   # a hand-edit child's own source
+    cands.append(((S.basis(R) or {}).get('input') or {}).get('path'))
+    seen, differs = set(), False
+    for p in cands:
+        if not p or p in seen or not os.path.isfile(p): continue
+        seen.add(p)
+        if BK.hashes(s, [p]).get(p) == want: return p, None
+        differs = differs or p == cands[0]
+    p = find_original(s, want, doc.get('file'))
+    if p: return p, None
+    if moved_words(s, want): return None, moved_words(s, want)
+    if differs: return None, ('This run\'s copy of its original PDF is not the file the run was made from, and no other copy was found in the folder '
+                              'of original PDFs or of uploads. Put the right copy in one of them, then try again.')
+    return None, not_found_words(doc.get('file'))
+
 # ------------------------------------------------------------------ a PDF edited by hand (handedit.py, docs/hand-edits.md)
 def edited_dir(s):
     """Where Bring Back an Edited PDF keeps its uploads: the uploads folder's .edited/, a dot-folder, so an edited copy is
@@ -350,7 +384,7 @@ def hand_edits(s, R, rec, al=None):
         rel = os.path.relpath(os.path.abspath(P), os.path.abspath(s['runs'])).replace(os.sep, '/') if P else ''
         if st == 'not started' and rel in busy: st = 'being prepared'
         to = (load(os.path.join(P, '_handedit', 'hand_edit.json')) or {}).get('to') if st == 'not started' else None
-        kids.append({'label': c['label'], 'when': c['when'], 'by': c['by'],
+        kids.append({'label': c['label'], 'when': c['when'], 'by': c['by'], 'base': c.get('base'),
                      'note': c['note'], 'state': st, 'url': run_url(s, P) if st in ('finished', 'waiting for its review') else None,
                      'startable': st == 'not started' and to == 'review'})
     par = EL.parent(R, rec)
@@ -375,12 +409,18 @@ def resume_bring_back(s, run, R, label):
     f = os.path.join(P, '_handedit', (he.get('edited') or {}).get('file') or '')
     if not os.path.isfile(f): raise ValueError(f'The edited PDF of "{label}" is missing from its folder: bring it back again.')
     argv = [sys.executable, 'handedit.py', 'import', R, f, '--by', he.get('by') or '', '--note', he.get('note') or '', '--label', label]
+    if he.get('base') == 'original':                   # the same base again, with the original found afresh (#194)
+        op, why = original_for_edit(s, R, rec)
+        if not op: raise ValueError(why)
+        argv += ['--base', 'original', '--base-pdf', op]
     return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring Back an Edited PDF',
                        child=os.path.relpath(P, s['runs']).replace(os.sep, '/'))
 
-def start_bring_back(s, run, R, name, by, note):
+def start_bring_back(s, run, R, name, by, note, base='output'):
     """Bring Back an Edited PDF: handedit.py import of a PDF in the uploads folder, as a new run beside this one that stops for
-    its review (no AI call, $0; a paid run stays a terminal command). Refused, with words for the dialog, before anything runs."""
+    its review (no AI call, $0; a paid run stays a terminal command). base: 'output' (the edit was made from the run's result) or
+    'original' (#194: from its original, which the app finds by sha256 and passes as --base-pdf). Refused, with words for the
+    dialog, before anything runs."""
     rec = load(os.path.join(R, 'record.json'))
     if not rec: raise ValueError('This run is not finished: bring an edited PDF back to a finished run.')
     if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so an edited copy can\'t be compared with its result.')
@@ -392,19 +432,27 @@ def start_bring_back(s, run, R, name, by, note):
     for v, what in ((by, 'who edited the PDF'), (note, 'what was changed')):
         if not isinstance(v, str) or not v.strip(): raise ValueError(f'Say {what}.')
         if '\n' in v.strip() or len(v.strip()) > 200: raise ValueError(f'Say {what} in one line of at most 200 characters.')
+    if base not in ('output', 'original'): raise ValueError('Say which PDF the edit was made from: the remediated PDF or the original.')
     if not isinstance(name, str) or not name.lower().endswith('.pdf'): raise ValueError('Choose the edited PDF from the uploads folder.')
     p = config.entry(edited_dir(s), name) if s.get('uploads') else None   # a name from the folder's listing only, never a path
     if not p or not os.path.isfile(p): raise ValueError(f'"{name}" is not in the uploads folder: save it there, then try again.')
     h = hashlib.sha256()
     with open(p, 'rb') as f:
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
-    if h.hexdigest() == (ds['sha'] or (rec.get('document') or {}).get('output_sha256')):
+    orig = None
+    if base == 'original':
+        orig, why = original_for_edit(s, R, rec)
+        if not orig: raise ValueError(why)
+        if h.hexdigest() == (rec.get('document') or {}).get('sha256'):
+            raise ValueError(f'"{name}" is the same file as this run\'s original: nothing was edited.')
+    elif h.hexdigest() == (ds['sha'] or (rec.get('document') or {}).get('output_sha256')):
         raise ValueError(f'"{name}" is the same file as this run\'s result: nothing was edited.')
     import handedit as HE
-    base = 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'); label, n = base, 1
-    while os.path.exists(HE.child_dir(R, rec, label)[0]): n += 1; label = f'{base}-{n}'
+    stem = 'handedit-' + datetime.datetime.now().strftime('%Y%m%d-%H%M'); label, n = stem, 1
+    while os.path.exists(HE.child_dir(R, rec, label)[0]): n += 1; label = f'{stem}-{n}'
     C = HE.child_dir(R, rec, label)[0]
     argv = [sys.executable, 'handedit.py', 'import', R, p, '--by', by.strip(), '--note', note.strip(), '--label', label]
+    if orig: argv += ['--base', 'original', '--base-pdf', orig]
     return jobs.create(s['jobs'], 'bring_back', run, argv, config.child_env(s), R=R, what='Bring Back an Edited PDF',
                        child=os.path.relpath(C, s['runs']).replace(os.sep, '/'))
 
@@ -672,8 +720,7 @@ def first_original(s, R):
     p = find_original(s, sha, name)
     if p: return p, None
     if moved_words(s, sha): return None, moved_words(s, sha).replace('"Review Again" requires', 'Applying the reviewed decisions requires')
-    return None, (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
-                  'Put a copy of it in one of them, then try again.')
+    return None, not_found_words(name)
 
 def waiting_title(run, R):
     """A waiting run's heading: the original's file name (intake's record, else the path kept at the stop), else the run."""
@@ -724,6 +771,30 @@ def ai_check_view(s, R):
     except Exception: e = None
     if e: out['estimate'] = {'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words'),
                              'figures': e.get('figures'), 'text_pages': e.get('text_pages'), 'order_pages': e.get('order_pages'), 'tables': e.get('tables'), 'note': e.get('note')}
+    if sv and sv.get('outcome') == 'done': out['asks'] = asks_view(s, R, sv)
+    return out
+
+def asks_view(s, R, sv):
+    """Ask the AI for More (#179), after a finished check: one row per figure the check sent ({target, page, edit, state, why, ticked}) and one
+    per page of changed text it sent ({page, verdict, ticked}), the requests of earlier rounds that got no answer, and the estimate
+    on disk for requests ({ceiling_usd, fingerprint, blocked, asks, figures, text_pages, note}). A figure with no draft and not called
+    decoration is ticked (the AI left it to a person), and so is a page the AI was unsure of."""
+    from lib import hecheck, costs
+    from . import spend as SP
+    a = hecheck.answers(sv); sent = sv.get('sent') or {}
+    figs = []
+    for f in sent.get('figures') or []:
+        name = str(f.get('obj')); drafted = name in a['alt'] or (name.startswith('page ') and int(name[5:] or 0) in a['page_figures'])
+        state = 'drafted' if drafted else 'decoration' if name in a['decoration'] else 'none'
+        figs.append({'target': name, 'page': f.get('page'), 'edit': f.get('edit'), 'state': state, 'why': a['why_deferred'].get(name),
+                     'asked': a['asked'].get(name), 'ticked': state == 'none'})
+    pages = [{'page': pg, 'verdict': (a['text'].get(pg) or {}).get('verdict'), 'ticked': (a['text'].get(pg) or {}).get('verdict') == 'unsure'}
+             for pg in sent.get('text_pages') or []]
+    out = {'figures': figs, 'pages': pages, 'rounds': len(sv.get('asks') or []), 'unanswered': a['unanswered'], 'estimate': None}
+    try: e = costs.estimate(R, 'handedit_ask', costs.limits_of(s), credit_read=SP.credit_read(s))
+    except Exception: e = None
+    if e: out['estimate'] = {'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words'),
+                             'asks': e.get('asks') or [], 'figures': e.get('figures'), 'text_pages': e.get('text_pages'), 'note': e.get('note')}
     return out
 
 def start_ai_check(s, run, R, step, body=None):
@@ -734,6 +805,20 @@ def start_ai_check(s, run, R, step, body=None):
     if not EL.waiting(R) or not isinstance(EL.hand_edit(R), dict): raise ValueError('The AI check is for a PDF brought back from a hand edit that waits for its review.')
     if os.path.isfile(os.path.join(R, 'review.json')): raise ValueError('The review is finished: the AI check comes before it.')
     if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so the edit can\'t be checked.')
+    if step in ('ask-estimate', 'ask'):                                   # #179: the reviewer's requests, after a finished check
+        from lib import hecheck
+        try: asks, refused = hecheck.clean_asks((body or {}).get('asks'), hecheck.saved(R))
+        except hecheck.Stop as e: raise ValueError(str(e).capitalize() + '.')
+        if not asks:
+            raise ValueError('Nothing was asked for.' if not refused else 'Nothing can be asked: ' + '; '.join(r['why'] for r in refused[:3]) + '.')
+        if step == 'ask-estimate':
+            with open(os.path.join(R, hecheck.ASKS_FILE), 'w', encoding='utf-8') as f: json.dump(asks, f, ensure_ascii=False, indent=1)
+            return jobs.create(s['jobs'], 'ai-estimate', run, [sys.executable, 'handedit_check.py', R, '--asks', os.path.join(R, hecheck.ASKS_FILE), '--dry-run'],
+                               config.child_env(s), R=R, what='Get an estimate for the AI requests for the hand edit', ask=True)
+        try: a = SP.authorize(s, 'handedit_ask', run, R, str((body or {}).get('fingerprint') or ''), asks)
+        except SP.Refused as e: raise ValueError(str(e))
+        extra = dict(a['extra']); what = extra.pop('what')
+        return jobs.create(s['jobs'], 'spend', run, a['argv'], config.child_env(s, a['env_set']), env_set=a['env_set'], R=R, paid=True, what=what, check=True, ask=True, **extra)
     if step == 'estimate':
         return jobs.create(s['jobs'], 'ai-estimate', run, [sys.executable, 'handedit_check.py', R, '--dry-run'], config.child_env(s), R=R,
                            what='Get an estimate for the AI check of the hand edit')
@@ -751,9 +836,13 @@ def start_first_review(s, run, R, port, app_pid=None):
     if not os.path.isfile(os.path.join(R, 'review_items.json')):
         raise ValueError('The review page was not prepared when this run stopped, so it can\'t be opened. Run the book again.')
     back = f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
-    argv = [sys.executable, 'review_workorder.py', R, '--serve', '--no-browser', '--return-to', back]
+    argv = [sys.executable, 'review_workorder.py', R, '--serve', '--no-browser', '--return-to', back] + reviewer_arg(s)
     return jobs.create(s['jobs'], 'review', run, argv, config.child_env(s), counted=False, R=R, what='Review the edited PDF' if S.no_model(R) else 'Review the AI\'s decisions',
                        app_pid=app_pid, first=True, auto_apply=True)
+
+def reviewer_arg(s):
+    """#87: the Settings page's default reviewer name for a review page the app opens, read when the job is made."""
+    return [f'--reviewer-default={s["reviewer_default"]}'] if s.get('reviewer_default') else []   # one argument: a name may start with -
 
 def auto_apply(s):
     """"Finish Review" applies at once (D3, Patrick 2026-11-06): after each dispatcher pass, a first review that has ended
@@ -816,8 +905,8 @@ def _held_text(t):
     """aistatus.lines()'s sentence after the colon (its counts already in plain words: "… (2 requests not finished).")."""
     return t.strip()
 
-HELD_BACK_RAISE = 'To send more of them, the app administrator can raise the limit for language suggestions; then select "Get a New Estimate".'
-HELD_BACK_RAISE_BOOK = 'To send more of them, the app administrator can raise the limit per PDF; then select "Get a New Estimate".'
+HELD_BACK_RAISE = 'To send more of them, raise the limit for language suggestions on the Settings page; then select "Get a New Estimate".'
+HELD_BACK_RAISE_BOOK = 'To send more of them, raise the limit per PDF on the Settings page; then select "Get a New Estimate".'
 
 def held_back_view(R, name='language_estimate.json'):
     """#159 (Patrick's decision: a warning before money is spent, never a refusal): the estimate's held-back word forms
@@ -968,7 +1057,7 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
     back = f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
     py = [sys.executable, 'review_workorder.py', R]
     argv = py + ['--reopen'] + (['--from', str(src)] if src else []) + (['--discard-open'] if discard_open else []) + \
-           (['--pdf', pdf] if pdf else []) + ['--no-browser', '--return-to', back]
+           (['--pdf', pdf] if pdf else []) + ['--no-browser', '--return-to', back] + reviewer_arg(s)
     ss = S.sessions(R); op = [x for x in ss if x.get('status') == 'open']; done = [x for x in ss if x.get('status') in ('finished', 'applied')]
     start = 'the beginning' if S.no_model(R) else 'the AI\'s decisions'   # no AI call: a PDF edited by hand
     what = (f'Review again from {start}' if src == 'ai' else f'Review again from {S.label(f"{int(src):03d}")}' if src else

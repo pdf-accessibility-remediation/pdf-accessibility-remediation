@@ -29,7 +29,7 @@ FONT = next((p for p in (os.environ.get('INTAKE_CASES_FONT') or '', '/System/Lib
                           '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc') if p and os.path.exists(p)), None)
 FONT_CASES = {'japanese-scan', 'japanese-vertical-scan', 'korean-scan', 'japanese-scan-14', 'english-scan-cjk-on-13',   # need FONT: the
               'ocr-layer-missing-marks', 'cjk-under-latin-layer', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
-              'plate-scan'}   # default font draws no CJK and no breves, and its text is too small to OCR
+              'plate-scan', 'english-scan-halftone-noise', 'latin-layer-grid'}   # default font draws no CJK and no breves, and its text is too small to OCR
 LATIN_CASES = {'ocr-layer-missing-marks', 'ocr-layer-matching'}   # scored with Tesseract's script/Latin model
 
 
@@ -164,6 +164,13 @@ def build(out):
     save('spreads-years-in-heads', pdf)
     pdf = pikepdf.new(); new_page(pdf, lines_at(50, 'One wide column of text runs across the whole width of this landscape page, line'),
                                   font=True, size=(792, 612)); save('landscape-one-column', pdf)
+    # #130: single landscape page with two columns under a spanning heading, and a rotated portrait table page
+    span_hd = 'BT /F1 12 Tf 40 585 Td (A wide single-page landscape title spanning both columns of the page) Tj ET\n'
+    pdf = pikepdf.new(); new_page(pdf, span_hd + blocks(36, 'Left') + blocks(340, 'Right'), font=True, size=(792, 612)); save('landscape-single-spanning', pdf)
+    pdf = pikepdf.new()
+    for _ in range(4): new_page(pdf, TEXT_LINES, font=True, size=(612, 792))
+    pg_rot = new_page(pdf, blocks(36, 'Left') + blocks(340, 'Right'), font=True, size=(612, 792)); pg_rot.obj.Rotate = 90
+    save('rotated-portrait-table', pdf)
     ja_img, en_img2 = text_image(JA), text_image(EN)
     pdf = pikepdf.new()
     for _ in range(14): new_page(pdf, FULL_IMAGE, [ja_img])
@@ -221,6 +228,17 @@ def build(out):
     for k in range(0, 1400, 7): dp.line((0, 300 + k, W_IN * DPI, 200 + k + (k % 90)), fill=40 + (k % 120), width=4)
     for k, t in enumerate(cap): dp.text((150, 2120 + k * 70), t, fill=0, font=ImageFont.truetype(FONT, 44) if FONT else None)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE, [plate]); save('plate-scan', pdf)
+    # #120, #154: English scan with halftone grid border (no CJK) -> must plan; grid/chart under a Latin layer -> must not stop
+    half = text_image(EN, lines=14, size=44); dh = ImageDraw.Draw(half)
+    for y in range(100, H_IN * DPI - 100, 14):
+        for x in range(20, 120, 14): dh.rectangle((x, y, x + 5, y + 5), fill=40)
+    pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE, [half]); save('english-scan-halftone-noise', pdf)
+    grid = Image.new('L', (W_IN * DPI, H_IN * DPI), 255); dg = ImageDraw.Draw(grid)
+    for x in range(150, 1650, 70): dg.line((x, 200, x, 2000), fill=60, width=3)
+    for y in range(200, 2001, 70): dg.line((150, y, 1650, y), fill=60, width=3)
+    dg.text((150, 2100), 'Figure 1. Word grid chart.', fill=0, font=ImageFont.truetype(FONT, 44) if FONT else None)
+    pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + '3 Tr\nBT /F1 10.5 Tf 36 80 Td (Figure 1. Word grid chart.) Tj ET\n', [grid], font=True)
+    save('latin-layer-grid', pdf)
     pdf = pikepdf.new()                              # #129: 300 pages of text, too much for an 8 MB Java heap
     for _ in range(300): new_page(pdf, TEXT_LINES, font=True)
     save('long-text', pdf)
@@ -282,6 +300,10 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
      lambda j: ((j.get('spreads') or {}).get('printed') or {}) == {1: '12–13', 2: '14–15'} or ((j.get('spreads') or {}).get('printed') or {}) == {'1': '12–13', '2': '14–15'}),
     ('one wide column on a landscape page → not a spread', 'landscape-one-column', None, 'no spreads',
      lambda j: not j.get('spreads')),
+    ('two columns under a spanning title on a landscape page → not a spread (#130)', 'landscape-single-spanning', None, 'no spreads',
+     lambda j: not j.get('spreads')),
+    ('rotated portrait table page in a portrait book → not a spread (#130)', 'rotated-portrait-table', None, 'no spreads',
+     lambda j: not j.get('spreads')),
     ('OCR layer too short to score → "OCR layer not checked" CHECK, OCR text approval needed', 'ocr-layer-too-short', None,
      'verdict not enough pages scored; CHECK; intake glance asks for the OCR review',
      lambda j: (j.get('ocr_layer_test') or {}).get('verdict') == 'not enough pages scored'
@@ -309,6 +331,12 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
      'stopped; found on page 8 by the picture-like probe',
      lambda j: j['status'] == 'stopped' and ((j.get('ocr_layer_test') or {}).get('cjk_on_images') or {}).get('pages') == [8]
      and 'picture_like_checked' in ((j.get('ocr_layer_test') or {}).get('cjk_probe') or {})),
+    ('English scan with halftone dot border → planned, no false CJK stop (#120)', 'english-scan-halftone-noise', None,
+     'planned; no CJK stop',
+     lambda j: j['status'] == 'planned' and not ((j.get('cjk_probe') or {}).get('cjk_pages'))),
+    ('grid chart under a Latin OCR layer → planned, no false CJK stop (#154)', 'latin-layer-grid', None,
+     'planned; no CJK stop',
+     lambda j: j['status'] == 'planned' and not ((j.get('ocr_layer_test') or {}).get('cjk_on_images'))),
 ]
 
 

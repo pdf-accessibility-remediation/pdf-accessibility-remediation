@@ -109,6 +109,8 @@ def context(digest, pc, items, wo1, examples):
         if h and h[-1] not in sec: sec.append(h[-1])
     data = {'source': digest['source'], 'document': digest.get('document'), 'text_quality': digest.get('text_quality'),
             'figures': figs}
+    if any(f.get('glyph_in_text') for f in figs) and digest.get('glyph_in_text_format'):
+        data['glyph_in_text_format'] = digest['glyph_in_text_format']
     if pfs: data.update(page_figures_format=digest.get('page_figures_format'), page_figures=pfs)
     un = [u for u in digest.get('unowned_content') or [] if u.get('page') in pages]
     if un: data.update(unowned_content_format=digest.get('unowned_content_format'), unowned_content=un)
@@ -124,7 +126,9 @@ def label(f):
     """The text before each image: the same words as the first request's."""
     where = f'PDF {f["page"]}' + (f' (printed {f["label"]})' if f.get('label') and str(f['label']) != str(f['page']) else '')
     return (f'Page figure: {where}, the whole page; nothing on it is tagged. Write its alt text in page_figures.'
-            if is_page(f) else f'Figure obj "{f["obj"]}", {where}, {f.get("area_pct", "?")}% of the page.' + (' A page scan kept as a picture (kept_by_picture_test): describe the picture, never copy the page\'s text.' if f.get('kept_by_picture_test') else ''))
+            if is_page(f) else f'Figure obj "{f["obj"]}", {where}, {f.get("area_pct", "?")}% of the page.'
+            + (' A page scan kept as a picture (kept_by_picture_test): describe the picture, never copy the page\'s text.' if f.get('kept_by_picture_test') else '')
+            + (' A tiny glyph image inside running text (glyph_in_text): never mark as decoration and never invent text; defer for a person.' if f.get('glyph_in_text') else ''))
 
 def messages(prompt, data, items, encoded):
     compact = json.dumps(data, ensure_ascii=False, separators=(',', ':'))

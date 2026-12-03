@@ -32,6 +32,8 @@ from lib.glance import WCAG_NAMES
 from lib import glance as G0
 from lib import dates as DT
 from lib import readorder
+from lib import pagemap
+from lib import tagdiff
 from lib import origin
 from lib import costs
 from lib.lowres import LOW_PPI
@@ -264,6 +266,7 @@ record = {
                                     'written': len(log['spoken_text'].get('written') or [])}}
                  if log.get('spoken_text') else {}),
               **({'alt_refused_copied_text': log['alt_refused_copied_text']} if log.get('alt_refused_copied_text') else {}),
+              **({'artifact_refused_glyph_in_text': log['artifact_refused_glyph_in_text']} if log.get('artifact_refused_glyph_in_text') else {}),
               **({'section_move': log['section_move']} if log.get('section_move') else {}),   # where move_section put the section
               **({'section_moves': log['section_moves']} if len(log.get('section_moves') or []) > 1 else {}),   # each, when there are several
               **({'figure_order_off': True} if log.get('figure_order_off') else {}),   # fix_figure_order: false for this book
@@ -382,6 +385,20 @@ def hand_edit_tags(he):
                 '| Page | Tag it had | Text | Now |', '|---|---|---|---|']
         out += [f'| {pg(x.get("page"))} | {x.get("role") or "not recorded"} | "{excerpt(x.get("text"), n=80)}" | '
                 + ('marked as decoration' if x.get('now') == 'artifact' else 'in no tag') + ' |' for x in tr]
+    rl = he.get('roles') or []
+    if rl:
+        out += ['', line(f'- **CHECK: {total("roles")} tag{"s" if total("roles") != 1 else ""} given another role in the edit**{more("roles")}, '
+                         f'on {pgs([x["page"] for x in rl])}: a screen reader now announces each as its new role. Check that the new role fits the print.',
+                         key='hand_edit:roles', pages=[x['page'] for x in rl]), '',
+                '| Page | Text | Role before | Role after |', '|---|---|---|---|']
+        out += [f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {tagdiff.role_words(x.get("before"))} | {tagdiff.role_words(x.get("after"))} |' for x in rl]
+    ls = he.get('lists') or []
+    if ls:
+        out += ['', line(f'- **CHECK: {total("lists")} list{"s" if total("lists") != 1 else ""} with items merged or split in the edit**{more("lists")}, '
+                         f'on {pgs([x["page"] for x in ls])}: a screen reader announces the items and their count differently. Check that each item is still one item of the list.',
+                         key='hand_edit:lists', pages=[x['page'] for x in ls]), '',
+                '| Page | First changed item | Items before → after |', '|---|---|---|']
+        out += [f'| {pg(x.get("page"))} | "{excerpt(x.get("text"), n=80) or "no text"}" | {(x.get("items") or [0, 0])[0]} → {(x.get("items") or [0, 0])[1]} |' for x in ls]
     return out
 def xl(build, **kw):
     """A line built by build(X), where X(text) is an excerpt of book text (about 100 characters, at a word boundary);
@@ -793,9 +810,22 @@ if he:                                                # handedit.py import: what
           f'- File before the edit: sha256 `{he.get("base_sha256") or "not recorded"}`; after: `{(he.get("edited") or {}).get("sha256") or "not recorded"}`. '
           'Neither file was changed by this run.']
     if run.get('carried_from_parent'):
-        L += ['- Carried from that run\'s work order, since the pages are the same: '
+        L += ['- Carried from that run\'s work order, ' + ('moved to the pages the edit gave them' if pagemap.words((run.get('carry') or {}).get('pages')) else 'since the pages are the same') + ': '
               + ' and '.join({'sections': 'which pages are contents, notes and index', 'links': 'its fixes to contents link text'}.get(k, f'`{k}`')
                              for k in run['carried_from_parent']) + ' (applied without a review card: nothing to decide). Its other decisions are already in the file.']
+    cy = run.get('carry') or {}                       # #105: matched by content onto an edited original
+    if cy.get('why'): L += [f'- No earlier decision was carried onto this PDF: {cy["why"]}.']
+    elif cy.get('items') is not None and (cy['items'] or cy.get('keys') or cy.get('not_carried')):
+        done = {d.get('id'): d.get('status') for d in ((rv_session or {}).get('decisions') or [])}
+        mine = [i for i in cy['items']] + [i for i in done if i.split(':')[0] in (cy.get('keys') or [])]
+        seen = sum(1 for i in set(mine) if done.get(i) in ('approved', 'changed', 'rejected', 'seen'))
+        L += [f'- Carried from that run\'s work order by matching what each decision is about (the same picture, text or place), not its object number: '
+              f'{len(set(mine))} decision{"s" if len(set(mine)) != 1 else ""} came back as review cards, of which {seen} {"was" if seen == 1 else "were"} reviewed.'
+              + (f' {len(cy["not_carried"])} did not match and were left to the reviewer: '
+                 + '; '.join(f'{excerpt(x.get("label") or "a decision", n=50)}' + (f' ({pg(x["page"])})' if x.get('page') else '') + f', {x.get("why") or "no reason recorded"}'
+                             for x in cy['not_carried'][:12]) + ('; and more' if len(cy['not_carried']) > 12 else '') + '.' if cy.get('not_carried') else '')]
+    if not cy.get('why') and pagemap.words(cy.get('pages')):          # #195: the edit added or removed pages
+        L += [f'- The edit changed the pages: {pagemap.words(cy["pages"])}. Decisions tied to a page were moved with their pages; one whose page the edit took out is listed as not matched.']
     who_ = (rv or {}).get('reviewer') or 'the reviewer'
     def drafted(it):
         """An alt text the AI drafted (hand_edit.ai_check) and the reviewer approved or changed, in words; '' for any other."""
@@ -1184,6 +1214,13 @@ if arc:                                                # review 06 H2: a kept pa
                   'not written (the AI must not write the book\'s text; sponsor rule 1). Each figure is left without alt text: a person '
                   'writes it, or marks the figure as decoration when the image is only text.', '']
     L += [xl(lambda X: f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: {x["why"]}; the alt text was "{X(x["alt"])}"') for x in by_page(arc)] + ['']
+arg = log.get('artifact_refused_glyph_in_text') or []
+if arg:                                                # #125: tiny glyph images inside running text refused as AI decoration
+    n += 1; L += [f'### {n}. Tiny glyph images inside running text refused as decoration ({len(arg)})', '',
+                  'These tiny images sit inline inside running text (for example a printed character, diacritic or symbol drawn as a bitmap). '
+                  'The AI marked them as decoration, which would drop characters from the text, so the executor left them as figures for a person '
+                  'to give spoken text (ActualText) in review, or to mark as decoration if an item is truly an ornament.', '']
+    L += [f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: AI label "{x.get("label") or "glyph"}"' for x in by_page(arg)] + ['']
 tg = log.get('text_rule_guard') or []
 if tg:
     n += 1; L += [f'### {n}. Text a running-head or page-number rule matched but left visible ({len(tg)})', '',
@@ -1624,7 +1661,7 @@ if not KEEP:
     if os.path.exists(os.path.join(A, 'digest.json')): RS.keep_audit(R, A, wo_ai if rv and wo_ai is not None else wo, INPUT)
     for name in ('request.json', 'response.json', 'reply.txt', 'run.json', 'validation.json', 'workorder.json', 'passes.json',
                  PDF + '.log.json', PDF + '.verify.json', 'verify.txt', 'error.txt', 'timing.json', 'timing_peak.json', 'attempts.json',
-                 'workorder.ai.json', 'review.json', 'review_items.json', 'review_decisions.json', 'review_stop.json', 'page_reads_run.json',
+                 'workorder.ai.json', 'review.json', 'review_items.json', 'review_decisions.json', 'review_stop.json', 'trial_lang.json', 'page_reads_run.json',
                  'language_run.json', 'language_estimate.json', _aistatus.NAME, 'language_retry_estimate.json', 'page_reads_retry_estimate.json'):
         p = os.path.join(R, name)
         if os.path.exists(p): os.remove(p)

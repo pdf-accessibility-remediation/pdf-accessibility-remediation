@@ -136,21 +136,30 @@ def reaudit(inp, out):
 
 def top_up(R, pdf=None, say=say_):
     """A run pinned before --pin kept fulltext.json: add it, only when today's audit reproduces the kept digest byte for
-    byte. Writes only reviews/_audit/fulltext.json. Returns what happened, as a sentence."""
+    byte. A kept fulltext.json from before #82 has no table_layout (each table's cells, which the review page's check
+    needs): that one key is added, and nothing else in the file changes. Writes only reviews/_audit/fulltext.json.
+    Returns what happened, as a sentence."""
     p = P(R); b = basis(R); ft = os.path.join(p['audit'], 'fulltext.json')
-    if os.path.exists(ft): return 'already pinned'
+    kept = load(ft) if os.path.exists(ft) else None
+    if kept is not None and (not isinstance(kept, dict) or 'table_layout' in kept): return 'already pinned'
     inp = (b.get('input') or {}).get('path')
     if pdf or not inp or not os.path.isfile(inp) or sha_file(inp) != (b.get('input') or {}).get('sha256'):
         inp = input_of(R, load(os.path.join(R, 'record.json')) or {}, pdf)[0]
     tmp = tempfile.mkdtemp(prefix='pin-')
+    what = 'fulltext.json' if kept is None else 'the table layout'
     try:
-        say(f'  already pinned, without fulltext.json: re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
+        say(f'  already pinned, without {what}: re-auditing {os.path.relpath(inp, R) if inp.startswith(R) else inp} (no model)…')
         reaudit(inp, tmp)
         if sha_file(os.path.join(tmp, 'digest.json')) != sha_file(os.path.join(p['audit'], 'digest.json')):
-            return 'already pinned; fulltext.json not kept: today\'s audit does not reproduce the kept digest'
+            return f'already pinned; {what} not kept: today\'s audit does not reproduce the kept digest'
         if not os.path.exists(os.path.join(tmp, 'fulltext.json')): return 'already pinned; the audit wrote no fulltext.json'
-        shutil.copy2(os.path.join(tmp, 'fulltext.json'), ft)
-        return 'already pinned; fulltext.json added'
+        if kept is None:
+            shutil.copy2(os.path.join(tmp, 'fulltext.json'), ft)
+            return 'already pinned; fulltext.json added'
+        layout = (load(os.path.join(tmp, 'fulltext.json')) or {}).get('table_layout')
+        if layout is None: return 'already pinned; the audit wrote no table layout'
+        save(ft, {**kept, 'table_layout': layout})
+        return 'already pinned; the table layout added to fulltext.json'
     finally: shutil.rmtree(tmp, ignore_errors=True)
 
 def pin(R, pdf=None, say=say_):
@@ -400,7 +409,7 @@ def from_summary(ai, final, rv, digest):
         if f is MISSING: decisions[it['id']] = {'status': 'rejected'}; continue
         if norm(f) == norm(e): decisions[it['id']] = {'status': 'approved'}; continue
         if not it['edit']: return None
-        if it['edit'] == 'table': v = {k: (f or {}).get(k) for k in ('header_rows', 'header_cols')}
+        if it['edit'] == 'table': v = core.table_value(f)
         elif it['field']: v = (f or {}).get(it['field']) if isinstance(f, dict) else None
         else: v = f
         decisions[it['id']] = {'status': 'changed', 'value': v}
@@ -410,7 +419,7 @@ def from_summary(ai, final, rv, digest):
         for x in final.get(k) or []:
             if isinstance(x, dict) and core._ident(x) not in mine: additions.append({'kind': k, 'target': x.get(tk), 'value': x.get(vk)})
     mine = {core._ident(x) for x in ai.get('tables') or []}
-    additions += [{'kind': 'tables', 'target': x.get('obj'), 'value': {'header_rows': x.get('header_rows'), 'header_cols': x.get('header_cols')}}
+    additions += [{'kind': 'tables', 'target': x.get('obj'), 'value': core.table_value(x)}
                   for x in final.get('tables') or [] if isinstance(x, dict) and core._ident(x) not in mine]
     for k in ('rolemap', 'document'):
         additions += [{'kind': k, 'target': t, 'value': v} for t, v in (final.get(k) or {}).items() if t not in (ai.get(k) or {})]
@@ -465,6 +474,11 @@ KEPT = ('status', 'value', 'note', 'bulk')     # review 33 F3: a group approval'
 def page_decisions(ds):
     """The page's own format: {status, value?, note?, bulk?} (set_in, ai and inferred stay in the session record)."""
     return {k: {x: d[x] for x in KEPT if x in d} for k, d in ds.items()}
+
+def preloaded(start):
+    """A reopened session's preloaded choices as the page holds them, for its "Set in an Earlier Session" view (#58): the
+    page lists a card while its choice is still this one (finish_session's test: the same status, value and note)."""
+    return page_decisions({k: d for k, d in (start or {}).items() if d.get('set_in')})
 
 def ocr_info(R, rec):
     """The OCR verdict for the page's banner: the current one (one per run, the latest wins) and each session's snapshot."""
@@ -577,6 +591,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
                                      (summary_text(src_s) if src_s and src_s.get('summary_only') else label(s['from']).capitalize())),
                        'carried': s.get('carried', 0), 'not_carried': s.get('not_carried') or [], 'gaps_ack': s.get('gaps_ack') or {},
                        'set_in': {k: d.get('set_in') for k, d in (s.get('start') or {}).items() if d.get('set_in')},
+                       'start': preloaded(s.get('start')),
                        'inferred': {k: d['status'] for k, d in (s.get('start') or {}).items() if d.get('inferred')},
                        'current': label(current_id(rec)), 'result': 'result/review.html', 'ocr': ocr_info(R, rec), 'reopened': True}
     save(p['items'], data)

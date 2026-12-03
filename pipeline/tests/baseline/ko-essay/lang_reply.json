@@ -1,9 +1,9 @@
 {
  "schema": "language-run/1",
  "model": "anthropic/claude-sonnet-5.5",
- "prompt_file": "language_v3.md",
- "prompt_sha256": "81d14192662c05a9",
- "started": "2026-11-29T14:07:28",
+ "prompt_file": "language_v4.md",
+ "prompt_sha256": "62046b46f9dc8291",
+ "started": "2026-12-02T10:40:58",
  "estimate": {
   "forms": 2,
   "local": 0,
@@ -12,8 +12,8 @@
   "requests": 1,
   "to_send": 1,
   "reused": 0,
-  "worst_case_usd": 0.0197,
-  "per_call_worst_usd": 0.0197,
+  "worst_case_usd": 0.0209,
+  "per_call_worst_usd": 0.0209,
   "cap_usd": 25.0,
   "price_per_million": [
    2.0,
@@ -26,8 +26,8 @@
   "expected": {
    "none": "too_few",
    "kind": "language",
-   "calls": 0,
-   "books": 0
+   "calls": 465,
+   "books": 41
   }
  },
  "fingerprint": "bb02ed109986cca6",
@@ -61,7 +61,7 @@
    "evidence": "English word in Korean text; Latin letters"
   }
  },
- "cost_usd": 0.007564,
+ "cost_usd": 0.008434,
  "dropped": [],
  "dropped_count": 0,
  "not_decided": 0,
@@ -75,18 +75,18 @@
  "requests": [
   {
    "n": 1,
-   "sha256": "42cd7ad3db78d443",
+   "sha256": "1e3acdce371cb856",
    "id_keys": {
     "1": "latin|mulberry paper",
     "2": "latin|conservation"
    },
    "finish": "stop",
-   "input_tokens": 3182,
+   "input_tokens": 3617,
    "output_tokens": 120,
-   "cost_usd": 0.007564,
-   "seconds": 1.6,
-   "sent_at": 1795997248.551,
-   "finished_at": 1795997250.127
+   "cost_usd": 0.008434,
+   "seconds": 1.5,
+   "sent_at": 1796244059.2,
+   "finished_at": 1796244060.721
   }
  ]
 }

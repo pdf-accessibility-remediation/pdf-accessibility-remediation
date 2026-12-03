@@ -225,7 +225,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
 - `basis.json`: the run id, the input PDF's path and sha256, the digest's fingerprint, and the AI order's sha256
 - `_audit/`, which holds:
   - `digest.json` (46–355 KB in the 19 test books). Its `low_resolution` list (figures under 150 ppi) is for the report and the review page only; the AI never sees it (see [Editing the PDF by hand](hand-edits.md#for-developers))
-  - `fulltext.json`: the whole texts review.md quotes, local only, 4–186 KB
+  - `fulltext.json`: the whole texts review.md quotes, the reading order and each table's cell layout for the review page, local only, 4–186 KB
   - the OCR word sheets of a scanned PDF
   - for a reviewed run, or a run applied from the AI's own decisions with the figure step on (#93), `dryrun.json` (below)
   - never the figure crops
@@ -271,7 +271,7 @@ A run made from a PDF edited by hand (`handedit.py import`) keeps in `_handedit/
 - a copy of the edited file: the run's source
 - `input.pdf`: the same with the old alt text removed from each figure whose image changed. This is what the run worked on.
 - `hand_edit.json`: the link to the run it came from, who, when, the note, and both sha256s. It is also in `record.json` as `hand_edit`.
-- `ai_check.json`, and `ai_check_estimate.json` before it: the AI's check of the edit, when it was asked (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). Its answers and cost are also in `record.json` as `hand_edit.ai_check`, with what was sent: the figures, and the pages of changed text, reading order and tables.
+- `ai_check.json`, and `ai_check_estimate.json` before it (for a reviewer's later requests, `ai_asks.json` and `ai_ask_estimate.json`, and one round of `asks` in `ai_check.json` for each): the AI's check of the edit, when it was asked (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). Its answers and cost are also in `record.json` as `hand_edit.ai_check`, with what was sent: the figures, and the pages of changed text, reading order and tables.
 
 `hand_edits.json` lists each export (who, when, sha256, where to) and each run made from an edit. See [Editing the PDF by hand](hand-edits.md).
 
@@ -303,7 +303,7 @@ The first request's entry carries the note it was given (`note`: version and has
 #### run.figure_passes
 
 - `requests`, and `figures`: how many went to figure requests
-- `prompt_file` and `prompt_sha256` (`figures_v2.md`; `figures_v1.md` in runs before review 06), and `note`
+- `prompt_file` and `prompt_sha256` (`figures_v3.md`; `figures_v2.md` in v12 runs, `figures_v1.md` before review 06), and `note`
 - `state`: `calling` while they are sent, `merged` when done
 - `fingerprint`: of the saved split
 - `cut_off_retries`: each request sent again with twice the room after a cut-off (`pass`, `max_tokens`, `cost_usd`, `outcome`)

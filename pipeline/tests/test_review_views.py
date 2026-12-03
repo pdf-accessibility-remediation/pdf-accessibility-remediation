@@ -1,0 +1,131 @@
+"""test_review_views.py: the review page's "Show" views by choice (#58). The page's own views block (between
+"// ---- views" and "// ---- end of views" in review/page.html) runs through node or macOS's jsc, as test_dates.py does;
+the header, the stored view and the wording are pinned in the page's source.
+
+    python -m pytest tests/test_review_views.py -q
+"""
+import os, re, json, subprocess
+from html.parser import HTMLParser
+import pytest
+from test_dates import js_runner, js_file_cmd
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
+FILTERS = ['left', 'changed', 'rejected', 'approved', 'added', 'fixing', 'earlier']
+
+def views_js(cases, folder):
+    """Each case {c, ids, adds} → {view: the ids it lists, in order}, plus the counts, from the page's own block."""
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    a = PAGE.index('// ---- views (#58)'); b = PAGE.index('// ---- end of views', a)
+    code = (PAGE[a:b] + '\nconst cases = ' + json.dumps(cases) + ';\n'
+            'const out = cases.map(k => { const r = {counts: viewCounts(k.c, k.ids, k.adds)};\n'
+            '  for (const v of VIEWS) r[v] = k.ids.filter(id => inView(v, id, k.c)).concat(k.adds.filter(id => addInView(v, id, k.c)));\n'
+            '  return r; });\n'
+            '(typeof print === "function" ? print : console.log)(JSON.stringify(out));')
+    out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+IDS = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+DEC = {'a': {'status': 'approved'}, 'b': {'status': 'changed', 'value': 'H3'}, 'c': {'status': 'rejected', 'note': 'wrong'},
+       'd': {'status': 'seen'}, 'e': {}, 'f': {'note': 'a note, no choice'}}                       # g: never touched
+ADDS = ['add:alt:20 0 R', 'add:retype:11 0 R']
+
+def test_each_view_lists_exactly_the_cards_with_that_choice(tmp_path):
+    """Changed, Rejected and Approved by status (Seen is approved: nothing applies it); Not Reviewed is no status (a note
+    alone is not a choice); Added by You lists the additions only; Check First and All list everything."""
+    r = views_js([{'c': {'decisions': DEC, 'marks': {}, 'start': {}}, 'ids': IDS, 'adds': ADDS}], tmp_path)[0]
+    assert r['changed'] == ['b'] and r['rejected'] == ['c'] and r['approved'] == ['a', 'd']
+    assert r['left'] == ['e', 'f', 'g'] and r['added'] == ADDS
+    assert r['fixing'] == [] and r['earlier'] == []
+    assert r['all'] == r['priority'] == IDS + ADDS
+    assert r['counts'] == {v: len(r[v]) for v in FILTERS}
+
+def test_needs_fixing_is_every_card_the_check_marks_additions_included(tmp_path):
+    marks = {'b': {'html': ['x'], 'parts': [], 'whole': True}, 'g': {'html': ['y'], 'parts': [], 'whole': True},
+             ADDS[1]: {'html': ['z'], 'parts': [], 'whole': True}}
+    r = views_js([{'c': {'decisions': DEC, 'marks': marks, 'start': {}}, 'ids': IDS, 'adds': ADDS}], tmp_path)[0]
+    assert r['fixing'] == ['b', 'g', ADDS[1]] and r['counts']['fixing'] == 3
+
+def test_set_in_an_earlier_session_lists_the_choices_still_as_preloaded(tmp_path):
+    """review/sessions.py finish_session's test: the same status, value and note. A value is compared as Python does
+    (an object's keys in any order); a choice changed and set back is listed again; a cleared one is not."""
+    start = {'a': {'status': 'approved'}, 'b': {'status': 'changed', 'value': {'header_rows': 1, 'header_cols': 0}},
+             'c': {'status': 'rejected', 'note': 'wrong'}, 'd': {'status': 'approved'}, 'e': {'status': 'approved'},
+             'f': {'status': 'changed', 'value': 'H2'}}
+    now = {'a': {'status': 'approved'},                                                  # as preloaded
+           'b': {'status': 'changed', 'value': {'header_cols': 0, 'header_rows': 1}},     # the same value, keys reordered
+           'c': {'status': 'rejected', 'note': 'wrong, see p. 4'},                        # the note changed
+           'd': {'status': 'rejected'},                                                   # the choice changed
+           'e': {},                                                                       # cleared
+           'f': {'status': 'changed', 'value': 'H3'}}                                     # the value changed
+    r = views_js([{'c': {'decisions': now, 'marks': {}, 'start': start}, 'ids': IDS, 'adds': ADDS}], tmp_path)[0]
+    assert r['earlier'] == ['a', 'b'] and r['counts']['earlier'] == 2
+    back = dict(now, f={'status': 'changed', 'value': 'H2'})                             # set back by hand: listed again
+    r = views_js([{'c': {'decisions': back, 'marks': {}, 'start': start}, 'ids': IDS, 'adds': []}], tmp_path)[0]
+    assert r['earlier'] == ['a', 'b', 'f']
+
+def test_the_show_group_has_every_view_with_its_count_in_the_label():
+    """One labelled radio group; each filter view's count sits inside its label, so a screen reader reads it with the view;
+    "Set in an Earlier Session" is hidden until the page knows the review was opened again."""
+    m = re.search(r'<span class="show" role="radiogroup" aria-label="Show">(.*?)\n    </span>', PAGE, re.S)
+    assert m
+    grp = m.group(1)
+    assert re.findall(r'name="view" value="(\w+)"', grp) == ['priority', 'all'] + FILTERS
+    for v in FILTERS: assert re.search(r'<label[^>]*><input type="radio" name="view" value="' + v + r'">[^<]+<span data-count="' + v + r'"></span></label>', grp), v
+    assert '<label id="viewEarlier" hidden>' in grp and "document.getElementById('viewEarlier').hidden = !REOPENED;" in PAGE
+    assert '<span id="viewLive" class="sr-only" role="status"></span>' in grp
+
+def test_the_labels_are_title_case():
+    from lib import titles
+    grp = re.search(r'aria-label="Show">(.*?)\n    </span>', PAGE, re.S).group(1)
+    labs = re.findall(r'value="\w+"(?: checked)?> ([^<]+?) ?(?:<span|</label>)', grp)
+    assert len(labs) == 2 + len(FILTERS)
+    for lab in labs: assert titles.title_case(lab) == lab, lab
+
+def test_the_view_is_kept_in_this_browser_and_said_once():
+    """Kept as Hide Header is (try/catch: a browser that blocks storage still works); restored only when it is a view this
+    page has; the count is said from the radio's change only, never from a redraw."""
+    assert "try { localStorage.setItem('review:view', view); } catch (e) {}" in PAGE
+    assert "const v = localStorage.getItem('review:view');\n  if (VIEWS.includes(v) && (v !== 'earlier' || REOPENED)) setView(v);" in PAGE
+    assert PAGE.count("getElementById('viewLive')") == 1
+    r = PAGE.index("document.querySelectorAll('input[name=view]').forEach(r => r.addEventListener('change'")
+    assert PAGE.index("getElementById('viewLive')") > r
+    assert 'updateCounts();' in PAGE[PAGE.index('function progress() {'):PAGE.index('let LANG_READY')]
+    assert 'updateCounts();' in PAGE[PAGE.index('function settle() {'):PAGE.index('function undescribe(')]
+
+def test_an_empty_view_says_why_without_naming_a_file():
+    assert "'<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>'" in PAGE
+    a = PAGE.index('const EMPTY_WHY = {'); b = PAGE.index('// ---- end of views', a)
+    why = PAGE[a:b]
+    assert all("  " + v + ":" in why or "{ " + v + ":" in why or ", " + v + ":" in why for v in FILTERS)
+    assert not re.search(r'\.(md|json|html|pdf)\b|--\w|review_|workorder', why)
+
+class _Scripts(HTMLParser):
+    """The text of each inline <script> (one with no src), read by the standard library's HTML parser, which ends a script at
+    any form of its closing tag (a regular expression written for "</script>" would miss "</script >")."""
+    def __init__(self): super().__init__(convert_charrefs=False); self.out, self.on = [], False
+    def handle_starttag(self, tag, attrs):
+        if tag == 'script' and not any(k == 'src' for k, _ in attrs): self.on = True; self.out.append('')
+    def handle_endtag(self, tag):
+        if tag == 'script': self.on = False
+    def handle_data(self, data):
+        if self.on: self.out[-1] += data
+
+def inline_scripts(html):
+    p = _Scripts(); p.feed(html); p.close()
+    return p.out
+
+def test_inline_scripts_are_found_whatever_the_closing_tag_looks_like():
+    assert inline_scripts('<script>a</script ><SCRIPT type="x">b</script foo="bar"><script src="u"></script><p>c</p>') == ['a', 'b']
+
+def test_the_pages_scripts_parse(tmp_path):
+    """A stray apostrophe in one of the page's single-quoted strings stops the whole page from loading (#82 caught one by hand).
+    Each script is wrapped in a function that is never called: the engine parses it, and stops on a syntax error, but runs nothing."""
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    scripts = inline_scripts(PAGE)
+    assert scripts
+    for i, code in enumerate(scripts):
+        folder = tmp_path / str(i); folder.mkdir()
+        out = subprocess.run(js_file_cmd('function never_called() {\n' + code + '\n}', folder), capture_output=True, text=True, timeout=30)
+        assert out.returncode == 0, out.stderr

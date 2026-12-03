@@ -208,7 +208,9 @@ approved.
 3. **The decisions go into the work order** as `language_parts` (version 2: one row per word form, with its places;
    version 3 when a place spans several runs: such a row is `[page, [[mcid, first, last], …], form]`, every other row as
    in version 2. Only `lib/langreq.py` reads rows by their shape: `rows()` and `has_forms()`).
-   The work-order prompt (`workorder_v11.md`, and `workorder_v12.md` after it) leaves language tags to this step.
+   The work-order prompt (`workorder_v11.md`, `workorder_v12.md`, and `workorder_v13.md` after them) leaves language tags to this step.
+   - **Finder join boundaries (#189):** `lib/langcands.py::next_run()` requires matching italic state across a run boundary so a roman English candidate never joins an adjacent italicized foreign word, and `lib/langjoin.py::_rule1()` (`strict=True`) treats `langcands.CUT` (brackets, quotes, dashes, slashes) at a run boundary as a word break.
+   - **Pre-review reachability trial (#187):** during `review_workorder.py --prepare`, `review/core.py::dry_run()` runs `apply.py` once on a temporary copy with every AI word form enabled (`lib/langtrial.py`), saving a compact `trial_lang.json` (discarding the trial PDF) so the first review greys out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs) before Finish Review. When `REVIEW_DRYRUN=off`, `langtrial.predict_local_rules()` still predicts fixed kana/Hangul runs. `report.py` removes `trial_lang.json` once a real result is built.
 4. **A person decides every form** on the review page's "Languages" section (see [Review page](review-page.md#languages)),
    one by one or with a group approval ([Group approval](review-page.md#group-approval), #124).
 5. **The executor applies the tags** (`apply.py`, `op_language`): a tagged word gets its own Span with `/Lang`; a whole

@@ -82,9 +82,9 @@ The empty work order does take two decisions from the run it came from, when the
 
 Both are by page number, so they still fit. `apply.py` redoes every link's description on each run, and without them a contents link would lose its "Chapter title, page 12" description. They are listed in `record.json` `run.carried_from_parent` and in `review.md`'s "Edited by hand" section.
 
-No decision by object number is carried, because an edited file's object numbers differ.
+No decision by object number is carried from the remediated result, because it already holds them. An edited **original** (`--base original`, below) holds none of the earlier fixes, so there they are carried by what they are about.
 
-Choose `pipeline` when the edit was large, for example new pages, or when the edited file is the **original** (`--base original`, below), which holds none of the earlier fixes.
+Choose `pipeline` when the edit was large, for example new pages, or when you want the AI to decide the whole PDF again.
 
 ## Figures whose image changed
 
@@ -111,12 +111,14 @@ New images that no figure holds are listed too, so you can decide whether each i
 
 ## Tags and reading order that changed
 
-`import` also compares the tags of the two files, so edits made in Acrobat's Tags or Order panel are listed too (#101). Tags are matched by what they hold, not by their place in the file, because Acrobat renumbers everything when it saves. Four kinds of change are listed in `review.md` and in the summary at the top of the review page's Edited by Hand section:
+`import` also compares the tags of the two files, so edits made in Acrobat's Tags or Order panel are listed too (#101). Tags are matched by what they hold, not by their place in the file, because Acrobat renumbers everything when it saves (only tags with the same text are also told apart by where they are drawn). Six kinds of change are listed in `review.md` and in the summary at the top of the review page's Edited by Hand section:
 
-- **Reading order.** The pages where content is now read at another place in the order: two paragraphs swapped on a page, or a whole section moved after the next one. `review.md` marks them as a CHECK. Listen to those pages in order and compare them with the print.
+- **Reading order.** The pages where content is now read at another place in the order: two paragraphs swapped on a page, or a whole section moved after the next one. Tags with the same text (or no text, such as two figures) are told apart by where they are drawn on the page, so a swap of two of them is listed too; a block that only moves a little is not. `review.md` marks them as a CHECK. Listen to those pages in order and compare them with the print.
 - **Tables.** A table whose rows, header cells or header scope changed, or a table that was tagged or untagged. `review.md` gives the counts before and after. Check that each data cell is still read with its headers.
 - **Headings.** A heading added, removed or given another level, with its text and both levels. Check that the levels still follow the PDF's outline.
 - **Tags removed.** Text that a tag held and that is now in no tag, or marked as decoration (an [artifact](glossary.md)). The text is still drawn, but a screen reader skips it. Tag it again in Acrobat, or check that it is meant to be decoration. Text deleted with its tag is listed as text that changed instead.
+- **Roles changed.** A tag that holds the same text in both files but is now another type in Acrobat's Tags panel (Properties, Type): a paragraph made a list item, a caption or a span, or a list item made a paragraph (#182). `review.md` gives the page, the text and the role before and after. A screen reader announces the new role, so check that it fits the print. A heading is listed under Headings instead, a table cell under Tables, and a role renamed only through the PDF's role map, or a paragraph whose text a tool wrapped in a span, is not a change.
+- **Lists.** A list whose items were merged, split or divided again, with the item count before and after and the first item that differs. Check that each item is still one item of the list.
 
 If most tags match nothing in the file it was made from, as after Acrobat's Autotag, the tags were [rebuilt](glossary.md). `review.md` and the review page say so once, without a long list, and you check the whole PDF. A file with no tags is not compared, and the report says why.
 
@@ -147,9 +149,27 @@ At most 8 reading-order pages and 8 tables go along, and the check says how many
 - **In the app:** the run page of an edited copy that waits for its review has **Draft with the AI**. Select **Get an Estimate**, then **Draft with the AI** with the cost shown. Nothing is sent before that button.
 - **Later, for a copy already waiting:** `python3 handedit_check.py <run folder>`, with `--dry-run` for the estimate only.
 
-The answer is saved with the run, so asking again for the same edit costs nothing. A different model, set of figures or set of pages asks the AI again. A request that fails or comes back unreadable is sent once more, as the other AI steps' requests are.
+The answer is saved with the run, so asking again for the same edit costs nothing. A different model, set of figures or set of pages asks the AI again, and so does a check saved before the instructions last changed (#179). A request that fails or comes back unreadable is sent once more, as the other AI steps' requests are.
 
 Every charge counts toward the PDF's limit, an earlier check's included. A reply that was cut off is paid for but not used: the run page then offers **Get a New Estimate** to ask again. A figure whose image can't be found is not sent: the check says so, and its alt text is written by hand.
+
+### Asking the AI for more
+
+When the AI leaves a figure to you, or is unsure of a page, you can ask it again about just that one. After a finished check, the run page offers **Ask the AI for More**: one row for each figure the check sent, with a choice of **Nothing**, **Alt Text** or **Alt Text and Long Description** and a hint field, and a **Read Again** box for each changed page. Figures the AI left to you and pages it was unsure of are ticked.
+
+The hint is one line, up to 300 characters, in your own words, for example "placeholder for a map of Oʻahu" or "under 20 words". The AI treats it as what you want, not as part of the PDF, and it cannot widen what the AI may answer about.
+
+**Alt Text and Long Description** is for a chart, map or diagram: the alt text must end with "Long description: …". **Read Again** sends the page again as a sharper picture, and the AI says whether the change reads as a correction or as damage, and what the picture shows.
+
+Only what you picked is sent, and it never repeats the whole check. Select **Get an Estimate**, then **Ask the AI** with the cost shown. Changing a choice or a hint after the estimate hides the button until you get a new estimate.
+
+The answers are added to the saved check: other answers stay, and a figure's "left to you" line goes once it has a draft. The review page's card then shows the new draft as its default, with the AI's concern if it has one. A card the AI still left to you says why and points back to **Ask the AI for More**.
+
+An addition you already made is never changed.
+
+If the AI gives no answer, or a long-description request comes back without "Long description:", the request is listed as not answered and nothing is applied for it. A request that fails or is cut off leaves the earlier answers as they were. Every charge counts toward the PDF's limit.
+
+In the terminal, after a finished check: `python3 handedit_check.py <run folder> --ask 'alt:<figure id>' --hint "under 20 words"`, and `--ask 'alt_long:<figure id>'` or `--ask 'reread:<page>'`. `--hint` belongs to the `--ask` before it. `--asks FILE` reads a list of requests from a JSON file. Add `--dry-run` for the estimate only.
 
 ## What a review of an edited PDF shows
 
@@ -189,17 +209,72 @@ To edit the original instead of the remediated result:
 - export it with `export RUN --original --pdf ORIGINAL.pdf`;
 - bring it back with `import RUN EDITED.pdf --base original --base-pdf ORIGINAL.pdf …`.
 
-The original is checked against `record.json` (`document.sha256`). The run's earlier work order is not carried over, because the edited file's object numbers differ. Use `--to pipeline`, unless you will make every decision yourself on the review page.
+The original is checked against `record.json` (`document.sha256`).
+
+**In the app,** select **Bring Back an Edited PDF** and, under **Made From**, choose **The Original PDF**. The app finds the original itself: the copy it keeps with the run, else a copy in the folder of original PDFs or of uploads. It uses a copy only when it is the file the run was made from.
+
+If no such copy is found, the app says so before anything runs: put a copy in one of those folders and try again. **Edited Copies** on the run page, and the summary on the review page, say which PDF the edit was made from.
+
+An editor's save gives every object another number, so the earlier run's decisions can't be found by number. They are matched to the edited PDF by what each one is about, at no cost and with no AI request:
+
+| Decision about | Matched by |
+|---|---|
+| A figure (alt text, decoration, moved to the start) | The same picture, by a fingerprint of its image |
+| A heading or paragraph (level, spoken text, decoration) | The same text, once in each PDF |
+| A table, or a list that is not one | The same cell or item text, else the same place on the same page |
+
+A match must be unique. A repeated text or picture is decided by its page only when that page is found again in the edited PDF as it was, and only one such item is left on it. Decisions by style (heading levels by style, the title, the language) are carried as they are.
+
+What matches comes back as an ordinary card marked "Carried From the Earlier Run", in Check First, because a match is less certain than the AI's own answer. It is applied unless you change or reject it.
+
+### When pages were added or removed
+
+Decisions tied to a page (contents, notes and index pages, running-head rules, whole-page figures, section moves, orphan text) follow the pages. The pipeline works out which earlier page each edited page is by comparing each page's text and pictures, then moves the page numbers with it. A cover page added at the start, for example, moves every later page by one.
+
+- **The page is found again as it was.** The decision is carried to its new page. The contents pages and their link fixes stay applied without a card, as they are when no page moved. Other decisions come back as cards marked with the page they moved from and to.
+- **The page is paired only by its place.** Its text or pictures were edited, or the page looks like another that was kept or removed, or a page was added inside the range the decision covers. The decision comes back as a card to check, and the contents pages and their link fixes are no longer applied quietly.
+- **The edit removed the page.** The decision is listed with that reason, and you decide it yourself.
+
+The summary says which pages were added or removed. Pages that were moved to another place by the edit are not followed: a moved page is read as removed and added. Of two pages the edit swapped, the one that stays in the longest run of pages in order is followed and the other is listed. An untagged PDF works the same way, with the pages compared between the two intake copies (tested on ilokano with an added page).
+
+What matches nothing, for example a figure whose image you replaced, is listed in the summary with the reason, and you decide it yourself. If the earlier run's files can't be read, nothing is carried and the summary says why. An untagged original works the same way: intake tags the earlier run's file and the edited one, and the decisions are matched between those two. Use `--to pipeline` to have the AI decide the whole PDF again.
 
 ## Limits
 
-- **Some tag changes are not listed.** Images, figure tags, text, reading order, tables, headings and removed tags are compared. A tag given another role (a paragraph made a list item, say), alt text changed on a figure whose image stayed the same, attributes other than a table cell's scope and spans, and form fields are not. Tags are matched by their text, so two tags with the same text that swap places are not seen.
+- **Some tag changes are not listed.** Images, figure tags, text, reading order, tables, headings, removed tags, tag roles and list items are compared. Alt text changed on a figure whose image stayed the same, attributes other than a table cell's scope and spans, and form fields are not.
+  A role change on a figure or a table cell is left to the figure and table lists, and how Acrobat nests list items is not checked beyond their text.
 - **What is not listed still shows its effect.** The new run's audit, veraPDF and the review show it, and your `--note` says what you changed.
 - **Image resolution is measured, not image quality.** The check reads the pixels stored in the PDF. An image that was enlarged before it went into the PDF passes, and heavy compression isn't judged. Scanned PDFs are left out, because intake already flags scans under 300 dpi (see [Intake](intake.md)). So are scanned pages that intake kept as figures (a plate, a map or a photo page), whole-page figures, images under an inch across and drawings that hold no image.
-- **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`), `--base original` and `--label` are terminal options.
+- **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`) and `--label` are terminal options. The app can start from the result or from the original, and it finds the original itself.
+- **Pages are matched by what they hold.** Two identical pages (blank ones, say) cannot be told apart when one of them was removed, and a page whose text was rewritten is paired only when it still reads about the same. A large block of pages that all changed is not guessed. These come back as cards or in the list, never applied quietly.
+- **Carrying by content is a best guess.** A decision follows a text or picture, so an edit that changes that text, or a decision about the same words in two places, is left to you. The OCR word readings, page readings and language parts of the earlier run are never carried.
 - **PDF 2.0.** An edited file saved as PDF 2.0 is refused (exit 3; see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)).
 
 ## For developers
+
+### Carrying decisions onto an edited original (#105)
+
+`decide.py --no-model` calls `lib/carryover.py` when `hand_edit.json` has `base: original`. `pick_files` takes the earlier run's pipeline input from `reviews/basis.json` (only while its sha256 is the recorded one) and the file the new run's digest was made from.
+
+`carry` matches each object-keyed entry of the parent's `record.json` `workorder` (`alt`, `retype`, `actual_text`, `tables`, `flatten`, `keep_lists`, `artifacts.elements`, `move_to_document_start`) with `handedit.figures` (image sha256) and `tagdiff.walk` (role and text without white space, cell text for tables; each element carries its `obj`).
+
+The order goes through `workorder_check.check()` as usual, and what it drops is added to the not-carried list. `run.json` `carry` holds `items` (card id → how it matched and the page before and after), `keys` (style and page keys carried), `unsure_keys` (`sections` and `links` when a page was paired only by its place), `pages` (the page summary), `not_carried` and, when nothing could be matched, `why`.
+
+`core.carry_marks` turns them into `context.carried_from_parent` and priority 1 on the cards and into the summary's list, and `report.py` words them in `review.md`'s "Edited by hand" section. `tools/handedit_case.py --base original` runs it on hawaii3, and on ilokano, an untagged PDF.
+
+### Page alignment (#195)
+
+`lib/pagemap.py` aligns the pages of the earlier PDF and the edited one. `fingerprints` takes each page's text without white space and its image sha256 values (from `handedit.read`), and `align` runs `difflib.SequenceMatcher` over them in page order. An equal block is `same`, except for a fingerprint repeated a different number of times in the two files, which is `place`.
+
+A replaced block of equal length pairs page by page when the texts read alike (ratio of at least 0.6; pages with no text pair by their picture count); an unequal block pairs each earlier page with the most alike later one, in order, for blocks of at most 400 comparisons. Everything else is `added` or `removed`.
+
+The same page count with every page keeping its number is the identity: every page is `same`, as before.
+
+`shift` and `shift_range` return the new page or range with `same` or `place`, or the reason there is none. A range is `same` only when no page was added or removed inside it and every page is `same`.
+
+`carryover.carry` uses the map for the page keys (`sections`, `toc`, `page_figures`, `adopt_orphans`, `move_section`, `artifacts.text_rules` and `untagged`, and `links`, which follows `sections`) and for the repeat tie-break, which accepts `same` pages only. `decide.py` leaves `sections` and `links` quiet unless they are in `unsure_keys`.
+
+`handedit.changed` compares each edited page with its aligned earlier page, so an added page no longer makes every later figure look changed, and writes `page_map` (`before`, `after`, `added`, `removed`, `place`) to `hand_edit.json`; `core.carry_marks` and `report.py` word it. `--base output` still carries `sections` and `links` only when the page count is the same. `tools/handedit_case.py --base original --insert-page start|middle|end` checks it on hawaii3.
 
 ### What is recorded
 
@@ -235,16 +310,20 @@ The original is checked against `record.json` (`document.sha256`). The run's ear
 - `tables`: page and `change` (`structure`, with `rows`, `header_cells`, `scope_changed` and `cells_changed`; or `added` / `removed`). Tables are paired by their cells' text, then in order on the same page
 - `headings`: page, `change` (`added`, `removed`, `level`), text, and `level` or `before` / `after`
 - `tags_removed`: page, role, text and `now` (`untagged` or `artifact`): a base tag whose text no tag on that page holds any more, while the text is still drawn there. Figures are left out (`figures_lost`)
-- `tags_rebuilt`: true when more than half of at least 20 text tags match nothing; the four lists are then empty. Each list keeps at most 200 entries, with `<list>_total` beside it when it was cut
+- `roles`: page, text (clipped), and the role `before` and `after`, as the tags read after the PDF's role map. Tags are paired by their text; a bare span inside a block tag counts as the block's role
+- `lists`: page, `change` (`items`), the item counts `[before, after]` and the first item that differs
+- `tags_rebuilt`: true when more than half of at least 20 text tags match nothing; the lists are then empty. Each list keeps at most 200 entries, with `<list>_total` beside it when it was cut
 
 **Low-resolution figures** (#97): `lib/lowres.py` divides each image's stored pixel size (pdfplumber's `srcsize`) by its drawn size in inches, short side with short side, and takes a figure's lowest image of at least 72 pt on its long side, rounded to a whole ppi (an image made at 150 ppi can measure 149.9). Left out: scanned PDFs (`is_scan`), whole-page crops (`image_is_whole_page`) and page scans intake kept as figures (`kept_by_picture_test`, #128). Figures under `LOW_PPI` (150) go into the digest as `low_resolution: [{obj, page, ppi}]`, with `low_resolution_rule`, both only when a figure is flagged: a PDF with none keeps a digest byte-identical to its earlier audits, so its older runs still pin. `decide.py` removes both before sending, so the AI never sees them and its request is unchanged. `report.py` writes the CHECK row only when the list has entries (up to 20 figures named), and `review/core.py` puts `low_ppi` on the card of each listed figure.
 
 **The AI check** (#100: `handedit_check.py`, built on `lib/hecheck.py` and the pieces of `lib/figpasses.py`):
-- It sends the figures that have a card (`core.hand_edit_targets`, so the cards and the request always agree), each with its crop and its old alt text as context, and, for each page whose text reads differently, the old and new text around the change (at most 4,000 characters each, at most 12 pages) with an image of the page. The instructions are `prompts/handedit_check_v2.md` (v2 added the reading-order and table parts; v1 stays as a record). Alt text the parent's result already carries goes in as style examples.
+- It sends the figures that have a card (`core.hand_edit_targets`, so the cards and the request always agree), each with its crop and its old alt text as context, and, for each page whose text reads differently, the old and new text around the change (at most 4,000 characters each, at most 12 pages) with an image of the page. The instructions are `prompts/handedit_check_v3.md` (v3 added the reviewer's requests, an optional `concern` and a deferral's `obj`; v2 added the reading-order and table parts; v1 and v2 stay as a record). Alt text the parent's result already carries goes in as style examples.
 - Reading order and tables (#103): for each page in `order_pages` (at most `ORDER_PAGES`, 8) it sends the page's tags in the new tree order (`lib/tagdiff.py` `page_order`: role, text clipped to 80 characters, `moved`, and `read_after` when a moved tag follows text of another page, so a section moved elsewhere shows even when each page reads as before) and `read_away`, the sections that `lib/readorder.py` (`out_of_order`, `read_late`) reads away from their printed place, with the page's image. For each table in `tables` that changed or was added (at most `TABLES`, 8) it sends the new grid (`tagdiff.grid`: rows numbered from 0 as in the work order's `row_shapes`, `[TH Column] text`, spans, at most 30 rows) and the page. Both are read again from the edited file and the one it started from, so a hand edit whose parent is gone says so and sends neither. A `tables` entry carries `index` (its place among the edited file's tables) since #103; an older record falls back to every table on its page.
 - The reply keys are `order_checks` (`print_order`, `jumps`, `unsure`) and `table_checks` (`headers_right`, `headers_wrong`, `unsure`), each `{page, verdict, why}`. They are kept apart from the figure keys (`figpasses.scope` never sees them), a page that was not sent or a verdict of the other kind is dropped, and a page with two tables takes at most two answers. `core.hand_edit_ai` puts them in `he['order_checks']` and `he['table_checks']` for the summary.
 - The reply is cut to what was sent (`figpasses.scope`, then the text verdicts), and an empty alt text is dropped. Answers are never work-order decisions: `core.hand_edit_ai` puts each into its card's default and marks it `suggested_by_ai` (a deferral goes to `he['ai_deferrals']`, information only), and `review_items.json` is updated after the check.
 - An alt text added as the AI drafted it carries `ai_draft: approved` (or `changed`) in the work order, which `report.py` turns into the wording above. The `why` stays "added by … in review".
+- Requests of the reviewer (#179): `hecheck.clean_asks` cleans them against the saved check (`alt`, `alt_long` and `reread`; the figure or page must have been sent, a second request for the same target is refused, the hint is cut to `HINT_CHARS` 300 on one line), and `plan(asks=…)` sends only those figures and pages (a page read again as a sharper picture: `SCALE_SHARP`, `SIDE_SHARP`) with a `REQUESTS FROM THE REVIEWER` block of the cleaned requests, whose fingerprint covers the hints. `scope` keeps `concern` and `reads_as` (one line, at most 300 characters) and a deferral's `obj`, and in ask mode lists what was not answered (a decoration or a deferral for an asked figure, a missing reading, an `alt_long` answer with no "Long description: …", which is dropped). `execute` then calls `_asked`: `merge` puts the new answers into the saved `kept`, a round is appended to `asks` (`{asks, outcome, cost_usd, worst_usd, unanswered, dropped, reply}`, shown by `summary` without the reply), and its charge is added to `earlier_cost_usd`, so `total()` counts it. The check's `fingerprint` and `sent` stay, so the check is still reused at $0. A cut-off, unreadable or failed round leaves `kept` as it was. `answers` adds `concern`, `asked`, `why_deferred` and `unanswered`.
+- The request's estimate is its own file, `_handedit/ai_ask_estimate.json` (with the requests, so `costs.handedit_estimate(ask=True)`'s fingerprint covers them), and the app writes the requests to `_handedit/ai_asks.json` for the job (`--asks`). `webapp/spend.py` `authorize('handedit_ask', …)` uses `authorize_handedit_check`: the posted requests must equal the estimate's own, or it answers `CHANGED`; in test mode the reply is `handedit_ask.txt`. The routes are `ai-ask-estimate` and `ai-ask`, the jobs `ai-estimate` and `spend` with `ask: true`, and `runs.asks_view` is what the panel's form reads. The panel keeps its picks in `askDraft`, not the DOM, and shows the button only when `askKey` of the picks equals the estimate's.
 - The record: `hand_edit.ai_check` (model, instructions, date, cost, what was sent, `kept`), `ai_call.cost_usd` and `ai_call.hand_edit_check`, and `cost_total_usd`. The run is still `no_model`: the work order was a person's, so "AI Cost" reads "$0.02 (the AI's check of a hand edit; no AI request for the decisions)".
 - The limits are the usual ones: `MAX_USD` for the request and `BOOK_MAX_USD` for the PDF, with the credit. The request goes through `lib/aisend.py`, so it has the one retry rule. `lib/hecheck.py` `total()` is what it has cost: `cost_usd`, plus a charge that is not known at its worst case (`worst_usd`), plus an earlier check's (`earlier_cost_usd`). In the app only a `spend` job sends it (`webapp/spend.py` `authorize_handedit_check`, the routes `ai-estimate` and `ai-check`), bound to the estimate shown.
 

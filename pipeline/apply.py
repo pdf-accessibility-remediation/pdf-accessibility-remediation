@@ -18,7 +18,7 @@ title, the XMP and the tags are the same as without it); Acrobat shows it under 
 """
 import sys, os, json, re, collections, hashlib, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
@@ -543,6 +543,12 @@ def op_artifacts(spec):
     for item in spec.get('elements', []):
         o = obj(item['obj']); hit = by_obj.get(o.objgen)
         if hit is None: reject(f'artifact {item["obj"]}', 'not in the structure tree'); continue
+        if S(hit[0]) == 'Figure' and not glyphtext.is_person_decision(wo, item):   # #125 (H1): never artifact inline glyph images automatically
+            pg_g = eff_pg.get(hit[0].objgen) or min((p for p, _sk, _m in hit[2] if p), default=None)
+            if pg_g and glyph_in_text_figure(hit[0], pg_g):
+                reject(f'artifact {item["obj"]}', f'tiny glyph image inside running text on {PG(pg_g)} (Figure {item["obj"]}) refused as decoration; left for a person')
+                log.setdefault('artifact_refused_glyph_in_text', []).append({'obj': item['obj'], 'page': pg_g, 'label': item.get('label') or 'glyph'})
+                continue
         take(*hit, pikepdf.Dictionary(Type=pikepdf.Name('/' + item.get('type', 'Layout'))), item.get('label', 'element'))
     owned_now = {pm for _, _, ms in elems for pm in ms}
     elems_at = collections.defaultdict(list)        # (page, stream, MCID) -> its owning entries of elems, in elems' order
@@ -1177,6 +1183,12 @@ def op_actual_text(spec):
         shown = GT(cs)                                   # for people: a space where the print breaks onto a new line
         page = eff_pg.get(o.objgen)
         if not cs:
+            if S(o) == 'Figure' and page and glyph_in_text_figure(o, page):   # #125 (H1/M3): person-entered ActualText on a glyph-in-text Figure
+                if glyphtext.is_person_decision(wo, it):
+                    set_attr(it, '/ActualText', pikepdf.String(spoken)); ok('figure: ActualText (glyph in text)')
+                    continue
+                reject(f'actual_text {it["obj"]}', 'ActualText on a tiny glyph image requires a person in review (sponsor rule 1)')
+                res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': '', 'spoken': spoken}); continue
             reject(f'actual_text {it["obj"]}', 'no printed text found under this element to compare with (sponsor rule 1)')
             res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': '', 'spoken': spoken}); continue
         if not spoken_matches_print(spoken, cs):
@@ -1211,13 +1223,20 @@ def page_scan_figure(o, pg):
     if not ims: return False
     return keptscans.covers_page((min(i['x0'] for i in ims), min(i['top'] for i in ims), max(i['x1'] for i in ims),
                                   max(i['bottom'] for i in ims)), PL.pages[pg - 1].vis)
+def glyph_in_text_figure(o, pg):
+    """#125: True when Figure o on page pg draws a tiny image (<=18 pt) sitting inline with running text."""
+    rs = {(sk, m) for p, sk, m in desc_runs(o, eff_pg.get(o.objgen)) if p == pg}
+    ims = [i for i in PL.pages[pg - 1].images if (i.get('mcs'), i.get('mcid')) in rs]
+    if not ims: return False
+    box = [min(i['x0'] for i in ims), min(i['top'] for i in ims), max(i['x1'] for i in ims), max(i['bottom'] for i in ims)]
+    return glyphtext.is_glyph_in_text(box, PL.pages[pg - 1].chars)
 def op_alt(spec):
     for it in spec:
         o = obj(it['obj'])
         if S(o) != 'Figure': reject(f'alt {it["obj"]}', 'not a Figure'); continue
         if o.objgen in STRAY_EMPTIED and not kids(o):            # #168: it pointed only at a blank page image the tagger left out
             reject(f'alt {it["obj"]}', 'the figure holds nothing: its only reference pointed at no drawn content (removed)'); continue
-        if KEPT_SCANS and not it.get('changed_by') and not str(it.get('why') or '').startswith(('added by ', 'added in review')):
+        if KEPT_SCANS and not glyphtext.is_person_decision(wo, it):
             pg = eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None)   # a person's addition or change stands
             if pg in KEPT_SCANS and page_scan_figure(o, pg):   # the kept page scan itself (review 08 H1: not another figure on the
                 why = keptscans.copied_text(it['alt'], ''.join(c['text'] for c in PL.pages[pg - 1].chars))   # page): its alt must
@@ -2572,11 +2591,7 @@ def table_rows(t):
         elif mapped(S(k)) in ('THead', 'TBody', 'TFoot'): rows += [r for r in kids(k) if is_elem(r) and mapped(S(r)) == 'TR']
     return rows
 def row_cells(r): return [c for c in kids(r) if is_elem(c) and mapped(S(c)) in ('TD', 'TH')]
-def _table_dicts(cell):
-    a = cell.get('/A')
-    return [d for d in (a if isinstance(a, pikepdf.Array) else [a] if a is not None else []) if isinstance(d, pikepdf.Dictionary)]
-def table_attr(cell, key):                       # a value from the cell's /O /Table attributes, or None
-    return next((d[key] for d in _table_dicts(cell) if str(d.get('/O')) == '/Table' and key in d), None)
+_table_dicts, table_attr = tablecells.table_dicts, tablecells.table_attr   # lib/tablecells.py: the one rule audit.py's layout uses too
 def set_table_attr(cell, key, value):
     """Set key in the cell's own /O /Table attribute dict. One shared with other cells (indirect) is copied first, so
     no other cell changes; a cell with no such dict gets one beside its other attributes."""
@@ -2592,10 +2607,7 @@ def set_table_attr(cell, key, value):
     if a is None: cell.A = new
     elif arr is not None: arr.append(new)
     else: cell.A = pikepdf.Array([a, new])
-def span(cell, key):
-    v = table_attr(cell, key)
-    try: return max(1, int(v)) if v is not None else 1
-    except (TypeError, ValueError): return 1
+span = tablecells.span
 def del_table_attr(cell, key):
     if table_attr(cell, key) is None: return
     set_table_attr(cell, key, pikepdf.Name('/None'))    # gives the cell its own dict first, so no other cell changes
@@ -2603,13 +2615,7 @@ def del_table_attr(cell, key):
         if str(d.get('/O')) == '/Table' and key in d: del d[key]
 def cell_empty(c):
     """Nothing to read in it: a gap between columns, say. Such a cell never heads anything."""
-    if elem_gaptext(c).strip(): return False
-    stack = kids(c)
-    while stack:
-        k = stack.pop()
-        if is_objr(k) or (is_elem(k) and ('/ActualText' in k or '/Alt' in k or mapped(S(k)) in ('Figure', 'Formula'))): return False
-        if is_elem(k): stack += kids(k)
-    return '/ActualText' not in c and '/Alt' not in c
+    return tablecells.cell_empty(c, elem_gaptext, kids, lambda k: mapped(S(k)))
 def rebuild_idtree():
     first = {}
     for el, _ in all_elems():
@@ -2642,15 +2648,10 @@ def op_tables(spec):
                                    group_rows=it.get('group_rows') or (), repeat_rows=it.get('repeat_rows') or (), **reading)
         except tablegrid.Refused as e: reject(what, str(e)); continue
         leaving = plan['title'] + plan['note']
-        if any(len(row_cells(rows[r])) != len(kids(rows[r])) for r in leaving):
-            reject(what, 'a title or note row holds something other than cells'); continue
-        if any(is_objr(k) for r in leaving for c in grid[r] for k in kids(c)):
-            reject(what, 'a title or note row holds a link, so it stays in the table'); continue
-        if plan['title'] and any(is_elem(k) and mapped(S(k)) == 'Caption' for k in kids(t)):
-            reject(what, 'the table already has a caption, so its title rows stay in the table'); continue
-        if any(eff_pg.get(c.objgen) is None and any(isinstance(k, int) or (is_mcr(k) and '/Pg' not in k and '/Stm' not in k) for k in kids(c))
-               for r in leaving for c in grid[r]):
-            reject(what, 'a title or note row\'s text has no page in the tag tree, so it stays in the table'); continue
+        facts = {r: tablecells.row_facts(rows[r], grid[r], kids, lambda c: eff_pg.get(c.objgen)) for r in leaving}
+        try: tablegrid.check_leaving(plan, any(is_elem(k) and mapped(S(k)) == 'Caption' for k in kids(t)),
+                                     *[[r for r in leaving if facts[r][f]] for f in ('other', 'link', 'nopage')])
+        except tablegrid.Refused as e: reject(what, str(e)); continue
         why = stm_refusal([k for r in leaving for c in grid[r] for k in kids(c)])   # #166: the moved text's form entry must follow
         if why: reject(what, f'a title or note row stays in the table: {why}'); continue
         page0 = cell_page(t); n = demoted = linked = unlinked = 0

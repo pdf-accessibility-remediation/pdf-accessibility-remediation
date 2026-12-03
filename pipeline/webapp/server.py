@@ -24,12 +24,15 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/discard     Discard the open session: review_workorder.py --discard-open (marked abandoned, kept);
                                refused while its review page is open or past Finish
     /api/run/<run>/ocr         Review OCR Text: the OCR-only review page (review_ocr.py --serve), a job that waits on a person
-    /api/run/<run>/bring-back  {file, by, note}: Bring Back an Edited PDF: handedit.py import of a PDF in uploads/.edited/
-                               (sent by /upload), as a new run that stops for its review (no AI call); {resume: label} starts
+    /api/run/<run>/bring-back  {file, by, note, base}: Bring Back an Edited PDF: handedit.py import of a PDF in uploads/.edited/
+                               (sent by /upload; base "output" or "original", the original found by the app), as a new run that
+                               stops for its review (no AI call); {resume: label} starts
                                an edited copy brought back but never run; refused before anything runs
     /api/run/<run>/upload      the edited PDF's own bytes (Content-Type application/pdf, X-Pdfrem-Upload: 1, its name in
                                X-File-Name), at most upload_max_mb: saved in uploads/.edited/ (never listed as a book) under
                                a cleaned name, 200 {file, sha256, size}
+    /settings                  the Settings page (#87, webapp/prefs.py); POST /api/settings {key, value}: one setting, 200, or
+                               400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to Defaults
     /run/<run>/checks          the Manual Checks page (webapp/manualpage.py); GET /api/run/<run>/checks its data;
     POST /api/run/<run>/checks/draft and /checks/record: through review/manual.py in this process (no job), 200, 400 with
                                each problem tied to its field, or 409 with the refusal in its own words
@@ -38,7 +41,7 @@ OCR text is approved on the review page, or on the OCR-only page, both on the re
 
 Every response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another site cannot show a run
 page in a frame and trick a click. HTML pages also get script-src 'self' plus, by their sha256, the app's own calls the
-page makes (home.py CALLS: nine fixed one-line texts, 15) and the page's one other inline script (a report's), computed
+page makes (home.py CALLS: ten fixed one-line texts, 15) and the page's one other inline script (a report's), computed
 when it is served, so a javascript: link or any other script in a report's text never runs.
 
 A run is named by its path under the runs folder (teika/rv1, batches/d1/fishers): the shortest prefix of the request
@@ -131,7 +134,7 @@ def served(d, runs):
 
 STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.path.join(config.HERE, 'panel.css'),
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
-          'trash.js': os.path.join(config.HERE, 'trash.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css')}
+          'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
 
 FRAME = {'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'"}   # every response: never in a frame
@@ -158,7 +161,7 @@ CALL_TEXTS = {f'Pdfrem.{n}()' for n in HM.CALLS}           # the app's own calls
 
 def csp(page):
     """An HTML page's policy: no framing, and scripts only from the app itself, the app's own calls (home.py call():
-    nine fixed texts (round 15)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
+    ten fixed texts (round 15; #87 added the Settings page's)) by their sha256, plus the page's one other inline script by its sha256 (review.html and
     summary.html have exactly one; a JSON data block is not a script). A page with any other count of other inline
     scripts gets none of those allowed. A javascript: link in the report's text never runs."""
     p = Scripts(); p.feed(page); p.close()
@@ -341,6 +344,16 @@ def make(s, setup, code=None):
                 try: n = NMS.set_book_name(s, b['key'], body.get('name'))
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 return self.send(202, {'name': n, 'location': '/?renamed=' + b['key']})
+            if p in ('/api/settings', '/api/settings/reset'):     # #87: the Settings page (webapp/prefs.py): one field, or Reset to Defaults
+                from . import prefs as PF
+                if p == '/api/settings/reset':
+                    done = PF.reset(s); jobs.tick(J, s)          # a raised count can start a waiting job now
+                    return self.send(200, {'values': PF.values(s), 'changed': len(done), 'log': PF.log_html(s)})
+                key = str(body.get('key') or '')
+                v, why = PF.change(s, key, body.get('value'))
+                if why: return self.send(400, {'key': key, 'error': why})
+                jobs.tick(J, s)
+                return self.send(200, {'key': key, 'values': PF.values(s), 'log': PF.log_html(s)})
             if p == '/api/credit':                                # U8: "Check Credit Again": a credit read (free, nothing of a book is sent)
                 from . import spend as SPD
                 d = SPD.check_credit(s)
@@ -425,9 +438,9 @@ def make(s, setup, code=None):
                 return self.checks_post(segs[:-2], segs[-1], body)
             PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language')
             HELD = ('ai-retry', 'ai-retry-estimate', 'review-without')          # #151: a waiting run held because AI suggestions are missing
-            if not segs or len(segs) < 2 or segs[-1] not in ('review', 'apply', 'stop', 'stop-other', 'discard', 'ocr', 'remove-older-pdfs', 'ship', 'replay', 'clear', 'bring-back', 'ai-estimate', 'ai-check') + PEND + HELD:
+            if not segs or len(segs) < 2 or segs[-1] not in ('review', 'apply', 'stop', 'stop-other', 'discard', 'ocr', 'remove-older-pdfs', 'ship', 'replay', 'clear', 'bring-back', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + PEND + HELD:
                 return self.send(404, {'error': 'not found'})
-            hit = find_run(s['runs'], segs[:-1], waiting=segs[-1] in ('review', 'apply', 'stop', 'ai-estimate', 'ai-check') + HELD, pending=(lambda d: runs.pending(s, d)) if segs[-1] in PEND else None)
+            hit = find_run(s['runs'], segs[:-1], waiting=segs[-1] in ('review', 'apply', 'stop', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + HELD, pending=(lambda d: runs.pending(s, d)) if segs[-1] in PEND else None)
             if not hit or hit[2]: return self.send(404, {'error': 'no such run'})
             run, R, _ = hit
             if segs[-1] in PEND:                                # a run started from the home page, before its result
@@ -448,8 +461,8 @@ def make(s, setup, code=None):
                 except (ValueError, S.Refused) as e: return self.send(409, {'error': str(e)})
                 jobs.tick(J, s)
                 return self.send(202, {'job': runs.job_view(s, jobs.load(J, j['id'])), 'location': HM.run_href(j['run'])})
-            if segs[-1] in ('ai-estimate', 'ai-check'):         # the AI's check of a hand edit (#100): a free estimate, then its own Spend
-                try: j = runs.start_ai_check(s, run, R, 'estimate' if segs[-1] == 'ai-estimate' else 'spend', body)
+            if segs[-1] in ('ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask'):   # the AI's check of a hand edit (#100): a free estimate, then its own Spend; #179: the same for the reviewer's requests
+                try: j = runs.start_ai_check(s, run, R, {'ai-estimate': 'estimate', 'ai-check': 'spend', 'ai-ask-estimate': 'ask-estimate', 'ai-ask': 'ask'}[segs[-1]], body)
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 jobs.tick(J, s)
                 return self.send(202, {'job': runs.job_view(s, jobs.load(J, j['id']))})
@@ -502,7 +515,7 @@ def make(s, setup, code=None):
                 elif segs[-1] == 'discard': j = runs.start_discard(s, run, R)
                 elif segs[-1] == 'bring-back':
                     j = (runs.resume_bring_back(s, run, R, str(body['resume'])) if body.get('resume') else
-                         runs.start_bring_back(s, run, R, body.get('file'), body.get('by'), body.get('note')))
+                         runs.start_bring_back(s, run, R, body.get('file'), body.get('by'), body.get('note'), body.get('base') or 'output'))
                 elif segs[-1] == 'stop-other': return self.send(200, {'stopped': runs.stop_other(s, run, R)})
                 else: j = runs.stop_review(s, run, R); return self.send(200, {'stopped': j['id']})
             except ValueError as e: return self.send(409, {'error': str(e)})
@@ -524,7 +537,7 @@ def make(s, setup, code=None):
             n = (self.headers.get('Content-Length') or '').strip()
             if not n.isdecimal() or not n.isascii(): return self.send(411, {'error': 'the request has no valid length'})
             n = int(n)
-            if n > BK.limit_bytes(s): return self.send(413, {'error': f'The PDF is larger than the limit of {BK.limit_bytes(s) // (1 << 30) or 1} GB.'})
+            if n > BK.limit_bytes(s): return self.send(413, {'error': f'The PDF is larger than the limit of {BK.limit_words(s)}.'})
             try: name = BK.clean_upload_name(urllib.parse.unquote(self.headers.get('X-File-Name') or '', errors='strict'))
             except UnicodeDecodeError: name = None
             name = name or 'edited.pdf'
@@ -561,6 +574,9 @@ def make(s, setup, code=None):
             if not self.ours(): return self.send(403, {'error': f'open the app at http://127.0.0.1:{self.server.server_address[1]}/'})
             url = urllib.parse.urlsplit(self.path); q = urllib.parse.parse_qs(url.query)
             p = url.path
+            if p == '/settings':                                  # #87: the Settings page
+                from . import prefs as PF
+                return self.send(200, PF.page(s), 'text/html; charset=utf-8')
             if p == '/api/ping': return self.send(200, {'app': 'pdfrem', 'root': config.ROOT, 'settings': s['sha'], 'code': code})
             if p == '/api/setup': return self.send(200, setup)
             if p == '/api/jobs':                             # the newest first, up to ?limit= (default 50, at most 500); ?active=1:
@@ -721,7 +737,7 @@ def make(s, setup, code=None):
             if not n.isdecimal() or not n.isascii(): return self.send(411, {'error': 'the request has no valid length'})
             if int(n) > BK.limit_bytes(s):
                 self.close_connection = True
-                return self.send(413, {'error': f'This file is larger than the limit of {BK.limit_bytes(s) // (1 << 30) or 1} GB.'})
+                return self.send(413, {'error': f'This file is larger than the limit of {BK.limit_words(s)}.'})
             try: name = urllib.parse.unquote(self.headers.get('X-Pdfrem-Filename') or '', errors='strict')
             except UnicodeDecodeError: name = ''
             self.connection.settimeout(60)

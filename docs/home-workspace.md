@@ -77,6 +77,8 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 
 "Home Page" and "Show/Hide the PDF List" are the same size wherever they sit together.
 
+**The Settings button.** The home page has a **Settings** button beside its title. It opens the [Settings page](home-settings.md), where the spending limits, how many runs go at once and the other limits are changed.
+
 **Links look like buttons.** Every link on the app's pages is drawn as a button; the side list's entries, "Batch: <name>" at its top included, are drawn as list rows. A button's only hover feedback is a highlight, never an underline. The keyboard's focus ring stays.
 
 ### The run page's header

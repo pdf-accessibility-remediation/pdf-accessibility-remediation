@@ -28,7 +28,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_listrule.py`: real list markers (`•`, `1.`, `(a)`, `iv)`), and the false one-item list made from a paragraph's first word.
 - `test_langtag.py`: language tags that are tidied (`en_US` → `en-US`), and values that are not tags (`english`).
 - `test_workorder_check.py`: one test for each reason the work-order checks drop an item:
-  - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts; alt text for an image that was not sent; language tags
+  - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts and, with the audit's table layout, a table reading that doesn't fit its cells; alt text for an image that was not sent; language tags
   - section moves, one or a list. Dropped, each alone: one where the audit finds nothing out of place in its pages or where it lands (kept when it lands before the flagged one of a swapped pair), a fourth, an overlapping one, and one landing inside another. The full reading order is used when given.
   - the [OCR word](ocr-words.md) readings, including the one-third limit and the quarter cost of OCR junk characters
 - `test_split_words.py` (#177, words split inside a line): a word drawn across text objects, several marked spaces in one
@@ -91,7 +91,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - `run_api.sh` stops a locked PDF before the cost estimate, with and without intake.
   - The damaged file is the first 20 bytes of a PDF. A file cut in half is not enough, because qpdf rebuilds it and it opens.
 - `test_sections.py`: `review.md` turned into sections and back gives the same lines, and the WCAG-only view leaves out the PDF/UA-only parts.
-- `test_tablegrid.py`: where cells sit with spans counted, who heads what (plain grids, title, note, group and repeated rows, two-level headers, row headers spanning rows, empty cells, false header cells), and each reading that is refused.
+- `test_tablegrid.py`: where cells sit with spans counted, who heads what (plain grids, title, note, group and repeated rows, two-level headers, row headers spanning rows, empty cells, false header cells), each reading that is refused, with its code and row, and the rows that can't leave the table (`check_leaving`). `test_tablecells.py` pins what makes a cell empty and a row unable to leave its table, and that `apply.py` and `audit.py` use that one rule (#82).
 - `test_pagereads.py`: whole-page readings of Hawaiian pages (#49):
   - which pages are read (the share of longer words with Hawaiian shape)
   - which readings replace an OCR word at its place (marks, a misreading; not a garbled or split word), and each place getting its own reading (na and nā)
@@ -254,7 +254,7 @@ CI runs it (one move and `--moves 2`) whenever `pipeline/` changes. Run it yours
 
 ## Hand-edit case
 
-`tools/handedit_case.py` covers a PDF edited by hand and brought back (`handedit.py`, see [Editing the PDF by hand](hand-edits.md)) on a real book. It runs the book from its saved baseline reply, exports the result, replaces one figure's image in the copy (a solid image of the same size), and brings it back for review with no AI call. Then it writes that figure's alt text by hand (`review_workorder.py --reviewer`) and applies it.
+`tools/handedit_case.py` covers a PDF edited by hand and brought back (`handedit.py`, see [Editing the PDF by hand](hand-edits.md)) on a real book. It runs the book from its saved baseline reply, exports the result, replaces one figure's image in the copy (a solid image of the same size), and brings it back for review with no AI call. Then it writes that figure's alt text by hand (`review_workorder.py --reviewer`) and applies it. `--base original` edits the original instead and checks that the earlier decisions are carried onto it by content; with `--book ilokano` the original is untagged. With `--insert-page start|middle|end` one page is also added to the edited copy, and the case checks that the decisions tied to a page moved with their pages (#195).
 
 It checks that:
 - the import lists only that figure, and removes its alt

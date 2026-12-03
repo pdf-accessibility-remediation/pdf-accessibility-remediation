@@ -68,17 +68,17 @@ def test_an_estimate_job_gets_the_apps_language_and_page_limits():
 
 @pytest.mark.parametrize('kind,worst,limit,spent,want', [
     ('language', 31.2, 25, 0, 'The language suggestions could cost up to $31.20, more than the limit of $25.00 for language suggestions. To include them, '
-                               'the limit for language suggestions must be at least $32. The app administrator can raise it.'),
+                               'the limit for language suggestions must be at least $32. It can be raised on the Settings page.'),
     ('per_book', 60.9, 50, 7, 'This PDF could cost up to $67.90, including $7.00 already spent, more than the limit of $50.00 per PDF. To run it, '
-                              'the limit per PDF must be at least $68. The app administrator can raise it.'),
+                              'the limit per PDF must be at least $68. It can be raised on the Settings page.'),
     ('per_batch', 279.11, 250, 0, 'This batch could cost up to $279.11, more than the limit of $250.00 per batch. To run the whole batch, '
-                                  'the limit per batch must be at least $280. The app administrator can raise it.'),
+                                  'the limit per batch must be at least $280. It can be raised on the Settings page.'),
     ('page_reads', 25.0, 24.5, 0, 'The AI reading of scanned pages could cost up to $25.00, more than the limit of $24.50 for the AI reading of scanned pages. '
-                                  'To include it, the limit for the AI reading of scanned pages must be at least $25. The app administrator can raise it.'),
+                                  'To include it, the limit for the AI reading of scanned pages must be at least $25. It can be raised on the Settings page.'),
     ('per_call', 2.001, 2, 0, 'One AI request could cost up to $2.01, more than the limit of $2.00 per AI request. To send it, '
-                              'the limit per AI request must be at least $3. The app administrator can raise it.'),
+                              'the limit per AI request must be at least $3. It can be raised on the Settings page.'),
     ('per_batch', 2600, 2500, 0, 'This batch could cost up to $2600.00, more than the limit of $2500.00 per batch. To run the whole batch, '
-                                 'the limit per batch must be at least $2600. The app administrator can raise it.')])
+                                 'the limit per batch must be at least $2600. It can be raised on the Settings page.')])
 def test_one_sentence_for_every_refusal_for_a_limit(kind, worst, limit, spent, want):
     w = C.over_limit_words(kind, worst, limit, spent)
     assert w == want and '_USD' not in w and '"' not in w
@@ -335,9 +335,9 @@ def test_not_available_is_kept_as_it_is(tmp_path):
     assert C.estimate(str(folder(tmp_path, extra={'expected': {'none': 'too_few'}})))['expected'] == {'none': 'too_few'}
 
 @pytest.mark.parametrize('kw,code,words', [
-    ({'worst': 2.4, 'extra': {}}, 'per_call', 'One AI request could cost up to $2.40, more than the limit of $2.00 per AI request. To send it, the limit per AI request must be at least $3. The app administrator can raise it.'),
-    ({'worst': 5.9, 'extra': {'passes': [{'pass': '1', 'worst_case_usd': 0.9}], 'book_cap_usd': 5}}, 'per_book', 'This PDF could cost up to $5.90, more than the limit of $5.00 per PDF. To run it, the limit per PDF must be at least $6. The app administrator can raise it.'),
-    ({'worst': 4.6, 'extra': {'passes': [{'pass': '1', 'worst_case_usd': 0.9}], 'book_cap_usd': 5, 'spent_before_usd': 0.6}}, 'per_book', 'This PDF could cost up to $5.20, including $0.60 already spent, more than the limit of $5.00 per PDF. To run it, the limit per PDF must be at least $6. The app administrator can raise it.'),
+    ({'worst': 2.4, 'extra': {}}, 'per_call', 'One AI request could cost up to $2.40, more than the limit of $2.00 per AI request. To send it, the limit per AI request must be at least $3. It can be raised on the Settings page.'),
+    ({'worst': 5.9, 'extra': {'passes': [{'pass': '1', 'worst_case_usd': 0.9}], 'book_cap_usd': 5}}, 'per_book', 'This PDF could cost up to $5.90, more than the limit of $5.00 per PDF. To run it, the limit per PDF must be at least $6. It can be raised on the Settings page.'),
+    ({'worst': 4.6, 'extra': {'passes': [{'pass': '1', 'worst_case_usd': 0.9}], 'book_cap_usd': 5, 'spent_before_usd': 0.6}}, 'per_book', 'This PDF could cost up to $5.20, including $0.60 already spent, more than the limit of $5.00 per PDF. To run it, the limit per PDF must be at least $6. It can be raised on the Settings page.'),
     ({'worst': 0.67, 'extra': {'credit_available_usd': 0.4}}, 'credit', 'This run could cost up to $0.67, more than the $0.40 of credit left.')])
 def test_refusals_name_what_it_could_cost_and_the_limit(tmp_path, kw, code, words, limits_of_2026_11):
     b = C.estimate(str(folder(tmp_path, **kw)))['blocked']; assert b['code'] == code and b['words'] == words
@@ -385,10 +385,10 @@ def test_the_batch_refusal_says_when_spent_money_is_part_of_it(tmp_path):
     a = folder(tmp_path, 'a', worst=9.0, attempts=[{'cost_usd': 1.2}])
     t = C.batch([str(a)], limit=10, folder=str(tmp_path))
     assert C.batch_over_words(t) == ('This batch could cost up to $10.20, including $1.20 already spent, more than the limit of $10.00 per batch. '
-                                     'To run the whole batch, the limit per batch must be at least $11. The app administrator can raise it.')
+                                     'To run the whole batch, the limit per batch must be at least $11. It can be raised on the Settings page.')
     t = C.batch([str(folder(tmp_path / 'x', 'a', worst=33.1))], limit=10)
     assert C.batch_over_words(t) == ('This batch could cost up to $33.10, more than the limit of $10.00 per batch. '
-                                     'To run the whole batch, the limit per batch must be at least $34. The app administrator can raise it.')
+                                     'To run the whole batch, the limit per batch must be at least $34. It can be raised on the Settings page.')
 
 def test_a_batch_adds_up_its_expected_figures_and_counts_the_rest(tmp_path):
     a = folder(tmp_path, 'a', extra={'expected': {'usd': .3, 'low': .2, 'high': .4}}); b = folder(tmp_path, 'b', extra={'expected': {'usd': .4, 'low': .3, 'high': .5}})

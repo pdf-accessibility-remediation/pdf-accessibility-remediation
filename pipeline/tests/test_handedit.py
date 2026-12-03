@@ -14,10 +14,12 @@ PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
 def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue square', 'A red square'), shuffle=False,
-                text='(Two figures.) Tj', untag_first=False):
+                text='(Two figures.) Tj', untag_first=False, fig_order=None, vector=False):
     """One page, a paragraph and two figures; figure i draws a 2x2 image of colors[i]. shuffle: the objects are made in
     another order, so their numbers differ from the first file's. text: how the paragraph is drawn. untag_first: the first
-    image is drawn with no marked content and its Figure is gone, as Acrobat's Edit PDF leaves a page it rewrote."""
+    image is drawn with no marked content and its Figure is gone, as Acrobat's Edit PDF leaves a page it rewrote.
+    fig_order: the Figure tags' order in the tag tree (indexes of the figures kept); the drawing does not change (#183).
+    vector: the figures are filled rectangles, not images, and each Figure tag has a layout /BBox (#183)."""
     pdf = pikepdf.new()
     font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
                               Encoding=pikepdf.Name.WinAnsiEncoding)
@@ -25,9 +27,10 @@ def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue s
         for _ in range(5): pdf.make_indirect(pikepdf.Dictionary(Filler=True))
     ims = {f'/Im{i + 1}': pikepdf.Stream(pdf, c * 4, Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=2, Height=2,
                                         ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8) for i, c in enumerate(colors)}
+    def draw(i, y): return f'0 0 1 rg 72 {y} 100 100 re f' if vector else f'q 100 0 0 100 72 {y} cm /Im{i} Do Q'
     content = (f'/P <</MCID 0>> BDC BT /F1 11 Tf 72 520 Td {text} ET EMC\n'
-               + ('q 100 0 0 100 72 300 cm /Im1 Do Q\n' if untag_first else '/Figure <</MCID 1>> BDC q 100 0 0 100 72 300 cm /Im1 Do Q EMC\n') +
-               '/Figure <</MCID 2>> BDC q 100 0 0 100 72 100 cm /Im2 Do Q EMC\n')
+               + (draw(1, 300) + '\n' if untag_first else f'/Figure <</MCID 1>> BDC {draw(1, 300)} EMC\n') +
+               f'/Figure <</MCID 2>> BDC {draw(2, 100)} EMC\n')
     page = pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], StructParents=0,
                               Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font), XObject=pikepdf.Dictionary(ims)),
                               Contents=pikepdf.Stream(pdf, content.encode('latin-1')))
@@ -35,9 +38,12 @@ def figures_pdf(path, colors=(b'\x00\x00\xff', b'\xff\x00\x00'), alts=('A blue s
     root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot))
     doc = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document, P=root))
     p = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=doc, Pg=pg, K=0))
+    def layout(i):
+        if not vector: return {}
+        y = (300, 100)[i]; return {'A': pikepdf.Dictionary(O=pikepdf.Name('/Layout'), BBox=[72, y, 172, y + 100])}
     figs = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Figure, P=doc, Pg=pg, K=i + 1,
-                                                 Alt=pikepdf.String(a))) for i, a in enumerate(alts) if not (untag_first and i == 0)]
-    doc.K = pikepdf.Array([p] + figs); root.K = doc
+                                                 Alt=pikepdf.String(a), **layout(i))) for i, a in enumerate(alts) if not (untag_first and i == 0)]
+    doc.K = pikepdf.Array([p] + ([figs[i] for i in fig_order] if fig_order else figs)); root.K = doc
     root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=[0, pikepdf.Array([p] + ([None] if untag_first else []) + figs)]))
     pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
     pdf.save(path)
@@ -166,6 +172,7 @@ def test_a_hand_edited_pdf_comes_back_for_review_and_is_recorded(tmp_path):
     assert rec['document']['sha256'] == ed_sha and rec['document']['pipeline_input']['file'] == '_handedit/input.pdf'
     assert {p: sha(p) for p in keep} == keep and sha(edited) == ed_sha                    # nothing it came from was written to
     assert json.load(open(os.path.join(P, 'hand_edits.json')))['children'][0]['run'] == C
+    assert json.load(open(os.path.join(P, 'hand_edits.json')))['children'][0]['base'] == 'output'   # #194: the app's Edited Copies says it
     page = open(os.path.join(P, 'review.html'), encoding='utf-8').read()              # finished now: linked, relative
     assert '<a href="../he1/review.html">he1</a>' in page and 'Finished.' in page and str(tmp_path) not in page
     assert 'Made from a hand edit of <a href="../parent/review.html">book/parent</a>.' in open(os.path.join(C, 'review.html'), encoding='utf-8').read()
@@ -173,7 +180,7 @@ def test_a_hand_edited_pdf_comes_back_for_review_and_is_recorded(tmp_path):
     assert 'Edited by Hand' in md and '"A red square" | "A green square"' in md and 'None' not in md
     assert 'CHECK: the text reads differently after the edit on PDF 1' in md and 'lost' not in md
     assert '**Decisions (no AI call):**' in md and 'started from an empty work order (no AI call)' in md and '**AI decisions:**' not in md
-    assert h['tags_compared'] is True and all(h[k] == [] for k in ('order_pages', 'tables', 'headings', 'tags_removed'))   # #101
+    assert h['tags_compared'] is True and all(h[k] == [] for k in ('order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists'))   # #101, #182
     assert items['hand_edit']['tags_compared'] is True and items['hand_edit']['order_pages'] == [] and 'Tags were not compared' not in md
 
 def test_tag_changes_reach_hand_edit_json_review_md_and_the_page(tmp_path):
@@ -193,9 +200,9 @@ def test_tag_changes_reach_hand_edit_json_review_md_and_the_page(tmp_path):
     assert '1 heading change(s) (PDF 1)' in r.stdout
     C = os.path.join(os.path.dirname(P), 'he2'); h = he_json(P, 'he2')
     assert h['tags_compared'] is True and h['headings'] == [{'page': 1, 'change': 'added', 'text': 'Two figures.', 'level': 'H2'}]
-    assert h['order_pages'] == [] and h['tables'] == [] and h['tags_removed'] == [] and h['figures_changed'] == [] and h['text_pages'] == []
+    assert h['order_pages'] == [] and h['tables'] == [] and h['tags_removed'] == [] and h['roles'] == [] and h['figures_changed'] == [] and h['text_pages'] == []
     items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))['hand_edit']
-    assert items['headings'] == 1 and items['heading_pages'] == [1] and items['heading_levels'] == [] and items['tags_removed'] == 0
+    assert items['headings'] == 1 and items['heading_pages'] == [1] and items['heading_levels'] == [] and items['tags_removed'] == 0 and items['roles'] == 0
     assert sh([sys.executable, 'review_workorder.py', C, '--reviewer', 'Pat', '--note', 'test file']).returncode == 0
     r = sh(['bash', 'run_api.sh', os.path.join(C, '_handedit', h['edited']['file']), 'book', 'he2'], RUN_DIR=C, OUT=os.path.basename(out))
     assert r.returncode == 0, r.stdout + r.stderr
@@ -206,10 +213,36 @@ def test_tag_changes_reach_hand_edit_json_review_md_and_the_page(tmp_path):
     assert rec['hand_edit']['headings'] == h['headings']
     assert '"hand_edit:headings"' in json.dumps(rec['sections'])               # the line keeps its key (review.html, glance)
 
+def test_a_paragraph_made_a_caption_reaches_hand_edit_json_review_md_and_the_page(tmp_path):
+    """#182: a tag given another role in Acrobat's Tags panel (P to Caption): listed like the other tag changes, no card."""
+    src, P = parent_run(tmp_path)
+    out = os.path.join(P, json.load(open(os.path.join(P, 'record.json')))['document']['output'])
+    pdf = pikepdf.open(out); stack = [pdf.Root.StructTreeRoot]
+    while stack:
+        n = stack.pop()
+        if str(n.get('/S')) == '/P': n.S = pikepdf.Name.Caption; break
+        k = n.get('/K'); stack += [x for x in (k if isinstance(k, pikepdf.Array) else [k]) if isinstance(x, pikepdf.Dictionary)]
+    else: raise AssertionError('no P tag in the result')
+    pdf.save(tmp_path / 'edited.pdf'); edited = str(tmp_path / 'edited.pdf')
+    r = sh([sys.executable, 'handedit.py', 'import', P, edited, '--by', 'Pat', '--note', 'made the first line a caption', '--label', 'he3'])
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert '1 tag(s) given another role (PDF 1)' in r.stdout
+    C = os.path.join(os.path.dirname(P), 'he3'); h = he_json(P, 'he3')
+    assert h['roles'] == [{'page': 1, 'text': 'Two figures.', 'before': 'P', 'after': 'Caption'}] and h['lists'] == [] and h['headings'] == []
+    items = json.load(open(os.path.join(C, 'review_items.json'), encoding='utf-8'))['hand_edit']
+    assert items['roles'] == 1 and items['role_pages'] == [1] and items['role_changes'][0]['after'] == 'caption (Caption)'
+    assert sh([sys.executable, 'review_workorder.py', C, '--reviewer', 'Pat', '--note', 'test file']).returncode == 0
+    r = sh(['bash', 'run_api.sh', os.path.join(C, '_handedit', h['edited']['file']), 'book', 'he3'], RUN_DIR=C, OUT=os.path.basename(out))
+    assert r.returncode == 0, r.stdout + r.stderr
+    md = open(os.path.join(C, 'review.md'), encoding='utf-8').read()
+    assert '1 tag given another role in the edit' in md and '| PDF 1 | "Two figures." | paragraph (P) | caption (Caption) |' in md and 'None' not in md
+    rec = json.load(open(os.path.join(C, 'record.json'), encoding='utf-8'))
+    assert rec['hand_edit']['roles'] == h['roles'] and '"hand_edit:roles"' in json.dumps(rec['sections'])
+
 def test_an_old_hand_edit_json_without_tag_keys_says_nothing_about_tags():
     from review import core
     he = core.hand_edit(None, {'by': 'Pat', 'figures_changed': [{'page': 2, 'alt': 'old'}]})   # imported before #101
-    assert he['tags_compared'] is None and he['order_pages'] == [] and he['tables'] == 0 and he['tags_removed'] == 0
+    assert he['tags_compared'] is None and he['order_pages'] == [] and he['tables'] == 0 and he['tags_removed'] == 0 and he['roles'] == 0 and he['lists'] == 0
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "he.tags_compared ? 'No figure, image, text or tag change was found.' : 'No figure, image or text change was found.'" in page
     assert "if 'tags_compared' not in he: return []" in open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()
@@ -344,6 +377,53 @@ def test_carried_decisions_get_no_card_and_are_still_applied(tmp_path, monkeypat
     wo = core.apply_decisions(ai, d['items'], {})
     assert wo['sections'] == {'toc_pages': [6, 7, 8, 9, 10, 11]}                    # no card, still in the order Finish applies
 
+def test_decisions_matched_onto_an_edited_original_are_cards_in_check_first_and_the_rest_is_listed():
+    from review import core
+    items = [{'id': 'alt:5 0', 'key': 'alt', 'priority': 4, 'context': {}}, {'id': 'rolemap:Head', 'key': 'rolemap', 'priority': 2, 'context': {}},
+             {'id': 'alt:6 0', 'key': 'alt', 'priority': 4, 'context': {}}]
+    he = {}
+    core.carry_marks(items, he, {'items': {'alt:5 0': {'how': 'image', 'page_before': 2, 'page': 3}}, 'keys': ['rolemap'],
+                                 'not_carried': [{'key': 'alt', 'obj': '9 0', 'page': 4, 'label': 'A map', 'why': 'its image is not in the edited PDF'}]})
+    assert [it['priority'] for it in items] == [1, 1, 4] and he['carried_cards'] == 2
+    assert items[0]['context']['carried_from_parent'] == {'how': 'the same picture', 'page_before': 2, 'page': 3}
+    assert he['not_carried'] == [{'label': 'A map', 'page': 4, 'why': 'its image is not in the edited PDF'}]
+    he = {}; core.carry_marks([], he, {'items': {}, 'keys': [], 'not_carried': [], 'why': 'the edited PDF could not be found'})
+    assert he['carry_why'] and he['not_carried'] == []
+    core.carry_marks(items, {}, None)                                                # an older run: nothing changes
+
+def test_a_card_moved_with_its_page_says_so_and_the_summary_names_the_pages_the_edit_changed():
+    """#195: the running-head rule's card is marked (its id is `artifacts.text_rules:<i>`), and the pages line comes from the page summary."""
+    from review import core
+    items = [{'id': 'artifacts.text_rules:0', 'key': 'artifacts', 'priority': 4, 'context': {}}, {'id': 'key:sections', 'key': 'sections', 'priority': 2, 'context': {}}]
+    he = {}
+    core.carry_marks(items, he, {'items': {'artifacts.text_rules:0': {'how': 'page', 'page_before': 3, 'page': 4},
+                                           'key:sections': {'how': 'page_place', 'page_before': None, 'page': None}},
+                                 'keys': ['artifacts', 'sections'], 'unsure_keys': ['sections'], 'not_carried': [],
+                                 'pages': {'before': 7, 'after': 8, 'added': [1], 'removed': [], 'place': []}})
+    assert [it['priority'] for it in items] == [1, 1] and he['carried_cards'] == 2
+    assert items[0]['context']['carried_from_parent'] == {'how': 'its page, found again in the edited PDF', 'page_before': 3, 'page': 4}
+    assert items[1]['context']['carried_from_parent']['how'] == 'a page in the same place, whose text or pictures were edited'
+    assert he['carry_pages'] == '1 page added (PDF 1 of the edited PDF)'
+    he = {}; core.carry_marks([], he, {'items': {}, 'keys': [], 'not_carried': [], 'pages': {'before': 5, 'after': 5, 'added': [], 'removed': [], 'place': []}})
+    assert he['carry_pages'] is None                                                 # no page moved: nothing to say
+
+def test_carried_cards_have_their_pages_rendered_up_front(tmp_path, monkeypatch):
+    from review import core
+    R = tmp_path / 'child'; (R / '_audit').mkdir(parents=True); (R / '_handedit').mkdir()
+    (R / 'workorder.ai.json').write_text(json.dumps({'schema': 'workorder/0.2'})); (R / '_audit' / 'digest.json').write_text(json.dumps({'source': {'pages': 12}}))
+    (R / '_handedit' / 'hand_edit.json').write_text(json.dumps({'pages': [12, 12], 'base': 'original'}))
+    (R / 'run.json').write_text(json.dumps({'no_model': 'x', 'carry': {'items': {'alt:5 0': {'how': 'image', 'page_before': 7, 'page': 7}}, 'keys': [], 'not_carried': []}}))
+    card = lambda i, pg: {'id': i, 'key': 'alt', 'kind': 'Figures', 'priority': 4, 'images': [], 'context': {}, 'page': pg, 'loc': None}
+    seen = []
+    monkeypatch.setattr(core, 'dry_run', lambda R, pdf: {}); monkeypatch.setattr(core, 'reading_order_for', lambda *a: {'entries': []})
+    monkeypatch.setattr(core, 'build_items', lambda *a, **k: [card('alt:5 0', 7), card('alt:6 0', 11)] if len(a) > 2 else [])
+    monkeypatch.setattr(core, 'render_pages', lambda pdf, pages, *a: seen.append(list(pages)))
+    monkeypatch.setattr(core, 'addable', lambda *a: {k: [] for k in core.ADD_KINDS})
+    d = core.prepare(str(R), 'x.pdf')
+    assert len(seen) == 1 and 7 in seen[0] and 11 not in seen[0] and d['hand_edit']['carried_cards'] == 1   # the carried card's page, not the other card's
+    its = {it['id']: it for it in d['items']}                                          # marked once, though prepare marks twice
+    assert its['alt:5 0']['priority'] == 1 and its['alt:5 0']['context']['carried_from_parent']['page'] == 7 and its['alt:6 0']['priority'] == 4
+
 # ---- import paths: the original as base, an untagged file, PDF 2.0, pages added, a new image in no figure, a batch parent,
 #      running the same import again, and the hand_edit read back when reviewing again
 def no_run(P, edited, *more, label='x'):
@@ -455,3 +535,33 @@ def test_a_relative_run_dir_applies_to_the_working_copy(tmp_path):
     assert f'done: {C}\n' in r.stdout                                                    # R is absolute
     rec = json.load(open(os.path.join(C, 'record.json'), encoding='utf-8'))
     assert rec['document']['pipeline_input']['file'] == '_handedit/input.pdf'
+
+
+def with_blank_page(src, dst, at=0, text='Added by hand'):
+    """A copy of src with one new page (a line of text, no tags, no pictures) put in at index `at`."""
+    import pikepdf
+    with pikepdf.open(src) as pdf:
+        font = pdf.pages[0].obj.Resources.Font
+        pdf.pages.insert(at, pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], Resources=pikepdf.Dictionary(Font=font),
+                         Contents=pikepdf.Stream(pdf, f'BT /F1 11 Tf 72 500 Td ({text}) Tj ET'.encode('latin-1')))))
+        pdf.save(dst)
+    return str(dst)
+
+def test_a_page_added_in_front_does_not_make_every_later_figure_a_changed_one(tmp_path):
+    """#195: the pictures and text of each edited page are compared with the earlier page it is, not the one with its number."""
+    base = figures_pdf(tmp_path / 'a.pdf'); edited = with_blank_page(figures_pdf(tmp_path / 'b.pdf', shuffle=True), tmp_path / 'c.pdf')
+    ch = handedit.changed(base, edited)
+    assert ch['pages'] == [1, 2] and ch['page_map'] == {'before': 1, 'after': 2, 'added': [1], 'removed': [], 'place': []}
+    assert ch['figures'] == [] and ch['figures_lost'] == [] and ch['text_pages'] == []
+    assert [i['page'] for i in ch['new_images']] == [] and ch['removed_images'] == []
+
+def test_a_changed_image_on_a_page_that_moved_is_still_found(tmp_path):
+    base = figures_pdf(tmp_path / 'a.pdf')
+    edited = with_blank_page(figures_pdf(tmp_path / 'b.pdf', colors=(b'\x00\xff\x00', b'\xff\x00\x00'), shuffle=True), tmp_path / 'c.pdf')
+    ch = handedit.changed(base, edited)
+    assert [f['page'] for f in ch['figures']] == [2] and [i['page'] for i in ch['new_images']] == [2]      # the edited page it is on now
+
+def test_a_page_removed_is_not_a_lost_figure(tmp_path):
+    base = with_blank_page(figures_pdf(tmp_path / 'a.pdf'), tmp_path / 'a2.pdf', at=1, text='A second page')   # the figures stay on page 1
+    ch = handedit.changed(base, figures_pdf(tmp_path / 'b.pdf', shuffle=True))
+    assert ch['page_map']['removed'] == [2] and ch['figures_lost'] == [] and ch['figures'] == []

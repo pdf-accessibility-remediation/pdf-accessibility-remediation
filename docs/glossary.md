@@ -21,11 +21,15 @@ These are the words the other pages use without explaining them each time. Each 
 
 **CHECK.** A line in the report that needs a reviewer's attention before the PDF ships, for example a newly failing rule or OCR text that may be wrong. See [Output files](output-files.md).
 
+**Carried decision.** An earlier run's decision that is brought onto a PDF edited by hand. From the remediated result the decisions are already in the file. From an edited original they are matched to the PDF by what they are about (the same picture, text or place), shown as cards in Check First, and the ones that match nothing are listed. See [Starting from the original](hand-edits.md#starting-from-the-original).
+
 **Digest.** The short summary of a PDF that the audit writes and the AI reads: its tags, headings, figures, reading order and the veraPDF failures the AI can act on. See [Files](files.md).
 
 **Expected Cost and Max Estimated Cost.** Before an AI request, the pipeline shows what it usually costs (Expected Cost, from past requests of the same kind) and the most it could cost (Max Estimated Cost, which the dollar limits are checked against). See [What a run may cost](options.md#what-a-run-may-cost).
 
 **AI check of a hand edit.** One small, optional AI request after a PDF edited by hand comes back: it drafts alt text for the figures the edit touched, says whether each changed page reads as a correction or as damage, and says whether each changed reading order follows the print and each changed table is read with its headers. Every answer is a suggestion a reviewer approves or changes. See [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit).
+
+**Ask the AI for More.** After the AI check of a hand edit has finished, the run page lets the reviewer ask the AI again about particular figures (alt text, or alt text with a long description, with a hint of up to 300 characters) and changed pages (read again from a sharper picture). Only the asked items are sent, and the answers are added to the saved check. See [Asking the AI for more](hand-edits.md#asking-the-ai-for-more).
 
 **Hand edit.** A change made to the PDF itself in Acrobat, then brought back into the pipeline as a new run. See [Editing the PDF by hand](hand-edits.md).
 
@@ -37,6 +41,8 @@ These are the words the other pages use without explaining them each time. Each 
 
 **OCR layer.** The invisible text laid over a scanned page so it can be searched and read aloud. It comes from optical character recognition, so it can contain misread words. See [OCR words](ocr-words.md).
 
+**Page alignment.** Working out which page of the earlier PDF each page of an edited PDF is, by comparing the text and pictures of each page. Decisions tied to a page are moved with it, and a page found only by its place comes back as a card to check. See [Editing the PDF by hand](hand-edits.md#when-pages-were-added-or-removed).
+
 **Ready to Ship?** The line at the top of the report's Overview that says whether the PDF can be released, or what is still open. See [Accessibility evaluation and release](release.md).
 
 **Rebuilt tags.** After a hand edit, tags most of which match nothing in the file the edit was made from, as when Acrobat's Autotag tags the whole PDF again. The review then says so once, instead of listing each change. See [Editing the PDF by hand](hand-edits.md).
@@ -44,6 +50,12 @@ These are the words the other pages use without explaining them each time. Each 
 **Remediation.** Making a PDF accessible: adding or correcting its tags, alt text, language, reading order and the like.
 
 **Reviewer.** The person who checks the AI's decisions and the report before a PDF ships, usually library staff. See [Reviewing the work order](review-step.md).
+
+**Role.** The type of a tag in the tag tree (paragraph, list item, caption, heading), which a screen reader announces. A hand edit can give a tag another role in Acrobat's Tags panel. See [Tags and reading order that changed](hand-edits.md#tags-and-reading-order-that-changed).
+
+**Role map.** A table inside a PDF that says which standard role each custom tag name stands for, so a tag named "Subhead" can be read as a heading. The comparison of a hand edit reads roles through it, so a rename that changes nothing is not listed.
+
+**Row reading.** How a table's rows are used: title rows become the table's caption, note rows move after the table, header rows and columns head the data cells, group rows (such as "Moiety 1") head the rows below them, and repeated header rows head a new section of the table. The AI reads each table this way, and the review page can change it with the fields Title Rows, Header Rows, Header Columns, Note Rows, Group Rows and Repeated Header Rows. See [The review page](review-page.md).
 
 **Run.** One PDF taken through the pipeline once. Its results go to `runs/<short name>/<run label>/`. See [Running](running.md).
 

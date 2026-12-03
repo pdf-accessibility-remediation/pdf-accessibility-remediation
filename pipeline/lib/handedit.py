@@ -4,7 +4,8 @@
     imgs = handedit.page_images(path)              # {page: [{'sha256', 'box'}]}: each image drawn on a page, by its stream
     figs = handedit.figures(path)                  # [{'obj', 'page', 'alt', 'shas'}]: each Figure and the images it holds
     ch   = handedit.changed(base_path, edited_path) # new images per page, figures whose image changed or that were lost,
-                                                   # pages whose text changed, pages added or removed, and the tag changes
+                                                   # pages whose text changed, pages added or removed (each edited page is
+                                                   # compared with the earlier page it is, lib/pagemap.py #195), and the tag changes
                                                    # of lib/tagdiff.py (reading order, tables, headings, tags removed)
     left = handedit.strip_stale_alt(edited_path, out_path, objs)   # a copy with /Alt and /ActualText removed from those figures
 
@@ -19,7 +20,7 @@ compared by lib/tagdiff.py (#101), from the same characters. The edited file its
 """
 import re, hashlib
 from lib import plumb_fix  # noqa: F401  patches pdfplumber first, so each image carries the nearest enclosing MCID
-from lib import gaptext, plpages, tagdiff
+from lib import gaptext, plpages, tagdiff, pagemap
 import pdfplumber, pikepdf
 
 def _sha(img):
@@ -94,14 +95,16 @@ def changed(base, edited):
     'removed_images': [{page, box}], 'figures': [{obj, page, alt}] whose image is new (obj in the EDITED file),
     'outside_figures': [{page, box}] new images that no Figure holds, 'figures_lost': [{page, alt}] base figures that held an
     image and that no edited Figure stands for, 'text_pages': [{page, chars_before, chars_after, heard_same}]}, and
-    lib/tagdiff.compare's keys: 'tags_compared', 'order_pages', 'tables', 'headings', 'tags_removed' (or 'tags_why'), …"""
+    lib/tagdiff.compare's keys: 'tags_compared', 'order_pages', 'tables', 'headings', 'tags_removed', 'roles', 'lists' (or 'tags_why'), …"""
     (bi, bc), (ei, ec) = read(base), read(edited)
+    pm = pagemap.align(pagemap.fingerprints(bi, bc), pagemap.fingerprints(ei, ec))     # which earlier page each edited page is (#195)
+    back = {e: b for b, e in pm['to'].items()}
     new, gone = [], []
     for pg, ims in ei.items():
-        had = {i['sha256'] for i in bi.get(pg, []) if i['sha256']}
+        had = {i['sha256'] for i in bi.get(back.get(pg), []) if i['sha256']}
         new += [{'page': pg, 'box': i['box'], 'sha256': i['sha256'], 'mcid': i['mcid']} for i in ims if not i['sha256'] or i['sha256'] not in had]
     for pg, ims in bi.items():
-        has = {i['sha256'] for i in ei.get(pg, []) if i['sha256']}
+        has = {i['sha256'] for i in ei.get(pm['to'].get(pg), []) if i['sha256']}
         gone += [{'page': pg, 'box': i['box']} for i in ims if not i['sha256'] or i['sha256'] not in has]
     new_by_page = {}
     for i in new: new_by_page.setdefault(i['page'], set()).add(i['sha256'] or '')
@@ -112,23 +115,26 @@ def changed(base, edited):
             figs.append({'obj': f['obj'], 'page': f['page'], 'alt': f['alt']}); held.update((p, s) for p in f['pages'] for s in hit)
     outside = [{'page': i['page'], 'box': i['box']} for i in new if (i['page'], i['sha256'] or '') not in held]
     # lost figures: per page, a base figure is still there when an edited figure on that page holds one of its images, or
-    # (in order) when an edited figure there holds a new image; a base figure with no image (vector art) is never counted
+    # (in order) when an edited figure there holds a new image; a base figure with no image (vector art) is never counted;
+    # a page the edit removed took its figures with it on purpose, so they are not lost
     lost, bfigs = [], figures(base, bi)
     for pg in sorted({f['page'] for f in bfigs if f['page']}):
+        ep = pm['to'].get(pg)
         here = [f for f in bfigs if f['page'] == pg and any(f['shas'])]
-        if not here: continue
-        theirs = [f for f in efigs if f['page'] == pg and any(f['shas'])]
+        if not here or ep is None: continue
+        theirs = [f for f in efigs if f['page'] == ep and any(f['shas'])]
         left = [f for f in here if not any(set(f['shas']) & set(e['shas']) for e in theirs)]
         spare = len([e for e in theirs if e['obj'] in {x['obj'] for x in figs}])
-        lost += [{'page': f['page'], 'alt': f['alt']} for f in left[spare:]]
+        lost += [{'page': ep, 'alt': f['alt']} for f in left[spare:]]
     text = []
-    for pg in range(1, min(len(bc), len(ec)) + 1):
-        a, b = bc[pg], ec[pg]
+    for pg, ep in sorted(pm['to'].items()):
+        a, b = bc[pg], ec[ep]
         if [c['text'] for c in a] != [c['text'] for c in b]:
-            text.append({'page': pg, 'chars_before': len(a), 'chars_after': len(b), 'heard_same': heard(a) == heard(b)})
+            text.append({'page': ep, **({'page_before': pg} if pg != ep else {}), 'chars_before': len(a), 'chars_after': len(b), 'heard_same': heard(a) == heard(b)})
     return {'pages': [len(bi), len(ei)], 'new_images': [{'page': i['page'], 'box': i['box']} for i in new],
             'removed_images': gone, 'figures': figs, 'outside_figures': outside, 'figures_lost': lost, 'text_pages': text,
-            **tagdiff.compare(base, edited, bc, ec)}
+            'page_map': pagemap.summary(pm),
+            **tagdiff.compare(base, edited, bc, ec, bi, ei)}
 
 def strip_stale_alt(edited, out, objs):
     """Write a copy of `edited` to `out` with /Alt and /ActualText removed from the Figure elements `objs` ("N G" in the edited
