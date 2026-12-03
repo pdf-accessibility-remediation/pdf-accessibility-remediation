@@ -159,6 +159,16 @@ def test_the_page_markup(setup):
 def test_upload_limit_words():
     assert [BK.limit_words({'upload_max_mb': v}) for v in (1024, 2048, 500, 1)] == ['1 GB', '2 GB', '500 MB', '1 MB']
 
+def test_a_log_edited_by_hand_shows_no_raw_values(setup):
+    s = settings(setup); os.makedirs(s['jobs'], exist_ok=True)
+    json.dump([{'setting': 'nonsense', 'old': 1, 'new': 2, 'date': '2026-12-01T10:00:00'},
+               {'setting': 'max_jobs', 'new': 4, 'date': '2026-12-01T10:01:00'},
+               {'setting': 'limits.per_book_usd', 'old': 'fifty', 'new': None, 'date': '2026-12-01T10:02:00'},
+               'not an entry'], open(PF.log_path(s), 'w'))
+    page = PF.page(s)
+    assert 'nonsense' not in page and 'None' not in page and 'fifty' not in page
+    assert '<td>Per PDF</td><td>not recorded</td><td>not recorded</td>' in page and page.count('<tr><td>') == 1
+
 def test_machine_words():
     assert PF.machine_line({'cores': 8, 'memory_gb': 16}) == 'This computer has 8 cores and 16 GB of memory.'
     assert 'memory couldn' in PF.machine_line({'cores': 8, 'memory_gb': None})
@@ -185,3 +195,25 @@ def test_through_the_server(app):
     assert st == 200 and json.loads(b)['changed'] == 1 and json.loads(b)['values']['max_jobs']['value'] == 2
     st, b, _ = get(app['port'], '/api/ping')
     assert json.loads(b)['settings'] == config.load(str(app['t'] / 'app.json'), environ={})['sha']   # a second start still finds it
+
+@pytest.mark.parametrize('value, cores, invalid, shown', [
+    ('12', 8, False, True),        # above the cores, within 1–16: the hint
+    ('8', 8, False, False),        # not above the cores
+    ('99', 16, False, False),      # outside the range: the refusal alone (a 16-core computer, a top of 16)
+    ('17', 8, False, False),       # outside the range on a smaller computer too
+    ('12', 8, True, False),        # while the box shows a refusal
+    ('12.5', 8, False, False), ('', 8, False, False)])
+def test_the_cores_hint_never_shows_beside_a_refusal(tmp_path, value, cores, invalid, shown):
+    """The hint is advice for a value the page would save: above the cores and within the field's range (settings.js hint())."""
+    from test_dates import js_runner, js_file_cmd
+    import subprocess
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    src = open(os.path.join(config.HERE, 'settings.js'), encoding='utf-8').read()
+    a = src.index('function hint('); b = src.index('\n}\n', a) + 3
+    code = (src[a:b] + f'const h = {{hidden: true}}, input = {{value: {json.dumps(value)}, min: "1", max: "16", '
+            f'getAttribute: k => {json.dumps("true" if invalid else None)}}};\n'
+            'hint({querySelector: s => s === ".st-hint" ? h : input}, ' + str(cores) + ');\n'
+            '(typeof print === "function" ? print : console.log)(JSON.stringify(!h.hidden));')
+    out = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    assert json.loads(out.stdout) is shown

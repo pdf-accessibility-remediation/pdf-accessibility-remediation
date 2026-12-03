@@ -34,10 +34,13 @@ function valueOf(input) {
   return Number.isFinite(n) ? n : null;
 }
 
-function hint(f, cores) {                                 // advice only: never a refusal
+// advice only, and only for a value the page would save: above the cores and within the field's range. A value outside
+// the range gets its refusal alone, never both (a 16-core computer with a top of 16 would otherwise show the two together)
+function hint(f, cores) {
   const h = f.querySelector('.st-hint'), input = f.querySelector('input');
   if (!h || !cores) return;
-  const n = Number(input.value); h.hidden = !(Number.isFinite(n) && n > cores);
+  const n = Number(input.value), lo = Number(input.min), hi = Number(input.max);
+  h.hidden = !(Number.isInteger(n) && n > cores && n >= lo && n <= hi && input.getAttribute('aria-invalid') !== 'true');
 }
 
 function fill(values) {                                   // the values as saved (after a reset, every box)
@@ -58,7 +61,7 @@ async function save(f, cores) {
   catch (e) { showError(f, DOWN); live(DOWN); return; }
   if (c !== 200) {
     const why = d.error || DOWN;
-    showError(f, why); live(labelOf(f) + ': ' + why); return;
+    showError(f, why); hint(f, cores); live(labelOf(f) + ': ' + why); return;
   }
   const v = d.values[f.dataset.key];
   input.value = input.type === 'text' ? v.value : (f.dataset.key.startsWith('limits.') ? Number(v.value).toFixed(2) : String(v.value));

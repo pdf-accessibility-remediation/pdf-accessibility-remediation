@@ -67,10 +67,10 @@ def too_many(m):
     return f'More than {m["cores"]} at once may slow this computer down while scans are read.' if m['cores'] else ''
 
 def show(key, v):
-    """A value as the page writes it."""
-    if key.startswith('limits.'): return f'${v:,.2f}'
-    if key == 'reviewer_default': return v if v else 'no name'
-    return f'{v:,}'
+    """A value as the page writes it ("not recorded" for one of the wrong kind, from a log edited by hand)."""
+    if key == 'reviewer_default': return (v if v else 'no name') if isinstance(v, str) else 'not recorded'
+    if not isinstance(v, (int, float)) or isinstance(v, bool): return 'not recorded'
+    return f'${v:,.2f}' if key.startswith('limits.') else f'{v:,}'
 
 def range_words(key):
     if key.startswith('limits.'): return f'Above $0, at most ${costs.LIMIT_CEILINGS[key[7:]]:,.0f}.'
@@ -167,11 +167,12 @@ def _credit(s):
             f'<p id="st-credit">{E(line)}</p><div class="pp-row"><button type="button" id="st-credit-b">Check Again</button></div></section>')
 
 def _log_table(s):
-    es = list(reversed(read_log(s)))[:SHOWN]
+    """The latest SHOWN changes, newest first. An entry the page can't read (an unknown setting or a missing value, from a
+    log edited by hand) is left out rather than shown as a raw key or "None"."""
+    es = [e for e in reversed(read_log(s)) if e.get('setting') in WORDS and 'old' in e and 'new' in e][:SHOWN]
     if not es: return '<p class="pp-note" id="st-log-none">No setting has been changed on this page yet.</p>'
-    rows = ''.join(f'<tr><td>{E(D.when(e.get("date")))}</td><td>{E(TC(WORDS.get(e.get("setting"), (str(e.get("setting")), ""))[0]))}</td>'
-                   f'<td>{E(show(e["setting"], e.get("old")) if e.get("setting") in WORDS else str(e.get("old")))}</td>'
-                   f'<td>{E(show(e["setting"], e.get("new")) if e.get("setting") in WORDS else str(e.get("new")))}'
+    rows = ''.join(f'<tr><td>{E(D.when(e.get("date")))}</td><td>{E(TC(WORDS[e["setting"]][0]))}</td>'
+                   f'<td>{E(show(e["setting"], e["old"]))}</td><td>{E(show(e["setting"], e["new"]))}'
                    f'{" (Reset to Defaults)" if e.get("reset") else ""}</td></tr>' for e in es)
     return ('<table class="st-log"><thead><tr><th scope="col">Date</th><th scope="col">Setting</th><th scope="col">From</th>'
             f'<th scope="col">To</th></tr></thead><tbody>{rows}</tbody></table>')

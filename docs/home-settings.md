@@ -41,7 +41,7 @@ A batch over its limit can start after the limit is raised: raise **Per Batch** 
 | A Batch's Estimates | 10 | 1 to 16 | PDFs of a batch estimated at once. The estimate is free |
 | A Batch's AI Step | 10 | 1 to 16 | PDFs of a started batch worked on at once. This is the paid step |
 
-The page shows this computer's cores and memory. When a number is higher than the cores, a hint says it may slow the computer down while scans are read. The hint is advice only: the value is still saved.
+The page shows this computer's cores and memory. When an allowed number is higher than the cores, a hint says it may slow the computer down while scans are read. The hint is advice only: the value is still saved. A number outside the allowed range gets only its refusal, not the hint.
 
 ## Batch size, upload size and reviewer name
 
