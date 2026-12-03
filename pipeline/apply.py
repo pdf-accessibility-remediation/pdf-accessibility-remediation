@@ -4897,7 +4897,8 @@ def _sw_words(cs, gm):
 
 def op_split_words(spec):
     """#177: finds and plans every word split by a marked space inside a line (page content, and forms the page draws
-    once). Runs on every book (ALWAYS) after the heading spoken text; writes nothing."""
+    once). Runs on every book (ALWAYS) before links and heading spoken text (op_spoken_words runs after op_links);
+    writes nothing."""
     if not SW_STEP or spec is False: SPLITR['off'] = True; return
     import time
     t0 = time.time()
