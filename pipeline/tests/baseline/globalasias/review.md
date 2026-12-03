@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 2, 2026, at 10:50 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.266 ($0.0007 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 2, 2026, at 7:38 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.266 ($0.0007 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 45.5s · reuse saved reply 1.4s · apply 129.1s · verify 64.9s · total 242.3s
+Time: intake 1.9s · audit 70.4s · reuse saved reply 3.5s · apply 227.6s · verify 114.4s · total 417.8s
 
 ## Overview
 
@@ -138,9 +138,9 @@ Spoken text set by the AI (should match what is printed):
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 22 (printed 7): printed "Ecol ogy" → spoken "Ecology"
-- Accepted, PDF 96 (printed 81): printed "Tokyo by Way of Tulare County: Jazz P erformance in the Transwar Pacific Alexander Murphy" → spoken "Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific Alexander Murphy"
-- Accepted, PDF 147 (printed 132): printed "Indigenous, Every one? Jenny Chio" → spoken "Indigenous, Everyone? Jenny Chio"
+- Accepted, PDF 22 (printed 7): printed "Ecol ogy" → spoken "Ecology". Applied to “Ecol ogy” only.
+- Accepted, PDF 96 (printed 81): printed "Tokyo by Way of Tulare County: Jazz P erformance in the Transwar Pacific Alexander Murphy" → spoken "Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific Alexander Murphy". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 147 (printed 132): printed "Indigenous, Every one? Jenny Chio" → spoken "Indigenous, Everyone? Jenny Chio". Applied to the whole heading: the words sit inside a link.
 - **Rejected**, PDF 28 (printed 13): printed "Editors’­Introduction Acts of Suspension" → spoken "Editors’ Introduction Acts of Suspension"
 - **Rejected**, PDF 67 (printed 52): printed "Interleaf—O­ceanic­Transits" → spoken "Interleaf—Oceanic Transits"
 - **Rejected**, PDF 241 (printed 226): printed "Interleaf—­“Beyond­­English”" → spoken "Interleaf—“Beyond English”"
@@ -317,7 +317,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| heading: ActualText | 3 |
+| heading: ActualText | 2 |
 | figure: alt text | 22 |
 | notes: Note with /ID | 57 |
 | language: ja on existing Span | 10 |
@@ -327,11 +327,15 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: joined existing Link | 4029 |
 | links: URL-only description replaced by the sentence around it | 19 |
 | structure: empty tag removed (proven empty) | 1 |
-| hyphens: word joined across a line end (spoken text) | 1780 |
+| split words: word joined inside a line (spoken text) | 1506 |
+| hyphens: word joined across a line end (spoken text) | 1791 |
+| spoken text: placed on the corrected words | 1 |
 | language: /Lang spelling tidied | 32 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
 
-Line-end hyphens (checklist 3.3): 1,780 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 237 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 86 were refused by a check).
+Line-end hyphens (checklist 3.3): 1,791 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 226 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 75 were refused by a check).
+
+Words split inside a line (checklist 3.3–3.5): 1,506 of 1,563 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 57 are left as printed.
 
 ## Accessibility Evaluation
 

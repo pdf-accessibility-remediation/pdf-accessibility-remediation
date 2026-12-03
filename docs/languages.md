@@ -226,7 +226,11 @@ approved.
    (printed 166). The word is inside a heading that has its own spoken text, which a screen reader reads instead of the
    printed words, so a language tag would be ignored; the word is read in the language of the text around it." ("inside
    text that has its own spoken text", and the page alone, when it is not a heading, read from the result's tag tree.)
-   #180 (Executor: spoken text on a whole heading hides the language of words inside it) would make them taggable.
+   Since #180 (Executor: spoken text on a whole heading hides the language of words inside it) the work order's spoken
+   text goes on the corrected words only ([work order](work-order.md), "Where an accepted spoken text goes"), so such
+   places are tagged; the sentence now appears only where a heading keeps its whole spoken text (an empty link, a picture, a
+   Span that could not be placed), and a place over part of a corrected word is refused as "inside a word given its
+   spoken text".
    **What was tagged, exactly** (round 42, review 25, Patrick's rule): the executor records every refused place, with no
    limit, each with its word form's key and place id (`key`, `pid`), or its source when no word form asked for it
    (`rule`: kana or Hangul by the fixed rule, `removal`: a publisher's tag a person removed or kept, `explicit`, `other`);

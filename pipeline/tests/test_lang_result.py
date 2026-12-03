@@ -182,8 +182,10 @@ def test_untaggable_runs_names_headings_figures_and_skips_a_spans_spoken_text(tm
     assert langboxes.untaggable_runs(q, {og: '/H1'}) == {(1, 0): (SPOKEN, True)}
 
 
-def test_before_a_result_the_rows_are_greyed_from_the_work_orders_spoken_text(tmp_path):
-    """Patrick (For Patrick 4): "Māras" in a chapter title the AI gives spoken text is greyed on the first review."""
+def test_before_a_result_the_work_orders_spoken_text_greys_nothing(tmp_path):
+    """#180, review 02 H3 (Patrick): the work order's spoken text now goes on the corrected words only, and where it falls
+    back to a whole element is known only after the PDF is processed, so before a result "Maras" in a chapter title the AI
+    gives spoken text is not greyed (a real prediction is #187's)."""
     src = langpdf.build(str(tmp_path / 'in.pdf'), [{'text': 'Chapter 4 Maras', 'tag': 'H1'}, {'text': 'The Maras came'}])
     with pikepdf.open(src) as pdf: og = '%d %d' % elem_of(pdf, 0).objgen
     w = {'actual_text': [{'obj': og, 'text': 'Chapter 4 Maras'}],
@@ -192,12 +194,10 @@ def test_before_a_result_the_rows_are_greyed_from_the_work_orders_spoken_text(tm
           'context': {'form_key': 'x|Maras', 'places': 2, 'group': 'marks'}}
     R = str(tmp_path / 'run')
     ut = core.lang_untaggable(R, R, {'pdf': src}, w, {}, [it])            # run_dir == R: no result yet
-    assert not ut['result'] and ut['rows'] == {'x|Maras': [{'id': '1:0.10-14', 'page': 1, 'why': 'In a heading with its own spoken text', 'heading': True}]}
+    assert not ut['result'] and not ut['rows'].get('x|Maras')
     core.mark_untaggable([it], ut)
-    v = core.varies_places(w['language_parts'], it, None)
-    assert [p.get('untag') for p in v['places']] == [{'why': 'In a heading with its own spoken text', 'heading': True}, None]
     rows = core.language_rows([it], core.lang_group(it))['rows']
-    assert rows[0]['ptag'] == 1 and rows[0]['places'] == 2
+    assert rows[0]['ptag'] == 2 and rows[0]['places'] == 2
 
 
 def test_a_search_greys_a_run_a_tag_cant_reach(tmp_path):

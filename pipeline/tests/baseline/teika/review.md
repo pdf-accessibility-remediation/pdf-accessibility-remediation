@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 2, 2026, at 10:54 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 2, 2026, at 7:45 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 37.5s · reuse saved reply 1.4s · apply 94.8s · verify 42.2s · total 176.6s
+Time: intake 1.0s · audit 59.9s · reuse saved reply 1.4s · apply 151.7s · verify 54.6s · total 268.6s
 
 ## Overview
 
@@ -202,17 +202,17 @@ Drawn content that is neither tagged nor marked as decoration (content reused on
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 10 (printed ix): printed "Acknowl edgments" → spoken "Acknowledgments"
-- Accepted, PDF 22 (printed 9): printed "Chapter One A Documentary Biography" → spoken "Chapter One A Documentary Biography"
-- Accepted, PDF 56 (printed 43): printed "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds" → spoken "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds"
-- Accepted, PDF 80 (printed 67): printed "Taste and Judgment in Medieval Japa nese Poetry" → spoken "Taste and Judgment in Medieval Japanese Poetry"
-- Accepted, PDF 101 (printed 88): printed "Chapter Three Teika’s Poetics" → spoken "Chapter Three Teika’s Poetics"
-- Accepted, PDF 114 (printed 101): printed "Revisiting MAIGETSUSHŌ and T EIKA JITTEI" → spoken "Revisiting Maigetsushō and Teika jittei"
-- Accepted, PDF 125 (printed 112): printed "Teika’s Judgments at S ENGOHYAKUBAN UTAAWASE" → spoken "Teika’s Judgments at Sengohyakuban utaawase"
-- Accepted, PDF 137 (printed 124): printed "Chapter Four Spirit of Han, Genius of Yamato" → spoken "Chapter Four Spirit of Han, Genius of Yamato"
-- Accepted, PDF 169 (printed 156): printed "China in T HE TALE OF MATSURA" → spoken "China in The Tale of Matsura"
-- Accepted, PDF 177 (printed 164): printed "Chapter Five Teika after Teika A History of Reception" → spoken "Chapter Five Teika after Teika A History of Reception"
-- Accepted, PDF 184 (printed 171): printed "Another Con temporary View: Kenreimon-in Ukyō no Daibu" → spoken "Another Contemporary View: Kenreimon-in Ukyō no Daibu"
+- Accepted, PDF 10 (printed ix): printed "Acknowl edgments" → spoken "Acknowledgments". Applied to “Acknowl edgments” only.
+- Accepted, PDF 22 (printed 9): printed "Chapter One A Documentary Biography" → spoken "Chapter One A Documentary Biography". A space is added after “Chapter One”.
+- Accepted, PDF 56 (printed 43): printed "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds" → spoken "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 80 (printed 67): printed "Taste and Judgment in Medieval Japa nese Poetry" → spoken "Taste and Judgment in Medieval Japanese Poetry". Applied to “Japa nese” only.
+- Accepted, PDF 101 (printed 88): printed "Chapter Three Teika’s Poetics" → spoken "Chapter Three Teika’s Poetics". A space is added after “Chapter Three”.
+- Accepted, PDF 114 (printed 101): printed "Revisiting MAIGETSUSHŌ and T EIKA JITTEI" → spoken "Revisiting Maigetsushō and Teika jittei". Applied to “MAIGETSUSHŌ” and “T EIKA JITTEI” only.
+- Accepted, PDF 125 (printed 112): printed "Teika’s Judgments at S ENGOHYAKUBAN UTAAWASE" → spoken "Teika’s Judgments at Sengohyakuban utaawase". Applied to “S ENGOHYAKUBAN UTAAWASE” only.
+- Accepted, PDF 137 (printed 124): printed "Chapter Four Spirit of Han, Genius of Yamato" → spoken "Chapter Four Spirit of Han, Genius of Yamato". A space is added after “Chapter Four”.
+- Accepted, PDF 169 (printed 156): printed "China in T HE TALE OF MATSURA" → spoken "China in The Tale of Matsura". Applied to “T HE TALE OF MATSURA” only.
+- Accepted, PDF 177 (printed 164): printed "Chapter Five Teika after Teika A History of Reception" → spoken "Chapter Five Teika after Teika A History of Reception". A space is added after “Chapter Five” and after “Teika after Teika”.
+- Accepted, PDF 184 (printed 171): printed "Another Con temporary View: Kenreimon-in Ukyō no Daibu" → spoken "Another Contemporary View: Kenreimon-in Ukyō no Daibu". Applied to “Con temporary” only.
 
 ### 11. Text a Running-head or Page-number Rule Matched But Left Visible (9)
 
@@ -353,7 +353,6 @@ Each one:
 | heading: RoleMap level | 5 |
 | heading: merged into next | 7 |
 | heading: merged into prev | 1 |
-| heading: ActualText | 11 |
 | heading: standard tag H1 → H3 (retyped) | 58 |
 | retype → H1 | 1 |
 | retype → H4 | 3 |
@@ -372,17 +371,22 @@ Each one:
 | links: note reference wrapped | 1 |
 | links: joined existing Link | 1617 |
 | links: placed beside nearest text | 6 |
+| heading: ActualText | 1 |
 | contents: entry wrapped in Reference | 10 |
 | order: empty container removed | 5 |
 | figure: whole page wrapped as one Figure | 2 |
 | figure: alt text from the work order (page figure) | 2 |
 | structure: empty tag removed (proven empty) | 1 |
 | artifact: untagged path with no content (rule, border, line) | 47 |
-| hyphens: word joined across a line end (spoken text) | 1263 |
+| split words: word joined inside a line (spoken text) | 1016 |
+| hyphens: word joined across a line end (spoken text) | 1274 |
+| spoken text: placed on the corrected words | 12 |
 | tag tree index: entries repaired | 2 |
 | tab order: /Tabs /S set on pages with annotations | 194 |
 
-Line-end hyphens (checklist 3.3): 1,263 of 1,411 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 148 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 7 sit at a page or column break, or have something between the halves; 5 have a half cut short by a space inside the word; 63 were refused by a check).
+Line-end hyphens (checklist 3.3): 1,274 of 1,411 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 137 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 7 sit at a page or column break, or have something between the halves; 5 have a half cut short by a space inside the word; 52 were refused by a check).
+
+Words split inside a line (checklist 3.3–3.5): 1,016 of 1,055 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 39 are left as printed.
 
 ## Accessibility Evaluation
 

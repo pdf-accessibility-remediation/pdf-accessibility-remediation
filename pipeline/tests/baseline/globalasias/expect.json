@@ -6,8 +6,8 @@
    "document: second Document root merged": 1,
    "document: title": 1,
    "figure: alt text": 22,
-   "heading: ActualText": 3,
-   "hyphens: word joined across a line end (spoken text)": 1780,
+   "heading: ActualText": 2,
+   "hyphens: word joined across a line end (spoken text)": 1791,
    "language: /Lang spelling tidied": 32,
    "language: ja on existing Span": 10,
    "language: ko on existing Span": 2,
@@ -16,6 +16,8 @@
    "links: already tied to a Link inside the document": 218,
    "links: joined existing Link": 4029,
    "notes: Note with /ID": 57,
+   "split words: word joined inside a line (spoken text)": 1506,
+   "spoken text: placed on the corrected words": 1,
    "structure: empty tag removed (proven empty)": 1,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 242
   },
@@ -93,7 +95,7 @@
    "Link": 4019,
    "Note": 57,
    "P": 2288,
-   "Span": 3745,
+   "Span": 5263,
    "TOC": 10,
    "TOCI": 78
   },
