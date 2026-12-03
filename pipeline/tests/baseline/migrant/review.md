@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 1, 2026, at 1:06 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.241 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 2, 2026, at 6:02 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.241 ($0.0008 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 4.1s · audit 67.5s · reuse saved reply 1.4s · apply 273.4s · verify 68.5s · total 414.9s
+Time: intake 3.2s · audit 54.6s · reuse saved reply 1.5s · apply 270.5s · verify 83.8s · total 413.6s
 
 ## Overview
 
@@ -325,14 +325,14 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: URL-only description replaced by the sentence around it | 5 |
 | order: figure moved to its page | 20 |
 | spoken text: placed on the corrected words | 2 |
-| hyphens: word joined across a line end (spoken text) | 980 |
-| split words: word joined inside a line (spoken text) | 1622 |
+| hyphens: word joined across a line end (spoken text) | 981 |
+| split words: word joined inside a line (spoken text) | 1628 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
 
-Line-end hyphens (checklist 3.3): 980 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 152 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 12 were refused by a check).
+Line-end hyphens (checklist 3.3): 981 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 151 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 11 were refused by a check).
 
-Words split inside a line (checklist 3.3–3.5): 1,622 of 1,685 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 63 are left as printed.
+Words split inside a line (checklist 3.3–3.5): 1,628 of 1,683 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 55 are left as printed.
 
 ## Accessibility Evaluation
 

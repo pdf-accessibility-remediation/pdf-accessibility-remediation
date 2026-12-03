@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 1, 2026, at 1:05 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 2, 2026, at 6:06 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v12 (762395b72330c407) · AI cost $0.214 ($0.0006 per page), from the original AI request on November 15, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 63.1s · reuse saved reply 1.3s · apply 162.9s · verify 56.8s · total 285.0s
+Time: intake 0.8s · audit 54.9s · reuse saved reply 1.3s · apply 160.2s · verify 60.4s · total 277.6s
 
 ## Overview
 
@@ -193,22 +193,22 @@ Drawn content that is neither tagged nor marked as decoration (content reused on
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 14 (printed 1): printed "Introduction Food and Health: Fortification and Modern Asian State Making" → spoken "Introduction Food and Health: Fortification and Modern Asian State Making". Applied to “Introduction” only.
-- Accepted, PDF 34 (printed 21): printed "Part I GOOD FOODS" → spoken "Part I GOOD FOODS". Applied to “Part I” only.
-- Accepted, PDF 36 (printed 23): printed "1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia" → spoken "1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia". Applied to “and Solidarity” only.
-- Accepted, PDF 60 (printed 47): printed "2 Confronting the Cow Soybean Milk and the Fashioning of a Chinese Dairy Alternative" → spoken "2 Confronting the Cow Soybean Milk and the Fashioning of a Chinese Dairy Alternative". Applied to “2 Confronting the Cow” only.
-- Accepted, PDF 79 (printed 66): printed "3 Moral Responsibility for Nutritional Milk Motherhood and Breastfeeding in Modern Japan" → spoken "3 Moral Responsibility for Nutritional Milk Motherhood and Breastfeeding in Modern Japan". Applied to “for Nutritional Milk” only.
-- Accepted, PDF 102 (printed 89): printed "4 Eating Well for Survival Chinese Nutrition Experiments during World War II" → spoken "4 Eating Well for Survival Chinese Nutrition Experiments during World War II". Applied to “Eating Well for Survival” only.
-- Accepted, PDF 122 (printed 109): printed "Part II BAD FOODS" → spoken "Part II BAD FOODS". Applied to “Part II” only.
-- Accepted, PDF 124 (printed 111): printed "5 The Good, the Bad, and the Toxic Moral Foods in British India" → spoken "5 The Good, the Bad, and the Toxic Moral Foods in British India". Applied to “and the Toxic” only.
-- Accepted, PDF 143 (printed 130): printed "6 The Good, the Bad, and the Foreign Trajectories of Three Grains in Modern South Korea" → spoken "6 The Good, the Bad, and the Foreign Trajectories of Three Grains in Modern South Korea". Applied to “and the Foreign” only.
-- Accepted, PDF 163 (printed 150): printed "7 Snacking, Health, Modernity Moralizing Confections in Japan, 1890–1930" → spoken "7 Snacking, Health, Modernity Moralizing Confections in Japan, 1890–1930". Applied to “Modernity” only.
-- Accepted, PDF 186 (printed 173): printed "8 Bad Meat Food and the Medicine of Modern Hygiene in Colonial Hong Kong" → spoken "8 Bad Meat Food and the Medicine of Modern Hygiene in Colonial Hong Kong". Applied to “8 Bad Meat” only.
-- Accepted, PDF 212 (printed 199): printed "Part III MORAL FOODS" → spoken "Part III MORAL FOODS". Applied to “Part III” only.
-- Accepted, PDF 214 (printed 201): printed "9 Becoming Healthy Changing Perception of Tea’s Effects on the Body" → spoken "9 Becoming Healthy Changing Perception of Tea’s Effects on the Body". Applied to “9 Becoming Healthy” only.
-- Accepted, PDF 234 (printed 221): printed "10 To Build or to Transform Vegetarian China Two Republican Projects" → spoken "10 To Build or to Transform Vegetarian China Two Republican Projects". Applied to “China” only.
-- Accepted, PDF 254 (printed 241): printed "11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics…" → spoken "11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine". Applied to “Dietetics” only.
-- Accepted, PDF 275 (printed 262): printed "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China" → spoken "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China". Applied to “12 Good Food, Bad Bodies” only.
+- Accepted, PDF 14 (printed 1): printed "Introduction Food and Health: Fortification and Modern Asian State Making" → spoken "Introduction Food and Health: Fortification and Modern Asian State Making". A space is added after “Introduction”.
+- Accepted, PDF 34 (printed 21): printed "Part I GOOD FOODS" → spoken "Part I GOOD FOODS". A space is added after “Part I”.
+- Accepted, PDF 36 (printed 23): printed "1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia" → spoken "1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia". A space is added after “and Solidarity”.
+- Accepted, PDF 60 (printed 47): printed "2 Confronting the Cow Soybean Milk and the Fashioning of a Chinese Dairy Alternative" → spoken "2 Confronting the Cow Soybean Milk and the Fashioning of a Chinese Dairy Alternative". A space is added after “2 Confronting the Cow”.
+- Accepted, PDF 79 (printed 66): printed "3 Moral Responsibility for Nutritional Milk Motherhood and Breastfeeding in Modern Japan" → spoken "3 Moral Responsibility for Nutritional Milk Motherhood and Breastfeeding in Modern Japan". A space is added after “for Nutritional Milk”.
+- Accepted, PDF 102 (printed 89): printed "4 Eating Well for Survival Chinese Nutrition Experiments during World War II" → spoken "4 Eating Well for Survival Chinese Nutrition Experiments during World War II". A space is added after “Eating Well for Survival”.
+- Accepted, PDF 122 (printed 109): printed "Part II BAD FOODS" → spoken "Part II BAD FOODS". A space is added after “Part II”.
+- Accepted, PDF 124 (printed 111): printed "5 The Good, the Bad, and the Toxic Moral Foods in British India" → spoken "5 The Good, the Bad, and the Toxic Moral Foods in British India". A space is added after “and the Toxic”.
+- Accepted, PDF 143 (printed 130): printed "6 The Good, the Bad, and the Foreign Trajectories of Three Grains in Modern South Korea" → spoken "6 The Good, the Bad, and the Foreign Trajectories of Three Grains in Modern South Korea". A space is added after “and the Foreign”.
+- Accepted, PDF 163 (printed 150): printed "7 Snacking, Health, Modernity Moralizing Confections in Japan, 1890–1930" → spoken "7 Snacking, Health, Modernity Moralizing Confections in Japan, 1890–1930". A space is added after “Modernity”.
+- Accepted, PDF 186 (printed 173): printed "8 Bad Meat Food and the Medicine of Modern Hygiene in Colonial Hong Kong" → spoken "8 Bad Meat Food and the Medicine of Modern Hygiene in Colonial Hong Kong". A space is added after “8 Bad Meat”.
+- Accepted, PDF 212 (printed 199): printed "Part III MORAL FOODS" → spoken "Part III MORAL FOODS". A space is added after “Part III”.
+- Accepted, PDF 214 (printed 201): printed "9 Becoming Healthy Changing Perception of Tea’s Effects on the Body" → spoken "9 Becoming Healthy Changing Perception of Tea’s Effects on the Body". A space is added after “9 Becoming Healthy”.
+- Accepted, PDF 234 (printed 221): printed "10 To Build or to Transform Vegetarian China Two Republican Projects" → spoken "10 To Build or to Transform Vegetarian China Two Republican Projects". A space is added after “China”.
+- Accepted, PDF 254 (printed 241): printed "11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics…" → spoken "11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine". A space is added after “Dietetics”.
+- Accepted, PDF 275 (printed 262): printed "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China" → spoken "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China". A space is added after “12 Good Food, Bad Bodies”.
 
 ### 10. Links Whose Description Was Only a URL (9, and 1 address that looks broken)
 
@@ -331,13 +331,13 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | figure: alt text from the work order (page figure) | 1 |
 | structure: empty tag removed (proven empty) | 7 |
 | artifact: untagged path with no content (rule, border, line) | 12 |
-| hyphens: word joined across a line end (spoken text) | 1553 |
+| hyphens: word joined across a line end (spoken text) | 1556 |
 | spoken text: placed on the corrected words | 16 |
 | split words: word joined inside a line (spoken text) | 1 |
 | tag tree index: entries repaired | 1 |
 | tab order: /Tabs /S set on pages with annotations | 1 |
 
-Line-end hyphens (checklist 3.3): 1,553 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 103 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 22 were refused by a check).
+Line-end hyphens (checklist 3.3): 1,556 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 100 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 19 were refused by a check).
 
 Words split inside a line (checklist 3.3–3.5): 1 of 2 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 1 is left as printed.
 
