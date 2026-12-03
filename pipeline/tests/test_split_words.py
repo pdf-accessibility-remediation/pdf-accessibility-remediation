@@ -135,3 +135,19 @@ def test_verify_catches_a_tampered_split_word(tmp_path):
     for name, fn in (('other', other), ('removed', removed)):
         v = _tampered(tmp_path, src, out, name, fn)['split_words']
         assert v['mismatches'] == 1 and not v['all_match'], (name, v)
+
+
+def test_split_word_in_remapped_standard_tag_matches_verify(tmp_path):
+    """sands PDF 148: fix_standard_remaps (7.1-7, Caption → P) runs after fix_language_parts; it updates parent_type on
+    split_words/hyphens/spoken_text written records too, so verify finds the Span under its retyped parent."""
+    src = hyphenpdf.build(str(tmp_path / 'rm.pdf'), [JAPA] + TAIL)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        st = pdf.Root.StructTreeRoot
+        st.RoleMap = pikepdf.Dictionary({'/Caption': pikepdf.Name('/P')})
+        for o in pdf.objects:
+            if isinstance(o, pikepdf.Dictionary) and str(o.get('/S')) == '/P':
+                o.S = pikepdf.Name('/Caption'); break
+        pdf.save(src)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert log['split_words']['written'][0]['parent_type'] == 'P'
+    assert ver['split_words']['all_match'] and ver['split_words']['mismatches'] == 0
