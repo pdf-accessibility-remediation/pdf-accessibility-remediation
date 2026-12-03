@@ -136,3 +136,11 @@ Automated remediation and validation do not guarantee that a PDF is fully access
 PDF 2.0 is not supported yet. A PDF 2.0 file, or one whose tag tree declares namespaces, is stopped before any paid call or change and goes to a person.
 
 **Review `review.md` and manually inspect the remediated PDF before relying on it.** Pay particular attention to unresolved failures and newly failing rules.
+
+## License
+
+The code, prompts and documentation in this repository are released under the [MIT License](LICENSE).
+
+The open-access sample PDFs are not covered by it. Each one in `samples/` keeps the license printed on its copyright page, as listed in [samples/README.md](samples/README.md). So do the files derived from those PDFs in `pipeline/tests/baseline/`: the frozen intake PDFs, and the saved AI replies and reports that quote them.
+
+The samples written for this project, and their files in `pipeline/tests/baseline/`, are under the MIT License. The fonts embedded in them stay under the SIL Open Font License.

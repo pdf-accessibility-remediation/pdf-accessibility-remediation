@@ -71,3 +71,7 @@ The sidebar groups these pages the same way.
 **[For developers](developers.md)**
 - [Testing](testing.md): the unit tests, the regression test and the checks in CI.
 - [Files](files.md): what each script and module does.
+
+## License
+
+The pipeline's code, prompts and these pages are released under the MIT License. The sample PDFs are not covered: each keeps its own open-access license. The license and the list of sample licenses are in the [source repository](https://github.com/pdf-accessibility-remediation/pdf-accessibility-remediation).
