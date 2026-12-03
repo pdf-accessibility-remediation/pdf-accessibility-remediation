@@ -205,3 +205,26 @@ def test_a_kept_scan_state_splits_exactly_as_a_scan_from_the_start(tmp_path):
     assert run_all(order, True, copy_between=True) == ref                     # never the kept place for another list
     assert run_all(list(reversed(order)), True) == run_all(list(reversed(order)), False)   # runs before the kept place
     assert sum(1 for p in ref[1] if p and p[0] != 'refused') >= 4
+
+def test_crossing_cut_one_piece_per_text_object(tmp_path):
+    """#180, #177: the publisher draws a word's pieces and the marked space between them in text objects of their own.
+    A cut named in `cross` becomes one Span piece per text object, all with the same cut index; the page draws and reads
+    the same; without `cross` the same cut is refused."""
+    runs = [{'outside': True, 'body': ['(The Japa) Tj', 'ET', 'BT /F1 11 Tf 121.4 740 Td', '/Span <</ActualText (\xad)>> BDC', '( ) Tj', 'EMC', 'ET',
+                                       'BT /F1 11 Tf 121.4 740 Td', '(nese poets.) Tj']}]
+    src = langpdf.build(str(tmp_path / 'x.pdf'), runs)
+    by = chars_by_mcid(src)
+    word = locate(by[0], 'Japa'); end = locate(by[0], 'nese')
+    cut = (word[0], end[1])
+    pdf = pikepdf.open(src); ins = list(pikepdf.parse_content_stream(pdf.pages[0]))
+    with pytest.raises(mcsplit.Refuse):
+        mcsplit.split_run(ins, pdf.pages[0].obj.Resources.Font, 0, [cut], lambda: 99, expect_n=len(by[0]))
+    nxt = [50]
+    def new_mcid():
+        nxt[0] += 1; return nxt[0]
+    out, pieces = mcsplit.split_run(ins, pdf.pages[0].obj.Resources.Font, 0, [cut], new_mcid, expect_n=len(by[0]), cross={0})
+    assert [k for _m, k, _c in pieces] == ['run', 'span', 'span', 'span', 'run']
+    assert {c for _m, k, c in pieces if k == 'span'} == {0}
+    pdf.pages[0].obj.Contents = pdf.make_stream(pikepdf.unparse_content_stream(out)); dst = str(tmp_path / 'x2.pdf'); pdf.save(dst)
+    check_same(src, dst)
+    assert ''.join(span_texts(dst, pieces)) == 'Japa nese'

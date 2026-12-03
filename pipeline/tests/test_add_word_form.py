@@ -323,8 +323,8 @@ const out = [langAddValue(every, true, r), langAddValue(afterUntick, false, r), 
     if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
     assert res.returncode == 0, res.stderr
-    assert json.loads(res.stdout) == [{'all': True, 'count': 244}, {'places': ['p1', 'p3'], 'count': 2},
-                                       {'places': ['p1', 'p2', 'p3'], 'count': 3}]
+    assert json.loads(res.stdout) == [{'all': True, 'count': 244, 'total': 244}, {'places': ['p1', 'p3'], 'count': 2, 'total': 244},
+                                       {'places': ['p1', 'p2', 'p3'], 'count': 3, 'total': 3}]
     # and at Finish an id list takes exactly those places, never the unticked one
     s = search(pdf(tmp_path))
     ids = [p['id'] for p in s.find('kyū')['places']]
@@ -432,7 +432,7 @@ def test_round12_a_reason_links_to_the_row_that_holds_the_form(tmp_path):
 def test_round12_the_form_is_bold_in_contexts():
     """8: in each place's context and in the language rows' context lines (round 26: bold, in a pill)."""
     p = page_src()
-    assert "formPill(c[1], p.italic)" in p and "boldIn(r.snippet, r.form, r.italic_first)" in p and "return m && m[2] ? esc(m[1]) + '<span class=\"' + c + '\">' + esc(m[2]) + '</span>' + esc(m[3])" in p
+    assert "formPill(c[1], p.italic)" in p and "boldIn(r.snippet, r.form, r.italic_first)" in p and "return m && m[2] ? esc(m[1]) + '<span class=\"' + c + '\">' + italicHtml(m[2], it) + '</span>' + esc(m[3])" in p
 
 
 # ------------------------------------------------------------------ round 12, item 12: the boxes and the draft
@@ -1289,7 +1289,7 @@ def test_round28_page_items():
     assert ".form-pill { color: var(--ink); background: var(--pill-bg);" in p and "font-weight: 700" not in p[p.index('.form-pill {'):p.index('.form-pill {') + 200]
     assert "#languages fieldset.lang-plist { padding: 0 0 0 8px; max-height: none; overflow: visible; }" in p
     assert "#languages fieldset.lang-plist > legend { position: relative; z-index: 2; background: var(--panel); }" in p
-    assert p.count('class="lang-pscroll"') == 3                                     # the folds, the "varies" fold, "Add a Word Form"
+    assert p.count('class="lang-pscroll"') == 4                                     # the folds, the "varies" fold, "Add a Word Form", "Change Places"
     assert "padding: 6.125px 24px 6.125px 10px; line-height: 1.3;" in p
 
 
@@ -1325,8 +1325,8 @@ def test_italics_as_printed_per_place_and_per_form(tmp_path):
 
 def test_round30_page_items():
     p = page_src()
-    assert "const c = 'form-pill' + (it ? ' it' : '');" in p and "formPill(c[1], p.italic)" in p and "boldIn(r.snippet, r.form, r.italic_first)" in p
-    assert "'<div class=\"lang-left\"><div class=\"lang-form' + (r.italic_all ? ' it' : '') + '\" lang=\"'" in p
+    assert "const c = 'form-pill' + (it === true ? ' it' : '');" in p and "formPill(c[1], p.italic)" in p and "boldIn(r.snippet, r.form, r.italic_first)" in p
+    assert "'<div class=\"lang-left\"><div class=\"lang-form' + (r.italic_all === true ? ' it' : '') + '\" lang=\"'" in p
     assert ".form-pill.it, .lang-form.it { font-style: italic; }" in p
     assert "#languages details.lang-pfold > summary { padding: 4px 0 5px; }" in p                      # item 1
     assert "'<details id=\"langAddedFold\"' + (ADDED_OPEN ? ' open' : '') + '><summary>' + esc(tc('Added by a person')) + ': '" in p   # item 2
@@ -1366,3 +1366,107 @@ def test_round36_page_items():
     assert "const PVOPEN = new Set();" in p and "PVSHUT" not in p
     assert ".lang-pscroll > p.lang-loading { margin: 11.375px 0 5.5px; }" in p
     assert "el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided'" in p   # D
+
+
+def test_mixed_italic_word_forms_backend_and_js(tmp_path):
+    """Mixed-italic multi-word forms: italic+upright, upright+italic, italic+upright+italic render each italic run in
+    <em> in the snippet pill (and in the row title when every place shares the same pattern), falling back cleanly when
+    places differ or text doesn't align."""
+    import test_dates
+    src = langpdf.build(str(tmp_path / 'mix.pdf'), [
+        {'font': 'F6', 'text': 'koan '}, {'font': 'F1', 'text': 'practice here'},
+        {'font': 'F6', 'text': 'Koan '}, {'font': 'F1', 'text': 'practice again'},
+        {'font': 'F1', 'text': 'law '}, {'font': 'F6', 'text': 'facto'},
+        {'font': 'F1', 'text': 'law facto plain'},
+        {'font': 'F6', 'text': 'foo '}, {'font': 'F1', 'text': 'bar '}, {'font': 'F6', 'text': 'baz'},
+    ])
+    f = lambda k, form, n: {'key': k, 'form': form, 'group': 'unknown', 'class': ['unknown'], 'lang': 'ja-Latn', 'confidence': 'high', 'why': 'language', 'tag': True, 'places': n}
+    lp = {'version': 3,
+          'forms': [f('unknown|koan practice', 'koan practice', 2), f('unknown|law facto', 'law facto', 2), f('unknown|foo bar baz', 'foo bar baz', 1)],
+          'parts': [
+              [1, [[0, 0, 3], [1, 0, 7]], 0], [1, [[2, 0, 3], [3, 0, 7]], 0],
+              [1, [[4, 0, 2], [5, 0, 4]], 1], [1, 6, 0, 8, 1],
+              [1, [[7, 0, 2], [8, 0, 2], [9, 0, 2]], 2],
+          ]}
+    s = addform.Search(src, lp)
+    assert core.form_italics(lp, 'unknown|koan practice', s) == {'all': [['koan', True], ['practice', False]], 'first': [['koan', True], ['practice', False]]}
+    assert core.form_italics(lp, 'unknown|law facto', s) == {'all': False, 'first': [['law', False], ['facto', True]]}
+    assert core.form_italics(lp, 'unknown|foo bar baz', s) == {'all': [['foo', True], ['bar', False], ['baz', True]], 'first': [['foo', True], ['bar', False], ['baz', True]]}
+    items = [{'id': 'language:' + x['key'], 'kind': core.LANG_KIND, 'label': x['form'], 'ai': 'ja-Latn', 'context': {'form_key': x['key'], 'group': 'Japanese (Romanized)'}} for x in lp['forms']]
+    rows = core.language_rows(items, core.lang_group(items[0]), italic_of=lambda k: core.form_italics(lp, k, s))['rows']
+    assert rows[0]['italic_all'] == [['koan', True], ['practice', False]] and rows[0]['italic_first'] == [['koan', True], ['practice', False]]
+    assert 'italic_all' not in rows[1] and rows[1]['italic_first'] == [['law', False], ['facto', True]]
+    assert rows[2]['italic_all'] == [['foo', True], ['bar', False], ['baz', True]]
+    # addform.find also surfaces mixed patterns on multi-word occurrences
+    found = addform.Search(src, {}).find('koan practice')['places']
+    assert [p['italic'] for p in found] == [[['koan', True], ['practice', False]], [['koan', True], ['practice', False]]]
+
+    p = page_src()
+    a = p.index('function formPill('); b = p.index('\n// Round 18', a)
+    esc_a = p.index('const esc = '); esc_b = p.index('\n', esc_a) + 1
+    code = p[esc_a:esc_b] + p[a:b] + '''
+const out = [
+  italicHtml('Koan practice', [['koan', true], ['practice', false]]),
+  italicHtml('law facto', [['law', false], ['facto', true]]),
+  italicHtml('foo bar baz', [['foo', true], ['bar', false], ['baz', true]]),
+  italicHtml('de facto law', [['defacto', true], ['law', false]]),
+  italicHtml('ko- an practice', [['koan', true], ['practice', false]]),
+  italicHtml('mismatch text', [['koan', true], ['practice', false]]),
+  formPill('(Koan practice,', [['koan', true], ['practice', false]]),
+  formPill('Kanji', true),
+  boldIn('the [foo bar baz] here', 'foo bar baz', [['foo', true], ['bar', false], ['baz', true]]),
+];
+(typeof print === "function" ? print : console.log)(JSON.stringify(out));'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [
+        '<em>Koan</em> practice',
+        'law <em>facto</em>',
+        '<em>foo</em> bar <em>baz</em>',
+        '<em>de facto</em> law',
+        '<em>ko- an</em> practice',
+        'mismatch text',
+        '(<span class="form-pill"><em>Koan</em> practice</span>,',
+        '<span class="form-pill it">Kanji</span>',
+        'the <span class="form-pill"><em>foo</em> bar <em>baz</em></span> here',
+    ]
+
+
+def test_added_word_form_total_places_and_scrollable_change_places(tmp_path):
+    """Added by a Person shows '<Language> · <code> · <N> of <total> places' when total is stored (falling back to
+    '<N> places' on older drafts), and 'Change Places' uses the same .lang-plist + .lang-pscroll scrolling box."""
+    import test_dates
+    p = page_src()
+    esc_a = p.index('const esc = '); esc_b = p.index('\n', esc_a) + 1
+    code = (p[esc_a:esc_b] +
+            'const fmtN = x => Number(x || 0).toLocaleString("en-US");\n' +
+            'const langCode = v => v ? " <span class=\\"lang-code\\">· " + esc(v) + "</span>" : "";\n' +
+            'const langNameOf = c => ({en: "English", ja: "Japanese"})[c] || c;\n' +
+            'const langOpts = () => ""; const langCantLine = () => ""; const langUntagNote = () => "";\n' +
+            'const langAddedFold = r => r; const tc = x => x; const aid = a => a.target;\n' +
+            'const pdfPage = (n) => "PDF " + n; const ctxHtml = x => esc(x.text); const placeWhy = () => "";\n' +
+            'const DATA = {word_forms_addable: true}, LANGS = {}, finished = false;\n' +
+            'const state = {additions: [\n' +
+            '  {kind: "language_form", target: "foo", value: {lang: "en", count: 2, total: 15}},\n' +
+            '  {kind: "language_form", target: "bar", value: {lang: "en", count: 1, total: 1}},\n' +
+            '  {kind: "language_form", target: "old", value: {lang: "ja", count: 3}},\n' +
+            ']};\n' +
+            'const langAdds = () => state.additions;\n')
+    a1 = p.index('function langAddBlock('); b1 = p.index('function langOpts(', a1)
+    a2 = p.index('function langRowPlacesHtml('); b2 = p.index('function langAddRestore(', a2)
+    code += p[a1:b1] + p[a2:b2] + '''
+const blk = langAddBlock();
+const chg = langRowPlacesHtml(state.additions[0], {places: [{id: '1:0.0-2', page: 1, text: 'foo', ok: true}], more: 0});
+(typeof print === "function" ? print : console.log)(JSON.stringify({blk, chg}));'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    out = json.loads(res.stdout)
+    assert 'English <span class="lang-code">· en</span> · 2 of 15 places' in out['blk']
+    assert 'English <span class="lang-code">· en</span> · 1 of 1 place' in out['blk']
+    assert 'Japanese <span class="lang-code">· ja</span> · 3 places' in out['blk']
+    assert '<fieldset class="lang-plist"><legend>Places of "foo"</legend><div class="lang-pscroll"><div class="lang-bar">' in out['chg']
+    assert '</div></fieldset>' in out['chg']

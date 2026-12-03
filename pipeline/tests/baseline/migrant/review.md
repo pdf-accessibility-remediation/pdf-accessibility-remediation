@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 2, 2026, at 10:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.246 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 2, 2026, at 7:36 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.246 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 3.3s · audit 57.0s · reuse saved reply 1.5s · apply 162.9s · verify 76.1s · total 300.8s
+Time: intake 5.4s · audit 107.6s · reuse saved reply 1.7s · apply 278.5s · verify 134.8s · total 528.0s
 
 ## Overview
 
@@ -168,7 +168,7 @@ Tables kept as tables (1): check header cells and reading order.
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies"
+- Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies". Applied to “Mi grant” only.
 
 ### 6. Links Whose Description Was Only a URL (5)
 
@@ -276,7 +276,6 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
 | heading: RoleMap level | 2 |
-| heading: ActualText | 1 |
 | heading: standard tag H1 → H2 (retyped) | 48 |
 | retype → H1 | 1 |
 | table: header cells marked (work order) | 14 |
@@ -287,11 +286,15 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: /Contents set | 6486 |
 | links: joined existing Link | 6486 |
 | links: URL-only description replaced by the sentence around it | 5 |
-| hyphens: word joined across a line end (spoken text) | 980 |
+| split words: word joined inside a line (spoken text) | 1629 |
+| spoken text: placed on the corrected words | 1 |
+| hyphens: word joined across a line end (spoken text) | 981 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
 
-Line-end hyphens (checklist 3.3): 980 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 152 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 12 were refused by a check).
+Line-end hyphens (checklist 3.3): 981 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 151 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 11 were refused by a check).
+
+Words split inside a line (checklist 3.3–3.5): 1,629 of 1,683 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 54 are left as printed.
 
 ## Accessibility Evaluation
 

@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff  # noqa: E402
+from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -356,7 +356,7 @@ def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None):
     return p.returncode, load(out + '.log.json')
 
 TREE_CHECK_ENV = ('APPLY_TREE_CHECK', 'APPLY_TREE_STALE_LOG', 'APPLY_TEST_LOSE_ENTRY', 'APPLY_FAIL_LANG_PAGE', 'APPLY_TEST_PIXEL_FAIL_RUN', 'APPLY_TEST_PIXEL_FAIL_PAGE', 'APPLY_TEST_TEXT_FAIL_RUN', 'APPLY_TEST_PAIR_FAIL', 'APPLY_TEST_HYPHEN_FAIL_PAGE', 'APPLY_TEST_PAIR_WITH_LANG')   # set by the tests only, never in production (#93 C2; #118 review 06 M6, review 08 L1; #150 H3)
-DRYRUN_ENV = ('APPLY_DRAFT', 'APPLY_CJK_CHECKED', 'ALLOW_PDF20', 'LANG_FINDER_RULES', 'APPLY_HYPHENS') + TREE_CHECK_ENV   # every variable apply.py and lib/ read (a test keeps this list whole)
+DRYRUN_ENV = ('APPLY_DRAFT', 'APPLY_CJK_CHECKED', 'ALLOW_PDF20', 'LANG_FINDER_RULES', 'APPLY_HYPHENS', 'APPLY_SPLITWORDS') + TREE_CHECK_ENV   # every variable apply.py and lib/ read (a test keeps this list whole)
 DRYRUN_PKGS = ('pikepdf', 'pdfplumber', 'pypdfium2', 'pillow', 'fonttools')   # as apply.py's _versions()
 
 def dryrun_code():
@@ -1167,7 +1167,9 @@ def form_italics(lp, key, search):
     fi = next((i for i, f in enumerate(forms) if isinstance(f, dict) and (f.get('key') or f'form{i}') == key), None)
     if fi is None: return None
     v = [x for x in (search.row_italic(pg, segs) for pg, segs, i in langreq.rows(lp) if i == fi) if x is not None]
-    return {'all': all(v), 'first': v[0]} if v else None
+    if not v: return None
+    first = v[0]
+    return {'all': first if all(x == first for x in v) else False, 'first': first}
 
 def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=None, italic_of=None):
     """One page of a fold's rows: what the review page shows per word form. italic_of(form key) -> form_italics' answer
@@ -1184,7 +1186,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
                     **({'joined': c['joined']} if c.get('joined') else {}), **({'part': c['part']} if c.get('part') else {}),   # review 27
                     **({'refused_lang': (refused or {})[c.get('form_key')], 'refused_name': langtag.name((refused or {})[c.get('form_key')])}
                        if c.get('no_answer') == 'tag' and c.get('form_key') in (refused or {}) else {}), 'snippet': c.get('snippet') or (contexts or {}).get(c.get('form_key')),
-                    **({'italic_all': True} if ital.get('all') else {}), **({'italic_first': True} if ital.get('first') else {}),
+                    **({'italic_all': ital['all']} if ital.get('all') else {}), **({'italic_first': ital['first']} if ital.get('first') else {}),
                     'bulk': bool(c.get('bulk')), 'needs_person': bool(c.get('needs_person')), 'written': lang_written(it), 'guess': c.get('guess'), 'guess_name': langtag.name(c['guess']) if c.get('guess') else None,
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
@@ -1469,9 +1471,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     """Review 25 A, E (Patrick's rule): the places of each language row that a tag can't reach, and the runs the search
     greys. With a result (Review Again): the executor's own refusals and the places its fixed rule's runs hold, exact, for
     the word forms it tagged (lib/langresult.py); for the others (a form the AI left untagged that a person may tag) the
-    result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF and
-    the spoken text the work order will add (its actual_text), and the pages rewritten from OCR; where a tag would change
-    how the page looks is known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
+    result's tag tree, walked once (spoken text, Figure, Formula). Before a result: predicted from the review's PDF (its own
+    spoken text, Figure, Formula) and the pages rewritten from OCR; where a tag would change how the page looks, and where
+    the work order's spoken text keeps a whole element (#180), are known only after the PDF is processed. → {'result', 'exact', 'runs': {(page, MCID): words},
     'rows': {form key: [{'id': place id, 'page', 'why': words, 'heading'?, 'rule'?}]}}."""
     from lib import langboxes, langresult, langtrial
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
@@ -1481,10 +1483,9 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
         if result:
             walk = langboxes.untaggable_runs(os.path.join(run_dir, out_pdf))
             res = langresult.read((rec.get('workorder') or {}).get('language_parts'), (rec.get('apply') or {}).get('language_parts'))
-        else:
-            retyped = {str(r.get('obj')): '/' + str(r.get('type')).lstrip('/') for r in (ai_wo or {}).get('retype') or [] if isinstance(r, dict) and r.get('type')}
-            add = {str(a.get('obj')): retyped.get(str(a.get('obj'))) for a in (ai_wo or {}).get('actual_text') or [] if isinstance(a, dict) and a.get('obj')}
-            walk = langboxes.untaggable_runs(data.get('pdf'), add)
+        else:                                       # #180, review 02 H3 (Patrick): the work order's spoken text no longer covers a
+            walk = langboxes.untaggable_runs(data.get('pdf'))   # whole element, and where it falls back is known only after the
+                                                    # PDF is processed (merges and links aren't applied to the review's PDF); #187
             res = langtrial.read_trial(R, data.get('pdf'), ai_wo)
             if res is None:
                 local_rules = langtrial.predict_local_rules(data.get('pdf'), ai_wo)
@@ -1546,6 +1547,19 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
         if lst: added[str(k).split('|', 1)[1]] = lst
     return {'result': result, 'exact': exact, 'runs': {k: words(v[0], v[1]) for k, v in walk.items()}, 'rows': out, 'added': added,
             'added_more': added_more, 'joined': joined, 'part': part}
+
+def mark_spoken(items, R, run_dir):
+    """#180, review 02 L5: with a result, each "Spoken text" row's context gets `placed`, where the executor put that spoken
+    text (on the corrected words only, not needed, or the whole element and why), from the result's record."""
+    rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
+    atc = ((rec or {}).get('apply') or {}).get('actual_text_checked') or {} if isinstance(rec, dict) else {}
+    sp = ((rec or {}).get('apply') or {}).get('spoken_text') or {} if isinstance(rec, dict) else {}
+    by = {x.get('obj'): x for x in (sp.get('items') or []) + (atc.get('accepted_different') or []) if isinstance(x, dict)}
+    for it in items or []:
+        if it.get('key') != 'actual_text': continue
+        c = it.setdefault('context', {}); x = by.get(c.get('obj'))
+        if rec is not None and x is not None: c['placed'] = spokenwords.placed_words(x)
+        else: c.pop('placed', None)
 
 def mark_untaggable(items, ut):
     """Review 25: each language row's context gets `untag` (lang_untaggable's list for its form) and `ptag`, its places a
@@ -1652,7 +1666,7 @@ def varies_places(lp, it, search):
         ut = {u['id']: u for u in (it.get('context') or {}).get('untag') or []}
         spk = next((ut[x] for x in oid.split(';') if x in ut), None)        # review 25: either half of a broken word
         out.append({'id': oid, 'page': pg, 'label': sp.get('label') or labels.get(pg) or labels.get(str(pg)), 'context': sp.get('context') or '',
-                    **({'italic': bool(sp['italic'])} if 'italic' in sp else {}),   # round 30: the pill in italics where the PDF prints it so
+                    **({'italic': sp['italic']} if 'italic' in sp else {}),   # round 30 (+ mixed italics): bool or [[chunk, bool], ...]
                     **({'untag': {'why': spk['why'], **({'heading': True} if spk.get('heading') else {}), **({'rule': spk['rule']} if spk.get('rule') else {})}}
                        if spk else {})})   # review 25: no box, why
     return {'places': out, 'total': len(out), **({'line': VARIES_LINE} if f.get('why') == 'varies' else {})}

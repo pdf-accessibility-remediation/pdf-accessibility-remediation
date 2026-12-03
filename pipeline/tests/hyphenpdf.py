@@ -4,7 +4,9 @@
 
 pieces: drawn left to right in one text object (Helvetica 11 pt, lines `step` points apart). Each piece is a dict, or the
 string 'NL' (the next line starts at the left margin):
-    text      what it draws; texts: a list of strings and 'NL' drawn inside one run (a run that crosses a line end)
+    text      what it draws; texts: a list of strings and 'NL' drawn inside one run (a run that crosses a line end);
+              raw: content lines drawn as given; objects: [(x, [content lines])], the run opened outside its text objects,
+              each text object drawn at x points from the left margin on the current line (#180)
     parent    the element it belongs to (a key of `parents`, default 'P0')
     child     a dict: the piece is the one run of its own child element under its parent (S Span unless child['S']
               says otherwise), with the other keys as the element's entries (ActualText, ID, …)
@@ -28,16 +30,23 @@ def build(path, pieces, step=14, form=False, parents=None, refs=(), objr=(), doc
     parents = dict(parents or {}); parents.setdefault('P0', {'S': 'P', 'in': None})
     out = ['BT', '/F1 11 Tf', f'72 {y0} Td']
     n = 0
+    y = y0
     runs = []                                        # (mcid, parent key, child spec or None)
     for pc in pieces:
-        if pc == 'NL': out.append(f'0 -{step} Td'); continue
-        texts = pc.get('texts') or [pc['text']]
-        body = []
+        if pc == 'NL': out.append(f'0 -{step} Td'); y -= step; continue
+        props = f'<</MCID {n}' + (f' /Lang ({pc["lang"]})' if pc.get('lang') else '') + (f' /ActualText {lit(pc["at"])}' if pc.get('at') else '') + '>>'
+        if pc.get('objects'):                        # #180: a run opened outside its text objects, each drawn at (72 + x, the line):
+            out += ['ET', f'/Span {props} BDC']      #   [(x, [content lines]), …], as publishers draw a word's marked spaces
+            for x, lines in pc['objects']: out += ['BT', '/F1 11 Tf', f'{72 + x} {y} Td', *lines, 'ET']
+            out += ['EMC', 'BT', '/F1 11 Tf', f'72 {y} Td']
+            runs.append((n, pc.get('parent', 'P0'), pc.get('child'))); n += 1
+            continue
+        texts = pc.get('texts') or ([] if pc.get('raw') else [pc['text']])
+        body = list(pc.get('raw') or [])             # #180: content lines drawn as given (a TJ with gaps and no space characters)
         for t in texts:
             if t == 'NL': body.append(f'0 -{step} Td')
             else: body.append(f'{lit(t)} Tj')
         if pc.get('untagged'): out += body; continue
-        props = f'<</MCID {n}' + (f' /Lang ({pc["lang"]})' if pc.get('lang') else '') + (f' /ActualText {lit(pc["at"])}' if pc.get('at') else '') + '>>'
         out += [f'/Span {props} BDC', *body, 'EMC']
         runs.append((n, pc.get('parent', 'P0'), pc.get('child'))); n += 1
     out.append('ET')

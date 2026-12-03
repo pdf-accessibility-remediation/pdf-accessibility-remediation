@@ -1,7 +1,7 @@
 """Verify work/remediated.pdf against the original. Read-only."""
 import sys, json, re, collections
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
-from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
+from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
@@ -46,7 +46,13 @@ _CM = set()
 _TXT, _POS = collections.defaultdict(list), {}     # per (page, MCID) in the result: its text, and where its first character sits
 _ORD = {}                                          # per (page, MCID): its first character's index in the page's content order (#150)
 _HYW = (_alog.get('hyphens') or {}).get('written') or []   # #176: the pairs apply.py joined, and the runs whose characters their check reads
-_HYK = {(r['page'], m) for r in _HYW for m in (r.get('mcids') or []) + [x for ch in r.get('children') or [] for x in ch.get('mcids') or []]}
+_SPL = _alog.get('spoken_text') or {}                       # #180: the work order's spoken text, narrowed to the words that differ
+_SPW = _SPL.get('written') or []
+_SWL = _alog.get('split_words') or {}                       # #177: words split by a marked space inside a line, joined
+_SWW = _SWL.get('written') or []
+_HYK = {(r['page'], m) for r in _HYW + _SPW + _SWW for m in (r.get('mcids') or []) + [x for ch in r.get('children') or [] for x in ch.get('mcids') or []]}
+_SPK = {(k[0], k[1], k[2]) for it in _SPL.get('items') or [] for k in it.get('keys') or [] if k[0]}
+_SPC = collections.defaultdict(list)                        # #180: the characters of those elements' runs, for a gap-aware reading
 _HYC = collections.defaultdict(list)
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
@@ -75,6 +81,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
             if c.get('mcid') is None: continue
             k = (i + 1, c['mcid']); _TXT[k].append(c['text'])
             if k in _HYK: _HYC[k].append({'text': c['text'], 'top': c['top'], 'size': c.get('size')})
+            if (i + 1, c.get('mcs'), c['mcid']) in _SPK: _SPC[(i + 1, c.get('mcs'), c['mcid'])].append(c)
             if k not in _POS: _POS[k] = (c['top'], c['x0'], c['size']); _ORD[k] = n_c
             ks_ = (i + 1, c.get('mcs'), c['mcid']); _TXS[ks_].append(c['text'])
             if ks_ not in _POSS: _POSS[ks_] = (c['top'], c['x0'], c['size'])
@@ -480,15 +487,12 @@ def _lang_section():
             'marks_with_lang': sum(langs_seen.values()), 'marks_languages': dict(langs_seen.most_common(8)),
             'invalid_values': dict(invalid)}
 out['language'] = _lang_section()
-def _hyphen_section():
-    """#176 (line-end hyphens, checklist 3.3): every Span apply.py wrote over a word broken at a line end is in the tree,
-    carries the joined word as its spoken text, holds exactly the pair's runs (its own, and the publisher's hyphen Span as
-    its one child), sits under the halves' element (or a language Span there, case B), and its spoken text passes sponsor
-    rule 1 against its characters. Plus the checklist's count: the line-end words before and after, left by reason."""
-    hl = _alog.get('hyphens') or {}
-    if not hl: return None
+def _span_mism(recs):
+    """#176, #180: every Span apply.py wrote with its own spoken text (a line-end pair, or a heading's corrected words): in the
+    tree, carrying the planned spoken text, holding exactly its runs (and the child tags it took in whole), under the
+    element it was planned in (or a language Span there, case B), and its spoken text passing sponsor rule 1."""
     mism = []
-    for r in _HYW:
+    for r in recs:
         keys = [(r['page'], m) for m in r.get('mcids') or []]
         ogs = {own_of(k) for k in keys}
         if not keys and r.get('children'):            # every piece a child tag (halves tagged whole): the pair Span is their parent
@@ -529,6 +533,17 @@ def _hyphen_section():
                     if re.sub(r'\s+', '', got) != re.sub(r'\s+', '', r['text']): why = 'its marked content holds other text'
                     elif not hyphens.spoken_matches_print(r['spoken'], cs): why = 'its spoken text adds or changes words (sponsor rule 1)'
         if why: mism.append({'page': r['page'], 'word': r['text'], 'spoken': r['spoken'], 'why': why})
+    return mism
+
+
+def _hyphen_section():
+    """#176 (line-end hyphens, checklist 3.3): every Span apply.py wrote over a word broken at a line end is in the tree,
+    carries the joined word as its spoken text, holds exactly the pair's runs (its own, and the publisher's hyphen Span as
+    its one child), sits under the halves' element (or a language Span there, case B), and its spoken text passes sponsor
+    rule 1 against its characters. Plus the checklist's count: the line-end words before and after, left by reason."""
+    hl = _alog.get('hyphens') or {}
+    if not hl: return None
+    mism = _span_mism(_HYW)
     left = dict(hl.get('left') or {})
     not_words = {k: left.pop(k) for k in ('mid_line', 'same_line_next', 'not_line_end') if k in left}   # not a word broken at a line end
     refused = dict(hl.get('refused') or {})
@@ -539,6 +554,19 @@ def _hyphen_section():
             'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}}, 'not_line_end_words': not_words, 'off': bool(hl.get('off'))}
 _hy = _hyphen_section()
 if _hy is not None: out['hyphens'] = _hy
+def _split_section():
+    """#177 (words split inside a line, checklist 3.3–3.5): every Span apply.py wrote over a word the publisher split with a
+    marked space is in the tree, carries the joined word, holds exactly its runs, and passes sponsor rule 1; plus the
+    count before and after: the words found, joined, and left by reason."""
+    if not _SWL: return None
+    mism = _span_mism(_SWW)
+    left = dict(_SWL.get('left') or {}); refused = dict(_SWL.get('refused') or {})
+    joined = len(_SWW) - len(mism)
+    return {'written': len(_SWW), 'all_match': not mism, 'mismatches': len(mism), 'mismatch_examples': mism[:20],
+            'words': _SWL.get('found') or 0, 'joined': joined, 'left': (_SWL.get('found') or 0) - joined,
+            'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}}, 'off': bool(_SWL.get('off'))}
+_swv = _split_section()
+if _swv is not None: out['split_words'] = _swv
 out['untagged_objects'] = {'total': sum(free.values()), 'by_kind': dict(free),
                            'top_pages': [[p, dict(c)] for p, c in sorted(free_pages.items(), key=lambda kv: -sum(kv[1].values()))[:8]]}
 def _glyph_count(f):
@@ -737,6 +765,102 @@ def _el_text(n, pg=None, acc=None, d=0):    # a tag's ActualText, else the text 
         elif _is_el(k): _el_text(k, pg, acc, d + 1)
     return acc
 def _text(n): return re.sub(r'\s+', ' ', ''.join(_el_text(n))).strip()
+# #180 (Executor: spoken text on a whole heading hides the language of words inside it): the work order's spoken text,
+# placed on the words that differ (narrowed), on nothing (not needed), or on the whole element (whole). For every item the
+# element, read in tree order with a tag's spoken text where it has one and the printed characters elsewhere (gap-aware
+# for an element with no space character at all), must read as the accepted spoken text, white space collapsed (review 02
+# M3). The reading uses the characters pdfplumber reads: spoken text set inside the page content (the publisher's U+00AD
+# spans, ocr_words) is not read, which is this check's limit. And no language, pair or heading Span apply.py wrote may sit
+# under an element with its own spoken or alt text (H2), a case A Span's own spoken text excepted.
+def _sp_chain(o):
+    out = []
+    while isinstance(o, pikepdf.Dictionary) and '/S' in o and len(out) < 300: out.append(o); o = o.get('/P')
+    return out
+def _sp_element(it):
+    ows = [own_of((k[0], k[2])) for k in it.get('keys') or []]
+    ows = [pdf.get_object(og) for og in ows if og]
+    if not ows: return None
+    chains = [_sp_chain(o) for o in ows]
+    common = [x for x in chains[0] if all(any(y.objgen == x.objgen for y in ch) for ch in chains[1:])]
+    for x in common:
+        if str(x.get('/S', '')).lstrip('/') == it.get('S'): return x
+    return None
+def _sp_read(el):
+    """The element as a reader gets it: (text, whether its characters hold no space at all)."""
+    flat, spoken, n_sp = [], {}, [0]
+    def walk(n, pg, d=0):
+        if d > 60: return
+        if '/ActualText' in n:
+            n_sp[0] += 1; spoken[n_sp[0]] = str(n.ActualText)
+            for c in _sp_chars(n, pg): flat.append((c, n_sp[0]))
+            if not _sp_chars(n, pg): flat.append(({'text': '', 'x0': 0, 'x1': 0, 'top': 0, 'bottom': 0, 'size': 1}, n_sp[0]))
+            return
+        pg = _own_pg(n) or pg
+        for k in _kids(n):
+            if isinstance(k, int): flat.extend((c, None) for c in _SPC.get((pg, None, k), ()))
+            elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
+                flat.extend((c, None) for c in _SPC.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), ()))
+            elif _is_el(k): walk(k, pg, d + 1)
+    walk(el, None)
+    cs = [c for c, _ in flat if c['text']]
+    nospace = bool(cs) and not any(not c['text'].strip() for c in cs)
+    brk = dict(zip(map(id, gaptext.breaks(cs)[0]), gaptext.breaks(cs)[1])) if nospace else {}
+    out, done = [], set()
+    for c, sid in flat:
+        if brk.get(id(c)) and out and not out[-1].endswith(' '): out.append(' ')
+        if sid is not None:
+            if sid not in done: done.add(sid); out.append(spoken[sid])
+        else: out.append(c['text'])
+    return ''.join(out), nospace
+def _sp_chars(n, pg, d=0):
+    out = []
+    pg = _own_pg(n) or pg
+    for k in _kids(n):
+        if isinstance(k, int): out += _SPC.get((pg, None, k), [])
+        elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
+            out += _SPC.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), [])
+        elif _is_el(k) and d < 60: out += _sp_chars(k, pg, d + 1)
+    return out
+def _sp_under_count():
+    """Spans apply.py wrote (language, line-end pair, heading) that sit under another element with its own spoken or alt
+    text; a Span with spoken text that carries the same language (case A) may hold a language Span. Must be 0."""
+    bad, seen = [], set()
+    recs = [('lang', r) for r in (_alog.get('language_parts') or {}).get('spans') or []] + [('spoken', r) for r in _HYW + _SPW + _SWW]
+    for kind, r in recs:
+        ms = r.get('mcids') or [r.get('mcid')]
+        og = own_of((r['page'], ms[0])) if ms and ms[0] is not None else None
+        if not og and r.get('children'): og = own_of((r['page'], r['children'][0]['mcids'][0]))
+        n = pdf.get_object(og) if og else None
+        sp = None
+        for x in _sp_chain(n):
+            if kind == 'lang' and str(x.get('/Lang', '')) == r['lang']: sp = x; break
+            if kind == 'spoken' and str(x.get('/ActualText', '')) == r['spoken']: sp = x; break
+        if sp is None or sp.objgen in seen: continue
+        seen.add(sp.objgen)
+        for x in _sp_chain(sp)[1:]:
+            if '/Alt' in x or '/ActualText' in x:
+                if '/ActualText' in x and '/Lang' in x and str(x.Lang) == str(sp.get('/Lang', '')) and str(x.get('/S')) == '/Span': continue
+                bad.append({'page': r['page'], 'text': str(r.get('text') or '')[:60], 'kind': kind}); break
+    return bad
+def _spoken_section():
+    if not _SPL: return None
+    mism = _span_mism(_SPW)
+    inv = []
+    for it in _SPL.get('items') or []:
+        el = _sp_element(it) if it.get('keys') else None
+        if el is None: inv.append({'page': it.get('page'), 'spoken': it.get('spoken'), 'why': 'the element was not found'}); continue
+        got = str(el.ActualText) if it.get('outcome') == 'whole' and '/ActualText' in el else _sp_read(el)[0]
+        if spokenwords.reads_as(got) != spokenwords.reads_as(it.get('spoken')):
+            inv.append({'page': it.get('page'), 'spoken': it.get('spoken'), 'reads': got[:200], 'why': 'it reads otherwise than the accepted spoken text'})
+    under = _sp_under_count()
+    oc = collections.Counter(it.get('outcome') for it in _SPL.get('items') or [])
+    return {'items': len(_SPL.get('items') or []), 'narrowed': oc.get('narrowed', 0), 'not_needed': oc.get('not_needed', 0), 'whole': oc.get('whole', 0),
+            'whole_by_reason': dict(collections.Counter(it.get('why') for it in _SPL.get('items') or [] if it.get('outcome') == 'whole')),
+            'spans_written': len(_SPW), 'span_mismatches': len(mism), 'span_mismatch_examples': mism[:20],
+            'reads_otherwise': len(inv), 'reads_otherwise_examples': inv[:20], 'under_spoken_text': len(under), 'under_spoken_text_examples': under[:20],
+            'all_match': not mism and not inv and not under}
+_spk = _spoken_section()
+if _spk is not None: out['spoken_text'] = _spk
 def _mcids(n, pg=None, acc=None, d=0):
     acc = set() if acc is None else acc
     pg = _own_pg(n) or pg

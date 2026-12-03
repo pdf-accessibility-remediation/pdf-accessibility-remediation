@@ -86,6 +86,38 @@ The font program is swapped for a blank TrueType one: each character a defined, 
 
 The executor checks every spoken text (ActualText) against the printed characters, because the AI may describe or restructure the PDF but never write its text. It may differ only in spacing, letter case and line-end hyphens (kept or dropped). Added or changed words or punctuation are rejected. review.md lists every accepted spoken text that differs from the print, and every rejected one.
 
+**Where an accepted spoken text goes** (#180, Executor: spoken text on a whole heading hides the language of words inside
+it). A screen reader reads an element's spoken text in place of its words, so a spoken text on a whole heading would hide
+the language of any word inside it. The executor puts it only on the words that differ from the print (`lib/spokenwords.py`,
+`apply.py` `op_actual_text`, `op_spoken_words`, `spoken_finish`):
+- a word differs when the spoken text changes its letter case ("ChaPter" → "Chapter"), drops its line-end hyphen, or joins
+  it to the next word ("Japa nese" → "Japanese"); adjacent differing words share one Span with their spoken text;
+- a space the spoken text adds where the print has none (the label and title a merge joins: "ChaPter 6" | "Demons") is
+  kept, in the spoken text of a whole run beside it ("Chapter 6 "), or of the word next to it when that run holds a word
+  in another language (policy S, Patrick 2026-11-30). An element whose characters hold no space at all (an OCR layer) is
+  read from its gaps, as its body text is;
+- each such Span is written in the language step's late pass. A corrected word that is itself a language place gets one
+  Span with both its spoken text and its language; a language place over part of a corrected word is refused ("inside a
+  word given its spoken text"), and a line-end pair inside one gives way to the work order's spelling;
+- links: a Link inside the heading that holds its words (a chapter title linking back to the contents) is narrowed like
+  any other text: the Span goes inside the Link, before the Link's annotation reference, which stays in the Link. A group
+  with words inside and outside a Link becomes one Span on each side, cut at a word boundary. The groups are planned after
+  the executor ties link annotations to their text (`op_links`), so a link it builds is planned for too;
+- the outcome per item is recorded: "narrowed", "not needed" (the characters already read as the spoken text), or "whole"
+  with its reason, when the element keeps today's spoken text on all of it: it sits inside a link, holds a link's
+  annotation directly, or holds a link with no words of its own (an empty link, such as "link object": today's spoken
+  text hides it, and narrowing would let a reader announce it); holds a picture or anything with its own alt text; runs
+  across pages; sits on a page rewritten from OCR; or a Span could not be placed for any reason at any stage. A whole
+  fallback takes back the language tags, pairs and split words placed under the element, each listed with today's
+  reason, so the records count exactly what was tagged;
+- bookmark titles built from headings take the accepted spoken text, whatever the outcome.
+`verify.py`'s `spoken_text` section reads each element back in tree order (a tag's spoken text where it has one, the
+printed characters elsewhere, white space collapsed) and compares it with the accepted spoken text; it reads the
+characters pdfplumber reads, so spoken text set inside the page content (a publisher's U+00AD spans, OCR-word spans) is
+not part of that reading. It also checks every placed Span and counts the language, pair and spoken-text tags that sit
+under another element's spoken or alt text, which must be 0. That count is made only on books whose work order has
+spoken text (review 04 L3): the line-end pairs' and split words' own checks cover the other books.
+
 ### Words broken by a hyphen at a line end
 
 A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the
@@ -119,6 +151,33 @@ person's approval is needed.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
   `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left (checklist 3.3's count
   before and after). `APPLY_HYPHENS=off` turns the step off (measurement only).
+
+### Words split by a marked space inside a line
+
+Some publishers draw a space glyph inside a word ("Japa nese", "pre de ces sor") and mark it with silent spoken text (a
+span with spoken text U+00AD), often each piece and the space in a text object of its own. NVDA was heard reading such
+words in pieces (#177, Executor: join words split by a space inside a line for screen readers; sponsor checklist
+3.3–3.5). The executor gives each such word one Span over its pieces with the joined word as its spoken text
+("Japanese"), on every book (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1), so no
+person's approval is needed.
+- A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
+  each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space). A marked space
+  after a real space (the start of a word), at a line change, in a table cell or across a real gap is two words, not one.
+- Found in the page's content and in forms the page draws once; a word in a form drawn more than once, or a stream whose
+  characters don't line up with its content, is left as printed and counted.
+- The Span is cut once per text object (`lib/mcsplit.py`'s crossing cuts) and written in the language step's late pass
+  like a line-end pair, with the same language cases: a word the language step tagged whole keeps its language on the
+  joined Span. A word a line-end pair or a heading's spoken text (#180) already covers is left to them. When a run's split
+  is refused at one place, only the word or pair whose own place it was is taken out; when a page would draw differently,
+  its split words are tried out first, then its pairs with the split words put back, and only then both.
+- A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
+  pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
+  counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left.
+- review.md has one line: "Words split inside a line (checklist 3.3–3.5): N of M words … are given their whole spelling as
+  spoken text". `APPLY_SPLITWORDS=off` turns the step off (the final listen's control file).
+- Cost, measured before the build on the most-marked books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
+  time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
+  pairs.
 
 ### Text rules
 
