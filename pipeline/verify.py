@@ -774,7 +774,9 @@ def _backmatter_section():
                     st_ += [y for y in _kids(x) if _is_el(y)]
             if why: probs.append({'tag': t, 'page': _first_pg(n), 'why': why})
         stack += [(k, n) for k in _kids(n)]
-    with pikepdf.open(A) as src_:                    # the publisher's own, anywhere in its tree: fishers' 22 Index tags sit at the root
+    with pikepdf.open(A) as src_:                    # the publisher's own, anywhere in its tree (whole=True: fishers holds 25 Index
+                                                     #   tags, 2 at the root around off-page link annotations, which go with them,
+                                                     #   and 23 in its body, one empty and removed: 22 in the result, as intended)
         o_ = src_.Root.get('/StructTreeRoot'); ob, oi = _bm_count(o_, whole=True) if o_ is not None else (0, 0)
     al = _alog.get('backmatter') or {}               # compared only when the original had none (apply moves or removes the publisher's)
     same = None if al.get('off') or 'bib_entries' not in al or ob or oi else (al['bib_entries'] == bib and al['index_sections'] == idx)

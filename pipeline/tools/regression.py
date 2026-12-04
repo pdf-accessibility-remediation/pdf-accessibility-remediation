@@ -75,6 +75,9 @@ def invariants(r, src):
     if r['verify'].get('pixel_pages_differing'): bad.append(f'pages look different: {r["verify"]["pixel_pages_differing"][:10]}')
     if r['verify'].get('text_pages_changed'): bad.append(f'page text changed: {r["verify"]["text_pages_changed"][:10]}')
     if r['document']['sha256'] != hashlib.sha256(open(src, 'rb').read()).hexdigest(): bad.append('the original PDF changed')
+    bm = r['verify'].get('backmatter') or {}                     # #209 (review 06 L3): a BibEntry or Index out of place, or
+    if bm.get('problems'): bad.append(f'back matter: {bm["problems"]} tags out of place')        #   counts that differ from
+    if bm.get('matches_apply') is False: bad.append('back matter: verify counts differ from apply.py\'s')   #   what apply wrote
     return bad
 
 def diff(a, b, path=''):

@@ -125,6 +125,12 @@ def book(path, npages, blocks, groups=None, rolemap=None):
     mc = {p: [] for p in range(1, npages + 1)}
     for b in blocks:
         pg = b.get('page', 1); par = el(b.get('in'), pg)
+        if b['S'] is None:                             # text drawn straight into its container (no element of its own)
+            if '/Pg' not in par: par.Pg = pages[pg - 1].obj
+            for line in b.get('lines') or [b['text']]:
+                m = len(mc[pg]); content[pg] += [f'/Span <</MCID {m}>> BDC', f'{lit(line)} Tj', 'EMC', '0 -13 Td']
+                mc[pg].append(par); par.K.append(m)
+            continue
         e = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name('/' + b['S']), P=par, Pg=pages[pg - 1].obj, K=pikepdf.Array()))
         par.K.append(e)
         if b.get('key'): els[b['key']] = e; groups[b['key']] = {'S': b['S']}
@@ -295,3 +301,70 @@ def test_an_index_the_publisher_tagged_is_left_and_counted_apart(tmp_path):
     assert log['backmatter']['index_sections'] == 0 and log['backmatter']['bib_entries'] == 4
     assert ver['backmatter']['index_sections'] == 1 and ver['backmatter']['in_original'] == {'bib_entries': 0, 'index_sections': 1}
     assert ver['backmatter']['matches_apply'] is None and ver['backmatter']['problems'] == 0          # the publisher's: not compared
+
+def add_form_run(path, page, mcid, text, after=True):
+    """A run drawn inside a form XObject with no /StructParents (its index entry can't be set: stm_refusal), named by an
+    /MCR … /Stm kid of the element that owns page run (page, mcid), placed right after that run."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        pg = pdf.pages[page - 1]
+        fx = pdf.make_stream(f'BT /F1 10 Tf 300 100 Td /Span <</MCID 0>> BDC {lit(text)} Tj EMC ET'.encode('cp1252'),
+                             Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 612, 792],
+                             Resources=pikepdf.Dictionary(Font=pg.obj.Resources.Font))
+        pg.obj.Resources.XObject = pikepdf.Dictionary(Fx0=fx)
+        pg.obj.Contents = pdf.make_stream(pg.obj.Contents.read_bytes() + b'\nq /Fx0 Do Q')
+        el = pdf.Root.StructTreeRoot.ParentTree.Nums[2 * (page - 1) + 1][mcid]
+        ks = list(el.K); i = next(j for j, k in enumerate(ks) if isinstance(k, int) and k == mcid)
+        mcr = pikepdf.Dictionary(Type=pikepdf.Name.MCR, Stm=fx, MCID=0)
+        el.K = pikepdf.Array(ks[:i + 1] + [mcr] + ks[i + 1:])
+        pdf.save(path)
+    return path
+
+def test_l1_one_bib_entry_with_a_form_run_that_cannot_follow_refuses_the_section(tmp_path):
+    """Review 06 L1: an entry whose /MCR … /Stm kid's index entry can't be set: the whole section is refused, nothing written."""
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'text': c, 'page': 4} for c in CITES]
+    src = add_form_run(book(str(tmp_path / 'a.pdf'), 4, bl), 4, 3, 'pp. 4-19.')      # page 4's MCID 3: the third entry
+    out, log, ver = go(tmp_path, src)
+    assert shape(out) == shape(src)
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 0 and [(r['kind'], r['why']) for r in bm['refused']] == [('bib', 'stm_refusal')]
+    assert ver['backmatter']['bib_entries'] == 0 and ver['backmatter']['problems'] == 0
+
+def test_l1_a_form_run_straight_in_the_index_slice_refuses_the_index(tmp_path):
+    """Review 06 L1: the same for an index slice: a form run among the holder's own kids inside the slice."""
+    groups = {'S1': {'S': 'Sect'}}
+    bl = BODY + [{'S': 'P', 'text': 'The last chapter ends here.', 'page': 5, 'in': 'S1'}, {'S': 'H1', 'text': 'Index', 'page': 5, 'in': 'S1'}] + \
+         [{'S': 'P', 'text': t, 'page': 5, 'in': 'S1'} for t in IDX[:5]] + [{'S': None, 'text': 'see also tools', 'page': 5, 'in': 'S1'}] + \
+         [{'S': 'P', 'text': t, 'page': 5, 'in': 'S1'} for t in IDX[5:]]
+    src = add_form_run(book(str(tmp_path / 'a.pdf'), 5, bl, groups), 5, 7, '(and adzes)')   # right after the Sect's own run
+    out, log, ver = go(tmp_path, src)
+    assert shape(out) == shape(src)
+    bm = log['backmatter']
+    assert bm['index_sections'] == 0 and [(r['kind'], r['why']) for r in bm['refused']] == [('index', 'stm_refusal')]
+
+def test_l2_a_span_straight_under_the_sect_names_index_as_its_parent(tmp_path):
+    """Review 06 L2: a record whose Span is a direct kid of the index holder, inside the slice (a #176 line-end pair drawn
+    straight into the Sect), names Index after the wrap, and verify finds it there."""
+    groups = {'S1': {'S': 'Sect'}}
+    bl = BODY + [{'S': 'P', 'text': 'The words Kokinshu and wakashu stand whole here.', 'page': 2},
+                 {'S': 'P', 'text': 'The last chapter ends here.', 'page': 5, 'in': 'S1'}, {'S': 'H1', 'text': 'Index', 'page': 5, 'in': 'S1'}] + \
+         [{'S': 'P', 'text': t, 'page': 5, 'in': 'S1'} for t in IDX[:5]] + [{'S': None, 'lines': ['ayu, 205; see also Kokin-', 'shu, 12, 40'], 'page': 5, 'in': 'S1'}] + \
+         [{'S': 'P', 'text': t, 'page': 5, 'in': 'S1'} for t in IDX[5:9]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, bl, groups))
+    s, ks = shape(out)
+    assert [k[0] for k in ks[-1][1]] == ['P', 'Index'] and 'Span' in [k[0] for k in ks[-1][1][1][1]]
+    assert [r.get('parent_type') for r in log['hyphens']['written']] == ['Index']
+    assert ver['hyphens']['all_match'] and ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply']
+
+def test_l3_regression_invariants_hold_the_back_matter(tmp_path):
+    """Review 06 L3: tools/regression.py fails a book whose back-matter tags are out of place or whose counts differ."""
+    sys.path.insert(0, os.path.join(PIPE, 'tools'))
+    import regression as RG
+    src = tmp_path / 'a.pdf'; src.write_bytes(b'%PDF-1.7 x')
+    import hashlib
+    def rec(bm): return {'verapdf': {'before': {'totals': {'wcag_failed_rules': 1}}, 'after': {'totals': {'wcag_failed_rules': 1}}},
+                         'apply': {}, 'verify': {'backmatter': bm}, 'document': {'sha256': hashlib.sha256(src.read_bytes()).hexdigest()}}
+    assert RG.invariants(rec({'problems': 0, 'matches_apply': True}), str(src)) == []
+    assert RG.invariants(rec({'problems': 0, 'matches_apply': None}), str(src)) == []          # the publisher's own: not compared
+    assert RG.invariants(rec({}), str(src)) == []                                             # an older record: no section
+    assert RG.invariants(rec({'problems': 2, 'matches_apply': True}), str(src)) == ['back matter: 2 tags out of place']
+    assert RG.invariants(rec({'problems': 0, 'matches_apply': False}), str(src)) == ["back matter: verify counts differ from apply.py's"]

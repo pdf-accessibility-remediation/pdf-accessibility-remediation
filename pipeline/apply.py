@@ -5683,8 +5683,11 @@ BM_HOLDERS = {'Document', 'Part', 'Art', 'Sect', 'Div'} | set(GROUPING)
 def _bm_type(n):
     t = mapped(S(n))
     return t if t in STANDARD_TYPES or t in BM_HEADS else S(n)
-def _bm_record_targets(wrapped):
-    """The records whose parent (as verify finds it) is an entry about to be wrapped: they will name BibEntry."""
+def _bm_record_targets(wrapped, slices=None):
+    """The records whose parent (as verify finds it) is about to change: (record, new parent type). An entry about to be
+    wrapped gives BibEntry; a record whose element is itself a direct kid of an index holder, inside the slice about to be
+    wrapped (review 06 L2: a Span straight under the Sect), gives Index. slices: {holder objgen: {kid objgens}}."""
+    slices = slices or {}
     out = []
     for r in LANG['spans'] + HYR['written'] + SPOKEN['written'] + SPLITR['written']:
         pt = r.get('parent_type')
@@ -5696,12 +5699,13 @@ def _bm_record_targets(wrapped):
         if e is None:
             fo = fowner.get((r['page'], ms[0])) or []
             e = fo[0][0] if fo else None
-        hops = 0
+        hops, prev = 0, None
         while e is not None and hops < 6:
             if S(e) == pt:
-                if e.objgen in wrapped: out.append(r)
+                if e.objgen in wrapped: out.append((r, 'BibEntry'))
+                elif prev is not None and prev.objgen in slices.get(e.objgen, ()): out.append((r, 'Index'))
                 break
-            e = parent_of.get(e.objgen); hops += 1
+            prev = e; e = parent_of.get(e.objgen); hops += 1
             if not isinstance(e, pikepdf.Dictionary) or e.objgen == st.objgen: break
     return out
 def fix_backmatter():
@@ -5789,7 +5793,9 @@ def fix_backmatter():
             idx_todo.append((sec, lca, lo, hi))
     # every check made: now the writes, then one rebuild of the tag-tree index
     wrapped = {e.objgen for _, ents in bib_todo for e in ents}
-    for r in _bm_record_targets(wrapped): r['parent_type'] = 'BibEntry'
+    slices = {}
+    for _, lca, lo, hi in idx_todo: slices.setdefault(lca.objgen, set()).update(k.objgen for k in kids(lca)[lo:hi + 1] if is_elem(k))
+    for r, t_ in _bm_record_targets(wrapped, slices): r['parent_type'] = t_
     for sec, ents in bib_todo:
         for e in ents:
             ks = kids(e); epg = eff_pg.get(e.objgen)
