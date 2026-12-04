@@ -182,12 +182,13 @@ def test_a_paid_job_is_never_a_then(setup):
     assert jobs.load(J, j['id'])['then_job'] == 'refused' and not [x for x in jobs.all_jobs(J) if x['kind'] == 'spend']
 
 def test_every_route_job_keeps_the_rule():
-    """The app's own job makers: only spend.py's (spend, batch, and #151's ai-retry) put AUTO in a job, and each passes paid and the tick."""
-    for f in ('runs.py', 'newrun.py', 'batches.py'):
+    """The app's own job makers: only spend.py's (spend, batch, #151's ai-retry and #211's AI language check) put AUTO in a job, and
+    each passes paid and the tick."""
+    for f in ('runs.py', 'newrun.py', 'batches.py', 'lang.py'):
         p = os.path.join(HERE, 'webapp', f)
         if os.path.exists(p): assert "'AUTO'" not in open(p, encoding='utf-8').read(), f
     sp = open(os.path.join(HERE, 'webapp', 'spend.py'), encoding='utf-8').read()
-    assert sp.count("'AUTO': '1'") == 5 and 'personal' not in sp           # the tick was removed (Patrick, 2026-11-06); #151's retry and #100's check of a hand edit are the newest two
+    assert sp.count("'AUTO': '1'") == 6 and 'personal' not in sp           # the tick was removed (Patrick, 2026-11-06); #151's retry, #100's check of a hand edit and #211's AI language check are the newest three
 
 # ------------------------------------------------------------------ needs-spend has a way out (03 §1)
 def test_restart_needs_spend_then_a_new_estimate_then_spend(setup):

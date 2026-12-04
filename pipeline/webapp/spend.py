@@ -195,6 +195,43 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
                        'bounds': est['bounds'], 'model': est['model']}, 'test': test, 'what': ('The AI requests for the hand edit' if ask else 'The AI check of the hand edit') + (' (test: a saved reply)' if test else '')}
     return {'argv': argv, 'env_set': env, 'extra': extra}
 
+def current_ocr_lang():
+    """"Suggest Language with AI" (#211): (the model it uses now, its prompt's sha256[:16]), as suggest_ocr_lang.py reads them
+    (OCR_LANG_AI_MODEL, else lib/ocrlang.py DEFAULT_MODEL; prompts/ocr_lang_v1.md), or (model, None) without the prompt file."""
+    from lib import ocrlang
+    model = os.environ.get('OCR_LANG_AI_MODEL') or ocrlang.DEFAULT_MODEL
+    p = ocrlang.prompt_path(config.PIPELINE)
+    return model, (ocrlang.prompt_sha(open(p, encoding='utf-8').read()) if p else None)
+
+def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
+    """"Suggest Language with AI" (#211): the estimate shown is the one on disk now, made for this PDF (sha256), this question
+    and these languages, with today's model and instructions (an Anthropic model: the cost guard of the other steps), and it
+    fits the check's own cap, the limits and the credit. The job runs suggest_ocr_lang.py with AUTO=1, the estimate's caps
+    (OCR_LANG_MAX_USD, BOOK_MAX_USD) and --plan, so what is sent is exactly what the estimate covered. Test mode: --reply with
+    <test_reply_dir>/ocr_lang.txt, no request."""
+    test = bool(s.get('test_reply_dir'))
+    est = costs.estimate(R, 'ocr_lang', costs.limits_of(s), credit_read=credit_read(s))
+    if est is None: raise Refused('There is no estimate for this check yet: select "Suggest Language with AI".')
+    if fingerprint != est['fingerprint']: raise Refused(CHANGED)
+    model, prompt = current_ocr_lang()
+    if (not est['claude'] or model != est['model'] or not prompt or est.get('prompt_sha256') != prompt or est.get('pdf_sha256') != sha
+            or est.get('kind_of_question') != kind or est.get('choices') != list(codes) or not est.get('plan_sha256')): raise Refused(OUT_OF_DATE)   # fails closed
+    b = est['blocked']
+    if b and not (test and b['code'] in ('offline', 'no_credit')): raise Refused(b['words'])
+    argv = list(argv) + ['--plan', est['plan_sha256']]
+    if test:
+        reply = os.path.join(s['test_reply_dir'], 'ocr_lang.txt')
+        if not os.path.isfile(reply): raise Refused('There is no saved test reply for this check.')
+        argv += ['--reply', reply]; env = {}
+    else:
+        env = {'AUTO': '1', 'OCR_LANG_MAX_USD': f'{est["bounds"]["OCR_LANG_MAX_USD"]:.2f}', 'BOOK_MAX_USD': f'{est["bounds"]["BOOK_MAX_USD"]:.2f}'}
+        argv += ['--model', est['model']]
+    extra = {'fingerprint': fingerprint, 'started_by_click': datetime.datetime.now().isoformat(timespec='seconds'),
+             'shown': {'ceiling_usd': est['ceiling_usd'], 'per_call_ceiling_usd': est['per_call_ceiling_usd'], 'expected_usd': None,
+                       'bounds': est['bounds'], 'model': est['model']}, 'test': test,
+             'what': 'The AI language check of the scanned pages' + (' (test: a saved reply)' if test else '')}
+    return {'argv': argv, 'env_set': env, 'extra': extra}
+
 def authorize(s, kind, run, R, fingerprint, asks=None):
     """A single run's Spend (kind 'workorder'), "Ask the AI Again" for a run held at its review stop (kind 'retry', #151), or
     the AI's check of a hand edit (kind 'handedit_check', #100). Returns {argv, env_set, extra} for jobs.create(kind='spend' or

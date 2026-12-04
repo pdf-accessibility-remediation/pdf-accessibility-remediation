@@ -171,7 +171,7 @@ function words(j) {
 }
 // round 18 (Patrick): an estimate job that runs reads "Getting the estimate: Auditing the PDF (2 of 6)", not "Get the estimate:
 // Running: …"; the same for every estimate job ("Getting a new estimate: …", "Getting an estimate for the AI check …")
-const ESTIMATING = ['estimate', 'batch-estimate', 'ai-estimate', 'ai-retry-estimate'];
+const ESTIMATING = ['estimate', 'batch-estimate', 'ai-estimate', 'ai-retry-estimate', 'ocr-lang-estimate'];
 function ing(a) { return a.replace(/^Get (the|a new|an) /, (_m, w) => 'Getting ' + w + ' '); }
 function jobLine(j) {
   const a = j.action || j.kind;

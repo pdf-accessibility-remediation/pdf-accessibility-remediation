@@ -185,3 +185,113 @@ def check(s, R, lang):
     names = dict((c[0], c[1]) for c in q['choices'])
     if lang not in names: raise ValueError('Choose a language from the list.')
     return names[lang]
+
+# ------------------------------------------------------------------ "Suggest Language with AI" (#211)
+# #211 (Intake: suggest OCR language with a small vision-AI check when local detection cannot tell Chinese from Japanese):
+# on a single run's page (never a batch's row), whenever "Language of the Scanned Pages" shows with nothing preselected,
+# one small paid AI request can look at up to 4 scanned pages (suggest_ocr_lang.py). A free estimate first, its ceiling
+# shown before any spend, then its own Spend (webapp/spend.py authorize_ocr_lang). A non-null answer is preselected with
+# the AI's reason; a null leaves the list unselected and says why. "Continue" is always a person's.
+AI_TEST_REPLY = 'ocr_lang.txt'                       # test mode (--config test_reply_dir): the saved answer, no request
+NEVER_GUESSED = re.compile(r'^Chinese and Japanese are never guessed: choose the one the PDF is in\.$')
+HAN_NOT_CHOSEN = re.compile(r'^Han characters?(?: \(used in Chinese, and as kanji in Japanese and hanja in Korean\))? with no Japanese kana can be Chinese or Japanese, so the language isn\'t chosen for you\.$')
+HAN_POINT = ('Han characters with no Japanese kana can be Chinese or Japanese, so local detection didn\'t choose a language. '
+             'Choose the language below, or select "Suggest Language with AI" to check sample pages.')
+NEVER_POINT = ('Chinese and Japanese are never guessed from the characters alone: choose the one the PDF is in, '
+               'or select "Suggest Language with AI" to check sample pages.')
+
+def has_key(s):
+    """Whether an AI key is set for the app (the environment or the nearest .env; never read out). s['ai_key_set'] decides
+    instead when given (the tests, so a key on this computer can't change what they see)."""
+    if 'ai_key_set' in s: return bool(s['ai_key_set'])
+    from . import credit
+    return bool(credit._key())
+
+def source(s, R, js=None):
+    """(the original PDF's path, its sha256) from the run's last estimate job (a 'first' question has no intake record yet),
+    the sha256 from intake's record when there is one; (None, None) for a run not started from the app."""
+    if js is None:
+        from . import jobs
+        Ra = os.path.abspath(R); js = [j for j in jobs.all_jobs(s['jobs']) if j.get('dir') == Ra]
+    ej = [j for j in js if j.get('kind') == 'estimate']
+    src = ej[-1]['argv'][2] if ej and len(ej[-1].get('argv') or []) > 2 else None
+    sha = ((_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}).get('sha256') or (ej[-1].get('book_sha') if ej else None)
+    return src, sha
+
+def ai_choices(q):
+    """The languages the AI may answer with: the question's own, without "Keep the Existing OCR Text"."""
+    return [c for c in (q or {}).get('choices') or [] if c[0] != KEEP]
+
+def _pages_words(ps):
+    ps = [str(p) for p in ps or []]
+    return ('page ' if len(ps) == 1 else 'pages ') + (', '.join(ps[:-1]) + ' and ' + ps[-1] if len(ps) > 1 else ''.join(ps))
+
+def ai_view(s, R, q, js=None):
+    """The question with the AI's part, for a single run's page: q['ai'] = {state: offer | no_key | suggested | none, …},
+    and, after an answer for this PDF (its sha256), the language preselected with the AI's reason, or the list left unselected
+    with why. Before an answer the "didn't choose a language" sentences point to the button; without a key they stay as they
+    are. Returns q (changed in place); a question with a suggestion of intake's own, or none, is left alone."""
+    if not q or q.get('suggested') is not None or not ai_choices(q): return q
+    from lib import ocrlang, costs
+    src, sha = source(s, R, js)
+    codes = [c[0] for c in ai_choices(q)]; names = dict(ai_choices(q))
+    got = ocrlang.current(R, sha)
+    def drop(): q['evidence'] = [t for t in q.get('evidence') or [] if not (NEVER_GUESSED.match(t) or HAN_NOT_CHOSEN.match(t))]
+    if got:
+        drop(); pw = _pages_words(got.get('pages'))
+        if got.get('lang') in codes:
+            q['suggested'] = got['lang']
+            q['ai'] = {'state': 'suggested', 'lang': got['lang'], 'name': names[got['lang']], 'reason': got.get('reason') or '', 'pages': got.get('pages'),
+                       'words': f'Suggested by AI from {pw}' + (f': {got["reason"]}' if got.get('reason') else '.'), 'cost_usd': ocrlang.total(got)}
+        else:
+            if got.get('lang'): why = 'its answer is not one of the languages offered for this question'   # e.g. asked again at intake's CJK stop
+            else: why = got.get('note') or got.get('reason')
+            why = (why or 'no reason was given').rstrip('.')
+            q['ai'] = {'state': 'none', 'pages': got.get('pages'), 'cost_usd': ocrlang.total(got),
+                       'words': f'The AI check couldn\'t pick one language from {pw}: {why}. Choose the main language below.'}
+        return q
+    if not has_key(s):
+        q['ai'] = {'state': 'no_key', 'words': '"Suggest Language with AI" isn\'t available: no AI key is set for the app.'}
+        return q
+    q['evidence'] = [HAN_POINT if HAN_NOT_CHOSEN.match(t) else NEVER_POINT if NEVER_GUESSED.match(t) else t for t in q.get('evidence') or []]
+    for i, t in enumerate(q['evidence']):              # round 34: the first mention says what Han characters are
+        if HAN_RE.search(t):
+            if HAN_SAYS not in t: q['evidence'][i] = HAN_RE.sub(lambda m: m.group(0) + HAN_SAYS, t, count=1)
+            break
+    est = None
+    try:
+        from . import spend as SP
+        e = costs.estimate(R, 'ocr_lang', costs.limits_of(s), credit_read=SP.credit_read(s))
+    except Exception: e = None
+    if e and e.get('pdf_sha256') == sha and e.get('kind_of_question') == q['kind'] and e.get('choices') == codes:   # this question's own, never a stale one
+        est = {'pages': e['pages'], 'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words')}
+    sv = ocrlang.saved(R)
+    q['ai'] = {'state': 'offer', 'estimate': est, 'failed': bool(sv and sv.get('pdf_sha256') == sha and sv.get('outcome') != 'done')}   # it may be asked again
+    return q
+
+def start_ai(s, run, R, step, body=None):
+    """"Suggest Language with AI": step 'estimate' (suggest_ocr_lang.py --dry-run, free) or 'spend' (the one paid job, only
+    through webapp/spend.py with the estimate shown). Refused, in plain words, when the run isn't waiting on a question the
+    AI may answer."""
+    import sys
+    from . import jobs, config, spend as SP
+    Ra = os.path.abspath(R)
+    js = [j for j in jobs.all_jobs(s['jobs']) if j.get('dir') == Ra]
+    if '/batches/' in Ra.replace(os.sep, '/') + '/': raise ValueError('The AI language check is offered on a single run\'s page.')
+    q = question(s, R, js)
+    if not q or q.get('suggested') is not None or not ai_choices(q): raise ValueError('This PDF isn\'t waiting for a language the AI can check.')
+    from lib import ocrlang
+    src, sha = source(s, R, js)
+    if not src: raise ValueError('This run wasn\'t started from the home page, so its PDF isn\'t known here. Start a new run from the home page.')
+    if not os.path.isfile(src): raise ValueError('This PDF\'s file is gone since the estimate. Go back to the home page and start a new run.')
+    if ocrlang.current(R, sha): raise ValueError('The AI has already checked this PDF\'s language: its answer is shown on this page.')
+    if not has_key(s) and not s.get('test_reply_dir'): raise ValueError('No AI key is set for the app, so the AI can\'t check the language.')
+    codes = [c[0] for c in ai_choices(q)]
+    argv = [sys.executable, 'suggest_ocr_lang.py', R, '--pdf', src, '--kind', q['kind'], '--choices', ','.join(codes)]
+    if step == 'estimate':
+        return jobs.create(s['jobs'], 'ocr-lang-estimate', run, argv + ['--dry-run'], config.child_env(s), R=R,
+                           what='Get an estimate for the AI language check')
+    try: a = SP.authorize_ocr_lang(s, run, R, str((body or {}).get('fingerprint') or ''), argv, q['kind'], codes, sha)
+    except SP.Refused as e: raise ValueError(str(e))
+    extra = dict(a['extra']); what = extra.pop('what')
+    return jobs.create(s['jobs'], 'ocr-lang', run, a['argv'], config.child_env(s, a['env_set']), env_set=a['env_set'], R=R, paid=True, what=what, **extra)

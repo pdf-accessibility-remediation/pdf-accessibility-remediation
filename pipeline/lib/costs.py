@@ -10,6 +10,7 @@ page, the run page, the batch page) and, later, for run_api.sh and batch_api.sh.
     allowance(kind, forms)                      → a request's normal max tokens (decide.py; every kind has one line here)
     cost_words(a), after_line(R)                → "AI Cost: …" after a run, one wording for the pages and the terminal
     estimate(R, 'handedit_check')               → the AI's check of a hand edit (#100): handedit_check.py's estimate file, in the same shape
+    estimate(R, 'ocr_lang')                     → "Suggest Language with AI" (#211): suggest_ocr_lang.py's estimate file, in the same shape
 
 The estimate reads the run.json decide.py --dry-run wrote. Two shapes are read: main's (one request: worst_case_total_usd)
 and #63's (alt text past 100 images: estimate.passes, book_cap_usd, spent_before_usd, input_margin). `kind` names the paid
@@ -214,6 +215,18 @@ def check_paid(R):
     from lib import hecheck
     return hecheck.paid(R)
 
+def ocr_lang_paid(R):
+    """What "Suggest Language with AI" (#211) has cost this run folder (_intake/ai_lang_suggestion.json): every check, a charge
+    not known at its worst case; report.py keeps it in the record (ocr_lang_ai)."""
+    from lib import ocrlang
+    return ocrlang.paid(R)
+
+def _ocr_lang_money(R, rec=None):
+    """(paid, calls) of the AI's language check: the record's ocr_lang_ai once the run has one, else the working file."""
+    from lib import ocrlang
+    paid = ocrlang.total(rec.get('ocr_lang_ai')) if rec else ocr_lang_paid(R)
+    return paid, 1 if paid else 0
+
 def _check_money(R, rec=None):
     """(paid, calls) of the check of a hand edit: from the record's hand_edit.ai_check once the run has one, else the working file."""
     ck = ((rec or {}).get('hand_edit') or {}).get('ai_check') if rec else None
@@ -229,7 +242,7 @@ def book_spent(R):
     s = sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in att if isinstance(a, dict))
     run = _load(os.path.join(R, 'run.json')) or {}
     if not run.get('response_from') or run.get('own_reply'): s += (run.get('usage') or {}).get('cost_usd') or 0
-    return round(s + pages_paid(R) + language_paid(R) + check_paid(R), 6)
+    return round(s + pages_paid(R) + language_paid(R) + check_paid(R) + ocr_lang_paid(R), 6)
 
 def _workorder(R):
     """The work-order call (decide.py): run.json's estimate; the fingerprint covers the estimate without the credit,
@@ -241,7 +254,7 @@ def _workorder(R):
     per_call = max((p.get('worst_case_usd') or 0) for p in passes) if passes else e['worst_case_total_usd']
     att = _load(os.path.join(R, 'attempts.json')) or []
     spent = e.get('spent_before_usd')
-    if spent is None: spent = round(sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in att if isinstance(a, dict)) + pages_paid(R) + language_paid(R), 6)   # decide.py's sum: a charge not known counts at its worst case
+    if spent is None: spent = round(sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in att if isinstance(a, dict)) + pages_paid(R) + language_paid(R) + ocr_lang_paid(R), 6)   # decide.py's sum: a charge not known counts at its worst case
     covered = {'estimate': {k: v for k, v in e.items() if k not in ('credit_available_usd', 'expected')},
                'request': _sha(os.path.join(R, 'request.json')), 'digest': _sha(os.path.join(R, '_audit', 'digest.json')),
                'model': run.get('model'), 'prompt': run.get('prompt_sha256')}
@@ -292,6 +305,7 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
     apply to it, and the fingerprint never covers the credit."""
     if kind == 'handedit_check': return handedit_estimate(R, limits, credit_read)
     if kind == 'handedit_ask': return handedit_estimate(R, limits, credit_read, ask=True)
+    if kind == 'ocr_lang': return ocr_lang_estimate(R, limits, credit_read)
     if kind not in KINDS: raise ValueError(f'unknown kind: {kind}')
     x = KINDS[kind](R)
     if x is None: return None
@@ -379,6 +393,42 @@ def handedit_estimate(R, limits=None, credit_read=None, ask=False):
             'fingerprint': hashlib.sha256(json.dumps(covered, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
             'bounds': {'MAX_USD': bound(worst, L['per_call_usd']), 'BOOK_MAX_USD': bound(worst + spent, L['per_book_usd'])}}
 
+def ocr_lang_estimate(R, limits=None, credit_read=None):
+    """"Suggest Language with AI" (#211) in cost-estimate/1's shape, from the estimate suggest_ocr_lang.py --dry-run wrote
+    (_intake/ai_lang_estimate.json), or None when there is none. One request: its worst case is held to the check's own cap
+    (OCR_LANG_MAX_USD, kept in the file as cap_usd), the per-request limit, the PDF's limit with what it spent so far, and the
+    credit. Only an Anthropic model's cost is checked here (the work order's guard). The fingerprint covers what would be
+    sent (plan_sha256: the PDF, pages, images, model, prompt and languages offered) and the money already spent, never the credit."""
+    from lib import ocrlang
+    e = ocrlang.estimate_file(R)
+    if not isinstance(e, dict) or not isinstance(e.get('worst_case_usd'), (int, float)): return None
+    L = limits or limits_of()
+    worst, model = float(e['worst_case_usd']), e.get('model') or ''
+    cap = float(e.get('cap_usd') or ocrlang.DEFAULT_MAX_USD)
+    claude = model.startswith('anthropic/'); prices = bool(e.get('price_per_million'))
+    credit = e.get('credit_available_usd')
+    if credit is None and credit_read is not None: credit = credit_read
+    spent = round(book_spent(R), 6)
+    fits = {'per_call': worst <= min(cap, L['per_call_usd']) if claude else None, 'per_book': (worst + spent) <= L['per_book_usd'] if claude else None,
+            'credit': None if credit is None else worst <= credit}
+    blocked = None
+    if not claude: blocked = {'code': 'model', 'words': 'The AI model set for this check isn\'t one whose cost the app can check, so it can\'t be sent from here.'}
+    elif not prices: blocked = {'code': 'offline', 'words': 'Prices and credit couldn\'t be checked, so the cost isn\'t known yet.'}
+    elif fits['per_call'] is False: blocked = {'code': 'per_call', 'words': f'This check could cost up to ${up(worst):.2f}, more than its limit of ${min(cap, L["per_call_usd"]):.2f}.'}
+    elif fits['per_book'] is False: blocked = {'code': 'per_book', 'words': f'This PDF could cost up to ${up(worst + spent):.2f}'
+                                               + (f', including ${spent:.2f} already spent' if spent else '') + f', more than the limit of ${L["per_book_usd"]:.2f} per PDF.'}
+    elif fits['credit'] is False: blocked = {'code': 'credit', 'words': f'This check could cost up to ${up(worst):.2f}, more than the ${credit:.2f} of credit left.'}
+    elif credit is None: blocked = {'code': 'no_credit', 'words': 'The credit couldn\'t be checked, so the cost can\'t be compared with it.'}
+    covered = {'plan': e.get('plan_sha256'), 'worst': worst, 'cap': cap, 'spent': spent}
+    return {'schema': SCHEMA, 'kind': 'ocr_lang', 'model': model, 'claude': claude, 'prices_checked': prices, 'prompt_sha256': e.get('prompt_sha256'),
+            'requests': 1, 'images': len(e.get('images') or []), 'pages': list(e.get('pages') or []), 'kind_of_question': e.get('kind'),
+            'choices': list(e.get('choices') or []), 'pdf_sha256': e.get('pdf_sha256'), 'plan_sha256': e.get('plan_sha256'),
+            'input_tokens': e.get('input_est'), 'ceiling_usd': round(worst, 4), 'per_call_ceiling_usd': worst, 'spent_before_usd': spent,
+            'limits': {'per_call_usd': min(cap, L['per_call_usd']), 'per_book_usd': L['per_book_usd']}, 'credit_usd': credit, 'fits': fits,
+            'blocked': blocked, 'expected': None,
+            'fingerprint': hashlib.sha256(json.dumps(covered, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+            'bounds': {'OCR_LANG_MAX_USD': bound(worst, min(cap, L['per_call_usd'])), 'BOOK_MAX_USD': bound(worst + spent, L['per_book_usd'])}}
+
 # ------------------------------------------------------------------ after the run
 def _retry_usd(run):
     """What the doubled retries of figure requests cut off cost (figure_passes.cut_off_retries)."""
@@ -460,6 +510,8 @@ def actual(R, rec=_READ):
         pages, page_calls = round(pages + lang, 6), page_calls + lang_calls       # the language step is this folder's own money too
         chk, chk_calls = _check_money(R, rec)                                      # the AI's check of a hand edit (#100): this folder's own money too
         pages, page_calls = round(pages + chk, 6), page_calls + chk_calls
+        ol, ol_calls = _ocr_lang_money(R, rec)                                     # #211: the AI's check of the scanned pages' language
+        pages, page_calls = round(pages + ol, 6), page_calls + ol_calls
         reused = saved and not pages
         earlier = sum((a.get('cost_usd') or 0) for a in rec.get('earlier_attempts') or [] if isinstance(a, dict))
         this = pages + (0.0 if saved else ((run.get('usage') or {}).get('cost_usd') or 0.0))
@@ -473,7 +525,7 @@ def actual(R, rec=_READ):
                 'per_page_usd': round((this + earlier) / doc_pages, 6) if doc_pages and (this + earlier) else None, 'reused': reused,
                 'original_call': {'usd': ai.get('cost_usd'), 'date': ai.get('date')} if reused else None, 'finished': True,
                 'estimate_usd': _estimate_usd(run, pr, _lang_est(rec.get('language_run'))),
-                'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(rec.get('language_run'))), 'retry_usd': 0.0 if saved else _retry_usd(run), 'no_model': nm, 'check_usd': chk}
+                'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(rec.get('language_run'))), 'retry_usd': 0.0 if saved else _retry_usd(run), 'no_model': nm, 'check_usd': chk, 'ocr_lang_usd': ol}
     run = _load(os.path.join(R, 'run.json')) or {}
     saved = bool(run.get('response_from')) and not run.get('own_reply')
     pages, page_calls, pr = _page_money(_load(os.path.join(R, 'page_reads_run.json')))
@@ -482,6 +534,8 @@ def actual(R, rec=_READ):
     pages, page_calls = round(pages + lang, 6), page_calls + lang_calls
     chk, chk_calls = _check_money(R)
     pages, page_calls = round(pages + chk, 6), page_calls + chk_calls
+    ol, ol_calls = _ocr_lang_money(R)                                               # #211
+    pages, page_calls = round(pages + ol, 6), page_calls + ol_calls
     reused = saved and not pages
     decided = 0.0 if saved else ((run.get('usage') or {}).get('cost_usd') or 0.0)
     this = decided + pages
@@ -490,7 +544,7 @@ def actual(R, rec=_READ):
             'per_page_usd': None, 'reused': reused, 'original_call': None, 'finished': False,
             'estimate_usd': _estimate_usd(run, pr, _lang_est(lr)),
             'expected_usd': None if reused else _expected_usd(run, pr, _lang_est(lr)), 'retry_usd': 0.0 if saved else _retry_usd(run),
-            'no_model': run.get('no_model') or None, 'check_usd': chk}
+            'no_model': run.get('no_model') or None, 'check_usd': chk, 'ocr_lang_usd': ol}
 
 NO_MODEL_WORDS = 'none (no AI request: a PDF edited by hand)'   # "AI Cost: …" for a run with no AI request at all
 CHECK_WORDS = 'the AI\'s check of a hand edit; no AI request for the decisions'   # #100: a hand edit that was checked by the AI

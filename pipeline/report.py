@@ -101,6 +101,12 @@ if he and not he.get('ai_check'):                      # the AI's check of the h
     if _ck: he = dict(he, ai_check=_ck)
 from lib import hecheck as _hc
 cost_check = _hc.total((he or {}).get('ai_check'))     # a re-apply repeats it from the earlier record, once
+# "Suggest Language with AI" (#211): the AI's check of the scanned pages' language, paid in this folder before intake's OCR;
+# kept in the record with its cost (a re-apply repeats it from the earlier record, once). Only this folder's own _intake/
+# counts: a reused intake from elsewhere brings no money of its own.
+from lib import ocrlang as _ol
+ocr_lang_ai = (prev.get('ocr_lang_ai') if prev is not None else None) or _ol.summary(_ol.saved(R))
+cost_ocr_lang = _ol.total(ocr_lang_ai)
 wo_ai = load('workorder.ai.json') if rv else None     # the AI's version: kept in record.json for every reviewed run          # earlier paid calls in this folder whose reply couldn't be used
 cost_this = (run.get('usage') or {}).get('cost_usd') or 0
 cost_earlier = round(sum(a.get('cost_usd') or 0 for a in attempts), 6)
@@ -288,7 +294,8 @@ record = {
     'verify': {k: v for k, v in ver.items() if k != 'verapdf'},
     'verapdf': {'before': vera_before, 'after': ver.get('verapdf')}, 'timing_seconds': timing, **({'timing_peak_gb': {k: round(v / 2 ** 30, 2) for k, v in timing_peak.items()}} if timing_peak else {}), 'raw_reply': reply,
     **({'raw_reply_passes': passes} if passes else {}), 'environment': log.get('environment'),
-    'earlier_attempts': attempts, 'cost_total_usd': round(cost_this + cost_earlier + cost_pages + cost_lang + cost_check, 6),
+    'earlier_attempts': attempts, 'cost_total_usd': round(cost_this + cost_earlier + cost_pages + cost_lang + cost_check + cost_ocr_lang, 6),
+    **({'ocr_lang_ai': ocr_lang_ai} if ocr_lang_ai else {}),
     **({'language_run': {k: v for k, v in lr_run.items() if k not in ('requests', 'language_parts', 'contexts')}       # the parts are in workorder.language_parts
                         | {'requests': [{k: v for k, v in x.items() if k not in ('text', 'keys', 'ids', 'id_marks')} for x in lr_run.get('requests') or []]}} if lr_run else {}),
     **({'page_reads': {k: v for k, v in pr_run.items() if k != 'pages'} | {'pages': [{k: v for k, v in x.items() if k != 'text'} for x in pr_run.get('pages') or []]}}
@@ -747,7 +754,7 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
      + (f'{run["no_model"]} · ' if run.get('no_model') else         # decide.py --no-model: a PDF edited by hand
         (f'model `{mp["model"]}`' if mp.get('model') else 'model not recorded') + ' · '
         + (f'{prompt_words(mp["prompt_file"])} ({mp.get("prompt_sha256") or "hash not recorded"})' if mp.get('prompt_file') else 'prompt not recorded') + ' · ')
-     + (('AI cost $0 for the work order' + (f'; the AI\'s check of the hand edit cost ${cost_check:.3f}' if cost_check else '')) if run.get('no_model') else f'AI cost {origin.words(ai)[0]} · this run: no new AI request' if run.get('response_from')
+     + (('AI cost $0 for the work order' + (f'; the AI\'s check of the hand edit cost ${cost_check:.3f}' if cost_check else '')) if run.get('no_model') else f'AI cost {origin.words(ai)[0]} · this run: no new AI request' + (' for the work order' if cost_ocr_lang else '') if run.get('response_from')
         else f'AI cost {origin.words(ai)[0]}' if ai.get('cost_usd') is not None else 'cost: AI request did not finish') + ' · '
      + ('no tokens for the work order' if run.get('no_model') and cost_check else 'no tokens' if run.get('no_model') else f'{u["prompt_tokens"]} in / {u["completion_tokens"]} out tokens' if u.get('prompt_tokens') is not None and u.get('completion_tokens') is not None
         else 'tokens: saved reply reused, not counted' if run.get('response_from') else 'tokens: AI request did not finish')
@@ -757,7 +764,9 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
                                                  if any(a.get('cost_usd') is None for a in a_stop) else '') if a_stop else '')
      + (f' · up to ${cost_unknown:.3f} more for {n_unknown} AI request(s) of the language step or the page readings whose charge is not known '
         '(in flight when the step was interrupted, or no reply in time)' if cost_unknown else '')
-     + (f' (total ${cost_this + cost_earlier:.3f})' if attempts else ''), '',
+     + (f' (total ${cost_this + cost_earlier:.3f})' if attempts else '')
+     + (f' · the AI\'s check of the scanned pages\' language (before OCR): ${cost_ocr_lang:.3f}'
+        + (' (in the AI cost above)' if not run.get('response_from') and not run.get('no_model') and ai.get('cost_usd') is not None else '') if cost_ocr_lang else ''), '',
      *(fig_block() if fpr else []),
      *([f'Intake: {intake.get("summary")}' + (f' · tagged by OpenDataLoader {intake["tools"].get("opendataloader_pdf")}' if intake.get('status') == 'done' else '')
         + (' · the pipeline worked on `_intake/intake.pdf`; the original was not changed' if (intake.get('result') or {}).get('pdf') else ''), ''] if intake else []),

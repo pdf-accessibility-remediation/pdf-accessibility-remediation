@@ -199,7 +199,8 @@ def warm(s, wait=False):
 
 ACTIVE_WORDS = {'estimate': 'Estimating', 'spend': 'Running', 'rerun': 'Running', 'replay': 'Running', 'apply': 'Running',
                 'review': 'Waiting for Review', 'pin': 'Running', 'ocr': 'Waiting for Review', 'discard': 'Running', 'batch': 'Running',
-                'ai-retry': 'Running', 'ai-retry-estimate': 'Estimating'}                       # #151
+                'ai-retry': 'Running', 'ai-retry-estimate': 'Estimating',                       # #151
+                'ocr-lang': 'Running', 'ocr-lang-estimate': 'Estimating'}                       # #211
 
 def over(s, rows, nm=None):
     """The app's jobs laid over the rows: a run with a job queued or running says so; a job's failure the record cannot

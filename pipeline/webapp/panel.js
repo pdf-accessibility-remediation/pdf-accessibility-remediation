@@ -808,9 +808,29 @@ function langCard(q, id) {
       'Keeping requires your name, which is recorded. Choosing a language gets a new estimate with the pages read again.</p>' :
      q.kind === 'reocr' ? '<p class="pp-note">"Keep the Existing OCR Text" continues with the current estimate. Choosing a language gets a new estimate with the pages read again.</p>' :
      q.suggested ? '<p class="pp-note">The suggestion below comes from these findings; check it before you continue.</p>' : '') +
+    aiLangBlock(q.ai) +
     '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '">' + opts + '</select>' +
     (q.needs_name ? '<label for="' + id + '-by">Your Name</label><input type="text" id="' + id + '-by" autocomplete="name" data-for="' + esc(q.needs_name) + '">' : '') +
     '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>';
+}
+// "Suggest Language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is
+// preselected. The button gets a free estimate; its ceiling is shown before any spend ("Check with AI" / "Cancel"); the answer is
+// preselected with the AI's reason (or the list stays unselected, with why), and "Continue" is still a person's.
+let aiLangCancelled = null;                                    // the estimate (fingerprint) a person cancelled: its offer stays hidden
+function aiLangBlock(a) {
+  if (!a) return '';
+  if (a.state === 'suggested') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + ' Check it before you select "Continue".</p>';
+  if (a.state === 'none' || a.state === 'no_key') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + '</p>';
+  const e = a.estimate, n = e ? e.pages.length : 0;
+  let h = a.failed ? '<p class="pp-note">The AI language check did not give an answer. You can ask again.</p>' : '';
+  if (e && aiLangCancelled !== e.fingerprint) {
+    h += '<p id="pp-ai-lang-q">Check ' + n + ' scanned page' + (n === 1 ? '' : 's') + ' with AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')?</p>' +
+      (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '') +
+      '<div class="pp-row">' + (e.blocked ? '' : '<button type="button" class="pp-primary" id="pp-ai-lang-go" data-act="ocr-lang" data-fp="' + esc(e.fingerprint) + '" aria-describedby="pp-ai-lang-q">Check with AI</button>') +
+      '<button type="button" id="pp-ai-lang-cancel" data-act="ocr-lang-cancel" data-fp="' + esc(e.fingerprint) + '">Cancel</button></div>';
+    return h;
+  }
+  return h + '<div class="pp-row"><button type="button" id="pp-ai-lang" data-act="ocr-lang-estimate">Suggest Language with AI</button></div>';
 }
 const PHASE = { language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
 
@@ -904,6 +924,19 @@ box.addEventListener('click', async e => {
         act === 'ai-ask' ? { fingerprint: b.dataset.fp, asks: askList(askCur) } : {};
       const [c, r] = await api(API + '/' + act, body);
       if (c !== 202) { b.disabled = false; return msg(r.error || 'The app refused this.', false, true); }
+      await poll(true); const hd = $('jh-' + r.job.id); if (hd) hd.focus(); return;
+    } catch (e) { b.disabled = false; return msg('The app is not running. ' + START, false, true); }
+  }
+  if (act === 'ocr-lang-cancel') {                               // #211: nothing is sent; the offer goes back to its button
+    aiLangCancelled = b.dataset.fp; msg('Nothing was sent.', true, true); await poll(true);
+    const f = $('pp-ai-lang'); if (f) f.focus(); return;
+  }
+  if (act === 'ocr-lang-estimate' || act === 'ocr-lang') {     // #211: a free estimate, then its own Spend with the estimate shown
+    b.disabled = true;
+    try {
+      const [c, r] = await api(API + '/' + act, act === 'ocr-lang' ? { fingerprint: b.dataset.fp } : {});
+      if (c !== 202) { b.disabled = false; return msg(r.error || 'The app refused this.', false, true); }
+      aiLangCancelled = null;
       await poll(true); const hd = $('jh-' + r.job.id); if (hd) hd.focus(); return;
     } catch (e) { b.disabled = false; return msg('The app is not running. ' + START, false, true); }
   }

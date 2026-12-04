@@ -301,7 +301,7 @@ if not args.response_file:
     # a request whose charge is not known (in flight when the run stopped, or timed out) counts at its worst case;
     # page readings already paid for in this folder (#49) count too
     spent_before = round(sum((a.get('cost_usd') or 0) + (a.get('worst_usd') or 0) for a in _attempts) + costs.pages_paid(args.run_dir)
-                         + costs.language_paid(args.run_dir), 6)
+                         + costs.language_paid(args.run_dir) + costs.ocr_lang_paid(args.run_dir), 6)   # #211: the AI's language check
     cut_off_here = any(a.get('finish_reason') == 'length' for a in _attempts)
     prior_cut = max((a['max_tokens'] for a in _attempts if a.get('finish_reason') == 'length' and str(a.get('pass') or '1') == '1'
                      and isinstance(a.get('max_tokens'), int)), default=None)

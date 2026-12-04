@@ -24,6 +24,9 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/discard     Discard the open session: review_workorder.py --discard-open (marked abandoned, kept);
                                refused while its review page is open or past Finish
     /api/run/<run>/ocr         Review OCR Text: the OCR-only review page (review_ocr.py --serve), a job that waits on a person
+    /api/run/<run>/ocr-lang-estimate  "Suggest Language with AI" (#211): suggest_ocr_lang.py --dry-run, free (a run waiting on
+                               "Language of the Scanned Pages" with nothing preselected, from the home page, not a batch's)
+    /api/run/<run>/ocr-lang    {fingerprint}: its own Spend (webapp/spend.py authorize_ocr_lang): one paid request
     /api/run/<run>/bring-back  {file, by, note, base}: Bring Back an Edited PDF: handedit.py import of a PDF in uploads/.edited/
                                (sent by /upload; base "output" or "original", the original found by the app), as a new run that
                                stops for its review (no AI call); {resume: label} starts
@@ -436,7 +439,7 @@ def make(s, setup, code=None):
             segs = segments(p[len('/api/run/'):]) if p.startswith('/api/run/') else None
             if segs and len(segs) >= 3 and segs[-2] == 'checks' and segs[-1] in ('draft', 'record'):   # two-segment actions: the run is segs[:-2]
                 return self.checks_post(segs[:-2], segs[-1], body)
-            PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language')
+            PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language', 'ocr-lang-estimate', 'ocr-lang')   # #211: "Suggest Language with AI"
             HELD = ('ai-retry', 'ai-retry-estimate', 'review-without')          # #151: a waiting run held because AI suggestions are missing
             if not segs or len(segs) < 2 or segs[-1] not in ('review', 'apply', 'stop', 'stop-other', 'discard', 'ocr', 'remove-older-pdfs', 'ship', 'replay', 'clear', 'bring-back', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + PEND + HELD:
                 return self.send(404, {'error': 'not found'})
@@ -451,6 +454,9 @@ def make(s, setup, code=None):
                     if segs[-1] == 'spend': j = NR.start_spend(s, run, R, body)
                     elif segs[-1] == 'estimate': j = NR.again_estimate(s, run, R)
                     elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''))   # D4
+                    elif segs[-1] in ('ocr-lang-estimate', 'ocr-lang'):    # #211: a free estimate, then its own Spend
+                        from . import lang as LG_
+                        j = LG_.start_ai(s, run, R, 'estimate' if segs[-1] == 'ocr-lang-estimate' else 'spend', body)
                     else: j = NR.start_rerun(s, run, R) if NR.retry_kind(R) == 'rerun' else NR.again_estimate(s, run, R)
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 if j is None: return self.send(200, {'kept': True})   # #121: "Keep the Existing OCR Text" starts no job

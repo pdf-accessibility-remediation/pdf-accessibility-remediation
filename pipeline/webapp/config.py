@@ -52,7 +52,8 @@ JOB_ENV = ('REVIEW', 'AUTO', 'ESTIMATE', 'OCR_LANG', 'RUN_DIR', 'INTAKE_REUSE', 
            'SHOWN_CEILING_USD', 'SHOWN_EXPECTED_USD',                           # round 20 of #176: the cost figures agreed to at the click
            'REOCR',                                                            # #121: read the existing OCR text again (keeps the page images)
            'KEEP_CJK_PAGES',                                                   # review 06 H1: pages kept at intake's CJK stop
-           'AI_RETRY')                                                         # #151: "Ask the AI Again" (spend.py authorize_retry only)
+           'AI_RETRY',                                                         # #151: "Ask the AI Again" (spend.py authorize_retry only)
+           'OCR_LANG_MAX_USD')                                                 # #211: "Suggest Language with AI", the bound Spend shows
 # MODEL only as an anthropic/ id (the one the estimate used: 03 §5); FROM only in test mode (test_batch_from, --config);
 # never FORCE_OCR (Q7: no "OCR Every Page Instead" in the app)
 
