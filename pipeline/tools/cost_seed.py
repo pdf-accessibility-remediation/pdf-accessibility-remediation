@@ -1,7 +1,7 @@
 """cost_seed.py: build lib/cost_seed.json, the committed starting history of the expected cost, from past records. Free, read-only
 on every run folder; no book content leaves a record.
 
-    python3 tools/cost_seed.py [--runs ../runs] [--out lib/cost_seed.json] [--only language] [--skip REGEX]
+    python3 tools/cost_seed.py [--runs ../runs] [--out lib/cost_seed.json] [--only language|page] [--skip REGEX]
 
 Each row is one finished paid AI call (kind, model, prompt file, input estimate, billed input, output tokens, images, OCR word
 forms, date, book label): numbers, two names, a date and a plain label such as b07. Cut-off calls and replays are left out. A
@@ -16,6 +16,10 @@ request as name_languages.py counts it. A request copied into another folder (a 
 are proved by the cost OpenRouter reported in the reply, since only runs made through run_api.sh wrote them to the ledger.
 --only language keeps every row the seed already holds and adds the language rows alone; --skip leaves out run folders
 whose path under runs/ matches (the stress runs of the form limits, s200 to s31000: --skip '(^|/)s[0-9]{3,5}(/|$|-)').
+
+Page readings (#119's CJK pages and #49's, read_pages.py): each finished reading is one row of kind `page`, taken from the
+local ledger itself, where read_pages.py writes it (the ledger is the proof, so no run folder is read). Their book is already the ledger's sha-based id, so it is the labels
+file's key as it is (never hashed again). --only page keeps every other row of the seed and replaces the page rows.
 """
 import os, sys, json, re, hashlib, argparse
 
@@ -83,10 +87,26 @@ def language_calls(d, sha):
                     '_sent': r.get('sent_at'), '_proved': True})
     return out
 
+def page_calls(ledger):
+    """The page readings in the local ledger (read_pages.py writes one line per finished reading), as rows whose book id is
+    the ledger's own (_bid: already sha-based, never hashed again)."""
+    out = []
+    try:
+        with open(ledger, encoding='utf-8', errors='replace') as f: lines = f.readlines()
+    except OSError: return out
+    for line in lines:
+        try: r = json.loads(line)
+        except ValueError: continue
+        if not H._good(r) or r.get('kind') != 'page': continue
+        out.append({**{k: r.get(k) for k in H.SEED_KEYS if k != 'book'}, 'images': r.get('images') or 0, 'forms': r.get('forms') or 0,
+                    'sha': None, '_bid': r['book'], '_proved': True})
+    return out
+
 def collect(runs, skip=None, only=None):
     rows, seen, dropped, unproved = [], set(), 0, 0
     # A row must be a call this project really paid for: in the committed seed or the real ledger, not only in a folder (a test against a fake service leaves folders too).
-    known = {H._call_key(r) for r in H.rows(os.environ.get('COST_HISTORY') or os.path.join(runs, H.LEDGER_NAME))}
+    ledger = os.environ.get('COST_HISTORY') or os.path.join(runs, H.LEDGER_NAME)
+    known = {H._call_key(r) for r in H.rows(ledger)}
     for d, subs, fs in os.walk(runs):
         subs[:] = [s for s in subs if s not in ('_audit', '_intake', 'release', 'reviews', '.app')]
         if skip and re.search(skip, os.path.relpath(d, runs).replace(os.sep, '/')): subs[:] = []; continue
@@ -105,13 +125,18 @@ def collect(runs, skip=None, only=None):
             if not c['sha']: dropped += 1; continue
             if not c.pop('_proved', False) and H._call_key(c) not in known: unproved += 1; continue
             rows.append(c)
+    if only in (None, 'page'):
+        for c in page_calls(ledger):
+            k = (c['date'], c['kind'], c['input_est'], c['input_billed'], c['output'], c['model'])
+            if k in seen: continue
+            seen.add(k); c.pop('_proved'); rows.append(c)
     return sorted(rows, key=lambda c: c['date']), dropped, unproved
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('--runs', default=os.path.join(os.path.dirname(HERE), 'runs'))
     ap.add_argument('--out', default=H.SEED)
-    ap.add_argument('--only', choices=['language'], default=None, help='keep the seed\'s rows and add only this kind\'s rows')
+    ap.add_argument('--only', choices=['language', 'page'], default=None, help='keep the seed\'s rows and add only this kind\'s rows')
     ap.add_argument('--skip', default=None, help='leave out run folders whose path under runs/ matches this pattern')
     a = ap.parse_args()
     rows, dropped, unproved = collect(a.runs, a.skip, a.only)
@@ -119,7 +144,7 @@ def main():
     labels = _load(map_path) or {}
     n = max([int(v[1:]) for v in labels.values()] or [0])
     for c in rows:
-        i = hashlib.sha256(c['sha'].encode()).hexdigest()[:16]
+        i = c.pop('_bid', None) or hashlib.sha256(c['sha'].encode()).hexdigest()[:16]   # a ledger row's book is already this id
         if i not in labels: n += 1; labels[i] = f'b{n:02d}'
         c['book'] = labels[i]; del c['sha']
     if a.only:                                   # the seed's own rows stay as they are; this kind's rows are replaced
