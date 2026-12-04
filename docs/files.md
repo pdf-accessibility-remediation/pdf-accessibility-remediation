@@ -102,6 +102,8 @@ It goes through `review/ocr.py`, the same code as the review page's OCR Text sec
 
 For a finished run, it is refused while a review page of the run is open or an apply runs. `--serve` opens the OCR-only review page.
 
+A page's OCR text is corrected on that page (or on the review page), not from the terminal: **Correct the Text** beside the page image. The corrections are kept in `_intake/intake.json` (`review.ocr_corrections`) and attached by the next Review Again. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
+
 ### handedit.py
 
 - `export RUN [--original --pdf FILE] [--to PATH] [--by NAME]` copies the result (or the original) for editing.

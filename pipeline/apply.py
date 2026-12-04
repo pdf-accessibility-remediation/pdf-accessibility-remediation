@@ -18,7 +18,7 @@ title, the XMP and the tags are the same as without it); Acrobat shows it under 
 """
 import sys, os, json, re, collections, hashlib, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, ocrfix  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
@@ -3677,14 +3677,74 @@ def cjk_page_reading(it, page):
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
             'changes': changes[:200]}
 
+# ================================================================== #210: a person's corrections of a page's OCR text
+# Typed beside the page image on the review page (review/ocr.py record_correction) and named by APPLY_OCR_CORRECTIONS:
+# the run's _intake/intake.json (its review.ocr_corrections), or a list of {page, text, base}. Not part of the work order.
+OCR_CORRECTED = set()                                   # pages whose correction was attached: the AI's page readings leave them alone
+
+def _ocr_corrections():
+    p = os.environ.get('APPLY_OCR_CORRECTIONS')
+    if not p: return []
+    d = json.load(open(p, encoding='utf-8'))
+    xs = d if isinstance(d, list) else ((d.get('review') or {}).get('ocr_corrections') or []) if isinstance(d, dict) else []
+    return sorted((x for x in xs if isinstance(x, dict) and isinstance(x.get('page'), int) and not isinstance(x.get('page'), bool)
+                   and 1 <= x['page'] <= len(pages) and isinstance(x.get('text'), str) and x['text'].strip()), key=lambda x: x['page'])
+
+def op_ocr_corrections(_spec=None):
+    """Each correction is a page's text as a person typed it from the scan. The page's OCR words (_page_text_ops, in
+    drawing order) are aligned with the corrected words (lib/ocrfix.plan): a word both have is left alone, and each text
+    operator whose words changed is wrapped in /Span <</ActualText (…)>> BDC … EMC carrying its share of the corrected
+    words (a word taken out: a single space, so it is not read). Spoken text only, never written into the OCR text
+    (_write_fixes spans=True): the OCR text, its fonts, the page image and the tag tree stay exactly as they were, and a
+    screen reader speaks the person's text where the OCR's stands. Runs before the page readings and OCR words: the
+    person's text wins on its page (the AI's page reading of that page is not attached), and ocr_words leaves the words
+    in its spans alone. A page whose OCR words are not the text the correction was made from (lib/ocrfix.stale) is left
+    as it was, and deferred."""
+    items = _ocr_corrections()
+    if not items: return
+    res = []
+    for it in items:
+        page = pages[it['page'] - 1]
+        r = {'page': it['page'], 'reviewer': it.get('reviewer'), 'date': it.get('date'), 'text_sha256': ocrfix.sha(it['text']),
+             'base_sha256': ocrfix.sha(it.get('base'))}
+        st = {}; cand, conts = _page_text_ops(page, state=st)
+        at = [(ci, w) for ci, (_, _, t) in enumerate(cand) for w in t.split()]
+        old = [w for _, w in at]
+        if not old: res.append({**r, 'attached': False, 'why': 'the page has no tagged OCR text'}); continue
+        if ocrfix.stale(old, ocrfix.words(it.get('base'))):
+            res.append({**r, 'attached': False, 'why': 'the page\'s OCR text is not the text the correction was made from'}); continue
+        per = collections.defaultdict(list)
+        for (ci, _w), share in zip(at, ocrfix.plan(old, ocrfix.words(it['text']))): per[ci].extend(share)
+        wrap, changes = collections.defaultdict(dict), []
+        for ci in sorted(per):
+            ckey, i, t = cand[ci]; new = ' '.join(per[ci])
+            if new.replace(' ', '') == ''.join(t.split()): continue          # the same words, a space more or less: left alone
+            wrap[ckey][i] = (new + (' ' if t[-1:].isspace() else '')) if new else ' '
+            changes.append([' '.join(t.split()), new])
+        n_rw, n_sp = _write_fixes(page, conts, wrap, st, spans=True) if wrap else (0, 0)
+        OCR_CORRECTED.add(it['page'])
+        res.append({**r, 'attached': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'spans': n_sp, 'changes': changes[:200]})
+        if changes: ok('OCR text corrected by a person: attached as spoken text', len(changes))
+    log['ocr_corrections'] = {'pages': res}
+    left = [x['page'] for x in res if not x['attached']]
+    if left:
+        log['deferred'].append({'what': f'{len(left)} correction{"" if len(left) == 1 else "s"} of the OCR text by a person not attached',
+                                'why': 'the page has no tagged OCR text, or its OCR text is not the text the correction was made from: '
+                                       'a person checks the page against the scan and corrects it again', 'pages': left})
+
 def op_page_readings(spec):
     """Each item is a whole-page AI reading of a scanned page (read_pages.py, issue #49): {page, text}. The page's OCR
     words (_page_text_ops) are paired with the reading's words in order (lib/pagereads.py); an OCR word whose reading
     differs only by its marks, or by a misreading ocr_words would also accept, gets that reading. Each changed operator
     is wrapped in /Span <</ActualText (…)>> BDC … EMC with its own text respelled. Per place, not per form: na and nā
     are both right, each where the page prints it. The OCR text, its fonts and the page stay as they were. Runs before
-    ocr_words, which leaves operators already in a span alone."""
+    ocr_words, which leaves operators already in a span alone. A page a person corrected (#210, OCR_CORRECTED) keeps the
+    person's text: its reading is not attached (log ocr_corrections.page_readings_not_attached)."""
     items = [it for it in spec or [] if isinstance(it, dict) and isinstance(it.get('page'), int) and 1 <= it['page'] <= len(pages)]
+    if OCR_CORRECTED:
+        mine = sorted({it['page'] for it in items if it['page'] in OCR_CORRECTED})
+        if mine: log.setdefault('ocr_corrections', {'pages': []})['page_readings_not_attached'] = mine
+        items = [it for it in items if it['page'] not in OCR_CORRECTED]
     res, read_as = [], {}
     for it in items:
         page = pages[it['page'] - 1]
@@ -5670,7 +5730,7 @@ def _fix_language_pass():
 
 # ================================================================== run, in a fixed order
 STEPS = [('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
-         ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
+         ('actual_text', op_actual_text), ('ocr_corrections', op_ocr_corrections), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
          ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
@@ -5679,7 +5739,7 @@ wo.setdefault('links', {})                 # links are always tied to their text
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words'}    # mechanical: run whether or not the work order asks (#176: hyphens)
+ALWAYS = {'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 for key, fn in STEPS:

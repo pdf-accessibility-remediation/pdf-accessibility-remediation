@@ -319,4 +319,4 @@ def test_finishing_a_review_passes_the_approved_drafts_to_apply(tmp_path, monkey
         seen['env'] = env; raise S.Refused('stop here')
     monkeypatch.setattr(S, '_run', fake_run)
     with pytest.raises(S.Refused, match='stop here'): S.reapply(R, {'id': '003', 'review': {}}, say=lambda *a: None)
-    assert seen['env'] == {'APPLY_CJK_CHECKED': '4,9'}
+    assert seen['env'] == {'APPLY_CJK_CHECKED': '4,9', 'APPLY_OCR_CORRECTIONS': ''}   # #210: none, set empty so none is inherited

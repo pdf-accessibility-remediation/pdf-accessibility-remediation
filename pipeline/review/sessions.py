@@ -621,12 +621,20 @@ def finish_session(R, s, rec):
     s.update(name_notes(draft, s['id']))
     s.update(status='finished', finished=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v, decisions=dec, additions=adds,
              since_start=since, carried=sum(1 for d in dec.values() if d['set_in'] != s['id']),
-             ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None)
+             ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None,
+             **ocr_corrections_at(intake))
     shutil.move(os.path.join(p['dir'], 'workorder.json'), os.path.join(p['sessions'], f'{s["id"]}.workorder.json'))
     s['workorder_sha256'] = sha_obj(load(os.path.join(p['sessions'], f'{s["id"]}.workorder.json')))
     save_session(R, s)
     tidy_open(R)
     return s
+
+def ocr_corrections_at(intake):
+    """#210: the corrections of the OCR text a session's apply carries ({ocr_corrections: [{page, reviewer, date,
+    text_sha256}]}), as the session ends; {} when there are none. The texts stay in intake.json."""
+    from . import ocr as O
+    cs = O.corrections(intake)
+    return {'ocr_corrections': [{k: c.get(k) for k in ('page', 'reviewer', 'date', 'text_sha256')} for c in cs]} if cs else {}
 
 # ------------------------------------------------------------------ the record's view of the sessions
 def first_session(R, A, PDF):
@@ -651,7 +659,7 @@ def first_session(R, A, PDF):
     s.update(name_notes(draft, sid))
     s.update(status='applied', finished=v.get('recorded'), applied=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v,
              decisions=dec, additions=draft.get('additions') or [], carried=0, since_start=[],
-             ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None,
+             ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None, **ocr_corrections_at(intake),
              version={'id': sid, 'pdf_sha256': sha_file(os.path.join(R, PDF)) if os.path.exists(os.path.join(R, PDF)) else None},
              basis={k: (basis(R) or {}).get(k) for k in ('run_id', 'digest_sha256', 'workorder_ai_sha256')})
     if os.path.exists(os.path.join(R, 'workorder.json')):
@@ -754,9 +762,11 @@ def reapply(R, s, pdf=None, say=say_):
     # so a version's "Total runtime" is the whole run's (webapp/downloads.py _runtime); applying and checks are this version's
     t = {k: v for k, v in ((rec or {}).get('timing_seconds') or {}).items() if not k.startswith('4/5')}
     from . import ocr as O                         # #119 4b: CJK drafts approved on the OCR approval are attached by apply.py
-    checked = O.cjk_checked(load(os.path.join(R, '_intake', 'intake.json')))
+    ij = os.path.join(R, '_intake', 'intake.json'); intake = load(ij)
+    checked = O.cjk_checked(intake)
+    fixes = {'APPLY_OCR_CORRECTIONS': ij if O.corrections(intake) else ''}   # #210: a person's corrections of the OCR text, as spoken text
     t['4/5 apply (no model)'] = _run(['apply.py', inp, os.path.join(W, 'workorder.json'), os.path.join(W, out)], say, 'apply (no model)',
-                                     env={'APPLY_CJK_CHECKED': ','.join(map(str, checked))})
+                                     env={'APPLY_CJK_CHECKED': ','.join(map(str, checked)), **fixes})
     t['4/5 verify (no model)'] = _run(['verify.py', inp, os.path.join(W, out)], say, 'verify (no model)', quiet=True)
     save(os.path.join(W, 'timing.json'), t)
     dg = load(os.path.join(p['audit'], 'digest.json'))

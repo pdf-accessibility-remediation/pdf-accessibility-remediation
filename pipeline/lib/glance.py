@@ -26,7 +26,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import re
-from lib import dates as D, langreq
+from lib import dates as D, langreq, ocrfix
 
 SCHEMA = 'glance/0.5'                 # 0.5 (2026-11): five safety checks, the accessibility evaluation, four statuses
 READY_SCHEMAS = ('glance/0.4', 'glance/0.5')   # written under every current base rule; 0.3 predates three of them (review 14 H1)
@@ -61,6 +61,22 @@ def ocr_verdict_row(v):
     if v.get('verdict') == SENT:
         return False, f'{SENT}{" (" + v["to"] + ")" if v.get("to") else ""} by {who}' + (f': {v["reason"]}' if v.get('reason') else '')
     return v.get('verdict') == 'approved', f'{"approved" if v.get("verdict") == "approved" else "not approved"} by {who}: {v.get("reason")}'
+
+def corrections_waiting(intake, record):
+    """#210: the corrections of the OCR text (intake review.ocr_corrections, review/ocr.py) the PDF on disk does not carry,
+    as (waiting, left_out): waiting, the pages not in record.json apply.ocr_corrections as attached with the same text
+    (lib/ocrfix.sha), which the next apply attaches; left_out, the pages whose correction, this same text made from the
+    same page text (base_sha256, when the log has it), the last apply left out (the page's OCR text is not the text it was made from), which a person corrects again. Ready to ship waits
+    for both: a person saw the text was wrong."""
+    log = {x.get('page'): x for x in (((record or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if isinstance(x, dict)}
+    waiting, left_out = [], []
+    for c in ((intake or {}).get('review') or {}).get('ocr_corrections') or []:
+        if not isinstance(c, dict) or not isinstance(c.get('page'), int): continue
+        x = log.get(c['page']) or {}
+        if x.get('text_sha256') != c.get('text_sha256') or x.get('base_sha256', ocrfix.sha(c.get('base'))) != ocrfix.sha(c.get('base')):
+            waiting.append(c['page'])                  # not this correction (another text, or saved again over a changed page)
+        elif not x.get('attached'): left_out.append(c['page'])
+    return sorted(waiting), sorted(left_out)
 
 def ocr_layer_finding(intake):
     """A few words on what the OCR-layer test found, for the ready-to-ship line."""
@@ -367,6 +383,12 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             ocr_txt = f'{"Approved" if ocr_ok else "Not Approved"} ({v.get("reviewer")} on {D.day(v.get("date"))})'
         else: ocr_ok, ocr_txt = False, ('Not Reviewed (' + '; '.join(x for x in [f'OCR text on {pages_text(ocr_pages, labels)}' if ocr_pages else None,
                                          f'the existing OCR layer is {ocr_layer_finding(intake)}' if flagged else None] if x) + ')')
+        waiting, left_out = corrections_waiting(intake, record)   # #210: a person's corrections the PDF on disk doesn't carry
+        if waiting or left_out:
+            ocr_ok, ocr_txt = False, '; '.join([ocr_txt] + ([f'corrections of the OCR text not in this PDF yet: {pages_text(waiting, labels)} '
+                                                             '(finish a review of this book to attach them)'] if waiting else [])
+                                               + ([f'corrections of the OCR text that could not be attached: {pages_text(left_out, labels)} '
+                                                   '(the page\'s OCR text changed: check it against the scan and correct it again)'] if left_out else []))
     else:
         ocr_ok, ocr_txt = True, 'Not Applicable'        # no OCR text added, and no flagged OCR layer (Patrick, 2026-11-01)
     def ran(x): return isinstance(x, dict) and 'not_run' not in x and x.get('rules') is not None

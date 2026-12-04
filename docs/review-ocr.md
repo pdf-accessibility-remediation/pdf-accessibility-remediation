@@ -7,13 +7,13 @@ nav_order: 5
 
 # The OCR text on the review page
 
-When a PDF's text came from OCR, a reviewer approves that text, or not, on the review page. This page explains what the OCR Text section shows and how its verdict is recorded. Internals are at the end, under [For developers](#for-developers).
+When a PDF's text came from OCR, a reviewer approves that text, or not, on the review page, and can correct the text of a page where it differs from the scan. This page explains what the OCR Text section shows, how its verdict is recorded, and how a correction is made and attached. Internals are at the end, under [For developers](#for-developers).
 
 ## The OCR text
 
 A PDF whose OCR text needs a reviewer's approval has an **OCR Text** section on the review page, after **Session Notes**. That happens when intake added OCR text, or flagged the PDF's existing OCR layer (doubtful, unusable, missing diacritics, or not checked).
 
-Approving it is part of "Ready to ship?", because a person must approve AI and OCR output before it ships. The text is shown as OCR read it, and is never edited on the page: the verdict approves or rejects the text as it is.
+Approving it is part of "Ready to ship?", because a person must approve AI and OCR output before it ships. The text is shown as OCR read it. Where a page's text differs from its image, the reviewer can type the page's text as the scan prints it ([Correcting a page's text](#correcting-a-pages-text)): screen readers then read the person's text, and the OCR text itself and the page image stay as they are. The verdict approves or rejects the text with its corrections.
 
 ### What the section shows
 
@@ -60,9 +60,35 @@ During a first review (`REVIEW=1`, before the run is applied), only intake's rec
 
 In the section's grey helper lines, the names of buttons, choices and sections are in semi-bold, without quotes (elsewhere on the pages such names are in quotes). Each radio button is centred on its choice's name.
 
+### Correcting a page's text
+
+**Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's OCR text one printed line to a line, in the order a screen reader meets it. The reviewer changes the words that differ from the image and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
+
+A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict, and leaves the verdict as it is. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept.
+
+**What a screen reader then reads.** The correction is attached the next time the review is finished (**Finish Review**, or the next Review Again of a run reviewed on the OCR-only page). Each piece of the OCR text whose words the person changed is given the person's words as spoken text (ActualText), so screen readers read the corrected words in its place. Nothing else changes: the OCR text underneath (what is found, selected and copied), its fonts, the page image, the tags, headings, tables, alt text and language tags. The Finish dialog names the pages whose corrections it attaches.
+
+**Which pages are corrected.** A corrected page's heading ends "· Corrected", and the side list marks it **Corrected**. **Corrected Pages**, under **Current Verdict**, links to each, with where its correction stands. Under the page's **Corrected Text** a line says "Corrected by Kim on December 3, 2026." and then one of:
+- "Saved. Finish Review attaches it." (or, on the OCR-only page, "It is attached the next time a review of this book is finished.")
+- "In the current result: screen readers read this text."
+
+On Review Again, the corrections are there to read, edit or remove.
+
+**Ready to ship?** stays no while a correction is saved but not in the PDF: "corrections of the OCR text not in this PDF yet: PDF 12 (finish a review of this book to attach them)". review.md has an "OCR text corrected by a person" row, and a section with each page, who corrected it and when, and examples of what changed.
+
+**When a correction is not attached.** If a page's OCR text is no longer the text the correction was typed against (the PDF changed underneath it), the correction is left out. review.md's row and the page's **Corrected Text** say so, and "Ready to ship?" says "corrections of the OCR text that could not be attached: PDF 12 (the page's OCR text changed: check it against the scan and correct it again)". Saving it again, against the page's text as it is now, attaches it at the next Finish. A page with no tagged OCR text cannot be corrected.
+
+**AI page readings.** When the AI also read a corrected page (its reading of the page, [CJK OCR](cjk-ocr.md) or [OCR words](ocr-words.md)), the person's text takes the place of the AI's reading on that page, and the box says so. The AI's readings and REOCR stay as they are on the other pages.
+
+**Known limit.** The person's words are spoken text (ActualText) on the OCR words, and the OCR text itself is never changed. Chrome's PDF reader gives the person's words. Acrobat's Read Out Loud, and selecting and copying in Acrobat, skip spoken text placed inside the OCR layer's own marked content and give the OCR text underneath: the same limit #49 found, which is why the AI's page readings rewrite the OCR text where they can.
+
+Whether a correction by a person meets the rule that a person approves OCR output before it ships is for the sponsors to confirm.
+
 ### Without a review session
 
 `python3 review_ocr.py <run> --serve` opens the same section alone: the OCR-only page. Use it for runs that cannot be reviewed again, or to record a verdict without opening a session. The app's run page has **Review OCR Text** for it.
+
+Corrections are made here the same way. They wait for the next Review Again of the run, which attaches them; **Ready to ship?** says they are waiting.
 
 On this page, **Finish OCR Review** takes the place of Record Verdict. It records the verdict, closes the page and goes back to the run page, whose report already shows the verdict. From a terminal, the page says so and the terminal prints "closed". **Close Without a Verdict** closes it with none.
 
@@ -82,5 +108,25 @@ OCR text verdicts are kept in one record, `intake.review.ocr_text_approved`, in 
 The review page's **OCR Text** section writes it, and `review_ocr.py` writes the same record through the same code (see [Intake](intake.md)), via `review/ocr.py`. The latest verdict wins; earlier ones are kept under `history`.
 
 Record Verdict writes `_intake/intake.json` (and intake.md), and for a finished run `record.json`. The OCR section's page images are read with pdfplumber. The OCR-only page's images go to a temporary folder, not the run, and a `reviews/` folder it had to make for its lock is removed when it closes.
+
+### The corrections record (#210)
+
+A page's correction is kept in `intake.review.ocr_corrections` in `_intake/intake.json`, one per page in page order, and copied to `record.json`'s `intake` for a finished run. Each holds:
+- `page`, `text` (as typed, each line's end spaces removed, at most 20,000 characters), `text_sha256` (of its words, spaces folded: `lib/ocrfix.sha`), `reviewer`, `date`
+- `base`: the page's text as the box showed it, read by the review server (`Text.flow`: `lib/ocrfix.flow` over pdfplumber's tagged, non-artifact characters, in drawing order), never sent by the page
+- `via`, `session` and `recorded`, as for a verdict
+
+A replaced correction goes to `ocr_corrections_history` with `replaced`; a removed one with `removed`, `removed_by` and `removed_in`. `review/ocr.py`'s `record_correction` is the one writer, under the same locks as a verdict (`POST /ocr-correction` on the page). It refuses a page outside the section, a missing name, an empty or too long text, a text whose words are the OCR's own, and a page with no tagged text, each in plain words.
+
+**Attaching it.** `apply.py` reads the corrections from the file `APPLY_OCR_CORRECTIONS` names, not from the work order. `run_api.sh`, Review Again (`review/sessions.py reapply`) and the draft PDF pass the run's `_intake/intake.json`. Its `ocr_corrections` step runs before `page_readings`:
+- It lines the page's OCR words up with the corrected words (`lib/ocrfix.plan`): words both have stay with their own word, replaced runs share the new words in order, and added words go with the word before.
+- It wraps each text operator whose words changed in `/Span <</ActualText (…)>> BDC … EMC` with its share (`_write_fixes`, spans only, never the in-place rewrite of #49).
+- A page whose OCR words match `base` less than 60% (`lib/ocrfix.stale`) is left out and deferred.
+
+The log's `ocr_corrections.pages` records each page (`text_sha256`, `base_sha256`, then `attached`, `changed`, `spans`, `changes`, or `why`), and `page_readings_not_attached` the corrected pages whose AI reading was skipped. `report.py` writes the row and section from it. A session's record keeps the corrections it applied (`ocr_corrections`: page, reviewer, date, fingerprint).
+
+**Ready to ship.** `lib/glance.py`'s `corrections_waiting` compares the log with the intake's corrections. A correction whose text (`text_sha256`) or starting text (`base_sha256`) is not in the log is waiting for the next apply; one the log left out with both the same is to be corrected again.
+
+verify.py needs nothing new: ActualText spans change neither the page image nor the extracted text.
 
 **Only one writer at a time:** the page and `review_ocr.py` take the same lock on `_intake/`, so their writes never interleave. For a finished run, `review_ocr.py` is also refused while a review page of the run is open or an apply runs (`reviews/.lock`). During a first review (`REVIEW=1`, no `record.json` yet) only the `_intake/` lock applies.
