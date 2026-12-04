@@ -980,6 +980,8 @@ box.addEventListener('click', async e => {
     } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
     return;
   }
+  const lockBtn = act === 'review' || act === 'ocr';
+  if (lockBtn) { if (b.disabled) return; b.disabled = true; }
   try {
     let s, r;
     if (act === 'stop') {
@@ -1028,6 +1030,7 @@ box.addEventListener('click', async e => {
     await poll(true);
     const hd = $('jh-' + r.job.id); if (hd) hd.focus();
   } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
+  finally { if (lockBtn && b.isConnected) b.disabled = false; }
 });
 
 // ---------------------------------------------------------------- following the jobs

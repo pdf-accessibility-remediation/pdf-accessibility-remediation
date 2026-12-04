@@ -43,6 +43,48 @@ def test_the_suggestion(sc, pages, viet, others, want, ask, found):
 def test_ipa_letters_are_latin():
     assert not intake.other_letters('ɛ ŋ ʔ ā ʻ') and intake.other_letters('Москва')['CYRILLIC'] == 6
 
+def test_scan_sample_order_sizes_trim_and_spread():
+    """#91: target = min(12, 5 + n // 25), front/back trim when pages remain to spare, midpoint fallback, 2x cap."""
+    assert intake.scan_sample_order([]) == (0, 0, [])
+    t, cap, order = intake.scan_sample_order([1, 2, 3])
+    assert (t, cap, order) == (5, 3, [1, 2, 3])
+    t, cap, order = intake.scan_sample_order([1, 381, 382, 383, 384, 385, 386])   # sojourners: cover & back skipped first
+    assert (t, cap) == (5, 7) and order[:5] == [381, 382, 383, 384, 385] and set(order[5:]) == {1, 386}
+    t, cap, order = intake.scan_sample_order(list(range(1, 55)))                  # 54 scans: target 7, trim 3
+    assert (t, cap) == (7, 14) and len(order) == 54 and len(set(order)) == 54
+    assert all(4 <= p <= 51 for p in order[:7])                                   # first pass skips 1..3 and 52..54
+    assert set(order[-6:]) == {1, 2, 3, 52, 53, 54}                               # trimmed edges tried last
+    assert order[7] > 15 and order[7] < 40                                        # midpoint fallback isn't clustered at start
+    t, cap, order = intake.scan_sample_order(list(range(1, 501)))                 # 500 scans: capped at 12 / 24 tries
+    assert (t, cap) == (12, 24) and len(order) == 500 and len(set(order)) == 500
+
+def test_scripts_seen_counts_only_readable_and_caps_picture_books(tmp_path, monkeypatch):
+    """#91 + review 02 M1: picture/unreadable pages don't count toward the readable target and never feed osd/found_;
+    all-picture books stop at max_tries (no Tesseract needed: CI-safe)."""
+    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, path: None)
+    # 12 scanned pages: first pass has 2 unreadable noise hits (low-conf Japanese & Cyrillic) + 3 readable Latin,
+    # fallback fills the remaining 2 readable Latin pages -> stops at 5 readable (7 tried total).
+    noise = {5: {'script': 'Japanese', 'orient_conf': 0.5, 'script_conf': 0.1},   # under OSD_CJK_CONF (1.5)
+             9: {'script': 'Cyrillic', 'orient_conf': 2.0, 'script_conf': 0.2}}   # under OSD_TEXT_CONF (4.0)
+    called = []
+    def fake_osd(img):
+        p = int(os.path.basename(img).removeprefix('osd').removesuffix('.png'))
+        called.append(p)
+        return noise.get(p, {'script': 'Latin', 'orient_conf': 10.0, 'script_conf': 2.0})
+    monkeypatch.setattr(intake, 'osd_detail', fake_osd)
+    detail = []
+    sc, viet, osd, found_ = intake.scripts_seen(None, [], list(range(1, 13)), str(tmp_path), detail=detail)
+    assert len(called) == 7 and len(detail) == 7                                  # 5 readable + 2 unreadable checked
+    assert osd == {'Latin': 5} and found_ == {'Latin': 5}                         # M1: low-conf noise excluded from osd/found_
+    assert any(d['page'] == 5 and d['script'] == 'Japanese' for d in detail)      # detail still keeps every checked page
+    # All-picture book of 40 scanned pages (target 6, max_tries 12): stops at 12 tries with empty osd/found_
+    called.clear(); detail.clear()
+    monkeypatch.setattr(intake, 'osd_detail', lambda img: (called.append(img), {'script': 'Korean', 'orient_conf': 0.4, 'script_conf': 0.1})[1])
+    sc, viet, osd, found_ = intake.scripts_seen(None, [], list(range(1, 41)), str(tmp_path), detail=detail)
+    assert len(called) == 12 and len(detail) == 12 and not osd and not found_
+    r = intake.suggest_language(sc, viet, detail)
+    assert r['found'] == 'none' and not r['ask'] and r['evidence']['scans_with_no_text'] == 12
+
 def test_no_question_when_the_language_does_not_matter(setup):
     s = settings(setup); R = setup / 'runs' / 'bk' / 'r1'
     lj(R, ask=False, found='none', suggestion='eng')

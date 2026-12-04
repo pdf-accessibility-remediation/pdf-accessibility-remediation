@@ -232,6 +232,42 @@ def test_status_groups(row, g):
     """D6 (Patrick, 2026-11-06): Done is Ready or Shipped only; an interrupted run is In Progress, not Failed."""
     assert HM.group_of(row) == g
 
+def test_active_review_and_ocr_jobs_stay_in_progress_until_past_finish(setup):
+    """UI Fix 2 + review 02 M2: active review / ocr server jobs stay in plain 'In Progress' on the home page (single runs
+    and batches), switching to 'Processing' once a running review is past Finish; non-person jobs remain 'Processing'."""
+    from webapp import jobs
+    s = S(setup)
+    for name, kind, st in (('revq', 'review', 'queued'), ('revr', 'review', 'running'),
+                           ('ocrq', 'ocr', 'queued'), ('ocrr', 'ocr', 'running')):
+        R = setup / 'runs' / 'bk' / name; R.mkdir(parents=True)
+        (R / 'workorder.ai.json').write_text('{}')
+        j = jobs.create(s['jobs'], kind, f'bk/{name}', ['true'], {}, counted=False, R=str(R))
+        if st == 'running': jobs.update(s['jobs'], j['id'], status='running', started='2026-12-01T10:00:00')
+    # Finished run with a Review Again job past Finish -> Processing (M2)
+    Rp = setup / 'runs' / 'bk' / 'past'; (Rp / 'reviews' / 'sessions').mkdir(parents=True)
+    (Rp / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf'}}))
+    (Rp / 'reviews' / 'sessions' / '002.json').write_text(json.dumps({'id': '002', 'status': 'finished', 'finished': '2026-12-01T10:05:00'}))
+    jp = jobs.create(s['jobs'], 'review', 'bk/past', ['true'], {}, counted=False, R=str(Rp))
+    jobs.update(s['jobs'], jp['id'], status='running', started='2026-12-01T10:00:00')
+    # Batch with one PDF whose review page is open -> batch stays 'in-progress'
+    Rb = setup / 'runs' / 'batches' / 'b1' / 'x'; Rb.mkdir(parents=True)
+    (Rb / 'workorder.ai.json').write_text('{}')
+    jb = jobs.create(s['jobs'], 'review', 'batches/b1/x', ['true'], {}, counted=False, R=str(Rb))
+    jobs.update(s['jobs'], jb['id'], status='running', started='2026-12-01T10:00:00')
+    # Non-person apply job -> Processing
+    Ra = setup / 'runs' / 'bk' / 'app'; Ra.mkdir(parents=True)
+    (Ra / 'workorder.ai.json').write_text('{}')
+    jobs.create(s['jobs'], 'apply', 'bk/app', ['true'], {}, R=str(Ra))
+    idx = HM.index(s)
+    by = {r['run']: r for r in idx['runs']}
+    for name in ('revq', 'revr', 'ocrq', 'ocrr'):
+        assert HM.group_of(by[f'bk/{name}']) == 'in-progress' and not by[f'bk/{name}'].get('active')
+    assert HM.group_of(by['bk/past']) == 'processing' and by['bk/past']['status'] == 'Running'
+    assert HM.group_of(by['bk/app']) == 'processing'
+    assert {b['label']: b for b in idx['batches']}['b1']['group'] == 'in-progress'
+    html_page = HM.page(s)
+    assert '<span class="hm-pill hm-g-in-progress">In Progress</span>' in html_page
+
 def test_workspace_switch_filter_and_pills(app):
     t = app['t']; s = S(t)
     page = get(app['port'], '/')[1].decode()

@@ -339,7 +339,7 @@ def test_codes_only_in_the_status_and_the_list():
     import re
     page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
     assert len(re.findall(r'langCode\(', page)) == 3        # its definition, the status's val() and the status of an added word form (#176 round 08)
-    assert "'<div class=\"lang-meta lang-status\">' + esc(langNameOf((a.value || {}).lang)) + langCode(" in page   # round 12: no "Added by a person: "
+    assert "'<div class=\"lang-meta lang-status\">' + langAddedStatusHtml(a) + '</div>'" in page and "return esc(langNameOf(v.lang)) + langCode(v.lang) + plTxt;" in page   # round 12: no "Added by a person: "
     assert "const val = (name, code) => esc(name || code || '') + langCode(name ? code : '');" in page
     assert "'>' + esc(x.name) + ' · ' + esc(x.code) + '</option>'" in page             # the list keeps "Japanese · ja"
 

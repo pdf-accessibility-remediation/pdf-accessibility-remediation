@@ -1691,6 +1691,32 @@ def word_form_view(res, others=(), search=None, released=()):
         r['places'] = [{k: v for k, v in p.items() if k != 'rows'} for p in r['places'][:addform.SHOWN]]
     return r
 
+def added_totals(saved, items, search, base_more=None):
+    """UI Fix 3 (review 02 L2): copy base_more (untag['added_more']) without mutating nested dicts, and fill 'total'
+    taggable places via addform.Search for any older saved 'language_form' addition lacking a positive value.total.
+    search may be a Search instance or a zero-arg factory, called lazily only when an older addition needs it."""
+    out = {k: dict(v) for k, v in (base_more or {}).items() if isinstance(v, dict)}
+    adds = [a for a in (saved.get('additions') or []) if isinstance(a, dict) and a.get('kind') == 'language_form'
+            and isinstance(a.get('target'), str) and a['target'].strip()] if isinstance(saved, dict) else []
+    def has_total(a):
+        t_ = (a.get('value') or {}).get('total') if isinstance(a.get('value'), dict) else None
+        return not isinstance(t_, bool) and isinstance(t_, (int, float)) and t_ > 0
+    need = [a for a in adds if not has_total(a)]
+    if not need: return out
+    s = search() if callable(search) else search
+    if s is None: return out
+    decs = saved.get('decisions') if isinstance(saved.get('decisions'), dict) else {}
+    released = released_keys(items, decs)
+    for a in need:
+        t = a['target']
+        others = [x for x in adds if x is not a and x.get('target') != t]
+        try:
+            res = word_form_view(s.find(t), others, s, released)
+            if res.get('state') == 'found' and isinstance(res.get('ok'), int) and res['ok'] > 0:
+                out.setdefault(t, {})['total'] = res['ok']
+        except Exception: pass
+    return out
+
 def unreviewed(items, decisions):
     return [it['id'] for it in items if not (decisions.get(it['id']) or {}).get('status')
             or (it.get('kind') == LANG_KIND and not group_ok(it, decisions.get(it['id'])))]     # #124: a group approval it doesn't qualify for

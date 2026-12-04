@@ -1521,24 +1521,6 @@ def other_letters(text):
         if w not in ('LATIN', 'CJK', 'HIRAGANA', 'KATAKANA', 'HANGUL', 'MODIFIER', 'HALFWIDTH', 'FULLWIDTH'): c[w] += 1
     return c
 
-def scripts_seen(doc, text_pages, scan_pages, tmp, detail=None, others=None):
-    """3.7: the scripts in the text layer (every 40th text page or so) and Tesseract's script detection on up to 5
-    image-only pages: (text-layer script counts, Vietnamese letters, OSD's script names, OSD's scripts as kana / hangul /
-    han). The one reader of a book's scripts: intake's own OCR language choice and the --languages pass use it."""
-    sc = collections.Counter(); viet = 0
-    step = max(1, len(text_pages) // 40)
-    for i in text_pages[::step]:
-        t_ = doc[i - 1].get_textpage().get_text_range(); sc += scripts(t_); viet += sum(1 for ch in t_ if ch in VIET_LETTERS)
-        if others is not None: others += other_letters(t_)
-    osd = collections.Counter()
-    for i in scan_pages[:: max(1, len(scan_pages) // 5)][:5]:
-        img = os.path.join(tmp, f'osd{i}.png'); render(doc, i - 1, OCR_DPI, img)
-        d = osd_detail(img); s = d['script']
-        if detail is not None: detail.append({'page': i, **d})          # --languages: each sampled page's reading
-        if s: osd[s] += 1
-    found_ = collections.Counter({OSD_SCRIPTS.get(s, s): n for s, n in osd.items()})   # "Korean" and "Hangul" alike
-    return sc, viet, osd, found_
-
 OSD_TEXT_CONF = 4.0     # --languages: Tesseract's orientation confidence at or above this = the scanned page has text to read.
                         #   Calibrated 2026-11-07 on 14 sampled pages of 7 books: text pages 4.7–20 (sojourners' and
                         #   expedition's Latin pages, a Korean scan 12.8); covers, pictures and Part openers with a few
@@ -1555,14 +1537,75 @@ TEXT_CJK_MIN, TEXT_OTHER_MIN, TEXT_OTHER_SHARE = 5, 50, 0.05   # text-layer lett
                                        #   character, or the Greek letters of a math book (under 5% of its letters), don't
                                        #   make the language matter
 
+def osd_readable(d):
+    """#91: whether Tesseract's script reading counts as a scanned page with text to read (shared by scripts_seen and
+    suggest_language so the two cannot drift)."""
+    return bool((d.get('orient_conf') or 0) >= OSD_TEXT_CONF
+                or (OSD_SCRIPTS.get(d.get('script')) and (d.get('orient_conf') or 0) >= OSD_CJK_CONF))
+
+def _midpoint_order(xs):
+    """Order remaining pages spread across the list (binary-subdivision midpoint order), never clustered at the front."""
+    if not xs: return []
+    out, q = [], collections.deque([(0, len(xs) - 1)])
+    while q:
+        lo, hi = q.popleft()
+        if lo > hi: continue
+        mid = (lo + hi) // 2
+        out.append(xs[mid])
+        if lo <= mid - 1: q.append((lo, mid - 1))
+        if mid + 1 <= hi: q.append((mid + 1, hi))
+    return out
+
+def scan_sample_order(scan_pages):
+    """#91: (target, max_tries, ordered_pages) for OSD sampling on scanned pages.
+    target = min(12, 5 + len(scan_pages) // 25) readable pages; skips up to 3 front and 3 back scanned pages when pages
+    remain to spare; spreads the first pass evenly across the interior, then visits remaining interior pages in midpoint
+    order and skipped edge pages last; caps total OSD attempts at min(len(scan_pages), target * 2)."""
+    n = len(scan_pages)
+    if not n: return 0, 0, []
+    target = min(12, 5 + n // 25)
+    trim = min(3, (n - target) // 2) if n > target else 0
+    interior = list(scan_pages[trim:n - trim] if trim else scan_pages)
+    edges = list(scan_pages[:trim]) + (list(scan_pages[n - trim:]) if trim else [])
+    if len(interior) <= target: first = list(interior)
+    elif target == 1: first = [interior[len(interior) // 2]]
+    else: first = [interior[round(i * (len(interior) - 1) / (target - 1))] for i in range(target)]
+    seen = set(first)
+    rest = [p for p in interior if p not in seen]
+    return target, min(n, target * 2), first + _midpoint_order(rest) + edges
+
+def scripts_seen(doc, text_pages, scan_pages, tmp, detail=None, others=None):
+    """3.7: the scripts in the text layer (every 40th text page or so) and Tesseract's script detection on scanned pages
+    (#91: 5–12 readable pages, skipping covers/back matter when pages remain to spare, capped at 2x target tries):
+    (text-layer script counts, Vietnamese letters, OSD's script names, OSD's scripts as kana / hangul / han).
+    The one reader of a book's scripts: intake's own OCR language choice and the --languages pass use it."""
+    sc = collections.Counter(); viet = 0
+    step = max(1, len(text_pages) // 40)
+    for i in text_pages[::step]:
+        t_ = doc[i - 1].get_textpage().get_text_range(); sc += scripts(t_); viet += sum(1 for ch in t_ if ch in VIET_LETTERS)
+        if others is not None: others += other_letters(t_)
+    osd = collections.Counter()
+    target, max_tries, order = scan_sample_order(scan_pages)
+    readable, tried = 0, 0
+    for i in order:
+        if readable >= target or tried >= max_tries: break
+        img = os.path.join(tmp, f'osd{i}.png'); render(doc, i - 1, OCR_DPI, img)
+        d = osd_detail(img); s = d['script']; tried += 1
+        if detail is not None: detail.append({'page': i, **d})          # --languages: each sampled page's reading
+        if osd_readable(d):                                             # review 02 M1: low-conf noise never feeds main()'s found_/cjk_seen
+            readable += 1
+            if s: osd[s] += 1
+    found_ = collections.Counter()
+    for s, n in osd.items(): found_[OSD_SCRIPTS.get(s, s)] += n         # "Korean" and "Hangul" alike
+    return sc, viet, osd, found_
+
 def suggest_language(sc, viet, pages, others=None):
     """Whether the OCR language matters for the pages to be OCR'd, and the suggestion (#45 D4, part 1 of #37; Patrick,
     2026-11-07): ask when kana, Hangul, Vietnamese letters, Chinese characters, another script, more than one script, or
     text whose script couldn't be told is seen; don't ask for the Latin script only, or when no text was found on the
     sampled scanned pages (a cover, a picture): those are OCR'd as English, as before. Japanese and Chinese are never
     guessed. pages: osd_detail() per sampled scanned page. "Latin only" and "no text found" are kept apart in `found`."""
-    seen = [d for d in pages if (d.get('orient_conf') or 0) >= OSD_TEXT_CONF
-            or (OSD_SCRIPTS.get(d.get('script')) and (d.get('orient_conf') or 0) >= OSD_CJK_CONF)]
+    seen = [d for d in pages if osd_readable(d)]
     def kind(d):                                        # 18-N2 (Patrick, 2026-11-07): a "Japanese" reading under OSD_TEXT_CONF
         k = OSD_SCRIPTS.get(d['script'], d['script'])   #   counts as Chinese characters: asked, nothing preselected (never
         return 'han' if k == 'kana' and (d.get('orient_conf') or 0) < OSD_TEXT_CONF else k   #   guess Japanese vs Chinese)

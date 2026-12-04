@@ -381,3 +381,51 @@ def test_the_app_refuses_to_start_without_verapdf(setup):
     settings(setup, tools={'VERAPDF': stub_vera(str(setup), answer='nope')})
     r = subprocess.run([sys.executable, 'app.py', '--config', str(setup / 'app.json'), '--no-browser'], cwd=HERE, env=env, capture_output=True, text=True, timeout=60)
     assert r.returncode != 0 and 'veraPDF missing' in r.stderr
+
+def test_review_and_ocr_jobs_reuse_identical_active_job(setup):
+    """UI Fix 1 + review 02 L1: clicking "Open the Review Page" / "Review Again" / "Review OCR Text" while an identical
+    job is already waiting or running reuses that job (even while reviews/.lock is held) instead of flashing "already
+    waiting"; mismatched options, past-Finish reviews, and non-review jobs still refuse."""
+    from webapp import runs
+    s = settings(setup)
+    # 1. Waiting run: start_first_review reuses queued and running job (even with reviews/.lock held)
+    R = setup / 'runs' / 'w' / 'r1'; (R / 'reviews').mkdir(parents=True)
+    (R / 'workorder.ai.json').write_text('{}'); (R / 'review_items.json').write_text('{}')
+    j1 = runs.start_first_review(s, 'w/r1', str(R), 8760)
+    assert runs.start_first_review(s, 'w/r1', str(R), 8760)['id'] == j1['id']
+    other = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)', 'review_workorder.py'])
+    try:
+        (R / 'reviews' / '.lock').write_text(json.dumps({'pid': other.pid, 'since': '2026-12-01T10:00:00', 'what': 'reopen'}))
+        jobs.update(s['jobs'], j1['id'], status='running', started='2026-12-01T10:00:00')
+        assert runs.start_first_review(s, 'w/r1', str(R), 8760)['id'] == j1['id']      # L1: checked before busy()
+        # Past Finish on a reopened review (session finished after started): not reused; refused as busy
+        (R / 'reviews' / 'sessions').mkdir(parents=True)
+        (R / 'reviews' / 'sessions' / '002.json').write_text(json.dumps({'id': '002', 'status': 'finished', 'finished': '2026-12-01T10:05:00'}))
+        with pytest.raises(ValueError, match='Someone is already reviewing this run'):
+            jobs.create(s['jobs'], 'review', 'w/r1', j1['argv'], j1['env'], counted=False, R=str(R), reuse_same=True)
+    finally: other.kill(); other.wait()
+    # Non-review job active: start_first_review still refuses
+    R_busy = setup / 'runs' / 'w' / 'r2'; (R_busy / 'reviews').mkdir(parents=True)
+    (R_busy / 'workorder.ai.json').write_text('{}'); (R_busy / 'review_items.json').write_text('{}')
+    fake(setup, s, 'w/r2', R=str(R_busy))
+    with pytest.raises(ValueError, match='One job at a time per run'): runs.start_first_review(s, 'w/r2', str(R_busy), 8760)
+    # 2. Unpinned finished run: pin->review reuses identical then.argv, refuses different src (L1)
+    import hashlib
+    R_pin = setup / 'runs' / 'p' / 'r1'; (R_pin / 'source').mkdir(parents=True)
+    raw = b'%PDF-1.4\n'
+    (R_pin / 'source' / 'bk.pdf').write_bytes(raw)
+    (R_pin / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf', 'sha256': hashlib.sha256(raw).hexdigest()}}))
+    jp1 = runs.start_review(s, 'p/r1', str(R_pin), 8760)
+    assert jp1['kind'] == 'pin' and runs.start_review(s, 'p/r1', str(R_pin), 8760)['id'] == jp1['id']
+    with pytest.raises(ValueError, match='One job at a time per run'): runs.start_review(s, 'p/r1', str(R_pin), 8760, src='ai')
+    # 3. Review OCR Text reuses active ocr job
+    R_ocr = setup / 'runs' / 'o' / 'r1'; (R_ocr / '_intake').mkdir(parents=True)
+    (R_ocr / '_intake' / 'intake.pdf').write_bytes(b'%PDF-1.4\n')
+    (R_ocr / '_intake' / 'intake.json').write_text(json.dumps({'status': 'done', 'ocr': {'pages_with_ocr_text': [1]}}))
+    jo1 = runs.start_ocr(s, 'o/r1', str(R_ocr), 8760)
+    assert runs.start_ocr(s, 'o/r1', str(R_ocr), 8760)['id'] == jo1['id']
+    # 4. Client guard in panel.js disables review/ocr button while in flight and restores in finally
+    js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
+    assert "const lockBtn = act === 'review' || act === 'ocr';" in js
+    assert 'if (lockBtn) { if (b.disabled) return; b.disabled = true; }' in js
+    assert 'finally { if (lockBtn && b.isConnected) b.disabled = false; }' in js
