@@ -239,7 +239,7 @@ The app asks for the language of scanned pages only when it matters ([The home p
 - Japanese kana (suggests `jpn+eng`)
 - Korean Hangul (`kor+eng`)
 - Vietnamese letters (`vie+eng`)
-- Han characters with no kana, or more than one CJK script: nothing suggested, never guessed
+- Han characters with no kana, or more than one CJK script: nothing suggested locally, never guessed (the app can ask the AI for a suggestion: [The AI language check](#the-ai-language-check))
 - another script, such as Cyrillic or Greek. A math book's Greek doesn't count, and IPA and other Latin extensions count as Latin.
 - a scanned page with text whose script couldn't be told
 
@@ -254,6 +254,17 @@ A weak "Japanese" reading counts as Han characters: asked, with nothing preselec
 **Latin-script scans are OCR'd as English.** On a scan the app sees only the script, not the language, so a Hawaiian, Ilokano or Bikol scan is read with `eng`, as before this question existed. Lost ʻokina or kahakō are then caught at "OCR Text Approval" (a person reads the OCR text). The catalogue language (part 2 of #37, intake: suggest the OCR language) is the later fix.
 
 `run_api.sh` runs it when `ASK_LANG=1` and no `OCR_LANG` is set. It stops with exit 4 only when pages need OCR and their language matters, so the app can ask it. The full intake's CJK check still runs afterwards, as above, and still stops a PDF whose pages to OCR hold CJK text.
+
+### The AI language check
+
+"Suggest Language with AI" on the run page (#211 (Intake: suggest OCR language with a small vision-AI check when local detection cannot tell Chinese from Japanese)) is `suggest_ocr_lang.py`, run by the app in two jobs: a free `--dry-run` estimate, then the paid request through Spend. It is offered whenever "Language of the Scanned Pages" shows with nothing preselected on a single run: the language question (Han-only, mixed or another script), intake's CJK stop, and the re-OCR stop.
+
+- **Pages:** up to 4, in one request. First spread evenly over the pages the local check flagged (the sampled scans Tesseract read as Chinese, Japanese or Korean; the CJK stop's pages; the pages whose images show CJK the OCR text lacks), then topped up from evenly spaced interior scanned pages (up to 3 left out at each end), never a sampled page read as holding no text. Each is drawn at 150 DPI with its long side at most 1,500 px, saved as `_intake/ai_lang_pages/p<N>.jpg`.
+- **Model:** `anthropic/claude-sonnet-5.5` (`OCR_LANG_AI_MODEL`; Claude models only, like the other limits). Calibrated free of errors on 28 books at 3, 6 and 10–12 pages: 27 right and 1 none (a glossary that mixes Japanese and Chinese place names), no wrong answer (handoff/209-index-bib-and-211-ai-lang/03).
+- **Prompt:** `prompts/ocr_lang_v1.md`, with the languages this question offers (the installed OCR choices). It never picks between Chinese and Japanese on a few characters the two share, and answers none for substantial passages in two CJK languages.
+- **Answer:** strictly one of the codes offered, or none. Another code, a reply not in the form asked for, or an empty reply is read as none, with a note.
+- **Cost:** worst case from the model's prices and the images' sizes, held to `OCR_LANG_MAX_USD` (default $0.10) and to the PDF's limit. Spend's fingerprint covers the PDF, the pages and their images, the model, the prompt and the languages, so a check that changed since its estimate is refused.
+- **Files:** `_intake/ai_lang_estimate.json` (the estimate) and `_intake/ai_lang_suggestion.json` (the answer, its reason, pages, model, prompt hash and cost), kept with the intake. The cost counts toward `BOOK_MAX_USD` (`lib/costs.py` `book_spent`), and appears in `record.json` (`ocr_lang_ai`, and in `cost_total_usd`) and review.md's run-start cost line.
 
 ## Not done yet
 

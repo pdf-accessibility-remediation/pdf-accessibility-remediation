@@ -71,11 +71,17 @@ While a pop-up is open (New Run, New Batch, a Trash confirmation), the page behi
 When the language of scanned pages matters for OCR, the run page asks for it (#37), with its suggestion preselected and the evidence in plain words: "Of the 3 scanned pages checked, 2 look like Japanese; 1 has no text to read (a picture or a cover)". The rules are in [Intake](intake.md).
 
 - Japanese kana → Japanese; Korean (Hangul) → Korean; Vietnamese letters → Vietnamese.
-- Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) with no kana, or more than one CJK script: nothing is preselected. Japanese and Chinese are never guessed: a person picks Chinese (Traditional), Chinese (Simplified) or Japanese.
+- Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) with no kana, or more than one CJK script: nothing is preselected. The local check never guesses between Japanese and Chinese: a person picks Chinese (Traditional), Chinese (Simplified) or Japanese, or asks the AI for a suggestion first (below).
 - Another script, or text whose script couldn't be told: asked, with English preselected when the text layer is Latin.
 - **Not asked:** the Latin script only, or no text to read on the scanned pages (a cover, a picture). The run goes on as before, OCR'd as English.
 
 A Hawaiian, Ilokano or Bikol scan is Latin script, so it is read as English too. Lost ʻokina or kahakō are caught at "OCR Text Approval"; the catalogue language (part 2 of #37) is the later fix.
+
+**Suggest Language with AI (#211).** When nothing is preselected (Han characters with no kana, mixed scripts, another script, and the two stops below), a single run's page offers "Suggest Language with AI". It first works out, free, what the check could cost at most and shows it: "Check 4 scanned pages with AI (up to $…)?", with "Check with AI" and "Cancel". "Check with AI" sends up to four scanned pages, as images, to Claude Sonnet 5.5 in one request (about $0.016 a PDF in the calibration); the provider is asked not to keep them (`data_collection: deny`). The answer is one of the languages offered, or none:
+- **A language:** it is preselected, with the AI's reason and the pages it read ("Suggested by AI from pages 12, 48, 103 and 160: …"). Nothing changes until a person selects "Continue".
+- **None:** "The AI check couldn't pick one language from pages …: <the AI's reason>. Choose the main language below." The AI answers none when the pages hold substantial text in two East Asian languages, or too few characters to tell.
+
+The check is asked once per PDF: its answer is kept for that file (its sha256) and shown again instead of a new request. It is not offered in a batch, or when no AI key is set (a note says so). What it cost counts toward the PDF's limit and appears in review.md's cost line.
 
 **Continue** starts the estimate again with that language. English is intake's own default, so the run is exactly what it was before the question existed.
 

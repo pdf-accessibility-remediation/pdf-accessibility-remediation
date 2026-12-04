@@ -179,6 +179,37 @@ person's approval is needed.
   time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
   pairs.
 
+### Bibliography entries and the index
+
+A book's bibliography entries are tagged `BibEntry` and its index is grouped in one `Index` (#209 (Executor: recognize Index
+and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x structure), on every book, by `apply.py`
+`fix_backmatter()` with `lib/backmatter.py`. No AI decides it, and no text or page changes: only tags are added.
+- **Where they go:** a `BibEntry` inside each entry's `P` (or `LBody`), holding what the entry held (`P > BibEntry`,
+  `L > LI > LBody > BibEntry`); an `Index` under the section, page container or Document that holds the index, around its
+  heading, letter headings and entries (`Index > H1 + P …`, or `Index > Art, Art …` when each page is its own container).
+  Both forms passed veraPDF's WCAG and PDF/UA-1 profiles on a test file (handoff/209-index-bib-and-211-ai-lang/01 §1.2).
+- **Found two ways.** By the publisher's style names mapped to `P` (`BIB`, `BIBUL`, `dev_pbib`; `IX`, `IXA`, `index`,
+  `dev_p.index`), confirmed by the entries' shape; chapter-end "Works Cited" sections count too. Otherwise by a heading
+  ("Bibliography", "References", "Works Cited", "Index", "Index to Loanwords", …) and the shape of what follows it: a
+  bibliography needs at least 4 entries, 35% of them with a year (old-style figures in the Private Use Area read as digits),
+  a repeat-author dash or a publisher, and entries 800 characters long at most (median); an index needs at least 8 entries,
+  30% of them with page numbers or "See", 160 characters long at most (mean).
+- **Refused, nothing tagged in that section:** an index heading in the first 15% of pages, or any heading on the work
+  order's contents pages (a contents line such as "Index: Tools to Use xv"; a chapter-end "Works Cited" early in the book
+  still counts), too few entries, too little of the shape, prose-length paragraphs
+  under "References", an index whose containers also hold other text, or an entry whose content can't move. Each refusal
+  is listed with its reason in `record.json`'s `apply.backmatter.refused`. An entry with spoken or alternate text, or with
+  fewer than 3 letters (a lone year or page number the auto-tagger cut off), is left as it is.
+- Headings are read with spaces from gaps, and with spaces optional ("IndextoLoanwords" when each word is its own run). A
+  paragraph that reads like a heading with a page number beside it ("336 Works Cited") is a running head: never a heading
+  and never an entry, so it neither splits the section nor gets a `BibEntry`.
+- On auto-tagged intakes the tagger's paragraphs don't always follow the entries: a `BibEntry` can then hold part of an
+  entry, or the end of one and the start of the next (the tags follow the paragraphs as they are).
+- It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
+  entry, now under its `BibEntry`. `verify.py`'s `backmatter` section counts the `BibEntry` and `Index` tags and checks
+  where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the
+  original held no `BibEntry` or `Index` tags of its own. `APPLY_BACKMATTER=off` turns the step off.
+
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.

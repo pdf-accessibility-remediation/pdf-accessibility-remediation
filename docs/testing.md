@@ -35,6 +35,18 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   word, a marked space inside one text object, a marked space at a word start (not joined), a word across two runs, a word
   inside a form XObject, a word the language step tagged whole (its language kept), the step turned off, and a heading's
   spoken text taking the word first.
+- `test_backmatter.py` (#209, bibliography entries and the index): `lib/backmatter.py`'s rules (old-style digits, the
+  headings, style runs, a stray index-styled line never joined to the index, sands' chapter-end Works Cited in the front
+  pages, the refusals, running heads); then `apply.py` and `verify.py` on made-up books: `P > BibEntry` and
+  `LBody > BibEntry`, one `Index` over page containers, an index inside one section, one crossing into a container with
+  body text (refused whole), letter headings, the negative controls (a contents line, prose under "References", a
+  dictionary), the switch, publisher styles, a running head, review 02 H1's case (a line-end pair and a language tag inside
+  an entry kept, their records naming `BibEntry`), and verify catching a `BibEntry` out of place.
+- `test_ocr_lang_suggest.py` (#211, "Suggest Language with AI"): the pages chosen for each question, the 150 DPI images, the
+  reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
+  changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and
+  after an answer (the offer, no key, a suggestion preselected, none with its reason, a stale answer never shown, Spend's
+  fingerprint, test mode, the CJK stop's languages, never in a batch). No request leaves the machine.
 - `test_heading_spoken.py` (#180, heading spoken text): `lib/spokenwords.py`'s word differences and missing spaces; then
   `apply.py` and `verify.py` on made-up pages: the label run narrowed with the title's foreign word tagged, the bookmark
   title, a spoken text that only adds the label | title space (carried on the label run), "not needed", a link or an alt
