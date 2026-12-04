@@ -95,6 +95,7 @@ BIB_LONG = 1200                                  #   an entry longer than this i
 IDX_MIN, IDX_SIGNAL, IDX_MEAN = 8, 0.30, 160     # tier 2 index
 FRONT = 0.15                                     # tier 2 index headings only: one in the first 15% of pages is front matter (a contents
                                                  #   line); a chapter-end bibliography there (hawaii3's Works Cited, p.21) still counts
+INDEX_ON = 0.7                                   # tier 2 index: the share of entries with a page reference past a heading the index goes on over
 TOP_HEAD = 40                                    # tier 2 index: a heading this short, with a number, above every entry of its page, is a
                                                  #   running head (auto-tagged scans: "ln~x 418", "lnde:1& 799"), never the index's end
 IDX_GAP_PAGES, IDX_GAP_ENTRIES = 2, 3            # tier 1 index: a run ends at a page gap or after this many unstyled entries
@@ -110,6 +111,8 @@ ALIGN_INDENT = (3.0, 40.0)                       # an indent, in points, from th
 ALIGN_COLUMN_GAP = 60.0                          # line starts further apart than this are in different columns
 BIO = re.compile(r'^[^.,;:()“”"\[\]]{3,90}?\s(?:is|was|are|were|has|have|lives?|serves?|teaches|works)\s')
 BIO_CRED = re.compile(r'^[^.,;:()“”"]{3,60},\s*(?:PhD|Ph\.\s?D\.|MD|M\.D\.|EdD|JD|MPH|DrPH)\b')
+AUTHOR_LEAD = re.compile(r"^(?:[A-Z][\w’ʻ'-]+(?:\s+[A-Z][\w’ʻ'-]+){0,2},|[-–—_]{2,}[.,]?)\s")   # "Serafini, U., …", "------. 1990":
+                                                 #   a citation's author (or the repeated author's dash) first
 def bio_like(text):
     """A contributor's note ("Noelani Goodyear-Kaʻōpua is a professor …", "Rosanna Alegado, PhD, Associate Professor …"),
     or a note about the essay ("This essay was written by …"): never a BibEntry. A citation names its author before a comma
@@ -202,12 +205,18 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
         al = alignment([chars(e) for e in es])
         k = k0 = len(es)
         while k and (bio_like(tx(es[k - 1])) or not al[k - 1]['hangs']): k -= 1
+        cut = sum(1 for e in es[k:] if AUTHOR_LEAD.match(norm(tx(e))) and bib_signal(tx(e)) and not bio_like(tx(e)))
+        # ^ citations the trim left out (a contributor's note never opens with an author and a comma: "Sean Connelly (b. 1984, …")
         es, al = es[:k], al[:k]
         if al: al[-1]['complete'] = al[-1]['first'] == 'start' and al[-1]['starts'] == 0     # the section ends after it
         good = {e for e, a in zip(es, al) if a['complete'] and not bio_like(tx(e))}
         if not es:                                 # nothing left but contributors' notes, or paragraphs holding several entries
             out['refused'].append({'kind': 'bib', 'tier': tier, 'heading': tx(head) if head is not None else None, 'page': page,
                                    'why': 'entries_not_aligned', 'entries': k0, 'complete': 0}); return None
+        if len(es) < BIB_MIN <= len(es) + cut and tier == 2:   # cut short by the trim, not short as printed (Sample T9: a
+            out['refused'].append({'kind': 'bib', 'tier': tier, 'heading': tx(head) if head is not None else None, 'page': page,
+                                   'why': 'entries_not_aligned', 'entries': len(es) + cut, 'complete': len(good)})
+            return None                            #   14-item numbered list, 1 left; contributors' notes trimmed don't count)
         if len(es) < BIB_MIN and tier == 2 and not (short_ok and all(bib_signal(tx(e)) for e in es)):
             refuse('bib', tier, head, page, 'too_few_entries', len(es)); return None
         if len(good) < (len(es) if len(es) < BIB_MIN else ALIGN_MIN * len(es)):     # a short section: every entry lines up
@@ -264,6 +273,20 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
 
     # tier 2: a Bibliography / References / Works Cited / Index heading, then the shape of what follows it
     read = set()                                 # headings inside a section already read
+    def index_goes_on(j, h):
+        """Inside an index, heading j that would end it doesn't when the index's own heading repeats (a running head) by the
+        end of the next page, with most entries on the way holding a page reference: the index goes on past it."""
+        pj = blocks[j].get('page')
+        if not pj: return False
+        es_ = []
+        for m in range(j + 1, n):
+            pm = blocks[m].get('page') or pj
+            if pm > pj + 1: return False
+            if blocks[m]['kind'] == 'entry': es_.append(m); continue
+            if heading_kind(tx(m)):
+                return repeated_head(tx(m), tx(h), pm, blocks[h].get('page')) and bool(es_) and \
+                    sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
+        return False
     top, seen_pg, entry_on = [False] * n, None, False   # a block above every entry of its page: where running heads sit
     for i_, b_ in enumerate(blocks):
         if b_.get('page') != seen_pg: seen_pg, entry_on = b_.get('page'), False
@@ -284,7 +307,9 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
                 if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
                     nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
                     if nx is not None and (index_signal(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
-                if not inert_heading(tx(j), k) and (lvl is None or c.get('level') is None or c['level'] <= lvl): break
+                if not inert_heading(tx(j), k) and (lvl is None or c.get('level') is None or c['level'] <= lvl):
+                    if k == 'index' and index_goes_on(j, h): j += 1; continue    # an entry tagged as a heading ("Tree", Sample T7)
+                    break
             j += 1
         while j - 1 > h and blocks[j - 1]['kind'] == 'head' and NUMBER.match(tx(j - 1)): j -= 1   # the next chapter's number: not the section's
         members = [h] + list(range(h + 1, j)); es = entries_of(members)

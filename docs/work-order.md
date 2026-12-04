@@ -216,7 +216,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the section is refused, those repeats never start a section of their own), and a heading that holds only numbers (a page number, OCR'd "18 13", or
   page references "459,480-485") never ends one; inside an index, neither does an entry tagged as a heading ("ambigua, 8,
   811": a comma, then a number at the end), nor a short heading with a number at the top of a page, above its entries,
-  when the index goes on below it (an OCR'd running head such as "ln~x 418"). So one printed index is one `Index`, not one per page (a 511-page book of the
+  when the index goes on below it (an OCR'd running head such as "ln~x 418"), nor any other heading when the index's own
+  heading repeats by the end of the next page with entries holding page references on the way (a main entry such as
+  "Tree" tagged as a heading). So one printed index is one `Index`, not one per page (a 511-page book of the
   #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
   section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it.
 - **Entries must line up with the printed ones.** A bibliography's hanging indent shows where each entry begins: a line at
@@ -225,7 +227,10 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
   than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
   section is refused (`entries_not_aligned`, with the counts). Trailing paragraphs that don't hang, or that read as a
-  contributor's note ("… is a professor of …", "Name, PhD, …"), are left out of the section. A bibliography set with its
+  contributor's note ("… is a professor of …", "Name, PhD, …"), are left out of the section; when that leaves fewer than
+  four entries of what were four or more citations (a numbered list whose items don't hang; a paragraph left out counts
+  as a citation only when it opens with an author and a comma, or the repeated author's dash, so contributors' notes
+  never do), the section is refused (`entries_not_aligned`), not taken as a short one. A bibliography set with its
   first lines indented, or with no indent at all, can't be read this way and is refused.
 - It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
   entry, now under its `BibEntry`. `verify.py`'s `backmatter` section counts the `BibEntry` and `Index` tags and checks

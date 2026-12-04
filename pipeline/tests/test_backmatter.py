@@ -144,6 +144,19 @@ def test_an_ocr_garbled_running_head_atop_an_index_page_does_not_end_the_index()
     (s,) = plan(rows)['sections']
     assert s['members'] == list(range(0, 12)) and s['pages'] == [90, 91]
 
+def test_an_index_entry_tagged_as_a_heading_stays_in_when_the_index_s_heading_repeats():
+    """Sample T7: "Tree" (H1), a main entry whose subentries carry the page numbers; "INDEX" repeats atop the next page.
+    Without the repeat, "About the Authors" after the index still ends it."""
+    rows = [(blk('head', 'H1', page=90, level=1), 'INDEX')] + [(blk('entry', page=90), t) for t in IDX[:5]] + \
+           [(blk('head', 'H1', page=90, level=1), 'Tree')] + [(blk('entry', page=90), t) for t in ('African tulip, 388', 'bead, 12')] + \
+           [(blk('head', 'P', page=91), 'INDEX')] + [(blk('entry', page=91), t) for t in IDX[5:]]
+    (s,) = plan(rows)['sections']
+    assert s['members'] == list(range(len(rows))) and s['pages'] == [90, 91]
+    end = [rows[0]] + [(blk('entry', page=90), t) for t in IDX] + \
+          [(blk('head', 'H1', page=91, level=1), 'About the Authors'), (blk('entry', page=91), 'Kim Lee teaches botany, 12 years.')]
+    (s,) = plan(end)['sections']
+    assert s['members'] == list(range(11))
+
 def test_a_chapter_end_works_cited_still_ends_at_the_next_chapter():
     """The repeated heading continues a section only while nothing ended it: the next chapter's number ("2", a heading that
     no longer ends anything) and title, then that chapter's own Works Cited, are two sections, the chapter left out."""
@@ -581,3 +594,18 @@ def test_a_short_run_tier_1_passes_over_is_not_listed_as_refused_when_tier_2_tak
     ch = [ent((72, 'W'))] + stack([(72, 'Abe'), (90, 'Coast')], [(72, 'Baker'), (90, 'Roads')])
     pl = cplan(rows, ch)
     assert [(s['tier'], s['wrap']) for s in pl['sections']] == [(2, [1, 2])] and pl['refused'] == []
+
+def test_a_numbered_list_cut_short_by_the_trim_is_refused_not_taken_as_a_short_section():
+    """Sample T9: "REFERENCES" over a 14-item numbered list, set with no hanging indent; the trim left only the first
+    (one-line) item, which the exact heading then took as a whole section. Refused now, with the printed count."""
+    rows = [(blk('head', 'H1', level=1), 'References')] + [(blk('entry'), c) for c in CITES]
+    ch = [ent((72, 'R'))] + stack([(73, CITES[0][:20])], *[[(73, c[:20].strip()), (73, c[20:].strip())] for c in CITES[1:]])
+    pl = cplan(rows, ch)
+    assert pl['sections'] == [] and [(r['why'], r['entries']) for r in pl['refused']] == [('entries_not_aligned', 6)]
+    # contributors' notes after a chapter's short Works Cited are trimmed too, and don't make it a list cut short (hawaii3)
+    bios = ['Ann J. Lee is a lecturer in geography since 2015.', 'Bo Kim (b. 1984, Hilo) is a planner in the city.',
+            'Cy Ono is an activist and a student of the ocean, 2019.']
+    rows = [(blk('head', 'H1', level=1), 'References')] + [(blk('entry'), c) for c in CITES[:2] + bios]
+    ch = [ent((72, 'R'))] + stack([(73, CITES[0][:20])], [(73, CITES[1][:20])], *[[(73, b[:25]), (73, b[25:].strip())] for b in bios])
+    pl = cplan(rows, ch)
+    assert [(s['kind'], s['entries'], s['wrap']) for s in pl['sections']] == [('bib', 2, [1, 2])] and pl['refused'] == []
