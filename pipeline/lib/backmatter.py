@@ -56,6 +56,20 @@ def letter_heading(text):
     """An index's letter-group heading ("A", "B", "Mc"): never ends the section."""
     t = norm(text)
     return 0 < len(t) <= 3
+NUMBER = re.compile(r'^(?:\d[\d\s,;.\-–—]*|[ivxlc]{1,6})$', re.I)
+ENTRY_HEAD = re.compile(r',.*\d\s*[,;.)]?$')
+def inert_heading(text, kind=None):
+    """A heading that never ends a section (#209 testing ground, auto-tagged books): a letter-group heading; numbers alone, a
+    page number an auto-tagger tagged as a heading ("1740", OCR'd "18 13") or a line of page references ("459,480-485"); and
+    inside an index (kind 'index'), an index entry tagged as a heading ("ambigua, 8, 811"; a comma, then a number at the end)."""
+    t = norm(text)
+    return letter_heading(t) or bool(NUMBER.match(t)) or (kind == 'index' and len(t) <= 120 and bool(ENTRY_HEAD.search(t)))
+def repeated_head(text, head_text, page, head_page):
+    """The section's own heading again on a later page, before anything ended the section: a running head an auto-tagger
+    kept as a heading ("INDEX" over every index page, its page number tagged apart). Compared without case ("Subject Index",
+    "SUBJECT INDEX"). A chapter-end bibliography's heading repeated after the next chapter is not one: the chapter's own
+    heading ends the section first."""
+    return bool(page and head_page and page > head_page and norm(text).casefold() == norm(head_text).casefold())
 
 # the shape of one entry
 YEAR = re.compile(r'(?<!\d)(?:1[5-9]\d\d|20[0-2]\d)[a-z]?(?!\d)')
@@ -226,7 +240,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
         run, last, gap, j = [i], i, 0, i + 1
         while j < n:
             c = blocks[j]
-            if c['kind'] == 'head' and not letter_heading(tx(j)): break
+            if c['kind'] == 'head' and not inert_heading(tx(j), 'index'): break
             if c.get('page') and blocks[last].get('page') and c['page'] - blocks[last]['page'] > IDX_GAP_PAGES: break
             if c['kind'] == 'entry' and c.get('custom') and style_kind(c['style']) == 'index':
                 run.append(j); last, gap = j, 0
@@ -254,9 +268,12 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
         while j < n:
             c = blocks[j]
             if c['kind'] == 'head':
-                if heading_kind(tx(j)): break
-                if not letter_heading(tx(j)) and (lvl is None or c.get('level') is None or c['level'] <= lvl): break
+                if heading_kind(tx(j)):
+                    if repeated_head(tx(j), tx(h), c.get('page'), b.get('page')): j += 1; continue   # a running head: the section goes on
+                    break
+                if not inert_heading(tx(j), k) and (lvl is None or c.get('level') is None or c['level'] <= lvl): break
             j += 1
+        while j - 1 > h and blocks[j - 1]['kind'] == 'head' and NUMBER.match(tx(j - 1)): j -= 1   # the next chapter's number: not the section's
         members = [h] + list(range(h + 1, j)); es = entries_of(members)
         if any(m in used for m in members): continue                        # tier 1 already read this part of the book
         page = b.get('page') or 0

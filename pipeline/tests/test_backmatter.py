@@ -98,6 +98,39 @@ def test_an_entry_with_spoken_text_or_too_long_is_never_wrapped():
     (s,) = plan(rows)['sections']
     assert s['wrap'] == [1, 2, 3, 4]                     # spoken text, prose length, a lone year, a page number: left as they are
 
+def test_a_running_head_split_from_its_page_number_keeps_one_index():
+    """#209 testing ground (Sample T4): an auto-tagger kept "INDEX" over every page as a heading, and the page number apart as
+    a heading of its own ("1737"); the index is one section, those pages included, not one per page."""
+    rows = [(blk('head', 'H1', page=90, level=1), 'INDEX')]
+    for p in range(90, 95):
+        if p > 90: rows += [(blk('head', 'H1', page=p, level=1), str(1647 + p)), (blk('head', 'P', page=p), 'INDEX')]   # a P read as a heading
+        rows += [(blk('entry', page=p), t) for t in IDX[:4]]
+    r = plan(rows, npages=100)
+    (s,) = r['sections']
+    assert s['kind'] == 'index' and s['members'] == list(range(len(rows))) and s['pages'] == [90, 94] and not r['refused']
+    assert BM.inert_heading('1740') and BM.inert_heading('xiv') and BM.inert_heading('B') and not BM.inert_heading('Contributors')
+    assert BM.inert_heading('18 13') and BM.inert_heading('459,480-485') and not BM.inert_heading('Hawaii, 1778–1893')
+    assert BM.inert_heading('ambigua, 8, 811, 813-814', 'index') and not BM.inert_heading('ambigua, 8, 811, 813-814', 'bib')
+    rows[7] = (blk('head', 'H1', page=91, level=1), 'ambigua, 8, 811, 813-814')          # an entry tagged as a heading
+    rows[12] = (blk('head', 'H1', page=92, level=1), '18 13')                            # an OCR'd page number
+    r = plan(rows, npages=100)
+    (s,) = r['sections']
+    assert s['members'] == list(range(len(rows))) and not r['refused']
+    two = [(blk('head', 'H1', page=90, level=1), 'Name Index')] + [(blk('entry', page=90), t) for t in IDX] + \
+          [(blk('head', 'H1', page=92, level=1), 'Subject Index')] + [(blk('entry', page=92), t) for t in IDX] + \
+          [(blk('head', 'H1', page=93, level=1), 'SUBJECT INDEX')] + [(blk('entry', page=93), t) for t in IDX]
+    assert [(s['heading'], s['pages']) for s in plan(two)['sections']] == [('Name Index', [90, 90]), ('Subject Index', [92, 93])]
+
+def test_a_chapter_end_works_cited_still_ends_at_the_next_chapter():
+    """The repeated heading continues a section only while nothing ended it: the next chapter's number ("2", a heading that
+    no longer ends anything) and title, then that chapter's own Works Cited, are two sections, the chapter left out."""
+    rows = [(blk('head', 'H2', page=20, level=2), 'Works Cited')] + [(blk('entry', page=20), c) for c in CITES] + \
+           [(blk('head', 'H1', page=21, level=1), '2'), (blk('head', 'H1', page=21, level=1), 'The Second Shore')] + \
+           [(blk('entry', page=21 + i), PROSE) for i in range(3)] + \
+           [(blk('head', 'H2', page=40, level=2), 'Works Cited')] + [(blk('entry', page=40), c) for c in CITES]
+    r = plan(rows, npages=300)
+    assert [(s['head'], s['members'][-1], s['pages']) for s in r['sections']] == [(0, 6, [20, 20]), (12, 18, [40, 40])] and not r['refused']
+
 def test_running_heads_are_neither_headings_nor_entries():
     assert BM.running_head('336 Works Cited') and BM.running_head('Index to Loanwords 183') and BM.running_head('xii Bibliography')
     assert not BM.running_head('Works Cited') and not BM.running_head('abalone, 12') and not BM.running_head('5 6')
