@@ -1,11 +1,13 @@
-"""review/ocr.py: a person's verdict on a book's OCR text (sponsor checklist rule 2), and what the review page shows of
-that text. No model, nothing sent, and the OCR text itself is never changed (checklist note 3.1).
+"""review/ocr.py: a person's verdict on a book's OCR text (sponsor checklist rule 2), a person's corrections of it page by
+page (#210), and what the review page shows of that text. No model, nothing sent, and the OCR text itself is never
+changed (checklist note 3.1): a correction is attached as spoken text (/ActualText) by apply.py.
 
     needed(intake)                      the gate's condition: intake added OCR text, or flagged the existing OCR layer
     check(fields, intake, pages)        a verdict as it will be recorded; raises ValueError with what is wrong
     record(R, fields, via, held=False)  writes it: the one writer for the review page and review_ocr.py
-    section(R)                          the page's OCR Text section: the pages, intake's findings, the verdicts
-    Text(pdf)                           a page's text, read once with pdfplumber (the PDF the run worked on)
+    record_correction(R, fields, base, via, held=False)   #210: a person's corrected text of one page, or taking it back
+    section(R)                          the page's OCR Text section: the pages, intake's findings, the verdicts, the corrections
+    Text(pdf)                           a page's text, read once with pdfplumber (the PDF the run worked on); .flow(n) in drawing order
 
 Three verdicts: "approved" (passes the gate; for pages in a non-Latin script the reviewer must say they read the
 language: `reads`), "not approved", and "sent to a language reader" (the gate stays closed; Ready to ship and What needs
@@ -22,7 +24,7 @@ interleave); and for a finished run the record lock (lib/runlock.py), from the r
 import os, re, sys, json, fcntl, datetime, contextlib, threading
 from . import core
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
-from lib import glance as G
+from lib import glance as G, ocrfix
 
 APPROVED, NOT_APPROVED = 'approved', 'not approved'
 VERDICTS = (APPROVED, NOT_APPROVED, SENT)
@@ -202,31 +204,26 @@ def n_pages_of(R, intake, rec=None):
     return ((intake.get('original') or {}).get('pages') or ((rec or {}).get('document') or {}).get('pages')
             or ((intake.get('checks') or {}).get('original') or {}).get('pages') or 0)
 
-def record(R, fields, via, held=False, session=None, date=None, say=print, wait=None):
-    """Check and record a verdict. held: the caller holds reviews/.lock (the review page's own process); otherwise a
-    finished run's lock is taken here, and refused while another process holds it. For a finished run the record lock
-    (lib/runlock.py) is taken inside the verdict lock, before record.json is read, and held until every file is written;
-    `wait`: how long to wait for it (a request thread passes runlock.REQUEST_WAIT). Returns (verdict, record.json or None).
-    Raises ValueError (the fields) or sessions.Refused (a lock)."""
+def _locked(R, held, wait, what, fn):
+    """fn(intake, record.json or None) under the locks every writer of the OCR review takes (the module's note): for a
+    finished run reviews/.lock (unless held: the caller's), then the verdict flock in every mode, then for a finished run
+    the record lock (lib/runlock.py), from before record.json is read until every file is written; `wait`: how long to
+    wait for it (a request thread passes runlock.REQUEST_WAIT). Raises ValueError or sessions.Refused (a lock)."""
     from .sessions import not_cleared; not_cleared(R)
     from . import sessions as S
     from lib import runlock
-    R = os.path.abspath(R); ij = os.path.join(R, '_intake', 'intake.json'); rj = os.path.join(R, 'record.json')
+    ij = os.path.join(R, '_intake', 'intake.json'); rj = os.path.join(R, 'record.json')
     if not os.path.exists(ij): raise ValueError(f'no _intake/intake.json in {R}: this book had no intake (already tagged?)')
     finished = os.path.exists(rj)
     made = not os.path.isdir(S.P(R)['dir'])                # a run with no reviews/ yet (never pinned): leave none behind
-    lock = S.Lock(R, 'ocr verdict') if finished and not held else None
+    lock = S.Lock(R, what) if finished and not held else None
     try:
         with verdict_lock(R):
             intake = json.load(open(ij, encoding='utf-8'))
             if not needed(intake):
                 raise ValueError('this book has no OCR text to review (intake added none, and its existing OCR layer was checked and not flagged)')
             with (runlock.record_lock(R, runlock.COMMAND_WAIT if wait is None else wait) if finished else contextlib.nullcontext()):
-                rec = json.load(open(rj, encoding='utf-8')) if finished else None
-                v = check(fields, intake, n_pages_of(R, intake, rec) or 10 ** 6, date, [d['page'] for d in cjk_drafts(rec)])
-                v.update(via=via, **({'session': session} if session else {}), recorded=datetime.datetime.now().isoformat(timespec='seconds'))
-                write(R, intake, rec, v, say)
-                return v, rec
+                return fn(intake, json.load(open(rj, encoding='utf-8')) if finished else None)
     except runlock.Busy as e: raise S.Refused(str(e))
     finally:
         if lock:
@@ -235,13 +232,23 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
                 try: os.rmdir(S.P(R)['dir'])
                 except OSError: pass                       # something else was put there meanwhile: keep it
 
-def write(R, intake, rec, v, say=print):
-    """review_ocr.py's write path (unchanged in what it writes), with every file written whole."""
-    def put(r):
-        rv = r.setdefault('review', {})
-        old = rv.get('ocr_text_approved')
-        if isinstance(old, dict): rv.setdefault('history', []).append(old)
-        rv['ocr_text_approved'] = v; rv.pop('approved_by', None)
+def record(R, fields, via, held=False, session=None, date=None, say=print, wait=None):
+    """Check and record a verdict. held: the caller holds reviews/.lock (the review page's own process); otherwise a
+    finished run's lock is taken here, and refused while another process holds it (_locked). Returns (verdict,
+    record.json or None). Raises ValueError (the fields) or sessions.Refused (a lock)."""
+    R = os.path.abspath(R)
+    def go(intake, rec):
+        v = check(fields, intake, n_pages_of(R, intake, rec) or 10 ** 6, date, [d['page'] for d in cjk_drafts(rec)])
+        v.update(via=via, **({'session': session} if session else {}), recorded=datetime.datetime.now().isoformat(timespec='seconds'))
+        write(R, intake, rec, v, say)
+        return v, rec
+    return _locked(R, held, wait, 'ocr verdict', go)
+
+def _store(R, intake, rec, put, say=print, md=None, mirror=None):
+    """The OCR review's one write path, every file whole: put(intake), intake.md beside it, intake.json, and for a finished
+    run record.json's copy of the intake (mirror(it), else put(it)), then review/manual.py's write_run (release/
+    mirrored, the glance and Ready to Ship, review.md, review.html); md(record) gives review.md's text when the caller
+    changed it (a run made before `sections`), else None."""
     put(intake)
     md_intake = None
     try:                                               # intake.md beside it shows the verdict too
@@ -252,22 +259,105 @@ def write(R, intake, rec, v, say=print):
     except Exception as e: say(f'note: intake.md not rewritten ({e})')
     put_json(os.path.join(R, '_intake', 'intake.json'), intake)
     if md_intake: os.replace(md_intake, os.path.join(R, '_intake', 'intake.md'))
-    if rec is not None and isinstance(rec.get('intake'), dict): put(rec['intake']); rec['intake']['glance'] = intake.get('glance')
+    if rec is not None and isinstance(rec.get('intake'), dict): (mirror or put)(rec['intake']); rec['intake']['glance'] = intake.get('glance')
     if rec is None: return
     from .manual import write_run                  # the shared refresh: release/ mirrored, glance, review.md, review.html
-    md = os.path.join(R, 'review.md'); text = None
-    good, words = ocr_verdict_row(v)
-    if rec.get('sections_version') == 1:           # review.md is drawn from record.json `sections`: change the row there
-        row = next((it for x in rec['sections'] for it in x['items'] if it.get('key') == f'check:{OCR_ROW}'), None)
-        if row is not None: row['text'] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; row.pop('parts', None)
-        else: say('note: review.md has no OCR review row; record.json and intake.json were updated')
-    elif os.path.exists(md):
-        lines = open(md, encoding='utf-8').read().split('\n'); hit = False
-        for i, l in enumerate(lines):
-            if l.startswith(f'| {OCR_ROW} |'): lines[i] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; hit = True
-        if not hit: say('note: review.md has no OCR review row; record.json and intake.json were updated')
-        text = '\n'.join(lines)
-    write_run(R, rec, say, text=text)
+    write_run(R, rec, say, text=md(rec) if md else None)
+
+def write(R, intake, rec, v, say=print):
+    """review_ocr.py's write path (unchanged in what it writes), with every file written whole."""
+    def put(r):
+        rv = r.setdefault('review', {})
+        old = rv.get('ocr_text_approved')
+        if isinstance(old, dict): rv.setdefault('history', []).append(old)
+        rv['ocr_text_approved'] = v; rv.pop('approved_by', None)
+    def md(rec):
+        path = os.path.join(R, 'review.md')
+        good, words = ocr_verdict_row(v)
+        if rec.get('sections_version') == 1:           # review.md is drawn from record.json `sections`: change the row there
+            row = next((it for x in rec['sections'] for it in x['items'] if it.get('key') == f'check:{OCR_ROW}'), None)
+            if row is not None: row['text'] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; row.pop('parts', None)
+            else: say('note: review.md has no OCR review row; record.json and intake.json were updated')
+        elif os.path.exists(path):
+            lines = open(path, encoding='utf-8').read().split('\n'); hit = False
+            for i, l in enumerate(lines):
+                if l.startswith(f'| {OCR_ROW} |'): lines[i] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; hit = True
+            if not hit: say('note: review.md has no OCR review row; record.json and intake.json were updated')
+            return '\n'.join(lines)
+        return None
+    _store(R, intake, rec, put, say, md)
+
+# ------------------------------------------------------------------ a person's corrections of a page's OCR text (#210)
+# Beside a page's image, the reviewer types the page's text as the scan prints it. One correction per page, the latest
+# wins, kept in intake.json (review.ocr_corrections, in page order; a replaced or removed one goes to
+# review.ocr_corrections_history) with who, when and the text it was made from (`base`: lib/ocrfix.flow), and in
+# record.json's copy of the intake. The OCR text itself is never changed: the next apply (Finish Review; apply.py's
+# APPLY_OCR_CORRECTIONS names this intake.json) gives the words that differ the corrected text as /ActualText spans.
+# Written at once, like a verdict, under the same locks; a correction is not a verdict and leaves the verdict as it is.
+CORRECTIONS, CORR_HISTORY = 'ocr_corrections', 'ocr_corrections_history'
+TEXT_MAX = 20000                                         # one page's corrected text, in characters
+
+def corrections(intake):
+    """The current corrections, one per page, in page order."""
+    xs = ((intake or {}).get('review') or {}).get(CORRECTIONS) or []
+    return sorted((x for x in xs if isinstance(x, dict) and isinstance(x.get('page'), int) and not isinstance(x.get('page'), bool)
+                   and isinstance(x.get('text'), str)), key=lambda x: x['page'])
+
+def check_correction(fields, intake, base, date=None):
+    """A correction as it will be recorded, from the page's fields ({page, text, reviewer}); base: the page's text as the
+    editor showed it (Text.flow, read by the server, never sent by the page). Raises ValueError with `page`."""
+    page = fields.get('page')
+    if not isinstance(page, int) or isinstance(page, bool) or page not in set(showable_pages(intake)):
+        raise refusal(f'PDF {page}: not a page of the OCR Text section', 'That page has no OCR text to correct here. Reload the page.')
+    who = one_line('the reviewer\'s name', fields.get('reviewer'), WHO_MAX, required=True)
+    text = '\n'.join(l.rstrip() for l in core.clean_text(fields.get('text')).split('\n')).strip()
+    if not text: raise refusal('the corrected text is empty', 'The corrected text is empty. To take a correction back, select Remove Correction.')
+    if len(text) > TEXT_MAX: raise refusal(f'the corrected text is {len(text)} characters long; at most {TEXT_MAX}',
+                                           f'The corrected text is too long: {len(text):,} characters, at most {TEXT_MAX:,}.')
+    if not str(base or '').strip(): raise refusal(f'PDF {page} has no tagged OCR text to correct', f'PDF {page} has no OCR text a correction can be attached to.')
+    if ocrfix.words(text) == ocrfix.words(base):
+        raise refusal('the corrected text is the same as the OCR text', 'This is the text as OCR read it. Change the words that differ from the page image, then save.')
+    date = date or datetime.date.today().isoformat()
+    return {'page': page, 'text': text, 'text_sha256': ocrfix.sha(text), 'base': base, 'reviewer': who, 'date': date}
+
+def record_correction(R, fields, base, via, held=False, session=None, date=None, say=print, wait=None):
+    """Check and record a correction of one page's OCR text, or take it back (fields['remove']: the page's current
+    correction goes to the history, with who took it back). The same locks as record(). Returns (the correction recorded
+    or taken back, record.json or None). Raises ValueError (the fields) or sessions.Refused (a lock)."""
+    R = os.path.abspath(R)
+    now = datetime.datetime.now().isoformat(timespec='seconds')
+    def go(intake, rec):
+        if fields.get('remove'):
+            page = fields.get('page')
+            old = next((x for x in corrections(intake) if x['page'] == page), None)
+            if old is None: raise refusal(f'PDF {page} has no correction to remove', f'PDF {page} has no correction to remove. Reload the page.')
+            who = one_line('the reviewer\'s name', fields.get('reviewer'), WHO_MAX, required=True)
+            cur, gone = None, {**old, 'removed': now, 'removed_by': who, **({'removed_in': session} if session else {})}
+        else:
+            cur = check_correction(fields, intake, base, date)
+            cur.update(via=via, **({'session': session} if session else {}), recorded=now)
+            old = next((x for x in corrections(intake) if x['page'] == cur['page']), None)
+            gone = {**old, 'replaced': now} if old else None
+        page = (cur or gone)['page']
+        def put(r):
+            rv = r.setdefault('review', {})
+            if gone: rv.setdefault(CORR_HISTORY, []).append(gone)
+            rv[CORRECTIONS] = sorted([x for x in corrections(r) if x['page'] != page] + ([cur] if cur else []), key=lambda x: x['page'])
+            if not rv[CORRECTIONS]: rv.pop(CORRECTIONS)
+        def mirror(r):                                     # record.json's copy: the intake's lists as they now are
+            rv = r.setdefault('review', {})
+            for k in (CORRECTIONS, CORR_HISTORY):
+                if k in intake['review']: rv[k] = json.loads(json.dumps(intake['review'][k]))
+                else: rv.pop(k, None)
+        _store(R, intake, rec, put, say, mirror=mirror)
+        return (cur or gone), rec
+    return _locked(R, held, wait, 'ocr correction', go)
+
+def attached(rec):
+    """{page: the corrected text's fingerprint} of the corrections the current result carries (record.json
+    apply.ocr_corrections, apply.py's log), or {} before the run finishes."""
+    return {x['page']: x.get('text_sha256') for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or []
+            if isinstance(x, dict) and x.get('attached') and isinstance(x.get('page'), int)}
 
 # ------------------------------------------------------------------ the page's OCR Text section
 def differ(cer, other=''):
@@ -395,8 +485,14 @@ def section(R, digest=None, wo=None):
     mm = G.marks_missing(intake) if flagged else None           # #71: links only to affected pages the section lists
     linked = [p for p in mm['pages'] if p in pages] if mm else []
     marks = {'text': marks_words(mm, linked), 'pages': linked} if mm else None
+    done = attached(rec)                                       # #210: what the current result carries
+    read = {x.get('page') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict)}
+    left_out = set(G.corrections_waiting(intake, rec)[1]) if rec else set()   # the last apply left these out: corrected again
+    fixes = [{k: c.get(k) for k in ('page', 'text', 'reviewer', 'date', 'session')} | {'attached': done.get(c['page']) == c.get('text_sha256'),
+              'left_out': c['page'] in left_out, 'ai_reading': c['page'] in read} for c in corrections(intake)]
     return {'what': what, 'pages': [{'page': p, 'source': 'intake OCR' if p in added else 'existing OCR layer', 'findings': findings(p),
-                                     'words': by_page.get(p, [])} for p in pages],
+                                     'words': by_page.get(p, []), **({'ai_reading': True} if p in read else {})} for p in pages],
+            'corrections': fixes, 'ai_read': sorted(p for p in read if isinstance(p, int)),
             'showable': showable_pages(intake), 'flagged': flagged,
             'words_by_page': {str(p): ws for p, ws in by_page.items() if p in set(showable_pages(intake)) - set(pages)},   # for Show Another Page
             'languages': languages(intake, pages), 'lang': lang, 'lang_why': lang_why,
@@ -404,24 +500,30 @@ def section(R, digest=None, wo=None):
             'cjk_drafts': cjk_drafts(rec),                # #119 4b: shown beside their page images, approved with "I read …"
             'marks': marks,                               # #71: the estimate, and links to its pages
             'snapshots': snaps, 'finished': rec is not None, 'ship': ship_line(rec), 'verdicts': list(VERDICTS),
-            'limits': {'reviewer': WHO_MAX, 'reason': REASON_MAX, 'to': TO_MAX}}
+            'limits': {'reviewer': WHO_MAX, 'reason': REASON_MAX, 'to': TO_MAX, 'text': TEXT_MAX}}
 
 class Text:
     """Page texts of the PDF the run worked on (its input: _intake/intake.pdf for intake runs; apply never changes text, so
-    it is the text that ships), read with pdfplumber, one open document, one page at a time, each read once."""
+    it is the text that ships), read with pdfplumber, one open document, one page at a time, each read once: as the
+    section shows it (extract_text), and in drawing order for a correction (flow: lib/ocrfix.flow, #210)."""
     def __init__(self, pdf):
-        self.pdf, self.doc, self.cache, self.lock = pdf, None, {}, threading.Lock()
+        self.pdf, self.doc, self.cache, self.flows, self.lock = pdf, None, {}, {}, threading.Lock()
+    def _read(self, n):
+        if self.doc is None:
+            sys.path.insert(0, core.HERE)
+            from lib import plumb_fix  # noqa: F401  (before pdfplumber reads a page)
+            import pdfplumber
+            self.doc = pdfplumber.open(self.pdf)
+        p = self.doc.pages[n - 1]
+        try: self.cache[n], self.flows[n] = p.extract_text() or '', ocrfix.flow(p.chars)
+        finally: p.close()
     def __call__(self, n):
         with self.lock:
-            if n not in self.cache:
-                if self.doc is None:
-                    sys.path.insert(0, core.HERE)
-                    from lib import plumb_fix  # noqa: F401  (before pdfplumber reads a page)
-                    import pdfplumber
-                    self.doc = pdfplumber.open(self.pdf)
-                p = self.doc.pages[n - 1]
-                try: self.cache[n] = p.extract_text() or ''
-                finally: p.close()
+            if n not in self.cache: self._read(n)
             return self.cache[n]
+    def flow(self, n):
+        with self.lock:
+            if n not in self.flows: self._read(n)
+            return self.flows[n]
     def close(self):
         if self.doc is not None: self.doc.close()

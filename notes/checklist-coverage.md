@@ -18,7 +18,7 @@ The first version was built on 2026-11-11 from the checklist numbers the docs ci
 | 1.2 | Check whether the existing text layer is usable | Done | Intake's text-layer test and OCR-layer check ([Intake](../docs/intake.md)) |
 | 2.1 | Rasterise each page | Done | OCRmyPDF, in intake |
 | 2.2 | Deskew, despeckle, threshold | Not yet | [Intake](../docs/intake.md), "Not done yet" |
-| 3.1 | Detect and read text lines (OCR) | Done | OCRmyPDF and Tesseract, in intake |
+| 3.1 | Detect and read text lines (OCR) | Done | OCRmyPDF and Tesseract, in intake. A reviewer can correct a page's text beside its image, attached as spoken text (#210, [The OCR text](../docs/review-ocr.md#correcting-a-pages-text)): to confirm with the sponsor that a person's correction meets this step's human-review rule |
 | 3.2 | Re-read low-confidence lines at higher resolution | Not yet | [Intake](../docs/intake.md), "Not done yet" |
 | 3.3 | Rejoin words hyphenated at line ends | To check | |
 | 3.4 | Restore missing spaces after punctuation | Done | Intake's word-break check |

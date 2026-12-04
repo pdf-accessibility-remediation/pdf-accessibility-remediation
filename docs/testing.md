@@ -108,6 +108,11 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - which readings replace an OCR word at its place (marks, a misreading; not a garbled or split word), and each place getting its own reading (na and nā)
   - the work-order check's refusals
   - `apply.py` on a tiny tagged page, with its words on the page or in a form XObject drawn once (OCRmyPDF 17's layer), never in a shared one
+- `test_ocr_corrections.py`: a person's corrections of a page's OCR text (#210), on synthetic run folders and the OCRmyPDF-shaped layer of `test_cjk_page_readings.py` with Latin words:
+  - `lib/ocrfix.py`: the editor's text in drawing order (two columns kept apart, artifacts and untagged characters left out, vertical text), every corrected word given to one OCR word in order (500 random pairs), a stale starting text
+  - `review/ocr.py`'s writer: saved, reloaded and shown with the reviewer and the date; replaced and removed with the history kept; record.json's copy for a finished run; each refusal in the page's words, with nothing written
+  - `apply.py` and `verify.py`: the changed words get the person's text as ActualText, no pixel, text, font or untagged-text change; next to the same run without the correction, the content differs only by those spans and the tag tree and the log's other steps are the same; a stale correction is left out and deferred; the AI's page reading of a corrected page is not attached
+  - review.md's row and section (a `|` typed in a word can't end the table cell), Ready to Ship waiting for a correction the PDF doesn't carry or that could not be attached, Review Again naming the intake to `apply.py`, and the page's routes (`/ocr/text`'s drawing-order text, `/ocr-correction`)
 - `test_page_costs.py`: what page readings cost: paid money counted at every stage and once, the per-PDF limit on a later attempt, a page reused at no cost, the "page" history and "Not Available Yet" until it exists (against a fake OpenRouter).
 - `test_synthetic.py`: small PDFs built by the test, for rules no tagged sample reaches. These run the real scripts with `VERAPDF=off`.
   - **Word breaks:** one page sets its words with no space characters, as TeX does (moves between words, or kerning inside one `TJ`). Read through pdfplumber, the words must come out with spaces between them.

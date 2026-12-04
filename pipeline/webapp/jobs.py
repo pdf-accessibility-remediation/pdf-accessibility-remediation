@@ -192,7 +192,8 @@ def lock_holder(R):
     return d.get('pid'), d.get('what'), d.get('since')
 
 LOCK_WORDS = {'reopen': 'Someone is already reviewing this run', 'ocr review': 'Someone is already reviewing this run\'s OCR text',
-              'ocr verdict': 'An OCR verdict is being recorded for this run', 'apply': 'This run is being applied',
+              'ocr verdict': 'An OCR verdict is being recorded for this run', 'ocr correction': 'A correction of this run\'s OCR text is being recorded',
+              'apply': 'This run is being applied',
               'discard': 'A session of this run is being discarded', 'clean up space': 'PDFs of this run\'s previous versions are being removed',
               'clear': 'This book\'s files are being cleared'}
 
