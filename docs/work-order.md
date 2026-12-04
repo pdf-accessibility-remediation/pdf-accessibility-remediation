@@ -212,9 +212,11 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   a `BibEntry`.
 - **Running heads an auto-tagger split in two.** On scanned books the auto-tagger may keep each page's running head as a
   heading ("INDEX") and its page number as a heading of its own ("1737"). Inside a section, the section's own heading
-  repeated on a later page continues the section, and a heading that holds only numbers (a page number, OCR'd "18 13", or
+  repeated on a later page continues the section (also shortened: "Bibliography" over a "Selected Bibliography"; and when
+  the section is refused, those repeats never start a section of their own), and a heading that holds only numbers (a page number, OCR'd "18 13", or
   page references "459,480-485") never ends one; inside an index, neither does an entry tagged as a heading ("ambigua, 8,
-  811": a comma, then a number at the end). So one printed index is one `Index`, not one per page (a 511-page book of the
+  811": a comma, then a number at the end), nor a short heading with a number at the top of a page, above its entries,
+  when the index goes on below it (an OCR'd running head such as "ln~x 418"). So one printed index is one `Index`, not one per page (a 511-page book of the
   #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
   section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it.
 - **Entries must line up with the printed ones.** A bibliography's hanging indent shows where each entry begins: a line at

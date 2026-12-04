@@ -121,6 +121,29 @@ def test_a_running_head_split_from_its_page_number_keeps_one_index():
           [(blk('head', 'H1', page=93, level=1), 'SUBJECT INDEX')] + [(blk('entry', page=93), t) for t in IDX]
     assert [(s['heading'], s['pages']) for s in plan(two)['sections']] == [('Name Index', [90, 90]), ('Subject Index', [92, 93])]
 
+def test_a_refused_section_s_running_heads_start_no_section_and_a_shortened_one_continues():
+    """#209 testing ground (Sample T3, T2): a refused index's later running heads never make a fragment of their own (one
+    could pass the checks alone), and "Bibliography" over every page of a "SELECTED BIBLIOGRAPHY" continues it."""
+    rows = [(blk('head', 'H1', page=90, level=1), 'INDEX')] + [(blk('entry', page=90), PROSE)] * 3 + \
+           [(blk('head', 'H4', page=91, level=4), 'Index')] + [(blk('entry', page=91), t) for t in IDX]
+    r = plan(rows)
+    assert not r['sections'] and [(x['heading'], x['why']) for x in r['refused']] == [('INDEX', 'prose_length')]
+    bib = [(blk('head', 'H1', page=80, level=1), 'SELECTED BIBLIOGRAPHY')] + [(blk('entry', page=80), c) for c in CITES[:3]] + \
+          [(blk('head', 'H3', page=81, level=3), 'Bibliography')] + [(blk('entry', page=81), c) for c in CITES[3:]]
+    (s,) = plan(bib)['sections']
+    assert s['heading'] == 'SELECTED BIBLIOGRAPHY' and s['pages'] == [80, 81] and s['wrap'] == [1, 2, 3, 5, 6, 7]
+    assert not BM.repeated_head('Name Index', 'Subject Index', 92, 90) and BM.repeated_head('index', 'Subject Index', 92, 90)
+
+def test_an_ocr_garbled_running_head_atop_an_index_page_does_not_end_the_index():
+    """Sample T2, T3: "ln~x 418" (H1) at the top of an index page; the index goes on below it. "Plate 1" at the top of the
+    next page, with a caption below it, ends the index there."""
+    rows = [(blk('head', 'H1', page=90, level=1), 'INDEX')] + [(blk('entry', page=90), t) for t in IDX[:5]] + \
+           [(blk('head', 'H1', page=91, level=1), 'ln~x 418'), (blk('entry', page=91), 'anchors, 230n4 Aotearoa, 61-62 archives, 14, 77 axes')] + \
+           [(blk('entry', page=91), t) for t in IDX[6:]] + \
+           [(blk('head', 'H1', page=92, level=1), 'Plate 1'), (blk('entry', page=92), 'A view of the harbour from the hill.')]
+    (s,) = plan(rows)['sections']
+    assert s['members'] == list(range(0, 12)) and s['pages'] == [90, 91]
+
 def test_a_chapter_end_works_cited_still_ends_at_the_next_chapter():
     """The repeated heading continues a section only while nothing ended it: the next chapter's number ("2", a heading that
     no longer ends anything) and title, then that chapter's own Works Cited, are two sections, the chapter left out."""

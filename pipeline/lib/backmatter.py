@@ -67,9 +67,10 @@ def inert_heading(text, kind=None):
 def repeated_head(text, head_text, page, head_page):
     """The section's own heading again on a later page, before anything ended the section: a running head an auto-tagger
     kept as a heading ("INDEX" over every index page, its page number tagged apart). Compared without case ("Subject Index",
-    "SUBJECT INDEX"). A chapter-end bibliography's heading repeated after the next chapter is not one: the chapter's own
-    heading ends the section first."""
-    return bool(page and head_page and page > head_page and norm(text).casefold() == norm(head_text).casefold())
+    "SUBJECT INDEX"), and the running head may shorten it ("Bibliography" over a "Selected Bibliography"). A chapter-end
+    bibliography's heading repeated after the next chapter is not one: the chapter's own heading ends the section first."""
+    t, ht = norm(text).casefold(), norm(head_text).casefold()
+    return bool(page and head_page and page > head_page and t and (t == ht or ht.endswith(' ' + t)))
 
 # the shape of one entry
 YEAR = re.compile(r'(?<!\d)(?:1[5-9]\d\d|20[0-2]\d)[a-z]?(?!\d)')
@@ -82,6 +83,7 @@ def bib_signal(text):
 PAGE_REF = re.compile(r'(?:,|\s)\s*(?:\d{1,4}(?:\s*[-–—]\s*\d{1,4})?(?:\s*n+\.?\s*\d*|[nf]{1,2}\.?)?|[ivxlc]{1,6}(?:\s*[-–—]\s*[ivxlc]{1,6})?)\s*[,;.)]?\s*$', re.I)
 PAGE_IN = re.compile(r',\s*\d{1,4}(?:\s*[-–—]\s*\d{1,4})?(?:[nf]\d*)?\s*[,;]')
 SEE = re.compile(r'\bSee(?:\s+also)?\b')
+REF_IN = re.compile(r',\s*\d{1,4}\b')                # a page reference anywhere (an auto-tagger's paragraph of several entries)
 def index_signal(text):
     t = norm(text)
     return bool(PAGE_REF.search(t) or PAGE_IN.search(t) or SEE.search(t))
@@ -93,6 +95,8 @@ BIB_LONG = 1200                                  #   an entry longer than this i
 IDX_MIN, IDX_SIGNAL, IDX_MEAN = 8, 0.30, 160     # tier 2 index
 FRONT = 0.15                                     # tier 2 index headings only: one in the first 15% of pages is front matter (a contents
                                                  #   line); a chapter-end bibliography there (hawaii3's Works Cited, p.21) still counts
+TOP_HEAD = 40                                    # tier 2 index: a heading this short, with a number, above every entry of its page, is a
+                                                 #   running head (auto-tagged scans: "ln~x 418", "lnde:1& 799"), never the index's end
 IDX_GAP_PAGES, IDX_GAP_ENTRIES = 2, 3            # tier 1 index: a run ends at a page gap or after this many unstyled entries
 
 # ------------------------------------------------------------------ do the tagged paragraphs line up with the printed entries?
@@ -259,8 +263,14 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
                                 'pages': pages(members), 'entries': len(es)})
 
     # tier 2: a Bibliography / References / Works Cited / Index heading, then the shape of what follows it
+    read = set()                                 # headings inside a section already read
+    top, seen_pg, entry_on = [False] * n, None, False   # a block above every entry of its page: where running heads sit
+    for i_, b_ in enumerate(blocks):
+        if b_.get('page') != seen_pg: seen_pg, entry_on = b_.get('page'), False
+        top[i_] = not entry_on
+        if b_['kind'] == 'entry': entry_on = True
     for h, b in enumerate(blocks):
-        if b['kind'] != 'head' or h in used: continue
+        if b['kind'] != 'head' or h in used or h in read: continue
         k = heading_kind(tx(h))
         if k is None: continue
         lvl = b.get('level')
@@ -271,11 +281,16 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
                 if heading_kind(tx(j)):
                     if repeated_head(tx(j), tx(h), c.get('page'), b.get('page')): j += 1; continue   # a running head: the section goes on
                     break
+                if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
+                    nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
+                    if nx is not None and (index_signal(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
                 if not inert_heading(tx(j), k) and (lvl is None or c.get('level') is None or c['level'] <= lvl): break
             j += 1
         while j - 1 > h and blocks[j - 1]['kind'] == 'head' and NUMBER.match(tx(j - 1)): j -= 1   # the next chapter's number: not the section's
         members = [h] + list(range(h + 1, j)); es = entries_of(members)
         if any(m in used for m in members): continue                        # tier 1 already read this part of the book
+        read.update(m for m in members[1:] if blocks[m]['kind'] == 'head')  # its running heads never start a section of their own,
+                                                                            #   refused or not (a fragment of a refused index)
         page = b.get('page') or 0
         if page in toc or (k == 'index' and npages and page <= FRONT * npages): refuse(k, 2, h, page, 'front_matter', len(es)); continue
         if k == 'bib':
