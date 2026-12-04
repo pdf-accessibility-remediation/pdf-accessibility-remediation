@@ -7,8 +7,11 @@ detection cannot tell Chinese from Japanese)). PAID, one small request, and only
 RUN_DIR is a run waiting on "Language of the Scanned Pages" with nothing preselected; PDF is the original it was started
 from; --kind is the question (first: before intake, Han characters with no kana; cjk: intake's CJK stop; reocr: CJK under an
 existing OCR layer that lacks it); --choices are the OCR languages the question offers (webapp/books.py OCR_CHOICES as
-installed). Up to 4 scanned pages (lib/ocrlang.py pick_pages) are rendered at 150 DPI into RUN_DIR/_intake/ai_lang_pages/
-and sent in ONE request with prompts/ocr_lang_v1.md, always with data_collection: deny. The answer is one of the offered
+installed). A question about Chinese, Japanese or Korean text (--kind cjk or reocr, or a 'first' question whose scans showed
+Han characters with no kana or Hangul, or both kana and Hangul) lets the AI answer only with the CJK packs, with
+prompts/ocr_lang_cjk_v1.md; any other question (another script, or none told) with every offered language, with
+prompts/ocr_lang_v1.md (lib/ocrlang.py scope). Up to 4 scanned pages (lib/ocrlang.py pick_pages) are rendered at 150 DPI into
+RUN_DIR/_intake/ai_lang_pages/ and sent in ONE request, always with data_collection: deny. The answer is one of the offered
 codes or null, with a reason in plain words (anything else is read as null, with a note), saved to
 RUN_DIR/_intake/ai_lang_suggestion.json. It is only a suggestion: the run page preselects it and a person still chooses
 and selects "Continue"; nothing goes on by itself.
@@ -57,7 +60,7 @@ def body_of(p, prompt, R):
     if p['model'].startswith('google/'): b['reasoning'] = {'effort': 'low'}     # as measured in the calibration (03 §2)
     return b
 
-def plan(R, pdf, kind, choices, model, template, prompt_file):
+def plan(R, pdf, kind, choices, model, template, prompt_file, sc='all'):
     """What would be sent, rendered now (the same input gives the same images): {pdf_sha256, kind, pages, images, model, …}."""
     if kind not in OL.KINDS: raise OL.Stop(f'--kind must be one of {", ".join(OL.KINDS)}')
     if not os.path.isfile(pdf): raise OL.Stop(f'the PDF {pdf} is not there')
@@ -69,7 +72,7 @@ def plan(R, pdf, kind, choices, model, template, prompt_file):
     prompt = OL.prompt_text(template, choices)
     p = {'pdf_sha256': OL.sha_file(pdf), 'kind': kind, 'pages': pages, 'flagged': sorted({int(x) for x in flagged}), 'images': images,
          'model': model, 'prompt_file': prompt_file, 'prompt_sha256': OL.prompt_sha(template), 'choices': [c for c, _ in choices],
-         'max_tokens': OL.MAX_TOKENS, 'input_est': OL.input_estimate(images, prompt)}
+         'max_tokens': OL.MAX_TOKENS, 'input_est': OL.input_estimate(images, prompt), 'scope': sc}
     p['plan_sha256'] = OL.plan_sha(p)
     return p, prompt
 
@@ -83,7 +86,7 @@ def answered(R, p, text, cost, worst_unknown, calls, outcome):
     allowed = p['choices']
     r = OL.parse(text, allowed) if outcome == 'done' else {'lang': None, 'reason': '', 'note': {'cut_off': 'the AI\'s reply was cut off', 'failed': 'the AI request failed'}[outcome]}
     d = {'schema': 'ocr-lang-suggestion/1', 'date': datetime.datetime.now().isoformat(timespec='seconds'), 'pdf_sha256': p['pdf_sha256'],
-         'kind': p['kind'], 'pages': p['pages'], 'model': p['model'], 'prompt_file': p['prompt_file'], 'prompt_sha256': p['prompt_sha256'],
+         'kind': p['kind'], 'scope': p.get('scope'), 'pages': p['pages'], 'model': p['model'], 'prompt_file': p['prompt_file'], 'prompt_sha256': p['prompt_sha256'],
          'choices': allowed, 'plan_sha256': p['plan_sha256'], 'data_collection': 'deny', 'outcome': outcome, **r,
          'cost_usd': round(cost, 6), **({'worst_usd': round(worst_unknown, 4)} if worst_unknown else {}), **({'calls': calls} if calls else {})}
     old = OL.saved(R)                                  # an earlier check's money stays counted (a new one replaces its answer only)
@@ -108,9 +111,6 @@ def main(argv=None):
     max_usd = args.max_usd if args.max_usd is not None else num('OCR_LANG_MAX_USD', OL.DEFAULT_MAX_USD)
     book_max = args.book_max_usd if args.book_max_usd is not None else num('BOOK_MAX_USD', costs.DEFAULT_LIMITS['per_book_usd'])
     model = args.model or os.environ.get('OCR_LANG_AI_MODEL') or OL.DEFAULT_MODEL
-    pf = OL.prompt_path(HERE)
-    if not pf: sys.exit(f'refused: no prompt file {OL.PROMPT_FILE} in pipeline/prompts/ or prompts/')
-    template = open(pf, encoding='utf-8').read()
     try:
         from webapp import books as BK
         names = dict(BK.OCR_CHOICES)
@@ -118,7 +118,13 @@ def main(argv=None):
     codes = [c.strip() for c in args.choices.split(',') if c.strip()]
     bad = [c for c in codes if c not in names]
     if bad: sys.exit(f'refused: not an OCR language the app offers: {", ".join(bad)}')
-    try: p, prompt = plan(R, pdf, args.kind, [(c, names[c]) for c in codes], model, template, os.path.basename(pf))
+    sc = OL.scope(R, args.kind)                          # a CJK question: the CJK packs only (a reply of another is read as none)
+    codes = OL.offered(sc, codes)
+    if not codes: sys.exit('refused: none of the languages offered is one the AI may answer with for this question')
+    pf = OL.prompt_path(HERE, OL.prompt_file(sc))
+    if not pf: sys.exit(f'refused: no prompt file {OL.prompt_file(sc)} in pipeline/prompts/ or prompts/')
+    template = open(pf, encoding='utf-8').read()
+    try: p, prompt = plan(R, pdf, args.kind, [(c, names[c]) for c in codes], model, template, os.path.basename(pf), sc)
     except OL.Stop as e: sys.exit(f'refused: {e}')
     print(f'AI language check: pages {", ".join(map(str, p["pages"]))} ({len(p["flagged"])} flagged) · {model}')
     if args.plan and args.plan != p['plan_sha256']:

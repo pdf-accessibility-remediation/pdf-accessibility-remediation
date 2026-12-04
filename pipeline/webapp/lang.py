@@ -218,9 +218,14 @@ def source(s, R, js=None):
     sha = ((_load(os.path.join(R, '_intake', 'intake.json')) or {}).get('original') or {}).get('sha256') or (ej[-1].get('book_sha') if ej else None)
     return src, sha
 
-def ai_choices(q):
-    """The languages the AI may answer with: the question's own, without "Keep the Existing OCR Text"."""
-    return [c for c in (q or {}).get('choices') or [] if c[0] != KEEP]
+def ai_choices(q, R=None):
+    """The languages the AI may answer with: the question's own, without "Keep the Existing OCR Text", and for a question about
+    Chinese, Japanese or Korean text only the CJK packs (lib/ocrlang.py scope; R the run folder). The person's list is unchanged."""
+    cs = [c for c in (q or {}).get('choices') or [] if c[0] != KEEP]
+    if R is None or not q: return cs
+    from lib import ocrlang
+    keep = set(ocrlang.offered(ocrlang.scope(R, q.get('kind')), [c[0] for c in cs]))
+    return [c for c in cs if c[0] in keep]
 
 def _pages_words(ps):
     ps = [str(p) for p in ps or []]
@@ -231,10 +236,10 @@ def ai_view(s, R, q, js=None):
     and, after an answer for this PDF (its sha256), the language preselected with the AI's reason, or the list left unselected
     with why. Before an answer the "didn't choose a language" sentences point to the button; without a key they stay as they
     are. Returns q (changed in place); a question with a suggestion of intake's own, or none, is left alone."""
-    if not q or q.get('suggested') is not None or not ai_choices(q): return q
+    if not q or q.get('suggested') is not None or not ai_choices(q, R): return q
     from lib import ocrlang, costs
     src, sha = source(s, R, js)
-    codes = [c[0] for c in ai_choices(q)]; names = dict(ai_choices(q))
+    ac = ai_choices(q, R); codes = [c[0] for c in ac]; names = dict(ac)
     got = ocrlang.current(R, sha)
     def drop(): q['evidence'] = [t for t in q.get('evidence') or [] if not (NEVER_GUESSED.match(t) or HAN_NOT_CHOSEN.match(t))]
     if got:
@@ -279,14 +284,14 @@ def start_ai(s, run, R, step, body=None):
     js = [j for j in jobs.all_jobs(s['jobs']) if j.get('dir') == Ra]
     if '/batches/' in Ra.replace(os.sep, '/') + '/': raise ValueError('The AI language check is offered on a single run\'s page.')
     q = question(s, R, js)
-    if not q or q.get('suggested') is not None or not ai_choices(q): raise ValueError('This PDF isn\'t waiting for a language the AI can check.')
+    if not q or q.get('suggested') is not None or not ai_choices(q, R): raise ValueError('This PDF isn\'t waiting for a language the AI can check.')
     from lib import ocrlang
     src, sha = source(s, R, js)
     if not src: raise ValueError('This run wasn\'t started from the home page, so its PDF isn\'t known here. Start a new run from the home page.')
     if not os.path.isfile(src): raise ValueError('This PDF\'s file is gone since the estimate. Go back to the home page and start a new run.')
     if ocrlang.current(R, sha): raise ValueError('The AI has already checked this PDF\'s language: its answer is shown on this page.')
     if not has_key(s) and not s.get('test_reply_dir'): raise ValueError('No AI key is set for the app, so the AI can\'t check the language.')
-    codes = [c[0] for c in ai_choices(q)]
+    codes = [c[0] for c in ai_choices(q, R)]
     argv = [sys.executable, 'suggest_ocr_lang.py', R, '--pdf', src, '--kind', q['kind'], '--choices', ','.join(codes)]
     if step == 'estimate':
         return jobs.create(s['jobs'], 'ocr-lang-estimate', run, argv + ['--dry-run'], config.child_env(s), R=R,

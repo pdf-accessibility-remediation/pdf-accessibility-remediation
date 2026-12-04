@@ -5,6 +5,9 @@ pages are sent, the prompt, the reply's reading, and the files the step leaves i
     pick_pages(flagged, scanned, skip, n)   up to n pages: spread evenly over the flagged pages first, then topped up from
                                             evenly spaced interior scanned pages
     pages_for(R, kind, pdf)                 (flagged, scanned, skip) for a question kind: first | cjk | reocr
+    scope(R, kind), offered(scope, codes)   which languages the AI may answer with: 'cjk' (a question about Chinese, Japanese
+                                            or Korean text) offers the CJK packs only, with prompts/ocr_lang_cjk_v1.md; 'all' (a
+                                            script other than Latin, or none told) every installed one, with prompts/ocr_lang_v1.md
     prompt_text(template, choices)          the prompt with the offered languages listed
     parse(text, allowed)                    {lang, reason, note}: one offered code or None; anything else is None with a note
     saved(R), paid(R), current(R, sha)      the saved suggestion, what it cost this folder, the one for this PDF (its sha256)
@@ -15,12 +18,18 @@ Files (all in <run>/_intake/, kept with the intake):
     ai_lang_suggestion.json      the answer: {lang, reason, note, pages, model, prompt, cost_usd, …}; its cost counts toward
                                  the PDF's limit (lib/costs.py book_spent) and in the record's total (report.py)
 
-The model is anthropic/claude-sonnet-5.5 by default (OCR_LANG_AI_MODEL): in the calibration of handoff/209-index-bib-and-
-211-ai-lang/03 it gave 27 of 28 books right and 1 null (a genuinely mixed glossary), no wrong answer, at 3, 6 and 10-12 pages.
+The model is anthropic/claude-sonnet-5.5 by default (OCR_LANG_AI_MODEL). Calibration b (handoff/209-index-bib-and-211-ai-lang/05,
+runs/209-index-bib-and-211-ai-lang/calibration_211b.json), each set run twice on the production page selection: with every
+language offered, 5 of 28 CJK books got English or another wrong answer in a run; with the CJK packs only, none got English,
+and 1-2 got the wrong CJK pack (a mixed Chinese and Japanese book, and one with a handful of mixed character forms); on 15
+non-CJK scans and test pages, no wrong answer.
 """
 import os, re, json, hashlib
 
-PROMPT_FILE = 'ocr_lang_v1.md'
+PROMPT_FILE = 'ocr_lang_v1.md'             # scope 'all': every installed OCR language, the Latin-script rule
+PROMPT_CJK = 'ocr_lang_cjk_v1.md'          # scope 'cjk': the CJK packs only (the calibrated wording of 03 §2)
+# The CJK packs (webapp/books.py OCR_CHOICES): each includes English, so a CJK question loses nothing by offering only these
+CJK_CODES = ('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'jpn_vert+jpn+eng', 'kor+eng')
 PAGES_DIR, ESTIMATE, SAVED = 'ai_lang_pages', 'ai_lang_estimate.json', 'ai_lang_suggestion.json'
 N_PAGES, DPI, LONG_SIDE, JPEG_QUALITY = 4, 150, 1500, 85
 MAX_TOKENS = 2048
@@ -41,10 +50,25 @@ def _load(p):
 
 def intake_dir(R): return os.path.join(R, '_intake')
 
-def prompt_path(pipeline_dir):
+def scope(R, kind):
+    """'cjk' or 'all': the languages a question lets the AI answer with. CJK (the CJK packs only): intake's CJK stop ('cjk'),
+    the stop for CJK under an existing OCR layer ('reocr'), and a 'first' question whose scans showed Han characters with no
+    kana or Hangul, or kana and Hangul both (languages.json han_only, found 'cjk' or 'mixed'). All (every installed language):
+    a 'first' question about another script, or none told (found 'other', 'unknown')."""
+    if kind in ('cjk', 'reocr'): return 'cjk'
+    lj = _load(os.path.join(intake_dir(R), 'languages.json')) or {}
+    return 'cjk' if lj.get('han_only') or lj.get('found') in ('cjk', 'mixed') else 'all'
+
+def offered(sc, codes):
+    """The languages the AI may answer with, in the question's order: for scope 'cjk' the CJK packs only."""
+    return [c for c in codes if c in CJK_CODES] if sc == 'cjk' else list(codes)
+
+def prompt_file(sc): return PROMPT_CJK if sc == 'cjk' else PROMPT_FILE
+
+def prompt_path(pipeline_dir, name=PROMPT_FILE):
     """pipeline/prompts/, else the repo's prompts/: the one lookup the script and the app's Spend both use."""
     for d in (os.path.join(pipeline_dir, 'prompts'), os.path.join(os.path.dirname(pipeline_dir), 'prompts')):
-        p = os.path.join(d, PROMPT_FILE)
+        p = os.path.join(d, name)
         if os.path.isfile(p): return p
     return None
 
@@ -142,7 +166,7 @@ def input_estimate(images, prompt):
 def plan_sha(p):
     """What the request will send, as one hash: the PDF, the question, the pages and their images, the model, the prompt and
     the languages offered. The app's Spend passes the one it showed; a different one is refused."""
-    keep = {k: p.get(k) for k in ('pdf_sha256', 'kind', 'pages', 'model', 'prompt_sha256', 'choices', 'max_tokens')}
+    keep = {k: p.get(k) for k in ('pdf_sha256', 'kind', 'pages', 'model', 'prompt_sha256', 'choices', 'max_tokens', 'scope')}
     keep['images'] = [i.get('sha256') for i in p.get('images') or []]
     return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
@@ -201,5 +225,5 @@ def current(R, sha):
 def summary(d):
     """For record.json (report.py): the answer and its cost, without the images."""
     if not isinstance(d, dict): return None
-    return {k: d.get(k) for k in ('kind', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'outcome',
+    return {k: d.get(k) for k in ('kind', 'scope', 'choices', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'outcome',
                                   'cost_usd', 'worst_usd', 'earlier_cost_usd', 'date', 'pdf_sha256') if d.get(k) is not None}

@@ -104,7 +104,8 @@ def test_a_dry_run_saves_the_estimate_and_sends_nothing(tmp_path, monkeypatch):
     monkeypatch.setattr(SOL.aisend, 'openrouter', lambda *a: pytest.fail('a dry run never sends'))
     assert SOL.main([str(R), '--pdf', str(pdf), '--kind', 'first', '--choices', 'eng,jpn+eng,chi_tra+eng', '--dry-run']) == 0
     e = json.load(open(R / '_intake' / OL.ESTIMATE))
-    assert e['pages'] == [4, 5, 6, 7] and e['model'] == MODEL and e['choices'] == ['eng', 'jpn+eng', 'chi_tra+eng']
+    assert e['pages'] == [4, 5, 6, 7] and e['model'] == MODEL and e['choices'] == ['jpn+eng', 'chi_tra+eng']   # a Han question: CJK only
+    assert e['scope'] == 'cjk' and e['prompt_file'] == OL.PROMPT_CJK
     assert 0 < e['worst_case_usd'] < OL.DEFAULT_MAX_USD and e['cap_usd'] == OL.DEFAULT_MAX_USD and e['credit_available_usd'] == 10.0
     assert e['plan_sha256'] == OL.plan_sha(e) and not (R / '_intake' / OL.SAVED).exists()
 
@@ -147,7 +148,7 @@ def test_a_saved_reply_costs_nothing_and_a_bad_one_is_none(tmp_path):
 def estimate_file(R, worst=0.05, model=MODEL, credit=12.0, pdf_sha='a' * 64, kind='first', choices=('eng', 'jpn+eng'), **kw):
     (R / '_intake').mkdir(parents=True, exist_ok=True)
     e = {'schema': 'ocr-lang-estimate/1', 'pdf_sha256': pdf_sha, 'kind': kind, 'pages': [3, 6, 9, 12], 'images': [{'sha256': 'i'}] * 4,
-         'model': model, 'prompt_sha256': SP.current_ocr_lang()[1], 'choices': list(choices), 'max_tokens': 2048, 'input_est': 9000,
+         'model': model, 'prompt_sha256': SP.current_ocr_lang(str(R), kind)[1], 'choices': list(choices), 'max_tokens': 2048, 'input_est': 9000,
          'plan_sha256': 'p' * 64, 'price_per_million': [3.0, 15.0], 'worst_case_usd': worst, 'cap_usd': 0.10, **kw}
     if credit is not None: e['credit_available_usd'] = credit
     (R / '_intake' / OL.ESTIMATE).write_text(json.dumps(e)); return e
@@ -231,10 +232,10 @@ def test_the_estimate_job_is_free_and_the_spend_is_gated(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch)
     j = LG.start_ai(s, 'bk/r1', str(R), 'estimate')
     assert j['kind'] == 'ocr-lang-estimate' and not j['paid'] and 'AUTO' not in j['env_set'] and j['argv'][1:3] == ['suggest_ocr_lang.py', str(R)]
-    assert j['argv'][-1] == '--dry-run' and j['argv'][j['argv'].index('--choices') + 1] == 'eng,chi_tra+eng,chi_sim+eng,jpn+eng,kor+eng'
+    assert j['argv'][-1] == '--dry-run' and j['argv'][j['argv'].index('--choices') + 1] == 'chi_tra+eng,chi_sim+eng,jpn+eng,kor+eng'   # Han: CJK only
     jobs.update(s['jobs'], j['id'], status='done')
     assert LG.question(s, str(R))['kind'] == 'first'                           # the estimate job never answers the language question
-    e = estimate_file(R, pdf_sha=sha(pdf), choices=('eng', 'chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'))
+    e = estimate_file(R, pdf_sha=sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'))
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
     est = q['ai']['estimate']; assert est['pages'] == [3, 6, 9, 12] and est['ceiling_usd'] == 0.05 and est['blocked'] is None
     with pytest.raises(ValueError, match='changed since it was shown'): LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': 'nope'})
@@ -247,14 +248,14 @@ def test_a_stale_or_other_questions_estimate_is_refused(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch)
     e = costs.estimate(str(R / '_'), 'ocr_lang')                               # (none yet)
     assert e is None
-    estimate_file(R, pdf_sha='b' * 64, choices=('eng', 'chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'))   # made for another PDF
+    estimate_file(R, pdf_sha='b' * 64, choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'))   # made for another PDF
     assert LG.ai_view(s, str(R), LG.question(s, str(R)))['ai']['estimate'] is None
     fp = costs.estimate(str(R), 'ocr_lang')['fingerprint']
     with pytest.raises(ValueError, match='out of date'): LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': fp})
 
 def test_test_mode_uses_the_saved_reply(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch, test_reply=True)
-    est = estimate_file(R, pdf_sha=sha(pdf), choices=('eng', 'chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'), credit=None)
+    est = estimate_file(R, pdf_sha=sha(pdf), choices=('chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng'), credit=None)
     fp = costs.estimate(str(R), 'ocr_lang')['fingerprint']
     with pytest.raises(ValueError, match='no saved test reply'): LG.start_ai(s, 'bk/r1', str(R), 'spend', {'fingerprint': fp})
     (setup / 'replies' / 'ocr_lang.txt').write_text('{"lang": "jpn+eng", "reason": "x"}')
@@ -282,3 +283,72 @@ def test_the_cjk_stop_offers_only_its_languages(setup, monkeypatch):
     assert q['kind'] == 'cjk' and q['ai']['state'] == 'offer' and any('Suggest Language with AI' in t for t in q['evidence'])
     j = LG.start_ai(s, 'bk/r1', str(R), 'estimate')
     assert j['argv'][j['argv'].index('--choices') + 1] == 'chi_tra+eng,chi_sim+eng,jpn+eng,kor+eng' and j['argv'][j['argv'].index('--kind') + 1] == 'cjk'
+
+# ------------------------------------------------------------------ the split by question (handoff 05): CJK questions offer the CJK packs only
+ALL11 = ['eng', 'chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'jpn_vert+jpn+eng', 'kor+eng', 'mri+eng', 'vie+eng', 'fra+eng', 'deu+eng', 'spa+eng']
+CJK5 = ['chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'jpn_vert+jpn+eng', 'kor+eng']
+
+def lang_run(tmp_path, **lj):
+    R = tmp_path / 'r'; (R / '_intake').mkdir(parents=True)
+    (R / '_intake' / 'languages.json').write_text(json.dumps({'needs_ocr': True, 'ask': True, 'suggestion': None, **lj}))
+    return str(R)
+
+@pytest.mark.parametrize('kind,lj,want', [
+    ('first', {'found': 'cjk', 'han_only': True}, 'cjk'),        # Han characters with no kana or Hangul
+    ('first', {'found': 'mixed', 'han_only': False}, 'cjk'),     # kana and Hangul both
+    ('first', {'found': 'other', 'han_only': False}, 'all'),     # another script (KTimes-1985-7-2: OSD read Arabic)
+    ('first', {'found': 'unknown', 'han_only': False}, 'all'),   # no script told
+    ('cjk', {}, 'cjk'), ('reocr', {}, 'cjk')])                   # intake's CJK stop, CJK under an existing OCR layer
+def test_each_question_gets_its_languages(tmp_path, kind, lj, want):
+    R = lang_run(tmp_path, **lj)
+    assert OL.scope(R, kind) == want and OL.prompt_file(want) == (OL.PROMPT_CJK if want == 'cjk' else OL.PROMPT_FILE)
+    assert OL.offered(want, ALL11) == (CJK5 if want == 'cjk' else ALL11)
+
+def test_the_app_narrows_only_the_ais_languages(setup, monkeypatch):
+    s, R, pdf = waiting_first(setup, monkeypatch)
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn', 'jpn_vert', 'kor', 'chi_tra', 'chi_sim', 'mri', 'vie', 'fra', 'deu', 'spa'])
+    q = LG.question(s, str(R))
+    assert [c[0] for c in q['choices']] == ALL11                                       # the person's list is unchanged
+    assert [c[0] for c in LG.ai_choices(q, str(R))] == CJK5
+    lj = json.loads((R / '_intake' / 'languages.json').read_text()); lj.update(found='other', han_only=False)
+    (R / '_intake' / 'languages.json').write_text(json.dumps(lj))
+    assert [c[0] for c in LG.ai_choices(LG.question(s, str(R)), str(R))] == ALL11
+    j = LG.start_ai(s, 'bk/r1', str(R), 'estimate')
+    assert j['argv'][j['argv'].index('--choices') + 1] == ','.join(ALL11)
+
+def test_the_reocr_stop_offers_the_cjk_packs_without_keep(setup, monkeypatch):
+    s, R, pdf = waiting_first(setup, monkeypatch)
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn', 'jpn_vert', 'kor', 'chi_tra', 'chi_sim', 'mri', 'vie', 'fra', 'deu', 'spa'])
+    (R / '_intake' / 'intake.json').write_text(json.dumps({'status': 'stopped', 'original': {'sha256': sha(pdf)},
+                                                           'flags': [{'what': 'OCR layer: CJK missing', 'pages': [4]}],
+                                                           'ocr_layer_test': {'cjk_on_images': {'pages': [4]}}}))
+    q = LG.question(s, str(R))
+    assert q['kind'] == 'reocr' and q['stopped'] and q['choices'][0][0] == LG.KEEP
+    assert [c[0] for c in LG.ai_choices(q, str(R))] == CJK5
+
+def test_a_cjk_questions_english_answer_is_read_as_none(tmp_path):
+    R = lang_run(tmp_path, found='cjk', han_only=True, evidence={'scan_pages': [{'page': 6, 'script': 'Han'}]})
+    pdf = scan_pdf(tmp_path / 'b.pdf', 10)
+    for code in ('eng', 'mri+eng', 'vie+eng'):
+        rp = tmp_path / 'reply.txt'; rp.write_text(json.dumps({'lang': code, 'reason': 'Mostly English pages.'}))
+        assert SOL.main([R, '--pdf', str(pdf), '--kind', 'first', '--choices', ','.join(ALL11), '--reply', str(rp)]) == 0
+        d = OL.saved(R)
+        assert d['lang'] is None and f'not one of those offered here ({code})' in d['note']
+        assert d['choices'] == CJK5 and d['scope'] == 'cjk' and d['prompt_file'] == OL.PROMPT_CJK
+        assert d['prompt_sha256'] == OL.prompt_sha(open(OL.prompt_path(HERE, OL.PROMPT_CJK), encoding='utf-8').read())
+
+def test_another_scripts_question_keeps_every_language(tmp_path):
+    R = lang_run(tmp_path, found='other', han_only=False, evidence={'scan_pages': [{'page': 6, 'script': 'Arabic'}]})
+    pdf = scan_pdf(tmp_path / 'b.pdf', 10)
+    rp = tmp_path / 'reply.txt'; rp.write_text('{"lang": "vie+eng", "reason": "Tone marks on most words."}')
+    assert SOL.main([R, '--pdf', str(pdf), '--kind', 'first', '--choices', ','.join(ALL11), '--reply', str(rp)]) == 0
+    d = OL.saved(R)
+    assert d['lang'] == 'vie+eng' and d['choices'] == ALL11 and d['scope'] == 'all' and d['prompt_file'] == OL.PROMPT_FILE
+    s_ = OL.summary(d); assert s_['prompt_file'] == OL.PROMPT_FILE and s_['prompt_sha256'] == d['prompt_sha256'] and s_['scope'] == 'all'
+
+def test_the_cjk_prompt_lists_only_its_packs_and_keeps_the_null_rule():
+    tpl = open(OL.prompt_path(HERE, OL.PROMPT_CJK), encoding='utf-8').read()
+    assert 'null if' in tpl and 'NO East Asian characters' in tpl and '{CHOICES}' in tpl
+    txt = OL.prompt_text(tpl, [(c, dict(BK.OCR_CHOICES)[c]) for c in CJK5])
+    assert '"eng"' not in txt and '"mri+eng"' not in txt and all(f'"{c}"' in txt for c in CJK5)
+    assert 'Latin-script' not in tpl and 'kahakō' not in tpl                              # the Latin-script rule is the other prompt's

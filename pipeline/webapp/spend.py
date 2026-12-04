@@ -195,12 +195,13 @@ def authorize_handedit_check(s, run, R, fingerprint, asks=None):
                        'bounds': est['bounds'], 'model': est['model']}, 'test': test, 'what': ('The AI requests for the hand edit' if ask else 'The AI check of the hand edit') + (' (test: a saved reply)' if test else '')}
     return {'argv': argv, 'env_set': env, 'extra': extra}
 
-def current_ocr_lang():
+def current_ocr_lang(R=None, kind=None):
     """"Suggest Language with AI" (#211): (the model it uses now, its prompt's sha256[:16]), as suggest_ocr_lang.py reads them
-    (OCR_LANG_AI_MODEL, else lib/ocrlang.py DEFAULT_MODEL; prompts/ocr_lang_v1.md), or (model, None) without the prompt file."""
+    (OCR_LANG_AI_MODEL, else lib/ocrlang.py DEFAULT_MODEL; the question's prompt: prompts/ocr_lang_cjk_v1.md for a question
+    about Chinese, Japanese or Korean text, else prompts/ocr_lang_v1.md), or (model, None) without the prompt file."""
     from lib import ocrlang
     model = os.environ.get('OCR_LANG_AI_MODEL') or ocrlang.DEFAULT_MODEL
-    p = ocrlang.prompt_path(config.PIPELINE)
+    p = ocrlang.prompt_path(config.PIPELINE, ocrlang.prompt_file(ocrlang.scope(R, kind) if R else 'all'))
     return model, (ocrlang.prompt_sha(open(p, encoding='utf-8').read()) if p else None)
 
 def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
@@ -213,7 +214,7 @@ def authorize_ocr_lang(s, run, R, fingerprint, argv, kind, codes, sha):
     est = costs.estimate(R, 'ocr_lang', costs.limits_of(s), credit_read=credit_read(s))
     if est is None: raise Refused('There is no estimate for this check yet: select "Suggest Language with AI".')
     if fingerprint != est['fingerprint']: raise Refused(CHANGED)
-    model, prompt = current_ocr_lang()
+    model, prompt = current_ocr_lang(R, kind)
     if (not est['claude'] or model != est['model'] or not prompt or est.get('prompt_sha256') != prompt or est.get('pdf_sha256') != sha
             or est.get('kind_of_question') != kind or est.get('choices') != list(codes) or not est.get('plan_sha256')): raise Refused(OUT_OF_DATE)   # fails closed
     b = est['blocked']
