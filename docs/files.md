@@ -312,7 +312,8 @@ The numbers: status, ready to ship, the five safety checks, the veraPDF finding,
 | `prompts/workorder_v13.md` | The system prompt: rules and the work-order format. Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
 | `prompts/figures_v3.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v13.md`, copied word for word, and what a figure request may return. Its hash is recorded in `run.figure_passes` |
 | `prompts/page_reading_v1.md` | The page readings' prompt (`read_pages.py`): transcribe the page exactly as printed, with ʻokina and kahakō only where the page prints them. Its hash is recorded in `record.json` under `page_reads` |
-| `prompts/ocr_lang_v1.md` | The prompt of "Suggest Language with AI" (`suggest_ocr_lang.py`): pick one of the OCR languages listed, or none. Its hash is recorded in `_intake/ai_lang_suggestion.json` and `record.json` under `ocr_lang_ai` |
+| `prompts/ocr_lang_v1.md` | The prompt of "Suggest Language with AI" (`suggest_ocr_lang.py`) for a question about another script, or none told: pick one of the OCR languages listed, or none. Its file and hash are recorded in `_intake/ai_lang_suggestion.json` and `record.json` under `ocr_lang_ai` |
+| `prompts/ocr_lang_cjk_v1.md` | The same check's prompt for a question about Chinese, Japanese or Korean text (`lib/ocrlang.py` `scope`): pick one of the CJK packs listed, or none (none when the pages hold no East Asian characters). Recorded the same way |
 | `verapdf/` | `WCAG-2-2-Machine.xml` (the pinned profile), `rules.json` (each rule's WCAG success criteria, or why it is PDF/UA-only), `install.sh` |
 
 ### Prompt versions

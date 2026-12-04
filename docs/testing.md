@@ -46,7 +46,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
   changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and
   after an answer (the offer, no key, a suggestion preselected, none with its reason, a stale answer never shown, Spend's
-  fingerprint, test mode, the CJK stop's languages, never in a batch). No request leaves the machine.
+  fingerprint, test mode, the CJK stop's languages, never in a batch); each question's languages and prompt (the CJK packs
+  only for a question about Chinese, Japanese or Korean text, an English reply there read as none). No request leaves the machine.
 - `test_heading_spoken.py` (#180, heading spoken text): `lib/spokenwords.py`'s word differences and missing spaces; then
   `apply.py` and `verify.py` on made-up pages: the label run narrowed with the title's foreign word tagged, the bookmark
   title, a spoken text that only adds the label | title space (carried on the label run), "not needed", a link or an alt
