@@ -37,6 +37,11 @@ def scan_pdf(path, n=12, text_pages=()):
 
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
 
+@pytest.fixture(autouse=True)
+def _no_search(monkeypatch):
+    """The CJK page search probes with Tesseract: off here, on in the search tests below (a mocked probe)."""
+    monkeypatch.setenv('OCR_LANG_SEARCH', 'off')
+
 # ------------------------------------------------------------------ which pages
 def test_four_flagged_pages_are_spread_evenly():
     assert OL.pick_pages([3, 5, 9, 12, 20, 31, 40], range(1, 50)) == [3, 9, 20, 40]
@@ -368,3 +373,86 @@ def test_the_cjk_prompt_lists_only_its_packs_and_keeps_the_null_rule():
     txt = OL.prompt_text(tpl, [(c, dict(BK.OCR_CHOICES)[c]) for c in CJK5])
     assert '"eng"' not in txt and '"mri+eng"' not in txt and all(f'"{c}"' in txt for c in CJK5)
     assert 'Latin-script' not in tpl and 'kahakō' not in tpl                              # the Latin-script rule is the other prompt's
+
+# ------------------------------------------------------------------ the CJK page search (review 06 M3), a mocked probe
+def test_the_search_order_neighbours_then_the_tail_then_the_rest():
+    order = OL.search_order([50], range(1, 101), skip=[49], done=[51, 98])
+    assert order[:2] == [48, 52]                                             # ±1 then ±2 (49 skipped, 51 already probed)
+    tail = order[2:11]
+    assert set(tail) == set(range(91, 101)) - {98} and tail[0] == 95       # the last 10%, middle first
+    assert sorted(order) == sorted(set(range(1, 101)) - {49, 50, 51, 98})   # every other page once
+    assert order[11:13] == [25, 75]                                          # then the rest spread (50 is flagged)
+
+def test_the_stop_probed_pages_are_rebuilt_from_intake_json():
+    ps = list(range(3, 103))
+    ij = {'plan': {'ocr_pages': ps}, 'cjk_probe': {'mode': 'until the first CJK page', 'pages_checked': 10}}
+    sample = sorted({ps[int(k * 99 / 7)] for k in range(8)})
+    assert sample[0] == 3 and OL.stop_probed(ij, 8) == sample + [4, 5]
+    assert OL.stop_probed({'plan': {'ocr_pages': ps}, 'cjk_probe': {'mode': 'sample', 'pages_checked': 8}}, 8) == sample
+    assert OL.stop_probed({'plan': {'ocr_pages': [5, 6, 7]}, 'cjk_probe': {'mode': 'all', 'pages_checked': 3}}, 8) == [5, 6, 7]
+    assert OL.stop_probed({}, 8) == []
+    import intake                                                            # one order: intake's stop calls the same function
+    assert 'ocrlang.cjk_probe_todo(ps, mode, PROBE_SAMPLE)' in open(intake.__file__, encoding='utf-8').read() and intake.PROBE_SAMPLE == 8
+
+class Clock:
+    def __init__(self, step): self.t, self.step = 0.0, step
+    def __call__(self): self.t += self.step; return self.t
+
+def test_the_search_stops_at_enough_pages_or_either_cap(tmp_path):
+    R = str(tmp_path / 'r'); strong = {48, 52, 99}
+    calls = []
+    def probe(p): calls.append(p); return {'strong': p in strong, 'cn': 30 if p in strong else 0}
+    d = OL.search(R, 'a' * 64, 'cjk', [50], range(1, 101), [], probe, clock=Clock(0.01))
+    assert d['found'] == [48, 52, 99] and d['stopped'] == 'enough' and not d['reused'] and calls[:4] == [49, 51, 48, 52]
+    os.remove(os.path.join(R, '_intake', OL.SEARCH)); calls.clear()
+    d = OL.search(R, 'a' * 64, 'cjk', [50], range(1, 101), [], lambda p: (calls.append(p), {'strong': False})[1], max_probes=5, clock=Clock(0.01))
+    assert len(calls) == 5 and d['stopped'] == 'probes' and d['found'] == []
+    os.remove(os.path.join(R, '_intake', OL.SEARCH)); calls.clear()
+    d = OL.search(R, 'a' * 64, 'cjk', [50], range(1, 101), [], lambda p: (calls.append(p), {'strong': False})[1], max_seconds=90, clock=Clock(10))
+    assert d['stopped'] == 'seconds' and len(calls) == 8                    # 10 s a probe: the ninth would start past 90 s
+
+def test_the_search_is_reused_and_a_stale_one_ignored(tmp_path):
+    R = str(tmp_path / 'r'); calls = []
+    def probe(p): calls.append(p); return {'strong': p in (6, 9, 12)}
+    a = OL.search(R, 'a' * 64, 'cjk', [10], range(1, 31), [], probe)
+    n = len(calls)
+    b = OL.search(R, 'a' * 64, 'cjk', [10], range(1, 31), [], probe)                 # a second estimate, the paid job
+    assert b['reused'] and len(calls) == n and b['found'] == a['found']
+    c = OL.search(R, 'b' * 64, 'cjk', [10], range(1, 31), [], probe)                 # another PDF: probed again
+    assert not c['reused'] and len(calls) > n
+    d = OL.search(R, 'b' * 64, 'cjk', [10, 11], range(1, 31), [], probe)            # other flagged pages: probed again
+    assert not d['reused']
+
+def test_the_plan_takes_the_found_pages_and_its_hash_follows_them(tmp_path, monkeypatch):
+    """suggest_ocr_lang.py plan(): a CJK question's pages and plan hash include the found pages; the status line names the search."""
+    monkeypatch.delenv('OCR_LANG_SEARCH')
+    R = tmp_path / 'r'; I = R / '_intake'; I.mkdir(parents=True)
+    pdf = scan_pdf(tmp_path / 'b.pdf', 30)
+    (I / 'intake.json').write_text(json.dumps({'status': 'stopped', 'flags': [{'what': 'OCR language needed', 'pages': [20]}],
+                                               'plan': {'ocr_pages': list(range(1, 31))}, 'cjk_probe': {'mode': 'until the first CJK page', 'pages_checked': 9}}))
+    found = {'set': {19, 22, 28}}
+    monkeypatch.setattr(SOL, 'cjk_prober', lambda pdf_: (lambda p: {'strong': p in found['set']}, 'chi_tra+chi_sim+jpn+kor', lambda: None))
+    ch = [('chi_tra+eng', 'x'), ('jpn+eng', 'y')]
+    p1, _ = SOL.plan(str(R), str(pdf), 'cjk', ch, 'm', 'T {CHOICES}', 'f.md', 'cjk')
+    assert p1['pages'] == [19, 20, 22, 28] and p1['cjk_search']['found'] == [19, 22, 28] and not p1['cjk_search']['reused']
+    sv = json.load(open(I / OL.SEARCH))
+    assert 20 not in [x['page'] for x in sv['probed']] and sv['skipped_as_probed'] == 9
+    assert not any(x['page'] in OL.stop_probed(json.load(open(I / 'intake.json')), 8) for x in sv['probed'])
+    p2, _ = SOL.plan(str(R), str(pdf), 'cjk', ch, 'm', 'T {CHOICES}', 'f.md', 'cjk')
+    assert p2['cjk_search']['reused'] and p2['plan_sha256'] == p1['plan_sha256']
+    os.remove(I / OL.SEARCH); found['set'] = {18, 19, 21, 28}                   # 21 is in the stop's sample: never probed again
+    p3, _ = SOL.plan(str(R), str(pdf), 'cjk', ch, 'm', 'T {CHOICES}', 'f.md', 'cjk')
+    assert p3['pages'] == [18, 19, 20, 28] and p3['plan_sha256'] != p1['plan_sha256']
+    pa, _ = SOL.plan(str(R), str(pdf), 'cjk', ch, 'm', 'T {CHOICES}', 'f.md', 'all')    # not a CJK question: no search
+    assert 'cjk_search' not in pa
+
+def test_the_search_status_line_is_plain_words():
+    from webapp import logs
+    st = logs.steps('▶ cjk page search\n')
+    assert logs.now_step('ocr-lang-estimate', st)['words'] == 'looking for pages with Chinese, Japanese or Korean text'
+
+def test_no_search_without_the_cjk_packs(tmp_path, monkeypatch):
+    monkeypatch.delenv('OCR_LANG_SEARCH')
+    monkeypatch.setattr(SOL, 'cjk_prober', lambda pdf_: (None, 'Tesseract is not installed', None))
+    assert SOL.find_cjk_pages(str(tmp_path), 'x.pdf', 'cjk', [3], [1, 2, 3, 4, 5], []) == {'found': [], 'not_run': 'Tesseract is not installed'}
+    assert SOL.find_cjk_pages(str(tmp_path), 'x.pdf', 'cjk', [1, 2, 3, 4], [1, 2, 3, 4, 5], []) is None      # four flagged: none needed

@@ -41,6 +41,7 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `PAGE_READS_CJK_MODEL=google/gemini-4-carbon` | The model that reads scanned Chinese, Japanese and Korean pages (default `google/gemini-3.8-flash`; see [CJK OCR](cjk-ocr.md)) |
 | `OCR_LANG_AI_MODEL=…` | The model of the app's "Suggest Language with AI" (default `anthropic/claude-sonnet-5.5`; Claude models only; see [The AI language check](intake.md#the-ai-language-check)) |
 | `OCR_LANG_MAX_USD=0.20` | The limit on what one "Suggest Language with AI" check could cost, in dollars (default 0.10). The app's Spend sets it to the estimate shown |
+| `OCR_LANG_SEARCH=off` | "Suggest Language with AI" skips its CJK page search (a Chinese, Japanese or Korean question with fewer than 4 flagged pages then sends the flagged pages topped up from evenly spaced scanned pages, as before) ([intake.md](intake.md#the-ai-language-check)) |
 | `LANG_TAGS=off` | No language step: words and passages in other languages are not sent to the AI (see [Language tags](#language-tags)) |
 | `LANGUAGE_MODEL=…` | The model the language step uses (default: Sonnet 5.5, whatever the work order uses). Google's Gemini 3.8 Flash, 4 Hydrogen, 4 Argon and 4 Neon were scored against it on the language test set (#142): see [Scoring another model](languages.md#scoring-another-model) |
 | `LANGUAGE_MAX_USD=30` | The limit on what the language step could cost, in dollars (default 25) |

@@ -41,7 +41,8 @@ PLAIN = {'apply': 'applying the decisions',   # also a run with no review (revie
          'intake': 'reading and tagging the PDF', 'audit': 'auditing the PDF', 'cost estimate': 'estimating the cost',
          'reuse saved reply': 'reading the saved reply',
          # every other stage label run_api.sh and review/sessions.py write (Patrick's dakine test, 2026-11-14)
-         'OCR language check': 'checking the OCR language', 'veraPDF on the original': 'checking the original with veraPDF',
+         'OCR language check': 'checking the OCR language',
+         'cjk page search': 'looking for pages with Chinese, Japanese or Korean text',   # #211 (review 06 M3): suggest_ocr_lang.py 'veraPDF on the original': 'checking the original with veraPDF',
          'no AI call': 'no AI request (a person decides)', 'page readings via OpenRouter': 'sending to the AI: page readings',
          'language tags via OpenRouter': 'sending to the AI: language tags', 'review': 'preparing the review page',
          "the previous attempt's reply was complete but could not be read": 'reading the saved reply again',

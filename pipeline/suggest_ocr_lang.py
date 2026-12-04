@@ -10,7 +10,9 @@ existing OCR layer that lacks it); --choices are the OCR languages the question 
 installed). A question about Chinese, Japanese or Korean text (--kind cjk or reocr, or a 'first' question whose scans showed
 Han characters with no kana or Hangul, or both kana and Hangul) lets the AI answer only with the CJK packs, with
 prompts/ocr_lang_cjk_v1.md; any other question (another script, or none told) with every offered language, with
-prompts/ocr_lang_v1.md (lib/ocrlang.py scope). Up to 4 scanned pages (lib/ocrlang.py pick_pages) are rendered at 150 DPI into
+prompts/ocr_lang_v1.md (lib/ocrlang.py scope). Up to 4 scanned pages (lib/ocrlang.py pick_pages; a CJK question with fewer than 4 flagged pages first probes
+for more with intake's CJK probe, up to 24 pages or 90 seconds, saved in RUN_DIR/_intake/ai_lang_cjk_search.json and reused;
+OCR_LANG_SEARCH=off skips it) are rendered at 150 DPI into
 RUN_DIR/_intake/ai_lang_pages/ and sent in ONE request, always with data_collection: deny. The answer is one of the offered
 codes or null, with a reason in plain words (anything else is read as null, with a note), saved to
 RUN_DIR/_intake/ai_lang_suggestion.json. It is only a suggestion: the run page preselects it and a person still chooses
@@ -60,19 +62,60 @@ def body_of(p, prompt, R):
     if p['model'].startswith('google/'): b['reasoning'] = {'effort': 'low'}     # as measured in the calibration (03 §2)
     return b
 
+def cjk_prober(pdf):
+    """(probe, langs, close) for the CJK page search, with intake's own probe and its strong-page test (review 06 M3: the same
+    cjk_probe + cjk_page_strong as the CJK stop, at its 300 DPI); (None, why, None) when Tesseract or its CJK packs are missing.
+    The PDF is opened at the first probe only (a reused search never opens it)."""
+    import subprocess, tempfile, shutil
+    try: have_ = subprocess.run(['tesseract', '--list-langs'], capture_output=True, text=True, timeout=30).stdout.split('\n')[1:]
+    except (OSError, subprocess.SubprocessError): return None, 'Tesseract is not installed', None
+    import intake
+    have = [l for l in intake.CJK_PROBE_LANGS.split('+') if l in {x.strip() for x in have_}]
+    if not have: return None, f'none of the Tesseract packs {intake.CJK_PROBE_LANGS} is installed', None
+    st = {}
+    def probe(pg):
+        if 'doc' not in st:
+            import pypdfium2 as pdfium
+            st['doc'] = pdfium.PdfDocument(pdf); st['tmp'] = tempfile.mkdtemp(prefix='ai_lang_search_')
+        img = os.path.join(st['tmp'], f'p{pg}.png'); intake.render(st['doc'], pg - 1, intake.OCR_DPI, img)
+        try: r = intake.cjk_probe(img, '+'.join(have), detail=True)
+        finally: os.remove(img)
+        return {'strong': intake.cjk_page_strong(r), **{k: r[k] for k in ('cn', 'cd', 'med60', 'ln2')}}
+    def close():
+        if 'doc' in st: st['doc'].close(); shutil.rmtree(st['tmp'], ignore_errors=True)
+    return probe, '+'.join(have), close
+
+def find_cjk_pages(R, pdf, kind, flagged, scanned, skip):
+    """Review 06 M3: a CJK question with fewer than 4 flagged pages looks for more before topping up (OCR_LANG_SEARCH=off
+    turns it off). Returns the search's summary for the plan, or None when not needed."""
+    if len({int(x) for x in flagged}) >= OL.N_PAGES or os.environ.get('OCR_LANG_SEARCH') == 'off': return None
+    probe, langs, close = cjk_prober(pdf)
+    if probe is None: return {'found': [], 'not_run': langs}
+    done = []
+    if kind == 'cjk':
+        import intake
+        done = OL.stop_probed(OL._load(os.path.join(OL.intake_dir(R), 'intake.json')), intake.PROBE_SAMPLE)
+    try:
+        d = OL.search(R, OL.sha_file(pdf), kind, flagged, scanned, skip, probe, done, langs=langs,
+                      on_start=lambda: print('▶ cjk page search', flush=True))
+    finally: close()
+    if not d['reused']: print(f'✓ cjk page search: {d["seconds"]:.1f}s', flush=True)
+    return {k: d.get(k) for k in ('found', 'seconds', 'stopped', 'reused')} | {'probed': len(d.get('probed') or []), 'skipped_as_probed': d.get('skipped_as_probed')}
+
 def plan(R, pdf, kind, choices, model, template, prompt_file, sc='all'):
     """What would be sent, rendered now (the same input gives the same images): {pdf_sha256, kind, pages, images, model, …}."""
     if kind not in OL.KINDS: raise OL.Stop(f'--kind must be one of {", ".join(OL.KINDS)}')
     if not os.path.isfile(pdf): raise OL.Stop(f'the PDF {pdf} is not there')
     if not choices: raise OL.Stop('no language is offered (--choices)')
     flagged, scanned, skip = OL.pages_for(R, kind, pdf)
-    pages = OL.pick_pages(flagged, scanned, skip)
+    cs = find_cjk_pages(R, pdf, kind, flagged, scanned, skip) if sc == 'cjk' else None
+    pages = OL.pick_pages(list(flagged) + list((cs or {}).get('found') or []), scanned, skip)
     if not pages: raise OL.Stop('no scanned page to send')
     images = OL.render(pdf, pages, os.path.join(OL.intake_dir(R), OL.PAGES_DIR))
     prompt = OL.prompt_text(template, choices)
     p = {'pdf_sha256': OL.sha_file(pdf), 'kind': kind, 'pages': pages, 'flagged': sorted({int(x) for x in flagged}), 'images': images,
          'model': model, 'prompt_file': prompt_file, 'prompt_sha256': OL.prompt_sha(template), 'choices': [c for c, _ in choices],
-         'max_tokens': OL.MAX_TOKENS, 'input_est': OL.input_estimate(images, prompt), 'scope': sc}
+         'max_tokens': OL.MAX_TOKENS, 'input_est': OL.input_estimate(images, prompt), 'scope': sc, **({'cjk_search': cs} if cs else {})}
     p['plan_sha256'] = OL.plan_sha(p)
     return p, prompt
 
@@ -88,6 +131,7 @@ def answered(R, p, text, cost, worst_unknown, calls, outcome):
     d = {'schema': 'ocr-lang-suggestion/1', 'date': datetime.datetime.now().isoformat(timespec='seconds'), 'pdf_sha256': p['pdf_sha256'],
          'kind': p['kind'], 'scope': p.get('scope'), 'pages': p['pages'], 'model': p['model'], 'prompt_file': p['prompt_file'], 'prompt_sha256': p['prompt_sha256'],
          'choices': allowed, 'plan_sha256': p['plan_sha256'], 'data_collection': 'deny', 'outcome': outcome, **r,
+         **({'cjk_search': p['cjk_search']} if p.get('cjk_search') else {}),
          'cost_usd': round(cost, 6), **({'worst_usd': round(worst_unknown, 4)} if worst_unknown else {}), **({'calls': calls} if calls else {})}
     old = OL.saved(R)                                  # an earlier check's money stays counted (a new one replaces its answer only)
     if old and (old.get('cost_usd') or old.get('earlier_cost_usd')):
@@ -126,7 +170,9 @@ def main(argv=None):
     template = open(pf, encoding='utf-8').read()
     try: p, prompt = plan(R, pdf, args.kind, [(c, names[c]) for c in codes], model, template, os.path.basename(pf), sc)
     except OL.Stop as e: sys.exit(f'refused: {e}')
-    print(f'AI language check: pages {", ".join(map(str, p["pages"]))} ({len(p["flagged"])} flagged) · {model}')
+    cs_ = p.get('cjk_search') or {}
+    print(f'AI language check: pages {", ".join(map(str, p["pages"]))} ({len(p["flagged"])} flagged'
+          + (f', {len(cs_.get("found") or [])} found by the CJK page search' if cs_ else '') + f') · {model}')
     if args.plan and args.plan != p['plan_sha256']:
         sys.exit('refused before any AI request: the pages, model, instructions or languages changed since the estimate was shown; get a new estimate')
     if args.reply:

@@ -51,7 +51,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays
+from lib import tagfix, strays, ocrlang
 from lib.glance import ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -2158,10 +2158,11 @@ def main():
             else:
                 found, details, strong_h = {}, {}, set()
                 cjk_lang = any(l in ocr_lang for l in ('chi', 'jpn', 'kor')); ps = plan['ocr_pages']
-                sample = sorted({ps[int(k * (len(ps) - 1) / (PROBE_SAMPLE - 1))] for k in range(PROBE_SAMPLE)})   # spread through the book
-                if len(ps) <= PROBE_ALL_MAX: mode, todo = 'all', ps
-                elif cjk_lang or plan['ocr_mode'] == 'redo': mode, todo = 'sample', sample   # redo: hundreds of pages, a sample
-                else: mode, todo = 'until the first CJK page', sample + [p for p in ps if p not in sample]
+                if len(ps) <= PROBE_ALL_MAX: mode = 'all'
+                elif cjk_lang or plan['ocr_mode'] == 'redo': mode = 'sample'           # redo: hundreds of pages, a sample
+                else: mode = 'until the first CJK page'
+                todo = ocrlang.cjk_probe_todo(ps, mode, PROBE_SAMPLE)   # a sample spread through the book first (one order, read back
+                                                                       #   by the AI language check's page search: lib/ocrlang.py)
                 checked = 0
                 for p in todo:
                     img = os.path.join(tmp, f'cjk{p}.png'); render(doc, p - 1, OCR_DPI, img)

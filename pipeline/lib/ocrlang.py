@@ -5,6 +5,8 @@ pages are sent, the prompt, the reply's reading, and the files the step leaves i
     pick_pages(flagged, scanned, skip, n)   up to n pages: spread evenly over the flagged pages first, then topped up from
                                             evenly spaced interior scanned pages
     pages_for(R, kind, pdf)                 (flagged, scanned, skip) for a question kind: first | cjk | reocr
+    search(R, …, probe, …)                  a CJK question with fewer than 4 flagged pages: more CJK pages found by probing
+                                            (the flagged pages' neighbours, the last 10%, the rest spread) before topping up
     scope(R, kind), offered(scope, codes)   which languages the AI may answer with: 'cjk' (a question about Chinese, Japanese
                                             or Korean text) offers the CJK packs only, with prompts/ocr_lang_cjk_v1.md; 'all' (a
                                             script other than Latin, or none told) every installed one, with prompts/ocr_lang_v1.md
@@ -14,6 +16,8 @@ pages are sent, the prompt, the reply's reading, and the files the step leaves i
 
 Files (all in <run>/_intake/, kept with the intake):
     ai_lang_pages/p<N>.jpg       the page images sent (150 DPI, long side at most 1,500 px)
+    ai_lang_cjk_search.json      a CJK question with fewer than 4 flagged pages: the pages probed for CJK text and those found
+                                 (search(); reused by the paid job and by a second estimate for the same PDF)
     ai_lang_estimate.json        the free estimate (--dry-run): pages, images' sha256, model, prompt, choices, worst case
     ai_lang_suggestion.json      the answer: {lang, reason, note, pages, model, prompt, cost_usd, …}; its cost counts toward
                                  the PDF's limit (lib/costs.py book_spent) and in the record's total (report.py)
@@ -101,6 +105,85 @@ def pick_pages(flagged, scanned, skip=(), n=N_PAGES):
     pool = [p for p in interior(sorted({int(p) for p in scanned or []}), n) if p not in fl and p not in sk]
     return sorted(fl + even(pool, n - len(fl)))
 
+# ------------------------------------------------------------------ the CJK page search (review 06 M3)
+SEARCH = 'ai_lang_cjk_search.json'
+SEARCH_PROBES, SEARCH_SECONDS = 24, 90     # the most probes, and seconds, one search may take (report 07's measurement)
+SEARCH_TAIL = 0.10                         # the last 10% of the pages to OCR: glossaries, character lists
+
+def _midpoint(xs):
+    """xs spread out: the middle first, then the middles of each half, and so on."""
+    out, q = [], [(0, len(xs) - 1)]
+    while q:
+        lo, hi = q.pop(0)
+        if lo > hi: continue
+        m = (lo + hi) // 2; out.append(xs[m]); q += [(lo, m - 1), (m + 1, hi)]
+    return out
+
+def search_order(flagged, scanned, skip=(), done=()):
+    """The order a CJK question's pages are probed in: (1) the flagged pages' neighbours, ±1 then ±2 (CJK sits in clusters:
+    a glossary, a quoted passage); (2) the last 10% of the scanned pages, spread; (3) the rest, spread. Never a flagged page,
+    a page in skip (no text to read) or in done (the CJK stop already probed it and found no strong CJK there)."""
+    sc = sorted({int(p) for p in scanned or []}); have = set(sc)
+    fl = sorted({int(p) for p in flagged or []})
+    out_ = set(fl) | {int(p) for p in skip or []} | {int(p) for p in done or []}
+    order, seen = [], set()
+    def add(p):
+        if p in have and p not in out_ and p not in seen: order.append(p); seen.add(p)
+    for d in (1, 2):
+        for f in fl: add(f - d); add(f + d)
+    for p in _midpoint(sc[len(sc) - max(1, -(-len(sc) * 10 // 100)):] if sc else []): add(p)
+    for p in _midpoint(sc): add(p)
+    return order
+
+def cjk_probe_todo(ps, mode, probe_sample):
+    """The order intake's CJK stop probes the pages to OCR in (intake.py calls this; stop_probed reads it back): every page
+    ('all'), a spread sample of probe_sample pages ('sample'), or the sample then the rest in page order ('until the first
+    CJK page')."""
+    ps = list(ps)
+    sample = sorted({ps[int(k * (len(ps) - 1) / (probe_sample - 1))] for k in range(probe_sample)}) if len(ps) > 1 else list(ps)
+    return ps if mode == 'all' else sample if mode == 'sample' else sample + [p for p in ps if p not in sample]
+
+def stop_probed(ij, probe_sample):
+    """The pages intake's CJK stop probed, from intake.json: the first pages_checked of cjk_probe_todo()."""
+    cp = (ij or {}).get('cjk_probe') or {}; ps = ((ij or {}).get('plan') or {}).get('ocr_pages') or []
+    if not ps or not cp.get('pages_checked'): return []
+    return cjk_probe_todo(ps, cp.get('mode'), probe_sample)[:int(cp['pages_checked'])]
+
+def search(R, pdf_sha, kind, flagged, scanned, skip, probe, done=(), want=N_PAGES, max_probes=SEARCH_PROBES,
+           max_seconds=SEARCH_SECONDS, langs=None, clock=None, on_start=None):
+    """More pages with CJK text for a CJK question that has fewer than `want` flagged: probe (page -> {strong, …}) in
+    search_order until the flagged and found pages make `want`, or max_probes, or max_seconds. Saved in
+    _intake/ai_lang_cjk_search.json and reused while the PDF (sha256), the question, its flagged pages and the settings are
+    the same (a second estimate and the paid job never probe again); a search saved for another PDF is ignored.
+    Returns {pdf_sha256, kind, flagged, settings, probed: [{page, strong, …}], found, seconds, stopped, reused}."""
+    import time, datetime
+    clock = clock or time.time
+    fl = sorted({int(p) for p in flagged or []})
+    settings = {'want': want, 'max_probes': max_probes, 'max_seconds': max_seconds, 'langs': langs}
+    p = os.path.join(intake_dir(R), SEARCH)
+    old = _load(p)
+    if isinstance(old, dict) and old.get('pdf_sha256') == pdf_sha and old.get('kind') == kind and old.get('flagged') == fl \
+            and old.get('settings') == settings:
+        return dict(old, reused=True)
+    if on_start: on_start()
+    t0 = clock(); probed, found, stopped = [], [], 'order'
+    for pg in search_order(fl, scanned, skip, done):
+        if len(fl) + len(found) >= want: stopped = 'enough'; break
+        if len(probed) >= max_probes: stopped = 'probes'; break
+        if clock() - t0 >= max_seconds: stopped = 'seconds'; break
+        r = dict(probe(pg) or {}); r['strong'] = bool(r.get('strong'))
+        probed.append({'page': pg, **r})
+        if r['strong']: found.append(pg)
+    else:
+        if len(fl) + len(found) >= want: stopped = 'enough'
+    d = {'schema': 'ocr-lang-cjk-search/1', 'date': datetime.datetime.now().isoformat(timespec='seconds'), 'pdf_sha256': pdf_sha,
+         'kind': kind, 'flagged': fl, 'settings': settings, 'skipped_as_probed': len(set(done or [])), 'probed': probed,
+         'found': found, 'seconds': round(clock() - t0, 1), 'stopped': stopped}
+    os.makedirs(intake_dir(R), exist_ok=True); tmp = p + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, indent=1, ensure_ascii=False)
+    os.replace(tmp, p)
+    return dict(d, reused=False)
+
 def text_less_pages(pdf):
     """The pages with no text at all (pypdfium2): what a 'first' question's scanned pages are (intake's image-only pages,
     whose list languages.json doesn't keep)."""
@@ -168,6 +251,7 @@ def plan_sha(p):
     the languages offered. The app's Spend passes the one it showed; a different one is refused."""
     keep = {k: p.get(k) for k in ('pdf_sha256', 'kind', 'pages', 'model', 'prompt_sha256', 'choices', 'max_tokens', 'scope')}
     keep['images'] = [i.get('sha256') for i in p.get('images') or []]
+    if p.get('cjk_search'): keep['cjk_found'] = (p['cjk_search'] or {}).get('found')   # review 06 M3: the pages the search found
     return hashlib.sha256(json.dumps(keep, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 # ------------------------------------------------------------------ the reply
@@ -226,5 +310,5 @@ def current(R, sha):
 def summary(d):
     """For record.json (report.py): the answer and its cost, without the images."""
     if not isinstance(d, dict): return None
-    return {k: d.get(k) for k in ('kind', 'scope', 'choices', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'named', 'outcome',
+    return {k: d.get(k) for k in ('kind', 'scope', 'choices', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'named', 'cjk_search', 'outcome',
                                   'cost_usd', 'worst_usd', 'earlier_cost_usd', 'date', 'pdf_sha256') if d.get(k) is not None}
