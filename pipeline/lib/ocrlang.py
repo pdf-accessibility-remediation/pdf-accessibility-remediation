@@ -194,7 +194,8 @@ def parse(text, allowed):
     lang = o.get('lang')
     if lang is None or (isinstance(lang, str) and lang.strip().lower() in ('', 'null', 'none')): return {'lang': None, 'reason': reason, 'note': None}
     if isinstance(lang, str) and lang in set(allowed): return {'lang': lang, 'reason': reason, 'note': None}
-    return {'lang': None, 'reason': reason, 'note': f'the AI named a language that is not one of those offered here ({str(lang)[:40]})'}
+    return {'lang': None, 'reason': reason, 'note': f'the AI named a language that is not one of those offered here ({str(lang)[:40]})',
+            'named': str(lang)[:40]}            # review 06 M1: the code stays in the record; the page shows a name (webapp/lang.py)
 
 # ------------------------------------------------------------------ what is kept
 def saved(R):
@@ -225,5 +226,5 @@ def current(R, sha):
 def summary(d):
     """For record.json (report.py): the answer and its cost, without the images."""
     if not isinstance(d, dict): return None
-    return {k: d.get(k) for k in ('kind', 'scope', 'choices', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'outcome',
+    return {k: d.get(k) for k in ('kind', 'scope', 'choices', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'named', 'outcome',
                                   'cost_usd', 'worst_usd', 'earlier_cost_usd', 'date', 'pdf_sha256') if d.get(k) is not None}

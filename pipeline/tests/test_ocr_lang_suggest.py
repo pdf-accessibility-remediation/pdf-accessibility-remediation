@@ -222,6 +222,22 @@ def test_a_null_answer_leaves_the_list_unselected_and_says_why(setup, monkeypatc
     assert q['suggested'] is None and q['ai']['words'] == ('The AI check couldn\'t pick one language from pages 4 and 6: Both Japanese and Chinese '
                                                            'place names appear in the glossary. Choose the main language below.')
 
+@pytest.mark.parametrize('named,words', [
+    ('vie+eng', 'it named Vietnamese and English, which is not one of the languages offered for this question'),
+    ('zh-Hant', 'it named a language that is not one of those offered for this question')])
+def test_a_language_not_offered_is_named_never_coded(setup, monkeypatch, named, words):
+    """Review 06 M1: parse()'s note keeps the code for the record; the page shows a language name or plain words."""
+    s, R, pdf = waiting_first(setup, monkeypatch)
+    r = OL.parse(json.dumps({'lang': named, 'reason': 'Han characters.'}), ['chi_tra+eng', 'jpn+eng'])
+    assert r['lang'] is None and r['named'] == named and f'({named})' in r['note'] and OL.summary(r)['named'] == named
+    (R / '_intake' / OL.SAVED).write_text(json.dumps({'outcome': 'done', 'pdf_sha256': sha(pdf), 'pages': [4, 6], 'cost_usd': 0.016, **r}))
+    q = LG.ai_view(s, str(R), LG.question(s, str(R)))
+    assert q['ai']['state'] == 'none' and words in q['ai']['words'] and named not in q['ai']['words']
+    old = {k: v for k, v in r.items() if k != 'named'}                          # a record saved before 'named' existed
+    (R / '_intake' / OL.SAVED).write_text(json.dumps({'outcome': 'done', 'pdf_sha256': sha(pdf), 'pages': [4, 6], 'cost_usd': 0.016, **old}))
+    q = LG.ai_view(s, str(R), LG.question(s, str(R)))
+    assert named not in q['ai']['words'] and 'not one of those offered for this question' in q['ai']['words']
+
 def test_a_stale_answer_is_never_shown(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch)
     (R / '_intake' / OL.SAVED).write_text(json.dumps({'outcome': 'done', 'pdf_sha256': 'b' * 64, 'lang': 'jpn+eng', 'pages': [3], 'reason': 'x', 'cost_usd': 0.01}))

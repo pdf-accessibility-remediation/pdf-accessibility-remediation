@@ -250,6 +250,10 @@ def ai_view(s, R, q, js=None):
                        'words': f'Suggested by AI from {pw}' + (f': {got["reason"]}' if got.get('reason') else '.'), 'cost_usd': ocrlang.total(got)}
         else:
             if got.get('lang'): why = 'its answer is not one of the languages offered for this question'   # e.g. asked again at intake's CJK stop
+            elif got.get('named') or (got.get('note') or '').startswith('the AI named a language'):   # review 06 M1: never a code
+                nm = dict(BK.OCR_CHOICES).get(got.get('named') or '')
+                why = (f'it named {nm}, which is not one of the languages offered for this question' if nm
+                       else 'it named a language that is not one of those offered for this question')
             else: why = got.get('note') or got.get('reason')
             why = (why or 'no reason was given').rstrip('.')
             q['ai'] = {'state': 'none', 'pages': got.get('pages'), 'cost_usd': ocrlang.total(got),
