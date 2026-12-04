@@ -40,6 +40,28 @@ def test_the_suggestion(sc, pages, viet, others, want, ask, found):
     r = intake.suggest_language(sc, viet, pages, others)
     assert (r['suggestion'], r['ask'], r['found']) == (want, ask, found)
 
+def pgs(*spec):
+    """Sampled pages from (script, count) pairs, numbered in order."""
+    out = []
+    for script, n in spec: out += [{'page': len(out) + i + 1, 'script': script, 'orient_conf': 10.0, 'script_conf': 1.0} for i in range(n)]
+    return out
+@pytest.mark.parametrize('pages,want,ask,found,han_only,stray', [
+    (pgs(('Latin', 11), ('Cyrillic', 1)), 'eng', False, 'latin', False, ['Cyrillic']),       # teika: one stray reading set aside
+    (pgs(('HanT', 4), ('Korean', 1)), None, True, 'cjk', True, ['hangul']),                   # yao-intelligences: Han, nothing preselected
+    (pgs(('HanS', 4), ('Japanese', 1)), None, True, 'cjk', True, ['kana']),                   #   a stray kana reading the same
+    (pgs(('Korean', 1), ('Latin', 1)), 'kor+eng', True, 'cjk', False, []),                    # KTimes 1+1: still asked
+    (pgs(('Latin', 2), ('HanT', 1), ('Cyrillic', 1)), None, True, 'cjk', True, []),          # majority under 4: unchanged
+    (pgs(('Latin', 11), ('HanT', 1)), None, True, 'cjk', True, []),                           # a lone CJK reading among Latin always counts
+    (pgs(('Latin', 10), ('Cyrillic', 2)), None, True, 'other', False, []),                   # two pages of the same script count
+    (pgs(('Latin', 3), ('Cyrillic', 1)), None, True, 'other', False, []),                    # a 3+1 split: unchanged
+    (pgs(('HanT', 4), ('Cyrillic', 1)), None, True, 'cjk', True, [])])                        # a Han majority sets aside only kana/Hangul
+def test_one_stray_reading_against_a_clear_majority(pages, want, ask, found, han_only, stray):
+    """Review 06 M2: STRAY_MAJORITY_MIN. scan_scripts stays raw; stray_readings names the pages set aside."""
+    r = intake.suggest_language(C(), 0, pages)
+    assert (r['suggestion'], r['ask'], r['found'], r['han_only']) == (want, ask, found, han_only)
+    assert [x['script'] for x in r['evidence']['stray_readings']] == stray
+    assert sum(r['evidence']['scan_scripts'].values()) == len(pages)                         # raw counts kept
+
 def test_ipa_letters_are_latin():
     assert not intake.other_letters('ɛ ŋ ʔ ā ʻ') and intake.other_letters('Москва')['CYRILLIC'] == 6
 

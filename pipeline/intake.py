@@ -1533,6 +1533,14 @@ OSD_CJK_CONF = 1.5      # a reading of a CJK script (Korean, Japanese, Han) coun
                         #   was not asked, and its estimate ran 3.5 minutes to intake's CJK stop before the question came).
                         #   None of the 14 calibration pages under 4.0 was read as a CJK script; a wrong one costs only a
                         #   question, with Korean or Japanese suggested and Han never guessed.
+STRAY_MAJORITY_MIN = 4  # --languages (review 06 M2, 2026-12-04): a script read on exactly ONE sampled scanned page is set aside
+                        #   as a stray when the most-read script has at least this many readable pages and either the
+                        #   majority is Latin and the stray is neither Latin nor CJK (teika: 11 Latin pages and one
+                        #   "Cyrillic" reading asked an "other script" question that a Latin book never needed), or the
+                        #   majority is Han and the stray is kana or Hangul (yao-intelligences: Han pages and one "Hangul"
+                        #   reading preselected Korean on a Chinese book). A CJK reading among Latin pages always counts
+                        #   (a few CJK pages in an English book are what the question is for), and so does a script read
+                        #   on 2+ pages or any reading when the majority has fewer pages than this.
 TEXT_CJK_MIN, TEXT_OTHER_MIN, TEXT_OTHER_SHARE = 5, 50, 0.05   # text-layer letters before a script counts: a stray CJK
                                        #   character, or the Greek letters of a math book (under 5% of its letters), don't
                                        #   make the language matter
@@ -1610,6 +1618,15 @@ def suggest_language(sc, viet, pages, others=None):
         k = OSD_SCRIPTS.get(d['script'], d['script'])   #   counts as Chinese characters: asked, nothing preselected (never
         return 'han' if k == 'kana' and (d.get('orient_conf') or 0) < OSD_TEXT_CONF else k   #   guess Japanese vs Chinese)
     scan = collections.Counter(kind(d) for d in seen if d.get('script'))
+    stray = []                                          # review 06 M2: one-page readings against a clear majority
+    if scan:                                            #   (only the question: main()'s found_ and its CJK CHECK keep
+        top, n_top = scan.most_common(1)[0]             #   every reading, since a missed CJK page costs more there)
+        if n_top >= STRAY_MAJORITY_MIN:
+            for k, n in list(scan.items()):
+                if n != 1 or k == top: continue
+                if (top == 'Latin' and k not in ('Latin', 'kana', 'hangul', 'han')) or (top == 'han' and k in ('kana', 'hangul')):
+                    stray += [{'page': d['page'], 'script': k} for d in seen if d.get('script') and kind(d) == k]
+                    del scan[k]
     unknown = [d['page'] for d in seen if not d.get('script')]
     kana = sc['kana'] >= TEXT_CJK_MIN or scan['kana'] > 0
     hangul = sc['hangul'] >= TEXT_CJK_MIN or scan['hangul'] > 0
@@ -1618,7 +1635,8 @@ def suggest_language(sc, viet, pages, others=None):
     n_other, letters = sum(others.values()), sum(sc[k] for k in ('latin', 'kana', 'hangul', 'han')) + sum(others.values())
     other = (n_other >= TEXT_OTHER_MIN and n_other >= TEXT_OTHER_SHARE * max(letters, 1)) or any(k not in ('Latin', 'kana', 'hangul', 'han') for k in scan)
     latin = sc['latin'] > 0 or scan['Latin'] > 0
-    ev = {'sampled_scans': len(pages), 'scan_pages': pages, 'scan_scripts': dict(scan), 'scans_with_no_text': len(pages) - len(seen),
+    raw = collections.Counter(kind(d) for d in seen if d.get('script'))
+    ev = {'sampled_scans': len(pages), 'scan_pages': pages, 'scan_scripts': dict(raw), 'stray_readings': stray, 'scans_with_no_text': len(pages) - len(seen),
           'text_layer': {k: sc[k] for k in ('kana', 'hangul', 'han', 'latin') if sc.get(k)}, 'text_other_scripts': dict(others), 'vietnamese_letters': viet}
     if kana and hangul: s, found = None, 'mixed'
     elif kana: s, found = 'jpn+eng', 'cjk'
