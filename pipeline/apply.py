@@ -5775,12 +5775,12 @@ def fix_backmatter():
         return TX[e.objgen]
     keep = []
     for i, b in enumerate(blocks):                     # a P that reads "Bibliography" or "Index" is a heading too; one with the page
-        if b['kind'] == 'entry' and mapped(S(belem[i])) == 'P' and not b['custom']:   #   number beside it is a running head: left out
-            cs_ = elem_chars(belem[i])
-            if len(cs_) > 80: keep.append(i); continue    # too long for either: its text is read only if a section needs it
-            tx_ = TX[belem[i].objgen] = GT(cs_)
+        if b['kind'] == 'head' or (b['kind'] == 'entry' and mapped(S(belem[i])) == 'P' and not b['custom']):   #   number beside it
+            cs_ = elem_chars(belem[i])                 #   is a running head: left out, a heading too ("422 Index" tagged H1 by an
+            if len(cs_) > 80: keep.append(i); continue    #   auto-tagger: #209 testing ground); too long for either: read only
+            tx_ = TX[belem[i].objgen] = GT(cs_)        #   if a section needs it
             if backmatter.running_head(tx_): continue
-            if backmatter.heading_kind(tx_): b['kind'] = 'head'
+            if b['kind'] == 'entry' and backmatter.heading_kind(tx_): b['kind'] = 'head'
         keep.append(i)
     blocks, belem = [blocks[i] for i in keep], [belem[i] for i in keep]
     def text(i): return etext(belem[i])

@@ -207,8 +207,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   is listed with its reason in `record.json`'s `apply.backmatter.refused`. An entry with spoken or alternate text, or with
   fewer than 3 letters (a lone year or page number the auto-tagger cut off), is left as it is.
 - Headings are read with spaces from gaps, and with spaces optional ("IndextoLoanwords" when each word is its own run). A
-  paragraph that reads like a heading with a page number beside it ("336 Works Cited") is a running head: never a heading
-  and never an entry, so it neither splits the section nor gets a `BibEntry`.
+  paragraph or heading tag that reads like a heading with a page number beside it ("336 Works Cited", "422 Index" tagged
+  `H1` by an auto-tagger) is a running head: never a heading and never an entry, so it neither splits the section nor gets
+  a `BibEntry`.
 - **Running heads an auto-tagger split in two.** On scanned books the auto-tagger may keep each page's running head as a
   heading ("INDEX") and its page number as a heading of its own ("1737"). Inside a section, the section's own heading
   repeated on a later page continues the section, and a heading that holds only numbers (a page number, OCR'd "18 13", or

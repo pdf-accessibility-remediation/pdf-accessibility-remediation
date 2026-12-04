@@ -366,6 +366,19 @@ def test_a_running_head_neither_splits_the_section_nor_gets_a_bibentry(tmp_path)
     assert [k for k in ks if k[0] == 'P' and not k[1]] == [('P', [])] * 4                    # 3 body paragraphs and the running head
     assert [(x['heading'], x['entries']) for x in log['backmatter']['sections']] == [('Works Cited', 6)]
 
+def test_running_heads_an_auto_tagger_kept_as_headings_make_one_index(tmp_path):
+    """#209 testing ground: "INDEX" on a later page and "422 Index" tagged H1, page numbers tagged H1 on their own ("1737"),
+    an entry tagged H1 ("ambigua, 8, 811"): one Index from the index heading to the last entry, nothing left outside."""
+    bl = BODY + [{'S': 'H1', 'text': 'Index', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX[:4]] + \
+         [{'S': 'H1', 'text': '422 Index', 'page': 5}, {'S': 'H1', 'text': 'ambigua, 8, 811, 813-814', 'page': 5}] + \
+         [{'S': 'P', 'text': t, 'page': 5} for t in IDX[4:7]] + \
+         [{'S': 'H1', 'text': '1737', 'page': 6}, {'S': 'H1', 'text': 'INDEX', 'page': 6}] + [{'S': 'P', 'text': t, 'page': 6} for t in IDX[7:]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 6, bl))
+    s, ks = shape(out)
+    assert [k[0] for k in ks] == ['H1', 'P', 'P', 'P', 'Index'] and len(ks[4][1]) == 1 + 4 + 2 + 3 + 2 + 3
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages']) for x in bm['sections']] == [('Index', [4, 6])] and bm['index_tags'] == 1 and not bm['refused']
+
 def test_an_index_the_publisher_tagged_is_left_and_counted_apart(tmp_path):
     """fishers: the original holds Index tags already; nothing inside them is touched, and verify compares what apply added."""
     groups = {'IX': {'S': 'Index'}}
