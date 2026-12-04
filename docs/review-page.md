@@ -237,7 +237,7 @@ It opens with one paragraph, the same on every PDF:
   mode the browser's own arrow is kept. A varying form's list, "Language for
   Selected Places", is 16.5 em wide (15 em for the others) so its label shows whole, also at phone width.
 - **Place lists** ("Places (N)", a varying form's list, "Add a Word Form"'s list and an added form's "Change Places")
-  have "Select All" and "Clear All" at the top (round 24, Patrick, item 6, for the folds), plus a **Show All** / **Show Less** button beside "Clear All" when a list has enough places to scroll (expanding the box to its full height and collapsing it back; hidden on short lists). In a fold they tick or untick
+  have "Select All" and "Clear All" at the top (round 24, Patrick, item 6, for the folds), plus a "Show All" / "Show Less" button beside "Clear All" when a list has enough places to scroll (expanding the box to its full height and collapsing it back; hidden on short lists). In a fold they tick or untick
   every place, and the status, the saved choice and the Acrobat boxes follow exactly as for ticks made one by one;
   focus stays on the button and the status line says the result. The button bar sits midway: 6 px from the legend line
   ("Places of "…"") and 6 px from the first place (item 7, measured at 800 and 375 px, light and dark). The bar scrolls

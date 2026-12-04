@@ -1586,3 +1586,41 @@ const noneOver = makeBox(400, 180, false, true); syncPlaceExpand(noneOver.box);
     assert out['shortHidden'] is True and out['overHidden'] is False and out['overText'] == 'Show All' and out['overAria'] == 'false'
     assert out['expHidden'] is False and out['expText'] == 'Show Less' and out['expAria'] == 'true'
     assert out['noneShortBarHidden'] is True and out['noneOverBarHidden'] is False
+
+
+def test_change_places_updates_row_status_live_and_restores_on_close(tmp_path):
+    """Live '<N> of <total> places' in 'Added by a Person' -> 'Change Places': ticking/unticking or Select All / Clear
+    All updates .lang-status immediately, and closing 'Change Places' without Save restores the saved count."""
+    import test_dates
+    p = page_src()
+    assert 'if (st) st.innerHTML = langAddedStatusHtml(a);' in p   # restores saved count on close without Save
+    assert 'langRowPlacesStatus(row, a, box);' in p               # updates live on rall/rnone and checkbox change
+    esc_a = p.index('const esc = '); esc_b = p.index('\n', esc_a) + 1
+    a1 = p.index('function langAddedStatusHtml('); b1 = p.index('function langOpts(', a1)
+    code = (p[esc_a:esc_b] +
+            'const fmtN = x => Number(x || 0).toLocaleString("en-US");\n' +
+            'const langCode = v => v ? " <span class=\\"lang-code\\">· " + esc(v) + "</span>" : "";\n' +
+            'const langNameOf = c => ({en: "English", ja: "Japanese"})[c] || c;\n' +
+            'const LANGS = {added_more: {}};\n' +
+            p[a1:b1] + '''
+const a = {kind: "language_form", target: "foo", value: {lang: "en", count: 2, total: 5}};
+const st = {innerHTML: langAddedStatusHtml(a)};
+const cbs = [{checked: true}, {checked: true}, {checked: false}, {checked: false}, {checked: false}];
+const box = {dataset: {}, _res: {ok: 5, more: 0}, querySelectorAll(sel) { return sel === "input[data-pid]" ? cbs : []; }};
+const row = {querySelector(sel) { return sel === ".lang-status" ? st : null; }};
+const initial = st.innerHTML;
+cbs[2].checked = true; langRowPlacesStatus(row, a, box); const afterTick = st.innerHTML;
+cbs.forEach(x => { x.checked = false; }); langRowPlacesStatus(row, a, box); const afterClear = st.innerHTML;
+cbs.forEach(x => { x.checked = true; }); box.dataset.all = "1"; box._res = {ok: 60, more: 10}; langRowPlacesStatus(row, a, box); const afterAllMore = st.innerHTML;
+st.innerHTML = langAddedStatusHtml(a); const afterClose = st.innerHTML;
+(typeof print === "function" ? print : console.log)(JSON.stringify({initial, afterTick, afterClear, afterAllMore, afterClose}));''')
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    out = json.loads(res.stdout)
+    assert out['initial'] == 'English <span class="lang-code">· en</span> · 2 of 5 places'
+    assert out['afterTick'] == 'English <span class="lang-code">· en</span> · 3 of 5 places'
+    assert out['afterClear'] == 'English <span class="lang-code">· en</span> · 0 of 5 places'
+    assert out['afterAllMore'] == 'English <span class="lang-code">· en</span> · 60 of 60 places'
+    assert out['afterClose'] == out['initial']

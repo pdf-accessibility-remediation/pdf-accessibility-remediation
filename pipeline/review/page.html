@@ -2440,12 +2440,9 @@ function langAddedOpen() { ADDED_OPEN = true; const d = document.getElementById(
 function langAddBlock() {
   if (!DATA.word_forms_addable) return '';
   const rows = langAdds().map(a => {
-    const id = aid(a), v = a.value || {}, more = (LANGS.added_more || {})[a.target] || {}, n = Math.max((v.count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
-    const rawTot = v.total || more.total;
-    const tot = rawTot ? Math.max(Number(rawTot) - (more.joined || 0), n) : 0;
-    const plTxt = n ? (tot ? ' · ' + fmtN(n) + ' of ' + fmtN(tot) + ' place' + (tot === 1 ? '' : 's') : ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's')) : '';
+    const id = aid(a), more = (LANGS.added_more || {})[a.target] || {};
     return '<div class="lang-row lang-added" id="card-' + esc(id) + '" data-aid="' + esc(id) + '"><div class="lang-left"><div class="lang-form" lang="' + esc((a.value || {}).lang || '') + '">' + esc(a.target) + '</div>' +
-      '<div class="lang-meta lang-status">' + esc(langNameOf((a.value || {}).lang)) + langCode((a.value || {}).lang) + plTxt + '</div>' +
+      '<div class="lang-meta lang-status">' + langAddedStatusHtml(a) + '</div>' +
       langCantLine((LANGS.added_untag || {})[a.target]) + '</div>' +   // round 43: an earlier addition
       '<div class="controls lang-info">' + (finished ? '' : '<select data-ladd="rowlang" aria-label="Change Language for ' + esc(a.target) + '">' + langOpts((a.value || {}).lang, 'Change Language') +
       '<option value="__custom">Custom Tag</option></select>' +                    // round 14: last, as in the AI rows' list
@@ -2462,6 +2459,23 @@ function langAddBlock() {
     '<button type="button" id="langAddFind">Find</button><div class="lang-msg" id="langAddErr" hidden></div>' +
     '<p class="lang-meta" id="langAddStatus" role="status"></p><div id="langAddResult"></div></div>' +
     (rows ? langAddedFold(rows) : '') + '</div>';
+}
+function langAddedStatusHtml(a, nOv, totOv) {            // status line of an "Added by a Person" row (also live inside "Change Places")
+  const v = a.value || {}, more = (LANGS.added_more || {})[a.target] || {};
+  const n = nOv !== undefined ? Math.max(Number(nOv) - (more.joined || 0), 0) : Math.max((v.count || 0) - (more.joined || 0), 0);   // review 29 N1: a broken word once
+  const rawTot = totOv !== undefined ? totOv : (v.total || more.total);
+  const tot = rawTot ? Math.max(Number(rawTot) - (more.joined || 0), n) : 0;
+  const plTxt = (nOv !== undefined ? tot : n)
+    ? (tot ? ' · ' + fmtN(n) + ' of ' + fmtN(tot) + ' place' + (tot === 1 ? '' : 's') : ' · ' + fmtN(n) + ' place' + (n === 1 ? '' : 's'))
+    : '';
+  return esc(langNameOf(v.lang)) + langCode(v.lang) + plTxt;
+}
+function langRowPlacesStatus(row, a, box) {              // live "<N> of <total> places" while editing "Change Places"
+  const st = row && row.querySelector('.lang-status'); if (!st) return;
+  const r = (box && box._res) || {};
+  const ticked = [...box.querySelectorAll('input[data-pid]')].filter(x => x.checked).length;
+  const n = (box.dataset.all && r.more) ? r.ok : ticked;
+  st.innerHTML = langAddedStatusHtml(a, n, typeof r.ok === 'number' ? r.ok : undefined);
 }
 function langOpts(cur, prompt) {                         // the language list of "Change Language", the current choice selected
   return '<option value="">' + esc(prompt) + '</option>' + LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (cur === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
@@ -2529,7 +2543,11 @@ async function langRowPlaces(b, act) {                 // "Change Places" on an 
   const row = b.closest('[data-aid]'), id = row.dataset.aid, a = state.additions.find(x => aid(x) === id); if (!a) return;
   const box = row.querySelector('.lang-row-places'), btn = row.querySelector('button[data-ladd=rowplaces]');
   if (act === 'rowplaces') {
-    if (!box.hidden) { box.hidden = true; btn.setAttribute('aria-expanded', 'false'); return; }
+    if (!box.hidden) {
+      box.hidden = true; btn.setAttribute('aria-expanded', 'false');
+      const st = row.querySelector('.lang-status'); if (st) st.innerHTML = langAddedStatusHtml(a);   // restore saved count if closed without Save
+      return;
+    }
     let s, r;
     try { [s, r] = await post('/lang-find', { form: a.target, others: langOthers(a.target), decisions: langDecs() }); } catch (e) { s = 0; r = {}; }
     if (s !== 200 || r.state !== 'found') { box.hidden = false; box.innerHTML = '<p class="field-err">' + esc(r.error || 'The places could not be found again.') + '</p>'; return; }
@@ -2538,7 +2556,7 @@ async function langRowPlaces(b, act) {                 // "Change Places" on an 
     box.querySelector('legend').setAttribute('tabindex', '-1'); box.querySelector('input[data-pid], button').focus();
     box._res = r; return;
   }
-  if (act === 'rall' || act === 'rnone') { box.querySelectorAll('input[data-pid]').forEach(x => { x.checked = act === 'rall'; }); if (act === 'rall') box.dataset.all = '1'; else delete box.dataset.all; return; }
+  if (act === 'rall' || act === 'rnone') { box.querySelectorAll('input[data-pid]').forEach(x => { x.checked = act === 'rall'; }); if (act === 'rall') box.dataset.all = '1'; else delete box.dataset.all; langRowPlacesStatus(row, a, box); return; }
   const picked = [...box.querySelectorAll('input[data-pid]')].filter(x => x.checked).map(x => x.dataset.pid), r = box._res || {};
   const all = !!(box.dataset.all && r.more);
   if (!picked.length && !all) { const e = box.querySelector('.field-err'); e.textContent = 'Select at least one place.'; e.hidden = false; return; }
@@ -2655,7 +2673,11 @@ langBox.addEventListener('click', e => {
 });
 langBox.addEventListener('change', e => {
   if (e.target.matches('#langAddResult input[data-pid]')) { if (LADD) LADD.all = false; return; }   // a single change: only the boxes shown
-  if (e.target.matches('.lang-row-places input[data-pid]')) { const box = e.target.closest('.lang-row-places'); delete box.dataset.all; return; }
+  if (e.target.matches('.lang-row-places input[data-pid]')) {
+    const box = e.target.closest('.lang-row-places'), row = box.closest('[data-aid]');
+    const a = row && state.additions.find(x => aid(x) === row.dataset.aid);
+    delete box.dataset.all; if (a) langRowPlacesStatus(row, a, box); return;
+  }
   if (e.target.matches('select[data-ladd=rowlang]') && !finished && e.target.value === '__custom') {   // round 14: "Custom Tag"
     const row = e.target.closest('[data-aid]'), a = state.additions.find(x => aid(x) === row.dataset.aid);
     e.target.value = (a && a.value && a.value.lang) || ''; const box = row.querySelector('.lang-custom'); box.hidden = false; box.querySelector('input').focus(); return;
