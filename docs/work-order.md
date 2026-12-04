@@ -187,24 +187,36 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
 - **Where they go:** a `BibEntry` inside each entry's `P` (or `LBody`), holding what the entry held (`P > BibEntry`,
   `L > LI > LBody > BibEntry`); an `Index` under the section, page container or Document that holds the index, around its
   heading, letter headings and entries (`Index > H1 + P …`, or `Index > Art, Art …` when each page is its own container).
+  An index that begins inside a section also holding the last chapter or the bibliography gets its `Index` there, around
+  its own part only, and a second one around the containers after it (no more than four places; the other text stays
+  where it is, outside). A part the publisher already tagged `Index` is left as it is, never nested.
   Both forms passed veraPDF's WCAG and PDF/UA-1 profiles on a test file (handoff/209-index-bib-and-211-ai-lang/01 §1.2).
 - **Found two ways.** By the publisher's style names mapped to `P` (`BIB`, `BIBUL`, `dev_pbib`; `IX`, `IXA`, `index`,
   `dev_p.index`), confirmed by the entries' shape; chapter-end "Works Cited" sections count too. Otherwise by a heading
   ("Bibliography", "References", "Works Cited", "Index", "Index to Loanwords", …) and the shape of what follows it: a
   bibliography needs at least 4 entries, 35% of them with a year (old-style figures in the Private Use Area read as digits),
-  a repeat-author dash or a publisher, and entries 800 characters long at most (median); an index needs at least 8 entries,
+  a repeat-author dash or a publisher, and entries 800 characters long at most (median); a shorter one counts only under a
+  heading that reads exactly "Works Cited", "References" or "Bibliography", with every entry a citation that lines up (a
+  chapter's two or three works cited); an index needs at least 8 entries,
   30% of them with page numbers or "See", 160 characters long at most (mean).
 - **Refused, nothing tagged in that section:** an index heading in the first 15% of pages, or any heading on the work
   order's contents pages (a contents line such as "Index: Tools to Use xv"; a chapter-end "Works Cited" early in the book
   still counts), too few entries, too little of the shape, prose-length paragraphs
-  under "References", an index whose containers also hold other text, or an entry whose content can't move. Each refusal
+  under "References", entries that don't line up with the printed ones (below), an index that shares a container other
+  than a section with other text, or an entry whose content can't move. Each refusal
   is listed with its reason in `record.json`'s `apply.backmatter.refused`. An entry with spoken or alternate text, or with
   fewer than 3 letters (a lone year or page number the auto-tagger cut off), is left as it is.
 - Headings are read with spaces from gaps, and with spaces optional ("IndextoLoanwords" when each word is its own run). A
   paragraph that reads like a heading with a page number beside it ("336 Works Cited") is a running head: never a heading
   and never an entry, so it neither splits the section nor gets a `BibEntry`.
-- On auto-tagged intakes the tagger's paragraphs don't always follow the entries: a `BibEntry` can then hold part of an
-  entry, or the end of one and the start of the next (the tags follow the paragraphs as they are).
+- **Entries must line up with the printed ones.** A bibliography's hanging indent shows where each entry begins: a line at
+  the column's left margin starts one, an indented line continues it. Each paragraph is checked against that: it must
+  begin at the margin, hold no further line at the margin, and the next paragraph must begin at the margin too. Only such
+  paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
+  than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
+  section is refused (`entries_not_aligned`, with the counts). Trailing paragraphs that don't hang, or that read as a
+  contributor's note ("… is a professor of …", "Name, PhD, …"), are left out of the section. A bibliography set with its
+  first lines indented, or with no indent at all, can't be read this way and is refused.
 - It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
   entry, now under its `BibEntry`. `verify.py`'s `backmatter` section counts the `BibEntry` and `Index` tags and checks
   where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the

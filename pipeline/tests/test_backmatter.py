@@ -135,7 +135,8 @@ def book(path, npages, blocks, groups=None, rolemap=None):
         par.K.append(e)
         if b.get('key'): els[b['key']] = e; groups[b['key']] = {'S': b['S']}
         for line in b.get('lines') or ([b['text']] if b.get('text') else []):
-            m = len(mc[pg]); content[pg] += [f'/Span <</MCID {m}>> BDC', f'{lit(line)} Tj', 'EMC', '0 -13 Td']
+            dx, line = line if isinstance(line, tuple) else (0, line)      # (dx, text): drawn dx points right of the margin
+            m = len(mc[pg]); content[pg] += [f'{dx} 0 Td'] * bool(dx) + [f'/Span <</MCID {m}>> BDC', f'{lit(line)} Tj', 'EMC', f'{-dx} -13 Td']
             mc[pg].append(e); e.K.append(m)
     nums = []
     for p, pgo in enumerate(pages, 1):
@@ -199,14 +200,54 @@ def test_an_index_inside_one_section_is_wrapped_there(tmp_path):
     s, ks = shape(out)
     assert ks[-1][0] == 'Sect' and [k[0] for k in ks[-1][1]] == ['P', 'Index'] and len(ks[-1][1][1][1]) == 11
 
-def test_an_index_crossing_into_a_container_with_body_text_is_refused_whole(tmp_path):
+def test_an_index_starting_in_a_container_with_body_text_is_tagged_in_two_places(tmp_path):
+    """fix 4 (fishers): the index begins in a Sect that also holds the last chapter's text; that part is wrapped in place, the
+    Sect after it whole. The chapter's text stays where it is, outside both."""
     groups = {'S1': {'S': 'Sect'}, 'S2': {'S': 'Sect'}}
     bl = BODY + [{'S': 'P', 'text': 'The last chapter ends here.', 'page': 5, 'in': 'S1'}, {'S': 'H1', 'text': 'Index', 'page': 5, 'in': 'S1'}] + \
          [{'S': 'P', 'text': t, 'page': 5 + (i > 4), 'in': 'S1' if i <= 4 else 'S2'} for i, t in enumerate(IDX)]
     src = book(str(tmp_path / 'a.pdf'), 6, bl, groups)
     out, log, ver = go(tmp_path, src)
+    s, ks = shape(out)
+    assert ks[4] == ('Sect', [('P', []), ('Index', [('H1', [])] + [('P', [])] * 5)])
+    assert ks[5] == ('Index', [('Sect', [('P', [])] * 5)])
+    bm = log['backmatter']
+    assert bm['index_sections'] == 1 and bm['index_tags'] == 2 and bm['sections'][0]['index_tags'] == 2
+    assert ver['backmatter']['index_sections'] == 2 and ver['backmatter']['matches_apply'] is True and ver['backmatter']['problems'] == 0
+
+def test_an_index_sharing_a_list_with_other_text_is_refused_whole(tmp_path):
+    """A list (not a section) holding the index's last entries and the next section's heading: no place to put an Index around
+    one without the other, so nothing is written."""
+    groups = {'L1': {'S': 'L'}, 'LI1': {'S': 'LI', 'in': 'L1'}, 'LI2': {'S': 'LI', 'in': 'L1'}}
+    bl = BODY + [{'S': 'H1', 'text': 'Index', 'page': 5}] + [{'S': 'P', 'text': t, 'page': 5} for t in IDX[:6]] + \
+         [{'S': 'LBody', 'text': t, 'page': 6, 'in': 'LI1'} for t in IDX[6:]] + \
+         [{'S': 'H1', 'text': 'About the Author', 'page': 6, 'in': 'LI2'}, {'S': 'LBody', 'text': 'Born in 1950.', 'page': 6, 'in': 'LI2'}]
+    src = book(str(tmp_path / 'a.pdf'), 6, bl, groups)
+    out, log, ver = go(tmp_path, src)
     assert shape(out) == shape(src)
-    assert log['backmatter']['refused'][0]['why'] == 'mixed_container' and log['backmatter']['index_sections'] == 0
+    assert [r['why'] for r in log['backmatter']['refused'] if r['kind'] == 'index'] == ['mixed_container']
+    assert log['backmatter']['index_sections'] == 0 and log['backmatter']['index_tags'] == 0
+
+def test_an_index_whose_later_part_the_publisher_tagged_is_wrapped_only_where_it_was_not(tmp_path):
+    """fishers' shape: a Sect holding a Div with the last chapter, the bibliography and the index's start, then a Div holding
+    the rest of the index, partly in the publisher's own Index tags. Only the first Div's tail is wrapped; the second Div is
+    left as it is (an Index around it would hold the publisher's: nested)."""
+    groups = {'SE': {'S': 'Sect'}, 'DA': {'S': 'Div', 'in': 'SE'}, 'DB': {'S': 'Div', 'in': 'SE'}}
+    bl = BODY + [{'S': 'P', 'text': 'The last chapter ends here.', 'page': 4, 'in': 'DA'}, {'S': 'H1', 'text': 'Bibliography', 'page': 4, 'in': 'DA'}] + \
+         [{'S': 'P', 'text': c, 'page': 4, 'in': 'DA'} for c in CITES[:4]] + [{'S': 'H1', 'text': 'Index', 'page': 5, 'in': 'DA'}] + \
+         [{'S': 'P', 'text': t, 'page': 5 + (i > 4), 'in': 'DA' if i <= 4 else 'DB'} for i, t in enumerate(IDX)] + \
+         [{'S': 'Index', 'key': 'IX', 'page': 6, 'in': 'DB'}, {'S': 'P', 'text': 'zebra, 12', 'page': 6, 'in': 'IX'}] + \
+         [{'S': 'P', 'text': ' ', 'page': 6}, {'S': 'P', 'text': ' ', 'page': 6}]   # paragraphs with no text at the Document's end (fishers: off-page links)
+    src = book(str(tmp_path / 'a.pdf'), 6, bl, groups)
+    out, log, ver = go(tmp_path, src)
+    s, ks = shape(out)
+    assert ks[5:] == [('P', []), ('P', [])]                         # never an Index of their own
+    da, db = ks[4][1]
+    assert [k[0] for k in da[1]] == ['P', 'H1', 'P', 'P', 'P', 'P', 'Index'] and da[1][-1] == ('Index', [('H1', [])] + [('P', [])] * 5)
+    assert db == ('Div', [('P', [])] * 5 + [('Index', [('P', [])])])
+    bm = log['backmatter']
+    assert bm['index_sections'] == 1 and bm['index_tags'] == 1 and bm['bib_entries'] == 4
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['index_sections'] == 2
 
 def test_letter_headings_stay_inside_the_index(tmp_path):
     bl = BODY + [{'S': 'H1', 'text': 'Index', 'page': 5}, {'S': 'H4', 'text': 'A', 'page': 5}] + [{'S': 'P', 'text': t, 'page': 5} for t in IDX] + \
@@ -246,7 +287,8 @@ def test_h1_hyphen_and_language_spans_in_an_entry_survive_the_wrap(tmp_path):
     """review 02 H1: the #176 line-end pair and the #118 language place are written inside the entry first, then the entry is
     wrapped; both Spans are kept and verify finds each where its record says (parent BibEntry)."""
     par = {f'B{i}': {'S': 'BIB', 'in': None} for i in range(4)}
-    pieces = [{'text': 'Ito, K. 1958. The old Kokin-', 'parent': 'B0'}, 'NL', {'text': 'shu of poems. Tokyo: Iwanami.', 'parent': 'B0'}, 'NL',
+    pieces = [{'text': 'Ito, K. 1958. The old Kokin-', 'parent': 'B0'}, 'NL', {'raw': ['18 0 Td'], 'untagged': True},    # a hanging indent
+              {'text': 'shu of poems. Tokyo: Iwanami.', 'parent': 'B0'}, {'raw': ['-18 0 Td'], 'untagged': True}, 'NL',
               {'text': 'Mori, T. 1961. Readings of the wakashu. Kyoto: Hall Press.', 'parent': 'B1'}, 'NL',
               {'text': 'Ono, S. 1970. Court poems in the age of the anthology. Tokyo: Iwanami.', 'parent': 'B2'}, 'NL',
               {'text': 'Ueda, M. 1985. Poets of the capital. Tokyo: Iwanami.', 'parent': 'B3'}] + WHOLE
@@ -302,12 +344,12 @@ def test_an_index_the_publisher_tagged_is_left_and_counted_apart(tmp_path):
     assert ver['backmatter']['index_sections'] == 1 and ver['backmatter']['in_original'] == {'bib_entries': 0, 'index_sections': 1}
     assert ver['backmatter']['matches_apply'] is None and ver['backmatter']['problems'] == 0          # the publisher's: not compared
 
-def add_form_run(path, page, mcid, text, after=True):
+def add_form_run(path, page, mcid, text, after=True, at=(300, 100)):
     """A run drawn inside a form XObject with no /StructParents (its index entry can't be set: stm_refusal), named by an
     /MCR … /Stm kid of the element that owns page run (page, mcid), placed right after that run."""
     with pikepdf.open(path, allow_overwriting_input=True) as pdf:
         pg = pdf.pages[page - 1]
-        fx = pdf.make_stream(f'BT /F1 10 Tf 300 100 Td /Span <</MCID 0>> BDC {lit(text)} Tj EMC ET'.encode('cp1252'),
+        fx = pdf.make_stream(f'BT /F1 10 Tf {at[0]} {at[1]} Td /Span <</MCID 0>> BDC {lit(text)} Tj EMC ET'.encode('cp1252'),
                              Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Form, BBox=[0, 0, 612, 792],
                              Resources=pikepdf.Dictionary(Font=pg.obj.Resources.Font))
         pg.obj.Resources.XObject = pikepdf.Dictionary(Fx0=fx)
@@ -322,7 +364,7 @@ def add_form_run(path, page, mcid, text, after=True):
 def test_l1_one_bib_entry_with_a_form_run_that_cannot_follow_refuses_the_section(tmp_path):
     """Review 06 L1: an entry whose /MCR … /Stm kid's index entry can't be set: the whole section is refused, nothing written."""
     bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'text': c, 'page': 4} for c in CITES]
-    src = add_form_run(book(str(tmp_path / 'a.pdf'), 4, bl), 4, 3, 'pp. 4-19.')      # page 4's MCID 3: the third entry
+    src = add_form_run(book(str(tmp_path / 'a.pdf'), 4, bl), 4, 3, 'pp. 4-19.', at=(305, 701))   # page 4's MCID 3: the third entry, on its line
     out, log, ver = go(tmp_path, src)
     assert shape(out) == shape(src)
     bm = log['backmatter']
@@ -368,3 +410,105 @@ def test_l3_regression_invariants_hold_the_back_matter(tmp_path):
     assert RG.invariants(rec({}), str(src)) == []                                             # an older record: no section
     assert RG.invariants(rec({'problems': 2, 'matches_apply': True}), str(src)) == ['back matter: 2 tags out of place']
     assert RG.invariants(rec({'problems': 0, 'matches_apply': False}), str(src)) == ["back matter: verify counts differ from apply.py's"]
+
+# ------------------------------------------------------------------ fix 4: do the tagged paragraphs line up with the printed entries?
+def ent(*lines, pg=1, top=0):
+    """An entry's characters: lines (x, text) from top down, 12 points apart, starting at top."""
+    out = []
+    for n, (x, t) in enumerate(lines):
+        y = top + 12 * n
+        out += [{'pg': pg, 'x0': x + 5 * k, 'top': y, 'bottom': y + 9, 'text': ch} for k, ch in enumerate(t)]
+    return out
+def stack(*entries):
+    """Entries laid one under the other on one page, each a list of (x, text) lines."""
+    out, top = [], 0
+    for e in entries: out.append(ent(*e, top=top)); top += 12 * len(e)
+    return out
+
+def test_alignment_of_hanging_entries_split_and_joined_paragraphs():
+    hang = [[(72, 'Abe, K. 1998.'), (90, 'Coast Press.')], [(72, 'Baker, L. 2004.'), (90, 'Roads.')], [(72, 'Chang, M. 1987.')]]
+    assert [a['complete'] for a in BM.alignment(stack(*hang))] == [True, True, True]
+    # an auto-tagger's paragraph that ends mid-entry, and one that holds the end of one entry and the start of the next
+    bad = [[(72, 'Abe, K. 1998.')], [(90, 'Coast Press.'), (72, 'Baker, L. 2004.'), (90, 'Roads.')], [(72, 'Chang, M. 1987.')]]
+    al = BM.alignment(stack(*bad))
+    assert [a['first'] for a in al] == ['start', 'cont', 'start'] and al[1]['starts'] == 1
+    assert [a['complete'] for a in al] == [False, False, True]
+
+def test_alignment_refuses_first_line_indents_and_reads_columns_and_mid_line_starts():
+    first = [[(90, 'Abe, K. 1998.'), (72, 'Coast Press.')], [(90, 'Baker, L. 2004.'), (72, 'Roads.')]]
+    assert [a['complete'] for a in BM.alignment(stack(*first))] == [False, False]     # first-line indents: read as misaligned
+    two = [ent((72, 'Abe, K. 1998.'), (90, 'Coast.')), ent((330, 'Baker, L. 2004.'), (348, 'Roads.'))]
+    assert [a['complete'] for a in BM.alignment(two)] == [True, True]
+    mid = [ent((72, 'Abe, K. 1998.'), (90, 'Coast.')), [{'pg': 1, 'x0': 130, 'top': 12, 'bottom': 21, 'text': 'B'}]]
+    assert BM.alignment(mid)[1]['first'] == 'mid'
+
+def test_bio_like_reads_contributors_notes_never_citations():
+    for t in ('Noelani Kahale is a professor of political science.', 'Rosa Lee, PhD, Associate Professor of Oceanography.',
+              'Dr. Kim Ono was born in Hilo.', 'Ann Wu teaches at the college.'):
+        assert BM.bio_like(t), t
+    for t in CITES + ['Kahale, N. 2010. Who Is a Citizen? Honolulu: Press.', 'Ono, K., ed. 1999. Hilo Was Here. Hilo: Bay.']:
+        assert not BM.bio_like(t), t
+
+def cplan(rows, chars):
+    blocks = [r[0] for r in rows]; texts = [r[1] for r in rows]
+    return BM.plan(blocks, 100, lambda i: texts[i], (), chars=lambda i: chars[i])
+
+def test_a_short_works_cited_is_taken_under_an_exact_heading_and_its_contributors_note_left_out():
+    """hawaii3 p.21: "Works Cited", two citations, then the contributor's note."""
+    rows = [(blk('head', 'H1', level=1), 'Works Cited'), (blk('entry'), CITES[0]), (blk('entry'), CITES[1]),
+            (blk('entry'), 'Noelani Kahale is a professor of political science at the university.')]
+    ch = [ent((72, 'W'))] + stack([(72, 'Abe'), (90, 'Coast')], [(72, 'Baker'), (90, 'Roads')], [(72, 'Noelani'), (72, 'science')])
+    pl = cplan(rows, ch)
+    assert [(s['heading'], s['wrap'], s['aligned']) for s in pl['sections']] == [('Works Cited', [1, 2], {'entries': 2, 'complete': 2})]
+    rows[0] = (blk('head', 'H1', level=1), 'Sources')                    # the same under any other heading: too few
+    assert cplan(rows, ch)['sections'] == [] and cplan(rows, ch)['refused'][0]['why'] == 'too_few_entries'
+    rows[0] = (blk('head', 'H1', level=1), 'Works Cited')                # and one citation that doesn't line up: refused
+    ch2 = ch[:1] + stack([(72, 'Abe')], [(90, 'Coast'), (72, 'Baker'), (90, 'Roads')], [(72, 'Noelani'), (72, 'science')])
+    assert cplan(rows, ch2)['sections'] == []
+
+def test_a_bibliography_whose_paragraphs_do_not_line_up_is_refused_with_counts():
+    rows = [(blk('head', 'H1', level=1), 'Bibliography')] + [(blk('entry'), c) for c in CITES]
+    good = [[(72, c[:10]), (90, c[10:])] for c in CITES]
+    ch = [ent((72, 'B'))] + stack(*good)
+    pl = cplan(rows, ch)
+    assert pl['sections'][0]['wrap'] == [1, 2, 3, 4, 5, 6] and pl['sections'][0]['aligned'] == {'entries': 6, 'complete': 6}
+    bad = [[(72, 'a')], [(90, 'b'), (72, 'c')], [(90, 'd'), (72, 'e')], [(90, 'f'), (72, 'g')], [(90, 'h')], [(72, 'i'), (90, 'j')]]
+    pl = cplan(rows, [ent((72, 'B'))] + stack(*bad))
+    assert pl['sections'] == [] and pl['refused'] == [{'kind': 'bib', 'tier': 2, 'heading': 'Bibliography', 'page': 50,
+                                                       'why': 'entries_not_aligned', 'entries': 6, 'complete': 1}]
+    one = [list(x) for x in good]; one[2] = [(72, 'x'), (72, 'y'), (90, 'z')]            # one of six holds two entries: 5/6 < 0.90
+    assert cplan(rows, [ent((72, 'B'))] + stack(*one))['refused'][0]['complete'] == 5
+
+def test_misaligned_paragraphs_get_no_bibentry_in_the_pdf(tmp_path):
+    """The auto-tagged books' case: paragraphs cut across the printed entries. Nothing is wrapped; never a BibEntry that holds
+    the end of one entry and the start of the next."""
+    lines = [[(0, 'Abe, K. 1998. Tales of the Coast.')], [(18, 'Honolulu: Coast Press.'), (0, 'Baker, L. 2004. "Old Roads."')],
+             [(18, 'Journal of Roads 12: 4-19.'), (0, 'Chang, M. 1987. Field Notes.')], [(18, 'Tokyo: North Books.'), (0, 'Davis, P., ed. 2011.')],
+             [(18, 'A Reader. New York: Hill.')]]
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in lines]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    out, log, ver = go(tmp_path, src)
+    assert shape(out) == shape(src) and log['backmatter']['bib_entries'] == 0
+    assert [r['why'] for r in log['backmatter']['refused']] == ['entries_not_aligned']
+    good = [[(0, c[:20]), (18, c[20:])] for c in CITES[:4]]                        # the same entries, one paragraph each: tagged
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in good]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'b.pdf'), 4, bl))
+    assert log['backmatter']['bib_entries'] == 4 and ver['backmatter']['matches_apply'] is True
+
+def test_a_short_section_whose_paragraph_holds_two_citations_is_refused_as_not_aligned():
+    """hawaii3 p.21 and p.285: the publisher set two citations in one paragraph; a BibEntry there would hold both."""
+    rows = [(blk('head', 'H1', level=1), 'Works Cited'), (blk('entry'), CITES[0] + ' ' + CITES[1]),
+            (blk('entry'), 'Noelani Kahale is a professor of political science at the university.')]
+    ch = [ent((72, 'W'))] + stack([(72, 'Abe'), (72, 'Baker')], [(72, 'Noelani'), (72, 'science')])
+    pl = cplan(rows, ch)
+    assert pl['sections'] == [] and [(r['why'], r['entries'], r['complete']) for r in pl['refused']] == [('entries_not_aligned', 2, 0)]
+    rows = [(blk('head', 'H1', level=1), 'Works Cited'), (blk('entry'), CITES[0]), (blk('entry'), CITES[1][:20]), (blk('entry'), CITES[1][20:])]
+    ch = [ent((72, 'W'))] + stack([(72, 'Abe'), (90, 'Coast')], [(72, 'Baker')], [(90, 'Roads')])      # an entry split in two (p.253)
+    assert [(r['why'], r['entries'], r['complete']) for r in cplan(rows, ch)['refused']] == [('entries_not_aligned', 3, 1)]
+
+def test_a_short_run_tier_1_passes_over_is_not_listed_as_refused_when_tier_2_takes_it():
+    """globalasias p.240: two styled entries under "Works Cited" (too few for tier 1), taken by tier 2's short-section rule."""
+    rows = [(blk('head', 'H1', level=1), 'Works Cited'), (blk('entry', 'BIB', custom=True), CITES[0]), (blk('entry', 'BIB', custom=True), CITES[1])]
+    ch = [ent((72, 'W'))] + stack([(72, 'Abe'), (90, 'Coast')], [(72, 'Baker'), (90, 'Roads')])
+    pl = cplan(rows, ch)
+    assert [(s['tier'], s['wrap']) for s in pl['sections']] == [(2, [1, 2])] and pl['refused'] == []

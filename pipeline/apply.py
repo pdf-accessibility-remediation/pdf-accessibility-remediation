@@ -5708,6 +5708,41 @@ def _bm_record_targets(wrapped, slices=None):
             prev = e; e = parent_of.get(e.objgen); hops += 1
             if not isinstance(e, pikepdf.Dictionary) or e.objgen == st.objgen: break
     return out
+BM_INDEX_GROUPS = 4                              # an index split into more places than this is refused (mixed_container)
+def _bm_has_index(e, depth=0):
+    if mapped(S(e)) == 'Index': return True
+    return depth < 40 and any(_bm_has_index(k, depth + 1) for k in kids(e) if is_elem(k))
+def _bm_index_groups(h, M, under, depth=0, E=frozenset()):
+    """Where an index's blocks M sit under holder h: [(holder, lo, hi)], each a run of h's kids that holds index blocks and
+    nothing else (kids with no blocks, such as figures or running heads left out, go with the run they sit inside). A kid
+    holding index blocks and other text is a holder split in turn (fishers, #209 fix 4: the index's start shares a Div with
+    the last chapters and the bibliography); anything else that mixes them, or more than BM_INDEX_GROUPS places, is None.
+    E: index blocks with no text (fishers: four paragraphs at the Document's root holding only an off-page link), counted as
+    holding nothing, so they never make a place of their own."""
+    out, run = [], None                          # run: [lo, hi, holds a member]
+    def close():
+        if run and run[2]: out.append((h, run[0], run[1]))
+    lk = kids(h)
+    for p_, k in enumerate(lk):
+        u = under.get(k.objgen, set()) - E if is_elem(k) else set()
+        if u and u <= M: run = [run[0], p_, True] if run else [p_, p_, True]
+        elif not u:
+            if run: run[1] = p_
+        else:
+            close(); run = None
+            if u & M:
+                if depth > 20 or (mapped(S(k)) not in BM_HOLDERS and S(k) not in BM_HOLDERS): return None
+                sub = _bm_index_groups(k, M, under, depth + 1, E)
+                if sub is None: return None
+                out += sub
+    close()
+    out = [(h_, lo, _trim(h_, lo, hi, under, E)) for h_, lo, hi in out]
+    return out if 0 < len(out) <= BM_INDEX_GROUPS else None
+def _trim(h, lo, hi, under, E=frozenset()):
+    """A run's trailing kids with no blocks (taken in while it might go on) are left where they are."""
+    lk = kids(h)
+    while hi > lo and not (is_elem(lk[hi]) and under.get(lk[hi].objgen, set()) - E): hi -= 1
+    return hi
 def fix_backmatter():
     import time
     t0 = time.time()
@@ -5749,8 +5784,8 @@ def fix_backmatter():
         keep.append(i)
     blocks, belem = [blocks[i] for i in keep], [belem[i] for i in keep]
     def text(i): return etext(belem[i])
-    pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES)
-    res = log['backmatter'] = {'bib_entries': 0, 'index_sections': 0, 'sections': [], 'refused': pl['refused']}
+    pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=lambda i: elem_chars(belem[i]))
+    res = log['backmatter'] = {'bib_entries': 0, 'index_sections': 0, 'index_tags': 0, 'sections': [], 'refused': pl['refused']}
     def refuse(sec, why):
         res['refused'].append({'kind': sec['kind'], 'tier': sec['tier'], 'heading': sec['heading'], 'page': (sec['pages'] or [None])[0], 'why': why, 'entries': sec['entries']})
     def ancestors(e):
@@ -5759,6 +5794,9 @@ def fix_backmatter():
             p_ = parent_of.get(out_[-1].objgen)
             if not isinstance(p_, pikepdf.Dictionary) or p_.objgen == st.objgen: return out_
             out_.append(p_)
+    under = {}                                         # element -> the blocks below it (or itself)
+    for i_, e_ in enumerate(belem):
+        for x in ancestors(e_): under.setdefault(x.objgen, set()).add(i_)
     bib_todo, idx_todo = [], []
     for sec in pl['sections']:
         if sec['kind'] == 'bib':
@@ -5776,25 +5814,19 @@ def fix_backmatter():
             while lca is not None and mapped(S(lca)) not in BM_HOLDERS and S(lca) not in BM_HOLDERS:
                 lca = parent_of.get(lca.objgen)
                 if not isinstance(lca, pikepdf.Dictionary) or lca.objgen == st.objgen: lca = None
-            if lca is None: refuse(sec, 'mixed_container'); continue
-            lk = kids(lca); pos = {k.objgen: i for i, k in enumerate(lk) if isinstance(k, pikepdf.Dictionary)}
-            def top(e):
-                for x in ancestors(e):
-                    if x.objgen in pos and parent_of.get(x.objgen) is not None and parent_of[x.objgen].objgen == lca.objgen: return pos[x.objgen]
-                return None
-            tops = [top(e) for e in mem]
-            if None in tops: refuse(sec, 'mixed_container'); continue
-            lo, hi = min(tops), max(tops)
-            nb = [i for i in (sec['members'][0] - 1, sec['members'][-1] + 1) if 0 <= i < len(blocks)]
-            if any((lambda t_: t_ is not None and lo <= t_ <= hi)(top(belem[i])) for i in nb): refuse(sec, 'mixed_container'); continue
-            sl = lk[lo:hi + 1]
-            if any(is_elem(k) and mapped(S(k)) == 'Index' for k in sl): continue
-            if stm_refusal([k for k in sl if not is_elem(k)]): refuse(sec, 'stm_refusal'); continue
-            idx_todo.append((sec, lca, lo, hi))
+            if lca is None or any(mapped(S(x)) == 'Index' for x in ancestors(lca)): refuse(sec, 'mixed_container'); continue
+            M = set(sec['members'])
+            grp = _bm_index_groups(lca, M, under, E=frozenset(i for i in M if not text(i).strip()))
+            if grp is None: refuse(sec, 'mixed_container'); continue
+            grp = [(h, lo, hi) for h, lo, hi in grp if not any(_bm_has_index(k) for k in kids(h)[lo:hi + 1] if is_elem(k))]
+            if not grp: continue                     # the publisher's own Index tags already hold it
+            if any(stm_refusal([k for k in kids(h)[lo:hi + 1] if not is_elem(k)]) for h, lo, hi in grp): refuse(sec, 'stm_refusal'); continue
+            idx_todo.append((sec, grp))
     # every check made: now the writes, then one rebuild of the tag-tree index
     wrapped = {e.objgen for _, ents in bib_todo for e in ents}
     slices = {}
-    for _, lca, lo, hi in idx_todo: slices.setdefault(lca.objgen, set()).update(k.objgen for k in kids(lca)[lo:hi + 1] if is_elem(k))
+    for _, grp in idx_todo:
+        for h, lo, hi in grp: slices.setdefault(h.objgen, set()).update(k.objgen for k in kids(h)[lo:hi + 1] if is_elem(k))
     for r, t_ in _bm_record_targets(wrapped, slices): r['parent_type'] = t_
     for sec, ents in bib_todo:
         for e in ents:
@@ -5807,16 +5839,21 @@ def fix_backmatter():
             point_at(be, [k for k in ks if not is_elem(k)], epg)
             set_kids(e, [be])
         res['bib_entries'] += len(ents); ok('back matter: bibliography entry tagged BibEntry', len(ents))
-        res['sections'].append({'kind': 'bib', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': len(ents)})
-    for sec, lca, lo, hi in reversed(idx_todo):     # later sections first: an earlier one's place in a shared holder stays right
-        lk = kids(lca); sl = lk[lo:hi + 1]
-        ix = new_elem('Index', lca, list(sl))
+        res['sections'].append({'kind': 'bib', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': len(ents),
+                                **({'aligned': sec['aligned']} if sec.get('aligned') else {})})
+    for sec, grp in idx_todo:
+        res['index_sections'] += 1; res['index_tags'] += len(grp); ok('back matter: index wrapped in Index')
+        res['sections'].append({'kind': 'index', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': sec['entries'],
+                                **({'index_tags': len(grp)} if len(grp) > 1 else {})})
+    # later places first in each holder: an earlier one's place stays right (holders never overlap: a holder that is split is
+    # never inside another group's slice)
+    for h, lo, hi in sorted((g for _, grp in idx_todo for g in grp), key=lambda g: -g[1]):
+        lk = kids(h); sl = lk[lo:hi + 1]
+        ix = new_elem('Index', h, list(sl))
         for k in sl:
             if is_elem(k): tree_set(k, '/P', ix)
-        point_at(ix, [k for k in sl if not is_elem(k)], eff_pg.get(lca.objgen))
-        set_kids(lca, lk[:lo] + [ix] + lk[hi + 1:])
-        res['index_sections'] += 1; ok('back matter: index wrapped in Index')
-        res['sections'].append({'kind': 'index', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': sec['entries']})
+        point_at(ix, [k for k in sl if not is_elem(k)], eff_pg.get(h.objgen))
+        set_kids(h, lk[:lo] + [ix] + lk[hi + 1:])
     res['sections'].sort(key=lambda s_: (s_['pages'] or [0])[0])
     if bib_todo or idx_todo: reindex()
     res['seconds'] = round(time.time() - t0, 2)

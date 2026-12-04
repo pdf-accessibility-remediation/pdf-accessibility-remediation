@@ -778,8 +778,9 @@ def _backmatter_section():
                                                      #   tags, 2 at the root around off-page link annotations, which go with them,
                                                      #   and 23 in its body, one empty and removed: 22 in the result, as intended)
         o_ = src_.Root.get('/StructTreeRoot'); ob, oi = _bm_count(o_, whole=True) if o_ is not None else (0, 0)
-    al = _alog.get('backmatter') or {}               # compared only when the original had none (apply moves or removes the publisher's)
-    same = None if al.get('off') or 'bib_entries' not in al or ob or oi else (al['bib_entries'] == bib and al['index_sections'] == idx)
+    al = _alog.get('backmatter') or {}               # compared only when the original had none (apply moves or removes the publisher's);
+                                                     #   an index split over two holders is two Index tags (index_tags)
+    same = None if al.get('off') or 'bib_entries' not in al or ob or oi else (al['bib_entries'] == bib and al.get('index_tags', al['index_sections']) == idx)
     return {'bib_entries': bib, 'index_sections': idx, 'in_original': {'bib_entries': ob, 'index_sections': oi},
             'problems': len(probs), 'problem_examples': probs[:20], 'matches_apply': same}
 out['backmatter'] = _backmatter_section()

@@ -38,8 +38,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_backmatter.py` (#209, bibliography entries and the index): `lib/backmatter.py`'s rules (old-style digits, the
   headings, style runs, a stray index-styled line never joined to the index, sands' chapter-end Works Cited in the front
   pages, the refusals, running heads); then `apply.py` and `verify.py` on made-up books: `P > BibEntry` and
-  `LBody > BibEntry`, one `Index` over page containers, an index inside one section, one crossing into a container with
-  body text (refused whole), letter headings, the negative controls (a contents line, prose under "References", a
+  `LBody > BibEntry`, one `Index` over page containers, an index inside one section, one starting in a section with body
+  text (an `Index` in two places), one sharing a list with other text (refused whole), fishers' shape (the publisher's
+  `Index` left as it is), entries lined up with the printed ones (hanging indents, split and joined paragraphs, columns,
+  first-line indents refused, contributors' notes, a short "Works Cited"), letter headings, the negative controls (a contents line, prose under "References", a
   dictionary), the switch, publisher styles, a running head, review 02 H1's case (a line-end pair and a language tag inside
   an entry kept, their records naming `BibEntry`), and verify catching a `BibEntry` out of place.
 - `test_ocr_lang_suggest.py` (#211, "Suggest Language with AI"): the pages chosen for each question, the 150 DPI images, the

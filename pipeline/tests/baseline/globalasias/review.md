@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 3, 2026, at 9:36 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.266 ($0.0007 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 4, 2026, at 1:45 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.266 ($0.0007 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 41.5s · reuse saved reply 1.4s · apply 151.3s · verify 73.4s · total 269.0s
+Time: intake 1.4s · audit 45.1s · reuse saved reply 1.4s · apply 163.2s · verify 72.3s · total 283.4s
 
 ## Overview
 
@@ -331,7 +331,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | hyphens: word joined across a line end (spoken text) | 1791 |
 | spoken text: placed on the corrected words | 1 |
 | language: /Lang spelling tidied | 32 |
-| back matter: bibliography entry tagged BibEntry | 669 |
+| back matter: bibliography entry tagged BibEntry | 671 |
 | back matter: index wrapped in Index | 1 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
 

@@ -1,7 +1,7 @@
 {
  "apply": {
   "applied": {
-   "back matter: bibliography entry tagged BibEntry": 669,
+   "back matter: bibliography entry tagged BibEntry": 671,
    "back matter: index wrapped in Index": 1,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 1,
@@ -81,7 +81,7 @@
   "text_pages_changed": [],
   "tree_types": {
    "Art": 22,
-   "BibEntry": 669,
+   "BibEntry": 671,
    "BlockQuote": 10,
    "Caption": 17,
    "Document": 1,

@@ -13,7 +13,8 @@ thousands of paragraphs and only headings, styled entries and the entries of a c
 A section: {'kind': 'bib' | 'index', 'tier': 1 | 2, 'heading': text or None, 'head': i or None, 'members': [i, ...] (an index:
 its heading, letter headings and entries, in order), 'wrap': [i, ...] (a bibliography: the entries that get a BibEntry),
 'pages': [first, last], 'entries': n}. A refusal: {'kind', 'tier', 'heading', 'page', 'why', 'entries'}; why is one of
-front_matter, too_few_entries, low_signal, prose_length (and, from apply.py, stm_refusal, mixed_container, spoken_text).
+front_matter, too_few_entries, low_signal, prose_length, entries_not_aligned (with 'complete': the entries that line up;
+see alignment()) (and, from apply.py, stm_refusal, mixed_container, spoken_text).
 Nothing in a refused section is tagged (apply.py: all or nothing per section).
 """
 import re, statistics
@@ -80,13 +81,90 @@ FRONT = 0.15                                     # tier 2 index headings only: o
                                                  #   line); a chapter-end bibliography there (hawaii3's Works Cited, p.21) still counts
 IDX_GAP_PAGES, IDX_GAP_ENTRIES = 2, 3            # tier 1 index: a run ends at a page gap or after this many unstyled entries
 
+# ------------------------------------------------------------------ do the tagged paragraphs line up with the printed entries?
+# (handoff 07, fix 4) An auto-tagger's paragraphs can hold part of a bibliography entry, or the end of one and the start of the
+# next. A bibliography's hanging indent shows where entries begin: a line at the column's left margin starts an entry, an
+# indented line continues one. Measured on the 19 books (handoff 07 §4): the publishers' paragraphs line up (99% and more,
+# fishers 95%: entries split at a page break, and a few holding two), auto-tagged ones mostly don't (dakine 41%, significant
+# 44%, bringing 55%, transnational 70%; expedition 99%).
+ALIGN_MIN = 0.90                                 # a bibliography whose entries line up less than this is refused whole
+ALIGN_INDENT = (3.0, 40.0)                       # an indent, in points, from the column's left margin
+ALIGN_COLUMN_GAP = 60.0                          # line starts further apart than this are in different columns
+BIO = re.compile(r'^[^.,;:()“”"\[\]]{3,90}?\s(?:is|was|are|were|has|have|lives?|serves?|teaches|works)\s')
+BIO_CRED = re.compile(r'^[^.,;:()“”"]{3,60},\s*(?:PhD|Ph\.\s?D\.|MD|M\.D\.|EdD|JD|MPH|DrPH)\b')
+def bio_like(text):
+    """A contributor's note ("Noelani Goodyear-Kaʻōpua is a professor …", "Rosanna Alegado, PhD, Associate Professor …"),
+    or a note about the essay ("This essay was written by …"): never a BibEntry. A citation names its author before a comma
+    or a period, so a verb before the first one is not a citation's."""
+    t = re.sub(r'^(?:Dr|Prof|Professor|Rev)\.?\s+', '', norm(text))
+    return bool(BIO.match(t) or BIO_CRED.match(t))
+
+def alignment(chars_of):
+    """chars_of: each entry's characters in reading order (dicts with pg, x0, top, bottom, text), entries in section order.
+    Per entry {'first': 'start' | 'cont' | 'mid' | None, 'starts': n, 'lines': n, 'hangs': bool, 'complete': bool}:
+      first     the line its first character sits on: 'start' (at the column's margin), 'cont' (indented), 'mid' (another
+                entry's text begins that line), None (no characters);
+      starts    further lines of its own that begin at the margin (a second entry inside it);
+      hangs     a single line, or a continuation line indented (a block paragraph, such as a contributor's note, doesn't);
+      complete  first is 'start', starts is 0, and the next entry begins at the margin too (or it is the last).
+    A column whose lines show no indent counts every line as a start (each line its own entry, or a block paragraph).
+    Only the hanging layout is read: a layout with the first line indented reads as misaligned and is refused (the safe side:
+    paragraphs cut one line off the printed entries look exactly like it)."""
+    lines = {}                                   # pg -> [[top, bottom, [(x0, i)]]]
+    firsts = []
+    for i, cs in enumerate(chars_of):
+        f = None
+        for c in cs:
+            if not str(c.get('text') or '').strip() or c.get('pg') is None: continue
+            mid = (float(c['top']) + float(c['bottom'])) / 2; x = float(c['x0'])
+            L = lines.setdefault(c['pg'], [])
+            # the same line: overlapping heights and near the line's last character (two columns' lines share their heights)
+            ln = next((l for l in reversed(L[-6:]) if l[0] - 0.5 <= mid <= l[1] + 0.5 and -ALIGN_COLUMN_GAP <= x - l[3] <= ALIGN_COLUMN_GAP), None)
+            if ln is None: ln = [float(c['top']), float(c['bottom']), [], x]; L.append(ln)
+            else: ln[0] = min(ln[0], float(c['top'])); ln[1] = max(ln[1], float(c['bottom'])); ln[3] = x
+            ln[2].append((x, i))
+            if f is None: f = (c['pg'], id(ln))
+        firsts.append(f)
+    cls = {}                                     # (pg, id(line)) -> ('start' | 'cont', owner of its first character)
+    for pg, L in lines.items():
+        heads = []
+        for ln in L:
+            x, i = min(ln[2]); heads.append((x, i, ln))
+        xs = sorted(x for x, _, _ in heads); cols, cur = [], [xs[0]] if xs else []
+        for x in xs[1:]:
+            if x - cur[-1] > ALIGN_COLUMN_GAP: cols.append(cur); cur = [x]
+            else: cur.append(x)
+        if cur: cols.append(cur)
+        for x, i, ln in heads:
+            col = next(c_ for c_ in cols if c_[0] <= x <= c_[-1])
+            m = col[0]; ind = sorted(v - m for v in col if ALIGN_INDENT[0] <= v - m <= ALIGN_INDENT[1])
+            half = ind[len(ind) // 2] / 2 if ind else None
+            cls[(pg, id(ln))] = ('start' if half is None or x - m < half else 'cont', i)
+    out = []
+    for i, f in enumerate(firsts):
+        if f is None: out.append({'first': None, 'starts': 0, 'lines': 0, 'hangs': False, 'complete': False}); continue
+        own = [(k, v[0]) for k, v in cls.items() if v[1] == i]
+        k0, o0 = cls[f]
+        first = 'mid' if o0 != i else k0
+        n_lines = sum(1 for pg, L in lines.items() for ln in L if any(j == i for _, j in ln[2]))
+        starts = sum(1 for k, c_ in own if c_ == 'start' and k != f)
+        out.append({'first': first, 'starts': starts, 'lines': n_lines, 'hangs': n_lines == 1 or any(c_ == 'cont' for _, c_ in own),
+                    'complete': False})
+    for i, a in enumerate(out):
+        nxt = out[i + 1]['first'] if i + 1 < len(out) else 'start'
+        a['complete'] = a['first'] == 'start' and a['starts'] == 0 and nxt == 'start'
+    return out
+
+SHORT_HEADS = {'workscited', 'references', 'bibliography'}   # a section under fewer than BIB_MIN entries counts only under these
+
 def wrappable(text):
     """An entry that may get a BibEntry: not prose-length, and with at least 3 letters (a lone year or page number, a piece of an
     entry the auto-tagger cut off, is left as it is)."""
     t = norm(text)
     return len(t) <= BIB_LONG and sum(c.isalpha() for c in t) >= 3
 
-def plan(blocks, npages, text, toc_pages=()):
+def plan(blocks, npages, text, toc_pages=(), chars=None):
+    """chars(i): block i's characters (apply.py's own), for the line-up check of each bibliography; None leaves it out."""
     toc = set(toc_pages or ())
     out = {'sections': [], 'refused': []}
     used = set()                                 # blocks a section took (tier 1 first)
@@ -98,6 +176,27 @@ def plan(blocks, npages, text, toc_pages=()):
     def refuse(kind, tier, head, page, why, n):
         out['refused'].append({'kind': kind, 'tier': tier, 'heading': tx(head) if head is not None else None, 'page': page, 'why': why, 'entries': n})
     def pages(ix): ps = [blocks[i]['page'] for i in ix if blocks[i].get('page')]; return [min(ps), max(ps)] if ps else None
+    def lined(es, tier, head, page, short_ok=False):
+        """A bibliography's entries checked against the printed ones (chars given): trailing paragraphs that don't hang, or
+        that read as a contributor's note, are left out of the section; then (es, complete entries, alignment record), or
+        None when refused (entries_not_aligned, or too_few_entries for a short section that doesn't qualify)."""
+        if chars is None: return es, set(es), None
+        al = alignment([chars(e) for e in es])
+        k = k0 = len(es)
+        while k and (bio_like(tx(es[k - 1])) or not al[k - 1]['hangs']): k -= 1
+        es, al = es[:k], al[:k]
+        if al: al[-1]['complete'] = al[-1]['first'] == 'start' and al[-1]['starts'] == 0     # the section ends after it
+        good = {e for e, a in zip(es, al) if a['complete'] and not bio_like(tx(e))}
+        if not es:                                 # nothing left but contributors' notes, or paragraphs holding several entries
+            out['refused'].append({'kind': 'bib', 'tier': tier, 'heading': tx(head) if head is not None else None, 'page': page,
+                                   'why': 'entries_not_aligned', 'entries': k0, 'complete': 0}); return None
+        if len(es) < BIB_MIN and tier == 2 and not (short_ok and all(bib_signal(tx(e)) for e in es)):
+            refuse('bib', tier, head, page, 'too_few_entries', len(es)); return None
+        if len(good) < (len(es) if len(es) < BIB_MIN else ALIGN_MIN * len(es)):     # a short section: every entry lines up
+            out['refused'].append({'kind': 'bib', 'tier': tier, 'heading': tx(head) if head is not None else None, 'page': page,
+                                   'why': 'entries_not_aligned', 'entries': len(es), 'complete': len(good)})
+            return None
+        return es, good, {'entries': len(es), 'complete': len(good)}
 
     # tier 1, bibliography: runs of entries in a bibliography style (each of sands' chapter-end WORKS CITED is its own run)
     i, n = 0, len(blocks)
@@ -110,9 +209,13 @@ def plan(blocks, npages, text, toc_pages=()):
         head = run[0] - 1 if run[0] > 0 and blocks[run[0] - 1]['kind'] == 'head' else None
         if len(run) < T1_MIN: refuse('bib', 1, head, blocks[run[0]]['page'], 'too_few_entries', len(run)); continue
         if sum(bib_signal(tx(k)) for k in run) / len(run) < T1_SIGNAL: refuse('bib', 1, head, blocks[run[0]]['page'], 'low_signal', len(run)); continue
+        ln = lined(run, 1, head, blocks[run[0]]['page'])
         used.update(run)
+        if ln is None: continue
+        es1, good, arec = ln
         out['sections'].append({'kind': 'bib', 'tier': 1, 'heading': tx(head) if head is not None else None, 'head': head, 'members': run,
-                                'wrap': [k for k in run if not blocks[k].get('spoken') and wrappable(tx(k))], 'pages': pages(run), 'entries': len(run)})
+                                'wrap': [k for k in es1 if k in good and not blocks[k].get('spoken') and wrappable(tx(k))], 'pages': pages(run),
+                                'entries': len(es1), **({'aligned': arec} if arec else {})})
 
     # tier 1, index: runs of entries in an index style; unstyled entries between them are taken in (a few, on the same pages),
     # letter headings too; any other heading, a page gap or too many unstyled entries ends the run
@@ -159,15 +262,19 @@ def plan(blocks, npages, text, toc_pages=()):
         page = b.get('page') or 0
         if page in toc or (k == 'index' and npages and page <= FRONT * npages): refuse(k, 2, h, page, 'front_matter', len(es)); continue
         if k == 'bib':
-            if len(es) < BIB_MIN: refuse(k, 2, h, page, 'too_few_entries', len(es)); continue
+            short_ok = re.sub(r'\s+', '', tx(h)).lower().rstrip('.') in SHORT_HEADS        # exactly "Works Cited", "References", "Bibliography"
+            if len(es) < BIB_MIN and not (chars is not None and short_ok and es): refuse(k, 2, h, page, 'too_few_entries', len(es)); continue
             sig = [bib_signal(tx(e)) for e in es]
             if sum(sig) / len(es) < BIB_SIGNAL: refuse(k, 2, h, page, 'low_signal', len(es)); continue
             if statistics.median(len(tx(e)) for e in es) > BIB_MEDIAN: refuse(k, 2, h, page, 'prose_length', len(es)); continue
             first = es[sig.index(True)]
-            wrap = [e for e in es if e >= first and not blocks[e].get('spoken') and wrappable(tx(e))]
+            ln = lined([e for e in es if e >= first], 2, h, page, short_ok)
+            if ln is None: used.update(members); continue
+            es2, good, arec = ln
+            wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and wrappable(tx(e))]
             used.update(members)
             out['sections'].append({'kind': 'bib', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members, 'wrap': wrap,
-                                    'pages': pages(members), 'entries': len(es)})
+                                    'pages': pages(members), 'entries': len(es2) if arec else len(es), **({'aligned': arec} if arec else {})})
         else:
             if len(es) < IDX_MIN: refuse(k, 2, h, page, 'too_few_entries', len(es)); continue
             if sum(index_signal(tx(e)) for e in es) / len(es) < IDX_SIGNAL: refuse(k, 2, h, page, 'low_signal', len(es)); continue
@@ -176,4 +283,6 @@ def plan(blocks, npages, text, toc_pages=()):
             out['sections'].append({'kind': 'index', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members,
                                     'pages': pages(members), 'entries': len(es)})
     out['sections'].sort(key=lambda s: s['members'][0])
+    took = {(s['kind'], s['heading'], (s['pages'] or [None])[0]) for s in out['sections']}   # a short run tier 1 passed over and
+    out['refused'] = [r for r in out['refused'] if (r['kind'], r['heading'], r['page']) not in took]   # tier 2 took: not a refusal
     return out
