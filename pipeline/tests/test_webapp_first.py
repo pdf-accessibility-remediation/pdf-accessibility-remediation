@@ -102,11 +102,11 @@ def test_the_batch_page_names_the_pdfs_moved_to_the_trash(app):
 
 def test_trash_js_names_what_a_batch_move_took():
     t = open(os.path.join(PIPE, 'webapp', 'trash.js'), encoding='utf-8').read()
-    assert "location.assign('/?view=batches&trashed=' + encodeURIComponent(p.name || '1'))" in t      # the whole batch
+    assert "location.assign(addr('/', [['view', 'batches'], ['trashed', p.name || '1'], ...undo(r)]))" in t      # the whole batch
     assert "(p.pdfs || []).filter(x => moved.includes(x.name)).map(x => x.pdf || x.name)" in t
-    assert "gone.slice(0, 3).map(n => 'trashed=' + encodeURIComponent(n))" in t and "['trashed_more=' + (gone.length - 3)]" in t
+    assert "gone.slice(0, 3).map(n => ['trashed', n])" in t and "[['trashed_more', String(gone.length - 3)]]" in t
     b = open(os.path.join(PIPE, 'webapp', 'batch.js'), encoding='utf-8').read()
-    assert "$('bt-trashed')" in b and "msg(gone.textContent, true, true)" in b
+    assert "$('bt-trashed')" in b and "msg(gone.textContent, true, true, gone.dataset.undo || null)" in b   # #96: with "Undo"
 
 def test_the_doctype_is_found_with_plain_string_steps():
     """in_head()'s doctype, found without a regex (CodeQL py/polynomial-redos): the same place as `\\s*<!doctype[^>]*>`
