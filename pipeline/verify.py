@@ -732,6 +732,55 @@ for idk in (_id_nulls(st.IDTree, []) if '/IDTree' in st else []): dangling.appen
 out['index'] = {'dangling': len(dangling), 'dangling_examples': dangling, 'stale_entries': stale}
 out['structure'] = {'empty_tags': len(empty_el), 'empty_tag_examples': empty_el, 'empty_tables': empty_tables,
                     'paragraphs_holding_only_figures': fig_only, 'captions_not_grouped': cap_loose, 'links_url_only': url_links}
+# #209: the bibliography entries and the index apply.py tagged (lib/backmatter), each where it belongs: a BibEntry inside a P or
+# LBody, holding content and no BibEntry; an Index under a grouping element, holding content and no Index. Counted under the
+# Document only (a publisher's Index tags at the root, around link annotations, are not the book's index). For a person's
+# information: not one of the five safety checks, which already cover what the move could break (pages, text, tag-tree index).
+def _bm_count(root, whole=False):
+    """(BibEntry, Index) tags under a tag tree's Document (whole: anywhere in the tree)."""
+    rm = {str(k).lstrip('/'): str(v).lstrip('/') for k, v in (root.get('/RoleMap') or {}).items()}
+    def mp(s):
+        for _ in range(5): s = rm.get(s, s)
+        return s
+    doc = next((k for k in _kids(root) if _is_el(k) and str(k.get('/S')) == '/Document'), None)
+    n = {'BibEntry': 0, 'Index': 0}; stack = _kids(root) if whole else (_kids(doc) if doc is not None else [])
+    while stack:
+        x = stack.pop()
+        if not _is_el(x): continue
+        t = mp(str(x.get('/S', '')).lstrip('/'))
+        if t in n: n[t] += 1
+        stack += _kids(x)
+    return n['BibEntry'], n['Index']
+def _backmatter_section():
+    doc = next((k for k in _kids(st) if _is_el(k) and str(k.get('/S')) == '/Document'), None)
+    bib = idx = 0; probs = []
+    stack = [(k, doc) for k in _kids(doc)] if doc is not None else []
+    while stack:
+        n, par = stack.pop()
+        if not _is_el(n): continue
+        t = mapped(str(n.get('/S', '')).lstrip('/')); pt = mapped(str(par.get('/S', '')).lstrip('/'))
+        if t in ('BibEntry', 'Index'):
+            if t == 'BibEntry': bib += 1
+            else: idx += 1
+            why = None
+            if not _kids(n): why = 'it holds nothing'
+            elif t == 'BibEntry' and pt not in ('P', 'LBody'): why = f'it sits in {pt}, not in a paragraph or list body'
+            elif t == 'Index' and pt not in ('Document', 'Part', 'Art', 'Sect', 'Div', 'Story', 'Article'): why = f'it sits in {pt}, not in a section'
+            else:
+                st_ = [x for x in _kids(n) if _is_el(x)]
+                while st_ and why is None:
+                    x = st_.pop()
+                    if mapped(str(x.get('/S', '')).lstrip('/')) == t: why = f'it holds another {t}'
+                    st_ += [y for y in _kids(x) if _is_el(y)]
+            if why: probs.append({'tag': t, 'page': _first_pg(n), 'why': why})
+        stack += [(k, n) for k in _kids(n)]
+    with pikepdf.open(A) as src_:                    # the publisher's own, anywhere in its tree: fishers' 22 Index tags sit at the root
+        o_ = src_.Root.get('/StructTreeRoot'); ob, oi = _bm_count(o_, whole=True) if o_ is not None else (0, 0)
+    al = _alog.get('backmatter') or {}               # compared only when the original had none (apply moves or removes the publisher's)
+    same = None if al.get('off') or 'bib_entries' not in al or ob or oi else (al['bib_entries'] == bib and al['index_sections'] == idx)
+    return {'bib_entries': bib, 'index_sections': idx, 'in_original': {'bib_entries': ob, 'index_sections': oi},
+            'problems': len(probs), 'problem_examples': probs[:20], 'matches_apply': same}
+out['backmatter'] = _backmatter_section()
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
 src = pikepdf.open(A)
 def _raw(p):

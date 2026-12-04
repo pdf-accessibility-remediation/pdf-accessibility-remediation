@@ -18,7 +18,7 @@ title, the XMP and the tags are the same as without it); Acrobat shows it under 
 """
 import sys, os, json, re, collections, hashlib, unicodedata
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
@@ -5668,6 +5668,153 @@ def _fix_language_pass():
     if _HY_PHRASES: HYR['late_pass_seconds'] = round(HYR.get('late_pass_seconds', 0) + time.time() - t0, 2)   # the language late pass, with its pairs
     return True
 
+# ================================================================== #209: bibliography entries and the index (lib/backmatter)
+# #209 (Executor: recognize Index and Bibliography structure by shape and tag Index / BibEntry). Runs after every Span is
+# written (fix_language_parts, spoken_finish: review 02 H1) and after the RoleMap fixes, before the tag-tree index is
+# rebuilt: each bibliography entry's content moves into a BibEntry inside its P (or LBody), and an index's heading and entries
+# into one Index under the grouping element that holds them. Every section is checked whole before anything is written, and
+# one entry that can't be moved refuses its whole section (nothing is half-tagged). The Spans the language, hyphen, split-word
+# and spoken-text steps wrote inside a wrapped entry keep their place; their records name BibEntry as their parent, as verify
+# finds it. APPLY_BACKMATTER=off turns the step off.
+BM_STEP = os.environ.get('APPLY_BACKMATTER', '') != 'off'
+BM_SKIP = {'TOC', 'TOCI', 'Table', 'TR', 'TH', 'TD', 'Figure', 'Caption', 'Note', 'BibEntry', 'Index', 'Lbl', 'Formula', 'Form', 'Artifact'}
+BM_HEADS = {'H': None, 'H1': 1, 'H2': 2, 'H3': 3, 'H4': 4, 'H5': 5, 'H6': 6}
+BM_HOLDERS = {'Document', 'Part', 'Art', 'Sect', 'Div'} | set(GROUPING)
+def _bm_type(n):
+    t = mapped(S(n))
+    return t if t in STANDARD_TYPES or t in BM_HEADS else S(n)
+def _bm_record_targets(wrapped):
+    """The records whose parent (as verify finds it) is an entry about to be wrapped: they will name BibEntry."""
+    out = []
+    for r in LANG['spans'] + HYR['written'] + SPOKEN['written'] + SPLITR['written']:
+        pt = r.get('parent_type')
+        if not pt or not r.get('page'): continue
+        ms = list(r.get('mcids') or ([r['mcid']] if r.get('mcid') is not None else []))
+        if not ms and r.get('children'): ms = list(r['children'][0].get('mcids') or [])
+        if not ms: continue
+        e = owner.get((r['page'], ms[0]))
+        if e is None:
+            fo = fowner.get((r['page'], ms[0])) or []
+            e = fo[0][0] if fo else None
+        hops = 0
+        while e is not None and hops < 6:
+            if S(e) == pt:
+                if e.objgen in wrapped: out.append(r)
+                break
+            e = parent_of.get(e.objgen); hops += 1
+            if not isinstance(e, pikepdf.Dictionary) or e.objgen == st.objgen: break
+    return out
+def fix_backmatter():
+    import time
+    t0 = time.time()
+    if not BM_STEP: log['backmatter'] = {'off': True}; return
+    if DOC is None: return
+    reindex()
+    els = all_elems()
+    inside, bad, spoken, has_block = {DOC.objgen}, set(), set(), set()
+    for n, par in reversed(els):                       # children before parents: does an element hold a block below it?
+        if not isinstance(par, pikepdf.Dictionary): continue
+        t = _bm_type(n)
+        if t == 'P' or t == 'LBody' or t in BM_HEADS or n.objgen in has_block: has_block.add(par.objgen)
+    blocks, belem = [], []
+    for n, par in els:                                 # document order
+        pog = par.objgen if isinstance(par, pikepdf.Dictionary) else None
+        if pog not in inside: continue
+        og = n.objgen; inside.add(og)
+        t = _bm_type(n)
+        if pog in bad or t in BM_SKIP or S(n) in BM_SKIP: bad.add(og); continue
+        if pog in spoken or '/ActualText' in n or '/Alt' in n: spoken.add(og)
+        pg = eff_pg.get(og)
+        if t in BM_HEADS:
+            blocks.append({'kind': 'head', 'level': BM_HEADS[t], 'style': S(n), 'custom': False, 'page': pg, 'spoken': og in spoken}); belem.append(n)
+        elif (t == 'P' or t == 'LBody') and og not in has_block:
+            blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
+                           'page': pg, 'spoken': og in spoken}); belem.append(n)
+    TX = {}
+    def etext(e):
+        if e.objgen not in TX: TX[e.objgen] = elem_gaptext(e)   # spaces from gaps: words drawn as runs of their own read apart
+        return TX[e.objgen]
+    keep = []
+    for i, b in enumerate(blocks):                     # a P that reads "Bibliography" or "Index" is a heading too; one with the page
+        if b['kind'] == 'entry' and mapped(S(belem[i])) == 'P' and not b['custom']:   #   number beside it is a running head: left out
+            cs_ = elem_chars(belem[i])
+            if len(cs_) > 80: keep.append(i); continue    # too long for either: its text is read only if a section needs it
+            tx_ = TX[belem[i].objgen] = GT(cs_)
+            if backmatter.running_head(tx_): continue
+            if backmatter.heading_kind(tx_): b['kind'] = 'head'
+        keep.append(i)
+    blocks, belem = [blocks[i] for i in keep], [belem[i] for i in keep]
+    def text(i): return etext(belem[i])
+    pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES)
+    res = log['backmatter'] = {'bib_entries': 0, 'index_sections': 0, 'sections': [], 'refused': pl['refused']}
+    def refuse(sec, why):
+        res['refused'].append({'kind': sec['kind'], 'tier': sec['tier'], 'heading': sec['heading'], 'page': (sec['pages'] or [None])[0], 'why': why, 'entries': sec['entries']})
+    def ancestors(e):
+        out_ = [e]
+        while True:
+            p_ = parent_of.get(out_[-1].objgen)
+            if not isinstance(p_, pikepdf.Dictionary) or p_.objgen == st.objgen: return out_
+            out_.append(p_)
+    bib_todo, idx_todo = [], []
+    for sec in pl['sections']:
+        if sec['kind'] == 'bib':
+            ents = [belem[i] for i in sec['wrap'] if not any(is_elem(k) and S(k) == 'BibEntry' for k in kids(belem[i]))]
+            if not ents: continue
+            why = next((w for w in (stm_refusal(kids(e)) for e in ents) if w), None)
+            if why: refuse(sec, 'stm_refusal'); continue
+            bib_todo.append((sec, ents))
+        else:
+            mem = [belem[i] for i in sec['members']]
+            chains = [ancestors(e) for e in mem]
+            common = set(x.objgen for x in chains[0])
+            for c in chains[1:]: common &= {x.objgen for x in c}
+            lca = next((x for x in chains[0] if x.objgen in common), None)
+            while lca is not None and mapped(S(lca)) not in BM_HOLDERS and S(lca) not in BM_HOLDERS:
+                lca = parent_of.get(lca.objgen)
+                if not isinstance(lca, pikepdf.Dictionary) or lca.objgen == st.objgen: lca = None
+            if lca is None: refuse(sec, 'mixed_container'); continue
+            lk = kids(lca); pos = {k.objgen: i for i, k in enumerate(lk) if isinstance(k, pikepdf.Dictionary)}
+            def top(e):
+                for x in ancestors(e):
+                    if x.objgen in pos and parent_of.get(x.objgen) is not None and parent_of[x.objgen].objgen == lca.objgen: return pos[x.objgen]
+                return None
+            tops = [top(e) for e in mem]
+            if None in tops: refuse(sec, 'mixed_container'); continue
+            lo, hi = min(tops), max(tops)
+            nb = [i for i in (sec['members'][0] - 1, sec['members'][-1] + 1) if 0 <= i < len(blocks)]
+            if any((lambda t_: t_ is not None and lo <= t_ <= hi)(top(belem[i])) for i in nb): refuse(sec, 'mixed_container'); continue
+            sl = lk[lo:hi + 1]
+            if any(is_elem(k) and mapped(S(k)) == 'Index' for k in sl): continue
+            if stm_refusal([k for k in sl if not is_elem(k)]): refuse(sec, 'stm_refusal'); continue
+            idx_todo.append((sec, lca, lo, hi))
+    # every check made: now the writes, then one rebuild of the tag-tree index
+    wrapped = {e.objgen for _, ents in bib_todo for e in ents}
+    for r in _bm_record_targets(wrapped): r['parent_type'] = 'BibEntry'
+    for sec, ents in bib_todo:
+        for e in ents:
+            ks = kids(e); epg = eff_pg.get(e.objgen)
+            be = new_elem('BibEntry', e, list(ks), pg=pidx.get(e.Pg.objgen) if '/Pg' in e else None, **({'Lang': e.Lang} if '/Lang' in e else {}))
+            # (the entry's /Lang repeated: the runs' owner is now the BibEntry, and checks that read a run's language from its
+            #  owner (verify: whole elements tagged haw, publisher conflicts) find the same language there)
+            for k in ks:
+                if is_elem(k): tree_set(k, '/P', be)
+            point_at(be, [k for k in ks if not is_elem(k)], epg)
+            set_kids(e, [be])
+        res['bib_entries'] += len(ents); ok('back matter: bibliography entry tagged BibEntry', len(ents))
+        res['sections'].append({'kind': 'bib', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': len(ents)})
+    for sec, lca, lo, hi in reversed(idx_todo):     # later sections first: an earlier one's place in a shared holder stays right
+        lk = kids(lca); sl = lk[lo:hi + 1]
+        ix = new_elem('Index', lca, list(sl))
+        for k in sl:
+            if is_elem(k): tree_set(k, '/P', ix)
+        point_at(ix, [k for k in sl if not is_elem(k)], eff_pg.get(lca.objgen))
+        set_kids(lca, lk[:lo] + [ix] + lk[hi + 1:])
+        res['index_sections'] += 1; ok('back matter: index wrapped in Index')
+        res['sections'].append({'kind': 'index', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': sec['entries']})
+    res['sections'].sort(key=lambda s_: (s_['pages'] or [0])[0])
+    if bib_todo or idx_todo: reindex()
+    res['seconds'] = round(time.time() - t0, 2)
+
 # ================================================================== run, in a fixed order
 STEPS = [('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
@@ -5704,6 +5851,8 @@ for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_value
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
+try: fix_backmatter()                      # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
+except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_parenttree()
 except Exception as e: log['failed'].append({'op': 'fix_parenttree', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_index()

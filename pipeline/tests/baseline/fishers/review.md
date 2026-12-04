@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 2, 2026, at 10:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.222 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 3, 2026, at 9:35 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.222 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.2s · audit 44.0s · reuse saved reply 1.3s · apply 107.8s · verify 39.8s · total 194.1s
+Time: intake 1.1s · audit 40.2s · reuse saved reply 1.3s · apply 109.5s · verify 37.5s · total 189.6s
 
 ## Overview
 
@@ -396,6 +396,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | notes: unique /ID added | 60 |
 | structure: empty tag removed (proven empty) | 163 |
 | hyphens: word joined across a line end (spoken text) | 699 |
+| back matter: bibliography entry tagged BibEntry | 331 |
 | tag tree index: entries repaired | 53 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 7 |
 

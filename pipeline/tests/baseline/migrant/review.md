@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 2, 2026, at 7:36 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.246 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 3, 2026, at 9:35 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.246 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 5.4s · audit 107.6s · reuse saved reply 1.7s · apply 278.5s · verify 134.8s · total 528.0s
+Time: intake 2.9s · audit 50.4s · reuse saved reply 1.5s · apply 187.6s · verify 82.5s · total 324.9s
 
 ## Overview
 
@@ -289,6 +289,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | split words: word joined inside a line (spoken text) | 1629 |
 | spoken text: placed on the corrected words | 1 |
 | hyphens: word joined across a line end (spoken text) | 981 |
+| back matter: index wrapped in Index | 1 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
 

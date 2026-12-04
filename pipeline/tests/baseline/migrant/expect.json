@@ -1,6 +1,7 @@
 {
  "apply": {
   "applied": {
+   "back matter: index wrapped in Index": 1,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 1,
    "document: second Document root merged": 1,
@@ -78,6 +79,7 @@
    "Figure": 35,
    "H1": 1,
    "H2": 66,
+   "Index": 1,
    "L": 1,
    "LBody": 4,
    "LI": 4,

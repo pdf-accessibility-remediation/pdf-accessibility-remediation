@@ -1,6 +1,7 @@
 {
  "apply": {
   "applied": {
+   "back matter: bibliography entry tagged BibEntry": 331,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 1,
    "document: Document root created": 1,
@@ -90,6 +91,7 @@
   },
   "text_pages_changed": [],
   "tree_types": {
+   "BibEntry": 331,
    "Div": 4,
    "Document": 1,
    "Figure": 15,

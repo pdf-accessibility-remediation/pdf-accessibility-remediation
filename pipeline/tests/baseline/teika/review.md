@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 2, 2026, at 7:45 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 3, 2026, at 9:40 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.0s · audit 59.9s · reuse saved reply 1.4s · apply 151.7s · verify 54.6s · total 268.6s
+Time: intake 0.7s · audit 36.3s · reuse saved reply 1.7s · apply 105.3s · verify 46.3s · total 190.3s
 
 ## Overview
 
@@ -381,6 +381,8 @@ Each one:
 | split words: word joined inside a line (spoken text) | 1016 |
 | hyphens: word joined across a line end (spoken text) | 1274 |
 | spoken text: placed on the corrected words | 12 |
+| back matter: bibliography entry tagged BibEntry | 225 |
+| back matter: index wrapped in Index | 2 |
 | tag tree index: entries repaired | 2 |
 | tab order: /Tabs /S set on pages with annotations | 194 |
 

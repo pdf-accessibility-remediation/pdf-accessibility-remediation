@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 2, 2026, at 7:41 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 3, 2026, at 9:38 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 85.5s · reuse saved reply 1.8s · apply 242.2s · verify 87.1s · total 417.7s
+Time: intake 0.8s · audit 47.7s · reuse saved reply 1.3s · apply 158.0s · verify 56.6s · total 264.4s
 
 ## Overview
 
@@ -329,6 +329,8 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | spoken text: placed on the corrected words | 17 |
 | hyphens: word joined across a line end (spoken text) | 1556 |
 | split words: word joined inside a line (spoken text) | 1 |
+| back matter: bibliography entry tagged BibEntry | 664 |
+| back matter: index wrapped in Index | 1 |
 | tag tree index: entries repaired | 1 |
 | tab order: /Tabs /S set on pages with annotations | 1 |
 

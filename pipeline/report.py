@@ -287,6 +287,7 @@ record = {
                  if log.get('language_parts') else {}),
               **({'split_words': {k: v for k, v in log['split_words'].items() if k not in ('written', 'left_examples')}   # #177: counts and reasons
                                  | {'written': len(log['split_words'].get('written') or [])}} if log.get('split_words') else {}),
+              **({'backmatter': log['backmatter']} if log.get('backmatter') else {}),    # #209: sections tagged, refusals with their reasons
               **({'hyphens': {k: v for k, v in log['hyphens'].items() if k != 'written'}            # #176: counts and reasons, and every word joined
                              | {'written': [{'page': x['page'], 'text': x['text'], 'spoken': x['spoken'], **({'lang': x['lang']} if x.get('lang') else {}),
                                              **({'case': x['case']} if x.get('case') else {})} for x in log['hyphens'].get('written') or []]}}
