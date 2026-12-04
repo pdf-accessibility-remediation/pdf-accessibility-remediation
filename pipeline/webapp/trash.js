@@ -1,7 +1,10 @@
 /* webapp/trash.js: "Move to Trash" on the home page (a run, a batch, a PDF) and the batch page (the batch, or the PDFs
    selected in its dashboard) (#45 D8). Every move asks first, in a dialog that names what goes in plain words (from the
    app's own plan: /api/trash/plan); a move the app refuses says why and moves nothing. Focus returns to the button that
-   opened the dialog; after a move the page is drawn again (the home page) or goes to the home page (a whole batch). */
+   opened the dialog; after a move the page is drawn again (the home page) or goes to the home page (a whole batch), and
+   its message offers "Undo" (the move's id in the address: undo=).
+   "Put Back" in the home page's Trash view and the message's "Undo" (#96) post the move's id to /api/trash/put-back; the
+   page is then drawn again with a message naming what came back (restored=), or a dialog says why nothing changed. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -44,8 +47,17 @@ function body(p) {
 function goes(p) {
   const n = p.what === 'batch' && !p.whole && (p.pdfs || []).length > 1;
   return (p.what === 'pdf' ? 'This PDF will be' : n ? 'These folders will be' : 'This folder will be') +
-         ' moved to the Trash on this computer and cannot be restored through the app.';
+         ' moved to the Trash on this computer. To bring ' + (n ? 'them' : 'it') + ' back, select "Put Back" for ' + (n ? 'them' : 'it') +
+         ' under Trash in My Workspace on the home page.';   // #96
 }
+// the address after a move or a Put Back: the page's own, without the last message's words
+function addr(base, add) {
+  const qp = new URLSearchParams(base === location.pathname ? location.search : '');
+  ['trashed', 'trashed_more', 'undo', 'restored', 'restored_more', 'added', 'renamed'].forEach(k => qp.delete(k));
+  add.forEach(([k, v]) => qp.append(k, v));
+  return base + (qp.toString() ? '?' + qp : '');
+}
+const undo = r => r && r.id ? [['undo', r.id]] : [];   // #96: the message right after a move offers "Undo"
 // The name the home page's message gives after the move ("Moved to the Trash: <name>.")
 function named(p) { return p.what === 'pdf' ? p.pdf : p.name; }
 async function ask(req, opener, after) {
@@ -72,19 +84,36 @@ document.addEventListener('click', e => {
     const names = [...document.querySelectorAll('input[name=trash-pdf]:checked')].map(x => x.value);
     if (!names.length) { show('<h2 id="tr-dlg-h">Move the Selected PDFs to the Trash?</h2><p>Select one or more PDFs in the dashboard first.</p><div><button type="button" value="no">Close</button></div>', b); return; }
     return ask({ what: 'batch', label: d.label, names }, b, (p, r) => {
-      if (r.whole) return location.assign('/?view=batches&trashed=' + encodeURIComponent(p.name || '1'));   // the home page names the batch
+      if (r.whole) return location.assign(addr('/', [['view', 'batches'], ['trashed', p.name || '1'], ...undo(r)]));   // the home page names the batch
       const moved = r.moved || [];                                 // review 09 L1: the batch page names each PDF moved (its own trashed=)
       const gone = (p.pdfs || []).filter(x => moved.includes(x.name)).map(x => x.pdf || x.name);   // the three shown, then a count:
-      const q = gone.slice(0, 3).map(n => 'trashed=' + encodeURIComponent(n))                       //   the address stays short
-        .concat(gone.length > 3 ? ['trashed_more=' + (gone.length - 3)] : []).join('&');
-      location.assign(location.pathname + (q ? '?' + q : ''));
+      location.assign(addr(location.pathname, gone.slice(0, 3).map(n => ['trashed', n])          //   the address stays short
+        .concat(gone.length > 3 ? [['trashed_more', String(gone.length - 3)]] : []).concat(undo(r))));
     });
   }
   const req = what === 'run' ? { what, run: d.run } : what === 'batch' ? { what, label: d.label } : { what, key: d.key };
-  ask(req, b, p => {
-    const t = 'trashed=' + encodeURIComponent(named(p) || '1');     // the home page names what was moved
-    if (what === 'batch' && !document.body.dataset.home) location.assign('/?view=batches&' + t);
-    else location.assign(location.pathname + location.search.replace(/([?&])trashed=[^&]*&?/, '$1') + (location.search ? '&' : '?') + t);
+  ask(req, b, (p, r) => {
+    const t = [['trashed', named(p) || '1'], ...undo(r)];          // the home page names what was moved
+    if (what === 'batch' && !document.body.dataset.home) location.assign(addr('/', [['view', 'batches'], ...t]));
+    else location.assign(addr(location.pathname, t));
   });
+});
+// #96: "Put Back" (the Trash view) and "Undo" (the message after a move): nothing asks first, since nothing is lost; a
+// refusal opens the dialog with the reason, and focus goes back to the button. After it the page says what came back:
+// the batch page names the PDFs (three, then a count), the home page the item, in the view it was showing.
+document.addEventListener('click', async e => {
+  const b = e.target.closest('button[data-putback]'); if (!b || b.disabled) return;
+  b.disabled = true;
+  let c, r;
+  try { [c, r] = await post('/api/trash/put-back', { id: b.dataset.putback }); }
+  catch (err) { b.disabled = false; return show('<h2 id="tr-dlg-h">Put Back</h2><p class="pp-warn-t">The app is not running, so nothing can be put back.</p><div><button type="button" value="no">Close</button></div>', b); }
+  if (c !== 200) {
+    b.disabled = false;
+    return show('<h2 id="tr-dlg-h">Put Back</h2><p class="pp-warn-t">' + esc(r.error || 'The app refused this.') + ' Nothing was changed.</p><div><button type="button" value="no">Close</button></div>', b);
+  }
+  const names = r.names && r.names.length ? r.names : [r.put_back || '1'];
+  if (document.body.dataset.batchPage) return location.assign(addr(location.pathname, names.slice(0, 3).map(n => ['restored', n])
+    .concat(names.length > 3 ? [['restored_more', String(names.length - 3)]] : [])));
+  location.assign(addr(document.body.dataset.home ? location.pathname : '/', [['restored', r.put_back || '1']]));
 });
 })();

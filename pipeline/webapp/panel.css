@@ -262,6 +262,8 @@ html, body { background: var(--bg); }
 .hm-t .hm-sel { width: 1%; text-align: center; vertical-align: middle; white-space: nowrap; padding-left: 8px; padding-right: 8px; }   /* the box centred in its row (2026-11-14) */
 .hm-t .hm-sel input { margin: 0; }
 .hm-acts { white-space: nowrap; }
+.hm-acts .hm-why { display: inline-block; min-width: 16em; max-width: 26em; white-space: normal; }   /* #96: why an item can't be put back */
+.pp .pp-msg .pp-undo { align-self: center; }                     /* #96: "Undo" in the message after a move */
 .hm-menu { position: relative; display: inline-block; }
 .pp .hm-more { min-width: 36px; font-weight: 700; letter-spacing: 1px; }
 .hm-mlist { position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 11em;

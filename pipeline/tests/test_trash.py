@@ -107,8 +107,8 @@ def test_a_pdf_used_by_runs_goes_and_the_run_says_so(setup):
     assert TR.moved_pdf(s, key)['runs'] == ['r1']
     st = RN.state(s, 'bk/r1', str(R))
     assert st['pdf_moved']['text'] == ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, '
-                                       'upload the same PDF again with "Choose PDFs" on the home page.')   # #93: no drag-back
-    with pytest.raises(ValueError, match='upload the same PDF again with "Choose PDFs"'): RN.start_review(s, 'bk/r1', str(R), 8123)
+                                       'put it back from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs".')   # #96
+    with pytest.raises(ValueError, match='put it back from Trash in My Workspace'): RN.start_review(s, 'bk/r1', str(R), 8123)
     shutil.copyfile(setup / 'Trash' / 'bk.pdf', setup / 'uploads' / 'bk-again.pdf')   # uploaded again, under another name
     assert 'pdf_moved' not in RN.state(s, 'bk/r1', str(R))                    # found again by its content
 
@@ -328,3 +328,240 @@ def test_moving_a_batch_pdf_redraws_its_copys_page(setup):
     TR._refresh_linked(TR._linked(str(B / 'bk')))                             # what a move does afterwards, here with the parent in place
     assert '../../batches/b1/bk/review.html' in (C / 'review.html').read_text()
     assert TR._linked(str(B / 'bk')) == [str(C)] and TR._linked(str(C)) == [str(B / 'bk')]
+
+# ------------------------------------------------------------------ Put Back (#96)
+LOCKS = ('.record.lock', '.lock')                                              # made by a move's locks, empty: not the item's
+
+def tree(p):
+    """{path under p: its bytes, or None for a folder}: what "byte for byte" compares (the locks' own empty files left out)."""
+    out = {}
+    for d, subs, fs in os.walk(p):
+        for x in subs: out[os.path.relpath(os.path.join(d, x), p)] = None
+        for x in fs:
+            if x not in LOCKS: out[os.path.relpath(os.path.join(d, x), p)] = open(os.path.join(d, x), 'rb').read()
+    return out
+
+def the_log(s): return json.load(open(os.path.join(s['jobs'], 'trash-log.json')))
+def in_trash(t): return sorted(os.listdir(t / 'Trash')) if (t / 'Trash').exists() else []
+def item(s, mid): return next(x for x in TR.listing(s) if x['id'] == mid)
+def records(s, label): return open(BT.list_path(s, label)).read(), json.load(open(BT.meta_path(s, label)))
+def jobs_done(s):
+    for j in jobs.all_jobs(s['jobs']):
+        if j['status'] in jobs.ACTIVE: jobs.update(s['jobs'], j['id'], status='done')   # as the dispatcher would run them
+
+def test_a_run_is_put_back_as_it_was(setup):
+    from webapp import home as HM
+    s = S(setup); R = finished_run(setup)
+    (R / 'reviews').mkdir(); (R / 'reviews' / 'basis.json').write_text('{"a": 1}'); (R / 'review.md').write_text('# Review')
+    NM.set_run_name(s, 'bk/r1', 'Spring pass'); before = tree(R)
+    r = TR.move_run(s, 'bk/r1')
+    it = item(s, r['id'])
+    assert (it['what'], it['name'], it['kind'], it['came_from'], it['file'], it['why']) == ('run', 'Spring pass', 'Single run', 'Single Runs', 'bk.pdf', None)
+    out = TR.put_back(s, r['id'])
+    assert out == {'put_back': 'Spring pass', 'what': 'run', 'id': r['id'], 'names': ['Spring pass']}
+    assert tree(R) == before and in_trash(setup) == []                          # byte for byte, under its old name
+    assert NM.run_name(s, 'bk/r1') == 'Spring pass' and 'bk/r1' in {x['run'] for x in HM.index(s)['runs']}
+    assert the_log(s)[-1]['what'] == 'put-back' and the_log(s)[-1]['move'] == r['id'] and TR.listing(s) == []
+    with pytest.raises(TR.Refused, match='put back already'): TR.put_back(s, r['id'])
+    assert TR.move_run(s, 'bk/r1')['id'] != r['id'] and not R.exists()          # and it can be moved again
+
+def test_a_whole_batch_is_put_back_as_it_was(setup):
+    from webapp import home as HM
+    s = S(setup); B = batch(setup, s); jobs_done(s)
+    before, recs = tree(B), records(s, 'Spring')
+    r = TR.move_batch(s, 'Spring')
+    assert not B.exists() and NM.batch_name(s, 'Spring') is None
+    it = item(s, r['id'])
+    assert (it['what'], it['name'], it['kind'], it['came_from'], it['why']) == ('batch', 'Spring', 'Batch · 3 PDFs', 'Batches', None)
+    TR.put_back(s, r['id'])
+    assert tree(B) == before and records(s, 'Spring') == recs and NM.batch_name(s, 'Spring') == 'Spring'
+    assert 'Spring' in {b['label'] for b in HM.index(s)['batches']} and in_trash(setup) == []
+
+def test_chosen_pdfs_of_a_batch_are_put_back_with_the_batchs_records(setup):
+    s = S(setup); B = batch(setup, s); jobs_done(s)
+    shutil.rmtree(B / 'c')                                                      # c had no folder: the move only took it out of the batch
+    meta = json.load(open(BT.meta_path(s, 'Spring'))); meta['langs'] = {'b': 'jpn+eng', 'c': 'kor+eng'}
+    json.dump(meta, open(BT.meta_path(s, 'Spring'), 'w'))
+    (B / 'ocr_langs.tsv').write_text('# the batch\'s OCR languages\nb\tjpn+eng\nc\tkor+eng\n')
+    before, recs = tree(B), records(s, 'Spring')
+    r = TR.move_batch(s, 'Spring', ['b', 'c'])
+    assert _listed(s) == ['a'] and not (B / 'b').exists() and not (B / 'b.log').exists() and (B / 'trashed.json').exists()
+    it = item(s, r['id'])
+    assert (it['what'], it['name'], it['kind'], it['came_from'], it['why']) == ('batch-pdfs', 'Book b and Book c', '2 PDFs from a batch', 'The batch "Spring"', None)
+    out = TR.put_back(s, r['id'])                                               # its summary job, still waiting to start, doesn't stop it
+    assert out['names'] == ['Book b', 'Book c']
+    assert tree(B) == before and records(s, 'Spring') == recs                   # folders, side files, lines and their order, OCR languages
+    st = BT.state(s, 'Spring')
+    assert [b['name'] for b in st['books']] == ['a', 'b', 'c'] and st['trashed'] == {'n': 0, 'cost_usd': 0}
+    jobs_done(s)
+    assert [j['run'] for j in BT.again(s, 'Spring')] == ['batches/Spring/c'] and in_trash(setup) == []   # c, never finished: on the to-do list again
+
+def test_an_unrun_batch_is_put_back_with_its_pdfs_from_the_upload_list(setup):
+    s = S(setup)
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Later', estimate=False)
+    (setup / 'uploads' / 'a.pdf').write_bytes(pdf_bytes(1, 'Another a'))       # its name taken meanwhile: given back as a-2.pdf
+    B = setup / 'runs' / 'batches' / 'Later'; before, ups = tree(B), tree(setup / 'uploads')
+    r = TR.move_batch(s, 'Later')
+    assert {b['file'] for b in BK.listing(s)} == {'a.pdf', 'a-2.pdf', 'b.pdf'}    # S7: back to the upload list
+    TR.put_back(s, r['id'])
+    assert tree(B) == before and tree(setup / 'uploads') == ups and BT.saved(s, 'Later')   # each under its own name again
+    assert [l.split(' ', 1)[1].strip() for l in open(BT.list_path(s, 'Later')) if not l.startswith('#')] == \
+           [str(B / 'a' / 'source' / 'a.pdf'), str(B / 'b' / 'source' / 'b.pdf')]
+
+def test_an_uploaded_pdf_is_put_back_with_its_note(setup):
+    s = S(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book')); (setup / 'uploads' / 'bk.json').write_text('{"name": "bk.pdf"}')
+    key = BK.listing(s)[0]['key']; ups = tree(setup / 'uploads')
+    r = TR.move_pdf(s, key)
+    it = item(s, r['id'])
+    assert (it['what'], it['name'], it['file'], it['came_from'], it['why']) == ('pdf', 'A Book', 'bk.pdf', 'The upload list', None)
+    TR.put_back(s, r['id'])
+    assert tree(setup / 'uploads') == ups and BK.by_key(s, key) and TR.moved_pdf(s, key) is None and in_trash(setup) == []
+
+def refused(s, mid, why):
+    """The view says why, Put Back raises the same words, and nothing changes: the Trash, the log."""
+    assert item(s, mid)['why'] == why
+    log, trash = the_log(s), sorted(os.listdir(trash_dir := TR.trash_dir(s)))
+    with pytest.raises(TR.Refused) as e: TR.put_back(s, mid)
+    assert str(e.value) == why and the_log(s) == log and sorted(os.listdir(trash_dir)) == trash
+
+def test_put_back_refuses_in_plain_words_and_changes_nothing(setup):
+    s = S(setup)
+    ids = {l: TR.move_run(s, f'bk/{l}')['id'] for l in ('taken', 'busy', 'emptied', 'other') if finished_run(setup, label=l)}
+    finished_run(setup, label='taken'); refused(s, ids['taken'], TR.TAKEN_RUN)  # its old place has another run now
+    assert (setup / 'Trash' / 'bk - taken').is_dir()
+    j = jobs.create(s['jobs'], 'estimate', 'bk/busy', ['true'], {}); jobs.update(s['jobs'], j['id'], status='running')
+    refused(s, ids['busy'], TR.BUSY_NAME)                                       # a job uses its name
+    jobs.update(s['jobs'], j['id'], status='done'); TR.put_back(s, ids['busy'])
+    shutil.rmtree(setup / 'Trash' / 'bk - emptied'); refused(s, ids['emptied'], TR.EMPTIED)   # emptied from the Trash
+    os.rename(setup / 'Trash' / 'bk - other', setup / 'elsewhere')             # emptied, and another item has its name there now
+    (setup / 'Trash' / 'bk - other').mkdir(); refused(s, ids['other'], TR.OTHER_ITEM)
+    for bad in ('', '../x', 'log-999', 'x' * 41):
+        with pytest.raises(TR.Refused, match='no such item'): TR.put_back(s, bad)
+
+def test_a_pdf_uploaded_again_or_changed_in_the_trash_stays_there(setup):
+    s = S(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book')); key = BK.listing(s)[0]['key']
+    r = TR.move_pdf(s, key)
+    shutil.copyfile(setup / 'Trash' / 'bk.pdf', setup / 'uploads' / 'bk-again.pdf')
+    refused(s, r['id'], 'The same PDF is in the upload list already, as "A Book", so this copy stays in the Trash.')
+    os.remove(setup / 'uploads' / 'bk-again.pdf')
+    with open(setup / 'Trash' / 'bk.pdf', 'ab') as f: f.write(b'\n% changed')
+    with pytest.raises(TR.Refused, match='changed since it was moved'): TR.put_back(s, r['id'])
+    assert (setup / 'Trash' / 'bk.pdf').exists() and not (setup / 'uploads' / 'bk.pdf').exists()
+
+def test_pdfs_of_a_batch_in_the_trash_wait_for_their_batch(setup):
+    s = S(setup); B = batch(setup, s); jobs_done(s)
+    part = TR.move_batch(s, 'Spring', ['b'])['id']; jobs_done(s)
+    whole = TR.move_batch(s, 'Spring', ['a', 'c'])['id']                      # every PDF left: the batch itself goes
+    assert TR.listing(s)[1]['id'] == part and 'put the batch back first' in item(s, part)['why']
+    with pytest.raises(TR.Refused, match='put the batch back first'): TR.put_back(s, part)
+    TR.put_back(s, whole); jobs_done(s); TR.put_back(s, part)
+    assert sorted(x for x in os.listdir(B) if (B / x).is_dir()) == ['a', 'b', 'c'] and _listed(s) == ['a', 'b', 'c']
+
+def test_a_put_back_that_fails_halfway_returns_everything_to_the_trash(setup, monkeypatch):
+    s = S(setup); B = batch(setup, s); jobs_done(s)
+    r = TR.move_batch(s, 'Spring', ['a', 'b']); jobs_done(s)
+    before, recs, trash, log = tree(B), records(s, 'Spring'), tree(setup / 'Trash'), the_log(s)
+    real, n = TR._rename_back, []
+    def failing(src, dst):
+        n.append(dst)
+        if len(n) == 2: raise OSError('disk trouble')
+        return real(src, dst)
+    monkeypatch.setattr(TR, '_rename_back', failing)
+    with pytest.raises(TR.Refused, match=r"couldn't be put back \(OSError\)"): TR.put_back(s, r['id'])
+    assert tree(B) == before and records(s, 'Spring') == recs and tree(setup / 'Trash') == trash and the_log(s) == log
+
+def test_an_unrun_batch_whose_pdf_left_the_upload_list_is_refused_whole(setup, monkeypatch):
+    from webapp import newrun as NR
+    s = S(setup)
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Later', estimate=False)
+    r = TR.move_batch(s, 'Later')
+    a = next(b for b in BK.listing(s) if b['file'] == 'a.pdf'); pa = TR.move_pdf(s, a['key'])['id']
+    refused(s, r['id'], 'Its PDF "Book a" is no longer in the upload list, so the batch can\'t be put back. '
+                        'Put that PDF back, or upload it again with "Choose PDFs", then try again.')
+    TR.put_back(s, pa)
+    ups, trash = tree(setup / 'uploads'), tree(setup / 'Trash')
+    real, n = NR.take_pdf, []
+    def failing(s_, book, R):                                                   # the second PDF fails: the first goes back too
+        n.append(R)
+        if len(n) == 2: raise ValueError('This PDF\'s file has changed or is gone. Go back to the home page to see the list again.')
+        return real(s_, book, R)
+    monkeypatch.setattr(NR, 'take_pdf', failing)
+    with pytest.raises(TR.Refused, match='changed or is gone'): TR.put_back(s, r['id'])
+    assert tree(setup / 'uploads') == ups and tree(setup / 'Trash') == trash and not (setup / 'runs' / 'batches' / 'Later').exists()
+
+def test_moves_logged_before_put_back_existed(setup):
+    """A run, a batch or a PDF logged before #96 (no id, no inode) can be put back; a partial batch move from then can't:
+    the log doesn't hold the lines it took out of the batch's records."""
+    s = S(setup)
+    T = setup / 'Trash'; T.mkdir()
+    R = finished_run(setup); os.rename(R, T / 'bk - r1')
+    old = [{'what': 'run', 'run': 'bk/r1', 'from': os.path.realpath(R), 'to': str(T / 'bk - r1'), 'name': 'Old pass', 'shipped': False, 'at': '2026-11-20T10:00:00'},
+           {'what': 'batch-pdf', 'label': 'B0', 'pdf': 'x', 'from': str(setup / 'runs' / 'batches' / 'B0' / 'x'), 'to': str(T / 'batch - B0 - x'),
+            'cost_usd': 0, 'at': '2026-11-21T10:00:00'}]
+    os.makedirs(s['jobs'], exist_ok=True); json.dump(old, open(os.path.join(s['jobs'], 'trash-log.json'), 'w'))
+    (T / 'batch - B0 - x').mkdir(); (setup / 'runs' / 'batches' / 'B0').mkdir(parents=True)
+    assert [(x['id'], x['name'], x['why']) for x in TR.listing(s)] == [('log-1', 'x', TR.OLD_LOG), ('log-0', 'Old pass', None)]
+    assert TR.listing(s)[1]['file'] == 'bk.pdf'                                 # read from the run's own record in the Trash
+    TR.put_back(s, 'log-0')
+    assert R.is_dir() and NM.run_name(s, 'bk/r1') == 'Old pass'
+
+def test_the_trash_view_lists_moves_newest_first(setup):
+    from webapp import home as HM
+    s = S(setup)
+    for l in ('first', 'second', 'gone'): finished_run(setup, label=l)
+    a = TR.move_run(s, 'bk/first')['id']; b = TR.move_run(s, 'bk/second')['id']; g = TR.move_run(s, 'bk/gone')['id']
+    shutil.rmtree(setup / 'Trash' / 'bk - gone')
+    page = HM.page(s, view='trash')
+    assert page.index(f'data-putback="{b}"') < page.index(f'data-putback="{a}"') and f'data-putback="{g}"' not in page
+    assert TR.EMPTIED.replace("'", '&#x27;') in page and '3 items in the Trash' in page and 'Filter by Status' not in page
+    assert '<button type="submit" name="view" value="trash" aria-pressed="true">Trash</button>' in page
+    assert '<label for="hm-q">Search by Name</label>' in page and '1 item in the Trash matching' in HM.page(s, view='trash', q='second')
+    assert 'Filter by Status' in HM.page(s) and '>Trash</button>' in HM.page(s)   # the switch on every view
+    TR.put_back(s, a)
+    assert f'data-putback="{a}"' not in HM.page(s, view='trash')                # put back: no longer in the Trash
+
+def test_the_messages_offer_undo_while_it_can_be_done(setup):
+    from webapp import home as HM
+    s = S(setup); finished_run(setup); B = batch(setup, s); jobs_done(s)
+    r = TR.move_run(s, 'bk/r1')['id']
+    assert f'<p id="hm-added" hidden data-undo="{r}">Moved to the Trash: bk.</p>' in HM.page(s, trashed='bk', undo=r)
+    assert '<p id="hm-added" hidden>Moved to the Trash: bk.</p>' in HM.page(s, trashed='bk', undo='nope')
+    p = TR.move_batch(s, 'Spring', ['b'])['id']
+    assert f'<p id="bt-trashed" hidden data-undo="{p}">Moved to the Trash: Book b.</p>' in BT.page(s, 'Spring', trashed=['Book b'], undo=p)
+    TR.put_back(s, r)
+    assert 'data-undo' not in HM.page(s, trashed='bk', undo=r)                  # nothing left to undo
+    assert '<p id="hm-added" hidden>Put back: r1 &lt;x&gt;.</p>' in HM.page(s, restored='r1 <x>')
+    assert '<p id="bt-trashed" hidden>Put back: Book b.</p>' in BT.page(s, 'Spring', restored=['Book b'])
+
+def test_trash_js_puts_back_and_says_how(setup):
+    t = open(os.path.join(HERE, 'webapp', 'trash.js'), encoding='utf-8').read()
+    assert "post('/api/trash/put-back', { id: b.dataset.putback })" in t and 'cannot be restored' not in t
+    assert ' under Trash in My Workspace on the home page.' in t and "undo(r)" in t
+    for f in ('home.js', 'batch.js'):
+        assert 'data-putback="\' + esc(undo) + \'">Undo</button>' in open(os.path.join(HERE, 'webapp', f), encoding='utf-8').read(), f
+
+@pytest.fixture
+def trash_app(setup, request):
+    """The app with a Trash folder of the test's own, set before it starts (it reads its settings once)."""
+    settings(setup, trash_dir=str(setup / 'Trash'))
+    return request.getfixturevalue('app')
+
+def test_undo_and_put_back_through_the_app(trash_app):
+    from test_webapp_panel import post
+    port, t = trash_app['port'], trash_app['t']
+    st, r = post(port, '/api/trash/move', {'what': 'run', 'run': 'old/r0'})
+    assert st == 200 and r['id'] and (t / 'Trash' / 'old - r0').is_dir()
+    assert f'data-undo="{r["id"]}">Moved to the Trash: r0.</p>' in get(port, '/?trashed=r0&undo=' + r['id'])[1].decode()
+    tv = get(port, '/?view=trash')[1].decode()
+    assert f'data-putback="{r["id"]}"' in tv and '<td>Single Runs</td>' in tv
+    assert post(port, '/api/trash/put-back', {'id': r['id']}, origin='http://evil.example')[0] == 403   # another site: refused
+    st, b = post(port, '/api/trash/put-back', {'id': r['id']})
+    assert st == 200 and b['put_back'] == 'r0' and (t / 'runs' / 'old' / 'r0' / 'record.json').exists() and not (t / 'Trash' / 'old - r0').exists()
+    st, b = post(port, '/api/trash/put-back', {'id': r['id']})
+    assert st == 409 and b['error'] == TR.DONE
+    for bad in ('', '../x', 'log-999'): assert post(port, '/api/trash/put-back', {'id': bad})[0] == 409
+    assert 'data-undo' not in get(port, '/?trashed=r0&undo=' + r['id'])[1].decode()

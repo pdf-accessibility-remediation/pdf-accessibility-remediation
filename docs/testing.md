@@ -54,6 +54,17 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_handedit_trial.py`: the kept trial run on PDFs edited by hand (#93 with #62), through the whole loop at no cost (`run_api.sh` with `DECIDE=none`, `handedit.py import`, veraPDF off):
   - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review Again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
   - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review Again shows what a fresh trial run shows
+- `test_trash.py`: Move to Trash (#45) and Put Back (#96), on a Trash folder of the test's own (`trash_dir`; the app's
+  route test sets it before the app starts, since the app reads its settings once):
+  - each kind of move (a run, a whole batch, chosen PDFs of a batch with one that had no folder, a batch saved with
+    nothing started whose PDFs went back to the upload list, an uploaded PDF) put back: the folders and files come back
+    byte for byte under their old names, the names shown come back, the batch's records come back in their old places,
+    the log records it, and the home page lists the item again
+  - each refusal (emptied from the Trash, another item with its name there, the old place taken, a job using the name,
+    the same PDF uploaded again, a PDF changed in the Trash, PDFs whose batch is in the Trash, a saved batch's PDF gone
+    from the upload list, a partial move logged before #96) says why and changes nothing; an error halfway returns
+    everything to the Trash
+  - the Trash view newest first, "Undo" in the messages only while the move can be undone, and the route
 - `test_webapp_first.py`: each panel's first answer comes with its page (#93):
   - the run page (with and without `review.html`), the batch page and the home page carry exactly what the panel's first request returns, as a JSON data block that is never a script (the page's policy is unchanged) and that no text can end
   - the home page names what was moved to the Trash, and the batch page the PDFs a partial move took (three, then "and N more", escaped)

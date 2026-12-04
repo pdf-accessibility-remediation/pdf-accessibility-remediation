@@ -117,7 +117,7 @@ Acrobat or Acrobat Reader on this computer:
 
 ## Move to Trash
 
-**Move to Trash** never deletes anything. [The home page](home-workspace.md#move-to-trash) says where the buttons are and what each confirmation says.
+**Move to Trash** never deletes anything, and **Put Back** in the home page's Trash view brings an item back (#96). [The home page](home-workspace.md#move-to-trash) says where the buttons are, what each confirmation says and [what Put Back restores](home-workspace.md#putting-things-back).
 
 **Where things go:** the macOS Trash (`~/.Trash`), moved there whole by renaming, never copied then deleted. When the Trash is on another disk than the app's folders, the move is refused. Names in the Trash:
 - a single run: `<short name> - <run label>`, for example `ilokano - First-pass-March`
@@ -127,14 +127,16 @@ Acrobat or Acrobat Reader on this computer:
 
 A name already in the Trash gets " 2", " 3"…, before a PDF's ".pdf": "ilokano 2.pdf", with its note "ilokano 2.json".
 
-**Nothing is restored through the app** (#93). Its pages say so ("… cannot be restored through the app."), and point a person who needs a PDF again to uploading the same PDF again with **Choose PDFs** on the home page. The app finds it by its sha256, so its runs can "Review Again" again, and a run that was waiting for "Start Remediation" (or "Get a New Estimate") goes on with the copy, its estimate unchanged. A different file name is fine: the copy's sha256 is read again before it is used, and the result is named after the copy's file name.
+**Putting things back is done in the app** (#96): **Put Back** in the Trash view, or **Undo** in the message right after a move. Finder's own **Put Back** doesn't know items the app moved, because Finder only remembers its own moves.
 
-**Putting one back by hand** (for whoever looks after the app, not offered on its pages): Finder's **Put Back** doesn't know items the app moved; Finder only remembers its own moves. Open the Trash in Finder and drag the item back to the folder the move log names under `from`:
+**Uploading the PDF again also works,** for a PDF emptied from the Trash: **Choose PDFs** on the home page. The app finds it by its sha256, so its runs can "Review Again" again, and a run that was waiting for "Start Remediation" (or "Get a New Estimate") goes on with the copy, its estimate unchanged. A different file name is fine: the copy's sha256 is read again before it is used, and the result is named after the copy's file name.
+
+**Putting one back by hand** (for whoever looks after the app, not offered on its pages), only when the Trash view can't: PDFs taken from a batch before #96 (the log doesn't hold the lines the move took out of the batch's records). Open the Trash in Finder and drag the item back to the folder the move log names under `from`:
 - a run back into `runs/<short name>/` under its label
 - a batch into `runs/batches/` under its label
 - an added PDF into the uploads folder (`uploads/` at the repository root) under its file name
 
-The app finds it again at once: a run is listed again, and a PDF's runs can "Review Again" again. A run's plain name doesn't come back by itself; the log keeps it.
+The app finds a folder or PDF dragged back at once: a run is listed again, and a PDF's runs can "Review Again" again. Its plain name doesn't come back by itself (the log keeps it), and a batch's PDF dragged back is not on the batch's list of PDFs again.
 
 **Only what the home page lists can be moved:** a run folder (never `runs/.app` or another folder whose name starts with "."), a batch folder, a PDF in the uploads folder.
 
@@ -144,9 +146,16 @@ The app finds it again at once: a run is listed again, and a PDF's runs can "Rev
 
 ### Move to Trash internals
 
-- **The record of every move:** `runs/.app/trash-log.json` holds what, from which folder, to which name in the Trash, and when; for a PDF, its sha256 and the runs made from it. A run's or batch's plain name moves from `run-names.json` into it.
+- **The record of every move:** `runs/.app/trash-log.json` holds what, from which folder, to which name in the Trash, and when; for a PDF, its sha256 and the runs made from it. A run's or batch's plain name moves from `run-names.json` into it. Since #96 each entry also has:
+  - `move`: the move's id, shared by the entries of one partial batch move (one per PDF). **Put Back** and **Undo** name a move by it. An entry from before has none; the view gives it `log-<index>`, its place in the log, which never changes because the log is only added to.
+  - `ino`: the item's inode in the Trash. **Put Back** checks it, so an item emptied from the Trash is never confused with a later one given its name. An older entry has none; then a later move logging the same name in the Trash tells the same thing.
+  - a PDF taken from a batch: `books`, its lines in the batch's records before the move (`batches.book_lines`: the list of PDFs, the record's entry and its OCR language, ocr_langs.tsv, each with its place), and the PDF's name
+  - a whole batch: `books` (the PDFs' names), `saved`, and `given_back` (where a saved batch's PDFs went in the upload list)
+- **Put Back** (`trash.put_back`) appends `{"what": "put-back", "move": <id>, …}`. A move put back leaves the Trash view, and `moved_pdf` no longer reports its PDF as moved.
+- **Put Back's checks,** made again under the lock: the item is in the Trash under its logged name and is the same item; its old place is free and inside the app's current folders; no job uses its name (a batch's queued summary job doesn't count); a PDF's sha256 is the logged one and no upload has the same content; a batch's PDFs wait for their batch; a saved batch's PDFs are all in the upload list. A PDF taken from a batch before #96 is refused (no `books`).
+- **Put Back's steps:** each item renamed back (a batch's PDF also gets its files back from `_batch-files/`, which goes); the plain name restored, unless a name was set meanwhile; a partial move's lines back in their places (`batches.restore_books`), its entries out of `trashed.json` (removed when empty), and the summary job; a saved batch's PDFs taken out of the upload list as New Batch took them (moved, or copied when an older run still reads the upload) and given their own file names again; linked runs' pages drawn again; the home page's cache refreshed. An error renames back into the Trash whatever moved.
 - The run's job files stay in `runs/.app/jobs/`. The home page lists folders, so nothing shows for a moved run.
-- **Locks:** each run's record lock is taken once, in path order, around its move; the move log has its own lock.
+- **Locks:** `runs/.app/trash.lock` is held around every move and every Put Back, not only the log's writes (#96), so a move and a Put Back never interleave; it is re-entrant in a thread and the first in the order. Then the names lock, the uploads lock and a batch record's lock; each run's record lock is taken once, in path order, around its move, and last.
 - A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Run the Unfinished PDFs Again" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
 
 Opened as a file, `review.html` has had no terminal command since 2026-10-29; the command is in [Reviewing the work order](review-step.md).
