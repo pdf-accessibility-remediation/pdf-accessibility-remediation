@@ -52,6 +52,7 @@ def test_words_only_the_correction_holds_are_rows_a_person_decides(tmp_path):
     assert [g['group'] for g in s['groups']][-1] == core.LANG_CORRECTED            # with the other person-only folds, at the end
     r = core.language_rows(core.build_items(wo, DIGEST), core.LANG_CORRECTED)['rows']
     assert {x['found_in'] for x in r} == {core.FOUND_IN} and all(x['corrected_pages'] == [1] for x in r)
+    assert {x['form']: x['snippet'] for x in r}['kāne'] == 'The temple of Onjōji and mappō and [kāne]'   # the corrected words around it
     assert langreq.expand(wo['language_parts']) and {p['form'] for p in langreq.expand(wo['language_parts'])} == {'mappō'}
     out = core.apply_decisions(wo, core.build_items(wo, DIGEST), {by['kāne']['id']: {'status': 'changed', 'value': 'haw'}})
     tagged = {(p['form'], p['lang']) for p in langreq.expand(out['language_parts'])}

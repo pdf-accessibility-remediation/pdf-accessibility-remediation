@@ -232,7 +232,8 @@ def build_items(wo, digest, order=None, ro=None):
                 rule=f.get('rule'), reading=rd, reading_bulk=reading_bulk or None, rule_bulk=rule_bulk or None,   # #123, #124, #132
                 no_answer=f.get('no_answer'),                                           # #137: why there is no AI answer
                 latin_list=f.get('latin_list') or None, latin_phrase=f.get('latin_phrase') or None,   # proposal 14: the dictionary marks
-                found_in=f.get('found_in'), corrected_pages=f.get('corrected_pages'))   # #215: only a correction holds it
+                found_in=f.get('found_in'), corrected_pages=f.get('corrected_pages'),   # #215: only a correction holds it,
+                snippet=f.get('snippet') if f.get('found_in') else None)               #   and the corrected words around it
     if wo.get('notes_for_reviewer'):
         refs = sorted({int(m.group(1)) for m in PAGE_REF.finditer(wo['notes_for_reviewer']) if 1 <= int(m.group(1)) <= N})
         add('notes_for_reviewer', 'notes_for_reviewer', 'Deferred by the AI', ['notes_for_reviewer'], wo['notes_for_reviewer'],
@@ -1493,6 +1494,9 @@ def correction_forms(pdf, corrections, lp, doc_lang=None):
                     k = f'{f["group"]}|{f["form"]}'
                     if f['group'] == 'existing' or k in old or k in have: continue
                     e = out.setdefault(k, {'key': k, 'form': f['form'], 'group': f['group'], 'class': f['class'], 'places': [], 'pages': []})
+                    if 'snippet' not in e:              # the words around its first place, the corrected words (as the step's contexts)
+                        q = next((x for x in f['places'] if x.get('w0') is not None), None)
+                        if q is not None: e['snippet'] = langreq.place_text(q, after['words'])[:2000]
                     e['places'] += f['places']
                     if p not in e['pages']: e['pages'].append(p)
     finally: PL.close()
@@ -1508,7 +1512,7 @@ def add_correction_rows(ai_wo, found):
         i = len(lp['forms'])
         lp['forms'].append({'key': e['key'], 'form': e['form'], 'group': e['group'], 'class': e['class'], 'lang': None, 'confidence': None,
                             'why': None, 'tag': False, 'person': True, 'places': len(e['places']), 'found_in': FOUND_IN,
-                            'corrected_pages': sorted(e['pages'])})
+                            'corrected_pages': sorted(e['pages']), **({'snippet': e['snippet']} if e.get('snippet') else {})})
         for p in e['places']:
             if p.get('segments'):
                 lp['parts'].append([p['page'], [list(x) for x in p['segments']], i] + ([list(p['breaks'])] if p.get('breaks') else [])); lp['version'] = 3
