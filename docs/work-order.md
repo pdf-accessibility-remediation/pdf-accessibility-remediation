@@ -270,7 +270,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
   12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
   the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
-  "1969d.", "trans. (1967)") starts an entry and counts as lined up. In a hanging-indent list with two indent steps
+  "1969d.", "trans. (1967)") starts an entry and counts as lined up; so does an indented line that opens with the lost
+  dash's period ('. "The Dynamics of …"', at any step; an ellipsis doesn't count). In a hanging-indent list with two indent steps
   where more lines sit at the second (the turnovers, with a list set less deeply in elsewhere in the section), the
   second step is the turnovers': its lines line up and continue their entry, year-led or not. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is

@@ -848,6 +848,17 @@ def test_a_bibliography_whose_turnovers_sit_at_the_second_step_reads_them_as_tur
     assert r['fit'] >= BM.ALIGN_MIN, r['fit']
     assert [e['lines'] for e in r['entries']] == [4, 3, 2, 3] * 3 + [2, 2]
 
+def test_a_repeated_author_s_work_whose_dash_is_lost_starts_an_entry():
+    """Sample T19: the repeated author's dash is not in the text layer; each later work's line opens with the dash's period
+    ('. "The Dynamics of …"'), on the turnovers' step. It starts an entry; a turnover opening with an ellipsis does not."""
+    rows = [('Chay, John. "The American Image of Korea." In Korea', 64), ('and the United States. Honolulu: Hawaii, 1984.', 88),
+            ('. "The Dynamics of American-Korean Relations." In', 91), ('Problems and Prospects. Boulder: Westview, 1977.', 88),
+            ('. "Taft-Katsura Memorandum Reconsidered." Pacific', 91), ('Historical Review 37 (1968): 321-326.', 88),
+            ('Dennett, Tyler. "American Choice in the Far East."', 64), ('. . . and in the Pacific, 1922.', 88),
+            ('Evans, Ruth. The Sea Wall. London: Grey, 1975.', 64), ('Fox, Ann. Rivers. Hilo: Bay Press, 1980.', 64)]
+    r = BM.read_entries('bib', _words([(t, x, 100 + 12 * k, 50) for k, (t, x) in enumerate(rows)]), _txt)
+    assert [e['lines'] for e in r['entries']] == [2, 2, 2, 2, 1, 1] and r['fit'] == 1.0
+
 def test_read_entries_finds_a_subheading_between_entries_and_refuses_ragged_lines():
     rows = HANG[:4] + [('Archival sources', 90, 148)] + [(t, x, y + 24, ) for t, x, y in HANG[4:]]
     r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in rows]), _txt)

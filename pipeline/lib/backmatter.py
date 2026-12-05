@@ -119,6 +119,8 @@ YEAR_ONLY = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-z]?[\])]?[.,]?$|
 REPEAT_LEAD = re.compile(r'^(?:(?:trans|tr|ed|eds|comp|comps)\.?,?\s*)?[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-z]?[\])]?\s*[.,:]',
                          re.I)                   # a repeated author's work whose dash is a drawn rule or lost to OCR: the line
                                                  #   opens with its year ("(1956),", "1969d.", "trans. (1967)") at the second step
+DASH_LOST = re.compile(r'^\.\s*["“‘\'(\[]|^\.\s+[A-Za-z]')   # a work under a repeated author whose dash the text layer lacks: the dash's
+                                                     #   period left at the line's start ('. "The Dynamics of …"': Sample T19)
 AD_SHARE = 0.8                                   # author-date: this share of the first-step lines led by a year
 DASH = re.compile(r'^\s*(?:[—–-]{2,}|[⸺⸻]|_{3,})')
 CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
@@ -449,7 +451,9 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     tstep = 2 if kind == 'bib' and not ad and not numbered and nsteps == 2 and cnt[2] > cnt[1] else 1   # turnovers' (Sample
     #   T11: an archive list set 9 points in at the end, the citations' turnovers 18 points in)
     rep = set() if kind != 'bib' or ad or numbered or nsteps < 2 or tstep == 2 else \
-        {i for i in rest if lv[i] == 2 and i and REPEAT_LEAD.match(txt[i])}   # a hanging indent with the repeated author's works
+        {i for i in rest if lv[i] == 2 and i and REPEAT_LEAD.match(txt[i])}
+    if kind == 'bib' and not ad and not numbered:   # at any indent step: a line that opens with the lost dash's period
+        rep |= {i for i in rest if i and lv[i] and DASH_LOST.match(txt[i])}   # a hanging indent with the repeated author's works
                                                  #   a step further in, their dash drawn or not read (Sample T32, T33): each starts
     edge = edge_heads(lines, txt)
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
