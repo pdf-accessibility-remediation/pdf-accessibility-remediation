@@ -1063,3 +1063,23 @@ def test_authors_named_left_of_the_years_are_headings_and_each_work_an_entry():
     r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in rows]), _txt, author_heads=True)
     assert [(e['kind'], e['lines']) for e in r['entries']] == [('head', 1), ('entry', 2), ('entry', 2), ('head', 1), ('entry', 1), ('entry', 2)]
     assert r['fit'] == 1.0 and 'layout' not in r
+
+def test_list_items_left_with_only_their_labels_are_read_and_dissolved(tmp_path):
+    """Sample T3: the auto-tagger's lists hold each work's year-led line as a label, with no body (removed as empty); the
+    turnovers sit in the paragraphs after. Without reading the labels the works would join the entry before them."""
+    P = lambda *ls: {'S': 'P', 'lines': list(ls), 'page': 4}
+    bl = _ad_list()
+    i = next(k for k, b in enumerate(bl) if b.get('key') == 'L1')
+    assert [b['S'] for b in bl[i:i + 7]] == ['L', 'LI', 'Lbl', 'LBody', 'LI', 'Lbl', 'LBody']
+    bl[i:i + 7] = [{'S': 'L', 'key': 'L1', 'page': 4}, {'S': 'LI', 'key': 'LI1', 'in': 'L1', 'page': 4},
+                   {'S': 'Lbl', 'in': 'LI1', 'lines': [(9, '1990 A Second Book. Tokyo: North')], 'page': 4},
+                   P((36, 'Books.'), (0, 'Chang, Mei')),
+                   {'S': 'L', 'key': 'L2', 'page': 4}, {'S': 'LI', 'key': 'LI2', 'in': 'L2', 'page': 4},
+                   {'S': 'Lbl', 'in': 'LI2', 'lines': [(9, '2011 A Reader. New York: Hill.')], 'page': 4},
+                   P((36, 'Second edition, revised.'))]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 5 and not bm['refused'], json.dumps(bm)
+    (r,) = bm['rebuilt']
+    assert r['entries'] == 5 and r['lists_dissolved'] == 2
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True

@@ -5762,14 +5762,18 @@ def _bm_collect():
         if pog not in inside: continue
         og = n.objgen; inside.add(og)
         t = _bm_type(n)
-        if pog in bad or t in BM_SKIP or S(n) in BM_SKIP: bad.add(og); continue
+        lbl_only = t == 'Lbl' and isinstance(par, pikepdf.Dictionary) and _bm_type(par) == 'LI' and \
+            not any(is_elem(k) and _bm_type(k) == 'LBody' for k in kids(par))
+        #   ^ a list item left with only its label (its empty LBody removed: Sample T3's years as labels, each work's text in
+        #     paragraphs of its own): the label is read as a paragraph, so its year reaches the plan and the rebuild
+        if pog in bad or (t in BM_SKIP or S(n) in BM_SKIP) and not lbl_only: bad.add(og); continue
         if pog in spoken or '/ActualText' in n or '/Alt' in n: spoken.add(og)
         pg = eff_pg.get(og)
         if t in BM_HEADS:
             blocks.append({'kind': 'head', 'level': BM_HEADS[t], 'style': S(n), 'custom': False, 'page': pg, 'spoken': og in spoken}); belem.append(n)
-        elif (t == 'P' or t == 'LBody') and og not in has_block:
+        elif ((t == 'P' or t == 'LBody') and og not in has_block) or lbl_only:
             blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
-                           'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP else {}),
+                           'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP or lbl_only else {}),
                            **({'rebuilt': True} if og in BM_REBUILT else {})}); belem.append(n)
     TX = {}
     def etext(e):
