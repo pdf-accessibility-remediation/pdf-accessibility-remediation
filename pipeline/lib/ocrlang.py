@@ -26,7 +26,11 @@ The model is anthropic/claude-sonnet-5.5 by default (OCR_LANG_AI_MODEL). Calibra
 runs/209-index-bib-and-211-ai-lang/calibration_211b.json), each set run twice on the production page selection: with every
 language offered, 5 of 28 CJK books got English or another wrong answer in a run; with the CJK packs only, none got English,
 and 1-2 got the wrong CJK pack (a mixed Chinese and Japanese book, and one with a handful of mixed character forms); on 15
-non-CJK scans and test pages, no wrong answer.
+non-CJK scans and test pages, no wrong answer. Calibration c (handoff 07, runs/209-index-bib-and-211-ai-lang/
+calibration_211c.json), after search() and intake's stray-reading rule, each book three times against keys settled before
+any call: no wrong answer in 216; of 48 CJK books, 43 a right pack every run, 5 none (4 acceptable: mixed Chinese and
+Japanese, or no CJK on the pages; 1 with Traditional, Simplified and a Japanese title in its footnotes); 24 non-CJK or
+picture-only scans right or none, one answer changing between two acceptable ones.
 """
 import os, re, json, hashlib
 
@@ -107,7 +111,11 @@ def pick_pages(flagged, scanned, skip=(), n=N_PAGES):
 
 # ------------------------------------------------------------------ the CJK page search (review 06 M3)
 SEARCH = 'ai_lang_cjk_search.json'
-SEARCH_PROBES, SEARCH_SECONDS = 24, 90     # the most probes, and seconds, one search may take (report 07's measurement)
+SEARCH_PROBES, SEARCH_SECONDS = 24, 90     # the most probes, and seconds, one search may take. Measured (handoff 07 §4: 48 CJK
+                                           #   books, one at a time on an idle machine): 42 searched, median 28.9 s and 5 probes,
+                                           #   at most 15 probes; 8 stopped at the 90 s limit (the probe under way finishes: up to
+                                           #   101 s), none at 24 probes; pages sent holding CJK, 34 books with a text-layer
+                                           #   census: 0.48 of up to four before the search, 0.88 with it
 SEARCH_TAIL = 0.10                         # the last 10% of the pages to OCR: glossaries, character lists
 
 def _midpoint(xs):
