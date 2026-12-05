@@ -268,7 +268,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   12-line limit applies to each work. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
   an entry. A page whose content order goes back up the page (an OCR layer written column by column) is read top to
-  bottom, and a line's runs left to right. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
+  bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry. A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
   set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
   and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are

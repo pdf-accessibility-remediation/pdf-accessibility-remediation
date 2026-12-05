@@ -5894,6 +5894,24 @@ def _bm_units(belem, E, lists=None):
         e = belem[m]; pg = eff_pg.get(e.objgen)
         for k in kids(e): unit(m, k, pg)
     return units
+def _bm_printed(units, ents, grp):
+    """The units' indexes with each new group's units in printed order (read_entries' 'order'; a unit with no characters
+    after the unit before it) and every other unit where it was. One pass: each group's units gathered, then sorted."""
+    members, pos, last = collections.defaultdict(list), {}, collections.defaultdict(lambda: -1.0)
+    for u in range(len(units)):
+        g_ = grp(u)
+        if g_[0] != 'new': continue
+        if g_[1] not in pos: pos[g_[1]] = {v: n for n, v in enumerate(ents[g_[1]].get('order') or [])}
+        k = pos[g_[1]].get(u)
+        last[g_] = float(k) if k is not None else last[g_] + 0.001
+        members[g_].append((last[g_], u))
+    out, placed = [], set()
+    for u in range(len(units)):
+        g_ = grp(u)
+        if g_[0] != 'new': out.append(u); continue
+        if g_ in placed: continue
+        placed.add(g_); out += [v for _, v in sorted(members[g_])]
+    return out
 def _bm_rebuild(cands, blocks, belem, text, rheads):
     """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
     their lines (backmatter.read_entries) and written as one paragraph per printed entry, the marked content moved, never
@@ -5966,8 +5984,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             g_ = grp(u)
             if g_ not in seen_: seen_.add(g_); groups.append((g_, units[u]['block']))
         gchars = collections.defaultdict(list)
-        for u, un in enumerate(units):
-            g_ = grp(u)
+        for u in _bm_printed(units, ents, grp):
+            un, g_ = units[u], grp(u)
             if g_[0] == 'new':
                 gchars[g_] += [un['chars'][k] for uu, f, l in ents[g_[1]]['parts'] if uu == u for k in range(f, l + 1)]
             else: gchars[g_] += un['chars']
@@ -6005,8 +6023,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
     for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
         newp, us_of, keep_of = {}, collections.defaultdict(list), collections.defaultdict(list)
-        for u in range(len(units)):
-            g_ = grp(u); us_of[g_].append(u)
+        for u in _bm_printed(units, ents, grp):          # a rebuilt paragraph's runs in printed order (an OCR layer may write a
+            g_ = grp(u); us_of[g_].append(u)           #   work's year after its text: Sample T3); an old one's as they were
             if g_[0] == 'old': keep_of[units[u]['block']].append(units[u]['kid'])
         for g_, m in groups:
             if g_[0] != 'new': continue

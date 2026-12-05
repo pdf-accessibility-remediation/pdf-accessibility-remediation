@@ -1100,3 +1100,24 @@ def test_a_reference_list_drawn_out_of_order_is_rebuilt_and_verify_reads_it_the_
     (r,) = bm['rebuilt']
     assert r['entries'] == 4 and r['visual_pages'] == [4]
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_rebuilt_entry_reads_its_year_first_when_the_layer_wrote_it_after_the_text(tmp_path):
+    """Sample T3's OCR layer: each work's year drawn after its text on the same line. The rebuilt paragraph holds the year's
+    run first, as printed (and the plan's line-up check then sees one line, starting at the margin)."""
+    rows = [(30, 'Abe, K. Tales of the Coast. Honolulu:'), (0, '1998'), (48, 'Coast Press.'),
+            (30, 'Baker, L. Old Roads. Journal of'), (0, '2004'), (48, 'Roads 12: 4-19.'),
+            (30, 'Chang, M. Field Notes. Tokyo: North'), (0, '1987'), (48, 'Books.'),
+            (30, 'Davis, P. A Reader. New York: Hill'), (0, '2011'), (48, 'and Sons.')]
+    row_of = [0, 0, 1, 2, 2, 3, 4, 4, 5, 6, 6, 7]
+    ls = [(dx, t, 13 * (k - row_of[k])) for k, (dx, t) in enumerate(rows)]
+    P = lambda *xs: {'S': 'P', 'lines': list(xs), 'page': 4}
+    bl = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}, P(*ls[0:5]), P(*ls[5:9]), P(*ls[9:12])]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 4 and not bm['refused'], json.dumps(bm)
+    assert ver['backmatter']['problems'] == 0
+    with pikepdf.open(out) as pdf:
+        bes = [e for e in pdf.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == pikepdf.Name.BibEntry]
+        firsts = sorted(int(k.MCID) if isinstance(k, pikepdf.Dictionary) else int(k)
+                        for be in bes for k in [list(be.K)[0] if isinstance(be.K, pikepdf.Array) else be.K])
+    assert firsts == [2, 5, 8, 11]                   # each entry's first run: its year (MCID 0 is the heading)

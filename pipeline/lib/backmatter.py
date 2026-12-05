@@ -420,7 +420,15 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
             if lv[i] == 1 and cur: runs.append(cur); cur = 0
             cur += 1
         return max(runs + [cur])
-    return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p, **({'longest': longest(e)} if ad else {})} for e, p in zip(ent, parts)],
+    def order(e):                                    # the entry's units as printed: line by line, each line's units left to right
+        seen = []
+        for i in e['lines']:
+            by_u = {}
+            for u, k in lines[i]['chars']: by_u.setdefault(u, []).append(float(units[u][k]['x0']))
+            seen += [u for u in sorted(by_u, key=lambda u: min(by_u[u])) if u not in seen]
+        return seen
+    return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p, 'order': order(e),
+                         **({'longest': longest(e)} if ad else {})} for e, p in zip(ent, parts)],
             'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines), **({'layout': 'author-date'} if ad else {}),
             **({'visual_pages': sorted(vis)} if vis else {})}
 
