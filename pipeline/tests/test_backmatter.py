@@ -1057,6 +1057,22 @@ def test_a_line_whose_year_comes_last_in_the_layer_reads_year_first():
     (l,) = BM.read_lines([text, year])
     assert _txt(BM.line_chars(l, [text, year])).startswith('1906')
 
+def test_a_repeated_authors_works_a_step_further_in_each_start_an_entry():
+    """Sample T32 (scanned, OCR): the repeated author's dash is not in the text layer, so each of that author's works opens
+    at its year, a step further in than the turnovers. Each starts an entry and counts as lined up; a turnover a step
+    further in that opens with no year stays in its entry."""
+    rows = [('Conze, Edward (1954), Buddhist Texts Through the Ages.', 58, 100), ('New York: Philosophical Library.', 76, 112),
+            ('(1956), Buddhist Meditation. London: George Allen &', 99, 124), ('Unwin, Ltd.', 76, 136),
+            ('trans. (1967), The Middle Length Sayings I. London:', 96, 148), ('Luzac & Co.', 76, 160),
+            ('Corless, Roger (1995), "Pure Land Piety," in Buddhist', 58, 172), ('Spirituality. New York: Crossroad.', 76, 184),
+            ('Dumoulin, Heinrich (1963), A History of Zen.', 58, 196), ('Boston: Beacon Press.', 76, 208),
+            ('(1988), Zen Buddhism: A History. New York:', 98, 220), ('Macmillan.', 76, 232)]
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in rows]), _txt)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == [('entry', 2)] * 6 and r['fit'] == 1.0
+    rows[4] = ('The Middle Length Sayings I. London:', 96, 148)
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in rows]), _txt)
+    assert [e['lines'] for e in r['entries']] == [2, 4, 2, 2, 2] and r['fit'] < 1.0
+
 def test_authors_named_left_of_the_years_are_headings_and_each_work_an_entry():
     rows = [('Frey, R.', 60, 100), ('1917 Ein Beitrag zur Kenntnis.', 72, 112), ('Vet.-Soc. Forh. 59: 1-36.', 110, 124),
             ('1921 Studien uber den Bau.', 72, 136), ('Acta Soc. Fauna 48: 1-247.', 110, 148), ('Froggatt, W. W.', 60, 160),

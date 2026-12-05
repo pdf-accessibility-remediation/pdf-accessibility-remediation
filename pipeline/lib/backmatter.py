@@ -116,6 +116,9 @@ NUM_LEAD = re.compile(r'^[\[(]?(\d{1,3})[\]).]')   # an entry led by its number 
 NUM_SHARE = 0.8                                  # numbered: this share of the numbers one up from the last
 NUM_LINES = 0.25                                 #   and at least this share of the margin lines numbered (flush turnovers)
 YEAR_ONLY = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-z]?[\])]?[.,]?$|^n\.\s?d\.$', re.I)   # a year alone
+REPEAT_LEAD = re.compile(r'^(?:(?:trans|tr|ed|eds|comp|comps)\.?,?\s*)?[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-z]?[\])]?\s*[.,:]',
+                         re.I)                   # a repeated author's work whose dash is a drawn rule or lost to OCR: the line
+                                                 #   opens with its year ("(1956),", "1969d.", "trans. (1967)") at the second step
 AD_SHARE = 0.8                                   # author-date: this share of the first-step lines led by a year
 DASH = re.compile(r'^\s*(?:[—–-]{2,}|[⸺⸻]|_{3,})')
 CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
@@ -416,6 +419,9 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     numbered = kind == 'bib' and len(nums) >= max(3, NUM_LINES * len(m0)) and \
         sum(1 for a, b in zip(nums, nums[1:]) if b == a + 1) >= NUM_SHARE * (len(nums) - 1)   #   references set either way)
     last_num = max((i for i in m0 if NUM_LEAD.match(txt[i])), default=-1)
+    rep = set() if kind != 'bib' or ad or numbered or nsteps < 2 else \
+        {i for i in rest if lv[i] == 2 and i and REPEAT_LEAD.match(txt[i])}   # a hanging indent with the repeated author's works
+                                                 #   a step further in, their dash drawn or not read (Sample T32, T33): each starts
     edge = edge_heads(lines, txt)
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
@@ -428,7 +434,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     for i, l in enumerate(lines):
         if i in auth or i in edge or is_sub(i) or running_head(txt[i]):        # a running head the auto-tagger put in a paragraph (Sample T14, p.214):
             ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue   #   a paragraph of its own, never wrapped
-        new = lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
+        new = i in rep or lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
                               or (i > last_num and txt[i - 1].endswith('.') and (bio_like(txt[i]) or not bib_signal(txt[i]))))
         #   ^ after the last numbered entry, a line after a full stop that reads as a note (not a citation) starts its own
         if kind == 'index' and lv[i] == 1:
@@ -459,7 +465,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
                 if parts[seq[k0]] and parts[seq[k0]][-1][0] == u: tangled.add(seq[k0])
                 if k < len(seq) and seq[k] < seq[k0]: tangled.update((seq[k], seq[k0]))
                 parts[seq[k0]].append((u, k0, k - 1)); k0 = k
-    fit = sum(1 for i in rest if lv[i] is not None and (kind == 'index' or ad or lv[i] <= 1)) / max(len(rest), 1)
+    fit = sum(1 for i in rest if lv[i] is not None and (kind == 'index' or ad or lv[i] <= 1 or i in rep)) / max(len(rest), 1)
     def longest(e):                                  # author-date: the longest work (from one year-led line to the next)
         if not ad: return len(e['lines'])
         runs, cur = [], 0

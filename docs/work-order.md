@@ -265,7 +265,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
   its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry. An author-date list (the author on the margin, each work one step in and led by its year, its
   turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
-  12-line limit applies to each work. When the authors' names are tagged as headings, a line left of the years' column
+  12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
+  the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
+  "1969d.", "trans. (1967)") starts an entry and counts as lined up. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
   an entry. A page whose content order goes back up the page (an OCR layer written column by column) is read top to
   bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry. A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
