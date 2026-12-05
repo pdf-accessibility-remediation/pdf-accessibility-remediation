@@ -79,12 +79,25 @@ def inert_heading(text, kind=None):
     """A heading that never ends a section (#209 testing ground, auto-tagged books): a letter-group heading; numbers alone, a
     page number an auto-tagger tagged as a heading ("1740", OCR'd "18 13") or a line of page references ("459,480-485"); and
     inside an index (kind 'index'), an index entry tagged as a heading ("ambigua, 8, 811"; a comma, then a number at the end);
-    inside a bibliography (kind 'bib'), an author's name with initials (AUTHOR_NAME)."""
+    inside a bibliography (kind 'bib'), an author's name or a piece of a citation (bib_piece())."""
     t = norm(text)
     return letter_heading(t) or bool(NUMBER.match(t)) or (kind == 'index' and len(t) <= 120 and bool(ENTRY_HEAD.search(t))) \
-        or (kind == 'bib' and len(t) <= 100 and bool(AUTHOR_NAME.match(t)))
-_NAME, _INI = r"[A-Z][\w’ʻ'-]+(?:[ -][A-Z][\w’ʻ'-]+)?", r"(?:[A-Z][a-z]?\.\s?)+"
-AUTHOR_NAME = re.compile(rf"^{_NAME},\s{_INI}(?:,\s{_NAME},\s{_INI})*(?:,?\s(?:and|&)\s{_NAME},\s{_INI})?$")
+        or (kind == 'bib' and bib_piece(t))
+def bib_piece(t):
+    """Inside a bibliography, a heading that is part of its entries (Sample T3, an auto-tagger's headings on an OCR layer): an
+    author's name with initials ("Frey, R.", "Bock,I. R.", "Cresson, E.T., Jr."), also after the page's running head
+    ("Bibliography 705 Basden, E. B."); or a piece of a citation ("833: 1-2.", "(5)10:90-94.", "85: 425-449, 2 tables, 3 pis.
+    Carson, H. L., and Wheeler, M. R.")."""
+    t = norm(t)
+    if len(t) > 160: return False
+    return bool(AUTHOR_NAME.match(HEAD_PREFIX.sub('', t)) or VOL_PAGES.search(t) or re.match(r'^[\d(].*\d.*[.)]$', t) and \
+                re.search(r'\d\s?:\s?\d', t) or (bib_signal(t) and AUTHOR_END.search(t)))
+_NAME = r"(?:(?:von|van|de|der|den|da|du|di|le|la|del|dos)\s)*[A-Z][\w’ʻ'-]+(?:[ -][A-Z][\w’ʻ'-]+)?"
+_INI = r"(?:[A-Z0][a-z]?\.\s?)+(?:,?\s?(?:Jr|Sr)\.)?"           # OCR reads an O as 0 ("Beaver, 0.")
+_AUTH = rf"{_NAME},\s?{_INI}(?:,\s?{_NAME},\s?{_INI})*(?:,?\s(?:and|&)\s{_NAME},\s?{_INI})?"
+AUTHOR_NAME = re.compile(rf"^{_AUTH}$")
+AUTHOR_END = re.compile(rf"(?:^|\s){_AUTH}$")   # a citation's end with the next author's name run on (an OCR'd line)
+HEAD_PREFIX = re.compile(r'^(?:\d{1,4}\s+)?(?:selected\s+)?(?:bibliography|references|works\s+cited)(?:\s+\d{1,4})?\s+', re.I)
 #   ^ inside a bibliography, an author's name tagged as a heading ("Frey, R.", "Frey, R., Tiensuu, L., and Stora, R.": Sample
 #     T3, whose works are listed under each author): never ends the section; it stays a heading, never wrapped
 def repeated_head(text, head_text, page, head_page):
@@ -102,6 +115,7 @@ YEAR_LEAD = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)(?!\d)|^n\.\s?d\.',
 NUM_LEAD = re.compile(r'^[\[(]?(\d{1,3})[\]).]')   # an entry led by its number ("(1)", "12.", "[3]"), on norm()'s text
 NUM_SHARE = 0.8                                  # numbered: this share of the numbers one up from the last
 NUM_LINES = 0.25                                 #   and at least this share of the margin lines numbered (flush turnovers)
+YEAR_ONLY = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-z]?[\])]?[.,]?$|^n\.\s?d\.$', re.I)   # a year alone
 AD_SHARE = 0.8                                   # author-date: this share of the first-step lines led by a year
 DASH = re.compile(r'^\s*(?:[—–-]{2,}|[⸺⸻]|_{3,})')
 CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
@@ -211,6 +225,7 @@ def alignment(chars_of):
         a['complete'] = a['first'] == 'start' and a['starts'] == 0 and nxt == 'start'
     return out
 
+VOL_PAGES = re.compile(r'\d{1,4}\s?(?:\(\d{1,3}\)\s?)?:\s?\d{1,4}\s?[-–—]\s?\d{1,4}')   # a journal's volume and pages ("58: 1-35")
 BIB_RUN_END = 3                                  # tier 2 bibliography: this many entries in a row that don't read as citations end it
 def bib_like(text):
     """A citation by its words (bib_signal), or one that opens with an author and a comma and is citation-length (an archival
@@ -265,8 +280,34 @@ def read_lines(units):
             if ln is None:
                 ln = {'pg': pg, 'col': col, 'x': x, 'top': top, 'bottom': bot, 'chars': []}; L.append(ln); lines.append(ln)
             ln['x'] = min(ln['x'], x); ln['chars'].append((u, k))
+    inv, prev = set(), {}                            # a page whose content order goes back up the page (an OCR layer written
+    for l in lines:                                  #   column by column: Sample T3's years, then their text, then turnovers)
+        a = prev.get((l['pg'], l['col']))
+        if a is not None and l['top'] < a['top'] - max(a['bottom'] - a['top'], l['bottom'] - l['top']): inv.add(l['pg'])
+        prev[(l['pg'], l['col'])] = l
     lines.sort(key=lambda l: min(l['chars']))       # reading order: the order of each line's first character in content order
-    return lines
+    if not inv: return lines
+    out, done = [], set()                            # such a page is read top to bottom instead, column by column, its pieces
+    for l in lines:                                  #   of one printed line joined, at the place of its first line
+        if l['pg'] not in inv: out.append(l); continue
+        if l['pg'] in done: continue
+        done.add(l['pg']); rows = []
+        for r in sorted((m for m in lines if m['pg'] == l['pg']), key=lambda m: (m['col'], m['top'], m['x'])):
+            q = rows[-1] if rows and rows[-1]['col'] == r['col'] else None
+            if q is not None and min(r['bottom'], q['bottom']) - max(r['top'], q['top']) >= 0.5 * min(r['bottom'] - r['top'], q['bottom'] - q['top']):
+                q['x'] = min(q['x'], r['x']); q['top'] = min(q['top'], r['top']); q['bottom'] = max(q['bottom'], r['bottom'])
+                q['chars'] = q['chars'] + r['chars']; continue
+            rows.append(dict(r))
+        out += rows
+    return out
+
+def line_chars(line, units):
+    """A line's characters for its text: each unit's characters in content order, the units left to right (an OCR layer may
+    write a line's year after its text: Sample T3)."""
+    by_u = {}
+    for u, k in line['chars']: by_u.setdefault(u, []).append(k)
+    order = sorted(by_u, key=lambda u: min(float(units[u][k]['x0']) for k in by_u[u]))
+    return [units[u][k] for u in order for k in sorted(by_u[u])]
 
 def _levels(lines):
     """Each line's indent level: 0 at its page column's margin, 1 and 2 at the section's first and second indent steps,
@@ -290,7 +331,7 @@ def _levels(lines):
         lv.append(next((i + 1 for i, st in enumerate(steps) if st[0] - 0.5 <= v <= st[-1] + 0.5), None))
     return lv, len(steps)
 
-def read_entries(kind, units, text_of):
+def read_entries(kind, units, text_of, author_heads=False):
     """The section's printed entries, read from its lines. kind 'bib': an entry starts at a line on its column's margin and
     runs through the indented lines under it (a hanging indent). kind 'index': a main entry starts on the margin, a
     subentry one indent step in, turnover lines a further step (with one step only, an indented line after a line that
@@ -298,11 +339,24 @@ def read_entries(kind, units, text_of):
     standing between entries, is a subheading: an entry of its own kind 'head', never wrapped as an entry.
     text_of(chars) gives a line's text. Returns {'entries': [{'kind': 'entry' | 'head', 'lines': n, 'parts': [(u, first,
     last)]}], 'fit': share of lines on the margin or an indent step, 'tangled': [entry indexes whose characters a unit
-    holds out of order], 'lines': n}. A unit that holds characters of several entries gives one part per entry."""
+    holds out of order], 'lines': n}. A unit that holds characters of several entries gives one part per entry.
+    author_heads (a bibliography whose authors' names are tagged as headings, Sample T3): on a page column whose works are led
+    by their years, a line left of the years' column is an author's name, an entry of kind 'head' left out of the line-up,
+    and each work (its year's line and the lines under it) is an entry."""
     lines = read_lines(units)
     if not lines: return {'entries': [], 'fit': 0.0, 'tangled': [], 'lines': 0}
-    lv, nsteps = _levels(lines)
-    txt = [norm(text_of([units[u][k] for u, k in l['chars']])) for l in lines]
+    txt = [norm(text_of(line_chars(l, units))) for l in lines]
+    auth = set()
+    if author_heads and kind == 'bib':
+        for key in {(l['pg'], l['col']) for l in lines}:
+            on = [i for i, l in enumerate(lines) if (l['pg'], l['col']) == key]
+            yx = [lines[i]['x'] for i in on if YEAR_LEAD.match(txt[i])]
+            sup = [x for x in yx if sum(1 for y in yx if abs(y - x) <= 2.5) >= 2]
+            if sup: auth.update(i for i in on if lines[i]['x'] < min(sup) - ALIGN_INDENT[0])
+    rest = [i for i in range(len(lines)) if i not in auth]
+    lv_, nsteps = _levels([lines[i] for i in rest])
+    lv = [None] * len(lines)
+    for i, v in zip(rest, lv_): lv[i] = v
     one = [i for i in range(len(lines)) if lv[i] == 1]   # author-date (Sample T14, T3): the author on the margin, each work one
     ad = kind == 'bib' and nsteps == 2 and len(one) >= 3 and sum(1 for i in one if YEAR_LEAD.match(txt[i])) >= AD_SHARE * len(one)   # step in,
                                                      #   led by its year, its turnovers a step further: one entry per author block
@@ -320,7 +374,7 @@ def read_entries(kind, units, text_of):
         prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
         return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
     for i, l in enumerate(lines):
-        if is_sub(i) or running_head(txt[i]):        # a running head the auto-tagger put in a paragraph (Sample T14, p.214):
+        if i in auth or is_sub(i) or running_head(txt[i]):        # a running head the auto-tagger put in a paragraph (Sample T14, p.214):
             ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue   #   a paragraph of its own, never wrapped
         new = lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
                               or (i > last_num and txt[i - 1].endswith('.') and (bio_like(txt[i]) or not bib_signal(txt[i]))))
@@ -353,7 +407,7 @@ def read_entries(kind, units, text_of):
                 if parts[seq[k0]] and parts[seq[k0]][-1][0] == u: tangled.add(seq[k0])
                 if k < len(seq) and seq[k] < seq[k0]: tangled.update((seq[k], seq[k0]))
                 parts[seq[k0]].append((u, k0, k - 1)); k0 = k
-    fit = sum(1 for v in lv if v is not None and (kind == 'index' or ad or v <= 1)) / len(lines)
+    fit = sum(1 for i in rest if lv[i] is not None and (kind == 'index' or ad or lv[i] <= 1)) / max(len(rest), 1)
     def longest(e):                                  # author-date: the longest work (from one year-led line to the next)
         if not ad: return len(e['lines'])
         runs, cur = [], 0
@@ -530,9 +584,11 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             seen, run0, cnt = False, None, 0       #   (the next chapter's title and body, when its title isn't tagged a heading)
             for m in range(h + 1, j):
                 if blocks[m]['kind'] != 'entry': continue
-                if bib_like(tx(m)) or blocks[m].get('rebuilt'): seen, cnt = True, 0; continue   # rebuilt from this section's lines
-                if not seen: continue
-                if cnt == 0: run0 = m
+                t_ = norm(tx(m))
+                if bib_like(t_) or blocks[m].get('rebuilt') or YEAR_ONLY.match(t_) or VOL_PAGES.search(t_):
+                    seen, run0, cnt = True, None, 0; continue   # rebuilt from this section's lines; a work's year alone or its
+                if not seen: continue                           #   "22:249-270" (Sample T3's OCR layer, years and works apart)
+                if run0 is None: run0 = m
                 cnt += 1
                 if cnt >= BIB_RUN_END: j = run0; break
         while j - 1 > h and blocks[j - 1]['kind'] == 'head' and NUMBER.match(tx(j - 1)): j -= 1   # the next chapter's number: not the section's

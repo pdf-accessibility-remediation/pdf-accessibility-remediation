@@ -224,8 +224,12 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it. A
   bibliography's heading repeated continues it only at the top of the page right after its last entry; and a
   bibliography ends before three entries in a row that don't read as citations (no year, publisher or repeated-author
-  dash, and not a short entry that opens with an author and a comma, such as an archive with no year). So when an
-  auto-tagger leaves the next chapter's title a paragraph, that chapter's body is never taken into the list above it.
+  dash, not a short entry that opens with an author and a comma, such as an archive with no year, not a year alone and
+  not a journal's volume and pages such as "22:249-270": an OCR layer may put a work's year, title and pages in
+  paragraphs of their own). So when an auto-tagger leaves the next chapter's title a paragraph, that chapter's body is
+  never taken into the list above it. Inside a bibliography, a heading that is part of its entries never ends it: an
+  author's name with initials, also after the page's running head ("Frey, R.", "Cresson, E.T., Jr.", "Bibliography 705
+  Basden, E. B."), or a piece of a citation ("833: 1-2.").
 - **Where the back matter ends.** A title of what follows it ends a section, as a heading of any level or as a short
   paragraph at the top of its page: "About the Author(s)", "Contributors" ("Notes on Contributors"), "Colophon",
   "Production Note", "Other Books in the Series", or a publisher's series list ("… Monograph Series"). Without it, an index at the end of a book
@@ -261,7 +265,10 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
   its own, never wrapped. An author-date list (the author on the margin, each work one step in and led by its year, its
   turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
-  12-line limit applies to each work. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
+  12-line limit applies to each work. When the authors' names are tagged as headings, a line left of the years' column
+  is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
+  an entry. A page whose content order goes back up the page (an OCR layer written column by column) is read top to
+  bottom, and a line's runs left to right. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
   set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
   and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
@@ -269,7 +276,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   spoken text, alt text, an ID a table's header cells name, or a second language, and every part of it moves (else the section stays as it was, the
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). Before anything is written: at least 90% of the lines must sit on the margin or an indent
-  step, no entry may run past 12 lines, and the book is planned again with the rebuilt paragraphs in place, which must
+  step, an entry read longer than 12 lines (its lines misread) keeps its old paragraphs and counts against the 10% below,
+  and the book is planned again with the rebuilt paragraphs in place, which must
   then take the section (the same count, signal and length tests as any section) and tag every rebuilt entry (in a
   bibliography: give each a `BibEntry`); the one exception is a paragraph after the section's last entry that reads as a
   contributor's note, which stays a plain paragraph. An entry whose run also holds part of

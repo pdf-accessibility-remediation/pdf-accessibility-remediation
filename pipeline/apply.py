@@ -5909,7 +5909,10 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if extra: E = sorted(set(E) | extra)         # a list's last items past the section's trim: taken in, judged by the re-plan
         if any(blocks[m].get('spoken') for m in E): fail('spoken_text'); continue
         units = _bm_units(belem, E, lists)
-        r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT)
+        ah = cd['kind'] == 'bib' and any(blocks[m]['kind'] == 'head' and backmatter.AUTHOR_NAME.match(backmatter.norm(text(m)))
+                                         for m in cd['members'])   # authors' names tagged as headings (Sample T3)
+        rec.update({'author_heads': True} if ah else {})
+        r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT, author_heads=ah)
         ents = r['entries']
         if not ents: fail('no_lines'); continue
         uent = collections.defaultdict(set)
@@ -5931,9 +5934,12 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if same: continue                            # the paragraphs already are the printed entries: nothing to rebuild
         n_ent = sum(1 for e_ in ents if e_['kind'] == 'entry')
         if r['fit'] < backmatter.ALIGN_MIN: fail('lines_not_aligned', lines=r['lines'], fit=round(r['fit'], 3)); continue
-        longest = max((e_.get('longest', e_['lines']) for e_ in ents if e_['kind'] == 'entry'), default=0)   # author-date: per work
-        if longest > backmatter.REBUILD_LINES_MAX: fail('entry_too_long', lines=longest); continue
-        stay = set(r['tangled'])
+        too_long = {ei for ei, e_ in enumerate(ents) if e_['kind'] == 'entry' and e_.get('longest', e_['lines']) > backmatter.REBUILD_LINES_MAX}
+        #   ^ an entry read longer than REBUILD_LINES_MAX lines (author-date: per work): its lines were misread (Sample T3: years
+        #     the auto-tagger put in list labels away from their works); it keeps its old paragraphs, counted against the limit
+        if len(too_long) > backmatter.REBUILD_REFUSED_MAX * len(ents):
+            fail('entry_too_long', lines=max(ents[ei].get('longest', ents[ei]['lines']) for ei in too_long), entries=len(too_long)); continue
+        stay = set(r['tangled']) | too_long
         for u, es_ in uent.items():
             if len(es_) > 1: stay |= es_             # a run across an entry boundary: its entries keep their old paragraph
         ms_of = collections.defaultdict(set)         # an entry joining paragraphs of different languages, or of different kinds

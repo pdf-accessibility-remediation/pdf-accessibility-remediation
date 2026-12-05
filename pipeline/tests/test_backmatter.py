@@ -1015,3 +1015,51 @@ def test_an_author_name_tagged_as_a_heading_never_ends_a_bibliography():
         assert BM.inert_heading(t, 'bib') and not BM.inert_heading(t, 'index')
     for t in ('Conclusion, Part II', 'Smith, John', 'Bibliography', 'Chapter 3. Frey, R.'):
         assert not BM.inert_heading(t, 'bib')
+
+# ------------------------------------------------------------------ Sample T3: an OCR layer's author-date bibliography
+def test_a_chapter_with_short_paragraphs_still_ends_a_reference_list():
+    """R3 with short body paragraphs (about 120 characters): three in a row with no citation still end the list."""
+    short = 'The next chapter begins with a short paragraph of plain prose, written in the usual way for readers here.'
+    rows = [(blk('head', 'H2', page=20, level=2), 'References')] + CITE_ROWS(20, 'x') + \
+           [(blk('entry', page=21), 'Chapter 3. The Second Essay')] + [(blk('entry', page=21), short)] * 10
+    (s,) = plan(rows, npages=300)['sections']
+    assert s['members'][-1] == 6 and s['entries'] == 6
+
+def test_years_alone_and_volume_pages_keep_a_reference_list_going():
+    """An OCR layer's paragraphs: each work's year a paragraph of its own, its title cut from its "22:249-270"."""
+    parts = ['1919', 'Fruit flies of the genus Dacus from the islands', 'Philipp. J. Sci. 15(5): 411-443, 2 pls.',
+             '1921', 'Musca inferior, type of a new genus of flies', 'Ann. trop. Med. Parasit. 14:333-340.']
+    rows = [(blk('head', 'H2', page=20, level=2), 'References')] + CITE_ROWS(20, 'x') + [(blk('entry', page=21), t) for t in parts] \
+        + CITE_ROWS(21, 'y')
+    (s,) = plan(rows, npages=300)['sections']
+    assert s['members'][-1] == len(rows) - 1
+
+@pytest.mark.parametrize('t', ['Bock,I. R.', 'Beaver, 0.', 'Cresson, E.T., Jr.', 'Brauer, F., and von Bergenstamm, J.E.',
+                               'Bibliography 705 Basden, E. B.', '708 Bibliography Billberg, G. J.', '833: 1-2.', '(5)10:90-94.',
+                               '85: 425-449, 2 tables, 3 pls. Carson, H. L., and Wheeler, M. R.'])
+def test_pieces_of_entries_tagged_as_headings_never_end_a_bibliography(t):
+    assert BM.inert_heading(t, 'bib')
+
+@pytest.mark.parametrize('t', ['Primary Sources', 'Archives, 1900-1950', 'Chapter 3. The Second Essay'])
+def test_a_real_subheading_is_not_a_piece_of_an_entry(t):
+    assert not BM.inert_heading(t, 'bib')
+
+def test_a_page_written_out_of_order_is_read_top_to_bottom():
+    """Sample T3's OCR layer: the years and first lines first, then their turnovers; each line a run of its own."""
+    rows = [('1910 Dipterologische Sammelreise nach Korsika.', 72, 100), ('1911 Weitere Sammelreise nach Korsika.', 72, 124),
+            ('Dt. ent. Z. 1910: 635-665.', 110, 112), ('Dt. ent. Z. 1911: 62-100.', 110, 136)]
+    r = BM.read_entries('bib', [_line(t, x, y) for t, x, y in rows], _txt)
+    assert [(e['lines'], [u for u, _, _ in e['parts']]) for e in r['entries']] == [(2, [0, 2]), (2, [1, 3])]
+
+def test_a_line_whose_year_comes_last_in_the_layer_reads_year_first():
+    year, text = _line('1906', 72, 100), _line(' Noch einige neue Namen.', 88, 100)
+    (l,) = BM.read_lines([text, year])
+    assert _txt(BM.line_chars(l, [text, year])).startswith('1906')
+
+def test_authors_named_left_of_the_years_are_headings_and_each_work_an_entry():
+    rows = [('Frey, R.', 60, 100), ('1917 Ein Beitrag zur Kenntnis.', 72, 112), ('Vet.-Soc. Forh. 59: 1-36.', 110, 124),
+            ('1921 Studien uber den Bau.', 72, 136), ('Acta Soc. Fauna 48: 1-247.', 110, 148), ('Froggatt, W. W.', 60, 160),
+            ('1909 Report of insects.', 72, 172), ('1910 The fauna of Nauru.', 72, 184), ('Proc. Linn. Soc. 35: 407-410.', 110, 196)]
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in rows]), _txt, author_heads=True)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == [('head', 1), ('entry', 2), ('entry', 2), ('head', 1), ('entry', 1), ('entry', 2)]
+    assert r['fit'] == 1.0 and 'layout' not in r

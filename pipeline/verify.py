@@ -839,7 +839,8 @@ def _bm_rebuilt_check(doc):
                 seen[k] += 1; units.append(_BMC.get(k, [])); uent.append(et)
         twice = [k for k, v in seen.items() if v > 1]
         if twice: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'Index', 'page': twice[0][0], 'why': f'{len(twice)} runs held twice'})
-        rd = backmatter.read_entries(r['kind'], units, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])))
+        rd = backmatter.read_entries(r['kind'], units, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])),
+                                     author_heads=bool(r.get('author_heads')))
         held = collections.defaultdict(set); loose = 0
         for ei, e in enumerate(rd['entries']):
             if e['kind'] != 'entry': continue
