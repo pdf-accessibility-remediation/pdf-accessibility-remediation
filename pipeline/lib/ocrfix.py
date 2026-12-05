@@ -4,6 +4,7 @@
                           one line per printed line: the text the review page's editor starts from, in the order apply.py
                           meets the OCR words (pdfplumber's extract_text sorts by position, so two columns on one line merge)
     plan(old, new)        each OCR word's share of the corrected words: [[new word, …] per old word], every new word once, in order
+    plan_change(old, base, new)  the same from what the person changed (base → new) only; None when a change can't be placed
     stale(old, base)      True when the page's OCR words are not the ones the correction was typed against
     sha(text)             the corrected text's fingerprint, white space folded: what Ready to Ship compares with the apply log
 
@@ -62,6 +63,37 @@ def plan(old, new):
             n, m = i2 - i1, j2 - j1
             for k in range(n): out[i1 + k].extend(new[j1 + -(-k * m // n):j1 + -(-(k + 1) * m // n)])
     out[0][:0] = front
+    return out
+
+def plan_change(old, base, new):
+    """Each OCR word's share of the person's text, from what the person changed (#215, found on Sample T27): the review
+    page's editor starts from base, the page's tagged text in the PDF intake made, while apply.py meets the page after
+    its first steps (a page number or running head made an artifact is no OCR word there). So the person's change is
+    the difference between base and new, and only that is carried onto the OCR words: base words are lined up with old
+    (words both have), each changed run of base words gives its OCR words their share of the new words (as plan), a
+    word the person added goes with the OCR word before it (at the start, the one after), and a base word with no OCR
+    word under it that the person left alone, or took out, changes nothing. Every other OCR word keeps itself.
+    None when a change falls on base words that have no OCR words, in order, under them (an artifact the person
+    retyped, one editor word that is several OCR words): the change can't be placed, so none of the page's is.
+    With no base (a record without one), plan(old, new)."""
+    if not base: return plan(old, new)
+    to_old = {}
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base, old, autojunk=False).get_opcodes():
+        if tag == 'equal': to_old.update({i1 + k: j1 + k for k in range(i2 - i1)})
+    out = [[w] for w in old]
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base, new, autojunk=False).get_opcodes():
+        if tag == 'equal': continue
+        if i1 == i2:                                     # added: after the OCR word before, else before the one after
+            if i1 and (i1 - 1) in to_old: out[to_old[i1 - 1]].extend(new[j1:j2])
+            elif i1 < len(base) and i1 in to_old: out[to_old[i1]][:0] = new[j1:j2]
+            else: return None
+            continue
+        ks = [to_old[i] for i in range(i1, i2) if i in to_old]
+        if not ks:
+            if j1 == j2: continue                        # taken out, and never an OCR word: nothing to take out
+            return None
+        if len(ks) != i2 - i1 or ks != list(range(ks[0], ks[0] + len(ks))): return None
+        for k, share in zip(ks, plan(old[ks[0]:ks[-1] + 1], new[j1:j2])): out[k] = share
     return out
 
 def stale(old, base):

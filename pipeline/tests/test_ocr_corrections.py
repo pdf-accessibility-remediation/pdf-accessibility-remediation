@@ -435,3 +435,53 @@ def test_a_corrected_page_whose_page_number_was_made_an_artifact(tmp_path, logge
     run('verify.py', src, out)
     v = json.load(open(out + '.verify.json'))
     assert v['text_pages_changed'] == ([] if logged else [1]) and v['pixel_pages_differing'] == []
+
+def test_plan_change_carries_only_what_the_person_changed():
+    """#215, Sample T27: the editor's base holds a page number apply.py has made an artifact (no OCR word there), and one
+    word the OCR read as three. Only the person's own changes reach the OCR words."""
+    old = ['manuscripts', 'at', '(chilan,', '德', '首', '經', 'Tao-ytlan']
+    base = ['89', 'manuscripts', 'at', '(chilan,', '德首經', 'Tao-ytlan']
+    keep = [[w] for w in old]
+    assert ocrfix.plan_change(old, base, base) == keep                                 # nothing changed: nothing moves
+    new = ['89', 'manuscripts', 'at', '(chüan,', '德首經', 'Tao-yüan']
+    assert ocrfix.plan_change(old, base, new) == keep[:2] + [['(chüan,']] + keep[3:6] + [['Tao-yüan']]
+    assert ocrfix.plan_change(old, base, ['manuscripts'] + base[2:]) == keep           # the page number taken out: never an OCR word
+    assert ocrfix.plan_change(old, base, ['89', 'new', 'manuscripts'] + base[2:]) == [['new', 'manuscripts']] + keep[1:]   # added after it
+    assert ocrfix.plan_change(old, base, ['90'] + base[1:]) is None                    # the page number retyped: can't be placed
+    assert ocrfix.plan_change(old, base, base[:4] + ['德道經', 'Tao-ytlan']) is None   # a word the OCR read as three, changed
+    assert ocrfix.plan_change(old, None, ['manuscripts', 'at']) == ocrfix.plan(old, ['manuscripts', 'at'])   # no base: as before
+
+def page_number_layer(path):
+    """The synthetic layer with a page number ("89") as its first line, in a P of its own (a work order can make it an
+    artifact, as on Sample T27's PDF 102)."""
+    cjk_layer(path, lines=[['89']] + LINES)
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        doc = pdf.Root.StructTreeRoot.K[0]; body = doc.K[0]; pg = pdf.pages[0].obj
+        num = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.P, P=doc, Pg=pg, K=pikepdf.Array([body.K[0]])))
+        body.K = pikepdf.Array(list(body.K)[1:]); doc.K = pikepdf.Array([num, body])
+        nums = pdf.Root.StructTreeRoot.ParentTree.Nums; arr = nums[1]; arr[0] = num
+        pdf.save(path)
+    with pikepdf.open(path) as pdf:                                        # its number as saved
+        num = pdf.Root.StructTreeRoot.K[0].K[0]
+        return f'{num.objgen[0]} {num.objgen[1]}'
+
+def test_a_page_number_made_an_artifact_before_the_correction_is_not_added_to_the_text(tmp_path):
+    """#215 on Sample T27: apply.py makes the page number an artifact before the corrections are written, so the editor's
+    base ("89 The qnick …") has a word apply.py's OCR words lack. Only the person's changes are written: the page number
+    goes into no word, and verify finds only the two rewrites."""
+    obj = page_number_layer(str(tmp_path / 'src.pdf'))
+    t = O.Text(str(tmp_path / 'src.pdf')); base = t.flow(1); t.close()
+    assert base.split('\n')[0] == '89'
+    src, out, log, v = corrected(tmp_path, text=base.replace('qnick', 'quick').replace('jumpd', 'jumped'), base=base,
+                                 wo={'artifacts': {'elements': [{'obj': obj}]}})
+    r, = log['ocr_corrections']['pages']
+    assert not log['rejected'] and any('rtifact' in k for k in log['applied']), (log['rejected'], log['applied'])   # 89 is an artifact
+    assert r['attached'] and r['changes'] == [['qnick', 'quick'], ['jumpd', 'jumped']], r
+    assert log['ocr_text_rewritten'] == {'1': [['qnick ', 'quick '], ['jumpd ', 'jumped ']]}
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []
+    # the page number retyped by the person: it is no OCR word here, so the page's correction is not attached
+    _, out2, log2, _ = corrected(tmp_path, text=base.replace('89', '90').replace('qnick', 'quick'), base=base,
+                                 wo={'artifacts': {'elements': [{'obj': obj}]}}, name='retyped')
+    r2, = log2['ocr_corrections']['pages']
+    assert not r2['attached'] and 'artifact' in r2['why'] and not log2.get('ocr_text_rewritten')
+    assert any('not attached' in d['what'] and d['pages'] == [1] for d in log2['deferred'])

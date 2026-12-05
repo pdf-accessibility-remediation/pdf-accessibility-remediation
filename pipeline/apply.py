@@ -3837,8 +3837,11 @@ def op_ocr_corrections(_spec=None):
         if not old: res.append({**r, 'attached': False, 'why': 'the page has no tagged OCR text'}); continue
         if ocrfix.stale(old, ocrfix.words(it.get('base'))):
             res.append({**r, 'attached': False, 'why': 'the page\'s OCR text is not the text the correction was made from'}); continue
+        shares = ocrfix.plan_change(old, ocrfix.words(it.get('base')), ocrfix.words(it['text']))
+        if shares is None:                               # a change on words apply meets as no OCR word (an artifact, one word in several)
+            res.append({**r, 'attached': False, 'why': 'a change falls on text that is not one of the page\'s OCR words here (a page number or running head made an artifact, or one word the OCR read as several)'}); continue
         per = collections.defaultdict(list)
-        for (ci, _w), share in zip(at, ocrfix.plan(old, ocrfix.words(it['text']))): per[ci].extend(share)
+        for (ci, _w), share in zip(at, shares): per[ci].extend(share)
         wrap, changes, long_ = collections.defaultdict(dict), [], set()
         for ci in sorted(per):
             ckey, i, t = cand[ci]; new = ' '.join(per[ci])
@@ -3859,8 +3862,8 @@ def op_ocr_corrections(_spec=None):
     left = [x['page'] for x in res if not x['attached']]
     if left:
         log['deferred'].append({'what': f'{len(left)} correction{"" if len(left) == 1 else "s"} of the OCR text by a person not attached',
-                                'why': 'the page has no tagged OCR text, or its OCR text is not the text the correction was made from: '
-                                       'a person checks the page against the scan and corrects it again', 'pages': left})
+                                'why': 'the page has no tagged OCR text, its OCR text is not the text the correction was made from, or a change '
+                                       'falls on text that is no OCR word here: a person checks the page against the scan and corrects it again', 'pages': left})
 
 def op_page_readings(spec):
     """Each item is a whole-page AI reading of a scanned page (read_pages.py, issue #49): {page, text}. The page's OCR

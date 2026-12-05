@@ -64,8 +64,8 @@ def _fn(path, name, g):
                  any(getattr(t, 'id', None) == 'FORM_GEN' for t in getattr(n, 'targets', [])))], type_ignores=[]), path, 'exec'), g)
     return g[name]
 
-def test_a_form_stored_as_a_direct_object_is_keyed_as_plumb_fix_keys_it():
-    """review 10 F11: apply.py's skey, verify.py's _skey and lib/plumb_fix's `mcs` give one key for each form."""
+def test_apply_and_verify_key_a_form_as_plumb_fix_does():
+    """review 10 F11: apply.py's skey, verify.py's _skey and lib/plumb_fix's `mcs` give one key for each form (a direct stream, plumb_fix's DIRECT, can't arise through pikepdf)."""
     import pikepdf
     from lib import plumb_fix
     root = os.path.dirname(SRC)

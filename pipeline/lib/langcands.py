@@ -226,7 +226,7 @@ _CORE = re.compile(r'^\W*(.*?)\W*$', re.S)
 def corrected_words(words, runs, text):
     """#215: a person's correction of the page's OCR text (review/ocr.py; text: the corrected text, or {text, base}) as the
     words a screen reader speaks, for the finder (page_places' spoken['correction']). The page's words are paired with the
-    corrected words as apply.py pairs its OCR words (lib/ocrfix.plan: words both have stay with their own word, a changed
+    corrected words as apply.py pairs its OCR words (lib/ocrfix.plan_change: words both have stay with their own word, a changed
     word gets its share, a word OCR missed goes with the word before it), each word's letters without the punctuation
     around them. A word whose share is one word is read as it (w['spoken']); a share of more words is one place, read as a
     phrase (w['parts']): apply.py writes the share into that word's run, and tags a run rewritten from OCR whole only; a
@@ -236,9 +236,12 @@ def corrected_words(words, runs, text):
     text, base = (text.get('text'), text.get('base')) if isinstance(text, dict) else (text, None)
     if not text or ocrfix.stale([w for cs in runs.values() for w in ''.join(c['text'] for c in cs).split()], ocrfix.words(base)): return
     ws = [w for w in words if w['text']]
-    cores = [c for c in (_CORE.match(t).group(1) for t in ocrfix.words(text)) if c]
+    core = lambda t: [unicodedata.normalize('NFC', c) for c in (_CORE.match(x).group(1) for x in ocrfix.words(t)) if c]
+    cores = core(text)
     if not ws: return
-    for w, share in zip(ws, ocrfix.plan([w['text'] for w in ws], cores)):
+    shares = ocrfix.plan_change([w['text'] for w in ws], core(base), cores)   # what the person changed only, as apply.py
+    if shares is None: return                                                 # a change apply.py can't place: not attached
+    for w, share in zip(ws, shares):
         if share == [w['text']]: continue
         if len(share) == 1: w['spoken'] = unicodedata.normalize('NFC', share[0])
         elif not share: w['spoken'] = ''; w['chars'] = []

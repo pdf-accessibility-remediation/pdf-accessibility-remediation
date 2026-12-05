@@ -167,7 +167,8 @@ def script_words(fd):
     return out
 
 def script_conflict(lang, fd):
-    """Patrick, 2026-12-04 (review 08 C3): the AI's answer is preselected unless the script intake read on the stop pages
+    """Patrick, 2026-12-04, in the advisor session, replacing review 08 C3's "never preselect on Han-only pages" (relayed
+    in round 11's builder prompt; handoff 11 §Q1): the AI's answer is preselected unless the script intake read on the stop pages
     contradicts it: kana read → only a Japanese answer; Hangul read → only Korean; Han only → any Chinese or Japanese answer
     (not Korean). Returns the plain-words reason for a contradiction, or None (also when nothing was recorded)."""
     by = {}
