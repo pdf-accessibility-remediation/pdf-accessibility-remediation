@@ -24,9 +24,9 @@ PROSE = (PROSE_LINE * 9).strip()
 def blk(kind, style='P', page=50, level=None, custom=False, spoken=False):
     return {'kind': kind, 'style': style, 'page': page, 'level': level, 'custom': custom, 'spoken': spoken}
 
-def plan(rows, npages=100, toc=()):
+def plan(rows, npages=100, toc=(), running=None):
     blocks = [r[0] for r in rows]; texts = [r[1] for r in rows]
-    return BM.plan(blocks, npages, lambda i: texts[i], toc)
+    return BM.plan(blocks, npages, lambda i: texts[i], toc, running=running)
 
 # ------------------------------------------------------------------ lib/backmatter: the rules
 def test_old_style_digits_read_as_digits():
@@ -156,6 +156,54 @@ def test_an_index_entry_tagged_as_a_heading_stays_in_when_the_index_s_heading_re
           [(blk('head', 'H1', page=91, level=1), 'About the Authors'), (blk('entry', page=91), 'Kim Lee teaches botany, 12 years.')]
     (s,) = plan(end)['sections']
     assert s['members'] == list(range(11))
+
+def test_a_running_head_the_executor_left_out_carries_the_index_past_an_entry_tagged_as_a_heading():
+    """Sample T13: the running heads ("101 Index", "102 INDEX") are left out of the blocks as running heads, so the index's
+    heading never repeats among them; an entry tagged H1 ("Koloa mapu (Northern", its page numbers on the next line) still
+    stays in when a running head that names the index sits atop this page or the next. Without one, it ends the index."""
+    rows = [(blk('head', 'H1', page=90, level=1), 'INDEX')] + [(blk('entry', page=90), t) for t in IDX] + \
+           [(blk('head', 'H1', page=91, level=1), 'Koloa mapu (Northern'), (blk('entry', page=91), 'Pintail), 38')] + \
+           [(blk('entry', page=92), t) for t in IDX[5:]] + \
+           [(blk('head', 'H1', page=92, level=1), 'Mamo (Black'), (blk('entry', page=92), 'Mamo), 12, 40')]
+    (s,) = plan(rows, running=[(91, '101 Index'), (92, '102 INDEX')])['sections']
+    assert s['members'] == list(range(len(rows))) and s['pages'] == [90, 92]
+    (s,) = plan(rows)['sections']
+    assert s['members'] == list(range(11))
+    (s,) = plan(rows, running=[(91, '101 Glossary')])['sections']   # a running head of another section carries nothing
+    assert s['members'] == list(range(11))
+    assert BM.running_heading('102 INDEX') == 'INDEX' and BM.running_heading('Index to Loanwords 183') == 'Index to Loanwords'
+    assert BM.running_heading('abalone, 12') is None
+
+def test_end_matter_after_an_index_ends_it():
+    """Samples T29, T30: the index runs to the book's end, and the auto-tagger left "ABOUT THE AUTHOR" a P and the
+    publisher's series list a heading one level below the index's: both end the index. An index entry that names
+    contributors, with its page number, doesn't."""
+    series = [(blk('head', 'H2', page=93, level=2), 'STUDIES IN OCEAN HISTORY MONOGRAPH SERIES'),
+              (blk('entry', page=93), 'Ana Lee, Editor'), (blk('entry', page=93), 'No. 1 Tides and Trade, by Ana Lee, 1974'),
+              (blk('entry', page=93), 'No. 2 The Reef Line, by Bo Kim, 1975')]
+    rows = [(blk('head', 'H1', page=90, level=1), 'INDEX')] + [(blk('entry', page=90 + i // 5), t) for i, t in enumerate(IDX)] + \
+           [(blk('entry', page=92), 'ABOUT THE AUTHOR'), (blk('entry', page=92), 'Kim Lee teaches history at a college in Hilo.')] + series
+    (s,) = plan(rows)['sections']
+    assert s['members'] == list(range(11)) and s['pages'] == [90, 91]
+    (s,) = plan(rows[:11] + series)['sections']
+    assert s['members'] == list(range(11))
+    rows[4] = (blk('entry', page=90), 'contributors, 45')
+    (s,) = plan(rows[:11] + series)['sections']
+    assert s['members'] == list(range(11))
+    assert BM.end_matter('About the Authors') and BM.end_matter('Notes on Contributors') and BM.end_matter('Colophon')
+    assert BM.end_matter('Other Books in the Series') and not BM.end_matter('contributors, 45') and not BM.end_matter('Series')
+
+def test_an_index_entry_cut_at_a_line_end_never_reads_as_a_new_index():
+    """Sample T16: an index of titles holds the line "Index of all Grants Issued by the" (a P, a title cut at its line end):
+    not a heading, so the index stays one, and an OCR'd page reference tagged H5 ("42OZ") inside it doesn't end it."""
+    assert BM.heading_kind('Index of all Grants Issued by the') is None and BM.heading_kind('Index of Places') == 'index'
+    assert BM.heading_kind('Index to the') is None and BM.heading_kind('References') == 'bib'
+    rows = [(blk('head', 'H1', page=90, level=1), 'Index')] + [(blk('entry', page=90), t) for t in IDX[:5]] + \
+           [(blk('entry', page=91), 'Index of all Grants Issued by the'), (blk('entry', page=91), 'Land Office, 3820')] + \
+           [(blk('entry', page=91), t) for t in IDX[5:]] + [(blk('head', 'H5', page=92, level=5), '42OZ')] + \
+           [(blk('entry', page=92), t) for t in IDX[:4]]
+    (s,) = plan(rows)['sections']
+    assert s['members'] == list(range(len(rows))) and s['pages'] == [90, 92]
 
 def test_a_chapter_end_works_cited_still_ends_at_the_next_chapter():
     """The repeated heading continues a section only while nothing ended it: the next chapter's number ("2", a heading that

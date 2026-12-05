@@ -218,9 +218,16 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   811": a comma, then a number at the end), nor a short heading with a number at the top of a page, above its entries,
   when the index goes on below it (an OCR'd running head such as "ln~x 418"), nor any other heading when the index's own
   heading repeats by the end of the next page with entries holding page references on the way (a main entry such as
-  "Tree" tagged as a heading). So one printed index is one `Index`, not one per page (a 511-page book of the
+  "Tree" tagged as a heading). That repeat may also be a running head with its page number ("102 INDEX") atop the
+  heading's page or the next, though such running heads are otherwise left out. So one printed index is one `Index`, not one per page (a 511-page book of the
   #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
   section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it.
+- **Where the back matter ends.** A title of what follows it ends a section, as a heading of any level or as a short
+  paragraph at the top of its page: "About the Author(s)", "Contributors" ("Notes on Contributors"), "Colophon",
+  "Production Note", "Other Books in the Series", or a publisher's series list ("… Monograph Series"). Without it, an index at the end of a book
+  took in the author's note and the series list after it. A heading-like line that ends on a small word ("Index of all
+  Grants Issued by the", the first line of a title in an index of titles) is not a heading, so it never starts a second
+  index.
 - **Entries must line up with the printed ones.** A bibliography's hanging indent shows where each entry begins: a line at
   the column's left margin starts one, an indented line continues it. Each paragraph is checked against that: it must
   begin at the margin, hold no further line at the margin, and the next paragraph must begin at the margin too. Only such

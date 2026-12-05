@@ -5773,18 +5773,18 @@ def fix_backmatter():
     def etext(e):
         if e.objgen not in TX: TX[e.objgen] = elem_gaptext(e)   # spaces from gaps: words drawn as runs of their own read apart
         return TX[e.objgen]
-    keep = []
+    keep, rheads = [], []                              # rheads: the running heads left out, (page, text), for plan()
     for i, b in enumerate(blocks):                     # a P that reads "Bibliography" or "Index" is a heading too; one with the page
         if b['kind'] == 'head' or (b['kind'] == 'entry' and mapped(S(belem[i])) == 'P' and not b['custom']):   #   number beside it
             cs_ = elem_chars(belem[i])                 #   is a running head: left out, a heading too ("422 Index" tagged H1 by an
             if len(cs_) > 80: keep.append(i); continue    #   auto-tagger: #209 testing ground); too long for either: read only
             tx_ = TX[belem[i].objgen] = GT(cs_)        #   if a section needs it
-            if backmatter.running_head(tx_): continue
+            if backmatter.running_head(tx_): rheads.append((b.get('page'), tx_)); continue
             if b['kind'] == 'entry' and backmatter.heading_kind(tx_): b['kind'] = 'head'
         keep.append(i)
     blocks, belem = [blocks[i] for i in keep], [belem[i] for i in keep]
     def text(i): return etext(belem[i])
-    pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=lambda i: elem_chars(belem[i]))
+    pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=lambda i: elem_chars(belem[i]), running=rheads)
     res = log['backmatter'] = {'bib_entries': 0, 'index_sections': 0, 'index_tags': 0, 'sections': [], 'refused': pl['refused']}
     def refuse(sec, why):
         res['refused'].append({'kind': sec['kind'], 'tier': sec['tier'], 'heading': sec['heading'], 'page': (sec['pages'] or [None])[0], 'why': why, 'entries': sec['entries']})

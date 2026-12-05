@@ -38,20 +38,36 @@ _NUM = r'(?:(?:\d+|[ivxlc]+|[A-Z])[.:)]?\s+)?'
 HEAD_BIB = re.compile(r'^' + _NUM + r'(?:selected\s*|select\s*)?(?:bibliography|bibliographies|references(?:\s*cited)?|works\s*cited|'
                       r'literature\s*cited|sources(?:\s*cited)?|list\s*of\s*references)\.?$', re.I)
 HEAD_IDX = re.compile(r'^' + _NUM + r'(?:(?:general|subject|subjects|name|names|author|place|places)\s*)?index(?:\s*(?:to|of)\s+.{1,40}|(?:to|of)[A-Z].{0,40})?\.?$', re.I)
+SMALL_LAST = re.compile(r'\s(?:the|of|and|by|in|to|a|an|for|on|with|from)$', re.I)
 def heading_kind(text):
-    """'bib', 'index' or None. A heading ending in a figure is a running head with its page number ("Index to Loanwords 183")."""
+    """'bib', 'index' or None. A heading ending in a figure is a running head with its page number ("Index to Loanwords 183");
+    one ending in a small word is a title cut at its line end, an index entry ("Index of all Grants Issued by the", Sample T16)."""
     t = norm(text)
-    if not t or len(t) > 60 or t[-1].isdigit(): return None
+    if not t or len(t) > 60 or t[-1].isdigit() or SMALL_LAST.search(t): return None
     if HEAD_BIB.match(t): return 'bib'
     if HEAD_IDX.match(t): return 'index'
     return None
 RUNNING = re.compile(r'^\s*(?:\d{1,4}|[ivxlc]{1,6})\s+(.+?)\s*$|^\s*(.+?)\s+(?:\d{1,4}|[ivxlc]{1,6})\s*$|^\s*(.+?\D)(\d{1,4})\s*$', re.I)
-def running_head(text):
-    """A page's running head over the back matter: a bibliography or index heading with the page number before or after it
-    ("336 Works Cited", "Index to Loanwords 183"). Never a heading, never an entry (normally an artifact by then)."""
+def running_heading(text):
+    """A page's running head over the back matter, a bibliography or index heading with the page number before or after it
+    ("336 Works Cited", "Index to Loanwords 183"): the heading's own text, else None."""
     m = RUNNING.match(norm(text))
     g = next((g for g in m.groups() if g and not g.strip().isdigit()), None) if m else None
-    return g is not None and heading_kind(g) is not None
+    return g.strip() if g is not None and heading_kind(g) is not None else None
+def running_head(text):
+    """A running head (running_heading()): never a heading, never an entry (normally an artifact by then). apply.py leaves it
+    out of the blocks and gives plan() its page and text (`running`)."""
+    return running_heading(text) is not None
+END_MATTER = re.compile(r'^(?:about\s+the\s+(?:authors?|editors?|contributors?|translators?|illustrators?|series)|'
+                        r'(?:notes\s+on\s+(?:the\s+)?|list\s+of\s+)?contributors|colophon|production\s+notes?|'
+                        r'(?:other\s+)?(?:books|titles|volumes)\s+(?:in|by|from|of)\s.+|also\s+(?:by|available|from|in)\s.+|'
+                        r'(?:\S+\s+){2,}series)\.?$', re.I)
+def end_matter(text):
+    """A title of what follows the back matter ("About the Author", "Notes on Contributors", "Colophon", "Other Books in the
+    Series", a publisher's "… Monograph Series" list): it ends a tier 2 section, as a heading or as a short paragraph atop its
+    page (Samples T29, T30: the auto-tagger left "ABOUT THE AUTHOR" a P, the series list a heading below the index's level)."""
+    t = norm(text)
+    return 0 < len(t) <= 100 and not re.search(r'\d', t) and bool(END_MATTER.match(t))
 def letter_heading(text):
     """An index's letter-group heading ("A", "B", "Mc"): never ends the section."""
     t = norm(text)
@@ -184,8 +200,10 @@ def wrappable(text):
     t = norm(text)
     return len(t) <= BIB_LONG and sum(c.isalpha() for c in t) >= 3
 
-def plan(blocks, npages, text, toc_pages=(), chars=None):
-    """chars(i): block i's characters (apply.py's own), for the line-up check of each bibliography; None leaves it out."""
+def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
+    """chars(i): block i's characters (apply.py's own), for the line-up check of each bibliography; None leaves it out.
+    running: [(page, text)] of the running heads apply.py left out of the blocks (running_head()), read only where an index
+    may go on past a heading (index_goes_on)."""
     toc = set(toc_pages or ())
     out = {'sections': [], 'refused': []}
     used = set()                                 # blocks a section took (tier 1 first)
@@ -275,18 +293,19 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
     read = set()                                 # headings inside a section already read
     def index_goes_on(j, h):
         """Inside an index, heading j that would end it doesn't when the index's own heading repeats (a running head) by the
-        end of the next page, with most entries on the way holding a page reference: the index goes on past it."""
-        pj = blocks[j].get('page')
+        end of the next page, with most entries on the way holding a page reference: the index goes on past it. The running
+        head may be one apply.py left out of the blocks ("102 INDEX", Sample T13): atop heading j's page or the next."""
+        pj, hp = blocks[j].get('page'), blocks[h].get('page')
         if not pj: return False
-        es_ = []
+        es_, rep = [], None
         for m in range(j + 1, n):
             pm = blocks[m].get('page') or pj
-            if pm > pj + 1: return False
+            if pm > pj + 1: break
             if blocks[m]['kind'] == 'entry': es_.append(m); continue
-            if heading_kind(tx(m)):
-                return repeated_head(tx(m), tx(h), pm, blocks[h].get('page')) and bool(es_) and \
-                    sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
-        return False
+            if heading_kind(tx(m)): rep = repeated_head(tx(m), tx(h), pm, hp); break
+        if rep is None:                            # no heading of a kind by the end of the next page: a left-out running head?
+            rep = any(p and pj <= p <= pj + 1 and repeated_head(running_heading(t) or '', tx(h), p, hp) for p, t in running or ())
+        return bool(rep) and bool(es_) and sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
     top, seen_pg, entry_on = [False] * n, None, False   # a block above every entry of its page: where running heads sit
     for i_, b_ in enumerate(blocks):
         if b_.get('page') != seen_pg: seen_pg, entry_on = b_.get('page'), False
@@ -300,6 +319,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None):
         j = h + 1
         while j < n:
             c = blocks[j]
+            if (c['kind'] == 'head' or top[j]) and end_matter(tx(j)): break   # "About the Author", a series list: the book's end
             if c['kind'] == 'head':
                 if heading_kind(tx(j)):
                     if repeated_head(tx(j), tx(h), c.get('page'), b.get('page')): j += 1; continue   # a running head: the section goes on
