@@ -326,6 +326,7 @@ def block_of(last):
 FORM_GEN = 'a form with a generation number other than 0'   # #166: no character's stream matches it (review 02, stage A)
 def skey(f):
     """A form XObject's stream key, as lib/plumb_fix writes it on each character (`mcs`): its object number."""
+    if f.objgen == (0, 0): return 'direct'            # review 10 F11: a form stored as a direct object, as lib/plumb_fix keys it (DIRECT)
     return f.objgen[0] if f.objgen[1] == 0 else FORM_GEN
 def run_of(k, pg):
     """(page, stream, MCID) of a content kid k under an element whose page is pg: an integer or a page /MCR (stream
@@ -3587,6 +3588,7 @@ def _finish_font_maps():
         m['added'] = {}
 _REWRITTEN = collections.defaultdict(list)             # page objgen -> the original text of each operator rewritten in place
 _REWRITES = collections.defaultdict(list)              # page objgen -> [old text, new text] per operator rewritten, in drawing order
+_REWRITE_AT = collections.defaultdict(list)            # page objgen -> [stream, MCID] of each of those operators' runs (review 10 F10)
 # #215: per run (page, MCID), what the OCR rewrites and spoken-text fixes changed there, for the steps that read the run later
 _RUN_DELTA = collections.Counter()                     # (page, MCID) -> character codes added (+) or taken out (-) by a rewrite in place
 _RUN_REWRITTEN = set()                                 # (page, MCID) runs whose OCR text was rewritten in place
@@ -3612,6 +3614,7 @@ def _log_rewrites():
     """log['ocr_text_rewritten']: {page: [[old, new], …]}, what verify.py allows to differ in the page text."""
     num = {p.obj.objgen: n for n, p in enumerate(pages, 1)}
     log['ocr_text_rewritten'] = {str(num[k]): v for k, v in sorted(_REWRITES.items(), key=lambda kv: num[kv[0]]) if v}
+    log['ocr_text_rewritten_at'] = {str(num[k]): _REWRITE_AT[k] for k, v in sorted(_REWRITES.items(), key=lambda kv: num[kv[0]]) if v}
 def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None):
     """wrap: {container key: {instruction index: printed spelling}}. An operator of an invisible OCR layer (render mode 3)
     in a font _ocr_font_map can rewrite gets the printed spelling as its own text, at the same width (Tz around it):
@@ -3637,6 +3640,7 @@ def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None)
             if new:
                 was = ''.join(m['cmap'].get(int.from_bytes(old[k:k + 2], 'big'), '') for k in range(0, len(old), 2))
                 _REWRITTEN[page.obj.objgen].append(was); _REWRITES[page.obj.objgen].append([was, w[i]])
+                _REWRITE_AT[page.obj.objgen].append([None if ckey == 'page' else skey(c), mc])   # verify finds the pair at its own run
                 if mc is not None and pno:
                     _RUN_DELTA[(pno, mc)] += len(new) // 2 - len(old) // 2; _RUN_REWRITTEN.add((pno, mc))
                     if not (olds or {}).get((ckey, i)): _RUN_SUBS[(pno, mc)][-1] = (was, w[i])

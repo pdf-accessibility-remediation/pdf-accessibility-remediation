@@ -244,7 +244,7 @@ def test_the_corrected_words_are_written_into_the_ocr_text_and_nothing_else_chan
     _, plain, log0, v0 = corrected(tmp_path, attach=False, name='plain')
     assert 'ocr_corrections' not in log0 and form_ops(plain)[1] == []
     assert tree(out) == tree(plain) == tree(src)
-    skip = {'ocr_corrections', 'ocr_text_rewritten', 'applied', 'environment', 'paths'}
+    skip = {'ocr_corrections', 'ocr_text_rewritten', 'ocr_text_rewritten_at', 'applied', 'environment', 'paths'}
     assert {k: x for k, x in log.items() if k not in skip} == {k: x for k, x in log0.items() if k not in skip}
     assert {k: n for k, n in log['applied'].items() if 'corrected by a person' not in k} == log0['applied']
     assert log['applied']['OCR text corrected by a person: written into the OCR text'] == 2

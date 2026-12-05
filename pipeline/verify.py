@@ -20,28 +20,49 @@ _alog = json.load(open(B + '.log.json')) if os.path.exists(B + '.log.json') else
 FONTMAP = {(x['font'], x['old']): x['new'] for x in (_alog.get('font_maps') or {}).get('for_verify') or []}
 def _as_fixed(c): return FONTMAP.get((c.get('fontname'), c['text']), c['text'])     # the original's text with those corrections
 REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items()}   # OCR words apply.py rewrote to their printed spelling (#49)
+REWRITE_AT = {int(k): v for k, v in (_alog.get('ocr_text_rewritten_at') or {}).items()}   # review 10 F10: per pair, [stream, MCID] of the run it was written in
 def _rewritten(pno, ca, cb):
     """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
     check is _rewritten_in_order."""
     return _rewritten_in_order(pno, ca, cb)
 def _rewritten_in_order(pno, ca, cb):
     """The page's text, in content order and with every space kept, is the original's with each logged [old, new] pair
-    made in turn: each old text found in the marked text after the one before, in drawing order, as apply.py wrote them
-    (#215). The whole page is compared, marked or not, as on a page with no rewrite: a run split by a language tag or a
-    rebuilt index (new MCIDs) or a page number made an artifact (Sample T27) changes no text, so it passes; a space added
-    or taken out anywhere does not (review 10 F3)."""
+    made once, at its own place: in the run (stream, MCID) apply.py logged beside the pair, after any pair made earlier
+    in that run (review 10 F3, F10); a pair logged without a place (a log written before) is found in the marked text
+    after the one before, in drawing order (#215). The whole page is compared, marked or not, as on a page with no
+    rewrite: a run split by a language tag or a rebuilt index (new MCIDs) or a page number made an artifact (Sample
+    T27) changes no text, so it passes; a space added or taken out anywhere does not."""
+    pairs = REWRITES.get(pno) or []
+    at = REWRITE_AT.get(pno) or []
+    if len(at) != len(pairs): at = [None] * len(pairs)
     ta = [_as_fixed(c) for c in ca]
-    txt, pos = '', []
+    def seq(idx):
+        """(text, position -> character index) of the characters idx, in order."""
+        txt, pos = '', []
+        for i in idx: txt += ta[i]; pos += [i] * len(ta[i])
+        return txt, pos
+    marked = seq([i for i, c in enumerate(ca) if c.get('mcid') is not None])
+    runs = collections.defaultdict(list)
     for i, c in enumerate(ca):
-        if c.get('mcid') is not None: txt += ta[i]; pos += [i] * len(ta[i])
-    subs, after = {}, 0
-    for o, n in REWRITES.get(pno) or []:
-        k = txt.find(o, after) if o else -1
+        if c.get('mcid') is not None: runs[(c.get('mcs'), c['mcid'])].append(i)
+    runs = {k: seq(v) for k, v in runs.items()}
+    subs, after = {}, collections.Counter()
+    for (o, n), place in zip(pairs, at):
+        key = (place[0], place[1]) if place and place[1] is not None else None
+        if key is not None and key not in runs: return False
+        txt, pos = runs[key] if key is not None else marked
+        k = txt.find(o, after[key]) if o else -1
         if k < 0: return False
         first, last = pos[k], pos[k + len(o) - 1]
         if (k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last): return False   # inside one character
-        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)}); after = k + len(o)
+        if any(i in subs for i in range(first, last + 1)): return False                                        # two pairs on one place
+        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)}); after[key] = k + len(o)
     return ''.join(subs.get(i, t) for i, t in enumerate(ta)) == ''.join(c['text'] for c in cb)
+def _skey(stm):
+    """A form's stream key as lib/plumb_fix writes it on each character (`mcs`): its object number, DIRECT for a form with
+    none (review 10 F11); None for anything that is not a stream (the page's own content)."""
+    if not isinstance(stm, pikepdf.Stream): return None
+    return plumb_fix.DIRECT if stm.objgen == (0, 0) else stm.objgen[0]
 rewritten_ok = []
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
 def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
@@ -145,7 +166,7 @@ while stack:
             run_seq.append((pidx[n.Pg.objgen] if '/Pg' in n else pg, None, int(n.MCID)))
         else:
             owner_stm[(n.Stm.objgen, int(n.MCID))] = par.objgen; stm_page[(n.Stm.objgen, int(n.MCID))] = pidx.get(n.Pg.objgen) if '/Pg' in n else pg
-            run_seq.append((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, n.Stm.objgen[0], int(n.MCID)))   # #166: form runs too
+            run_seq.append((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, _skey(n.Stm), int(n.MCID)))   # #166: form runs too
         continue
     if t == '/OBJR':
         if n.Obj.objgen in live: objr_owner[n.Obj.objgen] = par.objgen
@@ -824,7 +845,7 @@ def _bm_rebuilt_check(doc):
             if isinstance(k, int): acc.append((pg, None, k))
             elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR':   # a run in a form XObject by its stream
                 acc.append((pidx.get(k.Pg.objgen, pg) if '/Pg' in k else pg,           #   (OCRmyPDF's text layer, Sample T32)
-                            k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)))
+                            _skey(k.get('/Stm')), int(k.MCID)))
             elif _is_el(k) and depth < 20: runs(k, first_pg(k, pg), acc, depth + 1)
         return acc
     out_ = []
@@ -891,7 +912,7 @@ def _el_text(n, pg=None, acc=None, d=0):    # a tag's ActualText, else the text 
     for k in _kids(n):
         if isinstance(k, int): acc.extend(_TXS.get((pg, None, k), ()))          # #166: each run from its own stream
         elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-            acc.extend(_TXS.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), ()))
+            acc.extend(_TXS.get((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)), ()))
         elif _is_el(k): _el_text(k, pg, acc, d + 1)
     return acc
 def _text(n): return re.sub(r'\s+', ' ', ''.join(_el_text(n))).strip()
@@ -929,7 +950,7 @@ def _sp_read(el):
         for k in _kids(n):
             if isinstance(k, int): flat.extend((c, None) for c in _SPC.get((pg, None, k), ()))
             elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-                flat.extend((c, None) for c in _SPC.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), ()))
+                flat.extend((c, None) for c in _SPC.get((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)), ()))
             elif _is_el(k): walk(k, pg, d + 1)
     walk(el, None)
     cs = [c for c, _ in flat if c['text']]
@@ -948,7 +969,7 @@ def _sp_chars(n, pg, d=0):
     for k in _kids(n):
         if isinstance(k, int): out += _SPC.get((pg, None, k), [])
         elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-            out += _SPC.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), [])
+            out += _SPC.get((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)), [])
         elif _is_el(k) and d < 60: out += _sp_chars(k, pg, d + 1)
     return out
 def _sp_under_count():
@@ -1008,7 +1029,7 @@ def _runs_s(n, pg=None, acc=None, d=0):
     for k in _kids(n):
         if isinstance(k, int): acc.add((pg, None, k))
         elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-            acc.add((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)))
+            acc.add((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)))
         elif _is_el(k) and d < 60: _runs_s(k, pg, acc, d + 1)
     return acc
 W = collections.defaultdict(list)
