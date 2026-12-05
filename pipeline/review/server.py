@@ -205,6 +205,28 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             try: cache[key] = core.form_italics(ai.get('language_parts'), key, word_search())
             except Exception: cache[key] = None
         return cache[key]
+    def correction_rows():
+        """#215 part 2: the "Found in Corrections" rows (words only a person's correction of the OCR text holds), found
+        again from the run's corrections: when the page opens and after each correction is saved, edited or removed. They
+        join the AI's work order in memory only (Finish applies them with the person's decisions); a decision kept for a
+        row found again keeps its place (the row's id is its form key). The search and its row places start afresh."""
+        if ocr_only: return
+        core.drop_correction_rows(ai)
+        data['items'][:] = [it for it in data['items'] if not (it.get('kind') == core.LANG_KIND and (it.get('context') or {}).get('found_in'))]
+        try:
+            found = core.correction_forms(data.get('pdf'), [{'page': p, **c} for p, c in sorted(core.corrections_now(run_dir).items())],
+                                          ai.get('language_parts'), (ai.get('document') or {}).get('lang'))
+        except Exception: found = []                  # the rows are a help, never a reason the page can't open
+        core.add_correction_rows(ai, found)
+        new = core.correction_items(ai, digest) if found else []
+        core.mark_untaggable(new, untag); data['items'].extend(new)
+        with form_lock:
+            s_ = form_search.pop('s', None)
+        if s_ is not None:
+            try: s_.close()
+            except Exception: pass
+        lang_ctx.pop('italics', None)
+    correction_rows()
     render_lock = threading.Lock()                    # pdfium is not thread-safe: one page image at a time
     write_lock = threading.Lock()                     # every write of this server, one at a time (auto-save, the Finish check and Finish can race)
     gate = threading.Condition(); inside = {'n': 0, 'closed': False}   # POSTs under way; closed: the server is stopping
@@ -679,7 +701,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                         return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
                     except Exception as e:
                         return self.send(500, {'error': f'The correction was not saved ({type(e).__name__}).'})
-                    return self.send(200, {'recorded': {k: c.get(k) for k in ('page', 'reviewer', 'date')}, 'removed': fields['remove'], 'ocr': ocr_section()})
+                    correction_rows()                       # #215: the words it holds as "Languages" rows, at once
+                    return self.send(200, {'recorded': {k: c.get(k) for k in ('page', 'reviewer', 'date')}, 'removed': fields['remove'], 'ocr': ocr_section(),
+                                           **({} if ocr_only else {'languages': core.language_summary(data['items'])})})
             if self.path == '/close':
                 if not ocr_only: return self.send(404, {'error': 'not found'})
                 with write_lock: done.set()

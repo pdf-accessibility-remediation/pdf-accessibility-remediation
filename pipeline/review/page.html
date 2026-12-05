@@ -699,7 +699,7 @@ const fixOf = n => (OCR.corrections || []).find(c => c.page === n) || null;
 const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
 const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
 function fixState(c) {                                 // where a saved correction stands, in words
-  if (c.attached) return 'In the current result: screen readers, search and copied text use these words.';
+  if (c.attached) return 'In the current result: search and copied text use these words, and so do screen readers that read the PDF\'s text (tested in Chrome\'s reader; Acrobat, NVDA and JAWS not yet tested).';
   if (c.left_out) return 'Not attached: this page\'s OCR text changed after the correction was made. Check it against the page image and save it again.';
   return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
 }
@@ -714,9 +714,11 @@ function fixBlock(p) {
       '<textarea id="' + id + '" data-page="' + p.page + '" maxlength="' + OCR.limits.text + '" spellcheck="false"' + ocrLang() + ' aria-describedby="' + id + '-help"' +
       (ed.text == null ? ' disabled' : '') + '></textarea>' +
       '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, in this order: it is the order a screen reader reads the page. ' +
-      'Your words then take the place of the OCR\'s in the PDF\'s text, so screen readers, search and copied text use them; the page image stays as it is.' +
+      'Your words then take the place of the OCR\'s in the PDF\'s text, so search, copied text and screen readers that read that text use them (tested in Chrome\'s reader; Acrobat, NVDA and JAWS not yet tested); the page image stays as it is. ' +
+      'A word the OCR missed is written where it is printed when the OCR left room for it, otherwise with the word before it.' +
       (OCR.current && OCR.current.verdict === 'approved' ? ' Saving a correction sets the verdict back to Not Reviewed: the approval was of the text before it.' : '') +
-      ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.' +
+      (OCR_ONLY ? ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.'
+                : ' Words in another language that only your correction holds appear under "Languages", in "Found in Corrections", when you save it, for you to choose their language.') +
       (p.ai_reading || (c && c.ai_reading) ? ' The AI also read this page: your correction takes the place of its reading here.' : '') + '</div>' +
       '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
@@ -859,12 +861,22 @@ async function ocrPost(n, body, done) {
     const r = await fetch('/ocr-correction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const b = await r.json();
     if (!r.ok) { ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; }); return fixSay(n, esc(b.error || 'The correction was not saved.'), true); }
-    delete ocrEdits[n]; OCR = b.ocr; renderOcr(); nav(); ocrStopDone();
+    delete ocrEdits[n]; OCR = b.ocr; renderOcr();
+    if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);   // #215: the words it holds, as rows, at once
+    nav(); ocrStopDone();
     fixSay(n, done(b));
   } catch (err) {
     ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; });
     fixSay(n, 'Could not reach the review server: is it still running? Your text is still in the box.', true);
   }
+}
+// #215 part 2: a saved, edited or removed correction finds its words again on the server ("Found in Corrections"): the
+// section's folds come back with the answer, and that fold's rows are read again (at once when it is open)
+function langAfterCorrection(l) {
+  const G = 'Found in Corrections';
+  Object.assign(LANGS, l); delete langRows[G]; delete langPage[G];
+  renderLanguages(); progressLang();
+  const f = langFoldEl(G); if (f && f.open) langLoad(G, 1);
 }
 const whenAttached = () => OCR_ONLY ? 'the next time a review of this book is finished' : 'when you select <b>Finish Review</b>';
 ocrBox.addEventListener('input', e => {
@@ -2392,7 +2404,8 @@ function langRowHtml(r) {
   const pagesTxt = (r.pages || []).slice(0, 8).map(acroLink).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');   // #143: each page opens Acrobat there
   const cur = r.current_name ? esc(r.current_name) + (r.current_written ? ' (written "' + esc(r.current_written) + '")' : '')   // review 08, L4: a name, never a code
             : '"' + esc(r.current_written || r.current) + '", which is not a known language';
-  const what = r.current ? 'The PDF tags it as ' + cur + (r.ai ? '; the AI suggests ' + esc(r.lang_name || r.ai) : '')
+  const what = r.found_in ? 'Found in the correction of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'   // #215
+             : r.current ? 'The PDF tags it as ' + cur + (r.ai ? '; the AI suggests ' + esc(r.lang_name || r.ai) : '')
              : r.ai && r.rule ? 'The reading printed beside it tags it as <b>' + esc(r.lang_name || r.ai) + '</b> (a fixed rule, not the AI: every place has the reading)'   // #123
              : r.ai ? 'The AI tags it as <b>' + esc(r.lang_name || r.ai) + '</b>' + (r.confidence ? ' (' + esc(r.confidence) + ' confidence)' : '')
              : langUntagged(r);
@@ -2420,7 +2433,11 @@ function langRowHtml(r) {
 function langCode(v) { return v ? ' <span class="lang-code">· ' + esc(v) + '</span>' : ''; }
 function fmtN(x) { return Number(x || 0).toLocaleString('en-US'); }      // review 08, L4: 1,130 word forms, never 1130
 function langLeft() {                                    // word forms under "Languages" with no choice yet (declared, not const: nav() runs before LANGS is set)
-  return Math.max(0, ((DATA.languages || {}).total || 0) - Object.keys(state.decisions).filter(k => k.startsWith('language:') && (state.decisions[k] || {}).status).length);
+  return Math.max(0, ((DATA.languages || {}).total || 0) - langDecided());
+}
+function langDecided() {                                 // the rows listed now with a choice (#215: a row found in a correction goes when the
+  const ids = new Set(((DATA.languages || {}).groups || []).flatMap(g => g.ids || []));   //   correction is removed; its choice stays saved)
+  return Object.keys(state.decisions).filter(k => k.startsWith('language:') && (state.decisions[k] || {}).status && ids.has(k)).length;
 }
 function langFillSelect(sel) {                         // #159: the "Change Language" list, built when the control is reached
   if (!sel || !sel.dataset.lazy) return;
@@ -3284,7 +3301,7 @@ langBox.addEventListener('change', e => {
   const sel = e.target.closest && e.target.closest('select[data-lazy]'); if (sel) langFillSelect(sel);
 }));
 function progressLang() {
-  const n = Object.entries(state.decisions).filter(([k, d]) => k.startsWith('language:') && d && d.status).length;
+  const n = langDecided();                             // #215: the rows listed now
   const el = document.getElementById('progress');
   if (el && LANGS.total) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
   const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = fmtN(langLeft());     // the sidebar's count (review 08, L4)
