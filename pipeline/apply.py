@@ -3760,7 +3760,7 @@ def cjk_page_reading(it, page):
         return {**r, **cjk_checked_draft(it, page, cand, conts, lines, st)}
     if not lines or share < cjkocr.MATCH_MIN:
         return {**r, 'draft': True, 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': []}
-    wrap = collections.defaultdict(dict); changes, n_chars, skipped_latin = [], 0, 0
+    wrap = collections.defaultdict(dict); changes, n_chars, skipped_latin, kept_mixed = [], 0, 0, []
     for li, reading in read.items():
         L = lines[li]; words = [cand[ci][2] for ci in L]
         cores = [w.strip() for w in words]
@@ -3770,8 +3770,10 @@ def cjk_page_reading(it, page):
         for ci, w, core, nw in zip(L, words, cores, new):
             if nw == core: continue
             if not (cjkocr.CJK.search(core) or cjkocr.CJK.search(nw)): skipped_latin += 1; continue   # only CJK words: the reading's
-            ckey, idx, _t = cand[ci]                 #   other words (quotes straightened, Markdown asterisks, a quote read as a
+                                                     #   other words (quotes straightened, Markdown asterisks, a quote read as a
                                                      #   note number: Sample T38) keep the OCR text, never AI-written Latin
+            if not cjkocr.keeps_print(core, nw): kept_mixed.append([core, nw]); continue   # review 10 F4: inside a CJK word, only
+            ckey, idx, _t = cand[ci]                 #   its CJK characters change ("“Tang唐”", "首都3" keep their quotes and digits)
             wrap[ckey][idx] = (nw + (' ' if w.endswith(' ') else '')) or ' '
             changes.append([core, nw]); n_chars += cjkocr.lev(core, nw)
     # furigana the OCR read as its own line (much smaller type, mostly kana) and the reading left out: blanked, so a screen
@@ -3788,7 +3790,7 @@ def cjk_page_reading(it, page):
     n_rw, n_sp = _write_fixes(page, conts, wrap, st) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
-            'latin_kept': skipped_latin,
+            'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed[:50]} if kept_mixed else {}),
             'changes': changes[:200]}
 
 # ================================================================== #210: a person's corrections of a page's OCR text

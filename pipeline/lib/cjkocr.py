@@ -5,6 +5,7 @@
     cjkocr.is_ruby(line_text, height, median_height) -> True for furigana cut out as its own line
     cjkocr.refused(reading)               -> True when a model answered with a refusal instead of the page's text
     cjkocr.split_line(words, reading)     -> one reading per OCR word of a line, by character alignment
+    cjkocr.keeps_print(word, reading)     -> True when the reading changes only the word's CJK characters (review 10 F4)
 
 Measured on 27 test pages (20 born-digital pages made to look scanned, 7 synthetic: vertical Japanese and Chinese,
 furigana, Korean with Hanja, Japanese only; 2026-11-22, tools/cjk_ocr_test.py): a whole-page AI reading matched back to
@@ -15,6 +16,20 @@ import re, difflib, collections
 
 CJK = re.compile(r'[぀-ヿ㐀-鿿豈-﫿가-힯]')
 KANA = re.compile(r'[぀-ヿ]')
+# CJK counts the characters a page reading is listed and matched by. It leaves out CJK punctuation and full-width forms
+# (U+3000-303F, FF00-FFEF), Hangul Jamo (U+1100-11FF, 3130-318F) and the Ext B+ ideographs (U+20000 up): a page made of
+# those alone is not listed, so its OCR text stays as it was (fails safe; review 10 nit). CJK_WORD adds them, to tell
+# whether an OCR word is a CJK word at all (keeps_print).
+CJK_WORD = re.compile(r'[぀-ヿ㐀-鿿豈-﫿가-힯　-〿＀-￯ᄀ-ᇿ㄰-㆏\U00020000-\U0003134F]')
+
+def keeps_print(word, reading):
+    """Review 10 F4: may a CJK page reading replace this OCR word? Only its CJK characters may change: the characters
+    outside CJK_WORD (Latin letters, digits, quotes) must be the same on both sides ("“Tang唐”" read '"Tang唐"', "首都3"
+    read "首都", "「Ran」" read "「ラン」": the OCR word is kept). One exception: an OCR word with no CJK at all whose
+    letters were noise for CJK the OCR missed ("MEE" read "博物館과"): its letters may go, its digits and marks stay."""
+    a, b = CJK_WORD.sub('', word), CJK_WORD.sub('', reading)
+    if a == b: return True
+    return not CJK_WORD.search(word) and b == re.sub(r'[^\W\d_]', '', a)
 ACCEPT = 0.2          # similarity a Tesseract line and an AI line need to be paired (order is kept: a skip costs nothing).
                       # Measured: 0.5 left Hanja lines Tesseract read as junk unpaired (Korean with Hanja 92.5% read);
                       # 0.2 read 99.7% there and 98.4% overall, with no wrong pairing found

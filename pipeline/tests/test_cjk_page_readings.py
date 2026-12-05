@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from test_decide_allowance import Resp  # noqa: E402
+from lib import cjkocr  # noqa: E402
 
 MODELS = ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash', 'google/gemini-4-carbon']
 def fake(calls, reply):
@@ -347,3 +348,26 @@ def test_the_audit_also_lists_the_pages_the_cjk_stop_named(tmp_path):
     A2 = tmp_path / '_audit2'; run('audit.py', src, A2)
     pr = json.load(open(A2 / 'page_reads.json'))
     assert [(p['page'], p['kind'], p.get('cjk_stop')) for p in pr['pages']] == [(1, 'cjk', True)] and 'CJK stop named' in pr['rule']
+
+# ------------------------------------------------------------------ review 10 F4: inside a CJK word, only its CJK characters change
+@pytest.mark.parametrize('word, reading, ok', [('“Tang唐”', '"Tang唐"', False), ('首都”', '首都"', False), ('首都3', '首都', False),
+                                               ('「Ran」', '「ラン」', False), ('MEE', '博物館과', True), ('MEE,', '博物館과,', True),
+                                               ('書에', '文書에', True), ('Tang', 'Tang唐', True), ('MEE3', '博物館', False)])
+def test_a_reading_changes_only_the_cjk_characters_of_a_word(word, reading, ok):
+    assert cjkocr.keeps_print(word, reading) is ok
+
+def test_a_cjk_words_quotes_digits_and_latin_letters_keep_the_ocr_text(tmp_path):
+    """review 10 F4: the four words of the review keep the OCR text and are logged; the reading's other CJK words are written."""
+    lines = [['大韓民國의', '“Tang唐”', '首都”'], ['날', 'MEE', '首都3'], ['漢字는', '「Ran」', '書에']]
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=lines)
+    reading = '大韓民國의 "Tang唐" 首都"\n날 博物館과 首都\n漢字는 「ラン」 文書에'
+    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]}, ensure_ascii=False))
+    out = str(tmp_path / 'out.pdf'); run('apply.py', src, wo, out); run('verify.py', src, out)
+    r = json.load(open(out + '.log.json'))['page_readings'][0]
+    assert sorted(map(tuple, r['changes'])) == [('MEE', '博物館과'), ('書에', '文書에')], r
+    assert r['cjk_words_kept'] == 4 and sorted(map(tuple, r['cjk_words_kept_list'])) == sorted(
+        [('“Tang唐”', '"Tang唐"'), ('首都”', '首都"'), ('首都3', '首都'), ('「Ran」', '「ラン」')])
+    t = page_text(out)
+    assert '“Tang唐”' in t and '首都3' in t and '「Ran」' in t and '博物館과' in t
+    v = json.load(open(out + '.verify.json'))
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []

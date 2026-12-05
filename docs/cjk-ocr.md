@@ -28,7 +28,14 @@ the measurements behind it showed.
    - only words with a CJK character, in the OCR text or in the reading, are rewritten. Every other word keeps its OCR
      text (`latin_kept` counts them): on English pages with a few CJK words, readings straightened printed curly quotes,
      wrote Markdown asterisks for italics, an en dash for a hyphen and a note number for a closing quote, none of it
-     printed.
+     printed;
+   - inside a CJK word, only its CJK characters may change: the reading is taken only when the word's other characters
+     (Latin letters, digits, quotes) are the same on both sides, else the word keeps its OCR text (`cjk_words_kept`,
+     with the first 50 listed as OCR word and reading): "“Tang唐”" is not straightened to '"Tang唐"', "首都3" keeps its
+     note number, "「Ran」" is not made "「ラン」". The one exception is an OCR word with no CJK at all, whose letters were
+     noise for CJK the OCR missed ("MEE" read "博物館과"): its letters may go, its digits and marks stay. For this test CJK
+     punctuation and full-width forms, Hangul Jamo and the Ext B+ ideographs count as CJK; they don't count towards
+     listing a page for a reading (`cjkocr.CJK`), so a page made of them alone keeps its OCR text.
 4. **Furigana Tesseract read as its own line** (type under 70% of the page's usual size, mostly kana, and not paired with
    the reading, which leaves furigana out) is blanked, so a screen reader doesn't read the word twice. Logged like every
    rewrite.
