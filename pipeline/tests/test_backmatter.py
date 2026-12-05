@@ -1172,6 +1172,31 @@ def test_a_running_head_across_the_gutter_does_not_join_two_columns():
     assert head_line == ['Index803'], texts[:4]                       # the head stays one line, across the cut
 
 
+def test_a_heading_above_and_a_page_number_below_the_gutter_do_not_join_two_columns():
+    """Sample T18 (PDF 194): the index's first page has its heading over both columns and its page number centred under
+    them, two lines across the gutter where one is allowed. The page's top and foot lines don't count; a page set in one
+    column stays one."""
+    def ch(t, x, top): return [{'text': a, 'x0': x + 3.4 * i, 'x1': x + 3.4 * (i + 1), 'top': top, 'bottom': top + 7.7, 'pg': 9}
+                               for i, a in enumerate(t)]
+    head, foot = ch('INDEXES', 187, 160), ch('173', 201, 548)                     # both across the whole gutter (200.8 to 211)
+    left = [ch(f'left{r:02d} Smith', 160, 200 + 10 * r) for r in range(20)]
+    right = [ch(f'right{r:02d} Jones, {r}', 211, 200 + 10 * r) for r in range(20)]
+    assert len(BM._columns([c for u in [head, foot] + left + right for c in u])) == 2
+    one = [ch(f'line{r:02d} of a page set in one column, read across', 120, 200 + 10 * r) for r in range(20)]
+    assert len(BM._columns([c for u in [head, foot] + one for c in u])) == 1
+
+def test_a_page_whose_layer_alternates_between_the_columns_is_read_column_by_column():
+    """Sample T19 (PDF 245): the OCR layer writes the two columns a few lines at a time, each column top to bottom. Read in
+    content order, a right-column turnover followed a left-column entry and joined it; the page is read column by column
+    (visual_pages), so the entry that runs from the foot of the left column on into the right one stays whole."""
+    L = [('Abe, K.: role in', 60, 100), ('Korea, 12', 70, 110), ('Baker, L.: view of', 60, 120), ('the treaty of', 70, 130)]
+    R = [('in Seoul, 1885-', 230, 100), ('1887, 20', 230, 110), ('Chang, M., 30', 220, 120), ('Davis, P., 40', 220, 130)]
+    order = L[:2] + R[:2] + L[2:] + R[2:]               # two lines of each column at a time
+    r = BM.read_entries('index', _words([(t, x, y, 50) for t, x, y in order]), _txt)
+    assert r.get('visual_pages') == [50]
+    texts = [' '.join(_txt([c for u, a, b in e['parts'] for c in _words([(t, x, y, 50) for t, x, y in order])[u][a:b + 1]]).split()) for e in r['entries']]
+    assert [e['lines'] for e in r['entries']] == [2, 4, 1, 1], texts
+
 def test_running_heads_and_page_numbers_inside_the_section_stand_alone():
     """Samples T5 and T7: the running head ("SUBJECT INDEX", "1916 LITERAT U RE CITED IN SUPPLEMENT") and a page number kept
     as text at a page's top or foot are lines of their own, never part of the entry before or after them."""

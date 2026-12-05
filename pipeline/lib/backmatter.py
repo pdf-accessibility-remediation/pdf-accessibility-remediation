@@ -250,14 +250,17 @@ SUBHEAD_MAX = 60                                 # a subheading between entries:
 
 def _columns(cs):
     """Column bounds [(lo, hi)] for one page's characters: split at each vertical strip of GUTTER_MIN or more that at most
-    GUTTER_CROSS of the page's lines cross (a running head or page number set across the gutter: Sample T3's index), when
-    both sides hold at least a fifth of the characters (a stray mark doesn't make a column)."""
+    GUTTER_CROSS of the page's lines cross (a running head or page number set across the gutter: Sample T3's index), the
+    page's top and foot lines left out of the count, when both sides hold at least a fifth of the characters (a stray mark
+    doesn't make a column)."""
     if not cs: return []
     rows = {}                                    # a line: its characters' tops within 2 points
     for c in cs: rows.setdefault(round(float(c['top']) / 2), []).append(c)
     x0 = min(float(c['x0']) for c in cs); x1 = max(float(c.get('x1', float(c['x0']) + 1)) for c in cs)
     nb = int((x1 - x0) * 2) + 2; cnt = [0] * nb  # half-point strips: how many lines cross each
-    for r in rows.values():
+    ks = sorted(rows); edge = {ks[0], ks[-1]} if len(ks) >= 5 else set()   # the page's top and foot lines (a heading over
+    for k_, r in rows.items():                   #   both columns, a page number centred under them: Sample T18) never count
+        if k_ in edge: continue
         hit = set()
         for c in r:
             a = float(c['x0']); b = float(c.get('x1', a + 1))
@@ -306,11 +309,12 @@ def read_lines(units, visual=None, found=None):
                           min(ln['bottom'], l['bottom']) - max(ln['top'], l['top']) >= 0.5 * min(h, l['bottom'] - l['top'])), None)
                 if q is None: continue
                 q['chars'] += ln['chars']; q['x1'] = max(q['x1'], ln['x1']); open_[col].remove(ln); lines.remove(ln)
-    inv, prev = set(), {}                            # a page whose content order goes back up the page (an OCR layer written
-    for l in lines:                                  #   column by column: Sample T3's years, then their text, then turnovers)
-        a = prev.get((l['pg'], l['col']))
+    inv, prev, hi = set(), {}, {}                    # a page whose content order goes back up the page (an OCR layer written
+    for l in sorted(lines, key=lambda l: min(l['chars'])):   # column by column: Sample T3's years, then their text, then
+        a = prev.get((l['pg'], l['col']))            #   turnovers), or goes back to a column after a later one (the layer
         if a is not None and l['top'] < a['top'] - max(a['bottom'] - a['top'], l['bottom'] - l['top']): inv.add(l['pg'])
-        prev[(l['pg'], l['col'])] = l
+        if l['col'] < hi.get(l['pg'], 0): inv.add(l['pg'])   # alternating between the columns a few lines at a time: Sample T19)
+        prev[(l['pg'], l['col'])] = l; hi[l['pg']] = max(hi.get(l['pg'], 0), l['col'])
     if visual is not None: inv = set(visual)         # verify: the pages apply read so (the rebuilt tags change the order)
     if found is not None: found |= inv
     lines.sort(key=lambda l: min(l['chars']))       # reading order: the order of each line's first character in content order

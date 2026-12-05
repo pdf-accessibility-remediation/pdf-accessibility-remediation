@@ -256,7 +256,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   above it counts as complete.
 - **Entries rebuilt from the lines.** When the paragraphs don't follow the printed entries (a bibliography refused
   `entries_not_aligned`, or an index whose paragraphs each hold many entries: an auto-tagger's), the section's lines are
-  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's; a line set across the gutter stays one line, in the column where it starts): a
+  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's, the page's top and foot lines (a heading over both columns, a page number under them) not counted; a line set across the gutter stays one line, in the column where it starts): a
   bibliography entry starts at a line on its column's margin and runs through the lines indented under it; an index
   main entry starts on the margin, a subentry one indent step in, and turnover lines a further step (with a single
   step, an indented line after one that ends on a page reference is a subentry, else a turnover). Each printed entry
@@ -269,7 +269,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
   "1969d.", "trans. (1967)") starts an entry and counts as lined up. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
-  an entry. A page whose content order goes back up the page (an OCR layer written column by column) is read top to
+  an entry. A page whose content order goes back up the page (an OCR layer written column by column), or goes back to a column after a later one (a layer that alternates between the columns a few lines at a time), is read top to
   bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry. A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
   set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
