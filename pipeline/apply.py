@@ -6230,6 +6230,9 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if left:                                     # every rebuilt entry tagged in the section planned again, or nothing is written
             fail('section_cut', entries=n_ent, taken=len(mine & took),
                  not_tagged=nt[:5]); continue
+        why_f = stm_refusal([units[u]['kid'] for u in range(len(units)) if grp(u)[0] == 'new' and isinstance(units[u]['kid'], pikepdf.Dictionary)])
+        if why_f: fail('stm_refusal', form=why_f, entries=n_ent); continue   # review 10 F2: a moved form run whose index entry
+                                                     #   can't be set (a shared form, no /StructParents), checked before any write
         todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly))
     for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
@@ -6383,7 +6386,7 @@ def fix_backmatter():
         point_at(ix, [k for k in sl if not is_elem(k)], eff_pg.get(h.objgen))
         set_kids(h, lk[:lo] + [ix] + lk[hi + 1:])
     res['sections'].sort(key=lambda s_: (s_['pages'] or [0])[0])
-    if bib_todo or idx_todo: reindex()
+    if bib_todo or idx_todo or rb['written']: reindex()   # review 10 F2: also after a rebuild whose sections were then refused
     res['seconds'] = round(time.time() - t0, 2)
 
 # ================================================================== run, in a fixed order

@@ -305,7 +305,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). A list the work order flattened (its list and item tags made `Div`, its labels `Span`) is read
   as the list it was and taken apart the same way, so a label's text moves with its entry; one that doesn't qualify
-  is rebuilt paragraph by paragraph, as before, and refuses nothing. Before anything is written: at least 90% of the lines must sit on the margin or an indent
+  is rebuilt paragraph by paragraph, as before, and refuses nothing. Before anything is written: every run that moves and is drawn inside a form must have a form whose tag-tree index entry can be set (a form drawn from one place, with `/StructParents`), as every other move checks (else `stm_refusal`, nothing moved); at least 90% of the lines must sit on the margin or an indent
   step, an entry read longer than 12 lines (45 in an index, where a run-in entry may fill a column; its lines misread) keeps its old paragraphs and counts against the 10% below,
   and the book is planned again with the rebuilt paragraphs in place, which must
   then take the section (the same count, signal and length tests as any section; a rebuilt paragraph counts as lined up,

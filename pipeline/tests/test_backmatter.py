@@ -1477,3 +1477,25 @@ def test_a_subheading_inside_a_reference_list_is_no_chapter_title():
            [(blk('entry', page=20), 'Primary Sources')] + CITE_ROWS(20, 'z')
     (s,) = plan(rows, npages=300)['sections']
     assert s['members'][-1] == len(rows) - 1
+
+# ------------------------------------------------------------------ review 10 F2: the rebuild checks a moved form run's entry first
+@pytest.mark.parametrize('case', ['no_struct_parents', 'shared'])
+def test_a_rebuild_whose_form_runs_cannot_follow_is_refused_before_any_write(tmp_path, case):
+    """Every move checks stm_refusal() first; so does the rebuild: an OCR layer's form with no /StructParents, or drawn from
+    two places, can't name the new paragraphs, so the section is refused whole and nothing is moved."""
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in MISALIGNED]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl, form=True)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        fm = pdf.pages[3].obj.Resources.XObject.Fm0
+        if case == 'no_struct_parents': del fm['/StructParents']
+        else:                                         # page 3 draws page 4's form too (off the page, so nothing shows twice)
+            p3 = pdf.pages[2].obj; p3.Resources.XObject.Fm4 = fm
+            p3.Contents = pdf.make_stream(p3.Contents.read_bytes() + b'\nq 1 0 0 1 2000 2000 cm /Fm4 Do Q')
+        pdf.save(src)
+    out, log, ver = go(tmp_path, src)
+    assert shape(out) == shape(src) and 'form_runs_refused' not in log
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 0 and not bm.get('rebuilt'), bm
+    (r,) = [r for r in bm['refused'] if r['kind'] == 'bib']
+    assert r['rebuild']['why'] == 'stm_refusal', r
+    assert ver['backmatter']['problems'] == 0
