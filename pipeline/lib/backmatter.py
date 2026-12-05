@@ -303,6 +303,7 @@ def read_entries(kind, units, text_of):
     nums = [int(NUM_LEAD.match(txt[i]).group(1)) for i in m0 if NUM_LEAD.match(txt[i])]   #   a turnover (Sample T1: numbered
     numbered = kind == 'bib' and len(nums) >= max(3, NUM_LINES * len(m0)) and \
         sum(1 for a, b in zip(nums, nums[1:]) if b == a + 1) >= NUM_SHARE * (len(nums) - 1)   #   references set either way)
+    last_num = max((i for i in m0 if NUM_LEAD.match(txt[i])), default=-1)
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
         t = txt[i]
@@ -314,7 +315,9 @@ def read_entries(kind, units, text_of):
     for i, l in enumerate(lines):
         if is_sub(i):
             ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue
-        new = lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i])))
+        new = lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
+                              or (i > last_num and txt[i - 1].endswith('.') and (bio_like(txt[i]) or not bib_signal(txt[i]))))
+        #   ^ after the last numbered entry, a line after a full stop that reads as a note (not a citation) starts its own
         if kind == 'index' and lv[i] == 1:
             new = nsteps >= 2 or bool(PAGE_REF.search(txt[i - 1]) if i else True)
         if new or cur is None:

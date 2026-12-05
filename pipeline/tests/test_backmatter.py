@@ -876,7 +876,7 @@ def test_an_author_date_list_cutting_across_the_authors_is_dissolved_into_one_en
     src = book(str(tmp_path / 'a.pdf'), 4, _ad_list())
     out, log, ver = go(tmp_path, src)
     bm = log['backmatter']
-    assert bm['bib_entries'] == 5 and not bm['refused'], bm
+    assert bm["bib_entries"] == 5 and not bm["refused"], json.dumps(bm)
     (r,) = bm['rebuilt']
     assert r['entries'] == 5 and r['layout'] == 'author-date' and r['lists_dissolved'] == 1
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 5]      # the list and its items gone, emptied
@@ -952,3 +952,26 @@ def test_a_numbered_list_with_a_nested_list_and_items_cut_across_is_dissolved_wh
     assert r['entries'] == 6 and r['lists_dissolved'] == 1
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 6]    # both lists, their items and labels gone
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_list_running_past_the_section_is_taken_apart_and_its_last_item_left_a_plain_paragraph(tmp_path):
+    """The auto-tagger's list holds a contributor's note after the references (the section's trim leaves it out). The
+    list is taken apart whole; the note becomes a paragraph of its own, never a BibEntry, and doesn't refuse the rest."""
+    bl = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}, {'S': 'L', 'key': 'L1', 'page': 4}]
+    firsts = [('(1) T. Eichten, et al., Phys. Lett. 46B, 281 (1973).', ''), ('(2) H. Georgi and S. Glashow, Phys. Rev. Lett. 28,', '1494 (1972).'),
+              ('(3) B. Barish, et al., PRL 32, 1387 (1974).', ''), ('(4) A. Benvenuti, et al., Phys. Rev. Lett. 34, 419 (1975);', 'Proceedings, Paris, 1975.'),
+              ('(5) A. Asratyan, et al., IHEP Preprint 75-105 (1975).', '')]
+    for k, (a, b) in enumerate(firsts, 1):           # item 2's body runs on into entry 3: the list cuts across the entries
+        bl += [{'S': 'LI', 'key': f'LI{k}', 'in': 'L1', 'page': 4}, {'S': 'Lbl', 'in': f'LI{k}', 'text': a, 'page': 4}]
+        body = [(27, b)] if b else []
+        if k == 2: body += [(0, firsts[2][0])]
+        if k == 3: continue                          # (its first line drawn in item 2's body)
+        if body: bl.append({'S': 'LBody', 'in': f'LI{k}', 'lines': body, 'page': 4})
+    bl = [b for b in bl if not (b.get('in') == 'LI3' or b.get('key') == 'LI3')]
+    bl += [{'S': 'LI', 'key': 'LI9', 'in': 'L1', 'page': 4},
+           {'S': 'LBody', 'in': 'LI9', 'lines': [(0, 'Kim Lee is a professor of physics at the University of Hawaii.')], 'page': 4}]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']
+    assert bm["bib_entries"] == 5 and not bm["refused"], json.dumps(bm)
+    assert bm['rebuilt'][0]['lists_dissolved'] == 1
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 5, ('P', [])]
+    assert ver['backmatter']['problems'] == 0

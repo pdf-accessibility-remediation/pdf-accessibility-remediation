@@ -270,7 +270,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). Before anything is written: at least 90% of the lines must sit on the margin or an indent
   step, no entry may run past 12 lines, and the book is planned again with the rebuilt paragraphs in place, which must
-  then take the section (the same count, signal and length tests as any section). An entry whose run also holds part of
+  then take the section (the same count, signal and length tests as any section) and tag every rebuilt entry (in a
+  bibliography: give each a `BibEntry`); the one exception is a paragraph after the section's last entry that reads as a
+  contributor's note, which stays a plain paragraph. An entry whose run also holds part of
   another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
   fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal.

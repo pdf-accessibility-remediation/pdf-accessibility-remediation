@@ -5856,20 +5856,23 @@ def _bm_units(belem, E, lists=None):
     units, done, lst_of = [], set(), {}
     for li in (lists or {}).values():
         for m in li['blocks']: lst_of[m] = li
-    def unit(m, k, pg, anchor=None):
-        if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True, 'pg': pg, 'anchor': anchor}); return
+    bidx = {e.objgen: i for i, e in enumerate(belem)}
+    def unit(m, k, pg, anchor=None, orig=None):
+        if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True, 'pg': pg, 'anchor': anchor, 'orig': orig}); return
         r = run_of(k, pg)
         units.append({'block': m, 'kid': k, 'chars': RI.chars_at(*r) if r and r[0] else [], 'atomic': r is None or r[1] is not None,
-                      'pg': pg, 'anchor': anchor})
+                      'pg': pg, 'anchor': anchor, 'orig': orig})
     def emit(L, li, top_):
-        for it in kids(L):
+        for it in kids(L):                           # orig: the item's own paragraph (its LBody, or the first paragraph in it)
+            body = next((p_ for p_ in kids(it) if is_elem(p_) and _bm_type(p_) == 'LBody'), None)
+            orig = None if body is None else bidx.get(body.objgen, next((bidx[k.objgen] for k in kids(body) if is_elem(k) and k.objgen in bidx), None))
             for part in kids(it):
                 ppg = eff_pg.get(part.objgen) or eff_pg.get(it.objgen) or eff_pg.get(L.objgen)
                 for k in kids(part):
                     if is_elem(k) and _bm_type(k) == 'P':
-                        for k2 in kids(k): unit(li['first'], k2, eff_pg.get(k.objgen) or ppg, top_)
+                        for k2 in kids(k): unit(li['first'], k2, eff_pg.get(k.objgen) or ppg, top_, orig)
                     elif is_elem(k) and _bm_type(k) == 'L': emit(k, li, top_)
-                    else: unit(li['first'], k, ppg, top_)
+                    else: unit(li['first'], k, ppg, top_, orig)
     for m in E:
         li = lst_of.get(m)
         if li is not None:
@@ -5936,6 +5939,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if len(stay) > backmatter.REBUILD_REFUSED_MAX * len(ents):
             fail('entries_cannot_move', entries=n_ent, cannot_move=len(stay)); continue
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
+        xonly = {ei for ei in range(len(ents)) if extra and all(units[u].get('orig') in extra for u, es_ in uent.items() if ei in es_)}
+        #   ^ entries made only of a list's items taken in from past the section: plain paragraphs if the re-plan leaves them out
         if any(un.get('anchor') is not None and grp(u)[0] == 'old' for u, un in enumerate(units)):
             fail('list_cannot_move', entries=n_ent); continue   # a dissolved list leaves nothing behind
         groups, seen_ = [], set()
@@ -5948,7 +5953,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             if g_[0] == 'new':
                 gchars[g_] += [un['chars'][k] for uu, f, l in ents[g_[1]]['parts'] if uu == u for k in range(f, l + 1)]
             else: gchars[g_] += un['chars']
-        Es = set(E); vb, vc = [], []                 # the book planned again, the rebuilt paragraphs in place
+        Es = set(E); vb, vc, vg = [], [], {}         # the book planned again, the rebuilt paragraphs in place
         for i, b in enumerate(blocks):
             if i not in Es: vb.append(b); vc.append(None); continue
             for g_, m in groups:
@@ -5957,7 +5962,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                 head_ = g_[0] == 'new' and ents[g_[1]]['kind'] == 'head'
                 vb.append({'kind': 'entry', 'level': None, 'style': 'P', 'custom': False, 'spoken': False,
                            'page': next((c['pg'] for c in cs if c.get('pg')), b.get('page')),
-                           **({'nowrap': True} if head_ else {'rebuilt': True})}); vc.append(cs)
+                           **({'nowrap': True} if head_ else ({} if g_[0] == 'new' and g_[1] in xonly else {'rebuilt': True}))}); vc.append(cs)
+                vg[len(vb) - 1] = g_
         vt, orig_of = {}, {id(b): i for i, b in enumerate(blocks)}
         def vtext(i, vb=vb, vc=vc, vt=vt, orig_of=orig_of):
             if vc[i] is None: return text(orig_of[id(vb[i])])
@@ -5970,10 +5976,14 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             why = next((r_['why'] for r_ in vpl['refused'] if r_['kind'] == cd['kind'] and r_['heading'] == rec['heading'] and r_['page'] == rec['page']), 'not_taken')
             fail('still_refused', refused=why, entries=n_ent); continue
         mine = {i for i, b in enumerate(vb) if b.get('rebuilt') and vc[i] is not None}
-        if not mine <= set(hit['members']):          # every rebuilt entry in the section planned again, or nothing is written
-            fail('section_cut', entries=n_ent, taken=len(mine & set(hit['members']))); continue
-        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists))
-    for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists in todo:      # every check made: now the writes
+        took = set(hit['wrap'] if cd['kind'] == 'bib' else hit['members'])   # a bibliography: the entries that get a BibEntry
+        left = mine - took                           # a rebuilt paragraph left untagged: allowed only after the section's last
+        if left and cd['kind'] == 'bib' and took and min(left) > max(took) and all(backmatter.bio_like(vtext(i)) for i in left):
+            xonly = xonly | {vg[i][1] for i in left if vg[i][0] == 'new'}; left = set()   #   entry, reading as a contributor's note
+        if left:                                     # every rebuilt entry tagged in the section planned again, or nothing is written
+            fail('section_cut', entries=n_ent, taken=len(mine & took)); continue
+        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly))
+    for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
         newp, us_of, keep_of = {}, collections.defaultdict(list), collections.defaultdict(list)
         for u in range(len(units)):
@@ -5995,7 +6005,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             point_at(np_, [k for k in ks if not is_elem(k)], pg0)
             newp[g_] = np_
             if ents[g_[1]]['kind'] == 'head': BM_NOWRAP.add(np_.objgen)
-            else: BM_REBUILT.add(np_.objgen)
+            elif g_[1] not in xonly: BM_REBUILT.add(np_.objgen)
         repl_of = collections.defaultdict(list)
         for g_, mm in groups: repl_of[mm].append(g_)
         lst_of = {m: li for li in lists.values() for m in li['blocks']}
