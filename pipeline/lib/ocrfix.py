@@ -4,6 +4,7 @@
                           one line per printed line: the text the review page's editor starts from, in the order apply.py
                           meets the OCR words (pdfplumber's extract_text sorts by position, so two columns on one line merge)
     plan(old, new)        each OCR word's share of the corrected words: [[new word, …] per old word], every new word once, in order
+    parts(old, new)       the same shares, each with the words the person added after its word ([(share, added)], #215)
     stale(old, base)      True when the page's OCR words are not the ones the correction was typed against
     sha(text)             the corrected text's fingerprint, white space folded: what Ready to Ship compares with the apply log
 
@@ -50,19 +51,27 @@ def plan(old, new):
     run of old words replaced by a run of new ones shares them out in order, as evenly as the counts allow (the first
     old words first); words the person added go with the word before them (at the start, with the first word); an old
     word the person took out gets none. Every new word is given to exactly one old word."""
-    out = [[] for _ in old]
-    if not old: return out
+    return [share for share, _added in parts(old, new)]
+
+def parts(old, new):
+    """plan(), with each share's added words named: [(share, added)] per old word, added being the words at the end of
+    its share that the person added after it (words the OCR missed between it and the next word: #215 places them in the
+    gap the OCR left there, lib/ocrgap). Words added before the first word, and the extra words of a replaced run, are
+    not counted as added: they have no word before them, or belong to the words they replace."""
+    out = [[] for _ in old]; add = [[] for _ in old]
+    if not old: return []
     front = []
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes():
         if tag == 'equal':
-            for k in range(i2 - i1): out[i1 + k].append(new[j1 + k])
+            for k in range(i2 - i1): out[i1 + k].append(new[j1 + k]); add[i1 + k] = []
         elif i1 == i2:                                   # added: after the word before
-            (front if i1 == 0 else out[i1 - 1]).extend(new[j1:j2])
+            if i1 == 0: front.extend(new[j1:j2])
+            else: out[i1 - 1].extend(new[j1:j2]); add[i1 - 1].extend(new[j1:j2])
         else:                                            # replaced or taken out
             n, m = i2 - i1, j2 - j1
-            for k in range(n): out[i1 + k].extend(new[j1 + -(-k * m // n):j1 + -(-(k + 1) * m // n)])
+            for k in range(n): out[i1 + k].extend(new[j1 + -(-k * m // n):j1 + -(-(k + 1) * m // n)]); add[i1 + k] = []
     out[0][:0] = front
-    return out
+    return list(zip(out, add))
 
 def stale(old, base):
     """The OCR words apply.py found on the page are not the text the person corrected (a new OCR text, another PDF)."""

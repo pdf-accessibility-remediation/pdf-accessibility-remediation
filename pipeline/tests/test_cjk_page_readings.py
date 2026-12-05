@@ -37,10 +37,12 @@ LINES = [['大韓民國의', '首都', '서울에는'],          # the OCR as re
          ['漢字는', '오랫동안', '公式', '書에']]
 READING = '大韓民國의 首都 서울에는\n날 博物館과 公園으로\n漢字는 오랫동안 公式 文書에'
 
-def cjk_layer(path, lines=LINES, producer='Synthetic OCR', sizes=None):
+def cjk_layer(path, lines=LINES, producer='Synthetic OCR', sizes=None, spaced=False, missed=()):
     """An OCRmyPDF 17 shaped page: an image-free page whose OCR layer is a form XObject drawn once, each line its own
     BT … ET, each word its own Tj in render mode 3 with a Type0 Identity-H font (single-code ToUnicode, CIDToGIDMap
-    stream, /W), each word in its own marked content under one P."""
+    stream, /W), each word in its own marked content under one P. Each word is placed 60 points after the one before;
+    spaced (#215): each word right after the one before and its space (its own width), so the words don't overlap;
+    missed: {(line, word)} words the OCR missed: not drawn, their place left empty (a gap of their width)."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     chars = sorted({c for line in lines for w in line for c in w + ' '})
@@ -68,8 +70,10 @@ def cjk_layer(path, lines=LINES, producer='Synthetic OCR', sizes=None):
     body, k = [], 0
     for n, line in enumerate(lines):
         words = []
-        for w in line:
-            words.append(f'100 Tz /P <</MCID {k}>> BDC <{hexw(w + " ")}> Tj EMC 60 0 Td'); k += 1
+        for x, w in enumerate(line):
+            step = len(w + ' ') * (sizes or {}).get(n, 11) if spaced else 60
+            if (n, x) in missed: words.append(f'{step} 0 Td'); continue
+            words.append(f'100 Tz /P <</MCID {k}>> BDC <{hexw(w + " ")}> Tj EMC {step} 0 Td'); k += 1
         body.append(f'BT 3 Tr 72 {700 - 30 * n} Td /F1 {(sizes or {}).get(n, 11)} Tf ' + ' '.join(words) + ' ET')   # sizes: {line: font size}
     fx = pdf.make_indirect(pikepdf.Stream(pdf, '\n'.join(body).encode())); fx.Type = pikepdf.Name.XObject; fx.Subtype = pikepdf.Name.Form
     fx.BBox = [0, 0, 612, 792]; fx.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)); fx.StructParents = 1

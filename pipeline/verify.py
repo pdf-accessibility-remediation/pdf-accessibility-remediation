@@ -19,6 +19,8 @@ _alog = json.load(open(B + '.log.json')) if os.path.exists(B + '.log.json') else
 FONTMAP = {(x['font'], x['old']): x['new'] for x in (_alog.get('font_maps') or {}).get('for_verify') or []}
 def _as_fixed(c): return FONTMAP.get((c.get('fontname'), c['text']), c['text'])     # the original's text with those corrections
 REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items()}   # OCR words apply.py rewrote to their printed spelling (#49)
+ADDED = {int(k): v for k, v in (_alog.get('ocr_text_added') or {}).items()}   # #215: words the OCR missed, written in the gap after an OCR word;
+                                                   # each is in that word's REWRITES pair (its marked content reads both), checked as one
 def _rewritten(pno, ca, cb):
     """True when the page's characters cb differ from ca only by the logged rewrites: each OCR word is its own marked
     content (an MCID), so the words are compared one by one, and every word that changed must be one of the page's
@@ -100,6 +102,9 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         _CM.update(content_mcids_page); PA.close(); PB.close()
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
+if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
+                                   'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0
+                                                          if not any(w in n and o in n for _x, n in REWRITES.get(p_, [])))}
 out['offpage_chars_read_aloud'] = sum(offp.values()); out['offpage_pages'] = sorted(offp)
 with pikepdf.open(B) as _p:                       # pages with annotations, and those without /Tabs /S (WCAG 2.4.3)
     _ann = [i + 1 for i, pg in enumerate(_p.pages) if pg.obj.get('/Annots')]
