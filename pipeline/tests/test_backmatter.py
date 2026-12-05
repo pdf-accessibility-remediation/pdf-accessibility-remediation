@@ -657,3 +657,64 @@ def test_a_numbered_list_cut_short_by_the_trim_is_refused_not_taken_as_a_short_s
     ch = [ent((72, 'R'))] + stack([(73, CITES[0][:20])], [(73, CITES[1][:20])], *[[(73, b[:25]), (73, b[25:].strip())] for b in bios])
     pl = cplan(rows, ch)
     assert [(s['kind'], s['entries'], s['wrap']) for s in pl['sections']] == [('bib', 2, [1, 2])] and pl['refused'] == []
+
+# ------------------------------------------------------------------ review 08 R2 and R3: where a section ends
+def _idx(page, n, base):
+    return [(blk('entry', page=page), f'{base} term {k}, {10 + k}, {40 + k}') for k in range(n)]
+
+@pytest.mark.parametrize('top_row', [(blk('entry', page=281), 'Hawaiian Historical Society Reprint Series'),
+                                     (blk('entry', page=281), 'Contributors'),
+                                     (blk('head', 'H2', page=281, level=2), 'Colophon')])
+def test_an_index_entry_that_reads_like_end_matter_atop_a_page_does_not_end_the_index(top_row):
+    for page in (281, 280):                         # atop its page, and in mid-page
+        row = ({**top_row[0], 'page': page}, top_row[1])
+        rows = [(blk('head', 'H1', page=280, level=1), 'Index')] + _idx(280, 12, 'a') + [row] + \
+               [(blk('entry', page=page), 'to the journal, 33, 98')] + _idx(281, 12, 'b')
+        (s,) = plan(rows, npages=300)['sections']
+        assert s['kind'] == 'index' and s['members'][-1] == len(rows) - 1, (top_row[1], page)
+
+@pytest.mark.parametrize('after', [['Jane Doe teaches history at a university and has written two books on the subject.'],
+                                   ['Ann Abe', 'Ben Baker', 'Cy Chang', 'Dee Davis']])
+def test_end_matter_with_no_page_references_after_it_still_ends_the_index(after):
+    rows = [(blk('head', 'H1', page=280, level=1), 'Index')] + _idx(280, 12, 'a') + \
+           [(blk('entry', page=281), 'About the Author' if len(after) == 1 else 'Contributors')] + [(blk('entry', page=281), t) for t in after]
+    (s,) = plan(rows, npages=300)['sections']
+    assert s['members'][-1] == 12 and s['pages'] == [280, 280]
+
+CITE_ROWS = lambda page, s: [(blk('entry', page=page), f'Author{s}{k}, A. 19{50 + k}. A Title of Work. Honolulu: Coast Press.') for k in range(6)]
+CHAPTER_BODY = 'Body text of the next chapter goes on for a while, describing things in prose. ' * 4
+
+def _bm_chars(rows, shapes):
+    """Characters for alignment(): shapes[i] is the x of each line of block i, lines stacked down its page."""
+    y, C = {}, []
+    for (b, _), xs in zip(rows, shapes):
+        top, cs = y.get(b['page'], 50.0), []
+        for x in xs:
+            cs += [{'pg': b['page'], 'x0': x, 'top': top, 'bottom': top + 10, 'text': 'a'},
+                   {'pg': b['page'], 'x0': x + 5, 'top': top, 'bottom': top + 10, 'text': 'b'}]; top += 12
+        y[b['page']] = top; C.append(cs)
+    return C
+
+@pytest.mark.parametrize('body_shape', [[90, 72, 72, 72], [72]])   # body paragraphs with a first-line indent; block paragraphs
+def test_chapter_end_reference_lists_each_end_before_the_next_chapter(body_shape):
+    rows = [(blk('head', 'H2', page=20, level=2), 'References')] + CITE_ROWS(20, 'x') + \
+           [(blk('entry', page=21), 'Chapter 3. The Second Essay')] + [(blk('entry', page=21), CHAPTER_BODY)] * 10 + \
+           [(blk('head', 'H2', page=40, level=2), 'References')] + CITE_ROWS(40, 'y')
+    shapes = [[72]] + [[72, 90]] * 6 + [[72]] + [body_shape] * 10 + [[72]] + [[72, 90]] * 6
+    C = _bm_chars(rows, shapes)
+    r = BM.plan([b for b, _ in rows], 300, lambda i: rows[i][1], (), lambda i: C[i])
+    assert [(s['pages'], len(s['wrap'])) for s in r['sections']] == [([20, 20], 6), ([40, 40], 6)], r
+    assert not any(8 <= w <= 17 for s in r['sections'] for w in s['wrap'])         # no body paragraph gets a BibEntry
+
+def test_a_reference_list_continued_atop_the_next_page_under_its_running_head_stays_one_section():
+    rows = [(blk('head', 'H2', page=20, level=2), 'References')] + CITE_ROWS(20, 'x') + \
+           [(blk('head', 'H2', page=21, level=2), 'References')] + CITE_ROWS(21, 'y')
+    (s,) = plan(rows, npages=300)['sections']
+    assert s['pages'] == [20, 21] and s['entries'] == 12
+
+def test_a_reference_list_with_entries_lacking_a_year_stays_one_section():
+    no_year = ['Hawaii State Archives, Honolulu. Foreign Office files.', 'Kahananui, Dorothy. Interview by the author, Honolulu.']
+    rows = [(blk('head', 'H2', page=20, level=2), 'References')] + CITE_ROWS(20, 'x')[:3] + \
+           [(blk('entry', page=20), t) for t in no_year] + [(blk('entry', page=20), 'A loose note.')] + CITE_ROWS(20, 'z')[:3]
+    (s,) = plan(rows, npages=300)['sections']
+    assert s['members'][-1] == len(rows) - 1 and s['entries'] == 9

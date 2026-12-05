@@ -192,6 +192,13 @@ def alignment(chars_of):
         a['complete'] = a['first'] == 'start' and a['starts'] == 0 and nxt == 'start'
     return out
 
+BIB_RUN_END = 3                                  # tier 2 bibliography: this many entries in a row that don't read as citations end it
+def bib_like(text):
+    """A citation by its words (bib_signal), or one that opens with an author and a comma and is citation-length (an archival
+    source with no year: "Hawaii State Archives, Honolulu. Foreign Office files."); a body paragraph is neither."""
+    t = norm(text)
+    return bib_signal(t) or (len(t) <= 400 and bool(AUTHOR_LEAD.match(t)))
+
 SHORT_HEADS = {'workscited', 'references', 'bibliography'}   # a section under fewer than BIB_MIN entries counts only under these
 
 def wrappable(text):
@@ -306,6 +313,15 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
         if rep is None:                            # no heading of a kind by the end of the next page: a left-out running head?
             rep = any(p and pj <= p <= pj + 1 and repeated_head(running_heading(t) or '', tx(h), p, hp) for p, t in running or ())
         return bool(rep) and bool(es_) and sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
+    def refs_follow(j):
+        """Review 08 R2: do the entries after block j hold page references, as an index's do? The rest of j's page, or,
+        when j ends its page, the first 5 entries of the next one."""
+        pj = blocks[j].get('page')
+        es_ = [m for m in range(j + 1, n) if blocks[m]['kind'] == 'entry' and blocks[m].get('page') == pj]
+        if not es_: es_ = [m for m in range(j + 1, n) if blocks[m]['kind'] == 'entry' and pj and blocks[m].get('page') == pj + 1][:5]
+        return bool(es_) and sum(bool(index_signal(tx(e)) or REF_IN.search(tx(e))) for e in es_) >= INDEX_ON * len(es_)
+    def last_entry_page(h, j):
+        return next((blocks[m].get('page') for m in range(j - 1, h, -1) if blocks[m]['kind'] == 'entry'), blocks[h].get('page'))
     top, seen_pg, entry_on = [False] * n, None, False   # a block above every entry of its page: where running heads sit
     for i_, b_ in enumerate(blocks):
         if b_.get('page') != seen_pg: seen_pg, entry_on = b_.get('page'), False
@@ -319,11 +335,15 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
         j = h + 1
         while j < n:
             c = blocks[j]
-            if (c['kind'] == 'head' or top[j]) and end_matter(tx(j)): break   # "About the Author", a series list: the book's end
+            if (c['kind'] == 'head' or top[j]) and end_matter(tx(j)):     # "About the Author", a series list: the book's end;
+                if not (k == 'index' and (index_goes_on(j, h) or refs_follow(j))): break   # inside an index, only when no page
+                                                                            #   references follow (an entry "… Series" atop a page: R2)
             if c['kind'] == 'head':
                 if heading_kind(tx(j)):
-                    if repeated_head(tx(j), tx(h), c.get('page'), b.get('page')): j += 1; continue   # a running head: the section goes on
-                    break
+                    if repeated_head(tx(j), tx(h), c.get('page'), b.get('page')) and (
+                            k == 'index' or (top[j] and c.get('page') == (last_entry_page(h, j) or 0) + 1)):
+                        j += 1; continue                                    # a running head: the section goes on (a bibliography's
+                    break                                                   #   only atop the page after its last entry: R3)
                 if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
                     nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
                     if nx is not None and (index_signal(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
@@ -331,6 +351,15 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                     if k == 'index' and index_goes_on(j, h): j += 1; continue    # an entry tagged as a heading ("Tree", Sample T7)
                     break
             j += 1
+        if k == 'bib':                             # R3: a bibliography ends before 3 entries in a row that don't read as citations
+            seen, run0, cnt = False, None, 0       #   (the next chapter's title and body, when its title isn't tagged a heading)
+            for m in range(h + 1, j):
+                if blocks[m]['kind'] != 'entry': continue
+                if bib_like(tx(m)): seen, cnt = True, 0; continue
+                if not seen: continue
+                if cnt == 0: run0 = m
+                cnt += 1
+                if cnt >= BIB_RUN_END: j = run0; break
         while j - 1 > h and blocks[j - 1]['kind'] == 'head' and NUMBER.match(tx(j - 1)): j -= 1   # the next chapter's number: not the section's
         members = [h] + list(range(h + 1, j)); es = entries_of(members)
         if any(m in used for m in members): continue                        # tier 1 already read this part of the book

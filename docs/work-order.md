@@ -221,11 +221,17 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   "Tree" tagged as a heading). That repeat may also be a running head with its page number ("102 INDEX") atop the
   heading's page or the next, though such running heads are otherwise left out. So one printed index is one `Index`, not one per page (a 511-page book of the
   #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
-  section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it.
+  section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it. A
+  bibliography's heading repeated continues it only at the top of the page right after its last entry; and a
+  bibliography ends before three entries in a row that don't read as citations (no year, publisher or repeated-author
+  dash, and not a short entry that opens with an author and a comma, such as an archive with no year). So when an
+  auto-tagger leaves the next chapter's title a paragraph, that chapter's body is never taken into the list above it.
 - **Where the back matter ends.** A title of what follows it ends a section, as a heading of any level or as a short
   paragraph at the top of its page: "About the Author(s)", "Contributors" ("Notes on Contributors"), "Colophon",
   "Production Note", "Other Books in the Series", or a publisher's series list ("… Monograph Series"). Without it, an index at the end of a book
-  took in the author's note and the series list after it. A heading-like line that ends on a small word ("Index of all
+  took in the author's note and the series list after it. Inside an index such a title ends it only when no page
+  references follow on the rest of its page (or, at a page's end, in the first five entries of the next): an index entry
+  such as "… Reprint Series" or "Contributors" at the top of a page is an entry, not the index's end. A heading-like line that ends on a small word ("Index of all
   Grants Issued by the", the first line of a title in an index of titles) is not a heading, so it never starts a second
   index.
 - **Entries must line up with the printed ones.** A bibliography's hanging indent shows where each entry begins: a line at
