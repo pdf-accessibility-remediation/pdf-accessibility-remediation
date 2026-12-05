@@ -479,6 +479,84 @@ def test_running_heads_an_auto_tagger_kept_as_headings_make_one_index(tmp_path):
     bm = log['backmatter']
     assert [(x['heading'], x['pages']) for x in bm['sections']] == [('Index', [4, 6])] and bm['index_tags'] == 1 and not bm['refused']
 
+def test_a_running_head_with_its_page_number_and_a_period_first_keeps_one_index(tmp_path):
+    """Sample U52: "352. Index" tagged H2 atop a later page is a running head (a page number of 3 or 4 figures, then a
+    period), not a second index; "7. References" (a chapter's number) stays a heading."""
+    assert BM.running_head('352. Index') and BM.running_head('342. Bibliography') and not BM.running_head('7. References')
+    bl = BODY + [{'S': 'H1', 'text': 'Index', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX[:6]] + \
+         [{'S': 'H2', 'text': '352. Index', 'page': 5}] + [{'S': 'P', 'text': t, 'page': 5} for t in IDX[6:]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages']) for x in bm['sections']] == [('Index', [4, 5])] and bm['index_tags'] == 1, bm
+
+def test_page_references_with_a_note_number_tagged_as_a_heading_do_not_end_an_index(tmp_path):
+    """Sample U70: an entry's last line, "435 (n. 36)", tagged H1 mid-page; the index went on past it, but it was read as a
+    heading that ends the index (the next page's running head OCR'd "45« Index", a paragraph), and the running head "Index"
+    two pages on started a second one, a page and a half left untagged. One Index from the heading to the last entry."""
+    bl = BODY + [{'S': 'H1', 'text': 'Index', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX[:4]] + \
+         [{'S': 'P', 'text': 'Coast, John, 438 (n. 11, 15), 442', 'page': 5}, {'S': 'H1', 'text': '435 (n. 36)', 'page': 5}] + \
+         [{'S': 'P', 'text': t, 'page': 5} for t in IDX[4:6]] + [{'S': 'P', 'text': '45« Index', 'page': 6}] + \
+         [{'S': 'P', 'text': t, 'page': 6} for t in IDX[6:8]] + [{'S': 'H1', 'text': 'Index', 'page': 7}] + \
+         [{'S': 'P', 'text': t, 'page': 7} for t in IDX[8:]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 7, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages']) for x in bm['sections']] == [('Index', [4, 7])] and bm['index_tags'] == 1, bm
+
+def test_an_ocr_garbled_index_heading_starts_the_index_on_its_own_page(tmp_path):
+    """Sample U23: the heading OCR'd "Indi ex" (tagged H1) was not read, so the index began at the next page's running
+    head and its first page stayed untagged. Five or six letters one edit from "index" read as its heading."""
+    assert BM.heading_kind('Indi ex') == 'index' and BM.heading_kind('lndex') == 'index' and BM.heading_kind('Indies') is None
+    bl = BODY + [{'S': 'H1', 'text': 'Indi ex', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX[:6]] + \
+         [{'S': 'H1', 'text': 'Index', 'page': 5}] + [{'S': 'P', 'text': t, 'page': 5} for t in IDX[6:]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages']) for x in bm['sections']] == [('Indi ex', [4, 5])] and bm['index_tags'] == 1, bm
+
+def test_a_second_index_under_a_qualified_heading_is_found(tmp_path):
+    """Sample U73: a "General Index", then a "Systematic Index" to the book's end (its running head "SYSTEMATIC INDEX 125",
+    group headings such as "MOLLUSCA" inside). The second heading was not read: neither tagged nor refused."""
+    tax = ['Acropomatidae (lanternbelly), 70', 'Actiniaria (anemones), 37-40', 'Chimaeridae, 59, 61', 'Halosauridae, 72',
+           'Ipnopidae (spiderfish), 66', 'Owstoniidae (bandfish), 71', 'Synaphobranchidae, 73', 'Triglidae (rakefish), 19, 70-71']
+    bl = BODY + [{'S': 'H1', 'text': 'General Index', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX] + \
+         [{'S': 'H1', 'text': 'Systematic Index', 'page': 5}] + [{'S': 'P', 'text': t, 'page': 5} for t in tax[:4]] + \
+         [{'S': 'H2', 'text': 'MOLLUSCA', 'page': 5}] + [{'S': 'P', 'text': t, 'page': 5} for t in tax[4:6]] + \
+         [{'S': 'H2', 'text': 'SYSTEMATIC INDEX 125', 'page': 6}] + [{'S': 'P', 'text': t, 'page': 6} for t in tax[6:]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 6, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages']) for x in bm['sections']] == [('General Index', [4, 4]), ('Systematic Index', [5, 6])], bm
+
+def test_a_running_head_with_its_page_number_tagged_as_a_heading_does_not_end_a_reference_list(tmp_path):
+    """Sample U29: a chapter's "REFERENCES" tagged for 2 entries, cut by the next page's running head ("444 Mental Health
+    Research in Asia and the Pacific") tagged H1. A heading atop its page with a page number before or after its words,
+    citations below it, is a running head; the next chapter's numbered title, prose below it, still ends the list."""
+    bl = BODY + [{'S': 'H2', 'text': 'REFERENCES', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in CITES[:2]] + \
+         [{'S': 'H1', 'text': '444 Mental Health Research in Asia and the Pacific', 'page': 5}] + \
+         [{'S': 'P', 'text': t, 'page': 5} for t in CITES[2:6]] + \
+         [{'S': 'H1', 'text': '8 The Next Chapter', 'page': 6}, {'S': 'P', 'text': PROSE, 'page': 6}, {'S': 'P', 'text': PROSE, 'page': 6}]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 6, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages'], x['entries']) for x in bm['sections']] == [('REFERENCES', [4, 5], 6)] and bm['bib_entries'] == 6, bm
+
+def test_a_colophon_with_an_ocr_d_ornament_before_its_title_ends_the_index(tmp_path):
+    """Sample U43: the colophon's heading "0 Production Notes" (H5; its ornament OCR'd as a zero) was read as part of the
+    General Index. A lone figure or mark before an end-matter title is left out of the test."""
+    assert BM.end_matter('0 Production Notes') and not BM.end_matter('12 Production Notes')
+    colo = 'This book was designed by the press and typeset in Garamond. It was printed on acid-free paper and bound.'
+    bl = BODY + [{'S': 'H1', 'text': 'General Index', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX] + \
+         [{'S': 'H5', 'text': '0 Production Notes', 'page': 5}, {'S': 'P', 'text': colo, 'page': 5}, {'S': 'P', 'text': colo, 'page': 5}]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages'], x['entries']) for x in bm['sections']] == [('General Index', [4, 4], len(IDX))], bm
+
+def test_a_credit_line_tagged_as_a_heading_under_the_index_heading_does_not_end_it(tmp_path):
+    """Sample U71: "Index" (a paragraph, read as a heading), then at once an H2 credit line ("PREPARED BY …"): the section ended there with no entries and
+    the whole index stayed untagged (on the testing ground's code, e944fa4). The index runs to its last entry."""
+    bl = BODY + [{'S': 'P', 'text': 'Index', 'page': 4}, {'S': 'H2', 'text': 'PREPARED BY ANN BAKER', 'page': 4}] + \
+         [{'S': 'P', 'text': t, 'page': 4} for t in IDX]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages'], x['entries']) for x in bm['sections']] == [('Index', [4, 4], len(IDX))], bm
+
 def test_an_index_the_publisher_tagged_is_left_and_counted_apart(tmp_path):
     """fishers: the original holds Index tags already; nothing inside them is touched, and verify compares what apply added."""
     groups = {'IX': {'S': 'Index'}}

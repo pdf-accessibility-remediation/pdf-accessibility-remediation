@@ -230,6 +230,17 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   never taken into the list above it. Inside a bibliography, a heading that is part of its entries never ends it: an
   author's name with initials, also after the page's running head ("Frey, R.", "Cresson, E.T., Jr.", "Bibliography 705
   Basden, E. B."), or a piece of a citation ("833: 1-2.").
+- **Section ends checked on the surveyor's testing ground (tg209b, seven faults).** A running head with its page number
+  and a period first ("352. Index") is a running head too, so it doesn't split the index. Inside an index, a heading that
+  holds only page references with a note number ("435 (n. 36)", an entry's last line) never ends it. An OCR'd index heading one letter off
+  ("Indi ex", "lndex": five or six letters, one edit from "index") is the index's heading, and repeats of it continue the
+  section. An index named with a qualifier ("Systematic Index", "Name and Subject Index": a qualifier from a fixed list, so
+  "Consumer Price Index" is none) is found like any other. Inside a bibliography, a heading at the top of a page that reads as the book's running head with its
+  page number ("444 Mental Health Research in …") doesn't end the list when citations led by an author follow it. A
+  colophon or "Production Notes" whose title an OCR layer prefixed with a stray digit or ornament ("0 Production Notes")
+  still ends an index. A heading between an index's own heading and its first entry, on the same page, with entries
+  below that read as index entries, is a credit line or subtitle ("PREPARED BY …" tagged `H2` under an "Index" set as a
+  paragraph), never the index's end.
 - **Where the back matter ends.** A title of what follows it ends a section, as a heading of any level or as a short
   paragraph at the top of its page: "About the Author(s)", "Contributors" ("Notes on Contributors"), "Colophon",
   "Production Note", "Other Books in the Series", or a publisher's series list ("… Monograph Series"). Without it, an index at the end of a book

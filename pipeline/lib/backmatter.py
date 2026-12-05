@@ -37,7 +37,10 @@ def style_kind(style):
 _NUM = r'(?:(?:\d+|[ivxlc]+|[A-Z])[.:)]?\s+)?'
 HEAD_BIB = re.compile(r'^' + _NUM + r'(?:selected\s*|select\s*)?(?:bibliography|bibliographies|references(?:\s*cited)?|works\s*cited|'
                       r'literature\s*cited|sources(?:\s*cited)?|list\s*of\s*references)\.?$', re.I)
-HEAD_IDX = re.compile(r'^' + _NUM + r'(?:(?:general|subject|subjects|name|names|author|place|places)\s*)?index(?:\s*(?:to|of)\s+.{1,40}|(?:to|of)[A-Z].{0,40})?\.?$', re.I)
+_IDXQ = (r'(?:general|subject|subjects|name|names|author|authors|place|places|personal|proper|title|topical|systematic|'
+         r'taxonomic|geographic(?:al)?|cumulative|chronological|botanical|zoological|scientific|species|analytical|biographical)')
+HEAD_IDX = re.compile(r'^' + _NUM + r'(?:' + _IDXQ + r'\s*(?:(?:and|&)\s*' + _IDXQ + r'\s*)?)?index(?:\s*(?:to|of)\s+.{1,40}|(?:to|of)[A-Z].{0,40})?\.?$', re.I)
+#   ^ "Systematic Index" (Sample U73), "Name and Subject Index"; a qualifier from the list only ("Consumer Price Index" is none)
 SMALL_LAST = re.compile(r'\s(?:the|of|and|by|in|to|a|an|for|on|with|from)$', re.I)
 def heading_kind(text):
     """'bib', 'index' or None. A heading ending in a figure is a running head with its page number ("Index to Loanwords 183");
@@ -46,8 +49,19 @@ def heading_kind(text):
     if not t or len(t) > 60 or t[-1].isdigit() or SMALL_LAST.search(t): return None
     if HEAD_BIB.match(t): return 'bib'
     if HEAD_IDX.match(t): return 'index'
+    w = re.sub(r'[\W\d_]', '', t).lower()       # an OCR-garbled "Index": five or six letters one edit from it ("Indi ex",
+    if len(w) in (5, 6) and _edits(w, 'index') <= 1: return 'index'   #   Sample U23; "lndex")
     return None
-RUNNING = re.compile(r'^\s*(?:\d{1,4}|[ivxlc]{1,6})\s+(.+?)\s*$|^\s*(.+?)\s+(?:\d{1,4}|[ivxlc]{1,6})\s*$|^\s*(.+?\D)(\d{1,4})\s*$', re.I)
+def _edits(a, b):
+    """Levenshtein distance (short words only)."""
+    row = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        prev, row[0] = row[0], i
+        for j, cb in enumerate(b, 1):
+            prev, row[j] = row[j], min(row[j] + 1, row[j - 1] + 1, prev + (ca != cb))
+    return row[-1]
+RUNNING = re.compile(r'^\s*(?:\d{1,4}|[ivxlc]{1,6})\s+(.+?)\s*$|^\s*(.+?)\s+(?:\d{1,4}|[ivxlc]{1,6})\s*$|^\s*(.+?\D)(\d{1,4})\s*$|'
+                     r'^\s*\d{3,4}[.:]\s*(.+?)\s*$', re.I)   # "352. Index" (Sample U52): a page number of 3 or 4 figures, no chapter's
 def running_heading(text):
     """A page's running head over the back matter, a bibliography or index heading with the page number before or after it
     ("336 Works Cited", "Index to Loanwords 183"): the heading's own text, else None."""
@@ -67,13 +81,15 @@ def end_matter(text):
     """A title of what follows the back matter ("About the Author", "Notes on Contributors", "Colophon", "Other Books in the
     Series", a publisher's "… Monograph Series" list): it ends a tier 2 section, as a heading or as a short paragraph atop its
     page (Samples T29, T30: the auto-tagger left "ABOUT THE AUTHOR" a P, the series list a heading below the index's level)."""
-    t = norm(text)
-    return 0 < len(t) <= 100 and not re.search(r'\d', t) and bool(END_MATTER.match(t))
+    t = re.sub(r'^(?:\d|[^\w\s])\s+', '', norm(text))   # a lone figure or mark before it: an OCR'd ornament ("0 Production
+    return 0 < len(t) <= 100 and not re.search(r'\d', t) and bool(END_MATTER.match(t))   #   Notes", Sample U43)
 def letter_heading(text):
     """An index's letter-group heading ("A", "B", "Mc"): never ends the section."""
     t = norm(text)
     return 0 < len(t) <= 3
 NUMBER = re.compile(r'^(?:\d[\d\s,;.\-–—]*|[ivxlc]{1,6})$', re.I)
+REFS_ONLY = re.compile(r'^(?=.*\d)(?:[\d\s,;.:\-–—()]|\bnn?\.)+$', re.I)   # page references with note numbers ("435 (n. 36)",
+                                                                              #   Sample U70: an entry's last line tagged as a heading)
 ENTRY_HEAD = re.compile(r',.*\d\s*[,;.)]?$')
 def inert_heading(text, kind=None):
     """A heading that never ends a section (#209 testing ground, auto-tagged books): a letter-group heading; numbers alone, a
@@ -81,7 +97,8 @@ def inert_heading(text, kind=None):
     inside an index (kind 'index'), an index entry tagged as a heading ("ambigua, 8, 811"; a comma, then a number at the end);
     inside a bibliography (kind 'bib'), an author's name or a piece of a citation (bib_piece())."""
     t = norm(text)
-    return letter_heading(t) or bool(NUMBER.match(t)) or (kind == 'index' and len(t) <= 120 and bool(ENTRY_HEAD.search(t))) \
+    return letter_heading(t) or bool(NUMBER.match(t)) or (kind == 'index' and len(t) <= 120 and (bool(ENTRY_HEAD.search(t)) or
+                                                                                              bool(REFS_ONLY.match(t)))) \
         or (kind == 'bib' and bib_piece(t))
 def bib_piece(t):
     """Inside a bibliography, a heading that is part of its entries (Sample T3, an auto-tagger's headings on an OCR layer): an
@@ -106,7 +123,10 @@ def repeated_head(text, head_text, page, head_page):
     "SUBJECT INDEX"), and the running head may shorten it ("Bibliography" over a "Selected Bibliography"). A chapter-end
     bibliography's heading repeated after the next chapter is not one: the chapter's own heading ends the section first."""
     t, ht = norm(text).casefold(), norm(head_text).casefold()
-    return bool(page and head_page and page > head_page and t and (t == ht or ht.endswith(' ' + t)))
+    if not (page and head_page and page > head_page and t): return False
+    if t == ht or ht.endswith(' ' + t): return True
+    tc, hc = re.sub(r'[\W\d_]', '', t), re.sub(r'[\W\d_]', '', ht)   # one of them OCR-garbled ("Indi ex" over "Index", Sample U23)
+    return bool(tc) and len(tc) <= 6 and len(hc) <= 6 and _edits(tc, hc) <= 1 and heading_kind(t) is not None and heading_kind(t) == heading_kind(ht)
 
 # the shape of one entry
 YEAR = re.compile(r'(?<!\d)(?:1[5-9]\d\d|20[0-2]\d)[a-z]?(?!\d)')
@@ -146,6 +166,7 @@ FRONT = 0.15                                     # tier 2 index headings only: o
 INDEX_ON = 0.7                                   # tier 2 index: the share of entries with a page reference past a heading the index goes on over
 TOP_HEAD = 40                                    # tier 2 index: a heading this short, with a number, above every entry of its page, is a
                                                  #   running head (auto-tagged scans: "ln~x 418", "lnde:1& 799"), never the index's end
+RUN_NUM = re.compile(r'^\d{1,4}\s+\S.*\D$|^\D.*\S\s+\d{1,4}$')   # a running head: a page number before or after its words
 IDX_GAP_PAGES, IDX_GAP_ENTRIES = 2, 3            # tier 1 index: a run ends at a page gap or after this many unstyled entries
 
 # ------------------------------------------------------------------ do the tagged paragraphs line up with the printed entries?
@@ -387,7 +408,7 @@ def _levels(lines):
         lv.append(next((i + 1 for i, st in enumerate(steps) if st[0] - 0.5 <= v <= st[-1] + 0.5), None))
     return lv, len(steps)
 
-EDGE_HEAD = re.compile(r'^\d{0,4}(?:[a-z]+)?(?:index|bibliography|references|literaturecited|workscited|sources)(?:in[a-z]+)?\d{0,4}$')
+EDGE_HEAD = re.compile(r'^\d{0,4}[^a-z0-9]{0,2}(?:[a-z]+)?(?:index|bibliography|references|literaturecited|workscited|sources)(?:in[a-z]+)?\d{0,4}$')
 EDGE_NUM = re.compile(r'^\d{1,4}$')
 def edge_heads(lines, txt):
     """The lines that are a page's running head or page number inside the section (an OCR layer or auto-tagger kept them as
@@ -678,9 +699,19 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                             k == 'index' or (top[j] and c.get('page') == (last_entry_page(h, j) or 0) + 1)):
                         j += 1; continue                                    # a running head: the section goes on (a bibliography's
                     break                                                   #   only atop the page after its last entry: R3)
+                if k == 'bib' and top[j] and len(tx(j)) <= 80 and RUN_NUM.match(norm(tx(j))):   # the book's running head with its
+                    nx = [x for x in range(j + 1, min(n, j + 8)) if blocks[x]['kind'] == 'entry'][:3]   #   page number tagged a
+                    if nx and sum(bool(AUTHOR_LEAD.match(norm(tx(x))) and bib_signal(tx(x))) for x in nx) >= min(2, len(nx)): j += 1; continue
+                    #   heading, citations led by an author below it (Sample U29: "444 Mental Health Research in Asia and the
+                    #   Pacific" ended a chapter's References)
                 if k == 'index' and top[j] and len(tx(j)) <= TOP_HEAD and re.search(r'\d', tx(j)):   # an OCR'd running head ("ln~x
                     nx = next((x for x in range(j + 1, min(n, j + 6)) if blocks[x]['kind'] == 'entry'), None)   #   418"), when the
                     if nx is not None and (index_signal(tx(nx)) or REF_IN.search(tx(nx))): j += 1; continue   #   index goes on below it
+                if k == 'index' and c.get('page') == b.get('page') and not any(blocks[x]['kind'] == 'entry' for x in range(h + 1, j)):
+                    nx = [x for x in range(j + 1, min(n, j + 8)) if blocks[x]['kind'] == 'entry'][:5]   # a heading between the
+                    if nx and sum(bool(index_signal(tx(x)) or REF_IN.search(tx(x))) for x in nx) >= INDEX_ON * len(nx):   #   index's
+                        j += 1; continue    #   heading and its first entry, entries below: a credit line or subtitle ("PREPARED
+                                            #   BY …" tagged H2 under an "Index" set as a paragraph, Sample U71)
                 if not inert_heading(tx(j), k) and (lvl is None or c.get('level') is None or c['level'] <= lvl):
                     if k == 'index' and index_goes_on(j, h): j += 1; continue    # an entry tagged as a heading ("Tree", Sample T7)
                     break
