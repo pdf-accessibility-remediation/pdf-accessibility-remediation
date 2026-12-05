@@ -387,3 +387,51 @@ def test_the_page_reads_the_text_in_drawing_order_and_saves_and_removes_a_correc
     finally:
         call(port, '/close', {}); t.join(5)
     assert not t.is_alive()
+
+# ------------------------------------------------------------------ the branch's CJK rule and verify's in-order check (#209 merge)
+def test_a_persons_latin_corrections_on_a_cjk_page_are_written(tmp_path):
+    """6548a8c keeps the AI's CJK page reading out of Latin words; a person's correction is not the AI's: an ʻokina added
+    and a misspelling fixed on a CJK page are written, and the page's AI reading is not attached."""
+    lines = [['大韓民國의', 'ohana', '首都'], ['날', 'Tnag', '公園으로'], ['漢字는', 'Jiu', '文書에']]
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=lines)
+    t = O.Text(str(tmp_path / 'src.pdf')); base = t.flow(1); t.close()
+    fixed = base.replace('ohana', 'ʻohana').replace('Tnag', 'Tang')
+    reading = '大韓民國의 "ohana" 首都\n날 博物館과 公園으로\n漢字는 *Jiu 文書에'                    # the AI's reading, for the same page
+    src, out, log, v = corrected(tmp_path, text=fixed, base=base, wo={'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]})
+    r, = log['ocr_corrections']['pages']
+    assert r['attached'] and r['changes'] == [['ohana', 'ʻohana'], ['Tnag', 'Tang']] and r['rewritten'] == 2 and r['spans'] == 0
+    assert not log.get('page_readings') or all(not p.get('changed') for p in log['page_readings'])   # the reading not attached
+    texts = run_texts(out)
+    assert texts[1] == 'ʻohana ' and texts[4] == 'Tang ' and texts[7] == 'Jiu ' and '博物館과' not in ''.join(texts.values())
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['ocr_text_rewritten'] == {'pages': [1], 'words': 2}
+
+def _artifact_run(path, mcid):
+    """The run mcid of page 1's OCR form made an artifact (a page number or running head, as op_artifacts leaves it), and
+    taken out of the tag tree."""
+    with pikepdf.open(path, allow_overwriting_input=True) as pdf:
+        fx = next(x for x in pdf.pages[0].Resources.XObject.values() if x.get('/Subtype') == '/Form')
+        ops = list(pikepdf.parse_content_stream(fx))
+        k = next(i for i, x in enumerate(ops) if str(x.operator) == 'BDC' and int(x.operands[1].get('/MCID', -1)) == mcid)
+        ops[k] = pikepdf.ContentStreamInstruction([pikepdf.Name.Artifact], pikepdf.Operator('BMC'))
+        fx.write(pikepdf.unparse_content_stream(ops))
+        def drop(e):
+            if isinstance(e, pikepdf.Dictionary) and '/K' in e:
+                ks = e.K if isinstance(e.K, pikepdf.Array) else pikepdf.Array([e.K])
+                e.K = pikepdf.Array([x for x in ks if not ((isinstance(x, int) and int(x) == mcid) or (isinstance(x, pikepdf.Dictionary) and int(x.get('/MCID', -1)) == mcid))])
+                for x in e.K: drop(x)
+        drop(pdf.Root.StructTreeRoot)
+        pdf.save(path)
+
+@pytest.mark.parametrize('logged', [True, False], ids=['logged', 'one pair missing'])
+def test_a_corrected_page_whose_page_number_was_made_an_artifact(tmp_path, logged):
+    """5cb697b with #215: a corrected page whose last line (a page number or running head) is an artifact in the result
+    passes the text check; with one logged rewrite taken out of the log it is flagged."""
+    src, out, log, _ = corrected(tmp_path)
+    _artifact_run(out, 8)
+    if not logged:
+        log['ocr_text_rewritten']['1'] = log['ocr_text_rewritten']['1'][:1]
+        log['ocr_text_rewritten_at']['1'] = log['ocr_text_rewritten_at']['1'][:1]
+        json.dump(log, open(out + '.log.json', 'w', encoding='utf-8'))
+    run('verify.py', src, out)
+    v = json.load(open(out + '.verify.json'))
+    assert v['text_pages_changed'] == ([] if logged else [1]) and v['pixel_pages_differing'] == []
