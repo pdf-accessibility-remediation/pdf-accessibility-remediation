@@ -500,12 +500,17 @@ if is_scan:
 #      Written beside the digest, not into it: the work-order call never sees these pages.
 #      PAGE_READS=all lists every scanned page with text (an English book with Hawaiian words on most pages).
 page_reads, read_all = [], os.environ.get('PAGE_READS') == 'all'
+try:                                             # #173: the pages intake's CJK stop named, re-OCR'd in a CJK language (intake.json
+    _stop = set(((json.load(open(os.path.join(os.path.dirname(os.path.abspath(SRC)), 'intake.json'))).get('reocr') or {})   # beside
+                 .get('cjk_stop_pages')) or [])                                                                             #   the PDF)
+except (OSError, ValueError, AttributeError, TypeError): _stop = set()
 if is_scan:
     for pno, p in enumerate(PL.pages, 1):
         share, foreign = pagereads.hawaiian_page([''.join(c['text'] for c in w) for w in ocrwords.words(p.chars, page_chars)])
         hawaiian = share is not None and share >= pagereads.SHARE_MIN and (foreign or 0) < pagereads.FOREIGN_MAX   # the letter guard (review 08, H2): not Māori, Tongan …
         cjk_n = sum(1 for c in p.chars if c.get('mcid') is not None and cjkocr.CJK.match(c['text']))   # #119: CJK in the OCR text
-        if cjk_n >= CJK_READ_MIN: page_reads.append({'page': pno, 'label': labels.get(pno), 'kind': 'cjk', 'cjk': cjk_n})
+        if cjk_n >= CJK_READ_MIN or (pno in _stop and cjk_n):
+            page_reads.append({'page': pno, 'label': labels.get(pno), 'kind': 'cjk', 'cjk': cjk_n, **({'cjk_stop': True} if pno in _stop else {})})
         elif share is not None and (read_all or hawaiian): page_reads.append({'page': pno, 'label': labels.get(pno), 'kind': 'haw', 'share': round(share, 2), 'foreign': round(foreign or 0, 3)})
     if page_reads:
         os.makedirs(os.path.join(OUT, 'page_reads'), exist_ok=True)
@@ -516,7 +521,8 @@ if is_scan:
 json.dump({'rule': f'every scanned page with {pagereads.WORDS_MIN}+ words of {pagereads.LONG}+ letters (PAGE_READS=all)' if read_all else
            f'scanned pages where at least {pagereads.SHARE_MIN:.0%} of the words of {pagereads.LONG}+ letters have Hawaiian shape, '
            f'and under {pagereads.FOREIGN_MAX:.0%} of the words use a letter Hawaiian lacks; and scanned pages whose OCR text holds '
-           f'{CJK_READ_MIN}+ Chinese, Japanese or Korean characters (kind cjk, #119)',
+           f'{CJK_READ_MIN}+ Chinese, Japanese or Korean characters, or any on a page intake\'s CJK stop named before a re-OCR in a CJK '
+           f'language (kind cjk, #119, #173)',
            'pages': page_reads}, open(os.path.join(OUT, 'page_reads.json'), 'w'), ensure_ascii=False, indent=1)
 
 # ---- words and passages that may be in another language (#118, language tagging; WCAG 3.1.2): found locally, written

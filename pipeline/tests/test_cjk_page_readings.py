@@ -320,3 +320,15 @@ def test_finishing_a_review_passes_the_approved_drafts_to_apply(tmp_path, monkey
     monkeypatch.setattr(S, '_run', fake_run)
     with pytest.raises(S.Refused, match='stop here'): S.reapply(R, {'id': '003', 'review': {}}, say=lambda *a: None)
     assert seen['env'] == {'APPLY_CJK_CHECKED': '4,9'}
+
+def test_the_audit_also_lists_the_pages_the_cjk_stop_named(tmp_path):
+    """#173, Sample T12: handwritten Japanese re-OCR'd with jpn+eng gave 9-11 CJK characters a page, under CJK_READ_MIN; the
+    pages intake's CJK stop named (intake.json reocr.cjk_stop_pages, beside the PDF) are read whenever they hold any."""
+    d = tmp_path / '_intake'; d.mkdir()
+    src = cjk_layer(str(d / 'intake.pdf'), lines=LINES[:1])                        # one line: fewer than 20 CJK characters
+    A = tmp_path / '_audit'; run('audit.py', src, A)
+    assert json.load(open(A / 'page_reads.json'))['pages'] == []                   # no stop recorded: under the bar, not read
+    (d / 'intake.json').write_text(json.dumps({'reocr': {'pages': [1], 'language': 'jpn+eng', 'cjk_stop_pages': [1]}}))
+    A2 = tmp_path / '_audit2'; run('audit.py', src, A2)
+    pr = json.load(open(A2 / 'page_reads.json'))
+    assert [(p['page'], p['kind'], p.get('cjk_stop')) for p in pr['pages']] == [(1, 'cjk', True)] and 'CJK stop named' in pr['rule']

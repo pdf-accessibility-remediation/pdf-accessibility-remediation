@@ -2280,6 +2280,9 @@ def main():
                    '-l', ocr_lang] + (['--pages', ','.join(map(str, plan['ocr_pages']))] if plan['ocr_mode'] in ('skip', 'redo') else []) + [cur, out]
             if plan['ocr_mode'] == 'redo':               # #121 (M9): the layer being replaced, kept on record (text and hash)
                 rec['reocr'] = keep_old_layer(cur, plan['reocr_pages'], OUTD, rec, ocr_lang)
+                if prior_cjk.get('pages') and any(l in ocr_lang for l in ('jpn', 'chi', 'kor')):   # the pages the CJK stop named:
+                    rec['reocr']['cjk_stop_pages'] = sorted(int(x) for x in prior_cjk['pages'])  #   read by the AI even when Tesseract's new
+                                                     #   text holds few CJK characters (Sample T12: handwritten Japanese, 9-11 a page)
                 sa = stop_answer(OUTD, settings.get('OCR_LANG'))   # review 08 C5: chosen at the CJK stop in the app, with a name
                 if sa: rec['reocr_choice'] = {'answer': sa['answer'], 'pages': plan['reocr_pages'], 'by': sa['by'], 'when': sa['when'],
                                               'stop_pages': sa.get('stop_pages') or []}

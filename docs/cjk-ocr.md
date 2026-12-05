@@ -10,6 +10,7 @@ the measurements behind it showed.
 
 1. **The audit lists the pages** (`audit.py`, `page_reads.json`): every scanned page whose OCR text holds 20 or more
    Chinese, Japanese or Korean characters, as `kind: cjk`, with a page image 2,000 pixels on its long side.
+   Also the pages intake's CJK stop named, once the book is read again in a Chinese, Japanese or Korean language (`REOCR=1`), whenever their new OCR text holds any such character (intake.json `reocr.cjk_stop_pages`; `cjk_stop: true` in the list): handwriting the OCR barely reads (Sample T12: 9 to 11 characters a page) is still read by the AI.
 2. **The page readings step reads them** (`read_pages.py`, the same paid step as Hawaiian pages, see
    [OCR words](ocr-words.md#pages-read-whole)), with its own prompt (`prompts/page_reading_cjk_v1.md`) and its own model:
    `PAGE_READS_CJK_MODEL`, by default Gemini 3.8 Flash, never the work order's. The AI transcribes the page exactly as
