@@ -1140,3 +1140,21 @@ def test_a_running_head_across_the_gutter_does_not_join_two_columns():
     assert sum(t.startswith('left') for t in texts) == 40 and sum(t.startswith('right') for t in texts) == 40
     head_line = [t for t in texts if 'Index' in t]
     assert head_line == ['Index803'], texts[:4]                       # the head stays one line, across the cut
+
+
+def test_running_heads_and_page_numbers_inside_the_section_stand_alone():
+    """Samples T5 and T7: the running head ("SUBJECT INDEX", "1916 LITERAT U RE CITED IN SUPPLEMENT") and a page number kept
+    as text at a page's top or foot are lines of their own, never part of the entry before or after them."""
+    def ch(t, x, top, pg): return [{'text': a, 'x0': x + 3.4 * i, 'x1': x + 3.4 * (i + 1), 'top': top, 'bottom': top + 7.7, 'pg': pg}
+                                   for i, a in enumerate(t)]
+    units = []
+    for pg, head in ((5, 'SUBJECT INDEX'), (6, '1916 LITERAT U RE CITED IN SUPPLEMENT')):
+        units.append(ch(head, 150, 40, pg))
+        for r in range(6):
+            units.append(ch(f'Entry{pg}{r}, {10 + r}', 60, 60 + 10 * r, pg))
+        units.append(ch(f'60{pg}', 200, 300, pg))                        # the page number alone at the foot
+    rd = BM.read_entries('index', units, lambda cs: ''.join(c['text'] for c in cs))
+    kinds = [(e['kind'], e['parts'][0][0]) for e in rd['entries']]
+    assert [k for k, _ in kinds].count('head') == 4 and [k for k, _ in kinds].count('entry') == 12, kinds
+    assert all(len({u for u, _, _ in e['parts']}) == 1 for e in rd['entries'])     # nothing joined to a neighbour
+    assert not BM.EDGE_HEAD.match('indexfossils,23') and not BM.EDGE_NUM.match('civil')

@@ -263,7 +263,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   then becomes one paragraph of its own (main entries and subentries alike, all under the one `Index`), at the place of
   the paragraph it starts in, with the marked content moved, never changed; a paragraph left empty is removed, and the
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
-  its own, never wrapped. An author-date list (the author on the margin, each work one step in and led by its year, its
+  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry. An author-date list (the author on the margin, each work one step in and led by its year, its
   turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
   12-line limit applies to each work. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
@@ -283,7 +283,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   contributor's note, which stays a plain paragraph. An entry whose run also holds part of
   another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
-  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal.
+  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged, each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
   `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
   the result's own characters and tag tree, from the first entry tag to the last: every printed entry must sit wholly in
   one entry tag, no tag may hold two, no run may be held twice, and entries in no entry tag may not outnumber those

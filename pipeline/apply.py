@@ -6018,7 +6018,9 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             xonly = xonly | {vg[i][1] for i in left if vg[i][0] == 'new'}; left = set()   #   entry, reading as a contributor's note
         if left:                                     # every rebuilt entry tagged in the section planned again, or nothing is written
             fail('section_cut', entries=n_ent, taken=len(mine & took),
-                 not_tagged=[{'page': vb[i].get('page'), 'chars': len(vtext(i)), 'starts': vtext(i)[:40]} for i in sorted(left)[:5]]); continue
+                 not_tagged=[{'page': vb[i].get('page'), 'chars': len(vtext(i)), 'starts': vtext(i)[:40],
+                              'why': 'outside_section' if i not in hit['members'] else 'too_short' if not backmatter.wrappable(vtext(i))
+                                     else 'before_first_citation' if i < min(took or [i + 1]) else 'not_lined_up'} for i in sorted(left)[:5]]); continue
         todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly))
     for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)

@@ -356,6 +356,30 @@ def _levels(lines):
         lv.append(next((i + 1 for i, st in enumerate(steps) if st[0] - 0.5 <= v <= st[-1] + 0.5), None))
     return lv, len(steps)
 
+EDGE_HEAD = re.compile(r'^\d{0,4}(?:[a-z]+)?(?:index|bibliography|references|literaturecited|workscited|sources)(?:in[a-z]+)?\d{0,4}$')
+EDGE_NUM = re.compile(r'^\d{1,4}$')
+def edge_heads(lines, txt):
+    """The lines that are a page's running head or page number inside the section (an OCR layer or auto-tagger kept them as
+    text: Samples T3, T5, T7): at the very top or bottom of their page, reading (spaces left out) as the running head's
+    words with or without a page number ("INDEX", "604 SUBJECT INDEX", "1916 LITERAT U RE CITED IN SUPPLEMENT"), or as a
+    page number alone with no other line at its height."""
+    out, by_pg = set(), {}
+    for i, l in enumerate(lines): by_pg.setdefault(l['pg'], []).append(i)
+    for pg, ii in by_pg.items():
+        if len(ii) < 3: continue
+        top, bot = min(lines[i]['top'] for i in ii), max(lines[i]['bottom'] for i in ii)
+        band = [i for i in ii if lines[i]['top'] <= top + max(2.0, lines[i]['bottom'] - lines[i]['top'])
+                or lines[i]['bottom'] >= bot - max(2.0, lines[i]['bottom'] - lines[i]['top'])]
+        t_ = {i: re.sub(r'\s+', '', txt[i]).lower() for i in band}
+        words = {i for i in band if EDGE_HEAD.match(t_[i])}
+        out |= words
+        for i in band:
+            l = lines[i]
+            if i not in words and EDGE_NUM.match(t_[i]) and not any(
+                    j != i and j not in words and min(l['bottom'], lines[j]['bottom']) - max(l['top'], lines[j]['top']) > 0 for j in ii):
+                out.add(i)                           # alone at its height, or beside the running head's words
+    return out
+
 def read_entries(kind, units, text_of, author_heads=False, visual=None):
     """The section's printed entries, read from its lines. kind 'bib': an entry starts at a line on its column's margin and
     runs through the indented lines under it (a hanging indent). kind 'index': a main entry starts on the margin, a
@@ -392,6 +416,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     numbered = kind == 'bib' and len(nums) >= max(3, NUM_LINES * len(m0)) and \
         sum(1 for a, b in zip(nums, nums[1:]) if b == a + 1) >= NUM_SHARE * (len(nums) - 1)   #   references set either way)
     last_num = max((i for i in m0 if NUM_LEAD.match(txt[i])), default=-1)
+    edge = edge_heads(lines, txt)
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
         t = txt[i]
@@ -401,7 +426,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
         prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
         return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
     for i, l in enumerate(lines):
-        if i in auth or is_sub(i) or running_head(txt[i]):        # a running head the auto-tagger put in a paragraph (Sample T14, p.214):
+        if i in auth or i in edge or is_sub(i) or running_head(txt[i]):        # a running head the auto-tagger put in a paragraph (Sample T14, p.214):
             ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue   #   a paragraph of its own, never wrapped
         new = lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
                               or (i > last_num and txt[i - 1].endswith('.') and (bio_like(txt[i]) or not bib_signal(txt[i]))))
