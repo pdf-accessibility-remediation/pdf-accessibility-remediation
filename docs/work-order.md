@@ -235,7 +235,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   Grants Issued by the", the first line of a title in an index of titles) is not a heading, so it never starts a second
   index.
 - **Entries must line up with the printed ones.** A bibliography's hanging indent shows where each entry begins: a line at
-  the column's left margin starts one, an indented line continues it. Each paragraph is checked against that: it must
+  the column's left margin starts one, an indented line continues it (with two indent steps, as in an author-date list,
+  both continue it; a list item's label is read with its body, so a number on the margin starts the item). Each
+  paragraph is checked against that: it must
   begin at the margin, hold no further line at the margin, and the next paragraph must begin at the margin too. Only such
   paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
   than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
@@ -259,11 +261,13 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
   its own, never wrapped. An author-date list (the author on the margin, each work one step in and led by its year, its
   turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
-  12-line limit applies to each work. A list the auto-tagger made inside the section (years as labels, items cutting
-  across the entries) is taken apart into the rebuilt paragraphs, and its emptied list, item, label and body tags removed,
-  only when every item lies inside the section, the items hold only labels and bodies, nothing in it carries spoken text,
-  alt text, an ID or a second language, and every part of it moves (else the section stays as it was, the reason
-  recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
+  12-line limit applies to each work. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
+  set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
+  the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
+  and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
+  then taken in, and must be in the section planned again), the items hold only labels and bodies, nothing in it carries
+  spoken text, alt text, an ID or a second language, and every part of it moves (else the section stays as it was, the
+  reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). Before anything is written: at least 90% of the lines must sit on the margin or an indent
   step, no entry may run past 12 lines, and the book is planned again with the rebuilt paragraphs in place, which must
   then take the section (the same count, signal and length tests as any section). An entry whose run also holds part of

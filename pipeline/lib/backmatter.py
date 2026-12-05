@@ -92,6 +92,9 @@ def repeated_head(text, head_text, page, head_page):
 YEAR = re.compile(r'(?<!\d)(?:1[5-9]\d\d|20[0-2]\d)[a-z]?(?!\d)')
 YEAR_LEAD = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)(?!\d)|^n\.\s?d\.', re.I)   # a work led by its year (OCR: "i960";
                                                  #   read on norm()'s text, which has no spaces)
+NUM_LEAD = re.compile(r'^[\[(]?(\d{1,3})[\]).]')   # an entry led by its number ("(1)", "12.", "[3]"), on norm()'s text
+NUM_SHARE = 0.8                                  # numbered: this share of the numbers one up from the last
+NUM_LINES = 0.25                                 #   and at least this share of the margin lines numbered (flush turnovers)
 AD_SHARE = 0.8                                   # author-date: this share of the first-step lines led by a year
 DASH = re.compile(r'^\s*(?:[—–-]{2,}|[⸺⸻]|_{3,})')
 CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
@@ -296,17 +299,22 @@ def read_entries(kind, units, text_of):
     one = [i for i in range(len(lines)) if lv[i] == 1]   # author-date (Sample T14, T3): the author on the margin, each work one
     ad = kind == 'bib' and nsteps == 2 and len(one) >= 3 and sum(1 for i in one if YEAR_LEAD.match(txt[i])) >= AD_SHARE * len(one)   # step in,
                                                      #   led by its year, its turnovers a step further: one entry per author block
+    m0 = [i for i in range(len(lines)) if lv[i] == 0]   # a numbered list ("(1)", "12."): a margin line that isn't numbered is
+    nums = [int(NUM_LEAD.match(txt[i]).group(1)) for i in m0 if NUM_LEAD.match(txt[i])]   #   a turnover (Sample T1: numbered
+    numbered = kind == 'bib' and len(nums) >= max(3, NUM_LINES * len(m0)) and \
+        sum(1 for a, b in zip(nums, nums[1:]) if b == a + 1) >= NUM_SHARE * (len(nums) - 1)   #   references set either way)
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
         t = txt[i]
         if not t or len(t) > SUBHEAD_MAX or t.endswith('.') or bib_like(t) or index_signal(t): return False
+        if numbered and NUM_LEAD.match(t): return False   # "(4) A. Benvenuti, et al., Phys. Rev. 34;": a numbered entry
         nxt_new = i + 1 >= len(lines) or lv[i + 1] == 0
         prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
         return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
     for i, l in enumerate(lines):
         if is_sub(i):
             ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue
-        new = lv[i] == 0
+        new = lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i])))
         if kind == 'index' and lv[i] == 1:
             new = nsteps >= 2 or bool(PAGE_REF.search(txt[i - 1]) if i else True)
         if new or cur is None:

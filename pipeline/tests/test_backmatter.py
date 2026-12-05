@@ -3,7 +3,7 @@ lib/backmatter.py's detection on made-up blocks, then apply.py + verify.py on ti
 
     python -m pytest tests/test_backmatter.py -q
 """
-import os, sys, json
+import os, re, sys, json
 import pikepdf
 import pytest
 
@@ -892,3 +892,63 @@ def test_a_list_carrying_spoken_text_is_never_dissolved(tmp_path):
     assert bm['bib_entries'] == 0 and not bm.get('rebuilt')
     assert [r['rebuild']['why'] for r in bm['refused'] if r.get('rebuild')] == ['list_spoken_text']
     assert shape(out) == shape(src)
+
+# ------------------------------------------------------------------ review 08 §3 A: numbered and nested lists (Sample T1, T15)
+def test_read_entries_keeps_a_numbered_list_s_margin_turnovers_with_their_entry():
+    """A numbered list set flush left: "(2) H. Georgi … 1494" then "(1972)." on the margin. Only a numbered line starts
+    an entry; a hanging list with numbers reads the same."""
+    flush = [('(1) T. Eichten, et al., Phys. Lett. 46B, 281 (1973).', 72, 100), ('(2) H. Georgi and S. Glashow, Rev. 28, 1494', 72, 112),
+             ('(1972).', 72, 124), ('(3) see also, B. Barish, et al., PRL 32, 1387.', 72, 136), ('(4) A. Benvenuti, et al., Phys. Rev. 34;', 72, 148),
+             ('A. Benvenuti, Proceedings, Paris, 1975.', 72, 160)]
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in flush]), _txt)
+    assert [e['lines'] for e in r['entries']] == [1, 2, 1, 2]
+    plain = [(re.sub(r'^\(\d\) ', '', t), x, y) for t, x, y in flush]                            # no numbers: margin lines start
+    assert [e['lines'] for e in BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in plain]), _txt)['entries']] == [1] * 6
+
+def _numlist(items, nested_at=None):
+    """A numbered list: each item an Lbl "(n)" on the margin and an LBody 27 points in (its turnovers under its text)."""
+    bl = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}, {'S': 'L', 'key': 'L1', 'page': 4}]
+    for k, lines in enumerate(items, 1):
+        bl += [{'S': 'LI', 'key': f'LI{k}', 'in': 'L1', 'page': 4}, {'S': 'Lbl', 'in': f'LI{k}', 'text': f'({k})', 'page': 4}]
+        if k == nested_at:                           # the auto-tagger nested a list in this item's body (Sample T15)
+            bl += [{'S': 'LBody', 'key': f'LB{k}', 'in': f'LI{k}', 'page': 4}, {'S': 'P', 'in': f'LB{k}', 'lines': [(27, lines[0])], 'page': 4},
+                   {'S': 'L', 'key': 'N1', 'in': f'LB{k}', 'page': 4}, {'S': 'LI', 'key': 'NI', 'in': 'N1', 'page': 4},
+                   {'S': 'LBody', 'in': 'NI', 'lines': [(27, t) for t in lines[1:]], 'page': 4}]
+        else: bl.append({'S': 'LBody', 'in': f'LI{k}', 'lines': [(27, t) for t in lines], 'page': 4})
+    return bl
+
+NUMREFS = [['T. Eichten, et al., Phys. Lett. 46B, 281 (1973).'], ['H. Georgi and S. Glashow, Phys. Rev. Lett. 28,', '1494 (1972).'],
+           ['B. Barish, et al., PRL 32, 1387 (1974).'], ['A. Benvenuti, et al., Phys. Rev. Lett. 34, 419 (1975);', 'Proceedings, Paris, 1975.'],
+           ['A. Asratyan, et al., IHEP Preprint 75-105 (1975).'], ['R. Barnett, Fermilab Conf. 75/71-THY (1975),', 'presented at this conference.']]
+
+def test_a_numbered_list_whose_items_are_the_entries_is_tagged_in_place(tmp_path):
+    """Sample T1 (p.292): the labels on the margin, the text and its turnovers 27 points in. Read with its labels, each
+    item lines up: BibEntry in each LBody, the list kept, nothing rebuilt."""
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, _numlist(NUMREFS)))
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 6 and not bm['refused'] and not bm.get('rebuilt'), bm
+    assert shape(out)[1][4:] == [('H1', []), ('L', [('LI', [('Lbl', []), ('LBody', [('BibEntry', [])])])] * 6)]
+
+def test_a_numbered_list_with_a_nested_list_and_items_cut_across_is_dissolved_whole(tmp_path):
+    """Sample T15 (p.298), T3 and T1 (p.318): the labels hold each entry's first line, the bodies its turnovers, but one
+    body runs on into the next entry and another holds a nested list; the outer list and the nested one are taken apart
+    together into one paragraph per entry."""
+    LI = lambda k: [{'S': 'LI', 'key': f'LI{k}', 'in': 'L1', 'page': 4}]
+    bl = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}, {'S': 'L', 'key': 'L1', 'page': 4}] + \
+        LI(1) + [{'S': 'Lbl', 'in': 'LI1', 'text': '(1) T. Eichten, et al., Phys. Lett. 46B, 281 (1973).', 'page': 4}] + \
+        LI(2) + [{'S': 'Lbl', 'in': 'LI2', 'text': '(2) H. Georgi and S. Glashow, Phys. Rev. Lett. 28,', 'page': 4},
+                 {'S': 'LBody', 'in': 'LI2', 'lines': [(27, '1494 (1972).'), (0, '(3) B. Barish, et al., PRL 32, 1387 (1974).')], 'page': 4}] + \
+        LI(3) + [{'S': 'Lbl', 'in': 'LI3', 'text': '(4) A. Benvenuti, et al., Phys. Rev. Lett. 34, 419 (1975);', 'page': 4},
+                 {'S': 'LBody', 'key': 'LB3', 'in': 'LI3', 'page': 4}, {'S': 'P', 'in': 'LB3', 'lines': [(27, 'Proceedings, Paris, 1975.')], 'page': 4},
+                 {'S': 'L', 'key': 'N1', 'in': 'LB3', 'page': 4}, {'S': 'LI', 'key': 'NI', 'in': 'N1', 'page': 4},
+                 {'S': 'LBody', 'in': 'NI', 'lines': [(0, '(5) A. Asratyan, et al., IHEP Preprint 75-105 (1975).')], 'page': 4}] + \
+        LI(4) + [{'S': 'Lbl', 'in': 'LI4', 'text': '(6) R. Barnett, Fermilab Conf. 75/71-THY (1975),', 'page': 4},
+                 {'S': 'LBody', 'in': 'LI4', 'lines': [(27, 'presented at this conference.')], 'page': 4}]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    out, log, ver = go(tmp_path, src)
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 6 and not bm['refused'], bm
+    (r,) = bm['rebuilt']
+    assert r['entries'] == 6 and r['lists_dissolved'] == 1
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 6]    # both lists, their items and labels gone
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
