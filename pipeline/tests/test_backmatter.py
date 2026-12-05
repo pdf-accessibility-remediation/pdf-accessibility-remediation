@@ -975,3 +975,43 @@ def test_a_list_running_past_the_section_is_taken_apart_and_its_last_item_left_a
     assert bm['rebuilt'][0]['lists_dissolved'] == 1
     assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 5, ('P', [])]
     assert ver['backmatter']['problems'] == 0
+
+def test_a_running_head_with_a_separator_is_a_running_head_and_never_inside_an_entry():
+    """Sample T14 (p.214): "References • 201", carried by an auto-tagger's paragraph across the page break."""
+    assert BM.running_head('References • 201') and BM.running_head('201 | Index') and not BM.running_head('Fruin, W. Mark 1983')
+    rows = [('Fujishima Shigeru', 57, 700, 213), ('1960 Toiretto bucho. Tokyo: Bungei.', 66, 712, 213),
+            ('References • 201', 282, 40, 214), ('Gamst, Frederick C.', 57, 60, 214), ('1980 The Hoghead. New York: Holt.', 66, 72, 214),
+            ('Geertz, Clifford', 57, 84, 214), ('1973 The Interpretation of Cultures.', 66, 96, 214)]
+    r = BM.read_entries('bib', _words(rows), _txt)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == [('entry', 2), ('head', 1), ('entry', 2), ('entry', 2)]
+
+def test_a_first_entry_with_no_citation_signal_is_read_with_its_turnover(tmp_path):
+    """Sample T1 (p.571): the first entry's first line has no year ("Aharonov and Bohm 59--Y. Aharonov and D. Bohm,"), its
+    turnover sits in the next paragraph; the rebuild reads them together, never the turnover as an entry of its own."""
+    lines = [[(0, 'Abe and Baker 98--K. Abe and L. Baker,')], [(18, 'Tales of the Coast. Honolulu, 1998.'), (0, 'Chang 87--M. Chang, Field Notes.')],
+             [(18, 'Tokyo: North Books, 1987.'), (0, 'Davis 11--P. Davis, A Reader.')], [(18, 'New York: Hill, 2011.'), (0, 'Evans 75--R. Evans, The Sea Wall.')],
+             [(18, 'London: Grey Books, 1975.')]]
+    bl = BODY + [{'S': 'H1', 'text': 'References', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in lines]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 4 and not bm['refused'], json.dumps(bm)
+    assert bm['rebuilt'][0]['paragraphs'] == 5 and shape(out)[1][5:] == [('P', [('BibEntry', [])])] * 4
+
+def test_a_list_with_an_element_id_nothing_names_is_still_dissolved(tmp_path):
+    """Sample T15, T28: the auto-tagger gives its lists an /ID that nothing refers to; it goes with the list."""
+    src = book(str(tmp_path / 'a.pdf'), 4, _ad_list())
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        L = next(e for e in pdf.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == pikepdf.Name.L)
+        L.ID = pikepdf.String('2678'); pdf.Root.StructTreeRoot.IDTree = pikepdf.Dictionary(Names=pikepdf.Array([pikepdf.String('2678'), L]))
+        pdf.save(src)
+    out, log, ver = go(tmp_path, src)
+    assert log['backmatter']['bib_entries'] == 5 and log['backmatter']['rebuilt'][0]['lists_dissolved'] == 1
+    with pikepdf.open(out) as pdf:                   # the ID tree left with no name pointing outside the tree
+        assert list(pdf.Root.StructTreeRoot.IDTree.get('/Names', [])) == []
+
+def test_an_author_name_tagged_as_a_heading_never_ends_a_bibliography():
+    """Sample T3: works listed under each author, the author's name tagged H2-H4 by the auto-tagger."""
+    for t in ('Frey, R.', 'Froggatt, W. W.', 'Frota-Pessoa, O.', 'Frey, R., Tiensuu, L., and Stora, R.'):
+        assert BM.inert_heading(t, 'bib') and not BM.inert_heading(t, 'index')
+    for t in ('Conclusion, Part II', 'Smith, John', 'Bibliography', 'Chapter 3. Frey, R.'):
+        assert not BM.inert_heading(t, 'bib')

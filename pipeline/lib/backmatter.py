@@ -53,7 +53,8 @@ def running_heading(text):
     ("336 Works Cited", "Index to Loanwords 183"): the heading's own text, else None."""
     m = RUNNING.match(norm(text))
     g = next((g for g in m.groups() if g and not g.strip().isdigit()), None) if m else None
-    return g.strip() if g is not None and heading_kind(g) is not None else None
+    g = g.strip(' \t•·|–—-:') if g is not None else None   # "References • 201" (Sample T14): the separator is not the heading's
+    return g if g and heading_kind(g) is not None else None
 def running_head(text):
     """A running head (running_heading()): never a heading, never an entry (normally an artifact by then). apply.py leaves it
     out of the blocks and gives plan() its page and text (`running`)."""
@@ -77,9 +78,15 @@ ENTRY_HEAD = re.compile(r',.*\d\s*[,;.)]?$')
 def inert_heading(text, kind=None):
     """A heading that never ends a section (#209 testing ground, auto-tagged books): a letter-group heading; numbers alone, a
     page number an auto-tagger tagged as a heading ("1740", OCR'd "18 13") or a line of page references ("459,480-485"); and
-    inside an index (kind 'index'), an index entry tagged as a heading ("ambigua, 8, 811"; a comma, then a number at the end)."""
+    inside an index (kind 'index'), an index entry tagged as a heading ("ambigua, 8, 811"; a comma, then a number at the end);
+    inside a bibliography (kind 'bib'), an author's name with initials (AUTHOR_NAME)."""
     t = norm(text)
-    return letter_heading(t) or bool(NUMBER.match(t)) or (kind == 'index' and len(t) <= 120 and bool(ENTRY_HEAD.search(t)))
+    return letter_heading(t) or bool(NUMBER.match(t)) or (kind == 'index' and len(t) <= 120 and bool(ENTRY_HEAD.search(t))) \
+        or (kind == 'bib' and len(t) <= 100 and bool(AUTHOR_NAME.match(t)))
+_NAME, _INI = r"[A-Z][\w’ʻ'-]+(?:[ -][A-Z][\w’ʻ'-]+)?", r"(?:[A-Z][a-z]?\.\s?)+"
+AUTHOR_NAME = re.compile(rf"^{_NAME},\s{_INI}(?:,\s{_NAME},\s{_INI})*(?:,?\s(?:and|&)\s{_NAME},\s{_INI})?$")
+#   ^ inside a bibliography, an author's name tagged as a heading ("Frey, R.", "Frey, R., Tiensuu, L., and Stora, R.": Sample
+#     T3, whose works are listed under each author): never ends the section; it stays a heading, never wrapped
 def repeated_head(text, head_text, page, head_page):
     """The section's own heading again on a later page, before anything ended the section: a running head an auto-tagger
     kept as a heading ("INDEX" over every index page, its page number tagged apart). Compared without case ("Subject Index",
@@ -129,7 +136,7 @@ IDX_GAP_PAGES, IDX_GAP_ENTRIES = 2, 3            # tier 1 index: a run ends at a
 # fishers 95%: entries split at a page break, and a few holding two), auto-tagged ones mostly don't (dakine 41%, significant
 # 44%, bringing 55%, transnational 70%; expedition 99%).
 ALIGN_MIN = 0.90                                 # a bibliography whose entries line up less than this is refused whole
-ALIGN_INDENT = (3.0, 40.0)                       # an indent, in points, from the column's left margin
+ALIGN_INDENT = (3.0, 50.0)                       # an indent, in points, from the column's left margin
 ALIGN_COLUMN_GAP = 60.0                          # line starts further apart than this are in different columns
 BIO = re.compile(r'^[^.,;:()“”"\[\]]{3,90}?\s(?:is|was|are|were|has|have|lives?|serves?|teaches|works)\s')
 BIO_CRED = re.compile(r'^[^.,;:()“”"]{3,60},\s*(?:PhD|Ph\.\s?D\.|MD|M\.D\.|EdD|JD|MPH|DrPH)\b')
@@ -313,8 +320,8 @@ def read_entries(kind, units, text_of):
         prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
         return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
     for i, l in enumerate(lines):
-        if is_sub(i):
-            ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue
+        if is_sub(i) or running_head(txt[i]):        # a running head the auto-tagger put in a paragraph (Sample T14, p.214):
+            ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue   #   a paragraph of its own, never wrapped
         new = lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
                               or (i > last_num and txt[i - 1].endswith('.') and (bio_like(txt[i]) or not bib_signal(txt[i]))))
         #   ^ after the last numbered entry, a line after a full stop that reads as a note (not a citation) starts its own
@@ -543,13 +550,16 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             if statistics.median(len(tx(e)) for e in es) > BIB_MEDIAN: refuse(k, 2, h, page, 'prose_length', len(es)); continue
             first = es[sig.index(True)]
             nref = len(out['refused'])
+            fi = es.index(first)                     # the rebuild also reads the paragraphs just before the first citation when
+            while fi and not norm(tx(es[fi - 1])).endswith(('.', ')')): fi -= 1   #   they end mid-sentence (Sample T1, p.571:
+            r_first = es[fi]                         #   "Aharonov and Bohm 59--Y. Aharonov and D. Bohm," then its turnover)
             ln = lined([e for k_, e in enumerate(es) if e >= first and not blocks[e].get('nowrap')
                         and not (k_ and bib_subhead(tx(e), tx(es[k_ - 1])))], 2, h, page, short_ok)
             if ln is None:
                 used.update(members)
                 if len(out['refused']) > nref and out['refused'][-1]['why'] == 'entries_not_aligned':
                     out['rebuild'].append({'kind': 'bib', 'refused': out['refused'][-1], 'head': h, 'members': members,
-                                           'entries': [e for e in es if e >= first]})
+                                           'entries': [e for e in es if e >= r_first]})
                 continue
             es2, good, arec = ln
             wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e))]

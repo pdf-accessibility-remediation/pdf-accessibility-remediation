@@ -266,7 +266,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
   and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
   then taken in, and must be in the section planned again), the items hold only labels and bodies, nothing in it carries
-  spoken text, alt text, an ID or a second language, and every part of it moves (else the section stays as it was, the
+  spoken text, alt text, an ID a table's header cells name, or a second language, and every part of it moves (else the section stays as it was, the
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
   `list_cannot_move`). Before anything is written: at least 90% of the lines must sit on the margin or an indent
   step, no entry may run past 12 lines, and the book is planned again with the rebuilt paragraphs in place, which must

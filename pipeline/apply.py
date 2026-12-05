@@ -5788,6 +5788,7 @@ def _bm_collect():
     def text(i): return etext(belem[i])
     return blocks, belem, rheads, text
 BM_LIST_PARTS = ('Lbl', 'LBody')
+BM_HDR = None                                        # the IDs table cells name in /Headers (_bm_lists), read once
 def _bm_lists(E, belem):
     """Review 08 §3 A (T3's and Sample T14's author-date layout): the lists an auto-tagger made inside a section (years as
     Lbl, the rest in LBody, items cutting across the printed entries). A list is dissolved by the rebuild only when its
@@ -5808,7 +5809,14 @@ def _bm_lists(E, belem):
             if _bm_type(par) == 'L': found = par
             cur = par
         return found
-    def bad(n_): return any(k_ in n_ for k_ in ('/ActualText', '/Alt', '/ID', '/E'))
+    global BM_HDR
+    if BM_HDR is None:                               # IDs a table cell's /Headers names: an element holding one is never removed
+        BM_HDR = set()
+        for n_, _ in all_elems():
+            h_ = table_attr(n_, '/Headers')
+            if isinstance(h_, pikepdf.Array): BM_HDR |= {bytes(x) for x in h_ if isinstance(x, pikepdf.String)}
+    def bad(n_):                                     # an /ID nothing names (an auto-tagger's, Sample T15, T28) goes with the list;
+        return any(k_ in n_ for k_ in ('/ActualText', '/Alt', '/E')) or ('/ID' in n_ and bytes(n_.ID) in BM_HDR)   # fix_index clears it
     def check(L, langs, inside, depth=0):
         if bad(L): return 'list_spoken_text'
         langs.add(str(L.get('/Lang', '')))
@@ -5981,7 +5989,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if left and cd['kind'] == 'bib' and took and min(left) > max(took) and all(backmatter.bio_like(vtext(i)) for i in left):
             xonly = xonly | {vg[i][1] for i in left if vg[i][0] == 'new'}; left = set()   #   entry, reading as a contributor's note
         if left:                                     # every rebuilt entry tagged in the section planned again, or nothing is written
-            fail('section_cut', entries=n_ent, taken=len(mine & took)); continue
+            fail('section_cut', entries=n_ent, taken=len(mine & took),
+                 not_tagged=[{'page': vb[i].get('page'), 'chars': len(vtext(i)), 'starts': vtext(i)[:40]} for i in sorted(left)[:5]]); continue
         todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly))
     for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
