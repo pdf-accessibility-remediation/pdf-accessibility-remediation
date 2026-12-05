@@ -321,7 +321,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 .ocr-pair pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; font-size: 13px; margin: 0; }
 .ocr-card ul { margin: 6px 0; padding-left: 20px; font-size: 14px; }
 @media (max-width: 800px) { .ocr-pair { grid-template-columns: 1fr; } }
-/* #210: a person's correction of a page's OCR text, typed beside the page image; attached as spoken text, never written into the OCR text */
+/* #210: a person's correction of a page's OCR text, typed beside the page image; written into the OCR text by the next apply (#215) */
 .ocr-fix { margin: 8px 0 0; } .ocr-fix pre { border-left: 3px solid var(--accept); padding-left: 8px; }
 .ocr-fix-acts { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .ocr-editor { margin: 8px 0 0; } .ocr-editor label { display: block; font-weight: 600; margin-bottom: 2px; }
@@ -662,8 +662,10 @@ if (SESSION && /^\d+$/.test(String(SESSION.from || ''))) {   // the session this
 // ---------------------------------------------------------------- OCR Text: the book's OCR text and a person's verdict on it
 // The text is shown as it is in the PDF (checklist note 3.1). The verdict is recorded at once, on its own (POST
 // /ocr-verdict), not with Finish: one per run, the latest wins. #210: a page whose text is wrong can be corrected beside its
-// image (POST /ocr-correction, at once, on its own); the next Finish attaches the person's text as spoken text, and the OCR
-// text itself is never changed. OCR-only mode (review_ocr.py --serve) is this section alone.
+// image (POST /ocr-correction, at once, on its own); the next Finish writes the person's words into the OCR text (#215; as
+// spoken text where the OCR font can't take them), the page image never changes, and the editor keeps showing the OCR text
+// as intake left it. Saving, changing or removing a correction after an approval sets the verdict back to Not Reviewed
+// (OCR.reset says why). OCR-only mode (review_ocr.py --serve) is this section alone.
 const OCR_ONLY = DATA.mode === 'ocr';
 let OCR = DATA.ocr || null, ocrPagesOpen = null;
 const OCR_TEXT = DATA.ocr_text || {};                  // 15: the first pages' text, with the page ({page: text}); the rest asked for
@@ -697,7 +699,7 @@ const fixOf = n => (OCR.corrections || []).find(c => c.page === n) || null;
 const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
 const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
 function fixState(c) {                                 // where a saved correction stands, in words
-  if (c.attached) return 'In the current result: screen readers read this text.';
+  if (c.attached) return 'In the current result: screen readers, search and copied text use these words.';
   if (c.left_out) return 'Not attached: this page\'s OCR text changed after the correction was made. Check it against the page image and save it again.';
   return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
 }
@@ -712,7 +714,9 @@ function fixBlock(p) {
       '<textarea id="' + id + '" data-page="' + p.page + '" maxlength="' + OCR.limits.text + '" spellcheck="false"' + ocrLang() + ' aria-describedby="' + id + '-help"' +
       (ed.text == null ? ' disabled' : '') + '></textarea>' +
       '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, in this order: it is the order a screen reader reads the page. ' +
-      'Screen readers then read your text in place of the OCR\'s; the OCR text and the page image stay as they are.' +
+      'Your words then take the place of the OCR\'s in the PDF\'s text, so screen readers, search and copied text use them; the page image stays as it is.' +
+      (OCR.current && OCR.current.verdict === 'approved' ? ' Saving a correction sets the verdict back to Not Reviewed: the approval was of the text before it.' : '') +
+      ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.' +
       (p.ai_reading || (c && c.ai_reading) ? ' The AI also read this page: your correction takes the place of its reading here.' : '') + '</div>' +
       '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
@@ -750,7 +754,7 @@ const textSeen = new IntersectionObserver(es => es.forEach(async e => {
 }), { rootMargin: '400px' });
 // #119 4b: CJK pages whose AI reading matched too few of the OCR's lines (a map, a newspaper, vertical text the OCR read
 // across). Each is shown beside its page image; ticked ones are approved with the verdict (Approved and "I can read …"),
-// and the next Finish attaches them as spoken text. The OCR text itself is never changed here.
+// and the next Finish attaches them as spoken text (a reading matching too few lines is not written into the OCR text).
 const DRAFTS = () => (OCR && OCR.cjk_drafts) || [];
 const readsLabel = () => (OCR.languages || {}).label || 'Chinese, Japanese or Korean';
 function draftsBlock() {
@@ -773,10 +777,11 @@ function renderOcr() {
   const fixes = OCR.corrections || [];
   let h = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><div class="ctx">' + OCR.what.map(esc).join(' ') +
     ' The text is shown as OCR read it. Approving it is one of the conditions for <b>Ready to Ship?</b> Where a page\'s text differs from its image, select ' +
-    '<b>Correct the Text</b> on that page: screen readers then read your text, and the OCR text and the page image stay as they are.</div>' +
+    '<b>Correct the Text</b> on that page: your words take the place of the OCR\'s in the PDF\'s text, and the page image stays as it is. ' +
+    'A correction saved, changed or removed after <b>Approved</b> sets the verdict back to Not Reviewed, so the corrected text is approved again.</div>' +
     (OCR.marks ? '<p class="ctx" id="ocrMarks">' + esc(OCR.marks.text) + (OCR.marks.pages.length ? ' ' + OCR.marks.pages.map(n =>   // #71
       '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>').join(', ') + '.' : '') + '</p>' : '') +
-    '<p class="cur-verdict"><b>Current Verdict:</b> ' + esc(verdictText(cur)) + '</p>' +
+    '<p class="cur-verdict"><b>Current Verdict:</b> ' + (!cur && OCR.reset ? 'Not Reviewed: ' + esc(OCR.reset) + '.' : esc(verdictText(cur))) + '</p>' +
     (fixes.length ? '<p class="ctx" id="ocrFixed"><b>Corrected Pages:</b> ' + fixes.map(c => '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a> (' +
       (c.attached ? 'in the current result' : c.left_out ? 'not attached: correct it again' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish Review</b>') + ')').join(', ') + '</p>' : '') +
     (hist.length ? '<details class="from-notes prev-verdicts"><summary>Previous Verdicts (' + hist.length + ')</summary><ul>' +
@@ -876,13 +881,16 @@ ocrBox.addEventListener('click', e => {
     const again = document.querySelector('#ocr-page-' + n + ' button.ocr-edit'); if (again) again.focus();
     return;
   }
+  const was = !!(OCR.current && OCR.current.verdict === 'approved');   // #215: a change after an approval resets it
+  const reset = r => was && r.ocr && !r.ocr.current ? ' The OCR text verdict is back to Not Reviewed: record a new verdict for the corrected text.' : '';
   if (b.classList.contains('ocr-save')) {
     const ed = ocrEdits[n]; if (!ed || ed.text == null) return;
-    return ocrPost(n, { text: ed.text }, r => 'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Screen readers read your text on PDF ' + n +
-      ' once it is attached, ' + whenAttached() + '.');
+    return ocrPost(n, { text: ed.text }, r => 'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Your words take the place of the OCR\'s on PDF ' + n +
+      ' once they are written into the PDF, ' + whenAttached() + '.' + reset(r));
   }
-  if (!confirm('Remove the correction of PDF ' + n + '? Screen readers then read the OCR text on this page, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.'))) return;
-  ocrPost(n, { remove: true }, () => 'Correction removed from PDF ' + n + '. Screen readers read the OCR text on this page again ' + whenAttached() + '.');
+  if (!confirm('Remove the correction of PDF ' + n + '? The PDF then keeps the OCR text on this page, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.') +
+      (was ? ' The OCR text verdict goes back to Not Reviewed.' : ''))) return;
+  ocrPost(n, { remove: true }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r));
 });
 // an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
 var ocrStopSaid = false;                               // the header's message says so: cleared once none is left
@@ -2059,7 +2067,8 @@ async function askFinish() {
          : ' Every word form under "Languages" is decided.') : '') +
     (SESSION && SESSION.reopened ? ' "Finish Review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
     (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish Review."' : '') +
-    (OCR && (OCR.corrections || []).length ? ' "Finish Review" attaches the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' as spoken text.' : '') + '</div>' +
+    (OCR && (OCR.corrections || []).length ? ' "Finish Review" writes the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' into the PDF\'s text; the page images stay as they are.' : '') +
+    (OCR && !OCR.current && OCR.reset ? ' The OCR text needs a new verdict: it was ' + esc(OCR.reset) + '.' : '') + '</div>' +
     '<label for="finName">Session Name</label><input type="text" id="finName" maxlength="80">' +
     '<label for="finNotes">Session Notes (optional)</label><textarea id="finNotes" maxlength="4000"></textarea>' +
     '<div class="buttons"><button type="button" data-f="back">Back</button>' + (n ? '<button type="button" data-f="left">Show "Not Reviewed"</button>' : '') +

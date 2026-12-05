@@ -941,7 +941,7 @@ def test_the_pages_name_no_files_or_commands():
     for s in ('workorder.json', 'review.json and review.md', 'editorial decision', 'This Session</h2>', '(Optional)'):
         assert s not in page, s
     assert "' The text is shown as OCR read it. Approving it is one of the conditions for <b>Ready to Ship?</b>" in page   # #210: corrected
-    assert 'the OCR text and the page image stay as they are' in page                                                  # beside it, never in it
+    assert 'your words take the place of the OCR\\\'s in the PDF\\\'s text, and the page image stays as it is' in page   # #215: written into the OCR text
     ss = [{'id': f'00{i}', 'from': 'ai' if i == 1 else f'00{i - 1}', 'status': 'applied', 'reviewer': 'K', 'date': '2026-10-31', 'counts': {}} for i in (1, 2, 3)]
     out = ''.join(H.review_card('.', {'review': {'session': '003', 'sessions': ss, 'pending': {'status': 'finished', 'session': '004', 'reviewer': 'K'}}}))
     assert 'review_workorder.py' not in out and 'select "Apply Session 4."' in out

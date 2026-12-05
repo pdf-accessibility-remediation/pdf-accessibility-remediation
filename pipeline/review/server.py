@@ -40,7 +40,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
     POST /ocr-correction {page, text, reviewer, remove}  → review/ocr.py record_correction() (#210): a page's text as the
                                  reviewer typed it from the scan (or, remove: taken back), written at once, on its own, as a
                                  verdict is; the text it was made from is read here (Text.flow), never sent by the page.
-                                 Finish Review's apply attaches it as spoken text (/ActualText)
+                                 Finish Review's apply writes it into the OCR text (#215)
     POST /close                  OCR-only mode (review_ocr.py --serve): Close Without a Verdict, the server stops
 
 Every request passes a gate: once the server is stopping (Ctrl+C, Stop, Finish done) a new one is refused, and serve()

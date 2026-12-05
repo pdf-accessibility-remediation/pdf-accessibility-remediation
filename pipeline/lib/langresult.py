@@ -18,6 +18,7 @@ WHY_WORDS = {
     'inside a Formula': 'Inside a formula, which is read by its alt text',
     'the page would look different': 'A tag here would change how the page looks',
     'page text rewritten from OCR: whole pieces of text only': 'On a page whose text is rewritten from OCR',
+    'text rewritten from OCR: whole pieces of text only': 'Part of a word whose text is rewritten from OCR',   # #215: that word only
     'rotated or vertical text: whole pieces of text only': 'In rotated or vertical text',
     'this text is not in the tag tree': 'This text is not tagged in the PDF',
     'the tag tree names this text twice': 'The PDF\'s tags name this text twice',

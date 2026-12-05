@@ -1,18 +1,20 @@
 """test_ocr_corrections.py: a person's corrections of a page's OCR text (#210), typed beside the page image on the review
-page and attached by apply.py as spoken text (/ActualText). Synthetic PDFs (test_cjk_page_readings.cjk_layer's
-OCRmyPDF-shaped layer, here with Latin words) and synthetic run folders; no model, nothing sent.
+page and written by apply.py into the OCR text (#215), or attached as spoken text (/ActualText) where the layer can't take
+them. Synthetic PDFs (test_cjk_page_readings.cjk_layer's OCRmyPDF-shaped layer, here with Latin words) and synthetic run
+folders; no model, nothing sent.
 
     python -m pytest tests/test_ocr_corrections.py -q
 
 What is tested: lib/ocrfix (the editor's text in drawing order, each OCR word's share of the corrected words, a stale
 base); review/ocr.py's writer (saved, reloaded and shown with the reviewer and the date; replaced and removed with the
 history kept; record.json's copy for a finished run; each refusal in the page's words, nothing written); apply.py (each
-OCR word the person changed gets the person's words as /ActualText; verify.py finds no change to the page image, the
-text, the fonts or the untagged text; next to the same run without the correction, the content differs only by those
-spans and the tag tree and the log's other steps are the same; a stale correction is left out and deferred; the AI's
-page reading of a corrected page is not attached); review.md's row and section; Ready to Ship waiting for a correction
-the PDF does not carry; Review Again naming the intake to apply.py; the review page's routes (/ocr/text's flow,
-/ocr-correction).
+OCR word the person changed is rewritten with the person's words at the same width; verify.py finds no change to the page
+image and no text change beyond the logged rewrites, the fonts readable; a font that can't be rewritten, and a share much
+longer than its word, get spoken text instead; a removed and an added word; a Review Again correction is not stale; a
+stale correction is left out and deferred; the AI's page reading of a corrected page is not attached); review.md's row
+and section; Ready to Ship waiting for a correction the PDF does not carry; Review Again naming the intake to apply.py;
+the review page's routes (/ocr/text's flow, /ocr-correction). The language tags, headings, bookmarks, the verdict reset
+and the language step: test_ocr_correction_lang.py, _heading.py, _reset.py, _languages.py.
 """
 import os, sys, json, random, subprocess, threading
 import pytest
@@ -149,7 +151,7 @@ def test_ready_to_ship_waits_for_a_correction_the_pdf_does_not_carry():
     fix['base'] = BASE
     assert 'could not be attached' in ocr_line([{'page': 1, 'attached': False, 'text_sha256': fix['text_sha256'], **base}])['text']
 
-# ------------------------------------------------------------------ apply.py: attached as spoken text, nothing else changed
+# ------------------------------------------------------------------ apply.py: written into the OCR text (#215), nothing else changed
 def run(script, *args, **env):
     r = subprocess.run([sys.executable, os.path.join(PIPE, script), *map(str, args)], cwd=PIPE, capture_output=True, text=True,
                        env=dict(os.environ, VERAPDF='off', **env))
@@ -200,29 +202,114 @@ def tree(path):
             return int(e) if isinstance(e, int) else repr(e)
         return walk(p.Root.StructTreeRoot.K), str(p.Root.get('/Lang'))
 
-def test_the_corrected_words_are_attached_as_spoken_text_and_nothing_else_changes(tmp_path):
+def run_texts(path):
+    """{MCID: its text} of page 1, as pdfplumber reads the characters (the OCR text itself, not spoken text)."""
+    from lib import plumb_fix  # noqa: F401
+    import pdfplumber, collections
+    out = collections.defaultdict(str)
+    with pdfplumber.open(path) as p:
+        for c in p.pages[0].chars:
+            if c.get('mcid') is not None: out[c['mcid']] += c['text']
+    return dict(out)
+
+def tz_around(path):
+    """The horizontal scaling set before each word of the OCR layer, in drawing order (100 unless a rewrite changed it)."""
+    out, tz = [], 100.0
+    for op, args in form_ops(path)[0]:
+        if op == 'Tz': tz = float(args[0].replace("Decimal('", '').replace("')", ''))
+        elif op == 'Tj': out.append(tz)
+    return out
+
+def test_the_corrected_words_are_written_into_the_ocr_text_and_nothing_else_changes(tmp_path):
+    """#215: on an OCRmyPDF layer each word the person changed is rewritten in place (no span), at its own width (Tz),
+    and listed in ocr_text_rewritten; verify allows exactly those changes."""
     src, out, log, v = corrected(tmp_path)
     r, = log['ocr_corrections']['pages']
     assert r['attached'] and (r['page'], r['reviewer'], r['date'], r['text_sha256']) == (1, 'Kim', '2026-12-03', ocrfix.sha(FIXED))
     assert r['base_sha256'] == ocrfix.sha(BASE)
-    assert r['changed'] == 2 and r['spans'] == r['operators'] == 2 and r['changes'] == [['qnick', 'quick'], ['jumpd', 'jumped']]
+    assert (r['changed'], r['rewritten'], r['spans'], r['operators']) == (2, 2, 0, 2) and r['changes'] == [['qnick', 'quick'], ['jumpd', 'jumped']]
     ops, acts = form_ops(out)
-    assert acts == ['quick ', 'jumped ']                                           # each word with its own space
+    assert acts == []                                                              # no spoken-text span
+    assert run_texts(out) == {0: 'The ', 1: 'quick ', 2: 'brown ', 3: 'fox ', 4: 'jumped ', 5: 'over ', 6: 'the ', 7: 'lazy ', 8: 'dog. '}
     t = page_text(out)
-    assert 'quick' in t and 'jumped' in t and 'qnick' not in t                     # what a screen reader is given
-    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []      # the page image and the OCR text: unchanged
-    assert v['untagged_chars'] == 0 and v['actual_text_spans'] == {'original': 0, 'result': 2}
+    assert 'quick' in t and 'jumped' in t and 'qnick' not in t and 'jumpd' not in t   # search, selection and copying get them
+    assert log['ocr_text_rewritten'] == {'1': [['qnick ', 'quick '], ['jumpd ', 'jumped ']]}
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []      # the page image unchanged; the text check
+    assert v['ocr_text_rewritten'] == {'pages': [1], 'words': 2}                   # allows exactly the logged rewrites
+    assert v['untagged_chars'] == 0 and v['actual_text_spans'] == {'original': 0, 'result': 0}
     assert not any(v['fonts'][k] for k in v['fonts'])                             # no font problems
-    # next to the same apply without the correction: only the spans differ; the tag tree and the other steps are the same
+    tz = tz_around(out)                                                            # each word keeps its width: jumped (7
+    assert tz[1] == 100 and abs(tz[4] - 100 * 6 / 7) < 0.01 and all(x == 100 for k, x in enumerate(tz) if k not in (4,))   # codes) in jumpd's 6
+    # next to the same apply without the correction: the tag tree and the other steps are the same
     _, plain, log0, v0 = corrected(tmp_path, attach=False, name='plain')
     assert 'ocr_corrections' not in log0 and form_ops(plain)[1] == []
-    assert without_spans(ops) == form_ops(plain)[0]
     assert tree(out) == tree(plain) == tree(src)
-    assert log['ocr_text_rewritten'] == {}                                         # spans only: no OCR text rewritten in place
     skip = {'ocr_corrections', 'ocr_text_rewritten', 'applied', 'environment', 'paths'}
     assert {k: x for k, x in log.items() if k not in skip} == {k: x for k, x in log0.items() if k not in skip}
     assert {k: n for k, n in log['applied'].items() if 'corrected by a person' not in k} == log0['applied']
+    assert log['applied']['OCR text corrected by a person: written into the OCR text'] == 2
+
+def bfrange_layer(path):
+    """The synthetic layer with its ToUnicode written as ranges (bfrange): a font _ocr_font_map does not rewrite."""
+    import re as _re
+    cjk_layer(path, lines=LINES)
+    with pikepdf.open(path, allow_overwriting_input=True) as p:
+        xo = next(x for x in p.pages[0].Resources.XObject.values() if x.get('/Subtype') == '/Form')
+        f = xo.Resources.Font.F1; tu = f.ToUnicode.read_bytes().decode('latin-1')
+        pairs = _re.findall(r'<([0-9A-F]{4})> <([0-9A-F]+)>', tu.split('beginbfchar')[1])
+        body = f'{len(pairs)} beginbfrange\n' + ''.join(f'<{a}> <{a}> <{b}>\n' for a, b in pairs) + 'endbfrange\n'
+        f.ToUnicode.write(_re.sub(r'\d+ beginbfchar.*endbfchar\n', body, tu, flags=_re.S).encode('latin-1'))
+        p.save(path)
+    return path
+
+def test_a_word_in_a_font_that_cannot_be_rewritten_gets_spoken_text(tmp_path):
+    bfrange_layer(str(tmp_path / 'src.pdf'))
+    src, out, log, v = corrected(tmp_path)
+    r, = log['ocr_corrections']['pages']
+    assert (r['rewritten'], r['spans']) == (0, 2) and form_ops(out)[1] == ['quick ', 'jumped ']
+    assert log['ocr_text_rewritten'] == {} and run_texts(out) == run_texts(src)    # the OCR text as it was
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['actual_text_spans'] == {'original': 0, 'result': 2}
     assert log['applied']['OCR text corrected by a person: attached as spoken text'] == 2
+
+def test_a_removed_word_and_an_added_word_are_both_rewritten(tmp_path):
+    """"lazy" taken out (its word becomes a space) and "big" added before "jumped" (lib/ocrfix.plan gives it, with jumped,
+    to the misread "jumpd": the share "big jumped" fits that word's width)."""
+    src, out, log, v = corrected(tmp_path, text=FIXED.replace('fox ', 'fox big ').replace('lazy ', ''))
+    r, = log['ocr_corrections']['pages']
+    assert (r['rewritten'], r['spans']) == (3, 0) and r['changes'] == [['qnick', 'quick'], ['jumpd', 'big jumped'], ['lazy', '']]
+    t = run_texts(out)
+    assert t[4] == 'big jumped ' and t[7].strip() == '' and ' '.join(''.join(t[k] for k in sorted(t)).split()) == 'The quick brown fox big jumped over the dog.'
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['ocr_text_rewritten']['words'] == 3
+
+def test_a_share_much_longer_than_its_word_gets_spoken_text_not_a_rewrite(tmp_path):
+    """A line the OCR missed, typed in by the person: lib/ocrfix.plan gives it to the word before it ("dog."), and one
+    word's width can't hold it: that word gets spoken text; the other changed words are still rewritten."""
+    missed = ' A line the OCR missed altogether.'
+    src, out, log, v = corrected(tmp_path, text=FIXED + missed)
+    r, = log['ocr_corrections']['pages']
+    assert (r['rewritten'], r['spans'], r['long_shares']) == (2, 1, 1)
+    assert form_ops(out)[1] == ['dog.' + missed + ' ']
+    assert run_texts(out)[8] == 'dog. ' and log['ocr_text_rewritten'] == {'1': [['qnick ', 'quick '], ['jumpd ', 'jumped ']]}
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []
+
+def test_share_fits_the_measured_limit():
+    src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
+    ns = {}; exec(src[src.index('SHARE_RATIO, SHARE_EXTRA'):src.index('def _ocr_corrections')], ns)   # the rule alone
+    fits = ns['share_fits']
+    assert fits('jumpd', 'jumped') and fits('a', 'ʻao') and fits('rnalarna', 'mālama') and fits('fox', 'fox big')
+    assert not fits('dog.', 'dog. A line the OCR missed altogether.') and not fits('to', 'to the house')
+
+def test_a_review_again_correction_is_not_stale_after_an_earlier_rewrite(tmp_path):
+    """The editor and apply.py's stale check read the run's input (the OCR text as it was), never a result that already
+    carries a rewrite: a correction changed on Review Again, made against the same text, is attached again."""
+    src, out, log, _ = corrected(tmp_path)
+    t = O.Text(src); assert t.flow(1) == BASE; t.close()                             # the editor reads the input
+    t = O.Text(out); after = t.flow(1); t.close()
+    assert after != BASE and 'quick' in after                                        # (the result holds the rewrite)
+    _, out2, log2, v2 = corrected(tmp_path, text=FIXED.replace('lazy', 'sleepy'), name='again')
+    r, = log2['ocr_corrections']['pages']
+    assert r['attached'] and r['base_sha256'] == ocrfix.sha(BASE) and r['changes'][-1] == ['lazy', 'sleepy']
+    assert v2['text_pages_changed'] == [] and run_texts(out2)[7] == 'sleepy '
 
 def test_a_correction_made_from_other_ocr_text_is_left_out_and_deferred(tmp_path):
     src, out, log, v = corrected(tmp_path, base='A different page of the book altogether, read again by someone')
@@ -235,7 +322,7 @@ def test_the_ais_page_reading_is_not_attached_on_a_page_a_person_corrected(tmp_p
     wo = {'page_readings': [{'page': 1, 'text': 'The qnick brown fox jumpd over the lazy dog.'}]}
     _, out, log, _ = corrected(tmp_path, wo=wo)
     assert log['page_readings'] == [] and log['ocr_corrections']['page_readings_not_attached'] == [1]
-    assert form_ops(out)[1] == ['quick ', 'jumped ']
+    assert run_texts(out)[1] == 'quick ' and run_texts(out)[4] == 'jumped '
 
 def test_review_md_names_the_pages_who_corrected_them_and_what_changed(tmp_path):
     R, A = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A.mkdir()
@@ -248,7 +335,8 @@ def test_review_md_names_the_pages_who_corrected_them_and_what_changed(tmp_path)
     run('verify.py', src, R / 'book.pdf')
     run('report.py', R, A, '--keep')
     md = (R / 'review.md').read_text(encoding='utf-8')
-    assert '| OCR text corrected by a person | OK | 1 page corrected beside the page image and attached as spoken text, 3 OCR text pieces' in md
+    assert '| OCR text corrected by a person | OK | 1 page corrected beside the page image and written into the OCR text, 3 OCR text pieces' in md
+    assert 'as spoken text' not in md.split('| OCR text corrected by a person |')[1].split('\n')[0]   # every piece rewritten here
     assert '### 1. OCR Text Corrected by a Person (1 page)' in md and '| PDF 1 | Kim on December 3, 2026 | 3 | ' in md
     assert 'qnick → quick' in md and 'lazy → la/zy' in md                         # a "|" typed in a word can't end the table cell
     assert json.load(open(R / 'record.json'))['apply']['ocr_corrections']['pages'][0]['attached'] is True

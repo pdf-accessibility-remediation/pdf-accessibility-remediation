@@ -533,6 +533,8 @@ def intake_rows():
             if isinstance(v, dict):                    # recorded on the review page or with review_ocr.py
                 good, text = G0.ocr_verdict_row(v)
                 rows.append((G0.OCR_ROW, ok(good), text))
+            elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: corrected after the approval
+                rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
             else: rows.append(('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not yet reviewed '
                                '(checklist rule 2; record a verdict on the review page\'s OCR Text section)'))
     if not (o and o.get('pages_with_ocr_text')) and G0.ocr_layer_flagged(intake):   # the existing OCR layer needs the approval
@@ -540,6 +542,8 @@ def intake_rows():
         if isinstance(v, dict):
             good, text = G0.ocr_verdict_row(v)
             rows.append((G0.OCR_ROW, ok(good), text))
+        elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):
+            rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
         else:
             mm = G0.marks_missing(intake)              # #71: how much of the marks the layer lacks, and where
             rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not yet '
@@ -593,8 +597,11 @@ checks = [
         + (f' · not read by the AI: {pgs(cjk_unread)}' if (prd_cjk or cjk_read) and cjk_unread else ''))]
       if pr_listed_cjk or prd_cjk else []),
     *([('OCR text corrected by a person', ok(not ocx_off),                                                         # #210
-        (f'{len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"} corrected beside the page image and attached as spoken text, '
-         f'{sum(x.get("changed") or 0 for x in ocx_on)} OCR text pieces given the corrected words ({_by(ocx_on)}); the OCR text and the page image are unchanged'
+        (f'{len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"} corrected beside the page image and written into the OCR text, '
+         f'{sum(x.get("changed") or 0 for x in ocx_on)} OCR text pieces given the corrected words ({_by(ocx_on)})'
+         + (lambda n_sp: f', {n_sp} of them as spoken text (the OCR text\'s font can\'t take the letters, or the words are much longer than OCR\'s)'
+            if n_sp else '')(sum(x.get('spans') or 0 for x in ocx_on))                                      # #215
+         + '; the page image is unchanged'
          if ocx_on else 'no correction was attached')
         + (f' · not attached: {pgs([x["page"] for x in ocx_off])} (the page has no tagged OCR text, or its OCR text is not the text the correction '
            'was made from): correct them again on the review page' if ocx_off else '')

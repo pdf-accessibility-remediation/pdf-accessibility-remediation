@@ -62,6 +62,16 @@ def ocr_verdict_row(v):
         return False, f'{SENT}{" (" + v["to"] + ")" if v.get("to") else ""} by {who}' + (f': {v["reason"]}' if v.get('reason') else '')
     return v.get('verdict') == 'approved', f'{"approved" if v.get("verdict") == "approved" else "not approved"} by {who}: {v.get("reason")}'
 
+RESET_DONE = {'saved': 'saved', 'edited': 'changed', 'removed': 'removed'}
+def ocr_reset_words(r, labels=None):
+    """#215: why OCR Text Approval reads Not Reviewed again, in plain words, from intake review.ocr_text_reset (review/ocr.py):
+    a person's correction of the OCR text saved, changed or removed after the approval. The corrected words are written
+    into the OCR text, so the approval was of other text. None without a reset."""
+    if not isinstance(r, dict): return None
+    a = r.get('approved') or {}
+    return (f'approved by {a.get("reviewer")} on {D.day(a.get("date"))}, then a correction of {pages_text([r.get("page")], labels)} was '
+            f'{RESET_DONE.get(r.get("action"), "changed")} by {r.get("reviewer")} on {D.day(r.get("date"))}: the corrected text needs a new approval')
+
 def corrections_waiting(intake, record):
     """#210: the corrections of the OCR text (intake review.ocr_corrections, review/ocr.py) the PDF on disk does not carry,
     as (waiting, left_out): waiting, the pages not in record.json apply.ocr_corrections as attached with the same text
@@ -381,6 +391,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         elif isinstance(v, dict):
             ocr_ok = v.get('verdict') == 'approved'
             ocr_txt = f'{"Approved" if ocr_ok else "Not Approved"} ({v.get("reviewer")} on {D.day(v.get("date"))})'
+        elif ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: a correction after the approval
+            ocr_ok, ocr_txt = False, f'Not Reviewed ({ocr_reset_words(intake["review"]["ocr_text_reset"], labels)})'
         else: ocr_ok, ocr_txt = False, ('Not Reviewed (' + '; '.join(x for x in [f'OCR text on {pages_text(ocr_pages, labels)}' if ocr_pages else None,
                                          f'the existing OCR layer is {ocr_layer_finding(intake)}' if flagged else None] if x) + ')')
         waiting, left_out = corrections_waiting(intake, record)   # #210: a person's corrections the PDF on disk doesn't carry

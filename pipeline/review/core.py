@@ -1460,7 +1460,7 @@ def add_form(wo, a, search, reviewer, tag, taken):
 
 def rewritten_pages(ai_wo, digest):
     """The pages apply.py rewrites from OCR (page readings, and the pages of OCR words given a reading): no language tag
-    on part of a run there."""
+    on part of a word there (#215: apply.py refuses part of a rewritten word only; the review predicts it page-wide)."""
     words = {w.get('id'): w for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict)}
     out = {r.get('page') for r in (ai_wo or {}).get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)}
     for w in (ai_wo or {}).get('ocr_words') or []:
@@ -1494,6 +1494,17 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     except Exception: walk = walk or {}
     rewritten = rewritten_pages(ai_wo, digest)
     words = lambda why, hd=False: langresult.why_words(why, hd)
+    _pc = {}
+    def part_on(pg, m, a, b):
+        """Part of its run, read from the review's PDF (only for rows on a page rewritten from OCR)."""
+        from . import addform
+        if pg not in _pc:
+            try:
+                from lib import plpages
+                if 'pl' not in _pc: _pc['pl'] = plpages.Pages(data.get('pdf'))
+                _pc[pg] = _pc['pl'].pages[pg - 1].chars
+            except Exception: _pc[pg] = None
+        return True if _pc[pg] is None else addform.part_of_run(_pc[pg], m, a, b)
     lp = (ai_wo or {}).get('language_parts') or {}
     forms = lp.get('forms') or []
     rows_of = collections.defaultdict(list)
@@ -1522,7 +1533,8 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
                 continue
             hit = next((walk[(pg, sg[0])] for sg in segs if (pg, sg[0]) in walk), None)
             if hit: lst.append({'id': pid, 'page': pg, 'why': words(hit[0], hit[1]), **({'heading': True} if hit[1] else {})})
-            elif pg in rewritten: lst.append({'id': pid, 'page': pg, 'why': words('page text rewritten from OCR: whole pieces of text only')})
+            elif pg in rewritten and any(part_on(pg, m, a, b) for m, a, b in segs):     # #215: whole words are tagged there
+                lst.append({'id': pid, 'page': pg, 'why': words('text rewritten from OCR: whole pieces of text only')})
             else:
                 rlg = next((local_rules[(pg, sg[0])] for sg in segs if (pg, sg[0]) in local_rules), None)
                 if rlg:

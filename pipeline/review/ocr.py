@@ -1,6 +1,6 @@
 """review/ocr.py: a person's verdict on a book's OCR text (sponsor checklist rule 2), a person's corrections of it page by
-page (#210), and what the review page shows of that text. No model, nothing sent, and the OCR text itself is never
-changed (checklist note 3.1): a correction is attached as spoken text (/ActualText) by apply.py.
+page (#210), and what the review page shows of that text. No model, nothing sent. apply.py writes a correction into the
+OCR text (#215; the page image never changes), so a correction saved after an approval asks for a new one.
 
     needed(intake)                      the gate's condition: intake added OCR text, or flagged the existing OCR layer
     check(fields, intake, pages)        a verdict as it will be recorded; raises ValueError with what is wrong
@@ -270,31 +270,35 @@ def write(R, intake, rec, v, say=print):
         rv = r.setdefault('review', {})
         old = rv.get('ocr_text_approved')
         if isinstance(old, dict): rv.setdefault('history', []).append(old)
-        rv['ocr_text_approved'] = v; rv.pop('approved_by', None)
-    def md(rec):
-        path = os.path.join(R, 'review.md')
-        good, words = ocr_verdict_row(v)
-        if rec.get('sections_version') == 1:           # review.md is drawn from record.json `sections`: change the row there
-            row = next((it for x in rec['sections'] for it in x['items'] if it.get('key') == f'check:{OCR_ROW}'), None)
-            if row is not None: row['text'] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; row.pop('parts', None)
-            else: say('note: review.md has no OCR review row; record.json and intake.json were updated')
-        elif os.path.exists(path):
-            lines = open(path, encoding='utf-8').read().split('\n'); hit = False
-            for i, l in enumerate(lines):
-                if l.startswith(f'| {OCR_ROW} |'): lines[i] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; hit = True
-            if not hit: say('note: review.md has no OCR review row; record.json and intake.json were updated')
-            return '\n'.join(lines)
-        return None
-    _store(R, intake, rec, put, say, md)
+        rv['ocr_text_approved'] = v; rv.pop('approved_by', None); rv.pop(RESET, None)   # a new verdict answers a reset (#215)
+    _store(R, intake, rec, put, say, lambda rec: _md_row(R, rec, *ocr_verdict_row(v), say))
+
+def _md_row(R, rec, good, words, say=print):
+    """review.md's text with its OCR review row given (good, words), or None when the row is drawn from record.json
+    `sections` (changed there)."""
+    path = os.path.join(R, 'review.md')
+    if rec.get('sections_version') == 1:           # review.md is drawn from record.json `sections`: change the row there
+        row = next((it for x in rec['sections'] for it in x['items'] if it.get('key') == f'check:{OCR_ROW}'), None)
+        if row is not None: row['text'] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; row.pop('parts', None)
+        else: say('note: review.md has no OCR review row; record.json and intake.json were updated')
+    elif os.path.exists(path):
+        lines = open(path, encoding='utf-8').read().split('\n'); hit = False
+        for i, l in enumerate(lines):
+            if l.startswith(f'| {OCR_ROW} |'): lines[i] = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; hit = True
+        if not hit: say('note: review.md has no OCR review row; record.json and intake.json were updated')
+        return '\n'.join(lines)
+    return None
 
 # ------------------------------------------------------------------ a person's corrections of a page's OCR text (#210)
 # Beside a page's image, the reviewer types the page's text as the scan prints it. One correction per page, the latest
 # wins, kept in intake.json (review.ocr_corrections, in page order; a replaced or removed one goes to
 # review.ocr_corrections_history) with who, when and the text it was made from (`base`: lib/ocrfix.flow), and in
-# record.json's copy of the intake. The OCR text itself is never changed: the next apply (Finish Review; apply.py's
-# APPLY_OCR_CORRECTIONS names this intake.json) gives the words that differ the corrected text as /ActualText spans.
-# Written at once, like a verdict, under the same locks; a correction is not a verdict and leaves the verdict as it is.
-CORRECTIONS, CORR_HISTORY = 'ocr_corrections', 'ocr_corrections_history'
+# record.json's copy of the intake. The next apply (Finish Review; apply.py's APPLY_OCR_CORRECTIONS names this intake.json)
+# writes the corrected words into the OCR text, or gives them as /ActualText spans where the OCR font can't take them
+# (#215). The editor keeps reading the OCR text as intake left it (the run's input). Written at once, like a verdict, under
+# the same locks; a correction is not a verdict, but saving, changing or removing one after an approval moves the approval to
+# the history and records why (review.ocr_text_reset): OCR Text Approval reads Not Reviewed until a new verdict.
+CORRECTIONS, CORR_HISTORY, RESET = 'ocr_corrections', 'ocr_corrections_history', 'ocr_text_reset'
 TEXT_MAX = 20000                                         # one page's corrected text, in characters
 
 def corrections(intake):
@@ -339,17 +343,25 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
             old = next((x for x in corrections(intake) if x['page'] == cur['page']), None)
             gone = {**old, 'replaced': now} if old else None
         page = (cur or gone)['page']
+        av = (intake.get('review') or {}).get('ocr_text_approved')
+        reset = ({'date': now, 'page': page, 'reviewer': cur['reviewer'] if cur else gone['removed_by'],
+                  'action': 'removed' if not cur else 'edited' if gone else 'saved',
+                  'approved': {k: av.get(k) for k in ('reviewer', 'date', 'recorded') if k in av}}
+                 if isinstance(av, dict) and av.get('verdict') == APPROVED else None)
         def put(r):
             rv = r.setdefault('review', {})
+            if reset:                                      # #215: the approval was of the text before this correction
+                rv.setdefault('history', []).append(rv.get('ocr_text_approved')); rv['ocr_text_approved'] = None; rv[RESET] = reset
             if gone: rv.setdefault(CORR_HISTORY, []).append(gone)
             rv[CORRECTIONS] = sorted([x for x in corrections(r) if x['page'] != page] + ([cur] if cur else []), key=lambda x: x['page'])
             if not rv[CORRECTIONS]: rv.pop(CORRECTIONS)
         def mirror(r):                                     # record.json's copy: the intake's lists as they now are
             rv = r.setdefault('review', {})
-            for k in (CORRECTIONS, CORR_HISTORY):
+            for k in (CORRECTIONS, CORR_HISTORY) + (('ocr_text_approved', 'history', RESET) if reset else ()):
                 if k in intake['review']: rv[k] = json.loads(json.dumps(intake['review'][k]))
                 else: rv.pop(k, None)
-        _store(R, intake, rec, put, say, mirror=mirror)
+        _store(R, intake, rec, put, say, mirror=mirror,
+               md=(lambda rec: _md_row(R, rec, False, f'not reviewed: {G.ocr_reset_words(reset)}', say)) if reset else None)
         return (cur or gone), rec
     return _locked(R, held, wait, 'ocr correction', go)
 
@@ -496,15 +508,15 @@ def section(R, digest=None, wo=None):
             'showable': showable_pages(intake), 'flagged': flagged,
             'words_by_page': {str(p): ws for p, ws in by_page.items() if p in set(showable_pages(intake)) - set(pages)},   # for Show Another Page
             'languages': languages(intake, pages), 'lang': lang, 'lang_why': lang_why,
-            'current': av if isinstance(av, dict) else None, 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
+            'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
             'cjk_drafts': cjk_drafts(rec),                # #119 4b: shown beside their page images, approved with "I read …"
             'marks': marks,                               # #71: the estimate, and links to its pages
             'snapshots': snaps, 'finished': rec is not None, 'ship': ship_line(rec), 'verdicts': list(VERDICTS),
             'limits': {'reviewer': WHO_MAX, 'reason': REASON_MAX, 'to': TO_MAX, 'text': TEXT_MAX}}
 
 class Text:
-    """Page texts of the PDF the run worked on (its input: _intake/intake.pdf for intake runs; apply never changes text, so
-    it is the text that ships), read with pdfplumber, one open document, one page at a time, each read once: as the
+    """Page texts of the PDF the run worked on (its input: _intake/intake.pdf for intake runs; the OCR text as intake left it,
+    which apply.py rewrites only by the logged corrections and readings, #215), read with pdfplumber, one open document, one page at a time, each read once: as the
     section shows it (extract_text), and in drawing order for a correction (flow: lib/ocrfix.flow, #210)."""
     def __init__(self, pdf):
         self.pdf, self.doc, self.cache, self.flows, self.lock = pdf, None, {}, {}, threading.Lock()

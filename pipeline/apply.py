@@ -16,7 +16,7 @@ APPLY_DRAFT=1 (set by the review page's Build a Draft PDF, review/core.py draft_
 /RemediationDraft entry in its document information, which says it is not final. Screen readers never read it (the
 title, the XMP and the tags are the same as without it); Acrobat shows it under Properties > Custom.
 """
-import sys, os, json, re, collections, hashlib, unicodedata
+import sys, os, json, re, collections, hashlib, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, ocrfix  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -434,14 +434,17 @@ def pt_set_key(key, el):
 def detach(el):
     par = parent_of[el.objgen]; set_kids(par, [k for k in kids(par) if not same(k, el)])
 def mc_text(pg, m): return ''.join(c['text'] for c in RI.chars(pg, m))
-def elem_text(el, depth=0):
-    """The element's text in tree order, its form runs included (#166), each run read from its own stream."""
+def elem_text(el, depth=0, now=False):
+    """The element's text in tree order, its form runs included (#166), each run read from its own stream. now: each run as
+    a reader now gets it, with the OCR rewrites and a person's corrections made (run_text_now, #215: bookmarks)."""
     if depth > 30: return ''
     pg = eff_pg.get(el.objgen); s = ''
     for k in kids(el):
-        if is_elem(k): s += elem_text(k, depth + 1); continue
+        if is_elem(k): s += elem_text(k, depth + 1, now); continue
         r = run_of(k, pg)
-        if r and r[0]: s += ''.join(c['text'] for c in RI.chars_at(*r))
+        if r and r[0]:
+            t = ''.join(c['text'] for c in RI.chars_at(*r))
+            s += run_text_now(r[0], r[2], t) if now else t
     return s
 # #168: the tag tree's references to nothing (lib/strays.py): removed before any step reads the tree, with the index slot each
 # named; an element left with nothing goes in fix_empty_tags (its blockers and report). Runs on every book: a saved intake
@@ -1128,7 +1131,7 @@ def spoken_phase1(o, spoken, cs):
     if not runs: return 'whole', SP_WHY['untagged']
     if len({p_ for p_, _sk, _m in runs}) != 1: return 'whole', SP_WHY['pages']
     pno = runs[0][0]
-    if pno in rewritten_pages(): return 'whole', SP_WHY['ocr']
+    if pno in rewritten_pages() or any((p_, m) in CORR_RUNS for p_, _sk, m in runs): return 'whole', SP_WHY['ocr']   # #215
     if any(c.get('mcid') is None for c in cs): return 'whole', SP_WHY['untagged']
     if any(c.get('upright') is False for c in cs): return 'whole', SP_WHY['rotated']
     fs = set()
@@ -1173,6 +1176,55 @@ def spoken_owner_moved(P):
             e_ = elem_of(ph['page'], m)
             if e_ is None or not (same(e_, ph['owner']) or same(parent_of.get(e_.objgen), ph['owner'])): return SP_WHY['other']
     return None
+def elem_run_chars(el, depth=0):
+    """[(page, MCID, its characters)] of the element's runs, in content order (elem_chars, run by run)."""
+    if depth > 30: return []
+    pg = eff_pg.get(el.objgen); out = []
+    for k in kids(el):
+        if is_elem(k): out += elem_run_chars(k, depth + 1); continue
+        r = run_of(k, pg)
+        if r and r[0]: out.append((r[0], r[2], RI.chars_at(*r)))
+    return out
+def _fold_spoken(t):
+    """Text as rule 1 compares it: ligatures as their letters (NFKC); case, white space and hyphens left out."""
+    return re.sub(r'[\s\-\u00ad\u2010\u2011]+', '', unicodedata.normalize('NFKC', str(t or ''))).casefold()
+def corrected_spoken(o, spoken):
+    """#215: an element's accepted spoken text (rule 1: the printed words, differing only in spacing, letter case and
+    line-end hyphens) over words a person's correction changed (CORR_RUNS). -> (the spoken text with each changed run's
+    words put in place of the OCR's, or None, why). Each changed run's characters are found in the spoken text by
+    lining up their letters (case, spaces and hyphens aside); its words replace them, in capitals where the spoken text
+    had capitals for lower-case print. Unchanged: (spoken, None)."""
+    runs = elem_run_chars(o)
+    if not any((p_, m) in CORR_RUNS for p_, m, _cs in runs): return spoken, None
+    P, owner_ = [], []                                   # the printed letters (spaces and hyphens aside) and the run of each
+    for k, (p_, m, cs) in enumerate(runs):
+        for c in cs:
+            for ch in unicodedata.normalize('NFKC', c['text']):   # rule 1 reads a ligature as its letters
+                if not re.fullmatch(r'[\s\-\u00ad\u2010\u2011]', ch): P.append(ch.casefold()); owner_.append(k)
+    S_ = [(j, ch) for j, ch in enumerate(spoken) if not re.fullmatch(r'[\s\-\u00ad\u2010\u2011]', ch)]
+    sm = difflib.SequenceMatcher(None, P, [unicodedata.normalize('NFKC', ch).casefold() for _j, ch in S_], autojunk=False)
+    pos = {}                                             # printed letter index -> spoken letter index, where they agree
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == 'equal':
+            for d in range(i2 - i1): pos[i1 + d] = j1 + d
+    subs = []
+    for k, (p_, m, cs) in enumerate(runs):
+        if (p_, m) not in CORR_RUNS: continue
+        idx = [i for i, w in enumerate(owner_) if w == k]
+        new = ' '.join(run_text_now(p_, m, ''.join(c['text'] for c in cs)).split())
+        if not idx: return None, 'the corrected words could not be found in the spoken text'
+        if idx != list(range(idx[0], idx[-1] + 1)) or idx[0] not in pos or idx[-1] not in pos:
+            return None, 'the corrected words could not be found in the spoken text'
+        a, b = S_[pos[idx[0]]][0], S_[pos[idx[-1]]][0] + 1
+        was = spoken[a:b]; printed = ''.join(c['text'] for c in cs).strip()
+        if unicodedata.normalize('NFKC', was) == was: new = unicodedata.normalize('NFKC', new)   # spelled-out ligatures stay so
+        if was.isupper() and not printed.isupper(): new = new.upper()
+        subs.append((a, b, new))
+    out = spoken
+    for a, b, new in sorted(subs, reverse=True): out = out[:a] + new + out[b:]
+    words_now = ''.join(run_text_now(p_, m, ''.join(c['text'] for c in cs)) for p_, m, cs in runs)
+    if _fold_spoken(out) != _fold_spoken(words_now): return None, 'the spoken text could not be matched to the corrected words'
+    return out, None
 def op_actual_text(spec):
     res = log.setdefault('actual_text_checked', {'accepted_different': [], 'rejected': []})
     for it in spec:
@@ -1195,6 +1247,16 @@ def op_actual_text(spec):
             reject(f'actual_text {it["obj"]}', f'the spoken text adds or changes words or punctuation (sponsor rule 1): printed '
                    f'"{excerpt(shown)}", spoken "{spoken}"')
             res['rejected'].append({'obj': it['obj'], 'page': page, 'printed': shown, 'raw': printed, 'spoken': spoken}); continue
+        if CORR_RUNS:                                    # #215: the words beneath were corrected by a person
+            fixed, why_ = corrected_spoken(o, spoken)
+            if fixed is None:
+                item = {'obj': it['obj'], 'page': page, 'role': sp_role(o), 'printed': shown, 'spoken': spoken, 'outcome': 'removed',
+                        'why': f'a person corrected its words, and {why_}'}
+                SPOKEN['items'].append(item); SPOKEN['removed'] = SPOKEN.get('removed', 0) + 1
+                ok('heading: spoken text left out (its words were corrected by a person)'); continue
+            if fixed != spoken:
+                res.setdefault('corrected', []).append({'obj': it['obj'], 'page': page, 'spoken': spoken, 'now': fixed})
+                spoken = fixed; ok('heading: spoken text carries a person\'s correction')
         SPOKEN_OF[o.objgen] = spoken; _SP_EL[it['obj']] = o
         how, why = spoken_phase1(o, spoken, cs)
         item = {'obj': it['obj'], 'page': page, 'role': sp_role(o), 'printed': shown, 'spoken': spoken, 'outcome': how if how != 'narrow' else 'narrowed'}
@@ -1587,7 +1649,9 @@ def tag_run(pno, m, lang, text=None, part=None, source=None):
         _LANG_UNDO[(pno, m)] = ('wrap', o, (old, sp), f)  # the Span itself: links may since own the run inside it (review 15, L1)
         ok(f'language: {lang} Span')
     _LANG_WHOLE.append((pno, m)); LANG['whole'] += 1
-    LANG['spans'].append({'page': pno, 'mcid': m, 'lang': lang, 'text': text if text is not None else mc_text(pno, m), 'whole': True, **who,
+    text = text if text is not None else mc_text(pno, m)
+    if (pno, m) in _RUN_REWRITTEN: text = run_text_now(pno, m, text)     # #215: the run as rewritten, which verify reads
+    LANG['spans'].append({'page': pno, 'mcid': m, 'lang': lang, 'text': text, 'whole': True, **who,
                           **({'script': part['script']} if part and part.get('script') else {})})
 _CONTENT = {}
 _PCOUNT = {}
@@ -1606,7 +1670,11 @@ def drawn_here(pno, m, n):
     got = _PCOUNT[pno].get(m, 'the text is not drawn in the page content')
     if isinstance(got, str):                        # a count only (review 06, M1): the split's own refusals stay with the split
         return 'this text is drawn inside a form XObject, not in the page' if got == 'the text is not drawn in the page content' else got
-    return None if got == n else 'the characters do not line up with the text'
+    return None if count_fits(pno, m, got, n) else 'the characters do not line up with the text'
+def count_fits(pno, m, got, n):
+    """The run's characters in its stream (got) are the n pdfplumber read from the source, or (#215) those n with the
+    rewrite in place the log lists for this run: a whole-run tag stays on a word rewritten to another length."""
+    return got == n or ((pno, m) in _RUN_REWRITTEN and got == n + _RUN_DELTA[(pno, m)])
 # ------------------------------------------------------------------ #165: text drawn inside a form XObject
 # A run keeps its name (page, MCID) everywhere (proposal 08 §2): the executor finds which stream draws it. A run is a form
 # run only when (1) the page's own content has no MCID of that number, (2a) exactly one form reached from the page, at any
@@ -1714,7 +1782,7 @@ def _form_check(pno, m, f, n=None):
     if n is None: return None
     got = _FCOUNT[f.objgen].get(m, 'the text is not drawn in the page content')
     if isinstance(got, str): return got
-    return None if got == n else 'the characters do not line up with the text'
+    return None if count_fits(pno, m, got, n) else 'the characters do not line up with the text'
 def run_at(pno, m, n=None):
     """(element, form or None, why) for run m on page pno. A page-level reference takes the page path (drawn_here, as
     before #165); an /MCR … /Stm the form path (_form_check); both at once are refused (condition 6, decision 5). n: the
@@ -1786,7 +1854,6 @@ def language_parts(parts):
     place that covers its whole run (no letter or digit outside it) is tagged as a run; any other is queued for a split.
     Returns the (page, mcid) runs the parts covered, so the CJK rules below leave them alone."""
     done = set()
-    rewritten = {pidx[k] for k, v in _REWRITES.items() if v and k in pidx}
     for p in parts:
         pno, m, f, l, lang = p['page'], p['mcid'], p['first'], p['last'], p['lang']
         if not (1 <= pno <= len(pages)): lang_refuse(pno, m, 'page not in the book', p); continue
@@ -1800,15 +1867,16 @@ def language_parts(parts):
         if not re.search(r'[^\W_]', rest): tag_run(pno, m, lang, ''.join(c['text'] for c in cs), part=p); continue
         why = unspoken_owner(o)
         if why: lang_refuse(pno, m, why, p); continue
-        if pno in rewritten: lang_refuse(pno, m, 'page text rewritten from OCR: whole pieces of text only', p); continue
+        if (pno, m) in _RUN_REWRITTEN: lang_refuse(pno, m, 'text rewritten from OCR: whole pieces of text only', p); continue   # #215: that run only
         if any(c.get('upright') is False for c in cs):        # rotated or vertical text: not covered yet (#118 stress run, sands)
             lang_refuse(pno, m, 'rotated or vertical text: whole pieces of text only', p); continue
         _LANG_SPLITS[(pno, m)].append({**p, 'text': text})
     return done
 _REWRITTEN_PAGES = {}
 def rewritten_pages():
-    """The pages whose text was rewritten from OCR (#49 page readings, #173 CJK readings), worked out once (#167): the OCR
-    rewrites are all made before the language step. Shared by plan_phrase and op_hyphens (#176, review 03 L2)."""
+    """The pages whose text was rewritten from OCR (#49 page readings, #173 CJK readings, #215 a person's corrections),
+    worked out once (#167) and again after each rewrite (_forget_content). The hyphen step, split words and the narrowing
+    of spoken text (#180) keep this page rule; language tags use the runs rewritten (_RUN_REWRITTEN, #215)."""
     if 'pages' not in _REWRITTEN_PAGES:
         _REWRITTEN_PAGES['pages'] = {pidx[k] for k, v in _REWRITES.items() if v and k in pidx}
     return _REWRITTEN_PAGES['pages']
@@ -1890,11 +1958,13 @@ def plan_phrase(p, explicit, doc_lang, spec):
                                    **({'piece': p['piece'], 'pieces': p['pieces']} if p.get('pieces') else {})}); LANG['phrases_refused'] = LANG.get('phrases_refused', 0) + 1
         return None
     if not (1 <= pno <= len(pages)): return no('page not in the book')
-    if pno in rewritten_pages(): return no('page text rewritten from OCR: whole pieces of text only')
     os_, texts, fs_ = [], [], {}
-    for m, a, b in segs:
+    for n_, (m, a, b) in enumerate(segs):
         cs = run_chars(pno, m)
         if b >= len(cs): return no('the characters do not line up with the text')
+        if (pno, m) in _RUN_REWRITTEN and ((n_ == 0 and re.search(r'[^\W_]', ''.join(c['text'] for c in cs[:a])))
+                                          or (n_ == len(segs) - 1 and re.search(r'[^\W_]', ''.join(c['text'] for c in cs[b + 1:])))):
+            return no('text rewritten from OCR: whole pieces of text only')        # #215: only a part of a rewritten run
         if any(c.get('upright') is False for c in cs): return no('rotated or vertical text: whole pieces of text only')
         o, f, why = run_at(pno, m, len(cs))         # the page's content or a form's (#165)
         if o is None or why: return no(why or 'this text is not in the tag tree')
@@ -3041,7 +3111,8 @@ def fix_empty_tags():
 HEADING_LEVEL = {'H1': 1, 'H2': 2, 'H3': 3, 'H4': 4, 'H5': 5, 'H6': 6}
 def fix_outline():
     """Only when the file has heading tags and no bookmarks at all: build them from the headings, in tag-tree order,
-    nested by level. Title = the heading's ActualText if it has one, else its text; target = the heading's page and top.
+    nested by level. Title = the heading's ActualText if it has one, else its text (as a reader gets it: the OCR rewrites
+    and a person's corrections made, #215); target = the heading's page and top.
     An existing bookmark tree is never touched."""
     ol_root = pdf.Root.get('/Outlines')
     if ol_root is not None and '/First' in ol_root:
@@ -3050,7 +3121,7 @@ def fix_outline():
     for el, _ in all_elems():
         lvl = HEADING_LEVEL.get(mapped(S(el)))
         if not lvl: continue
-        title = norm_ws(SPOKEN_OF[el.objgen]) if el.objgen in SPOKEN_OF else norm_ws(str(el.get('/ActualText'))) if '/ActualText' in el else norm_ws(elem_text(el))   # #180 L4
+        title = norm_ws(SPOKEN_OF[el.objgen]) if el.objgen in SPOKEN_OF else norm_ws(str(el.get('/ActualText'))) if '/ActualText' in el else norm_ws(elem_text(el, now=True))   # #180 L4; #215: corrected words
         ms = desc_mcids(el, eff_pg.get(el.objgen)); pg = eff_pg.get(el.objgen) or min((p for p, _ in ms if p), default=None)
         if not title or pg is None: continue
         tops = [c['top'] for p_, sk, m in desc_runs(el, eff_pg.get(el.objgen)) if p_ == pg for c in RI.chars_at(pg, sk, m)]   # #166: by stream
@@ -3400,13 +3471,14 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None):
     instructions)}. A form XObject drawn from only this one place is followed (OCRmyPDF 17 draws each page's OCR layer
     in its own form, with its own MCIDs); a shared form is not, since a change there would show wherever it is drawn.
     spanned: a list that gets the operators already inside an ActualText span, in the same shape (to count, not change).
-    state: a dict that gets {(container key, instruction index): (font, text render mode, horizontal scaling)} per candidate."""
+    state: a dict that gets {(container key, instruction index): (font, text render mode, horizontal scaling, MCID of its run)}
+    per candidate."""
     conts, cand, decs = {}, [], {}
     def walk(c, ckey, res, depth, tr=0, tz=100.0):
         fonts = (res.get('/Font') or {}) if res is not None else {}
         xobjs = (res.get('/XObject') or {}) if res is not None else {}
         ins_list = list(pikepdf.parse_content_stream(c)); conts[ckey] = (c, ins_list)
-        stack, gs, cur = [], [], None
+        stack, gs, cur, mcs = [], [], None, []
         for i, ins in enumerate(ins_list):
             op, ops = str(ins.operator), ins.operands
             if op == 'Tr' and ops: tr = int(ops[0])
@@ -3415,8 +3487,10 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None):
                 props = tagfix.bdc_props(ops, res) if op == 'BDC' else None        # a named property list too (review 04 H1)
                 stack.append('art' if str(ops[0]) == '/Artifact' else 'at' if props is not None and '/ActualText' in props
                              else 'mc' if props is not None and '/MCID' in props else 'x')
+                mcs.append(int(props.MCID) if props is not None and '/MCID' in props and isinstance(props.MCID, int) else None)
             elif op == 'EMC':
                 if stack: stack.pop()
+                if mcs: mcs.pop()
             elif op == 'q': gs.append((cur, tr, tz))
             elif op == 'Q':
                 if gs: cur, tr, tz = gs.pop()
@@ -3433,7 +3507,7 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None):
                     continue
                 strs = [ops[-1]] if op != 'TJ' else [y for y in ops[0] if isinstance(y, pikepdf.String)]
                 (spanned if 'at' in stack else cand).append((ckey, i, ''.join(decs[key](bytes(s)) for s in strs)))
-                if state is not None: state[(ckey, i)] = (cur, tr, tz)
+                if state is not None: state[(ckey, i)] = (cur, tr, tz, next((m for m in reversed(mcs) if m is not None), None))
     walk(page, 'page', page.obj.get('/Resources'), 0)
     return cand, conts
 _FONT_MAPS = {}                                         # font objgen -> its ToUnicode as {code: text} and back, with codes added
@@ -3511,29 +3585,59 @@ def _finish_font_maps():
         m['added'] = {}
 _REWRITTEN = collections.defaultdict(list)             # page objgen -> the original text of each operator rewritten in place
 _REWRITES = collections.defaultdict(list)              # page objgen -> [old text, new text] per operator rewritten, in drawing order
+# #215: per run (page, MCID), what the OCR rewrites and spoken-text fixes changed there, for the steps that read the run later
+_RUN_DELTA = collections.Counter()                     # (page, MCID) -> character codes added (+) or taken out (-) by a rewrite in place
+_RUN_REWRITTEN = set()                                 # (page, MCID) runs whose OCR text was rewritten in place
+_RUN_SUBS = collections.defaultdict(list)              # (page, MCID) -> [(old text, new text)] per operator changed (rewritten or spoken text)
+def run_text_now(pno, m, text):
+    """The run's text as a reader now gets it: text (its characters as read from the source) with each operator's change
+    made (#215: bookmarks follow a person's correction and the AI's page reading)."""
+    for old, new in _RUN_SUBS.get((pno, m), []):
+        o, n = old.strip(), new.strip()
+        if o and o in text: text = text.replace(o, n, 1)
+        elif not o or len(_RUN_SUBS[(pno, m)]) == 1: text = new
+    return text
+def _forget_content(pno, c, ckey):
+    """A container's text was written: the counts and reads kept for the language step are read again from it (#215)."""
+    _REWRITTEN_PAGES.clear()
+    if ckey == 'page':
+        for d in (_CONTENT, _PCOUNT): d.pop(pno, None)
+        _SPOKEN.pop((pno, None), None)
+    else:
+        for d in (_FINS, _FBYTES, _FCOUNT, _FPROPS): d.pop(c.objgen, None)
+        _SPOKEN.pop((pno, c.objgen), None)
 def _log_rewrites():
     """log['ocr_text_rewritten']: {page: [[old, new], …]}, what verify.py allows to differ in the page text."""
     num = {p.obj.objgen: n for n, p in enumerate(pages, 1)}
     log['ocr_text_rewritten'] = {str(num[k]): v for k, v in sorted(_REWRITES.items(), key=lambda kv: num[kv[0]]) if v}
-def _write_fixes(page, conts, wrap, state, spans=False):
+def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None):
     """wrap: {container key: {instruction index: printed spelling}}. An operator of an invisible OCR layer (render mode 3)
     in a font _ocr_font_map can rewrite gets the printed spelling as its own text, at the same width (Tz around it):
     every reader then has it (Acrobat's Read Out Loud and selection skip a word whose ActualText span sits inside its
     marked content in this layer, issue #49). Any other operator is wrapped in /Span <</ActualText (…)>> BDC … EMC.
     spans: every operator is wrapped, none rewritten (#119 4b: a person's approved draft is spoken text only).
+    keep_span: {(container key, instruction index)} wrapped even where a rewrite could be made (#215: a share of a person's
+    correction much longer than its OCR word). olds: {(container key, instruction index): the operator's text}, for the
+    run's text as read later (bookmarks). Each changed operator's run is noted (_RUN_SUBS; a rewrite also in _RUN_DELTA and
+    _RUN_REWRITTEN), and what the language step read from the container is read again.
     -> (operators rewritten, operators wrapped)."""
     n_rw = n_sp = 0
+    pno = pidx.get(page.obj.objgen)
     for ckey, w in wrap.items():
         c, ins_list = conts[ckey]; out = []
         for i, ins in enumerate(ins_list):
             if i not in w: out.append(ins); continue
-            f, tr, tz = state.get((ckey, i), (None, 0, 100.0))
-            m = _ocr_font_map(f) if tr == 3 and str(ins.operator) == 'Tj' and not spans else None
+            st_ = tuple(state.get((ckey, i)) or (None, 0, 100.0)); f, tr, tz = st_[:3]; mc = st_[3] if len(st_) > 3 else None
+            m = _ocr_font_map(f) if tr == 3 and str(ins.operator) == 'Tj' and not spans and (ckey, i) not in keep_span else None
             old = bytes(ins.operands[0]) if m else b''
             new = _encode(m, w[i]) if m and len(old) % 2 == 0 and old else None
+            if mc is not None and pno: _RUN_SUBS[(pno, mc)].append(((olds or {}).get((ckey, i), ''), w[i]))
             if new:
                 was = ''.join(m['cmap'].get(int.from_bytes(old[k:k + 2], 'big'), '') for k in range(0, len(old), 2))
                 _REWRITTEN[page.obj.objgen].append(was); _REWRITES[page.obj.objgen].append([was, w[i]])
+                if mc is not None and pno:
+                    _RUN_DELTA[(pno, mc)] += len(new) // 2 - len(old) // 2; _RUN_REWRITTEN.add((pno, mc))
+                    if not (olds or {}).get((ckey, i)): _RUN_SUBS[(pno, mc)][-1] = (was, w[i])
                 codes = lambda b: [int.from_bytes(b[k:k + 2], 'big') for k in range(0, len(b), 2)]
                 scale = tz * _width(m, codes(old)) / (_width(m, codes(new)) or 1)
                 out += [pikepdf.ContentStreamInstruction([round(scale, 4)], pikepdf.Operator('Tz')),
@@ -3547,6 +3651,7 @@ def _write_fixes(page, conts, wrap, state, spans=False):
         data = pikepdf.unparse_content_stream(out)
         if ckey == 'page': c.obj.Contents = pdf.make_stream(data)
         else: c.write(data)
+        _forget_content(pno, c, ckey)
     _finish_font_maps(); _log_rewrites()
     return n_rw, n_sp
 HAW_SHARE, HAW_MIN = 0.6, 3                 # a line or element is Hawaiian when 60% of its words, and at least 3, have Hawaiian shape
@@ -3681,6 +3786,15 @@ def cjk_page_reading(it, page):
 # Typed beside the page image on the review page (review/ocr.py record_correction) and named by APPLY_OCR_CORRECTIONS:
 # the run's _intake/intake.json (its review.ocr_corrections), or a list of {page, text, base}. Not part of the work order.
 OCR_CORRECTED = set()                                   # pages whose correction was attached: the AI's page readings leave them alone
+CORR_RUNS = set()                                       # #215: (page, MCID) runs whose words a person's correction changed
+# #215: a share of the corrected words is rewritten into its OCR word only when it is close in length: at most twice the
+# word's characters, or 4 more (a short word given back its marks and letters: "a" as "ʻao"). A longer share (words the
+# OCR missed, given to the word before them by lib/ocrfix.plan) gets spoken text instead, so one word's width never holds
+# a line of rewritten text. A rewrite keeps the word's width (Tz), so its ends stay where the OCR put them.
+SHARE_RATIO, SHARE_EXTRA = 2.0, 4
+def share_fits(old, new):
+    o, n = len(''.join(old.split())), len(''.join(new.split()))
+    return n <= max(SHARE_RATIO * o, o + SHARE_EXTRA)
 
 def _ocr_corrections():
     p = os.environ.get('APPLY_OCR_CORRECTIONS')
@@ -3693,13 +3807,14 @@ def _ocr_corrections():
 def op_ocr_corrections(_spec=None):
     """Each correction is a page's text as a person typed it from the scan. The page's OCR words (_page_text_ops, in
     drawing order) are aligned with the corrected words (lib/ocrfix.plan): a word both have is left alone, and each text
-    operator whose words changed is wrapped in /Span <</ActualText (…)>> BDC … EMC carrying its share of the corrected
-    words (a word taken out: a single space, so it is not read). Spoken text only, never written into the OCR text
-    (_write_fixes spans=True): the OCR text, its fonts, the page image and the tag tree stay exactly as they were, and a
-    screen reader speaks the person's text where the OCR's stands. Runs before the page readings and OCR words: the
-    person's text wins on its page (the AI's page reading of that page is not attached), and ocr_words leaves the words
-    in its spans alone. A page whose OCR words are not the text the correction was made from (lib/ocrfix.stale) is left
-    as it was, and deferred."""
+    operator whose words changed gets its share of the corrected words (a word taken out: a single space, so it is not
+    read). #215: written into the OCR text itself where the layer allows (_write_fixes: an OCRmyPDF layer's word, at the
+    same width), as the AI's page readings are (#49), so search, selection, copying, Acrobat's Read Out Loud and Preview
+    give the person's words too; any other operator, and a share much longer than its word (share_fits), is wrapped in
+    /Span <</ActualText (…)>> BDC … EMC instead. The page image and the tag tree stay as they were. Runs before the
+    headings' spoken text (op_actual_text corrects it from these words), the page readings and OCR words: the person's
+    text wins on its page (the AI's page reading of that page is not attached), and ocr_words leaves the words alone. A
+    page whose OCR words are not the text the correction was made from (lib/ocrfix.stale) is left as it was, and deferred."""
     items = _ocr_corrections()
     if not items: return
     res = []
@@ -3715,16 +3830,22 @@ def op_ocr_corrections(_spec=None):
             res.append({**r, 'attached': False, 'why': 'the page\'s OCR text is not the text the correction was made from'}); continue
         per = collections.defaultdict(list)
         for (ci, _w), share in zip(at, ocrfix.plan(old, ocrfix.words(it['text']))): per[ci].extend(share)
-        wrap, changes = collections.defaultdict(dict), []
+        wrap, changes, long_ = collections.defaultdict(dict), [], set()
         for ci in sorted(per):
             ckey, i, t = cand[ci]; new = ' '.join(per[ci])
             if new.replace(' ', '') == ''.join(t.split()): continue          # the same words, a space more or less: left alone
             wrap[ckey][i] = (new + (' ' if t[-1:].isspace() else '')) if new else ' '
+            if not share_fits(t, new): long_.add((ckey, i))
             changes.append([' '.join(t.split()), new])
-        n_rw, n_sp = _write_fixes(page, conts, wrap, st, spans=True) if wrap else (0, 0)
+            mc = (st.get((ckey, i)) or (None,) * 4)[3]
+            if mc is not None: CORR_RUNS.add((it['page'], mc))
+        olds = {(ckey, i): t for ckey, i, t in cand}
+        n_rw, n_sp = _write_fixes(page, conts, wrap, st, keep_span=long_, olds=olds) if wrap else (0, 0)
         OCR_CORRECTED.add(it['page'])
-        res.append({**r, 'attached': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'spans': n_sp, 'changes': changes[:200]})
-        if changes: ok('OCR text corrected by a person: attached as spoken text', len(changes))
+        res.append({**r, 'attached': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
+                    **({'long_shares': len(long_)} if long_ else {}), 'changes': changes[:200]})
+        if n_rw: ok('OCR text corrected by a person: written into the OCR text', n_rw)
+        if n_sp: ok('OCR text corrected by a person: attached as spoken text', n_sp)
     log['ocr_corrections'] = {'pages': res}
     left = [x['page'] for x in res if not x['attached']]
     if left:
@@ -3770,7 +3891,7 @@ def op_page_readings(spec):
                     lead = lead[:-1]                     # the OCR's quote mark was the ʻokina the reading now has: ‘o → ʻo, never ‘ʻo
                 text = text[:m.start()] + lead + reading + rest + text[m.end():]
             wrap[ckey][idx] = text
-        n_rw, n_sp = _write_fixes(page, conts, wrap, st)
+        n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand})
         examples = [[words[wi][2], r] for wi, r in sorted(changes.items())][:200]
         res.append({'page': it['page'], **n, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, 'changes': examples, **({'okina_slip': slip} if slip else {})})
         read_as[it['page']] = {words[wi][2]: r for wi, r in changes.items()}
@@ -5730,7 +5851,7 @@ def _fix_language_pass():
 
 # ================================================================== run, in a fixed order
 STEPS = [('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
-         ('actual_text', op_actual_text), ('ocr_corrections', op_ocr_corrections), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
+         ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
          ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
