@@ -90,6 +90,9 @@ def repeated_head(text, head_text, page, head_page):
 
 # the shape of one entry
 YEAR = re.compile(r'(?<!\d)(?:1[5-9]\d\d|20[0-2]\d)[a-z]?(?!\d)')
+YEAR_LEAD = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)(?!\d)|^n\.\s?d\.', re.I)   # a work led by its year (OCR: "i960";
+                                                 #   read on norm()'s text, which has no spaces)
+AD_SHARE = 0.8                                   # author-date: this share of the first-step lines led by a year
 DASH = re.compile(r'^\s*(?:[—–-]{2,}|[⸺⸻]|_{3,})')
 CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
                   r'\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)?:\s+[A-Z]')
@@ -175,7 +178,13 @@ def alignment(chars_of):
         for x, i, ln in heads:
             col = next(c_ for c_ in cols if c_[0] <= x <= c_[-1])
             m = col[0]; ind = sorted(v - m for v in col if ALIGN_INDENT[0] <= v - m <= ALIGN_INDENT[1])
-            half = ind[len(ind) // 2] / 2 if ind else None
+            st, cur = [], []                     # the indent steps; the first one that repeats sets the line between a start
+            for v in ind:                        #   and a continuation (with two steps, as in an author-date list's years and
+                if cur and v - cur[-1] > INDENT_GAP: st.append(cur); cur = []   # their turnovers, both are continuations)
+                cur.append(v)
+            if cur: st.append(cur)
+            first = next((c_ for c_ in st if len(c_) >= 2), st[0] if st else None)
+            half = first[len(first) // 2] / 2 if first else None
             cls[(pg, id(ln))] = ('start' if half is None or x - m < half else 'cont', i)
     out = []
     for i, f in enumerate(firsts):
@@ -284,6 +293,9 @@ def read_entries(kind, units, text_of):
     if not lines: return {'entries': [], 'fit': 0.0, 'tangled': [], 'lines': 0}
     lv, nsteps = _levels(lines)
     txt = [norm(text_of([units[u][k] for u, k in l['chars']])) for l in lines]
+    one = [i for i in range(len(lines)) if lv[i] == 1]   # author-date (Sample T14, T3): the author on the margin, each work one
+    ad = kind == 'bib' and nsteps == 2 and len(one) >= 3 and sum(1 for i in one if YEAR_LEAD.match(txt[i])) >= AD_SHARE * len(one)   # step in,
+                                                     #   led by its year, its turnovers a step further: one entry per author block
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
         t = txt[i]
@@ -323,9 +335,16 @@ def read_entries(kind, units, text_of):
                 if parts[seq[k0]] and parts[seq[k0]][-1][0] == u: tangled.add(seq[k0])
                 if k < len(seq) and seq[k] < seq[k0]: tangled.update((seq[k], seq[k0]))
                 parts[seq[k0]].append((u, k0, k - 1)); k0 = k
-    fit = sum(1 for v in lv if v is not None and (kind == 'index' or v <= 1)) / len(lines)
-    return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p} for e, p in zip(ent, parts)],
-            'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines)}
+    fit = sum(1 for v in lv if v is not None and (kind == 'index' or ad or v <= 1)) / len(lines)
+    def longest(e):                                  # author-date: the longest work (from one year-led line to the next)
+        if not ad: return len(e['lines'])
+        runs, cur = [], 0
+        for i in e['lines']:
+            if lv[i] == 1 and cur: runs.append(cur); cur = 0
+            cur += 1
+        return max(runs + [cur])
+    return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p, **({'longest': longest(e)} if ad else {})} for e, p in zip(ent, parts)],
+            'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines), **({'layout': 'author-date'} if ad else {})}
 
 def bib_subhead(text, prev):
     """A subheading between a bibliography's entries ("Published Sources cited in Western languages", fishers), whatever

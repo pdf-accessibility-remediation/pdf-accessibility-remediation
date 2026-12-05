@@ -5787,16 +5787,80 @@ def _bm_collect():
     blocks, belem = [blocks[i] for i in keep], [belem[i] for i in keep]
     def text(i): return etext(belem[i])
     return blocks, belem, rheads, text
-def _bm_units(belem, E):
-    """The content of paragraphs E, kid by kid in order: {'block', 'kid', 'chars', 'atomic'}. An element kid (a Span, a
-    Link), an annotation or a run drawn in a form moves whole (atomic); a page run may be cut (stage d)."""
-    units = []
+BM_LIST_PARTS = ('Lbl', 'LBody')
+def _bm_lists(E, belem):
+    """Review 08 §3 A (T3's and Sample T14's author-date layout): the lists an auto-tagger made inside a section (years as
+    Lbl, the rest in LBody, items cutting across the printed entries). A list is dissolved by the rebuild only when every
+    item lies inside the section (each of its paragraphs is one of E), its items hold only Lbl and LBody (an LBody only
+    runs, Spans, Links or paragraphs of those), and nothing in the chain carries spoken text, alt text, an ID or a language
+    of its own. Returns ({L objgen: {'L', 'first': its first paragraph in E, 'blocks'}}, None) or (None, why)."""
+    bidx, Es = {e.objgen: i for i, e in enumerate(belem)}, set(E)
+    lists, of = {}, {}
+    def up(e, n=4):                                  # the L above a list paragraph, within a few levels
+        cur = e
+        for _ in range(n):
+            par = parent_of.get(cur.objgen)
+            if not isinstance(par, pikepdf.Dictionary): return None
+            if _bm_type(par) == 'L': return par
+            cur = par
+        return None
     for m in E:
+        e = belem[m]; L = up(e)
+        if L is None:
+            if _bm_type(e) != 'P': return None, 'list_items'
+            continue
+        if L.objgen in lists: lists[L.objgen]['blocks'].add(m); continue
+        langs, inside = set(), []
+        def bad(n_): return any(k_ in n_ for k_ in ('/ActualText', '/Alt', '/ID', '/E'))
+        if bad(L): return None, 'list_spoken_text'
+        langs.add(str(L.get('/Lang', '')))
+        for li in kids(L):
+            if not is_elem(li) or _bm_type(li) != 'LI': return None, 'list_shape'
+            if bad(li): return None, 'list_spoken_text'
+            langs.add(str(li.get('/Lang', '')))
+            for part in kids(li):
+                if not is_elem(part) or _bm_type(part) not in BM_LIST_PARTS: return None, 'list_shape'
+                if bad(part): return None, 'list_spoken_text'
+                langs.add(str(part.get('/Lang', ''))); inside.append(part)
+                for k in kids(part):
+                    if is_elem(k) and _bm_type(k) == 'P':
+                        if bad(k): return None, 'list_spoken_text'
+                        if any(is_elem(k2) and _bm_type(k2) not in ('Span', 'Link') for k2 in kids(k)): return None, 'list_shape'
+                        langs.add(str(k.get('/Lang', ''))); inside.append(k)
+                    elif is_elem(k) and _bm_type(k) not in ('Span', 'Link'): return None, 'list_shape'
+        if len(langs - {''}) > 1: return None, 'list_languages'   # two languages in one list's chain
+        bl = {bidx[x.objgen] for x in inside if x.objgen in bidx}
+        if not bl <= Es: return None, 'list_outside_section'   # an item of this list lies outside the section
+        lists[L.objgen] = {'L': L, 'first': min(bl) if bl else m, 'blocks': bl | {m}, 'lang': next(iter(langs - {''}), '')}
+    return lists, None
+def _bm_units(belem, E, lists=None):
+    """The content of paragraphs E, kid by kid in order: {'block', 'kid', 'chars', 'atomic', 'pg'}. An element kid (a Span, a
+    Link), an annotation or a run drawn in a form moves whole (atomic); a page run may be cut (stage d). A list from
+    _bm_lists gives its items' Lbl and LBody content (a paragraph inside an LBody opened), all under its first paragraph,
+    with 'anchor': the L (the rebuilt paragraphs take its place)."""
+    units, done, lst_of = [], set(), {}
+    for li in (lists or {}).values():
+        for m in li['blocks']: lst_of[m] = li
+    def unit(m, k, pg, anchor=None):
+        if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True, 'pg': pg, 'anchor': anchor}); return
+        r = run_of(k, pg)
+        units.append({'block': m, 'kid': k, 'chars': RI.chars_at(*r) if r and r[0] else [], 'atomic': r is None or r[1] is not None,
+                      'pg': pg, 'anchor': anchor})
+    for m in E:
+        li = lst_of.get(m)
+        if li is not None:
+            if li['L'].objgen in done: continue
+            done.add(li['L'].objgen); L = li['L']
+            for it in kids(L):
+                for part in kids(it):
+                    ppg = eff_pg.get(part.objgen) or eff_pg.get(it.objgen) or eff_pg.get(L.objgen)
+                    for k in kids(part):
+                        if is_elem(k) and _bm_type(k) == 'P':
+                            for k2 in kids(k): unit(li['first'], k2, eff_pg.get(k.objgen) or ppg, L)
+                        else: unit(li['first'], k, ppg, L)
+            continue
         e = belem[m]; pg = eff_pg.get(e.objgen)
-        for k in kids(e):
-            if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True}); continue
-            r = run_of(k, pg)
-            units.append({'block': m, 'kid': k, 'chars': RI.chars_at(*r) if r and r[0] else [], 'atomic': r is None or r[1] is not None})
+        for k in kids(e): unit(m, k, pg)
     return units
 def _bm_rebuild(cands, blocks, belem, text, rheads):
     """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
@@ -5812,9 +5876,10 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         def fail(why, **kw): out['failed'].append({**rec, 'why': why, **kw})
         E = [m for m in cd['entries'] if blocks[m]['kind'] == 'entry']
         if not E: continue
-        if any(_bm_type(belem[m]) != 'P' for m in E): fail('list_items'); continue
+        lists, why_ = _bm_lists(E, belem)
+        if why_: fail(why_); continue
         if any(blocks[m].get('spoken') for m in E): fail('spoken_text'); continue
-        units = _bm_units(belem, E)
+        units = _bm_units(belem, E, lists)
         r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT)
         ents = r['entries']
         if not ents: fail('no_lines'); continue
@@ -5837,7 +5902,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if same: continue                            # the paragraphs already are the printed entries: nothing to rebuild
         n_ent = sum(1 for e_ in ents if e_['kind'] == 'entry')
         if r['fit'] < backmatter.ALIGN_MIN: fail('lines_not_aligned', lines=r['lines'], fit=round(r['fit'], 3)); continue
-        longest = max((e_['lines'] for e_ in ents if e_['kind'] == 'entry'), default=0)
+        longest = max((e_.get('longest', e_['lines']) for e_ in ents if e_['kind'] == 'entry'), default=0)   # author-date: per work
         if longest > backmatter.REBUILD_LINES_MAX: fail('entry_too_long', lines=longest); continue
         stay = set(r['tangled'])
         for u, es_ in uent.items():
@@ -5845,11 +5910,16 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         ms_of = collections.defaultdict(set)         # an entry joining paragraphs of different languages, or of different kinds
         for u, o in own.items():
             if o != 'old': ms_of[o].add(units[u]['block'])
+        lfirst = {li['first']: li for li in (lists or {}).values()}   # a dissolved list's content: paragraphs, in its language
+        def lang_(m): return lfirst[m]['lang'] if m in lfirst else str(belem[m].get('/Lang', ''))
+        def kind_(m): return 'P' if m in lfirst else S(belem[m])
         for ei, ms in ms_of.items():
-            if len({str(belem[m].get('/Lang', '')) for m in ms}) > 1 or len({S(belem[m]) for m in ms}) > 1: stay.add(ei)
+            if len({lang_(m) for m in ms}) > 1 or len({kind_(m) for m in ms}) > 1: stay.add(ei)
         if len(stay) > backmatter.REBUILD_REFUSED_MAX * len(ents):
             fail('entries_cannot_move', entries=n_ent, cannot_move=len(stay)); continue
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
+        if any(un.get('anchor') is not None and grp(u)[0] == 'old' for u, un in enumerate(units)):
+            fail('list_cannot_move', entries=n_ent); continue   # a dissolved list leaves nothing behind
         groups, seen_ = [], set()
         for u in range(len(units)):
             g_ = grp(u)
@@ -5884,8 +5954,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         mine = {i for i, b in enumerate(vb) if b.get('rebuilt') and vc[i] is not None}
         if not mine <= set(hit['members']):          # every rebuilt entry in the section planned again, or nothing is written
             fail('section_cut', entries=n_ent, taken=len(mine & set(hit['members']))); continue
-        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r))
-    for cd, rec, E, units, ents, own, stay, groups, n_ent, r in todo:      # every check made: now the writes
+        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists))
+    for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
         newp, us_of, keep_of = {}, collections.defaultdict(list), collections.defaultdict(list)
         for u in range(len(units)):
@@ -5894,11 +5964,11 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         for g_, m in groups:
             if g_[0] != 'new': continue
             us = us_of[g_]
-            old = belem[units[us[0]]['block']]; par = parent_of.get(old.objgen)
+            old = units[us[0]].get('anchor') or belem[units[us[0]]['block']]; par = parent_of.get(old.objgen)
             ks = []
             for u in us:
                 k = units[u]['kid']
-                if isinstance(k, int): k = mcr(eff_pg.get(belem[units[u]['block']].objgen), k)
+                if isinstance(k, int): k = mcr(units[u].get('pg') or eff_pg.get(belem[units[u]['block']].objgen), k)
                 ks.append(k)
             pg0 = next((c['pg'] for u in us for c in units[u]['chars'] if c.get('pg')), eff_pg.get(old.objgen))
             np_ = new_elem('P', par, ks, pg=pg0, **({'Lang': old.Lang} if '/Lang' in old else {}))
@@ -5910,16 +5980,20 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             else: BM_REBUILT.add(np_.objgen)
         repl_of = collections.defaultdict(list)
         for g_, mm in groups: repl_of[mm].append(g_)
+        lst_of = {m: li for li in lists.values() for m in li['blocks']}
         for m in dict.fromkeys(E):
-            e = belem[m]; par = parent_of.get(e.objgen)
-            keep = keep_of.get(m, [])
+            li = lst_of.get(m)
+            if li is not None and m != li['first']: continue   # a dissolved list: replaced once, at its first paragraph
+            e = li['L'] if li is not None else belem[m]; par = parent_of.get(e.objgen)
+            keep = keep_of.get(m, []) if li is None else []
             repl = [newp[g_] if g_[0] == 'new' else e for g_ in repl_of[m]]
             if keep: set_kids(e, keep); BM_REBUILT.add(e.objgen)    # an old paragraph left holding entries that couldn't move
             lk = kids(par); pos = next(i for i, k in enumerate(lk) if is_elem(k) and k.objgen == e.objgen)
             set_kids(par, lk[:pos] + repl + lk[pos + 1:])
         out['written'] += 1
         out['records'].append({**rec, 'paragraphs': len(E), 'entries': n_ent, 'subheadings': sum(1 for e_ in ents if e_['kind'] == 'head'),
-                               'lines': r['lines'], 'fit': round(r['fit'], 3), **({'cannot_move': len(stay)} if stay else {})})
+                               'lines': r['lines'], 'fit': round(r['fit'], 3), **({'cannot_move': len(stay)} if stay else {}),
+                               **({'lists_dissolved': len(lists)} if lists else {}), **({'layout': r['layout']} if r.get('layout') else {})})
     return out
 def fix_backmatter():
     import time

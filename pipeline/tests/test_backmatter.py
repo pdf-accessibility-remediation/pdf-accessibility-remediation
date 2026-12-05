@@ -839,3 +839,56 @@ def test_an_indented_subheading_between_entries_leaves_the_entry_above_it_comple
     C2 = _bm_chars(frag, [[72]] + [[72, 90]] * 2 + [[72], [90]] + [[72, 90]] * 3)
     r = BM.plan([b for b, _ in frag], 300, lambda i: frag[i][1], (), lambda i: C2[i])
     assert all(3 not in s_['wrap'] for s_ in r['sections'])          # an entry cut in two is never read as complete
+
+# ------------------------------------------------------------------ review 08 §3 A: author-date lists (Sample T14, T3)
+AD = [('Abe, Kenji', 57, 100), ('1998 Tales of the Coast. Honolulu:', 66, 112), ('Coast Press.', 93, 124),
+      ('2004 Old Roads. Journal of Roads', 66, 136), ('12: 4-19.', 93, 148), ('Baker, Lee', 57, 160),
+      ('1987 Field Notes. Tokyo: North', 66, 172), ('Books.', 93, 184), ('i990 A Second Book. Tokyo:', 66, 196),
+      ('North Books, with a long', 93, 208), ('second line.', 93, 220), ('Chang, Mei', 57, 232), ('2011 A Reader. New York: Hill.', 66, 244)]
+
+def test_read_entries_reads_an_author_date_list_one_entry_per_author():
+    """Sample T14: the author on the margin, each work a step in and led by its year (OCR's "i990" too), its turnovers a
+    step further. One entry per author block (each work stays with its author, as printed); the length gate reads the
+    longest work, not the block."""
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in AD]), _txt)
+    assert r['layout'] == 'author-date' and r['fit'] == 1.0
+    assert [(e['lines'], e['longest']) for e in r['entries']] == [(5, 2), (6, 3), (2, 1)]
+    plain = [(t, x, y, 50) for t, x, y in AD if not t[:1].isdigit() and not t.startswith('i990')]   # no year-led works:
+    assert 'layout' not in BM.read_entries('bib', _words(plain), _txt)                              # not this layout
+
+def _ad_list():
+    """Sample T14's shape: the auto-tagger's paragraphs cut across the authors, and one list among them whose Lbl holds a
+    year-led line (its LBody the turnovers, and the next author)."""
+    P = lambda *ls: {'S': 'P', 'lines': list(ls), 'page': 4}
+    return BODY + [{'S': 'H1', 'text': 'References', 'page': 4},
+        P((0, 'Abe, Kenji'), (9, '1998 Tales of the Coast. Honolulu:'), (36, 'Coast Press.')),
+        P((9, '2004 Old Roads. Journal of Roads'), (36, '12: 4-19.'), (0, 'Baker, Lee'), (9, '1987 Field Notes. Tokyo: North')),
+        P((36, 'Books.')),
+        {'S': 'L', 'key': 'L1', 'page': 4},
+        {'S': 'LI', 'key': 'LI1', 'in': 'L1', 'page': 4}, {'S': 'Lbl', 'in': 'LI1', 'lines': [(9, '1990 A Second Book. Tokyo: North')], 'page': 4},
+        {'S': 'LBody', 'in': 'LI1', 'lines': [(36, 'Books.'), (0, 'Chang, Mei')], 'page': 4},
+        {'S': 'LI', 'key': 'LI2', 'in': 'L1', 'page': 4}, {'S': 'Lbl', 'in': 'LI2', 'lines': [(9, '2011 A Reader. New York: Hill.')], 'page': 4},
+        {'S': 'LBody', 'in': 'LI2', 'lines': [(36, 'Second edition, revised.')], 'page': 4},
+        P((0, 'Davis, Paul'), (9, '2014 Island Talk. Hilo: Bay'), (36, 'Press.'), (9, '2016 Harbor Songs. Hilo: Bay'), (36, 'Press.'), (0, 'Evans, Ruth')),
+        P((9, '1975 The Sea Wall. London: Grey'), (36, 'Books, second edition.'))]
+
+def test_an_author_date_list_cutting_across_the_authors_is_dissolved_into_one_entry_per_author(tmp_path):
+    src = book(str(tmp_path / 'a.pdf'), 4, _ad_list())
+    out, log, ver = go(tmp_path, src)
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 5 and not bm['refused'], bm
+    (r,) = bm['rebuilt']
+    assert r['entries'] == 5 and r['layout'] == 'author-date' and r['lists_dissolved'] == 1
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 5]      # the list and its items gone, emptied
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_list_carrying_spoken_text_is_never_dissolved(tmp_path):
+    src = book(str(tmp_path / 'a.pdf'), 4, _ad_list())
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        lb = next(e for e in pdf.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == pikepdf.Name.LBody)
+        lb.ActualText = pikepdf.String('Coast Press.'); pdf.save(src)
+    out, log, ver = go(tmp_path, src)
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 0 and not bm.get('rebuilt')
+    assert [r['rebuild']['why'] for r in bm['refused'] if r.get('rebuild')] == ['list_spoken_text']
+    assert shape(out) == shape(src)

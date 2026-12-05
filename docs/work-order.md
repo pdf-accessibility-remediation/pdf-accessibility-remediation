@@ -257,12 +257,19 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   then becomes one paragraph of its own (main entries and subentries alike, all under the one `Index`), at the place of
   the paragraph it starts in, with the marked content moved, never changed; a paragraph left empty is removed, and the
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
-  its own, never wrapped. Before anything is written: at least 90% of the lines must sit on the margin or an indent
+  its own, never wrapped. An author-date list (the author on the margin, each work one step in and led by its year, its
+  turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
+  12-line limit applies to each work. A list the auto-tagger made inside the section (years as labels, items cutting
+  across the entries) is taken apart into the rebuilt paragraphs, and its emptied list, item, label and body tags removed,
+  only when every item lies inside the section, the items hold only labels and bodies, nothing in it carries spoken text,
+  alt text, an ID or a second language, and every part of it moves (else the section stays as it was, the reason
+  recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
+  `list_cannot_move`). Before anything is written: at least 90% of the lines must sit on the margin or an indent
   step, no entry may run past 12 lines, and the book is planned again with the rebuilt paragraphs in place, which must
   then take the section (the same count, signal and length tests as any section). An entry whose run also holds part of
   another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
-  fit, entries not moved); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal.
+  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal.
   `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
   the result's own characters and tag tree, from the first entry tag to the last: every printed entry must sit wholly in
   one entry tag, no tag may hold two, no run may be held twice, and entries in no entry tag may not outnumber those
