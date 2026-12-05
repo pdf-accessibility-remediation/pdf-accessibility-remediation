@@ -241,21 +241,36 @@ def bib_like(text):
 REBUILD_LINES_MAX = 12                           # an entry rebuilt longer than this many lines: the layout was misread
 REBUILD_REFUSED_MAX = 0.10                       # more than this share of entries that can't be moved refuses the section
 GUTTER_MIN = 8.0                                 # a vertical strip this wide with no character splits a page's lines into columns
+GUTTER_CROSS = (1, 0.03)                         # ... or one crossed by at most this many lines (at least 1, else 3% of the page's)
 INDENT_GAP = 3.0                                 # indents closer than this are one step (OCR jitters by a point or two)
 SUBHEAD_MAX = 60                                 # a subheading between entries: this short, no closing period, not a citation
 
 def _columns(cs):
-    """Column bounds [(lo, hi)] for one page's characters: split at each vertical strip of GUTTER_MIN or more that no
-    character covers, when both sides hold at least a fifth of the characters (a stray mark doesn't make a column)."""
-    iv = sorted((float(c['x0']), float(c.get('x1', float(c['x0']) + 1))) for c in cs)
-    if not iv: return []
-    gaps, hi = [], iv[0][1]
-    for a, b in iv[1:]:
-        if a - hi >= GUTTER_MIN: gaps.append((hi + a) / 2)
-        hi = max(hi, b)
-    n, cuts = len(iv), []
+    """Column bounds [(lo, hi)] for one page's characters: split at each vertical strip of GUTTER_MIN or more that at most
+    GUTTER_CROSS of the page's lines cross (a running head or page number set across the gutter: Sample T3's index), when
+    both sides hold at least a fifth of the characters (a stray mark doesn't make a column)."""
+    if not cs: return []
+    rows = {}                                    # a line: its characters' tops within 2 points
+    for c in cs: rows.setdefault(round(float(c['top']) / 2), []).append(c)
+    x0 = min(float(c['x0']) for c in cs); x1 = max(float(c.get('x1', float(c['x0']) + 1)) for c in cs)
+    nb = int((x1 - x0) * 2) + 2; cnt = [0] * nb  # half-point strips: how many lines cross each
+    for r in rows.values():
+        hit = set()
+        for c in r:
+            a = float(c['x0']); b = float(c.get('x1', a + 1))
+            hit.update(range(int((a - x0) * 2), int((b - x0) * 2) + 1))
+        for i in hit: cnt[i] += 1
+    tol = max(GUTTER_CROSS[0], int(GUTTER_CROSS[1] * len(rows)))
+    gaps, i = [], 0
+    while i < nb:
+        if cnt[i] > tol: i += 1; continue
+        j = i
+        while j < nb and cnt[j] <= tol: j += 1
+        if (j - i) / 2 >= GUTTER_MIN and i > 0 and j < nb: gaps.append(x0 + (i + j) / 4)
+        i = j
+    xs, n, cuts = [float(c['x0']) for c in cs], len(cs), []
     for g in gaps:
-        left = sum(1 for a, _ in iv if a < g)
+        left = sum(1 for a in xs if a < g)
         if min(left, n - left) >= n / 5 and len(cuts) < 2: cuts.append(g)
     bounds, lo = [], float('-inf')
     for g in cuts: bounds.append((lo, g)); lo = g
@@ -279,8 +294,15 @@ def read_lines(units, visual=None, found=None):
             L = open_.setdefault(col, [])
             ln = next((l for l in reversed(L[-6:]) if min(bot, l['bottom']) - max(top, l['top']) >= 0.5 * min(h, l['bottom'] - l['top'])), None)
             if ln is None:
-                ln = {'pg': pg, 'col': col, 'x': x, 'top': top, 'bottom': bot, 'chars': []}; L.append(ln); lines.append(ln)
-            ln['x'] = min(ln['x'], x); ln['chars'].append((u, k))
+                ln = {'pg': pg, 'col': col, 'x': x, 'x1': x, 'top': top, 'bottom': bot, 'chars': []}; L.append(ln); lines.append(ln)
+            ln['x'] = min(ln['x'], x); ln['x1'] = max(ln['x1'], float(c.get('x1', x + 1))); ln['chars'].append((u, k))
+        for col in range(1, len(cols)):              # a line set across the gutter (a running head) stays one line, in the
+            for ln in list(open_.get(col, ())):      #   column where it starts: its two sides closer than GUTTER_MIN
+                h = ln['bottom'] - ln['top']
+                q = next((l for l in open_.get(col - 1, ()) if ln['x'] - l['x1'] < GUTTER_MIN and
+                          min(ln['bottom'], l['bottom']) - max(ln['top'], l['top']) >= 0.5 * min(h, l['bottom'] - l['top'])), None)
+                if q is None: continue
+                q['chars'] += ln['chars']; q['x1'] = max(q['x1'], ln['x1']); open_[col].remove(ln); lines.remove(ln)
     inv, prev = set(), {}                            # a page whose content order goes back up the page (an OCR layer written
     for l in lines:                                  #   column by column: Sample T3's years, then their text, then turnovers)
         a = prev.get((l['pg'], l['col']))

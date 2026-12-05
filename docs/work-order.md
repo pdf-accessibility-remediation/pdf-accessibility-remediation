@@ -256,7 +256,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   above it counts as complete.
 - **Entries rebuilt from the lines.** When the paragraphs don't follow the printed entries (a bibliography refused
   `entries_not_aligned`, or an index whose paragraphs each hold many entries: an auto-tagger's), the section's lines are
-  read from its characters, column by column (a strip of 8 points or more with no character between two columns): a
+  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's; a line set across the gutter stays one line, in the column where it starts): a
   bibliography entry starts at a line on its column's margin and runs through the lines indented under it; an index
   main entry starts on the margin, a subentry one indent step in, and turnover lines a further step (with a single
   step, an indented line after one that ends on a page reference is a subentry, else a turnover). Each printed entry

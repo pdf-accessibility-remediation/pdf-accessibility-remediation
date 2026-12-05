@@ -1121,3 +1121,22 @@ def test_a_rebuilt_entry_reads_its_year_first_when_the_layer_wrote_it_after_the_
         firsts = sorted(int(k.MCID) if isinstance(k, pikepdf.Dictionary) else int(k)
                         for be in bes for k in [list(be.K)[0] if isinstance(be.K, pikepdf.Array) else be.K])
     assert firsts == [2, 5, 8, 11]                   # each entry's first run: its year (MCID 0 is the heading)
+
+
+def test_a_running_head_across_the_gutter_does_not_join_two_columns():
+    """Sample T3's index: the running head, inside the Index, crosses a narrow gutter. The page still reads as two columns,
+    in whatever order its runs come (the rebuilt tags alternate between the columns, four lines at a time)."""
+    def ch(t, x, top): return [{'text': a, 'x0': x + 3.4 * i, 'x1': x + 3.4 * (i + 1), 'top': top, 'bottom': top + 7.7, 'pg': 9}
+                               for i, a in enumerate(t)]
+    head = ch('Index 803', 190, 57)                                       # 190 to 220.6, across the gutter
+    left = [ch(f'left{r:02d} Smith', 160, 80 + 10 * r) for r in range(40)]  # 160 to 200.8
+    right = [ch(f'right{r:02d} Jones, {r}', 211, 80 + 10 * r) for r in range(40)]
+    assert len(BM._columns([c for u in [head] + left + right for c in u])) == 2
+    units = [head]
+    for g in range(0, 40, 4): units += left[g:g + 4] + right[g:g + 4]
+    lines = BM.read_lines(units)
+    texts = [''.join(units[u][k]['text'] for u, k in l['chars']) for l in lines]
+    assert all(not ('left' in t and 'right' in t) for t in texts), texts[:6]
+    assert sum(t.startswith('left') for t in texts) == 40 and sum(t.startswith('right') for t in texts) == 40
+    head_line = [t for t in texts if 'Index' in t]
+    assert head_line == ['Index803'], texts[:4]                       # the head stays one line, across the cut
