@@ -1,5 +1,5 @@
 """Verify work/remediated.pdf against the original. Read-only."""
-import sys, json, re, collections
+import sys, json, re, collections, difflib
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
@@ -32,13 +32,46 @@ def _rewritten(pno, ca, cb):
             else: w[c['mcid']] += t
         return w, rest
     (wa, ra), (wb, rb) = words(ca, _as_fixed), words(cb, lambda c: c['text'])
-    if ra != rb or set(wa) != set(wb): return False
+    if ra == rb and set(wa) == set(wb):
+        left = collections.Counter((o.strip(), n.strip()) for o, n in REWRITES.get(pno, []))
+        for k in wa:
+            if wa[k] != wb[k]:
+                pair = (wa[k].strip(), wb[k].strip())
+                if not left[pair]: return False
+                left[pair] -= 1
+        return True
+    return _rewritten_in_order(pno, ca, cb)
+
+def _rewritten_in_order(pno, ca, cb):
+    """The same check in content order, for a page whose runs changed apart from the rewrites (a page number made an
+    artifact, a run split by a rebuilt index, Sample T27, T38): each side is cut into runs (characters of one marked
+    content, or outside any), the runs are lined up, and where they differ the result's text must be the original runs'
+    text with some of them replaced by the page's logged [old, new] pairs, each pair used once (spaces left out of the
+    comparison: OCR words that touch, CJK, share no space)."""
+    def runs(cs, fix):
+        out, key = [], object()
+        for c in cs:
+            k = c.get('mcid')
+            if not out or k != key: out.append(''); key = k
+            out[-1] += fix(c)
+        return out
     left = collections.Counter((o.strip(), n.strip()) for o, n in REWRITES.get(pno, []))
-    for k in wa:
-        if wa[k] != wb[k]:
-            pair = (wa[k].strip(), wb[k].strip())
-            if not left[pair]: return False
-            left[pair] -= 1
+    ns = lambda t: ''.join(t.split())
+    ra, rb = runs(ca, _as_fixed), runs(cb, lambda c: c['text'])
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [ns(x) for x in ra], [ns(x) for x in rb], autojunk=False).get_opcodes():
+        if op == 'equal': continue
+        A, B = ra[i1:i2], ns(''.join(rb[j1:j2]))
+        def solve(k, pos):
+            if k == len(A): return pos == len(B)
+            t = ns(A[k])
+            if B.startswith(t, pos) and solve(k + 1, pos + len(t)): return True
+            for pair in [(o, n) for (o, n), v in left.items() if o == A[k].strip() and v > 0]:
+                if B.startswith(ns(pair[1]), pos):
+                    left[pair] -= 1
+                    if solve(k + 1, pos + len(ns(pair[1]))): return True
+                    left[pair] += 1
+            return False
+        if not solve(0, 0): return False
     return True
 rewritten_ok = []
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only

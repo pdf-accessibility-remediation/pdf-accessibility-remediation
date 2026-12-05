@@ -125,7 +125,7 @@ The readings of a reused reply are used only when its fingerprint matches today'
 - The word's horizontal scaling (`Tz`) is set so it keeps its old width, then set back.
 - Anywhere else, the text is wrapped in `/Span <</ActualText (…)>> BDC … EMC`.
 
-The log lists each rewrite (`ocr_text_rewritten`, per page `[old, new]`). `verify.py` compares each word's marked content before and after, and passes a page only when every changed word is one of its logged rewrites (`ocr_text_rewritten` in `verify.json`; anything else is in `text_pages_changed`).
+The log lists each rewrite (`ocr_text_rewritten`, per page `[old, new]`). `verify.py` compares each word's marked content before and after, and passes a page only when every changed word is one of its logged rewrites (`ocr_text_rewritten` in `verify.json`; anything else is in `text_pages_changed`). When the page's runs changed for another reason as well (a page number made an artifact, a run split by a rebuilt index), it compares the page in content order instead: both sides are cut into runs (the characters of one marked content, or outside any), lined up, and wherever they differ the result's text must be the original runs with some of them replaced by logged rewrites, each used once (spaces left out of the comparison, since touching OCR words in CJK share none).
 
 OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when only that page draws it; `ocr_words` follows it the same way.
 
