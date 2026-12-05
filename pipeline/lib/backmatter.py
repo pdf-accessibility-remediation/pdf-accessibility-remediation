@@ -50,7 +50,9 @@ def heading_kind(text):
     if HEAD_BIB.match(t): return 'bib'
     if HEAD_IDX.match(t): return 'index'
     w = re.sub(r'[\W\d_]', '', t).lower()       # an OCR-garbled "Index": five or six letters one edit from it ("Indi ex",
-    if len(w) in (5, 6) and _edits(w, 'index') <= 1: return 'index'   #   Sample U23; "lndex")
+    if len(w) in (5, 6) and _edits(w, 'index') <= 1 and len(re.sub(r'\s', '', t)) <= len(w) + 1 and not re.search(r'\d', t):
+        return 'index'                          #   Sample U23; "lndex"), the letters nearly all its text: never a turnover line
+                                                #   of page references holding the word ("442, 444; index, 342, 387", Sample U43)
     return None
 def _edits(a, b):
     """Levenshtein distance (short words only)."""

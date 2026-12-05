@@ -506,6 +506,7 @@ def test_an_ocr_garbled_index_heading_starts_the_index_on_its_own_page(tmp_path)
     """Sample U23: the heading OCR'd "Indi ex" (tagged H1) was not read, so the index began at the next page's running
     head and its first page stayed untagged. Five or six letters one edit from "index" read as its heading."""
     assert BM.heading_kind('Indi ex') == 'index' and BM.heading_kind('lndex') == 'index' and BM.heading_kind('Indies') is None
+    assert BM.heading_kind('442, 444; index, 342, 387, 388,') is None and BM.heading_kind('index, 4, 5') is None   # Sample U43
     bl = BODY + [{'S': 'H1', 'text': 'Indi ex', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX[:6]] + \
          [{'S': 'H1', 'text': 'Index', 'page': 5}] + [{'S': 'P', 'text': t, 'page': 5} for t in IDX[6:]]
     out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 5, bl))
@@ -536,6 +537,15 @@ def test_a_running_head_with_its_page_number_tagged_as_a_heading_does_not_end_a_
     out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 6, bl))
     bm = log['backmatter']
     assert [(x['heading'], x['pages'], x['entries']) for x in bm['sections']] == [('REFERENCES', [4, 5], 6)] and bm['bib_entries'] == 6, bm
+
+def test_a_turnover_line_holding_the_word_index_does_not_split_the_index(tmp_path):
+    """Sample U43: a line of page references left a paragraph of its own ("442, 444; index, 342, 387, 388,") read as an
+    OCR-garbled "Index" heading (its only letters spell it) and cut one General Index into several. One Index."""
+    bl = BODY + [{'S': 'H1', 'text': 'General Index', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX[:5]] + \
+         [{'S': 'P', 'text': '442, 444; index, 342, 387, 388,', 'page': 4}] + [{'S': 'P', 'text': t, 'page': 4} for t in IDX[5:]]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']
+    assert [(x['heading'], x['pages']) for x in bm['sections']] == [('General Index', [4, 4])] and bm['index_sections'] == 1, bm
 
 def test_a_colophon_with_an_ocr_d_ornament_before_its_title_ends_the_index(tmp_path):
     """Sample U43: the colophon's heading "0 Production Notes" (H5; its ornament OCR'd as a zero) was read as part of the

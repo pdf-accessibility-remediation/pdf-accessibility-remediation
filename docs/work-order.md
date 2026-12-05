@@ -233,8 +233,9 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
 - **Section ends checked on the surveyor's testing ground (tg209b, seven faults).** A running head with its page number
   and a period first ("352. Index") is a running head too, so it doesn't split the index. Inside an index, a heading that
   holds only page references with a note number ("435 (n. 36)", an entry's last line) never ends it. An OCR'd index heading one letter off
-  ("Indi ex", "lndex": five or six letters, one edit from "index") is the index's heading, and repeats of it continue the
-  section. An index named with a qualifier ("Systematic Index", "Name and Subject Index": a qualifier from a fixed list, so
+  ("Indi ex", "lndex": five or six letters, one edit from "index", with no digits and hardly anything else) is the
+  index's heading, and repeats of it continue the section; a turnover line of page references that holds the word
+  ("442, 444; index, 342, 387") is not. An index named with a qualifier ("Systematic Index", "Name and Subject Index": a qualifier from a fixed list, so
   "Consumer Price Index" is none) is found like any other. Inside a bibliography, a heading at the top of a page that reads as the book's running head with its
   page number ("444 Mental Health Research in …") doesn't end the list when citations led by an author follow it. A
   colophon or "Production Notes" whose title an OCR layer prefixed with a stray digit or ornament ("0 Production Notes")
