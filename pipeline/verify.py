@@ -2,6 +2,7 @@
 import sys, json, re, collections
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
+from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
@@ -54,6 +55,9 @@ _HYK = {(r['page'], m) for r in _HYW + _SPW + _SWW for m in (r.get('mcids') or [
 _SPK = {(k[0], k[1], k[2]) for it in _SPL.get('items') or [] for k in it.get('keys') or [] if k[0]}
 _SPC = collections.defaultdict(list)                        # #180: the characters of those elements' runs, for a gap-aware reading
 _HYC = collections.defaultdict(list)
+_BMR = [r for r in ((_alog.get('backmatter') or {}).get('rebuilt') or []) if r.get('pages')]   # review 08 §3 A: the sections apply rebuilt
+_BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
+_BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
@@ -77,6 +81,10 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
             if _no_unicode(t): nouni[i + 1] += 1
             elif len(t) == 1 and 0xE000 <= ord(t) <= 0xF8FF: pua[ord(t)] += 1; pua_pages[i + 1] += 1
         content_mcids_page = {(i + 1, c['mcid']) for c in cb if c.get('mcid') is not None}
+        if (i + 1) in _BMP:
+            _BMPG[i + 1] = [dict(c, pg=i + 1) for c in cb]
+            for c in _BMPG[i + 1]:
+                if c.get('mcid') is not None and c.get('mcs') is None: _BMC[(i + 1, c['mcid'])].append(c)
         for n_c, c in enumerate(cb):
             if c.get('mcid') is None: continue
             k = (i + 1, c['mcid']); _TXT[k].append(c['text'])
@@ -781,8 +789,71 @@ def _backmatter_section():
     al = _alog.get('backmatter') or {}               # compared only when the original had none (apply moves or removes the publisher's);
                                                      #   an index split over two holders is two Index tags (index_tags)
     same = None if al.get('off') or 'bib_entries' not in al or ob or oi else (al['bib_entries'] == bib and al.get('index_tags', al['index_sections']) == idx)
+    rb = _bm_rebuilt_check(doc)
+    probs += [p_ for r in rb for p_ in r['problems']]
     return {'bib_entries': bib, 'index_sections': idx, 'in_original': {'bib_entries': ob, 'index_sections': oi},
-            'problems': len(probs), 'problem_examples': probs[:20], 'matches_apply': same}
+            'problems': len(probs), 'problem_examples': probs[:20], 'matches_apply': same, **({'rebuilt': rb} if rb else {})}
+def _bm_rebuilt_check(doc):
+    """Review 08 §3 A: each section apply.py rebuilt from the lines, read again here from the result's own characters and
+    tag tree (apply's record gives only where to look, and how many entries it could not move). The section is every
+    paragraph on its pages from the first entry tag to the last (a BibEntry's paragraph; for an index, each paragraph inside
+    the Index). Its lines are read as apply read them (backmatter.read_entries); then every printed entry must sit wholly in
+    one entry tag (a BibEntry, or an index paragraph), no entry tag may hold two entries, and no run may be held twice.
+    Entries left in a paragraph with no entry tag must not outnumber those apply recorded as not moved."""
+    if doc is None or not _BMR: return []
+    blocks = []                                  # (leaf paragraph, its entry tag or None, page) in document order
+    def first_pg(n, inh):
+        return pidx.get(n.Pg.objgen) if '/Pg' in n and n.Pg.objgen in pidx else inh
+    stack = [(k, doc, first_pg(doc, None), None) for k in reversed(_kids(doc))]
+    while stack:
+        n, par, pg, ix = stack.pop()
+        if not _is_el(n): continue
+        pg = first_pg(n, pg); t = mapped(str(n.get('/S', '')).lstrip('/'))
+        if t == 'Index': ix = n
+        sub = [k for k in _kids(n) if _is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) not in ('BibEntry', 'Span', 'Link', 'Lbl', 'Reference', 'Note', 'Quote', 'Em', 'Strong')]
+        if t in ('P', 'LBody') and not sub:
+            be = next((k for k in _kids(n) if _is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) == 'BibEntry'), None)
+            blocks.append((n, be, pg, ix)); continue
+        for k in reversed(_kids(n)): stack.append((k, n, pg, ix))
+    def runs(n, pg, acc, depth=0):
+        for k in _kids(n):
+            if isinstance(k, int): acc.append((pg, k))
+            elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/Stm' not in k:
+                acc.append((pidx.get(k.Pg.objgen, pg) if '/Pg' in k else pg, int(k.MCID)))
+            elif _is_el(k) and depth < 20: runs(k, first_pg(k, pg), acc, depth + 1)
+        return acc
+    out_ = []
+    for r in _BMR:
+        p0, p1 = r['pages']
+        on = [b for b in blocks if b[2] is not None and p0 <= b[2] <= p1]
+        if r['kind'] == 'bib':
+            idx_ = [i for i, b in enumerate(on) if b[1] is not None]
+            sec = on[idx_[0]:idx_[-1] + 1] if idx_ else []
+            ent_of = [b[1] if b[1] is not None else None for b in sec]
+        else:
+            sec = [b for b in on if b[3] is not None]
+            ent_of = [b[0] for b in sec]
+        units, uent, seen, probs = [], [], collections.Counter(), []
+        for (n, be, pg, _), et in zip(sec, ent_of):
+            for k in runs(n, pg, []):
+                seen[k] += 1; units.append(_BMC.get(k, [])); uent.append(et)
+        twice = [k for k, v in seen.items() if v > 1]
+        if twice: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'Index', 'page': twice[0][0], 'why': f'{len(twice)} runs held twice'})
+        rd = backmatter.read_entries(r['kind'], units, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])))
+        held = collections.defaultdict(set); loose = 0
+        for ei, e in enumerate(rd['entries']):
+            if e['kind'] != 'entry': continue
+            ets = {id(uent[u]) if uent[u] is not None else None for u, _, _ in e['parts']}
+            if ets == {None}: loose += 1; continue
+            if len(ets) > 1: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': 'a printed entry split over two tags'}); continue
+            held[next(iter(ets))].add(ei)
+        merged = sum(1 for v in held.values() if len(v) > 1)
+        if merged: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{merged} tags hold two printed entries'})
+        if loose > (r.get('cannot_move') or 0):
+            probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{loose} printed entries in no entry tag ({r.get("cannot_move") or 0} recorded)'})
+        out_.append({'kind': r['kind'], 'heading': r['heading'], 'pages': r['pages'], 'printed_entries': sum(1 for e in rd['entries'] if e['kind'] == 'entry'),
+                     'entry_tags': len(held), 'not_moved': loose, 'problems': probs})
+    return out_
 out['backmatter'] = _backmatter_section()
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
 src = pikepdf.open(A)

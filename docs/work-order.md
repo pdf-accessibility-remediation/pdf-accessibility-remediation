@@ -244,7 +244,29 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   four entries of what were four or more citations (a numbered list whose items don't hang; a paragraph left out counts
   as a citation only when it opens with an author and a comma, or the repeated author's dash, so contributors' notes
   never do), the section is refused (`entries_not_aligned`), not taken as a short one. A bibliography set with its
-  first lines indented, or with no indent at all, can't be read this way and is refused.
+  first lines indented, or with no indent at all, can't be read this way and is refused. A short line between two
+  entries with no digit and no closing period, after an entry that ends with a period ("Published Sources cited in
+  Western languages"), is a subheading, whatever its indent: it is left out of the check, never wrapped, and the entry
+  above it counts as complete.
+- **Entries rebuilt from the lines.** When the paragraphs don't follow the printed entries (a bibliography refused
+  `entries_not_aligned`, or an index whose paragraphs each hold many entries: an auto-tagger's), the section's lines are
+  read from its characters, column by column (a strip of 8 points or more with no character between two columns): a
+  bibliography entry starts at a line on its column's margin and runs through the lines indented under it; an index
+  main entry starts on the margin, a subentry one indent step in, and turnover lines a further step (with a single
+  step, an indented line after one that ends on a page reference is a subentry, else a turnover). Each printed entry
+  then becomes one paragraph of its own (main entries and subentries alike, all under the one `Index`), at the place of
+  the paragraph it starts in, with the marked content moved, never changed; a paragraph left empty is removed, and the
+  section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
+  its own, never wrapped. Before anything is written: at least 90% of the lines must sit on the margin or an indent
+  step, no entry may run past 12 lines, and the book is planned again with the rebuilt paragraphs in place, which must
+  then take the section (the same count, signal and length tests as any section). An entry whose run also holds part of
+  another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
+  rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
+  fit, entries not moved); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal.
+  `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
+  the result's own characters and tag tree, from the first entry tag to the last: every printed entry must sit wholly in
+  one entry tag, no tag may hold two, no run may be held twice, and entries in no entry tag may not outnumber those
+  apply recorded as not moved (each failure is a back-matter problem).
 - It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
   entry, now under its `BibEntry`. `verify.py`'s `backmatter` section counts the `BibEntry` and `Index` tags and checks
   where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the

@@ -199,6 +199,142 @@ def bib_like(text):
     t = norm(text)
     return bib_signal(t) or (len(t) <= 400 and bool(AUTHOR_LEAD.match(t)))
 
+# ------------------------------------------------------------------ entries rebuilt from the lines (review 08 §3 A)
+# An auto-tagger's paragraphs follow the page's lines or blocks, not the printed entries: one paragraph may hold many index
+# entries (refused prose_length), or parts of several citations (refused entries_not_aligned). The printed layout still
+# shows where each entry begins: read_entries() reads the section's lines from its characters and splits them into entries
+# by their indents; apply.py then moves each entry's marked content into a paragraph of its own and tags it as usual.
+REBUILD_LINES_MAX = 12                           # an entry rebuilt longer than this many lines: the layout was misread
+REBUILD_REFUSED_MAX = 0.10                       # more than this share of entries that can't be moved refuses the section
+GUTTER_MIN = 8.0                                 # a vertical strip this wide with no character splits a page's lines into columns
+INDENT_GAP = 3.0                                 # indents closer than this are one step (OCR jitters by a point or two)
+SUBHEAD_MAX = 60                                 # a subheading between entries: this short, no closing period, not a citation
+
+def _columns(cs):
+    """Column bounds [(lo, hi)] for one page's characters: split at each vertical strip of GUTTER_MIN or more that no
+    character covers, when both sides hold at least a fifth of the characters (a stray mark doesn't make a column)."""
+    iv = sorted((float(c['x0']), float(c.get('x1', float(c['x0']) + 1))) for c in cs)
+    if not iv: return []
+    gaps, hi = [], iv[0][1]
+    for a, b in iv[1:]:
+        if a - hi >= GUTTER_MIN: gaps.append((hi + a) / 2)
+        hi = max(hi, b)
+    n, cuts = len(iv), []
+    for g in gaps:
+        left = sum(1 for a, _ in iv if a < g)
+        if min(left, n - left) >= n / 5 and len(cuts) < 2: cuts.append(g)
+    bounds, lo = [], float('-inf')
+    for g in cuts: bounds.append((lo, g)); lo = g
+    return bounds + [(lo, float('inf'))]
+
+def read_lines(units):
+    """units: each unit's characters in content order (dicts with pg, x0, x1, top, bottom, text). Lines in reading order:
+    [{'pg', 'col', 'x', 'top', 'bottom', 'chars': [(u, k)]}]; whitespace characters are left out of lines."""
+    by_pg = {}
+    for u, cs in enumerate(units):
+        for k, c in enumerate(cs):
+            if str(c.get('text') or '').strip() and c.get('pg') is not None: by_pg.setdefault(c['pg'], []).append((u, k, c))
+    lines, order = [], []
+    for pg, items in by_pg.items():
+        cols = _columns([c for _, _, c in items])
+        open_ = {}                                   # col -> lines of this page and column, most recent last
+        for u, k, c in items:
+            x = float(c['x0']); col = next(i for i, (lo, hi) in enumerate(cols) if lo <= x < hi)
+            top, bot = float(c['top']), float(c['bottom']); h = max(bot - top, 1.0)
+            L = open_.setdefault(col, [])
+            ln = next((l for l in reversed(L[-6:]) if min(bot, l['bottom']) - max(top, l['top']) >= 0.5 * min(h, l['bottom'] - l['top'])), None)
+            if ln is None:
+                ln = {'pg': pg, 'col': col, 'x': x, 'top': top, 'bottom': bot, 'chars': []}; L.append(ln); lines.append(ln)
+            ln['x'] = min(ln['x'], x); ln['chars'].append((u, k))
+    lines.sort(key=lambda l: min(l['chars']))       # reading order: the order of each line's first character in content order
+    return lines
+
+def _levels(lines):
+    """Each line's indent level: 0 at its page column's margin, 1 and 2 at the section's first and second indent steps,
+    None for a line that fits neither (ragged, centred, a stray mark). Also the number of indent steps found."""
+    marg = {}
+    for key in {(l['pg'], l['col']) for l in lines}:
+        xs = sorted(l['x'] for l in lines if (l['pg'], l['col']) == key)
+        sup = [x for x in xs if sum(1 for y in xs if abs(y - x) <= 2.5) >= 2]
+        marg[key] = min(sup) if sup else xs[0]
+    d = [l['x'] - marg[(l['pg'], l['col'])] for l in lines]
+    ind = sorted(v for v in d if ALIGN_INDENT[0] <= v <= ALIGN_INDENT[1])
+    steps, cur = [], []
+    for v in ind:
+        if cur and v - cur[-1] > INDENT_GAP: steps.append(cur); cur = []
+        cur.append(v)
+    if cur: steps.append(cur)
+    steps = [st for st in steps if len(st) >= max(2, 0.03 * len(lines))][:2]
+    lv = []
+    for v in d:
+        if v < ALIGN_INDENT[0]: lv.append(0); continue
+        lv.append(next((i + 1 for i, st in enumerate(steps) if st[0] - 0.5 <= v <= st[-1] + 0.5), None))
+    return lv, len(steps)
+
+def read_entries(kind, units, text_of):
+    """The section's printed entries, read from its lines. kind 'bib': an entry starts at a line on its column's margin and
+    runs through the indented lines under it (a hanging indent). kind 'index': a main entry starts on the margin, a
+    subentry one indent step in, turnover lines a further step (with one step only, an indented line after a line that
+    ends on a page reference is a subentry, else a turnover). A short line with no closing period that is no citation,
+    standing between entries, is a subheading: an entry of its own kind 'head', never wrapped as an entry.
+    text_of(chars) gives a line's text. Returns {'entries': [{'kind': 'entry' | 'head', 'lines': n, 'parts': [(u, first,
+    last)]}], 'fit': share of lines on the margin or an indent step, 'tangled': [entry indexes whose characters a unit
+    holds out of order], 'lines': n}. A unit that holds characters of several entries gives one part per entry."""
+    lines = read_lines(units)
+    if not lines: return {'entries': [], 'fit': 0.0, 'tangled': [], 'lines': 0}
+    lv, nsteps = _levels(lines)
+    txt = [norm(text_of([units[u][k] for u, k in l['chars']])) for l in lines]
+    ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
+    def is_sub(i):
+        t = txt[i]
+        if not t or len(t) > SUBHEAD_MAX or t.endswith('.') or bib_like(t) or index_signal(t): return False
+        nxt_new = i + 1 >= len(lines) or lv[i + 1] == 0
+        prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
+        return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
+    for i, l in enumerate(lines):
+        if is_sub(i):
+            ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue
+        new = lv[i] == 0
+        if kind == 'index' and lv[i] == 1:
+            new = nsteps >= 2 or bool(PAGE_REF.search(txt[i - 1]) if i else True)
+        if new or cur is None:
+            cur = {'kind': 'entry', 'lines': [i]}; ent.append(cur)
+        else: cur['lines'].append(i)
+    of = {}                                          # (u, k) -> entry index
+    for e_i, e in enumerate(ent):
+        for i in e['lines']:
+            for uk in lines[i]['chars']: of[uk] = e_i
+    parts, tangled = [[] for _ in ent], set()
+    for u, cs in enumerate(units):
+        seq = []                                     # entry index per character; whitespace takes its neighbour's
+        for k in range(len(cs)): seq.append(of.get((u, k)))
+        last = None
+        for k in range(len(seq)):
+            if seq[k] is None: seq[k] = last
+            else: last = seq[k]
+        nxt = None
+        for k in range(len(seq) - 1, -1, -1):
+            if seq[k] is None: seq[k] = nxt
+            else: nxt = seq[k]
+        if not seq or seq[0] is None: continue      # a unit with no characters on a line: apply.py places it by its neighbours
+        k0 = 0
+        for k in range(1, len(seq) + 1):
+            if k == len(seq) or seq[k] != seq[k0]:
+                if parts[seq[k0]] and parts[seq[k0]][-1][0] == u: tangled.add(seq[k0])
+                if k < len(seq) and seq[k] < seq[k0]: tangled.update((seq[k], seq[k0]))
+                parts[seq[k0]].append((u, k0, k - 1)); k0 = k
+    fit = sum(1 for v in lv if v is not None and (kind == 'index' or v <= 1)) / len(lines)
+    return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p} for e, p in zip(ent, parts)],
+            'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines)}
+
+def bib_subhead(text, prev):
+    """A subheading between a bibliography's entries ("Published Sources cited in Western languages", fishers), whatever
+    its indent: short, no digit, no closing period, not a citation, after an entry that ends with a period. Left out of the
+    line-up check, so the entry above it is read as complete; never wrapped."""
+    t, pv = norm(text), norm(prev)
+    return (0 < len(t) <= SUBHEAD_MAX and not re.search(r'\d', t) and not t.endswith(('.', ')', ',', ';', ':'))
+            and not bib_like(t) and not index_signal(t) and pv.endswith(('.', ')')))
+
 SHORT_HEADS = {'workscited', 'references', 'bibliography'}   # a section under fewer than BIB_MIN entries counts only under these
 
 def wrappable(text):
@@ -212,7 +348,9 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
     running: [(page, text)] of the running heads apply.py left out of the blocks (running_head()), read only where an index
     may go on past a heading (index_goes_on)."""
     toc = set(toc_pages or ())
-    out = {'sections': [], 'refused': []}
+    out = {'sections': [], 'refused': [], 'rebuild': []}   # rebuild: sections whose entries apply.py may read again from the
+                                                          #   lines (review 08 §3 A): refused bibliographies (entries_not_aligned)
+                                                          #   and every tier 2 index (its paragraphs may hold many entries)
     used = set()                                 # blocks a section took (tier 1 first)
     T = {}
     def tx(i):
@@ -374,17 +512,27 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             if sum(sig) / len(es) < BIB_SIGNAL: refuse(k, 2, h, page, 'low_signal', len(es)); continue
             if statistics.median(len(tx(e)) for e in es) > BIB_MEDIAN: refuse(k, 2, h, page, 'prose_length', len(es)); continue
             first = es[sig.index(True)]
-            ln = lined([e for e in es if e >= first], 2, h, page, short_ok)
-            if ln is None: used.update(members); continue
+            nref = len(out['refused'])
+            ln = lined([e for k_, e in enumerate(es) if e >= first and not blocks[e].get('nowrap')
+                        and not (k_ and bib_subhead(tx(e), tx(es[k_ - 1])))], 2, h, page, short_ok)
+            if ln is None:
+                used.update(members)
+                if len(out['refused']) > nref and out['refused'][-1]['why'] == 'entries_not_aligned':
+                    out['rebuild'].append({'kind': 'bib', 'refused': out['refused'][-1], 'head': h, 'members': members,
+                                           'entries': [e for e in es if e >= first]})
+                continue
             es2, good, arec = ln
-            wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and wrappable(tx(e))]
+            wrap = [e for e in es2 if e in good and not blocks[e].get('spoken') and not blocks[e].get('nowrap') and wrappable(tx(e))]
             used.update(members)
             out['sections'].append({'kind': 'bib', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members, 'wrap': wrap,
                                     'pages': pages(members), 'entries': len(es2) if arec else len(es), **({'aligned': arec} if arec else {})})
         else:
-            if len(es) < IDX_MIN: refuse(k, 2, h, page, 'too_few_entries', len(es)); continue
-            if sum(index_signal(tx(e)) for e in es) / len(es) < IDX_SIGNAL: refuse(k, 2, h, page, 'low_signal', len(es)); continue
-            if sum(len(tx(e)) for e in es) / len(es) > IDX_MEAN: refuse(k, 2, h, page, 'prose_length', len(es)); continue
+            cand = {'kind': 'index', 'refused': None, 'head': h, 'members': members, 'entries': es}
+            if es: out['rebuild'].append(cand)                # paragraphs holding many entries (an auto-tagger's): read again
+            if len(es) < IDX_MIN: refuse(k, 2, h, page, 'too_few_entries', len(es)); cand['refused'] = out['refused'][-1]; continue
+            if sum(index_signal(tx(e)) for e in es) / len(es) < IDX_SIGNAL:
+                refuse(k, 2, h, page, 'low_signal', len(es)); cand['refused'] = out['refused'][-1]; continue
+            if sum(len(tx(e)) for e in es) / len(es) > IDX_MEAN: refuse(k, 2, h, page, 'prose_length', len(es)); cand['refused'] = out['refused'][-1]; continue
             used.update(members)
             out['sections'].append({'kind': 'index', 'tier': 2, 'heading': tx(h), 'head': h, 'members': members,
                                     'pages': pages(members), 'entries': len(es)})

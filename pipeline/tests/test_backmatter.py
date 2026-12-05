@@ -90,7 +90,7 @@ def test_tier2_refusals():
     dic = [(blk('head', 'H1', level=1), 'Index')] + [(blk('entry'), w) for w in words]
     assert plan(dic)['refused'][0]['why'] in ('low_signal', 'prose_length') and not plan(dic)['sections']
     nohead = [(blk('head', 'H1', level=1), 'Dictionary')] + [(blk('entry'), w) for w in words]
-    assert plan(nohead) == {'sections': [], 'refused': []}
+    assert plan(nohead) == {'sections': [], 'refused': [], 'rebuild': []}
 
 def test_an_entry_with_spoken_text_or_too_long_is_never_wrapped():
     rows = [(blk('head', 'H1', level=1), 'Bibliography')] + [(blk('entry'), c) for c in CITES[:4]] + \
@@ -617,9 +617,19 @@ def test_misaligned_paragraphs_get_no_bibentry_in_the_pdf(tmp_path):
              [(18, 'A Reader. New York: Hill.')]]
     bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in lines]
     src = book(str(tmp_path / 'a.pdf'), 4, bl)
-    out, log, ver = go(tmp_path, src)
+    out, log, ver = go(tmp_path, src, env={'APPLY_BACKMATTER_REBUILD': 'off'})
     assert shape(out) == shape(src) and log['backmatter']['bib_entries'] == 0
     assert [r['why'] for r in log['backmatter']['refused']] == ['entries_not_aligned']
+    # review 08 §3 A: with the rebuild (the default), the entries are read from the lines: one paragraph per printed entry,
+    # each run moved whole (one run per line here), then wrapped as usual; nothing refused
+    out, log, ver = go(tmp_path, src)
+    sh = shape(out)[1]
+    assert sh[5:] == [('P', [('BibEntry', [])])] * 4 and log['backmatter']['bib_entries'] == 4 and not log['backmatter']['refused']
+    assert log['backmatter']['rebuilt'] == [{'kind': 'bib', 'heading': 'Bibliography', 'page': 4, 'paragraphs': 5, 'entries': 4,
+                                             'subheadings': 0, 'lines': 8, 'fit': 1.0, 'pages': [4, 4]}]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+    assert ver['backmatter']['rebuilt'] == [{'kind': 'bib', 'heading': 'Bibliography', 'pages': [4, 4], 'printed_entries': 4,
+                                             'entry_tags': 4, 'not_moved': 0, 'problems': []}]   # verify's own reading of the lines
     good = [[(0, c[:20]), (18, c[20:])] for c in CITES[:4]]                        # the same entries, one paragraph each: tagged
     bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in good]
     out, log, ver = go(tmp_path, book(str(tmp_path / 'b.pdf'), 4, bl))
@@ -718,3 +728,96 @@ def test_a_reference_list_with_entries_lacking_a_year_stays_one_section():
            [(blk('entry', page=20), t) for t in no_year] + [(blk('entry', page=20), 'A loose note.')] + CITE_ROWS(20, 'z')[:3]
     (s,) = plan(rows, npages=300)['sections']
     assert s['members'][-1] == len(rows) - 1 and s['entries'] == 9
+
+# ------------------------------------------------------------------ review 08 §3 A: entries read from the lines
+def _line(text, x, top, pg=50, w=4.0):
+    return [{'pg': pg, 'x0': x + k * w, 'x1': x + (k + 1) * w, 'top': top, 'bottom': top + 9, 'text': ch} for k, ch in enumerate(text)]
+
+def _txt(cs): return ''.join(c['text'] for c in cs)
+
+def _words(lines_):
+    """One unit per word (an OCR'd page's runs), lines given as (text, x, top, pg)."""
+    out = []
+    for t, x, top, pg in lines_:
+        cs = _line(t, x, top, pg); k = 0
+        for w in t.split(' '):
+            out.append(cs[k:k + len(w)] + cs[k + len(w):k + len(w) + 1]); k += len(w) + 1
+    return out
+
+HANG = [('Abe, K. 1998. Tales of the Coast. Honolulu:', 72, 100), ('Coast Press.', 90, 112),
+        ('Baker, L. 2004. Old Roads. Journal of', 72, 124), ('Roads 12: 4-19.', 90, 136),
+        ('Chang, M. 1987. Field Notes. Tokyo: North', 72, 148), ('Books.', 90, 160),
+        ('Davis, P., ed. 2011. A Reader. New York: Hill.', 72, 172),
+        ('Evans, R. 1975. The Sea Wall. London: Grey', 72, 184), ('Books, second edition.', 90, 196)]
+
+def test_read_entries_splits_one_paragraph_of_hanging_entries():
+    units = [sum(_words([(t, x, y, 50) for t, x, y in HANG]), [])]          # one run holding every line (one P, one MCID)
+    r = BM.read_entries('bib', units, _txt)
+    assert [e['lines'] for e in r['entries']] == [2, 2, 2, 1, 2] and r['fit'] == 1.0 and not r['tangled']
+    assert [len(e['parts']) for e in r['entries']] == [1] * 5 and r['entries'][1]['parts'][0][0] == 0
+    words = _words([(t, x, y, 50) for t, x, y in HANG])                       # one run per word: each entry's words whole
+    r2 = BM.read_entries('bib', words, _txt)
+    assert [e['lines'] for e in r2['entries']] == [2, 2, 2, 1, 2]
+    assert all(f == 0 and l == len(words[u]) - 1 for e in r2['entries'] for u, f, l in e['parts'])
+
+def test_read_entries_reads_index_steps_and_two_columns():
+    left = [('abalone, 12, 45', 60, 100), ('fishing for, 46', 72, 112), ('with nets, and with lines and', 72, 124),
+            ('traps, 47', 84, 136), ('Abe, Kenji, 88', 60, 148)]
+    right = [('adzes, 101', 330, 100), ('stone, 104; polished and', 342, 112), ('ground, 105', 354, 124), ('agriculture. See farming', 330, 136)]
+    units = _words([(t, x, y, 50) for t, x, y in left + right])
+    r = BM.read_entries('index', units, _txt)
+    assert [e['lines'] for e in r['entries']] == [1, 1, 2, 1, 1, 2, 1] and r['fit'] == 1.0   # one turnover alone is no step
+
+def test_read_entries_finds_a_subheading_between_entries_and_refuses_ragged_lines():
+    rows = HANG[:4] + [('Archival sources', 90, 148)] + [(t, x, y + 24, ) for t, x, y in HANG[4:]]
+    r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in rows]), _txt)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == [('entry', 2), ('entry', 2), ('head', 1), ('entry', 2), ('entry', 1), ('entry', 2)]
+    ragged = [(t, 72 + (k * 37) % 120, 100 + 12 * k, 50) for k, (t, _, _) in enumerate(HANG)]
+    assert BM.read_entries('bib', _words(ragged), _txt)['fit'] < BM.ALIGN_MIN
+
+def test_read_entries_marks_a_unit_that_jumps_back_as_tangled():
+    a, b = _line('Abe, K. 1998. Tales.', 72, 100), _line('Baker, L. 2004. Roads.', 72, 112)
+    r = BM.read_entries('bib', [a[:5] + b[:5] + a[5:], b[5:]], _txt)
+    assert r['tangled'] == [0, 1]
+
+MISALIGNED = [[(0, 'Abe, K. 1998. Tales of the Coast.')], [(18, 'Honolulu: Coast Press.'), (0, 'Baker, L. 2004. "Old Roads."')],
+              [(18, 'Journal of Roads 12: 4-19.'), (0, 'Chang, M. 1987. Field Notes.')], [(18, 'Tokyo: North Books.'), (0, 'Davis, P., ed. 2011.')],
+              [(18, 'A Reader. New York: Hill.')]]
+
+@pytest.mark.parametrize('tamper', ['dropped', 'merged', 'twice'])
+def test_verify_reads_a_rebuilt_section_itself_and_catches_tampering(tmp_path, tamper):
+    import shutil
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in MISALIGNED]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    out, log, ver = go(tmp_path, src)
+    assert ver['backmatter']['problems'] == 0
+    bad = str(tmp_path / 'bad.pdf'); shutil.copy(out + '.log.json', bad + '.log.json')
+    with pikepdf.open(out) as pdf:
+        doc = next(k for k in pdf.Root.StructTreeRoot.K if str(k.get('/S')) == '/Document')
+        ps = [k for k in doc.K if str(k.get('/S')) == '/P' and len(k.K) and isinstance(k.K[0], pikepdf.Dictionary) and str(k.K[0].get('/S')) == '/BibEntry']
+        b1, b2 = ps[1].K[0], ps[2].K[0]
+        if tamper == 'dropped':                      # the second entry's BibEntry taken out, its content left in the paragraph
+            ps[1].K = pikepdf.Array(list(b1.K))
+        elif tamper == 'merged':                     # the third entry's content put in the second's BibEntry
+            b1.K = pikepdf.Array(list(b1.K) + list(b2.K)); doc.K = pikepdf.Array([k for k in doc.K if k.objgen != ps[2].objgen])
+        else:                                        # one run of the second entry held by the third too
+            b2.K = pikepdf.Array(list(b2.K) + [b1.K[0]])
+        pdf.save(bad)
+    run('verify.py', src, bad)
+    v = json.load(open(bad + '.verify.json'))['backmatter']
+    assert v['problems'] >= 1, v
+    whys = ' '.join(p['why'] for r in v['rebuilt'] for p in r['problems'])
+    assert {'dropped': 'in no entry tag', 'merged': 'hold two printed entries', 'twice': 'held twice'}[tamper] in whys, whys
+
+def test_an_indented_subheading_between_entries_leaves_the_entry_above_it_complete():
+    """fishers (PDF 245): "Published Sources cited in Western languages", indented, between two entries."""
+    rows = [(blk('head', 'H2', page=20, level=2), 'Bibliography')] + CITE_ROWS(20, 'x')[:3] + \
+           [(blk('entry', page=20), 'Published Sources cited in Western languages')] + CITE_ROWS(20, 'y')[:3]
+    shapes = [[72]] + [[72, 90]] * 3 + [[90]] + [[72, 90]] * 3
+    C = _bm_chars(rows, shapes)
+    (s,) = BM.plan([b for b, _ in rows], 300, lambda i: rows[i][1], (), lambda i: C[i])['sections']
+    assert s['wrap'] == [1, 2, 3, 5, 6, 7]
+    frag = rows[:3] + [(blk('entry', page=20), 'Coleman, E. and White'), (blk('entry', page=20), 'Kevin White')] + rows[5:]
+    C2 = _bm_chars(frag, [[72]] + [[72, 90]] * 2 + [[72], [90]] + [[72, 90]] * 3)
+    r = BM.plan([b for b, _ in frag], 300, lambda i: frag[i][1], (), lambda i: C2[i])
+    assert all(3 not in s_['wrap'] for s_ in r['sections'])          # an entry cut in two is never read as complete

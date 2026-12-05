@@ -5677,6 +5677,7 @@ def _fix_language_pass():
 # and spoken-text steps wrote inside a wrapped entry keep their place; their records name BibEntry as their parent, as verify
 # finds it. APPLY_BACKMATTER=off turns the step off.
 BM_STEP = os.environ.get('APPLY_BACKMATTER', '') != 'off'
+BM_REBUILD = os.environ.get('APPLY_BACKMATTER_REBUILD', '') != 'off'   # review 08 §3 A: entries rebuilt from the lines (off: as before)
 BM_SKIP = {'TOC', 'TOCI', 'Table', 'TR', 'TH', 'TD', 'Figure', 'Caption', 'Note', 'BibEntry', 'Index', 'Lbl', 'Formula', 'Form', 'Artifact'}
 BM_HEADS = {'H': None, 'H1': 1, 'H2': 2, 'H3': 3, 'H4': 4, 'H5': 5, 'H6': 6}
 BM_HOLDERS = {'Document', 'Part', 'Art', 'Sect', 'Div'} | set(GROUPING)
@@ -5743,11 +5744,10 @@ def _trim(h, lo, hi, under, E=frozenset()):
     lk = kids(h)
     while hi > lo and not (is_elem(lk[hi]) and under.get(lk[hi].objgen, set()) - E): hi -= 1
     return hi
-def fix_backmatter():
-    import time
-    t0 = time.time()
-    if not BM_STEP: log['backmatter'] = {'off': True}; return
-    if DOC is None: return
+BM_NOWRAP = set()                                # paragraphs a rebuild made for a subheading between entries: never wrapped
+def _bm_collect():
+    """The blocks lib/backmatter reads (headings, paragraphs and list bodies, in document order), their elements, the
+    running heads left out, and text(i)."""
     reindex()
     els = all_elems()
     inside, bad, spoken, has_block = {DOC.objgen}, set(), set(), set()
@@ -5768,7 +5768,7 @@ def fix_backmatter():
             blocks.append({'kind': 'head', 'level': BM_HEADS[t], 'style': S(n), 'custom': False, 'page': pg, 'spoken': og in spoken}); belem.append(n)
         elif (t == 'P' or t == 'LBody') and og not in has_block:
             blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
-                           'page': pg, 'spoken': og in spoken}); belem.append(n)
+                           'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP else {})}); belem.append(n)
     TX = {}
     def etext(e):
         if e.objgen not in TX: TX[e.objgen] = elem_gaptext(e)   # spaces from gaps: words drawn as runs of their own read apart
@@ -5784,8 +5784,156 @@ def fix_backmatter():
         keep.append(i)
     blocks, belem = [blocks[i] for i in keep], [belem[i] for i in keep]
     def text(i): return etext(belem[i])
+    return blocks, belem, rheads, text
+def _bm_units(belem, E):
+    """The content of paragraphs E, kid by kid in order: {'block', 'kid', 'chars', 'atomic'}. An element kid (a Span, a
+    Link), an annotation or a run drawn in a form moves whole (atomic); a page run may be cut (stage d)."""
+    units = []
+    for m in E:
+        e = belem[m]; pg = eff_pg.get(e.objgen)
+        for k in kids(e):
+            if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True}); continue
+            r = run_of(k, pg)
+            units.append({'block': m, 'kid': k, 'chars': RI.chars_at(*r) if r and r[0] else [], 'atomic': r is None or r[1] is not None})
+    return units
+def _bm_rebuild(cands, blocks, belem, text, rheads):
+    """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
+    their lines (backmatter.read_entries) and written as one paragraph per printed entry, the marked content moved, never
+    changed. Every gate is checked, and the book planned again with the rebuilt paragraphs in place (plan() must then take
+    the section), before anything is written. An entry whose run also holds another entry's text keeps its old paragraph,
+    with that other entry (both listed); past REBUILD_REFUSED_MAX of the entries, the section stays as it was.
+    Returns {'written': sections written, 'records': [...], 'failed': [...]}."""
+    out = {'written': 0, 'records': [], 'failed': []}
+    todo = []
+    for cd in cands:
+        rec = {'kind': cd['kind'], 'heading': text(cd['head']), 'page': blocks[cd['head']].get('page')}
+        def fail(why, **kw): out['failed'].append({**rec, 'why': why, **kw})
+        E = [m for m in cd['entries'] if blocks[m]['kind'] == 'entry']
+        if not E: continue
+        if any(_bm_type(belem[m]) != 'P' for m in E): fail('list_items'); continue
+        if any(blocks[m].get('spoken') for m in E): fail('spoken_text'); continue
+        units = _bm_units(belem, E)
+        r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT)
+        ents = r['entries']
+        if not ents: fail('no_lines'); continue
+        uent = collections.defaultdict(set)
+        for ei, e_ in enumerate(ents):
+            for u, _, _ in e_['parts']: uent[u].add(ei)
+        own = {u: min(es_) for u, es_ in uent.items()}
+        last = {}                                    # a kid with no characters goes with its paragraph's previous kid, else its next
+        for u, un in enumerate(units):
+            if u in own: last[un['block']] = own[u]
+            elif un['block'] in last: own[u] = last[un['block']]
+        nxt_ = {}
+        for u in range(len(units) - 1, -1, -1):
+            un = units[u]
+            if u in own: nxt_[un['block']] = own[u]
+            else: own[u] = nxt_.get(un['block'], 'old')
+        per_block = collections.defaultdict(set)
+        for u, o in own.items(): per_block[units[u]['block']].add(o)
+        same = all(len(per_block[m]) == 1 for m in E) and len(set(own.values())) == len(E)
+        if same: continue                            # the paragraphs already are the printed entries: nothing to rebuild
+        n_ent = sum(1 for e_ in ents if e_['kind'] == 'entry')
+        if r['fit'] < backmatter.ALIGN_MIN: fail('lines_not_aligned', lines=r['lines'], fit=round(r['fit'], 3)); continue
+        longest = max((e_['lines'] for e_ in ents if e_['kind'] == 'entry'), default=0)
+        if longest > backmatter.REBUILD_LINES_MAX: fail('entry_too_long', lines=longest); continue
+        stay = set(r['tangled'])
+        for u, es_ in uent.items():
+            if len(es_) > 1: stay |= es_             # a run across an entry boundary: its entries keep their old paragraph
+        ms_of = collections.defaultdict(set)         # an entry joining paragraphs of different languages, or of different kinds
+        for u, o in own.items():
+            if o != 'old': ms_of[o].add(units[u]['block'])
+        for ei, ms in ms_of.items():
+            if len({str(belem[m].get('/Lang', '')) for m in ms}) > 1 or len({S(belem[m]) for m in ms}) > 1: stay.add(ei)
+        if len(stay) > backmatter.REBUILD_REFUSED_MAX * len(ents):
+            fail('entries_cannot_move', entries=n_ent, cannot_move=len(stay)); continue
+        def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
+        groups, seen_ = [], set()
+        for u in range(len(units)):
+            g_ = grp(u)
+            if g_ not in seen_: seen_.add(g_); groups.append((g_, units[u]['block']))
+        gchars = collections.defaultdict(list)
+        for u, un in enumerate(units):
+            g_ = grp(u)
+            if g_[0] == 'new':
+                gchars[g_] += [un['chars'][k] for uu, f, l in ents[g_[1]]['parts'] if uu == u for k in range(f, l + 1)]
+            else: gchars[g_] += un['chars']
+        Es = set(E); vb, vc = [], []                 # the book planned again, the rebuilt paragraphs in place
+        for i, b in enumerate(blocks):
+            if i not in Es: vb.append(b); vc.append(None); continue
+            for g_, m in groups:
+                if m != i: continue
+                cs = gchars[g_]
+                vb.append({'kind': 'entry', 'level': None, 'style': 'P', 'custom': False, 'spoken': False,
+                           'page': next((c['pg'] for c in cs if c.get('pg')), b.get('page')),
+                           **({'nowrap': True} if g_[0] == 'new' and ents[g_[1]]['kind'] == 'head' else {})}); vc.append(cs)
+        vt, orig_of = {}, {id(b): i for i, b in enumerate(blocks)}
+        def vtext(i, vb=vb, vc=vc, vt=vt, orig_of=orig_of):
+            if vc[i] is None: return text(orig_of[id(vb[i])])
+            if i not in vt: vt[i] = GT(vc[i])
+            return vt[i]
+        def vchars(i, vb=vb, vc=vc, orig_of=orig_of): return vc[i] if vc[i] is not None else elem_chars(belem[orig_of[id(vb[i])]])
+        vpl = backmatter.plan(vb, len(pages), vtext, TOC_PAGES, chars=vchars, running=rheads)
+        hit = next((s_ for s_ in vpl['sections'] if s_['kind'] == cd['kind'] and s_['heading'] == rec['heading'] and (s_['pages'] or [None])[0] == rec['page']), None)
+        if hit is None:
+            why = next((r_['why'] for r_ in vpl['refused'] if r_['kind'] == cd['kind'] and r_['heading'] == rec['heading'] and r_['page'] == rec['page']), 'not_taken')
+            fail('still_refused', refused=why, entries=n_ent); continue
+        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r))
+    for cd, rec, E, units, ents, own, stay, groups, n_ent, r in todo:      # every check made: now the writes
+        def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
+        newp, us_of, keep_of = {}, collections.defaultdict(list), collections.defaultdict(list)
+        for u in range(len(units)):
+            g_ = grp(u); us_of[g_].append(u)
+            if g_[0] == 'old': keep_of[units[u]['block']].append(units[u]['kid'])
+        for g_, m in groups:
+            if g_[0] != 'new': continue
+            us = us_of[g_]
+            old = belem[units[us[0]]['block']]; par = parent_of.get(old.objgen)
+            ks = []
+            for u in us:
+                k = units[u]['kid']
+                if isinstance(k, int): k = mcr(eff_pg.get(belem[units[u]['block']].objgen), k)
+                ks.append(k)
+            pg0 = next((c['pg'] for u in us for c in units[u]['chars'] if c.get('pg')), eff_pg.get(old.objgen))
+            np_ = new_elem('P', par, ks, pg=pg0, **({'Lang': old.Lang} if '/Lang' in old else {}))
+            for k in ks:
+                if is_elem(k): tree_set(k, '/P', np_)
+            point_at(np_, [k for k in ks if not is_elem(k)], pg0)
+            newp[g_] = np_
+            if ents[g_[1]]['kind'] == 'head': BM_NOWRAP.add(np_.objgen)
+        repl_of = collections.defaultdict(list)
+        for g_, mm in groups: repl_of[mm].append(g_)
+        for m in dict.fromkeys(E):
+            e = belem[m]; par = parent_of.get(e.objgen)
+            keep = keep_of.get(m, [])
+            repl = [newp[g_] if g_[0] == 'new' else e for g_ in repl_of[m]]
+            if keep: set_kids(e, keep)
+            lk = kids(par); pos = next(i for i, k in enumerate(lk) if is_elem(k) and k.objgen == e.objgen)
+            set_kids(par, lk[:pos] + repl + lk[pos + 1:])
+        out['written'] += 1
+        out['records'].append({**rec, 'paragraphs': len(E), 'entries': n_ent, 'subheadings': sum(1 for e_ in ents if e_['kind'] == 'head'),
+                               'lines': r['lines'], 'fit': round(r['fit'], 3), **({'cannot_move': len(stay)} if stay else {})})
+    return out
+def fix_backmatter():
+    import time
+    t0 = time.time()
+    if not BM_STEP: log['backmatter'] = {'off': True}; return
+    if DOC is None: return
+    blocks, belem, rheads, text = _bm_collect()
     pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=lambda i: elem_chars(belem[i]), running=rheads)
-    res = log['backmatter'] = {'bib_entries': 0, 'index_sections': 0, 'index_tags': 0, 'sections': [], 'refused': pl['refused']}
+    rb = _bm_rebuild(pl.pop('rebuild', []), blocks, belem, text, rheads) if BM_REBUILD else {'written': 0, 'records': [], 'failed': []}
+    if rb['written']:                                  # planned again on the rebuilt paragraphs, then tagged as any section
+        blocks, belem, rheads, text = _bm_collect()
+        pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=lambda i: elem_chars(belem[i]), running=rheads)
+    pl.pop('rebuild', None)
+    for r_ in rb['records']:                           # the section's pages as planned again: where verify reads the lines
+        s_ = next((s_ for s_ in pl['sections'] if (s_['kind'], s_['heading'], (s_['pages'] or [None])[0]) == (r_['kind'], r_['heading'], r_['page'])), None)
+        r_['pages'] = s_['pages'] if s_ else None
+    for f_ in rb['failed']:                            # a rebuild tried and refused: its reason on the section's refusal
+        r_ = next((r_ for r_ in pl['refused'] if (r_['kind'], r_['heading'], r_['page']) == (f_['kind'], f_['heading'], f_['page'])), None)
+        if r_ is not None: r_['rebuild'] = {k: v for k, v in f_.items() if k not in ('kind', 'heading', 'page')}
+    res = log['backmatter'] = {'bib_entries': 0, 'index_sections': 0, 'index_tags': 0, 'sections': [], 'refused': pl['refused'],
+                               **({'rebuilt': rb['records']} if rb['records'] else {})}
     def refuse(sec, why):
         res['refused'].append({'kind': sec['kind'], 'tier': sec['tier'], 'heading': sec['heading'], 'page': (sec['pages'] or [None])[0], 'why': why, 'entries': sec['entries']})
     def ancestors(e):
