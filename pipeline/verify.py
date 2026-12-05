@@ -57,7 +57,7 @@ _SPC = collections.defaultdict(list)                        # #180: the characte
 _HYC = collections.defaultdict(list)
 _BMR = [r for r in ((_alog.get('backmatter') or {}).get('rebuilt') or []) if r.get('pages')]   # review 08 §3 A: the sections apply rebuilt
 _BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
-_BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, MCID), and per page
+_BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
@@ -84,7 +84,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         if (i + 1) in _BMP:
             _BMPG[i + 1] = [dict(c, pg=i + 1) for c in cb]
             for c in _BMPG[i + 1]:
-                if c.get('mcid') is not None and c.get('mcs') is None: _BMC[(i + 1, c['mcid'])].append(c)
+                if c.get('mcid') is not None: _BMC[(i + 1, c.get('mcs'), c['mcid'])].append(c)   # form content too (OCR layers)
         for n_c, c in enumerate(cb):
             if c.get('mcid') is None: continue
             k = (i + 1, c['mcid']); _TXT[k].append(c['text'])
@@ -819,9 +819,10 @@ def _bm_rebuilt_check(doc):
         for k in reversed(_kids(n)): stack.append((k, n, pg, ix))
     def runs(n, pg, acc, depth=0):
         for k in _kids(n):
-            if isinstance(k, int): acc.append((pg, k))
-            elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/Stm' not in k:
-                acc.append((pidx.get(k.Pg.objgen, pg) if '/Pg' in k else pg, int(k.MCID)))
+            if isinstance(k, int): acc.append((pg, None, k))
+            elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR':   # a run in a form XObject by its stream
+                acc.append((pidx.get(k.Pg.objgen, pg) if '/Pg' in k else pg,           #   (OCRmyPDF's text layer, Sample T32)
+                            k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)))
             elif _is_el(k) and depth < 20: runs(k, first_pg(k, pg), acc, depth + 1)
         return acc
     out_ = []

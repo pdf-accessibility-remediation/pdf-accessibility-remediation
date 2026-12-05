@@ -223,9 +223,10 @@ def test_running_heads_are_neither_headings_nor_entries():
 # ------------------------------------------------------------------ apply.py + verify.py on made-up PDFs
 def lit(t): return '(' + t.replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)') + ')'
 
-def book(path, npages, blocks, groups=None, rolemap=None):
+def book(path, npages, blocks, groups=None, rolemap=None, form=False):
     """A tagged PDF of npages pages. blocks: [{'S', 'text' (one run) or 'lines' (one run each), 'page', 'in' (a key of groups, or
-    another block's 'key'; default the Document), 'key'}]. groups: {key: {'S', 'in'}}, each placed where its first block is."""
+    another block's 'key'; default the Document), 'key'}]. groups: {key: {'S', 'in'}}, each placed where its first block is.
+    form: each page's text drawn inside one form XObject, its runs marked by MCRs with /Stm (as OCRmyPDF's text layer)."""
     pdf = pikepdf.new()
     helv = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
     pages = [pdf.add_blank_page(page_size=(612, 792)) for _ in range(npages)]
@@ -240,13 +241,16 @@ def book(path, npages, blocks, groups=None, rolemap=None):
         par.K.append(e); els[key] = e; return e
     content = {p: ['BT', '/F1 10 Tf', '72 740 Td'] for p in range(1, npages + 1)}
     mc = {p: [] for p in range(1, npages + 1)}
+    forms = {p: pdf.make_stream(b'') for p in range(1, npages + 1)} if form else {}
+    def kid(m, pg):
+        return pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=pages[pg - 1].obj, Stm=forms[pg], MCID=m) if form else m
     for b in blocks:
         pg = b.get('page', 1); par = el(b.get('in'), pg)
         if b['S'] is None:                             # text drawn straight into its container (no element of its own)
             if '/Pg' not in par: par.Pg = pages[pg - 1].obj
             for line in b.get('lines') or [b['text']]:
                 m = len(mc[pg]); content[pg] += [f'/Span <</MCID {m}>> BDC', f'{lit(line)} Tj', 'EMC', '0 -13 Td']
-                mc[pg].append(par); par.K.append(m)
+                mc[pg].append(par); par.K.append(kid(m, pg))
             continue
         e = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name('/' + b['S']), P=par, Pg=pages[pg - 1].obj, K=pikepdf.Array()))
         par.K.append(e)
@@ -255,11 +259,18 @@ def book(path, npages, blocks, groups=None, rolemap=None):
             dx, line, dy = (line + (0,))[:3] if isinstance(line, tuple) else (0, line, 0)   # (dx, text[, dy]): drawn dx points right
             m = len(mc[pg])                                                      #   of the margin, dy above its place
             content[pg] += [f'{dx} {dy} Td'] * bool(dx or dy) + [f'/Span <</MCID {m}>> BDC', f'{lit(line)} Tj', 'EMC', f'{-dx} {-dy - 13} Td']
-            mc[pg].append(e); e.K.append(m)
+            mc[pg].append(e); e.K.append(kid(m, pg))
     nums = []
     for p, pgo in enumerate(pages, 1):
         pgo.obj.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=helv))
-        pgo.obj.Contents = pdf.make_stream('\n'.join(content[p] + ['ET']).encode('cp1252')); pgo.obj.StructParents = p - 1
+        body = '\n'.join(content[p] + ['ET']).encode('cp1252')
+        if form:
+            fm = forms[p]; fm.write(body); fm.Type = pikepdf.Name.XObject; fm.Subtype = pikepdf.Name.Form
+            fm.BBox = pikepdf.Array([0, 0, 612, 792]); fm.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=helv))
+            fm.StructParents = p - 1; pgo.obj.Resources.XObject = pikepdf.Dictionary(Fm0=fm)
+            pgo.obj.Contents = pdf.make_stream(b'q /Fm0 Do Q')
+        else:
+            pgo.obj.Contents = pdf.make_stream(body); pgo.obj.StructParents = p - 1
         nums += [p - 1, pdf.make_indirect(pikepdf.Array(mc[p]))]
     st.K = pikepdf.Array([doc]); st.ParentTree = pikepdf.Dictionary(Nums=pikepdf.Array(nums)); st.ParentTreeNextKey = npages
     if rolemap: st.RoleMap = pikepdf.Dictionary({'/' + k: pikepdf.Name('/' + v) for k, v in rolemap.items()})
@@ -803,13 +814,16 @@ MISALIGNED = [[(0, 'Abe, K. 1998. Tales of the Coast.')], [(18, 'Honolulu: Coast
               [(18, 'Journal of Roads 12: 4-19.'), (0, 'Chang, M. 1987. Field Notes.')], [(18, 'Tokyo: North Books.'), (0, 'Davis, P., ed. 2011.')],
               [(18, 'A Reader. New York: Hill.')]]
 
+@pytest.mark.parametrize('form', [False, True])
 @pytest.mark.parametrize('tamper', ['dropped', 'merged', 'twice'])
-def test_verify_reads_a_rebuilt_section_itself_and_catches_tampering(tmp_path, tamper):
+def test_verify_reads_a_rebuilt_section_itself_and_catches_tampering(tmp_path, tamper, form):
+    """form: the text drawn in a form XObject, as OCRmyPDF's layer (Sample T32, T14): verify reads those runs too."""
     import shutil
     bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in MISALIGNED]
-    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    src = book(str(tmp_path / 'a.pdf'), 4, bl, form=form)
     out, log, ver = go(tmp_path, src)
     assert ver['backmatter']['problems'] == 0
+    assert [(r['printed_entries'], r['entry_tags']) for r in ver['backmatter']['rebuilt']] == [(4, 4)], ver['backmatter']
     bad = str(tmp_path / 'bad.pdf'); shutil.copy(out + '.log.json', bad + '.log.json')
     with pikepdf.open(out) as pdf:
         doc = next(k for k in pdf.Root.StructTreeRoot.K if str(k.get('/S')) == '/Document')

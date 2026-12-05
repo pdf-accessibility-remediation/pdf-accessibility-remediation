@@ -289,7 +289,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
   fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged, each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
   `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
-  the result's own characters and tag tree, from the first entry tag to the last: every printed entry must sit wholly in
+  the result's own characters and tag tree (the page's own content and every form XObject's, as most collection books
+  and OCRmyPDF's layer draw their text in one), from the first entry tag to the last: every printed entry must sit wholly in
   one entry tag, no tag may hold two, no run may be held twice, and entries in no entry tag may not outnumber those
   apply recorded as not moved or not tagged (each failure is a back-matter problem).
 - It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
