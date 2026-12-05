@@ -223,11 +223,19 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
   section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it. A
   bibliography's heading repeated continues it only at the top of the page right after its last entry; and a
-  bibliography ends before three entries in a row that don't read as citations (no year, publisher or repeated-author
-  dash, not a short entry that opens with an author and a comma, such as an archive with no year, not a year alone and
-  not a journal's volume and pages such as "22:249-270": an OCR layer may put a work's year, title and pages in
-  paragraphs of their own). So when an auto-tagger leaves the next chapter's title a paragraph, that chapter's body is
-  never taken into the list above it. Inside a bibliography, a heading that is part of its entries never ends it: an
+  bibliography ends before three entries in a row that don't read as part of a list (`cites_like`). An entry reads as
+  one when it opens as an entry does: its author, a name then an initial or a given name ("Smith, J.", "Smith, John",
+  "Hawaii State Archives, Honolulu."; never "However, the …" or "Thus, Hawaii was …"), or two names ("Smith and
+  Jones,"), a repeated author's dash, a work led by its year, a year alone, or a list label; or when it is a short piece
+  of one (200 characters at most: an auto-tagger's turnover line, "Honolulu: University of Hawaiʻi Press.", or a
+  journal's volume and pages such as "22:249-270": an OCR layer may put a work's year, title and pages in paragraphs of
+  their own) with a year, a publisher or a citation's words, and with no in-text citation ("Linnekin (1990: 45)",
+  "(Merry 2000: 112)") and no prose verb ("was annexed"). A citation's words inside running prose never count, so an
+  author-date book's next chapter, whose paragraphs cite sources, does not keep the list going. A paragraph that reads
+  as the next chapter's title ends the list at once: "Chapter 3 …", "Part II", or a short line with no closing period
+  that opens no entry and is followed by a paragraph that doesn't read as part of the list (a subheading such as
+  "Primary Sources" has citations after it). So when an auto-tagger leaves the next chapter's title a paragraph, that
+  chapter's body is never taken into the list above it. Inside a bibliography, a heading that is part of its entries never ends it: an
   author's name with initials, also after the page's running head ("Frey, R.", "Cresson, E.T., Jr.", "Bibliography 705
   Basden, E. B."), or a piece of a citation ("833: 1-2.").
 - **Section ends checked on the surveyor's testing ground (tg209b, seven faults).** A running head with its page number

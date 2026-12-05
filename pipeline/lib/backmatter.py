@@ -255,6 +255,44 @@ def alignment(chars_of):
 
 VOL_PAGES = re.compile(r'\d{1,4}\s?(?:\(\d{1,3}\)\s?)?:\s?\d{1,4}\s?[-–—]\s?\d{1,4}')   # a journal's volume and pages ("58: 1-35")
 BIB_RUN_END = 3                                  # tier 2 bibliography: this many entries in a row that don't read as citations end it
+ENTRY_AUTHOR = re.compile(r"^(?:[A-Z][\w’ʻ'-]+(?:\s+[A-Z][\w’ʻ'-]+){0,2}(?:,\s+(?:[A-Z]\.|[A-Z][\w’ʻ'-]+(?![\w’ʻ'-]*\s+[a-z]))"
+                          r"|\s+(?:and|&)\s+[A-Z][\w’ʻ'-]+,))")   # review 10 F1: an entry opens with its author: a name, then an
+                                                 #   initial or a given name ("Smith, J.", "Smith, John", "Hawaii State Archives,
+                                                 #   Honolulu."), or two names ("Smith and Jones,"); never "However, the …" or
+                                                 #   "Thus, Hawaii was …" (a name a lowercase word follows)
+PROSE_CITE = re.compile(r"[A-Z][\w’ʻ'-]+(?:\s+(?:and|&)\s+[A-Z][\w’ʻ'-]+|\s+et\s+al\.)?\s+\((?:1[5-9]\d\d|20[0-2]\d|n\.\s?d\.)"
+                        r"|\((?:see\s+(?:also\s+)?|cf\.\s+)?[A-Z][\w’ʻ'-]+(?:\s+(?:and|&)\s+[A-Z][\w’ʻ'-]+|\s+et\s+al\.)?,?\s+(?:1[5-9]\d\d|20[0-2]\d)")
+                                                 # an in-text citation, the mark of running prose in an author-date book:
+                                                 #   "Linnekin (1990: 45)", "(Kuykendall 1967, 3: 650)", "(see Merry 2000)"
+PROSE_VERB = re.compile(r'\b(?:is|was|were|are|had|has|have|did)\s+[a-z]')   # running prose's verb ("was annexed", "were moved"); a
+                                                 #   title-case title ("The Land Was Lost") has none
+PIECE_MAX = 200                                  # a piece of an entry (an auto-tagger's line or two of it) is no longer than this
+CHAPTER = re.compile(r'^(?:chapter|part)\s+(?:\d{1,3}|[ivxlc]{1,6}|[a-z]+)\b', re.I)   # "Chapter 3. The Second Essay", "Part II"
+def opens_entry(text):
+    """A block that opens as a list's entry does (review 10 F1): its author (ENTRY_AUTHOR), a repeated author's dash or the
+    dash's period left behind, a work led by its year, a year alone, a list label."""
+    t = norm(text)
+    return bool(ENTRY_AUTHOR.match(t) or DASH.match(t) or DASH_LOST.match(t) or REPEAT_LEAD.match(t) or YEAR_ONLY.match(t)
+                or NUM_LEAD.match(t))
+
+def cites_like(text):
+    """R3's run rule (review 10 F1): a block reads as part of a reference list when it opens as an entry does, or is a
+    short piece of one (PIECE_MAX: a turnover line an auto-tagger made a paragraph of, "Honolulu: University of Hawaiʻi
+    Press.", "22:249-270") with a citation's words, and holds no in-text citation or prose verb. A citation's words in prose
+    (an author-date chapter's "As Linnekin (1990: 45) argues, …") don't count."""
+    t = norm(text)
+    if opens_entry(t): return True
+    return len(t) <= PIECE_MAX and bool(bib_signal(t) or VOL_PAGES.search(t)) and not PROSE_CITE.search(t) and not PROSE_VERB.search(t)
+
+def chapter_title(text, next_text=None):
+    """A paragraph that reads as the next chapter's title ends a reference list (review 10 F1): "Chapter 3 …", "Part II",
+    or a short line with no closing period that opens no entry, followed by a paragraph that doesn't read as a citation
+    (a subheading in the list, "Primary Sources", has citations after it)."""
+    t = norm(text)
+    if not t or len(t) > SUBHEAD_MAX or t.endswith('.') or opens_entry(t): return False
+    if CHAPTER.match(t): return True
+    return bool(re.match(r'^(?:\d{1,2}\.?\s+)?[A-Z]', t)) and not bib_signal(t) and next_text is not None and not cites_like(next_text)
+
 def bib_like(text):
     """A citation by its words (bib_signal), or one that opens with an author and a comma and is citation-length (an archival
     source with no year: "Hawaii State Archives, Honolulu. Foreign Office files."); a body paragraph is neither."""
@@ -720,12 +758,14 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             j += 1
         if k == 'bib':                             # R3: a bibliography ends before 3 entries in a row that don't read as citations
             seen, run0, cnt = False, None, 0       #   (the next chapter's title and body, when its title isn't tagged a heading)
-            for m in range(h + 1, j):
-                if blocks[m]['kind'] != 'entry': continue
+            ents_ = [m for m in range(h + 1, j) if blocks[m]['kind'] == 'entry']
+            for q, m in enumerate(ents_):
                 t_ = norm(tx(m))
-                if bib_like(t_) or blocks[m].get('rebuilt') or YEAR_ONLY.match(t_) or VOL_PAGES.search(t_):
-                    seen, run0, cnt = True, None, 0; continue   # rebuilt from this section's lines; a work's year alone or its
-                if not seen: continue                           #   "22:249-270" (Sample T3's OCR layer, years and works apart)
+                if seen and chapter_title(t_, tx(ents_[q + 1]) if q + 1 < len(ents_) else None):
+                    j = m if run0 is None else run0; break      # the next chapter's title, set as a paragraph (review 10 F1)
+                if cites_like(t_) or blocks[m].get('rebuilt'):  # opens as an entry, or a short piece of one (a work's year
+                    seen, run0, cnt = True, None, 0; continue   #   alone, its "22:249-270": Sample T3); rebuilt from the lines
+                if not seen: continue
                 if run0 is None: run0 = m
                 cnt += 1
                 if cnt >= BIB_RUN_END: j = run0; break

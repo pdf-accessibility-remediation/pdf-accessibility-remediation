@@ -1442,3 +1442,38 @@ def test_an_entry_the_replan_leaves_untagged_is_recorded_not_refused(tmp_path):
     assert bm['bib_entries'] == 14, json.dumps(bm)[:1500]
     assert ver['backmatter']['problems'] == 0, ver['backmatter']
     assert rb.get('not_tagged') == 1 and rb['not_tagged_entries'][0]['why'] == 'too_short', rb
+
+# ------------------------------------------------------------------ review 10 F1: a next chapter whose paragraphs cite sources
+CITED_BODY = ['As Linnekin (1990: 45) argues, the chiefs held the land in trust; see also Kameeleihiwa (1992) and Kirch (2010).',
+              'The council met again in 1898 (Kuykendall 1967, 3: 650-652), and the vote was taken the next day after a long debate.',
+              'However, the archive shows the villages were moved after the war (Merry 2000: 112), and the land was sold.']
+
+@pytest.mark.parametrize('title', ['Chapter 3. The Second Essay', '3 Land and Law in the Kingdom'])
+@pytest.mark.parametrize('body_shape', [[72], [90, 72, 72]], ids=['block', 'indented'])
+def test_a_next_chapter_whose_paragraphs_cite_sources_ends_the_reference_list(title, body_shape):
+    """review 10 F1 (author-date books): the next chapter's body carries in-text citations; it never joins the first
+    References (block layout: 11 body paragraphs were tagged BibEntry; indented: the first list was refused)."""
+    rows = [(blk('head', 'H2', page=20, level=2), 'References')] + CITE_ROWS(20, 'x') + [(blk('entry', page=21), title)] + \
+           [(blk('entry', page=21), CITED_BODY[k % 3]) for k in range(10)] + [(blk('head', 'H2', page=40, level=2), 'References')] + CITE_ROWS(40, 'y')
+    shapes = [[72]] + [[72, 90]] * 6 + [[72]] + [body_shape] * 10 + [[72]] + [[72, 90]] * 6
+    C = _bm_chars(rows, shapes)
+    r = BM.plan([b for b, _ in rows], 300, lambda i: rows[i][1], (), lambda i: C[i])
+    assert [(s['pages'], len(s['wrap'])) for s in r['sections']] == [([20, 20], 6), ([40, 40], 6)], r
+    assert not r['refused'] and not any(7 <= w <= 17 for s in r['sections'] for w in s['wrap'])
+
+@pytest.mark.parametrize('t, cites', [('Smith, J. 1990. A Title. Honolulu: Coast Press.', True), ('Smith, John. 1990. A Title.', True),
+                                       ('Smith and Jones, 1990. A Title.', True), ('Hawaii State Archives, Honolulu. Foreign Office files.', True),
+                                       ('Honolulu: University of Hawaiʻi Press.', True), ('22:249-270.', True), ('1919', True),
+                                       ('------. 1992. Another Title.', True), ('12. Smith, J. A Title.', True),
+                                       ('However, the archive shows the villages were moved after the war, and the land was sold.', False),
+                                       ('Thus, Hawaii was annexed in 1898, and the vote was taken.', False),
+                                       ('As Linnekin (1990: 45) argues, the chiefs held the land.', False),
+                                       ('The council met again (Kuykendall 1967, 3: 650-652).', False)])
+def test_what_reads_as_part_of_a_reference_list(t, cites):
+    assert BM.cites_like(t) is cites
+
+def test_a_subheading_inside_a_reference_list_is_no_chapter_title():
+    rows = [(blk('head', 'H2', page=20, level=2), 'References')] + CITE_ROWS(20, 'x') + \
+           [(blk('entry', page=20), 'Primary Sources')] + CITE_ROWS(20, 'z')
+    (s,) = plan(rows, npages=300)['sections']
+    assert s['members'][-1] == len(rows) - 1
