@@ -71,6 +71,20 @@ def test_layer_cjk_hits_two_tier_strong_and_possible():
     assert rec2['possible']['pages'] == [10]
 
 
+def test_cjk_script_names_kana_and_hangul_only_on_a_real_share():
+    """Review 08 §3 C: intake records which CJK script it read on each stop page (cjk_script), for the run page's question."""
+    S = lambda **k: {'n60': 30, 'd60': 24, 'med60': 91.0, 'cn': 40, 'cd': 30, 'ln2': 30, 'kana': 0, 'hangul': 0, 'han': 0, **k}
+    assert intake.cjk_script(S(kana=16, han=24)) == 'kana'
+    assert intake.cjk_script(S(hangul=30, han=10)) == 'hangul'
+    assert intake.cjk_script(S(kana=3, han=37)) == 'han'               # a few kana in Chinese text: Tesseract's misreadings
+    assert intake.cjk_script(S(cn=0)) is None and intake.cjk_script({'cn': 4, 'cd': 4}) is None   # nothing read; an old probe
+    p = intake.cjk_probe_tsv('level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
+                             '5\t1\t1\t1\t1\t1\t10\t10\t120\t30\t95\tひらがなです\n5\t1\t1\t1\t1\t2\t140\t10\t40\t30\t95\t日本語\n')
+    assert (p['kana'], p['han'], p['cn']) == (6, 3, 9) and intake.cjk_script(p) == 'han'     # 6 kana: under SCRIPT_MIN, not named
+    hit, by_, rec = intake.layer_cjk_hits([1, 2, 3], None, set(), lambda i: S(kana=20, han=20) if i == 2 else S(cn=0, cd=0, ln2=0, n60=0, d60=0))
+    assert hit == {2: (40, 30)} and rec['scripts'] == {'2': 'kana'}
+
+
 def test_cjk_possible_does_not_gate_ocr_layer_flagged():
     """L1: Tier-2 non-blocking possible CJK must not flip Ready to Ship? OCR Text Approval."""
     assert not glance.ocr_layer_flagged({'ocr_layer_test': {'verdict': 'usable', 'cjk_possible': {'pages': [10]}}})

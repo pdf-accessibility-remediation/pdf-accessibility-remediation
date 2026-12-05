@@ -410,7 +410,7 @@ def make(s, setup, code=None):
                         book = str(body.get('book') or '')
                         if any(jobs.related(x['run'], f'batches/{label}/{book}') and x['status'] in jobs.ACTIVE for x in jobs.all_jobs(J)):
                             return self.send(409, {'error': 'This PDF is being worked on: try again when it stops.'})
-                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''))
+                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''), str(body.get('by') or ''))   # review 08 C6
                     elif bs[1] == 'spend': j = BT.spend(s, label, body)
                     else: j = BT.again(s, label)[0]
                 except ValueError as e: return self.send(409, {'error': str(e)})

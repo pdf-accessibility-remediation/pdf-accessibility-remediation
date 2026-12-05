@@ -19,6 +19,7 @@ from . import books as BK
 
 CJK = ('chi_tra', 'chi_sim', 'jpn', 'kor')
 KEEP = 'keep'                                        # #121: "Keep the Existing OCR Text", the default answer to a re-OCR question
+ANY = '*'                                            # review 08 C5: needs_name for every answer (the CJK stop)
 KEEP_FILE = 'reocr_choice.json'                      # _intake/<this>: the person kept the existing OCR text (the question goes)
 CJK_KEEP_FILE = 'cjk_keep.json'                      # review 06 H1: _intake/<this>: pages kept at intake's CJK stop, by whom, when
 SCRIPT_WORDS = {'kana': 'Japanese', 'hangul': 'Korean', 'han': 'Han characters', 'Latin': 'Latin script', 'Japanese': 'Japanese', 'Hiragana': 'Japanese', 'Katakana': 'Japanese', 'Korean': 'Korean',
@@ -93,12 +94,13 @@ def question(s, R, js=None, nm=None):
     if ij:
         if reocr_stopped(R, ij):                       # review 04 H2: CJK under an OCR layer that lacks it stops the run
             choices = choices_(); n = ((ij.get('triage') or {}).get('counts') or {}).get('ocr-layer')
+            fd = cjk_found(R, ij)
             return {'kind': 'reocr', 'stopped': True, 'pages': n,
                     'choices': [[KEEP, 'Keep the Existing OCR Text']] + ([c for c in choices if any(x in c[0] for x in CJK)] or choices),   # review 06 H1
-                    'suggested': None, 'found': cjk_found(R, ij), 'needs_name': KEEP,
+                    'suggested': None, 'found': fd, 'needs_name': ANY,     # review 08 C5: a name for either answer, after a confirm
                     'evidence': ['The check read Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
-                                 'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.',
-                                 'Chinese and Japanese are never guessed: choose the one the PDF is in.']}
+                                 'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.']
+                                + script_words(fd)}
         f = next((f for f in ij.get('flags') or [] if f.get('what') == 'OCR language needed'), None)
         if ij.get('status') != 'stopped' or not f:
             if not reocr_pending(R, ij): return None
@@ -137,12 +139,10 @@ def reocr_pending(R, ij):
 
 def reocr_stopped(R, ij):
     """Review 04 H2 (interim, until #119): intake stopped because the page images show CJK text the existing OCR layer lacks
-    ("OCR layer: CJK missing"), on a run started from the home page (a batch's PDF stops with a CHECK: the batch page doesn't
-    ask this yet), not read again yet. The answer is a CJK language, read again with REOCR=1, or "Keep the Existing OCR Text"
+    ("OCR layer: CJK missing"), not read again yet: on a run's page, or a batch PDF's row on the batch page (review 08 C6). The answer is a CJK language, read again with REOCR=1, or "Keep the Existing OCR Text"
     with a person's name (review 06 H1: keep_cjk, then the estimate again with KEEP_CJK_PAGES)."""
     if ij.get('status') != 'stopped' or (ij.get('settings') or {}).get('REOCR'): return False
-    if not any(f.get('what') == 'OCR layer: CJK missing' for f in ij.get('flags') or []): return False
-    return '/batches/' not in os.path.abspath(R).replace(os.sep, '/') + '/'
+    return any(f.get('what') == 'OCR layer: CJK missing' for f in ij.get('flags') or [])   # review 08 C6: a batch's PDF too, on its row
 
 def cjk_found(R, ij):
     """The pages intake's CJK check stopped on, for the stopped question: [{page, characters, different, picture, image}]
@@ -150,7 +150,48 @@ def cjk_found(R, ij):
     c = (ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}
     return [{'page': p, 'characters': (c.get('cjk_characters') or {}).get(str(p)), 'different': (c.get('cjk_distinct') or {}).get(str(p)),
              'picture': (c.get('found_by') or {}).get(str(p)) == 'picture-like page',
+             'script': (c.get('cjk_script') or {}).get(str(p)),     # review 08 C2: kana, hangul or han (intake.py cjk_script); older records: None
              'image': os.path.isfile(cjk_image(R, p))} for p in c.get('pages') or [] if isinstance(p, int)]
+
+SCRIPT_READ = {'kana': 'Japanese kana were read on {}.', 'hangul': 'Korean Hangul letters were read on {}.',
+               'han': 'Only Han characters{} were read on {}, which can be Chinese or Japanese.'}
+
+def script_words(fd):
+    """Review 08 C2: what intake's check read on the stop pages, by script, in plain words (none for older records)."""
+    by = {}
+    for f in fd:
+        if f.get('script') in SCRIPT_READ: by.setdefault(f['script'], []).append(f['page'])
+    out = []
+    for k in ('kana', 'hangul', 'han'):
+        if k in by: out.append(SCRIPT_READ[k].format(HAN_SAYS, _pages_words(by[k])) if k == 'han' else SCRIPT_READ[k].format(_pages_words(by[k])))
+    return out
+
+def script_conflict(lang, fd):
+    """Patrick, 2026-12-04 (review 08 C3): the AI's answer is preselected unless the script intake read on the stop pages
+    contradicts it: kana read → only a Japanese answer; Hangul read → only Korean; Han only → any Chinese or Japanese answer
+    (not Korean). Returns the plain-words reason for a contradiction, or None (also when nothing was recorded)."""
+    by = {}
+    for f in fd or []:
+        if f.get('script') in SCRIPT_READ: by.setdefault(f['script'], []).append(f['page'])
+    lang = lang or ''
+    if 'kana' in by and 'jpn' not in lang: return f'the check at intake read Japanese kana on {_pages_words(by["kana"])}'
+    if 'hangul' in by and 'kor' not in lang: return f'the check at intake read Korean Hangul letters on {_pages_words(by["hangul"])}'
+    if by and set(by) == {'han'} and not ('chi' in lang or 'jpn' in lang): return f'the check at intake read only Han characters on {_pages_words(by["han"])}'
+    return None
+
+STOP_ANSWER_FILE = 'reocr_stop_answer.json'           # review 08 C5: _intake/<this>: the language chosen at the stop, by whom, when
+
+def record_stop_answer(R, lang, name, by):
+    """Review 08 C5: a language chosen at intake's CJK stop, with the person's name and the date, beside intake's record;
+    intake.py copies it into intake.json's reocr_choice when it reads the pages again in that language."""
+    import datetime
+    ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+    by = ' '.join(str(by or '').split())[:80]
+    if not by: raise ValueError('Enter your name in "Your Name" to continue.')
+    p = os.path.join(R, '_intake', STOP_ANSWER_FILE); tmp = p + '.tmp'
+    json.dump({'answer': lang, 'name': name, 'stop_pages': [f['page'] for f in cjk_found(R, ij)], 'by': by,
+               'when': datetime.datetime.now().isoformat(timespec='seconds')}, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
+    os.replace(tmp, p)
 
 def cjk_image(R, page):
     """The file of a stop page's image (intake.py CJK_STOP_IMAGES): built from an integer page, never from a request's text."""
@@ -168,7 +209,7 @@ def keep_cjk(R, by):
     pages = sorted({int(p) for p in (ij.get('settings') or {}).get('KEEP_CJK_PAGES') or []} | {f['page'] for f in cjk_found(R, ij)})
     counts = {**(old.get('counts') or {}), **{str(f['page']): {'cjk_characters': f['characters'], 'cjk_distinct': f['different']} for f in cjk_found(R, ij)}}
     p = os.path.join(R, '_intake', CJK_KEEP_FILE); tmp = p + '.tmp'
-    json.dump({'pages': pages, 'by': by, 'at': datetime.datetime.now().isoformat(timespec='seconds'), 'counts': {k: v for k, v in counts.items() if int(k) in pages}},
+    json.dump({'answer': KEEP, 'pages': pages, 'by': by, 'at': datetime.datetime.now().isoformat(timespec='seconds'), 'counts': {k: v for k, v in counts.items() if int(k) in pages}},
               open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, p)
     return pages
 
@@ -244,7 +285,13 @@ def ai_view(s, R, q, js=None):
     def drop(): q['evidence'] = [t for t in q.get('evidence') or [] if not (NEVER_GUESSED.match(t) or HAN_NOT_CHOSEN.match(t))]
     if got:
         drop(); pw = _pages_words(got.get('pages'))
-        if got.get('lang') in codes:
+        why_not = script_conflict(got.get('lang'), q.get('found')) if q.get('stopped') and got.get('lang') in codes else None
+        if why_not:                                    # review 08 C3: the AI's line shown, nothing selected
+            q['ai'] = {'state': 'contradicted', 'lang': got['lang'], 'name': names[got['lang']], 'reason': got.get('reason') or '', 'pages': got.get('pages'),
+                       'cost_usd': ocrlang.total(got),
+                       'words': f'The AI suggested {names[got["lang"]]} from {pw}' + (f' ({got["reason"].rstrip(".")})' if got.get('reason') else '')
+                                + f', but {why_not}, which doesn\'t fit that answer, so nothing is selected. Choose the language below.'}
+        elif got.get('lang') in codes:
             q['suggested'] = got['lang']
             q['ai'] = {'state': 'suggested', 'lang': got['lang'], 'name': names[got['lang']], 'reason': got.get('reason') or '', 'pages': got.get('pages'),
                        'words': f'Suggested by AI from {pw}' + (f': {got["reason"]}' if got.get('reason') else '.'), 'cost_usd': ocrlang.total(got)}

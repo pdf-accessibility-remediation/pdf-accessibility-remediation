@@ -152,7 +152,8 @@ def start_estimate(s, setup, key, plain, from_run=None):
 
 def answer_language(s, run, R, lang, by=''):
     """"Language of the Scanned Pages" answered (D4): the estimate again, with that OCR language (English: unset).
-    by: the person's name, needed for "Keep the Existing OCR Text" at intake's CJK stop (review 06 H1)."""
+    by: the person's name, needed for either answer at intake's CJK stop (review 06 H1, review 08 C5: Keep, or a language
+    read again, recorded in _intake/ and then in intake's record as reocr_choice)."""
     from . import lang as LG
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
@@ -168,6 +169,7 @@ def answer_language(s, run, R, lang, by=''):
         keep = {k: e.get(k) for k in ('book_sha', 'book_file')}
         return jobs.create(s['jobs'], 'estimate', run, e['argv'], config.child_env(s, env), env_set=env, R=R, supersede_waiting=True,
                            what=f'Get the estimate (existing OCR text kept on {"page" if len(pages) == 1 else "pages"} {", ".join(map(str, pages))})', **keep)
+    if q.get('stopped'): LG.record_stop_answer(R, lang, name, by)        # review 08 C5: a name for a language too, recorded
     env = {**LG.env_for(lang, reocr=q.get('kind') == 'reocr'),            # review 08 M1: pages kept before stay kept
            **{k: v for k, v in (e.get('env_set') or {}).items() if k == 'KEEP_CJK_PAGES'}}
     keep = {k: e.get(k) for k in ('book_sha', 'book_file')}

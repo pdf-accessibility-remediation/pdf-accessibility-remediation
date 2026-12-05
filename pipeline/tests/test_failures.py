@@ -108,15 +108,13 @@ def test_details_hold_the_tools_words(setup):
     f = case(setup, s, kind='spend', log=CALL + TB, run={})
     assert 'URLError' in f['details']['line'] and 'decide.py:327' in f['details']['line']
 
-def test_cjk_stop_commands_run_in_the_books_own_folder(setup):
-    """Review 11 M1: KEEP_CJK_PAGES is checked against the stop recorded in the run folder, so both commands in a batch
-    book's "Details" name that folder (RUN_DIR); in a new folder the Keep would always stop."""
+def test_the_cjk_stop_card_names_the_batch_page_not_commands(setup):
+    """Review 08 C6: a batch's PDF is asked on its row of the batch page, so the card names that page and "Details" holds
+    no commands (review 11 M1's RUN_DIR commands are gone with it)."""
     s = settings(setup)
     f = case(setup, s, log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'CJK text the existing OCR text lacks (page 12): run again with REOCR=1'})
-    assert f['code'] == 'C5r'
-    lines = f['details']['command'].splitlines()
-    assert len(lines) == 2 and all(l.startswith("RUN_DIR=<this book's folder in the batch> ") for l in lines)
-    assert 'REOCR=1 OCR_LANG=' in lines[0] and 'KEEP_CJK_PAGES=<the pages named above>' in lines[1]
+    assert f['code'] == 'C5r' and not f['details'].get('command')
+    assert "on this PDF's row of its batch page" in f['todo'] and 'Language of the Scanned Pages' in f['todo']
 
 def test_a_finished_or_running_job_has_no_failure(setup):
     s = settings(setup)

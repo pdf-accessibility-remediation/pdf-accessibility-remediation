@@ -509,6 +509,14 @@ def intake_rows():
                          f'kept by a person on {pgs(ck["pages"])} (' + (f'{str(ck["by"]).replace("|", "/")}, {DT.day(ck.get("at"))}' if ck.get('by') else 'set with KEEP_CJK_PAGES, no name recorded')
                          + '): ' + '; '.join(cnt_(p_) for p_ in ck['pages']) + '. These pages go to the AI as pictures; any Chinese, Japanese or Korean text '
                          'on them is not in the text layer'))
+    rc = intake.get('reocr_choice') or {}
+    if rc.get('answer') and rc['answer'] != 'keep':    # review 08 C5: chosen at intake's CJK stop in the app, with a name
+        from review.ocr import choice_name
+        rows.append(('Language chosen at intake\'s CJK stop (checklist 3.7)', 'OK',
+                     f'{choice_name(rc["answer"]) or rc["answer"]}, chosen by {str(rc.get("by") or "no name recorded").replace("|", "/")}'
+                     + (f' on {DT.day(rc.get("when"))}' if rc.get('when') else '')
+                     + (f' after the check read CJK characters the layer lacked on {pgs(rc["stop_pages"])}' if rc.get('stop_pages') else '')
+                     + f': {len(rc.get("pages") or [])} pages with OCR text read again in it (the old text kept in intake\'s records)'))
     sp = intake.get('spreads')
     if sp:                                             # two printed pages per PDF page: read half by half after auto-tagging
         rr = ((intake.get('checks') or {}).get('spreads_reordered') or {}).get('pages') or {}

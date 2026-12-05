@@ -410,4 +410,4 @@ Clearing a shipped PDF removes the PDFs and images there, and keeps every `.json
 
 **A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear This Book's Files".
 
-A run's `_intake/languages.json` is intake's `--languages` result. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language) and `trashed.json` (its PDFs moved to the Trash, with their cost).
+A run's `_intake/languages.json` is intake's `--languages` result. At the CJK stop, `_intake/reocr_stop_answer.json` holds a language chosen in the app (with the name and the date) and `_intake/cjk_keep.json` a Keep; intake.json's `reocr_choice` records the answer it ran with. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language) and `trashed.json` (its PDFs moved to the Trash, with their cost).

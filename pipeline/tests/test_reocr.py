@@ -104,17 +104,18 @@ def test_the_reocr_stop_question(setup, monkeypatch):
     stopped_json(R)
     q = LG.question(s, str(R))
     assert LG.asks(str(R)) == 'reocr' and q['kind'] == 'reocr' and q['stopped'] and q['suggested'] is None
-    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and q['needs_name'] == LG.KEEP
+    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and q['needs_name'] == LG.ANY   # review 08 C5: both answers
     assert len(q['choices']) > 1 and all(any(x in c[0] for x in LG.CJK) for c in q['choices'][1:])
-    assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'picture': True, 'image': False}]
+    assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'picture': True, 'script': None, 'image': False}]
+    assert not any('never guessed' in t for t in q['evidence']) and len(q['evidence']) == 2   # review 08 C2: no stale line, no script recorded
     (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
     assert LG.question(s, str(R))['found'][0]['image']
     assert 'pictures of text' in q['evidence'][1]
     assert LG.check(s, str(R), LG.KEEP) == 'Keep the Existing OCR Text'
     stopped_json(R, settings={'REOCR': True})                                  # stopped again after a re-OCR: not this question
     assert LG.question(s, str(R)) is None
-    B = setup / 'runs' / 'batches' / 'b1' / 'bk'; stopped_json(B)             # a batch's PDF: stopped with a CHECK, not asked
-    assert LG.question(s, str(B)) is None and not LG.asks(str(B))
+    B = setup / 'runs' / 'batches' / 'b1' / 'bk'; stopped_json(B)             # review 08 C6: a batch's PDF is asked too (on its row)
+    assert LG.question(s, str(B))['stopped'] and LG.asks(str(B)) == 'reocr'
 
 
 def test_the_reocr_stop_answer(setup, monkeypatch):
@@ -124,8 +125,30 @@ def test_the_reocr_stop_answer(setup, monkeypatch):
     key = BK.listing(s)[0]['key']
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
-    a = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng')
+    (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
+    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng')   # review 08 C5
+    a = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', ' Kim  Lee')
     assert a['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'chi_tra+eng', 'REOCR': '1'} and 'read again' in a['what']
+    k = json.loads((R / '_intake' / LG.STOP_ANSWER_FILE).read_text())
+    assert k['answer'] == 'chi_tra+eng' and k['name'] == 'Chinese (Traditional) and English' and k['by'] == 'Kim Lee' and k['when'] and k['stop_pages'] == [3]
+    assert (R / '_intake' / 'cjk_page_3.png').exists()                         # review 08 C1: the page image stays for the rerun
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng')['by'] == 'Kim Lee'   # intake copies it into reocr_choice
+    assert intake.stop_answer(str(R / '_intake'), 'jpn+eng') is None            # only for the language it reads in
+    assert intake.stop_answer(str(R / '_intake'), None) is None
+
+
+def test_a_language_chosen_at_the_stop_shows_in_review_md_and_on_the_review_page(tmp_path):
+    """Review 08 C5: intake's reocr_choice (answer, pages, by, when) is named in review.md's intake rows and in the review
+    page's OCR Text section."""
+    from review import ocr as RO
+    it = {'status': 'done', 'reocr_choice': {'answer': 'jpn+eng', 'pages': [2, 3, 5], 'by': 'Kim Lee', 'when': '2026-12-04T10:00:00', 'stop_pages': [3]}}
+    w = RO.choice_words(it)
+    assert w == ('Kim Lee chose Japanese and English at intake on December 4, 2026, after a check read Chinese, Japanese or Korean '
+                 'characters on PDF 3 that the book\'s own OCR text lacked: the 3 pages with OCR text were read again in it ("Language of the Scanned Pages").')
+    assert RO.choice_words({'reocr_choice': {'answer': 'keep', 'pages': [3], 'by': 'Kim'}}) is None and RO.choice_words({}) is None
+    assert RO.choice_name('jpn_vert+jpn+eng') == 'Japanese and English'
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'report.py'), encoding='utf-8').read()   # report.py runs on import
+    assert "Language chosen at intake\\'s CJK stop (checklist 3.7)" in src and 'reocr_choice' in src
 
 
 def test_keep_at_the_cjk_stop(setup, monkeypatch):
@@ -199,7 +222,7 @@ def test_a_language_answer_after_a_keep_keeps_the_pages(setup, monkeypatch):
     a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim'); jobs.update(s['jobs'], a['id'], status='failed', exit=3)
     stopped_json(R, settings={'REOCR': False, 'KEEP_CJK_PAGES': [3]}, ocr_layer_test={'cjk_kept': {'pages': [3]}})   # stopped on the
     q = LG.question(s, str(R))                                                          # diacritics question instead
-    b = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng')
+    b = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', 'Kim')
     assert b['env_set']['KEEP_CJK_PAGES'] == '3' and b['env_set'].get('REOCR') == '1' and q['kind'] == 'reocr'
 
 
@@ -240,3 +263,43 @@ def test_a_keep_keeps_ocr_text_approval_required(tmp_path):
     sec = RO.section(str(R))
     f35 = next(p for p in sec['pages'] if p['page'] == 35)['findings']
     assert any('kept at the Chinese, Japanese or Korean check: 14 such characters' in x for x in f35)
+
+
+def test_both_answers_at_the_cjk_stop_on_the_batch_page(setup, monkeypatch):
+    """Review 08 C6: a batch PDF stopped for CJK its OCR text lacks is asked on its row: a language (with a name) goes into
+    ocr_langs.tsv with REOCR=1 and its estimate reads the pages again; Keep (with a name) puts its pages there and its estimate
+    carries KEEP_CJK_PAGES; "Use for All Waiting PDFs" leaves both to their rows; batch_api.sh reads the columns per PDF."""
+    from webapp import batches as BT
+    import subprocess
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn', 'chi_tra'])
+    s = settings(setup)
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    js = BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Spring')
+    for j in js: jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    B = setup / 'runs' / 'batches' / 'Spring'
+    stopped_json(B / 'a'); stopped_json(B / 'b')
+    st = BT.state(s, 'Spring')
+    assert sorted(st['asking']) == ['a', 'b'] and all(b['language']['stopped'] for b in st['books'])
+    with pytest.raises(ValueError, match="Choose on each one's row"): BT.answer_all(s, 'Spring', 'jpn+eng')   # a name each
+    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'a', 'jpn+eng')
+    j = BT.answer_language(s, 'Spring', 'a', 'jpn+eng', 'Kim')
+    assert j['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'jpn+eng', 'REOCR': '1', 'RUN_DIR': str(B / 'a')}
+    assert json.loads((B / 'a' / '_intake' / LG.STOP_ANSWER_FILE).read_text())['by'] == 'Kim'
+    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'b', LG.KEEP)
+    j = BT.answer_language(s, 'Spring', 'b', LG.KEEP, 'Lee')
+    assert j['env_set'] == {'ESTIMATE': '1', 'ASK_LANG': '1', 'RUN_DIR': str(B / 'b'), 'KEEP_CJK_PAGES': '3'}
+    assert json.loads((B / 'b' / '_intake' / LG.CJK_KEEP_FILE).read_text())['by'] == 'Lee'
+    meta = json.load(open(BT.meta_path(s, 'Spring')))
+    assert meta['langs'] == {'a': 'jpn+eng'} and meta['reocr'] == {'a': True} and meta['keep'] == {'b': [3]}
+    rows = [l for l in (B / 'ocr_langs.tsv').read_text().splitlines() if not l.startswith('#')]
+    assert rows == ['a\tjpn+eng\t1\t-', 'b\t-\t-\t3']
+    jobs.update(s['jobs'], j['id'], status='done')
+    assert BT.estimate_job(s, 'Spring', next(b for b in meta['books'] if b['name'] == 'b'))['env_set']['KEEP_CJK_PAGES'] == '3'   # kept on later estimates
+    # batch_api.sh's per-PDF read of those rows (the same lines as in its each())
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'batch_api.sh'), encoding='utf-8').read()
+    i0 = src.index('if [[ -f $B/ocr_langs.tsv ]]; then while'); body = src[i0:src.index('fi', src.index('done < "$B/ocr_langs.tsv"')) + 2]
+    body = body.replace("$'" + '"' + "'" + '"' + "'\\t'" + '"' + "'" + '"' + "'", "$'\\t'")   # the bash -c quoting, undone
+    for name, want in (('a', 'L=jpn+eng R=1 K='), ('b', 'L= R= K=3'), ('c', 'L= R= K=')):
+        out = subprocess.run(['bash', '-c', 'unset OCR_LANG REOCR KEEP_CJK_PAGES; ' + body + '; echo "L=${OCR_LANG:-} R=${REOCR:-} K=${KEEP_CJK_PAGES:-}"'],
+                             env={**os.environ, 'B': str(B), 'name': name}, capture_output=True, text=True).stdout.strip()
+        assert out == want, (name, out)

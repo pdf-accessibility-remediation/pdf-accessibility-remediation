@@ -347,6 +347,36 @@ def test_the_reocr_stop_offers_the_cjk_packs_without_keep(setup, monkeypatch):
     assert q['kind'] == 'reocr' and q['stopped'] and q['choices'][0][0] == LG.KEEP
     assert [c[0] for c in LG.ai_choices(q, str(R))] == CJK5
 
+def stop_with_script(R, pdf, script):
+    (R / '_intake' / 'intake.json').write_text(json.dumps({'status': 'stopped', 'original': {'sha256': sha(pdf)},
+        'flags': [{'what': 'OCR layer: CJK missing', 'pages': [4]}],
+        'ocr_layer_test': {'cjk_on_images': {'pages': [4], 'cjk_characters': {'4': 40}, 'cjk_distinct': {'4': 30},
+                                             **({'cjk_script': {'4': script}} if script else {})}}}))
+
+def ai_said(R, pdf, lang):
+    (R / '_intake' / OL.SAVED).write_text(json.dumps({'outcome': 'done', 'pdf_sha256': sha(pdf), 'lang': lang, 'pages': [4],
+                                                       'reason': 'Vertical text with kana.', 'cost_usd': 0.016}))
+
+@pytest.mark.parametrize('script,lang,chosen', [
+    ('kana', 'jpn+eng', 'jpn+eng'), ('hangul', 'kor+eng', 'kor+eng'),       # agreement: preselected
+    ('han', 'chi_tra+eng', 'chi_tra+eng'), ('han', 'jpn+eng', 'jpn+eng'),   # Han only: any Chinese or Japanese answer stands
+    (None, 'chi_sim+eng', 'chi_sim+eng'),                                   # nothing recorded (an older intake): no contradiction
+    ('kana', 'chi_tra+eng', None), ('hangul', 'jpn+eng', None), ('han', 'kor+eng', None)])   # contradiction: nothing selected
+def test_the_stop_preselects_the_ais_answer_unless_the_script_read_contradicts_it(setup, monkeypatch, script, lang, chosen):
+    """Patrick, 2026-12-04 (review 08 C3)."""
+    s, R, pdf = waiting_first(setup, monkeypatch)
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn', 'kor', 'chi_tra', 'chi_sim'])
+    stop_with_script(R, pdf, script); ai_said(R, pdf, lang)
+    q = LG.ai_view(s, str(R), LG.question(s, str(R)))
+    assert q['suggested'] == chosen
+    if chosen: assert q['ai']['state'] == 'suggested'
+    else:
+        assert q['ai']['state'] == 'contradicted' and q['ai']['words'].startswith('The AI suggested ')
+        assert 'so nothing is selected. Choose the language below.' in q['ai']['words'] and 'page 4' in q['ai']['words']
+    want = {'kana': 'Japanese kana were read on page 4.', 'hangul': 'Korean Hangul letters were read on page 4.',
+            'han': 'Only Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) were read on page 4, which can be Chinese or Japanese.'}
+    assert (want[script] in q['evidence']) if script else len(q['evidence']) == 2   # review 08 C2: the script read, in words
+
 def test_a_cjk_questions_english_answer_is_read_as_none(tmp_path):
     R = lang_run(tmp_path, found='cjk', han_only=True, evidence={'scan_pages': [{'page': 6, 'script': 'Han'}]})
     pdf = scan_pdf(tmp_path / 'b.pdf', 10)

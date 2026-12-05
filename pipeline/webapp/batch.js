@@ -141,12 +141,20 @@ function body(s) {
       const q = b.language, id = 'bt-lang-' + b.name;                // by the PDF's short name: a redraw keeps its focus and choice
       const opts = (q.suggested ? '' : '<option value="" selected disabled>Choose a language</option>') +
         q.choices.map(c => '<option value="' + esc(c[0]) + '"' + (c[0] === q.suggested ? ' selected' : '') + '>' + esc(c[1]) + '</option>').join('');
+      const stop = q.kind === 'reocr' && q.stopped;                    // review 08 C6: intake's CJK stop, asked here too
       h += '<div class="pp-job"><p><b>' + esc(b.book) + '</b><br><span class="hm-file">Source PDF: ' + esc(b.file) + '</span></p>' +
+        (stop ? '<p>This PDF already has OCR text, but the page images seem to show Chinese, Japanese or Korean text that it lacks. Look at the pages below. ' +
+          'If they hold such text, choose its language; the page images stay exactly as they are.</p>' : '') +
         (q.evidence && q.evidence.length ? '<ul class="pp-note">' + q.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+        (stop && q.found && q.found.length ? '<ul class="pp-found">' + q.found.map(f => '<li><p>Page ' + esc(String(f.page)) + ': ' +
+          (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' : 'Chinese, Japanese or Korean characters read') + '.</p>' +
+          (f.image ? '<img src="/run/batches/' + encodeURIComponent(LABEL) + '/' + encodeURIComponent(b.name) + '/cjk-page-' + esc(String(f.page)) + '.png" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') +
+          '</li>').join('') + '</ul>' : '') +
         '<div class="pp-row"><label for="' + esc(id) + '">Language of the Scanned Pages</label><select id="' + esc(id) + '" data-book="' + esc(b.name) + '">' + opts + '</select>' +
+        (stop ? '<label for="' + esc(id) + '-by">Your Name</label><input type="text" id="' + esc(id) + '-by" autocomplete="name" maxlength="80">' : '') +
         '<button type="button" class="pp-primary" data-act="language" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Continue</button>' +
-        (asking.length > 1 ? '<button type="button" data-act="language-all" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Use for All Waiting PDFs</button>' : '') +
-        '</div></div>';
+        (asking.length > 1 && !stop ? '<button type="button" data-act="language-all" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Use for All Waiting PDFs</button>' : '') +
+        '</div>' + (stop ? stopNotes(q) : '') + '</div>';
     });
   }
   if (s.phase === 'running') h += '<p>The PDFs are being sent to the AI, a few at a time. Each PDF\'s status is shown below.</p>';   // V1
@@ -156,6 +164,32 @@ function body(s) {
     '<span class="pp-note">New estimates first (free), then "Start Remediation" for those PDFs.</span></div>';
   h += dash(s);
   return h;
+}
+// Review 08 C4 (the run page's words, webapp/panel.js stopNotes): what each answer at intake's CJK stop does
+function stopNotes(q) {
+  return '<p class="pp-note">A language: reads again ' + (q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages') + ' that have OCR text (not only the pages above), in this language, and keeps the old text in the run\'s records. ' +
+    'Pages with Chinese, Japanese or Korean text are then read by the AI ("Page Readings"), with their cost shown before anything is spent. ' +
+    'The new text requires a reader\'s approval ("OCR Text Approval").</p>' +
+    '<p class="pp-note">"Keep the Existing OCR Text": only for pages above that hold no such text (a map, a chart). Their Chinese, Japanese or Korean text, if any, stays out of the OCR text.</p>' +
+    '<p class="pp-note">Either answer requires your name, which is recorded.</p>';
+}
+// Review 08 C5/C6: the confirm after "Continue" at a PDF's CJK stop; resolves true or false
+function stopConfirm(q, v, name, opener) {
+  return new Promise(res => {
+    let d = $('bt-dlg');
+    if (!d) { d = document.createElement('dialog'); d.id = 'bt-dlg'; d.className = 'pp-dlg'; d.setAttribute('aria-labelledby', 'bt-dlg-h'); document.body.appendChild(d); }
+    const keep = v === 'keep', ps = (q.found || []).map(f => String(f.page));
+    const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
+    const title = keep ? 'Keep the Existing OCR Text?' : 'Read the Pages Again?';
+    const text = keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
+                      : 'Replace the existing OCR text on ' + (q.pages ? q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'every page that has it') + ' with a new reading in ' + name + '?';
+    d.innerHTML = '<h2 id="bt-dlg-h">' + esc(title) + '</h2><p>' + esc(text) + '</p><div><button type="button" class="pp-primary" value="yes">' +
+      esc(keep ? 'Keep the Existing OCR Text' : 'Read the Pages Again') + '</button><button type="button" value="no">Cancel</button></div>';
+    const id = opener.id, done = x => { d.close(); ($(id) || opener).focus(); res(x); };
+    d.querySelectorAll('button').forEach(x => x.addEventListener('click', () => done(x.value === 'yes')));
+    d.oncancel = ev => { ev.preventDefault(); done(false); };
+    d.showModal(); d.querySelector('button[value=no]').focus();
+  });
 }
 const money = x => x == null ? 'not recorded' : x < 0.01 && x > 0 ? '< $0.01' : usd(x);
 // #145: a PDF's hand-edited copies in its Status cell, as summary.html marks them; a copy with a run page links to it
@@ -251,9 +285,16 @@ if (panel) panel.addEventListener('click', async e => {
       const f = $('bt-spend') || $('bt-credit'); if (f) f.focus();
       return;
     } else if (act === 'language' || act === 'language-all') {
-      const v = $(b.dataset.sel).value;
+      const sel = $(b.dataset.sel), v = sel.value, nb = $(b.dataset.sel + '-by');
       if (!v) { msg('Choose a language first.', false, true); return; }
-      [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v } : { all: true, lang: v });   // R10
+      const bk = st && st.books.find(x => x.name === b.dataset.book), q = bk && bk.language;
+      let by = '';
+      if (act === 'language' && q && q.kind === 'reocr' && q.stopped) {   // review 08 C6: a name and a confirm, as on a run's page
+        by = nb ? nb.value.trim() : '';
+        if (!by) { msg(v === 'keep' ? 'Enter your name in "Your Name" to keep the existing OCR text.' : 'Enter your name in "Your Name" to continue.', false, true); if (nb) nb.focus(); return; }
+        if (!await stopConfirm(q, v, sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v, b)) return;
+      }
+      [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v, ...(by ? { by } : {}) } : { all: true, lang: v });   // R10
     } else [c, r] = await api(API + '/' + act, {});
     if (c !== 202 && c !== 200) return msg(r.error || 'The app refused this.', false, true);
     // R11: no notice that only repeats the status (the heading that takes focus says it); one that adds something stays

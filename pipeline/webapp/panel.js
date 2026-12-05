@@ -803,15 +803,33 @@ function langCard(q, id) {
        (f.different != null ? ', ' + f.different + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
       (f.picture ? ' (on a page that looks like a picture)' : '') + '.</p>' +
       (f.image ? '<img src="cjk-page-' + esc(String(f.page)) + '.png" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') + '</li>').join('') + '</ul>' : '') +
-    (q.kind === 'reocr' && q.stopped ? '<p class="pp-note">"Keep the Existing OCR Text" is for pages that hold no such text (a map, a chart, a drawing): ' +
-      'it gets a new estimate with these pages left as they are. Keep sends each page to the AI as a picture, and any Chinese, Japanese or Korean text on it is not in the OCR text. ' +
-      'Keeping requires your name, which is recorded. Choosing a language gets a new estimate with the pages read again.</p>' :
+    (q.kind === 'reocr' && q.stopped ? '' :
      q.kind === 'reocr' ? '<p class="pp-note">"Keep the Existing OCR Text" continues with the current estimate. Choosing a language gets a new estimate with the pages read again.</p>' :
      q.suggested ? '<p class="pp-note">The suggestion below comes from these findings; check it before you continue.</p>' : '') +
     aiLangBlock(q.ai) +
     '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '">' + opts + '</select>' +
     (q.needs_name ? '<label for="' + id + '-by">Your Name</label><input type="text" id="' + id + '-by" autocomplete="name" data-for="' + esc(q.needs_name) + '">' : '') +
-    '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>';
+    '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>' +
+    (q.kind === 'reocr' && q.stopped ? stopNotes(q) : '');
+}
+// Review 08 C4: what each answer at intake's CJK stop does (webapp/lang.py question; intake.py reocr_pages and
+// keep_old_layer; read_pages.py's CJK pages; the OCR Text Approval gate)
+function pagesN(q) { return q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages'; }
+function stopNotes(q) {
+  return '<p class="pp-note">A language: reads again ' + pagesN(q) + ' that have OCR text (not only the pages above), in this language, and keeps the old text in the run\'s records. ' +
+    'Pages with Chinese, Japanese or Korean text are then read by the AI ("Page Readings"), with their cost shown before anything is spent. ' +
+    'The new text requires a reader\'s approval ("OCR Text Approval").</p>' +
+    '<p class="pp-note">"Keep the Existing OCR Text": only for pages above that hold no such text (a map, a chart). Their Chinese, Japanese or Korean text, if any, stays out of the OCR text.</p>' +
+    '<p class="pp-note">Either answer requires your name, which is recorded.</p>';
+}
+// Review 08 C5: the confirm after "Continue" at intake's CJK stop; resolves true or false
+function stopConfirm(q, v, name, opener) {
+  const keep = v === 'keep', ps = (q.found || []).map(f => String(f.page));
+  const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
+  return confirmDlg(keep ? 'Keep the Existing OCR Text?' : 'Read the Pages Again?',
+    keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
+         : 'Replace the existing OCR text on ' + (q.pages ? q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'every page that has it') + ' with a new reading in ' + name + '?',
+    keep ? 'Keep the Existing OCR Text' : 'Read the Pages Again', opener);
 }
 // "Suggest Language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is
 // preselected. The button gets a free estimate; its ceiling is shown before any spend ("Check with AI" / "Cancel"); the answer is
@@ -820,7 +838,7 @@ let aiLangCancelled = null;                                    // the estimate (
 function aiLangBlock(a) {
   if (!a) return '';
   if (a.state === 'suggested') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + ' Check it before you select "Continue".</p>';
-  if (a.state === 'none' || a.state === 'no_key') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + '</p>';
+  if (a.state === 'none' || a.state === 'no_key' || a.state === 'contradicted') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + '</p>';
   const e = a.estimate, n = e ? e.pages.length : 0;
   let h = a.failed ? '<p class="pp-note">The AI language check did not give an answer. You can ask again.</p>' : '';
   if (e && aiLangCancelled !== e.fingerprint) {
@@ -993,8 +1011,14 @@ box.addEventListener('click', async e => {
       if (act === 'language') {                                 // D4: the answer, then the estimate again
         const v = $(b.dataset.sel).value, nb = $(b.dataset.sel + '-by');
         if (!v) { msg('Choose a language first.', false, true); $(b.dataset.sel).focus(); return; }
-        const by = nb && v === nb.dataset.for ? nb.value.trim() : '';   // review 06 H1: Keep at the CJK stop records a name
-        if (nb && v === nb.dataset.for && !by) { msg('Enter your name in "Your Name" to keep the existing OCR text.', false, true); nb.focus(); return; }
+        const named = nb && (v === nb.dataset.for || nb.dataset.for === '*');   // review 06 H1, review 08 C5: a name at the CJK stop
+        const by = named ? nb.value.trim() : '';
+        if (named && !by) { msg(v === 'keep' ? 'Enter your name in "Your Name" to keep the existing OCR text.' : 'Enter your name in "Your Name" to continue.', false, true); nb.focus(); return; }
+        const q = st.language;
+        if (q && q.kind === 'reocr' && q.stopped) {
+          const sel = $(b.dataset.sel), name = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v;
+          if (!await stopConfirm(q, v, name, b)) return;
+        }
         [s, r] = await api(API + '/language', by ? { lang: v, by: by } : { lang: v });
         if (s === 200 && r.kept) { msg('The existing OCR text is kept.', true, true); return poll(true); }   // #121: no job
       } else if (act === 'spend') {
