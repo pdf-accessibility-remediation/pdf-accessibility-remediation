@@ -315,12 +315,16 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   entries not moved under the same 10% and recorded (`not_tagged`, `not_tagged_entries` with why). An entry whose run also holds part of
   another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
-  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged, each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
+  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged (a section written lists all of them, `not_tagged_entries`), each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
   `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
   the result's own characters and tag tree (the page's own content and every form XObject's, as most collection books
   and OCRmyPDF's layer draw their text in one), from the first entry tag to the last: every printed entry must sit wholly in
-  one entry tag, no tag may hold two, no run may be held twice, and entries in no entry tag may not outnumber those
-  apply recorded as not moved or not tagged (each failure is a back-matter problem).
+  one entry tag, no tag may hold two, and no run may be held twice. apply's record is not taken on trust: it lists every
+  entry not moved (`cannot_move_entries`) and every entry the re-plan left untagged (`not_tagged_entries`), each with
+  its page and opening text, and each entry verify finds in no entry tag must match one of them by page and opening
+  text; no more than 10% of the entries verify reads may be loose; and an entry tag whose runs give no characters, or
+  a section whose entry tags give no printed entry at all, is a problem (a reading blind spot). Each failure is a
+  back-matter problem. A record written before those lists is checked by count only.
 - It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
   entry, now under its `BibEntry`. `verify.py`'s `backmatter` section counts the `BibEntry` and `Index` tags and checks
   where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the

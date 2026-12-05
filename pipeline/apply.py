@@ -6227,11 +6227,15 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                'why': 'outside_section' if i not in hit['members'] else 'too_short' if not backmatter.wrappable(vtext(i))
                       else 'before_first_citation' if i < min(took or [i + 1]) else 'not_lined_up'} for i in sorted(left)]
         if left and len(left) + len(stay) <= backmatter.REBUILD_REFUSED_MAX * len(ents):   # a few the re-plan leaves out (a
-            rec.update(not_tagged=len(left), not_tagged_entries=nt[:20]); left = set()     #   subheading, a year alone): plain
+            rec.update(not_tagged=len(left), not_tagged_entries=nt); left = set()          #   subheading, a year alone): plain
                                                      #   paragraphs, counted with the entries not moved under the same 10%
         if left:                                     # every rebuilt entry tagged in the section planned again, or nothing is written
             fail('section_cut', entries=n_ent, taken=len(mine & took),
                  not_tagged=nt[:5]); continue
+        stay_e = [ei for ei in sorted(stay) if ents[ei]['kind'] == 'entry']   # review 10 F5: each entry not moved, by page and opening
+        if stay_e:                                                            #   text, so verify can match the ones it finds loose
+            def ech(ei): return [units[u]['chars'][k] for u, f, l in ents[ei]['parts'] for k in range(f, l + 1)]
+            rec['cannot_move_entries'] = [{'page': next((c['pg'] for c in ech(ei) if c.get('pg')), None), 'starts': GT(ech(ei))[:40]} for ei in stay_e]
         why_f = stm_refusal([units[u]['kid'] for u in range(len(units)) if grp(u)[0] == 'new' and isinstance(units[u]['kid'], pikepdf.Dictionary)])
         if why_f: fail('stm_refusal', form=why_f, entries=n_ent); continue   # review 10 F2: a moved form run whose index entry
                                                      #   can't be set (a shared form, no /StructParents), checked before any write

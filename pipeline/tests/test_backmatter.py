@@ -1499,3 +1499,41 @@ def test_a_rebuild_whose_form_runs_cannot_follow_is_refused_before_any_write(tmp
     (r,) = [r for r in bm['refused'] if r['kind'] == 'bib']
     assert r['rebuild']['why'] == 'stm_refusal', r
     assert ver['backmatter']['problems'] == 0
+
+# ------------------------------------------------------------------ review 10 F5: verify does not take apply's record on trust
+@pytest.mark.parametrize('form', [False, True])
+@pytest.mark.parametrize('tamper', ['inflated', 'other_loose', 'cap', 'zero'])
+def test_verify_does_not_take_the_rebuild_record_on_trust(tmp_path, tamper, form):
+    """inflated: an entry left loose, and the log made to allow one (not_tagged 1) naming no such entry; other_loose: the log
+    names another entry than the loose one; cap: two of four entries loose, both named in the log (over 10%); zero: every
+    BibEntry's runs keyed so that none can be read (a reading blind spot)."""
+    import shutil
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in MISALIGNED]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl, form=form)
+    out, log, ver = go(tmp_path, src)
+    assert ver['backmatter']['problems'] == 0 and [r['printed_entries'] for r in ver['backmatter']['rebuilt']] == [4]
+    bad = str(tmp_path / 'bad.pdf')
+    lg = json.load(open(out + '.log.json')); rec = lg['backmatter']['rebuilt'][0]
+    with pikepdf.open(out) as pdf:
+        doc = next(k for k in pdf.Root.StructTreeRoot.K if str(k.get('/S')) == '/Document')
+        ps = [k for k in doc.K if str(k.get('/S')) == '/P' and len(k.K) and isinstance(k.K[0], pikepdf.Dictionary) and str(k.K[0].get('/S')) == '/BibEntry']
+        if tamper in ('inflated', 'other_loose', 'cap'):
+            for p_ in ps[1:3 if tamper == 'cap' else 2]: p_.K = pikepdf.Array(list(p_.K[0].K))   # the BibEntry taken out
+            rec['not_tagged'] = 2 if tamper == 'cap' else 1
+            rec['not_tagged_entries'] = {'inflated': [{'page': 4, 'starts': 'Zed, Q. 1900. Nothing printed.'}],
+                                         'other_loose': [{'page': 4, 'starts': 'Chang, M. 1987. Field Notes.'}],
+                                         'cap': [{'page': 4, 'starts': 'Baker, L. 2004. "Old Roads."'}, {'page': 4, 'starts': 'Chang, M. 1987. Field Notes.'}]}[tamper]
+        else:
+            for p_ in ps:
+                for k in p_.K[0].K:
+                    if isinstance(k, pikepdf.Dictionary): k.MCID = int(k.MCID) + 500
+                    else: p_.K[0].K = pikepdf.Array([int(x) + 500 if isinstance(x, int) else x for x in p_.K[0].K]); break
+        pdf.save(bad)
+    json.dump(lg, open(bad + '.log.json', 'w'))
+    run('verify.py', src, bad)
+    v = json.load(open(bad + '.verify.json'))['backmatter']
+    whys = ' | '.join(p['why'] for r in v['rebuilt'] for p in r['problems'])
+    want = {'inflated': 'did not record', 'other_loose': 'did not record', 'cap': 'more than 10%', 'zero': 'no printed entries read'}[tamper]
+    assert want in whys, whys
+    if tamper == 'cap': assert 'did not record' not in whys          # both loose entries are the ones the log names
+    if tamper == 'zero': assert 'entry tags whose text was not read' in whys

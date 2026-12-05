@@ -822,7 +822,12 @@ def _bm_rebuilt_check(doc):
     paragraph on its pages from the first entry tag to the last (a BibEntry's paragraph; for an index, each paragraph inside
     the Index). Its lines are read as apply read them (backmatter.read_entries); then every printed entry must sit wholly in
     one entry tag (a BibEntry, or an index paragraph), no entry tag may hold two entries, and no run may be held twice.
-    Entries left in a paragraph with no entry tag must not outnumber those apply recorded as not moved."""
+    Review 10 F5: apply's record is not taken on trust for what it lets pass. Each entry left in a paragraph with no entry
+    tag must be one apply recorded as not moved or not tagged, matched by its page and opening text (a record written
+    before those lists: by count only); no more than backmatter.REBUILD_REFUSED_MAX (10%) of the entries read here may be
+    loose; and an entry tag whose runs give no characters, or a section whose entry tags give no printed entry, is a
+    problem (a reading blind spot, as form XObjects were before cad87f0, passes nothing). A section apply rebuilt and
+    then did not tag (no entry tag on its pages) is reported with no entries read and no problem: apply's log says why."""
     if doc is None or not _BMR: return []
     blocks = []                                  # (leaf paragraph, its entry tag or None, page) in document order
     def first_pg(n, inh):
@@ -860,26 +865,50 @@ def _bm_rebuilt_check(doc):
             sec = [b for b in on if b[3] is not None]
             ent_of = [b[0] for b in sec]
         units, uent, seen, probs = [], [], collections.Counter(), []
+        got = collections.defaultdict(int)       # per entry tag: the characters read from its runs (review 10 F5)
         for (n, be, pg, _), et in zip(sec, ent_of):
             for k in runs(n, pg, []):
                 seen[k] += 1; units.append(_BMC.get(k, [])); uent.append(et)
+                if et is not None: got[id(et)] += len(units[-1])
+        unread = sum(1 for v in got.values() if not v)
         twice = [k for k, v in seen.items() if v > 1]
         if twice: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'Index', 'page': twice[0][0], 'why': f'{len(twice)} runs held twice'})
         rd = backmatter.read_entries(r['kind'], units, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])),
                                      author_heads=bool(r.get('author_heads')), visual=set(r.get('visual_pages') or ()))
-        held = collections.defaultdict(set); loose = 0
+        held = collections.defaultdict(set); loose = 0; loose_at = []
+        gt_ = lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))
         for ei, e in enumerate(rd['entries']):
             if e['kind'] != 'entry': continue
             ets = {id(uent[u]) if uent[u] is not None else None for u, _, _ in e['parts']}
-            if ets == {None}: loose += 1; continue
+            if ets == {None}:
+                loose += 1; cs = [units[u][k] for u, f, l in e['parts'] for k in range(f, l + 1)]
+                loose_at.append((next((c['pg'] for c in cs if c.get('pg')), None), gt_(cs))); continue
             if len(ets) > 1: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': 'a printed entry split over two tags'}); continue
             held[next(iter(ets))].add(ei)
         merged = sum(1 for v in held.values() if len(v) > 1)
         if merged: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{merged} tags hold two printed entries'})
+        tag_ = 'BibEntry' if r['kind'] == 'bib' else 'P'
+        printed = sum(1 for e in rd['entries'] if e['kind'] == 'entry')
         allowed = (r.get('cannot_move') or 0) + (r.get('not_tagged') or 0)   # entries not moved, and those the re-plan left untagged
-        if loose > allowed:
-            probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{loose} printed entries in no entry tag ({allowed} recorded)'})
-        out_.append({'kind': r['kind'], 'heading': r['heading'], 'pages': r['pages'], 'printed_entries': sum(1 for e in rd['entries'] if e['kind'] == 'entry'),
+        cap = backmatter.REBUILD_REFUSED_MAX
+        listed = r.get('cannot_move_entries') is not None or r.get('not_tagged_entries') is not None
+        if listed:                               # each loose entry matched to one apply recorded, by page and opening text
+            key = lambda t: re.sub(r'\s+', '', t or '')[:20]
+            rec_ = collections.Counter((x.get('page'), key(x.get('starts'))) for x in (r.get('cannot_move_entries') or []) + (r.get('not_tagged_entries') or []))
+            unmatched = 0
+            for pg_, t_ in loose_at:
+                hit = next((k for k, v in rec_.items() if v and k[0] == pg_ and k[1] and (k[1].startswith(key(t_)[:len(k[1])]) and key(t_).startswith(k[1][:len(key(t_))]))), None)
+                if hit is None: unmatched += 1
+                else: rec_[hit] -= 1
+            if unmatched: probs.append({'tag': tag_, 'page': p0, 'why': f'{unmatched} printed entries in no entry tag that apply did not record as not moved or not tagged'})
+        elif loose > allowed:
+            probs.append({'tag': tag_, 'page': p0, 'why': f'{loose} printed entries in no entry tag ({allowed} recorded)'})
+        if printed and loose > cap * printed:
+            probs.append({'tag': tag_, 'page': p0, 'why': f'{loose} of {printed} printed entries in no entry tag (more than {cap:.0%})'})
+        if sec and printed == 0:                 # entry tags there, and no printed entry read from them: a reading blind spot
+            probs.append({'tag': tag_, 'page': p0, 'why': 'no printed entries read in a rebuilt section'})
+        if unread: probs.append({'tag': tag_, 'page': p0, 'why': f'{unread} entry tags whose text was not read'})
+        out_.append({'kind': r['kind'], 'heading': r['heading'], 'pages': r['pages'], 'printed_entries': printed,
                      'entry_tags': len(held), 'not_moved': loose, 'problems': probs})
     return out_
 out['backmatter'] = _backmatter_section()
