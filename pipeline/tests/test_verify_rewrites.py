@@ -5,8 +5,8 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 
 def _check():
     tree = ast.parse(open(SRC, encoding='utf-8').read())
-    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_rewritten', '_rewritten_in_order', '_as_fixed')]
-    g = {'collections': collections, 'difflib': difflib, 'FONTMAP': {}}
+    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_rewritten', '_rewritten_in_order', '_unplaced', '_fits', '_as_fixed')]
+    g = {'collections': collections, 'difflib': difflib, 'FONTMAP': {}, 'FITS_STEPS': 200000}
     exec(compile(ast.Module(body=fns, type_ignores=[]), 'verify', 'exec'), g)
     def check(a, b, pairs, at=None):
         g['REWRITES'] = {1: pairs}; g['REWRITE_AT'] = {1: at} if at is not None else {}
@@ -49,7 +49,7 @@ def test_a_pair_is_made_at_its_logged_run_only():                  # review 10 F
     b = [(0, 'MEE '), (1, 'x '), (5, '博 '), (None, '1')]
     assert c(a, b, [['MEE ', '博 ']], at=[[None, 2]])                # apply wrote the second MEE: passes
     assert not c(a, b, [['MEE ', '博 ']], at=[[None, 0]])            # the log says the first: the second changed unlogged
-    assert not c(a, b, [['MEE ', '博 ']])                            # no place logged: made at the first MEE in order
+    assert c(a, b, [['MEE ', '博 ']])                                # an old log (no places): matched by text only, as before
 
 def test_a_pair_is_used_once():
     assert not _check()([(0, 'MEE '), (2, 'MEE '), (None, '1')], [(0, '博 '), (5, '博 '), (None, '1')], [['MEE ', '博 ']])
@@ -74,3 +74,19 @@ def test_apply_and_verify_key_a_form_as_plumb_fix_does():
     pdf = pikepdf.new(); form = pikepdf.Stream(pdf, b'')
     assert form.objgen[0] > 0                         # pikepdf numbers every stream (PDF has no direct streams): never DIRECT here
     assert skey(form) == vkey(form) == form.objgen[0] and vkey(None) is None and vkey(pikepdf.Dictionary()) is None
+
+def test_an_old_log_with_pairs_out_of_drawing_order_passes_run_by_run():
+    """A log with no places (before ocr_text_rewritten_at), its pairs logged out of drawing order by two steps on one page
+    (Sample T38's old outputs): with the runs unchanged, each run is matched by itself, every space kept."""
+    c = _check(); a = [(0, 'Tnag '), (1, 'x '), (2, 'MEE '), (None, '12')]
+    b = [(0, 'Tang '), (1, 'x '), (2, '博 '), (None, '12')]
+    assert c(a, b, [['MEE ', '博 '], ['Tnag ', 'Tang ']])                     # out of order: passes run by run
+    assert not c(a, [(0, 'Tang'), (1, 'x '), (2, '博 '), (None, '12')], [['MEE ', '博 '], ['Tnag ', 'Tang ']])   # a space lost
+    assert not c(a, [(0, 'Tang '), (1, 'x '), (2, 'MEE '), (None, '12')], [['MEE ', '博 '], ['Tnag ', 'Tang '], ['x ', 'y ']][:1])
+    long_ = 'word ' * 600                                                       # a whole paragraph in one run: no recursion limit
+    assert c([(0, long_ + 'Tnag ')], [(0, long_ + 'Tang ')], [['Tnag ', 'Tang ']])
+
+def test_an_old_log_whose_runs_take_a_shorter_pair_first_passes():  # Sample T38 page 224: "鎮" pairs and one "鎮西" pair
+    c = _check(); a = [(0, '鎮'), (1, '鎮西'), (2, '鎮')]; b = [(0, '鎭'), (1, '鎭西'), (2, '鎭')]
+    assert c(a, b, [['鎮', '鎭'], ['鎮西', '鎭西'], ['鎮', '鎭']])
+    assert not c(a, b, [['鎮', '鎭'], ['鎮西', '鎭西']])            # one "鎮" changed with no pair left for it

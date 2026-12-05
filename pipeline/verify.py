@@ -25,32 +25,64 @@ def _rewritten(pno, ca, cb):
     """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
     check is _rewritten_in_order."""
     return _rewritten_in_order(pno, ca, cb)
+FITS_STEPS = 200000                              # the most pair tries one page may take (past it the page is flagged: fails safe)
+def _fits(a, b, left):
+    """b is a with some of the pairs in left ({(old, new): count}) made, each at most its count, at places that don't
+    overlap, in any order; every other character, spaces too, the same. Recursion only where a pair is made."""
+    steps = [0]
+    def go(i, j):
+        while True:
+            if i == len(a): return j == len(b)
+            for (o, n), v in list(left.items()):
+                if v and o and a.startswith(o, i) and b.startswith(n, j):
+                    steps[0] += 1
+                    if steps[0] > FITS_STEPS: return False
+                    left[(o, n)] -= 1
+                    if go(i + len(o), j + len(n)): return True
+                    left[(o, n)] += 1
+            if j < len(b) and a[i] == b[j]: i += 1; j += 1; continue
+            return False
+    return go(0, 0)
+def _unplaced(pairs, ca, cb):
+    """A log with no places (written before ocr_text_rewritten_at). On a page whose runs are unchanged (the same runs, the
+    same text outside them) each run that changed must be its own text with some of the page's pairs made in it; else
+    the whole page's text must be the original's with some of them made. Each pair once, every space kept, in any order
+    (two steps on one page logged their pairs out of drawing order: Sample T38's old outputs)."""
+    def split(cs, fix):
+        w, rest = collections.defaultdict(str), ''
+        for c in cs:
+            if c.get('mcid') is None: rest += fix(c)
+            else: w[(c.get('mcs'), c['mcid'])] += fix(c)
+        return w, rest
+    left = collections.Counter((o, n) for o, n in pairs)
+    (wa, ra), (wb, rb) = split(ca, _as_fixed), split(cb, lambda c: c['text'])
+    if ra == rb and set(wa) == set(wb) and all(wa[k] == wb[k] or _fits(wa[k], wb[k], left) for k in wa): return True
+    left = collections.Counter((o, n) for o, n in pairs)      # run by run takes pairs greedily ("鎮" before "鎮西"): the page backtracks
+    return _fits(''.join(_as_fixed(c) for c in ca), ''.join(c['text'] for c in cb), left)
 def _rewritten_in_order(pno, ca, cb):
     """The page's text, in content order and with every space kept, is the original's with each logged [old, new] pair
     made once, at its own place: in the run (stream, MCID) apply.py logged beside the pair, after any pair made earlier
-    in that run (review 10 F3, F10); a pair logged without a place (a log written before) is found in the marked text
-    after the one before, in drawing order (#215). The whole page is compared, marked or not, as on a page with no
-    rewrite: a run split by a language tag or a rebuilt index (new MCIDs) or a page number made an artifact (Sample
-    T27) changes no text, so it passes; a space added or taken out anywhere does not."""
+    in that run (review 10 F3, F10). The whole page is compared, marked or not, as on a page with no rewrite: a run
+    split by a language tag or a rebuilt index (new MCIDs) or a page number made an artifact (Sample T27) changes no
+    text, so it passes; a space added or taken out anywhere does not. A log with no places: _unplaced."""
     pairs = REWRITES.get(pno) or []
     at = REWRITE_AT.get(pno) or []
-    if len(at) != len(pairs): at = [None] * len(pairs)
+    if len(at) != len(pairs) or any(not x or x[1] is None for x in at): return _unplaced(pairs, ca, cb)
     ta = [_as_fixed(c) for c in ca]
     def seq(idx):
         """(text, position -> character index) of the characters idx, in order."""
         txt, pos = '', []
         for i in idx: txt += ta[i]; pos += [i] * len(ta[i])
         return txt, pos
-    marked = seq([i for i, c in enumerate(ca) if c.get('mcid') is not None])
     runs = collections.defaultdict(list)
     for i, c in enumerate(ca):
         if c.get('mcid') is not None: runs[(c.get('mcs'), c['mcid'])].append(i)
     runs = {k: seq(v) for k, v in runs.items()}
     subs, after = {}, collections.Counter()
     for (o, n), place in zip(pairs, at):
-        key = (place[0], place[1]) if place and place[1] is not None else None
-        if key is not None and key not in runs: return False
-        txt, pos = runs[key] if key is not None else marked
+        key = (place[0], place[1])
+        if key not in runs: return False
+        txt, pos = runs[key]
         k = txt.find(o, after[key]) if o else -1
         if k < 0: return False
         first, last = pos[k], pos[k + len(o) - 1]
