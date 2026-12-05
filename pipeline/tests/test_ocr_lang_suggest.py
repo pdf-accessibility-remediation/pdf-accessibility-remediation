@@ -82,7 +82,8 @@ ALLOWED = ['chi_tra+eng', 'chi_sim+eng', 'jpn+eng', 'kor+eng']
     ('{"lang": "chi+eng", "reason": "x"}', None, 'not one of those offered'),          # an unknown code
     ('{"lang": "vie+eng", "reason": "x"}', None, 'not one of those offered'),          # a real code, not offered (not installed)
     ('The pages are Japanese.', None, 'not in the form asked for'),
-    ('', None, 'empty reply')])
+    ('', None, 'empty reply'),
+    ("I can't help identify text from these pages; they may be copyrighted.", None, 'declined')])
 def test_the_reply_is_one_offered_code_or_none(text, lang, note):
     r = OL.parse(text, ALLOWED)
     assert r['lang'] == lang and ((note is None and r['note'] is None) or note in (r['note'] or ''))
@@ -226,6 +227,43 @@ def test_a_null_answer_leaves_the_list_unselected_and_says_why(setup, monkeypatc
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
     assert q['suggested'] is None and q['ai']['words'] == ('The AI check couldn\'t pick one language from pages 4 and 6: Both Japanese and Chinese '
                                                            'place names appear in the glossary. Choose the main language below.')
+
+NO_ANSWER_CASES = [   # Patrick, 2026-12-05: which kind of no answer, through parse() and the run page's words
+    ("I can't help with transcribing this copyrighted material.", 'stop', 'declined',
+     'The AI declined to answer for pages 4 and 6. This can happen when a page looks like copyrighted text. Nothing is selected. '
+     'Choose the main language below.'),
+    ('', 'content_filter', 'declined',
+     'The AI declined to answer for pages 4 and 6. This can happen when a page looks like copyrighted text. Nothing is selected. '
+     'Choose the main language below.'),
+    ('', 'stop', 'empty', 'The AI check returned no answer for pages 4 and 6. Nothing is selected. Choose the main language below.'),
+    ('{"lang": "jpn+eng", "reason": ', 'stop', 'unreadable',
+     "The AI check's answer for pages 4 and 6 couldn't be read. Nothing is selected. Choose the main language below.")]
+
+@pytest.mark.parametrize('text,finish,kind,words', NO_ANSWER_CASES)
+def test_a_reply_with_no_answer_says_which_kind(setup, monkeypatch, text, finish, kind, words):
+    r = OL.parse(text, ['chi_tra+eng', 'jpn+eng'], finish)
+    assert r['lang'] is None and r['no_answer'] == kind and OL.summary(r)['no_answer'] == kind
+    assert r.get('raw_head', '') == text[:OL.RAW_KEPT] and OL.summary(r).get('raw_head') == (text[:OL.RAW_KEPT] or None)
+    s, R, pdf = waiting_first(setup, monkeypatch)
+    (R / '_intake' / OL.SAVED).write_text(json.dumps({'outcome': 'done', 'pdf_sha256': sha(pdf), 'pages': [4, 6], 'cost_usd': 0.01, **r}))
+    q = LG.ai_view(s, str(R), LG.question(s, str(R)))
+    assert q['suggested'] is None and q['ai']['state'] == 'none' and q['ai']['words'] == words
+    assert not text.strip() or text[:20] not in q['ai']['words']                   # the raw reply stays in the record only
+
+def test_a_long_refusal_keeps_only_its_start():
+    r = OL.parse("I can't transcribe these pages. " + 'x' * 900, ['jpn+eng'])
+    assert r['no_answer'] == 'declined' and len(r['raw_head']) == OL.RAW_KEPT
+
+def test_a_null_answer_whose_reason_mentions_copyright_is_not_a_refusal():
+    r = OL.parse('{"lang": null, "reason": "A copyrighted glossary mixing Chinese and Japanese."}', ['jpn+eng'])
+    assert r['lang'] is None and r['note'] is None and 'no_answer' not in r
+
+def test_the_script_passes_the_finish_reason(tmp_path):
+    import suggest_ocr_lang as SO
+    R = tmp_path / 'r'; (R / '_intake').mkdir(parents=True)
+    p = {'choices': ['jpn+eng'], 'pdf_sha256': 'a' * 64, 'kind': 'reocr', 'pages': [2], 'model': MODEL, 'prompt_file': 'x', 'prompt_sha256': 'y', 'plan_sha256': 'z'}
+    d = SO.answered(str(R), p, '', 0.01, 0.0, None, 'done', 'content_filter')
+    assert d['no_answer'] == 'declined' and OL.saved(str(R))['no_answer'] == 'declined'
 
 @pytest.mark.parametrize('named,words', [
     ('vie+eng', 'it named Vietnamese and English, which is not one of the languages offered for this question'),

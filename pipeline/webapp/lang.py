@@ -268,6 +268,12 @@ def ai_choices(q, R=None):
     keep = set(ocrlang.offered(ocrlang.scope(R, q.get('kind')), [c[0] for c in cs]))
     return [c for c in cs if c[0] in keep]
 
+NO_ANSWER = {                                   # the AI language check gave no answer (lib/ocrlang.no_answer)
+    'declined': 'The AI declined to answer for {pages}. This can happen when a page looks like copyrighted text. Nothing is '
+                'selected. Choose the main language below.',
+    'empty': 'The AI check returned no answer for {pages}. Nothing is selected. Choose the main language below.',
+    'unreadable': 'The AI check\'s answer for {pages} couldn\'t be read. Nothing is selected. Choose the main language below.'}
+
 def _pages_words(ps):
     ps = [str(p) for p in ps or []]
     return ('page ' if len(ps) == 1 else 'pages ') + (', '.join(ps[:-1]) + ' and ' + ps[-1] if len(ps) > 1 else ''.join(ps))
@@ -303,8 +309,10 @@ def ai_view(s, R, q, js=None):
                        else 'it named a language that is not one of those offered for this question')
             else: why = got.get('note') or got.get('reason')
             why = (why or 'no reason was given').rstrip('.')
+            na = ocrlang.no_answer(got)                # Patrick, 2026-12-05: which kind of no answer, in its own words
             q['ai'] = {'state': 'none', 'pages': got.get('pages'), 'cost_usd': ocrlang.total(got),
-                       'words': f'The AI check couldn\'t pick one language from {pw}: {why}. Choose the main language below.'}
+                       'words': NO_ANSWER[na].format(pages=pw) if na else
+                                f'The AI check couldn\'t pick one language from {pw}: {why}. Choose the main language below.'}
         return q
     if not has_key(s):
         q['ai'] = {'state': 'no_key', 'words': '"Suggest Language with AI" isn\'t available: no AI key is set for the app.'}

@@ -124,10 +124,10 @@ def save(R, d):
     with open(tmp, 'w', encoding='utf-8') as f: json.dump(d, f, indent=1, ensure_ascii=False)
     os.replace(tmp, p)
 
-def answered(R, p, text, cost, worst_unknown, calls, outcome):
+def answered(R, p, text, cost, worst_unknown, calls, outcome, finish=None):
     """The answer saved: one offered code or None, its reason, and what it cost this folder."""
     allowed = p['choices']
-    r = OL.parse(text, allowed) if outcome == 'done' else {'lang': None, 'reason': '', 'note': {'cut_off': 'the AI\'s reply was cut off', 'failed': 'the AI request failed'}[outcome]}
+    r = OL.parse(text, allowed, finish) if outcome == 'done' else {'lang': None, 'reason': '', 'note': {'cut_off': 'the AI\'s reply was cut off', 'failed': 'the AI request failed'}[outcome]}
     d = {'schema': 'ocr-lang-suggestion/1', 'date': datetime.datetime.now().isoformat(timespec='seconds'), 'pdf_sha256': p['pdf_sha256'],
          'kind': p['kind'], 'scope': p.get('scope'), 'pages': p['pages'], 'model': p['model'], 'prompt_file': p['prompt_file'], 'prompt_sha256': p['prompt_sha256'],
          'choices': allowed, 'plan_sha256': p['plan_sha256'], 'data_collection': 'deny', 'outcome': outcome, **r,
@@ -216,7 +216,7 @@ def main(argv=None):
     f_ = r['final']
     outcome = 'failed' if 'error' in f_ else 'cut_off' if f_.get('finish') == 'length' else 'done'
     calls = [{k: c.get(k) for k in ('attempt', 'seconds', 'cost', 'finish', 'error', 'why', 'worst_usd', 'input_tokens', 'output_tokens') if c.get(k) is not None} for c in r['calls']]
-    d = answered(R, p, f_.get('text') or '', r['cost_usd'], r['worst_usd'], calls, outcome)
+    d = answered(R, p, f_.get('text') or '', r['cost_usd'], r['worst_usd'], calls, outcome, f_.get('finish'))
     print(f'AI language check: ${(d["cost_usd"] or 0) + (d.get("worst_usd") or 0):.4f} · {words(d)}')
     return 0 if outcome == 'done' else 1
 

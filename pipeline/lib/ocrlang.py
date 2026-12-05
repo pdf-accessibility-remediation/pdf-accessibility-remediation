@@ -276,18 +276,35 @@ def readable(text):
     o = _obj(text)
     return o is not None and 'lang' in o
 
-def parse(text, allowed):
+RAW_KEPT = 300                                   # the start of a reply that gave no answer, kept in the record (never on the page)
+
+def parse(text, allowed, finish=None):
     """{lang, reason, note}. lang is one of `allowed` (the languages this question offers) or None; an empty reply, a reply
-    that isn't the JSON asked for, or a code not offered here is read as None, with a note saying so (never an invented code)."""
-    if not (text or '').strip(): return {'lang': None, 'reason': '', 'note': 'the AI gave an empty reply'}
-    o = _obj(text)
-    if o is None or 'lang' not in o: return {'lang': None, 'reason': '', 'note': 'the AI\'s reply was not in the form asked for'}
+    that isn't the JSON asked for, or a code not offered here is read as None, with a note saying so (never an invented code).
+    A reply that gives no answer at all says which (`no_answer`): 'declined' (refusal wording, lib/cjkocr.REFUSAL, or the
+    finish reason content_filter), 'empty' (nothing, no filter flag) or 'unreadable' (anything else that can't be read),
+    with its first RAW_KEPT characters (`raw_head`)."""
+    from lib.cjkocr import REFUSAL
+    t = text or ''
+    def none(kind, note): return {'lang': None, 'reason': '', 'note': note, 'no_answer': kind, **({'raw_head': t[:RAW_KEPT]} if t.strip() else {})}
+    o = _obj(t) if t.strip() else None
+    if finish == 'content_filter' or ((o is None or 'lang' not in o) and REFUSAL.search(t[:400])):
+        return none('declined', 'the AI declined to answer')
+    if not t.strip(): return none('empty', 'the AI gave an empty reply')
+    if o is None or 'lang' not in o: return none('unreadable', 'the AI\'s reply was not in the form asked for')
     reason = ' '.join(str(o.get('reason') or '').split())[:600]
     lang = o.get('lang')
     if lang is None or (isinstance(lang, str) and lang.strip().lower() in ('', 'null', 'none')): return {'lang': None, 'reason': reason, 'note': None}
     if isinstance(lang, str) and lang in set(allowed): return {'lang': lang, 'reason': reason, 'note': None}
     return {'lang': None, 'reason': reason, 'note': f'the AI named a language that is not one of those offered here ({str(lang)[:40]})',
             'named': str(lang)[:40]}            # review 06 M1: the code stays in the record; the page shows a name (webapp/lang.py)
+
+def no_answer(d):
+    """'declined', 'empty' or 'unreadable' for a saved answer that gave none (a record saved before `no_answer` read from its
+    note), else None."""
+    if not isinstance(d, dict) or d.get('lang') or d.get('named'): return None
+    if d.get('no_answer'): return d['no_answer']
+    return {'the AI gave an empty reply': 'empty', 'the AI\'s reply was not in the form asked for': 'unreadable'}.get(d.get('note') or '')
 
 # ------------------------------------------------------------------ what is kept
 def saved(R):
@@ -318,5 +335,5 @@ def current(R, sha):
 def summary(d):
     """For record.json (report.py): the answer and its cost, without the images."""
     if not isinstance(d, dict): return None
-    return {k: d.get(k) for k in ('kind', 'scope', 'choices', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'named', 'cjk_search', 'outcome',
+    return {k: d.get(k) for k in ('kind', 'scope', 'choices', 'pages', 'model', 'prompt_file', 'prompt_sha256', 'lang', 'reason', 'note', 'named', 'no_answer', 'raw_head', 'cjk_search', 'outcome',
                                   'cost_usd', 'worst_usd', 'earlier_cost_usd', 'date', 'pdf_sha256') if d.get(k) is not None}
