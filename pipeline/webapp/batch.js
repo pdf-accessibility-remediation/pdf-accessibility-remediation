@@ -149,7 +149,7 @@ function body(s) {
           'If they hold such text, choose its language; the page images stay exactly as they are.</p>' : '') +
         (q.evidence && q.evidence.length ? '<ul class="pp-note">' + q.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
         (stop && q.found && q.found.length ? '<ul class="pp-found">' + q.found.map(f => '<li><p>Page ' + esc(String(f.page)) + ': ' +
-          (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' : 'Chinese, Japanese or Korean characters read') + '.</p>' +
+          (f.characters != null ? esc(f.characters) + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' : 'Chinese, Japanese or Korean characters read') + '.</p>' +
           (f.image ? '<img src="/run/batches/' + encodeURIComponent(LABEL) + '/' + encodeURIComponent(b.name) + '/cjk-page-' + esc(String(f.page)) + '.png" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') +
           '</li>').join('') + '</ul>' : '') +
         '<div class="pp-row"><label for="' + esc(id) + '">Language of the Scanned Pages</label><select id="' + esc(id) + '" data-book="' + esc(b.name) + '">' + opts + '</select>' +
@@ -291,12 +291,13 @@ if (panel) panel.addEventListener('click', async e => {
       if (!v) { msg('Choose a language first.', false, true); return; }
       const bk = st && st.books.find(x => x.name === b.dataset.book), q = bk && bk.language;
       let by = '';
-      if (act === 'language' && q && q.kind === 'reocr' && q.stopped) {   // review 08 C6: a name and a confirm, as on a run's page
+      const stop = !!(act === 'language' && q && q.kind === 'reocr' && q.stopped);
+      if (stop) {   // review 08 C6: a name and a confirm, as on a run's page
         by = nb ? nb.value.trim() : '';
         if (!by) { msg(v === 'keep' ? 'Enter your name in "Your Name" to keep the existing OCR text.' : 'Enter your name in "Your Name" to continue.', false, true); if (nb) nb.focus(); return; }
         if (!await stopConfirm(q, v, sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v, b)) return;
       }
-      [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v, ...(by ? { by } : {}) } : { all: true, lang: v });   // R10
+      [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v, ...(by ? { by } : {}), ...(stop ? { confirmed: true } : {}) } : { all: true, lang: v });   // R10
     } else [c, r] = await api(API + '/' + act, {});
     if (c !== 202 && c !== 200) return msg(r.error || 'The app refused this.', false, true);
     // R11: no notice that only repeats the status (the heading that takes focus says it); one that adds something stays

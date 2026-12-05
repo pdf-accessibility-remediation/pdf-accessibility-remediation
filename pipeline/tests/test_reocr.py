@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import intake  # noqa: E402
 from lib import glance  # noqa: E402
 from webapp import lang as LG, books as BK, newrun as NR, jobs  # noqa: E402
-from test_webapp import setup, settings  # noqa: E402,F401
+from test_webapp import setup, settings, app  # noqa: E402,F401
 from test_webapp_home import pdf_bytes  # noqa: E402
 
 
@@ -126,8 +126,8 @@ def test_the_reocr_stop_answer(setup, monkeypatch):
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
     (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng')   # review 08 C5
-    a = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', ' Kim  Lee')
+    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', confirmed=True)   # review 08 C5
+    a = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', ' Kim  Lee', True)
     assert a['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'chi_tra+eng', 'REOCR': '1'} and 'read again' in a['what']
     k = json.loads((R / '_intake' / LG.STOP_ANSWER_FILE).read_text())
     assert k['answer'] == 'chi_tra+eng' and k['name'] == 'Chinese (Traditional) and English' and k['by'] == 'Kim Lee' and k['when'] and k['stop_pages'] == [3]
@@ -161,16 +161,16 @@ def test_keep_at_the_cjk_stop(setup, monkeypatch):
     key = BK.listing(s)[0]['key']
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP)
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '   ')
-    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '  Kim   Lee ')
+    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP, confirmed=True)
+    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '   ', True)
+    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '  Kim   Lee ', True)
     assert a['env_set'] == {'ESTIMATE': '1', 'KEEP_CJK_PAGES': '3'} and 'kept on page 3' in a['what']
     k = json.loads((R / '_intake' / LG.CJK_KEEP_FILE).read_text())
     assert k['pages'] == [3] and k['by'] == 'Kim Lee' and k['at'] and k['counts'] == {'3': {'cjk_characters': 14, 'cjk_distinct': 12}}
     jobs.update(s['jobs'], a['id'], status='failed', exit=3)                  # stopped again on another page: both are kept
     stopped_json(R, settings={'REOCR': False, 'KEEP_CJK_PAGES': [3]}, ocr_layer_test={'cjk_on_images': {
         'pages': [9], 'cjk_characters': {'9': 30}, 'cjk_distinct': {'9': 21}, 'found_by': {'9': 'picture-like page'}}})
-    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim')
+    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim', True)
     assert a['env_set']['KEEP_CJK_PAGES'] == '3,9'
     k = json.loads((R / '_intake' / LG.CJK_KEEP_FILE).read_text())
     assert k['pages'] == [3, 9] and set(k['counts']) == {'3', '9'}
@@ -219,10 +219,10 @@ def test_a_language_answer_after_a_keep_keeps_the_pages(setup, monkeypatch):
     key = BK.listing(s)[0]['key']
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
-    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim'); jobs.update(s['jobs'], a['id'], status='failed', exit=3)
+    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim', True); jobs.update(s['jobs'], a['id'], status='failed', exit=3)
     stopped_json(R, settings={'REOCR': False, 'KEEP_CJK_PAGES': [3]}, ocr_layer_test={'cjk_kept': {'pages': [3]}})   # stopped on the
     q = LG.question(s, str(R))                                                          # diacritics question instead
-    b = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', 'Kim')
+    b = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', 'Kim', True)
     assert b['env_set']['KEEP_CJK_PAGES'] == '3' and b['env_set'].get('REOCR') == '1' and q['kind'] == 'reocr'
 
 
@@ -281,12 +281,12 @@ def test_both_answers_at_the_cjk_stop_on_the_batch_page(setup, monkeypatch):
     st = BT.state(s, 'Spring')
     assert sorted(st['asking']) == ['a', 'b'] and all(b['language']['stopped'] for b in st['books'])
     with pytest.raises(ValueError, match="Choose on each one's row"): BT.answer_all(s, 'Spring', 'jpn+eng')   # a name each
-    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'a', 'jpn+eng')
-    j = BT.answer_language(s, 'Spring', 'a', 'jpn+eng', 'Kim')
+    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'a', 'jpn+eng', confirmed=True)
+    j = BT.answer_language(s, 'Spring', 'a', 'jpn+eng', 'Kim', True)
     assert j['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'jpn+eng', 'REOCR': '1', 'RUN_DIR': str(B / 'a')}
     assert json.loads((B / 'a' / '_intake' / LG.STOP_ANSWER_FILE).read_text())['by'] == 'Kim'
-    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'b', LG.KEEP)
-    j = BT.answer_language(s, 'Spring', 'b', LG.KEEP, 'Lee')
+    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'b', LG.KEEP, confirmed=True)
+    j = BT.answer_language(s, 'Spring', 'b', LG.KEEP, 'Lee', True)
     assert j['env_set'] == {'ESTIMATE': '1', 'ASK_LANG': '1', 'RUN_DIR': str(B / 'b'), 'KEEP_CJK_PAGES': '3'}
     assert json.loads((B / 'b' / '_intake' / LG.CJK_KEEP_FILE).read_text())['by'] == 'Lee'
     meta = json.load(open(BT.meta_path(s, 'Spring')))
@@ -303,3 +303,82 @@ def test_both_answers_at_the_cjk_stop_on_the_batch_page(setup, monkeypatch):
         out = subprocess.run(['bash', '-c', 'unset OCR_LANG REOCR KEEP_CJK_PAGES; ' + body + '; echo "L=${OCR_LANG:-} R=${REOCR:-} K=${KEEP_CJK_PAGES:-}"'],
                              env={**os.environ, 'B': str(B), 'name': name}, capture_output=True, text=True).stdout.strip()
         assert out == want, (name, out)
+
+
+def test_the_stop_answer_needs_the_confirm_on_the_server(setup, monkeypatch):
+    """Review 10 F6: at intake's CJK stop nothing starts unless the request says the person confirmed in the dialog, on a
+    run's page and on a batch's row, for either answer; nothing is written before."""
+    from webapp import batches as BT
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn'])
+    s = settings(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book'))
+    j = NR.start_estimate(s, [], BK.listing(s)[0]['key'], 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
+    for lang in (LG.KEEP, 'jpn+eng'):
+        for c in (False, None, 'true', 1):
+            with pytest.raises(ValueError, match='Confirm your choice'): NR.answer_language(s, 'bk/First', str(R), lang, 'Kim', c)
+    assert not (R / '_intake' / LG.CJK_KEEP_FILE).exists() and not (R / '_intake' / LG.STOP_ANSWER_FILE).exists()
+    assert NR.answer_language(s, 'bk/First', str(R), 'jpn+eng', 'Kim', True)['env_set']['REOCR'] == '1'
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    js = BT.start(s, [], [b['key'] for b in BK.listing(s) if b['file'] in ('a.pdf', 'b.pdf')], 'Spring')
+    for j in js: jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    B = setup / 'runs' / 'batches' / 'Spring'; stopped_json(B / 'a')
+    with pytest.raises(ValueError, match='Confirm your choice'): BT.answer_language(s, 'Spring', 'a', LG.KEEP, 'Kim')
+    assert not (B / 'a' / '_intake' / LG.CJK_KEEP_FILE).exists() and 'keep' not in json.load(open(BT.meta_path(s, 'Spring')))
+
+
+def test_no_cjk_language_installed_at_the_stop(setup, monkeypatch):
+    """Review 10 F7: with no Chinese, Japanese or Korean installed the stop offers only "Keep the Existing OCR Text" and
+    says why; any other language is refused (English would leave OCR_LANG unset and record nothing)."""
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'mri'])
+    s = settings(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book'))
+    j = NR.start_estimate(s, [], BK.listing(s)[0]['key'], 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
+    q = LG.question(s, str(R))
+    assert q['choices'] == [[LG.KEEP, 'Keep the Existing OCR Text']] and q['evidence'][-1] == LG.NO_CJK
+    with pytest.raises(ValueError, match='Choose a language'): NR.answer_language(s, 'bk/First', str(R), 'eng', 'Kim', True)
+    with pytest.raises(ValueError, match='none of these languages is installed'): LG.check_stop(q, 'eng', True)
+    with pytest.raises(ValueError, match='none of these languages is installed'): LG.check_stop(q, 'mri+eng', True)
+    LG.check_stop(q, 'jpn+eng', True); LG.check_stop(q, LG.KEEP, True); LG.check_stop({'kind': 'first'}, 'eng', False)   # not at the stop: not asked
+    assert NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim', True)['env_set']['KEEP_CJK_PAGES'] == '3'
+
+
+def test_the_batch_answer_and_the_spend_start_share_one_lock(setup, monkeypatch):
+    """Review 10 F8: a PDF's answer holds the batch's lock from its first read to its estimate job, and the batch's spend
+    start takes the same lock, so it can't read ocr_langs.tsv between the answer's files."""
+    import threading, time
+    from webapp import batches as BT
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn'])
+    s = settings(setup)
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    js = BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Spring')
+    for j in js: jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    stopped_json(setup / 'runs' / 'batches' / 'Spring' / 'a')
+    seen = []
+    real = LG.record_stop_answer
+    def slow(*a):
+        seen.append('answer in'); time.sleep(0.4); real(*a); seen.append('answer out')
+    monkeypatch.setattr(LG, 'record_stop_answer', slow)
+    monkeypatch.setattr(BT, '_spend', lambda s_, l_, b_: seen.append('spend'))
+    t = threading.Thread(target=BT.answer_language, args=(s, 'Spring', 'a', 'jpn+eng', 'Kim', True)); t.start()
+    while not seen: time.sleep(0.01)
+    BT.spend(s, 'Spring', {}); t.join()
+    assert seen == ['answer in', 'answer out', 'spend']
+    import inspect
+    assert 'with meta_lock(s, label):' in inspect.getsource(BT.answer_language).split('LG.question')[0]
+
+
+def test_a_post_without_the_confirm_is_refused(app):
+    """Review 10 F6: the route itself refuses the stop's answer without confirmed: true (a page's dialog can be skipped)."""
+    from test_webapp import get
+    port, t = app['port'], app['t']
+    R = t / 'runs' / 'bk' / 'Stopped'; stopped_json(R)
+    def post(body):
+        st, b, _ = get(port, '/api/run/bk/Stopped/language', method='POST', headers={'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{port}'}, body=json.dumps(body))
+        return st, json.loads(b or b'{}')
+    assert post({'lang': LG.KEEP, 'by': 'Kim'}) == (409, {'error': LG.NOT_CONFIRMED})
+    assert post({'lang': LG.KEEP, 'by': 'Kim', 'confirmed': 'yes'}) == (409, {'error': LG.NOT_CONFIRMED})
+    st, b = post({'lang': LG.KEEP, 'by': 'Kim', 'confirmed': True})      # past the confirm: no estimate job to carry it here
+    assert st == 409 and b['error'] != LG.NOT_CONFIRMED and 'home page' in b['error']
+    assert not (R / '_intake' / LG.CJK_KEEP_FILE).exists()

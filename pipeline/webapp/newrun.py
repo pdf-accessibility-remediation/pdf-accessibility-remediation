@@ -150,13 +150,15 @@ def start_estimate(s, setup, key, plain, from_run=None):
         except OSError: pass
         raise
 
-def answer_language(s, run, R, lang, by=''):
+def answer_language(s, run, R, lang, by='', confirmed=False):
     """"Language of the Scanned Pages" answered (D4): the estimate again, with that OCR language (English: unset).
     by: the person's name, needed for either answer at intake's CJK stop (review 06 H1, review 08 C5: Keep, or a language
-    read again, recorded in _intake/ and then in intake's record as reocr_choice)."""
+    read again, recorded in _intake/ and then in intake's record as reocr_choice); confirmed: the request says the person
+    confirmed in the dialog, required there too (review 10 F6)."""
     from . import lang as LG
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
+    LG.check_stop(q, lang, confirmed)
     if q.get('kind') == 'reocr' and lang == LG.KEEP and not q.get('stopped'):   # #121: nothing to run; the estimate already shown stands
         LG.keep_layer(R); return None
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] == 'estimate']

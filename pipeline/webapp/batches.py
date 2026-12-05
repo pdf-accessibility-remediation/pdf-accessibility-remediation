@@ -364,6 +364,10 @@ def state(s, label, nm=None, with_dashboard=True):
 
 # ------------------------------------------------------------------ Spend, and again
 def spend(s, label, body):
+    with meta_lock(s, label):                            # review 10 F8: never between a PDF's answer and its record
+        return _spend(s, label, body)
+
+def _spend(s, label, body):
     from . import spend as SP
     st = state(s, label)
     if st['phase'] != 'ready': raise ValueError('This batch isn\'t ready to send: reload the page.')
@@ -524,29 +528,40 @@ def ocr_langs_rows(meta):
         return f'{n}\t{l}{more}\n'                        # a language alone: the two columns as before
     return ''.join(row(n) for n in names)
 
-def answer_language(s, label, name, lang, by=''):
+import contextlib
+
+@contextlib.contextmanager
+def meta_lock(s, label):
+    """The batch's record lock (fcntl, per open file: threads of the app wait for each other). Review 10 F8: held over a
+    whole answer at a PDF's row (its _intake/ files, the record and ocr_langs.tsv) and over the batch's spend start, so a
+    spend never reads an answer half written."""
+    import fcntl
+    os.makedirs(os.path.dirname(meta_path(s, label)), exist_ok=True)
+    with open(meta_path(s, label) + '.lock', 'a') as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
+        yield
+
+def answer_language(s, label, name, lang, by='', confirmed=False):
     """A PDF's "Language of the Scanned Pages" answered on the batch page (D4): kept in the batch's record and, when it is
     not English, in the batch folder's ocr_langs.tsv (batch_api.sh gives that PDF its own OCR_LANG); then its estimate again.
     At intake's CJK stop (review 08 C6) either answer needs the person's name: a language is read again (REOCR=1 for that
     PDF), "Keep the Existing OCR Text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
     from . import lang as LG
-    import fcntl
-    meta = _load(meta_path(s, label))
-    if not meta: raise ValueError('This batch wasn\'t made from the home page, so its settings aren\'t known here.')
-    b = next((x for x in meta.get('books') or [] if x['name'] == name), None)
-    if not b: raise ValueError('There is no such PDF in this batch.')
-    name = b['name']                                     # the record's own name, never the request's text (CodeQL py/path-injection)
-    R = os.path.join(folder(s, label), name)
-    q = LG.question(s, R) or {}
-    lname = LG.check(s, R, lang)
-    if lang == LG.KEEP and not q.get('stopped'): raise ValueError('Choose a language from the list.')
-    pages = None
-    if q.get('stopped'):
-        if lang == LG.KEEP: pages = LG.keep_cjk(R, by)
-        else: LG.record_stop_answer(R, lang, lname, by)
-    with open(meta_path(s, label) + '.lock', 'a') as lk:
-        fcntl.flock(lk, fcntl.LOCK_EX)
-        meta = _load(meta_path(s, label)) or meta
+    with meta_lock(s, label):                            # review 10 F8: the whole answer under the batch's lock
+        meta = _load(meta_path(s, label))
+        if not meta: raise ValueError('This batch wasn\'t made from the home page, so its settings aren\'t known here.')
+        b = next((x for x in meta.get('books') or [] if x['name'] == name), None)
+        if not b: raise ValueError('There is no such PDF in this batch.')
+        name = b['name']                                 # the record's own name, never the request's text (CodeQL py/path-injection)
+        R = os.path.join(folder(s, label), name)
+        q = LG.question(s, R) or {}
+        lname = LG.check(s, R, lang)
+        if lang == LG.KEEP and not q.get('stopped'): raise ValueError('Choose a language from the list.')
+        LG.check_stop(q, lang, confirmed)                # review 10 F6, F7
+        pages = None
+        if q.get('stopped'):
+            if lang == LG.KEEP: pages = LG.keep_cjk(R, by)
+            else: LG.record_stop_answer(R, lang, lname, by)
         if pages is not None: meta.setdefault('keep', {})[name] = pages
         else:
             meta.setdefault('langs', {})[name] = lang
@@ -554,7 +569,7 @@ def answer_language(s, label, name, lang, by=''):
         tmp = meta_path(s, label) + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, meta_path(s, label))
         p = os.path.join(folder(s, label), 'ocr_langs.tsv'); tmp = p + '.tmp'
         open(tmp, 'w', encoding='utf-8').write(OCR_LANGS_HEAD + ocr_langs_rows(meta)); os.replace(tmp, p)
-    return estimate_job(s, label, b)
+        return estimate_job(s, label, b)
 
 def answer_all(s, label, lang):
     """"Use for All Waiting PDFs" (R10, Patrick's test 2026-11-07): the language the person chose, for every PDF of the

@@ -799,8 +799,8 @@ function langCard(q, id) {
        (q.pages ? q.pages + ' pages of this PDF are scans' : 'Some pages are scans') + ' with no text, so they are read by OCR. Choose the language they are in.')) + '</p>' +
     (q.evidence && q.evidence.length ? '<ul class="pp-note">' + q.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
     (q.found && q.found.length ? '<ul class="pp-found">' + q.found.map(f => '<li><p>Page ' + esc(String(f.page)) + ': ' +
-      (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
-       (f.different != null ? ', ' + f.different + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
+      (f.characters != null ? esc(f.characters) + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
+       (f.different != null ? ', ' + esc(f.different) + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
       (f.picture ? ' (on a page that looks like a picture)' : '') + '.</p>' +
       (f.image ? '<img src="cjk-page-' + esc(String(f.page)) + '.png" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') + '</li>').join('') + '</ul>' : '') +
     (q.kind === 'reocr' && q.stopped ? '' :
@@ -1014,12 +1014,12 @@ box.addEventListener('click', async e => {
         const named = nb && (v === nb.dataset.for || nb.dataset.for === '*');   // review 06 H1, review 08 C5: a name at the CJK stop
         const by = named ? nb.value.trim() : '';
         if (named && !by) { msg(v === 'keep' ? 'Enter your name in "Your Name" to keep the existing OCR text.' : 'Enter your name in "Your Name" to continue.', false, true); nb.focus(); return; }
-        const q = st.language;
-        if (q && q.kind === 'reocr' && q.stopped) {
+        const q = st.language, stop = !!(q && q.kind === 'reocr' && q.stopped);
+        if (stop) {
           const sel = $(b.dataset.sel), name = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v;
           if (!await stopConfirm(q, v, name, b)) return;
         }
-        [s, r] = await api(API + '/language', by ? { lang: v, by: by } : { lang: v });
+        [s, r] = await api(API + '/language', { lang: v, ...(by ? { by } : {}), ...(stop ? { confirmed: true } : {}) });   // review 10 F6
         if (s === 200 && r.kept) { msg('The existing OCR text is kept.', true, true); return poll(true); }   // #121: no job
       } else if (act === 'spend') {
         [s, r] = await api(API + '/spend', { kind: 'workorder', fingerprint: st.estimate.fingerprint });

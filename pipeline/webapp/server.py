@@ -412,7 +412,7 @@ def make(s, setup, code=None):
                         book = str(body.get('book') or '')
                         if any(jobs.related(x['run'], f'batches/{label}/{book}') and x['status'] in jobs.ACTIVE for x in jobs.all_jobs(J)):
                             return self.send(409, {'error': 'This PDF is being worked on: try again when it stops.'})
-                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''), str(body.get('by') or ''))   # review 08 C6
+                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True)   # review 08 C6, review 10 F6
                     elif bs[1] == 'spend': j = BT.spend(s, label, body)
                     else: j = BT.again(s, label)[0]
                 except ValueError as e: return self.send(409, {'error': str(e)})
@@ -461,7 +461,7 @@ def make(s, setup, code=None):
                         n = jobs.dismiss(J, run); return self.send(200, {'dismissed': n})
                     if segs[-1] == 'spend': j = NR.start_spend(s, run, R, body)
                     elif segs[-1] == 'estimate': j = NR.again_estimate(s, run, R)
-                    elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''))   # D4
+                    elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True)   # D4; review 10 F6
                     elif segs[-1] in ('ocr-lang-estimate', 'ocr-lang'):    # #211: a free estimate, then its own Spend
                         from . import lang as LG_
                         j = LG_.start_ai(s, run, R, 'estimate' if segs[-1] == 'ocr-lang-estimate' else 'spend', body)

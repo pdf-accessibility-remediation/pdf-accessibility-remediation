@@ -95,12 +95,13 @@ def question(s, R, js=None, nm=None):
         if reocr_stopped(R, ij):                       # review 04 H2: CJK under an OCR layer that lacks it stops the run
             choices = choices_(); n = ((ij.get('triage') or {}).get('counts') or {}).get('ocr-layer')
             fd = cjk_found(R, ij)
+            cj = [c for c in choices if any(x in c[0] for x in CJK)]
             return {'kind': 'reocr', 'stopped': True, 'pages': n,
-                    'choices': [[KEEP, 'Keep the Existing OCR Text']] + ([c for c in choices if any(x in c[0] for x in CJK)] or choices),   # review 06 H1
+                    'choices': [[KEEP, 'Keep the Existing OCR Text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
                     'suggested': None, 'found': fd, 'needs_name': ANY,     # review 08 C5: a name for either answer, after a confirm
                     'evidence': ['The check read Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
                                  'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.']
-                                + script_words(fd)}
+                                + script_words(fd) + ([] if cj else [NO_CJK])}
         f = next((f for f in ij.get('flags') or [] if f.get('what') == 'OCR language needed'), None)
         if ij.get('status') != 'stopped' or not f:
             if not reocr_pending(R, ij): return None
@@ -227,6 +228,18 @@ def check(s, R, lang):
     names = dict((c[0], c[1]) for c in q['choices'])
     if lang not in names: raise ValueError('Choose a language from the list.')
     return names[lang]
+
+NOT_CONFIRMED = 'Confirm your choice in the dialog to continue.'
+NO_CJK = ('These pages can be read again only in Chinese, Japanese or Korean, and none of these languages is installed on this '
+          'computer. Install one to continue, or keep the existing OCR text.')
+
+def check_stop(q, lang, confirmed):
+    """Intake's CJK stop (review 10 F6, F7): nothing starts unless the request says the person confirmed in the dialog
+    (the page's confirm alone was not enough: a POST could skip it), and a language other than Chinese, Japanese or Korean
+    is refused (offered only when no CJK language is installed: English would leave OCR_LANG unset and record nothing)."""
+    if not q.get('stopped'): return
+    if confirmed is not True: raise ValueError(NOT_CONFIRMED)
+    if lang != KEEP and not any(x in lang for x in CJK): raise ValueError(NO_CJK)
 
 # ------------------------------------------------------------------ "Suggest Language with AI" (#211)
 # #211 (Intake: suggest OCR language with a small vision-AI check when local detection cannot tell Chinese from Japanese):
