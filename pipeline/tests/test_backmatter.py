@@ -635,6 +635,24 @@ def test_misaligned_paragraphs_get_no_bibentry_in_the_pdf(tmp_path):
     out, log, ver = go(tmp_path, book(str(tmp_path / 'b.pdf'), 4, bl))
     assert log['backmatter']['bib_entries'] == 4 and ver['backmatter']['matches_apply'] is True
 
+def test_rebuilt_entries_with_no_year_or_comma_are_never_cut_by_the_run_rule(tmp_path):
+    """Sample T26: a list of romanized titles with no year and no "Surname," lead ("Li Yu Sung-ch'ao shih-shih. TSCCCP
+    edition."), two to a paragraph. Rebuilt, each entry is its own paragraph, and R3's run rule (3 entries in a row that
+    don't read as citations) would cut the section there; rebuilt entries are the section's own, so all are tagged."""
+    ents = ['Li Yu Sung-chao shih-shih. TSCCCP edition.', 'Liang Tien-hsi Sung-tai ssu-lu kao. Privately published.',
+            'Lou Yuen Kung-kuei chi. SPTK edition.', 'Lu Yu Lu Yu chi. KHCPTS edition.', 'Ou-yang Hsiu wen-chung kung chi. SPTK edition.',
+            'Peng Ying-tien Liang-Sung ti yu-i. In Shih-hsueh.', 'Sun Kuo-tung Tang-tai ching-kuan. Hong Kong: Lung-men.',
+            'Wang Fu Wu-tai shih-chi. Po-na edition.']
+    first = ['Chang Hao, Yun-ku tsa-chi. Shanghai: Chung-hua, 1955.', 'Chen Po, Sung kuan-chih. Wen-shih tsa-chih, 1944.']
+    def two(a, b): return [(0, a[:24]), (18, a[24:]), (0, b[:24]), (18, b[24:])]
+    lines = [two(first[0], first[1])] + [two(ents[k], ents[k + 1]) for k in range(0, 8, 2)]
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in lines]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    out, log, ver = go(tmp_path, src)
+    assert log['backmatter']['bib_entries'] == 10 and not log['backmatter']['refused']
+    assert log['backmatter']['rebuilt'][0]['entries'] == 10 and ver['backmatter']['problems'] == 0
+    assert shape(out) and shape(out)[1][5:] == [('P', [('BibEntry', [])])] * 10
+
 def test_a_short_section_whose_paragraph_holds_two_citations_is_refused_as_not_aligned():
     """hawaii3 p.21 and p.285: the publisher set two citations in one paragraph; a BibEntry there would hold both."""
     rows = [(blk('head', 'H1', level=1), 'Works Cited'), (blk('entry'), CITES[0] + ' ' + CITES[1]),

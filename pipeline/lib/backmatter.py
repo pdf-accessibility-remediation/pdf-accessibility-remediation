@@ -493,7 +493,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             seen, run0, cnt = False, None, 0       #   (the next chapter's title and body, when its title isn't tagged a heading)
             for m in range(h + 1, j):
                 if blocks[m]['kind'] != 'entry': continue
-                if bib_like(tx(m)): seen, cnt = True, 0; continue
+                if bib_like(tx(m)) or blocks[m].get('rebuilt'): seen, cnt = True, 0; continue   # rebuilt from this section's lines
                 if not seen: continue
                 if cnt == 0: run0 = m
                 cnt += 1

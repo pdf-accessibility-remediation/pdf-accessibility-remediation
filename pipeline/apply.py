@@ -5745,6 +5745,7 @@ def _trim(h, lo, hi, under, E=frozenset()):
     while hi > lo and not (is_elem(lk[hi]) and under.get(lk[hi].objgen, set()) - E): hi -= 1
     return hi
 BM_NOWRAP = set()                                # paragraphs a rebuild made for a subheading between entries: never wrapped
+BM_REBUILT = set()                               # paragraphs a rebuild left as entries (new or kept): its section's own, never cut by R3's run rule
 def _bm_collect():
     """The blocks lib/backmatter reads (headings, paragraphs and list bodies, in document order), their elements, the
     running heads left out, and text(i)."""
@@ -5768,7 +5769,8 @@ def _bm_collect():
             blocks.append({'kind': 'head', 'level': BM_HEADS[t], 'style': S(n), 'custom': False, 'page': pg, 'spoken': og in spoken}); belem.append(n)
         elif (t == 'P' or t == 'LBody') and og not in has_block:
             blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
-                           'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP else {})}); belem.append(n)
+                           'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP else {}),
+                           **({'rebuilt': True} if og in BM_REBUILT else {})}); belem.append(n)
     TX = {}
     def etext(e):
         if e.objgen not in TX: TX[e.objgen] = elem_gaptext(e)   # spaces from gaps: words drawn as runs of their own read apart
@@ -5864,9 +5866,10 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             for g_, m in groups:
                 if m != i: continue
                 cs = gchars[g_]
+                head_ = g_[0] == 'new' and ents[g_[1]]['kind'] == 'head'
                 vb.append({'kind': 'entry', 'level': None, 'style': 'P', 'custom': False, 'spoken': False,
                            'page': next((c['pg'] for c in cs if c.get('pg')), b.get('page')),
-                           **({'nowrap': True} if g_[0] == 'new' and ents[g_[1]]['kind'] == 'head' else {})}); vc.append(cs)
+                           **({'nowrap': True} if head_ else {'rebuilt': True})}); vc.append(cs)
         vt, orig_of = {}, {id(b): i for i, b in enumerate(blocks)}
         def vtext(i, vb=vb, vc=vc, vt=vt, orig_of=orig_of):
             if vc[i] is None: return text(orig_of[id(vb[i])])
@@ -5878,6 +5881,9 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if hit is None:
             why = next((r_['why'] for r_ in vpl['refused'] if r_['kind'] == cd['kind'] and r_['heading'] == rec['heading'] and r_['page'] == rec['page']), 'not_taken')
             fail('still_refused', refused=why, entries=n_ent); continue
+        mine = {i for i, b in enumerate(vb) if b.get('rebuilt') and vc[i] is not None}
+        if not mine <= set(hit['members']):          # every rebuilt entry in the section planned again, or nothing is written
+            fail('section_cut', entries=n_ent, taken=len(mine & set(hit['members']))); continue
         todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r))
     for cd, rec, E, units, ents, own, stay, groups, n_ent, r in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
@@ -5901,13 +5907,14 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             point_at(np_, [k for k in ks if not is_elem(k)], pg0)
             newp[g_] = np_
             if ents[g_[1]]['kind'] == 'head': BM_NOWRAP.add(np_.objgen)
+            else: BM_REBUILT.add(np_.objgen)
         repl_of = collections.defaultdict(list)
         for g_, mm in groups: repl_of[mm].append(g_)
         for m in dict.fromkeys(E):
             e = belem[m]; par = parent_of.get(e.objgen)
             keep = keep_of.get(m, [])
             repl = [newp[g_] if g_[0] == 'new' else e for g_ in repl_of[m]]
-            if keep: set_kids(e, keep)
+            if keep: set_kids(e, keep); BM_REBUILT.add(e.objgen)    # an old paragraph left holding entries that couldn't move
             lk = kids(par); pos = next(i for i, k in enumerate(lk) if is_elem(k) and k.objgen == e.objgen)
             set_kids(par, lk[:pos] + repl + lk[pos + 1:])
         out['written'] += 1
