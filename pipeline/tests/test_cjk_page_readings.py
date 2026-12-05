@@ -113,6 +113,21 @@ def test_a_cjk_reading_is_written_into_each_lines_words(tmp_path):
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['ocr_text_rewritten']['words'] == r['changed']
     assert any('CJK pages read by the AI' in d['what'] for d in log['deferred'])
 
+def test_a_reading_changes_cjk_words_only_and_leaves_latin_words_as_the_ocr_read_them(tmp_path):
+    """Sample T38: a reading writes straight quotes for the printed curly ones, Markdown asterisks for italics, an en dash
+    for a hyphen. Only words with CJK characters (in the OCR text or the reading) are rewritten; the others keep the OCR."""
+    lines = [['大韓民國의', '“kings”', '首都'], ['날', 'MEE', '(887-946).'], ['漢字는', 'Jiu', '書에']]
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=lines)
+    reading = '大韓民國의 "kings" 首都\n날 博物館과 (887–946).\n漢字는 *Jiu 文書에'
+    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]}, ensure_ascii=False))
+    out = str(tmp_path / 'out.pdf'); run('apply.py', src, wo, out); run('verify.py', src, out)
+    r = json.load(open(out + '.log.json'))['page_readings'][0]
+    assert sorted(map(tuple, r['changes'])) == [('MEE', '博物館과'), ('書에', '文書에')] and r['latin_kept'] == 3, r
+    t = page_text(out)
+    assert '“kings”' in t and '(887-946).' in t and '*' not in t and '博物館과' in t
+    v = json.load(open(out + '.verify.json'))
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+
 def test_a_page_whose_lines_do_not_match_is_a_draft_for_a_person(tmp_path):
     src, out, log, v = apply_reading(tmp_path, reading='全く別の行\nまた別の行\nさらに別の行\n四つ目')
     r = log['page_readings'][0]

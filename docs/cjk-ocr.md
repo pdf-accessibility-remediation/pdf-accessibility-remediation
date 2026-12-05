@@ -24,7 +24,11 @@ the measurements behind it showed.
    - each paired line's reading is split over the line's OCR words: one to one when the reading has as many words as
      the line, else by character alignment (a character the OCR dropped goes with its neighbour);
    - each word's hidden text is rewritten in place, at the same width, as for Hawaiian pages
-     ([Rewriting the OCR text](ocr-words.md#rewriting-the-ocr-text)); verify.py allows exactly these changes.
+     ([Rewriting the OCR text](ocr-words.md#rewriting-the-ocr-text)); verify.py allows exactly these changes;
+   - only words with a CJK character, in the OCR text or in the reading, are rewritten. Every other word keeps its OCR
+     text (`latin_kept` counts them): on English pages with a few CJK words, readings straightened printed curly quotes,
+     wrote Markdown asterisks for italics, an en dash for a hyphen and a note number for a closing quote, none of it
+     printed.
 4. **Furigana Tesseract read as its own line** (type under 70% of the page's usual size, mostly kana, and not paired with
    the reading, which leaves furigana out) is blanked, so a screen reader doesn't read the word twice. Logged like every
    rewrite.
