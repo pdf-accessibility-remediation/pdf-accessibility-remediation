@@ -252,8 +252,9 @@ def book(path, npages, blocks, groups=None, rolemap=None):
         par.K.append(e)
         if b.get('key'): els[b['key']] = e; groups[b['key']] = {'S': b['S']}
         for line in b.get('lines') or ([b['text']] if b.get('text') else []):
-            dx, line = line if isinstance(line, tuple) else (0, line)      # (dx, text): drawn dx points right of the margin
-            m = len(mc[pg]); content[pg] += [f'{dx} 0 Td'] * bool(dx) + [f'/Span <</MCID {m}>> BDC', f'{lit(line)} Tj', 'EMC', f'{-dx} -13 Td']
+            dx, line, dy = (line + (0,))[:3] if isinstance(line, tuple) else (0, line, 0)   # (dx, text[, dy]): drawn dx points right
+            m = len(mc[pg])                                                      #   of the margin, dy above its place
+            content[pg] += [f'{dx} {dy} Td'] * bool(dx or dy) + [f'/Span <</MCID {m}>> BDC', f'{lit(line)} Tj', 'EMC', f'{-dx} {-dy - 13} Td']
             mc[pg].append(e); e.K.append(m)
     nums = []
     for p, pgo in enumerate(pages, 1):
@@ -1082,4 +1083,20 @@ def test_list_items_left_with_only_their_labels_are_read_and_dissolved(tmp_path)
     assert bm['bib_entries'] == 5 and not bm['refused'], json.dumps(bm)
     (r,) = bm['rebuilt']
     assert r['entries'] == 5 and r['lists_dissolved'] == 2
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_reference_list_drawn_out_of_order_is_rebuilt_and_verify_reads_it_the_same(tmp_path):
+    """An OCR layer written out of order: the second entry's first line comes before the first entry's turnover. apply reads
+    the page top to bottom, records it (visual_pages), and verify reads the result the same way."""
+    P = lambda *ls: {'S': 'P', 'lines': list(ls), 'page': 4}
+    bl = BODY + [{'S': 'H1', 'text': 'References', 'page': 4},
+        P((0, 'Abe, K. 1998. Tales of the Coast. Honolulu:'), (0, 'Baker, L. 2004. Old Roads. Journal of', -13)),
+        P((18, 'Coast Press.', 13), (18, 'Roads 12: 4-19.')),
+        P((0, 'Chang, M. 1987. Field Notes. Tokyo: North'), (18, 'Books.'), (0, 'Davis, P. 2011. A Reader. New York:')),
+        P((18, 'Hill and Sons.'))]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 4 and not bm['refused'], json.dumps(bm)
+    (r,) = bm['rebuilt']
+    assert r['entries'] == 4 and r['visual_pages'] == [4]
     assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True

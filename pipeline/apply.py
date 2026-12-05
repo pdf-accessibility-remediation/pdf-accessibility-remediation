@@ -6040,7 +6040,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         out['written'] += 1
         out['records'].append({**rec, 'paragraphs': len(E), 'entries': n_ent, 'subheadings': sum(1 for e_ in ents if e_['kind'] == 'head'),
                                'lines': r['lines'], 'fit': round(r['fit'], 3), **({'cannot_move': len(stay)} if stay else {}),
-                               **({'lists_dissolved': len(lists)} if lists else {}), **({'layout': r['layout']} if r.get('layout') else {})})
+                               **({'lists_dissolved': len(lists)} if lists else {}), **({'layout': r['layout']} if r.get('layout') else {}),
+                               **({'visual_pages': r['visual_pages']} if r.get('visual_pages') else {})})
     return out
 def _bm_chars(belem):
     """chars(i) for backmatter.plan: a paragraph's characters, with its list item's label in front when it is an LBody (or

@@ -811,7 +811,9 @@ def _bm_rebuilt_check(doc):
         pg = first_pg(n, pg); t = mapped(str(n.get('/S', '')).lstrip('/'))
         if t == 'Index': ix = n
         sub = [k for k in _kids(n) if _is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) not in ('BibEntry', 'Span', 'Link', 'Lbl', 'Reference', 'Note', 'Quote', 'Em', 'Strong')]
-        if t in ('P', 'LBody') and not sub:
+        lbl_only = t == 'Lbl' and mapped(str(par.get('/S', '')).lstrip('/')) == 'LI' and \
+            not any(_is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) == 'LBody' for k in _kids(par))   # as apply reads it
+        if (t in ('P', 'LBody') and not sub) or lbl_only:
             be = next((k for k in _kids(n) if _is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) == 'BibEntry'), None)
             blocks.append((n, be, pg, ix)); continue
         for k in reversed(_kids(n)): stack.append((k, n, pg, ix))
@@ -840,7 +842,7 @@ def _bm_rebuilt_check(doc):
         twice = [k for k, v in seen.items() if v > 1]
         if twice: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'Index', 'page': twice[0][0], 'why': f'{len(twice)} runs held twice'})
         rd = backmatter.read_entries(r['kind'], units, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])),
-                                     author_heads=bool(r.get('author_heads')))
+                                     author_heads=bool(r.get('author_heads')), visual=set(r.get('visual_pages') or ()))
         held = collections.defaultdict(set); loose = 0
         for ei, e in enumerate(rd['entries']):
             if e['kind'] != 'entry': continue

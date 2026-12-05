@@ -261,9 +261,10 @@ def _columns(cs):
     for g in cuts: bounds.append((lo, g)); lo = g
     return bounds + [(lo, float('inf'))]
 
-def read_lines(units):
+def read_lines(units, visual=None, found=None):
     """units: each unit's characters in content order (dicts with pg, x0, x1, top, bottom, text). Lines in reading order:
-    [{'pg', 'col', 'x', 'top', 'bottom', 'chars': [(u, k)]}]; whitespace characters are left out of lines."""
+    [{'pg', 'col', 'x', 'top', 'bottom', 'chars': [(u, k)]}]; whitespace characters are left out of lines. visual: the pages
+    to read top to bottom (None: those whose content order goes back up the page); found: a set given the pages read so."""
     by_pg = {}
     for u, cs in enumerate(units):
         for k, c in enumerate(cs):
@@ -285,6 +286,8 @@ def read_lines(units):
         a = prev.get((l['pg'], l['col']))
         if a is not None and l['top'] < a['top'] - max(a['bottom'] - a['top'], l['bottom'] - l['top']): inv.add(l['pg'])
         prev[(l['pg'], l['col'])] = l
+    if visual is not None: inv = set(visual)         # verify: the pages apply read so (the rebuilt tags change the order)
+    if found is not None: found |= inv
     lines.sort(key=lambda l: min(l['chars']))       # reading order: the order of each line's first character in content order
     if not inv: return lines
     out, done = [], set()                            # such a page is read top to bottom instead, column by column, its pieces
@@ -331,7 +334,7 @@ def _levels(lines):
         lv.append(next((i + 1 for i, st in enumerate(steps) if st[0] - 0.5 <= v <= st[-1] + 0.5), None))
     return lv, len(steps)
 
-def read_entries(kind, units, text_of, author_heads=False):
+def read_entries(kind, units, text_of, author_heads=False, visual=None):
     """The section's printed entries, read from its lines. kind 'bib': an entry starts at a line on its column's margin and
     runs through the indented lines under it (a hanging indent). kind 'index': a main entry starts on the margin, a
     subentry one indent step in, turnover lines a further step (with one step only, an indented line after a line that
@@ -342,8 +345,10 @@ def read_entries(kind, units, text_of, author_heads=False):
     holds out of order], 'lines': n}. A unit that holds characters of several entries gives one part per entry.
     author_heads (a bibliography whose authors' names are tagged as headings, Sample T3): on a page column whose works are led
     by their years, a line left of the years' column is an author's name, an entry of kind 'head' left out of the line-up,
-    and each work (its year's line and the lines under it) is an entry."""
-    lines = read_lines(units)
+    and each work (its year's line and the lines under it) is an entry. visual: as read_lines(); the pages read top to
+    bottom are returned as 'visual_pages' when there are any."""
+    vis = set()
+    lines = read_lines(units, visual, vis)
     if not lines: return {'entries': [], 'fit': 0.0, 'tangled': [], 'lines': 0}
     txt = [norm(text_of(line_chars(l, units))) for l in lines]
     auth = set()
@@ -416,7 +421,8 @@ def read_entries(kind, units, text_of, author_heads=False):
             cur += 1
         return max(runs + [cur])
     return {'entries': [{'kind': e['kind'], 'lines': len(e['lines']), 'parts': p, **({'longest': longest(e)} if ad else {})} for e, p in zip(ent, parts)],
-            'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines), **({'layout': 'author-date'} if ad else {})}
+            'fit': fit, 'tangled': sorted(tangled), 'lines': len(lines), **({'layout': 'author-date'} if ad else {}),
+            **({'visual_pages': sorted(vis)} if vis else {})}
 
 def bib_subhead(text, prev):
     """A subheading between a bibliography's entries ("Published Sources cited in Western languages", fishers), whatever
