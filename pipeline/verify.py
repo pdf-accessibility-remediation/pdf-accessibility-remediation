@@ -21,58 +21,27 @@ FONTMAP = {(x['font'], x['old']): x['new'] for x in (_alog.get('font_maps') or {
 def _as_fixed(c): return FONTMAP.get((c.get('fontname'), c['text']), c['text'])     # the original's text with those corrections
 REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items()}   # OCR words apply.py rewrote to their printed spelling (#49)
 def _rewritten(pno, ca, cb):
-    """True when the page's characters cb differ from ca only by the logged rewrites: each OCR word is its own marked
-    content (an MCID), so the words are compared one by one, and every word that changed must be one of the page's
-    logged [old, new] pairs, each used once. Text outside marked content must be unchanged."""
-    def words(cs, fix):
-        w, rest = collections.defaultdict(str), ''
-        for c in cs:
-            t = fix(c)
-            if c.get('mcid') is None: rest += t
-            else: w[c['mcid']] += t
-        return w, rest
-    (wa, ra), (wb, rb) = words(ca, _as_fixed), words(cb, lambda c: c['text'])
-    if ra == rb and set(wa) == set(wb):
-        left = collections.Counter((o.strip(), n.strip()) for o, n in REWRITES.get(pno, []))
-        for k in wa:
-            if wa[k] != wb[k]:
-                pair = (wa[k].strip(), wb[k].strip())
-                if not left[pair]: return False
-                left[pair] -= 1
-        return True
+    """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
+    check is _rewritten_in_order."""
     return _rewritten_in_order(pno, ca, cb)
-
 def _rewritten_in_order(pno, ca, cb):
-    """The same check in content order, for a page whose runs changed apart from the rewrites (a page number made an
-    artifact, a run split by a rebuilt index, Sample T27, T38): each side is cut into runs (characters of one marked
-    content, or outside any), the runs are lined up, and where they differ the result's text must be the original runs'
-    text with some of them replaced by the page's logged [old, new] pairs, each pair used once (spaces left out of the
-    comparison: OCR words that touch, CJK, share no space)."""
-    def runs(cs, fix):
-        out, key = [], object()
-        for c in cs:
-            k = c.get('mcid')
-            if not out or k != key: out.append(''); key = k
-            out[-1] += fix(c)
-        return out
-    left = collections.Counter((o.strip(), n.strip()) for o, n in REWRITES.get(pno, []))
-    ns = lambda t: ''.join(t.split())
-    ra, rb = runs(ca, _as_fixed), runs(cb, lambda c: c['text'])
-    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, [ns(x) for x in ra], [ns(x) for x in rb], autojunk=False).get_opcodes():
-        if op == 'equal': continue
-        A, B = ra[i1:i2], ns(''.join(rb[j1:j2]))
-        def solve(k, pos):
-            if k == len(A): return pos == len(B)
-            t = ns(A[k])
-            if B.startswith(t, pos) and solve(k + 1, pos + len(t)): return True
-            for pair in [(o, n) for (o, n), v in left.items() if o == A[k].strip() and v > 0]:
-                if B.startswith(ns(pair[1]), pos):
-                    left[pair] -= 1
-                    if solve(k + 1, pos + len(ns(pair[1]))): return True
-                    left[pair] += 1
-            return False
-        if not solve(0, 0): return False
-    return True
+    """The page's text, in content order and with every space kept, is the original's with each logged [old, new] pair
+    made in turn: each old text found in the marked text after the one before, in drawing order, as apply.py wrote them
+    (#215). The whole page is compared, marked or not, as on a page with no rewrite: a run split by a language tag or a
+    rebuilt index (new MCIDs) or a page number made an artifact (Sample T27) changes no text, so it passes; a space added
+    or taken out anywhere does not (review 10 F3)."""
+    ta = [_as_fixed(c) for c in ca]
+    txt, pos = '', []
+    for i, c in enumerate(ca):
+        if c.get('mcid') is not None: txt += ta[i]; pos += [i] * len(ta[i])
+    subs, after = {}, 0
+    for o, n in REWRITES.get(pno) or []:
+        k = txt.find(o, after) if o else -1
+        if k < 0: return False
+        first, last = pos[k], pos[k + len(o) - 1]
+        if (k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last): return False   # inside one character
+        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)}); after = k + len(o)
+    return ''.join(subs.get(i, t) for i, t in enumerate(ta)) == ''.join(c['text'] for c in cb)
 rewritten_ok = []
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
 def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
@@ -1008,6 +977,7 @@ def _spoken_section():
     mism = _span_mism(_SPW)
     inv = []
     for it in _SPL.get('items') or []:
+        if it.get('outcome') == 'removed': continue        # #215: left out (a person corrected the words beneath): nothing to read
         el = _sp_element(it) if it.get('keys') else None
         if el is None: inv.append({'page': it.get('page'), 'spoken': it.get('spoken'), 'why': 'the element was not found'}); continue
         got = str(el.ActualText) if it.get('outcome') == 'whole' and '/ActualText' in el else _sp_read(el)[0]
@@ -1016,6 +986,7 @@ def _spoken_section():
     under = _sp_under_count()
     oc = collections.Counter(it.get('outcome') for it in _SPL.get('items') or [])
     return {'items': len(_SPL.get('items') or []), 'narrowed': oc.get('narrowed', 0), 'not_needed': oc.get('not_needed', 0), 'whole': oc.get('whole', 0),
+            **({'removed': oc['removed']} if oc.get('removed') else {}),
             'whole_by_reason': dict(collections.Counter(it.get('why') for it in _SPL.get('items') or [] if it.get('outcome') == 'whole')),
             'spans_written': len(_SPW), 'span_mismatches': len(mism), 'span_mismatch_examples': mism[:20],
             'reads_otherwise': len(inv), 'reads_otherwise_examples': inv[:20], 'under_spoken_text': len(under), 'under_spoken_text_examples': under[:20],

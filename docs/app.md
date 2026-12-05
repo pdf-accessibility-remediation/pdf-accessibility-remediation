@@ -23,4 +23,4 @@ This part of the docs has one page for each task:
 
 - [The run page](app-run-page.md): the run's buttons, Bring Back an Edited PDF, Session History, and using the pages with a keyboard or screen reader.
 - [Jobs and problems](app-jobs.md): how jobs wait their turn, what the pages say when something goes wrong, and stopping and starting the app.
-- [Setup, settings and security](app-setup.md): what the app needs, its settings and limits, its security, and Move to Trash.
+- [Setup, settings and security](app-setup.md): what the app needs, its settings and limits, its security, and Move to Trash and Put Back.

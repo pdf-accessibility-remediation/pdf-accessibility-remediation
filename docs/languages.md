@@ -404,7 +404,7 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
       both runs, so it has no breaks. When apply.py refuses the whole title (its words under different tags, in different content
       streams, other text between them, or the page would look different), it splits the title at its "word" breaks and
       tags each piece as it would have without growth: a piece of one run by the single-run rules (which still refuse a
-      piece on a page rewritten from OCR, rotated text, or spoken text of its own), and a word that crosses runs all or
+      piece of a run rewritten from OCR, rotated text, or spoken text of its own), and a word that crosses runs all or
       nothing. A run a fixed rule tags (kana, hangul) is left to that rule. The record lists each fallback
       (`language_parts.fallback`: the reason, when, and the pieces).
     - **A piece whose run holds only punctuation besides it** ("isshu." in its own run) covers that whole run, period and
@@ -451,11 +451,19 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   long book (21 requests) the reserve had added 5,988 input tokens and about $0.11 to the expected figure ($3.94 at "Get
   the Estimate" against $3.83 at sending); priced with the PDF's own title it is $3.902 against $3.911 for the AI's
   title. The maximum still reads a little higher before the work order ($5.53 against $5.51 there), by design.
+- **A person's corrections of the OCR text (#215).** The step reads the run's corrections (`_intake/intake.json`, saved
+  on the review page's OCR Text section), as apply.py writes them into the OCR text: a word OCR garbled is found with
+  its corrected letters, a word OCR missed with the word it was given to (one place, read as a phrase, since a run
+  rewritten from OCR is tagged whole only). A corrected page's AI reading is not read, as apply.py doesn't attach it.
+  They are read whenever the step runs over the book (not at Finish Review or Review Again, which apply the reviewed
+  work order). With corrections, a live run keeps the decisions of this folder's own run by word form and sends only the
+  new forms, through the estimate and limits; `--reuse` or a saved reply sends nothing and lists the new forms as not
+  decided. Either way the new forms appear under "Languages" as not decided, and "Language Tags" reads Not Reviewed.
 - **More word forms after the estimate hold the review.** The estimate is made before the work order, from the words the
   audit found under the PDF's own language setting. After the work order the step finds its words again, and the set can
   change: the work order names a different language and one of the two is Chinese, Japanese or Korean (in such a document
-  every Latin-script word is a candidate, and its own script is not); OCR word readings or page readings change the text
-  of a scanned book; a title longer than the reserve; a run bound to $0.00 (a single run whose estimate showed no
+  every Latin-script word is a candidate, and its own script is not); OCR word readings, page readings or a person's
+  corrections of the OCR text change the text of a scanned book; a title longer than the reserve; a run bound to $0.00 (a single run whose estimate showed no
   language cost, or a batch PDF whose language estimate is missing or sends nothing). When more word forms would be held
   back than the estimate showed and nobody is at the keyboard (`AUTO=1`, every app job), nothing is sent: the outcome is
   `forms_changed` ("More word forms were found after the estimate."), the review holds, and "Ask the AI Again" shows the

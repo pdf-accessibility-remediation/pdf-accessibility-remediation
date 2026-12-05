@@ -53,6 +53,8 @@ Only one review of a run can be open at a time. Ctrl+C leaves the session *open*
 
 There is one OCR text verdict per run (the latest wins), and reopening never rolls it back. It is recorded on its own under **OCR Text** (see [The OCR text](review-ocr.md#the-ocr-text)), not with Finish. Finish keeps a copy of the verdict in force in the session record.
 
+Corrections of a page's OCR text ([Correcting a page's text](review-ocr.md#correcting-a-pages-text)) are kept the same way: per run, recorded at once, never rolled back by reopening. Each Finish attaches the corrections saved by then, and the session record lists them (page, reviewer and date). Corrections saved on the OCR-only page are attached by the next Review Again.
+
 ### Older runs and runs that can't be reviewed again
 
 A session is opened and applied only when the input PDF, the kept digest and the AI's order are exactly the ones the run was made with. Anything else is refused, never re-matched (see [Exactness](#exactness)).

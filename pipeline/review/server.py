@@ -32,10 +32,15 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  items are unreviewed, or needs: "gaps" while a gap has no reason, unless the body accepts
                                  them (a normal step of the flow, so not an HTTP error the browser logs)
     GET  /ocr/text/<n>.json      the text of PDF page n, for the OCR Text section: only pages the section can show
-                                 (review/ocr.py showable_pages), from an exact-path list made at start
+                                 (review/ocr.py showable_pages), from an exact-path list made at start; with `flow`, the same text in
+                                 drawing order, which a correction starts from (#210)
     POST /ocr-verdict {verdict, reviewer, reason, pages, reads, to, close}  → review/ocr.py record(): written at once, on its
                                  own (not with Finish), dated the day it is recorded. close (OCR-only mode, Finish OCR Review):
                                  the server stops once it is written
+    POST /ocr-correction {page, text, reviewer, remove}  → review/ocr.py record_correction() (#210): a page's text as the
+                                 reviewer typed it from the scan (or, remove: taken back), written at once, on its own, as a
+                                 verdict is; the text it was made from is read here (Text.flow), never sent by the page.
+                                 Finish Review's apply writes it into the OCR text (#215)
     POST /close                  OCR-only mode (review_ocr.py --serve): Close Without a Verdict, the server stops
 
 Every request passes a gate: once the server is stopping (Ctrl+C, Stop, Finish done) a new one is refused, and serve()
@@ -570,7 +575,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 except Exception: return self.send(500, {'error': 'The places could not be listed.'})
             if path in text_urls:                      # the OCR text of a page the section can show; any other number: 404
                 n = text_urls[path]
-                try: return self.send(200, {'page': n, 'text': page_text(n)})
+                try: return self.send(200, {'page': n, 'text': page_text(n), 'flow': page_text.flow(n)})   # flow: the editor's text, in drawing order (#210)
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
             if path in page_urls or path in word_urls:
                 f = page_image(page_urls[path]) if path in page_urls else word_image(word_urls[path])
@@ -654,6 +659,27 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     self.send(200, {'recorded': v, 'ocr': ocr_section(), 'closed': closing})
                     if closing: done.set()
                 return
+            if self.path == '/ocr-correction':             # #210: a page's corrected text, or taking it back; on its own, at once
+                if not ocr_section(): return self.send(400, {'error': 'This book has no OCR text to review.'})
+                page = body.get('page')
+                if not page_text or not isinstance(page, int) or isinstance(page, bool) or f'/ocr/text/{page}.json' not in text_urls:
+                    return self.send(400, {'error': 'That page has no OCR text to correct here. Reload the page.'})
+                fields = {'page': page, 'reviewer': body.get('reviewer'), 'remove': body.get('remove') is True,
+                          'text': body.get('text') if isinstance(body.get('text'), str) else ''}
+                with write_lock:
+                    if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'The page is finishing: the correction was not saved.'})
+                    try:
+                        base = page_text.flow(page)               # the text the editor starts from, read here: never the page's word for it
+                        c, _ = O.record_correction(run_dir, fields, base, via='page', held=lock_held, session=None if ocr_only else sid,
+                                                   wait=runlock.REQUEST_WAIT)
+                    except S.Refused as e:
+                        return self.send(400, {'error': runlock.BUSY if str(e) == runlock.BUSY else
+                                               'Another review of this book is open, so the correction was not saved. Close it, then try again.'})
+                    except ValueError as e:
+                        return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
+                    except Exception as e:
+                        return self.send(500, {'error': f'The correction was not saved ({type(e).__name__}).'})
+                    return self.send(200, {'recorded': {k: c.get(k) for k in ('page', 'reviewer', 'date')}, 'removed': fields['remove'], 'ocr': ocr_section()})
             if self.path == '/close':
                 if not ocr_only: return self.send(404, {'error': 'not found'})
                 with write_lock: done.set()
@@ -720,8 +746,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                         else: draft_proc['p'] = p
                 def run():
                     try:
+                        ij = os.path.join(run_dir, '_intake', 'intake.json')       # #210: the corrections, as Finish attaches them
                         res = core.draft_pdf(R, data.get('pdf'), ai, wo, draft_pdf, items=items, decisions=decisions,
-                                             additions=additions, on_start=started)
+                                             additions=additions, on_start=started,
+                                             corrections=ij if O.corrections(core.load(ij) or {}) else None)
                         with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), result={**res, 'problems': probs},
                                                       lang_parts=wo.get('language_parts'), built_at=datetime.datetime.now().isoformat(timespec='seconds'))
                         boxes()                                  # #143: the draft's boxes, in the background

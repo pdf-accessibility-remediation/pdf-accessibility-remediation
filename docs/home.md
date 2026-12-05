@@ -19,7 +19,7 @@ python3 app.py              # opens the home page
 
 This part of the docs has one page for each task:
 
-- [Finding your way](home-workspace.md): the home page's lists, moving around the app, and Move to Trash.
+- [Finding your way](home-workspace.md): the home page's lists, moving around the app, and Move to Trash and Put Back.
 - [Upload and single runs](home-runs.md): upload a PDF, get the free estimate and start a run.
 - [Batches](home-batches.md): run several PDFs together.
 - [Settings](home-settings.md): the spending limits, how many runs go at once, and the other values staff can change.

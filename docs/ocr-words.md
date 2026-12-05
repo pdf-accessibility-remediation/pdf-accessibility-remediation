@@ -79,7 +79,7 @@ On 5 pages of one Hawaiian book, the readings got 1,256 of 1,258 words with mark
 
 ## Rewriting the OCR text
 
-The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). Where the OCR layer was written by OCRmyPDF, the word's own text is rewritten. Search, copying, selection and every screen reader then get the printed spelling, Acrobat and Preview included.
+The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). Where the OCR layer was written by OCRmyPDF, the word's own text is rewritten. Search, copying, selection and every screen reader then get the printed spelling, Acrobat and Preview included. A person's correction of a page's OCR text ([OCR text review](review-ocr.md), #215) is written the same way, with the same checks.
 
 Any other text (another OCR program's layer, a visible font) is wrapped in ActualText instead. ActualText is read by Chrome and by screen readers that use it (NVDA, JAWS), but not reliably in this OCR layer:
 - Acrobat's Read Out Loud skipped, and its selection jumped over, every word wrapped this way on an OCRmyPDF page (#49).
@@ -125,7 +125,7 @@ The readings of a reused reply are used only when its fingerprint matches today'
 - The word's horizontal scaling (`Tz`) is set so it keeps its old width, then set back.
 - Anywhere else, the text is wrapped in `/Span <</ActualText (…)>> BDC … EMC`.
 
-The log lists each rewrite (`ocr_text_rewritten`, per page `[old, new]`). `verify.py` compares each word's marked content before and after, and passes a page only when every changed word is one of its logged rewrites (`ocr_text_rewritten` in `verify.json`; anything else is in `text_pages_changed`). When the page's runs changed for another reason as well (a page number made an artifact, a run split by a rebuilt index), it compares the page in content order instead: both sides are cut into runs (the characters of one marked content, or outside any), lined up, and wherever they differ the result's text must be the original runs with some of them replaced by logged rewrites, each used once (spaces left out of the comparison, since touching OCR words in CJK share none).
+The log lists each rewrite (`ocr_text_rewritten`, per page `[old, new]`, in drawing order). `verify.py` passes a page with rewrites only when its whole text, in content order and with every space kept, is the original's with each logged rewrite made in turn, each old text found in the marked text after the one before (`ocr_text_rewritten` in `verify.json`; anything else is in `text_pages_changed`). A run split by a language tag or a rebuilt index, or a page number made an artifact, changes no text, so such a page still passes; a space added or taken out, or a run moved, does not.
 
 OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when only that page draws it; `ocr_words` follows it the same way.
 

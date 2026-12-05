@@ -26,7 +26,7 @@ run the review is kept as session 001 in reviews/sessions/ and the AI's order as
     --intake=DIR         where the run's _intake/ is (a re-apply works in reviews/work/)
     --lang-tags=on|off   the language step's switch (run_api.sh LANG_TAGS): "off" is recorded as turned off
 """
-import sys, os, re, json, shutil, datetime, collections
+import sys, os, re, json, shutil, datetime, collections, itertools
 from lib.sections import line, pdfua, nolink, excerpt, to_sections, render_md, VERSION as SECTIONS_VERSION
 from lib.glance import WCAG_NAMES
 from lib import glance as G0
@@ -264,6 +264,7 @@ record = {
               'deferred': log.get('deferred'), 'han_only_runs': len(han), 'han_only_open': None if han_left is None else len(han_left),   # review 19 M1: None: the language step was not run
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
+              **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's, as spoken text
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
               **({'actual_text_checked': log['actual_text_checked']} if log.get('actual_text_checked') else {}),
@@ -473,6 +474,10 @@ cjk_refused = sorted(x.get('page') for x in _pr_pages if _is_cjk(x) and x.get('f
 cjk_applied = [x for x in prd_cjk if not x.get('draft')]; cjk_drafts = sorted(x['page'] for x in prd_cjk if x.get('draft'))
 cjk_unread = sorted({p.get('page') for p in pr_listed_cjk} - cjk_read - {x.get('page') for x in prd_cjk} - set(cjk_refused))
 ow = log.get('ocr_words') or {}; ow_forms = ow.get('by_form') or []; ow_missing = [x for x in ow_forms if not x.get('found') and not x.get('in_page_readings')]
+ocx = (log.get('ocr_corrections') or {}).get('pages') or []      # #210: pages a person corrected on the review page
+ocx_on = [x for x in ocx if x.get('attached')]; ocx_off = [x for x in ocx if not x.get('attached')]
+def _by(xs): return '; '.join(f'{pgs([x["page"] for x in g])} by {w} on {DT.day(d)}' for (w, d), g in
+                              itertools.groupby(sorted(xs, key=lambda x: (str(x.get('reviewer')), str(x.get('date')), x['page'])), key=lambda x: (x.get('reviewer'), x.get('date'))))
 ow_run = run.get('ocr_words') or {}
 # a reused reply written for another OCR-word list (decide.py: list changed, or no fingerprint): none of today's forms was read by it
 ow_stale = bool(run.get('response_from')) and ow_run.get('reply_check') not in (None, 'same list')
@@ -544,6 +549,8 @@ def intake_rows():
             if isinstance(v, dict):                    # recorded on the review page or with review_ocr.py
                 good, text = G0.ocr_verdict_row(v)
                 rows.append((G0.OCR_ROW, ok(good), text))
+            elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: corrected after the approval
+                rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
             else: rows.append(('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not yet reviewed '
                                '(checklist rule 2; record a verdict on the review page\'s OCR Text section)'))
     if not (o and o.get('pages_with_ocr_text')) and G0.ocr_layer_flagged(intake):   # the existing OCR layer needs the approval
@@ -551,6 +558,8 @@ def intake_rows():
         if isinstance(v, dict):
             good, text = G0.ocr_verdict_row(v)
             rows.append((G0.OCR_ROW, ok(good), text))
+        elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):
+            rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
         else:
             mm = G0.marks_missing(intake)              # #71: how much of the marks the layer lacks, and where
             rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not yet '
@@ -603,6 +612,18 @@ checks = [
         + (f' · the model refused to read {pgs(cjk_refused)}: not used' if cjk_refused else '')
         + (f' · not read by the AI: {pgs(cjk_unread)}' if (prd_cjk or cjk_read) and cjk_unread else ''))]
       if pr_listed_cjk or prd_cjk else []),
+    *([('OCR text corrected by a person', ok(not ocx_off),                                                         # #210
+        (f'{len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"} corrected beside the page image and written into the OCR text, '
+         f'{sum(x.get("changed") or 0 for x in ocx_on)} OCR text pieces given the corrected words ({_by(ocx_on)})'
+         + (lambda n_sp: f', {n_sp} of them as spoken text (the OCR text\'s font can\'t take the letters, or the words are much longer than OCR\'s)'
+            if n_sp else '')(sum(x.get('spans') or 0 for x in ocx_on))                                      # #215
+         + '; the page image is unchanged'
+         if ocx_on else 'no correction was attached')
+        + (f' · not attached: {pgs([x["page"] for x in ocx_off])} (the page has no tagged OCR text, or its OCR text is not the text the correction '
+           'was made from): correct them again on the review page' if ocx_off else '')
+        + (f' · the AI\'s reading of {pgs(log["ocr_corrections"]["page_readings_not_attached"])} was not attached: the person\'s text replaces it'
+           if (log.get('ocr_corrections') or {}).get('page_readings_not_attached') else ''))]
+      if ocx else []),
     *([('Figure requests: every figure seen by the AI', ok(not fpr.get('failed') and not fpr.get('stale')),
         f'{nc(fpr.get("figures"))} figures past the first request, in {nc(fpr.get("requests"))} figure requests'
         + (' · did not finish: ' + '; '.join(f'request {k} ({v})' for k, v in fpr['failed'].items()) if fpr.get('failed') else '')
@@ -1082,6 +1103,17 @@ if prd_cjk:                                            # #119: the lines the AI 
     L += [f'| {pg(x["page"])} | ' + (f'{x.get("matched", 0)} of {x.get("lines", 0)}' + (' (draft for a person: not attached)' if x.get('draft') else
                                                                              ' (draft approved by a reader on the OCR approval: attached as spoken text)' if x.get('checked_draft') else ''))
           + f' | {x.get("changed", 0)} | ' + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in prd_cjk]
+    L.append('')
+if ocx_on:                                             # #210: each page a person corrected, and what changed
+    n += 1
+    L += [f'### {n}. OCR text corrected by a person ({len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"})', '',
+          'A reviewer typed these pages\' text as the scan prints it, beside the page image on the review page. Each piece of the OCR text whose '
+          'words differ was given the corrected words as spoken text (ActualText): screen readers read the person\'s text there. The OCR text '
+          'underneath, the page image and the tags are unchanged.', '',
+          '| Page | Corrected by | OCR text pieces changed | Examples (OCR → corrected) |', '|---|---|---:|---|']
+    cellx = lambda t: excerpt(t).replace('|', '/').replace('](', '] (')   # OCR text and typed words: '|' would end the cell, '](' make a link
+    L += [f'| {pg(x["page"])} | {x.get("reviewer")} on {DT.day(x.get("date"))} | {x.get("changed", 0)} | '
+          + ', '.join(f'{cellx(a)} → {cellx(b) if b else "(not read)"}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in ocx_on]
     L.append('')
 uc = digest.get('unowned_content', [])
 if uc:

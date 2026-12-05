@@ -131,7 +131,8 @@ def credit_words(s):
     d = credit_now(s)
     return CREDIT_WHY.get(d.get('why'), CREDIT_WHY['error']) if d else CREDIT_WHY[None]
 
-MOVED = 'This PDF was moved to the Trash. To continue, upload the same PDF again with "Choose PDFs" on the home page, then try again.'
+MOVED = ('This PDF was moved to the Trash. To continue, put it back from Trash in My Workspace on the home page, or upload the same PDF '
+         'again with "Choose PDFs", then try again.')                        # #96: Put Back
 
 def _sha_now(p):
     """The file's sha256 read now, never from the shared cache (a copy found again is checked afresh before it is used)."""

@@ -321,6 +321,14 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 .ocr-pair pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 520px; font-size: 13px; margin: 0; }
 .ocr-card ul { margin: 6px 0; padding-left: 20px; font-size: 14px; }
 @media (max-width: 800px) { .ocr-pair { grid-template-columns: 1fr; } }
+/* #210: a person's correction of a page's OCR text, typed beside the page image; written into the OCR text by the next apply (#215) */
+.ocr-fix { margin: 8px 0 0; } .ocr-fix pre { border-left: 3px solid var(--accept); padding-left: 8px; }
+.ocr-fix-acts { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ocr-editor { margin: 8px 0 0; } .ocr-editor label { display: block; font-weight: 600; margin-bottom: 2px; }
+.ocr-editor textarea { width: 100%; min-height: 16em; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; box-sizing: border-box; }
+.ocr-editor .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.ocr-fix-msg:empty { display: none; } .ocr-fix-msg { margin: 6px 0 0; } .ocr-fix-msg.err { color: var(--reject); }
+#ocrFixed a { white-space: nowrap; }
 @media (max-width: 800px) {
   main { flex-direction: column; padding: 16px; }
   header.top { position: static; }
@@ -457,6 +465,7 @@ async function saveNow() {
 // browser's own copy keeps it either way.
 const unsaved = () => (dirty || saving) && !finished && DATA.mode !== 'ocr';
 addEventListener('beforeunload', e => { if (unsaved()) { e.preventDefault(); e.returnValue = ''; } });
+addEventListener('beforeunload', e => { if (!finished && OCR && ocrDirty().length) { e.preventDefault(); e.returnValue = ''; } });   // #210: a correction typed, not saved
 addEventListener('pagehide', () => {
   if (!unsaved()) return;
   const body = JSON.stringify(Object.assign({}, state));
@@ -651,12 +660,16 @@ if (SESSION && /^\d+$/.test(String(SESSION.from || ''))) {   // the session this
 }
 
 // ---------------------------------------------------------------- OCR Text: the book's OCR text and a person's verdict on it
-// The text is shown as it is in the PDF and never edited here (checklist note 3.1). The verdict is recorded at once, on its
-// own (POST /ocr-verdict), not with Finish: one per run, the latest wins. OCR-only mode (review_ocr.py --serve) is this
-// section alone.
+// The text is shown as it is in the PDF (checklist note 3.1). The verdict is recorded at once, on its own (POST
+// /ocr-verdict), not with Finish: one per run, the latest wins. #210: a page whose text is wrong can be corrected beside its
+// image (POST /ocr-correction, at once, on its own); the next Finish writes the person's words into the OCR text (#215; as
+// spoken text where the OCR font can't take them), the page image never changes, and the editor keeps showing the OCR text
+// as intake left it. Saving, changing or removing a correction after an approval sets the verdict back to Not Reviewed
+// (OCR.reset says why). OCR-only mode (review_ocr.py --serve) is this section alone.
 const OCR_ONLY = DATA.mode === 'ocr';
 let OCR = DATA.ocr || null, ocrPagesOpen = null;
 const OCR_TEXT = DATA.ocr_text || {};                  // 15: the first pages' text, with the page ({page: text}); the rest asked for
+const OCR_FLOW = {};                                   // #210: each page's text in drawing order, the correction editor's start
 const ocrBox = document.getElementById('ocr-text');
 const VERDICT_LABEL = { 'approved': 'Approved', 'not approved': 'Not Approved', 'sent to a language reader': 'Sent to a Language Reader' };
 const png = n => '/review_pages/page_' + String(n).padStart(3, '0') + '.png';
@@ -679,24 +692,69 @@ function ocrWord(w) {                                  // an OCR-word reading: t
   const t = '“' + esc(w.text) + '”' + (reads ? ' read as “' + esc(reads) + '”' : ' (no reading)') + (w.count > 1 ? ' (' + w.count + ' times in the book)' : '');
   return it ? '<a href="#card-' + esc(it.id) + '" data-view="all">' + t + '</a>' : t + (reads ? ' (the AI\'s reading, reviewed on the work-order review page)' : '');
 }
+// #210: the corrections, one per page (OCR.corrections); an open editor's text is kept here across redraws (a verdict
+// recorded meanwhile redraws the section), with the text it opened with, so leaving or finishing can warn about it
+const ocrEdits = {};                                   // page -> {text, start}
+const fixOf = n => (OCR.corrections || []).find(c => c.page === n) || null;
+const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
+const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
+function fixState(c) {                                 // where a saved correction stands, in words
+  if (c.attached) return 'In the current result: screen readers, search and copied text use these words.';
+  if (c.left_out) return 'Not attached: this page\'s OCR text changed after the correction was made. Check it against the page image and save it again.';
+  return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
+}
+function fixBlock(p) {
+  const c = fixOf(p.page), ed = ocrEdits[p.page];
+  let h = '';
+  if (c) h += '<div class="ocr-fix"><div class="edit-label">Corrected Text</div><pre class="ocrtext"' + ocrLang() + '>' + esc(c.text) + '</pre>' +
+    '<p class="ctx">Corrected by ' + esc(c.reviewer) + ' on ' + esc(fmtDay(c.date)) + '. ' + fixState(c) + '</p></div>';
+  if (ed) {
+    const id = 'ocrFix-' + p.page;
+    h += '<div class="ocr-editor"><label for="' + id + '">' + esc(tc('Corrected Text of PDF ' + p.page)) + '</label>' +
+      '<textarea id="' + id + '" data-page="' + p.page + '" maxlength="' + OCR.limits.text + '" spellcheck="false"' + ocrLang() + ' aria-describedby="' + id + '-help"' +
+      (ed.text == null ? ' disabled' : '') + '></textarea>' +
+      '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, in this order: it is the order a screen reader reads the page. ' +
+      'Your words then take the place of the OCR\'s in the PDF\'s text, so screen readers, search and copied text use them; the page image stays as it is.' +
+      (OCR.current && OCR.current.verdict === 'approved' ? ' Saving a correction sets the verdict back to Not Reviewed: the approval was of the text before it.' : '') +
+      ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.' +
+      (p.ai_reading || (c && c.ai_reading) ? ' The AI also read this page: your correction takes the place of its reading here.' : '') + '</div>' +
+      '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
+      '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
+  } else {
+    h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">' +
+      (c ? 'Edit the Correction' : 'Correct the Text') + '</button>' +
+      (c ? '<button type="button" class="ocr-unfix" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">Remove Correction</button>' : '') + '</div>';
+  }
+  return h + '<div class="ocr-fix-msg" id="ocrFixMsg-' + p.page + '" role="status" tabindex="-1"></div>';
+}
 function ocrCard(p) {
-  return '<article class="card ocr-card" id="ocr-page-' + p.page + '"><h3>PDF ' + p.page + ' · ' + esc(p.source === 'intake OCR' ? 'OCR Text Added during Intake' : 'The Book\'s Own OCR Text') + '</h3>' +
+  return '<article class="card ocr-card" id="ocr-page-' + p.page + '"><h3 id="ocr-page-' + p.page + '-h">PDF ' + p.page + ' · ' + esc(p.source === 'intake OCR' ? 'OCR Text Added during Intake' : 'The Book\'s Own OCR Text') +
+    (fixOf(p.page) ? ' · Corrected' : '') + '</h3>' +
     '<div class="ocr-pair"><div class="imgs"><img loading="lazy" src="' + png(p.page) + '"' + box(png(p.page).slice(1), 0) + ' alt="PDF ' + p.page + ', the page as scanned"></div>' +
-    '<div><div class="edit-label">Text in the PDF</div><pre class="ocrtext" data-page="' + p.page + '"' + (OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '') + '>' + (OCR_TEXT[p.page] != null ? esc(OCR_TEXT[p.page]) : 'Loading the text…') + '</pre></div></div>' +
+    '<div><div class="edit-label">Text in the PDF</div><pre class="ocrtext" data-page="' + p.page + '"' + ocrLang() + '>' + (OCR_TEXT[p.page] != null ? esc(OCR_TEXT[p.page]) : 'Loading the text…') + '</pre></div></div>' +
+    fixBlock(p) +
     ((p.findings || []).length ? '<ul>' + p.findings.map(f => '<li>' + esc(f) + '</li>').join('') + '</ul>' : '') +
     ((p.words || []).length ? '<div class="ctx">OCR words on this page: ' + p.words.map(ocrWord).join(' · ') + '</div>' : '') + '</article>';
+}
+// the cards: the listed pages, then any other page with a correction or an open editor (Show Another Page's)
+function ocrCardPages() {
+  const listed = new Set(OCR.pages.map(p => p.page));
+  const more = [...new Set([...(OCR.corrections || []).map(c => c.page), ...Object.keys(ocrEdits).map(Number)])].filter(n => !listed.has(n)).sort((a, b) => a - b);
+  return OCR.pages.concat(more.map(n => ({ page: n, source: 'existing OCR layer', findings: [], words: (OCR.words_by_page || {})[String(n)] || [],
+                                           ai_reading: (OCR.ai_read || []).includes(n) })));
 }
 const textSeen = new IntersectionObserver(es => es.forEach(async e => {
   if (!e.isIntersecting) return;
   const pre = e.target; textSeen.unobserve(pre);
   try {
     const r = await fetch('/ocr/text/' + pre.dataset.page + '.json'), b = await r.json();
+    if (r.ok) { OCR_TEXT[pre.dataset.page] = b.text || ''; OCR_FLOW[pre.dataset.page] = b.flow || ''; }
     pre.textContent = r.ok ? (b.text || '(no text on this page)') : (b.error || 'The text could not be read.');
   } catch (err) { pre.textContent = 'The text could not be loaded: is the review page still running?'; }
 }), { rootMargin: '400px' });
 // #119 4b: CJK pages whose AI reading matched too few of the OCR's lines (a map, a newspaper, vertical text the OCR read
 // across). Each is shown beside its page image; ticked ones are approved with the verdict (Approved and "I can read …"),
-// and the next Finish attaches them as spoken text. The OCR text itself is never changed here.
+// and the next Finish attaches them as spoken text (a reading matching too few lines is not written into the OCR text).
 const DRAFTS = () => (OCR && OCR.cjk_drafts) || [];
 const readsLabel = () => (OCR.languages || {}).label || 'Chinese, Japanese or Korean';
 function draftsBlock() {
@@ -716,11 +774,16 @@ function renderOcr() {
   const hdr = document.getElementById('hdrOcr'); if (hdr) hdr.innerHTML = '<b>' + esc(verdictName(cur)) + '</b>';
   if (ocrPagesOpen === null) ocrPagesOpen = !cur;
   ocrBox.hidden = false;
+  const fixes = OCR.corrections || [];
   let h = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><div class="ctx">' + OCR.what.map(esc).join(' ') +
-    ' The text is shown as OCR read it and isn\'t edited on this page. Approving it is one of the conditions for <b>Ready to Ship?</b></div>' +
+    ' The text is shown as OCR read it. Approving it is one of the conditions for <b>Ready to Ship?</b> Where a page\'s text differs from its image, select ' +
+    '<b>Correct the Text</b> on that page: your words take the place of the OCR\'s in the PDF\'s text, and the page image stays as it is. ' +
+    'A correction saved, changed or removed after <b>Approved</b> sets the verdict back to Not Reviewed, so the corrected text is approved again.</div>' +
     (OCR.marks ? '<p class="ctx" id="ocrMarks">' + esc(OCR.marks.text) + (OCR.marks.pages.length ? ' ' + OCR.marks.pages.map(n =>   // #71
       '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>').join(', ') + '.' : '') + '</p>' : '') +
-    '<p class="cur-verdict"><b>Current Verdict:</b> ' + esc(verdictText(cur)) + '</p>' +
+    '<p class="cur-verdict"><b>Current Verdict:</b> ' + (!cur && OCR.reset ? 'Not Reviewed: ' + esc(OCR.reset) + '.' : esc(verdictText(cur))) + '</p>' +
+    (fixes.length ? '<p class="ctx" id="ocrFixed"><b>Corrected Pages:</b> ' + fixes.map(c => '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a> (' +
+      (c.attached ? 'in the current result' : c.left_out ? 'not attached: correct it again' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish Review</b>') + ')').join(', ') + '</p>' : '') +
     (hist.length ? '<details class="from-notes prev-verdicts"><summary>Previous Verdicts (' + hist.length + ')</summary><ul>' +
       hist.slice().reverse().map(v => '<li>' + esc(verdictText(v)) + '</li>').join('') + '</ul></details>' : '') +
     (OCR.ship ? '' : '<p class="ctx">This run has not finished yet: the verdict is kept, and the report shows it once the run finishes.</p>') +
@@ -738,19 +801,108 @@ function renderOcr() {
     '<button type="submit" class="primary">' + (OCR_ONLY ? 'Finish OCR Review' : 'Record Verdict') + '</button></form><div id="ocrMsg" role="status" tabindex="-1"></div>' +
     '<details id="ocrPagesFold"' + (ocrPagesOpen ? ' open' : '') + '><summary>' + esc(tc('Pages (' + OCR.pages.length + ')')) + '</summary>' +
     (OCR.lang ? '' : '<p class="ctx">The text isn\'t marked with a language for screen readers: ' + esc(OCR.lang_why) + '.</p>') +
-    '<div id="ocrCards">' + OCR.pages.map(ocrCard).join('') + '</div>' +
+    '<div id="ocrCards">' + ocrCardPages().map(ocrCard).join('') + '</div>' +
     (OCR.flagged && (OCR.showable || []).length > OCR.pages.length ? '<div class="field"><label for="ocrMore">Show Another Page</label><input type="text" inputmode="numeric" id="ocrMore" size="6"> <button type="button" id="ocrMoreBtn">Show Page</button><div class="ctx">' +
       (OCR.showable.length) + ' pages have the book\'s own OCR text.</div></div>' : '') + '</details>';
   ocrBox.innerHTML = h;
-  ocrBox.querySelectorAll('pre.ocrtext').forEach(x => { if (OCR_TEXT[x.dataset.page] == null) textSeen.observe(x); });
+  ocrFill(ocrBox);
+  ocrBox.querySelectorAll('pre.ocrtext[data-page]').forEach(x => { if (OCR_TEXT[x.dataset.page] == null) textSeen.observe(x); });
   document.getElementById('ocrPagesFold').addEventListener('toggle', e => { ocrPagesOpen = e.target.open; });
-  document.querySelectorAll('#ocrMarks .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
+  document.querySelectorAll('#ocrMarks .ocr-jump, #ocrFixed .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
     e.preventDefault();                                                                                // links: open the pages,
     const f = document.getElementById('ocrPagesFold'); if (!f.open) { f.open = true; ocrPagesOpen = true; }   // then go to the
     goTo(document.getElementById(a.getAttribute('href').slice(1))); history.replaceState(null, '', a.getAttribute('href'));   // page, focused
   }));
 }
 function ocrSay(t, err) { const m = document.getElementById('ocrMsg'); m.innerHTML = t; m.className = err ? 'err' : ''; m.focus({ preventScroll: false }); }
+// #210: the correction editors. A card is drawn again on its own when its editor opens or closes; the whole section is
+// drawn again when the server answers (its answer is the section, with the corrections). The text is the person's own:
+// the server refuses an empty one, one longer than OCR.limits.text, or one whose words are the OCR's own.
+function ocrFill(root) {
+  root.querySelectorAll('.ocr-editor textarea').forEach(t => { const ed = ocrEdits[t.dataset.page]; if (ed) t.value = ed.text == null ? 'Loading the text…' : ed.text; });
+}
+function fixSay(n, t, err) {
+  const m = document.getElementById('ocrFixMsg-' + n); if (!m) return ocrSay(t, err);
+  m.innerHTML = t; m.className = 'ocr-fix-msg' + (err ? ' err' : ''); m.focus({ preventScroll: false });
+}
+function ocrRedraw(n) {
+  const card = document.getElementById('ocr-page-' + n), p = ocrCardPages().find(x => x.page === n);
+  if (!card || !p) return renderOcr();
+  card.outerHTML = ocrCard(p);
+  const now = document.getElementById('ocr-page-' + n);
+  ocrFill(now);
+  const pre = now.querySelector('pre.ocrtext[data-page]'); if (OCR_TEXT[n] == null) textSeen.observe(pre);
+  return now;
+}
+async function ocrOpen(n) {
+  const c = fixOf(n), known = c ? c.text : OCR_FLOW[n];
+  ocrEdits[n] = { text: known == null ? null : known, start: known == null ? null : known };
+  ocrRedraw(n); nav();
+  if (known == null) {                                 // the page's text, in the order it is drawn
+    try {
+      const r = await fetch('/ocr/text/' + n + '.json'), b = await r.json();
+      if (!r.ok) { delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, esc(b.error || 'The text could not be read.'), true); }
+      OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || '';
+    } catch (err) { delete ocrEdits[n]; ocrRedraw(n); nav(); return fixSay(n, 'The text could not be loaded: is the review page still running?', true); }
+    if (!ocrEdits[n]) return;                          // closed meanwhile
+    ocrEdits[n].text = ocrEdits[n].start = OCR_FLOW[n];
+    const pre = document.querySelector('#ocr-page-' + n + ' pre.ocrtext[data-page]'); if (pre) pre.textContent = OCR_TEXT[n] || '(no text on this page)';
+    const t = document.getElementById('ocrFix-' + n); if (t) { t.disabled = false; t.value = OCR_FLOW[n]; }
+  }
+  const t = document.getElementById('ocrFix-' + n); if (t) t.focus();
+}
+async function ocrPost(n, body, done) {
+  if (!state.reviewer.trim()) return needName();
+  body = Object.assign({ page: n, reviewer: state.reviewer }, body);
+  ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = true; });
+  try {
+    const r = await fetch('/ocr-correction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const b = await r.json();
+    if (!r.ok) { ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; }); return fixSay(n, esc(b.error || 'The correction was not saved.'), true); }
+    delete ocrEdits[n]; OCR = b.ocr; renderOcr(); nav(); ocrStopDone();
+    fixSay(n, done(b));
+  } catch (err) {
+    ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; });
+    fixSay(n, 'Could not reach the review server: is it still running? Your text is still in the box.', true);
+  }
+}
+const whenAttached = () => OCR_ONLY ? 'the next time a review of this book is finished' : 'when you select <b>Finish Review</b>';
+ocrBox.addEventListener('input', e => {
+  const t = e.target.closest('.ocr-editor textarea'); if (t && ocrEdits[t.dataset.page]) ocrEdits[t.dataset.page].text = t.value;
+});
+ocrBox.addEventListener('click', e => {
+  const b = e.target.closest('button.ocr-edit, button.ocr-cancel, button.ocr-save, button.ocr-unfix'); if (!b) return;
+  const n = Number(b.dataset.page);
+  if (b.classList.contains('ocr-edit')) return ocrOpen(n);
+  if (b.classList.contains('ocr-cancel')) {
+    const ed = ocrEdits[n];
+    if (ed && ed.text !== ed.start && !confirm('Discard your changes to the text of PDF ' + n + '?')) return;
+    delete ocrEdits[n]; ocrRedraw(n); nav(); ocrStopDone();
+    const again = document.querySelector('#ocr-page-' + n + ' button.ocr-edit'); if (again) again.focus();
+    return;
+  }
+  const was = !!(OCR.current && OCR.current.verdict === 'approved');   // #215: a change after an approval resets it
+  const reset = r => was && r.ocr && !r.ocr.current ? ' The OCR text verdict is back to Not Reviewed: record a new verdict for the corrected text.' : '';
+  if (b.classList.contains('ocr-save')) {
+    const ed = ocrEdits[n]; if (!ed || ed.text == null) return;
+    return ocrPost(n, { text: ed.text }, r => 'Saved: corrected by ' + esc(r.recorded.reviewer) + ' on ' + esc(fmtDay(r.recorded.date)) + '. Your words take the place of the OCR\'s on PDF ' + n +
+      ' once they are written into the PDF, ' + whenAttached() + '.' + reset(r));
+  }
+  if (!confirm('Remove the correction of PDF ' + n + '? The PDF then keeps the OCR text on this page, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.') +
+      (was ? ' The OCR text verdict goes back to Not Reviewed.' : ''))) return;
+  ocrPost(n, { remove: true }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r));
+});
+// an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
+var ocrStopSaid = false;                               // the header's message says so: cleared once none is left
+function ocrUnsavedStop() {
+  const d = ocrDirty(); if (!d.length) return false;
+  const f = document.getElementById('ocrPagesFold'); if (f && !f.open) { f.open = true; ocrPagesOpen = true; }
+  goTo(document.getElementById('ocrFix-' + d[0]));
+  msg('The corrected text of ' + d.map(n => 'PDF ' + n).join(', ') + ' is not saved: select Save Correction or Cancel there first.', true);
+  ocrStopSaid = true;
+  return true;
+}
+function ocrStopDone() { if (ocrStopSaid && !ocrDirty().length) { msg(''); ocrStopSaid = false; } }
 ocrBox.addEventListener('change', e => {
   if (e.target.name === 'ocrV') document.getElementById('ocrToRow').hidden = e.target.value !== 'sent to a language reader';
 });
@@ -759,6 +911,7 @@ ocrBox.addEventListener('submit', async e => {
   const pick = ocrBox.querySelector('input[name=ocrV]:checked');
   if (!state.reviewer.trim()) return needName();
   if (!pick) return ocrSay('Choose a verdict first.', true);
+  if (OCR_ONLY && ocrUnsavedStop()) return;
   const reads = document.getElementById('ocrReads');
   const body = { verdict: pick.value, reviewer: state.reviewer, reason: document.getElementById('ocrReason').value,
                  pages: document.getElementById('ocrPagesIn').value, to: pick.value === 'sent to a language reader' ? document.getElementById('ocrTo').value : '',
@@ -793,7 +946,7 @@ ocrBox.addEventListener('click', e => {
   let card = document.getElementById('ocr-page-' + n);
   if (!card) {
     document.getElementById('ocrCards').insertAdjacentHTML('beforeend', ocrCard({ page: n, source: 'existing OCR layer', findings: [],
-      words: (OCR.words_by_page || {})[String(n)] || [] }));
+      words: (OCR.words_by_page || {})[String(n)] || [], ai_reading: (OCR.ai_read || []).includes(n) }));
     card = document.getElementById('ocr-page-' + n); textSeen.observe(card.querySelector('pre.ocrtext'));
   }
   goTo(card);
@@ -886,6 +1039,7 @@ if (OCR_ONLY) {                                        // the OCR section alone:
    document.getElementById('this-session'), document.getElementById('cards')].forEach(x => { x.hidden = true; });
   const c = document.getElementById('closeOcr'); c.hidden = false;
   c.addEventListener('click', async () => {
+    if (ocrDirty().length && !confirm('The corrected text of ' + ocrDirty().map(n => 'PDF ' + n).join(', ') + ' is not saved. Close anyway?')) return;
     try { await fetch('/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) {}
     c.disabled = true;
     if (RETURN_TO) return location.assign(RETURN_TO.split('?')[0]);
@@ -1573,7 +1727,7 @@ function nav() {
   const pages = {};
   for (const it of items) if (it.priority && it.page != null) (pages[it.page] = pages[it.page] || []).push(it.id);
   const ocrNav = !OCR ? '' : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(OCR.current ? (VERDICT_LABEL[OCR.current.verdict] || '') : 'Not Reviewed') + '</span></a>' +
-    OCR.pages.map(p => '<a href="#ocr-page-' + p.page + '"><span>PDF ' + p.page + '</span><span></span></a>').join('');
+    ocrCardPages().map(p => '<a href="#ocr-page-' + p.page + '"><span>PDF ' + p.page + '</span><span>' + (fixOf(p.page) ? 'Corrected' : '') + '</span></a>').join('');
   if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav; return; }
   let h = ocrNav;
   const hs = handSections(), todo = DATA.hand_edit ? (DATA.hand_edit.targets || []).filter(t => !added(t)).length : 0;
@@ -1912,7 +2066,9 @@ async function askFinish() {
          ' not decided: "Finish Review" applies ' + (langLeft() === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
          : ' Every word form under "Languages" is decided.') : '') +
     (SESSION && SESSION.reopened ? ' "Finish Review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
-    (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish Review."' : '') + '</div>' +
+    (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish Review."' : '') +
+    (OCR && (OCR.corrections || []).length ? ' "Finish Review" writes the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' into the PDF\'s text; the page images stay as they are.' : '') +
+    (OCR && !OCR.current && OCR.reset ? ' The OCR text needs a new verdict: it was ' + esc(OCR.reset) + '.' : '') + '</div>' +
     '<label for="finName">Session Name</label><input type="text" id="finName" maxlength="80">' +
     '<label for="finNotes">Session Notes (optional)</label><textarea id="finNotes" maxlength="4000"></textarea>' +
     '<div class="buttons"><button type="button" data-f="back">Back</button>' + (n ? '<button type="button" data-f="left">Show "Not Reviewed"</button>' : '') +
@@ -1947,6 +2103,7 @@ async function askFinish() {
 }
 finBtn.addEventListener('click', async () => {
   if (!state.reviewer.trim()) return needName();
+  if (OCR && ocrUnsavedStop()) return;                 // #210: a correction typed but not saved
   const go = await askFinish(); if (!go) return;
   clearTimeout(saveTimer);                             // Finish's own save (the server's keep()) carries the whole draft
   try {

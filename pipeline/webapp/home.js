@@ -12,9 +12,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const enc = run => run.split('/').map(encodeURIComponent).join('/');
 const START = 'To start the app again, open a terminal in the project\'s pipeline folder and type python3 app.py.';
-function msg(text, ok, focus = true) {
+// undo: a move's id (#96): the message after a move offers "Undo" (trash.js acts on data-putback)
+function msg(text, ok, focus = true, undo = null) {
   const m = $('hm-msg'); m.hidden = !text; m.classList.toggle('pp-okmsg', !!ok);
-  m.innerHTML = text ? '<span class="pp-msg-t">' + esc(text) + '</span><button type="button" class="pp-x" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
+  m.innerHTML = text ? '<span class="pp-msg-t">' + esc(text) + '</span>' + (undo ? '<button type="button" class="pp-undo" data-putback="' + esc(undo) + '">Undo</button>' : '') +
+    '<button type="button" class="pp-x" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
   if (text && focus) m.focus();
 }
 const live = t => { const l = $('hm-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
@@ -88,12 +90,12 @@ if (qp.get('open')) {                                             // T4: a saved
 }
 
 function startAdded() {
-const added = qp.get('added') || qp.get('renamed') || qp.get('trashed');
+const added = qp.get('added') || qp.get('renamed') || qp.get('trashed') || qp.get('restored');   // #96: restored, after Put Back
 if (added && $('hm-added')) {
-  ['added', 'renamed', 'trashed'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
+  ['added', 'renamed', 'trashed', 'undo', 'restored'].forEach(k => qp.delete(k)); history.replaceState(null, '', '/' + (qp.toString() ? '?' + qp : ''));
   let notes = []; try { notes = JSON.parse(sessionStorage.getItem('hm-upload-notes') || '[]'); sessionStorage.removeItem('hm-upload-notes'); } catch (err) {}
   const fresh = [...document.querySelectorAll('tr[data-new]')];
-  msg($('hm-added').textContent + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, !fresh.length || !!notes.length);
+  msg($('hm-added').textContent + (notes.length ? ' ' + notes.join(' ') : ''), !notes.length, !fresh.length || !!notes.length, $('hm-added').dataset.undo || null);
   fresh.forEach((tr, i) => edit(tr.querySelector('[data-edit]'), !notes.length && i === 0));   // the name boxes open; the first takes focus
 }
 }

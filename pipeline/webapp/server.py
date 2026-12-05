@@ -34,6 +34,8 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/upload      the edited PDF's own bytes (Content-Type application/pdf, X-Pdfrem-Upload: 1, its name in
                                X-File-Name), at most upload_max_mb: saved in uploads/.edited/ (never listed as a book) under
                                a cleaned name, 200 {file, sha256, size}
+    /api/trash/plan, /api/trash/move   Move to Trash (#45 D8): what goes, then the move (200 {moved, id}); /api/trash/put-back
+                               {id}: Put Back and the message's Undo (#96), 200 {put_back, what, id, names} or 409 {error}
     /settings                  the Settings page (#87, webapp/prefs.py); POST /api/settings {key, value}: one setting, 200, or
                                400 {key, error} with the reason for under its field; POST /api/settings/reset: Reset to Defaults
     /run/<run>/checks          the Manual Checks page (webapp/manualpage.py); GET /api/run/<run>/checks its data;
@@ -431,6 +433,12 @@ def make(s, setup, code=None):
                 except TR.Refused as e: return self.send(409, {'error': str(e)})
                 if p.endswith('move'): applog(f'moved to the Trash: {what} {body.get("run") or body.get("label") or body.get("key")} → {r.get("moved")}')
                 return self.send(200, r)
+            if p == '/api/trash/put-back':                        # Put Back, and the message's Undo (#96): the move named by its id
+                from . import trash as TR
+                try: r = TR.put_back(s, str(body.get('id') or ''))
+                except TR.Refused as e: return self.send(409, {'error': str(e)})
+                applog(f'put back from the Trash: {r["what"]} {r["id"]} → {r["put_back"]}')
+                return self.send(200, r)
             if p == '/api/new/estimate':                          # New Run: the free estimate job, then its run page
                 try: j = NR.start_estimate(s, setup, str(body.get('book') or ''), body.get('run_name'), from_run=str(body.get('run') or '') or None)
                 except ValueError as e: return self.send(409, {'error': str(e)})
@@ -623,7 +631,9 @@ def make(s, setup, code=None):
                     if not p.endswith('/'): return self.redirect(p + '/')
                     if BT.saved(s, os.path.basename(B)):                 # S7, T4: a saved batch opens its pop-up on the home page
                         return self.redirect('/?view=batches&open=' + urllib.parse.quote(os.path.basename(B), safe=''))
-                    return self.send(200, BT.page(s, os.path.basename(B), closed=self.nav_closed(), trashed=q.get('trashed'), trashed_more=(q.get('trashed_more') or [''])[0]), 'text/html; charset=utf-8')   # the batch page (#45)
+                    return self.send(200, BT.page(s, os.path.basename(B), closed=self.nav_closed(), trashed=q.get('trashed'), trashed_more=(q.get('trashed_more') or [''])[0],
+                                                  undo=(q.get('undo') or [''])[0], restored=q.get('restored'), restored_more=(q.get('restored_more') or [''])[0]),
+                                     'text/html; charset=utf-8')   # the batch page (#45); after a move or a Put Back, its line (#96)
                 if rest == ['summary.html']:                     # the batch dashboard, with the app bar (#45: every page links home)
                     f = os.path.realpath(os.path.join(B, 'summary.html'))
                     if not f.startswith(RUNS + os.sep) or not os.path.isfile(f): return self.send(404, {'error': 'not found'})
@@ -701,6 +711,7 @@ def make(s, setup, code=None):
                                               added=(q.get('added') or [None])[0], bn=(q.get('bn') or ['25'])[0],
                                               renamed=(q.get('renamed') or [None])[0], view=(q.get('view') or ['runs'])[0],
                                               group=(q.get('group') or [''])[0], trashed=(q.get('trashed') or [''])[0],
+                                              undo=(q.get('undo') or [''])[0], restored=(q.get('restored') or [''])[0],
                                               opened=self.saved_form((q.get('open') or [''])[0])), 'text/html; charset=utf-8')
             fb = segments(p[1:])                                 # summary.html's link to an edited copy (#98): from
             if fb and len(fb) == 3 and fb[2] == 'review.html' and fb[0] != 'batches':   # /batch/<b>/, ../../<name>/<label>/review.html
