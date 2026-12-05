@@ -31,7 +31,8 @@ def _rewritten(pno, ca, cb):
             else: w[c['mcid']] += t
         return w, rest
     (wa, ra), (wb, rb) = words(ca, _as_fixed), words(cb, lambda c: c['text'])
-    if ra != rb or set(wa) != set(wb): return False
+    if ra != rb: return False
+    if set(wa) != set(wb): return _rewritten_in_order(pno, ca, cb)   # #215: a language tag split a run (new MCIDs)
     left = collections.Counter((o.strip(), n.strip()) for o, n in REWRITES.get(pno, []))
     for k in wa:
         if wa[k] != wb[k]:
@@ -39,6 +40,17 @@ def _rewritten(pno, ca, cb):
             if not left[pair]: return False
             left[pair] -= 1
     return True
+def _rewritten_in_order(pno, ca, cb):
+    """#215: the page's marked text, in content order, is the original's with each logged rewrite made in turn (each old
+    text found after the one before, in drawing order, as apply.py wrote them): for a page where a language tag split a
+    rewritten page's run into new MCIDs, so the run-by-run comparison has no run to compare."""
+    a = ''.join(_as_fixed(c) for c in ca if c.get('mcid') is not None); b = ''.join(c['text'] for c in cb if c.get('mcid') is not None)
+    out, at = [], 0
+    for o, n in REWRITES.get(pno, []):
+        k = a.find(o, at)
+        if k < 0: return False
+        out.append(a[at:k] + n); at = k + len(o)
+    return ''.join(out) + a[at:] == b
 rewritten_ok = []
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
 def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
@@ -847,6 +859,7 @@ def _spoken_section():
     mism = _span_mism(_SPW)
     inv = []
     for it in _SPL.get('items') or []:
+        if it.get('outcome') == 'removed': continue        # #215: left out (a person corrected the words beneath): nothing to read
         el = _sp_element(it) if it.get('keys') else None
         if el is None: inv.append({'page': it.get('page'), 'spoken': it.get('spoken'), 'why': 'the element was not found'}); continue
         got = str(el.ActualText) if it.get('outcome') == 'whole' and '/ActualText' in el else _sp_read(el)[0]
@@ -855,6 +868,7 @@ def _spoken_section():
     under = _sp_under_count()
     oc = collections.Counter(it.get('outcome') for it in _SPL.get('items') or [])
     return {'items': len(_SPL.get('items') or []), 'narrowed': oc.get('narrowed', 0), 'not_needed': oc.get('not_needed', 0), 'whole': oc.get('whole', 0),
+            **({'removed': oc['removed']} if oc.get('removed') else {}),
             'whole_by_reason': dict(collections.Counter(it.get('why') for it in _SPL.get('items') or [] if it.get('outcome') == 'whole')),
             'spans_written': len(_SPW), 'span_mismatches': len(mism), 'span_mismatch_examples': mism[:20],
             'reads_otherwise': len(inv), 'reads_otherwise_examples': inv[:20], 'under_spoken_text': len(under), 'under_spoken_text_examples': under[:20],

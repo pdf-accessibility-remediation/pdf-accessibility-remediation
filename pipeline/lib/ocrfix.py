@@ -7,9 +7,9 @@
     stale(old, base)      True when the page's OCR words are not the ones the correction was typed against
     sha(text)             the corrected text's fingerprint, white space folded: what Ready to Ship compares with the apply log
 
-The correction is never written into the OCR text: apply.py gives each OCR text operator whose words changed an
-/ActualText span with its share of the corrected words (op_ocr_corrections), so a screen reader speaks the person's text
-and the OCR text, its fonts and the page image stay exactly as they were.
+apply.py writes each OCR word's share into the OCR text where the layer allows (op_ocr_corrections, #215), else gives
+that operator an /ActualText span; the page image never changes. The language finder pairs the words the same way
+(lib/langcands.corrected_words). The review page's editor keeps reading the OCR text as intake left it.
 """
 import difflib, hashlib
 

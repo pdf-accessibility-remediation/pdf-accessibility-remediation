@@ -64,13 +64,21 @@ In the section's grey helper lines, the names of buttons, choices and sections a
 
 **Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's OCR text one printed line to a line, in the order a screen reader meets it. The reviewer changes the words that differ from the image and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
 
-A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict, and leaves the verdict as it is. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept.
+A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept.
 
-**What a screen reader then reads.** The correction is attached the next time the review is finished (**Finish Review**, or the next Review Again of a run reviewed on the OCR-only page). Each piece of the OCR text whose words the person changed is given the person's words as spoken text (ActualText), so screen readers read the corrected words in its place. Nothing else changes: the OCR text underneath (what is found, selected and copied), its fonts, the page image, the tags, headings, tables, alt text and language tags. The Finish dialog names the pages whose corrections it attaches.
+**What the PDF then holds.** The correction is attached the next time the review is finished (**Finish Review**, or the next Review Again of a run reviewed on the OCR-only page). Each OCR word the person changed is rewritten with the person's words in the PDF's text, at the same width, so screen readers (Acrobat's Read Out Loud, NVDA, JAWS, VoiceOver, Chrome), search, selection and copying all give the person's words. The page image never changes. Where the OCR text's font can't take the new letters, or a word's share of the correction is much longer than the word itself (a line OCR missed, given to the word before it), that word keeps its OCR text and gets the person's words as spoken text (ActualText) instead. The Finish dialog names the pages whose corrections it writes.
+
+The box keeps showing the page's OCR text as intake left it, so a correction saved again on Review Again starts from the same text and is never taken for one made against other text.
+
+**The OCR text verdict.** A verdict approves the text as it was. Saving, changing or removing a correction after **Approved** sets the verdict back to Not Reviewed: the approval moves to **Previous Verdicts**, **Current Verdict** says why ("Not Reviewed: approved by Lee on December 1, 2026, then a correction of PDF 12 was saved by Kim on December 3, 2026: the corrected text needs a new approval."), and "Ready to ship?" stays no until a new verdict is recorded. review.md's "OCR text reviewed by a person" row says the same. Before any approval, a correction leaves the verdict as it is.
+
+**Headings, bookmarks and language tags on a corrected page.** A heading's bookmark is built from the corrected words. A heading's own spoken text (from the work order) is corrected with it, or left out with the reason when the corrected words can't be found in it; it is never kept with the OCR's spelling. A language tag on a whole word stays on it, even when the correction makes the word longer (an ʻokina). A tag on part of a word's run that the correction rewrote is refused and listed ("Part of a word whose text is rewritten from OCR"), as on pages the AI's reading rewrote.
+
+**Words only the correction holds.** A word in another language that OCR missed or garbled is not under "Languages" until the language step runs over the book again (a new run of the book, or its no-cost replay): it then finds the corrected words. Word forms decided before keep their decisions and are not sent again. A form only the correction holds appears under "Languages" as not decided, so "Language Tags" in "Ready to ship?" reads Not Reviewed until a person decides it. If the language step sends it to the AI, that goes through the step's estimate, limits and confirmation, like any other request. A word OCR missed is given to the word before it, so it can be tagged only together with that word.
 
 **Which pages are corrected.** A corrected page's heading ends "· Corrected", and the side list marks it **Corrected**. **Corrected Pages**, under **Current Verdict**, links to each, with where its correction stands. Under the page's **Corrected Text** a line says "Corrected by Kim on December 3, 2026." and then one of:
 - "Saved. Finish Review attaches it." (or, on the OCR-only page, "It is attached the next time a review of this book is finished.")
-- "In the current result: screen readers read this text."
+- "In the current result: screen readers, search and copied text use these words."
 
 On Review Again, the corrections are there to read, edit or remove.
 
@@ -80,7 +88,7 @@ On Review Again, the corrections are there to read, edit or remove.
 
 **AI page readings.** When the AI also read a corrected page (its reading of the page, [CJK OCR](cjk-ocr.md) or [OCR words](ocr-words.md)), the person's text takes the place of the AI's reading on that page, and the box says so. The AI's readings and REOCR stay as they are on the other pages.
 
-**Known limit.** The person's words are spoken text (ActualText) on the OCR words, and the OCR text itself is never changed. Chrome's PDF reader gives the person's words. Acrobat's Read Out Loud, and selecting and copying in Acrobat, skip spoken text placed inside the OCR layer's own marked content and give the OCR text underneath: the same limit #49 found, which is why the AI's page readings rewrite the OCR text where they can.
+**Where spoken text remains.** A word that keeps its OCR text and gets the person's words as spoken text (a font that can't take the letters, a share much longer than its word) has the limit #49 found: Chrome's PDF reader gives the person's words, but Acrobat's Read Out Loud, selecting and copying in Acrobat give the OCR text underneath. The apply log counts these per page (`spans`), apart from the rewritten words (`rewritten`).
 
 Whether a correction by a person meets the rule that a person approves OCR output before it ships is for the sponsors to confirm.
 
@@ -120,13 +128,20 @@ A replaced correction goes to `ocr_corrections_history` with `replaced`; a remov
 
 **Attaching it.** `apply.py` reads the corrections from the file `APPLY_OCR_CORRECTIONS` names, not from the work order. `run_api.sh`, Review Again (`review/sessions.py reapply`) and the draft PDF pass the run's `_intake/intake.json`. Its `ocr_corrections` step runs before `page_readings`:
 - It lines the page's OCR words up with the corrected words (`lib/ocrfix.plan`): words both have stay with their own word, replaced runs share the new words in order, and added words go with the word before.
-- It wraps each text operator whose words changed in `/Span <</ActualText (…)>> BDC … EMC` with its share (`_write_fixes`, spans only, never the in-place rewrite of #49).
+- #215: it rewrites each text operator whose words changed with its share, in place (`_write_fixes`, the in-place rewrite of #49: an OCRmyPDF layer's Type0 Identity-H font, new codes added to its ToUnicode map and CIDToGIDMap, Tz set so the word keeps its width). Any other operator, and a share whose letters are more than `max(2 × the word's, the word's + 4)` (`share_fits`), is wrapped in `/Span <</ActualText (…)>> BDC … EMC` instead.
+- Every rewrite is logged in `ocr_text_rewritten` (page → [[old, new]]), which verify.py allows, and nothing else.
+- It runs before `actual_text`, so a heading's spoken text is corrected from the rewritten runs (`corrected_spoken`: its letters lined up with the printed letters, case, spaces, hyphens and ligatures aside) or left out with its reason (`spoken_text` item outcome `removed`). Bookmarks are built from the rewritten text (`elem_text(now=True)`).
+- Language places stay on the source characters: a whole-run tag survives a change in length (`count_fits`); a part tag inside a rewritten run is refused (`language_parts.refused_places`). The same rules hold for #49 page readings and #173 CJK readings.
 - A page whose OCR words match `base` less than 60% (`lib/ocrfix.stale`) is left out and deferred.
 
-The log's `ocr_corrections.pages` records each page (`text_sha256`, `base_sha256`, then `attached`, `changed`, `spans`, `changes`, or `why`), and `page_readings_not_attached` the corrected pages whose AI reading was skipped. `report.py` writes the row and section from it. A session's record keeps the corrections it applied (`ocr_corrections`: page, reviewer, date, fingerprint).
+The log's `ocr_corrections.pages` records each page (`text_sha256`, `base_sha256`, then `attached`, `changed`, `rewritten`, `spans`, `long_shares`, `changes`, or `why`), and `page_readings_not_attached` the corrected pages whose AI reading was skipped. `report.py` writes the row and section from it. A session's record keeps the corrections it applied (`ocr_corrections`: page, reviewer, date, fingerprint).
 
 **Ready to ship.** `lib/glance.py`'s `corrections_waiting` compares the log with the intake's corrections. A correction whose text (`text_sha256`) or starting text (`base_sha256`) is not in the log is waiting for the next apply; one the log left out with both the same is to be corrected again.
 
-verify.py needs nothing new: ActualText spans change neither the page image nor the extracted text.
+verify.py allows exactly the logged rewrites (`_rewritten`; when a language split added marked content, the page's original text with each logged change made in order) and no other text change; the page image must not change.
+
+**The verdict reset.** `record_correction` moves an `approved` verdict to `history`, sets `ocr_text_approved` to null and records `ocr_text_reset` (`date`, `page`, `reviewer`, `action`: saved, edited or removed, and the earlier approval's `reviewer`, `date`, `recorded`), mirrored to `record.json` with review.md's row. `lib/glance.py`'s `ocr_reset_words` gives the plain sentence for Ready to Ship, review.md, report.py and the section (`reset`). The next verdict (`write`) removes `ocr_text_reset`.
+
+**The language step.** `name_languages.py` reads the run's corrections (`corrections_of`: `_intake/intake.json`) and gives them to the finder (`lib/langcands.corrected_words`, spoken `corrected`), which pairs the page's words with the corrected words as `ocrfix.plan` does and reads each word's share; a share of more than one word is one place read as a phrase. A corrected page's AI reading is not read, as apply.py doesn't attach it. With corrections, a live run keeps the decisions of this folder's own run by form key (`carried`) and sends only the new forms; `--reuse` and `--response-file` list new forms as not decided, with no request.
 
 **Only one writer at a time:** the page and `review_ocr.py` take the same lock on `_intake/`, so their writes never interleave. For a finished run, `review_ocr.py` is also refused while a review page of the run is open or an apply runs (`reviews/.lock`). During a first review (`REVIEW=1`, no `record.json` yet) only the `_intake/` lock applies.

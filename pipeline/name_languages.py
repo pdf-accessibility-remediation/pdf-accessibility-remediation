@@ -97,18 +97,31 @@ def marks_for(x, folder, prompt_sha):
     if hashlib.sha256((prompt_sha + text).encode()).hexdigest()[:16] != x['sha256']: return None
     return langreq.marks_of(json.loads(text))
 
-def spoken_of(wo, digest):
-    """What a screen reader speaks on a scanned book: {'forms': {OCR form: reading}, 'pages': {page: reading}}, or None."""
+def spoken_of(wo, digest, corrected=None):
+    """What a screen reader speaks on a scanned book: {'forms': {OCR form: reading}, 'pages': {page: reading},
+    'corrected': {page: {text, base}}}, or None. corrected: a person's corrections of the OCR text (corrections_of)."""
     forms = {it['text']: it['reads'] for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('text') and it.get('reads')}
     pages = {it['page']: it['text'] for it in wo.get('page_readings') or [] if isinstance(it, dict) and isinstance(it.get('page'), int) and it.get('text')}
-    return {'forms': forms, 'pages': pages} if (forms or pages) else None
+    return {'forms': forms, 'pages': pages, 'corrected': corrected or {}} if (forms or pages or corrected) else None
+
+def corrections_of(R):
+    """#215: the corrections of the OCR text a person saved on the review page (RUN_DIR/_intake/intake.json, review/ocr.py),
+    {page: {text, base}}: apply.py writes them into the OCR text, so the finder reads the words they hold (a word OCR
+    missed or garbled). Words only a correction holds are found the next time this step runs over the book; with --reuse
+    or --response-file the forms decided before keep their decisions and new ones are listed as not decided."""
+    if not R: return {}
+    try: it = json.load(open(os.path.join(R, '_intake', 'intake.json'), encoding='utf-8'))
+    except (OSError, ValueError): return {}
+    xs = ((it.get('review') or {}).get('ocr_corrections') or []) if isinstance(it, dict) else []
+    return {x['page']: {'text': x['text'], 'base': x.get('base')} for x in xs if isinstance(x, dict) and isinstance(x.get('page'), int)
+            and not isinstance(x.get('page'), bool) and isinstance(x.get('text'), str) and x['text'].strip()}
 
 def candidates(args, wo):
     """(places, words, doc_lang, how): the audit's, found again over spoken text on a scanned book, plus existing tags."""
     doc_lang = ((wo.get('document') or {}).get('lang')) or ''
     path = os.path.join(args.audit_dir, 'lang_candidates.json')
     saved = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else None
-    sp = spoken_of(wo, None)
+    sp = spoken_of(wo, None, corrections_of(getattr(args, 'run_dir', None)))   # #215; callers without a run folder: none
     PL = None
     rules, note = langcands.rules_from_env(grow=args.grow)
     # an audit made before #150 (version 1), or with other rules, is found again with today's (03 §2.1, review 02 M4):
@@ -464,6 +477,11 @@ def main():
     done = json.load(open(run_path, encoding='utf-8')) if os.path.exists(run_path) else {}
     reuse_ok = done.get('model') == model and done.get('prompt_sha256') == prompt_sha and (not done.get('response_from') or done.get('own_reply'))   # #151: this folder's own replay too
     answered = reusable(done) if reuse_ok else {}
+    carry = {}                                         # #215: after a person's correction of the OCR text, the forms this
+    if reuse_ok and corrections_of(R):                 # folder's own run decided keep their decisions, never asked or paid again;
+        by_key_ = done.get('decisions') or {}          # only the forms the corrected words hold are sent (estimate, limits, as ever)
+        carry = {f['id']: by_key_[form_key(f)] for f in sent if form_key(f) in by_key_}
+        sent = [f for f in sent if f['id'] not in carry]
     # #159 (Language step: words over the 5,000-form limit are never tagged or shown): the dollar fill. Forms are sent in
     # their order (kinds, then pages) while the step's worst case fits the smaller of its own limit and the room left in
     # the PDF's (review 29 M4); the rest is held back and shown, never the step refused or left out whole for its cost.
@@ -473,7 +491,7 @@ def main():
     sent, more = fill(sent, {'title': title, 'language': doc_lang}, words, prompt, prompt_sha, answered, pin, pout, room, pbook)
     if more: held, held_why = more + held, 'dollars'
     sent_ids = {x['id'] for x in sent}
-    written = [f for f in fs if f['id'] in local or f['id'] in sent_ids]
+    written = [f for f in fs if f['id'] in local or f['id'] in sent_ids or f['id'] in carry]
     reqs = langreq.requests({'title': title, 'language': doc_lang}, sent, words)
     todo = []
     for n, r in enumerate(reqs, 1):
@@ -498,6 +516,7 @@ def main():
         kept = {} if over_cap else costs.kept_refusal(R, 'language', new)      # decide.py's "left out" survives this dry run
         json.dump({**new, **({'refused': {'why': 'cap', 'words': f'The language step could cost up to ${worst:.2f}, more than its limit of ${args.max_usd:.2f}.'}} if over_cap else kept)},
                   open(est_path, 'w', encoding='utf-8'), indent=1)
+    if carry: print(f'language step: {len(carry)} word form{"" if len(carry) == 1 else "s"} decided before the correction of the OCR text kept (no AI request)')
     print(f'language step: {len(fs)} forms ({len(local)} decided by the reading rule; {len(held)} held back{" by the dollar limit" if held_why == "dollars" else " by LANGUAGE_MAX_FORMS" if held else ""}); '
           f'{len(sent)} in {len(todo)} requests ({len(todo) - len(send)} answered before) · {model}')
     if send: print('language step: ' + costhistory.terminal_line(est['expected']))
@@ -547,10 +566,12 @@ def main():
         if f['id'] not in dec and f['id'] not in reasons: reasons[f['id']] = 'failed'
     reasons = {i: c for i, c in reasons.items() if i not in dec}
     rec['decisions'] = {form_key(by_id[i]): v for i, v in dec.items() if i in by_id}     # the AI's only: the rule's are under `local`
+    rec['decisions'].update({form_key(f): carry[f['id']] for f in fs if f['id'] in carry})   # #215: the AI's, from this folder's run before
+    if carry: rec['carried'] = len(carry)
     rec['dropped'] = dropped[:DROPPED_KEPT]; rec['dropped_count'] = len(dropped)
     rec['not_decided'] = sum(1 for f in sent if f['id'] not in dec)          # cut off, invalid, or never sent: listed for a person
     json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    merge(R, wo_path, written, {**dec, **local}, rec, held=held, contexts=contexts_of(written, words, reqs), readings=readings, reasons=reasons)
+    merge(R, wo_path, written, {**dec, **carry, **local}, rec, held=held, contexts=contexts_of(written, words, reqs), readings=readings, reasons=reasons)
     out('done')
     print(f'language step: {len(dec)} of {len(sent)} forms decided by the AI ({rec["not_decided"]} not decided), {len(local)} by the reading rule'
           f' · ${rec["cost_usd"]:.4f} spent on this step')
