@@ -437,6 +437,24 @@ def test_review_md_names_the_pages_who_corrected_them_and_what_changed(tmp_path)
     assert 'qnick → quick' in md and 'lazy → la/zy' in md                         # a "|" typed in a word can't end the table cell
     assert json.load(open(R / 'record.json'))['apply']['ocr_corrections']['pages'][0]['attached'] is True
 
+def test_review_md_counts_the_missed_words_in_gaps_and_names_pages_with_one_off_print(tmp_path):
+    """"over" was missed with a gap left for it; "big" at a line's end has no word after it, so it goes with "brown"."""
+    R, A = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A.mkdir()
+    src = cjk_layer(str(tmp_path / 'src.pdf'), lines=[['The', 'quick', 'brown'], ['fox', 'jumpd', 'over', 'it']], spaced=True, missed={(1, 2)})
+    t = O.Text(src); base = t.flow(1); t.close()
+    j = tmp_path / 'intake.json'
+    j.write_text(json.dumps({'review': {'ocr_corrections': [{'page': 1, 'text': 'The quick brown big\nfox jumpd over it', 'base': base,
+                                                             'reviewer': 'Kim', 'date': '2026-12-03'}]}}))
+    (R / 'workorder.json').write_text(json.dumps({'source': {'file': 'src.pdf'}}))
+    run('apply.py', src, R / 'workorder.json', R / 'book.pdf', APPLY_OCR_CORRECTIONS=str(j))
+    run('verify.py', src, R / 'book.pdf')
+    r, = json.load(open(str(R / 'book.pdf') + '.log.json'))['ocr_corrections']['pages']
+    assert r['missed_words'] == [['jumpd', 'over']] and r['off_print_words'] == [['brown', 'brown big']]
+    run('report.py', R, A, '--keep')
+    row = (R / 'review.md').read_text(encoding='utf-8').split('| OCR text corrected by a person |')[1].split('\n')[0]
+    assert ', 1 word the OCR missed written in the gap it left, where it is printed' in row
+    assert ', words the OCR missed with no gap for them written with the word before (a search highlights that word): PDF 1;' in row
+
 # ------------------------------------------------------------------ Review Again: the intake goes to apply.py
 def test_review_again_names_the_intake_to_apply_when_it_has_corrections(tmp_path, monkeypatch):
     R = str(tmp_path / 'run'); p = S.P(R); os.makedirs(p['sessions']); os.makedirs(os.path.join(R, '_intake'))

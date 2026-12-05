@@ -459,6 +459,9 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
   work order). With corrections, a live run keeps the decisions of this folder's own run by word form and sends only the
   new forms, through the estimate and limits; `--reuse` or a saved reply sends nothing and lists the new forms as not
   decided. Either way the new forms appear under "Languages" as not decided, and "Language Tags" reads Not Reviewed.
+  On the review page, the forms only a correction holds are found as soon as the correction is saved, with no request:
+  they are listed under "Found in Corrections" ("No AI suggestion") for a person to decide, and "Add a Word Form" finds
+  them too ([OCR text review](review-ocr.md#correcting-a-pages-text)).
 - **More word forms after the estimate hold the review.** The estimate is made before the work order, from the words the
   audit found under the PDF's own language setting. After the work order the step finds its words again, and the set can
   change: the work order names a different language and one of the two is Chinese, Japanese or Korean (in such a document
