@@ -278,16 +278,18 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   `list_cannot_move`). Before anything is written: at least 90% of the lines must sit on the margin or an indent
   step, an entry read longer than 12 lines (its lines misread) keeps its old paragraphs and counts against the 10% below,
   and the book is planned again with the rebuilt paragraphs in place, which must
-  then take the section (the same count, signal and length tests as any section) and tag every rebuilt entry (in a
-  bibliography: give each a `BibEntry`); the one exception is a paragraph after the section's last entry that reads as a
-  contributor's note, which stays a plain paragraph. An entry whose run also holds part of
+  then take the section (the same count, signal and length tests as any section; a rebuilt paragraph counts as lined up,
+  since the read placed it) and tag every rebuilt entry (in a bibliography: give each a `BibEntry`). Two exceptions: a
+  paragraph after the section's last entry that reads as a contributor's note stays a plain paragraph, and a few entries
+  the re-plan leaves untagged (a year alone, a subheading read as an entry) stay plain paragraphs too, counted with the
+  entries not moved under the same 10% and recorded (`not_tagged`, `not_tagged_entries` with why). An entry whose run also holds part of
   another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
   rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
   fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged, each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
   `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
   the result's own characters and tag tree, from the first entry tag to the last: every printed entry must sit wholly in
   one entry tag, no tag may hold two, no run may be held twice, and entries in no entry tag may not outnumber those
-  apply recorded as not moved (each failure is a back-matter problem).
+  apply recorded as not moved or not tagged (each failure is a back-matter problem).
 - It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
   entry, now under its `BibEntry`. `verify.py`'s `backmatter` section counts the `BibEntry` and `Index` tags and checks
   where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the

@@ -1158,3 +1158,34 @@ def test_running_heads_and_page_numbers_inside_the_section_stand_alone():
     assert [k for k, _ in kinds].count('head') == 4 and [k for k, _ in kinds].count('entry') == 12, kinds
     assert all(len({u for u, _, _ in e['parts']}) == 1 for e in rd['entries'])     # nothing joined to a neighbour
     assert not BM.EDGE_HEAD.match('indexfossils,23') and not BM.EDGE_NUM.match('civil')
+
+
+def test_the_replan_takes_paragraphs_read_from_the_lines_as_lined_up():
+    """The re-plan's tests for a rebuilt section are count, signal and length: a paragraph apply.py rebuilt from the lines
+    (`read`) holds one printed entry, lined up by that read, whatever alignment() makes of its characters (Samples T3, T5,
+    T28: refused still_refused / entries_not_aligned when the two readings differed)."""
+    first = [[(90, c[:20]), (72, c[20:])] for c in CITES]                  # first-line indents: alignment() reads them misaligned
+    rows = [(blk('head', 'H1', level=1), 'References')] + [(blk('entry'), c) for c in CITES]
+    chars = [[]] + stack(*first)
+    r = cplan(rows, chars)
+    assert not r['sections'] and r['refused'][0]['why'] == 'entries_not_aligned'
+    rows = [(blk('head', 'H1', level=1), 'References')] + [({**blk('entry'), 'read': True, 'rebuilt': True}, c) for c in CITES]
+    r = cplan(rows, chars)
+    assert r['sections'] and r['sections'][0]['wrap'] == [1, 2, 3, 4, 5, 6]
+
+
+def test_an_entry_the_replan_leaves_untagged_is_recorded_not_refused(tmp_path):
+    """Samples T2, T3: a year alone on the margin, read as an entry of its own, one of many, too short to wrap: the section is
+    written, that paragraph left plain and recorded (`not_tagged`, with why), within the 10% of entries not moved."""
+    cites = [f'Author{n}, A. {1950 + n}. A Study of Things, Part {n}. Honolulu: Press.' for n in range(14)]
+    lines = []
+    for n, c in enumerate(cites):
+        lines += [c[:34], (18, c[34:])]
+        if n == 6: lines += ['1931']
+    P = lambda xs: {'S': 'P', 'lines': xs, 'page': 4}
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [P(lines[k:k + 5]) for k in range(0, len(lines), 5)]
+    out, log, ver = go(tmp_path, book(str(tmp_path / 'a.pdf'), 4, bl))
+    bm = log['backmatter']; rb = (bm.get('rebuilt') or [{}])[0]
+    assert bm['bib_entries'] == 14, json.dumps(bm)[:1500]
+    assert ver['backmatter']['problems'] == 0, ver['backmatter']
+    assert rb.get('not_tagged') == 1 and rb['not_tagged_entries'][0]['why'] == 'too_short', rb

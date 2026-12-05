@@ -5746,6 +5746,7 @@ def _trim(h, lo, hi, under, E=frozenset()):
     return hi
 BM_NOWRAP = set()                                # paragraphs a rebuild made for a subheading between entries: never wrapped
 BM_REBUILT = set()                               # paragraphs a rebuild left as entries (new or kept): its section's own, never cut by R3's run rule
+BM_READ = set()                                  # of those, the new ones: one printed entry each, read from the lines (lined up by the read)
 def _bm_collect():
     """The blocks lib/backmatter reads (headings, paragraphs and list bodies, in document order), their elements, the
     running heads left out, and text(i)."""
@@ -5774,7 +5775,7 @@ def _bm_collect():
         elif ((t == 'P' or t == 'LBody') and og not in has_block) or lbl_only:
             blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
                            'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP or lbl_only else {}),
-                           **({'rebuilt': True} if og in BM_REBUILT else {})}); belem.append(n)
+                           **({'rebuilt': True} if og in BM_REBUILT else {}), **({'read': True} if og in BM_READ else {})}); belem.append(n)
     TX = {}
     def etext(e):
         if e.objgen not in TX: TX[e.objgen] = elem_gaptext(e)   # spaces from gaps: words drawn as runs of their own read apart
@@ -5998,7 +5999,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                 head_ = g_[0] == 'new' and ents[g_[1]]['kind'] == 'head'
                 vb.append({'kind': 'entry', 'level': None, 'style': 'P', 'custom': False, 'spoken': False,
                            'page': next((c['pg'] for c in cs if c.get('pg')), b.get('page')),
-                           **({'nowrap': True} if head_ else ({} if g_[0] == 'new' and g_[1] in xonly else {'rebuilt': True}))}); vc.append(cs)
+                           **({'nowrap': True} if head_ else ({} if g_[0] == 'new' and g_[1] in xonly else {'rebuilt': True})),
+                           **({'read': True} if g_[0] == 'new' and not head_ else {})}); vc.append(cs)
                 vg[len(vb) - 1] = g_
         vt, orig_of = {}, {id(b): i for i, b in enumerate(blocks)}
         def vtext(i, vb=vb, vc=vc, vt=vt, orig_of=orig_of):
@@ -6016,11 +6018,15 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         left = mine - took                           # a rebuilt paragraph left untagged: allowed only after the section's last
         if left and cd['kind'] == 'bib' and took and min(left) > max(took) and all(backmatter.bio_like(vtext(i)) for i in left):
             xonly = xonly | {vg[i][1] for i in left if vg[i][0] == 'new'}; left = set()   #   entry, reading as a contributor's note
+        nt = [{'page': vb[i].get('page'), 'chars': len(vtext(i)), 'starts': vtext(i)[:40],
+               'why': 'outside_section' if i not in hit['members'] else 'too_short' if not backmatter.wrappable(vtext(i))
+                      else 'before_first_citation' if i < min(took or [i + 1]) else 'not_lined_up'} for i in sorted(left)]
+        if left and len(left) + len(stay) <= backmatter.REBUILD_REFUSED_MAX * len(ents):   # a few the re-plan leaves out (a
+            rec.update(not_tagged=len(left), not_tagged_entries=nt[:20]); left = set()     #   subheading, a year alone): plain
+                                                     #   paragraphs, counted with the entries not moved under the same 10%
         if left:                                     # every rebuilt entry tagged in the section planned again, or nothing is written
             fail('section_cut', entries=n_ent, taken=len(mine & took),
-                 not_tagged=[{'page': vb[i].get('page'), 'chars': len(vtext(i)), 'starts': vtext(i)[:40],
-                              'why': 'outside_section' if i not in hit['members'] else 'too_short' if not backmatter.wrappable(vtext(i))
-                                     else 'before_first_citation' if i < min(took or [i + 1]) else 'not_lined_up'} for i in sorted(left)[:5]]); continue
+                 not_tagged=nt[:5]); continue
         todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly))
     for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
         def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
@@ -6045,6 +6051,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             newp[g_] = np_
             if ents[g_[1]]['kind'] == 'head': BM_NOWRAP.add(np_.objgen)
             elif g_[1] not in xonly: BM_REBUILT.add(np_.objgen)
+            if ents[g_[1]]['kind'] != 'head': BM_READ.add(np_.objgen)
         repl_of = collections.defaultdict(list)
         for g_, mm in groups: repl_of[mm].append(g_)
         lst_of = {m: li for li in lists.values() for m in li['blocks']}

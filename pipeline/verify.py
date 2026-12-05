@@ -852,8 +852,9 @@ def _bm_rebuilt_check(doc):
             held[next(iter(ets))].add(ei)
         merged = sum(1 for v in held.values() if len(v) > 1)
         if merged: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{merged} tags hold two printed entries'})
-        if loose > (r.get('cannot_move') or 0):
-            probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{loose} printed entries in no entry tag ({r.get("cannot_move") or 0} recorded)'})
+        allowed = (r.get('cannot_move') or 0) + (r.get('not_tagged') or 0)   # entries not moved, and those the re-plan left untagged
+        if loose > allowed:
+            probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{loose} printed entries in no entry tag ({allowed} recorded)'})
         out_.append({'kind': r['kind'], 'heading': r['heading'], 'pages': r['pages'], 'printed_entries': sum(1 for e in rd['entries'] if e['kind'] == 'entry'),
                      'entry_tags': len(held), 'not_moved': loose, 'problems': probs})
     return out_

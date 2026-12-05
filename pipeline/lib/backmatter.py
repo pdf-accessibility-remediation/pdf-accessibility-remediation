@@ -518,6 +518,8 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
         None when refused (entries_not_aligned, or too_few_entries for a short section that doesn't qualify)."""
         if chars is None: return es, set(es), None
         al = alignment([chars(e) for e in es])
+        for n_, e in enumerate(es):                 # a paragraph apply.py rebuilt from the lines holds one printed entry, lined up
+            if blocks[e].get('read'): al[n_] = {**al[n_], 'first': 'start', 'starts': 0, 'hangs': True, 'complete': True}   # by that read
         k = k0 = len(es)
         while k and (bio_like(tx(es[k - 1])) or not al[k - 1]['hangs']): k -= 1
         cut = sum(1 for e in es[k:] if AUTHOR_LEAD.match(norm(tx(e))) and bib_signal(tx(e)) and not bio_like(tx(e)))
