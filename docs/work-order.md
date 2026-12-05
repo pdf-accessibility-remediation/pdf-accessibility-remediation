@@ -259,15 +259,20 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's, the page's top and foot lines (a heading over both columns, a page number under them) not counted; a line set across the gutter stays one line, in the column where it starts): a
   bibliography entry starts at a line on its column's margin and runs through the lines indented under it; an index
   main entry starts on the margin, a subentry one indent step in, and turnover lines a further step (with a single
-  step, an indented line after one that ends on a page reference is a subentry, else a turnover). Each printed entry
+  step, an indented line after one that ends on a page reference is a subentry, else a turnover). A scanned page column
+  set at a slant (its left edges drifting down the page) is measured along its slope: the slope, up to 3 points per 100,
+  that brings at least 3 more of its lines onto one margin than the column as it is. Each printed entry
   then becomes one paragraph of its own (main entries and subentries alike, all under the one `Index`), at the place of
-  the paragraph it starts in, with the marked content moved, never changed; a paragraph left empty is removed, and the
+  the paragraph it starts in, with the marked content moved, never changed (a run, annotation or tag with no page of its
+  own, moved under a paragraph set on another page, is given its page); a paragraph left empty is removed, and the
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
-  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry. An author-date list (the author on the margin, each work one step in and led by its year, its
+  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it. An author-date list (the author on the margin, each work one step in and led by its year, its
   turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
   12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
   the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
-  "1969d.", "trans. (1967)") starts an entry and counts as lined up. When the authors' names are tagged as headings, a line left of the years' column
+  "1969d.", "trans. (1967)") starts an entry and counts as lined up. In a hanging-indent list with two indent steps
+  where more lines sit at the second (the turnovers, with a list set less deeply in elsewhere in the section), the
+  second step is the turnovers': its lines line up and continue their entry, year-led or not. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
   an entry. A page whose content order goes back up the page (an OCR layer written column by column), or goes back to a column after a later one (a layer that alternates between the columns a few lines at a time), is read top to
   bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry. A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
@@ -277,8 +282,10 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   then taken in, and must be in the section planned again), the items hold only labels and bodies, nothing in it carries
   spoken text, alt text, an ID a table's header cells name, or a second language, and every part of it moves (else the section stays as it was, the
   reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
-  `list_cannot_move`). Before anything is written: at least 90% of the lines must sit on the margin or an indent
-  step, an entry read longer than 12 lines (its lines misread) keeps its old paragraphs and counts against the 10% below,
+  `list_cannot_move`). A list the work order flattened (its list and item tags made `Div`, its labels `Span`) is read
+  as the list it was and taken apart the same way, so a label's text moves with its entry; one that doesn't qualify
+  is rebuilt paragraph by paragraph, as before, and refuses nothing. Before anything is written: at least 90% of the lines must sit on the margin or an indent
+  step, an entry read longer than 12 lines (45 in an index, where a run-in entry may fill a column; its lines misread) keeps its old paragraphs and counts against the 10% below,
   and the book is planned again with the rebuilt paragraphs in place, which must
   then take the section (the same count, signal and length tests as any section; a rebuilt paragraph counts as lined up,
   since the read placed it) and tag every rebuilt entry (in a bibliography: give each a `BibEntry`). Two exceptions: a

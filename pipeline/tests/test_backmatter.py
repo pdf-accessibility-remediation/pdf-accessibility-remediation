@@ -223,10 +223,11 @@ def test_running_heads_are_neither_headings_nor_entries():
 # ------------------------------------------------------------------ apply.py + verify.py on made-up PDFs
 def lit(t): return '(' + t.replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)') + ')'
 
-def book(path, npages, blocks, groups=None, rolemap=None, form=False):
+def book(path, npages, blocks, groups=None, rolemap=None, form=False, mcr_pg=True):
     """A tagged PDF of npages pages. blocks: [{'S', 'text' (one run) or 'lines' (one run each), 'page', 'in' (a key of groups, or
     another block's 'key'; default the Document), 'key'}]. groups: {key: {'S', 'in'}}, each placed where its first block is.
-    form: each page's text drawn inside one form XObject, its runs marked by MCRs with /Stm (as OCRmyPDF's text layer)."""
+    form: each page's text drawn inside one form XObject, its runs marked by MCRs with /Stm (as OCRmyPDF's text layer);
+    mcr_pg=False: those MCRs carry no /Pg (each takes its element's page, as an auto-tagger wrote them: Sample T14)."""
     pdf = pikepdf.new()
     helv = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
     pages = [pdf.add_blank_page(page_size=(612, 792)) for _ in range(npages)]
@@ -243,7 +244,10 @@ def book(path, npages, blocks, groups=None, rolemap=None, form=False):
     mc = {p: [] for p in range(1, npages + 1)}
     forms = {p: pdf.make_stream(b'') for p in range(1, npages + 1)} if form else {}
     def kid(m, pg):
-        return pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=pages[pg - 1].obj, Stm=forms[pg], MCID=m) if form else m
+        if not form: return m
+        d = pikepdf.Dictionary(Type=pikepdf.Name.MCR, Stm=forms[pg], MCID=m)
+        if mcr_pg: d.Pg = pages[pg - 1].obj
+        return d
     for b in blocks:
         pg = b.get('page', 1); par = el(b.get('in'), pg)
         if b['S'] is None:                             # text drawn straight into its container (no element of its own)
@@ -798,6 +802,52 @@ def test_read_entries_reads_index_steps_and_two_columns():
     r = BM.read_entries('index', units, _txt)
     assert [e['lines'] for e in r['entries']] == [1, 1, 2, 1, 1, 2, 1] and r['fit'] == 1.0   # one turnover alone is no step
 
+def test_an_index_entry_carried_over_a_page_goes_on_past_the_next_page_s_running_head():
+    """Sample T11: "Newspapers. See …" ends a page and goes on atop the next, under that page's running head ("INDEX",
+    kept as a paragraph of its own). The head is a paragraph of its own, and the turnovers after it stay with their
+    entry, so apply (which leaves a running head's paragraph out) and verify (which reads it) read the same entries."""
+    p1 = [('abalone, 12, 45', 60, 100), ('Abe, Kenji, 88', 60, 112), ('adzes, 101', 60, 124),
+          ('Newspapers. See Alta California; Au', 60, 136), ('Okoa; Hawaiian Gazette', 72, 148)]
+    p2 = [('INDEX', 200, 80), ('Polynesian; Weekly Argus', 72, 100), ('Oahu, 12', 60, 112), ('ohia, 33', 60, 124), ('Olaa, 4', 60, 136)]
+    r = BM.read_entries('index', _words([(t, x, y, 50) for t, x, y in p1] + [(t, x, y, 51) for t, x, y in p2]), _txt)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == [('entry', 1)] * 3 + [('entry', 3), ('head', 1)] + [('entry', 1)] * 3
+    no_head = [(t, x, y, 51) for t, x, y in p2 if t != 'INDEX']
+    r2 = BM.read_entries('index', _words([(t, x, y, 50) for t, x, y in p1] + no_head), _txt)
+    assert [(e['kind'], e['lines']) for e in r2['entries']] == [('entry', 1)] * 3 + [('entry', 3)] + [('entry', 1)] * 3
+
+def test_a_run_in_index_entry_longer_than_twelve_lines_is_rebuilt_too(tmp_path):
+    """Sample T14: "Japanese National Railways" runs 13 lines (one indent step, its turnovers run in). The 12-line limit
+    (a misread author-date list) is a bibliography's; an index entry moves up to REBUILD_LINES_MAX_INDEX lines."""
+    short = [(0, f'{w}, {10 + k}, {40 + k}') for k, w in enumerate(['abalone', 'Abe, Kenji', 'adzes', 'agriculture', 'Ainu'])]
+    long_ = [(0, 'Japanese National Railways, 2, 4; accidents,')] + [(12, f'{30 + k}; topic number {k} of the rail-') for k in range(11)] + \
+            [(12, 'ways, 99')]
+    tail = [(0, f'{w}, {50 + k}') for k, w in enumerate(['Kauai', 'Kona', 'Lanai', 'Maui', 'Molokai', 'Niihau'])]
+    ls = short + long_ + tail
+    paras = [ls[0:7], ls[7:13], ls[13:19], ls[19:]]                       # an auto-tagger's paragraphs, cut across the entries
+    bl = BODY + [{'S': 'H1', 'text': 'Index', 'page': 4}] + [{'S': 'P', 'lines': p_, 'page': 4} for p_ in paras]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    out, log, ver = go(tmp_path, src)
+    (r,) = log['backmatter']['rebuilt']
+    assert r['kind'] == 'index' and r['entries'] == 12 and 'cannot_move' not in r, r
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_bibliography_whose_turnovers_sit_at_the_second_step_reads_them_as_turnovers():
+    """Sample T11: the citations' turnovers 18 points in, and an archive list at the end set 9 points in, so the 18-point
+    turnovers are the second step found. The step more lines sit on is the turnover step: they line up, and a turnover
+    that opens with a year ("1969.") stays with its entry (the repeated-author rule is for a rarer, deeper step)."""
+    cites = [('Areen, Ernst. Kalmar laroverks byggnadshistoria. In', 60, 0), ('Storskolen i Kalmar, edited by Albin Roosval,', 78, 0),
+             ('vol. 1, pp. 101-168. Kalmar: Appeltoffs,', 78, 0), ('1923-1924.', 78, 0), ('Barrere, Dorothy B. The Kumuhonua Legends.', 60, 0),
+             ('Pacific Anthropological Records, no. 3. Honolulu:', 78, 0), ('1969.', 78, 0), ('Baxley, H. Willis. What I Saw on the', 60, 0),
+             ('West Coast. New York: D. Appleton, 1865.', 78, 0), ('Bille, Steen Anderson. Extract from the Report.', 60, 0),
+             ('Translated by F. Banning. Friend, 1863,', 78, 0), ('pp. 2-3; 2 March 1863, pp. 18-20.', 78, 0)] * 3
+    archive = [('Landsarkivet. Husforhorslangder, Kalf forsamling,', 60, 0), ('Alvsborgs lan, 1850-1880.', 69, 0),
+               ('Bishop Museum Library. Fornander Collection;', 60, 0), ('Kalanianaole Collection.', 69, 0)]
+    rows = [(t, x, 100 + 11 * k, 50 + k // 40) for k, (t, x, _) in enumerate(cites + archive)]
+    rows = [(t, x, 100 + 11 * (k % 40), pg) for k, (t, x, _, pg) in enumerate(rows)]
+    r = BM.read_entries('bib', _words(rows), _txt)
+    assert r['fit'] >= BM.ALIGN_MIN, r['fit']
+    assert [e['lines'] for e in r['entries']] == [4, 3, 2, 3] * 3 + [2, 2]
+
 def test_read_entries_finds_a_subheading_between_entries_and_refuses_ragged_lines():
     rows = HANG[:4] + [('Archival sources', 90, 148)] + [(t, x, y + 24, ) for t, x, y in HANG[4:]]
     r = BM.read_entries('bib', _words([(t, x, y, 50) for t, x, y in rows]), _txt)
@@ -841,6 +891,30 @@ def test_verify_reads_a_rebuilt_section_itself_and_catches_tampering(tmp_path, t
     assert v['problems'] >= 1, v
     whys = ' '.join(p['why'] for r in v['rebuilt'] for p in r['problems'])
     assert {'dropped': 'in no entry tag', 'merged': 'hold two printed entries', 'twice': 'held twice'}[tamper] in whys, whys
+
+def test_an_entry_carried_over_a_page_keeps_its_runs_on_their_page(tmp_path):
+    """Sample T14: the text drawn in each page's form, its MCRs with no /Pg; an entry begun at the foot of page 4 goes on
+    in page 5's first paragraph. Its rebuilt paragraph is set on page 4, so the runs moved from page 5 are given page 5
+    (else they read as page 4's, and verify finds the entry split)."""
+    paras = MISALIGNED[:4] + [[(18, 'A Reader. New York: Hill.'), (0, 'Evans, R. 1975. The Sea Wall.'), (18, 'London: Grey Books.'),
+                                (0, 'Fox, A. 1980. Rivers.'), (18, 'Hilo: Bay Press.')]]
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': pg} for ls, pg in zip(paras, [4, 4, 4, 5, 5])]
+    src = book(str(tmp_path / 'a.pdf'), 5, bl, form=True, mcr_pg=False)
+    out, log, ver = go(tmp_path, src)
+    assert ver['backmatter']['problems'] == 0, ver['backmatter']
+    assert all(r['printed_entries'] == r['entry_tags'] for r in ver['backmatter']['rebuilt']) and log['backmatter']['rebuilt']
+    with pikepdf.open(out) as pdf:
+        pidx = {p_.obj.objgen: i + 1 for i, p_ in enumerate(pdf.pages)}
+        fpg = {pdf.pages[i].obj.Resources.XObject.Fm0.objgen: i + 1 for i in range(len(pdf.pages))}
+        def walk(n, inh, bad):
+            pg = pidx.get(n.Pg.objgen) if '/Pg' in n else inh
+            for k in (list(n.K) if isinstance(n.get('/K'), pikepdf.Array) else [n.K] if '/K' in n else []):
+                if isinstance(k, pikepdf.Dictionary) and '/S' in k: walk(k, pg, bad)
+                elif isinstance(k, pikepdf.Dictionary) and '/Stm' in k:
+                    kp = pidx.get(k.Pg.objgen) if '/Pg' in k else pg
+                    if kp != fpg[k.Stm.objgen]: bad.append((int(k.MCID), kp, fpg[k.Stm.objgen]))
+            return bad
+        assert walk(pdf.Root.StructTreeRoot, None, []) == []
 
 def test_an_indented_subheading_between_entries_leaves_the_entry_above_it_complete():
     """fishers (PDF 245): "Published Sources cited in Western languages", indented, between two entries."""
@@ -907,6 +981,31 @@ def test_a_list_carrying_spoken_text_is_never_dissolved(tmp_path):
     assert bm['bib_entries'] == 0 and not bm.get('rebuilt')
     assert [r['rebuild']['why'] for r in bm['refused'] if r.get('rebuild')] == ['list_spoken_text']
     assert shape(out) == shape(src)
+
+def test_a_list_the_work_order_flattened_is_still_dissolved_with_its_labels(tmp_path):
+    """Sample T18: the work order flattened the auto-tagger's list (L and LI to Div, Lbl to Span), a label's Span left under
+    a Div held a line of an entry; the rebuild takes the flattened list apart as the list it was, labels and all."""
+    src = book(str(tmp_path / 'a.pdf'), 4, _ad_list())
+    with pikepdf.open(src) as pdf:
+        L = next(e for e in pdf.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == pikepdf.Name.L)
+        wo = {'flatten': [{'obj': f'{L.objgen[0]} {L.objgen[1]}'}]}
+    out, log, ver = go(tmp_path, src, wo)
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 5 and not bm['refused'], json.dumps(bm)
+    (r,) = bm['rebuilt']
+    assert r['entries'] == 5 and r['lists_dissolved'] == 1 and 'cannot_move' not in r
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 5]      # no Div or Span of the list left behind
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
+
+def test_a_column_set_at_a_slant_is_measured_along_its_slope():
+    """Sample T18: a scanned index page whose margin drifts 4 points from top to foot; main entries near the foot still
+    read as on the margin, sub-entries as one indent step. A straight column reads the same."""
+    lv_ = [0, 1, 1, 0, 1, 0, 0, 1, 1, 1, 0, 1, 0, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0, 0]
+    for slope in (0.01, -0.01, 0.0):
+        lines = [{'pg': 5, 'col': 0, 'x': 72 + 10 * v + slope * 15 * k, 'top': 100 + 15 * k} for k, v in enumerate(lv_)]
+        lv, n = BM._levels(lines)
+        assert (lv, n) == (lv_, 1), slope
+    assert BM._slant(lines) == 0.0
 
 # ------------------------------------------------------------------ review 08 §3 A: numbered and nested lists (Sample T1, T15)
 def test_read_entries_keeps_a_numbered_list_s_margin_turnovers_with_their_entry():

@@ -2485,6 +2485,7 @@ def op_flatten(spec):
         elif t in ('LBody', 'TD', 'TH'): new = 'Div' if any(is_elem(k) and mapped(S(k)) in BLOCK | {'Div'} for k in kids(n)) else 'P'
         elif t == 'Lbl': new = 'Span'
         else: return
+        FLAT_ORIG[n.objgen] = t                      # the back-matter rebuild reads a flattened list as the list it was
         n.S = pikepdf.Name('/' + new)
         if '/A' in n: del n['/A']                    # list / table attributes no longer apply
     done = set()
@@ -2547,6 +2548,7 @@ def point_at(el, ks, epg):
         elif is_objr(k) and '/StructParent' in k.Obj: pt_set_key(int(k.Obj.StructParent), el)
         elif is_mcr(k) and isinstance(k.get('/Stm'), pikepdf.Stream) and '/MCID' in k: form_slot_set(k, el)   # #166
 FLATTENED = set()                             # everything inside a list or table the work order flattened
+FLAT_ORIG = {}                                # of those, each list or table part's type before it was flattened (objgen: type)
 LIST_RULE = set()                             # lists the one-item list rule turned into paragraphs
 def op_list_rule(_spec=None):
     """One-item lists that are really paragraphs: OpenDataLoader sometimes takes a paragraph's first word ("as", "at",
@@ -5687,6 +5689,11 @@ BM_HOLDERS = {'Document', 'Part', 'Art', 'Sect', 'Div'} | set(GROUPING)
 def _bm_type(n):
     t = mapped(S(n))
     return t if t in STANDARD_TYPES or t in BM_HEADS else S(n)
+def _bm_listtype(n):
+    """_bm_type, but a list part the work order flattened (op_flatten: L and LI to Div, Lbl to Span, LBody to P or Div)
+    reads as the part it was: the rebuild takes such a list apart like an auto-tagger's (Sample T18: a label left in a
+    Span under a Div held an index entry's last page number)."""
+    return FLAT_ORIG.get(n.objgen) or _bm_type(n)
 def _bm_record_targets(wrapped, slices=None):
     """The records whose parent (as verify finds it) is about to change: (record, new parent type). An entry about to be
     wrapped gives BibEntry; a record whose element is itself a direct kid of an index holder, inside the slice about to be
@@ -5807,14 +5814,15 @@ def _bm_lists(E, belem):
     written). Returns ({outermost L objgen: {'L', 'first': its first paragraph, 'blocks', 'lang'}}, paragraphs after the
     section to take in, None) or (None, None, why)."""
     bidx, Es = {e.objgen: i for i, e in enumerate(belem)}, set(E)
-    lists, extra = {}, set()
+    lists, extra, plain = {}, set(), set()
     CHAIN = ('L', 'LI', 'LBody', 'Lbl', 'P')
+    T_ = _bm_listtype
     def top(e):                                      # the outermost L above a list paragraph
         cur, found = e, None
         for _ in range(12):
             par = parent_of.get(cur.objgen)
-            if not isinstance(par, pikepdf.Dictionary) or _bm_type(par) not in CHAIN: break
-            if _bm_type(par) == 'L': found = par
+            if not isinstance(par, pikepdf.Dictionary) or T_(par) not in CHAIN: break
+            if T_(par) == 'L': found = par
             cur = par
         return found
     global BM_HDR
@@ -5829,23 +5837,23 @@ def _bm_lists(E, belem):
         if bad(L): return 'list_spoken_text'
         langs.add(str(L.get('/Lang', '')))
         for li in kids(L):
-            if not is_elem(li) or _bm_type(li) != 'LI': return 'list_shape'
+            if not is_elem(li) or T_(li) != 'LI': return 'list_shape'
             if bad(li): return 'list_spoken_text'
             langs.add(str(li.get('/Lang', '')))
             for part in kids(li):
-                if not is_elem(part) or _bm_type(part) not in BM_LIST_PARTS: return 'list_shape'
+                if not is_elem(part) or T_(part) not in BM_LIST_PARTS: return 'list_shape'
                 if bad(part): return 'list_spoken_text'
                 langs.add(str(part.get('/Lang', ''))); inside.append(part)
                 for k in kids(part):
-                    if is_elem(k) and _bm_type(k) == 'P':
+                    if is_elem(k) and T_(k) == 'P':
                         if bad(k): return 'list_spoken_text'
-                        if any(is_elem(k2) and _bm_type(k2) not in ('Span', 'Link') for k2 in kids(k)): return 'list_shape'
+                        if any(is_elem(k2) and T_(k2) not in ('Span', 'Link') for k2 in kids(k)): return 'list_shape'
                         langs.add(str(k.get('/Lang', ''))); inside.append(k)
-                    elif is_elem(k) and _bm_type(k) == 'L':
+                    elif is_elem(k) and T_(k) == 'L':
                         if depth >= 2: return 'list_shape'
                         why = check(k, langs, inside, depth + 1)
                         if why: return why
-                    elif is_elem(k) and _bm_type(k) not in ('Span', 'Link'): return 'list_shape'
+                    elif is_elem(k) and T_(k) not in ('Span', 'Link'): return 'list_shape'
         return None
     last = max(E)
     for m in E:
@@ -5853,14 +5861,17 @@ def _bm_lists(E, belem):
         if L is None:
             if _bm_type(e) != 'P': return None, None, 'list_items'
             continue
+        if L.objgen in plain: continue
         if L.objgen in lists: lists[L.objgen]['blocks'].add(m); continue
         langs, inside = set(), []
         why = check(L, langs, inside)
-        if why: return None, None, why
-        if len(langs - {''}) > 1: return None, None, 'list_languages'   # two languages in one list's chain
         bl = {bidx[x.objgen] for x in inside if x.objgen in bidx}
         out_ = bl - Es
-        if any(x < last for x in out_): return None, None, 'list_outside_section'   # an item of it lies before or among others
+        if why is None and len(langs - {''}) > 1: why = 'list_languages'   # two languages in one list's chain
+        if why is None and any(x < last for x in out_): why = 'list_outside_section'   # an item of it lies before or among others
+        if why and L.objgen in FLAT_ORIG:            # a list the work order flattened that can't be taken apart: its
+            plain.add(L.objgen); continue            #   paragraphs are rebuilt as paragraphs, as before (nothing refused for it)
+        if why: return None, None, why
         extra |= out_
         lists[L.objgen] = {'L': L, 'first': min(bl | {m}), 'blocks': bl | {m}, 'lang': next(iter(langs - {''}), '')}
     return lists, extra, None
@@ -5880,14 +5891,14 @@ def _bm_units(belem, E, lists=None):
                       'pg': pg, 'anchor': anchor, 'orig': orig})
     def emit(L, li, top_):
         for it in kids(L):                           # orig: the item's own paragraph (its LBody, or the first paragraph in it)
-            body = next((p_ for p_ in kids(it) if is_elem(p_) and _bm_type(p_) == 'LBody'), None)
+            body = next((p_ for p_ in kids(it) if is_elem(p_) and _bm_listtype(p_) == 'LBody'), None)
             orig = None if body is None else bidx.get(body.objgen, next((bidx[k.objgen] for k in kids(body) if is_elem(k) and k.objgen in bidx), None))
             for part in kids(it):
                 ppg = eff_pg.get(part.objgen) or eff_pg.get(it.objgen) or eff_pg.get(L.objgen)
                 for k in kids(part):
-                    if is_elem(k) and _bm_type(k) == 'P':
+                    if is_elem(k) and _bm_listtype(k) == 'P':
                         for k2 in kids(k): unit(li['first'], k2, eff_pg.get(k.objgen) or ppg, top_, orig)
-                    elif is_elem(k) and _bm_type(k) == 'L': emit(k, li, top_)
+                    elif is_elem(k) and _bm_listtype(k) == 'L': emit(k, li, top_)
                     else: unit(li['first'], k, ppg, top_, orig)
     for m in E:
         li = lst_of.get(m)
@@ -5960,7 +5971,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         if same: continue                            # the paragraphs already are the printed entries: nothing to rebuild
         n_ent = sum(1 for e_ in ents if e_['kind'] == 'entry')
         if r['fit'] < backmatter.ALIGN_MIN: fail('lines_not_aligned', lines=r['lines'], fit=round(r['fit'], 3)); continue
-        too_long = {ei for ei, e_ in enumerate(ents) if e_['kind'] == 'entry' and e_.get('longest', e_['lines']) > backmatter.REBUILD_LINES_MAX}
+        lmax = backmatter.REBUILD_LINES_MAX_INDEX if cd['kind'] == 'index' else backmatter.REBUILD_LINES_MAX
+        too_long = {ei for ei, e_ in enumerate(ents) if e_['kind'] == 'entry' and e_.get('longest', e_['lines']) > lmax}
         #   ^ an entry read longer than REBUILD_LINES_MAX lines (author-date: per work): its lines were misread (Sample T3: years
         #     the auto-tagger put in list labels away from their works); it keeps its old paragraphs, counted against the limit
         if len(too_long) > backmatter.REBUILD_REFUSED_MAX * len(ents):
@@ -6047,6 +6059,10 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                 if isinstance(k, int): k = mcr(units[u].get('pg') or eff_pg.get(belem[units[u]['block']].objgen), k)
                 ks.append(k)
             pg0 = next((c['pg'] for u in us for c in units[u]['chars'] if c.get('pg')), eff_pg.get(old.objgen))
+            for u, k in zip(us, ks):                 # a kid (run, annotation, tag) with no page of its own took its old paragraph's:
+                upg = units[u].get('pg')             #   under a paragraph set on another page (an entry carried over a page), it gets its page
+                if isinstance(k, pikepdf.Dictionary) and '/Pg' not in k and upg and upg != pg0: tree_set(k, '/Pg', pages[upg - 1].obj)
+                #   ^ Sample T14: runs drawn in page 227's form, moved under a paragraph of page 226, read as page 226's
             np_ = new_elem('P', par, ks, pg=pg0, **({'Lang': old.Lang} if '/Lang' in old else {}))
             for k in ks:
                 if is_elem(k): tree_set(k, '/P', np_)

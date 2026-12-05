@@ -17,7 +17,7 @@ front_matter, too_few_entries, low_signal, prose_length, entries_not_aligned (wi
 see alignment()) (and, from apply.py, stm_refusal, mixed_container, spoken_text).
 Nothing in a refused section is tagged (apply.py: all or nothing per section).
 """
-import re, statistics
+import collections, re, statistics
 
 # Old-style figures some fonts map to the Private Use Area (U+F730-F739): read as 0-9 before any test (the "significant" book)
 PUA_DIGITS = {0xF730 + i: str(i) for i in range(10)}
@@ -242,6 +242,7 @@ def bib_like(text):
 # shows where each entry begins: read_entries() reads the section's lines from its characters and splits them into entries
 # by their indents; apply.py then moves each entry's marked content into a paragraph of its own and tags it as usual.
 REBUILD_LINES_MAX = 12                           # an entry rebuilt longer than this many lines: the layout was misread
+REBUILD_LINES_MAX_INDEX = 45                     # in an index (a run-in entry may fill a column: Sample T14's 13 lines)
 REBUILD_REFUSED_MAX = 0.10                       # more than this share of entries that can't be moved refuses the section
 GUTTER_MIN = 8.0                                 # a vertical strip this wide with no character splits a page's lines into columns
 GUTTER_CROSS = (1, 0.03)                         # ... or one crossed by at most this many lines (at least 1, else 3% of the page's)
@@ -341,15 +342,36 @@ def line_chars(line, units):
     order = sorted(by_u, key=lambda u: min(float(units[u][k]['x0']) for k in by_u[u]))
     return [units[u][k] for u in order for k in sorted(by_u[u])]
 
+SLANT_MAX, SLANT_STEP = 0.03, 0.0005             # a scanned page set at a slant: its left edges drift up to 3 points per 100 down
+SLANT_TOL, SLANT_GAIN, SLANT_LINES = 1.0, 3, 10   # lines within SLANT_TOL of the margin; a slope must bring SLANT_GAIN more onto it
+def _slant(ls):
+    """The slope (points of x per point down the page) that brings the most of a page column's lines onto one left margin,
+    or 0.0 when none brings SLANT_GAIN lines more than the column as it is (born-digital pages, straight scans). Sample
+    T18: a scanned index page whose margin drifts 4 points from top to foot, its lower main entries read as indents."""
+    if len(ls) < SLANT_LINES: return 0.0
+    t0 = min(l['top'] for l in ls)
+    def on(b):
+        xs = sorted(l['x'] - b * (l['top'] - t0) for l in ls)
+        m = next((x for k, x in enumerate(xs[:-1]) if xs[k + 1] - x <= SLANT_TOL), xs[0])   # the lowest x another line shares
+        return sum(1 for x in xs if m <= x <= m + SLANT_TOL)
+    n = round(SLANT_MAX / SLANT_STEP)
+    base = on(0.0)
+    best = max(((on(k * SLANT_STEP), -abs(k), k * SLANT_STEP) for k in range(-n, n + 1) if k), default=(0, 0, 0.0))
+    return best[2] if best[0] >= base + SLANT_GAIN else 0.0
+
 def _levels(lines):
     """Each line's indent level: 0 at its page column's margin, 1 and 2 at the section's first and second indent steps,
-    None for a line that fits neither (ragged, centred, a stray mark). Also the number of indent steps found."""
-    marg = {}
+    None for a line that fits neither (ragged, centred, a stray mark). Also the number of indent steps found. A column set
+    at a slant (_slant) is measured along its slope."""
+    marg, xk = {}, {}
     for key in {(l['pg'], l['col']) for l in lines}:
-        xs = sorted(l['x'] for l in lines if (l['pg'], l['col']) == key)
+        ls = [l for l in lines if (l['pg'], l['col']) == key]
+        b, t0 = _slant(ls), min(l['top'] for l in ls)
+        for l in ls: xk[id(l)] = l['x'] - b * (l['top'] - t0)
+        xs = sorted(xk[id(l)] for l in ls)
         sup = [x for x in xs if sum(1 for y in xs if abs(y - x) <= 2.5) >= 2]
         marg[key] = min(sup) if sup else xs[0]
-    d = [l['x'] - marg[(l['pg'], l['col'])] for l in lines]
+    d = [xk[id(l)] - marg[(l['pg'], l['col'])] for l in lines]
     ind = sorted(v for v in d if ALIGN_INDENT[0] <= v <= ALIGN_INDENT[1])
     steps, cur = [], []
     for v in ind:
@@ -423,7 +445,10 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     numbered = kind == 'bib' and len(nums) >= max(3, NUM_LINES * len(m0)) and \
         sum(1 for a, b in zip(nums, nums[1:]) if b == a + 1) >= NUM_SHARE * (len(nums) - 1)   #   references set either way)
     last_num = max((i for i in m0 if NUM_LEAD.match(txt[i])), default=-1)
-    rep = set() if kind != 'bib' or ad or numbered or nsteps < 2 else \
+    cnt = collections.Counter(lv[i] for i in rest)   # a hanging indent with two steps: the one more lines sit on is the
+    tstep = 2 if kind == 'bib' and not ad and not numbered and nsteps == 2 and cnt[2] > cnt[1] else 1   # turnovers' (Sample
+    #   T11: an archive list set 9 points in at the end, the citations' turnovers 18 points in)
+    rep = set() if kind != 'bib' or ad or numbered or nsteps < 2 or tstep == 2 else \
         {i for i in rest if lv[i] == 2 and i and REPEAT_LEAD.match(txt[i])}   # a hanging indent with the repeated author's works
                                                  #   a step further in, their dash drawn or not read (Sample T32, T33): each starts
     edge = edge_heads(lines, txt)
@@ -436,8 +461,11 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
         prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
         return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
     for i, l in enumerate(lines):
-        if i in auth or i in edge or is_sub(i) or running_head(txt[i]):        # a running head the auto-tagger put in a paragraph (Sample T14, p.214):
-            ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue   #   a paragraph of its own, never wrapped
+        if i in edge or running_head(txt[i]) and not (i in auth or is_sub(i)):   # a running head the auto-tagger put in a paragraph
+            ent.append({'kind': 'head', 'lines': [i]}); continue   # (Sample T14, p.214): a paragraph of its own, never wrapped; an
+            #   entry carried over the page goes on past it (Sample T11: apply leaves a running head's own paragraph out, verify reads it)
+        if i in auth or is_sub(i):
+            ent.append({'kind': 'head', 'lines': [i]}); cur = None; continue
         new = i in rep or lv[i] == 0 and (not numbered or bool(NUM_LEAD.match(txt[i]))
                               or (i > last_num and txt[i - 1].endswith('.') and (bio_like(txt[i]) or not bib_signal(txt[i]))))
         #   ^ after the last numbered entry, a line after a full stop that reads as a note (not a citation) starts its own
@@ -469,7 +497,7 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
                 if parts[seq[k0]] and parts[seq[k0]][-1][0] == u: tangled.add(seq[k0])
                 if k < len(seq) and seq[k] < seq[k0]: tangled.update((seq[k], seq[k0]))
                 parts[seq[k0]].append((u, k0, k - 1)); k0 = k
-    fit = sum(1 for i in rest if lv[i] is not None and (kind == 'index' or ad or lv[i] <= 1 or i in rep)) / max(len(rest), 1)
+    fit = sum(1 for i in rest if lv[i] is not None and (kind == 'index' or ad or lv[i] in (0, tstep) or i in rep)) / max(len(rest), 1)
     def longest(e):                                  # author-date: the longest work (from one year-led line to the next)
         if not ad: return len(e['lines'])
         runs, cur = [], 0
