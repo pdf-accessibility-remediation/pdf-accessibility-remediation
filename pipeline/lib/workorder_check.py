@@ -274,8 +274,12 @@ FORM_KEYS = {'key', 'form', 'group', 'class', 'lang', 'confidence', 'why', 'evid
              'carried',                         # where a publisher's tag sits (review 12, C of #118): to_rows writes it (review 17 §4)
              'latin_list', 'latin_phrase',      # proposal 14: the review page's dictionary marks (review 15, M1)
              'added',                           # #176 round 08 item 13: a word form a person added ({by, on})
-             'picked'}                          # #176 round 18/21: the places a person ticked (langreq.row_id strings)
-RULES = {'reading'}                                    # lib/hanreading.RULE: the one local rule (#123)
+             'picked',                          # #176 round 18/21: the places a person ticked (langreq.row_id strings)
+             'dict_override'}                   # #162 (M4): a reviewer's per-form override of the book-level dictionary rule
+RULES = {'reading', 'dictionary'}               # lib/hanreading.RULE (#123), lib/langfilter.RULE (#162)
+DICT_RULE_KEYS = {'scope', 'lang', 'custom', 'confirmed', 'declined', 'brackets_ai', 'forms', 'places',
+                  'by', 'date', 'overrides', 'sample_shown', 'exceptions', 'sha'}
+DICT_SCOPES = {'entries', 'headwords'}
 from lib.langreq import NO_ANSWER   # why a form has no AI answer (#137); one list, so a new reason is never dropped here (#151, review 22 M3)
 READING_KEYS = {'lang', 'langs', 'text', 'with', 'places', 'back'}
 GROUP_APPROVALS = {'all_shown', 'readings', 'printed_reading'}   # the review page's group-approval buttons (#124; #132 the third)
@@ -288,8 +292,39 @@ def _check_rows(lp, pages, dropped):
     not five whole numbers in range, or that overlaps a row of a tagged form in the same run, is dropped."""
     forms = lp.get('forms') if isinstance(lp.get('forms'), list) else []
     lp['forms'] = forms
+    dr = lp.get('dictionary_rule')
+    if dr is not None:                                  # #162 (M4): validate book-level dictionary rule record
+        if not isinstance(dr, dict):
+            dropped.append({'where': 'language_parts.dictionary_rule', 'item': dr, 'why': 'not an object'})
+            lp.pop('dictionary_rule', None); dr = None
+        else:
+            extra_dr = set(dr) - DICT_RULE_KEYS
+            if extra_dr:
+                dropped.append({'where': 'language_parts.dictionary_rule', 'item': sorted(extra_dr), 'why': f'unknown keys: {sorted(extra_dr)}'})
+                for k in extra_dr: dr.pop(k, None)
+            if dr.get('scope') not in DICT_SCOPES:
+                dropped.append({'where': 'language_parts.dictionary_rule', 'item': dr.get('scope'), 'why': 'scope not "entries" or "headwords"'})
+                dr['confirmed'] = False
+            if not isinstance(dr.get('confirmed'), bool):
+                dropped.append({'where': 'language_parts.dictionary_rule', 'item': dr.get('confirmed'), 'why': 'confirmed not a boolean'})
+                dr['confirmed'] = False
+            if 'declined' in dr and not isinstance(dr.get('declined'), bool):
+                dropped.append({'where': 'language_parts.dictionary_rule', 'item': dr.get('declined'), 'why': 'declined not a boolean'})
+                dr['declined'] = False
+            dl = dr.get('lang')
+            if dl is not None and not langtag.valid_part(dl) and not (dr.get('custom') and langtag.registered(dl)):
+                dropped.append({'where': 'language_parts.dictionary_rule', 'item': dl, 'why': f'language tag not allowed: {dl!r}'})
+                dr['lang'] = None; dr['confirmed'] = False
+            if dr.get('confirmed') and (not dr.get('lang') or dr.get('declined')):
+                dropped.append({'where': 'language_parts.dictionary_rule', 'item': dr.get('lang'), 'why': 'confirmed dictionary rule requires a valid language and must not be declined'})
+                dr['confirmed'] = False
+    dr_ok = bool(isinstance(dr, dict) and dr.get('confirmed') is True and not dr.get('declined'))
     for i, f in enumerate(forms):
         if not isinstance(f, dict): forms[i] = f = {'tag': False}; dropped.append({'where': 'language_parts.forms', 'item': i, 'why': 'not an object'})
+        if 'dict_override' in f and not isinstance(f.get('dict_override'), bool):
+            dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': 'dict_override not a boolean'}); f.pop('dict_override')
+        if f.get('rule') == 'dictionary' and not f.get('dict_override') and not dr_ok and f.get('tag'):
+            f['tag'] = False                            # H3 fail-closed: unconfirmed dictionary forms stay untagged
         extra = set(f) - FORM_KEYS - {'_card'}            # _card: the review page's marker for its own check (review/core.problems; review 08, M1)
         if extra: dropped.append({'where': 'language_parts.forms', 'item': f.get('form'), 'why': f'unknown keys: {sorted(extra)}'})
         if f.get('lang') is not None and not langtag.valid_part(f.get('lang')) and not (f.get('custom') and langtag.registered(f.get('lang'))):   # 6g: a person's custom tag
