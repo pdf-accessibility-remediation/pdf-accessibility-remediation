@@ -1844,7 +1844,7 @@ def dictionary_sample(ai_wo, R, run_dir=None, seed=0, n=30, search=None):
                     c0 = ps[0]['context']
                     ctx = f'{c0[0]} [{c0[1]}] {c0[2]}'.strip() if isinstance(c0, list) and len(c0) == 3 else str(c0)
             except Exception:
-                pass
+                pass  # fallback context lookup is optional; sample entry still shows form and page
         out.append({'key': key, 'form': f.get('form') or '', 'places': f.get('places') or 1,
                     'page': first_pg.get(i), 'context': ctx})
     return out

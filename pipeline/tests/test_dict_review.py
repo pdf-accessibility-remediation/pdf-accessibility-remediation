@@ -7,8 +7,6 @@ import os
 import subprocess
 import sys
 
-import pytest
-
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
@@ -343,8 +341,10 @@ def test_spend_language_env_carries_dictionary_settings_and_costs_fingerprint(tm
 
 def test_ui_wording_h4_and_l1():
     """H4 + L1: Decline Rule copy avoids 'Ask the AI Again'; panel.js has no raw '([...])' and shows names only."""
-    page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    panel = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
+    with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as f:
+        page = f.read()
+    with open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8') as f:
+        panel = f.read()
     assert 'Send All Word Forms to the AI' in page
     assert 'Add a Word Form' in page
     idx = page.index('Declining leaves dictionary-rule word forms untagged')

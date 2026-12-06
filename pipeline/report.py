@@ -1770,7 +1770,8 @@ if lr_run and any(lr_run.get(k) for k in ('excluded', 'ocr_misreads', 'dictionar
     _lf = {k: lr_run[k] for k in ('excluded', 'ocr_misreads') if lr_run.get(k)}
     if isinstance(lr_run.get('dictionary_rule'), dict) and lr_run['dictionary_rule'].get('sample'):
         _lf['dictionary_sample'] = lr_run['dictionary_rule']['sample']
-    json.dump(_lf, open(os.path.join(R, 'reviews', '_audit', 'language_filter.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+    with open(os.path.join(R, 'reviews', '_audit', 'language_filter.json'), 'w', encoding='utf-8') as _lff:
+        json.dump(_lf, _lff, ensure_ascii=False)
 if not KEEP:
     from review import sessions as RS                 # the digest, fulltext and OCR word sheets stay, for a later review
     if rv: RS.keep_first(R, A)

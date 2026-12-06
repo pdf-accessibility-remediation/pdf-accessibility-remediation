@@ -139,7 +139,7 @@ def entries(pdf_path, pages=None):
                 try:
                     pg.close()
                 except Exception:
-                    pass
+                    pass  # best-effort page resource release; pdfplumber closes on exit
             if not hw and not two_col:
                 continue
             stats['pages'] += 1

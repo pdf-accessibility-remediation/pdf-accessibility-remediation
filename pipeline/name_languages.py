@@ -519,9 +519,10 @@ def main():
               + (f' · {len(dict_fs)} by dictionary rule' if dict_fs else '') + ' · no AI request'); return
     if not ai_fs:                                      # every form handled locally (#123/#162): nothing to send, no network
         if args.dry_run:
-            json.dump({'schema': 'language-estimate/1', 'model': None, 'prompt_sha256': prompt_sha, 'forms': len(fs), 'sent': 0,
-                       'held_back': 0, 'requests': 0, 'to_send': 0, 'reused': 0, 'worst_case_usd': 0.0, 'per_call_worst_usd': 0.0, 'cap_usd': args.max_usd,
-                       'max_tokens': [], 'words_sent': 0, **est_flt_meta}, open(est_path, 'w', encoding='utf-8'), indent=1)
+            with open(est_path, 'w', encoding='utf-8') as f_:
+                json.dump({'schema': 'language-estimate/1', 'model': None, 'prompt_sha256': prompt_sha, 'forms': len(fs), 'sent': 0,
+                           'held_back': 0, 'requests': 0, 'to_send': 0, 'reused': 0, 'worst_case_usd': 0.0, 'per_call_worst_usd': 0.0, 'cap_usd': args.max_usd,
+                           'max_tokens': [], 'words_sent': 0, **est_flt_meta}, f_, indent=1)
             print(f'language step: {len(fs)} forms, all handled locally · nothing to send'); print('dry run: nothing sent'); return
         rec = {'schema': 'language-run/1', 'model': None, 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
                'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'fingerprint': fp, 'candidates': how, 'options': {'grow': bool(args.grow), 'group': bool(args.group)},

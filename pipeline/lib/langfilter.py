@@ -297,7 +297,8 @@ def is_ocr_book(run_dir=None, digest=None):
         ip = os.path.join(run_dir, '_intake', 'intake.json')
         if os.path.isfile(ip):
             try:
-                it = json.load(open(ip, encoding='utf-8'))
+                with open(ip, encoding='utf-8') as f:
+                    it = json.load(f)
             except (OSError, ValueError):
                 it = None
             if isinstance(it, dict):
@@ -406,7 +407,7 @@ def detect_dictionary(remaining, words, digest=None, pdf_path=None, cat_mode=Fal
             layout_signal = (layout_stats.get('two_col', 0) / samp >= 0.4 and layout_stats.get('entry_lines', 0) / samp >= 8) \
                 or (layout_stats.get('hanging', 0) / samp >= 0.25)
         except Exception:
-            layout_stats = None
+            layout_signal = False
 
     strong_struct = (pos_share >= 0.15) or (verb_share >= 0.15) or layout_signal
     if n_forms < 2500 and not strong_struct:
