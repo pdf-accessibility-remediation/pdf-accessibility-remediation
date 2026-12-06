@@ -1,6 +1,12 @@
+---
+title: CJK OCR
+parent: How it works
+nav_order: 3
+---
+
 # CJK OCR
 
-Scanned books with Chinese, Japanese or Korean text get their text layer from Tesseract (through OCRmyPDF, in
+Scanned PDFs with Chinese, Japanese or Korean text get their text layer from Tesseract (through OCRmyPDF, in
 [intake](intake.md)). Tesseract misreads and drops CJK characters, most of all in vertical text, Hanja inside Korean,
 furigana and old print. The OCR text is all a screen reader has, and [language tags](languages.md) can only tag text that
 exists. This page covers how those pages are read again by the AI and how the readings are attached (#119), and what
@@ -28,17 +34,19 @@ the measurements behind it showed.
    the reading, which leaves furigana out) is blanked, so a screen reader doesn't read the word twice. Logged like every
    rewrite.
 5. **A page whose lines mostly don't match** (under 70% paired: a map, a newspaper, lines the OCR never found) is left as
-   it was. Its reading is a draft for a person who reads the language: review.md marks it "CJK OCR: needs a person".
-6. **A person who reads the language checks each page** against the scan, and approves the OCR text on the OCR approval
+   it was. Its reading is a draft for a reviewer who reads the language: review.md marks it "CJK OCR: needs a person" (intake's CHECK of the same name, on pages OCR'd with a CJK pack, is another matter: see [Intake](intake.md)).
+6. **A reviewer who reads the language checks each page** against the scan, and approves the OCR text on the OCR approval
    with "I can read …" ([OCR review](review-ocr.md)). review.md lists, per page, the lines matched, the OCR words changed and
    examples, and the "CJK page readings" row stays CHECK.
 7. **Draft pages are on the OCR approval too**, under "AI Readings Waiting for a Reader": each draft's reading beside
-   its page image, with a box per page. The ticked pages are recorded with the verdict (`cjk_drafts`; on the command
-   line `review_ocr.py --cjk-drafts 4,9`), only with "approved" and "I can read …". The next re-apply (Finish on the
-   review page, `review/sessions.py reapply`, which passes them to apply.py as `APPLY_CJK_CHECKED`) attaches them **as
-   spoken text** (ActualText), never as a replacement for the OCR text: the reading's lines are spread over the OCR's
-   lines in order, each OCR line's first word carrying its share and the line's other words a single space. A verdict
-   recorded after Finish is attached by the next Review Again and Finish.
+   its page image, with a box per page.
+   - The ticked pages are recorded with the verdict (`cjk_drafts`; on the command line `review_ocr.py --cjk-drafts
+     4,9`), only with "approved" and "I can read …".
+   - The next re-apply (Finish on the review page, `review/sessions.py reapply`, which passes them to apply.py as
+     `APPLY_CJK_CHECKED`) attaches them **as spoken text** (ActualText), never as a replacement for the OCR text: the
+     reading's lines are spread over the OCR's lines in order, each OCR line's first word carrying its share and the
+     line's other words a single space.
+   - A verdict recorded after Finish is attached by the next Review Again and Finish.
 
 The page image never changes, and nothing is read without the step's own estimate and limit (`PAGE_READS_MAX_USD`) and
 the PDF's (`BOOK_MAX_USD`). `PAGE_READS=off` turns the step off for Hawaiian and CJK pages alike.
@@ -79,14 +87,14 @@ nothing in the answer key) and **CER** (edit distance over the answer key's leng
   a vertical Japanese newspaper clipping and a dense Korean newspaper with Hanja, Tesseract's text is noise and the AI's
   reads as printed. A whole real run on a synthetic Korean-with-Hanja scan (intake, then this step) took the output
   PDF's text from 37% to 99.7% read, for $0.003.
-- **Cost:** about $0.004 a page with Gemini 3.8 Flash, so about $1.10 for a 300-page book with CJK on every page.
+- **Cost:** about $0.004 a page with Gemini 3.8 Flash, so about $1.10 for a 300-page PDF with CJK on every page.
 
 ## What it doesn't do yet
 
 - **Approved drafts in Acrobat:** they are ActualText, as #119 asks. #49 found that Acrobat's Read Out Loud and
   selection can skip an ActualText span inside this layer's marked content, which is why matched pages are rewritten in
   place instead. Not yet checked in Acrobat on an approved draft; pdfium and other readers read it.
-- **A book with no OCR approval** (an existing OCR layer intake didn't flag) has no place to approve its drafts: they
+- **A PDF with no OCR approval** (an existing OCR layer intake didn't flag) has no place to approve its drafts: they
   stay drafts.
 - **The free local OCR improvements** measured above (a second pass, the furigana filter at intake) are not in intake.
 - **Spaces between characters of one word:** where Tesseract split one word into two boxes, the rewritten text keeps a
@@ -94,14 +102,14 @@ nothing in the answer key) and **CER** (edit distance over the answer key's leng
   drops the characters whose box overlaps the next word's (宮, 觀 on the test pages). Screen readers read the characters
   the same either way.
 - **Vertical pages OCR'd as horizontal:** when intake reads a vertical page without a `_vert` pack, its OCR lines are noise
-  and too few match: the page goes to a person as a draft (who can approve the reading, step 7). Intake already
+  and too few match: the page goes to a reviewer as a draft (who can approve the reading, step 7). Intake already
   suggests the `_vert` pack. Changing intake to rerun such pages is left to intake's owner.
 - **Short CJK pages can lose their OCR text at intake** (found 2026-11-29, #74): intake keeps an image-only page's OCR
   text only with 15 or more space-separated words (`intake.py`, `textlike`), and Tesseract's CJK text has few spaces, so a
   page of Korean or Chinese with a few lines of text is kept as a picture, with nothing for a reading to attach to.
   Left to intake's owner.
-- **The interim stop for CJK under an English-only OCR layer** (#119 item 8) is unchanged: intake is not changed by this
-  work. A suggestion for intake's owner: with this step on, a book whose existing OCR layer lacks the CJK the image shows
+- **The interim stop for CJK under an English-only OCR layer** (#119) is unchanged: intake is not changed by this
+  work. A suggestion for intake's owner: with this step on, a PDF whose existing OCR layer lacks the CJK the image shows
   could go on to an intake OCR pass and then this step, instead of stopping.
 
 ## For developers

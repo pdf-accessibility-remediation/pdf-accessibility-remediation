@@ -21,9 +21,13 @@ Approving it is part of "Ready to ship?", because a person must approve AI and O
 
 **Accent marks the PDF's own OCR text lacks (#71).** When intake found the existing OCR layer missing the accent marks a new
 OCR reading sees, a sentence after the opening lines says how many, on how many sample pages, and links to each page
-that lacks them (a link opens **Pages** first). For example: "On the 6 sample pages checked during intake, a new OCR
+that lacks them (a link opens **Pages** first).
+
+For example: "On the 6 sample pages checked during intake, a new OCR
 reading found 222 letters with accent marks (ex. ā, ǐ), and the book's OCR text has none of them." With some marks in
-the text it says "about 94 of every 100 … are missing (222 found, 14 in the text)". It ends by asking for the text to be
+the text it says "about 94 of every 100 … are missing (222 found, 14 in the text)".
+
+The sentence ends by asking for the text to be
 corrected before it is approved, with **Not Approved** or **Sent to a Language Reader** until then. The count is an
 estimate: the new reading finds marks only roughly, and only on the sample pages. review.md's "OCR text reviewed by a
 person" row says the same. How the text can be corrected: [What OCR words fix, and what they only report](ocr-words.md#what-ocr-words-fix-and-what-they-only-report).
@@ -66,15 +70,26 @@ In the section's grey helper lines, the names of buttons, choices and sections a
 
 A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept.
 
-**What the PDF then holds.** The correction is attached the next time the review is finished (**Finish Review**, or the next Review Again of a run reviewed on the OCR-only page). Each OCR word the person changed is rewritten with the person's words in the PDF's text, at the same width, so screen readers (Acrobat's Read Out Loud, NVDA, JAWS, VoiceOver, Chrome), search, selection and copying all give the person's words. The page image never changes. Where the OCR text's font can't take the new letters, or a word's share of the correction is much longer than the word itself (a line OCR missed, given to the word before it), that word keeps its OCR text and gets the person's words as spoken text (ActualText) instead. The Finish dialog names the pages whose corrections it writes.
+**What the PDF then holds.** The correction is attached the next time the review is finished (**Finish Review**, or the next Review Again of a run reviewed on the OCR-only page). Each OCR word the person changed is rewritten with the person's words in the PDF's text, at the same width, so screen readers (Acrobat's Read Out Loud, NVDA, JAWS, VoiceOver, Chrome), search, selection and copying all give the person's words. The page image never changes.
+
+Where the OCR text's font can't take the new letters, or a word's share of the correction is much longer than the word itself (a line OCR missed, given to the word before it), that word keeps its OCR text and gets the person's words as spoken text (ActualText) instead. The Finish dialog names the pages whose corrections it writes.
 
 The box keeps showing the page's OCR text as intake left it, so a correction saved again on Review Again starts from the same text and is never taken for one made against other text.
 
-**The OCR text verdict.** A verdict approves the text as it was. Saving, changing or removing a correction after **Approved** sets the verdict back to Not Reviewed: the approval moves to **Previous Verdicts**, **Current Verdict** says why ("Not Reviewed: approved by Lee on December 1, 2026, then a correction of PDF 12 was saved by Kim on December 3, 2026: the corrected text needs a new approval."), and "Ready to ship?" stays no until a new verdict is recorded. review.md's "OCR text reviewed by a person" row says the same. Before any approval, a correction leaves the verdict as it is.
+**The OCR text verdict.** A verdict approves the text as it was. Saving, changing or removing a correction after **Approved** sets the verdict back to Not Reviewed:
+- the approval moves to **Previous Verdicts**
+- **Current Verdict** says why ("Not Reviewed: approved by Lee on December 1, 2026, then a correction of PDF 12 was saved by Kim on December 3, 2026: the corrected text needs a new approval.")
+- "Ready to ship?" stays no until a new verdict is recorded.
 
-**Headings, bookmarks and language tags on a corrected page.** A heading's bookmark is built from the corrected words. A heading's own spoken text (from the work order) is corrected with it, or left out with the reason when the corrected words can't be found in it; it is never kept with the OCR's spelling. A language tag on a whole word stays on it, even when the correction makes the word longer (an ʻokina). A tag on part of a word's run that the correction rewrote is refused and listed ("Part of a word whose text is rewritten from OCR"), as on pages the AI's reading rewrote.
+review.md's "OCR text reviewed by a person" row says the same. Before any approval, a correction leaves the verdict as it is.
 
-**Words only the correction holds.** A word in another language that OCR missed or garbled is not under "Languages" until the language step runs over the book again (a new run of the book, or its no-cost replay): it then finds the corrected words. Word forms decided before keep their decisions and are not sent again. A form only the correction holds appears under "Languages" as not decided, so "Language Tags" in "Ready to ship?" reads Not Reviewed until a person decides it. If the language step sends it to the AI, that goes through the step's estimate, limits and confirmation, like any other request. A word OCR missed is given to the word before it, so it can be tagged only together with that word.
+**Headings, bookmarks and language tags on a corrected page.** A heading's bookmark is built from the corrected words. A heading's own spoken text (from the work order) is corrected with it, or left out with the reason when the corrected words can't be found in it; it is never kept with the OCR's spelling.
+
+A language tag on a whole word stays on it, even when the correction makes the word longer (an ʻokina). A tag on part of a word's run that the correction rewrote is refused and listed ("Part of a word whose text is rewritten from OCR"), as on pages the AI's reading rewrote.
+
+**Words only the correction holds.** A word in another language that OCR missed or garbled is not under "Languages" until the language step runs over the PDF again (a new run of the PDF, or its no-cost replay): it then finds the corrected words. Word forms decided before keep their decisions and are not sent again.
+
+A form only the correction holds appears under "Languages" as not decided, so "Language Tags" in "Ready to ship?" reads Not Reviewed until a person decides it. If the language step sends it to the AI, that goes through the step's estimate, limits and confirmation, like any other request. A word OCR missed is given to the word before it, so it can be tagged only together with that word.
 
 **Which pages are corrected.** A corrected page's heading ends "· Corrected", and the side list marks it **Corrected**. **Corrected Pages**, under **Current Verdict**, links to each, with where its correction stands. Under the page's **Corrected Text** a line says "Corrected by Kim on December 3, 2026." and then one of:
 - "Saved. Finish Review attaches it." (or, on the OCR-only page, "It is attached the next time a review of this book is finished.")

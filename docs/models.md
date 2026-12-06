@@ -6,7 +6,7 @@ nav_order: 5
 
 # Models
 
-The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default: the same model; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and the temperature setting sent with each request.
+The AI that writes the work order is Claude Sonnet by default, reached through OpenRouter. The language step has its own model setting, `LANGUAGE_MODEL` (default `anthropic/claude-sonnet-5.5`, set in `name_languages.py`; `MODEL=` doesn't change it; see [Language tags](languages.md)); Haiku 5.5 was measured for it and not adopted (one confident wrong answer in 569 test items). This page explains how to choose another model, what that changes about costs, and the temperature setting sent with each request.
 
 ## Choosing the model
 
@@ -15,16 +15,16 @@ The default is one line near the top of `decide.py`: `DEFAULT_MODEL = 'anthropic
 ```bash
 # default model (DEFAULT_MODEL in decide.py), with the y/N question
 bash run_api.sh ../samples/tagged/northkorea.pdf northkorea api-run3
-# another model for one book, no question
+# another model for one PDF, no question
 MODEL=openai/gpt-5 AUTO=1 bash run_api.sh ../samples/tagged/northkorea.pdf northkorea gpt-run1
 # the cost estimate only, to see what a model would cost (free)
 MODEL=google/gemini-3.8-flash ESTIMATE=1 bash run_api.sh ../samples/tagged/northkorea.pdf northkorea gem-run1
 # the same PDFs with two models, to compare
 AUTO=1 bash batch_api.sh t-sonnet ../samples/tagged
 MODEL=anthropic/claude-opus-5.5 AUTO=1 bash batch_api.sh t-opus ../samples/tagged
-# finish the books a batch couldn't (keep the same MODEL as the first try; the summary prints this command)
+# finish the PDFs a batch couldn't (keep the same MODEL as the first try; the summary prints this command)
 RETRY=1 MODEL=openai/gpt-5 AUTO=1 bash batch_api.sh t-gpt ../samples/tagged
-# the model was rate-limited (429): wait a few minutes, then one book at a time
+# the model was rate-limited (429): wait a few minutes, then one PDF at a time
 RETRY=1 JOBS=1 MODEL=openai/gpt-6.1-sol AUTO=1 bash batch_api.sh t-sol ../samples/tagged
 # re-apply saved replies for free; each keeps the model that wrote it, so no MODEL= needed
 FROM=t-opus AUTO=1 bash batch_api.sh t-opus-rerun ../samples/tagged
@@ -60,7 +60,7 @@ If no provider of a model accepts the "don't keep or train on the data" setting,
 
 ## Temperature
 
-One line near the top of `decide.py` sets it for every run: `TEMPERATURE = 0`. There is no command-line override; changing the number changes every run that sends a temperature.
+One line in `lib/models.py` sets it for every request, the work order's and the language step's alike: `TEMPERATURE = 0`. There is no command-line override; changing the number changes every run that sends a temperature.
 
 No temperature is sent when the model's maker says to leave it at the default, or the model rejects other values. That is the case when:
 

@@ -87,7 +87,11 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 
 ### The run page's header
 
-The header starts at the top of the screen: the PDF's name, "Source PDF: <file name>", then the run's details in plain words on one line where the width allows. They start with the run's name, for example "mm · 321 pages · Run on November 6, 2026, at 9:29 PM · AI Model: Claude Sonnet 5.5 · AI Cost: $0.27 (expected $0.31, max estimated $0.67)". Labels are in Title Case. The expected and maximum figures are the ones the run page showed and the person agreed to with "Start Remediation" (round 20 of #176: the app passes them to the run, which records them as `run.shown`), for the whole run: the work order and figure requests, the pages read, and the language step. A run started before that, or from the terminal, shows the figures worked out from its estimates, the language step's included (round 18: before, it was left out, so a long book read "AI Cost: $3.51 (expected $0.21, max estimated $0.62)").
+The header starts at the top of the screen: the PDF's name, "Source PDF: <file name>", then the run's details in plain words on one line where the width allows.
+
+They start with the run's name, for example "mm · 321 pages · Run on November 6, 2026, at 9:29 PM · AI Model: Claude Sonnet 5.5 · AI Cost: $0.27 (expected $0.31, max estimated $0.67)". Labels are in Title Case. The expected and maximum figures are the ones the run page showed and the person agreed to with "Start Remediation" (#176: the app passes them to the run, which records them as `run.shown`), for the whole run: the work order and figure requests, the pages read, and the language step.
+
+A run started before that, or from the terminal, shows the figures worked out from its estimates, the language step's included (before, it was left out, so a long PDF read "AI Cost: $3.51 (expected $0.21, max estimated $0.62)").
 
 The model is named in plain words, never by its id; for a run made from a saved reply, it is the original call's model. The AI Cost reads:
 - "AI Cost: none (a saved reply was used)" when no new request was made
@@ -103,7 +107,9 @@ Run Actions meets the header with no gap, and doesn't repeat the cost. Run Actio
 
 **Move to Trash** is in the "⋯" menu of each single run and batch in My Workspace, and of each PDF in the PDF list. It is also on the batch page, for the whole batch (**Move This Batch to Trash**) or the PDFs ticked in its dashboard (**Move Selected to Trash**), except while the batch is estimating or running. Every label and dialog title says "Move to Trash" ("Move This Run to Trash?"). Every move asks first, naming what goes in plain words.
 
-Each confirmation ends with what happens (#96): "This PDF will be moved to the Trash on this computer. To bring it back, select "Put Back" for it under Trash in My Workspace on the home page." (for a run or a batch: "This folder will be moved to …"; for several PDFs ticked in a batch: "These folders will be moved to … To bring them back, …"). After the move the home page says "Moved to the Trash: <name>." (the PDF's, run's or batch's name), with an **Undo** button. After **Move Selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Put Back** does for that move (below).
+Each confirmation ends with what happens (#96): "This PDF will be moved to the Trash on this computer. To bring it back, select "Put Back" for it under Trash in My Workspace on the home page." (for a run or a batch: "This folder will be moved to …"; for several PDFs ticked in a batch: "These folders will be moved to … To bring them back, …"). After the move the home page says "Moved to the Trash: <name>." (the PDF's, run's or batch's name), with an **Undo** button.
+
+After **Move Selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Put Back** does for that move (below).
 
 **A run:** its run name and PDF, and "The remediated PDF, its report and its review go with it." A shipped run adds "This run was shipped. Its record of what was shipped and who approved it goes with it."
 
@@ -159,7 +165,7 @@ Where the items go, and how whoever looks after the app can put one back by hand
 
 ## Clearing a shipped PDF
 
-After a PDF has shipped and its record ZIP was downloaded, its run page may offer **Clear This PDF's Files** to free space. It is optional, never suggested: see [Accessibility evaluation and release](shipping.md#clearing-a-shipped-book). It keeps the run's own original PDF (`source/`): a cleared run still holds the full PDF it was made from.
+After a PDF has shipped and its record ZIP was downloaded, its run page may offer **Clear This PDF's Files** to free space. It is optional, never suggested: see [Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf). It keeps the run's own original PDF (`source/`): a cleared run still holds the full PDF it was made from.
 
 ## For developers
 

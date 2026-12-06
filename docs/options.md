@@ -44,13 +44,13 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `LANGUAGE_MAX_USD=30` | The limit on what the language step could cost, in dollars (default 25) |
 | `LANG_HELD_SHOWN=12` | Set by the app's Spend and by `batch_api.sh`, not by hand: how many word forms the estimate shown held back. With `AUTO=1`, more held back after the work order holds the review instead of sending (see [Word forms not sent](languages.md#word-forms-not-sent)). Unset in a terminal run, which compares with its own first estimate |
 | `LANGUAGE_MAX_FORMS=2000` | An override: send at most this many word forms to the language step. Off by default: the dollar limits alone decide (see [Word forms not sent](languages.md#word-forms-not-sent)) |
-| `LANG_FINDER_RULES=-inrun,-cross` | Testing only, in a terminal (the app never sets it): the language finder runs without the named rules (`join`: words across runs on OCR pages, #150; `inrun` and `cross`: letters set apart from their word, #161), or with only those listed. `italic` (italic words of 2+ letters not in the English list, #136) is on by default since 2026-11-21: on four test books 46% of the forms it adds were tagged (80%, 65%, 18% and 1% by book); its names and English cost money in the language step but add no rows; `-italic` turns it off. #176's five rules are on by default too (`brackets`, `marked`, `italic_english`, `grow_english`, and since round 08 `grow_romanized`: growth takes an italic romanized word on the English list at a title's edge); each can be turned off the same way. A list may also name #136's two rules that stay off by default: `looser` (unknown words of 3+ letters, capitalized too) and `continuation` (a hyphenated word whose second part touches the hyphen but is drawn elsewhere). review.md says "Read with testing settings" |
-| `ACROBAT_RANGE_BOXES=4000` | The review page's "Show PDF a–b in Acrobat" copies hold up to this many boxes each (#176 round 14); a book with fewer boxes shows only "Show All Word Forms in Acrobat" |
-| `PLACES_PRELOAD=0` | The review server does not read the PDF's text for the places lists in the background when the page opens (#176 round 22; from round 42 the read starts whenever "Add a Word Form" is available, with or without language rows); the first "Places" fold or "Add a Word Form" search reads what it needs instead. For measuring only |
+| `LANG_FINDER_RULES=-inrun,-cross` | Testing only, in a terminal (the app never sets it): the language finder runs without the named rules, or with only those listed. review.md says "Read with testing settings" (see [Language finder rules](#language-finder-rules)) |
+| `ACROBAT_RANGE_BOXES=4000` | The review page's "Show PDF a–b in Acrobat" copies hold up to this many boxes each (#176); a PDF with fewer boxes shows only "Show All Word Forms in Acrobat" |
+| `PLACES_PRELOAD=0` | The review server does not read the PDF's text for the places lists in the background when the page opens (#176; the read now starts whenever "Add a Word Form" is available, with or without language rows); the first "Places" fold or "Add a Word Form" search reads what it needs instead. For measuring only |
 | `LANG_GROW=off` | The language step tags only the candidate words of a title, not its whole extent. By default (on, since #136) it tags a title's whole extent (romanized words around a candidate, inside quotes or italics, or before a Chinese-character gloss), so the voice switches once (see [Language tags](#language-tags)) |
 | `LANG_GROUP=on` | Adjacent single Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) become one word form for the language step and the review page (fewer rows). Off by default |
 | `LANG_READING_RULE=off` | Every word form in Han characters goes to the AI, even one with a reading printed beside every place (by default those are decided locally, #123; see [Language tags](#language-tags)) |
-| `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per book. A relative path is taken from the folder you run the command in |
+| `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per PDF. A relative path is taken from the folder you run the command in |
 | `PAGES_REPLY=…` | Saved page readings (a `page_reads_run.json`, or the regression test's `pages_reply.json`) put into the work order instead of reading the pages, with no request and no cost (#74). Only where the audit lists pages to read. A relative path is taken from the folder you run the command in |
 | `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests, its page readings and its language step (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)) |
 | `FIGURE_PASSES=off` | No figure requests: figures past the first request's 100 images go to a reviewer (see [Files](files.md)) |
@@ -63,14 +63,23 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `FORCE_OCR=1` | OCRs every page of a PDF whose text layer is unusable, instead of stopping it. **Unverified** (see [Forcing OCR](#forcing-ocr)) |
 | `OCR=off` | No OCR; image-only pages are listed as having no text |
 | `INTAKE=off` | No intake step at all: an untagged PDF goes to the audit as it is |
+| `REOCR=1` | With `OCR_LANG`: reads pages that already have an OCR layer again, in that language (see [Reading an existing OCR layer again](intake.md#reading-an-existing-ocr-layer-again-re-ocr)) |
+| `KEEP_CJK_PAGES=35,41` | Keeps the existing OCR text on pages a CJK stop listed, so the run goes on (see [An existing OCR layer on scanned pages](intake.md#an-existing-ocr-layer-on-scanned-pages)) |
+| `ASK_LANG=1` | With no `OCR_LANG`: a PDF whose pages need OCR in an unknown language stops before intake (exit 4) so the language can be asked; the app sets it (see [Asking for the OCR language](intake.md#asking-for-the-ocr-language)) |
+| `INTAKE_REUSE=1` | Reuses the run folder's intake result, when it was made from the same original, instead of running intake again; a batch with `FROM=` sets it (see [Replaying a saved reply](review-again.md#replaying-a-saved-reply)) |
 
 ## Batches
 
 | Before the command | Effect |
 |---|---|
 | `JOBS=1` | PDFs run at the same time (default 3). Use 1 after a rate limit (see [When the AI request fails](troubleshooting.md#when-the-ai-request-fails)) |
+| `SUMMARY_ONLY=1` | No run and no cost: writes the batch's summary again from its PDF folders (see [Settings the app uses](batch-runs.md#settings-the-app-uses)) |
 
-`AI_PARALLEL` counts per PDF, so a batch can have `AI_PARALLEL` × `JOBS` requests out at once: 48 with the defaults (16 × 3). The default 16 was measured (#135 (parallel requests)): one PDF's 15 language requests took 70 s at 15 (118 s at 8, 852 s one at a time), and almost every PDF has 15 requests or fewer, so at 16 it sends them in one wave. **Up to 6 PDFs at once at 16 was measured clean:** six PDFs side by side with no cap put 97 requests out at once (and 17 PDFs 79), with no rate limit and no request slower than at 24 in flight; a probe took 200 tiny requests at once. So `JOBS=6` is the most measured at the default. A request refused with "too many requests" (429) waits 60 s and is sent once more. If a batch still meets rate limits, rerun it with `JOBS=1` (the batch summary prints the command), or lower `AI_PARALLEL`.
+`AI_PARALLEL` counts per PDF, so a batch can have `AI_PARALLEL` × `JOBS` requests out at once: 48 with the defaults (16 × 3). The default 16 was measured (#135 (parallel requests)): one PDF's 15 language requests took 70 s at 15 (118 s at 8, 852 s one at a time), and almost every PDF has 15 requests or fewer, so at 16 it sends them in one wave.
+
+**Up to 6 PDFs at once at 16 was measured clean:** six PDFs side by side with no cap put 97 requests out at once (and 17 PDFs 79), with no rate limit and no request slower than at 24 in flight; a probe took 200 tiny requests at once. So `JOBS=6` is the most measured at the default.
+
+A request refused with "too many requests" (429) waits 60 s and is sent once more. If a batch still meets rate limits, rerun it with `JOBS=1` (the batch summary prints the command), or lower `AI_PARALLEL`.
 
 `BATCH_MAX_USD` and the other batch settings are explained in [Batch runs](batch-runs.md).
 
@@ -119,10 +128,12 @@ No pages are read:
 
 **A retry keeps the pages already read (#95).** When a later step fails and the same command runs again (or the app's
 "Try Again"), the run reuses its own reply, and the pages it already read come back from `page_reads_run.json` at no
-cost, with no AI request and no network. When every page was read, the step says so and asks nothing. Pages an
+cost, with no AI request and no network. When every page was read, the step says so and asks nothing.
+
+Pages an
 interruption left unread are read then, under the step's own estimate, limit and credit, as on a first run. The app's
 "Try Again" runs with `PAGE_READS=off` (it shows no new estimate), so there they are not read: review.md lists them for a
-person. Pages read and paid for whose readings were not applied are reported as such, never as "not read".
+reviewer. Pages read and paid for whose readings were not applied are reported as such, never as "not read".
 
 `PAGE_READS=all` is for an English PDF with Hawaiian words on most pages. The audit lists the pages to read, so a run already audited without it needs a fresh audit. See [OCR words](ocr-words.md#pages-read-whole).
 
@@ -152,26 +163,28 @@ are all decided this way sends nothing: the step runs without asking, and the ap
 [Language tags](languages.md#chinese-japanese-and-korean).
 
 Two options change what is sent (`language_run.json` records them under `options`):
-- Title growth, on by default since #136 (Patrick, 2026-11-20; `LANG_GROW=off` turns it off): a title in another
-  language is tagged whole. A capitalized word in the English list joins a title
-  only when it looks romanized and is not a common English word or an English name of a people (*Nihon* and *Kamakura*
-  join; *China*, *King*, *Japanese* don't; `data/english-common-romanized.txt`). *Shin*, the Japanese title prefix
-  ("Shin kokin wakashū"), is off that list (2026-11-21), so it joins. A word with marks (*Hō*, *Dō*) and a dynasty name (*Song*, *Tang*, *Ming*, *Qing* …) may join (it still needs the romanized shape); see [Language tags](languages.md).
-  Since #136 the audit grows titles itself (one pass of the finder per run, and the record's count of word forms
-  matches what is sent); the language step finds the words again only when its own setting differs from the audit's.
-  On a joined OCR page a title grows across the runs of its stretch and on across a line break, never past the
-  reading's other breaks; on a publisher page it grows into an adjacent run of its tag at a word break, however the page
-  is read (see [Language tags](languages.md#running-it)).
-  `LANG_GROW` is a terminal setting: the app can't set it, so the app always grows titles (the code's default).
-  English function words (*of*, *or*, *and*, *the*, *by*, *for*, *with*, *from*, *at*) never join a title, nor does a
-  word that joins its neighbour into an English word (an English word the PDF draws in pieces: "Se lections").
-  A spaced " / " between romanized pieces of a verse line doesn't stop a title, when the word beyond it isn't English
-  (see [Language tags](languages.md#running-it)).
+- Title growth, on by default since #136 (2026-11-20; `LANG_GROW=off` turns it off): a title in another
+  language is tagged whole.
+  - A capitalized word in the English list joins a title
+    only when it looks romanized and is not a common English word or an English name of a people (*Nihon* and *Kamakura*
+    join; *China*, *King*, *Japanese* don't; `data/english-common-romanized.txt`).
+  - *Shin*, the Japanese title prefix
+    ("Shin kokin wakashū"), is off that list (2026-11-21), so it joins. A word with marks (*Hō*, *Dō*) and a dynasty name (*Song*, *Tang*, *Ming*, *Qing* …) may join (it still needs the romanized shape); see [Language tags](languages.md).
+  - Since #136 the audit grows titles itself (one pass of the finder per run, and the record's count of word forms
+    matches what is sent); the language step finds the words again only when its own setting differs from the audit's.
+  - On a joined OCR page a title grows across the runs of its stretch and on across a line break, never past the
+    reading's other breaks; on a publisher page it grows into an adjacent run of its tag at a word break, however the page
+    is read (see [Language tags](languages.md#running-it)).
+  - `LANG_GROW` is a terminal setting: the app can't set it, so the app always grows titles (the code's default).
+  - English function words (*of*, *or*, *and*, *the*, *by*, *for*, *with*, *from*, *at*) never join a title, nor does a
+    word that joins its neighbour into an English word (an English word the PDF draws in pieces: "Se lections").
+  - A spaced " / " between romanized pieces of a verse line doesn't stop a title, when the word beyond it isn't English
+    (see [Language tags](languages.md#running-it)).
 - `LANG_GROUP=on` (off by default): adjacent single Han characters are one word form.
 
 The italics rule (on by default since 2026-11-21, #136) also adds to what is sent: an italic word of two or more letters
 not in the English list is a candidate. Measured on four test books, 46% of the forms it adds were tagged; the names and
-English among the rest cost money but add no rows. Across 34 test books it adds a median of $0.23 a book at worst (at most $0.94). It has no
+English among the rest cost money but add no rows. Across 34 test books it adds a median of $0.23 a PDF at worst (at most $0.94). It has no
 setting of its own; `LANG_FINDER_RULES=-italic` turns it off for a measurement (see
 [Language tags](languages.md#how-it-works)).
 
@@ -182,7 +195,7 @@ A scan with Chinese, Japanese or Korean text on pages to be OCR'd stops until `O
 - `jpn+eng` for Japanese
 - `chi_tra+eng` or `chi_sim+eng` for Chinese
 
-Han characters with no kana are read in the document's language by OCR; the language step may name them Japanese or Chinese for a person to approve ([Language tags](languages.md)).
+Han characters with no kana are read in the document's language by OCR; the language step may name them Japanese or Chinese for a reviewer to approve ([Language tags](languages.md)).
 
 For **vertical** Japanese, which the stop message points out, use `jpn_vert+jpn+eng`. With `jpn+eng` alone the OCR text is mostly junk. On one 13-page sample it gave 5% Japanese and left 8 pages without text, against 85% and every page with the `_vert` pack.
 
@@ -222,7 +235,7 @@ Before each AI request, the pipeline shows two figures:
 
 ### Expected Cost
 
-Expected Cost is learned from the last 80 finished AI requests of the same model and kind: work order, figure request or page reading. Each PDF weighs the same. The terminal also prints the usual range. The figure can't pass the Max Estimated Cost.
+Expected Cost is learned from the last 80 finished AI requests of the same model and kind: work order, figure request, page reading or language request. Each PDF weighs the same. The terminal also prints the usual range. The figure can't pass the Max Estimated Cost.
 
 It reads **Not Available Yet**:
 - until there are 12 past requests from 6 PDFs for that model and kind (today Opus 5.5 and every non-Claude model);
@@ -279,6 +292,20 @@ Money spent by previous attempts in the folder is shown the same way.
 | `APPLY_OCR_CORRECTIONS=/path` | Set by `run_api.sh`, Review Again and **Build a Draft PDF**, not by hand: the run's `_intake/intake.json`, whose corrections of a page's OCR text `apply.py` attaches as spoken text. Empty: none. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text) |
 | `ALLOW_PDF20=1` | Lets a PDF 2.0 file (or one with namespaced tags) through instead of stopping it. Only for building PDF 2.0 support; never on real work (see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)) |
 | `COST_HISTORY=/path` | Writes the cost history somewhere other than `runs/.cost-history.jsonl`. A relative path is taken from the folder you run the command in |
+| `APPLY_HYPHENS=off`, `APPLY_SPLITWORDS=off` | Turn off joining words broken by a line-end hyphen, or split by a marked space, for measuring only (see [Words broken by a hyphen at a line end](work-order.md#words-broken-by-a-hyphen-at-a-line-end)) |
+| `APPLY_CJK_CHECKED=3,7` | Set by the review page, not by hand: the CJK pages a reader approved, whose readings `apply.py` attaches (see [CJK OCR](cjk-ocr.md)) |
+| `INTAKE_TAGGER_LOCKS=/path` | The folder of the locks that let at most 2 auto-taggers run at once (see [Intake](intake.md#auto-tag-details)) |
+| `APPLY_TREE_CHECK=1` | Test only: `apply.py`'s check mode, set in the unit tests and the regression test, never in real runs (see [Testing](testing.md)) |
+| `DECIDE_SWEEP=/path` | Test only: `decide.py` writes a hash of each whole request there, for `tools/request_sweep.py` |
+
+### Language finder rules
+
+`LANG_FINDER_RULES` ([Model and cost](#model-and-cost)) names the language finder's rules to turn off (`-inrun,-cross`) or the only ones to use:
+- `join`: words across runs on OCR pages (#150).
+- `inrun` and `cross`: letters set apart from their word (#161).
+- `italic` (italic words of 2+ letters not in the English list, #136) is on by default since 2026-11-21. On four test books 46% of the forms it adds were tagged (80%, 65%, 18% and 1% by book); its names and English cost money in the language step but add no rows. `-italic` turns it off.
+- #176's five rules are on by default too: `brackets`, `marked`, `italic_english`, `grow_english` and `grow_romanized` (growth takes an italic romanized word on the English list at a title's edge). Each can be turned off the same way.
+- #136's two rules that stay off by default can also be named: `looser` (unknown words of 3+ letters, capitalized too) and `continuation` (a hyphenated word whose second part touches the hyphen but is drawn elsewhere).
 
 ### Where the limits live
 
@@ -300,9 +327,13 @@ A saved reply (`REPLY=`, `FROM=`), a cut-off call and `decide.py` called on its 
 
 To rebuild the seed, run `python3 tools/cost_seed.py`. It reads the work orders and figure requests from each run's record,
 and the language step's requests from each `language_run.json` (prompt `language_v3` or later, a cost reported by
-OpenRouter; a request copied into another folder counts once). `--only language` keeps the seed's other rows as they are
-and replaces only the language rows; `--skip PATTERN` leaves out run folders whose path matches (the language seed of
-2026-11-27 left out the stress runs of the form limits: `--skip '(^|/)s[0-9]{3,5}(/|$|-)'`). Page readings have no seed
+OpenRouter; a request copied into another folder counts once).
+- `--only language` keeps the seed's other rows as they are
+and replaces only the language rows.
+- `--skip PATTERN` leaves out run folders whose path matches (the language seed of
+2026-11-27 left out the stress runs of the form limits: `--skip '(^|/)s[0-9]{3,5}(/|$|-)'`).
+
+Page readings have no seed
 yet (too few). It keeps every label it gave, and writes the link from each PDF to its label only to `runs/.cost-book-labels.json`. So a call in both the seed and the local file counts once, and a PDF in both counts as one PDF. On a computer without that file, a seed PDF run again there counts as one more PDF.
 
 ### How Expected Cost was tested

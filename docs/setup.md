@@ -8,6 +8,8 @@ nav_order: 1
 
 Do these steps once on each computer that runs the pipeline. Steps 1 and 3 to 7 are enough for tagged PDFs; step 2 adds the tools for untagged PDFs. Run every command from the `pipeline/` folder unless a step says otherwise.
 
+First get the code: `git clone https://github.com/pdf-accessibility-remediation/pdf-accessibility-remediation.git`. You also need an OpenRouter account with some credit for the paid steps; free checks and saved replies need only the key (step 3).
+
 ## 1. Python packages
 
 Create and activate a virtual environment with Python 3.13 or 3.14, then install the requirements:
@@ -71,7 +73,7 @@ Without the model for a script, pages in that script can't be scored. A PDF whos
 
 ## 3. The OpenRouter key
 
-Put `OPENROUTER_API_KEY=…` in a `.env` file in `pipeline/` or any folder above it, such as the repository root. Keep `.env` in `.gitignore`.
+Create a key on OpenRouter (openrouter.ai, under Keys) and add credit there. Put `OPENROUTER_API_KEY=…` in a `.env` file in `pipeline/` or any folder above it, such as the repository root. The repository's `.gitignore` already keeps `.env` out of git; never commit the key.
 
 ## 4. Check the key (free)
 
@@ -99,7 +101,7 @@ Every run checks veraPDF before any paid request and stops if it is missing. `VE
 
 ## 6. Prompts
 
-Nothing to do. The prompts the AI is given ship in `prompts/` beside `pipeline/`, and `decide.py` finds the current one (`workorder_v10.md`) there. Older versions are kept only as a record. To try a different prompt for one run, pass `--prompt` to `decide.py`.
+Nothing to do. The prompts the AI is given ship in `prompts/` beside `pipeline/`, and `decide.py` finds the current one (`workorder_v13.md`, `PROMPT_NAME` in `decide.py`) there. Older versions are kept only as a record. To try a different prompt for one run, pass `--prompt` to `decide.py`.
 
 ## 7. PDFs and outputs
 
