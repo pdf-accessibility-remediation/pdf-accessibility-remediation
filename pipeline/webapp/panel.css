@@ -171,6 +171,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
            color: var(--panel); background: var(--muted); border: 1px solid transparent; }
 .hm-g-processing { background: var(--accent); } .hm-g-in-progress { background: var(--change); }
 .hm-g-done { background: var(--ok); } .hm-g-failed { background: var(--reject); }
+.hm-g-waiting-review { background: var(--panel); color: var(--accent); border-color: var(--accent); }   /* #203: outlined, so never read as Processing's solid blue */
 .hm-st { font-size: 13px; color: var(--muted); }
 .hm-run { display: block; font-weight: 600; }
 .hm-ws { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 6px 0; }
@@ -180,7 +181,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .hm-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .pp .hm-filter a.pp-btn { border-top: 4px solid var(--muted); }
 .pp .hm-filter a.hm-f-processing { border-top-color: var(--accent); } .pp .hm-filter a.hm-f-in-progress { border-top-color: var(--change); }
-.pp .hm-filter a.hm-f-done { border-top-color: var(--ok); } .pp .hm-filter a.hm-f-failed { border-top-color: var(--reject); }
+.pp .hm-filter a.hm-f-waiting-review { border-top-color: var(--accent); } .pp .hm-filter a.hm-f-done { border-top-color: var(--ok); } .pp .hm-filter a.hm-f-failed { border-top-color: var(--reject); }
 .pp .hm-filter a[aria-current="true"] { background: var(--bg); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ink); }
 .hm-add { justify-content: flex-start; }
 @media (forced-colors: active) { .hm-pill { border-color: CanvasText; } }

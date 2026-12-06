@@ -85,7 +85,15 @@ def run_folders(runs):
     return out
 
 def key_of(R):
-    return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE]
+    return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE] + \
+           [_mt(os.path.join(R, 'reviews', 'sessions'))]   # #203: a session opened or closed (each save replaces its file, so the folder changes)
+
+def session_open(R):
+    """A finished run with a Review Again session left open (#203: Waiting for Review); never raises."""
+    try:
+        from review import sessions as S
+        return any(x.get('status') == 'open' for x in S.sessions(R))
+    except Exception: return False
 
 def _status_of_record(R, rec):
     """A finished run's status words, from its glance and release/ (no PDF hashed)."""
@@ -147,6 +155,7 @@ def row_of(s, run, R, rd=None, nm=None):
     return {'run': run, 'lang_kind': None if rec else LG.asks(R), 'sha': sha, 'book': (BK.name_of_sha(s, sha, file, nm) if sha else None) or BK.stem_name(file or parts[-2 if parts[0] != 'batches' else -1]),
             'file': BK.shown_file(file) if file else '', 'status': name, 'words': words, 'when': when,
             'cost': a['usd'], 'reused': a['reused'], 'batch': parts[1] if parts[0] == 'batches' else None, 'finished': bool(rec),
+            'session_open': bool(rec) and session_open(R),
             'pages': pages if isinstance(pages, int) else None}
 
 def reader():
@@ -225,16 +234,19 @@ def over(s, rows, nm=None):
                 and not (r['status'] == 'Waiting for a Language' and (r.get('lang_kind') in ('cjk', 'reocr') or LG.stopped_to_ask(j))):   # a later failure shows
             r['status'] = r['words'] = 'Failed' if j['status'] == 'failed' else 'Stopped Before It Finished'
 
-GROUPS = (('not-started', 'Not Started'), ('processing', 'Processing'), ('in-progress', 'In Progress'), ('done', 'Done'), ('failed', 'Failed'))
+GROUPS = (('not-started', 'Not Started'), ('processing', 'Processing'), ('waiting-review', 'Waiting for Review'), ('in-progress', 'In Progress'), ('done', 'Done'), ('failed', 'Failed'))
 GROUP_NAMES = dict(GROUPS)
 
 def group_of(r):
     """A run's status group on the home page (D6, Patrick 2026-11-06): Not Started (an estimate, nothing paid), Processing
-    (a job running or waiting to start), In Progress (waiting for a person, stopped, interrupted, Not Ready, Pending
-    Evaluation), Done (Ready or Shipped only), Failed (the last job ended with an error). The exact status is shown beside it."""
+    (a job running or waiting to start), Waiting for Review (#203: its review or OCR review page waits, it is held for missing
+    AI suggestions, or a Review Again session is open), In Progress (waiting for a language, reviewed and not applied,
+    stopped, interrupted, Not Ready, Pending Evaluation), Done (Ready or Shipped only), Failed (the last job ended with an
+    error). The exact status is shown beside it."""
     st = r.get('status') or ''
     if r.get('active') or st == 'Waiting to Start': return 'processing'
     if st == 'Failed': return 'failed'
+    if st in ('Waiting for Review', HELD_WORDS) or (r.get('session_open') and st != 'Cleared'): return 'waiting-review'
     if st in ('Ready', 'Shipped', 'Cleared'): return 'done'
     if st in ('Estimate Ready', 'Not Started'): return 'not-started'
     return 'in-progress'
@@ -273,10 +285,11 @@ def batches(s, rows, nm=None):
         gs = [group_of(r) for r in bs]
         g = 'processing' if (lj and lj['status'] in jobs.ACTIVE) or 'processing' in gs else \
             'failed' if lj and lj['status'] == 'failed' else \
+            'waiting-review' if 'waiting-review' in gs else \
             'done' if gs and all(x == 'done' for x in gs) else \
             'not-started' if not lj and all(x == 'not-started' for x in gs) else 'in-progress'
         n_done = sum(1 for x in gs if x == 'done')
-        state = {'processing': 'Running', 'failed': 'Stopped with a Problem', 'done': f'All {len(bs)} Ready or Shipped',
+        state = {'processing': 'Running', 'failed': 'Stopped with a Problem', 'waiting-review': f'{gs.count("waiting-review")} of {len(bs)} Waiting for Review', 'done': f'All {len(bs)} Ready or Shipped',
                  'not-started': 'Estimate Ready' if bs and all(r['status'] == 'Estimate Ready' for r in bs) else 'Not Started',
                  'in-progress': 'Stopped' if bs and all(r['status'] == 'Stopped' for r in bs) else f'{n_done} of {len(bs)} Ready or Shipped'}[g]
         when = meta.get('created') or min((r['when'] for r in bs if r['when']), default='') or ''

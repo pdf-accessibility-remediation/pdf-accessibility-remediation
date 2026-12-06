@@ -224,17 +224,24 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
     assert rows[0]['words'] == 'Waiting: open it and select "Get a New Estimate"'
 
 @pytest.mark.parametrize('row,g', [({'status': 'Estimate Ready'}, 'not-started'), ({'status': 'Running', 'active': True}, 'processing'),
-                                   ({'status': 'Waiting to Start', 'active': True}, 'processing'), ({'status': 'Waiting for Review'}, 'in-progress'),
+                                   ({'status': 'Waiting to Start', 'active': True}, 'processing'), ({'status': 'Waiting for Review'}, 'waiting-review'),
+                                   ({'status': 'AI Suggestions Missing'}, 'waiting-review'), ({'status': 'Not Ready', 'session_open': True}, 'waiting-review'),
+                                   ({'status': 'Ready', 'session_open': True}, 'waiting-review'), ({'status': 'Cleared', 'session_open': True}, 'done'),
+                                   ({'status': 'Running', 'active': True, 'session_open': True}, 'processing'),
+                                   ({'status': 'Waiting for a Language'}, 'in-progress'), ({'status': 'Reviewed'}, 'in-progress'),
                                    ({'status': 'Stopped'}, 'in-progress'), ({'status': 'Stopped Before It Finished'}, 'in-progress'),
                                    ({'status': 'Not Ready'}, 'in-progress'), ({'status': 'Pending Evaluation'}, 'in-progress'),
                                    ({'status': 'Ready'}, 'done'), ({'status': 'Shipped'}, 'done'), ({'status': 'Failed'}, 'failed')])
 def test_status_groups(row, g):
-    """D6 (Patrick, 2026-11-06): Done is Ready or Shipped only; an interrupted run is In Progress, not Failed."""
+    """D6 (Patrick, 2026-11-06): Done is Ready or Shipped only; an interrupted run is In Progress, not Failed. #203: a waiting
+    review, a run held for missing AI suggestions or an open Review Again session is Waiting for Review; a language
+    question and a reviewed, unapplied run stay In Progress."""
     assert HM.group_of(row) == g
 
-def test_active_review_and_ocr_jobs_stay_in_progress_until_past_finish(setup):
-    """UI Fix 2 + review 02 M2: active review / ocr server jobs stay in plain 'In Progress' on the home page (single runs
-    and batches), switching to 'Processing' once a running review is past Finish; non-person jobs remain 'Processing'."""
+def test_active_review_and_ocr_jobs_wait_for_review_until_past_finish(setup):
+    """UI Fix 2 + review 02 M2, #203: active review / ocr server jobs are 'Waiting for Review' on the home page (single runs
+    and batches; In Progress before #203), switching to 'Processing' once a running review is past Finish; non-person jobs
+    remain 'Processing'."""
     from webapp import jobs
     s = S(setup)
     for name, kind, st in (('revq', 'review', 'queued'), ('revr', 'review', 'running'),
@@ -249,7 +256,7 @@ def test_active_review_and_ocr_jobs_stay_in_progress_until_past_finish(setup):
     (Rp / 'reviews' / 'sessions' / '002.json').write_text(json.dumps({'id': '002', 'status': 'finished', 'finished': '2026-12-01T10:05:00'}))
     jp = jobs.create(s['jobs'], 'review', 'bk/past', ['true'], {}, counted=False, R=str(Rp))
     jobs.update(s['jobs'], jp['id'], status='running', started='2026-12-01T10:00:00')
-    # Batch with one PDF whose review page is open -> batch stays 'in-progress'
+    # Batch with one PDF whose review page is open -> batch is 'waiting-review' (#203)
     Rb = setup / 'runs' / 'batches' / 'b1' / 'x'; Rb.mkdir(parents=True)
     (Rb / 'workorder.ai.json').write_text('{}')
     jb = jobs.create(s['jobs'], 'review', 'batches/b1/x', ['true'], {}, counted=False, R=str(Rb))
@@ -261,12 +268,31 @@ def test_active_review_and_ocr_jobs_stay_in_progress_until_past_finish(setup):
     idx = HM.index(s)
     by = {r['run']: r for r in idx['runs']}
     for name in ('revq', 'revr', 'ocrq', 'ocrr'):
-        assert HM.group_of(by[f'bk/{name}']) == 'in-progress' and not by[f'bk/{name}'].get('active')
+        assert HM.group_of(by[f'bk/{name}']) == 'waiting-review' and not by[f'bk/{name}'].get('active')
     assert HM.group_of(by['bk/past']) == 'processing' and by['bk/past']['status'] == 'Running'
     assert HM.group_of(by['bk/app']) == 'processing'
-    assert {b['label']: b for b in idx['batches']}['b1']['group'] == 'in-progress'
+    b1 = {b['label']: b for b in idx['batches']}['b1']
+    assert b1['group'] == 'waiting-review' and b1['state'] == '1 of 1 Waiting for Review'
     html_page = HM.page(s)
-    assert '<span class="hm-pill hm-g-in-progress">In Progress</span>' in html_page
+    assert '<span class="hm-pill hm-g-waiting-review">Waiting for Review</span>' in html_page
+    assert html_page.index('>Processing (') < html_page.index('>Waiting for Review (') < html_page.index('>In Progress (')   # the filters, in order
+
+
+def test_an_open_review_again_session_waits_for_review(setup):
+    """#203: a finished run with a Review Again session left open (no job running) is Waiting for Review; once the
+    session is finished it is its release status again, read anew (the sessions folder is in the cache key)."""
+    s = S(setup)
+    R = setup / 'runs' / 'bk' / 'again'; (R / 'reviews' / 'sessions').mkdir(parents=True)
+    (R / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf'}}))
+    sp = R / 'reviews' / 'sessions' / '002.json'
+    sp.write_text(json.dumps({'id': '002', 'status': 'open'}))
+    row = {r['run']: r for r in HM.index(s)['runs']}['bk/again']
+    assert row['session_open'] and HM.group_of(row) == 'waiting-review'
+    tmp = R / 'reviews' / 'sessions' / '002.json.tmp'
+    tmp.write_text(json.dumps({'id': '002', 'status': 'finished'})); os.replace(tmp, sp)   # as core.save writes it
+    os.utime(R / 'reviews' / 'sessions', ns=(1, 1))                                     # the folder's time changed for sure
+    row = {r['run']: r for r in HM.index(s)['runs']}['bk/again']
+    assert not row['session_open'] and HM.group_of(row) != 'waiting-review'
 
 def test_workspace_switch_filter_and_pills(app):
     t = app['t']; s = S(t)

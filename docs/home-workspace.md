@@ -43,12 +43,13 @@ Each row has a pill naming its group in words; color is never the only signal. A
 | Pill | Color | A run is in it when |
 |---|---|---|
 | Not Started | grey | its estimate is ready (or waits for a new one), nothing paid |
-| Processing | blue | a job runs or waits to start for it (an apply after "Finish Review" included; an open review or OCR review page stays in In Progress until "Finish Review" applies it) |
-| In Progress | amber | it waits for its review or its language (including while a review or OCR review page is open), stopped for a reviewer or was stopped, was interrupted (going on costs nothing when the reply is saved), Not Ready, Pending Evaluation |
+| Processing | blue | a job runs or waits to start for it (an apply after "Finish Review" included; an open review or OCR review page stays in Waiting for Review until "Finish Review" applies it) |
+| Waiting for Review | blue outline | its review or OCR review page waits for a reviewer (open or not), it is held because some AI suggestions are missing, or a Review Again session is open |
+| In Progress | amber | it waits for its language, was reviewed but not applied, stopped for a reviewer or was stopped, was interrupted (going on costs nothing when the reply is saved), Not Ready, Pending Evaluation |
 | Done | green | Ready or Shipped only |
 | Failed | red | its last job ended with an error |
 
-A batch is Processing while it runs, Failed when its job failed, Done when every PDF is Ready or Shipped, Not Started before "Start Remediation", else In Progress.
+A batch is Processing while it runs, Failed when its job failed, Waiting for Review when one of its PDFs is (its state says how many), Done when every PDF is Ready or Shipped, Not Started before "Start Remediation", else In Progress.
 
 **Statuses** use one set of words everywhere:
 - Not Ready, Pending Evaluation, Ready, Shipped (each followed by "· N issues noted" when it has them)
