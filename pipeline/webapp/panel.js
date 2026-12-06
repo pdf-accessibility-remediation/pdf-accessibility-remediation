@@ -671,7 +671,7 @@ function waitingBlock(s) {
     '<p>A job for this run is ' + (active[0].status === 'running' ? 'running' : 'waiting') + ': ' + esc(active[0].title) + '.</p>';
   if (!w.reviewed && s.held) return heldBlock(s.held);           // #151: some AI suggestions are missing: no review yet
   if (!w.reviewed) return aiCheckBlock(s) + (s.ai_check ? '<h3>Review</h3>' : '') +      // #203: a hand edit's optional AI draft comes before its review
-    '<p>The AI\'s decisions are waiting for your review. Nothing has been applied yet.</p>' +
+    '<p>' + (s.no_model ? 'The edited PDF is waiting for your review.' : 'The AI\'s decisions are waiting for your review.') + ' Nothing has been applied yet.</p>' +   // #203
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-review" data-act="review">Open the Review Page</button></div>';
   const who = 'Review finished (' + esc(w.reviewer || 'reviewer not recorded') + ', ' + esc(fmtDay(w.date)) + '). ';
   if (w.auto && w.auto.state === 'starting')                     // D3: "Finish Review" starts the apply; the dispatcher makes it within a second
@@ -1118,8 +1118,9 @@ function landed(s, focusWas) {
   if (s.mode === 'waiting' && s.waiting && !s.waiting.reviewed) {
     if (!$('pp-review')) return;                                  // its job is still finishing: the button comes with the next poll
     land.done = true;
-    if (!land.moved && focusWas === land.id && $('pp-review')) { $('pp-review').focus(); live('The AI\'s decisions are ready for your review: "Open the Review Page".'); }
-    else live('The AI\'s decisions are ready for your review: "Open the Review Page".');
+    const ready = (s.no_model ? 'The edited PDF is' : 'The AI\'s decisions are') + ' ready for your review: "Open the Review Page".';   // #203
+    if (!land.moved && focusWas === land.id && $('pp-review')) { $('pp-review').focus(); live(ready); }
+    else live(ready);
   } else if (s.mode === 'finished') { land.done = true; live('The run has finished: "Show the Result" loads it.'); }
 }
 

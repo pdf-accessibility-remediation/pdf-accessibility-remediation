@@ -757,6 +757,7 @@ def waiting_state(s, run, R, nm=None):
             'waiting': {'reviewed': bool(rv), 'reviewer': rv.get('reviewer'), 'date': rv.get('date'), 'auto': auto,
                         'prepared': os.path.isfile(os.path.join(R, 'review_items.json'))},
             'ai_check': ai_check_view(s, R),
+            'no_model': S.no_model(R),                   # #203: a PDF edited by hand: "the edited PDF", never "the AI's decisions"
             'held': None if rv else held_view(s, run, R, [j for j in al if j['run'] == run]),      # #151
             'live_review': job_view(s, live, ctx=ctx) if live else None,
             'jobs': [job_view(s, j, ctx=ctx) for j in al if j['run'] == run]}

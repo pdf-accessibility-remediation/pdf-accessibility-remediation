@@ -314,3 +314,7 @@ def test_the_panel_and_jobs_of_an_edited_run_never_credit_the_ai(setup):
     assert runs.start_first_review(s, 'book/he', str(W), 8123)['what'] == 'Review the edited PDF'
     p = src('webapp/panel.js')
     assert "s.no_model ? 'Start Over from the Beginning'" in p and "s.no_model ? 'the beginning'" in p
+    assert runs.waiting_state(s, 'book/he', str(W))['no_model'] is True                  # #203: its waiting page says so too
+    assert "s.no_model ? 'The edited PDF is waiting for your review.'" in p and "(s.no_model ? 'The edited PDF is' : 'The AI\\'s decisions are')" in p
+    W2 = setup / 'runs' / 'book' / 'ai'; W2.mkdir(); (W2 / 'workorder.ai.json').write_text('{}'); (W2 / 'run.json').write_text('{}')
+    assert runs.waiting_state(s, 'book/ai', str(W2))['no_model'] is False               # a run the AI decided keeps its words
