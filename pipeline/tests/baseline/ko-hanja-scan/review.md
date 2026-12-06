@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run December 2, 2026, at 10:54 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.042 ($0.021 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 6, 2026, at 5:04 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.042 ($0.021 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.4s · reuse saved reply 1.2s · apply 0.4s · verify 1.4s · total 4.5s
+Time: intake 0.1s · audit 1.2s · reuse saved reply 1.3s · apply 0.5s · verify 1.2s · total 4.3s
 
 ## Overview
 
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | OCR text not yet reviewed | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
-| CJK page readings: a person who reads the language checked each page read by the AI: 2 of 2 scanned CJK pages read by the AI, 74 OCR words given the printed text: check PDF 1, PDF 2 against the scan | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
+| CJK page readings: a person who reads the language checked each page read by the AI: 2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
 | OCR text added where pages had none (checklist 3.1): 2 pages (skip mode, Tesseract 5.5.3, kor); cjk ocr: needs a person; ocr text looks like junk (see "Intake") | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
 | 2 CJK pages read by the AI (page readings, #119) | see §7 | [§7](#7-deferred-by-the-executor) |
 | Document title | PDF 1 | [§6](#6-deferred-by-the-ai) |
@@ -51,7 +51,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | All content tagged or marked as decoration | OK | 0 untagged characters · 0 untagged objects |
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
-| CJK page readings: a person who reads the language checked each page read by the AI | **CHECK** | 2 of 2 scanned CJK pages read by the AI, 74 OCR words given the printed text: check PDF 1, PDF 2 against the scan |
+| CJK page readings: a person who reads the language checked each page read by the AI | **CHECK** | 2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
 | Empty tags removed when proven empty | OK | 0 removed |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
@@ -118,14 +118,14 @@ Check each one is (or is not) a heading as decided.
 
 2 of 2 pages are full-page images. Screen readers read the OCR text, which may contain recognition errors (suspect-token rate 51.9 per 1,000). Spot-check these pages against the scan: PDF 1, PDF 2. Corrections to the text itself are an editorial decision.
 
-### 4. CJK Pages Read by the AI (2 pages, 74 OCR words)
+### 4. CJK Pages Read by the AI (2 pages, 51 OCR words)
 
 Tesseract misreads and drops Chinese, Japanese and Korean characters, most of all in vertical text, Hanja and small print. The AI transcribed each page image exactly as printed; its lines were matched to the OCR's lines in order, and each matched line's reading was written into the line's OCR words at their own place. The page image is unchanged; screen readers, copying and search now give the printed text. Lines the reading did not match keep the OCR's text. A page whose lines mostly did not match (a map, a newspaper, lines the OCR missed) is left as it was: its reading is a draft for a person. **AI text is a draft: a person who reads the language checks each page against the scan.**
 
 | Page | Lines matched | OCR words changed | Examples (OCR → reading) |
 |---|---:|---:|---|
-| PDF 1 | 10 of 10 | 38 | 성 → 傷, 졸 → , 빠 → 書冊, ※ → 文書, 뿌 → 傳, 탄 →  |
-| PDF 2 | 12 of 16 | 36 | 2068 → 試驗, $008 → 物館, \# → 韓紙, ※ → 近來, \# → 韓紙, 촛 →  |
+| PDF 1 | 10 of 10 | 28 | 성 → 傷, 졸 → , 빠 → 書冊, 뿌 → 傳, 탄 → , 무리 → 단단 |
+| PDF 2 | 12 of 16 | 23 | 촛 → , 모 → 美術品, 슈 → 保存, 빼 → 理, 싸 → , 삐 → 外國 |
 
 ### 5. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -156,7 +156,7 @@ Reviewer note from the AI: This is a 2-page scanned Korean text about hanji (tra
 |---|---:|
 | document: marked as tagged | 1 |
 | document: DisplayDocTitle | 1 |
-| CJK page readings: printed text written into the OCR text | 74 |
+| CJK page readings: printed text written into the OCR text | 51 |
 | retype → P | 1 |
 | bookmarks: built from heading tags | 1 |
 
