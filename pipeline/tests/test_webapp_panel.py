@@ -1309,3 +1309,9 @@ def test_the_run_page_dialogs_fields_are_as_wide_as_the_dialog():
     assert '#pp-dlg input[type=text], #pp-dlg textarea { font: inherit; width: 100%; box-sizing: border-box; }' in css
     for f in ('pp-bring-by', 'pp-bring-note', 'pp-prune-by', 'pp-clear-by', 'pp-clear-ok', 'pp-ship-by', 'pp-ship-note'):
         assert re.search(r'</label><br><(input|textarea)[^>]* id="' + f + '"', js), f
+
+
+def test_the_reports_details_links_say_their_section_in_words():
+    """#203: review.html's "§3 Details" link reads "Details in Section 3" (review.md keeps its own § links)."""
+    rh = src('report_html.py')
+    assert '''f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">''' in rh and '"§" + hn.group(1)' not in rh

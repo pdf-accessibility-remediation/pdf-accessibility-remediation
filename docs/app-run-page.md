@@ -193,9 +193,9 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 ### In-page links and focus outlines
 
-In-page links move focus, so a screen reader's cursor follows. A run page has two skip links (#203): "Skip to Run Actions" focuses the panel's heading, and "Skip to the content" focuses the page's `<main>`, the report. The panel sits before `<main>`, so the second alone would pass every button. The report's § and Details links, its page map, and the review page's side list focus their target.
+In-page links move focus, so a screen reader's cursor follows. A run page has two skip links (#203): "Skip to Run Actions" focuses the panel's heading, and "Skip to the content" focuses the page's `<main>`, the report. The panel sits before `<main>`, so the second alone would pass every button. The report's Details links, its page map, and the review page's side list focus their target.
 
-Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details or § link lands on in the report keeps a thin blue outline (2 px), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
+Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin blue outline (2 px), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
 
 ### Where focus goes
 
