@@ -3574,11 +3574,10 @@ langBox.addEventListener('keydown', e => {
 function progressLang() {
   const n = Object.entries(state.decisions).filter(([k, d]) => k.startsWith('language:') && d && d.status).length;
   const el = document.getElementById('progress');
-  if (el && (LANGS.total || LANGS.dictionary_rule)) {
+  if (el && LANGS.total) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
+  if (el && LANGS.dictionary_rule) {
     const dr = dictRuleState();
-    const drBit = dr ? (' · Dictionary rule: ' + (dr.confirmed ? 'confirmed' : dr.declined ? 'declined' : 'not confirmed')) : '';
-    const langBit = LANGS.total ? (' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided') : '';
-    el.textContent = el.textContent.replace(/ · (?:[Ll]anguages|Dictionary rule): .*$/, '') + langBit + drBit;
+    el.textContent = el.textContent.replace(/ · Dictionary rule: .*$/, '') + ' · Dictionary rule: ' + (dr.confirmed ? 'confirmed' : dr.declined ? 'declined' : 'not confirmed');
   }
   const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = fmtN(langLeftNav());     // the sidebar's count (review 08, L4; #162)
 }
