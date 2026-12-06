@@ -2,7 +2,7 @@
 title: Jobs and problems
 parent: The app (browser)
 grand_parent: Review and ship
-nav_order: 2
+nav_order: 5
 ---
 
 # Jobs, problems and restarts

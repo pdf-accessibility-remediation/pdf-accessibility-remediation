@@ -547,7 +547,7 @@ def test_steps_in_plain_words():
         w = logs.plain(s['label'] if isinstance(s, dict) else s)
         assert not re.search(r'\d/\d|OpenRouter', w), w
     assert "esc(tc(!st.waiting ? 'First result' : !st.waiting.reviewed ? (st.held ? 'AI suggestions missing' : 'Waiting for review') :" in src('webapp/panel.js')   # #151
-    assert "(j.first ? 'Stop Reviewing (Your Choices Are Saved)' : 'Stop Reviewing (the Session Stays Open)')" in src('webapp/panel.js')   # no session before Finish
+    assert "(j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)')" in src('webapp/panel.js')   # no session before Finish
 
 def test_job_titles_say_what_happened(tmp_path):
     R = str(tmp_path); ses(R, '003', 'applied', reviewer='sss')
@@ -1244,6 +1244,7 @@ def test_job_card_headings_read_processing():
     assert h('replay', 'Run the book from the saved reply') == 'Processing: PDF from the Saved Reply'      # no "The" (Patrick, round 26)
     assert h('batch', 'Run the batch') == 'Processing: Batch' and h('summary', 'Write the batch summary again') == 'Processing: Batch Summary'
     assert h('batch', 'Run the batch (test: saved replies)') == 'Processing: Batch (test: saved replies)'
+    assert h('pin', 'Get the run ready (a free check), then review again') == 'Processing: Getting the Run Ready to Review Again'   # #203: no "pin"
     assert h('review', "Review the AI's decisions") == "Review the AI's decisions"      # a person's own action keeps its words
     assert h('ocr', 'Review OCR Text') == 'Review OCR Text' and h('discard', 'Discard session 2') == 'Discard Session 2'
     assert runs.action({'kind': 'spend', 'what': 'Start remediation: the AI request'}) == 'Start remediation: the AI request'   # "Last Job:" unchanged
@@ -1265,3 +1266,36 @@ def test_the_run_page_leaves_the_edit_links_to_the_panel(app):
     css = src('webapp/panel.css')
     rule = css[css.index('body:has(#pdfrem-panel) .edits'):].split('}')[0]
     assert '#pdfrem-version' not in rule and 'display: none' in rule              # never the previous result's page
+
+
+# ------------------------------------------------------------------ #203: the app reviewed as a whole
+def test_the_run_page_groups_its_buttons_and_hides_what_the_server_refuses():
+    """Run Actions is grouped by task (Review, Edited Copies, Space Used); a cleared book (done or partway) shows no review
+    buttons, since every one is refused (S.CLEARED); Review Again and Start Over are hidden when the original PDF in the
+    Trash is needed or the run can no longer be reviewed (the replay offer); messages show under the panel's heading."""
+    js = src('webapp/panel.js')
+    assert "const acts = s.cleared ? '' : actions(s)" in js
+    assert "'<h3 id=\"pp-g-review\">Review</h3>'" in js and "'<h3 id=\"pp-g-copies\">Edited Copies</h3>'" in js and "'<h3 id=\"pp-g-space\">Space Used</h3>'" in js
+    assert "const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed));" in js
+    assert "else if (!noReview) h += '<button type=\"button\" id=\"pp-review\"" in js and "if ((s.latest || s.open) && !noReview)" in js
+    assert js.index('<div id="pp-msg"') < js.index('<div id="pp-body">')
+    assert "esc(tc('Apply ' + cap(sn(s.unapplied.id))))" in js and "re-audit" not in js
+
+
+def test_each_state_has_one_main_button():
+    """One pp-primary per state: a failure card's first way on; Review Without the Missing Suggestions when the AI can't be
+    asked again; a hand edit's AI buttons are plain beside Open the Review Page; Mark as Shipped once shipping is next."""
+    js = src('webapp/panel.js')
+    assert "(i === 0 && n !== 'dismiss' ? ' class=\"pp-primary\"' : '')" in js
+    assert "(r ? '' : ' class=\"pp-primary\"') + ' id=\"pp-without\"" in js
+    assert 'class="pp-primary" id="pp-ai-spend"' not in js and 'class="pp-primary" id="pp-ask-spend"' not in js
+    assert "(m.ship && m.ship.ok ? '' : ' pp-primary')" in js and 'class="pp-primary" id="pp-ship"' in js
+    assert "if (s.open) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js   # only Continue Review stands out
+    assert "function askNote(c, l)" in js and 'id="pp-ask-note">\' + esc(askNote(c, l))' in js
+
+
+def test_the_batch_page_hides_move_to_trash_while_it_runs():
+    js = src('webapp/batch.js')
+    assert "const BUSY = new Set(['estimating', 'running']);" in js and "(BUSY.has(s.phase) ?" in js
+    assert 'Get New Estimates for the Unfinished PDFs' in js and 'Run the Unfinished PDFs Again' not in js
+    assert "missing: 'Stopped: An Estimate Is Missing'" in js

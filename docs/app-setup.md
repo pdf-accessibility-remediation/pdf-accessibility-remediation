@@ -2,7 +2,7 @@
 title: Setup, settings and security
 parent: The app (browser)
 grand_parent: Review and ship
-nav_order: 3
+nav_order: 7
 ---
 
 # Setup, settings and security
@@ -156,6 +156,6 @@ The app finds a folder or PDF dragged back at once: a run is listed again, and a
 - **Put Back's steps:** each item renamed back (a batch's PDF also gets its files back from `_batch-files/`, which goes); the plain name restored, unless a name was set meanwhile; a partial move's lines back in their places (`batches.restore_books`), its entries out of `trashed.json` (removed when empty), and the summary job; a saved batch's PDFs taken out of the upload list as New Batch took them (moved, or copied when an older run still reads the upload) and given their own file names again; linked runs' pages drawn again; the home page's cache refreshed. An error renames back into the Trash whatever moved.
 - The run's job files stay in `runs/.app/jobs/`. The home page lists folders, so nothing shows for a moved run.
 - **Locks:** `runs/.app/trash.lock` is held around every move and every Put Back, not only the log's writes (#96), so a move and a Put Back never interleave; it is re-entrant in a thread and the first in the order. Then the names lock, the uploads lock and a batch record's lock; each run's record lock is taken once, in path order, around its move, and last.
-- A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Run the Unfinished PDFs Again" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
+- A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Get New Estimates for the Unfinished PDFs" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
 
 Opened as a file, `review.html` has had no terminal command since 2026-10-29; the command is in [Reviewing the work order](review-step.md).

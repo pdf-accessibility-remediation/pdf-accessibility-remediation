@@ -1,6 +1,6 @@
 ---
 title: Finding your way
-parent: The home page (new runs and batches)
+parent: The app (browser)
 grand_parent: Review and ship
 nav_order: 1
 ---
@@ -97,7 +97,7 @@ Run Actions meets the header with no gap, and doesn't repeat the cost. Run Actio
 
 ## Move to Trash
 
-**Move to Trash** is in the "⋯" menu of each single run and batch in My Workspace, and of each PDF in the PDF list. It is also on the batch page, for the whole batch or the PDFs ticked in its dashboard (**Move Selected to Trash**). Every move asks first, naming what goes in plain words.
+**Move to Trash** is in the "⋯" menu of each single run and batch in My Workspace, and of each PDF in the PDF list. It is also on the batch page, for the whole batch (**Move This Batch to Trash**) or the PDFs ticked in its dashboard (**Move Selected to Trash**), except while the batch is estimating or running. Every label and dialog title says "Move to Trash" ("Move This Run to Trash?"). Every move asks first, naming what goes in plain words.
 
 Each confirmation ends with what happens (#96): "This PDF will be moved to the Trash on this computer. To bring it back, select "Put Back" for it under Trash in My Workspace on the home page." (for a run or a batch: "This folder will be moved to …"; for several PDFs ticked in a batch: "These folders will be moved to … To bring them back, …"). After the move the home page says "Moved to the Trash: <name>." (the PDF's, run's or batch's name), with an **Undo** button. After **Move Selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Put Back** does for that move (below).
 
@@ -126,7 +126,7 @@ Those runs stay. A run that needs the PDF says on its page: "The original PDF wa
 
 **Trash** in My Workspace's switch lists everything the app moved to the Trash, newest first, 25 at a time (**Show More from the Trash**). Each row says:
 - what it is: the run's name with its PDF and "Source PDF: <file name>", the batch's name and how many PDFs it held, the PDFs taken from a batch (three named, then "and N more"), or the uploaded PDF's name and file
-- where it came from: "Single Runs", "Batches", "The batch "<name>"" or "The upload list"
+- where it came from: "Single Runs", "Batches", "The Batch "<name>"" or "The Upload List"
 - when it was moved
 - **Put Back**, or why it can't be put back
 

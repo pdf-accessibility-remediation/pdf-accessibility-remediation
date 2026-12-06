@@ -4,7 +4,7 @@ with its status, date and AI cost, and a button that opens it. Listing a run nev
     index(s)            {'runs': [row …], 'batches': [row …]}, newest first; rows are cached in runs/.app/home-index.json by
                         the run's path and the mtimes of its records (record.json, run.json, workorder.ai.json, review.json,
                         _intake/intake.json, release/*.json), and the app's jobs are laid over them when read (03 §12 L3)
-    page(s, q, n)       the home page's HTML (home.js adds the drop zone, the "⋯" menus, Edit Name, Create a New Batch's selection and the live "Runs in Progress")
+    page(s, q, n)       the home page's HTML (home.js adds the drop zone, the "⋯" menus, Edit Name, New Batch's selection and the live "Runs in Progress")
 
 What is listed: runs/<name>/<label>/ and runs/batches/<label>/<name>/ holding record.json, workorder.ai.json, run.json,
 _intake/intake.json or _intake/languages.json; runs/.app and dot-folders are skipped. A row's status uses one vocabulary (03 §12 L5): Not Ready,
@@ -136,7 +136,7 @@ def row_of(s, run, R, rd=None, nm=None):
         elif intake.get('status') == 'failed' or runj.get('error') or runj.get('parse_error'): name = words = 'Failed'
         elif isinstance(runj.get('estimate'), dict) and not runj.get('usage'): name = words = 'Estimate Ready'
         elif not intake and not runj and has_source(R): name = words = 'Not Started'   # R17: only its own PDF so far
-        else: name, words = 'Stopped', 'Stopped before it finished'
+        else: name, words = 'Stopped', 'Stopped Before It Finished'
     if not when:
         try: when = datetime.datetime.fromtimestamp(os.path.getmtime(R)).isoformat(timespec='seconds')
         except OSError: when = ''
@@ -223,7 +223,7 @@ def over(s, rows, nm=None):
         elif j['status'] == 'needs-spend' and j['kind'] != 'ai-retry': r['status'], r['words'] = 'Estimate Ready', 'Waiting: open it and select "Get a New Estimate"'   # 05 M2
         elif j['status'] in ('failed', 'interrupted') and not r['finished'] and r['status'] not in ('Stopped', 'Waiting for Review', HELD_WORDS) \
                 and not (r['status'] == 'Waiting for a Language' and (r.get('lang_kind') in ('cjk', 'reocr') or LG.stopped_to_ask(j))):   # a later failure shows
-            r['status'] = r['words'] = 'Failed' if j['status'] == 'failed' else 'Stopped before it finished'
+            r['status'] = r['words'] = 'Failed' if j['status'] == 'failed' else 'Stopped Before It Finished'
 
 GROUPS = (('not-started', 'Not Started'), ('processing', 'Processing'), ('in-progress', 'In Progress'), ('done', 'Done'), ('failed', 'Failed'))
 GROUP_NAMES = dict(GROUPS)
@@ -276,7 +276,7 @@ def batches(s, rows, nm=None):
             'done' if gs and all(x == 'done' for x in gs) else \
             'not-started' if not lj and all(x == 'not-started' for x in gs) else 'in-progress'
         n_done = sum(1 for x in gs if x == 'done')
-        state = {'processing': 'Running', 'failed': 'The batch stopped with a problem', 'done': f'All {len(bs)} Ready or Shipped',
+        state = {'processing': 'Running', 'failed': 'Stopped with a Problem', 'done': f'All {len(bs)} Ready or Shipped',
                  'not-started': 'Estimate Ready' if bs and all(r['status'] == 'Estimate Ready' for r in bs) else 'Not Started',
                  'in-progress': 'Stopped' if bs and all(r['status'] == 'Stopped' for r in bs) else f'{n_done} of {len(bs)} Ready or Shipped'}[g]
         when = meta.get('created') or min((r['when'] for r in bs if r['when']), default='') or ''
@@ -379,7 +379,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                      f'{book_cell(b["name"], b["file"])}{note}</th>'
                      f'<td>{b["pages"] if b["pages"] is not None else "not counted"}</td><td class="pp-nw">{E(BK.size_words(b["size"]))}</td><td class="hm-acts">{act}</td></tr>')
         B.append('</tbody></table></div>')
-        B.append('<div class="pp-row"><button type="submit" id="hm-batch-b">Create a New Batch</button>'
+        B.append('<div class="pp-row"><button type="submit" id="hm-batch-b">New Batch</button>'
                  '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span></div>')
     B.append('</form></section>' + call('homeAdded'))
     # My Workspace: single runs or batches, searched and filtered by status group
@@ -429,7 +429,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     elif shown and view == 'trash':
         B.append(trash_table(shown))
     elif shown:
-        B.append('<div class="pp-tw" tabindex="0" role="region" aria-label="Batches Table"><table class="hm-t"><thead><tr><th scope="col">Batch Name</th>'
+        B.append('<div class="pp-tw" tabindex="0" role="region" aria-label="Batches Table"><table class="hm-t"><thead><tr><th scope="col">Batch</th>'
                  '<th scope="col">Status</th><th scope="col">Pages</th><th scope="col">Date Created</th><th scope="col">Action</th></tr></thead><tbody>')
         for b in shown:
             bid = 'hm-b-' + hashlib.sha1(b['label'].encode()).hexdigest()[:10]
@@ -451,7 +451,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
 def trash_table(items):
     """The Trash view's table (#96): what was moved and what it was, where it came from in plain words, when, and "Put Back"
     (named by its row, as "Open" is), or why it can't be put back. trash.js acts on data-putback."""
-    B = ['<div class="pp-tw" tabindex="0" role="region" aria-label="Trash Table"><table class="hm-t"><thead><tr><th scope="col">Moved to the Trash</th>'
+    B = ['<div class="pp-tw" tabindex="0" role="region" aria-label="Trash Table"><table class="hm-t"><thead><tr><th scope="col">Item</th>'
          '<th scope="col">Moved From</th><th scope="col">Date Moved</th><th scope="col">Action</th></tr></thead><tbody>']
     for it in items:
         tid = 'hm-t-' + hashlib.sha1(it['id'].encode()).hexdigest()[:10]

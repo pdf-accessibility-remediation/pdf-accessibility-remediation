@@ -83,7 +83,7 @@ A download is refused while a new version is being put in place and did not fini
 
 ## Mark as Shipped
 
-"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing.
+"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it is the run page's main button.
 
 **It is offered only when:**
 - the current version is Ready

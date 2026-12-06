@@ -516,7 +516,7 @@ def _shown(s, what, es, nm, groups):
     e = es[0]
     if what == 'run':
         book, file = (e.get('pdf'), e.get('file') or '') if e.get('pdf') else _folder_book(nm, e.get('to') or '')
-        return {'name': e.get('name') or str(e.get('run') or '').split('/')[-1], 'kind': 'Single run', 'book': book, 'file': file,
+        return {'name': e.get('name') or str(e.get('run') or '').split('/')[-1], 'kind': 'Single Run', 'book': book, 'file': file,
                 'came_from': 'Single Runs', 'names': None}
     if what == 'batch':
         n = len(e.get('pdfs') or [])
@@ -525,11 +525,11 @@ def _shown(s, what, es, nm, groups):
                 'came_from': 'Batches', 'names': None}
     if what == 'batch-pdfs':
         bs = [x.get('book') or _folder_book(nm, x.get('to') or '')[0] or x.get('pdf') for x in es]
-        return {'name': _names(bs), 'kind': 'PDF from a batch' if len(es) == 1 else f'{len(es)} PDFs from a batch', 'book': None,
+        return {'name': _names(bs), 'kind': 'PDF from a Batch' if len(es) == 1 else f'{len(es)} PDFs from a Batch', 'book': None,
                 'file': ', '.join(BK.shown_file(x['file']) for x in es[:SHOWN] if x.get('file')) if len(es) <= SHOWN else '',
-                'came_from': f'The batch "{_batch_name(nm, e.get("label") or "", groups)}"', 'names': bs}
+                'came_from': f'The Batch "{_batch_name(nm, e.get("label") or "", groups)}"', 'names': bs}
     return {'name': e.get('name') or nm.book_name(e.get('sha256'), e.get('file') or ''), 'kind': 'Uploaded PDF', 'book': None,
-            'file': BK.shown_file(e.get('file') or ''), 'came_from': 'The upload list', 'names': None}
+            'file': BK.shown_file(e.get('file') or ''), 'came_from': 'The Upload List', 'names': None}
 
 def _later(groups):
     """to → the position of the last move that names it, so a move logged before inodes were kept (#96) is known to

@@ -1,7 +1,7 @@
 ---
 title: Editing the PDF by hand
 parent: Review and ship
-nav_order: 4
+nav_order: 3
 ---
 
 # Editing the PDF by hand and bringing it back

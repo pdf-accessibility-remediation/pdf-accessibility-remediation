@@ -225,7 +225,7 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
 
 @pytest.mark.parametrize('row,g', [({'status': 'Estimate Ready'}, 'not-started'), ({'status': 'Running', 'active': True}, 'processing'),
                                    ({'status': 'Waiting to Start', 'active': True}, 'processing'), ({'status': 'Waiting for Review'}, 'in-progress'),
-                                   ({'status': 'Stopped'}, 'in-progress'), ({'status': 'Stopped before it finished'}, 'in-progress'),
+                                   ({'status': 'Stopped'}, 'in-progress'), ({'status': 'Stopped Before It Finished'}, 'in-progress'),
                                    ({'status': 'Not Ready'}, 'in-progress'), ({'status': 'Pending Evaluation'}, 'in-progress'),
                                    ({'status': 'Ready'}, 'done'), ({'status': 'Shipped'}, 'done'), ({'status': 'Failed'}, 'failed')])
 def test_status_groups(row, g):
@@ -355,13 +355,13 @@ def jpost(port, path, body):
 
 def test_the_pdf_section_and_its_menus(app):
     """Q1, Q3, Q4: the drop zone (several PDFs, "Choose PDFs" the keyboard path), "Upload a PDF", the narrow Select column,
-    "Create a New Batch", and a "⋯" menu button per row (Edit Name, Move to Trash) in place of the row's own buttons."""
+    "New Batch", and a "⋯" menu button per row (Edit Name, Move to Trash) in place of the row's own buttons."""
     t = app['t']; (t / 'uploads').mkdir(exist_ok=True)
     for n in ('a', 'b'): (t / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n.upper()}'))
     page = get(app['port'], '/')[1].decode()
     assert '<h2 id="hm-books-h">Upload a PDF</h2>' in page and 'id="hm-drop"' in page and '>Choose PDFs</button> <span>or drag PDFs here</span>' in page
     assert 'A copy goes into the app\'s folder; the file you choose is not changed.' in page and 'accept="application/pdf,.pdf" multiple hidden' in page
-    assert 'Create a New Batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
+    assert 'New Batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
     assert 'Edit the Name' not in page and 'New Batch with' not in page and '>Move to Trash</button></td>' not in page
     assert page.count('aria-haspopup="menu" aria-expanded="false"') >= 3 and 'aria-label="More Actions for Book A"' in page
     assert 'role="menuitem" tabindex="-1" data-edit="pdf"' in page and 'class="hm-danger" data-trash="pdf"' in page

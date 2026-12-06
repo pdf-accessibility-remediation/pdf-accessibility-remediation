@@ -6,7 +6,7 @@ batch's Spend runs batch_api.sh, which estimates again (intake and audits reused
     state(s, label)                          {label, phase, books: [{name, book, file, status, href}], totals, spend, …}
     spend(s, label, body)                    the batch job (webapp/spend.py authorize_batch): paid; one place of max_jobs,
                                              JOBS (batch_jobs) of its books in progress at once
-    again(s, label)                          "Run the Unfinished Books Again": new estimates for the books without a result;
+    again(s, label)                          "Get New Estimates for the Unfinished PDFs": new estimates for the books without a result;
                                              the next Spend adds RETRY=1
 
     runs/.app/batches/<label>.books.txt      one book per line: <short name> <absolute path> (batch_api.sh's book list)
@@ -378,7 +378,7 @@ def spend(s, label, body):
                        what='Run the batch' + (' (test: saved replies)' if extra['test'] else ''), **extra)
 
 def again(s, label):
-    """"Run the Unfinished Books Again": a new free estimate for every book without a result."""
+    """"Get New Estimates for the Unfinished PDFs": a new free estimate for every book without a result."""
     meta = _load(meta_path(s, label))
     if not meta: raise ValueError('This batch wasn\'t made from the home page, so its settings aren\'t known here.')
     todo = [b for b in meta['books'] if not os.path.isfile(os.path.join(folder(s, label), b['name'], 'record.json'))]
@@ -386,8 +386,8 @@ def again(s, label):
     return [estimate_job(s, label, b) for b in todo]
 
 def forget_books(s, label, names, moved):
-    """PDFs moved to the Trash from a batch (#45 D8, webapp/trash.py): out of the app's book list (so a later "Run the
-    Unfinished PDFs Again" or RETRY never sends them: a paid call for a PDF in the Trash), the batch's record, its
+    """PDFs moved to the Trash from a batch (#45 D8, webapp/trash.py): out of the app's book list (so a later "Get New Estimates for the
+    Unfinished PDFs" or RETRY never sends them: a paid call for a PDF in the Trash), the batch's record, its
     ocr_langs.tsv; into the batch folder's trashed.json with their AI cost (summary.md's line and "Total Cost:"); then
     summary.md and summary.html written again from the PDFs left (batch_api.sh SUMMARY_ONLY=1, a job of its own). Any
     estimate of the batch is stale from now on: its fingerprint covers the PDFs it was made for."""

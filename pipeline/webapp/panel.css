@@ -92,8 +92,8 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp-ndlg :focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .pp-offline { margin: 12px 16px; padding: 8px 12px; border: 2px solid var(--reject); border-radius: 4px; background: var(--flag); color: var(--ink); }
 .pp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.pp-dlg { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); max-width: 560px; padding: 16px;
-          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.pp-dlg { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); max-width: min(560px, calc(100vw - 32px)); padding: 16px;
+          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }   /* #203: scrolls inside at 200% */
 .pp-dlg h2 { font-size: 18px; margin: 0 0 8px; }
 .pp-dlg button { font: inherit; padding: 6px 12px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); cursor: pointer; margin-right: 8px; }
 .pp-dlg button.pp-primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
@@ -279,7 +279,8 @@ html, body { background: var(--bg); }
 .hm-rename { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0; }
 .hm-rename input { font: inherit; padding: 4px 6px; min-width: 14em; flex: 1 1 14em; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); }
 .hm-rename .pp-warn-t { flex-basis: 100%; }
-@media (max-width: 600px) { .pp .hm-mlist button, .pp .hm-more, .pp .hm-rename button { width: auto; } .hm-acts { white-space: normal; } }
+@media (max-width: 600px) { .pp .hm-mlist button, .pp .hm-more, .pp .hm-rename button { width: auto; } .hm-acts, .pp td.hm-acts { white-space: normal; }
+  .hm-acts .hm-why { min-width: 0; } }   /* #203: beats ".pp td:last-child" (nowrap), so the Action column wraps when narrow */
 .hm-t .hm-book[hidden], .hm-t .hm-run[hidden] { display: none; }
 /* Patrick's test, 2026-11-07 (Q6, Q8, Q9): the run and batch pages' header at the top of the screen, "Home Page" (and the
    side list's button) on its right; under the name, the run's details on one line and a batch PDF's batch */
@@ -333,7 +334,7 @@ header.nr-head { padding-top: 18px; } header.nr-head h1 { margin: 0 0 10px; }
 }
 .bt-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; } .bt-acts .bt-open { margin-top: 0; }
 /* T4: New Run and New Batch as pop-ups */
-.pp-form-dlg { width: min(600px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }
+.pp-form-dlg { width: min(600px, calc(100vw - 32px)); max-width: min(600px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }   /* #203: wider than .pp-dlg's cap */
 .pp-form-dlg h3 { font-size: 15px; margin: 10px 0 4px; }
 .pp-form-dlg .mc-book { margin: 0 0 8px; } .pp-form-dlg .hm-active { margin: 4px 0 8px; }
 .pp-form-dlg .nb-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }

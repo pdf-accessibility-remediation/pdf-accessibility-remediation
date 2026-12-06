@@ -1,6 +1,6 @@
 /* webapp/home.js: the home page's own script (#45, home interface): "Upload a PDF" (the drop zone: each chosen or dropped PDF
    is sent to the app as it is; the files on the person's computer are only read), the "⋯" menus and Edit Name in place,
-   Create a New Batch's selection, and the live "Runs in Progress" list (shown only while something runs or waits to start).
+   New Batch's selection, and the live "Runs in Progress" list (shown only while something runs or waits to start).
 
    Accessibility: every action is a real button or link ("Choose PDFs" is the keyboard path to the drop zone); a "⋯" is a
    menu button (arrow keys, Home, End, Esc returns focus to it, Tab closes it); messages go to a message box that takes

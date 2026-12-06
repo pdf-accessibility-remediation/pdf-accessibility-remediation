@@ -201,7 +201,7 @@ SESSION_IN = re.compile(r'session (\d+)')
 def action(j):
     """The job's action, as it was asked for: "Review again from session 2"."""
     return shown(j.get('what') or {'apply': 'Apply', 'review': 'Review', 'pin': 'Pin', 'ocr': 'Review OCR Text', 'estimate': 'Get the estimate',
-                                    'spend': 'Start remediation: the AI request', 'ai-estimate': 'Get an estimate for the AI check of the hand edit', 'rerun': 'Try again', 'batch': 'Run the batch',
+                                    'spend': 'Start remediation: the AI request', 'ai-estimate': 'Get an estimate for the AI draft', 'rerun': 'Try again', 'batch': 'Run the batch',
                                     'ai-retry': 'Ask the AI again', 'ai-retry-estimate': 'Get a new estimate'}.get(j['kind'], j['kind']))
 
 def heading(j):
@@ -209,10 +209,10 @@ def heading(j):
     action (a review, the OCR page, a discard) keeps its action. The "Last Job:" line and Previous Jobs keep action()."""
     a, k = action(j), j['kind']
     test = ' (test: a saved reply)' if '(test: a saved reply)' in a else ' (test: saved replies)' if '(test: saved replies)' in a else ''
-    if k == 'spend' and j.get('ask'): return 'Processing: AI Requests for the Hand Edit' + test    # #179
-    if k == 'spend' and j.get('check'): return 'Processing: AI Check of the Hand Edit' + test      # #100
-    if k == 'ai-estimate' and j.get('ask'): return 'Processing: Cost Estimate (AI Requests for the Hand Edit)'
-    if k == 'ai-estimate': return 'Processing: Cost Estimate (AI Check of the Hand Edit)'
+    if k == 'spend' and j.get('ask'): return 'Processing: Ask the AI for More' + test    # #179; #203: the run page's own words
+    if k == 'spend' and j.get('check'): return 'Processing: Draft with the AI' + test      # #100
+    if k == 'ai-estimate' and j.get('ask'): return 'Processing: Cost Estimate (Ask the AI for More)'
+    if k == 'ai-estimate': return 'Processing: Cost Estimate (Draft with the AI)'
     if k == 'spend': return 'Processing: AI Request' + test
     if k == 'ai-retry': return 'Processing: Asking the AI Again'                      # #151
     if k == 'ai-retry-estimate': return 'Processing: New Cost Estimate'
@@ -228,6 +228,7 @@ def heading(j):
     if k == 'batch': return 'Processing: Batch' + test
     if k == 'summary': return 'Processing: Batch Summary'
     if k == 'bring_back': return 'Processing: Bringing Back an Edited PDF'
+    if k == 'pin': return 'Processing: Getting the Run Ready to Review Again'   # #203: no "pin" or "re-audit" on the page
     return a
 
 def shown(t):
@@ -569,7 +570,8 @@ def state(s, run, R, nm=None):
     if sha and moved_words(s, sha) and not find_original(s, sha, (rec.get('document') or {}).get('file')):
         need = pdf_needed(s, R, rec)[1]
         out['pdf_moved'] = {'text': 'The original PDF was moved to the Trash.' + (' "Review Again" requires it: to continue, ' + BACK_WAY + '.'
-                                     if need else ' "Review Again" still works: it uses the copy the app made when it prepared the PDF.')}
+                                     if need else ' "Review Again" still works: it uses the copy the app made when it prepared the PDF.'),
+                           'needed': bool(need)}                # #203: the panel then hides "Review Again" (the review would be refused)
     if out['batch']: out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')   # 07 L4
     return out
 
@@ -822,7 +824,7 @@ def start_ai_check(s, run, R, step, body=None):
         return jobs.create(s['jobs'], 'spend', run, a['argv'], config.child_env(s, a['env_set']), env_set=a['env_set'], R=R, paid=True, what=what, check=True, ask=True, **extra)
     if step == 'estimate':
         return jobs.create(s['jobs'], 'ai-estimate', run, [sys.executable, 'handedit_check.py', R, '--dry-run'], config.child_env(s), R=R,
-                           what='Get an estimate for the AI check of the hand edit')
+                           what='Get an estimate for the AI draft')
     try: a = SP.authorize(s, 'handedit_check', run, R, str((body or {}).get('fingerprint') or ''))
     except SP.Refused as e: raise ValueError(str(e))
     extra = dict(a['extra']); what = extra.pop('what')
@@ -1069,7 +1071,7 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
     if pinned:
         return jobs.create(s['jobs'], 'review', run, argv, review['env'], counted=False, R=R, what=what, reuse_same=True, app_pid=app_pid)
     return jobs.create(s['jobs'], 'pin', run, py + ['--pin'] + (['--pdf', pdf] if pdf else []), config.child_env(s), R=R, then=review, reuse_same=True,
-                       what='Pin the run (a free re-audit), then ' + what[0].lower() + what[1:])
+                       what='Get the run ready (a free check), then ' + what[0].lower() + what[1:])
 
 def ocr_state(R):
     """{needed, verdict, recorded} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run

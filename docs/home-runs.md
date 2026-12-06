@@ -1,6 +1,6 @@
 ---
 title: Upload and single runs
-parent: The home page (new runs and batches)
+parent: The app (browser)
 grand_parent: Review and ship
 nav_order: 2
 ---
@@ -15,7 +15,7 @@ The drop zone (dashed border, an upload icon) has **Choose PDFs**, "or drag PDFs
 
 Each PDF is copied from your computer into the uploads folder (`uploads/` at the repository root, git-ignored), one after the other. The files you choose are only read by your browser; the app never sees their paths. A PDF dropped elsewhere on the page is ignored; it never opens in the tab.
 
-Under the drop zone are the PDFs added this way, each with its pages and size, **New Run**, a "⋯" menu (**Edit Name**, **Move to Trash**), and a narrow **Select** column to pick PDFs for **Create a New Batch** ("Select two or more PDFs first.").
+Under the drop zone are the PDFs added this way, each with its pages and size, **New Run**, a "⋯" menu (**Edit Name**, **Move to Trash**), and a narrow **Select** column to pick PDFs for **New Batch** ("Select two or more PDFs first.").
 
 **When a file fails,** it gets its own sentence ("notes.txt": this file isn't a PDF; "x.pdf": This PDF is already in the list as "…"). A PDF added but locked with a password, or unreadable, says so. The PDFs that were added are still shown first.
 
@@ -133,7 +133,7 @@ The card says "Stopped:" with the reason in plain words, one sentence on what it
 
 - **Get the Estimate:** `ESTIMATE=1 ASK_LANG=1 bash run_api.sh <book> <name> <run name>`: intake, the audit and `decide.py --dry-run`.
 - **A batch's estimates:** one per PDF, `ESTIMATE=1 ASK_LANG=1 RUN_DIR=runs/batches/<label>/<name> bash run_api.sh …`, exactly batch_api.sh's own estimate step. Before them, the app writes the list of PDFs `runs/.app/batches/<label>.books.txt` (one `<short name> <absolute path>` per line, the path its own copy; names unique in the batch; a path with "#" or "|" is refused) and the batch's record `runs/.app/batches/<label>.json`.
-- **A batch's Start Remediation:** `AUTO=1 REVIEW=1 JOBS=… BATCH_MAX_USD=<total, rounded up> MAX_USD=<largest book's call> MODEL=… bash batch_api.sh <label> <book list>`. Run the Unfinished PDFs Again adds `RETRY=1`.
+- **A batch's Start Remediation:** `AUTO=1 REVIEW=1 JOBS=… BATCH_MAX_USD=<total, rounded up> MAX_USD=<largest book's call> MODEL=… bash batch_api.sh <label> <book list>`. Get New Estimates for the Unfinished PDFs adds `RETRY=1`.
 - **After a batch PDF's apply:** `SUMMARY_ONLY=1 bash batch_api.sh <label>` writes the summary again.
 - **Try Again with a saved reply:** no `AUTO`, with `REVIEW=1`.
 

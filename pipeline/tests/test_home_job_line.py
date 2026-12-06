@@ -25,7 +25,7 @@ def test_estimate_jobs_read_getting(tmp_path):
         {'kind': 'estimate', 'status': 'running', 'action': 'Get the estimate (Hawaiian)', 'step': STEP},
         {'kind': 'batch-estimate', 'status': 'running', 'action': 'Get the estimate', 'step': STEP},
         {'kind': 'ai-retry-estimate', 'status': 'running', 'action': 'Get a new estimate', 'step': STEP},
-        {'kind': 'ai-estimate', 'status': 'running', 'action': 'Get an estimate for the AI check of the hand edit'},
+        {'kind': 'ai-estimate', 'status': 'running', 'action': 'Get an estimate for the AI draft'},
         {'kind': 'estimate', 'status': 'queued', 'action': 'Get the estimate', 'position': 2},
         {'kind': 'spend', 'status': 'running', 'action': 'Start remediation: the AI request', 'step': STEP},
     ])
@@ -33,6 +33,6 @@ def test_estimate_jobs_read_getting(tmp_path):
                    'Getting the estimate (Hawaiian): Auditing the PDF (2 of 6)',
                    'Getting the estimate: Auditing the PDF (2 of 6)',
                    'Getting a new estimate: Auditing the PDF (2 of 6)',
-                   'Getting an estimate for the AI check of the hand edit',
+                   'Getting an estimate for the AI draft',
                    'Get the estimate: Waiting to Start (2 in line)',             # waiting: the action as asked for
                    'Start remediation: the AI request: Running: Auditing the PDF (2 of 6)']   # other jobs as before

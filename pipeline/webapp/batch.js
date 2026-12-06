@@ -8,7 +8,7 @@
 
    The batch page: the estimate of every book added up, the batch limit and the credit, "Start Remediation" (with the
    expected and the max estimated cost beside it), the total cost, the batch dashboard drawn in the page (P8: report_html's own rows), and
-   "Run the Unfinished PDFs Again". Focus moves only after the person's own action. */
+   "Get New Estimates for the Unfinished PDFs". Focus moves only after the person's own action. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
@@ -77,7 +77,7 @@ function column(s) {                                             // the statuses
     else if (b.tone !== 'processing' && sp) sp.remove();
   });
 }
-const PHASE = { language: 'Waiting for a Language', estimating: 'Estimating', ready: 'Ready to Start', running: 'Running', finished: 'Finished', stopped: 'Stopped', review: 'Waiting for Review', missing: 'Stopped: an Estimate Is Missing', 'needs-spend': 'Waiting for a New Estimate' };
+const PHASE = { language: 'Waiting for a Language', estimating: 'Estimating', ready: 'Ready to Start', running: 'Running', finished: 'Finished', stopped: 'Stopped', review: 'Waiting for Review', missing: 'Stopped: An Estimate Is Missing', 'needs-spend': 'Waiting for a New Estimate' };
 function body(s) {
   const T = s.totals, n = s.books.length;
   let h = '<h3 id="bt-phase" tabindex="-1">' + esc(PHASE[s.phase] || s.phase) + '</h3>';
@@ -152,10 +152,10 @@ function body(s) {
     });
   }
   if (s.phase === 'running') h += '<p>The PDFs are being sent to the AI, a few at a time. Each PDF\'s status is shown below.</p>';   // V1
-  if (s.phase === 'stopped' && s.job && s.job.status !== 'done') h += '<div class="pp-fail"><h4>Stopped: The batch stopped before every PDF finished</h4><p>The PDFs that finished keep their results.</p>' +
+  if (s.phase === 'stopped' && s.job && s.job.status !== 'done') h += '<div class="pp-fail"><h4>Stopped: The Batch Stopped Before Every PDF Finished</h4><p>The PDFs that finished keep their results.</p>' +
     '<details><summary>Details</summary><ul class="pp-note"><li>Exit code: ' + esc(s.job.exit) + '</li><li>Full log: runs/.app/jobs/' + esc(s.job.id) + '.log</li></ul></details></div>';
-  if (s.again) h += '<div class="pp-row"><button type="button" id="bt-again" data-act="again">Run the Unfinished PDFs Again</button>' +
-    '<span class="pp-note">New estimates first (free), then "Start Remediation" for those PDFs.</span></div>';
+  if (s.again) h += '<div class="pp-row"><button type="button" id="bt-again" data-act="again">Get New Estimates for the Unfinished PDFs</button>' +
+    '<span class="pp-note">Free. Then "Start Remediation" sends those PDFs.</span></div>';
   h += dash(s);
   return h;
 }
@@ -163,6 +163,7 @@ const money = x => x == null ? 'not recorded' : x < 0.01 && x > 0 ? '< $0.01' : 
 // #145: a PDF's hand-edited copies in its Status cell, as summary.html marks them; a copy with a run page links to it
 const edited = r => !(r.edited && r.edited.length) ? '' : '<br><span class="pp-note">Edited cop' + (r.edited.length === 1 ? 'y' : 'ies') + ': ' +
   r.edited.map(c => (c.url ? '<a href="' + esc(c.url) + '">' + esc(c.label) + '</a>' : esc(c.label)) + ' (' + esc(c.words) + ')').join(', ') + '</span>';
+const BUSY = new Set(['estimating', 'running']);                // #203: phases with a job of this batch running
 function dash(s) {                                               // the batch dashboard (P8): blank result columns until a PDF is applied
   const rs = s.dashboard || []; if (!rs.length) return '';
   const SAFE = { ok: 'OK', failed: 'Failed', 'not checked': 'Not Checked' };
@@ -180,8 +181,9 @@ function dash(s) {                                               // the batch da
       '<td>' + esc(money(x.cost)) + '</td><td>' + esc(x.pages || 'not counted') + '</td></tr>';   // every value escaped (CodeQL js/xss-through-dom, #93)
   });
   return h + '</tbody></table></div><p class="pp-note">Sorted by "Needs a Person", most work first. Automated checks are evidence, not sign-off.</p>' +
+    (BUSY.has(s.phase) ? '<p class="pp-note" id="bt-trash-wait">"Move to Trash" comes back when the batch stops.</p>' :   // #203: the server refuses a move while it runs (trash.why_busy)
     '<div class="pp-row"><button type="button" id="bt-trash-sel" data-trash="selected" data-label="' + esc(LABEL) + '">Move Selected to Trash</button>' +
-    '<button type="button" id="bt-trash-all" data-trash="batch" data-label="' + esc(LABEL) + '">Move This Batch to Trash</button></div>';
+    '<button type="button" id="bt-trash-all" data-trash="batch" data-label="' + esc(LABEL) + '">Move This Batch to Trash</button></div>');
 }
 // T2 (Patrick, 2026-11-07): a "⋯" menu per PDF, the same menu button as My Workspace's (webapp/shared.js): "Edit Name"
 // (its display name, kept by sha256: never a file, folder or run name) and "New Run of This PDF" (a pop-up)

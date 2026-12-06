@@ -108,6 +108,7 @@ def test_a_pdf_used_by_runs_goes_and_the_run_says_so(setup):
     st = RN.state(s, 'bk/r1', str(R))
     assert st['pdf_moved']['text'] == ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, '
                                        'put it back from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs".')   # #96
+    assert st['pdf_moved']['needed'] is True                                    # #203: the panel hides "Review Again", which is refused
     with pytest.raises(ValueError, match='put it back from Trash in My Workspace'): RN.start_review(s, 'bk/r1', str(R), 8123)
     shutil.copyfile(setup / 'Trash' / 'bk.pdf', setup / 'uploads' / 'bk-again.pdf')   # uploaded again, under another name
     assert 'pdf_moved' not in RN.state(s, 'bk/r1', str(R))                    # found again by its content
@@ -181,7 +182,7 @@ def test_a_partial_move_refused_under_the_locks_moves_nothing(setup, monkeypatch
 
 def test_a_partial_move_that_errors_halfway_forgets_what_it_moved(setup, monkeypatch):
     """Review 10 H1: an error after the first PDF moved: that PDF is out of the batch (book list, record,
-    trashed.json, the log), so "Run the Unfinished PDFs Again" never queues it."""
+    trashed.json, the log), so "Get New Estimates for the Unfinished PDFs" never queues it."""
     s = S(setup); B = batch(setup, s)
     real, n = TR._rename, []
     def failing(s_, src, base):
@@ -356,7 +357,7 @@ def test_a_run_is_put_back_as_it_was(setup):
     NM.set_run_name(s, 'bk/r1', 'Spring pass'); before = tree(R)
     r = TR.move_run(s, 'bk/r1')
     it = item(s, r['id'])
-    assert (it['what'], it['name'], it['kind'], it['came_from'], it['file'], it['why']) == ('run', 'Spring pass', 'Single run', 'Single Runs', 'bk.pdf', None)
+    assert (it['what'], it['name'], it['kind'], it['came_from'], it['file'], it['why']) == ('run', 'Spring pass', 'Single Run', 'Single Runs', 'bk.pdf', None)
     out = TR.put_back(s, r['id'])
     assert out == {'put_back': 'Spring pass', 'what': 'run', 'id': r['id'], 'names': ['Spring pass']}
     assert tree(R) == before and in_trash(setup) == []                          # byte for byte, under its old name
@@ -387,7 +388,7 @@ def test_chosen_pdfs_of_a_batch_are_put_back_with_the_batchs_records(setup):
     r = TR.move_batch(s, 'Spring', ['b', 'c'])
     assert _listed(s) == ['a'] and not (B / 'b').exists() and not (B / 'b.log').exists() and (B / 'trashed.json').exists()
     it = item(s, r['id'])
-    assert (it['what'], it['name'], it['kind'], it['came_from'], it['why']) == ('batch-pdfs', 'Book b and Book c', '2 PDFs from a batch', 'The batch "Spring"', None)
+    assert (it['what'], it['name'], it['kind'], it['came_from'], it['why']) == ('batch-pdfs', 'Book b and Book c', '2 PDFs from a Batch', 'The Batch "Spring"', None)
     out = TR.put_back(s, r['id'])                                               # its summary job, still waiting to start, doesn't stop it
     assert out['names'] == ['Book b', 'Book c']
     assert tree(B) == before and records(s, 'Spring') == recs                   # folders, side files, lines and their order, OCR languages
@@ -415,7 +416,7 @@ def test_an_uploaded_pdf_is_put_back_with_its_note(setup):
     key = BK.listing(s)[0]['key']; ups = tree(setup / 'uploads')
     r = TR.move_pdf(s, key)
     it = item(s, r['id'])
-    assert (it['what'], it['name'], it['file'], it['came_from'], it['why']) == ('pdf', 'A Book', 'bk.pdf', 'The upload list', None)
+    assert (it['what'], it['name'], it['file'], it['came_from'], it['why']) == ('pdf', 'A Book', 'bk.pdf', 'The Upload List', None)
     TR.put_back(s, r['id'])
     assert tree(setup / 'uploads') == ups and BK.by_key(s, key) and TR.moved_pdf(s, key) is None and in_trash(setup) == []
 
