@@ -215,7 +215,7 @@ const seen = {};                                                // per job: the 
 let first = readBlock('pp-first');
 if (first && first.setup) setup = first.setup;
 box.innerHTML = '<section class="pp" aria-labelledby="pp-h"><h2 id="pp-h" tabindex="-1">Run Actions</h2>' +
-  '<div id="pp-body">' + (first ? '' : '<p>Loading…</p>') + '</div><div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div>' +
+  '<div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div><div id="pp-body">' + (first ? '' : '<p>Loading…</p>') + '</div>' +   // #203: a message shows under the heading, not after Session History
   '<div id="pp-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div></section>' +
   '<dialog class="pp-dlg" id="pp-dlg" aria-labelledby="pp-dlg-h"></dialog>';
 const live = t => { const l = $('pp-live'); l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
@@ -255,7 +255,7 @@ function jobCard(j) {                                           // heading: the 
     esc(cap(s.words)) + (s.state === 'done' ? ': done' + (s.time ? ', ' + esc(s.time) : '') : j.status === 'running' ? '' : ': did not finish') + '</li>').join('') + '</ol>';
   if (j.kind === 'review' && j.status === 'running' && !j.past_finish && j.url)
     h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the Review Page</a>' +
-         '<button type="button" id="pp-stop" data-act="stop">' + (j.first ? 'Stop Reviewing (Your Choices Are Saved)' : 'Stop Reviewing (the Session Stays Open)') + '</button></div>';
+         '<button type="button" id="pp-stop" data-act="stop">' + (j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)') + '</button></div>';
   if (j.kind === 'ocr' && j.status === 'running' && j.url)
     h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the OCR Text Review Page</a>' +
          '<button type="button" id="pp-stop" data-act="stop">Close Without a Verdict</button></div>';
@@ -302,35 +302,45 @@ function actions(s) {
   if (s.lock) return '<p>' + esc(s.lock.words) + ' The buttons come back then.</p>' +   // who or what, since when (webapp/jobs.py lock_words)
     (['reopen', 'ocr review'].includes(s.lock.what) ? '<div class="pp-row"><button type="button" id="pp-stop-other" data-act="stop-other">Stop the Other Review</button></div>' : '');
   if (active.length) return '<p>A job for this run is ' + (active[0].status === 'running' ? 'running' : 'waiting') + ': ' + esc(active[0].title) + '. One job at a time per run.</p>';
+  // #203: no Review Again or Start Over that the server would refuse: the original PDF is in the Trash and needed, or this
+  // run can no longer be reviewed (the replay offer above says so); "Continue Review" stays, an open session is the person's
+  const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed));
   let h = '<div class="pp-row">';
-  // in parentheses tc() leaves words as written: a session is named "Session N" there
+  // a session is "Session N" (tc() leaves the words in parentheses as written)
   const from = s.open ? null : s.latest ? cap(sn(s.latest.id)) : s.legacy_review ? 'the review recorded before sessions were kept' : s.no_model ? 'the beginning' : 'the AI\'s decisions';
-  h += s.open ? '<button type="button" class="pp-primary" id="pp-review" data-act="review">' + esc(tc('Continue review (' + cap(s.open.label) + ', open)')) + '</button>'
-              : '<button type="button" class="pp-primary" id="pp-review" data-act="review">' + esc(tc('Review again (from ' + from + ')')) + '</button>';
+  if (s.open) h += '<button type="button" class="pp-primary" id="pp-review" data-act="review">' + esc(tc('Continue review (' + cap(s.open.label) + ', open)')) + '</button>';
+  else if (!noReview) h += '<button type="button" id="pp-review" data-act="review">' + esc(tc('Review again from ' + from)) + '</button>';   // #203: the evaluation strip's button is the main one
   if (s.open) h += '<button type="button" id="pp-discard" data-act="discard">' + esc(tc('Discard ' + s.open.label)) + '</button>';
-  if (s.latest || s.open) h +='<button type="button" id="pp-ai" data-act="review" data-from="ai">' + (s.no_model ? 'Start Over from the Beginning' : 'Start Over from the AI\'s Decisions') + '</button>';
-  if (s.unapplied && !s.open) h += '<button type="button" id="pp-apply" data-act="apply" aria-describedby="pp-unapplied">Try Again</button>' +
-    '<span class="pp-note" id="pp-unapplied">' + esc(cap(s.unapplied.label)) + ' was finished and not applied.</span>';
+  if ((s.latest || s.open) && !noReview) h +='<button type="button" id="pp-ai" data-act="review" data-from="ai">' + (s.no_model ? 'Start Over from the Beginning' : 'Start Over from the AI\'s Decisions') + '</button>';
+  if (s.unapplied && !s.open) h += '<button type="button" id="pp-apply" data-act="apply">' + esc(tc('Apply ' + cap(sn(s.unapplied.id)))) + '</button>' +   // #203: the words review.html uses
+    (s.pending ? '' : '<span class="pp-note" id="pp-unapplied">' + esc(cap(s.unapplied.label)) + ' was finished and not applied.</span>');
   h += '</div>';
   if (s.ocr && s.ocr.needed)                                     // the OCR text verdict, on its own (no work-order session)
     h += '<div class="pp-row"><button type="button" id="pp-ocr" data-act="ocr">Review OCR Text</button>' +
          '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + '</span></div>';
-  if (!s.pinned) h += '<p class="pp-note">Review again first re-audits this run to pin it (free, a minute or more).</p>';
-  h += '<div class="pp-row"><button type="button" id="pp-bring" data-act="bring-back">Bring Back an Edited PDF</button>' +
-       '<span class="pp-note">A copy you changed in Acrobat, of the result or of the original, comes back as a new run for review (no AI call).</span></div>';
+  if (!s.pinned && !noReview) h += '<p class="pp-note">"Review Again" first checks this run again (free, a minute or more).</p>';
   return h;
+}
+// #203: Bring Back sits with the copies it makes; offered when the run's own buttons are (no review page open, no lock, no job, not cleared)
+function bringBlock(s) {
+  if (s.cleared || s.live_review || s.lock || (s.jobs || []).some(j => j.status === 'queued' || j.status === 'running')) return '';
+  // #203: nor when the run's remediated PDF is missing or was changed after the run made it (runs.start_bring_back refuses
+  // both); a run with no recorded hash (disk_same null, made before 2026-11) keeps it
+  if (s.manual && (s.manual.disk_missing || s.manual.disk_same === false)) return '';
+  return '<div class="pp-row"><button type="button" id="pp-bring" data-act="bring-back">Bring Back an Edited PDF</button>' +
+       '<span class="pp-note">A copy you changed in Acrobat, of the result or of the original, comes back as a new run for review (no AI call).</span></div>';
 }
 
 // a PDF edited by hand (handedit.py, docs/hand-edits.md): the run it was made from, and the runs made from edited copies of it
 function handEditBlock(s) {
   const he = s.hand_edits; if (!he) return '';
   let h = '';
-  if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">open it</a>' : ' (its folder is gone)') + '.</p>';
+  if (he.parent) h += '<p>Made from an edited copy of run ' + esc(he.parent.label) + (he.parent.url ? ': <a href="' + esc(he.parent.url) + '">' + esc('Open Run ' + he.parent.label) + '</a>' : ' (its folder is gone)') + '.</p>';
   if ((he.children || []).length)
-    h += '<h3>' + esc(tc('Edited copies')) + '</h3><ul>' + he.children.map(c => '<li><b>' + esc(c.label) + '</b> · ' + esc(c.state) +
+    h += '<ul>' + he.children.map(c => '<li><b>' + esc(c.label) + '</b> · ' + esc(c.state) +
       (c.base ? ' · edit of the ' + (c.base === 'original' ? 'original' : 'result') : '') + (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
       (c.url ? ' · <a href="' + esc(c.url) + '">Open</a>' : '') +
-      (c.state === 'not started' ? (s.cleared ? ' · brought back but not run; this book\'s files were cleared, so it can\'t be started' : c.startable ? ' · brought back but not run yet <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start</button>'
+      (c.state === 'not started' ? (s.cleared ? ' · this PDF\'s files were cleared, so it can\'t be started' : c.startable ? ' <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start This Copy</button>'
                                                 : ' · brought back for the full pipeline (a paid AI call): start it in a terminal') : '') + '</li>').join('') + '</ul>';
   return h;
 }
@@ -407,7 +417,7 @@ function pruneDlg(p, opener) {                                    // a checkbox 
       '<fieldset class="pp-prune"><legend>Previous Versions</legend>' +
       p.versions.map((v, i) => '<label><input type="checkbox" id="pp-prune-' + i + '" value="' + i + '"> ' + esc(v.label) + ' · ' + esc(v.size) + '</label>').join('') +
       '</fieldset><p id="pp-prune-sel" class="pp-note" aria-live="polite">None selected.</p>' +
-      '<p><label for="pp-prune-by">Removed By</label> <input type="text" id="pp-prune-by" autocomplete="name"></p>' +
+      '<p><label for="pp-prune-by">Removed By</label><br><input type="text" id="pp-prune-by" autocomplete="name"></p>' +
       '<p>This can\'t be undone.</p><p id="pp-prune-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes" disabled>' + removeLabel(0) +
       '</button><button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };
@@ -429,22 +439,22 @@ function pruneDlg(p, opener) {                                    // a checkbox 
     d.showModal(); $('pp-prune-0').focus();
   });
 }
-// "Clear This Book's Files" (#45): only here, only once its gate is open (a shipped book whose record ZIP was downloaded);
+// "Clear This PDF's Files" (#45): only here, only once its gate is open (a shipped book whose record ZIP was downloaded);
 // never prompted or suggested anywhere else. The dialog says what goes and what stays, and asks for a name and CLEAR.
 function clearBlock(s) {
   if (!s.clear) return '';
-  return '<div class="pp-row"><button type="button" id="pp-clear" data-act="clear">Clear This Book\'s Files</button></div>';
+  return '<div class="pp-row"><button type="button" id="pp-clear" data-act="clear">Clear This PDF\'s Files</button></div>';
 }
 function clearDlg(c, opener) {
   return new Promise(res => {
     const d = $('pp-dlg');
-    d.innerHTML = '<h2 id="pp-dlg-h">Clear This Book\'s Files</h2>' + (c.resume ? '<p>Clearing stopped partway; this finishes it.</p>' : '') +
-      '<p>Deletes the working files this book no longer needs now that it has shipped' + (c.shipment ? ' (Shipment ' + esc(c.shipment) + ')' : '') + ', to free up space:</p><ul>' +
+    d.innerHTML = '<h2 id="pp-dlg-h">Clear This PDF\'s Files</h2>' + (c.resume ? '<p>Clearing stopped partway; this finishes it.</p>' : '') +
+      '<p>Deletes the working files this PDF no longer needs now that it has shipped' + (c.shipment ? ' (Shipment ' + esc(c.shipment) + ')' : '') + ', to free up space:</p><ul>' +
       c.goes.map(g => '<li>' + esc(g.what) + ' · ' + esc(g.size) + '</li>').join('') + '</ul><p>Kept: every record (the decisions, the reviews, the evaluation, ' +
-      'the reports), the shipped copy with its report, and the original PDF. Afterwards this book can\'t be reviewed or changed here; a new run of it can.</p>' +
+      'the reports), the shipped copy with its report, and the original PDF. Afterwards this PDF can\'t be reviewed or changed here; a new run of it can.</p>' +
       '<p><label for="pp-clear-by">Your Name</label><br><input type="text" id="pp-clear-by" autocomplete="name"></p>' +
       '<p><label for="pp-clear-ok">Type ' + esc(c.confirm) + ' to Confirm</label><br><input type="text" id="pp-clear-ok" autocomplete="off" spellcheck="false"></p>' +
-      '<p>This can\'t be undone.</p><p id="pp-clear-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Clear This Book\'s Files</button>' +
+      '<p>This can\'t be undone.</p><p id="pp-clear-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Clear This PDF\'s Files</button>' +
       '<button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };
     d.querySelector('button[value=no]').addEventListener('click', () => done(null));
@@ -488,7 +498,7 @@ function stripBlock(s, inPanel) {
   const now = (m.status || '') + (m.newer ? ' · ' + m.newer : ''), card = (m.card_status || '') + (m.card_newer ? ' · ' + m.card_newer : '');
   if (m.status && now !== card) h += '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
   if (m.refusal) h += '<p class="pp-warn-t">' + esc(m.refusal) + '</p>';
-  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';
+  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn' + (m.ship && m.ship.ok ? '' : ' pp-primary') + '" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // #203: the main one until shipping is next
   h += shipBlock(m.ship) + dlForm(m.downloads, inPanel ? 'h4' : 'h3') + '</section>';
   return h;
 }
@@ -496,7 +506,7 @@ function stripBlock(s, inPanel) {
 // unchanged, this file not already shipped); otherwise the one line that says why
 function shipBlock(sp) {
   if (!sp) return '';
-  if (sp.ok) return '<div class="pp-row"><button type="button" id="pp-ship" data-ship="1">Mark as Shipped</button>' +
+  if (sp.ok) return '<div class="pp-row"><button type="button" class="pp-primary" id="pp-ship" data-ship="1">Mark as Shipped</button>' +
     '<span class="pp-note">Records that this version was reviewed and shipped.</span></div>';
   return sp.why ? '<p class="pp-note">' + esc(sp.why) + '</p>' : '';
 }
@@ -583,7 +593,7 @@ function aiCheckBlock(s) {
     (e.note ? ' ' + esc(e.note) : '') + '</p>' + (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '');
   h += '<div class="pp-row">';
   if (again) h += '<button type="button" id="pp-ai-est" data-act="ai-estimate">' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
-  if (e && again && !e.blocked) h += '<button type="button" class="pp-primary" id="pp-ai-spend" data-act="ai-check" data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Draft with the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
+  if (e && again && !e.blocked) h += '<button type="button" id="pp-ai-spend" data-act="ai-check" data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Draft with the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
   return h + '</div>' + askBlock(c);
 }
 // Ask the AI for More (#179): after a finished check, requests for particular figures and pages. The picks live in askDraft (not the DOM), so the
@@ -610,6 +620,15 @@ function askSync() {                                              // the buttons
   const est = $('pp-ask-est'), sp = $('pp-ask-spend');
   if (est) est.disabled = !l.length;
   if (sp) sp.hidden = !(e && !e.blocked && l.length && askKey(l) === askKey(e.asks));
+  if ($('pp-ask-note')) $('pp-ask-note').textContent = askNote(c, l);
+}
+// #203: why "Ask the AI" isn't there, or why the estimate button is off
+function askNote(c, l) {
+  const e = c && c.asks && c.asks.estimate;
+  if (!l.length) return 'Pick a figure or a page first.';
+  if (e && e.blocked) return '';                                  // its own line says why
+  if (!e || askKey(l) !== askKey(e.asks || [])) return 'Get an estimate for these picks; then "Ask the AI" appears.';
+  return '';
 }
 document.addEventListener('input', e => {
   const t = e.target; if (!t || !t.classList || !t.classList.contains('pp-ask')) return;
@@ -640,8 +659,8 @@ function askBlock(c) {
     (e.note ? ' ' + esc(e.note) : '') + '</p>' + (e.blocked ? '<p class="pp-note">' + esc(e.blocked) + '</p>' : '');
   const l = askList(c), same = e && !e.blocked && l.length && askKey(l) === askKey(e.asks || []);
   h += '<div class="pp-row"><button type="button" id="pp-ask-est" data-act="ai-ask-estimate"' + (l.length ? '' : ' disabled') + '>' + esc(tc(e ? 'Get a New Estimate' : 'Get an Estimate')) + '</button>';
-  if (e && !e.blocked) h += '<button type="button" class="pp-primary" id="pp-ask-spend" data-act="ai-ask"' + (same ? '' : ' hidden') + ' data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Ask the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
-  return h + '</div><p class="pp-note" id="pp-ask-note"></p>';
+  if (e && !e.blocked) h += '<button type="button" id="pp-ask-spend" data-act="ai-ask"' + (same ? '' : ' hidden') + ' data-fp="' + esc(e.fingerprint) + '">' + esc(tc('Ask the AI (up to $' + Number(e.ceiling_usd).toFixed(2) + ')')) + '</button>';
+  return h + '</div><p class="pp-note" id="pp-ask-note">' + esc(askNote(c, l)) + '</p>';
 }
 function waitingBlock(s) {
   const w = s.waiting, active = (s.jobs || []).filter(j => j.status === 'queued' || j.status === 'running');
@@ -650,12 +669,13 @@ function waitingBlock(s) {
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the Result</button></div>';
   if (s.live_review) return '';                                  // its own card has Open / Stop
   if (active.length) return active[0].kind === 'apply' ?
-    '<p>' + (active[0].status === 'running' ? 'Applying the reviewed decisions. This page follows each step.' :   // U5: the job's card has the one spinner
-             'Waiting to Start: the reviewed decisions are applied when ' + esc(active[0].waiting_for || 'the runs before it') + ' end' + (active[0].waiting_for ? 's' : '') + '.') + '</p>' :
+    '<p>' + (active[0].status === 'running' ? 'This page follows each step.' :   // U5: the job's card has the one spinner; #203: the heading and the card name it
+             'The reviewed decisions are applied when ' + esc(active[0].waiting_for || 'the runs before it') + ' end' + (active[0].waiting_for ? 's' : '') + '.') + '</p>' :
     '<p>A job for this run is ' + (active[0].status === 'running' ? 'running' : 'waiting') + ': ' + esc(active[0].title) + '.</p>';
   if (!w.reviewed && s.held) return heldBlock(s.held);           // #151: some AI suggestions are missing: no review yet
-  if (!w.reviewed) return '<p>The AI\'s decisions are waiting for your review. Nothing has been applied yet.</p>' +
-    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-review" data-act="review">Open the Review Page</button></div>' + aiCheckBlock(s);
+  if (!w.reviewed) return aiCheckBlock(s) + (s.ai_check ? '<h3>Review</h3>' : '') +      // #203: a hand edit's optional AI draft comes before its review
+    '<p>' + (s.no_model ? 'The edited PDF is waiting for your review.' : 'The AI\'s decisions are waiting for your review.') + ' Nothing has been applied yet.</p>' +   // #203
+    '<div class="pp-row"><button type="button" class="pp-primary" id="pp-review" data-act="review">Open the Review Page</button></div>';
   const who = 'Review finished (' + esc(w.reviewer || 'reviewer not recorded') + ', ' + esc(fmtDay(w.date)) + '). ';
   if (w.auto && w.auto.state === 'starting')                     // D3: "Finish Review" starts the apply; the dispatcher makes it within a second
     return '<p><span class="pp-spin" aria-hidden="true"></span>' + who + 'Applying the reviewed decisions.</p>';
@@ -684,7 +704,7 @@ function heldBlock(h) {
     '<div class="pp-row">' +
     (r ? '<button type="button" class="pp-primary" id="pp-ai-retry" data-act="ai-retry" aria-describedby="pp-retry-cost' + (r.held_back_words ? ' pp-retry-held-back' : '') + '">Ask the AI Again</button>' : '') +
     (h.estimate ? '<button type="button" id="pp-ai-est" data-act="ai-retry-estimate">Get a New Estimate</button>' : '') +
-    '<button type="button" id="pp-without" data-act="review-without">Review Without the Missing Suggestions</button></div>' +
+    '<button type="button"' + (r ? '' : ' class="pp-primary"') + ' id="pp-without" data-act="review-without">Review Without the Missing Suggestions</button></div>' +   // #203: the way on when the AI can't be asked again
     '<p class="pp-note">' + esc(h.without) + '</p>';
 }
 function withoutDlg(opener) {                                   // a name (never prefilled); Escape or Cancel closes it
@@ -741,7 +761,8 @@ const NEXT = { estimate: ['estimate', 'Get a New Estimate'], retry: ['retry', 'T
 function failureCard(f) {
   if (!f) return '';
   const d = f.details || {};
-  const btns = (f.next || []).map(n => NEXT[n] ? '<button type="button" id="pp-next-' + n + '" data-act="' + NEXT[n][0] + '">' + esc(NEXT[n][1]) + '</button>' : '').join('');
+  const nx = (f.next || []).filter(n => NEXT[n]);                // #203: the first way on is the main button
+  const btns = nx.map((n, i) => '<button type="button"' + (i === 0 && n !== 'dismiss' ? ' class="pp-primary"' : '') + ' id="pp-next-' + n + '" data-act="' + NEXT[n][0] + '">' + esc(NEXT[n][1]) + '</button>').join('');
   return '<div class="pp-fail" role="group" aria-labelledby="pp-fail-h"><h4 id="pp-fail-h">' + esc('Stopped: ' + f.headline) + '</h4>' +
     (f.meaning ? '<p>' + esc(f.meaning) + '</p>' : '') +
     '<h4>What You Can Do</h4>' + (f.todo ? '<p>' + esc(f.todo) + '</p>' : '') + (btns ? '<div class="pp-row">' + btns + '</div>' : '') +
@@ -753,21 +774,21 @@ function failureCard(f) {
 }
 function pendingBlock(s) {
   const e = s.estimate;
-  let h = s.test ? '<p class="pp-bar pp">Test: saved replies, no AI request.</p>' : '';
+  let h = s.test ? '<p class="pp-note">Test: saved replies, no AI request.</p>' : '';    // #203: no box inside the panel's box
   if (s.phase === 'outside') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This run was started outside the app, so it can\'t be sent or started again from here. To send this book, start a new run of it from the home page.</p>';
   if (s.phase === 'batch') return h + (s.failure ? failureCard(Object.assign({}, s.failure, { next: [] })) : '') +
     '<p>This PDF is assigned to the batch "' + esc(s.batch_name || s.batch) + '". Its estimate, "Start Remediation" and what to do next are on the batch page.</p>' +
     '<div class="pp-row"><a class="pp-btn pp-primary" href="/batch/' + encodeURIComponent(s.batch) + '/">Open the Batch Page</a></div>';
   if (s.phase === 'active') return h + '<p>Working on this PDF. This page follows each step; you can leave it and come back from the home page.</p>';
-  if (s.phase === 'needs-spend') return h + '<p>The app restarted before the AI request started, so nothing was sent. Get a new estimate, then select "Start Remediation" again.</p>' +
+  if (s.phase === 'needs-spend') return h + '<p>Nothing was sent. Get a new estimate, then select "Start Remediation" again.</p>' +   // #203: the job card says the app restarted
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a New Estimate</button>' +
     '<button type="button" id="pp-dismiss" data-act="dismiss">Dismiss</button></div>';
   if (s.phase === 'language') return h + langCard(s.language, 'pp-lang');
   if (s.phase === 'stopped') return h + failureCard(s.failure);
   if (s.phase === 'saved-reply') return h + '<p>No AI request is needed: the AI\'s reply from a previous attempt is saved and will be used again, at no cost.</p>' +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-retry" data-act="retry">Continue</button></div>';
-  if (!e) return h + '<p>This run has no estimate yet.</p><div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get a New Estimate</button></div>';
+  if (!e) return h + '<p>This run has no estimate yet.</p><div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get an Estimate</button></div>';
   h += '<p id="pp-cost">' + costLines(e) + '</p>';                           // P12: no "Review First" or "Sent to the AI" lines
   if (s.spend && s.spend.code === 'no_credit') return h + '<p class="pp-warn-t">' + esc(s.spend.why) + '</p>' +   // U8: why, and a way on
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-credit" data-act="credit">Check Credit Again</button>' +
@@ -847,19 +868,23 @@ function render() {
   // the batch line and the AI cost are in the page's header (Patrick's test, 2026-11-07, Q6-Q8)
   let h = setupBlock() + (s.pdf_moved ? '<p class="pp-warn">' + esc(s.pdf_moved.text) + '</p>' : '') +
     '<h3 id="pp-cur" tabindex="-1">' + esc(tc('Current result: ' + s.current.label)) + '</h3>';
-  if (s.pending) h += '<p>' + esc(sn(s.pending.session)) + ' is ' + esc(s.pending.status) + ' and not applied yet, so the book stays "Not Ready" until it is.</p>';
+  if (s.pending) h += '<p>' + esc(cap(sn(s.pending.session))) + ' is ' + esc(s.pending.status) + ' and not applied yet, so the book stays "Not Ready" until it is.</p>';
   if (newResult) h += '<p><b>New Result Ready:</b> ' + esc(cap(s.current.label)) + ' is now the current result; the report below is the previous one.</p>' +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the New Result</button></div>';
   else if (s.ocr && ocrSeen !== undefined && s.ocr.recorded !== ocrSeen)   // a verdict recorded since this page loaded: never reloads by itself
     h += '<p><b>OCR Verdict Recorded:</b> ' + esc(s.ocr.verdict || 'a new verdict') + '. The report below was made before it.</p>' +
       '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the Updated Report</button></div>';
   if (s.cleared) h += '<div class="pp-msg pp-okmsg pp-cleared"><span class="pp-msg-t">' + (s.cleared.state === 'done' ?
-      'This book\'s working files were cleared on ' + esc(s.cleared.day) + (s.cleared.shipment ? ' after it shipped as Shipment ' + esc(s.cleared.shipment) : '') +
+      'This PDF\'s working files were cleared on ' + esc(s.cleared.day) + (s.cleared.shipment ? ' after it shipped as Shipment ' + esc(s.cleared.shipment) : '') +
       ' (' + esc(s.cleared.mb) + ' MB freed). Its records and the shipped copy are kept; to work on it again, start a new run of the book from the home page.'
-      : 'Clearing this book\'s files stopped partway. "Clear This Book\'s Files" finishes it.') + '</span></div>';
+      : 'Clearing this PDF\'s files stopped partway. "Clear This PDF\'s Files" finishes it.') + '</span></div>';
   if (s.replay) h += '<p>A new run of this book from its saved AI reply can be made instead (free, no AI request; it runs on today\'s pipeline, so it is not a review of this result).</p>' +
     '<div class="pp-row"><button type="button" id="pp-replay" data-act="replay">New Run from the Saved Reply</button></div>';
-  h += (s.cleared && s.cleared.state === 'done' ? '' : actions(s)) + jobsBlock(s) + handEditBlock(s) + historyBlock(s) + (s.cleared ? '' : pruneBlock(s)) + clearBlock(s);
+  // #203: grouped by task: the review, the edited copies, the history, the space used. A cleared book (done or partway)
+  // shows no review buttons: the server refuses them all (S.CLEARED) until "Clear This PDF's Files" is finished
+  const acts = s.cleared ? '' : actions(s), copies = bringBlock(s) + handEditBlock(s), space = (s.cleared ? '' : pruneBlock(s)) + clearBlock(s);
+  h += jobsBlock(s) + (acts ? '<h3 id="pp-g-review">Review</h3>' + acts : '') + (copies ? '<h3 id="pp-g-copies">Edited Copies</h3>' + copies : '') +
+    historyBlock(s) + (space ? '<h3 id="pp-g-space">Space Used</h3>' + space : '');
   // replaced only when it changed, as the strip is: a poll whose data changed but not what the panel shows (the review
   // page saving a session's draft while a review is open) never swaps the buttons under the mouse or a selection
   const body = $('pp-body');
@@ -878,7 +903,7 @@ box.addEventListener('click', async e => {
     const r = (st.sessions || []).find(x => String(x.id) === b.dataset.id); if (!r) return;
     return notesBox(tc('Notes: ' + r.label) + (r.name ? ' · ' + r.name : ''), r.notes || '', b, String(r.id));
   }
-  if (act === 'clear') {                                         // "Clear This Book's Files": then the home page
+  if (act === 'clear') {                                         // "Clear This PDF's Files": then the home page
     const c = st.clear; if (!c) return;
     const v = await clearDlg(c, b); if (!v) return;
     try {
@@ -1096,8 +1121,9 @@ function landed(s, focusWas) {
   if (s.mode === 'waiting' && s.waiting && !s.waiting.reviewed) {
     if (!$('pp-review')) return;                                  // its job is still finishing: the button comes with the next poll
     land.done = true;
-    if (!land.moved && focusWas === land.id && $('pp-review')) { $('pp-review').focus(); live('The AI\'s decisions are ready for your review: "Open the Review Page".'); }
-    else live('The AI\'s decisions are ready for your review: "Open the Review Page".');
+    const ready = (s.no_model ? 'The edited PDF is' : 'The AI\'s decisions are') + ' ready for your review: "Open the Review Page".';   // #203
+    if (!land.moved && focusWas === land.id && $('pp-review')) { $('pp-review').focus(); live(ready); }
+    else live(ready);
   } else if (s.mode === 'finished') { land.done = true; live('The run has finished: "Show the Result" loads it.'); }
 }
 

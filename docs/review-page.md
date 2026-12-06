@@ -54,8 +54,8 @@ Enter your name, then go through the cards. A review page opened from the app ma
 While a choice needs fixing, the dialog's **Finish Review** button is turned off. The dialog's text puts the names of buttons, views and sections in quotes, as they appear on screen. **Finish Review** in the dialog records the review and stops the server.
 
 **The header:**
-- **Back to the Run Page** (from the app) looks like a button and is a link.
-- **Hide Header** (bottom right) folds the header away for more room; **Show Header** (top right) brings it back. Each says to screen readers whether the header is shown, and this browser remembers the choice.
+- **Back to the Run Page** and **Home Page** (from the app) look like buttons and are links. They follow the title, in that order (#203); a note at the bottom of the header says the review stays open when you go back.
+- **Hide Header** (bottom right) folds the header away for more room; **Show Header** (top right) brings it back; from the app, **Back to the Run Page** and **Home Page** stay beside it. Each says to screen readers whether the header is shown, and this browser remembers the choice.
 - The status line of a review again says where the session started, and "OCR Text: Approved" (the verdict by its choice's name).
 
 ### 4. Apply the reviewed work order
@@ -108,7 +108,7 @@ They are not in `review.md`.
 
 ### The notes boxes
 
-**Notes** opens a session's notes, read-only, in a pop-up box beside the page. It is not modal: the page stays usable.
+**Notes** opens a session's notes, read-only, in a pop-up box beside the page. It is not modal: the page stays usable, and it keeps scrolling while boxes are open (#203).
 - There is one box per session, and several can be open at once. Opening one that is already open brings it to the front.
 - Drag its title bar to move it, and its corner to resize it. The notes scroll inside it, so reading them never needs either.
 - × or Escape closes it; Escape closes the box that has focus.

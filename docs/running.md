@@ -6,7 +6,7 @@ nav_order: 2
 
 # Running
 
-This page shows how to run one PDF from the terminal, and what `run_api.sh` does at each step. To run a folder of PDFs, see [Batch runs](batch-runs.md); to work in the browser instead, see [The home page](home.md).
+This page shows how to run one PDF from the terminal, and what `run_api.sh` does at each step. To run a folder of PDFs, see [Batch runs](batch-runs.md); to work in the browser instead, see [The app](app.md).
 
 ## Run
 

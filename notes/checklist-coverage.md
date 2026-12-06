@@ -14,7 +14,7 @@ The first version was built on 2026-11-11 from the checklist numbers the docs ci
 
 | # | Step | Status | Where it is handled |
 |---|---|---|---|
-| 1.1 | Flag documents containing personal information | Not yet | The app doesn't ask yet ([The home page](../docs/home.md)) |
+| 1.1 | Flag documents containing personal information | Not yet | The app doesn't ask yet ([The app](../docs/app.md)) |
 | 1.2 | Check whether the existing text layer is usable | Done | Intake's text-layer test and OCR-layer check ([Intake](../docs/intake.md)) |
 | 2.1 | Rasterise each page | Done | OCRmyPDF, in intake |
 | 2.2 | Deskew, despeckle, threshold | Not yet | [Intake](../docs/intake.md), "Not done yet" |

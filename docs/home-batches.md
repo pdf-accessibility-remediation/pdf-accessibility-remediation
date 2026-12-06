@@ -1,6 +1,6 @@
 ---
 title: Batches
-parent: The home page (new runs and batches)
+parent: The app (browser)
 grand_parent: Review and ship
 nav_order: 3
 ---
@@ -11,7 +11,7 @@ A batch runs several PDFs together, with one estimate and one "Start Remediation
 
 ## Batches
 
-1. **Select two or more PDFs** on the home page and choose **Create a New Batch**. A pop-up like New Run's opens, with **Batch Name** (required), **Get the Estimates**, **Save Batch for Later** and **Cancel**. A batch holds up to 50 PDFs; more is refused: "A batch can hold up to 50 PDFs. Split them into two batches".
+1. **Select two or more PDFs** on the home page and choose **New Batch**. A pop-up like New Run's opens, with **Batch Name** (required), **Get the Estimates**, **Save Batch for Later** and **Cancel**. A batch holds up to 50 PDFs; more is refused: "A batch can hold up to 50 PDFs. Split them into two batches".
 2. **Get the Estimates** moves each PDF into its own folder in the batch, and queues one free estimate per PDF.
 3. **Language of the Scanned Pages:** a PDF whose pages need OCR stops with the same question on its own row of the batch page; the other PDFs go on. The batch can start once every one is answered.
 4. **The batch page** shows the batch's state, its costs, the PDFs that stopped and need a person (not sent), **Start Remediation**, the total cost, and the batch dashboard (see [The batch page](#the-batch-page)).
@@ -20,7 +20,7 @@ A batch runs several PDFs together, with one estimate and one "Start Remediation
    - A review finished while the batch still runs shows "Waiting to Start" until the batch's job ends.
    - Until a PDF is applied, its dashboard row shows its status with the result columns (Needs a Person, AI Decisions, Safety, veraPDF) blank, never 0 or OK.
    - A PDF waiting for review is never sent again.
-7. **Run the Unfinished PDFs Again** gets new estimates for the PDFs without a result (not those waiting for review). The next "Start Remediation" finishes only those.
+7. **Get New Estimates for the Unfinished PDFs** gets new estimates, free, for the PDFs without a result (not those waiting for review). The next "Start Remediation" finishes only those.
 
 ### Saving a batch for later
 
@@ -32,7 +32,7 @@ Saving runs nothing, so it never needs text recognition (OCR). A batch with unta
 
 ### The batch page
 
-The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Waiting for Review, Finished, Stopped.
+The state is one of: Waiting for a Language, Estimating, Ready to Start, Running, Waiting for Review, Finished, Stopped, or "Stopped: An Estimate Is Missing". **Start Remediation** is the page's main button when the batch is ready.
 
 The costs read:
 - "Expected Cost: $4.10 for 14 PDFs"
@@ -41,11 +41,11 @@ The costs read:
 - while the estimates come in: "Max Estimated Cost So Far: $0.42 for 1 of 4 PDFs (estimating)". Nothing is shown before the first one: never "$0.00".
 - **Total Cost:** "$1.20 so far (expected $4.10, max estimated $8.80)". Every PDF's cost counts, also while it waits for review, and so do PDFs moved to the Trash.
 
-The batch dashboard is drawn in the page: no separate page to open.
+The batch dashboard is drawn in the page: no separate page to open. Under it are **Move Selected to Trash** and **Move This Batch to Trash**. While the batch is estimating or running they are replaced by a line saying that "Move to Trash" comes back when the batch stops, because a move is refused then (#203).
 
 **The dashboard's rows** each have **Open** and a "⋯" menu, the same menu button as My Workspace's ("More Actions for <PDF name>"):
 - **Edit Name** changes the PDF's display name in place. It is kept by sha256, so it shows on the dashboard, the side list, its run page and any other run of the same file. It is never a file, folder or run name: a batch's PDFs are named by the batch.
-- **New Run of This PDF** opens New Run's pop-up.
+- **New Run of This PDF** opens New Run's pop-up. It is not offered when the PDF can't be found (see [Each run carries its own PDF](home-runs.md#each-run-carries-its-own-pdf)).
 
 **A PDF edited by hand** and brought back (see [Editing the PDF by hand](hand-edits.md)) shows its copies in its Status column, for example "Edited copy: handedit-… (finished)". A finished copy, or one waiting for its review, links to its run page. Any other copy is named with its state: not started, being prepared, or its folder is no longer there. A PDF with no copy shows nothing extra, and the rows keep their order. The state updates without a reload.
 

@@ -19,6 +19,8 @@ These are the words the other pages use without explaining them each time. Each 
 
 **Batch.** Several PDFs run together with one command or from the app's home page, with one summary. See [Batch runs](batch-runs.md).
 
+**Batch page.** The app's page for one batch (`/batch/<label>/`): its state, its costs, Start Remediation for every PDF, and the batch dashboard. See [Batches](home-batches.md#the-batch-page).
+
 **CHECK.** A line in the report that needs a reviewer's attention before the PDF ships, for example a newly failing rule or OCR text that may be wrong. See [Output files](output-files.md).
 
 **Carried decision.** An earlier run's decision that is brought onto a PDF edited by hand. From the remediated result the decisions are already in the file. From an edited original they are matched to the PDF by what they are about (the same picture, text or place), shown as cards in Check First, and the ones that match nothing are listed. See [Starting from the original](hand-edits.md#starting-from-the-original).
@@ -58,6 +60,8 @@ These are the words the other pages use without explaining them each time. Each 
 **Row reading.** How a table's rows are used: title rows become the table's caption, note rows move after the table, header rows and columns head the data cells, group rows (such as "Moiety 1") head the rows below them, and repeated header rows head a new section of the table. The AI reads each table this way, and the review page can change it with the fields Title Rows, Header Rows, Header Columns, Note Rows, Group Rows and Repeated Header Rows. See [The review page](review-page.md).
 
 **Run.** One PDF taken through the pipeline once. Its results go to `runs/<short name>/<run label>/`. See [Running](running.md).
+
+**Run page.** The app's page for one run (`/run/<run>/`): its progress, its report, and the buttons for the next step, such as Start Remediation, Open the Review Page or Complete Evaluation. See [The app](app.md).
 
 **Run label.** The name of one run of a PDF, such as `api-run1`. A label that already holds a finished run can't be used again; rerunning an unfinished one resumes it. It defaults to a timestamp.
 

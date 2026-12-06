@@ -230,7 +230,7 @@ def start_replay(s, run, R, label):
     intake result and the reply are copied (review_workorder.py --replay-to), then run_api.sh with INTAKE_REUSE=1 REPLY=…
     REVIEW=1 in the new folder. The original PDF is found by its sha256."""
     from lib import release as REL
-    if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so its saved reply can\'t be used again.')
+    if REL.cleared(R): raise ValueError('This PDF\'s working files were cleared, so its saved reply can\'t be used again.')
     rec = _load(os.path.join(R, 'record.json')) or {}
     if not rec.get('raw_reply'): raise ValueError('This run has no saved AI reply.')
     label = str(label or '').strip()

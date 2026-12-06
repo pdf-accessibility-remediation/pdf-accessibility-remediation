@@ -1,7 +1,7 @@
 ---
 title: Accessibility evaluation and release
 parent: Review and ship
-nav_order: 5
+nav_order: 4
 has_children: true
 has_toc: false
 ---

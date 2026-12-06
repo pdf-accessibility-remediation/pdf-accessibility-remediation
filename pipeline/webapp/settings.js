@@ -4,14 +4,14 @@
    Each box is saved when it changes (leaving it, or Enter): POST /api/settings {key, value}. A refusal is shown under its
    field (aria-invalid, and the field's description names it) and read out; the box keeps what was typed, so it can be
    corrected. A saved value is read out too, and the "Changes Made Here" table is drawn again from the server's answer.
-   "Reset to Defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check Again"
+   "Reset to Defaults" asks first, in a native <dialog> (Esc or Cancel change nothing and give focus back); "Check Credit Again"
    is POST /api/credit, which answers with dollars and a reason only. */
 (() => {
 'use strict';
 const $ = id => document.getElementById(id);
 const live = t => { const l = $('st-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
 const usd = v => '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const DOWN = 'The app didn\'t answer. Check that it is still running, then try again.';
+const DOWN = 'The app is not running. To start the app again, open a terminal in the project\'s pipeline folder and type python3 app.py; this page then works again.';   // #203: the other pages' words
 
 async function api(path, b) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b || {}) });

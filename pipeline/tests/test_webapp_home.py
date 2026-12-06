@@ -139,7 +139,7 @@ def test_home_page_lists_books_and_runs(app):
     assert st == 200 and 'Sample Title' in page and 'Source PDF: s.pdf' in page and 'data-dialog="/api/form?what=run&amp;book=' in page
     assert 'aria-label="App"' not in page and '>Home Page<' not in page                # P1: no way home on the home page itself
     assert '<script src="/app/home.js"></script>' in page.split('</head>')[0] and "script-src 'self'" in h['Content-Security-Policy']   # 15: in the head
-    assert page.index('id="hm-first"') < page.index('<script>Pdfrem.homeActive()</script>') < page.index('id="hm-books-h"')   # drawn right there
+    assert page.index('id="hm-books-h"') < page.index('id="hm-first"') < page.index('<script>Pdfrem.homeActive()</script>') < page.index('id="hm-runs-h"')   # drawn right there; #203: after Upload a PDF
     assert 'My Workspace' in page and '/run/book/r1/' in page and 'None' not in page.replace('None yet', '')
     assert get(app['port'], '/app/home.js')[0] == 200
     st, b, _ = get(app['port'], '/?q=nothing-matches-this')
@@ -224,17 +224,24 @@ def test_a_run_waiting_for_a_new_estimate_says_so_on_home(setup):
     assert rows[0]['words'] == 'Waiting: open it and select "Get a New Estimate"'
 
 @pytest.mark.parametrize('row,g', [({'status': 'Estimate Ready'}, 'not-started'), ({'status': 'Running', 'active': True}, 'processing'),
-                                   ({'status': 'Waiting to Start', 'active': True}, 'processing'), ({'status': 'Waiting for Review'}, 'in-progress'),
-                                   ({'status': 'Stopped'}, 'in-progress'), ({'status': 'Stopped before it finished'}, 'in-progress'),
+                                   ({'status': 'Waiting to Start', 'active': True}, 'processing'), ({'status': 'Waiting for Review'}, 'waiting-review'),
+                                   ({'status': 'AI Suggestions Missing'}, 'waiting-review'), ({'status': 'Not Ready', 'session_open': True}, 'waiting-review'),
+                                   ({'status': 'Ready', 'session_open': True}, 'waiting-review'), ({'status': 'Cleared', 'session_open': True}, 'done'),
+                                   ({'status': 'Running', 'active': True, 'session_open': True}, 'processing'),
+                                   ({'status': 'Waiting for a Language'}, 'in-progress'), ({'status': 'Reviewed'}, 'in-progress'),
+                                   ({'status': 'Stopped'}, 'in-progress'), ({'status': 'Stopped Before It Finished'}, 'in-progress'),
                                    ({'status': 'Not Ready'}, 'in-progress'), ({'status': 'Pending Evaluation'}, 'in-progress'),
                                    ({'status': 'Ready'}, 'done'), ({'status': 'Shipped'}, 'done'), ({'status': 'Failed'}, 'failed')])
 def test_status_groups(row, g):
-    """D6 (Patrick, 2026-11-06): Done is Ready or Shipped only; an interrupted run is In Progress, not Failed."""
+    """D6 (Patrick, 2026-11-06): Done is Ready or Shipped only; an interrupted run is In Progress, not Failed. #203: a waiting
+    review, a run held for missing AI suggestions or an open Review Again session is Waiting for Review; a language
+    question and a reviewed, unapplied run stay In Progress."""
     assert HM.group_of(row) == g
 
-def test_active_review_and_ocr_jobs_stay_in_progress_until_past_finish(setup):
-    """UI Fix 2 + review 02 M2: active review / ocr server jobs stay in plain 'In Progress' on the home page (single runs
-    and batches), switching to 'Processing' once a running review is past Finish; non-person jobs remain 'Processing'."""
+def test_active_review_and_ocr_jobs_wait_for_review_until_past_finish(setup):
+    """UI Fix 2 + review 02 M2, #203: active review / ocr server jobs are 'Waiting for Review' on the home page (single runs
+    and batches; In Progress before #203), switching to 'Processing' once a running review is past Finish; non-person jobs
+    remain 'Processing'."""
     from webapp import jobs
     s = S(setup)
     for name, kind, st in (('revq', 'review', 'queued'), ('revr', 'review', 'running'),
@@ -249,7 +256,7 @@ def test_active_review_and_ocr_jobs_stay_in_progress_until_past_finish(setup):
     (Rp / 'reviews' / 'sessions' / '002.json').write_text(json.dumps({'id': '002', 'status': 'finished', 'finished': '2026-12-01T10:05:00'}))
     jp = jobs.create(s['jobs'], 'review', 'bk/past', ['true'], {}, counted=False, R=str(Rp))
     jobs.update(s['jobs'], jp['id'], status='running', started='2026-12-01T10:00:00')
-    # Batch with one PDF whose review page is open -> batch stays 'in-progress'
+    # Batch with one PDF whose review page is open -> batch is 'waiting-review' (#203)
     Rb = setup / 'runs' / 'batches' / 'b1' / 'x'; Rb.mkdir(parents=True)
     (Rb / 'workorder.ai.json').write_text('{}')
     jb = jobs.create(s['jobs'], 'review', 'batches/b1/x', ['true'], {}, counted=False, R=str(Rb))
@@ -261,12 +268,31 @@ def test_active_review_and_ocr_jobs_stay_in_progress_until_past_finish(setup):
     idx = HM.index(s)
     by = {r['run']: r for r in idx['runs']}
     for name in ('revq', 'revr', 'ocrq', 'ocrr'):
-        assert HM.group_of(by[f'bk/{name}']) == 'in-progress' and not by[f'bk/{name}'].get('active')
+        assert HM.group_of(by[f'bk/{name}']) == 'waiting-review' and not by[f'bk/{name}'].get('active')
     assert HM.group_of(by['bk/past']) == 'processing' and by['bk/past']['status'] == 'Running'
     assert HM.group_of(by['bk/app']) == 'processing'
-    assert {b['label']: b for b in idx['batches']}['b1']['group'] == 'in-progress'
+    b1 = {b['label']: b for b in idx['batches']}['b1']
+    assert b1['group'] == 'waiting-review' and b1['state'] == '1 of 1 Waiting for Review'
     html_page = HM.page(s)
-    assert '<span class="hm-pill hm-g-in-progress">In Progress</span>' in html_page
+    assert '<span class="hm-pill hm-g-waiting-review">Waiting for Review</span>' in html_page
+    assert html_page.index('>Processing (') < html_page.index('>Waiting for Review (') < html_page.index('>In Progress (')   # the filters, in order
+
+
+def test_an_open_review_again_session_waits_for_review(setup):
+    """#203: a finished run with a Review Again session left open (no job running) is Waiting for Review; once the
+    session is finished it is its release status again, read anew (the sessions folder is in the cache key)."""
+    s = S(setup)
+    R = setup / 'runs' / 'bk' / 'again'; (R / 'reviews' / 'sessions').mkdir(parents=True)
+    (R / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf'}}))
+    sp = R / 'reviews' / 'sessions' / '002.json'
+    sp.write_text(json.dumps({'id': '002', 'status': 'open'}))
+    row = {r['run']: r for r in HM.index(s)['runs']}['bk/again']
+    assert row['session_open'] and HM.group_of(row) == 'waiting-review'
+    tmp = R / 'reviews' / 'sessions' / '002.json.tmp'
+    tmp.write_text(json.dumps({'id': '002', 'status': 'finished'})); os.replace(tmp, sp)   # as core.save writes it
+    os.utime(R / 'reviews' / 'sessions', ns=(1, 1))                                     # the folder's time changed for sure
+    row = {r['run']: r for r in HM.index(s)['runs']}['bk/again']
+    assert not row['session_open'] and HM.group_of(row) != 'waiting-review'
 
 def test_workspace_switch_filter_and_pills(app):
     t = app['t']; s = S(t)
@@ -355,13 +381,13 @@ def jpost(port, path, body):
 
 def test_the_pdf_section_and_its_menus(app):
     """Q1, Q3, Q4: the drop zone (several PDFs, "Choose PDFs" the keyboard path), "Upload a PDF", the narrow Select column,
-    "Create a New Batch", and a "⋯" menu button per row (Edit Name, Move to Trash) in place of the row's own buttons."""
+    "New Batch", and a "⋯" menu button per row (Edit Name, Move to Trash) in place of the row's own buttons."""
     t = app['t']; (t / 'uploads').mkdir(exist_ok=True)
     for n in ('a', 'b'): (t / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n.upper()}'))
     page = get(app['port'], '/')[1].decode()
     assert '<h2 id="hm-books-h">Upload a PDF</h2>' in page and 'id="hm-drop"' in page and '>Choose PDFs</button> <span>or drag PDFs here</span>' in page
     assert 'A copy goes into the app\'s folder; the file you choose is not changed.' in page and 'accept="application/pdf,.pdf" multiple hidden' in page
-    assert 'Create a New Batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
+    assert 'New Batch</button>' in page and 'Select two or more PDFs first.' in page and '<th scope="col" class="hm-sel">Select</th>' in page
     assert 'Edit the Name' not in page and 'New Batch with' not in page and '>Move to Trash</button></td>' not in page
     assert page.count('aria-haspopup="menu" aria-expanded="false"') >= 3 and 'aria-label="More Actions for Book A"' in page
     assert 'role="menuitem" tabindex="-1" data-edit="pdf"' in page and 'class="hm-danger" data-trash="pdf"' in page
@@ -478,3 +504,11 @@ def test_home_page_ends_the_source_line_on_a_single_run(setup):
     B = setup / 'runs' / 'batches' / 'b1' / 'x'; B.mkdir(parents=True); (B / 'record.json').write_text(json.dumps({'document': {'file': 'x.pdf'}}))
     hb = W.app_header(s, 'batches/b1/x', str(B))
     assert '<div class="pp-hd-batch">' in hb and hb.index('<div class="pp-hd-batch">') < hb.index('>Home Page</a>')
+
+
+def test_running_or_open_says_what_it_lists(setup):
+    """#203: the section was "Runs in Progress", which read like the In Progress group; it lists running jobs and review
+    pages left open, and says so in a line under its heading, outside the list home.js redraws."""
+    page = HM.page(S(setup))
+    assert '<h2 id="hm-act-h">Running or Open</h2><p class="pp-note">' + HM.ACT_LINE.replace("'", '&#x27;') + '</p><div id="hm-active">' in page
+    assert 'Runs in Progress' not in page

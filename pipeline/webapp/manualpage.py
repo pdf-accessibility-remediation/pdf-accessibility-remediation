@@ -281,7 +281,7 @@ def strip(R, rec):
     card = (g0.get('status') or {})
     return {'status': live.get('text'), 'newer': live.get('newer'),
             'card_status': card.get('text'), 'card_newer': card.get('newer'),
-            'disk_same': disk['same'], 'refusal': strip_words(refusal(R, rec, disk)), 'downloads': downloads_data(R, rec, lg), 'ship': ship_data(R, rec, lg, rel)}
+            'disk_same': disk['same'], 'disk_missing': disk['missing'], 'refusal': strip_words(refusal(R, rec, disk)), 'downloads': downloads_data(R, rec, lg), 'ship': ship_data(R, rec, lg, rel)}
 
 def ship_data(R, rec, g, rel):
     """The strip's "Mark as Shipped": the gate (ship_gate), the hash the page shows (sent back with the POST, never shown),
@@ -331,7 +331,7 @@ def _result_table(sec_key, c):
         retired = x['key'] in REL.RETIRED[sec_key]['items']
         if retired and x['key'] not in items: continue                 # an older record's retired row: shown as recorded
         it = items.get(x['key']) or {}
-        res = REL.RESULT_NAMES.get(it.get('result'), 'Not answered')
+        res = REL.RESULT_NAMES.get(it.get('result'), 'Not Answered')
         bold = it.get('result') == 'fail'
         rows.append(f'<tr><th scope="row" class="mc-item-c">{E(x["label"])}{" (no longer asked)" if retired else ""}</th>'
                     f'<td class="mc-res">{"<strong>" + E(res) + "</strong>" if bold else E(res)}</td><td class="mc-note">{E(it.get("note") or "")}</td></tr>')

@@ -126,9 +126,9 @@ def test_the_estimate_job_is_free_and_the_spend_job_is_paid(setup):
     fp = costs.estimate(str(R), 'handedit_check', costs.limits_of(s))['fingerprint']
     sp = RN.start_ai_check(s, 'bk/he1', str(R), 'spend', {'fingerprint': fp})
     assert sp['kind'] == 'spend' and sp['paid'] and sp['env_set']['AUTO'] == '1' and sp['fingerprint'] == fp and 'AI check' in sp['what']
-    assert RN.heading(sp) == 'Processing: AI Check of the Hand Edit' and sp['check'] is True            # told by a field, not by the label's words
-    sp['what'] = 'something else entirely'; assert RN.heading(sp) == 'Processing: AI Check of the Hand Edit'
-    assert RN.heading(j) == 'Processing: Cost Estimate (AI Check of the Hand Edit)'
+    assert RN.heading(sp) == 'Processing: Draft with the AI' and sp['check'] is True            # told by a field, not by the label's words
+    sp['what'] = 'something else entirely'; assert RN.heading(sp) == 'Processing: Draft with the AI'
+    assert RN.heading(j) == 'Processing: Cost Estimate (Draft with the AI)'
 
 def test_the_spend_job_needs_the_estimate_that_was_shown(setup):
     s = settings(setup); R = waiting_copy(setup); estimate_file(R)
@@ -238,7 +238,7 @@ def test_the_request_estimate_job_is_free_and_writes_the_cleaned_requests(setup)
     j = RN.start_ai_check(s, 'bk/he1', str(R), 'ask-estimate', {'asks': ASKS + [{'kind': 'alt', 'target': '9 9'}]})
     af = str(R / hecheck.ASKS_FILE)
     assert j['kind'] == 'ai-estimate' and not j['paid'] and j['argv'][1:] == ['handedit_check.py', str(R), '--asks', af, '--dry-run'] and 'AUTO' not in j['env']
-    assert json.load(open(af)) == ASKS and RN.heading(j) == 'Processing: Cost Estimate (AI Requests for the Hand Edit)'
+    assert json.load(open(af)) == ASKS and RN.heading(j) == 'Processing: Cost Estimate (Ask the AI for More)'
     jobs.update(s['jobs'], j['id'], status='done')
     with pytest.raises(ValueError, match='Nothing was asked'): RN.start_ai_check(s, 'bk/he1', str(R), 'ask-estimate', {'asks': []})
     with pytest.raises(ValueError, match='Nothing can be asked'): RN.start_ai_check(s, 'bk/he1', str(R), 'ask-estimate', {'asks': [{'kind': 'alt', 'target': '9 9'}]})
@@ -257,7 +257,7 @@ def test_the_request_spend_job_is_bound_to_the_estimate_and_its_requests(setup):
     with pytest.raises(SP.Refused) as e: SP.authorize(s, 'handedit_ask', 'bk/he1', str(R), 'stale', ASKS)
     assert str(e.value) == SP.CHANGED
     sp = RN.start_ai_check(s, 'bk/he1', str(R), 'ask', {'fingerprint': fp, 'asks': ASKS})
-    assert sp['kind'] == 'spend' and sp['paid'] and sp['check'] is True and sp['ask'] is True and RN.heading(sp) == 'Processing: AI Requests for the Hand Edit'
+    assert sp['kind'] == 'spend' and sp['paid'] and sp['check'] is True and sp['ask'] is True and RN.heading(sp) == 'Processing: Ask the AI for More'
     with pytest.raises(ValueError, match='estimate changed'): RN.start_ai_check(s, 'bk/he1', str(R), 'ask', {'fingerprint': fp, 'asks': ASKS[:1]})
 
 def test_the_check_estimate_never_covers_the_requests_and_the_reverse(setup):

@@ -24,7 +24,7 @@ Both parts are recorded on the app's **Accessibility Evaluation** page (below), 
 
 ## The Accessibility Evaluation page (in the app)
 
-**Opening it.** The run page has a strip right after "Ready to Ship?", headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". The card above it says each requirement, so the strip has no line per part, and does not repeat "This version is not ready to ship".
+**Opening it.** The run page has a strip right after "Ready to Ship?", headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). The card above it says each requirement, so the strip has no line per part, and does not repeat "This version is not ready to ship".
 
 The strip also says, in plain words:
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)

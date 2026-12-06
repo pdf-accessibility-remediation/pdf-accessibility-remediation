@@ -1,7 +1,7 @@
 ---
 title: Editing the PDF by hand
 parent: Review and ship
-nav_order: 4
+nav_order: 3
 ---
 
 # Editing the PDF by hand and bringing it back
@@ -331,5 +331,6 @@ The same page count with every page keeping its number is the identity: every pa
 - The run line says "no AI call", the AI cost is $0, and the sections say "in this run" instead of "by the AI".
 - The Overview says "Decisions (no AI call)", and a review "started from an empty work order (no AI call)".
 - On the run page and the review page, "the AI's decisions" becomes "the beginning" (**Start Over from the Beginning**).
+- Before its first review, the run page says "The edited PDF is waiting for your review" instead of "The AI's decisions are waiting for your review" (#203).
 - `record.json` has `run.no_model` and `ai_call.no_model`, and `cost_total_usd` is 0.
 - The run page and the terminal say "AI Cost: none (no AI request: a PDF edited by hand)", and `run_api.sh` doesn't look up the credit left at OpenRouter.

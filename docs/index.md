@@ -55,7 +55,7 @@ The sidebar groups these pages the same way.
 - [Models](models.md): choose which AI model to use.
 
 **[Review and ship](review-and-ship.md)**
-- [The home page](home.md) and [The app](app.md): start runs and review them in the browser.
+- [The app](app.md): an overview of the browser app, its pages and the whole flow, from upload to release.
 - [Reviewing the work order](review-step.md): check the AI's decisions before they are applied.
 - [Editing the PDF by hand](hand-edits.md): fix something in Acrobat and bring the PDF back.
 - [Accessibility evaluation and release](release.md): what "ready to ship" means and how a PDF is released.

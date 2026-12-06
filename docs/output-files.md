@@ -84,7 +84,7 @@ A link written in review.md's text (`[text](address)`) becomes a link only to "#
 
 ### Sections and their counts
 
-A "§N Details" link opens the folded section at the very item, and outlines it in blue until the next click elsewhere (one at a time).
+A "Details in Section N" link opens the folded section at the very item, and outlines it in blue until the next click elsewhere (one at a time).
 
 Section badges count real entries only (table rows and list items), not notes such as "Not changed: …". A section title that ends in a count equal to its badge is shown without it in review.html; review.md keeps it.
 

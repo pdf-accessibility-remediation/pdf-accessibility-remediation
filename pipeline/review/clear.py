@@ -1,8 +1,8 @@
-"""review/clear.py: "Clear This Book's Files" (#45, requirement 6; 03 §10, Patrick's decisions of 2026-11-05). Optional:
+"""review/clear.py: "Clear This PDF's Files" (#45, requirement 6; 03 §10, Patrick's decisions of 2026-11-05). Optional:
 offered on the run page only once its gate is open, never prompted, counted or suggested anywhere else. A shipped book
 that is never cleared stays a full run.
 
-    gate(R, rec=None, sha=REL.sha_file)     {ok, why, shipment, sha, files, bytes}: may this book be cleared now
+    gate(R, rec=None, sha=REL.sha_file)     {ok, why, shipment, sha, files, bytes}: may this PDF be cleared now
     plan(R, ship_sha, sha=REL.sha_file)     [{path (relative), bytes, sha256, what}]: the files clearing deletes
     clear(R, by, confirm, busy=None, wait=…) the deletion, recorded in release/cleared.json (planned, then done)
 
@@ -33,7 +33,7 @@ from . import sessions as S
 from .ocr import put_json
 
 SCHEMA = 'cleared/1'
-UNREADABLE = 'This book\'s clearing record can\'t be read. Whoever looks after the app can check it.'
+UNREADABLE = 'This PDF\'s clearing record can\'t be read. Whoever looks after the app can check it.'
 CONFIRM = 'CLEAR'
 IMAGES = ('.png', '.jpg', '.jpeg')
 WHAT = {'output': 'The working copy of the finished PDF (the same file as the shipped copy)', 'intake': 'The prepared PDF the run worked on',
@@ -82,7 +82,7 @@ def gate(R, rec=None, sha=REL.sha_file, busy=None):
     R = os.path.abspath(R)
     c = REL.cleared(R)
     if c and c.get('unreadable'): return {'ok': False, 'why': UNREADABLE}   # read only, never resumed over an empty plan (05 H1)
-    if c and c.get('state') == 'done': return {'ok': False, 'why': 'This book\'s files were cleared already.', 'shipment': c.get('shipment')}
+    if c and c.get('state') == 'done': return {'ok': False, 'why': 'This PDF\'s files were cleared already.', 'shipment': c.get('shipment')}
     if busy:
         why = busy()
         if why: return {'ok': False, 'why': why, 'shipment': (c or {}).get('shipment')}
@@ -99,7 +99,7 @@ def gate(R, rec=None, sha=REL.sha_file, busy=None):
     from webapp.downloads import _shipped_dir
     d = _shipped_dir(R, s); f = (s.get('pdf') or {}).get('file')
     if not d or not f or not os.path.isfile(os.path.join(d, f)) or sha(os.path.join(d, f)) != cur:
-        return {'ok': False, 'why': 'The shipped copy kept with this book has changed or is missing, so its files are not cleared.', 'shipment': n}
+        return {'ok': False, 'why': 'The shipped copy kept with this PDF has changed or is missing, so its files are not cleared.', 'shipment': n}
     if not any(x.get('what') == 'record' and x.get('sha256') == cur and x.get('complete') for x in downloads(R)):
         return {'ok': False, 'why': 'Download the record (ZIP) of the shipped version first.', 'shipment': n, 'sha': cur}
     p_ = S.P(R)

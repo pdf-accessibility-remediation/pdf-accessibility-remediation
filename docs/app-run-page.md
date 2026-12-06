@@ -2,7 +2,7 @@
 title: The run page
 parent: The app (browser)
 grand_parent: Review and ship
-nav_order: 1
+nav_order: 4
 ---
 
 # The run page
@@ -13,12 +13,16 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 
 `http://127.0.0.1:8760/run/<run>/` is the run's `review.html` with a **Run Actions** panel at the top. The panel is added when the app serves the page; the file on disk is not changed. Opened as a file, `review.html` is the same report as before.
 
-The panel shows:
+The panel shows, in this order (#203):
+- **Messages,** right under the "Run Actions" heading, so an answer to a button appears in the same place every time.
 - **The current result:** "Current Result: Session N". "Ready to ship?" is not repeated in the panel: the report's own card, right below, says it.
-- **The buttons** (below).
 - **The run's jobs** (see [The run's jobs](#the-runs-jobs)).
+- **Review:** the review buttons (below).
+- **Edited Copies:** **Bring Back an Edited PDF** and the copies made from this run (see [Bring Back an Edited PDF](#bring-back-an-edited-pdf)).
 - **Session History,** newest first (see [Session History](#session-history)).
-- **A PDF in a batch** links to the batch's page (`/batch/<label>/`).
+- **Space Used:** **Clean Up Space** and **Clear This PDF's Files**, when they apply (see [Downloads, shipping and clearing](shipping.md#clean-up-space)).
+
+A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** under the evaluation, and **Mark as Shipped** once the PDF can ship. The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
 
 A run made before the dashboards existed (no `review.html`) gets a page with the panel, the `review.md` link, and a line saying it has no dashboard. There is no rebuild button: rebuilding would write into the run.
 
@@ -26,17 +30,18 @@ A run made before the dashboards existed (no `review.html`) gets a page with the
 
 | Button | Runs (from `pipeline/`) |
 |---|---|
-| **Review Again** (from the latest finished session; **Continue Review** when a session is open) | `review_workorder.py <run> --reopen` |
+| **Review Again from Session N** (the latest finished session; **Continue Review** when a session is open) | `review_workorder.py <run> --reopen` |
 | **Start Over from the AI's Decisions** | `… --reopen --from ai` |
 | **Review Again from Session N** (in **Session History**) | `… --reopen --from N` |
 | **Apply Session N** (only while the newest session is finished and not applied) | `… --apply` |
 
 - **Starting over or going back with a session open** asks first. The dialog names the open session, and says its choices stay in Session History. OK adds `--discard-open`: the open session is marked abandoned, never deleted.
 - **"Review Again from Session N" starts a new session** preloaded with session N's choices. Nothing is rolled back: the current result changes only when that new session is finished and applied, and every previous result stays in `reviews/versions/`.
-- **A run never pinned** first gets a free re-audit (`--pin`), as a job of its own. The review follows when it succeeds.
+- **A run never pinned** is first checked again, free (`--pin`), as a job of its own: "Processing: Getting the Run Ready to Review Again". The review follows when it succeeds.
+- **Buttons that would be refused are not shown** (#203). When the original PDF was moved to the Trash and the review needs it, the panel says so and shows no **Review Again** or **Start Over** until it is put back. The same holds when the run can no longer be reviewed and **New Run from the Saved Reply** is offered instead. A PDF whose files were cleared, or are being cleared, shows no review buttons at all.
 - **The run's original PDF.** When the command needs it (a tagged PDF never pinned, or a basis whose path no longer holds the file), the app finds it by its sha256 in `samples/` (read only) and passes `--pdf`. If no copy is there, the click is refused, naming the file and its sha256.
 
-**Discard Session N** (next to **Continue Review**, while a session is open) asks first: "Discard Session N?" / "Its choices are kept in "Session History" as abandoned; the current result (session M) doesn't change." It runs `review_workorder.py <run> --discard-open`, which marks the session abandoned (nothing is deleted), and the panel goes back to **Review Again (from Session M)**. It is refused while the session's review page is open (select **Stop Reviewing** first) or past Finish.
+**Discard Session N** (next to **Continue Review**, while a session is open) asks first: "Discard Session N?" / "Its choices are kept in "Session History" as abandoned; the current result (session M) doesn't change." It runs `review_workorder.py <run> --discard-open`, which marks the session abandoned (nothing is deleted), and the panel goes back to **Review Again from Session M**. It is refused while the session's review page is open (select **Stop Reviewing** first) or past Finish.
 
 ### AI Suggestions Missing
 
@@ -60,7 +65,7 @@ The work-order review page has the same section, where **Record Verdict** record
 
 ### Bring Back an Edited PDF
 
-**Bring Back an Edited PDF** brings back a copy of the result that a person changed in Acrobat, as a new run that stops for review (see [Editing the PDF by hand](hand-edits.md)):
+**Bring Back an Edited PDF**, under Edited Copies, brings back a copy of the result that a person changed in Acrobat, as a new run that stops for review (see [Editing the PDF by hand](hand-edits.md)):
 
 1. Download the current version with **Download the Remediated PDF**. Each such download is logged as an export of the run (with no name: the app has no logins).
 2. Edit it in Acrobat with text recognition off (Edit, then Edit settings, uncheck **Recognize scanned text**).
@@ -72,9 +77,9 @@ The new run is made beside this one, with no AI call ($0), and this run is not c
 
 It is refused, with the reason in the dialog, when:
 - the file is not a PDF, or is larger than `upload_max_mb`
-- this PDF's working files were cleared (**Clear This Book's Files**): there is no result to compare it with
+- this PDF's working files were cleared (**Clear This PDF's Files**): there is no result to compare it with (the button is not shown then, nor while a job runs or a review page is open)
 - it is the same file as the result
-- the run's own PDF was changed after the run made it
+- the run's own PDF was changed after the run made it, or is missing (the button is not shown in either case, #203)
 - a name or note is missing, or longer than one line of 200 characters
 
 The full pipeline with a new AI call is not offered here, because a job cannot answer the cost question. Use `handedit.py import … --to pipeline` in a terminal.
@@ -82,31 +87,33 @@ The full pipeline with a new AI call is not offered here, because a job cannot a
 **Edited Copies** lists the runs made from edited copies of this one: which PDF the edit was made from (the result or the original), who, when, the note, and its state:
 - **finished** or **waiting for its review**, with **Open**
 - **being prepared:** its job is running
-- **not started:** brought back but never run (`handedit.py import --no-run`, or a job that failed or was stopped), with **Start**, which runs the same import again. A copy brought back for the full pipeline says to start it in a terminal, because it is a paid call.
+- **not started:** brought back but never run (`handedit.py import --no-run`, or a job that failed or was stopped), with **Start This Copy**, which runs the same import again. A copy brought back for the full pipeline says to start it in a terminal, because it is a paid call.
 - **removed**
 
-A run made from an edited copy says which run it came from, with a link.
+A run made from an edited copy says which run it came from, with **Open Run <label>**.
 
 ### Draft with the AI
 
-An edited copy that waits for its review can ask the AI for a first draft of the alt text and an opinion on the changed text, reading order and tables (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). **Draft with the AI** on its run page works in two steps:
+An edited copy that waits for its review can ask the AI, before the review starts, for a first draft of the alt text and an opinion on the changed text, reading order and tables (see [Asking the AI to check the edit](hand-edits.md#asking-the-ai-to-check-the-edit)). **Draft with the AI** on its run page works in two steps:
 
 1. **Get an Estimate** is free. It shows the **Max Estimated Cost**, usually a few cents, and how many figures, changed pages, reading-order pages and tables would be sent.
 2. **Draft with the AI** sends the one request, with the cost shown on the button. It is refused when the estimate changed since it was shown, or when it is over the limits or the credit.
 
+**Draft with the AI** comes before **Open the Review Page** on the page, since it is meant to be asked first, but it is optional: **Open the Review Page** stays the main button, and the AI buttons are plain. Their job cards read "Processing: Draft with the AI" and "Processing: Ask the AI for More".
+
 The drafts appear on the review page's cards as suggestions. Nothing is applied without the review. Once the check has run, the card shows what it did and what it cost.
 
-After a finished check the card also offers **Ask the AI for More**: a choice of **Nothing**, **Alt Text** or **Alt Text and Long Description** with a hint for each figure, and **Read Again** for each changed page. It has the same two steps, **Get an Estimate** and **Ask the AI**, and the second button shows only while your choices match the estimate (see [Asking the AI for more](hand-edits.md#asking-the-ai-for-more)).
+After a finished check the card also offers **Ask the AI for More**: a choice of **Nothing**, **Alt Text** or **Alt Text and Long Description** with a hint for each figure, and **Read Again** for each changed page. It has the same two steps, **Get an Estimate** and **Ask the AI**, and the second button shows only while your choices match the estimate; a line under the buttons says what to do when it is hidden (see [Asking the AI for more](hand-edits.md#asking-the-ai-for-more)).
 
 The dashboard has its own notes for these links, for a reader who opens `review.html` as a file. The run page hides them, because the panel already shows the same list with its buttons (see [Editing the PDF by hand](hand-edits.md#seeing-the-link-in-reviewhtml-and-summaryhtml)).
 
 ### While a review page is open
 
-The job says "Waiting for you: the review page is open", with no spinner: it waits on a person, not the machine. **Open the Review Page** and **Stop Reviewing (the Session Stays Open)** replace the buttons. This holds after the app restarts, and after the review tab was closed without Finish: the review page is still running until Stop.
+The job says "Waiting for you: the review page is open", with no spinner: it waits on a person, not the machine. **Open the Review Page** and **Stop Reviewing (the session stays open)** replace the buttons. This holds after the app restarts, and after the review tab was closed without Finish: the review page is still running until Stop.
 
 Stop is the terminal's Ctrl+C. Afterwards the panel says "The review page is closed. Session N stays open. Select "Continue Review" to pick up where you left off." It is refused once Finish has been accepted, because the review is then being recorded and applied.
 
-On a run's first review (before its first apply), the button is **Stop Reviewing (Your Choices Are Saved)**. Afterwards the panel says "The review page is closed. Your choices so far are saved: select "Open the Review Page" to pick up where you left off."
+On a run's first review (before its first apply), the button is **Stop Reviewing (your choices are saved)**. Afterwards the panel says "The review page is closed. Your choices so far are saved: select "Open the Review Page" to pick up where you left off."
 
 On the review page, **Build a Draft PDF** makes a PDF of the choices so far, to check in Acrobat or with a screen reader without finishing. The run page doesn't list it, and it is removed when the review page closes (see [Checking a draft PDF while you review](review-finish.md#checking-a-draft-pdf-while-you-review)).
 
@@ -114,7 +121,10 @@ On the review page, **Build a Draft PDF** makes a PDF of the choices so far, to 
 
 The jobs have no heading of their own:
 
-- **Cards** for jobs that are running or waiting, and for failed or interrupted jobs that no later job of the run has succeeded after. A card's heading is the action in Title Case ("Review Again from Session 4"); a job that processes the PDF reads "Processing: …" ("Processing: Cost Estimate", "Processing: AI Request", "Processing: Applying the Reviewed Decisions", "Processing: Batch"). Its status line says what came of it, in sentence case ("Done: Session 5 applied (Kim, 21:04)"). The "Last Job:" line and **Previous Jobs** keep the action's own words ("Get the estimate → estimate ready").
+- **Cards** for jobs that are running or waiting, and for failed or interrupted jobs that no later job of the run has succeeded after.
+  - A card's heading is the action in Title Case ("Review Again from Session 4"). A job that processes the PDF reads "Processing: …" ("Processing: Cost Estimate", "Processing: AI Request", "Processing: Applying the Reviewed Decisions", "Processing: Draft with the AI", "Processing: Batch").
+  - Its status line says what came of it, in sentence case ("Done: Session 5 applied (Kim, 21:04)").
+  - The "Last Job:" line and **Previous Jobs** keep the action's own words ("Get the estimate → estimate ready").
 - **One line** for the last finished job, after the label **Last Job:**, in sentence case: "Review again from Session 4 → Session 5 applied (Kim, 21:04)".
 - **Every other job,** folded under **Previous Jobs (N)**, one line each in the same form. Nothing drops off.
 
@@ -168,7 +178,7 @@ One exception to "no file names": wherever a PDF is named, "Source PDF: <file na
 **Capitalization** on the panel, the review page and `review.html` (not `review.md`):
 - Headings, card titles, fold toggles, table column headers and buttons are in Title Case ("Review of the AI's Decisions", "Current Result: Session 5", **Previous Jobs**).
 - Articles, conjunctions and short prepositions (a, an, the, and, or, of, to, in, on, for, by, from, with) stay lowercase unless first or last.
-- Words in parentheses are left as written, so a qualifier stays lowercase ("Pages (optional)", "veraPDF (WCAG rules)"), and a session there is named "Session N" ("Review Again (from Session 4)").
+- Words in parentheses are left as written, so a qualifier stays lowercase ("Pages (optional)", "veraPDF (WCAG rules)"), and a session there is named "Session N" ("Continue Review (Session 4, open)", "Stop Reviewing (the session stays open)").
 - Messages, explanations, status lines and list items are in sentence case.
 
 **Messages that name a button, view or section** put the name in quotes, as it appears on screen: 'press "Continue Review" to carry on'.
@@ -186,9 +196,9 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 ### In-page links and focus outlines
 
-In-page links move focus, so a screen reader's cursor follows. The skip link ("Skip to the content") focuses the page's `<main>`. The report's § and Details links, its page map, and the review page's side list focus their target.
+In-page links move focus, so a screen reader's cursor follows. A run page has two skip links (#203): "Skip to Run Actions" focuses the panel's heading, and "Skip to the content" focuses the page's `<main>`, the report. The panel sits before `<main>`, so the second alone would pass every button. The report's Details links, its page map, and the review page's side list focus their target.
 
-Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details or § link lands on in the report keeps a thin blue outline (2 px), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
+Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin blue outline (2 px), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
 
 ### Where focus goes
 
@@ -216,7 +226,7 @@ When you click to another page, the page you are on stays on screen, unchanged, 
 
 How:
 
-- **Every part of a first view is drawn while the page is read.** The scripts that draw (`panel.js`, `batch.js`, `shared.js`, `home.js`, `manual.js`) are plain scripts in the page's head, so they are read before anything of the page can be shown, and they only define. The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation strip after the "Ready to Ship?" card, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Runs in Progress**, the line after an upload, and the evaluation forms. Each draws from the page's own first answer (a JSON data block), never from a request made after the page shows. These calls are the only inline scripts the app adds; the page's content policy allows exactly them, by their hashes, beside a report's own script.
+- **Every part of a first view is drawn while the page is read.** The scripts that draw (`panel.js`, `batch.js`, `shared.js`, `home.js`, `manual.js`) are plain scripts in the page's head, so they are read before anything of the page can be shown, and they only define. The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation strip after the "Ready to Ship?" card, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation forms. Each draws from the page's own first answer (a JSON data block), never from a request made after the page shows. These calls are the only inline scripts the app adds; the page's content policy allows exactly them, by their hashes, beside a report's own script.
 - **The app's own files are kept by the browser.** Each page names them with their version (`?v=`, the file's hash), and a file asked for by its version is kept, so these scripts never wait on the network after the first page. Pages and the app's answers are never kept (`no-store`).
 - **No frame is white.** html and body have the app's background, and every page names its color schemes in its head, so a browser that draws the page's canvas before its stylesheets uses the dark one in dark mode.
 - **The review page** (its own server) reads its whole script, with its data, in its head, and draws itself from a call at the end of the page. The line beside **Finish Review** (the check of your saved choices), the draft line and the first OCR pages' text come with the page (the text and the images' sizes are worked out as the review page's server starts, so opening the page doesn't wait for them). The page images are the one exception: each is shown when the browser has it (the first time a page image is asked for, it is rendered from the PDF), in a box already the image's size, so nothing moves.

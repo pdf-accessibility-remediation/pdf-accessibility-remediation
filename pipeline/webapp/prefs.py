@@ -165,7 +165,7 @@ def _credit(s):
     else: line = 'The credit hasn\'t been checked recently.'
     return ('<section class="pp hm-card st-sec" aria-labelledby="st-credit-h"><h2 id="st-credit-h">AI Credit</h2>'
             '<p class="pp-note">The credit left on the app\'s OpenRouter key. Checking it is free and sends nothing from any PDF.</p>'
-            f'<p id="st-credit">{E(line)}</p><div class="pp-row"><button type="button" id="st-credit-b">Check Again</button></div></section>')
+            f'<p id="st-credit">{E(line)}</p><div class="pp-row"><button type="button" id="st-credit-b">Check Credit Again</button></div></section>')
 
 def _log_table(s):
     """The latest SHOWN changes, newest first. An entry the page can't read (an unknown setting or a missing value, from a
@@ -175,8 +175,8 @@ def _log_table(s):
     rows = ''.join(f'<tr><td>{E(D.when(e.get("date")))}</td><td>{E(TC(WORDS[e["setting"]][0]))}</td>'
                    f'<td>{E(show(e["setting"], e["old"]))}</td><td>{E(show(e["setting"], e["new"]))}'
                    f'{" (Reset to Defaults)" if e.get("reset") else ""}</td></tr>' for e in es)
-    return ('<table class="st-log"><thead><tr><th scope="col">Date</th><th scope="col">Setting</th><th scope="col">From</th>'
-            f'<th scope="col">To</th></tr></thead><tbody>{rows}</tbody></table>')
+    return ('<div class="pp-tw" tabindex="0" role="region" aria-label="Changes Made Here Table"><table class="st-log"><thead><tr><th scope="col">Date</th><th scope="col">Setting</th><th scope="col">From</th>'
+            f'<th scope="col">To</th></tr></thead><tbody>{rows}</tbody></table></div>')   # #203: scrolls in its own box when narrow
 
 def page(s):
     m = machine()
@@ -198,12 +198,12 @@ def page(s):
         B.extend(_field(s, k, m) for k in keys)
         B.append('</section>')
     B.append(_credit(s))
-    B.append('<section class="pp hm-card st-sec" aria-labelledby="st-reset-h"><h2 id="st-reset-h">Reset to Defaults</h2>'
+    B.append('<section class="pp hm-card st-sec" aria-labelledby="st-reset-h"><h2 id="st-reset-h">Default Settings</h2>'
              '<p class="pp-note">Puts back every value above as the app was set up. The change is recorded.</p>'
              '<div class="pp-row"><button type="button" id="st-reset">Reset to Defaults</button></div></section>')
     B.append('<section class="pp hm-card st-sec" aria-labelledby="st-log-h"><h2 id="st-log-h">Changes Made Here</h2>'
              f'<p class="pp-note">The latest {SHOWN} changes, newest first.</p><div id="st-log">{_log_table(s)}</div></section>')
-    B.append('<dialog class="pp-dlg" id="st-confirm" aria-labelledby="st-confirm-h"><h2 id="st-confirm-h">Reset to Defaults?</h2>'
+    B.append('<dialog class="pp-dlg" id="st-confirm" aria-labelledby="st-confirm-h"><h2 id="st-confirm-h">Reset Every Setting to Its Default?</h2>'
              '<p>Every setting on this page goes back to the value the app was set up with. Runs already going are not changed.</p>'
              '<div class="pp-row"><button type="button" class="pp-primary" id="st-confirm-yes">Reset to Defaults</button> '
              '<button type="button" id="st-confirm-no">Cancel</button></div></dialog>')
