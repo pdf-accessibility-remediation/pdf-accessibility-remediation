@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 2, 2026, at 7:41 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 5, 2026, at 1:01 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
-Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
+Libraries: python 3.14.4 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 85.5s · reuse saved reply 1.8s · apply 242.2s · verify 87.1s · total 417.7s
+Time: intake 0.5s · audit 83.1s · reuse saved reply 1.1s · apply 121.0s · verify 68.2s · total 273.9s
 
 ## Overview
 
@@ -334,7 +334,7 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 
 Line-end hyphens (checklist 3.3): 1,556 of 1,656 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 100 are left as printed (61 keep their hyphen; 20 can't be told by the word list or the book; 19 were refused by a check).
 
-Words split inside a line (checklist 3.3–3.5): 1 of 2 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 1 is left as printed.
+Words split inside a line: 1 of 2 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 1 is left as printed (1 was refused by a check). 6 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

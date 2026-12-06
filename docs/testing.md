@@ -34,7 +34,13 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_split_words.py` (#177, words split inside a line): a word drawn across text objects, several marked spaces in one
   word, a marked space inside one text object, a marked space at a word start (not joined), a word across two runs, a word
   inside a form XObject, a word the language step tagged whole (its language kept), the step turned off, and a heading's
-  spoken text taking the word first.
+  spoken text taking the word first; hyphenated compounds ("thirty- one" across text objects, "boom- and- bust", "200-
+  mile"), a separator hyphen (not joined), the count of marked spaces by pattern (a marked space after a line-end hyphen
+  left to the line-end step), verify failing a compound whose spoken text drops the hyphen, and a word at a line end
+  not glued to the next line's first word (under two tags, and under one), and a space at the run's edge kept in the
+  spoken text.
+  `test_report_split_line.py`: review.md's line (compounds, reasons grouped, the other marked spaces, singular counts, the
+  step turned off).
 - `test_heading_spoken.py` (#180, heading spoken text): `lib/spokenwords.py`'s word differences and missing spaces; then
   `apply.py` and `verify.py` on made-up pages: the label run narrowed with the title's foreign word tagged, the bookmark
   title, a spoken text that only adds the label | title space (carried on the label run), "not needed", a link or an alt

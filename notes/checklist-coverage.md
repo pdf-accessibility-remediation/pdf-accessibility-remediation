@@ -20,7 +20,7 @@ The first version was built on 2026-11-11 from the checklist numbers the docs ci
 | 2.2 | Deskew, despeckle, threshold | Not yet | [Intake](../docs/intake.md), "Not done yet" |
 | 3.1 | Detect and read text lines (OCR) | Done | OCRmyPDF and Tesseract, in intake. A reviewer can correct a page's text beside its image, attached as spoken text (#210, [The OCR text](../docs/review-ocr.md#correcting-a-pages-text)): to confirm with the sponsor that a person's correction meets this step's human-review rule |
 | 3.2 | Re-read low-confidence lines at higher resolution | Not yet | [Intake](../docs/intake.md), "Not done yet" |
-| 3.3 | Rejoin words hyphenated at line ends | To check | |
+| 3.3 | Rejoin words hyphenated at line ends | Done | The executor joins each word broken at a line end with a spoken text over both halves (#176, [Words broken by a hyphen at a line end](../docs/work-order.md#words-broken-by-a-hyphen-at-a-line-end)). Close to it, not a checklist step: a word the publisher split with a marked space inside a line is joined the same way (#177, [Words split by a marked space inside a line](../docs/work-order.md#words-split-by-a-marked-space-inside-a-line)) |
 | 3.4 | Restore missing spaces after punctuation | Done | Intake's word-break check |
 | 3.5 | Detect superscript citation markers | To check | |
 | 3.6 | Map characters the output font lacks | Done | Intake's private-use characters; font-map corrections in `apply.py`; `verify.py` checks ([Work order](../docs/work-order.md)) |

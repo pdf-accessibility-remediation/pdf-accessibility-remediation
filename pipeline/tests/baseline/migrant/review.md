@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 2, 2026, at 7:36 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.246 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 5, 2026, at 12:57 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.246 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
-Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
+Libraries: python 3.14.4 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 5.4s · audit 107.6s · reuse saved reply 1.7s · apply 278.5s · verify 134.8s · total 528.0s
+Time: intake 0.7s · audit 91.6s · reuse saved reply 1.3s · apply 142.5s · verify 88.0s · total 324.1s
 
 ## Overview
 
@@ -34,7 +34,7 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Figures: none below 150 ppi: 30 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 20 pages, PDF 11 (printed x) to PDF 135 (printed 118) | [Automated Checks](#automated-checks) |
-| Reading order jumps back up a column (6 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§8](#8-wcag-checks-verapdf-does-not-make) |
+| Reading order jumps back up a column (7 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§8](#8-wcag-checks-verapdf-does-not-make) |
 | Headings: none empty, very long or repeated in a row (2.4.6): 0 empty · 0 long · 6 repeated | see §8 | [§8](#8-wcag-checks-verapdf-does-not-make) |
 | Chapter titles, Preface, Introduction, About the Contributors and Index are not tagged as headings in the di… | 19 pages, PDF 14 (printed xiii) to PDF 302 (printed 285) | [§9](#9-deferred-by-the-ai) |
 | Chapter-opening paragraphs (style CO) start without their first letter (e.g. 'n 1994', 'hen in 2012'); the d… | 16 pages, PDF 18 (printed 1) to PDF 274 (printed 257) | [§9](#9-deferred-by-the-ai) |
@@ -231,7 +231,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 
 Each item is something to look at, not a proven failure.
 
-- 1.3.2 the reading order jumps back up the same column on 2 pages. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 210 (printed 193) (3 jumps), PDF 211 (printed 194) (3 jumps)
+- 1.3.2 the reading order jumps back up the same column on 2 pages. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 210 (printed 193) (3 jumps), PDF 211 (printed 194) (4 jumps)
 - 1.3.2 3 sections read away from their printed place, as in the original (this run did not move them). Listen through each where it is read, or move it with move_section:
   - PDF 1 (printed Cover): Article, read after PDF 316 (printed 299)
   - PDF 210–211 (printed 193–194): Story "(Continued)", read after PDF 317 (printed 300)
@@ -286,7 +286,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: /Contents set | 6486 |
 | links: joined existing Link | 6486 |
 | links: URL-only description replaced by the sentence around it | 5 |
-| split words: word joined inside a line (spoken text) | 1629 |
+| split words: word joined inside a line (spoken text) | 2640 |
 | spoken text: placed on the corrected words | 1 |
 | hyphens: word joined across a line end (spoken text) | 981 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
@@ -294,7 +294,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 
 Line-end hyphens (checklist 3.3): 981 of 1,132 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 151 are left as printed (85 keep their hyphen; 21 can't be told by the word list or the book; 15 sit at a page or column break, or have something between the halves; 19 have a half cut short by a space inside the word; 11 were refused by a check).
 
-Words split inside a line (checklist 3.3–3.5): 1,629 of 1,683 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 54 are left as printed.
+Words split inside a line: 2,640 of 2,710 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (1,006 are hyphenated compounds such as "thirty- one", read with the hyphen); 70 are left as printed (6 are covered by a line-end pair or a heading's spoken text; 14 sit inside a link or a tag with its own spoken or alt text; 37 have their pieces under different tags or apart in the content; 8 are untagged or rotated text; 5 were refused by a check). 3,801 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

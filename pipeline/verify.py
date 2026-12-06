@@ -567,15 +567,18 @@ def _hyphen_section():
 _hy = _hyphen_section()
 if _hy is not None: out['hyphens'] = _hy
 def _split_section():
-    """#177 (words split inside a line, checklist 3.3–3.5): every Span apply.py wrote over a word the publisher split with a
+    """#177 (words split inside a line): every Span apply.py wrote over a word the publisher split with a
     marked space is in the tree, carries the joined word, holds exactly its runs, and passes sponsor rule 1; plus the
-    count before and after: the words found, joined, and left by reason."""
+    count before and after: the words found, joined, and left by reason, the compounds among them ("thirty- one"), and
+    every marked space by pattern (apply.py's SW_MARKS)."""
     if not _SWL: return None
     mism = _span_mism(_SWW)
     left = dict(_SWL.get('left') or {}); refused = dict(_SWL.get('refused') or {})
     joined = len(_SWW) - len(mism)
+    def compound(r): return any(h in (r.get('spoken') or '') for h in hyphens.HYPH_ANY)
     return {'written': len(_SWW), 'all_match': not mism, 'mismatches': len(mism), 'mismatch_examples': mism[:20],
             'words': _SWL.get('found') or 0, 'joined': joined, 'left': (_SWL.get('found') or 0) - joined,
+            'compounds': sum(map(compound, _SWW)) - sum(map(compound, mism)), 'marks': dict(_SWL.get('marks') or {}),
             'left_by_reason': {**left, **{f'refused: {k}': v for k, v in refused.items()}}, 'off': bool(_SWL.get('off'))}
 _swv = _split_section()
 if _swv is not None: out['split_words'] = _swv

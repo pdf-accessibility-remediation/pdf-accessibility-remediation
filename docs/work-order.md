@@ -122,7 +122,7 @@ spoken text (review 04 L3): the line-end pairs' and split words' own checks cove
 
 A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the
 hyphen a silent spoken text. The executor gives each such word one Span over both halves, with the joined word as its
-spoken text ("anthology"), on every book (`apply.py` `op_hyphens`, `lib/hyphens.py`; sponsor checklist 3.3). The spoken
+spoken text ("anthology"), on every PDF (`apply.py` `op_hyphens`, `lib/hyphens.py`). The spoken
 text differs from the print only by the line-end hyphen, which sponsor rule 1 allows, and no AI decides it, so no
 person's approval is needed.
 
@@ -149,20 +149,26 @@ person's approval is needed.
   whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside the line, and the
   words the word list and the book can't tell.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
-  `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left (checklist 3.3's count
-  before and after). `APPLY_HYPHENS=off` turns the step off (measurement only).
+  `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left, before and after. `APPLY_HYPHENS=off` turns the step off (measurement only).
 
 ### Words split by a marked space inside a line
 
 Some publishers draw a space glyph inside a word ("Japa nese", "pre de ces sor") and mark it with silent spoken text (a
 span with spoken text U+00AD), often each piece and the space in a text object of its own. NVDA was heard reading such
-words in pieces (#177, Executor: join words split by a space inside a line for screen readers; sponsor checklist
-3.3–3.5). The executor gives each such word one Span over its pieces with the joined word as its spoken text
-("Japanese"), on every book (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1), so no
-person's approval is needed.
+words in pieces (#177). The executor gives each such word one Span over its pieces with the joined word as its spoken
+text ("Japanese"), on every PDF (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1),
+so no person's approval is needed.
 - A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
   each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space). A marked space
   after a real space (the start of a word), at a line change, in a table cell or across a real gap is two words, not one.
+  A word also stops at a line change when there's no space character between the lines (a paragraph's last word and
+  the next line's first). When the Span takes in a whole run that has a space just outside the word, the spoken text
+  keeps that space (" Acknowledgments" after a page number), as a heading's spoken text does, so the word doesn't run
+  into its neighbour.
+- A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
+  joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
+  the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after
+  a hyphen at a line end is left to the line-end step above.
 - Found in the page's content and in forms the page draws once; a word in a form drawn more than once, or a stream whose
   characters don't line up with its content, is left as printed and counted.
 - The Span is cut once per text object (`lib/mcsplit.py`'s crossing cuts) and written in the language step's late pass
@@ -172,9 +178,19 @@ person's approval is needed.
   its split words are tried out first, then its pairs with the split words put back, and only then both.
 - A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
   pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
-  counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left.
-- review.md has one line: "Words split inside a line (checklist 3.3–3.5): N of M words … are given their whole spelling as
-  spoken text". `APPLY_SPLITWORDS=off` turns the step off (the final listen's control file).
+  counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left,
+  and the hyphenated compounds among them.
+- Every marked space is also counted by what sits either side of it: inside a word, after a compound's hyphen, beside a
+  real space (a second space between two words), after a line-end hyphen, after a dash or other punctuation, apart (a
+  real gap or a line change), over printed text, or in content whose characters can't be lined up with the page. On the
+  test PDFs only about two in five marked spaces are inside a word or a compound: the rest sit between words and need no
+  change.
+- review.md has one line: "Words split inside a line: N of M words … are given their whole spelling as spoken text",
+  with the hyphenated compounds among them, the words left by reason, and how many other marked spaces sit between words.
+  `APPLY_SPLITWORDS=off` turns the step off (the final listen's control file); review.md then says the step was off.
+- Without this step, NVDA (in 64-bit Acrobat Reader) read the publisher's marking whole on some words and in pieces on
+  others, in one paragraph, though every word was marked the same way. So the marking alone can't be relied on. With the
+  step, a listen heard the words whole (#177 has the details).
 - Cost, measured before the build on the most-marked books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
   time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
   pairs.

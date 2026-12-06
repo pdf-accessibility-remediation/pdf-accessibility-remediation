@@ -216,14 +216,44 @@ HY_GROUPS = (('keep', ('keep their hyphen', 'keeps its hyphen'), ('keep',)),
              ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
              ('lang', ('have a language tag over part of the word', 'has a language tag over part of the word'),
               ('language_part_of_word', 'language_whole_run')))
+SW_GROUPS = (('other_step', ("are covered by a line-end pair or a heading's spoken text", "is covered by a line-end pair or a heading's spoken text"),
+               ('pair', 'heading')),
+              ('owner', ('sit inside a link or a tag with its own spoken or alt text', 'sits inside a link or a tag with its own spoken or alt text'),
+               ('link', 'url', 'spoken_owner')),
+              ('lang', ('have a language tag over part of the word', 'has a language tag over part of the word'),
+               ('language_part_of_word', 'language_whole_run')),
+              ('place', ('have their pieces under different tags or apart in the content', 'has its pieces under different tags or apart in the content'),
+               ('different_elements', 'runs', 'halves_runs', 'streams', 'not_next', 'text_between', 'not_placeable')),
+              ('form', ('are in a form the page draws more than once', 'is in a form the page draws more than once'), ('form_twice',)),
+              ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
+              ('shape', ('are untagged or rotated text', 'is untagged or rotated text'), ('untagged', 'rotated')))
+SW_JOINED_MARKS = ('inside_word', 'after_hyphen')
 def split_line(h, vh):
-    """#177: review.md's one line on words the publisher split with a marked space inside a line (by verify.py's count)."""
+    """#177: review.md's one line on words the publisher split with a marked space inside a line (by verify.py's count): the
+    words joined, the hyphenated compounds among them, the words left by reason (grouped as hyphen_line does), and the
+    publisher's other marked spaces, which sit between words and need no change (the checklist's count of each pattern)."""
+    if h.get('off'): return ['', 'Words split inside a line: not joined (the step was turned off for this run).']
     words, joined = vh.get('words'), vh.get('joined')
     if not words: return []
+    by = {k: v for k, v in (vh.get('left_by_reason') or {}).items() if k != 'glyphs'}   # glyphs: a stream, not a word (counted below)
+    parts = []
+    for _k, (many, one), keys in SW_GROUPS:
+        n_ = sum(by.pop(k, 0) for k in keys)
+        if n_: parts.append(f'{n_:,} {one if n_ == 1 else many}')
+    rest = sum(by.values())
+    if rest: parts.append(f'{rest:,} {"was" if rest == 1 else "were"} refused by a check')
     left = words - (joined or 0)
-    line = (f'Words split inside a line (checklist 3.3–3.5): {joined or 0:,} of {words:,} words the publisher drew with a marked space '
+    comp = vh.get('compounds') or 0
+    line = (f'Words split inside a line: {joined or 0:,} of {words:,} words the publisher drew with a marked space '
             f'inside them are given their whole spelling as spoken text, so a screen reader reads them whole'
-            + (f'; {left:,} {"is" if left == 1 else "are"} left as printed' if left else '') + '.')
+            + (f' ({comp:,} {"is a hyphenated compound" if comp == 1 else "are hyphenated compounds"} such as "thirty- one", read with the hyphen)' if comp else '')
+            + (f'; {left:,} {"is" if left == 1 else "are"} left as printed' + (f' ({"; ".join(parts)})' if parts else '') if left else '') + '.')
+    marks = vh.get('marks') or {}
+    between = sum(v for k, v in marks.items() if k not in SW_JOINED_MARKS and k != 'unread')
+    if between: line += (f' {between:,} other marked {"space" if between == 1 else "spaces"} the publisher drew {"sits" if between == 1 else "sit"} '
+                         f'between words (a second space, after a dash or a line-end hyphen) and need{"s" if between == 1 else ""} no change.')
+    if marks.get('unread'): line += (f' {marks["unread"]:,} more {"sits" if marks["unread"] == 1 else "sit"} in content whose characters '
+                                     f'could not be lined up with the page, so {"it was" if marks["unread"] == 1 else "they were"} not read.')
     if vh.get('mismatches'): line += f' **The check after the run found {vh["mismatches"]} that do not match their word.**'
     return ['', line]
 
@@ -1622,7 +1652,7 @@ if n == 0: L.append('Nothing flagged.')
 
 L += ['## What was changed', '', '| Change | Count |', '|---|---:|'] + [f'| {k} | {v} |' for k, v in (log.get('applied') or {}).items()]
 L += hyphen_line(log.get('hyphens') or {}, ver.get('hyphens') or {})          # #176 (line-end hyphens, checklist 3.3)
-L += split_line(log.get('split_words') or {}, ver.get('split_words') or {})    # #177 (words split inside a line, checklist 3.3–3.5)
+L += split_line(log.get('split_words') or {}, ver.get('split_words') or {})    # #177 (words split inside a line)
 L += [''] + REL.section_md(REL_DATA, record['document']['output_sha256'], PDF)   # results in full once any is recorded (a reapply: this run's own)
 # A list line with no page puts the page wording at the end ("- what, page: not on this tag"), never first, and identical
 # lines of that kind are written once with a count. Lines that have a page are left exactly as they are.
