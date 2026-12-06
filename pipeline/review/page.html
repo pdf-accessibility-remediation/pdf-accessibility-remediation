@@ -3303,7 +3303,8 @@ langBox.addEventListener('change', e => {
 function progressLang() {
   const n = langDecided();                             // #215: the rows listed now
   const el = document.getElementById('progress');
-  if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + (LANGS.total ? ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided' : '');
+  if (el && LANGS.total) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
+  else if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '');
   const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = fmtN(langLeft());     // the sidebar's count (review 08, L4)
 }
 LANG_READY = true; renderLanguages(); progressLang();

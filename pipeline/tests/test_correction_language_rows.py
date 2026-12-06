@@ -143,7 +143,7 @@ def test_the_page_shows_the_rows_and_counts_only_rows_listed_now():
     assert "'Found in the correction of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'" in src
     assert "if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);" in src
     assert "return Math.max(0, ((DATA.languages || {}).total || 0) - langDecided());" in src and "const n = langDecided();" in src
-    assert "if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + (LANGS.total ?" in src
+    assert "else if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '');" in src
     assert 'Acrobat, NVDA and JAWS not yet tested' in src
 
 def test_untaggable_found_in_corrections_row_is_marked_after_save_and_at_startup(tmp_path, monkeypatch):
