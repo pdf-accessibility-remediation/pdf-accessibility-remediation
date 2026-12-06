@@ -20,9 +20,9 @@ Group 5 of **Check these first** holds:
 
 The group opens with the reading-order panel and is always listed, so a PDF with nothing in it says so ("5. Reading Order (0)").
 
-### Reading Order in the Original (Before Changes)
+### Reading Order in the Original (before changes)
 
-This panel is a fold at the top of group 5 in **Check first**, and at the top of the reading-order decisions in **All** (the first of "Reading order" and "Reading order check"). **Not reviewed** and the views by choice (**Changed**, **Needs Fixing** and the others) do not show it, because they list cards only; each finding is also a card.
+This panel is a fold at the top of group 5 in **Check First**, and at the top of the reading-order decisions in **All** (the first of "Reading order" and "Reading order check"). **Not Reviewed** and the views by choice (**Changed**, **Needs Fixing** and the others) do not show it, because they list cards only; each finding is also a card.
 
 Its heading says how many findings there are to check ("3 findings to check"). Inside are a short explanation, then the findings in sentences, each with a link to its card. The kinds of finding follow.
 
@@ -102,7 +102,7 @@ The preview leaves out the blocks the text rules remove: `apply.py` removes them
 
 #### Adding a section move
 
-While the work order holds fewer than 3 section moves, an out-of-place card that no move of the AI's covers has **Add a Section Move**. It opens **Add a decision** with that section, a suggested page to read it before, and the same preview the AI's move card has. The suggestion is the first page of the next sibling that reads in page order, leaving out blocks the rules remove.
+While the work order holds fewer than 3 section moves, an out-of-place card that no move of the AI's covers has **Add a Section Move**. It opens **Add a Decision** with that section, a suggested page to read it before, and the same preview the AI's move card has. The suggestion is the first page of the next sibling that reads in page order, leaving out blocks the rules remove.
 
 It is offered only when that preview shows the executor can make the move. The executor moves a section within the section around it, before a page another section of it starts on. So a section at the top of the tree (a cover, for example), or one that belongs before everything else in its section, cannot be moved this way, and its card says so.
 
@@ -112,7 +112,7 @@ Change the numbers on the added card: its preview follows within a second (with 
 
 At the review stop, the pipeline runs `apply.py` once on a copy, with the AI's decisions as written and the figure step on even when the AI turned it off. It records the figures the step moves, and what became of each of the AI's section moves (the move cards' **Trial Run** row). It uses no AI, and takes as long as the apply step: about 2 minutes for a 250-page PDF. `REVIEW_DRYRUN=off` skips it.
 
-A later review of the same PDF (**Review Again**) reuses that trial run's result while nothing it depends on has changed, so the page opens without the wait and shows exactly the same. It depends on the PDF, the AI's decisions, the pipeline's code, the Python interpreter (by its resolved path since round 36 of #176, so `python` and `python3` in the same environment count as one), the Python packages and Tesseract it runs with, and the settings `apply.py` reads. A key saved before still loads; a mismatch only costs a new trial run.
+A later review of the same PDF (**Review Again**) reuses that trial run's result while nothing it depends on has changed, so the page opens without the wait and shows exactly the same. It depends on the PDF, the AI's decisions, the pipeline's code, the Python interpreter (by its resolved path since #176, so `python` and `python3` in the same environment count as one), the Python packages and Tesseract it runs with, and the settings `apply.py` reads. A key saved before still loads; a mismatch only costs a new trial run.
 
 A run applied from the AI's own decisions without a review stop keeps its apply's own figure and section moves the same way (#93): its apply is the same `apply.py` on the same PDF and decisions, so it found exactly what the trial run would. Its first **Review Again** opens without the trial run too. Not when the AI turned the figure step off for the PDF (the trial run has it on, the apply had it off), and not for a run applied after a review or re-applied (they applied other decisions).
 

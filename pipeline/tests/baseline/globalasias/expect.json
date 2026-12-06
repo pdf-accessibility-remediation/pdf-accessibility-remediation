@@ -18,7 +18,7 @@
    "links: already tied to a Link inside the document": 218,
    "links: joined existing Link": 4029,
    "notes: Note with /ID": 57,
-   "split words: word joined inside a line (spoken text)": 1506,
+   "split words: word joined inside a line (spoken text)": 2402,
    "spoken text: placed on the corrected words": 1,
    "structure: empty tag removed (proven empty)": 1,
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 242
@@ -99,7 +99,7 @@
    "Link": 4019,
    "Note": 57,
    "P": 2288,
-   "Span": 5263,
+   "Span": 6159,
    "TOC": 10,
    "TOCI": 78
   },

@@ -83,7 +83,7 @@ A download is refused while a new version is being put in place and did not fini
 
 ## Mark as Shipped
 
-"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing.
+"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it is the run page's main button.
 
 **It is offered only when:**
 - the current version is Ready
@@ -140,7 +140,7 @@ manual_checks.py <run> --withdraw-shipment N --by NAME --reason "…"
 
 ## Clean Up Space
 
-Every version is kept as a real PDF; there is no rebuilding from work orders. Repeated reviews keep one full PDF per version (13 MB and 96 MB for two earlier test books). So the run page offers a **Clean Up Space** button under Session History when there is something to remove, with no line under it.
+Every version is kept as a real PDF; there is no rebuilding from work orders. Repeated reviews keep one full PDF per version (13 MB and 96 MB for two earlier test books). So the run page offers a **Clean Up Space** button under **Space Used** when there is something to remove, with no line under it.
 
 Its dialog explains: "Deletes the PDF files of the previous versions you select to free up space. Their records and decisions stay in "Session History." The original AI-generated version is always kept."
 
@@ -162,11 +162,11 @@ Its dialog explains: "Deletes the PDF files of the previous versions you select 
 
 **From the terminal:** `python3 review_workorder.py <run> --remove-older-pdfs` lists them, with their session numbers. `--remove-older-pdfs 3 5` names the sessions to remove (a dry run); add `--yes --by NAME` to remove those PDFs only. `--yes` without sessions is refused: nothing is removed unless chosen.
 
-## Clearing a shipped book
+## Clearing a shipped PDF
 
 **Clearing is optional.** A shipped PDF that is never cleared stays a full run, reachable from the home page at any time: **Review Again**, a newer version shipping as Shipment N+1, withdrawal, the downloads and the evaluation all keep working.
 
-**Clear This Book's Files** is offered only on the run page, and only once its gate is open. The home page never prompts for it, counts it, highlights it or lists it as a to-do, and no status or message suggests that a shipped PDF should be cleared.
+**Clear This PDF's Files** is offered only on the run page, and only once its gate is open. The home page never prompts for it, counts it, highlights it or lists it as a to-do, and no status or message suggests that a shipped PDF should be cleared.
 
 **The gate** is open when:
 - the PDF is **Shipped**: its current PDF, hashed now, has a live (not withdrawn) shipment's hash
@@ -190,11 +190,11 @@ Only PDFs and images at named places, never a whole folder:
 - all of `release/shipped/NNN/`
 - the original in `samples/` or `uploads/`, which is never touched, and the run's own original PDF (`source/`)
 
-A clear that stopped partway shows on the run page, and **Clear This Book's Files** finishes it: each file still there is deleted only when it is the one planned; one that changed is kept and named.
+A clear that stopped partway shows on the run page, and **Clear This PDF's Files** finishes it: each file still there is deleted only when it is the one planned; one that changed is kept and named.
 
 ### After clearing, the run is read only
 
-From the app and the terminal alike, these are refused ("This book's working files were cleared after it shipped …"): Review Again, Apply, an OCR verdict, the evaluation's Record, Mark as Shipped, Clean Up Space, and New Run from the Saved Reply.
+From the app and the terminal alike, these are refused ("This PDF's working files were cleared after it shipped …"): Review Again, Apply, an OCR verdict, the evaluation's Record, Mark as Shipped, Clean Up Space, and New Run from the Saved Reply.
 
 - Withdrawing a shipment still works.
 - **Available Downloads** lists the shipped copies (built from `release/shipped/NNN/`) and no current version.

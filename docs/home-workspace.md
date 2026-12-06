@@ -1,6 +1,6 @@
 ---
 title: Finding your way
-parent: The home page (new runs and batches)
+parent: The app (browser)
 grand_parent: Review and ship
 nav_order: 1
 ---
@@ -13,8 +13,11 @@ This page explains the home page's lists of PDFs, runs and batches, how to move 
 
 The page is titled "PDF Accessibility Remediation". Its sections are cards like the run page's; each card's top border is the accent blue, and the status pills keep their colors. The review page's "seen" cards use the same blue.
 
-- **Runs in Progress:** shown only while a job runs or waits to start. Each has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open. A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF (2 of 6)", "Getting a new estimate: …" (round 18 of #176; other jobs read "Running: …" after their action). A job that ends is announced; focus never moves by itself. To keep this light as the jobs add up (#93), the page asks the app only about jobs whose status can still change (waiting, running, waiting for a new estimate, or stopped without finishing while it may still be running) and about the ones it last saw (`/api/jobs?active=1&seen=…`): every 2 seconds while a job runs, else every 5, as before. Its first answer comes with the page (a JSON data block, `hm-first`: what that request would return for a page that has seen no job), so the list is drawn on first load with no "Loading…" (#93); later answers are asked for as before.
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
+- **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
+  - Each line has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open.
+  - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF (2 of 6)", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
+  - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-running-or-open-stays-current).
 - **My Workspace:** your single runs and batches, and what was moved to the Trash (below).
 
 ### My Workspace
@@ -43,12 +46,13 @@ Each row has a pill naming its group in words; color is never the only signal. A
 | Pill | Color | A run is in it when |
 |---|---|---|
 | Not Started | grey | its estimate is ready (or waits for a new one), nothing paid |
-| Processing | blue | a job runs or waits to start for it (an apply after "Finish Review" included; an open review or OCR review page stays in In Progress until "Finish Review" applies it) |
-| In Progress | amber | it waits for its review or its language (including while a review or OCR review page is open), stopped for a reviewer or was stopped, was interrupted (going on costs nothing when the reply is saved), Not Ready, Pending Evaluation |
+| Processing | blue | a job runs or waits to start for it (an apply after "Finish Review" included; an open review or OCR review page stays in Waiting for Review until "Finish Review" applies it) |
+| Waiting for Review | blue outline | its review or OCR review page waits for a reviewer (open or not), it is held because some AI suggestions are missing, or a Review Again session is open |
+| In Progress | amber | it waits for its language, was reviewed but not applied, stopped for a reviewer or was stopped, was interrupted (going on costs nothing when the reply is saved), Not Ready, Pending Evaluation |
 | Done | green | Ready or Shipped only |
 | Failed | red | its last job ended with an error |
 
-A batch is Processing while it runs, Failed when its job failed, Done when every PDF is Ready or Shipped, Not Started before "Start Remediation", else In Progress.
+A batch is Processing while it runs, Failed when its job failed, Waiting for Review when one of its PDFs is (its state says how many), Done when every PDF is Ready or Shipped, Not Started before "Start Remediation", else In Progress.
 
 **Statuses** use one set of words everywhere:
 - Not Ready, Pending Evaluation, Ready, Shipped (each followed by "· N issues noted" when it has them)
@@ -72,7 +76,7 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 - On a single run's page it ends the "Source PDF:" line, as on any page without a PDF list button.
 - On the batch page, **Hide the PDF List** / **Show the PDF List (N)** comes first, then **Home Page**.
 - On a batch PDF's page, both are on its "Assigned to the batch" line, in that order.
-- On the review page and the OCR-only page, it follows the page count in the header line, spaced so it touches nothing else.
+- On the review page and the OCR-only page, **Back to the Run Page** and then **Home Page** follow the page count in the header line, the same order as on the Accessibility Evaluation page (#203). While the header is hidden, both stay at the window's top right beside **Show Header**.
 - Three pages have it in their own bar, after the bar's other buttons, instead: the Accessibility Evaluation page (after "Back to the Run Page"), a previous result's dashboard (after "Review Again from This Session") and review.md in a page (before "The Plain File"). Those pages have nothing above the title, which starts at the top.
 
 "Home Page" and "Show/Hide the PDF List" are the same size wherever they sit together.
@@ -83,7 +87,11 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 
 ### The run page's header
 
-The header starts at the top of the screen: the PDF's name, "Source PDF: <file name>", then the run's details in plain words on one line where the width allows. They start with the run's name, for example "mm · 321 pages · Run on November 6, 2026, at 9:29 PM · AI Model: Claude Sonnet 5.5 · AI Cost: $0.27 (expected $0.31, max estimated $0.67)". Labels are in Title Case. The expected and maximum figures are the ones the run page showed and the person agreed to with "Start Remediation" (round 20 of #176: the app passes them to the run, which records them as `run.shown`), for the whole run: the work order and figure requests, the pages read, and the language step. A run started before that, or from the terminal, shows the figures worked out from its estimates, the language step's included (round 18: before, it was left out, so a long book read "AI Cost: $3.51 (expected $0.21, max estimated $0.62)").
+The header starts at the top of the screen: the PDF's name, "Source PDF: <file name>", then the run's details in plain words on one line where the width allows.
+
+They start with the run's name, for example "mm · 321 pages · Run on November 6, 2026, at 9:29 PM · AI Model: Claude Sonnet 5.5 · AI Cost: $0.27 (expected $0.31, max estimated $0.67)". Labels are in Title Case. The expected and maximum figures are the ones the run page showed and the person agreed to with "Start Remediation" (#176: the app passes them to the run, which records them as `run.shown`), for the whole run: the work order and figure requests, the pages read, and the language step.
+
+A run started before that, or from the terminal, shows the figures worked out from its estimates, the language step's included (before, it was left out, so a long PDF read "AI Cost: $3.51 (expected $0.21, max estimated $0.62)").
 
 The model is named in plain words, never by its id; for a run made from a saved reply, it is the original call's model. The AI Cost reads:
 - "AI Cost: none (a saved reply was used)" when no new request was made
@@ -97,9 +105,11 @@ Run Actions meets the header with no gap, and doesn't repeat the cost. Run Actio
 
 ## Move to Trash
 
-**Move to Trash** is in the "⋯" menu of each single run and batch in My Workspace, and of each PDF in the PDF list. It is also on the batch page, for the whole batch or the PDFs ticked in its dashboard (**Move Selected to Trash**). Every move asks first, naming what goes in plain words.
+**Move to Trash** is in the "⋯" menu of each single run and batch in My Workspace, and of each PDF in the PDF list. It is also on the batch page, for the whole batch (**Move This Batch to Trash**) or the PDFs ticked in its dashboard (**Move Selected to Trash**), except while the batch is estimating or running. Every label and dialog title says "Move to Trash" ("Move This Run to Trash?"). Every move asks first, naming what goes in plain words.
 
-Each confirmation ends with what happens (#96): "This PDF will be moved to the Trash on this computer. To bring it back, select "Put Back" for it under Trash in My Workspace on the home page." (for a run or a batch: "This folder will be moved to …"; for several PDFs ticked in a batch: "These folders will be moved to … To bring them back, …"). After the move the home page says "Moved to the Trash: <name>." (the PDF's, run's or batch's name), with an **Undo** button. After **Move Selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Put Back** does for that move (below).
+Each confirmation ends with what happens (#96): "This PDF will be moved to the Trash on this computer. To bring it back, select "Put Back" for it under Trash in My Workspace on the home page." (for a run or a batch: "This folder will be moved to …"; for several PDFs ticked in a batch: "These folders will be moved to … To bring them back, …"). After the move the home page says "Moved to the Trash: <name>." (the PDF's, run's or batch's name), with an **Undo** button.
+
+After **Move Selected to Trash** moves only some of a batch's PDFs, the batch page says it instead, naming each PDF moved: up to three, then "and N more" ("Moved to the Trash: A, B, C and 2 more."), with **Undo**; the message takes focus, as the home page's does. **Undo** does what **Put Back** does for that move (below).
 
 **A run:** its run name and PDF, and "The remediated PDF, its report and its review go with it." A shipped run adds "This run was shipped. Its record of what was shipped and who approved it goes with it."
 
@@ -124,9 +134,9 @@ Those runs stay. A run that needs the PDF says on its page: "The original PDF wa
 
 ### Putting things back
 
-**Trash** in My Workspace's switch lists everything the app moved to the Trash, newest first, 25 at a time (**Show More from the Trash**). Each row says:
+**Trash** in My Workspace's switch lists everything the app moved to the Trash, newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be put back, until that Trash is emptied." Each row says:
 - what it is: the run's name with its PDF and "Source PDF: <file name>", the batch's name and how many PDFs it held, the PDFs taken from a batch (three named, then "and N more"), or the uploaded PDF's name and file
-- where it came from: "Single Runs", "Batches", "The batch "<name>"" or "The upload list"
+- where it came from: "Single Runs", "Batches", "The Batch "<name>"" or "The Upload List"
 - when it was moved
 - **Put Back**, or why it can't be put back
 
@@ -151,13 +161,19 @@ Then the home page says "Put back: <name>." (the batch page, after its **Undo**:
 - a batch saved with nothing started, one of whose PDFs is no longer in the upload list: put that PDF back, or upload it again, first
 - PDFs taken from a batch before the app could put them back: whoever looks after the app can put them back by hand
 
-Where the items go, and how whoever looks after the app can put one back by hand: [The app](app-setup.md#move-to-trash).
+Where the items go, and how whoever looks after the app can put one back by hand: [Setup, settings and security](app-setup.md#move-to-trash).
 
 ## Clearing a shipped PDF
 
-After a PDF has shipped and its record ZIP was downloaded, its run page may offer **Clear This Book's Files** to free space. It is optional, never suggested: see [Accessibility evaluation and release](shipping.md#clearing-a-shipped-book). It keeps the run's own original PDF (`source/`): a cleared run still holds the full PDF it was made from.
+After a PDF has shipped and its record ZIP was downloaded, its run page may offer **Clear This PDF's Files** to free space. It is optional, never suggested: see [Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf). It keeps the run's own original PDF (`source/`): a cleared run still holds the full PDF it was made from.
 
 ## For developers
+
+### How Running or Open stays current
+
+To keep the home page light as the jobs add up (#93), it asks the app only about jobs whose status can still change (waiting, running, waiting for a new estimate, or stopped without finishing while it may still be running) and about the ones it last saw (`/api/jobs?active=1&seen=…`): every 2 seconds while a job runs, else every 5.
+
+Its first answer comes with the page, as a JSON data block (`hm-first`): what that request would return for a page that has seen no job. So the list is drawn on first load with no "Loading…"; later answers are asked for as before.
 
 ### Where the app keeps names and the home list
 

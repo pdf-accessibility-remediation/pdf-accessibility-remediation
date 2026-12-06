@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 3, 2026, at 9:40 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 5, 2026, at 1:04 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
-Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
+Libraries: python 3.14.4 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 36.3s · reuse saved reply 1.7s · apply 105.3s · verify 46.3s · total 190.3s
+Time: intake 0.4s · audit 57.7s · reuse saved reply 0.8s · apply 80.0s · verify 59.1s · total 198.0s
 
 ## Overview
 
@@ -256,7 +256,7 @@ Each item is something to look at, not a proven failure.
 
 - 1.3.2 31 small sections are read more than 5 pages after their printed page, after a longer section that covers them. Not a failure (long stories overlap in InDesign books), but a screen reader hears them far from where they are printed: PDF 94 (printed 81) read after PDF 269 (printed 256); PDF 95 (printed 82) read after PDF 269 (printed 256); PDF 96 (printed 83) read after PDF 269 (printed 256); PDF 229 (printed 216) read after PDF 269 (printed 256); PDF 230 (printed 217) read after PDF 269 (printed 256); PDF 231 (printed 218) read after PDF 269 (printed 256); PDF 232 (printed 219) read after PDF 269 (printed 256); PDF 233 (printed 220) read after PDF 269 (printed 256); PDF 234 (printed 221) read after PDF 269 (printed 256); PDF 235 (printed 222) read after PDF 269 (printed 256); PDF 236 (printed 223) read after PDF 269 (printed 256); PDF 237 (printed 224) read after PDF 269 (printed 256) and 19 more
 - 1.3.2 9 sections read away from their printed place, as in the original (this run did not move them). Listen through each where it is read, or move it with move_section:
-  - PDF 11 (printed x): Story "x Acknowl edgments", read before PDF 2 (printed i)
+  - PDF 11 (printed x): Story "x Acknowledgments", read before PDF 2 (printed i)
   - PDF 15 (printed 2): Story "2 Introduction", read between PDF 12 (printed xi) and PDF 14 (printed 1)
   - PDF 16 (printed 3): Story "Introduction 3", read between PDF 12 (printed xi) and PDF 14 (printed 1)
   - PDF 23 (printed 10): Story "10 Chapter One", read between PDF 12 (printed xi) and PDF 14 (printed 1)
@@ -378,7 +378,7 @@ Each one:
 | figure: alt text from the work order (page figure) | 2 |
 | structure: empty tag removed (proven empty) | 1 |
 | artifact: untagged path with no content (rule, border, line) | 47 |
-| split words: word joined inside a line (spoken text) | 1016 |
+| split words: word joined inside a line (spoken text) | 1648 |
 | hyphens: word joined across a line end (spoken text) | 1274 |
 | spoken text: placed on the corrected words | 12 |
 | back matter: bibliography entry tagged BibEntry | 225 |
@@ -388,7 +388,7 @@ Each one:
 
 Line-end hyphens (checklist 3.3): 1,274 of 1,411 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 137 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 7 sit at a page or column break, or have something between the halves; 5 have a half cut short by a space inside the word; 52 were refused by a check).
 
-Words split inside a line (checklist 3.3–3.5): 1,016 of 1,055 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole; 39 are left as printed.
+Words split inside a line: 1,648 of 1,668 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (619 are hyphenated compounds such as "thirty- one", read with the hyphen); 20 are left as printed (3 are covered by a line-end pair or a heading's spoken text; 8 have their pieces under different tags or apart in the content; 5 are untagged or rotated text; 4 were refused by a check). 2,608 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

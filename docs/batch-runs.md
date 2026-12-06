@@ -15,7 +15,7 @@ AUTO=1 bash batch_api.sh batch1 ../samples/tagged ../samples/untagged # several 
 AUTO=1 bash batch_api.sh batch1 ../books.txt                            # a list, to choose names yourself
 ```
 
-`batch_api.sh` refuses to start without `AUTO=1`, because it makes AI requests without asking.
+`batch_api.sh` refuses to start without `AUTO=1`, because it makes AI requests without asking (`SUMMARY_ONLY=1`, which sends nothing, starts too).
 
 The language step is off in a batch unless you add `LANG_TAGS=on` (see [Language tags](languages.md)). A batch with it
 off says so when it starts: "Language tags are off for this batch: books with words in other languages will read 'Language Tags:
@@ -147,7 +147,7 @@ These are set by the app's batches (#45). With none of them set, `batch_api.sh` 
 - **`REVIEW=1`:** every PDF stops after the AI's decisions for review. summary.md lists it as **waiting for review** (never failed), and `RETRY=1` never runs it again ("waiting for review, skipped"). The app's "Finish Review" applies that PDF (`run_api.sh`'s second call in its folder) and then writes the summary again.
 - **`ocr_langs.tsv`** in the batch folder gives each PDF its own OCR language, one line each: `<short name> <TAB> <OCR_LANG>`, optionally followed by `<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES>` ("1" or "-", a comma list or "-"; "-" also stands for an empty language), the answers at intake's CJK stop (review 08 C6). The app writes it from "Language of the Scanned Pages". A PDF not listed uses `OCR_LANG`.
 - **`ASK_LANG=1`** is passed to `run_api.sh`. A PDF with pages to OCR and no OCR language stops before intake (exit 4), is listed as **needs a language**, and is not sent.
-- **`SUMMARY_ONLY=1 bash batch_api.sh <label>`** writes summary.md and summary.html again from the batch's PDF folders, with no run and no cost ("Credit left: not checked"). The app runs it after a PDF is applied or moved to the Trash. When the batch folder has `trashed.json` (PDFs moved to the Trash from the app), summary.md adds "N PDFs moved to the Trash (AI cost $X), not counted above".
+- **`SUMMARY_ONLY=1 bash batch_api.sh <label>`** writes summary.md and summary.html again from the batch's PDF folders, with no run and no cost ("Credit left: not checked"). The app runs it after a PDF is applied or moved to the Trash. When the batch folder has `trashed.json` (PDFs moved to the Trash from the app), summary.md adds "N PDFs moved to the Trash (AI cost $X)", then "counted above" for a batch run with an agreed estimate, or "not counted above" for one without (a `FROM=` rerun, for example).
 
 ## For developers: checking a code change
 

@@ -1,6 +1,6 @@
 /* webapp/home.js: the home page's own script (#45, home interface): "Upload a PDF" (the drop zone: each chosen or dropped PDF
    is sent to the app as it is; the files on the person's computer are only read), the "⋯" menus and Edit Name in place,
-   Create a New Batch's selection, and the live "Runs in Progress" list (shown only while something runs or waits to start).
+   New Batch's selection, and the live "Running or Open" list (shown only while something runs or waits to start).
 
    Accessibility: every action is a real button or link ("Choose PDFs" is the keyboard path to the drop zone); a "⋯" is a
    menu button (arrow keys, Home, End, Esc returns focus to it, Tab closes it); messages go to a message box that takes
@@ -25,7 +25,7 @@ const edit = (...a) => window.Pdfrem.edit(...a), closeMenu = (...a) => window.Pd
 const qp = new URLSearchParams(location.search);
 
 // 15 (Patrick, 2026-11-11: page changes in one step): this script is loaded in the head and only defines. The home page
-// calls Pdfrem.homeActive() right after "Runs in Progress" and its first answer, Pdfrem.homeAdded() right after "Upload a
+// calls Pdfrem.homeActive() right after "Running or Open" and its first answer, Pdfrem.homeAdded() right after "Upload a
 // PDF" (the line after an upload, a new name or a move to the Trash, and the new PDFs' name boxes), and Pdfrem.home() at
 // the end (everything that waits for the person, and the pop-up a saved batch's address opens). All of it runs while the
 // page is read, so the first frame shown is the whole page.
@@ -160,7 +160,7 @@ if (ws) {
 
 }
 
-// ---------------------------------------------------------------- Runs in Progress
+// ---------------------------------------------------------------- Running or Open
 const seen = {}; let primed = false;
 // #93: the app is asked only about jobs whose status can still change, and about the ones last seen in one of these
 // statuses (review 02 H1: a dismissed paid job, an interrupted job that finishes), so an end is announced as before

@@ -1,7 +1,7 @@
 ---
 title: Output files
 parent: How it works
-nav_order: 5
+nav_order: 7
 ---
 
 # What a run leaves in `runs/<name>/<run-label>/`
@@ -18,15 +18,16 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 | `record.json` | the archive | Everything vital about the run in one file (see [record.json](#recordjson)) |
 | `reviews/` | a later review | What is needed to review the run again after code changes (see [The reviews folder](#the-reviews-folder)) |
 | `release/` | the archive | The accessibility evaluation's results and each shipment (see [The release folder](#the-release-folder)) |
-| `language_run.json` | the archive | The language step's requests, replies, cost and decisions (see [Language tags](languages.md)) |
-| `_intake/intake.md` | a reviewer | Untagged originals only: the intake record in plain words (see [Intake files](#intake-files)) |
-| `_intake/intake.json` | the archive | Untagged originals only: what intake measured and did (see [Intake files](#intake-files)) |
+| `language_requests/` | the pipeline | The language step's requests as sent, local only: not removed with the working files (see [Language tags](languages.md)) |
+| `_intake/intake.md` | a reviewer | Every run, tagged or not (unless `INTAKE=off`; a tagged PDF's status is "skipped"): the intake record in plain words (see [Intake files](#intake-files)) |
+| `_intake/intake.json` | the archive | Every run, tagged or not (unless `INTAKE=off`): what intake measured and did (see [Intake files](#intake-files)) |
 | `_intake/intake.pdf` | the pipeline | Untagged originals only, when intake changed anything: the OCR'd and auto-tagged copy the rest of the run worked on |
+| `_intake/` other files | the pipeline | When they apply: `languages.json` (the OCR language question), `cjk_page_N.png` and `cjk_keep.json` (a CJK stop and its Keep), `old_ocr_layer.json.gz` (the layer a re-OCR replaced) |
 | `_handedit/` | the archive | A run made from a PDF edited by hand only (see [Hand-edit files](#hand-edit-files)) |
 | `hand_edits.json` | the archive | A run whose PDF was exported or edited by hand: each export and each run made from an edit (see [Editing the PDF by hand](hand-edits.md)) |
 | `exports/` | a reviewer | `handedit.py export`'s copies, by default: edit these, never the result itself |
 
-**Nothing else is kept.** The working files are deleted once the report is written: the digest, figure crops, raw request and response, logs, and with `REVIEW=1` the review's page images, OCR word crops and files. They are rebuilt from the original in under a minute, and the crops are copies of the PDF's pages. A run that fails partway keeps its working files, so the failure can be diagnosed.
+**The working files are deleted** once the report is written: the digest, figure crops, raw request and response, logs, the language step's and page readings' run files (`record.json` keeps their summaries as `language_run` and `page_reads`), and with `REVIEW=1` the review's page images, OCR word crops and files. `KEEP=1` keeps them all. They are rebuilt from the original in under a minute, and the crops are copies of the PDF's pages. A run that fails partway keeps its working files, so the failure can be diagnosed.
 
 ## review.md
 
@@ -39,6 +40,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 - reading-order moves
 - what the AI and the executor deferred
 - anything not applied
+- lines for the words joined at a line-end hyphen and the words split inside a line
+- when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).
 
@@ -84,7 +87,7 @@ A link written in review.md's text (`[text](address)`) becomes a link only to "#
 
 ### Sections and their counts
 
-A "§N Details" link opens the folded section at the very item, and outlines it in blue until the next click elsewhere (one at a time).
+A "Details in Section N" link opens the folded section at the very item, and outlines it in blue until the next click elsewhere (one at a time).
 
 Section badges count real entries only (table rows and list items), not notes such as "Not changed: …". A section title that ends in a count equal to its badge is shown without it in review.html; review.md keeps it.
 
@@ -128,7 +131,10 @@ review.md keeps them all as the record.
 - **Ready to ship?** Four requirements: **Work Order Approval**, **OCR Text Approval**, **Safety Checks** and **Accessibility Evaluation** (see [The four requirements](#the-four-requirements)).
 - **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone.
 - **Needs a person:** the AI's deferrals, plus the executor's deferrals, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
-- **AI decisions:** every entry in the work order. Deferrals and the note to the reviewer are not decisions. The language step's word forms are not in this count: they are decided under "Languages" on the review page and counted by the **Language Tags** requirement, and the line adds them after the count ("67 in the work order · 2,190 word forms under "Languages""). The "N changed" figure leaves them out too. It reads "approved by NAME on DATE" once the review page has approved it. A run reported before this rule keeps its stored count until it is reported again.
+- **AI decisions:** every entry in the work order. Deferrals and the note to the reviewer are not decisions.
+  - The language step's word forms are not in this count: they are decided under "Languages" on the review page and counted by the **Language Tags** requirement, and the line adds them after the count ("67 in the work order · 2,190 word forms under "Languages"").
+  - The "N changed" figure leaves them out too.
+  - The line reads "approved by NAME on DATE" once the review page has approved it. A run reported before this rule keeps its stored count until it is reported again.
 - **Fixed automatically (no AI):** the executor's own fixes, by kind: links tied and described, note IDs, tag-tree index entries, standard tags un-remapped, empty tags, decorative lines, tab order, font maps, and others. There is no total, because several touch the same link.
 - **Top issues:** safety failures first, then the ship conditions (OCR text, the review), CHECK rows, the executor's deferrals and the AI's. review.md shows five and "… and N more"; the dashboard shows all of them. Each points to its review.md section.
 
@@ -148,8 +154,8 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
 - the AI's deferrals
 - the executor's deferrals, counted by kind and page: 13 captions on 4 pages count 4, and all Han-only runs count 1
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
-    page's "Languages" section, or says the language step was not run (review 19 M1). Its pages come from record.json's
-    `apply.han_only_pages`: a dashboard rebuilt for a run made before round 18 of #176 shows the item with no pages.
+    page's "Languages" section, or says the language step was not run. Its pages come from record.json's
+    `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
 - CHECK rows, leaving out "Nothing deferred by the executor", which only points at that list
 
 One item can be counted twice when a CHECK row and a deferral describe the same failure, for example veraPDF 7.1-3 and the AI's deferral about it.
@@ -189,12 +195,19 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 `record.json` holds everything vital in one file:
 
 - the source fingerprint, model, prompt version and tokens
-- the cost: `cost_total_usd` is what this run spent, $0 for a `FROM=` or test-mode reply. A reply this folder paid for and read again keeps its cost.
+- the cost: `cost_total_usd` is what this run spent on the work order, earlier attempts, page readings, the language step and the AI check of a hand edit, $0 for a `FROM=` or test-mode reply. A reply this folder paid for and read again keeps its cost.
 - the AI request behind the work order (`ai_call`, see below)
 - the full work order; what was applied, rejected and deferred; the verification results; and the AI's raw reply
 - `review.md`'s content as data (`sections`, with `sections_version: 1`)
 
-**`ai_call`** holds `cost_usd`, `cost_per_page_usd`, `model`, `prompt_file`, `prompt_sha256`, `date` and `reused`. For a reused reply it is the original call's, also kept as `run.original_call` so a later re-apply still has it. The cost is `null` when none is kept anywhere; see `lib/origin.py`.
+**`ai_call`** holds `cost_usd`, `cost_per_page_usd`, `model`, `prompt_file`, `prompt_sha256`, `date` and `reused`; `no_model` for a run with no work-order request, and `hand_edit_check` for a hand-edited run whose only AI request was its check. For a reused reply it is the original call's, also kept as `run.original_call` so a later re-apply still has it. The cost is `null` when none is kept anywhere; see `lib/origin.py`.
+
+**Other keys added since #22** (`report.py`):
+- `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters; `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
+- `run.carry` and `run.carried_from_parent`: the decisions carried onto an edited original (#105, #195), with those not carried and why
+- `page_reads`, `language_run`, `language_status`, `language_review`: the page readings and the language step, without the PDF's text
+- `ai_outcome`, `ai_override`: whether the AI steps finished (#151)
+- `timing_seconds`, `timing_peak_gb`, `environment`: time, memory and the versions used
 
 **`sections`** holds every line of every section as an item: its id, its kind (paragraph, list item, table row), its pages where known, and the parts that only PDF/UA requires. `review.md` and `review.html` are both drawn from it. The whole texts that review.html's "show full text" opens are kept in `sections`, `full`.
 
@@ -228,6 +241,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
   - `fulltext.json`: the whole texts review.md quotes, the reading order and each table's cell layout for the review page, local only, 4–186 KB
   - the OCR word sheets of a scanned PDF
   - for a reviewed run, or a run applied from the AI's own decisions with the figure step on (#93), `dryrun.json` (below)
+  - `language_contexts.json`: the words around each language form, for the Languages section (see [Language tags](languages.md))
   - never the figure crops
 
 **`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
@@ -252,7 +266,7 @@ See [Accessibility evaluation and release](release.md).
 
 ### Intake files
 
-Untagged originals only.
+`intake.json` and `intake.md` are written for every run unless `INTAKE=off`, tagged or not: a tagged PDF's intake has the status "skipped". `intake.pdf` is written for untagged originals only, when intake changed anything.
 
 **`_intake/intake.json`** records what intake measured and did: page triage, text-layer test scores, OCR language, OCR pages, tool versions and every check. It also holds:
 - `tag_tree` for a placeholder tag tree, with the publisher's alt text it held
@@ -303,7 +317,7 @@ The first request's entry carries the note it was given (`note`: version and has
 #### run.figure_passes
 
 - `requests`, and `figures`: how many went to figure requests
-- `prompt_file` and `prompt_sha256` (`figures_v3.md`; `figures_v2.md` in v12 runs, `figures_v1.md` before review 06), and `note`
+- `prompt_file` and `prompt_sha256` (`figures_v3.md`; `figures_v2.md` in v12 runs, `figures_v1.md` before v12), and `note`
 - `state`: `calling` while they are sent, `merged` when done
 - `fingerprint`: of the saved split
 - `cut_off_retries`: each request sent again with twice the room after a cut-off (`pass`, `max_tokens`, `cost_usd`, `outcome`)

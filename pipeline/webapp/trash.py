@@ -34,6 +34,7 @@ first in the order); then the names lock, the uploads lock, a batch record's loc
     plan_run / plan_batch / plan_pdf      what a confirmation names, and the refusal if one applies now
     move_run / move_batch / move_pdf      the move (the same checks again, under the locks); returns its id
     moved_pdf(s, sha)                     the log's entry for an original PDF in the Trash (not put back), or None
+    pdfs_in_trash(s)                      the sha256 of every original PDF in the Trash (not put back): one read of the log
     listing(s, nm)                        the Trash view's items, newest first: [{id, what, name, detail, came_from, at, why}]
     put_back(s, mid)                      Put Back (and the message's Undo): the move named by its id
 """
@@ -69,6 +70,8 @@ TAKEN_BATCH = 'A batch with its old name is in its place now, so it can\'t be pu
 TAKEN_PDF = 'The batch has a PDF of the same short name now, so it can\'t be put back.'
 TAKEN_FILE = 'The upload list has another file with its old file name now, so it can\'t be put back.'
 DONE = 'It was put back already.'
+NEVER_DELETES = ('The app never deletes anything. What it moves stays in the computer\'s Trash, and can be put back, '
+                 'until that Trash is emptied.')   # #203: the Trash view says it once, above its table
 NO_SUCH = 'There is no such item in the Trash. Reload the page.'
 
 class Refused(Exception):
@@ -120,6 +123,13 @@ def moved_pdf(s, sha):
     log_ = _load(_log_path(s)) or []
     back = _put_back_ids(log_)
     return next((e for i, e in reversed(_with_ids(log_)) if e.get('what') == 'pdf' and e.get('sha256') == sha and i not in back), None)
+
+def pdfs_in_trash(s):
+    """The sha256 of every original PDF in the Trash, not put back (#203: the home page's "New Run of This PDF"), from one
+    read of the log."""
+    log_ = _load(_log_path(s)) or []
+    back = _put_back_ids(log_)
+    return {e.get('sha256') for i, e in _with_ids(log_) if e.get('what') == 'pdf' and e.get('sha256') and i not in back}
 
 def _rename(s, src, base):
     """src → the Trash, under base (then "base 2", "base 3"…, before a .pdf or .json extension); returns its name there."""
@@ -516,7 +526,7 @@ def _shown(s, what, es, nm, groups):
     e = es[0]
     if what == 'run':
         book, file = (e.get('pdf'), e.get('file') or '') if e.get('pdf') else _folder_book(nm, e.get('to') or '')
-        return {'name': e.get('name') or str(e.get('run') or '').split('/')[-1], 'kind': 'Single run', 'book': book, 'file': file,
+        return {'name': e.get('name') or str(e.get('run') or '').split('/')[-1], 'kind': 'Single Run', 'book': book, 'file': file,
                 'came_from': 'Single Runs', 'names': None}
     if what == 'batch':
         n = len(e.get('pdfs') or [])
@@ -525,11 +535,11 @@ def _shown(s, what, es, nm, groups):
                 'came_from': 'Batches', 'names': None}
     if what == 'batch-pdfs':
         bs = [x.get('book') or _folder_book(nm, x.get('to') or '')[0] or x.get('pdf') for x in es]
-        return {'name': _names(bs), 'kind': 'PDF from a batch' if len(es) == 1 else f'{len(es)} PDFs from a batch', 'book': None,
+        return {'name': _names(bs), 'kind': 'PDF from a Batch' if len(es) == 1 else f'{len(es)} PDFs from a Batch', 'book': None,
                 'file': ', '.join(BK.shown_file(x['file']) for x in es[:SHOWN] if x.get('file')) if len(es) <= SHOWN else '',
-                'came_from': f'The batch "{_batch_name(nm, e.get("label") or "", groups)}"', 'names': bs}
+                'came_from': f'The Batch "{_batch_name(nm, e.get("label") or "", groups)}"', 'names': bs}
     return {'name': e.get('name') or nm.book_name(e.get('sha256'), e.get('file') or ''), 'kind': 'Uploaded PDF', 'book': None,
-            'file': BK.shown_file(e.get('file') or ''), 'came_from': 'The upload list', 'names': None}
+            'file': BK.shown_file(e.get('file') or ''), 'came_from': 'The Upload List', 'names': None}
 
 def _later(groups):
     """to → the position of the last move that names it, so a move logged before inodes were kept (#96) is known to

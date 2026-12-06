@@ -63,9 +63,9 @@ function named(p) { return p.what === 'pdf' ? p.pdf : p.name; }
 async function ask(req, opener, after) {
   let c, p;
   try { [c, p] = await post('/api/trash/plan', req); }
-  catch (e) { return show('<h2 id="tr-dlg-h">Move to the Trash</h2><p class="pp-warn-t">The app is not running, so nothing can be moved.</p><div><button type="button" value="no">Close</button></div>', opener); }
-  const title = req.what === 'pdf' ? 'Move This PDF to the Trash?' : req.what === 'run' ? 'Move This Run to the Trash?' :
-                p.whole ? 'Move This Batch to the Trash?' : 'Move the Selected PDFs to the Trash?';
+  catch (e) { return show('<h2 id="tr-dlg-h">Move to Trash</h2><p class="pp-warn-t">The app is not running, so nothing can be moved.</p><div><button type="button" value="no">Close</button></div>', opener); }
+  const title = req.what === 'pdf' ? 'Move This PDF to Trash?' : req.what === 'run' ? 'Move This Run to Trash?' :
+                p.whole ? 'Move This Batch to Trash?' : 'Move the Selected PDFs to Trash?';
   if (c !== 200) return show('<h2 id="tr-dlg-h">' + title + '</h2><p class="pp-warn-t">' + esc(p.error || 'The app refused this.') + '</p><div><button type="button" value="no">Close</button></div>', opener);
   if (p.refused) return show('<h2 id="tr-dlg-h">' + title + '</h2>' + body(Object.assign({}, p, { words: [] })).replace(/<p class="pp-note tr-note">.*$/, '') +
     '<p class="pp-warn-t">This can\'t be moved now. ' + esc(p.refused) + '</p><div><button type="button" value="no">Close</button></div>', opener);
@@ -82,7 +82,7 @@ document.addEventListener('click', e => {
   const what = item.dataset.trash, d = item.dataset;
   if (what === 'selected') {                                       // the batch page: the PDFs ticked in its dashboard
     const names = [...document.querySelectorAll('input[name=trash-pdf]:checked')].map(x => x.value);
-    if (!names.length) { show('<h2 id="tr-dlg-h">Move the Selected PDFs to the Trash?</h2><p>Select one or more PDFs in the dashboard first.</p><div><button type="button" value="no">Close</button></div>', b); return; }
+    if (!names.length) { show('<h2 id="tr-dlg-h">Move the Selected PDFs to Trash?</h2><p>Select one or more PDFs in the dashboard first.</p><div><button type="button" value="no">Close</button></div>', b); return; }
     return ask({ what: 'batch', label: d.label, names }, b, (p, r) => {
       if (r.whole) return location.assign(addr('/', [['view', 'batches'], ['trashed', p.name || '1'], ...undo(r)]));   // the home page names the batch
       const moved = r.moved || [];                                 // review 09 L1: the batch page names each PDF moved (its own trashed=)

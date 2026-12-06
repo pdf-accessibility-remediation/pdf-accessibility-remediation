@@ -108,6 +108,7 @@ def test_a_pdf_used_by_runs_goes_and_the_run_says_so(setup):
     st = RN.state(s, 'bk/r1', str(R))
     assert st['pdf_moved']['text'] == ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, '
                                        'put it back from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs".')   # #96
+    assert st['pdf_moved']['needed'] is True                                    # #203: the panel hides "Review Again", which is refused
     with pytest.raises(ValueError, match='put it back from Trash in My Workspace'): RN.start_review(s, 'bk/r1', str(R), 8123)
     shutil.copyfile(setup / 'Trash' / 'bk.pdf', setup / 'uploads' / 'bk-again.pdf')   # uploaded again, under another name
     assert 'pdf_moved' not in RN.state(s, 'bk/r1', str(R))                    # found again by its content
@@ -181,7 +182,7 @@ def test_a_partial_move_refused_under_the_locks_moves_nothing(setup, monkeypatch
 
 def test_a_partial_move_that_errors_halfway_forgets_what_it_moved(setup, monkeypatch):
     """Review 10 H1: an error after the first PDF moved: that PDF is out of the batch (book list, record,
-    trashed.json, the log), so "Run the Unfinished PDFs Again" never queues it."""
+    trashed.json, the log), so "Get New Estimates for the Unfinished PDFs" never queues it."""
     s = S(setup); B = batch(setup, s)
     real, n = TR._rename, []
     def failing(s_, src, base):
@@ -356,7 +357,7 @@ def test_a_run_is_put_back_as_it_was(setup):
     NM.set_run_name(s, 'bk/r1', 'Spring pass'); before = tree(R)
     r = TR.move_run(s, 'bk/r1')
     it = item(s, r['id'])
-    assert (it['what'], it['name'], it['kind'], it['came_from'], it['file'], it['why']) == ('run', 'Spring pass', 'Single run', 'Single Runs', 'bk.pdf', None)
+    assert (it['what'], it['name'], it['kind'], it['came_from'], it['file'], it['why']) == ('run', 'Spring pass', 'Single Run', 'Single Runs', 'bk.pdf', None)
     out = TR.put_back(s, r['id'])
     assert out == {'put_back': 'Spring pass', 'what': 'run', 'id': r['id'], 'names': ['Spring pass']}
     assert tree(R) == before and in_trash(setup) == []                          # byte for byte, under its old name
@@ -387,7 +388,7 @@ def test_chosen_pdfs_of_a_batch_are_put_back_with_the_batchs_records(setup):
     r = TR.move_batch(s, 'Spring', ['b', 'c'])
     assert _listed(s) == ['a'] and not (B / 'b').exists() and not (B / 'b.log').exists() and (B / 'trashed.json').exists()
     it = item(s, r['id'])
-    assert (it['what'], it['name'], it['kind'], it['came_from'], it['why']) == ('batch-pdfs', 'Book b and Book c', '2 PDFs from a batch', 'The batch "Spring"', None)
+    assert (it['what'], it['name'], it['kind'], it['came_from'], it['why']) == ('batch-pdfs', 'Book b and Book c', '2 PDFs from a Batch', 'The Batch "Spring"', None)
     out = TR.put_back(s, r['id'])                                               # its summary job, still waiting to start, doesn't stop it
     assert out['names'] == ['Book b', 'Book c']
     assert tree(B) == before and records(s, 'Spring') == recs                   # folders, side files, lines and their order, OCR languages
@@ -415,7 +416,7 @@ def test_an_uploaded_pdf_is_put_back_with_its_note(setup):
     key = BK.listing(s)[0]['key']; ups = tree(setup / 'uploads')
     r = TR.move_pdf(s, key)
     it = item(s, r['id'])
-    assert (it['what'], it['name'], it['file'], it['came_from'], it['why']) == ('pdf', 'A Book', 'bk.pdf', 'The upload list', None)
+    assert (it['what'], it['name'], it['file'], it['came_from'], it['why']) == ('pdf', 'A Book', 'bk.pdf', 'The Upload List', None)
     TR.put_back(s, r['id'])
     assert tree(setup / 'uploads') == ups and BK.by_key(s, key) and TR.moved_pdf(s, key) is None and in_trash(setup) == []
 
@@ -524,6 +525,19 @@ def test_the_trash_view_lists_moves_newest_first(setup):
     TR.put_back(s, a)
     assert f'data-putback="{a}"' not in HM.page(s, view='trash')                # put back: no longer in the Trash
 
+
+def test_the_trash_view_says_the_app_never_deletes(setup):
+    """#203: the Trash view says once, above its table and even when empty, that nothing is deleted until the computer's
+    Trash is emptied; the other views don't."""
+    from webapp import home as HM
+    s = S(setup); line = TR.NEVER_DELETES.replace("'", '&#x27;')
+    empty = HM.page(s, view='trash')
+    assert empty.count(line) == 1 and '0 items in the Trash' in empty
+    finished_run(setup); TR.move_run(s, 'bk/r1')
+    page = HM.page(s, view='trash')
+    assert page.count(line) == 1 and page.index('1 item in the Trash') < page.index(line) < page.index('aria-label="Trash Table"')
+    assert line not in HM.page(s) and line not in HM.page(s, view='batches')
+
 def test_the_messages_offer_undo_while_it_can_be_done(setup):
     from webapp import home as HM
     s = S(setup); finished_run(setup); B = batch(setup, s); jobs_done(s)
@@ -565,3 +579,24 @@ def test_undo_and_put_back_through_the_app(trash_app):
     assert st == 409 and b['error'] == TR.DONE
     for bad in ('', '../x', 'log-999'): assert post(port, '/api/trash/put-back', {'id': bad})[0] == 409
     assert 'data-undo' not in get(port, '/?trashed=r0&undo=' + r['id'])[1].decode()
+
+
+def test_new_run_of_this_pdf_is_offered_only_when_its_pdf_can_be_found(setup):
+    """#203: the home page's "⋯" menu offers "New Run of This PDF" for a run with its own copy (<run>/source/), or a run
+    made before that whose original is not in the Trash; not when the original was moved to the Trash (until Put Back), nor
+    for a run whose record names no sha256. The pop-up still finds the original itself."""
+    from webapp import home as HM
+    s = S(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book')); key = BK.listing(s)[0]['key']
+    finished_run(setup, label='old', sha=key)                                   # before R17: finds its original by sha256
+    own = finished_run(setup, label='own', sha=key); (own / 'source').mkdir(); (own / 'source' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book'))
+    nosha = finished_run(setup, label='nosha'); rec = json.loads((nosha / 'record.json').read_text())
+    rec['document'].pop('sha256'); (nosha / 'record.json').write_text(json.dumps(rec))
+    def offered(run): return f'data-dialog="/api/form?what=run&amp;run=bk/{run}"' in HM.page(s)
+    assert offered('old') and offered('own') and not offered('nosha')
+    mid = TR.move_pdf(s, key)['id']
+    assert key in TR.pdfs_in_trash(s) and not offered('old') and offered('own')  # its own copy: still offered
+    TR.put_back(s, mid)
+    assert key not in TR.pdfs_in_trash(s) and offered('old')
+    js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'webapp', 'batch.js'), encoding='utf-8').read()
+    assert "(r.new_run === false ? '' :" in js                                   # the batch dashboard's menu: the same check

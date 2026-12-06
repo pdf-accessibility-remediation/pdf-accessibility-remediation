@@ -92,13 +92,14 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp-ndlg :focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
 .pp-offline { margin: 12px 16px; padding: 8px 12px; border: 2px solid var(--reject); border-radius: 4px; background: var(--flag); color: var(--ink); }
 .pp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.pp-dlg { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); max-width: 560px; padding: 16px;
-          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.pp-dlg { border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); max-width: min(560px, calc(100vw - 32px)); padding: 16px;
+          font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }   /* #203: scrolls inside at 200% */
 .pp-dlg h2 { font-size: 18px; margin: 0 0 8px; }
 .pp-dlg button { font: inherit; padding: 6px 12px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); cursor: pointer; margin-right: 8px; }
 .pp-dlg button.pp-primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
 .pp-dlg::backdrop { background: rgba(0, 0, 0, .45); }
 .pp-dlg button:disabled { opacity: .55; cursor: not-allowed; }
+#pp-dlg input[type=text], #pp-dlg textarea { font: inherit; width: 100%; box-sizing: border-box; }   /* #203: the run page's dialogs (Bring Back, Clean Up Space, Clear, Mark as Shipped): fields as wide as the dialog */
 .pp-prune { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 6px; }   /* "Clean Up Space": one checkbox per version */
 .pp-prune legend { font-weight: 600; padding: 0 4px; } .pp-prune label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 @media (max-width: 640px) { #pdfrem-panel, #pdfrem-version, .pp-wrap, .pp-page main, .pp-page header { padding-left: 10px; padding-right: 10px; } }
@@ -170,6 +171,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
            color: var(--panel); background: var(--muted); border: 1px solid transparent; }
 .hm-g-processing { background: var(--accent); } .hm-g-in-progress { background: var(--change); }
 .hm-g-done { background: var(--ok); } .hm-g-failed { background: var(--reject); }
+.hm-g-waiting-review { background: var(--panel); color: var(--accent); border-color: var(--accent); }   /* #203: outlined, so never read as Processing's solid blue */
 .hm-st { font-size: 13px; color: var(--muted); }
 .hm-run { display: block; font-weight: 600; }
 .hm-ws { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin: 6px 0; }
@@ -179,7 +181,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .hm-filter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .pp .hm-filter a.pp-btn { border-top: 4px solid var(--muted); }
 .pp .hm-filter a.hm-f-processing { border-top-color: var(--accent); } .pp .hm-filter a.hm-f-in-progress { border-top-color: var(--change); }
-.pp .hm-filter a.hm-f-done { border-top-color: var(--ok); } .pp .hm-filter a.hm-f-failed { border-top-color: var(--reject); }
+.pp .hm-filter a.hm-f-waiting-review { border-top-color: var(--accent); } .pp .hm-filter a.hm-f-done { border-top-color: var(--ok); } .pp .hm-filter a.hm-f-failed { border-top-color: var(--reject); }
 .pp .hm-filter a[aria-current="true"] { background: var(--bg); font-weight: 700; box-shadow: inset 0 -2px 0 var(--ink); }
 .hm-add { justify-content: flex-start; }
 @media (forced-colors: active) { .hm-pill { border-color: CanvasText; } }
@@ -279,7 +281,8 @@ html, body { background: var(--bg); }
 .hm-rename { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0; }
 .hm-rename input { font: inherit; padding: 4px 6px; min-width: 14em; flex: 1 1 14em; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); }
 .hm-rename .pp-warn-t { flex-basis: 100%; }
-@media (max-width: 600px) { .pp .hm-mlist button, .pp .hm-more, .pp .hm-rename button { width: auto; } .hm-acts { white-space: normal; } }
+@media (max-width: 600px) { .pp .hm-mlist button, .pp .hm-more, .pp .hm-rename button { width: auto; } .hm-acts, .pp td.hm-acts { white-space: normal; }
+  .hm-acts .hm-why { min-width: 0; } }   /* #203: beats ".pp td:last-child" (nowrap), so the Action column wraps when narrow */
 .hm-t .hm-book[hidden], .hm-t .hm-run[hidden] { display: none; }
 /* Patrick's test, 2026-11-07 (Q6, Q8, Q9): the run and batch pages' header at the top of the screen, "Home Page" (and the
    side list's button) on its right; under the name, the run's details on one line and a batch PDF's batch */
@@ -333,7 +336,7 @@ header.nr-head { padding-top: 18px; } header.nr-head h1 { margin: 0 0 10px; }
 }
 .bt-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; } .bt-acts .bt-open { margin-top: 0; }
 /* T4: New Run and New Batch as pop-ups */
-.pp-form-dlg { width: min(600px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }
+.pp-form-dlg { width: min(600px, calc(100vw - 32px)); max-width: min(600px, calc(100vw - 32px)); box-sizing: border-box; max-height: calc(100vh - 32px); overflow: auto; }   /* #203: wider than .pp-dlg's cap */
 .pp-form-dlg h3 { font-size: 15px; margin: 10px 0 4px; }
 .pp-form-dlg .mc-book { margin: 0 0 8px; } .pp-form-dlg .hm-active { margin: 4px 0 8px; }
 .pp-form-dlg .nb-item { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
@@ -344,8 +347,9 @@ header.nr-head { padding-top: 18px; } header.nr-head h1 { margin: 0 0 10px; }
 /* U3: "Home Page" at the end of the "Source PDF:" line where there is no PDF list button */
 .pp-hd-src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 2px 0 4px; }
 .pp-hd-src .pp-appbar { margin: 0; padding: 0; max-width: none; }
-/* U6: while a pop-up is open the page behind doesn't scroll (and stays where it was) */
-html:has(dialog[open]) { overflow: hidden; }
+/* U6: while a pop-up is open the page behind doesn't scroll (and stays where it was). #203: modal pop-ups only
+   (showModal()); a session's Notes box (show(), not modal) leaves the page scrolling, as it is meant to stay usable */
+html:has(dialog:modal) { overflow: hidden; }
 /* U7: "Home Page" (a link) and "Show/Hide the PDF List" (a button) the same size wherever they sit together */
 .pp-appbar .pp-btn { display: inline-flex; align-items: center; justify-content: center; line-height: 20px; height: 34px; min-height: 0; padding: 0 12px; vertical-align: middle; }
 /* review 06 H1: the CJK stop's pages, each with its image, and "Your Name" for Keep */

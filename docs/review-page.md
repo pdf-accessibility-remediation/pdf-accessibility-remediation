@@ -28,7 +28,7 @@ bash run_api.sh ../samples/tagged/teika.pdf teika rv1                # same labe
 
 The run keeps the AI's work order and lists its decisions for the review page. Nothing has been applied yet. Its message leads with the app (`Open the run page to review and apply: python3 …/app.py <run>`), then gives the two terminal commands as the fallback.
 
-**From the app:** the run page of a run stopped here says nothing has been applied yet, and offers **Open the Review Page** (the `--serve` command below, with **Back to the Run Page** on the review page). After **Finish Review** it goes back to the run page, which offers **Apply**: the second call of `run_api.sh` itself (step 4).
+**From the app:** the run page of a run stopped here says nothing has been applied yet, and offers **Open the Review Page** (the `--serve` command below, with **Back to the Run Page** on the review page). After **Finish Review** it goes back to the run page, and the app applies the reviewed decisions at once: the second call of `run_api.sh` itself (step 4).
 
 When the apply ends, **Show the Result** loads the run's first report; from then on it is a finished run's page. Until the first apply, the run page offers nothing else: no evaluation, downloads or shipping, because there is no result yet.
 
@@ -40,7 +40,7 @@ Ctrl+C stops it without finishing. Your choices are saved to `review_decisions.j
 
 ### 3. Review the decisions
 
-Enter your name, then go through the cards. A review page opened from the app may start with a name already in the box, the default set on the [Settings page](home-settings.md#batch-size-upload-size-and-reviewer-name); a name saved for this review wins. Each decision has **Approve**, **Change** or **Reject**, and a note. Deferrals and the AI's note to the reviewer have **Seen** only, because nothing applies them. **Add a decision** adds what the AI left out (see [Adding a decision](#adding-a-decision)).
+Enter your name, then go through the cards. A review page opened from the app may start with a name already in the box, the default set on the [Settings page](home-settings.md#batch-size-upload-size-and-reviewer-name); a name saved for this review wins. Each decision has **Approve**, **Change** or **Reject**, and a note. Deferrals and the AI's note to the reviewer have **Seen** only, because nothing applies them. **Add a Decision** adds what the AI left out (see [Adding a decision](#adding-a-decision)).
 
 - **Saving is automatic;** there is no Save button (see [Saving](#saving)).
 - **Each choice is checked as it is saved,** with the same rules `decide.py` uses on the AI's reply (see [Checks as you go](#checks-as-you-go)). A choice the check doesn't accept is marked on its card, with a message under the field saying what to change. An example is `english` as a language, which is not a language tag. **Finish Review** refuses while any choice needs fixing.
@@ -54,8 +54,8 @@ Enter your name, then go through the cards. A review page opened from the app ma
 While a choice needs fixing, the dialog's **Finish Review** button is turned off. The dialog's text puts the names of buttons, views and sections in quotes, as they appear on screen. **Finish Review** in the dialog records the review and stops the server.
 
 **The header:**
-- **Back to the Run Page** (from the app) looks like a button and is a link.
-- **Hide Header** (bottom right) folds the header away for more room; **Show Header** (top right) brings it back. Each says to screen readers whether the header is shown, and this browser remembers the choice.
+- **Back to the Run Page** and **Home Page** (from the app) look like buttons and are links. They follow the title, in that order (#203); a note at the bottom of the header says the review stays open when you go back.
+- **Hide Header** (bottom right) folds the header away for more room; **Show Header** (top right) brings it back; from the app, **Back to the Run Page** and **Home Page** stay beside it. Each says to screen readers whether the header is shown, and this browser remembers the choice.
 - The status line of a review again says where the session started, and "OCR Text: Approved" (the verdict by its choice's name).
 
 ### 4. Apply the reviewed work order
@@ -108,7 +108,7 @@ They are not in `review.md`.
 
 ### The notes boxes
 
-**Notes** opens a session's notes, read-only, in a pop-up box beside the page. It is not modal: the page stays usable.
+**Notes** opens a session's notes, read-only, in a pop-up box beside the page. It is not modal: the page stays usable, and it keeps scrolling while boxes are open (#203).
 - There is one box per session, and several can be open at once. Opening one that is already open brings it to the front.
 - Drag its title bar to move it, and its corner to resize it. The notes scroll inside it, so reading them never needs either.
 - × or Escape closes it; Escape closes the box that has focus.
@@ -135,7 +135,7 @@ Choosing a view keeps the focus on it, and a screen reader says how many cards a
 
 The views after All list cards only: the **Edited by Hand** and **Earlier Review** sections and the reading-order panel are in Check First and All (Not Reviewed keeps the figures still without alt text). Word forms are listed under **Languages** in every view.
 
-A **page index** at the side lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it (round 38, Patrick).
+A **page index** at the side lists the pages of the "check first" items. On a narrow screen the side list folds away behind a **Sections** button. The side list's scrollbar runs flush from the header's bottom line (the window's top when the header is hidden) to the window's bottom, with its text kept 8 px from the top and 16 px from the bottom inside it.
 
 ### Check these first
 
@@ -160,9 +160,9 @@ Each card has labeled lines:
 - **Result** (a "Spoken text" card, once a result exists: "Review Again"): where the executor put that spoken text, in
   plain words (#180): "Applied to “ChaPter 6” only", "A space is added after “Part II”" (when the only change is the
   space between a label and its title), "Not needed: the printed words already read this way", or "Applied to the whole
-  heading: the words sit inside a link" (the element named by its role: heading, paragraph, contents entry). Book text is
-  quoted as it reads, with spaces at its gaps.
-  A result from before #180 reads "Applied to all of its text"
+  heading: the words sit inside a link" (the element named by its role: heading, paragraph, contents entry).
+  - The PDF's text is quoted as it reads, with spaces at its gaps.
+  - A result from before #180 reads "Applied to all of its text"
 - **AI's reason:** the AI's own short `why`
 
 Decoration rules are described in words (**Hides**, **Where on the page**, **Marked as**), with the AI's exact entry under a fold. An **AI confidence** below 1 is flagged on any kind of decision. The decision's ID (for example `retype:1154 0`: the kind of decision and the element's object number in the original PDF) is in small print at the bottom.
@@ -207,89 +207,106 @@ its places and a line of context. One choice covers every place the form occurs 
 
 It opens with one paragraph, the same on every PDF:
 
-> Words and passages in another language found in the PDF. A screen reader switches to a language's voice for the
-> words tagged with it. Decide each word form: the choice applies to every place it appears. Words in Chinese
-> characters alone are decided one by one, because the same characters are used in Chinese and Japanese, unless the
-> reading printed beside them (kana, a Hepburn or pinyin reading, hangul) names the same language: those can be
-> approved together. Language tags already in the PDF are also decided one by one, so a person confirms each of them.
-> For Hawaiian, most screen readers have no Hawaiian voice, so those words are read with the default voice; the tag is
-> still required.
+> Words and passages in another language found in the PDF. A screen reader switches to a language's voice for the words
+> tagged with it. Decide each word form: the choice applies to every place it appears. Words in Han characters (used in
+> Chinese, and as kanji in Japanese and hanja in Korean) alone are decided one by one, because the same characters are
+> used in Chinese and Japanese, unless the reading printed beside them (kana, a Hepburn or pinyin reading, hangul) names
+> the same language: those can be approved together. Language tags already in the PDF are also decided one by one, so a
+> person confirms each of them. For Hawaiian, most screen readers have no Hawaiian voice, so those words are read with
+> the default voice; the tag is still required.
 
 - **The header's progress line** counts the language rows too: "0 of 64 reviewed · Languages: 0 of 2,336 decided"
-  ("Languages" capitalized as the section's name, round 36, Patrick).
+  ("Languages" capitalized as the section's name).
 - **Folds by language** (for example "Japanese (Romanized)", "Hawaiian"), plus "Left Untagged by the AI" (non-Latin
   text the AI left untagged) and "Existing Language Tags" (the publisher's own tags).
 - **Each row:** the word form on the left with its status under it, and beside them the text block: the AI's answer,
   a line of context, its places and evidence. The bottom line holds the buttons, then "Change Language": "Approve",
   "Leave Untagged", "Change Language" (a publisher's tag: "Keep the Tag", "Remove the Tag", "Change Language"; a form
-  the AI left untagged: "Leave Untagged", "Change Language"). "Change Language" sits right after the last button, and
-  the text block starts at the list's edge. The rows of one fold line up on that edge; it may differ from fold to fold,
-  since the buttons differ. A decided row has "Clear Choice" at its bottom right. At phone width the row stacks, with no
-  sideways scroll. The "Places (N)" fold sits midway between the place line above it and the buttons below it, 8 px
-  from each (round 22, Patrick). Every language list on the page ("Change Language", "Language for Selected Places",
-  an added form's list, "Add a Word Form"'s "Choose a Language" and the "Document Language" card's list; round 26)
-  draws its own arrow, 2 px left of where the browser draws one (a native list's arrow can't be moved), the same size
-  and in the text color; its text starts where the browser's own list puts it (round 24, review 23 L1: a 10 px left
-  padding). Round 26 measured it more finely (each arrow's centre weighted by its pixels, against the list's own border,
-  on 1:1 screenshots): the browser's arrow sits 7.8–8.0 px from the right border and the drawn one 9.95 px, so 2.0–2.15
-  px further in, with the text at 12.0 px in both. The round-22 setting was about 1.4 px by this measure (2.0 by a
-  count of whole pixel columns), so the arrow moved 0.8 px further in (`right 5px`). In forced-colors (high contrast)
-  mode the browser's own arrow is kept. A varying form's list, "Language for
-  Selected Places", is 16.5 em wide (15 em for the others) so its label shows whole, also at phone width.
+  the AI left untagged: "Leave Untagged", "Change Language").
+  - "Change Language" sits right after the last button, and
+    the text block starts at the list's edge. The rows of one fold line up on that edge; it may differ from fold to fold,
+    since the buttons differ.
+  - A decided row has "Clear Choice" at its bottom right. At phone width the row stacks, with no
+    sideways scroll.
+  - The "Places (N)" fold sits midway between the place line above it and the buttons below it, 8 px
+    from each.
+  - Every language list on the page ("Change Language", "Language for Selected Places",
+    an added form's list, "Add a Word Form"'s "Choose a Language" and the "Document Language" card's list)
+    draws its own arrow, 2 px left of where the browser draws one (a native list's arrow can't be moved), the same size
+    and in the text color; its text starts where the browser's own list puts it (a 10 px left
+    padding).
+  - Measured more finely (each arrow's centre weighted by its pixels, against the list's own border,
+    on 1:1 screenshots): the browser's arrow sits 7.8–8.0 px from the right border and the drawn one 9.95 px, so 2.0–2.15
+    px further in, with the text at 12.0 px in both. An earlier setting was about 1.4 px by this measure (2.0 by a
+    count of whole pixel columns), so the arrow moved 0.8 px further in (`right 5px`).
+  - In forced-colors (high contrast)
+    mode the browser's own arrow is kept. A varying form's list, "Language for
+    Selected Places", is 16.5 em wide (15 em for the others) so its label shows whole, also at phone width.
 - **Place lists** ("Places (N)", a varying form's list, "Add a Word Form"'s list and an added form's "Change Places")
-  have "Select All" and "Clear All" at the top (round 24, Patrick, item 6, for the folds), plus a "Show All" / "Show Less" button beside "Clear All" when a list has enough places to scroll (expanding the box to its full height and collapsing it back; hidden on short lists). In a fold they tick or untick
-  every place, and the status, the saved choice and the Acrobat boxes follow exactly as for ticks made one by one;
-  focus stays on the button and the status line says the result. The button bar sits midway: 6 px from the legend line
-  ("Places of "…"") and 6 px from the first place (item 7, measured at 800 and 375 px, light and dark). The bar scrolls
-  with the list, so a long list shows more places (Patrick, round 26). While a fold's places load, "Loading the
-  places…" sits between the box's top line and its bottom line: round 28 put its ink 14 px from each at 1:1 (one pixel
-  either way at some scroll positions, measured to the visible lines), and round 36 (Patrick) moved it 2 px lower. "Add a Word Form"'s list is a
-  scrolling box like the folds' (18 em high), taller: 28 em (420 px); tabbing to a place scrolls it into view (round
-  26). Its search shows "Searching the PDF…" above the box, not inside it.
-- **The scrollbar** of a place list runs flush from the box's top line to its bottom border (round 28, Patrick): the
+  have "Select All" and "Clear All" at the top, plus a "Show All" / "Show Less" button beside "Clear All" when a list has enough places to scroll (expanding the box to its full height and collapsing it back; hidden on short lists).
+  - In a fold they tick or untick
+    every place, and the status, the saved choice and the Acrobat boxes follow exactly as for ticks made one by one;
+    focus stays on the button and the status line says the result.
+  - The button bar sits midway: 6 px from the legend line
+    ("Places of "…"") and 6 px from the first place (measured at 800 and 375 px, light and dark). The bar scrolls
+    with the list, so a long list shows more places.
+  - While a fold's places load, "Loading the
+    places…" sits between the box's top line and its bottom line: its ink sits 16 px from the top line and 12 px from the bottom one at 1:1 (one pixel
+    either way at some scroll positions, measured to the visible lines).
+  - "Add a Word Form"'s list is a
+    scrolling box like the folds' (18 em high), taller: 28 em (420 px); tabbing to a place scrolls it into view. Its search shows "Searching the PDF…" above the box, not inside it.
+- **The scrollbar** of a place list runs flush from the box's top line to its bottom border: the
   box no longer scrolls itself (its scrollbar started under the legend, about 9 px below the line); a list inside it
-  scrolls, reaching up to the line's inner edge, the legend still on the line and drawn over the list. A cover held at
-  the list's top, reaching 6 px under the legend, hides places scrolled up there (round 30: in round 28 they showed
-  beside the legend, on its line). The box keeps its height and the places their place. At phone width a legend that wraps onto two
-  lines (a long word form) sits lower than the list's fixed offset assumes, so those boxes keep a gap of about 11 px.
-- **A closed "Places (N)" fold**: round 28 centred its text at 14 px from each line; round 30 (Patrick) moved it 1 px
-  lower (15 px above, 13 below at 1:1).
-- **The language lists are as tall as the buttons beside them** (33.75 px; round 28, Patrick; 29.5 px before), with
+  scrolls, reaching up to the line's inner edge, the legend still on the line and drawn over the list.
+  - A cover held at
+    the list's top, reaching 6 px under the legend, hides places scrolled up there (before, they showed
+    beside the legend, on its line). The box keeps its height and the places their place.
+  - At phone width a legend that wraps onto two
+    lines (a long word form) sits lower than the list's fixed offset assumes, so those boxes keep a gap of about 11 px.
+- **A closed "Places (N)" fold**: its text sits 15 px below the top line and 13 px above the bottom one at 1:1.
+- **The language lists are as tall as the buttons beside them** (33.75 px; 29.5 px before), with
   their text start and arrow unchanged.
-- **The word form in a place's context** is shown in a pill (round 26, Patrick): on a light tint with a thin border
-  and rounded ends, not bold (round 28: the pill alone marks it; light: text 14.5:1 on the tint, the border 3.4:1 on
-  the panel; dark: 12.2:1 and 3.9:1); in forced-colors mode the border stays. It is used in every place list and in each row's own line of context,
-  where it replaces the [brackets] the language step put round the place (only the bracketed words that are the form;
-  other brackets in the text stay). Punctuation printed against the form ("(Ton'ishō", "Ishinpō,") stays outside the
-  pill; a form broken at a line end ("scrip- ture") is one pill; a pill that wraps keeps its rounded ends on each line,
-  with no sideways scroll at 375 px.
-- **Italics as printed** (round 30, Patrick): a pill is in italics at the places the PDF prints the form in italics and
+- **The word form in a place's context** is shown in a pill: on a light tint with a thin border
+  and rounded ends, not bold (the pill alone marks it; light: text 14.5:1 on the tint, the border 3.4:1 on
+  the panel; dark: 12.2:1 and 3.9:1); in forced-colors mode the border stays.
+  - It is used in every place list and in each row's own line of context,
+    where it replaces the [brackets] the language step put round the place (only the bracketed words that are the form;
+    other brackets in the text stay).
+  - Punctuation printed against the form ("(Ton'ishō", "Ishinpō,") stays outside the
+    pill; a form broken at a line end ("scrip- ture") is one pill; a pill that wraps keeps its rounded ends on each line,
+    with no sideways scroll at 375 px.
+- **Italics as printed**: a pill is in italics at the places the PDF prints the form in italics and
   upright elsewhere, in every place list and in a row's context line (that place's italics); a row's title (the word
-  form above its status) is in italics only when every place is. Each place's italics come from its characters' fonts
-  by the finder's own rule (`lib/langcands.italic_font`); a form broken at a line end is italic when both halves are.
-  The rows show at once and their italics follow a moment later (the server reads the PDF's characters for them).
-  Screen readers hear no difference: the italics are visual only. On cadaverous 1,543 word forms are italic at every
-  place and 39 at some places only ("Ishinpō": 39 of 40).
+  form above its status) is in italics only when every place is.
+  - Each place's italics come from its characters' fonts
+    by the finder's own rule (`lib/langcands.italic_font`); a form broken at a line end is italic when both halves are.
+  - The rows show at once and their italics follow a moment later (the server reads the PDF's characters for them).
+    Screen readers hear no difference: the italics are visual only. On the large Japanese-subject test book 1,543 word forms are italic at every
+    place and 39 at some places only ("Ishinpō": 39 of 40).
 - **"Clear Choice"**, at the bottom right of a row that has a choice, puts the row back as if never decided ("Not
   reviewed"), and the counts update. An undecided row doesn't show it.
 - **The status** reads "Not reviewed", "Approved: Chinese · zh", "Tagged: Chinese · zh" (after "Change Language"),
   "Kept: Hawaiian · haw" or "Removed: Hawaiian · haw" (a publisher's tag), or "Left untagged".
 - **"Custom Tag"**, the last choice in "Change Language", opens a "Language Tag" field for a language the list lacks.
-  "Confirm" (or Enter; "Use This Tag" before round 12) accepts a well-formed BCP 47 tag whose subtags are all registered (a language, then
-  optionally a script, a region and variants; `lib/langtag.custom`, checked against the IANA Language Subtag Registry
-  kept in `lib/langtag_registry.json`, File-Date 2026-11-18, downloaded from IANA and converted by
-  `tools/langtag_registry.py`), written as the pipeline writes its other tags ("EN_gb" → "en-GB", "ms-Latn" → "ms", a
-  deprecated "iw" → "he", a deprecated region "en-BU" → "en-MM"). Refused (#176 round 08): tags with no voice to switch
-  to (und, mul, mis, zxx), the scripts Zyyy, Zxxx and Zzzz, private use (qaa–qtz, Qaaa–Qabx, AA, QM–QZ, XA–XZ, ZZ), a
-  variant given twice, and a variant whose registered prefix the tag doesn't start with ("ja-Latn-hepburn" is accepted,
-  "fr-hepburn" is not). Two more refusals have their own words (round 10): a tag that names a group of languages (the
-  registry's collections, such as "bih", Bihari languages): "This tag names a group of languages, not one language.
-  Choose the language itself."; and a deprecated language, script, region or variant with no replacement ("CS",
-  "vaidika"): "This tag is no longer in use." (one with a replacement is replaced: "heploc" → "alalc97"). Anything refused is said under the field,
-  marked invalid and focused: "This is not a valid language tag. A tag is a language code, sometimes followed by a
-  script or region, such as ja-Latn or haw." The row then reads "Tagged: <the language's name> · <the tag>", or the tag alone when it has no name
-  here. It is recorded and applied like any other choice (the work order marks it `custom`, which the check accepts for
-  a registered tag), and verify and review.md treat it the same.
+  - "Confirm" (or Enter; "Use This Tag" before) accepts a well-formed BCP 47 tag whose subtags are all registered (a language, then
+    optionally a script, a region and variants; `lib/langtag.custom`, checked against the IANA Language Subtag Registry
+    kept in `lib/langtag_registry.json`, File-Date 2026-11-18, downloaded from IANA and converted by
+    `tools/langtag_registry.py`), written as the pipeline writes its other tags ("EN_gb" → "en-GB", "ms-Latn" → "ms", a
+    deprecated "iw" → "he", a deprecated region "en-BU" → "en-MM").
+  - Refused (#176): tags with no voice to switch
+    to (und, mul, mis, zxx), the scripts Zyyy, Zxxx and Zzzz, private use (qaa–qtz, Qaaa–Qabx, AA, QM–QZ, XA–XZ, ZZ), a
+    variant given twice, and a variant whose registered prefix the tag doesn't start with ("ja-Latn-hepburn" is accepted,
+    "fr-hepburn" is not).
+  - Two more refusals have their own words: a tag that names a group of languages (the
+    registry's collections, such as "bih", Bihari languages): "This tag names a group of languages, not one language.
+    Choose the language itself."; and a deprecated language, script, region or variant with no replacement ("CS",
+    "vaidika"): "This tag is no longer in use." (one with a replacement is replaced: "heploc" → "alalc97").
+  - Anything refused is said under the field,
+    marked invalid and focused: "This is not a valid language tag. A tag is a language code, sometimes followed by a
+    script or region, such as ja-Latn or haw."
+  - The row then reads "Tagged: <the language's name> · <the tag>", or the tag alone when it has no name
+    here. It is recorded and applied like any other choice (the work order marks it `custom`, which the check accepts for
+    a registered tag), and verify and review.md treat it the same.
 - **An AI answer that can't be written:** when the AI answered with a tag the PDF can't take, the row says so with the
   answer ("The AI's answer, Greek (Romanized), cannot be written into the PDF") instead of "No AI answer".
 - **Dictionary marks** (#141, Latin only; see [Dictionary Marks](languages.md#dictionary-marks)): a row the AI tagged
@@ -297,70 +314,85 @@ It opens with one paragraph, the same on every PDF:
   inside a whole known Latin phrase becomes a row under "Left Untagged by the AI" and shows "Part of the Latin phrase
   "prima facie", used in English text. Decide whether it should be tagged as Latin." (without "used in English text"
   where the AI's low-confidence guess is Latin). Neither changes the AI's answer,
-  the default choice or "Approve All Shown".
+  the default choice or "Approve All on This Page".
 - **A form the AI left untagged** says why in plain words: "a name", "part of English", "not a word of a known
   language", "not sure", "it varies", or, for a low-confidence answer (never tagged), "low confidence; its guess:
   Japanese · ja", or "low confidence" when the AI named no language. A reason with no such wording is not shown, and no
-  reason shows no parentheses. Every low-confidence answer is a row a person decides, in any script (note 6e, #176
-  round 08: 127 rows on the 19 reference books, at most 26 in one book); before, only non-Latin ones were.
-- **A form the AI found to vary** ("it varies": a name in some places, a word in others; "Kōshin" in a long book is a
-  person's name on one page and a rite elsewhere) is decided place by place (round 18, Patrick). Under the line "The AI
-  was unsure: this word form is a name in some places and a word in others. Select the places to tag.", its row has a
-  fold "Places (47, varies)" (round 22, Patrick), closed at first like every other "Places" fold (round 36; open at
-  first before, so opening its language group opened it too); once opened or closed it stays as the person left it
-  when the row is redrawn. It lists every place with the words
-  around it, the form in a pill (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
-  Every other row the AI left untagged (under "Left Untagged by the AI": a name, part of English, not sure, not a word
-  of a known language, or no answer) starts with no place ticked too (round 24, Patrick, item 8); rows the AI tagged
-  start with all. **On a row that starts unticked, a language chosen (or a "Custom Tag" confirmed) with no place
-  ticked records nothing:** the row stays "Not reviewed", its fold opens if closed, and "Select the places to tag
-  first, or "Select All"." shows beside the list (a status message; focus stays on the list). "Leave Untagged" works
-  with any ticks. Ticks changed after a choice keep updating it.
-  The row's language list reads "Language for Selected Places": the language goes to the ticked places only, and
-  unticked places stay untagged. The status reads "Tagged at 3 of 47 places: Japanese (Romanized) · ja-Latn"; ticking or
-  unticking a place afterwards changes it at once. With nothing ticked, the form is left untagged. The choice is kept
-  per place (each place's id in the decision); "Build a Draft PDF", the Acrobat boxes and the finished PDF tag only
-  those places, verify checks them, and review.md says "tagged at 3 of its 47 places, chosen by the reviewer".
-- **Every other row has a fold, "Places (N)"** (round 21, Patrick), under the row's place count and page links (which
-  stay: the first 8, then "…"). Opened, it lists every place of the word form the same way (page, then the words around
-  it with the form in a pill; a word broken at a line end is one entry whose two halves are ticked together, and each half
-  counts as a place in "Places (N)" and the status, as in review.md, so "Places (40)" may list 39 entries), **all
-  ticked** on a row the AI tagged (none on a row it left untagged: above). The places are fetched the first time the fold opens. The PDF's text they come from is read in the
-  background when the review page opens (round 22, below), so the first fold no longer waits for it. An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
-  one chosen in "Change Language". The status reads "Approved at 38 of 40 places: Japanese (Romanized) · ja-Latn" (or
-  "Tagged at 2 of 3 places: …" after "Change Language"), and "Left untagged (no place selected)" with none ticked. With
-  every place ticked nothing is recorded and nothing changes from before; "Leave Untagged" ignores the ticks (and keeps
-  none in the decision), and
-  "Clear Choice" puts the ticks back as they started (all, or none on a row the AI left untagged). The ticks are kept per place in the decision, as for a form that varies, and
-  checked the same way on the server (only the form's own places count); "Build a Draft PDF", the Acrobat boxes, the
-  finished PDF, verify and review.md follow them ("tagged at 38 of its 40 places, chosen by the reviewer", also in the
-  group-approval list). Rows for the PDF's own tags ("Keep the Tag" / "Remove the Tag") have no fold: an unticked place
-  there would mean removing the publisher's tag at that one place, which the executor does per word form only.
-- **"Added by a Person"** (round 30, Patrick) is a fold like the language groups, "Added by a Person: 1 word form (18
+  reason shows no parentheses.
+  - Every low-confidence answer is a row a person decides, in any script (#176: 127 rows on the 19 reference books, at most 26 in one book); before, only non-Latin ones were.
+- **A form the AI found to vary** ("it varies": a name in some places, a word in others; "Kōshin" in a long PDF is a
+  person's name on one page and a rite elsewhere) is decided place by place.
+  - Under the line "The AI
+    was unsure: this word form is a name in some places and a word in others. Select the places to tag.", its row has a
+    fold "Places (47, varies)", closed at first like every other "Places" fold (open at
+    first before, so opening its language group opened it too); once opened or closed it stays as the person left it
+    when the row is redrawn.
+  - It lists every place with the words
+    around it, the form in a pill (as "Add a Word Form" lists them), with nothing ticked, under the legend "Places of "…"".
+  - Every other row the AI left untagged (under "Left Untagged by the AI": a name, part of English, not sure, not a word
+    of a known language, or no answer) starts with no place ticked too; rows the AI tagged
+    start with all.
+  - **On a row that starts unticked, a language chosen (or a "Custom Tag" confirmed) with no place
+    ticked records nothing:** the row stays "Not reviewed", its fold opens if closed, and "Select the places to tag
+    first, or "Select All"." shows beside the list (a status message; focus stays on the list). "Leave Untagged" works
+    with any ticks. Ticks changed after a choice keep updating it.
+  - The row's language list reads "Language for Selected Places": the language goes to the ticked places only, and
+    unticked places stay untagged. The status reads "Tagged at 3 of 47 places: Japanese (Romanized) · ja-Latn"; ticking or
+    unticking a place afterwards changes it at once.
+  - With nothing ticked, the form is left untagged. The choice is kept
+    per place (each place's id in the decision); "Build a Draft PDF", the Acrobat boxes and the finished PDF tag only
+    those places, verify checks them, and review.md says "tagged at 3 of its 47 places, chosen by the reviewer".
+- **Every other row has a fold, "Places (N)"**, under the row's place count and page links (which
+  stay: the first 8, then "…").
+  - Opened, it lists every place of the word form the same way (page, then the words around
+    it with the form in a pill; a word broken at a line end is one entry whose two halves are ticked together, and each half
+    counts as a place in "Places (N)" and the status, as in review.md, so "Places (40)" may list 39 entries), **all
+    ticked** on a row the AI tagged (none on a row it left untagged: above).
+  - The places are fetched the first time the fold opens. The PDF's text they come from is read in the
+    background when the review page opens (below), so the first fold no longer waits for it.
+  - An unticked place stays untagged; the ticked ones get the row's language, the AI's on "Approve" or the
+    one chosen in "Change Language". The status reads "Approved at 38 of 40 places: Japanese (Romanized) · ja-Latn" (or
+    "Tagged at 2 of 3 places: …" after "Change Language"), and "Left untagged (no place selected)" with none ticked.
+  - With
+    every place ticked nothing is recorded and nothing changes from before; "Leave Untagged" ignores the ticks (and keeps
+    none in the decision), and
+    "Clear Choice" puts the ticks back as they started (all, or none on a row the AI left untagged).
+  - The ticks are kept per place in the decision, as for a form that varies, and
+    checked the same way on the server (only the form's own places count); "Build a Draft PDF", the Acrobat boxes, the
+    finished PDF, verify and review.md follow them ("tagged at 38 of its 40 places, chosen by the reviewer", also in the
+    group-approval list).
+  - Rows for the PDF's own tags ("Keep the Tag" / "Remove the Tag") have no fold: an unticked place
+    there would mean removing the publisher's tag at that one place, which the executor does per word form only.
+- **"Added by a Person"** is a fold like the language groups, "Added by a Person: 1 word form (18
   places)", where the added rows were listed before. It opens by itself when a word form is added, and when a "See here"
-  link leads to an added row; otherwise it keeps the state the person left it in across redraws. The gap above it (from "Add a Word
-  Form", or from the open add box) and the gap below it (to the first language fold) are the gap between two language
-  folds; with no added word form, the button sits that same gap above the first fold (round 38, Patrick).
-- **"Add a Word Form"** (#176 round 08), at the top of "Languages", for a word or phrase the AI's list missed; while
-  the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form"). The reviewer types it as the
-  PDF prints it under "Word form or phrase, as printed in the PDF" (Patrick's exception to Title Case" (or pastes it from Acrobat) and selects "Find" (or Enter); "Searching the PDF…" shows in the
-  status line while the server looks. Every message under the field has a "×" button named "Dismiss", right beside it,
-  in the page's grey and a little smaller (15 px; round 22), its target still 28 × 28 px (WCAG 2.5.8 asks 24); a hidden
-  message takes no space, so the summary line sits 4 px under the field (round 21).
+  link leads to an added row; otherwise it keeps the state the person left it in across redraws.
+  - The gap above it (from "Add a Word
+    Form", or from the open add box) and the gap below it (to the first language fold) are the gap between two language
+    folds; with no added word form, the button sits that same gap above the first fold.
+- **"Add a Word Form"** (#176), at the top of "Languages", for a word or phrase the AI's list missed; while
+  the panel is open the button reads "Hide" (its accessible name "Hide Add a Word Form").
+  - The reviewer types it as the
+    PDF prints it under "Word form or phrase, as printed in the PDF" (an exception to Title Case), or pastes it from Acrobat, and selects "Find" (or Enter); "Searching the PDF…" shows in the
+    status line while the server looks.
+  - Every message under the field has a "×" button named "Dismiss", right beside it,
+    in the page's grey and a little smaller (15 px), its target still 28 × 28 px (WCAG 2.5.8 asks 24); a hidden
+    message takes no space, so the summary line sits 4 px under the field.
   - Every word of the PDF's text is searched, not only the AI's candidates: words in a row, case and spacing ignored,
-    apostrophes (' ’ ‘ ʼ) ignored (round 28, Patrick: "Ton'ishō", "Ton’ishō" and "Tonishō" all find "Ton’ishō", and the
-    form added is recorded as the PDF prints it; the ʻokina, U+02BB, is a letter, so "pau" doesn't find "paʻu"; rounds
-    41, 46 and 48, reviews 25, 27 and 29: inside a word of Hawaiian shape, ' ’ ‘ ʼ and ʻ that start the word or follow a
-    vowel, and come before a vowel, are one mark, the ʻokina, so "Hawai'i" typed on a keyboard finds "Hawai‘i" and
-    "Hawaiʻi", and "pau" doesn't find "pa‘u"; a mark after a consonant, or before one, is never an ʻokina and is dropped
-    as round 28 says, so "Kan'ei" finds "Kanei" and "‘He" finds "He"; a word in single quotation marks ("‘aloha’") has
-    them dropped first, so it finds "aloha"), marks
-    kept (a form typed without them, "Tonisho", gets "Found with different letters: "Ton’ishō""), a word broken by a hyphen at a line end read joined, never across a bracket (`review/addform.py`, the
-    finder's own word splitter with `only=`). A form in Chinese, Japanese or Korean characters is also found inside a
-    longer run of characters, since that text has no spaces between words. A search takes about a second (cadaverous:
-    "Kyoto", 18 places, 1.5 s) once the PDF's text is read; see "The places' text, read in the background" below.
+    apostrophes (' ’ ‘ ʼ) ignored, marks kept, a word broken by a hyphen at a line end read joined, never across a
+    bracket (`review/addform.py`, the finder's own word splitter with `only=`).
+    - Apostrophes: "Ton'ishō", "Ton’ishō" and "Tonishō" all find "Ton’ishō", and the form added is recorded
+      as the PDF prints it; the ʻokina, U+02BB, is a letter, so "pau" doesn't find "paʻu".
+    - The ʻokina: inside a word of Hawaiian shape, ' ’ ‘ ʼ and ʻ that
+      start the word or follow a vowel, and come before a vowel, are one mark, the ʻokina, so "Hawai'i" typed on a
+      keyboard finds "Hawai‘i" and "Hawaiʻi", and "pau" doesn't find "pa‘u"; a mark after a consonant, or before one, is
+      never an ʻokina and is dropped as the line above says, so "Kan'ei" finds "Kanei" and "‘He" finds "He".
+    - A word in single quotation marks ("‘aloha’") has them dropped first, so it finds "aloha".
+    - Marks kept: a form typed without them, "Tonisho", gets "Found with different letters: "Ton’ishō"".
+    - A form in Chinese, Japanese or Korean characters is also found inside a longer run of characters, since that text
+      has no spaces between words. A search takes about a second (the large Japanese-subject test book: "Kyoto", 18 places, 1.5 s) once the
+      PDF's text is read; see "The places' text, read in the background" below.
   - **Context:** every list of places ("Add a Word Form", "Places (N)" and a varying form's list) shows 10 words on each
-    side of the place (round 22, Patrick; 6 before). From round 26 (Patrick) a word is a piece with at least one
+    side of the place (6 before). A word is a piece with at least one
     letter, in any script (Chinese and Japanese characters count); numbers and punctuation between the words are shown
     as printed but not counted, and each side stops at 25 pieces even before 10 words, so an index line of page numbers
     doesn't run on (`review/addform.py` `side`, `CONTEXT_PIECES`). The row's own line of context is unchanged.
@@ -369,36 +401,42 @@ It opens with one paragraph, the same on every PDF:
   - **Already listed** (any row of the same form, case and spacing ignored, whatever its language): "This word form
     already exists in the language rows. See here" under the field ("here" is named "See the row for <form>" for screen
     readers); "here" opens the row's fold and moves focus to the
-    row's decision ("Approve", "Keep the Tag"). **Already added** by the reviewer: "This word form has already been
-    added. See here", where "here" goes to the added row (its "Change Language"); its language or places ("Change
-    Places", "Save") are changed there. The page doesn't move by itself (round 12); the note is said in the status line. A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
-    like any other, with "This word form was not sent to the AI: select the places to tag."; it can then be added. A form the AI left
-    untagged with no row (a name, part of English) is searched like any other, its places listed with "The AI left this
-    word form untagged as a name: select the places to tag."; its own untagged places don't count as an overlap.
+    row's decision ("Approve", "Keep the Tag").
+    - **Already added** by the reviewer: "This word form has already been
+      added. See here", where "here" goes to the added row (its "Change Language"); its language or places ("Change
+      Places", "Save") are changed there. The page doesn't move by itself; the note is said in the status line.
+    - A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
+      like any other, with "This word form was not sent to the AI: select the places to tag."; it can then be added.
+    - A form the AI left
+      untagged with no row (a name, part of English) is searched like any other, its places listed with "The AI left this
+      word form untagged as a name: select the places to tag."; its own untagged places don't count as an overlap.
   - **Otherwise** the places are listed under "Places of "…"" (focus moves to that heading), as a group of boxes, each
     labelled with its page ("PDF 12 (printed x)") and the words around it, with "Select All" and "Clear All"; the first
-    200 are listed, with "And N more places, not listed: "Select All" selects them too.". Every place is selected at
-    first, except when every word of the form is an English word ("mono", "Kyoto"), or when the AI left it untagged as
-    a name ("The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if
-    any."): then none is. When no place can be tagged, the places are listed with their reasons and nothing else.
-    Each place shows the words around it, the word form in a pill (round 26; bold before); the summary line ("4 places
-    in the PDF") takes focus.
+    200 are listed, with "And N more places, not listed: "Select All" selects them too.".
+    - Every place is selected at
+      first, except when every word of the form is an English word ("mono", "Kyoto"), or when the AI left it untagged as
+      a name ("The AI left this word form untagged as a name: names need no language tag. Select the places to tag, if
+      any."): then none is. When no place can be tagged, the places are listed with their reasons and nothing else.
+    - Each place shows the words around it, the word form in a pill (bold before); the summary line ("4 places
+      in the PDF") takes focus.
   - **A place that can't take a tag** says why in place of its box: "This place can't be tagged: the word is drawn in two
     pieces.", "This page can't take language tags." (a run not in the tag tree, or a page whose text is rewritten from
     OCR), "In a heading with its own spoken text: left untagged." ("In text …" when the text with spoken text is not a
-    heading; round 40, below), or "Part of "Genji", already listed." ("Holds" or "Overlaps" for the other cases),
-    "listed" a link to that row, in an orange checked at 4.5:1 in both themes:
-    a tag over a listed row's place would cost that row its tag. Only forms a person decides block a place: tagged
-    ones and those with a row on the page. A form the AI left untagged with no row (an italic English "Tale of") doesn't
-    stop "Tale of Genji". At "Finish Review" an addition is checked again against the choices made: one that overlaps a
-    form tagged in this review is refused ("overlaps the word form "…", which you tagged"). A place already in another of the reviewer's additions
-    can't be selected either ("…, already added."); the check refuses overlaps and duplicates in any case.
+    heading; below), or "Part of "Genji", already listed." ("Holds" or "Overlaps" for the other cases).
+    - "listed" is a link to that row, in an orange checked at 4.5:1 in both themes:
+      a tag over a listed row's place would cost that row its tag. Only forms a person decides block a place: tagged
+      ones and those with a row on the page. A form the AI left untagged with no row (an italic English "Tale of") doesn't
+      stop "Tale of Genji".
+    - At "Finish Review" an addition is checked again against the choices made: one that overlaps a
+      form tagged in this review is refused ("overlaps the word form "…", which you tagged"). A place already in another of the reviewer's additions
+      can't be selected either ("…, already added."); the check refuses overlaps and duplicates in any case.
   - A language from the same list as "Change Language" (or "Custom Tag"), then "Add the Word Form". The form is listed
     under "Added by a Person": "Japanese (Romanized) · ja-Latn · 3 places", with "Change Language" (its list ends with
-    "Custom Tag", as the AI rows' does), and "Change Places" and "Remove" on one line, until "Finish Review". It is saved with the other choices, carried by "Review Again", checked again when it is
-    applied (every place against a new search, so nothing the search didn't give is tagged), and counted as decided.
-    The executor tags it and verify checks it like any word form; review.md lists it as "added by a person". No AI
-    request is made.
+    "Custom Tag", as the AI rows' does), and "Change Places" and "Remove" on one line, until "Finish Review".
+    - It is saved with the other choices, carried by "Review Again", checked again when it is
+      applied (every place against a new search, so nothing the search didn't give is tagged), and counted as decided.
+    - The executor tags it and verify checks it like any word form; review.md lists it as "added by a person". No AI
+      request is made.
 - **A form with no AI answer at all** (#137) says "No AI answer", never that the AI left it untagged, with the reason
   the run recorded: "its reply could not be matched to this word", "the AI gave a language that cannot be written into the PDF",
   "its answer was not in the expected form", "the reply skipped this word", "the AI’s reply stopped before this word"
@@ -415,24 +453,29 @@ It opens with one paragraph, the same on every PDF:
   "Change Language" list ("Chinese (Traditional) · zh-Hant"). Fold headings ("Chinese (Romanized): 110 word forms (241
   places)"), the AI's line ("The AI tags it as Chinese (Romanized) (high confidence)"), the low-confidence guess
   ("low confidence; its guess: Japanese") and the PDF's own tags line show names only.
-  It is the value that becomes the PDF's /Lang, never one worked out from the name. For a tag already in the PDF it is
-  what "Keep the Tag" leaves: a code tidied to its shortest form, a language's name replaced by its code when its words
-  fit ("Hawaiian" → haw), or the value as written when it is left for a person ("Hawaii" on mostly English words) or
-  sits in the page's marked content alone. A name's fit is checked on the word form's text; apply.py checks the whole
-  tag's text, so the two could differ for a tag that holds more than one run. The OCR language choice, the "Finish
-  Review" dialog and the run page show names only.
-- **Pages.** A language with more than 25 word forms is shown one page of 25 at a time (review 31, Patrick's design;
-  25 since round 12, 100 before).
-  Above and below the rows, numbered page buttons come in fixed blocks of ten (1–10, 11–20, …; the last block may be
-  shorter). "<" and ">" open the first page of the previous or next block and show only where there is one; a language of
-  ten pages or fewer shows its numbers alone. The page shown is blue, bold and bordered, and `aria-current="page"`. "..."
-  opens a "Go to Page" field with "Go" (Enter works too); a number outside 1 to the last page gets a message under the field
-  ("Enter a page number from 1 to 48."), never a jump. "Page 45 of 48" stays as a heading above the rows. Every control is
-  a button of at least 44 by 44 px, named "Page 12", "Previous Pages", "Next Pages" and "Go to Page" (the arrows and "..."
-  have the same words as tooltips). After a page change, focus goes to the "Page N of M" heading, and a polite live region
-  says which word forms are shown ("Word forms 4,401 to 4,500 of 4,722 in Pali are shown."). A page is a fixed slice of the
-  server's order: decided rows stay where they were. Pages are not kept: every session, a "Review Again" included, opens
-  each language on page 1, with every decision kept.
+  - It is the value that becomes the PDF's /Lang, never one worked out from the name. For a tag already in the PDF it is
+    what "Keep the Tag" leaves: a code tidied to its shortest form, a language's name replaced by its code when its words
+    fit ("Hawaiian" → haw), or the value as written when it is left for a person ("Hawaii" on mostly English words) or
+    sits in the page's marked content alone.
+  - A name's fit is checked on the word form's text; apply.py checks the whole
+    tag's text, so the two could differ for a tag that holds more than one run. The OCR language choice, the "Finish
+    Review" dialog and the run page show names only.
+- **Pages.** A language with more than 25 word forms is shown one page of 25 at a time (100
+  before).
+  - Above and below the rows, numbered page buttons come in fixed blocks of ten (1–10, 11–20, …; the last block may be
+    shorter). "<" and ">" open the first page of the previous or next block and show only where there is one; a language of
+    ten pages or fewer shows its numbers alone.
+  - The page shown is blue, bold and bordered, and `aria-current="page"`. "..."
+    opens a "Go to Page" field with "Go" (Enter works too); a number outside 1 to the last page gets a message under the field
+    ("Enter a page number from 1 to 48."), never a jump.
+  - "Page 45 of 48" stays as a heading above the rows. Every control is
+    a button of at least 44 by 44 px, named "Page 12", "Previous Pages", "Next Pages" and "Go to Page" (the arrows and "..."
+    have the same words as tooltips).
+  - After a page change, focus goes to the "Page N of M" heading, and a polite live region
+    says which word forms are shown ("Word forms 4,401 to 4,500 of 4,722 in Pali are shown.").
+  - A page is a fixed slice of the
+    server's order: decided rows stay where they were. Pages are not kept: every session, a "Review Again" included, opens
+    each language on page 1, with every decision kept.
 - The fold's bar counts the whole language ("4,542 of 4,722 not reviewed"; `language_summary` sends each fold's row ids),
   not only the page shown.
 - "Language Tags" on "Ready to Ship?" reads "Approved" once every form is decided.
@@ -440,32 +483,32 @@ It opens with one paragraph, the same on every PDF:
 ### The places' text, read in the background
 
 The places of "Places (N)", a varying form's list and "Add a Word Form" come from the PDF's text: each page's text
-(PDFium), the tag tree (pikepdf) and each page's characters (pdfplumber). Before round 22 a search read all of it at
-once, the first time one was made: on cadaverous (323 pages) the first "Places" fold took 13–35 s, the reading of every
+(PDFium), the tag tree (pikepdf) and each page's characters (pdfplumber). Before the preload below, a search read all of it at
+once, the first time one was made: on the large Japanese-subject test book (323 pages) the first "Places" fold took 13–35 s, the reading of every
 page's characters about 9 s of it.
 
-From round 22 (Patrick, item 10; `review/addform.py` `Search.preload`, `review/server.py` `Foreground`):
+Now (`review/addform.py` `Search.preload`, `review/server.py` `Foreground`):
 - **When the review page opens,** the server reads that text in the background: every page's text, one page per hold
   of the page images' lock; then the tag tree; then each page's characters, one page at a time (`lib/plpages.Lazy`).
 - **Page images, Acrobat boxes and searches always come first.** Every request to the server, and the boxes worked out
   in the background, hold the server's foreground gate while they work; the preload waits before each page while the
   gate is held, so it delays none of them by more than the page in hand. At the start the boxes are worked out first
-  (on cadaverous about 25 s), then the preload reads (about 10 s).
+  (on that test book about 25 s), then the preload reads (about 10 s).
 - **A fold opened before the preload ends** reads only what it lacks: the text of pages not read yet, the tag tree if
-  not built, and the characters of the pages its word form is on (16 of 323 for "Shōyūki"), never the whole book.
+  not built, and the characters of the pages its word form is on (16 of 323 for "Shōyūki"), never the whole PDF.
 - **While the page is served** Python switches between threads every 0.5 ms, not every 5 ms, so a search's many short
   PDFium and pikepdf calls don't wait behind the boxes' thread (it halved a fold opened while the boxes were being
   worked out; the boxes took as long). `PLACES_PRELOAD=0` turns the preload off (for measuring, or on a machine
   short of memory).
-- **What it holds in memory** (review 23 L3; Patrick, 2026-11-29: kept as is, no size limit): every page's characters,
-  as the first search held them before round 22, now from every open of a review with language rows. On teika (281
+- **What it holds in memory** (kept as is, with no size limit): every page's characters,
+  as the first search held them before the preload, now from every open of a review with language rows. On teika (281
   pages, 621,029 characters) the review server's memory grows by about 290 MB and stays there while the page is open
-  (about 470 bytes a character), so a book of 2 million characters holds about 1 GB.
+  (about 470 bytes a character), so a PDF of 2 million characters holds about 1 GB.
 
-Measured on copies of cadaverous (`runs/176-line-end-hyphens/round22/preload/`), the time to open "Shōyūki"'s fold
+Measured on copies of the large Japanese-subject test book (`runs/176-line-end-hyphens/round22/preload/`), the time to open "Shōyūki"'s fold
 (88 places):
 
-| Fold opened | Before (two runs) | Round 22 |
+| Fold opened | Before (two runs) | With the preload |
 |---|---:|---:|
 | Right after the page opens | 35.0 s, 19.4 s | 5.0 s |
 | 2 s later, while the boxes are worked out | 33.7 s, 34.2 s | 13.5 s |
@@ -476,38 +519,38 @@ The machine was busy (load 12–14), so single runs vary; `summary.txt` there ha
 
 ### Open in Acrobat
 
-Each page in a row's places ("1 place · PDF 58"; a screen reader hears "Open PDF 58 in Acrobat") opens the book in Adobe Acrobat (or Acrobat Reader) at that page, and
+Each page in a row's places ("1 place · PDF 58"; a screen reader hears "Open PDF 58 in Acrobat") opens the PDF in Adobe Acrobat (or Acrobat Reader) at that page, and
 "Show All Word Forms in Acrobat", at the top of the section, opens it at the first page that holds a word form (#143).
-On a book with more boxes than one copy should hold (`ACROBAT_RANGE_BOXES`, 4,000 by default), buttons below it open a
+
+On a PDF with more boxes than one copy should hold (`ACROBAT_RANGE_BOXES`, 4,000 by default), buttons below it open a
 range of pages each ("Show PDF 5–277 in Acrobat"), with the line "The full copy can be slow to open on a large book. A
-range of pages opens quicker:" (round 14, from Patrick's measurement: copies of 500 to 2,000 boxes opened at once or in a
+range of pages opens quicker:" (from a measurement: copies of 500 to 2,000 boxes opened at once or in a
 few seconds; 8,461 took about 16 s to load and stayed slow for minutes, every box drawn).
 
-**Quick View** (round 16, Patrick): "Show All Word Forms in Acrobat (Quick View)", beside "Show All Word Forms in
+**Quick View**: "Show All Word Forms in Acrobat (Quick View)", beside "Show All Word Forms in
 Acrobat", opens a review copy with every box **drawn on its page** rather than added as a comment, with the line "Quick
 View draws boxes on the pages rather than adding comments, so word forms and languages aren't visible on hover."
-- **What it gives:** the whole book opens at once, however many boxes it has (Patrick's timing: 5,951 box comments
+- **What it gives:** the whole PDF opens at once, however many boxes it has (5,951 box comments
   kept Acrobat slow for minutes; the drawn copy opened at once). It opens at the first page with boxes, in the same
   colors, and dashed or solid as the boxes' source is (below).
 - **What it loses:** the boxes aren't comments, so hovering one shows nothing, Acrobat's "Comments" list is empty, and
   no box is amber (there is no word form opened). To see a word form and its language, open its page link or a range.
 - **How it is drawn:** each page's own content is wrapped as it was, then the boxes are drawn after it as page
-  decoration (an artifact, outside the tag tree), so the copy's tags and reading order are the book's own. The copy is
+  decoration (an artifact, outside the tag tree), so the copy's tags and reading order are the PDF's own. The copy is
   marked "(Review Copy, Not for Release)" like the others, and is thrown away the same way.
 
-**While the whole book's boxes are prepared** (a first open of the section, a draft just built, or after a change),
+**While the whole PDF's boxes are prepared** (a first open of the section, a draft just built, or after a change),
 "Show All Word Forms in Acrobat", Quick View and the range buttons are greyed, and selecting them does nothing until the
 boxes are ready. They stay in the keyboard order, so a screen reader still finds them (announced as unavailable). The
 page links in the rows stay active: each boxes only its own pages.
 - **The status line** under the buttons says "Preparing the boxes…", in place of whatever it held: at once when the
-  page opens or a draft is ready; after a change, only if the boxes are still being prepared a second later (round 18,
-  Patrick: a rebuild after a change usually takes about half a second, and the line appearing and going moved the
+  page opens or a draft is ready; after a change, only if the boxes are still being prepared a second later (a rebuild after a change usually takes about half a second, and the line appearing and going moved the
   page).
-- **The page asks the server one question at a time** about the boxes, however quickly changes are made (review 17).
+- **The page asks the server one question at a time** about the boxes, however quickly changes are made.
 - **No line says the copy opened:** Acrobat opening it is the answer. The status line keeps its other messages (a copy
   that couldn't be made, Acrobat not found).
 
-Acrobat opens a **review copy** of the whole book, marked "(Review Copy, Not for Release)" in its title, with a box
+Acrobat opens a **review copy** of the whole PDF, marked "(Review Copy, Not for Release)" in its title, with a box
 around each language tag: on the page opened and the pages before and after it for a page link, on every page for "Show
 All Word Forms in Acrobat":
 
@@ -521,66 +564,75 @@ All Word Forms in Acrobat":
   - after "Build a Draft PDF", the draft's own tags, while the choices are the ones it was built from;
   - on "Review Again", the tags in the current result;
   - otherwise (a first review, no draft), dashed, since the tags don't exist yet: the places as the review's choices
-    stand when last saved (round 12): the AI's word forms, without those left untagged with "Leave Untagged", in the
-    language chosen with "Change Language", and the added word forms. They are worked out again after each change, in
-    a fraction of a second: each place's boxes are kept for the PDF (round 14; about 10 s on cadaverous before), and a
-    page link boxes only its own pages.
-    "Build a Draft PDF" applies all of the choices, added word forms included, and the boxes then come from its tags,
-    solid.
+    stand when last saved: the AI's word forms, without those left untagged with "Leave Untagged", in the
+    language chosen with "Change Language", and the added word forms.
+    - They are worked out again after each change, in
+      a fraction of a second: each place's boxes are kept for the PDF (about 10 s on that test book before), and a
+      page link boxes only its own pages.
+    - "Build a Draft PDF" applies all of the choices, added word forms included, and the boxes then come from its tags,
+      solid.
 - **A box surrounds a tag's content as Acrobat's own tag box does:** each element with its own language, one box per
-  line (a word broken across lines gets two). A tag in a regional form of the book's own language (en-GB in an en-US
-  book) gets no box. A tag that is not one of the review's word forms says so in its comment ("tagged by the
+  line (a word broken across lines gets two). A tag in a regional form of the PDF's own language (en-GB in an en-US
+  PDF) gets no box. A tag that is not one of the review's word forms says so in its comment ("tagged by the
   publisher", or "tagged by a fixed rule" for kana and hangul).
 - **Each box is a comment:** "Word form: Kokinshū · Language: Japanese (romanized) · PDF 16". Acrobat's "Comments" list
   is then a list of every word form. The boxes don't print and are locked.
 - **The check:** when the boxes come from tags, a row whose tag doesn't cover one of its places says so ("2 places where
   the tag does not cover the word: PDF 58, PDF 61"). It is shown only while the row's choice is the one the tags were
-  built from: a choice you just changed is not flagged. When such a place is inside text with its own spoken text (a
-  heading whose spelling was corrected for screen readers, say), the row says so: a screen reader reads that spoken text
-  in place of the words, so the word can't carry a language tag of its own there (round 18: "Māras" in two chapter
-  headings of a long book).
-- **Places a tag can't reach** (round 40; round 42, review 25, Patrick's rule: every number and list about language
+  built from: a choice you just changed is not flagged.
+  - When such a place is inside text with its own spoken text (a
+    heading whose spelling was corrected for screen readers, say), the row says so: a screen reader reads that spoken text
+    in place of the words, so the word can't carry a language tag of its own there (for example "Māras" in two chapter
+    headings of a long PDF).
+- **Places a tag can't reach** (the rule: every number and list about language
   tags matches what the executor tagged in the current result).
   - **Where they come from:** with a result (Review Again), the executor's own record: every place it refused, with its
     word form and place id and its reason, nothing guessed and no limit on how many; and the places inside a run a fixed
-    rule tags (kana or Hangul), which are tagged there, with the run. The result's tag tree, walked once when the review
-    page starts, says whether a place under spoken text is in a heading (H1–H6, or a role mapped to one), and covers a
-    row the result never tried (a word form the AI left untagged that a person tags).
+    rule tags (kana or Hangul), which are tagged there, with the run.
+    - The result's tag tree, walked once when the review
+      page starts, says whether a place under spoken text is in a heading (H1–H6, or a role mapped to one), and covers a
+      row the result never tried (a word form the AI left untagged that a person tags).
   - **Before a result** (the first review of a run stopped before apply), they are predicted from the PDF's structure:
     spoken text it already has and the spoken text the work order will add (the AI's spoken text decisions on headings
-    and other elements, so "Māras" in cadaverous's chapter titles is greyed on the first review), figures, formulas, and
-    pages rewritten from OCR. Rotated or vertical text, and where a tag would change how the page looks, are known only
-    once the PDF is processed (finding them before the first review is #187 (Review step: find places a language tag
-    can't reach before the first review), a later branch). There is no section-wide notice (round 43, Patrick: these
-    cases are rare). A result made before this exact record (no `record: 2` in the apply log) is read as before.
+    and other elements, so "Māras" in that test book's chapter titles is greyed on the first review), figures, formulas, and
+    pages rewritten from OCR.
+    - Rotated or vertical text, and where a tag would change how the page looks, are known only
+      once the PDF is processed (finding them before the first review is #187 (Review step: find places a language tag
+      can't reach before the first review), a later branch). There is no section-wide notice (these
+      cases are rare). A result made before this exact record (no `record: 2` in the apply log) is read as before.
   - **On the row:** under its status ("Not reviewed", "Approved: …"), in orange: "1 place can't be tagged" or
-    "2 places can't be tagged" (round 43, Patrick), on every row with such a place, and on an earlier addition under
+    "2 places can't be tagged", on every row with such a place, and on an earlier addition under
     "Added by a Person". A place inside a fixed rule's run is tagged with that run, so it isn't counted there.
-  - **Before a result** (#180, review 02 H3): the work order's spoken text greys nothing, since it now goes on the
+  - **Before a result** (#180): the work order's spoken text greys nothing, since it now goes on the
     corrected words only and where it keeps a whole heading is known only after the PDF is processed. After "Review
     Again", the places come from the executor's own refusals, as above. A real prediction before the first review is
     #187 (Review step: find places a language tag can't reach before the first review).
   - **In the lists:** the row's "Places", "Change Places" and "Add a Word Form" show such a place with no box to tick,
     in grey, with the executor's reason in plain words: "In a heading with its own spoken text: left untagged.", "A tag
     here would change how the page looks: left untagged.", "Inside a figure, which is read by its alt text: left
-    untagged.", and so on. "Select All" leaves it out. "Change Places" and "Add a Word Form" also grey part of a run
-    with rotated or vertical characters ("In rotated or vertical text"), which the executor refuses; the row lists know
-    that place only from a result, since it needs each page's characters.
+    untagged.", and so on. "Select All" leaves it out.
+    - "Change Places" and "Add a Word Form" also grey part of a run
+      with rotated or vertical characters ("In rotated or vertical text"), which the executor refuses; the row lists know
+      that place only from a result, since it needs each page's characters.
   - **The row:** "Places (17 of 19)": the places a tag can reach of the places listed. The status counts only those:
-    "Approved at 16 of 17 places". While the row's choice tags the word form it says which place and what to expect:
-    "2 places are left untagged: the heading on PDF 141, the heading on PDF 182. The word is inside a heading that has
-    its own spoken text, which a screen reader reads instead of the printed words, so a language tag would be ignored.
-    In Acrobat these places have no box; the word is read in the language of the text around it." Other reasons are
-    named the same way ("A tag here would change how the page looks."), with the pages beside each reason when there
-    are several. A place inside a fixed rule's run is said apart: "1 place is tagged with the whole run around it by a
-    fixed rule, not as this word form: PDF 9." A place tagged in some of its pieces (a grown place retried word by word)
-    is not grey; the note says "1 place is tagged in part: PDF 5 (2 of 3 words). A tag here would change how the page
-    looks for the rest." A word broken at a line end, tagged as one word, counts as one place in "Places (N)" and in the
-    fold's heading (round 46, review 27). An earlier addition under "Added by a Person" gets the same note, and counts a
-    broken word once in its "N places" (round 48, review 29).
+    "Approved at 16 of 17 places".
+    - While the row's choice tags the word form it says which place and what to expect:
+      "2 places are left untagged: the heading on PDF 141, the heading on PDF 182. The word is inside a heading that has
+      its own spoken text, which a screen reader reads instead of the printed words, so a language tag would be ignored.
+      In Acrobat these places have no box; the word is read in the language of the text around it."
+    - Other reasons are
+      named the same way ("A tag here would change how the page looks."), with the pages beside each reason when there
+      are several.
+    - A place inside a fixed rule's run is said apart: "1 place is tagged with the whole run around it by a
+      fixed rule, not as this word form: PDF 9."
+    - A place tagged in some of its pieces (a grown place retried word by word)
+      is not grey; the note says "1 place is tagged in part: PDF 5 (2 of 3 words). A tag here would change how the page
+      looks for the rest."
+    - A word broken at a line end, tagged as one word, counts as one place in "Places (N)" and in the
+      fold's heading. An earlier addition under "Added by a Person" gets the same note, and counts a
+      broken word once in its "N places".
   - **The folds' headings** ("Sanskrit (Romanized): 51 word forms (284 places)") count the rows the fold lists and
-    their places, less the places a tag can't reach. They stay fixed while you decide (round 43, Patrick, replacing
-    round 42's totals that followed each choice): a language change, "Leave Untagged" or an untick shows in that row's
+    their places, less the places a tag can't reach. They stay fixed while you decide (earlier totals followed each choice): a language change, "Leave Untagged" or an untick shows in that row's
     own status ("Approved at 16 of 17 places", "Tagged: Pali (Romanized)"), not in a heading. A fold with no single
     language ("Left Untagged by the AI", the PDF's own tags) shows the places it lists.
   - #180 (Executor: spoken text on a whole heading hides the language of words inside it) would make the spoken-text
@@ -589,13 +641,13 @@ All Word Forms in Acrobat":
 - **How to confirm a tag** with Acrobat's own box: after "Build a Draft PDF", open a page link, select the word at the
   amber box, then in the "Accessibility Tags" panel use the options menu's "Find Tag from Selection". Acrobat selects
   the word's tag and draws its own magenta box over the word, which should cover what the amber box covers. Before a
-  draft, the command finds the book's existing tag there (usually the paragraph), since no language tag exists yet.
+  draft, the command finds the PDF's existing tag there (usually the paragraph), since no language tag exists yet.
 - **A review copy is a throwaway.** Nothing is read back from it: tags or comments changed in Acrobat are never used,
   and they go with the copy. When Acrobat asks whether to save on closing, choose "Don't Save".
-- **The book's PDF is never changed.** The copies sit in the review page's own temporary folder (on Windows, a folder
+- **The PDF itself is never changed.** The copies sit in the review page's own temporary folder (on Windows, a folder
   of their own in the Windows temporary folder). Each new copy removes the older ones, and they all go when the review
   page closes. Windows can't remove a copy Acrobat still has open; the next review page removes it.
-- **Close earlier copies as you go.** On books with thousands of word forms, Acrobat slows down when several review
+- **Close earlier copies as you go.** On PDFs with thousands of word forms, Acrobat slows down when several review
   copies with every box ("Show All Word Forms in Acrobat") are open: each one's comments keep a processor busy while
   they load (about 35 seconds for 4,000 boxes).
 - **Without Acrobat** (or on a computer where it can't be started), the line says so and offers "Open the Review Copy
@@ -605,10 +657,14 @@ All Word Forms in Acrobat":
 
 When the language step held word forms back (they didn't fit the dollar limits, #159), the section opens with a line
 saying how many and why, and the fold "Word Forms Not Sent" lists them by kind (the first 200). They can't be decided
-here: they were never sent, so they have no suggestion. "Accept Without the Word Forms Not Sent" lets the PDF be Ready
+here: they were never sent, so they have no suggestion.
+
+"Accept Without the Word Forms Not Sent" lets the PDF be Ready
 without them: the choice is recorded at "Finish Review" with the reviewer's name, and a later "Review Again" keeps it
 while the same word forms are held back. Until then it is kept in the draft with the count and hash of the forms, so a
-reload keeps it; "Undo the Acceptance" takes it back. The line is in the past tense here ("… were not sent to the AI …
+reload keeps it; "Undo the Acceptance" takes it back.
+
+The line is in the past tense here ("… were not sent to the AI …
 They are not tagged"), since the run is over. When every word form was held back, the heading reads "Languages" with no
 count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
@@ -616,39 +672,45 @@ count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
 Each language fold has up to three buttons (#124, #132).
 
-- **"Undo (N)"** (round 32; round 34, Patrick: one per button, kept across a reload) appears right after each group
+- **"Undo (N)"** (one per button, kept across a reload) appears right after each group
   approval once it is used, independent of the others, its screen-reader name saying what it undoes ("Undo Approve All
-  on This Page, 22 word forms"). It returns to "Not reviewed" exactly the rows that button's last use approved and that
-  still hold that approval: a row changed by hand since keeps the person's choice, rows decided before the button was
-  used were never part of it, and the two fold-wide buttons' rows count on every page. Each button's last approval
-  (which button, which rows) is saved with the review session like any choice (`bulk_undo` in the session's draft), so a
-  reload, a reopened page or a restarted review page keeps every "Undo (N)" with its count; it lasts until that button is
-  used again or its Undo is used, and "Finish Review" ends it. A draft from before has no record and loads with no Undo.
-  The status line says "22 word forms returned to Not reviewed." and focus goes back to the button. A row whose places you tick or untick by hand after a group approval is yours: Undo keeps it
-  (round 42, review 25).
-- **The "i"** (round 32, Patrick; round 36: 1 px closer to the last button and 2 px closer to the count, centred with
-  them, its target overlapping only the gaps), a grey circle drawn at 18 px (round 34) whose click and tap area stays 24 × 24 px
+  on This Page, 22 word forms").
+  - It returns to "Not reviewed" exactly the rows that button's last use approved and that
+    still hold that approval: a row changed by hand since keeps the person's choice, rows decided before the button was
+    used were never part of it, and the two fold-wide buttons' rows count on every page.
+  - Each button's last approval
+    (which button, which rows) is saved with the review session like any choice (`bulk_undo` in the session's draft), so a
+    reload, a reopened page or a restarted review page keeps every "Undo (N)" with its count; it lasts until that button is
+    used again or its Undo is used, and "Finish Review" ends it. A draft from before has no record and loads with no Undo.
+  - The status line says "22 word forms returned to Not reviewed." and focus goes back to the button. A row whose places you tick or untick by hand after a group approval is yours: Undo keeps it.
+- **The "i"** (centred with the last button and the count, its target overlapping only the gaps), a grey circle drawn at 18 px whose click and tap area stays 24 × 24 px
   (WCAG 2.5.8), after the bar's last button, named "About these buttons", opens the "Details" pop-up: one line for each
-  button the bar shows, and one for "Undo", in Patrick's wording (round 34). It opens when the pointer rests on the "i"
-  and stays while the pointer is on the "i" or the pop-up, closing 150 ms after it leaves both (round 36, Patrick; 300 ms before); opened by a click, a tap,
-  Enter or Space it stays until closed. Its "×" ("Close") or Escape closes it without moving the pointer, and focus goes
-  back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay whole on the
-  screen, also at 375 px; it may cover rows while open. The circle is in the page's grey (6.0:1 light, 7.1:1 dark); the
-  pop-up has the panel's background and text (WCAG 1.4.13).
+  button the bar shows, and one for "Undo".
+  - It opens when the pointer rests on the "i"
+    and stays while the pointer is on the "i" or the pop-up, closing 150 ms after it leaves both (300 ms before); opened by a click, a tap,
+    Enter or Space it stays until closed.
+  - Its "×" ("Close") or Escape closes it without moving the pointer, and focus goes
+    back to the "i". It sits under the "i" (above it when there is no room below), moved sideways to stay whole on the
+    screen, also at 375 px; it may cover rows while open.
+  - The circle is in the page's grey (6.0:1 light, 7.1:1 dark); the
+    pop-up has the panel's background and text (WCAG 1.4.13).
 - **"Approve All on This Page (N)"** approves the rows on the page shown that the AI tagged with high confidence, never
   words in Han characters alone, and nothing on other pages (it was "Approve All Shown" before pages; a decision keeps
-  the stored value `all_shown`, so older drafts still read "(in a group approval)"). What each button covers is in the
-  bar's "Details" pop-up (below; before round 32, a line under the bar on languages with more than one page). A button
-  for a whole language waits for #162 (Language step: decide dictionaries' languages by their entries, and leave catalogs'
-  scientific names untagged).
+  the stored value `all_shown`, so older drafts still read "(in a group approval)").
+  - What each button covers is in the
+    bar's "Details" pop-up (below; before, a line under the bar on languages with more than one page). A button
+    for a whole language waits for #162 (Language step: decide dictionaries' languages by their entries, and leave catalogs'
+    scientific names untagged).
 - **"Approve Forms with Matching Readings (N)"** approves every undecided row of the fold, shown or not, that is
   written in Han characters alone and whose reading printed beside the characters names the row's language: kana
   or a Hepburn word (Japanese), real pinyin syllables (Chinese), hangul or a Korean romanization (Korean), or kana in
-  the same phrase as the characters (大福もち). The tag must
-  be high or medium confidence; a row with no reading, readings of two languages, or a reading of another language is
-  never included. A reading in a bibliography is not counted (there it often belongs to the next entry); one in a
-  glossary or index is, since the AI's language must match it too. Only rows the AI decided are included: the reading
-  stands as a second check on the AI's language.
+  the same phrase as the characters (大福もち).
+  - The tag must
+    be high or medium confidence; a row with no reading, readings of two languages, or a reading of another language is
+    never included.
+  - A reading in a bibliography is not counted (there it often belongs to the next entry); one in a
+    glossary or index is, since the AI's language must match it too. Only rows the AI decided are included: the reading
+    stands as a second check on the AI's language.
 - **"Approve Forms Decided by Their Printed Reading (N)"** (#132) approves every undecided row of the fold, shown or not,
   that the reading rule decided (#123): Han characters alone with the same reading printed beside every place, and
   no AI answer behind them. Its name says what stands behind it: only the printed reading. A rule decision can be wrong
@@ -656,10 +718,14 @@ Each language fold has up to three buttons (#124, #132).
   away here, so a reviewer who doubts a row decides it on its own first.
 
 Each row approved this way says "Approved: Japanese · ja (in a group approval: matching reading)", "(in a group
-approval: printed reading)" or "(in a group approval)". The server counts a group approval only when the row qualifies for that button, so a draft saved under
+approval: printed reading)" or "(in a group approval)".
+
+The server counts a group approval only when the row qualifies for that button, so a draft saved under
 other rules, or an edited page, can't approve a row the rules leave out: such a row stays to decide. An earlier "Matching Readings" approval of a row
 the reading rule decided no longer counts (it reads "Not reviewed" on "Review Again"), and a button the server doesn't
-know approves nothing. The work order
+know approves nothing.
+
+The work order
 records each one on its form (`group_approval`: the button, the language and the evidence), the review record counts
 them by button (`language_review.bulk_by`), and review.md lists them under "Language Tags". The group buttons are turned
 off with one line in `review/page.html`: `const LANG_BULK = false;`.
@@ -671,20 +737,25 @@ Every save also runs the check: the same rules `decide.py` uses on the AI's repl
 - **Under the field.** A message says what is wrong and what to do, for example "Choose a language from the list, or choose Other and type a language tag such as en-US or haw."
 - **For screen readers,** the field is marked invalid and the message is tied to it, so it is read when the field has focus. When the card's value is not shown (the choice is **Approve**), the message is tied to the card's choices instead. For a section move, only the page box that is wrong is marked.
 - **Not while you type.** A new message waits until you leave the card, or stop typing for about a second, so a half-typed page number is not flagged. Leaving the card (Tab, or a click elsewhere) saves your change at once, so its message shows almost immediately. A problem you fix clears at once.
-- **A table reading that doesn't fit the table.** The check tries the table's header rows and columns, with any title, note, group and repeated header rows the AI read, on the table's real cells. When they don't fit, the card says why and names the row as counted on the page, from 1: "Row 1 is read as a title, note or group row but holds more than one thing". Finish Review waits until the choice is changed or rejected. A PDF audited before the page kept each table's cells is not tested here; the report lists a table that is refused later.
+- **A table reading that doesn't fit the table.** The check tries the table's header rows and columns, with any title, note, group and repeated header rows the AI read, on the table's real cells. When they don't fit, the card says why and names the row as counted on the page, from 1: "Row 1 is read as a title, note or group row but holds more than one thing".
+  - Finish Review waits until the choice is changed or rejected. A PDF audited before the page kept each table's cells is not tested here; the report lists a table that is refused later.
 - **Choices that clash** are a conflict: each card involved shows the message, with links to the others. Examples: two section moves whose pages overlap, a table that is both given headers and flattened, an addition the AI already decided.
 - **Choices you didn't make.** The check can flag one of the AI's choices that you never touched (it judges section moves against the full reading order), or a choice carried over from an earlier session that is no longer accepted. Its message adds "reject it to continue, or change it". **Reject** is on the card.
-- **Alt text on a page scan kept as a picture.** For a figure intake kept because its scan holds more than text, the AI's alt text may not repeat the page's own printed text (20 or more characters), or hold Chinese, Japanese or Korean characters the page's text lacks. The card says which, in one of two texts, each opening with what was found: "This alt text repeats the page's own printed text. This page is a scan kept as a picture: its alt text should describe the picture…", or "This alt text holds Chinese, Japanese or Korean characters that the page's OCR text lacks. The AI must not write the book's text…"; both end with what to do ("Select "Change" and describe the picture, or select "Reject" when the image is only printed text."), with no further line after it. **Finish Review** waits until the alt text is changed or rejected. Alt text you write or change yourself is not checked: the rule limits the AI, not a person (apply.py's check skips it too).
+- **Alt text on a page scan kept as a picture.** For a figure intake kept because its scan holds more than text, the AI's alt text may not repeat the page's own printed text (20 or more characters), or hold Chinese, Japanese or Korean characters the page's text lacks.
+  - The card says which, in one of two texts, each opening with what was found: "This alt text repeats the page's own printed text. This page is a scan kept as a picture: its alt text should describe the picture…", or "This alt text holds Chinese, Japanese or Korean characters that the page's OCR text lacks. The AI must not write the book's text…"; both end with what to do ("Select "Change" and describe the picture, or select "Reject" when the image is only printed text."), with no further line after it.
+  - **Finish Review** waits until the alt text is changed or rejected. Alt text you write or change yourself is not checked: the rule limits the AI, not a person (apply.py's check skips it too).
 - **Choices left out.** A choice the check doesn't accept but that no card holds (for example a page number in one of the AI's deferrals) is listed as left out. It is not applied, as before, and it never stops **Finish Review**.
 
 **The line beside Finish Review** counts what the cards show and the gaps, for example "2 choices need fixing · 1 conflict · 1 gap open". When nothing needs fixing it shows nothing, and
-**Show Details** is hidden. Screen readers announce it only when its words change. It comes with the page, already counted for your saved choices, so the page opens complete ([Page changes](app-run-page.md#page-changes-in-one-step)). **Show Details** beside it lists everything, each with a link to its card (or the **Add** form, for a gap). A gap about particular figures, headings or tables links each one it names to its card ("PDF 1: 373 characters long" goes to that figure's alt text).
+**Show Details** is hidden. Screen readers announce it only when its words change. It comes with the page, already counted for your saved choices, so the page opens complete ([Page changes](app-run-page.md#page-changes-in-one-step)).
+
+**Show Details** beside it lists everything, each with a link to its card (or the **Add** form, for a gap). A gap about particular figures, headings or tables links each one it names to its card ("PDF 1: 373 characters long" goes to that figure's alt text).
 
 **Finish Review refuses** while any choice needs fixing or conflicts: the dialog's button is off. If a choice changed after the dialog opened, Finish says so and leaves the page as it was. Fix the value, or reject the choice.
 
 ## Adding a decision
 
-The cards cover only what the AI decided. **Add a decision** (at the top) is for what it left out. Pick a kind, find the target by text, page or object number, and give a value and an optional note. The addition appears as a card under **Added by you**, where you can change its value or **Remove** it.
+The cards cover only what the AI decided. **Add a Decision** (at the top) is for what it left out. Pick a kind, find the target by text, page or object number, and give a value and an optional note. The addition appears as a card under **Added by You**, where you can change its value or **Remove** it.
 
 In a run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md)), the **Edited by Hand** section opens with a summary of the edit, and has a card for each figure it touched. Its **Add Alt Text** button opens this form.
 
@@ -714,7 +785,8 @@ In the Finish dialog and at **Finish**, the work order as it would be applied is
 
 - **H1:** no element would be an H1, or more than one would. The count combines style mappings and single-element retypes. It is approximate, because the audit lists element counts per style; `review.md` has the exact count after the run.
 - **Tiny glyph images without spoken text (`glyphs_without_text`, #125):** inline glyph images inside running text that have neither spoken text (`/ActualText`), alt text, nor a reviewer decoration override. Its **Add** link opens the Spoken text (glyph in text) form.
-- **Figures without alt text** that are not marked as decoration. A figure past the first request's 100 images gets its alt text from a figure request (see [Files](files.md)). What is left are figures whose figure request did not finish, or every figure past 100 with `FIGURE_PASSES=off` (in an earlier test book that was 443 of 543 figures). The alt texts the figure requests wrote are decisions on the page like any other. The line names the pages, not the objects ("90 figures with no alt text and not marked as decoration, on PDF 26, 27, 34, …"); the object numbers stay in the review record and the logs.
+- **Figures without alt text** that are not marked as decoration. A figure past the first request's 100 images gets its alt text from a figure request (see [Files](files.md)). What is left are figures whose figure request did not finish, or every figure past 100 with `FIGURE_PASSES=off` (in an earlier test book that was 443 of 543 figures). The alt texts the figure requests wrote are decisions on the page like any other.
+  - The line names the pages, not the objects ("90 figures with no alt text and not marked as decoration, on PDF 26, 27, 34, …"); the object numbers stay in the review record and the logs.
 - **Whole-page figures without alt text.**
 - **No document title** once the order is applied: neither the order nor the PDF has one (WCAG 2.4.2). Its **Add** link opens the Document form.
 - **Alt text a reader can't use:** a placeholder ("image", "figure 3", "picture"), a file name ("IMG_2041.jpg"), the caption beside the figure repeated word for word, or more than 300 characters (a longer description belongs in the text or a caption).

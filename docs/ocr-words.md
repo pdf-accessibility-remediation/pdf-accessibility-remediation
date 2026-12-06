@@ -62,7 +62,11 @@ On a page that is mostly Hawaiian, the word sheets can't fix most errors: the ʻ
 
 It is on by default in `run_api.sh`; `PAGE_READS=off` turns it off. In the app, the estimate includes it and Spend sends it. Command-line batches leave it off unless `PAGE_READS=1`.
 
-1. **Which pages.** `audit.py` lists the scanned pages where at least half the words of 4+ letters have Hawaiian shape. Short words such as *he* and *no* have it in English too. Hawaiian-language books have nearly every page listed; English books about Hawaiʻi, with a few names a page, have none (*hawaii3*: 1 of 279 pages over half). The work-order request never sees this list. Other Pacific languages pass the shape test too (Māori, Marquesan, Rapa Nui), so a page is left out when 10% or more of its words (2+ letters) are outside the English list and use a letter Hawaiian lacks (*te*, *whare*, *fiefia*; marks are folded first, so a kahakō read as *ä* counts as *a*). On a real Hawaiian scan (*No ka Hooulu Ana i ke Kalo*, 1911, OCR'd by intake) such words are 0.4–3.9% of each page (OCR misreadings such as *rnaikai*); in other Pacific languages they are 22–70%. Hawaiian text full of loanwords spelled with such letters (*Iesu Kristo*, *Sabati*) is ruled out too, at both levels: the safe direction, since those lines and pages simply keep the document's language.
+1. **Which pages.** `audit.py` lists the scanned pages where at least half the words of 4+ letters have Hawaiian shape. Short words such as *he* and *no* have it in English too.
+   - Hawaiian-language PDFs have nearly every page listed; English PDFs about Hawaiʻi, with a few names a page, have none (*hawaii3*: 1 of 279 pages over half). The work-order request never sees this list.
+   - Other Pacific languages pass the shape test too (Māori, Marquesan, Rapa Nui), so a page is left out when 10% or more of its words (2+ letters) are outside the English list and use a letter Hawaiian lacks (*te*, *whare*, *fiefia*; marks are folded first, so a kahakō read as *ä* counts as *a*).
+   - On a real Hawaiian scan (*No ka Hooulu Ana i ke Kalo*, 1911, OCR'd by intake) such words are 0.4–3.9% of each page (OCR misreadings such as *rnaikai*); in other Pacific languages they are 22–70%.
+   - Hawaiian text full of loanwords spelled with such letters (*Iesu Kristo*, *Sabati*) is ruled out too, at both levels: the safe direction, since those lines and pages simply keep the document's language.
 2. **The reading.** `read_pages.py` sends each page image in its own request, asking for a transcription exactly as printed: the ʻokina as U+02BB, a kahakō only where the page prints one, and never a modern spelling the page doesn't show.
    - It prints the Expected Cost and the Max Estimated Cost (a dense page cost about 3–4 cents with Sonnet 5.5), refuses over `PAGE_READS_MAX_USD` (default 25) or the credit, and asks first unless `AUTO=1`. What it costs counts as this PDF's money (see [What a run may cost](options.md#what-a-run-may-cost)).
    - A page read before with the same model, prompt and image is reused at no cost.
@@ -70,16 +74,16 @@ It is on by default in `run_api.sh`; `PAGE_READS=off` turns it off. In the app, 
    - A page that fails (an error from OpenRouter, no connection, no reply in time) is sent once more, 60 s after "too many requests" (429) and 20 s after anything else.
    - A reply cut off at the output limit (8,000 tokens) is sent once more with twice the room (16,000, never past the model's own output limit; with no more room to give, it isn't sent again).
    - Each retry is sent only when its worst case fits both the page readings' limit (`PAGE_READS_MAX_USD`) and the PDF's (`BOOK_MAX_USD`, with what the PDF has spent), checked and reserved in one step; otherwise the record says which limit had no room. A page is never charged more than twice.
-   - `page_reads_run.json` keeps one finished entry per page, so the work order never gets a page twice: its last reply, when it was sent and finished (`sent_at`, `finished_at`), `cost_usd` with both calls' costs, and `cut_off_retry` when it was sent with twice the room. A reply still cut off is not used, and the page is listed for a person.
+   - `page_reads_run.json` (a working file; `record.json` keeps its summary as `page_reads`) keeps one finished entry per page, so the work order never gets a page twice: its last reply, when it was sent and finished (`sent_at`, `finished_at`), `cost_usd` with both calls' costs, and `cut_off_retry` when it was sent with twice the room. A reply still cut off is not used, and the page is listed for the reviewer.
    - **An interruption** (Ctrl+C in a terminal run of `run_api.sh`, `batch_api.sh` or `read_pages.py`, or an error while pages are out) sends nothing more: no waiting page starts, and the step does not wait for the pages already sent. Those may still be charged. Each is kept under `stopped_in_flight` at its worst case, since its charge isn't known, and counts toward the PDF's limit, never as money spent. So an interruption can cost what the pages already sent cost, at most their worst cases. review.md's run line names any such worst case apart from the cost.
 3. **Each place.** `apply.py` pairs the page's OCR words with the reading's words in order. An OCR word whose reading differs only by its marks (ʻokina, kahakō) gets the reading at that place. A word the OCR split or joined, or garbled too far, stays as the OCR read it. The word's OCR text is then rewritten to the reading; the page image is unchanged. The rules are in [Pairing a page with its reading](#pairing-a-page-with-its-reading).
-4. **A person checks.** The report lists every page read, with its changes, and a CHECK row. AI text is a draft until a person who reads Hawaiian has compared each page with the scan (a decision by the sponsor, #49). The review page shows each reading as a card.
+4. **A reviewer checks.** The report lists every page read, with its changes, and a CHECK row. AI text is a draft until a reviewer who reads Hawaiian has compared each page with the scan (a decision by the sponsor, #49). The review page shows each reading as a card.
 
 On 5 pages of one Hawaiian book, the readings got 1,256 of 1,258 words with marks right (one ʻokina missed; `hoʻi no` read as one word), and added no mark to any of the 2,547 words without one that it paired. On a page printed without ʻokina or kahakō, the reading added none, and kept the printed `ma'u`. Pages in older spelling need no date rule: the reading follows the print. Results on more test books are under [Results on test books](#results-on-test-books).
 
 ## Rewriting the OCR text
 
-The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). Where the OCR layer was written by OCRmyPDF, the word's own text is rewritten. Search, copying, selection and every screen reader then get the printed spelling, Acrobat and Preview included. A person's correction of a page's OCR text ([OCR text review](review-ocr.md), #215) is written the same way, with the same checks.
+The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). Where the OCR layer was written by OCRmyPDF, the word's own text is rewritten. Search, copying, selection and every screen reader then get the printed spelling, Acrobat and Preview included. A reviewer's correction of a page's OCR text ([OCR text review](review-ocr.md), #215) is written the same way, with the same checks, except that a correction much longer than its word is given as spoken text instead, and a page whose OCR text changed since the correction is deferred.
 
 Any other text (another OCR program's layer, a visible font) is wrapped in ActualText instead. ActualText is read by Chrome and by screen readers that use it (NVDA, JAWS), but not reliably in this OCR layer:
 - Acrobat's Read Out Loud skipped, and its selection jumped over, every word wrapped this way on an OCRmyPDF page (#49).
@@ -100,9 +104,9 @@ The page image is unchanged, so `verify.py`'s pixel check holds, and its text ch
 
 ### The readings filter
 
-`decide.py` drops a reading that isn't one word, is the same as the OCR text, or is too different from it. After removing diacritics, the edits from the OCR text to the reading may not pass a third of the reading's length. Changing or dropping a character OCR produces from unknown letters (`i l 1 J ; : t f z` …) counts a quarter.
+`decide.py` drops a reading that isn't one word, is the same as the OCR text, or is too different from it. After removing diacritics, the edits from the OCR text to the reading may not pass a third of the reading's length, or 2 edits for a short word (`lib/workorder_check.py`, which `decide.py` and the review page both use). Changing or dropping a character OCR produces from unknown letters (`i l 1 J ; : t f z` …) counts a quarter.
 
-On an earlier test book (a scanned book on Buddhism), this kept all 593 readings and let through 12 of 570 deliberately mismatched pairs. So the review's table is still checked by a person.
+On an earlier test book (a scanned book on Buddhism), this kept all 593 readings and let through 12 of 570 deliberately mismatched pairs. So the review's table is still checked by the reviewer.
 
 ### Reused replies and fingerprints
 
@@ -131,7 +135,7 @@ OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when o
 
 ### Listing the pages
 
-`lib/pagereads.py` lists the pages, in `_audit/page_reads.json`, with a page image (long side 1,568 px) in `page_reads/`. The listing is not in the digest. `read_pages.py` uses `prompts/page_reading_v1.md`, and adds the readings to the work order as `page_readings` (`[{page, text}]`).
+`lib/pagereads.py` lists the pages, in `_audit/page_reads.json`, with a page image (long side 1,568 px) in `page_reads/`. The listing is not in the digest. `read_pages.py` uses `prompts/page_reading_v1.md`, and adds the readings to the work order as `page_readings` (`[{page, text, kind}]`, kind `cjk` for a [CJK](cjk-ocr.md) page).
 
 ### Pairing a page with its reading
 

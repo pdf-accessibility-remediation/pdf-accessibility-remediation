@@ -2,7 +2,7 @@
 title: Jobs and problems
 parent: The app (browser)
 grand_parent: Review and ship
-nav_order: 2
+nav_order: 5
 ---
 
 # Jobs, problems and restarts
@@ -13,17 +13,19 @@ Every pipeline step the app starts runs as a job. This page explains how jobs wa
 
 **Every button queues a job,** with its own job file and log.
 
-**The jobs check** has two forms (#93): `GET /api/jobs?limit=N` (the newest N, at most 500; 50 by default) and `GET /api/jobs?active=1&seen=<id>,<id>,…`, the home page's. The second returns every job whose status can still change (queued, running, needs-spend, and interrupted while it may be alive after all: no exit recorded and a process group) and every job named in `seen` (job-id characters only, at most 500 ids; unknown ids are ignored), newest first, in the same shape. Both read the job files once per answer, and a job's place in line counts every queued job, not only the ones shown. A page reads each names file (`book-names.json`, `run-names.json`, `books-cache.json`) and each job file at most once, and asks Tesseract for its installed languages (`tesseract --list-langs`) at most once, only when a PDF on it is waiting for its language.
+**The jobs check** has two forms (#93): `GET /api/jobs?limit=N` (the newest N, at most 500; 50 by default) and `GET /api/jobs?active=1&seen=<id>,<id>,…`, the home page's. The second returns every job whose status can still change (queued, running, needs-spend, and interrupted while it may be alive after all: no exit recorded and a process group) and every job named in `seen` (job-id characters only, at most 500 ids; unknown ids are ignored), newest first, in the same shape.
+
+Both read the job files once per answer, and a job's place in line counts every queued job, not only the ones shown. A page reads each names file (`book-names.json`, `run-names.json`, `books-cache.json`) and each job file at most once, and asks Tesseract for its installed languages (`tesseract --list-langs`) at most once, only when a PDF on it is waiting for its language.
 
 **Runs at once:**
 - Up to `max_jobs` (3) single runs go at once, oldest first.
 - A batch's estimates have their own `batch_estimate_jobs` (10) places, so a batch of ten PDFs is estimated at once while single runs keep their three.
 - A batch runs alone. A queued batch starts only when no counted job runs, and holds every job queued after it until then, so nothing is passed over and nothing waits forever.
-- A single run of a book over 1,000 pages runs alone too, in the same way (#167): each step keeps about 0.8 MB a page in memory, so three such books at once could outgrow a 16 GB machine. The page count is read once, when the job is made: from the PDF the job names, or, when it names none (an "Apply session N" whose input is a copy, say), from the run folder's record, intake or digest. Only a PDF or run folder inside the app's own folders (runs, samples, uploads, jobs) is read for it.
+- A single run of a PDF over 1,000 pages runs alone too, in the same way (#167): each step keeps about 0.8 MB a page in memory, so three such PDFs at once could outgrow a 16 GB machine. The page count is read once, when the job is made: from the PDF the job names, or, when it names none (an "Apply session N" whose input is a copy, say), from the run folder's record, intake or digest. Only a PDF or run folder inside the app's own folders (runs, samples, uploads, jobs) is read for it.
 
 These counts can be changed on the [Settings page](home-settings.md) while the app runs. A job already running keeps going; the new count decides what starts next.
 
-Others wait in line, under "Runs in Progress" as "Waiting to Start". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review Again"'s apply runs inside its own review process after "Finish Review", so it is never queued and can run beside a batch.
+Others wait in line, under "Running or Open" as "Waiting to Start". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review Again"'s apply runs inside its own review process after "Finish Review", so it is never queued and can run beside a batch.
 
 - **An open review page waits on a person,** so it does not count until it is past Finish (applying).
 - **One job at a time per run.** A second click is refused with the reason: another job for this run is waiting or running, or a review started from a terminal holds the run.
@@ -33,7 +35,7 @@ Others wait in line, under "Runs in Progress" as "Waiting to Start". Each card s
 ## When something goes wrong
 
 - **A refusal before anything starts** (the run is busy, no original found, nothing to apply): a message under the buttons, and focus moves to it. Nothing was started.
-- **A job that fails:** its card says **Failed**, with the reason in the command's own words, for example "Apply (no model) failed: the current result is unchanged; the session stays finished". Its exit code and where its log is saved are inside a folded **Details**, never in plain view, on its card and in Previous Jobs. The button to use next is in the panel (**Apply** for a failed apply).
+- **A job that fails:** its card says **Failed**, with the reason in the command's own words, for example "Apply (no model) failed: the current result is unchanged; the session stays finished". Its exit code and where its log is saved are inside a folded **Details**, never in plain view, on its card and in Previous Jobs. The button to use next is in the panel (**Try Again** for a failed apply).
 - **A designed stop is never a failure.** An estimate that stopped to ask the language of the scanned pages reads "stopped to ask the language of the scanned pages". A run whose intake stopped the PDF for a reviewer (no page to tag, a password, PDF 2.0) reads "stopped for a person". Neither is shown or counted as Failed, and the run page says why.
 - **A run started from the home page** that stops shows its reason in plain words, what the person can do, and a folded **Details** with the step, the exit code, the tool's own line, the record and the log ([The home page](home-runs.md#when-a-run-stops)). This widens "no log lines" to that one folded line.
 - **An error in the app itself:** one line on the page ("The app hit an error and couldn't do this. Try again; if it happens again, tell whoever looks after the app."). The details go to the app's own log, which the page doesn't name.
@@ -44,10 +46,10 @@ Others wait in line, under "Runs in Progress" as "Waiting to Start". Each card s
 ### A job that stopped without finishing
 
 When the machine restarted or the job was killed, the job reads **Interrupted**, with what is left, read from the run on disk, not from the job:
-- an apply that stopped partway: **Apply** finishes it. It may apply the session again; previous results stay in `reviews/versions/`.
-- a session finished and not applied: **Apply**
+- an apply that stopped partway: **Try Again** finishes it. It may apply the session again; previous results stay in `reviews/versions/`.
+- a session finished and not applied: **Try Again** applies it (on a finished run, **Apply Session N**)
 - an apply that finished on its own after the app lost track of it: **Done (the app lost track of the job)**
-- a review stopped before Finish: **Continue review** carries on with the open session
+- a review stopped before Finish: **Continue Review** carries on with the open session
 
 ### A run someone else is working on
 
@@ -59,8 +61,8 @@ When that other review is a review page the app didn't start (a terminal's `--re
 
 | What was happening | After Ctrl+C on the app (or a crash) and a new start |
 |---|---|
-| A review page that this app opened, before Finish | It gets Ctrl+C, as in a terminal. The session stays open, and **Continue review** carries on with it. See [Saved choices after a stop](#saved-choices-after-a-stop) |
-| A review page, after an app crash | It may still be running. The panel shows **Open the review page** and **Stop reviewing** for it |
+| A review page that this app opened, before Finish | It gets Ctrl+C, as in a terminal. The session stays open, and **Continue Review** carries on with it. See [Saved choices after a stop](#saved-choices-after-a-stop) |
+| A review page, after an app crash | It may still be running. The panel shows **Open the Review Page** and **Stop Reviewing** for it |
 | A review past Finish, or any other running job | It carries on and finishes; its end is written to its job file. After the new start, the page shows it |
 | A job killed or cut off by a restart | **Interrupted**, with what is left (above) |
 | Jobs waiting in line | They stay queued and start in order after the new start |
@@ -102,7 +104,9 @@ The job file records the whole environment each command was given.
 - A review started from a terminal holds `reviews/.lock`.
 - A second app started with `--port` runs the start-up step that turns queued paid jobs into "Waiting for a new estimate", including the first app's. That fails safe: nothing is sent, and a new estimate goes on.
 - **Apply after Finish:** when the review page closes with its `review.json` written, the app's dispatcher starts `run_api.sh`'s second call. A first review leaves `workorder.ai.json` and no `record.json` yet.
-- **Draft with the AI:** the one other paid job (`spend`, kind `handedit_check`). Its estimate job is free (`ai-estimate`, `handedit_check.py --dry-run`); the paid job gets `AUTO=1`, `MAX_USD` and `BOOK_MAX_USD` from the estimate shown, and only through `webapp/spend.py` (`jobs.paid_rule`). In test mode it uses the saved reply `<test_reply_dir>/handedit_check.txt` and sends nothing. **Ask the AI for More** (#179) is the same pair of jobs with `ask: true` (`ai-estimate` with `--asks … --dry-run`, then a `spend` of kind `handedit_ask`, test reply `handedit_ask.txt`), and its Spend is refused unless the posted requests equal the estimate's own.
+- **Draft with the AI:** another paid job (`spend`, kind `handedit_check`); **Ask the AI for More** is a `spend` job too (kind `handedit_ask`), and **Ask the AI Again** is the third paid kind (`ai-retry`).
+  - Its estimate job is free (`ai-estimate`, `handedit_check.py --dry-run`); the paid job gets `AUTO=1`, `MAX_USD` and `BOOK_MAX_USD` from the estimate shown, and only through `webapp/spend.py` (`jobs.paid_rule`). In test mode it uses the saved reply `<test_reply_dir>/handedit_check.txt` and sends nothing.
+  - **Ask the AI for More** (#179) is the same pair of jobs with `ask: true` (`ai-estimate` with `--asks … --dry-run`, then a `spend` of kind `handedit_ask`, test reply `handedit_ask.txt`), and its Spend is refused unless the posted requests equal the estimate's own.
 - **Bring Back an Edited PDF:** each download of the current version is logged in the run's `hand_edits.json`. The upload goes to `uploads/.edited/` (made when needed; gitignored), under a cleaned name: a different file never replaces one already there, and the same file keeps its name. It stays there after the import, which keeps its own copy in the new run. Then the app runs `handedit.py import <run> <file> --by … --note … --label handedit-<date>-<time>` as a job.
 
 **Is a job still running?** The app looks for the job's own command (its process id, recorded by the job's wrapper), and for any process of the job's group whose command line is this job's: the wrapper with the job's id, or the command's script with the run folder. Paths are compared as the filesystem compares them (`~/downloads` and `~/Downloads` are one folder on a Mac).

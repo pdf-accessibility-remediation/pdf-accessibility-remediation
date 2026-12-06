@@ -61,8 +61,8 @@ def P(R):
             'work': os.path.join(b, 'work'), 'promoting': os.path.join(b, 'promoting.json'),
             'items': os.path.join(b, 'review_items.json'), 'draft': os.path.join(b, 'review_decisions.json')}
 
-CLEARED = ('This book\'s working files were cleared after it shipped, so it can\'t be changed here. To work on it again, start a new '
-           'run of the book from the home page.')
+CLEARED = ('This PDF\'s working files were cleared after it shipped, so it can\'t be changed here. To work on it again, start a new '
+           'run of the PDF from the home page.')
 
 def not_cleared(R):
     """Refused when the run's working files were cleared (or a clear is under way: release/cleared.json in either state;

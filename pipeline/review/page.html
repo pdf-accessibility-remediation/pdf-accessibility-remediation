@@ -48,12 +48,16 @@ textarea { width: 100%; max-width: 100%; min-height: 3.2em; resize: vertical; } 
 a.btnlink { display: inline-block; font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; }
 a.btnlink:hover, button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }   /* R1: no underline on hover */
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 82%, var(--ink)); }
-#title { display: inline-block; vertical-align: middle; margin-right: 12px; } #home { vertical-align: middle; margin: 0 0 8px; }   /* R4: spaced, touching nothing */
+#title { display: inline-block; vertical-align: middle; margin-right: 12px; } #home, #backTop { vertical-align: middle; margin: 0 8px 8px 0; }   /* R4: spaced, touching nothing */
 #back { margin: 0; }
+/* #203: while the header is hidden, its two ways out stay at the window's top right, beside Show Header */
+.hdr-mini { position: fixed; top: 8px; right: 16px; z-index: 6; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.hdr-mini[hidden] { display: none; } .mini-links { display: contents; }
+.hdr-mini a.btnlink, .hdr-mini button { font-size: 13px; padding: 3px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
 /* Hide Header at the header's bottom right; while hidden, Show Header at the window's top right */
 .hdr-foot { display: flex; align-items: flex-end; gap: 12px; margin-top: 6px; }
 #hideHdr { margin-left: auto; font-size: 13px; padding: 3px 10px; }
-#showHdr { position: fixed; top: 8px; right: 16px; z-index: 6; font-size: 13px; padding: 3px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+#showHdr { font-size: 13px; padding: 3px 10px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }   /* placed by .hdr-mini (#203) */
 header.top[hidden], #showHdr[hidden] { display: none; }
 /* the notepad: the session's notes beside the page (not modal), moved by its title bar, resized from its corner */
 dialog.npad { position: fixed; margin: 0; padding: 0; inset: auto; width: min(420px, 92vw); height: 280px; min-width: 220px; min-height: 140px;
@@ -374,14 +378,19 @@ const cardAdds = () => state.additions.filter(a => a.kind !== 'language_form'); 
 let view = 'priority', finished = false;
 let draftPoll = null, draftBasis = null, draftStale = false, draftLast = null;   // Build a Draft PDF (below)
 const RETURN_TO = DATA.return_to || null;             // the app's run page (review_workorder.py --return-to), else the terminal
-if (RETURN_TO) { const b = document.getElementById('back'); b.hidden = false; b.querySelector('a').href = RETURN_TO.split('?')[0]; homeLink(); }
-// "Home Page" in the header line, after the title's page count (#45 P5): the app's home page, on the run page's own origin
-// (--return-to is checked to be http://127.0.0.1:<port>/… or http://localhost:<port>/…)
+if (RETURN_TO) { document.getElementById('back').hidden = false; homeLink(); }
+// "Back to the Run Page", then "Home Page", in the header line after the title's page count (#45 P5; #203: the order of the
+// Accessibility Evaluation page, and the bottom of the header keeps only the note): the app's run and home pages, on the
+// run page's own origin (--return-to is checked to be http://127.0.0.1:<port>/… or http://localhost:<port>/…). A copy of
+// both sits beside "Show Header" while the header is hidden.
 function homeLink() {
   let o; try { o = new URL(RETURN_TO).origin; } catch (e) { return; }
   if (document.getElementById('home')) return;
-  const a = document.createElement('a'); a.href = o + '/'; a.className = 'btnlink'; a.id = 'home'; a.textContent = 'Home Page';
-  document.getElementById('title').insertAdjacentElement('afterend', a);
+  const link = (href, text, id) => { const a = document.createElement('a'); a.href = href; a.className = 'btnlink'; if (id) a.id = id; a.textContent = text; return a; };
+  const back = RETURN_TO.split('?')[0];
+  document.getElementById('title').insertAdjacentElement('afterend', link(back, 'Back to the Run Page', 'backTop'));
+  document.getElementById('backTop').insertAdjacentElement('afterend', link(o + '/', 'Home Page', 'home'));
+  const mini = document.getElementById('miniLinks'); mini.append(link(back, 'Back to the Run Page'), link(o + '/', 'Home Page'));
 }
 const NEXT = RETURN_TO ? 'the run page' : 'the terminal';
 
@@ -1033,7 +1042,7 @@ if (OCR_ONLY) {                                        // the OCR section alone:
   document.getElementById('title').textContent = 'OCR Text Review · ' + DATA.book + ' · ' + DATA.pages + ' pages';
   document.title = 'OCR Text Review';
   const back = document.getElementById('back');
-  if (!back.hidden) { back.innerHTML = '<a href="' + esc(RETURN_TO.split('?')[0]) + '" class="btnlink">Back to the Run Page</a> (this page stays open until you close it here or there)'; homeLink(); }
+  if (!back.hidden) { back.textContent = 'This page stays open until you close it here or on the run page.'; homeLink(); }
   [document.getElementById('sessionName').closest('span'), document.getElementById('progress').parentNode, document.querySelector('.show'),
    document.getElementById('addBtn'), document.getElementById('draftBtn'), document.getElementById('draftLine'), document.getElementById('saveState'), document.getElementById('checkLine'), document.getElementById('finish'),
    document.getElementById('this-session'), document.getElementById('cards')].forEach(x => { x.hidden = true; });
@@ -1864,7 +1873,7 @@ function setTop() {                                    // the sticky header's he
 // Hide Header / Show Header: the choice is kept in this browser; each button says whether the header is shown (aria-expanded)
 const hideHdr = document.getElementById('hideHdr'), showHdr = document.getElementById('showHdr');
 function setHeader(shown, focus) {
-  header.hidden = !shown; showHdr.hidden = shown;
+  header.hidden = !shown; showHdr.hidden = shown; document.getElementById('hdrMini').hidden = shown;
   hideHdr.setAttribute('aria-expanded', String(shown)); showHdr.setAttribute('aria-expanded', String(shown));
   try { localStorage.setItem('review:header', shown ? 'shown' : 'hidden'); } catch (e) {}
   setTop();
@@ -3308,7 +3317,7 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
 </script>
 </head>
 <body>
-<button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" hidden>Show Header</button>
+<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks" class="mini-links"></span><button type="button" id="showHdr" class="hdr-toggle" aria-expanded="false" aria-controls="top" hidden>Show Header</button></div>
 <header class="top" id="top">
   <h1 id="title" tabindex="-1">Work Order Review</h1>
   <div class="row">
@@ -3336,7 +3345,7 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
   <div id="draftLine" class="draft-line" aria-live="polite" hidden></div>
   <div id="msg" role="status"></div>
   <div id="session" hidden></div>
-  <div class="hdr-foot"><p id="back" hidden><a href="" class="btnlink">Back to the Run Page</a> (this review stays open; continue it from there)</p>
+  <div class="hdr-foot"><p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>
   <button type="button" id="hideHdr" class="hdr-toggle" aria-expanded="true" aria-controls="top">Hide Header</button></div>
 </header>
 <!-- the session's notes as a notepad beside the page: the same note as the Session Notes box (typing in either updates both) -->

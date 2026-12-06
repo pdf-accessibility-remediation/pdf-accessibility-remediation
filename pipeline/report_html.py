@@ -118,7 +118,7 @@ button.ftb { font: inherit; font-size: 13px; color: var(--accent); background: n
              display: inline-block; min-height: 24px; min-width: 24px; line-height: 24px; vertical-align: baseline; }   /* WCAG 2.5.8 target size */
 button.ftb .tri::before { content: "▸"; display: inline-block; width: 1em; }      /* closed */
 button.ftb[aria-expanded="true"] .tri::before { content: "▾"; }                    /* open */
-.hit, .hit:focus { outline: 2px solid var(--accent); outline-offset: 1px; }   /* where a Details or § link landed: kept while it has focus */
+.hit, .hit:focus { outline: 2px solid var(--accent); outline-offset: 1px; }   /* where a Details link landed: kept while it has focus */
 @media (max-width: 640px) { main { padding: 10px; } .chart { grid-template-columns: 1fr; } }
 /* the accessibility evaluation: a summary per part, its full results in the notes box (print: in place) */
 .mc .mcpart { margin: 8px 0 12px; } .mc .mcpart > p { margin: 4px 0; } .mc ul.mcfail { margin: 4px 0; }
@@ -651,7 +651,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
             hb = next((b for b in blocks if iid and any(i_ == iid for i_, _ in b['items'])), None) or by_anchor.get(w['anchor'])   # where it lands
             hn = re.match(r'(\d+)\. ', hb['title']) if hb else None
             link = (f'<a href="#{E(hb["anchor"] if hb else w["anchor"])}"' + (f' data-item="{E(iid)}"' if iid else '')
-                    + f'>{"§" + hn.group(1) + " " if hn else ""}Details<span class="vh">: {E(x["text"])}'
+                    + f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">: {E(x["text"])}'
                     + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
             B.append(f'<tr data-kind="{x["kind"]}"><td>{E(x["text"])}</td><td><span class="tag {x["kind"]}">{E(KIND[x["kind"]])}</span></td>'
                      f'<td>{page_links(E(x["pages_text"])) or "see the details"}</td><td class="nw">{link}</td></tr>')

@@ -1,4 +1,4 @@
-"""test_clear.py: "Clear This Book's Files" (#45, review/clear.py; 03 §10) on synthetic shipped runs only: the gate, each
+"""test_clear.py: "Clear This PDF's Files" (#45, review/clear.py; 03 §10) on synthetic shipped runs only: the gate, each
 condition alone; exactly the listed files deleted (PDFs and images at named places, versions/ai's PDF included), every
 record kept; release/cleared.json planned → done; a clear that stopped partway finished by re-hashing; every change
 refused afterwards in the pipeline layer; the shipped copy still downloads (02 B2); the download record. No book, no model.

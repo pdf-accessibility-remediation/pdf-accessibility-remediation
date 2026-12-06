@@ -240,7 +240,7 @@ class Page:
 def test_the_lighter_check_announces_what_todays_check_announces(setup):
     """Review 02 H1: queued→done, running→failed, needs-spend→superseded (Dismiss), interrupted→done, interrupted→running→done,
     and a needs-spend job that appears after the first check: each is announced exactly as the full list announces it,
-    and "Runs in Progress" lists the same jobs in the same order."""
+    and "Running or Open" lists the same jobs in the same order."""
     s = settings(setup)
     old = mk(s, 1, 'spend', 'a/r0', 'done', exit=0, paid=True)
     A = mk(s, 2, 'estimate', 'a/r1', 'queued'); B = mk(s, 3, 'spend', 'a/r2', 'running', paid=True)

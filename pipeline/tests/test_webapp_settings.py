@@ -150,7 +150,7 @@ def test_the_page_markup(setup):
     for k in config.EDITABLE:
         fid = 'st-' + k.replace('.', '-')
         assert f'<label for="{fid}">' in page and f'id="{fid}-err"' in page and f'{fid}-err"' in page.split(f'id="{fid}"')[1].split('>')[0]
-    assert PF.CEILING_LINE.replace("'", '&#x27;') in page and 'Reset to Defaults' in page and 'Check Again' in page
+    assert PF.CEILING_LINE.replace("'", '&#x27;') in page and 'Reset to Defaults' in page and 'Check Credit Again' in page and 'Default Settings</h2>' in page
     assert 'None' not in page and 'unknown' not in page and 'settings.json' not in page
     assert 'No setting has been changed on this page yet.' in page
     PF.change(s, 'max_jobs', 6)

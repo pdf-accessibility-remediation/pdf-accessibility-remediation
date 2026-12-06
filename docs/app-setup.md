@@ -2,7 +2,7 @@
 title: Setup, settings and security
 parent: The app (browser)
 grand_parent: Review and ship
-nav_order: 3
+nav_order: 7
 ---
 
 # Setup, settings and security
@@ -33,7 +33,7 @@ Settings come from one place, read in this order (later wins):
 | `port` | `8760` | The app's port. The review pages use 8765–8784, as from the terminal |
 | `runs`, `samples`, `uploads` | `../runs`, `../samples`, `../uploads` | The folders, relative to `pipeline/` (or absolute). See [The folders](#the-folders) |
 | `jobs` | `../runs/.app` | The job files, their logs, and the app's own small files |
-| `max_jobs` | `3` | How many single runs go at once. Open review pages do not count until they apply. A batch runs alone, and so does a single run of a book over 1,000 pages |
+| `max_jobs` | `3` | How many single runs go at once. Open review pages do not count until they apply. A batch runs alone, and so does a single run of a PDF over 1,000 pages |
 | `batch_jobs` | `10` | How many PDFs of a started batch are in progress at once (batch_api.sh's `JOBS`). Subject to change once the hardware limits are measured |
 | `batch_estimate_jobs` | `batch_jobs` | How many PDFs of a batch are estimated at once. When it is not set, it takes `batch_jobs`, as before the two were separate settings |
 | `max_books_per_batch` | `50` | The most PDFs "New Batch" accepts. batch_api.sh in a terminal has no cap |
@@ -92,7 +92,9 @@ The app's own tests do not weaken this: they unset `VERAPDF` and give, through `
 - **Only `127.0.0.1`.** No logins, no access from other computers. The settings keep the host and the folders in one place for a shared machine later.
 - **Only the app's own pages can act:** every request must name the app as its host, and every button's request must be JSON from the app's own pages.
 - **No framing:** every response of the app, and of the review page, says it may not be shown inside another page (`X-Frame-Options: DENY`, `Content-Security-Policy: frame-ancestors 'none'`). So another site cannot frame a run page and trick a click on a button.
-- **Scripts:** a run page (and any report page the app serves) runs only the app's own scripts, the app's own one-line calls to them (a fixed set of nine, see [Page changes in one step](app-run-page.md#page-changes-in-one-step)) and the page's one other inline script (the report's), each inline script identified by its sha256 when it is served. A `javascript:` link in a report's text, or any other script, does not run (and report_html.py no longer makes such a link live in the first place: only "#…", http:, https: and relative paths). review.html on disk is unchanged; opened as a file it has no such policy, and no buttons.
+- **Scripts:** a run page (and any report page the app serves) runs only the app's own scripts, the app's own one-line calls to them (a fixed set of nine, see [Page changes in one step](app-run-page.md#page-changes-in-one-step)) and the page's one other inline script (the report's), each inline script identified by its sha256 when it is served.
+  - A `javascript:` link in a report's text, or any other script, does not run (and report_html.py no longer makes such a link live in the first place: only "#…", http:, https: and relative paths).
+  - review.html on disk is unchanged; opened as a file it has no such policy, and no buttons.
 - **Files:** only the files the run's pages need are served, and nothing outside the runs folder (never `.env`).
 
 ## Acrobat
@@ -117,7 +119,7 @@ Acrobat or Acrobat Reader on this computer:
 
 ## Move to Trash
 
-**Move to Trash** never deletes anything, and **Put Back** in the home page's Trash view brings an item back (#96). [The home page](home-workspace.md#move-to-trash) says where the buttons are, what each confirmation says and [what Put Back restores](home-workspace.md#putting-things-back).
+**Move to Trash** never deletes anything, and **Put Back** in the home page's Trash view, or **Undo** right after a move, brings an item back (#96). How to use them, what each confirmation says, when a move is refused and what Put Back restores are in [Finding your way](home-workspace.md#move-to-trash). This section is for whoever looks after the app: where the items go, and what to do when the app can't put one back.
 
 **Where things go:** the macOS Trash (`~/.Trash`), moved there whole by renaming, never copied then deleted. When the Trash is on another disk than the app's folders, the move is refused. Names in the Trash:
 - a single run: `<short name> - <run label>`, for example `ilokano - First-pass-March`
@@ -127,7 +129,7 @@ Acrobat or Acrobat Reader on this computer:
 
 A name already in the Trash gets " 2", " 3"…, before a PDF's ".pdf": "ilokano 2.pdf", with its note "ilokano 2.json".
 
-**Putting things back is done in the app** (#96): **Put Back** in the Trash view, or **Undo** in the message right after a move. Finder's own **Put Back** doesn't know items the app moved, because Finder only remembers its own moves.
+**Finder's own Put Back** doesn't know items the app moved, because Finder only remembers its own moves. Use the app's.
 
 **Uploading the PDF again also works,** for a PDF emptied from the Trash: **Choose PDFs** on the home page. The app finds it by its sha256, so its runs can "Review Again" again, and a run that was waiting for "Start Remediation" (or "Get a New Estimate") goes on with the copy, its estimate unchanged. A different file name is fine: the copy's sha256 is read again before it is used, and the result is named after the copy's file name.
 
@@ -140,8 +142,6 @@ The app finds a folder or PDF dragged back at once: a run is listed again, and a
 
 **Only what the home page lists can be moved:** a run folder (never `runs/.app` or another folder whose name starts with "."), a batch folder, a PDF in the uploads folder.
 
-**When a move is refused:** while anything affected is processing, waiting to start or waiting for a new estimate, has a review page open, or sits between "Finish Review" and its apply. A PDF is also refused while any job's command names it. The confirmation then says why, and nothing moves.
-
 ## For developers
 
 ### Move to Trash internals
@@ -153,9 +153,14 @@ The app finds a folder or PDF dragged back at once: a run is listed again, and a
   - a whole batch: `books` (the PDFs' names), `saved`, and `given_back` (where a saved batch's PDFs went in the upload list)
 - **Put Back** (`trash.put_back`) appends `{"what": "put-back", "move": <id>, …}`. A move put back leaves the Trash view, and `moved_pdf` no longer reports its PDF as moved.
 - **Put Back's checks,** made again under the lock: the item is in the Trash under its logged name and is the same item; its old place is free and inside the app's current folders; no job uses its name (a batch's queued summary job doesn't count); a PDF's sha256 is the logged one and no upload has the same content; a batch's PDFs wait for their batch; a saved batch's PDFs are all in the upload list. A PDF taken from a batch before #96 is refused (no `books`).
-- **Put Back's steps:** each item renamed back (a batch's PDF also gets its files back from `_batch-files/`, which goes); the plain name restored, unless a name was set meanwhile; a partial move's lines back in their places (`batches.restore_books`), its entries out of `trashed.json` (removed when empty), and the summary job; a saved batch's PDFs taken out of the upload list as New Batch took them (moved, or copied when an older run still reads the upload) and given their own file names again; linked runs' pages drawn again; the home page's cache refreshed. An error renames back into the Trash whatever moved.
+- **Put Back's steps:** An error renames back into the Trash whatever moved. The steps:
+  - each item renamed back (a batch's PDF also gets its files back from `_batch-files/`, which goes)
+  - the plain name restored, unless a name was set meanwhile
+  - a partial move's lines back in their places (`batches.restore_books`), its entries out of `trashed.json` (removed when empty), and the summary job
+  - a saved batch's PDFs taken out of the upload list as New Batch took them (moved, or copied when an older run still reads the upload) and given their own file names again
+  - linked runs' pages drawn again; the home page's cache refreshed
 - The run's job files stay in `runs/.app/jobs/`. The home page lists folders, so nothing shows for a moved run.
 - **Locks:** `runs/.app/trash.lock` is held around every move and every Put Back, not only the log's writes (#96), so a move and a Put Back never interleave; it is re-entrant in a thread and the first in the order. Then the names lock, the uploads lock and a batch record's lock; each run's record lock is taken once, in path order, around its move, and last.
-- A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Run the Unfinished PDFs Again" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
+- A partial batch move rewrites the app's list of PDFs (`runs/.app/batches/<label>.books.txt`) and record, so "Get New Estimates for the Unfinished PDFs" or a `RETRY=1` never sends a PDF that is in the Trash. Any estimate of the batch is stale from then on, because its fingerprint covers the PDFs it was made for.
 
 Opened as a file, `review.html` has had no terminal command since 2026-10-29; the command is in [Reviewing the work order](review-step.md).

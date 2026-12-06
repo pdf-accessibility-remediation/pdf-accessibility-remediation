@@ -225,7 +225,8 @@ def test_the_panel_has_the_button_the_dialog_and_the_links():
     assert '<input type="file" id="pp-bring-file" accept="application/pdf,.pdf">' in p and "'Uploading… '" in p and 'xhr.abort()' in p
     assert 'uploads folder' not in p                                                 # the person never sees a folder (app-run-page.md)
     assert 'data-act="bring-start"' in p and '{ resume: b.dataset.label }' in p
-    assert 'Open the Edited Run' in p and "tc('Edited copies')" in p and 'Made from an edited copy of run ' in p
+    assert 'Open the Edited Run' in p and '<h3 id="pp-g-copies">Edited Copies</h3>' in p and 'Made from an edited copy of run ' in p
+    assert "esc('Open Run ' + he.parent.label)" in p and '>Start This Copy</button>' in p and 'brought back but not run yet' not in p   # #203
 
 # ------------------------------------------------------------------ a download of the current version, logged as an export
 def test_a_current_pdf_download_is_logged_as_an_export(mapp):
@@ -246,10 +247,10 @@ def test_a_log_that_cannot_be_written_never_stops_the_download(mapp):
 
 def test_a_cleared_book_is_never_brought_back_or_started(setup):
     s = settings(setup); R = finished_run(setup); upload(setup)
-    (R / 'release').mkdir(); (R / 'release' / 'cleared.json').write_text(json.dumps({'state': 'done'}))   # "Clear This Book's Files"
+    (R / 'release').mkdir(); (R / 'release' / 'cleared.json').write_text(json.dumps({'state': 'done'}))   # "Clear This PDF's Files"
     with pytest.raises(ValueError, match='were cleared'): runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n')
     with pytest.raises(ValueError, match='were cleared'): runs.resume_bring_back(s, 'book/r1', str(R), 'cold')
-    assert "s.cleared ? ' · brought back but not run; this book" in src('webapp/panel.js')     # and the panel offers no Start
+    assert "s.cleared ? ' · this PDF\\'s files were cleared, so it can\\'t be started'" in src('webapp/panel.js')     # and the panel offers no Start
 
 # ------------------------------------------------------------------ the upload (POST /api/run/<run>/upload, raw PDF bytes)
 def put(port, path, data, name='edited.pdf', ctype='application/pdf', length=None, origin=None, ours=True):
@@ -313,3 +314,7 @@ def test_the_panel_and_jobs_of_an_edited_run_never_credit_the_ai(setup):
     assert runs.start_first_review(s, 'book/he', str(W), 8123)['what'] == 'Review the edited PDF'
     p = src('webapp/panel.js')
     assert "s.no_model ? 'Start Over from the Beginning'" in p and "s.no_model ? 'the beginning'" in p
+    assert runs.waiting_state(s, 'book/he', str(W))['no_model'] is True                  # #203: its waiting page says so too
+    assert "s.no_model ? 'The edited PDF is waiting for your review.'" in p and "(s.no_model ? 'The edited PDF is' : 'The AI\\'s decisions are')" in p
+    W2 = setup / 'runs' / 'book' / 'ai'; W2.mkdir(); (W2 / 'workorder.ai.json').write_text('{}'); (W2 / 'run.json').write_text('{}')
+    assert runs.waiting_state(s, 'book/ai', str(W2))['no_model'] is False               # a run the AI decided keeps its words

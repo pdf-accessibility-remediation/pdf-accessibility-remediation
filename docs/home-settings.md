@@ -1,8 +1,8 @@
 ---
 title: Settings
-parent: The home page (new runs and batches)
+parent: The app (browser)
 grand_parent: Review and ship
-nav_order: 4
+nav_order: 6
 ---
 
 # Settings
@@ -31,7 +31,7 @@ The app compares every estimate with these limits, in US dollars. "Start Remedia
 
 These are the app's own checks. The firm ceiling is the credit limit set on the app's OpenRouter key, which the key's owner sets on OpenRouter. The page says so beside the limits.
 
-A batch over its limit can start after the limit is raised: raise **Per Batch** on this page, then select "Get a New Estimate" on the batch page.
+A batch over its limit can start after the limit is raised: raise **Per Batch** on this page, then go back to the batch page: it checks the batch against the new limit each time it is shown.
 
 ## Runs at the same time
 
@@ -51,11 +51,11 @@ The page shows this computer's cores and memory. When an allowed number is highe
 
 ## AI credit
 
-The page shows the credit left on the app's OpenRouter key, from the last check. **Check Again** reads it now. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
+The page shows the credit left on the app's OpenRouter key, from the last check. **Check Credit Again** reads it now. Checking is free and sends nothing from any PDF. The key itself is never shown and can't be changed here.
 
 ## Reset to Defaults and the record of changes
 
-**Reset to Defaults** puts every value back as the app was set up, after you confirm. "Changes Made Here", at the bottom of the page, lists the latest 20 changes: the date, the setting, and its old and new values. A reset is listed too, one line for each setting it changed.
+Under **Default Settings**, **Reset to Defaults** puts every value back as the app was set up, after you confirm ("Reset Every Setting to Its Default?"). "Changes Made Here" scrolls sideways in its own box on a narrow window. "Changes Made Here", at the bottom of the page, lists the latest 20 changes: the date, the setting, and its old and new values. A reset is listed too, one line for each setting it changed.
 
 ## For developers
 

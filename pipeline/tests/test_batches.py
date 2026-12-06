@@ -122,7 +122,12 @@ def test_again_estimates_only_the_unfinished(two):
 
 def test_the_review_page_links_home():
     p = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "a.textContent = 'Home Page'" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page
+    assert "link(o + '/', 'Home Page', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page
+    # #203: "Back to the Run Page" then "Home Page" in the header line, as on the evaluation page; a copy of both beside
+    # "Show Header" while the header is hidden; the header's foot keeps only the note
+    assert p.index("link(back, 'Back to the Run Page', 'backTop')") < p.index("link(o + '/', 'Home Page', 'home')")
+    assert '<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks"' in p and "document.getElementById('hdrMini').hidden = shown;" in p
+    assert '<p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>' in p
 
 def test_the_forms_send_what_the_routes_read(two):
     """New Run's form sends `book` (one key), New Batch's `books` (a list): home.js turns only a field named "books" into a
@@ -388,6 +393,17 @@ def test_the_dashboard_lists_each_edited_copy_with_its_state(setup, finished_two
         ('done', 'finished', 'finished', '/run/low/done/'), ('wait', 'waiting for its review', 'waiting for its review', '/run/low/wait/'),
         ('cold', 'not started', 'not started', None), ('gone', 'removed', 'its folder is no longer there', None)]
     assert rows['high']['edited'] == []
+
+def test_the_dashboard_offers_a_new_run_only_when_its_pdf_can_be_found(setup, finished_two):
+    """#203: a row's "New Run of This PDF" (batch.js reads new_run): its own copy, or a sha256 whose PDF is not in the
+    Trash; a row with neither is not offered it (the home page's own check, home.can_new_run)."""
+    s = settings(setup); low = setup / 'runs' / 'batches' / 'fb' / 'low'
+    (low / 'source').mkdir(); (low / 'source' / 'low.pdf').write_bytes(b'%PDF-1.7')
+    finished_two[1]['key'] = 'c' * 64
+    rows = {r['name']: r for r in BT.dashboard(s, 'fb', finished_two, al=[])}
+    assert rows['low']['new_run'] is True and rows['high']['new_run'] is True
+    finished_two[1]['key'] = None
+    assert {r['name']: r for r in BT.dashboard(s, 'fb', finished_two, al=[])}['high']['new_run'] is False
 
 def test_a_copy_added_or_finished_later_shows_on_the_next_build(setup, finished_two):
     """The copies are read on every build: the result columns' cache (key_of) never sees hand_edits.json or the copy's folder."""

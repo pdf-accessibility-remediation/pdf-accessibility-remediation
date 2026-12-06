@@ -6,7 +6,7 @@ batch's Spend runs batch_api.sh, which estimates again (intake and audits reused
     state(s, label)                          {label, phase, books: [{name, book, file, status, href}], totals, spend, …}
     spend(s, label, body)                    the batch job (webapp/spend.py authorize_batch): paid; one place of max_jobs,
                                              JOBS (batch_jobs) of its books in progress at once
-    again(s, label)                          "Run the Unfinished Books Again": new estimates for the books without a result;
+    again(s, label)                          "Get New Estimates for the Unfinished PDFs": new estimates for the books without a result;
                                              the next Spend adds RETRY=1
 
     runs/.app/batches/<label>.books.txt      one book per line: <short name> <absolute path> (batch_api.sh's book list)
@@ -258,8 +258,10 @@ def dashboard(s, label, out, al):
     import report_html
     from lib import editlinks as EL
     from . import runs as RN
+    from . import trash as TR
     B = folder(s, label)
     rows = []
+    trashed = TR.pdfs_in_trash(s)                           # #203: "New Run of This PDF" only when its PDF can be found
     for b in out:
         R = os.path.join(B, b['name'])
         r = None
@@ -279,7 +281,7 @@ def dashboard(s, label, out, al):
         if os.path.isfile(os.path.join(R, 'hand_edits.json')):     # most PDFs have no copy: one stat
             he = RN.hand_edits(s, R, {}, al=al)
         rows.append({'name': b['name'], 'book': b['book'], 'file': b['file'], 'status': b['status'], 'tone': b.get('tone'), 'href': b['href'], 'result': r,
-                     'long': b.get('long'),
+                     'long': b.get('long'), 'new_run': HM.can_new_run(s, {'run': f'batches/{label}/{b["name"]}', 'sha': b.get('key')}, trashed),
                      'edited': [{'label': c['label'], 'state': c['state'], 'words': EL.words(c['state'], inline=True), 'url': c['url']}
                                 for c in (he or {}).get('children') or []]})   # #145: linked when finished or waiting for its review
     rows.sort(key=lambda x: (x['result'] is None, -((x['result'] or {}).get('needs') or 0)))
@@ -324,7 +326,7 @@ def state(s, label, nm=None, with_dashboard=True):
         out.append({'name': b['name'], 'book': nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book'), 'file': BK.shown_file(b.get('file') or ''), 'status': row['words'], 'finished': row['finished'],
                     'tone': tone(row, R, rd), 'language': q,
                     'long': not row['finished'] and (BK.cached_pages(s, b.get('key'), nm) or 0) > RN.LONG_BOOK,   # M6 (review 04)
-                    'href': HM.run_href(f'batches/{label}/{b["name"]}'), 'cost': row.get('cost') or 0})
+                    'href': HM.run_href(f'batches/{label}/{b["name"]}'), 'cost': row.get('cost') or 0, 'key': b.get('key')})
     from . import spend as SP_
     total = costs.batch(Rs, limits=costs.limits_of(s), credit_read=SP_.credit_read(s), folder=B, rd=rd)   # U8: a fresh read counts; spent: the whole batch's
     spent = total['spent_usd']
@@ -386,7 +388,7 @@ def _spend(s, label, body):
                        what='Run the batch' + (' (test: saved replies)' if extra['test'] else ''), **extra)
 
 def again(s, label):
-    """"Run the Unfinished Books Again": a new free estimate for every book without a result."""
+    """"Get New Estimates for the Unfinished PDFs": a new free estimate for every book without a result."""
     meta = _load(meta_path(s, label))
     if not meta: raise ValueError('This batch wasn\'t made from the home page, so its settings aren\'t known here.')
     todo = [b for b in meta['books'] if not os.path.isfile(os.path.join(folder(s, label), b['name'], 'record.json'))]
@@ -394,8 +396,8 @@ def again(s, label):
     return [estimate_job(s, label, b) for b in todo]
 
 def forget_books(s, label, names, moved):
-    """PDFs moved to the Trash from a batch (#45 D8, webapp/trash.py): out of the app's book list (so a later "Run the
-    Unfinished PDFs Again" or RETRY never sends them: a paid call for a PDF in the Trash), the batch's record, its
+    """PDFs moved to the Trash from a batch (#45 D8, webapp/trash.py): out of the app's book list (so a later "Get New Estimates for the
+    Unfinished PDFs" or RETRY never sends them: a paid call for a PDF in the Trash), the batch's record, its
     ocr_langs.tsv; into the batch folder's trashed.json with their AI cost (summary.md's line and "Total Cost:"); then
     summary.md and summary.html written again from the PDFs left (batch_api.sh SUMMARY_ONLY=1, a job of its own). Any
     estimate of the batch is stale from now on: its fingerprint covers the PDFs it was made for."""
