@@ -5,8 +5,8 @@ SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 
 
 def _check():
     tree = ast.parse(open(SRC, encoding='utf-8').read())
-    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ('_rewritten', '_rewritten_in_order', '_unplaced', '_fits', '_as_fixed')]
-    g = {'collections': collections, 'difflib': difflib, 'FONTMAP': {}, 'FITS_STEPS': 200000}
+    fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and (n.name.startswith('_rewritten') or n.name == '_as_fixed')]
+    g = {'collections': collections, 'difflib': difflib, 'FONTMAP': {}, 'REWRITE_AT': {}}
     exec(compile(ast.Module(body=fns, type_ignores=[]), 'verify', 'exec'), g)
     def check(a, b, pairs, at=None):
         g['REWRITES'] = {1: pairs}; g['REWRITE_AT'] = {1: at} if at is not None else {}
@@ -90,3 +90,24 @@ def test_an_old_log_whose_runs_take_a_shorter_pair_first_passes():  # Sample T38
     c = _check(); a = [(0, '鎮'), (1, '鎮西'), (2, '鎮')]; b = [(0, '鎭'), (1, '鎭西'), (2, '鎭')]
     assert c(a, b, [['鎮', '鎭'], ['鎮西', '鎭西'], ['鎮', '鎭']])
     assert not c(a, b, [['鎮', '鎭'], ['鎮西', '鎭西']])            # one "鎮" changed with no pair left for it
+
+def test_same_run_reverse_log_order_and_word_edge_guard():
+    """review 12 §0b (inorder.py): two pairs logged out of drawing order inside the same run pass when placed there;
+    a pair whose old text appears only inside a longer Latin word ('the' inside 'therapist') fails on both placed and
+    unplaced paths, while touching CJK/OCR runs without spaces still pass."""
+    c = _check()
+    # same run, reverse log order (two steps rewriting two operators of one run)
+    assert c([(0, 'MEE XY '), (None, '1')], [(0, '博 物 '), (None, '1')], [['XY', '物'], ['MEE', '博']], at=[[None, 0], [None, 0]])
+    # different runs, reverse log order with places (same and renumbered MCIDs)
+    assert c([(0, 'MEE '), (1, 'XY '), (None, '1')], [(0, '博 '), (1, '物 '), (None, '1')], [['XY', '物'], ['MEE', '博']], at=[[None, 1], [None, 0]])
+    assert c([(0, 'MEE '), (1, 'XY '), (None, '1')], [(5, '博 '), (6, '物 '), (None, '1')], [['XY', '物'], ['MEE', '博']], at=[[None, 1], [None, 0]])
+    # place naming a run the original lacks fails
+    assert not c([(0, 'MEE '), (None, '1')], [(0, '博 '), (None, '1')], [['MEE', '博']], at=[[None, 9]])
+    # longer-word guard: "the" -> "thé" must not match inside "therapist" (placed or unplaced)
+    assert not c([(0, 'therapist '), (1, 'x'), (None, '1')], [(5, 'thérapist '), (6, 'x'), (None, '1')], [['the', 'thé']])
+    assert not c([(0, 'therapist '), (1, 'x'), (None, '1')], [(0, 'thérapist '), (1, 'x'), (None, '1')], [['the', 'thé']], at=[[None, 0]])
+    # touching OCR runs with no space between them still match at run boundaries
+    assert c([(0, 'MEE'), (1, 'XY'), (None, '1')], [(5, '博'), (6, '物'), (None, '1')], [['MEE', '博'], ['XY', '物']])
+    # artifact or unmarked text changed still fails
+    assert not c(A, [(0, 'Tang '), (1, '博物館 '), (2, 'the '), (None, 'therapist '), (None, '13')], RW)
+    assert not c(A, [(0, 'Tang '), (1, '博物館 '), (2, 'the '), (None, 'therapists '), (None, '12')], RW)

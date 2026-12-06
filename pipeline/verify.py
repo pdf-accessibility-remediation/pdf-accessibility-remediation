@@ -25,25 +25,46 @@ def _rewritten(pno, ca, cb):
     """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
     check is _rewritten_in_order."""
     return _rewritten_in_order(pno, ca, cb)
-FITS_STEPS = 200000                              # the most pair tries one page may take (past it the page is flagged: fails safe)
-def _fits(a, b, left):
+def _rewritten_word_edge(s, start, end, run_ids=None):
+    """True when s[start:end] does not split a non-CJK alphabetic word inside one run (review 12 §0b: 'the' -> 'thé'
+    must not match inside 'therapist', while touching runs ('MEE' then 'XY') and CJK characters stay allowed)."""
+    def _aw(ch):
+        return ch.isalpha() and not ('\u3000' <= ch <= '\u9fff' or '\uac00' <= ch <= '\ud7af' or '\uf900' <= ch <= '\ufaff'
+                                     or '\U00020000' <= ch <= '\U0003134f')
+    if start > 0 and (run_ids is None or run_ids[start] == run_ids[start - 1]) and _aw(s[start - 1]) and _aw(s[start]):
+        return False
+    if end < len(s) and (run_ids is None or run_ids[end] == run_ids[end - 1]) and _aw(s[end - 1]) and _aw(s[end]):
+        return False
+    return True
+def _rewritten_find(txt, pos, o, start, subs):
+    """Find o in txt starting at `start`, at character boundaries and non-CJK word edges, not overlapping `subs`."""
+    k = start
+    while True:
+        k = txt.find(o, k)
+        if k < 0: return -1
+        first, last = pos[k], pos[k + len(o) - 1]
+        char_ok = not ((k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last))
+        if char_ok and _rewritten_word_edge(txt, k, k + len(o)) and not any(i in subs for i in range(first, last + 1)):
+            return k
+        k += 1
+def _rewritten_fits(a, b, left, run_ids=None, max_steps=200000):
     """b is a with some of the pairs in left ({(old, new): count}) made, each at most its count, at places that don't
-    overlap, in any order; every other character, spaces too, the same. Recursion only where a pair is made."""
+    overlap and respect non-CJK word edges inside a run, in any order; every other character, spaces too, the same."""
     steps = [0]
     def go(i, j):
         while True:
             if i == len(a): return j == len(b)
             for (o, n), v in list(left.items()):
-                if v and o and a.startswith(o, i) and b.startswith(n, j):
+                if v and o and a.startswith(o, i) and b.startswith(n, j) and _rewritten_word_edge(a, i, i + len(o), run_ids):
                     steps[0] += 1
-                    if steps[0] > FITS_STEPS: return False
+                    if steps[0] > max_steps: return False
                     left[(o, n)] -= 1
                     if go(i + len(o), j + len(n)): return True
                     left[(o, n)] += 1
             if j < len(b) and a[i] == b[j]: i += 1; j += 1; continue
             return False
     return go(0, 0)
-def _unplaced(pairs, ca, cb):
+def _rewritten_unplaced(pairs, ca, cb):
     """A log with no places (written before ocr_text_rewritten_at). On a page whose runs are unchanged (the same runs, the
     same text outside them) each run that changed must be its own text with some of the page's pairs made in it; else
     the whole page's text must be the original's with some of them made. Each pair once, every space kept, in any order
@@ -56,18 +77,23 @@ def _unplaced(pairs, ca, cb):
         return w, rest
     left = collections.Counter((o, n) for o, n in pairs)
     (wa, ra), (wb, rb) = split(ca, _as_fixed), split(cb, lambda c: c['text'])
-    if ra == rb and set(wa) == set(wb) and all(wa[k] == wb[k] or _fits(wa[k], wb[k], left) for k in wa): return True
+    if ra == rb and set(wa) == set(wb) and all(wa[k] == wb[k] or _rewritten_fits(wa[k], wb[k], left) for k in wa): return True
     left = collections.Counter((o, n) for o, n in pairs)      # run by run takes pairs greedily ("鎮" before "鎮西"): the page backtracks
-    return _fits(''.join(_as_fixed(c) for c in ca), ''.join(c['text'] for c in cb), left)
+    a_txt, rids = '', []
+    for c in ca:
+        t = _as_fixed(c); a_txt += t; rids += [(c.get('mcs'), c.get('mcid'))] * len(t)
+    return _rewritten_fits(a_txt, ''.join(c['text'] for c in cb), left, run_ids=rids)
 def _rewritten_in_order(pno, ca, cb):
     """The page's text, in content order and with every space kept, is the original's with each logged [old, new] pair
-    made once, at its own place: in the run (stream, MCID) apply.py logged beside the pair, after any pair made earlier
-    in that run (review 10 F3, F10). The whole page is compared, marked or not, as on a page with no rewrite: a run
-    split by a language tag or a rebuilt index (new MCIDs) or a page number made an artifact (Sample T27) changes no
-    text, so it passes; a space added or taken out anywhere does not. A log with no places: _unplaced."""
+    made once, at its own place: in the run (stream, MCID) apply.py logged beside the pair, at non-CJK word edges
+    (review 10 F3, F10; review 12 §0b). Within a run, pairs are searched from the last match first and wrap to the run's
+    start when two steps rewrite two operators of the same run out of drawing order. The whole page is compared, marked
+    or not, as on a page with no rewrite: a run split by a language tag or a rebuilt index (new MCIDs) or a page number
+    made an artifact (Sample T27) changes no text, so it passes; a space added or taken out anywhere does not. A log
+    with no places: _rewritten_unplaced."""
     pairs = REWRITES.get(pno) or []
     at = REWRITE_AT.get(pno) or []
-    if len(at) != len(pairs) or any(not x or x[1] is None for x in at): return _unplaced(pairs, ca, cb)
+    if len(at) != len(pairs) or any(not x or x[1] is None for x in at): return _rewritten_unplaced(pairs, ca, cb)
     ta = [_as_fixed(c) for c in ca]
     def seq(idx):
         """(text, position -> character index) of the characters idx, in order."""
@@ -81,14 +107,14 @@ def _rewritten_in_order(pno, ca, cb):
     subs, after = {}, collections.Counter()
     for (o, n), place in zip(pairs, at):
         key = (place[0], place[1])
-        if key not in runs: return False
+        if key not in runs or not o: return False
         txt, pos = runs[key]
-        k = txt.find(o, after[key]) if o else -1
+        k = _rewritten_find(txt, pos, o, after[key], subs)
+        if k < 0 and after[key]: k = _rewritten_find(txt, pos, o, 0, subs)
         if k < 0: return False
         first, last = pos[k], pos[k + len(o) - 1]
-        if (k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last): return False   # inside one character
-        if any(i in subs for i in range(first, last + 1)): return False                                        # two pairs on one place
-        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)}); after[key] = k + len(o)
+        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)})
+        if k >= after[key]: after[key] = k + len(o)
     return ''.join(subs.get(i, t) for i, t in enumerate(ta)) == ''.join(c['text'] for c in cb)
 def _skey(stm):
     """A form's stream key as lib/plumb_fix writes it on each character (`mcs`): its object number, DIRECT for a form with
@@ -929,7 +955,9 @@ def _bm_rebuilt_check(doc):
             rec_ = collections.Counter((x.get('page'), key(x.get('starts'))) for x in (r.get('cannot_move_entries') or []) + (r.get('not_tagged_entries') or []))
             unmatched = 0
             for pg_, t_ in loose_at:
-                hit = next((k for k, v in rec_.items() if v and k[0] == pg_ and k[1] and (k[1].startswith(key(t_)[:len(k[1])]) and key(t_).startswith(k[1][:len(key(t_))]))), None)
+                kt = key(t_)                     # review 12 F16: require >= 4 chars on both sides so empty/short keys never match
+                hit = next((k for k, v in rec_.items() if v and k[0] == pg_ and len(k[1]) >= 4 and len(kt) >= 4
+                            and (k[1].startswith(kt) or kt.startswith(k[1]))), None)
                 if hit is None: unmatched += 1
                 else: rec_[hit] -= 1
             if unmatched: probs.append({'tag': tag_, 'page': p0, 'why': f'{unmatched} printed entries in no entry tag that apply did not record as not moved or not tagged'})

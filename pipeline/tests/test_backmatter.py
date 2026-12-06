@@ -1595,3 +1595,25 @@ def test_verify_does_not_take_the_rebuild_record_on_trust(tmp_path, tamper, form
     assert want in whys, whys
     if tamper == 'cap': assert 'did not record' not in whys          # both loose entries are the ones the log names
     if tamper == 'zero': assert 'entry tags whose text was not read' in whys
+
+@pytest.mark.parametrize('short_key', ['', 'Bak'])
+def test_verify_refuses_empty_or_short_loose_entry_keys(tmp_path, short_key):
+    """review 12 F16: a recorded loose-entry key shorter than 4 non-space characters (including '') must not match a
+    loose entry on the same page by prefix."""
+    bl = BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [{'S': 'P', 'lines': ls, 'page': 4} for ls in MISALIGNED]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    out, _log, ver = go(tmp_path, src)
+    assert ver['backmatter']['problems'] == 0
+    bad = str(tmp_path / 'bad.pdf')
+    lg = json.load(open(out + '.log.json')); rec = lg['backmatter']['rebuilt'][0]
+    with pikepdf.open(out) as pdf:
+        doc = next(k for k in pdf.Root.StructTreeRoot.K if str(k.get('/S')) == '/Document')
+        ps = [k for k in doc.K if str(k.get('/S')) == '/P' and len(k.K) and isinstance(k.K[0], pikepdf.Dictionary) and str(k.K[0].get('/S')) == '/BibEntry']
+        ps[1].K = pikepdf.Array(list(ps[1].K[0].K))                  # remove BibEntry on Baker, L.
+        pdf.save(bad)
+    rec['not_tagged'] = 1; rec['not_tagged_entries'] = [{'page': 4, 'starts': short_key}]
+    json.dump(lg, open(bad + '.log.json', 'w'))
+    run('verify.py', src, bad)
+    v = json.load(open(bad + '.verify.json'))['backmatter']
+    whys = ' | '.join(p['why'] for r in v['rebuilt'] for p in r['problems'])
+    assert 'did not record' in whys, whys
