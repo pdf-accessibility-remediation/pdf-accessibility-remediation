@@ -232,11 +232,13 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   a work led by its year, a year alone, or a list label; or when it is a short piece
   of one (200 characters at most: an auto-tagger's turnover line, "Honolulu: University of Hawaiʻi Press.", or a
   journal's volume and pages such as "22:249-270": an OCR layer may put a work's year, title and pages in paragraphs of
-  their own) with a year, a publisher or a citation's words, and with no in-text citation ("Linnekin (1990: 45)",
-  "(Merry 2000: 112)") and no prose verb ("was annexed"). A citation's words inside running prose never count, so an
+  their own) with a year, a publisher or a citation's words, or a longer merged paragraph (up to 1,200 characters: an
+  auto-tagger's paragraph joining a turnover line with the next entries) carrying publisher or journal structure
+  (`CITE` or `VOL_PAGES`), with no in-text citation ("Linnekin (1990: 45)",
+  "(Merry 2000: 112)") and no prose verb ("was annexed"). A bare year or citation's words inside running prose never count, so an
   author-date book's next chapter, whose paragraphs cite sources, does not keep the list going. A paragraph that reads
-  as the next chapter's title ends the list at once: "Chapter 3 …", "Part II", or a short line with no closing period
-  that opens no entry and is followed by a paragraph that reads as prose (an in-text citation, a prose verb, or a
+  as the next chapter's title ends the list at once: "Chapter 3 …", "Part II", or a short line with no closing period,
+  balanced parentheses and a title ending that opens no entry and is followed by a paragraph that reads as prose (an in-text citation, a prose verb, or a
   paragraph over 200 characters that does not open as an entry; a subheading inside the list such as "Hawaiian-Language
   Sources" or "Primary Sources" has entries after it, not prose). So when an auto-tagger leaves the next chapter's title a paragraph, that
   chapter's body is never taken into the list above it. Inside a bibliography, a heading that is part of its entries never ends it: an

@@ -306,13 +306,16 @@ def opens_entry(text):
                 or NUM_LEAD.match(t))
 
 def cites_like(text):
-    """R3's run rule (review 10 F1, review 12 F14): a block reads as part of a reference list when it opens as an entry does,
-    or is a short piece of one (PIECE_MAX: a turnover line an auto-tagger made a paragraph of, "Honolulu: University of
-    Hawaiʻi Press.", "22:249-270") with a citation's words, and holds no in-text citation or prose verb. A citation's words
-    in prose (an author-date chapter's "As Linnekin (1990: 45) argues, …", or plain prose with a year) don't count."""
+    """R3's run rule (review 10 F1, review 12 F14): a block reads as part of a reference list when it opens as an entry
+    does, or holds no in-text citation or prose verb and either is a short piece of one (<= PIECE_MAX) with a citation's
+    words (bib_signal or VOL_PAGES), or (up to BIB_LONG) holds publisher/journal citation structure (CITE or VOL_PAGES:
+    covers auto-tagger paragraphs that merge a turnover line with the next entries, Samples T6, T19). Plain prose with a
+    bare year or in-text citations never counts."""
     t = norm(text)
     if opens_entry(t): return True
-    return len(t) <= PIECE_MAX and bool(bib_signal(t) or VOL_PAGES.search(t)) and not PROSE_CITE.search(t) and not PROSE_VERB.search(t)
+    if PROSE_CITE.search(t) or PROSE_VERB.search(t): return False
+    if len(t) <= PIECE_MAX: return bool(bib_signal(t) or VOL_PAGES.search(t))
+    return len(t) <= BIB_LONG and bool(CITE.search(t) or VOL_PAGES.search(t))
 
 def _prose_like(text):
     """A block that reads as running prose (review 12 F14): does not open as an entry, and carries an in-text citation, a
@@ -323,11 +326,13 @@ def _prose_like(text):
 
 def chapter_title(text, next_text=None):
     """A paragraph that reads as the next chapter's title ends a reference list (review 10 F1, review 12 F14): "Chapter 3 …",
-    "Part II", or a short line with no closing period that opens no entry, followed by a paragraph that reads as prose
+    "Part II", or a short line with no closing period that opens no entry, ends as a title (letter, digit, or quote,
+    with balanced parentheses — never OCR noise like "45 ABLAZE )-"), followed by a paragraph that reads as prose
     (a subheading in the list, "Hawaiian-Language Sources", has entries after it, not prose)."""
     t = norm(text)
     if not t or len(t) > SUBHEAD_MAX or t.endswith('.') or opens_entry(t): return False
     if CHAPTER.match(t): return True
+    if t.count('(') != t.count(')') or t.count('[') != t.count(']') or not re.search(r'[\w"”’?!]$', t): return False
     return bool(re.match(rf'^(?:\d{{1,2}}\.?\s+)?{_CAP}', t)) and not bib_signal(t) and next_text is not None and _prose_like(next_text)
 
 def bib_like(text):

@@ -1520,11 +1520,22 @@ def test_plain_prose_with_a_year_still_does_not_count_as_a_citation(prose):
     ('Primary Sources', 'Newspapers', False),   # subheading before another short subheading, not prose
     ('3 Land and Law in the Kingdom', 'In 1898 the islands were annexed.', True),
     ('3 Land and Law in the Kingdom', CITED_BODY[0], True),
+    ('45 ZZZZ )-', 'The work is a reprint of the 1936 edition, and it is revised.', False),   # OCR noise with unbalanced paren/hyphen
 ])
 def test_subheading_ends_list_only_when_prose_follows(sub, nxt, ends):
     """review 12 F14 (fails on 4a4a522): a list subheading followed by a non-ASCII/particle/CJK long entry or another
-    subheading stays in the list; one followed by prose ends it."""
+    subheading stays in the list; one followed by prose ends it; OCR noise with unbalanced punctuation never ends it."""
     assert BM.chapter_title(sub, nxt) is ends
+
+def test_glued_auto_tagger_bibliography_paragraphs_count_as_citations():
+    """Auto-tagger paragraphs > PIECE_MAX that begin on a turnover line and hold subsequent entries (publisher/journal
+    structure, no prose verb or in-text citation) keep the bibliography going."""
+    glued_cite = ('and the northern coast. Boston: Coast Press, 1919. Baker, Jane. The Long Harbor. New York: Harbor '
+                  'Press, 1924. Chang, Lin. Maritime Trade in the Pacific, 1850-1900. Honolulu: University of Hawaii Press, 1962.')
+    glued_vol = ('radiation over the northern sea. Meteor. Geophys., 18(2): 171-184. Baker, W. H., 1950: Wind-driven '
+                 'ocean circulation. J. Met., 7:79-93. National Data Center, 1964: Summary of Temperature-Salinity Characteristics.')
+    assert len(glued_cite) > BM.PIECE_MAX and len(glued_vol) > BM.PIECE_MAX
+    assert BM.cites_like(glued_cite) and BM.cites_like(glued_vol)
 
 def test_bibliography_keeps_long_okina_entries_with_and_without_subheading():
     """review 12 F14 (syn_head12.py F14 and F14b; fails on 4a4a522, which cut both to 6 entries)."""
