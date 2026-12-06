@@ -79,7 +79,7 @@ It is refused, with the reason in the dialog, when:
 - the file is not a PDF, or is larger than `upload_max_mb`
 - this PDF's working files were cleared (**Clear This Book's Files**): there is no result to compare it with (the button is not shown then, nor while a job runs or a review page is open)
 - it is the same file as the result
-- the run's own PDF was changed after the run made it
+- the run's own PDF was changed after the run made it, or is missing (the button is not shown in either case, #203)
 - a name or note is missing, or longer than one line of 200 characters
 
 The full pipeline with a new AI call is not offered here, because a job cannot answer the cost question. Use `handedit.py import … --to pipeline` in a terminal.

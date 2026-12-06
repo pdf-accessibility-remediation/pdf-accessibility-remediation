@@ -281,7 +281,7 @@ def strip(R, rec):
     card = (g0.get('status') or {})
     return {'status': live.get('text'), 'newer': live.get('newer'),
             'card_status': card.get('text'), 'card_newer': card.get('newer'),
-            'disk_same': disk['same'], 'refusal': strip_words(refusal(R, rec, disk)), 'downloads': downloads_data(R, rec, lg), 'ship': ship_data(R, rec, lg, rel)}
+            'disk_same': disk['same'], 'disk_missing': disk['missing'], 'refusal': strip_words(refusal(R, rec, disk)), 'downloads': downloads_data(R, rec, lg), 'ship': ship_data(R, rec, lg, rel)}
 
 def ship_data(R, rec, g, rel):
     """The strip's "Mark as Shipped": the gate (ship_gate), the hash the page shows (sent back with the POST, never shown),

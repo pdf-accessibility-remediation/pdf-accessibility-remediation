@@ -324,6 +324,9 @@ function actions(s) {
 // #203: Bring Back sits with the copies it makes; offered when the run's own buttons are (no review page open, no lock, no job, not cleared)
 function bringBlock(s) {
   if (s.cleared || s.live_review || s.lock || (s.jobs || []).some(j => j.status === 'queued' || j.status === 'running')) return '';
+  // #203: nor when the run's remediated PDF is missing or was changed after the run made it (runs.start_bring_back refuses
+  // both); a run with no recorded hash (disk_same null, made before 2026-11) keeps it
+  if (s.manual && (s.manual.disk_missing || s.manual.disk_same === false)) return '';
   return '<div class="pp-row"><button type="button" id="pp-bring" data-act="bring-back">Bring Back an Edited PDF</button>' +
        '<span class="pp-note">A copy you changed in Acrobat, of the result or of the original, comes back as a new run for review (no AI call).</span></div>';
 }

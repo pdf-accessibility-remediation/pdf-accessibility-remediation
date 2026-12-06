@@ -106,6 +106,7 @@ def test_a_run_with_no_recorded_hash_is_never_called_changed(mapp):
     assert st == 200 and s['disk']['same'] is None and s['refusal'] is None and s['sections']['pac']['current'] is None
     st, s = js(mapp['port'], 'GET', f'/api/run/{RUN}')
     assert s['manual']['disk_same'] is None and s['manual']['refusal'] is None and 'sections' not in s['manual']
+    assert s['manual']['disk_missing'] is False                                         # #203: Bring Back stays offered
     st, r = js(mapp['port'], 'POST', f'/api/run/{RUN}/checks/record', {'section': 'pac', 'data': PAC, 'shown_sha256': s.get('sha')})
     assert st == 200                                                                    # F1: the first Record takes the disk hash
     rec = core.load(os.path.join(mapp['R'], 'record.json'))
@@ -137,6 +138,11 @@ def test_a_changed_pdf_is_said_in_plain_words(tmp_path):
     with open(os.path.join(R, 'sample_remediated.pdf'), 'ab') as f: f.write(b'\n% edited by hand\n')
     s = MP.strip(R, core.load(os.path.join(R, 'record.json')))
     assert s['disk_same'] is False and s['refusal'] == MP.strip_words(MP.CHANGED_BY_HAND)
+    assert s['disk_missing'] is False
+    os.remove(os.path.join(R, 'sample_remediated.pdf'))
+    assert MP.strip(R, core.load(os.path.join(R, 'record.json')))['disk_missing'] is True   # #203: the panel hides Bring Back
+    js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
+    assert "if (s.manual && (s.manual.disk_missing || s.manual.disk_same === false)) return '';" in js
 
 def test_the_strip_says_the_live_status_when_the_card_is_older(tmp_path):
     R = make_run(str(tmp_path / 'r'), record_sha=True); rec = core.load(os.path.join(R, 'record.json'))
