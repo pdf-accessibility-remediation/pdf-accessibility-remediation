@@ -34,7 +34,7 @@ It takes about as long as the apply step: seconds for a short PDF, up to about 2
 The review page is the sign-off on the AI's decisions: a person approves AI output before it ships. A PDF counts as ready to ship only when:
 
 1. a reviewer has approved its work order on the review page
-2. its OCR text is approved as well, if intake added OCR text, found the PDF's existing OCR layer doubtful, unusable or missing diacritics, or could not check it
+2. its OCR text is approved as well, if intake added OCR text, found the PDF's existing OCR layer doubtful, unusable or missing diacritics, or could not check it, and every correction of a page's OCR text a reviewer saved is in the PDF ([Correcting a page's text](review-ocr.md#correcting-a-pages-text))
 3. the five safety checks are OK
 4. both parts of the accessibility evaluation (PAC 2026 and the screen-reader test) are recorded for this version of the PDF (from 2026-11). A Fail in the evaluation never blocks: it is an issue noted.
 

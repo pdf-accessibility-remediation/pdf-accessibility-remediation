@@ -507,7 +507,8 @@ try:
 except Exception as e: print(f"note: the figure moves of this apply will not be kept for a later review ({type(e).__name__})")' \
     "$PSRC" "$R/workorder.json" "$A/dryrun.key.json" || echo "note: the figure moves of this apply will not be kept for a later review"
 fi
-stage "4/5 apply (no model)"            python3 apply.py "$PSRC" "$R/workorder.json" "$R/$OUT"
+OCRFIX=; [[ -f $R/_intake/intake.json ]] && OCRFIX=$R/_intake/intake.json   # #210: a person's corrections of the OCR text (review/ocr.py), kept there; none: nothing
+stage "4/5 apply (no model)"            env APPLY_OCR_CORRECTIONS="$OCRFIX" python3 apply.py "$PSRC" "$R/workorder.json" "$R/$OUT"
 stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" > /dev/null' _ "$PSRC" "$R/$OUT"
 write_timing
 stage "5/5 report"                      python3 report.py "$R" "$A" "--pdf=$OUT" "--input=$PSRC" "--lang-tags=$LANG_TAGS" ${KEEP:+--keep}

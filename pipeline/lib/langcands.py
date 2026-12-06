@@ -221,6 +221,29 @@ def marked(word):
     parts = [x for x in re.split(r"[-‐‑]", n) if x]
     return not (len(parts) > 1 and all(x in L or not (ROMAN.search(x) or ACCENTED.search(x) or HAW_MARK.search(x)) and in_english(x) for x in parts))
 
+_CORE = re.compile(r'^\W*(.*?)\W*$', re.S)
+
+def corrected_words(words, runs, text):
+    """#215: a person's correction of the page's OCR text (review/ocr.py; text: the corrected text, or {text, base}) as the
+    words a screen reader speaks, for the finder (page_places' spoken['correction']). The page's words are paired with the
+    corrected words as apply.py pairs its OCR words (lib/ocrfix.plan: words both have stay with their own word, a changed
+    word gets its share, a word OCR missed goes with the word before it), each word's letters without the punctuation
+    around them. A word whose share is one word is read as it (w['spoken']); a share of more words is one place, read as a
+    phrase (w['parts']): apply.py writes the share into that word's run, and tags a run rewritten from OCR whole only; a
+    word with no share is not read. The places stay the OCR characters, as with the AI's page readings. A correction made
+    from other OCR text (lib/ocrfix.stale) is not read: apply.py leaves it out too."""
+    from lib import ocrfix
+    text, base = (text.get('text'), text.get('base')) if isinstance(text, dict) else (text, None)
+    if not text or ocrfix.stale([w for cs in runs.values() for w in ''.join(c['text'] for c in cs).split()], ocrfix.words(base)): return
+    ws = [w for w in words if w['text']]
+    cores = [c for c in (_CORE.match(t).group(1) for t in ocrfix.words(text)) if c]
+    if not ws: return
+    for w, share in zip(ws, ocrfix.plan([w['text'] for w in ws], cores)):
+        if share == [w['text']]: continue
+        if len(share) == 1: w['spoken'] = unicodedata.normalize('NFC', share[0])
+        elif not share: w['spoken'] = ''; w['chars'] = []
+        else: w['spoken'] = unicodedata.normalize('NFC', ' '.join(share)); w['parts'] = [unicodedata.normalize('NFC', x) for x in share]
+
 def classify(core, italic=False, extra=()):
     """The classes of one Latin or other-script word (CJK is found per stretch, not here). [] when it is no candidate.
     extra: the finder's rules; with 'marked' (#176, item 7 b) a marked word whose letters without marks are on the English
@@ -313,6 +336,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             idx_ = [k for k, w in enumerate(words) if w['text']]
             changes, _ = pagereads.align([words[k]['text'] for k in idx_], ai)
             for i_, r in changes.items(): words[idx_[i_]]['spoken'] = r
+        if spoken.get('correction'): corrected_words(words, runs, spoken['correction'])
         for w in words:
             if 'spoken' in w:
                 w['printed'] = w['text']; w['all'] = w['all'].replace(w['text'], w['spoken'], 1) if w['text'] else w['all']; w['text'] = w['spoken']
@@ -351,6 +375,10 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     # 3. classify Latin and other-script words
     for w in words:
         t = w['text']
+        if w.get('parts'):                               # #215: a run a person's correction gave more words than OCR read
+            it = all(italic(c.get('fontname')) for c in w['chars'] if c['text'].strip())
+            w['italic'] = it; w['form'] = t
+            w['cls'] = sorted({k for p_ in w['parts'] for k in classify(p_, it, extra)}); continue
         if not t or _is_cjk(t): w['cls'] = []; continue
         if 'joined_from' in w: w.setdefault('cls', []); continue       # the second half: classified with the first, on its turn (#140)
         form = w.get('joined', t)
@@ -813,7 +841,8 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
     """Every page's places, the page word lists (for context), and counts. PL: plpages.Pages. doc_lang: the document's
     language (its /Lang, or the work order's): in a Chinese, Japanese or Korean document, Latin-script words are
     candidates ('latin') and CJK text in the document's own language is not. spoken: {'forms': {OCR form: reading},
-    'pages': {page: reading}} for a scanned book's readings (M5), else None.
+    'pages': {page: reading}, 'corrected': {page: a person's correction, {text, base}}} for a scanned book's readings (M5) and a
+    person's corrections of its OCR text (#215: they take the place of the page's AI reading, as in apply.py), else None.
     pdf: the open pikepdf.Pdf, for the tag tree the joins need (#150, #161; lib/langjoin). Without it, or with a ParentTree
     that can't be read, no run is joined to another (today's reading); the in-run join (#161 A) still runs. rules: the
     set of rules on (DEFAULT_RULES; None: the default, as audit.py runs them). `reading` in the result records what was applied.
@@ -857,7 +886,9 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
                                      words0=R.words if R else None, extra=extra, adjacent=adj, only=only,
                                      can_map=(lambda segs, _R=R: _R.can_map(segs, struct)) if R else (lambda segs, _r=runs_, _p=pno: langjoin.pieces_fill(_r, segs)
                                               and struct.in_order(_p, segs, {m_: ''.join(c['text'] for c in cs_) for m_, cs_ in _r.items()})) if adj else None,
-                                     spoken={'forms': (spoken or {}).get('forms') or {}, 'reading': ((spoken or {}).get('pages') or {}).get(pno)} if spoken else None)
+                                     spoken={'forms': (spoken or {}).get('forms') or {}, 'reading': ((spoken or {}).get('pages') or {}).get(pno)
+                                             if pno not in ((spoken or {}).get('corrected') or {}) else None,   # #215: apply.py doesn't attach it there
+                                             'correction': ((spoken or {}).get('corrected') or {}).get(pno)} if spoken else None)
         if R:
             gaptext._LINES.pop(id(chars), None)
             mapped = [(p, R.map(p)) for p in places]

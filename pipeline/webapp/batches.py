@@ -189,12 +189,14 @@ def remove_saved(s, label, name):
 
 def give_back_all(s, label, base=None):
     """A saved batch moved to the Trash (S7): its PDFs were never run, so they go back to the upload list, not the Trash.
-    base: where the batch folder is now (in the Trash: the PDFs are taken back from there, after the move, 18-L1)."""
+    base: where the batch folder is now (in the Trash: the PDFs are taken back from there, after the move, 18-L1).
+    Returns [{name, key, path}] for the move log (#96): where each PDF went in the upload list (path None: the list had
+    the same content already, so only that one is listed)."""
     from . import runs as RN
     out = []
     for b in (_load(meta_path(s, label)) or {}).get('books') or []:
         R = os.path.join(base or folder(s, label), b['name']); p = RN.own_pdf(R)
-        if p: out.append(_back_to_uploads(s, p))
+        if p: out.append({'name': b['name'], 'key': b.get('key'), 'path': _back_to_uploads(s, p)})
         try: os.rmdir(os.path.join(R, 'source'))
         except OSError: pass
     return out
@@ -409,9 +411,15 @@ def forget_books(s, label, names, moved):
         keep = [l for l in open(ol, encoding='utf-8') if l.startswith('#') or l.split('\t', 1)[0] not in gone]
         tmp = ol + '.tmp'; open(tmp, 'w', encoding='utf-8').writelines(keep); os.replace(tmp, ol)
     tp = os.path.join(B, 'trashed.json')
-    again = {m['name'] for m in moved}                  # a PDF dragged back and moved again: its earlier entry is replaced, or its cost would count twice
+    again = {m['name'] for m in moved}                  # a PDF put back and moved again: its earlier entry is replaced, or its cost would count twice
     d = [x for x in _load(tp) or [] if not (isinstance(x, dict) and x.get('name') in again)] + [{'name': m['name'], 'cost_usd': m['cost_usd'], 'moved': datetime.datetime.now().isoformat(timespec='seconds')} for m in moved]
     tmp = tp + '.tmp'; json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1); os.replace(tmp, tp)
+    summary_again(s, label)
+
+def summary_again(s, label):
+    """summary.md and summary.html written again from the PDFs the batch holds now (batch_api.sh SUMMARY_ONLY=1, a job of
+    its own), after PDFs left the batch or came back (#96). Only when the batch has a summary already."""
+    B = folder(s, label)
     if os.path.isfile(os.path.join(B, 'summary.md')) or os.path.isfile(os.path.join(B, 'summary.html')):
         try:
             jobs.create(s['jobs'], 'summary', f'batches/{label}', ['bash', 'batch_api.sh', label], config.child_env(s, {'SUMMARY_ONLY': '1'}),
@@ -420,8 +428,79 @@ def forget_books(s, label, names, moved):
             pass                                            # wait for the next batch run, book apply or move (the batch page
                                                             # reads the folders live); everything above is already right
 
+def book_lines(s, label, names):
+    """What forget_books takes out of the batch for each of these PDFs, read before it does, so Put Back (#96) can return
+    it: {name: {list, list_at, meta, index, lang, has_lang, ocr, ocr_at}}. list (list_at): its line in the book list (and
+    the line's place); meta and index: its entry in the batch's record and its place there; lang (has_lang): its answered
+    OCR language; ocr (ocr_at): its line in the batch folder's ocr_langs.tsv. A part the batch doesn't have is None."""
+    want = list(dict.fromkeys(names))
+    out = {n: {'list': None, 'list_at': None, 'meta': None, 'index': None, 'lang': None, 'has_lang': False, 'ocr': None, 'ocr_at': None} for n in want}
+    lp = list_path(s, label)
+    if os.path.isfile(lp):
+        for i, l in enumerate(open(lp, encoding='utf-8')):
+            n = l.split(' ', 1)[0]
+            if not l.startswith('#') and n in out and out[n]['list'] is None: out[n].update(list=l.rstrip('\n') + '\n', list_at=i)
+    meta = _load(meta_path(s, label)) or {}
+    for i, b in enumerate(meta.get('books') or []):
+        if isinstance(b, dict) and b.get('name') in out and out[b['name']]['meta'] is None: out[b['name']].update(meta=b, index=i)
+    for k, v in (meta.get('langs') or {}).items():
+        if k in out: out[k].update(lang=v, has_lang=True)
+    ol = os.path.join(folder(s, label), 'ocr_langs.tsv')
+    if os.path.isfile(ol):
+        for i, l in enumerate(open(ol, encoding='utf-8')):
+            n = l.split('\t', 1)[0]
+            if not l.startswith('#') and n in out and out[n]['ocr'] is None: out[n].update(ocr=l.rstrip('\n') + '\n', ocr_at=i)
+    return out
+
+def _put_lines(p, rows, sep, head=None):
+    """rows: [(line, its place before)] back into the file p at their places (in order of place; a place past the end is
+    the end), each line only when its name (before sep) isn't there already. head: the first line of a new file."""
+    keep = open(p, encoding='utf-8').readlines() if os.path.isfile(p) else ([head] if head else [])
+    if keep and not keep[-1].endswith('\n'): keep[-1] += '\n'
+    have = {l.split(sep, 1)[0] for l in keep if not l.startswith('#')}
+    for line, at in sorted((r for r in rows if r[0]), key=lambda r: r[1] if isinstance(r[1], int) else 10 ** 9):
+        if line.split(sep, 1)[0] in have: continue
+        keep.insert(min(at, len(keep)) if isinstance(at, int) else len(keep), line); have.add(line.split(sep, 1)[0])
+    tmp = p + '.tmp'; open(tmp, 'w', encoding='utf-8').writelines(keep); os.replace(tmp, p)
+
+def restore_books(s, label, saved):
+    """Put Back (#96) of PDFs a partial move took out of this batch: what book_lines() read before the move comes back
+    (the book list's line, the record's entry at its old place and its OCR language, the ocr_langs.tsv line), and each
+    one's entry leaves trashed.json, so the batch's spend counts its folder again, once. saved: {name: book_lines entry}.
+    A part already there is never written twice. Then summary.md and summary.html again."""
+    import fcntl
+    names = set(saved)
+    rows = [(saved[n]['list'], saved[n].get('list_at')) for n in saved if saved[n].get('list')]
+    if rows: _put_lines(list_path(s, label), rows, ' ')
+    mp = meta_path(s, label)
+    if os.path.isfile(mp):
+        with open(mp + '.lock', 'a') as lk:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+            meta = _load(mp) or {}
+            books = [b for b in meta.get('books') or []]
+            have = {b.get('name') for b in books if isinstance(b, dict)}
+            for n in sorted((n for n in saved if saved[n].get('meta') and n not in have), key=lambda n: saved[n].get('index') or 0):
+                i = saved[n].get('index')
+                books.insert(min(i, len(books)) if isinstance(i, int) else len(books), saved[n]['meta'])
+            meta['books'] = books
+            langs = dict(meta.get('langs') or {})
+            for n in saved:
+                if saved[n].get('has_lang') and n not in langs: langs[n] = saved[n].get('lang')
+            meta['langs'] = langs
+            tmp = mp + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, mp)
+    B = folder(s, label)
+    ol = os.path.join(B, 'ocr_langs.tsv')
+    rows = [(saved[n]['ocr'], saved[n].get('ocr_at')) for n in saved if saved[n].get('ocr')]
+    if rows: _put_lines(ol, rows, '\t', head='# <short name> <TAB> <OCR_LANG>: written by the app (Language of the Scanned Pages)\n')
+    tp = os.path.join(B, 'trashed.json')
+    if os.path.isfile(tp):
+        d = [x for x in _load(tp) or [] if not (isinstance(x, dict) and x.get('name') in names)]
+        if d: tmp = tp + '.tmp'; json.dump(d, open(tmp, 'w', encoding='utf-8'), indent=1); os.replace(tmp, tp)
+        else: os.remove(tp)                                 # the move made it for these PDFs alone: the folder is as it was
+    summary_again(s, label)
+
 def trashed(s, label):
-    """[{name, cost_usd, moved}]: PDFs of this batch still in the Trash (the batch folder's trashed.json, without any dragged back)."""
+    """[{name, cost_usd, moved}]: PDFs of this batch still in the Trash (the batch folder's trashed.json, without any put back)."""
     return costs.still_trashed(folder(s, label))
 
 def answer_language(s, label, name, lang):
@@ -555,28 +634,34 @@ def nav(s, label, current=None, st=None, closed=None, nm=None):
             f'>Batch: {E(nm.shown_run("batches/" + label))}</a> <span class="pp-note">({n} PDF{"" if n == 1 else "s"})</span></p><ul>{items}</ul></div></nav>')
 
 TRASHED_SHOWN = 3                                        # names given after "Move Selected to Trash"; the rest counted
-def trashed_line(names, more=None):
+def trashed_line(names, more=None, said='Moved to the Trash'):
     """The batch page's line after "Move Selected to Trash" (review 09 L1, as the home page's): the moved PDFs' display
     names from the address (?trashed=, one per PDF: trash.js sends the first three) and how many more were moved
     (?trashed_more=, so a long list never makes the address too long), each name escaped and capped at 200 characters as
-    on the home page; three named, then "and N more". '1' alone (no name known): "Moved to the Trash." None: no line."""
+    on the home page; three named, then "and N more". '1' alone (no name known): "Moved to the Trash." None: no line.
+    said: "Put back" for the line after the message's Undo (#96: ?restored=, ?restored_more=)."""
     import html
     ns = [n for n in (str(x).strip()[:200] for x in (names or [])[:1000]) if n]
     if not ns: return None
     m = str(more or '').strip()
     extra = int(m) if m.isdecimal() and m.isascii() and len(m) <= 6 else 0
-    if ns == ['1'] and not extra: return 'Moved to the Trash.'
+    if ns == ['1'] and not extra: return f'{said}.'
     shown = [html.escape(n) for n in ns[:TRASHED_SHOWN]]
     total = len(ns) + extra
     if total > TRASHED_SHOWN or extra: words = ', '.join(shown) + f' and {total - len(shown)} more'
     elif len(ns) > 1: words = ', '.join(shown[:-1]) + ' and ' + shown[-1]
     else: words = shown[0]
-    return f'Moved to the Trash: {words}.'
+    return f'{said}: {words}.'
 
-def page(s, label, closed=None, trashed=None, trashed_more=None):
+def page(s, label, closed=None, trashed=None, trashed_more=None, undo=None, restored=None, restored_more=None):
+    """The batch page. trashed / restored: the line after "Move Selected to Trash" (with "Undo" while undo, the move's id,
+    can still be put back: #96) or after that Undo."""
     import html
-    from . import names as NM
+    from . import names as NM, trash as TR
     E = html.escape
+    gone = trashed_line(trashed, trashed_more)
+    u = undo if gone and TR.can_undo(s, undo) else None
+    if not gone: gone = trashed_line(restored, restored_more, said='Put back')
     nm = NM.snapshot(s)                                     # #93: one read of each names file and of the jobs for the page
     st = state(s, label, nm)
     return body_class('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -585,7 +670,7 @@ def page(s, label, closed=None, trashed=None, trashed_more=None):
             '<body class="pp-page hm-page" data-batch-page="1"><a class="skip" href="#main">Skip to the content</a>' + nav(s, label, st=st, closed=closed, nm=nm) + HM.call('batchNav') +
             f'<header class="top pp-head pp-hd">' + HM.title_row(f'Batch: {E(nm.shown_run("batches/" + label))}', first=toggle(len(st['books']), not closed)) +
             '</header>' + HM.call('batchNav') + f'<main id="main" tabindex="-1"><section class="pp" id="bt-panel" data-label="{E(label)}" aria-labelledby="bt-h">'
-            '<h2 id="bt-h" tabindex="-1">This Batch</h2>' + (f'<p id="bt-trashed" hidden>{gone}</p>' if (gone := trashed_line(trashed, trashed_more)) else '') + '<div id="bt-body"></div><div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div>'
+            '<h2 id="bt-h" tabindex="-1">This Batch</h2>' + (f'<p id="bt-trashed" hidden' + (f' data-undo="{E(u)}"' if u else '') + f'>{gone}</p>' if gone else '') + '<div id="bt-body"></div><div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div>'
             '<div id="pp-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div></section></main>'
             + HM.first_answer('bt-first', st) + HM.call('batchPage') +   # #93: the panel drawn from the page itself, no "Loading…"; 15: right here
             '<script src="/app/trash.js" defer></script></body></html>', closed)   # trash.js draws nothing until it is used

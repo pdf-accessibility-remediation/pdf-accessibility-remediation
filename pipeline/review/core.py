@@ -356,7 +356,7 @@ def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None):
     return p.returncode, load(out + '.log.json')
 
 TREE_CHECK_ENV = ('APPLY_TREE_CHECK', 'APPLY_TREE_STALE_LOG', 'APPLY_TEST_LOSE_ENTRY', 'APPLY_FAIL_LANG_PAGE', 'APPLY_TEST_PIXEL_FAIL_RUN', 'APPLY_TEST_PIXEL_FAIL_PAGE', 'APPLY_TEST_TEXT_FAIL_RUN', 'APPLY_TEST_PAIR_FAIL', 'APPLY_TEST_HYPHEN_FAIL_PAGE', 'APPLY_TEST_PAIR_WITH_LANG')   # set by the tests only, never in production (#93 C2; #118 review 06 M6, review 08 L1; #150 H3)
-DRYRUN_ENV = ('APPLY_DRAFT', 'APPLY_CJK_CHECKED', 'ALLOW_PDF20', 'LANG_FINDER_RULES', 'APPLY_HYPHENS', 'APPLY_SPLITWORDS') + TREE_CHECK_ENV   # every variable apply.py and lib/ read (a test keeps this list whole)
+DRYRUN_ENV = ('APPLY_DRAFT', 'APPLY_CJK_CHECKED', 'APPLY_OCR_CORRECTIONS', 'ALLOW_PDF20', 'LANG_FINDER_RULES', 'APPLY_HYPHENS', 'APPLY_SPLITWORDS') + TREE_CHECK_ENV   # every variable apply.py and lib/ read (a test keeps this list whole)
 DRYRUN_PKGS = ('pikepdf', 'pdfplumber', 'pypdfium2', 'pillow', 'fonttools')   # as apply.py's _versions()
 
 def dryrun_code():
@@ -502,11 +502,12 @@ def sha256_file(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None):
+def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None):
     """The review page's Build a Draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
-    the executor's order), rejected (apply.py's other refusals), failed, seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed."""
+    the executor's order), rejected (apply.py's other refusals), failed, seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
+    corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would."""
     t = time.time()
     want = (ai_wo.get('source') or {}).get('sha256')
     if not os.path.isfile(pdf or ''): raise ValueError('The book\'s PDF is no longer where the review started, so a draft cannot be built.')
@@ -516,7 +517,8 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
     for f in (out, out + '.log.json'):
         if os.path.exists(f): os.remove(f)
     try:
-        code, log = run_apply(pdf, wo, out, env={**os.environ, 'APPLY_DRAFT': '1'}, low=True, on_start=on_start)
+        code, log = run_apply(pdf, wo, out, env={**os.environ, 'APPLY_DRAFT': '1', **({'APPLY_OCR_CORRECTIONS': corrections} if corrections else {})},
+                              low=True, on_start=on_start)
     except (OSError, subprocess.SubprocessError) as e:
         code, log = None, None; err = type(e).__name__
     else: err = None
@@ -1458,7 +1460,7 @@ def add_form(wo, a, search, reviewer, tag, taken):
 
 def rewritten_pages(ai_wo, digest):
     """The pages apply.py rewrites from OCR (page readings, and the pages of OCR words given a reading): no language tag
-    on part of a run there."""
+    on part of a word there (#215: apply.py refuses part of a rewritten word only; the review predicts it page-wide)."""
     words = {w.get('id'): w for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict)}
     out = {r.get('page') for r in (ai_wo or {}).get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)}
     for w in (ai_wo or {}).get('ocr_words') or []:
@@ -1492,6 +1494,17 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
     except Exception: walk = walk or {}
     rewritten = rewritten_pages(ai_wo, digest)
     words = lambda why, hd=False: langresult.why_words(why, hd)
+    _pc = {}
+    def part_on(pg, m, a, b):
+        """Part of its run, read from the review's PDF (only for rows on a page rewritten from OCR)."""
+        from . import addform
+        if pg not in _pc:
+            try:
+                from lib import plpages
+                if 'pl' not in _pc: _pc['pl'] = plpages.Pages(data.get('pdf'))
+                _pc[pg] = _pc['pl'].pages[pg - 1].chars
+            except Exception: _pc[pg] = None
+        return True if _pc[pg] is None else addform.part_of_run(_pc[pg], m, a, b)
     lp = (ai_wo or {}).get('language_parts') or {}
     forms = lp.get('forms') or []
     rows_of = collections.defaultdict(list)
@@ -1520,7 +1533,8 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
                 continue
             hit = next((walk[(pg, sg[0])] for sg in segs if (pg, sg[0]) in walk), None)
             if hit: lst.append({'id': pid, 'page': pg, 'why': words(hit[0], hit[1]), **({'heading': True} if hit[1] else {})})
-            elif pg in rewritten: lst.append({'id': pid, 'page': pg, 'why': words('page text rewritten from OCR: whole pieces of text only')})
+            elif pg in rewritten and any(part_on(pg, m, a, b) for m, a, b in segs):     # #215: whole words are tagged there
+                lst.append({'id': pid, 'page': pg, 'why': words('text rewritten from OCR: whole pieces of text only')})
             else:
                 rlg = next((local_rules[(pg, sg[0])] for sg in segs if (pg, sg[0]) in local_rules), None)
                 if rlg:

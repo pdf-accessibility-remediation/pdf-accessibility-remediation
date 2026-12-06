@@ -60,6 +60,17 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
 - `test_handedit_trial.py`: the kept trial run on PDFs edited by hand (#93 with #62), through the whole loop at no cost (`run_api.sh` with `DECIDE=none`, `handedit.py import`, veraPDF off):
   - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review Again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
   - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review Again shows what a fresh trial run shows
+- `test_trash.py`: Move to Trash (#45) and Put Back (#96), on a Trash folder of the test's own (`trash_dir`; the app's
+  route test sets it before the app starts, since the app reads its settings once):
+  - each kind of move (a run, a whole batch, chosen PDFs of a batch with one that had no folder, a batch saved with
+    nothing started whose PDFs went back to the upload list, an uploaded PDF) put back: the folders and files come back
+    byte for byte under their old names, the names shown come back, the batch's records come back in their old places,
+    the log records it, and the home page lists the item again
+  - each refusal (emptied from the Trash, another item with its name there, the old place taken, a job using the name,
+    the same PDF uploaded again, a PDF changed in the Trash, PDFs whose batch is in the Trash, a saved batch's PDF gone
+    from the upload list, a partial move logged before #96) says why and changes nothing; an error halfway returns
+    everything to the Trash
+  - the Trash view newest first, "Undo" in the messages only while the move can be undone, and the route
 - `test_webapp_first.py`: each panel's first answer comes with its page (#93):
   - the run page (with and without `review.html`), the batch page and the home page carry exactly what the panel's first request returns, as a JSON data block that is never a script (the page's policy is unchanged) and that no text can end
   - the home page names what was moved to the Trash, and the batch page the PDFs a partial move took (three, then "and N more", escaped)
@@ -103,6 +114,11 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - which readings replace an OCR word at its place (marks, a misreading; not a garbled or split word), and each place getting its own reading (na and nā)
   - the work-order check's refusals
   - `apply.py` on a tiny tagged page, with its words on the page or in a form XObject drawn once (OCRmyPDF 17's layer), never in a shared one
+- `test_ocr_corrections.py`: a person's corrections of a page's OCR text (#210), on synthetic run folders and the OCRmyPDF-shaped layer of `test_cjk_page_readings.py` with Latin words:
+  - `lib/ocrfix.py`: the editor's text in drawing order (two columns kept apart, artifacts and untagged characters left out, vertical text), every corrected word given to one OCR word in order (500 random pairs), a stale starting text
+  - `review/ocr.py`'s writer: saved, reloaded and shown with the reviewer and the date; replaced and removed with the history kept; record.json's copy for a finished run; each refusal in the page's words, with nothing written
+  - `apply.py` and `verify.py`: the changed words get the person's text as ActualText, no pixel, text, font or untagged-text change; next to the same run without the correction, the content differs only by those spans and the tag tree and the log's other steps are the same; a stale correction is left out and deferred; the AI's page reading of a corrected page is not attached
+  - review.md's row and section (a `|` typed in a word can't end the table cell), Ready to Ship waiting for a correction the PDF doesn't carry or that could not be attached, Review Again naming the intake to `apply.py`, and the page's routes (`/ocr/text`'s drawing-order text, `/ocr-correction`)
 - `test_page_costs.py`: what page readings cost: paid money counted at every stage and once, the per-PDF limit on a later attempt, a page reused at no cost, the "page" history and "Not Available Yet" until it exists (against a fake OpenRouter).
 - `test_synthetic.py`: small PDFs built by the test, for rules no tagged sample reaches. These run the real scripts with `VERAPDF=off`.
   - **Word breaks:** one page sets its words with no space characters, as TeX does (moves between words, or kerning inside one `TJ`). Read through pdfplumber, the words must come out with spaces between them.

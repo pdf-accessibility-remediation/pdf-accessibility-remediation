@@ -14,7 +14,7 @@ How places are found:
   ignored and marks kept, a line-end hyphen joined as the finder joins it; places in the shape every word form's places
   have (segments when a place spans runs, #172), so apply.py places them and verify checks them as any other;
 - what can't take a tag, said in place of the tick box: a word drawn in two pieces the joined reading can't map; a page
-  apply.py refuses for language (a run not in the tag tree, a page rewritten from OCR); a place overlapping a row's place
+  apply.py refuses for language (a run not in the tag tree, part of a word on a page rewritten from OCR); a place overlapping a row's place
   (mcsplit refuses overlaps, which would cost that row's tag too, review 07 §2.1).
 """
 import os, re, threading, unicodedata, collections
@@ -53,6 +53,12 @@ def _page_fold(t):
     joined ("infor-\\nmation")."""
     t = re.sub('[-­‐]\\s*[\\r\\n]+\\s*|[￾\x02]\\s*', '', fold(t))   # PDFium marks a line-end hyphen U+FFFE
     return ' ' + _NONWORD.sub(' ', t).strip() + ' '
+
+def part_of_run(chars, m, a, b):
+    """True when the place (characters a to b of run m) leaves letters or digits of its run outside it: on a page whose
+    text is rewritten from OCR, apply.py tags whole words only (#215)."""
+    cs = [c for c in chars if c.get('mcid') == m]
+    return bool(re.search(r'[^\W_]', ''.join(c['text'] for k, c in enumerate(cs) if k < a or k > b)))
 
 def is_word(piece):
     """Round 26 (Patrick): a piece counts as a word of context when it holds at least one letter, in any script (Chinese
@@ -300,11 +306,12 @@ class Search:
         place can't be added, else None. The keys let a request release forms the reviewer has decided to leave untagged
         (review 11 L3). Review 25 E: 'untag', with the reason in words as the other, for a run a tag can't reach (spoken
         text, a Figure or Formula: the server's one walk of the result, or of the PDF before a result)."""
-        if pno in self.rewritten: return 'page', None
         for r in rows:
             for m, a, b in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]):
                 if (pno, m) in self.untag: return 'untag', self.untag[(pno, m)], []
         chars = self._pages().pages[pno - 1].chars
+        if pno in self.rewritten and any(part_of_run(chars, m, a, b) for r in rows for m, a, b in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1])):
+            return 'page', None                         # #215: apply.py tags a whole word there, never part of one
         for r in rows:                                  # review 25 E: the executor's rule (apply.py language_parts): part of a run
             for m, a, b in ([[r[1], r[2], r[3]]] if isinstance(r[1], int) else r[1]):   # with rotated or vertical characters is refused
                 cs = [c for c in chars if c.get('mcid') == m]

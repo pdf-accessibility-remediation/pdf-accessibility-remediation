@@ -110,8 +110,9 @@ def not_found_words(name):
     return (f'The book\'s original PDF ({name or "its file"}) wasn\'t found in the folder of original PDFs or of uploads. '
             'Put a copy of it in one of them, then try again.')
 
-MOVED = ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, upload the same PDF again with '
-         '"Choose PDFs" on the home page, then try again.')        # #93 (Patrick's test of the app): found again by its content
+BACK_WAY = 'put it back from Trash in My Workspace on the home page, or upload the same PDF again with "Choose PDFs"'   # #96
+MOVED = ('The original PDF was moved to the Trash. "Review Again" requires it: to continue, ' + BACK_WAY + ', then try again.')
+                                                                    # #93: an upload is found again by its content; #96: Put Back
 def moved_words(s, sha):
     """The plain sentence for an original PDF a person moved to the Trash (#45 D8), when the app's move log says so."""
     from . import trash as TR
@@ -567,7 +568,7 @@ def state(s, run, R, nm=None):
     sha = (rec.get('document') or {}).get('sha256')                  # D8: its original PDF moved to the Trash
     if sha and moved_words(s, sha) and not find_original(s, sha, (rec.get('document') or {}).get('file')):
         need = pdf_needed(s, R, rec)[1]
-        out['pdf_moved'] = {'text': 'The original PDF was moved to the Trash.' + (' "Review Again" requires it: to continue, upload the same PDF again with "Choose PDFs" on the home page.'
+        out['pdf_moved'] = {'text': 'The original PDF was moved to the Trash.' + (' "Review Again" requires it: to continue, ' + BACK_WAY + '.'
                                      if need else ' "Review Again" still works: it uses the copy the app made when it prepared the PDF.')}
     if out['batch']: out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')   # 07 L4
     return out

@@ -115,6 +115,7 @@ def placed_words(item):
             out.append(('a space is added ' if words else 'A space is added ') + s_)
         if out: return '; '.join(out)
     if oc == 'not_needed': return 'Not needed: the printed words already read this way'
+    if oc == 'removed': return 'Not applied' + (f': {item["why"]}' if item.get('why') else '')   # #215: words a person corrected beneath
     role = (item or {}).get('role')
     whole = f'Applied to the whole {role}' if role and role != 'element' else 'Applied to all of its text'
     return whole + (f': {item["why"]}' if item.get('why') else '')

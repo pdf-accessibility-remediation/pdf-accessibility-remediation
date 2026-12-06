@@ -1,0 +1,95 @@
+"""test_ocr_correction_languages.py: words only a person's correction of the OCR text holds reach the language step (#215).
+apply.py writes the corrected words into the OCR text, so the finder (lib/langcands) reads them where they will be:
+a word OCR garbled is found with its corrected letters, a word OCR missed with the word it was given to (one place, read
+as a phrase: a run rewritten from OCR is tagged whole only). Synthetic pages (tests/langpdf.py), one run per word as on an
+OCRmyPDF layer; the language step against a fake OpenRouter (test_name_languages.run); nothing sent.
+
+    python -m pytest tests/test_ocr_correction_languages.py -q
+
+What is tested: the finder reads the corrected words, its places on the OCR characters; a missed word is placed with the
+word before it; a correction made from other OCR text is left out (as apply.py leaves it out); on a corrected page the AI's
+page reading is not read (apply.py doesn't attach it); name_languages.py reads the run's corrections: with --reuse no
+request is made, the forms decided before keep their decisions and a form only the correction holds is listed as not
+decided; a live run sends the new form only through its estimate, and a request answered before is not paid again.
+"""
+import json, os, sys
+HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
+sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
+import langpdf  # noqa: E402
+from lib import plpages, langcands, langreq, ocrfix  # noqa: E402
+from test_name_languages import run, load, LAST  # noqa: E402
+
+OCR = 'The temple of Onjoji and mappo . the wahine dog'
+def pieces(text=OCR):
+    return [[{'text': w + ' '} for w in text.split()]]
+
+def found(src, corrected=None, pages=None):
+    sp = {'forms': {}, 'pages': pages or {}, 'corrected': corrected or {}}
+    c = langcands.book(plpages.Pages(src), doc_lang='en', spoken=sp)
+    return {(p['form'], p['mcid'], p['first'], p['last'], p['n']): p['class'] for p in c['places']}
+
+def test_the_finder_reads_the_corrected_words_on_the_ocr_characters(tmp_path):
+    src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
+    before = found(src)
+    assert ('mappo', 5, 0, 4, 6) in before and not any(f.startswith('Onj') for f, *_ in before)
+    fixed = OCR.replace('Onjoji', 'Onjōji').replace('mappo', 'mappō')
+    after = found(src, {1: {'text': fixed, 'base': OCR}})
+    assert after[('Onjōji', 3, 0, 5, 7)] == ['marks'] and ('mappō', 5, 0, 4, 6) in after   # the whole run, OCR's characters
+    assert not any(f in ('mappo', 'Onjoji') for f, *_ in after)
+
+def test_a_word_ocr_missed_is_placed_with_the_word_before_it(tmp_path):
+    """The person adds "kāne" after "wahine": apply.py writes "wahine kāne" into that run, so the run is one place, read
+    as the phrase; its classes are its words' (here Hawaiian)."""
+    src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
+    after = found(src, {1: {'text': OCR.replace('wahine', 'wahine kāne'), 'base': OCR}})
+    k = next(k for k in after if k[0] == 'wahine kāne')
+    assert k[1:] == (8, 0, 5, 7) and 'hawaiian' in after[k]                # the run "wahine " whole
+
+def test_a_correction_made_from_other_ocr_text_is_not_read(tmp_path):
+    src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
+    stale = {1: {'text': 'A different page of Onjōji text entirely, nothing alike here', 'base': 'A different page of Onjoji text entirely, nothing alike here'}}
+    assert found(src, stale) == found(src)
+
+def test_on_a_corrected_page_the_ais_reading_is_not_read(tmp_path):
+    src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
+    reading = {1: OCR.replace('mappo', 'mappā')}
+    assert any(k[0] == 'mappā' for k in found(src, pages=reading))
+    both = found(src, {1: {'text': OCR.replace('mappo', 'mappō'), 'base': OCR}}, pages=reading)
+    assert any(k[0] == 'mappō' for k in both) and not any(k[0] == 'mappā' for k in both)
+
+# ------------------------------------------------------------------ the language step (name_languages.py)
+def folders(tmp_path):
+    src = langpdf.build_lines(str(tmp_path / 'b.pdf'), pieces())
+    A = tmp_path / '_audit'; A.mkdir()
+    json.dump(langcands.book(plpages.Pages(src), doc_lang='en'), open(A / 'lang_candidates.json', 'w', encoding='utf-8'), ensure_ascii=False)
+    R = tmp_path / 'run'; (R / '_intake').mkdir(parents=True)
+    (R / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'T'}}))
+    return src, A, R
+
+def correct(R, text):
+    (R / '_intake' / 'intake.json').write_text(json.dumps({'review': {'ocr_corrections': [
+        {'page': 1, 'text': text, 'base': OCR, 'reviewer': 'Kim', 'date': '2026-12-03', 'text_sha256': ocrfix.sha(text)}]}}, ensure_ascii=False))
+
+def forms(R):
+    return {p['form'] for p in langreq.expand(load(R / 'workorder.json').get('language_parts'))}
+
+def test_reuse_keeps_decided_forms_and_lists_a_form_only_the_correction_holds_as_not_decided(tmp_path, monkeypatch):
+    src, A, R = folders(tmp_path)
+    calls = run(src, A, R, monkeypatch)
+    assert len(calls) == 1 and forms(R) == {'mappo'}
+    correct(R, OCR.replace('wahine', 'wahine kāne'))
+    assert run(src, A, R, monkeypatch, '--reuse') == [] and LAST['exit'] is None      # no request
+    lr = load(R / 'language_run.json')
+    assert forms(R) == {'mappo'} and lr['cost_usd'] == 0.004                          # decided before: kept, not paid again
+    assert lr['not_decided'] == 1 and 'over the spoken text' in lr['candidates']      # "wahine kāne": listed, not decided
+    lp = load(R / 'workorder.json')['language_parts']
+    assert any(f.get('form') == 'wahine kāne' and not f.get('tag') for f in lp.get('forms') or []), lp.get('forms')
+
+def test_a_live_run_sends_the_new_form_through_its_estimate_and_pays_once(tmp_path, monkeypatch):
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch)
+    correct(R, OCR.replace('wahine', 'wahine kāne'))
+    assert run(src, A, R, monkeypatch, '--dry-run') == [] and load(R / 'language_estimate.json')['to_send'] == 1
+    calls = run(src, A, R, monkeypatch)
+    sent = [it['form'] for c in calls for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
+    assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'}          # only the new form is asked about

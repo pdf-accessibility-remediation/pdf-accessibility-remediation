@@ -58,9 +58,11 @@ wire();
 
 let st = null, primed = false; const seen = {};
 const live = t => { const l = $('pp-live'); if (!l) return; l.textContent = ''; setTimeout(() => { l.textContent = t; }, 50); };
-function msg(text, ok, focus) {
+// undo: a move's id (#96): the line after "Move Selected to Trash" offers "Undo" (trash.js acts on data-putback)
+function msg(text, ok, focus, undo) {
   const m = $('pp-msg'); if (!m) return; m.hidden = !text; m.classList.toggle('pp-okmsg', !!ok);
-  m.innerHTML = text ? '<span class="pp-msg-t">' + esc(text) + '</span><button type="button" class="pp-x" data-act="dismiss" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
+  m.innerHTML = text ? '<span class="pp-msg-t">' + esc(text) + '</span>' + (undo ? '<button type="button" class="pp-undo" data-putback="' + esc(undo) + '">Undo</button>' : '') +
+    '<button type="button" class="pp-x" data-act="dismiss" aria-label="Dismiss message"><span aria-hidden="true">×</span></button>' : '';
   if (text && focus) m.focus();
 }
 function column(s) {                                             // the statuses in the side column
@@ -264,12 +266,13 @@ if (panel) panel.addEventListener('click', async e => {
     await poll(); $('bt-phase').focus();
   } catch (err) { msg('The app is not running. ' + START, false, true); }
 });
-// review 09 L1: after "Move Selected to Trash", the page names the PDFs moved (as the home page does), once
+// review 09 L1: after "Move Selected to Trash", the page names the PDFs moved (as the home page does), once, with "Undo"
+// (#96); after that Undo, the PDFs put back
 const gone = $('bt-trashed');
 if (gone) {
-  const qp = new URLSearchParams(location.search); qp.delete('trashed'); qp.delete('trashed_more');
+  const qp = new URLSearchParams(location.search); ['trashed', 'trashed_more', 'undo', 'restored', 'restored_more'].forEach(k => qp.delete(k));
   history.replaceState(null, '', location.pathname + (qp.toString() ? '?' + qp : ''));
-  msg(gone.textContent, true, true); gone.remove();
+  msg(gone.textContent, true, true, gone.dataset.undo || null); gone.remove();
 }
 poll();
 }
