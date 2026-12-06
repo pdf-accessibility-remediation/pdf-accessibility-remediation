@@ -565,12 +565,16 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
             continue
         # b: proper names are KEPT in candidates (not excluded locally)
         ls = _letters(form)
-        # c1: digits
+        # c1: digits (OCR digit-for-letter garbles or glued page numbers; keep clean non-ASCII marked words with a
+        # trailing 1-2 digit footnote/homograph number such as "Onjōji1" or "mappō12")
+        marked_note = False
         if re.search(r'\d', form):
-            excl_lists['fragments'].append(f)
-            continue
+            marked_note = (not form.isascii()) and bool(re.fullmatch(r"[^\W\d_]+(?:['’ʻ\-][^\W\d_]+)*\d{1,2}", form))
+            if not marked_note:
+                excl_lists['fragments'].append(f)
+                continue
         # c2: stray symbols (H1: spaces, Unicode hyphens, interior dots allowed)
-        if _is_stray_symbol(form):
+        if _is_stray_symbol(re.sub(r'\d{1,2}$', '', form) if marked_note else form):
             excl_lists['fragments'].append(f)
             continue
         # c3: impossible Latin letter runs (checked per space-separated token so multi-word phrases stay clean)

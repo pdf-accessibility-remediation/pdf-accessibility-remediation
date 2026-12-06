@@ -36,7 +36,7 @@ under `options`.
 """
 import sys, os, re, json, time, hashlib, argparse, urllib.request, urllib.error, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend  # noqa: F401
+from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend, langfilter  # noqa: F401
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 RULE_NAME = hanreading.RULE
@@ -354,6 +354,14 @@ def main():
     ap.add_argument('--grow', action='store_true', default=on('LANG_GROW', 'on'),
                     help="a title's whole extent (on by default since #136, Patrick 2026-11-20; LANG_GROW=off turns it off)")
     ap.add_argument('--group', action='store_true', default=on('LANG_GROUP'), help='adjacent one-character Han places as one form (LANG_GROUP=on; off by default)')
+    ap.add_argument('--dict-scope', default=os.environ.get('DICT_SCOPE') or None, choices=('entries', 'headwords', 'off'),
+                    help='dictionary language rule scope (#162; DICT_SCOPE: entries, headwords, off; default: auto)')
+    ap.add_argument('--dict-lang', default=os.environ.get('DICT_LANG') or None,
+                    help='proposed BCP 47 target language for the dictionary rule (#162; DICT_LANG; still confirmed on the review page)')
+    ap.add_argument('--dict-brackets-ai', default=os.environ.get('DICT_BRACKETS_AI') or 'auto',
+                    help='send post-POS bracketed notes [...] to the AI when dictionary rule is active (#162; DICT_BRACKETS_AI: auto|on|off)')
+    ap.add_argument('--no-filter', action='store_true', default=os.environ.get('LANG_FILTER', 'on').lower() in ('0', 'off', 'no', 'false'),
+                    help='disable local scientific-name, fragment, respelling, OCR-misread, and dictionary filters (#162; LANG_FILTER=off)')
     g = ap.add_mutually_exclusive_group(); g.add_argument('--response-file'); g.add_argument('--reuse', action='store_true')
     ap.add_argument('--outcome', action='store_true', help="record how the step ended in ai_outcome.json (#151; run_api.sh's own calls)")
     ap.add_argument('--estimate-to', help="a dry run's estimate written here instead of language_estimate.json (#151: the retry's estimate)")
@@ -377,19 +385,74 @@ def main():
         if args.dry_run: return                         # an estimate writes nothing into the work order (#151: the stop's estimates)
         out('done')
         merge(R, wo_path, fs, {}, None); return
-    local, readings, rule = local_rule(args, fs, words, doc_lang, places)     # #123: decided here, never sent
-    ai_fs = [f for f in fs if f['id'] not in local]
+    digest_ = _load(os.path.join(args.audit_dir, 'digest.json'))
+    flt = langfilter.filter_forms(
+        fs, words, digest=digest_, run_dir=R, pdf_path=args.pdf,
+        dict_scope=args.dict_scope, dict_lang=args.dict_lang,
+        dict_brackets_ai=args.dict_brackets_ai, enabled=not args.no_filter,
+    )
+    excl, misreads, dict_hint, dict_rule = flt['excluded'], flt['ocr_misreads'], flt['dictionary_hint'], flt['dictionary_rule']
+    dict_fs, kept_fs = flt['dict_forms'], flt['kept']
+    dict_local = {
+        f['id']: {'lang': dict_rule.get('lang'), 'confidence': 'high', 'why': 'language', 'rule': langfilter.RULE,
+                  **({'custom': True} if dict_rule.get('custom') else {})}
+        for f in dict_fs
+    } if dict_rule else {}
+    dict_settings = ({'scope': args.dict_scope or (dict_rule['scope'] if dict_rule else 'off'),
+                      'lang': dict_rule.get('lang') if dict_rule else (args.dict_lang or (dict_hint or {}).get('suggested_lang')),
+                      'brackets_ai': bool(dict_rule.get('brackets_ai')) if dict_rule else bool((dict_hint or {}).get('brackets_ai_default'))}
+                     if (dict_hint or dict_rule or args.dict_scope or args.dict_lang) else None)
+    if dict_hint and not (dict_rule and dict_rule.get('sample')):
+        preview_src = [f for f in kept_fs if f.get('group') not in ('existing', 'italic_english')]
+        dict_hint = {**dict_hint, 'preview_sample': langfilter.sample_forms(preview_src, words, n=20, seed=162)}
+    elif dict_hint and dict_rule and dict_rule.get('sample'):
+        dict_hint = {**dict_hint, 'preview_sample': dict_rule['sample'][:20]}
+    local, readings, rule = local_rule(args, kept_fs, words, doc_lang, places)     # #123: decided here, never sent
+    local_all = {**local, **dict_local}
+    ai_fs = [f for f in kept_fs if f['id'] not in local]
     sent, held = (ai_fs[:args.max_forms], ai_fs[args.max_forms:]) if args.max_forms else (ai_fs, [])   # #159: a count only when set
     held_why = 'forms' if held else None
     sent_ids = {x['id'] for x in sent}
-    written = [f for f in fs if f['id'] in local or f['id'] in sent_ids]      # the forms written into the work order, in their order
+    written = [f for f in fs if f['id'] in local_all or f['id'] in sent_ids]      # the forms written into the work order, in their order
     title = str(((wo.get('document') or {}).get('title')) or '')
     reqs = langreq.requests({'title': title, 'language': doc_lang}, sent, words)
     rule_rec = {'rule': RULE_NAME, 'decided': len(local), **{k: v for k, v in rule.items() if k != 'decided'}}
+    if excl.get('total'):
+        bits = ', '.join(f'{k} {v:,}' for k, v in excl.get('by_kind', {}).items())
+        print(f'language step: {excl["total"]:,} word form{"" if excl["total"] == 1 else "s"} excluded locally ({bits}; no AI request)')
+    if misreads.get('count'):
+        print(f'language step: {misreads["count"]:,} suspected OCR misread{"" if misreads["count"] == 1 else "s"} listed for a person (not sent to the AI)')
+    if dict_rule:
+        dl_nm = langtag.name(dict_rule['lang']) if dict_rule.get('lang') else None
+        if not args.dict_lang:
+            print(f'language step: {len(dict_fs):,} dictionary word form{"" if len(dict_fs) == 1 else "s"} held locally '
+                  f'({dict_rule["scope"]}' + (f', suggested {dl_nm}' if dl_nm else ', target language not set')
+                  + ') — confirm on the review page, or set DICT_LANG=<tag> / DICT_SCOPE=off')
+        else:
+            print(f'language step: {len(dict_fs):,} dictionary word form{"" if len(dict_fs) == 1 else "s"} assigned '
+                  f'{dl_nm or dict_rule["lang"]} locally ({dict_rule["scope"]}; confirm on the review page)')
     if local or rule.get('off'):
         print(f'language step: {len(local)} word form{"" if len(local) == 1 else "s"} in Han characters decided by the reading printed '
               f'beside every place (no AI request)' + (f' · {", ".join(f"{k} {v}" for k, v in sorted(rule.get("by_language", {}).items()))}' if local else '')
               + (f' · rule off: {rule["off"]}' if rule.get('off') else ''))
+    def _ctx_written(ws_list):
+        sample_keys = {x['key'] for x in (dict_rule or {}).get('sample') or []}
+        need = [f for f in ws_list if f['id'] not in dict_local or form_key(f) in sample_keys]
+        return contexts_of(need, words, reqs)
+    flt_meta = {
+        **({'excluded': excl} if excl.get('total') else {}),
+        **({'ocr_misreads': misreads} if misreads.get('count') else {}),
+        **({'dictionary_hint': dict_hint} if dict_hint else {}),
+        **({'dictionary_rule': dict_rule} if dict_rule else {}),
+        **({'dictionary_settings': dict_settings} if dict_settings else {}),
+    }
+    est_flt_meta = {
+        'local': len(local) + len(dict_fs), 'local_reading': len(local), 'local_dictionary': len(dict_fs),
+        **({'excluded': excl} if excl.get('total') else {}),
+        **({'ocr_misreads': {'count': misreads['count']}} if misreads.get('count') else {}),
+        **({'dictionary_hint': dict_hint} if dict_hint else {}),
+        **({'dictionary_settings': dict_settings} if dict_settings else {}),
+    }
     # --- replay: decisions by printed form (M4), never a request
     if args.response_file or args.reuse:
         src = args.response_file or run_path
@@ -429,44 +492,45 @@ def main():
                         drops.remove(e)
                 why_by_key = {e['key']: e['code'] for e in drops if e.get('key') and e.get('code') in langreq.NO_ANSWER}
             old['decisions'] = found; old['_drops'], old['_why'] = drops, why_by_key
-        if not isinstance(old, dict) or not (old.get('decisions') or (local and not ai_fs)):   # #123: a book decided wholly by the rule
+        if not isinstance(old, dict) or not (old.get('decisions') or ((local_all or excl.get('total') or misreads.get('count')) and not ai_fs)):   # #123/#162: a book decided wholly locally
             print(f'language step: no saved decisions in {src}: not run')
-            merge(R, wo_path, fs, {}, {'schema': 'language-run/1', 'decisions': {}, 'requests': [], 'cost_usd': 0, 'response_from': os.path.abspath(src), **keep},
+            merge(R, wo_path, fs, {}, {'schema': 'language-run/1', 'decisions': {}, 'requests': [], 'cost_usd': 0, 'response_from': os.path.abspath(src), **keep, **flt_meta},
                   note='not run (the saved reply has no language decisions)'); return
         by_key = old.get('decisions') or {}
         dec = {f['id']: by_key[form_key(f)] for f in sent if form_key(f) in by_key}
         now_keys = {form_key(f) for f in sent}
-        local_keys = {form_key(f) for f in fs if f['id'] in local}         # decided by the reading rule now: never the saved answer
+        local_keys = {form_key(f) for f in fs if f['id'] in local_all}      # decided by a local rule now: never the saved answer
         replay = {'from': os.path.abspath(src), 'used': len(dec), 'vanished': sorted(k for k in by_key if k not in now_keys and k not in local_keys)[:200],
                   'vanished_count': sum(1 for k in by_key if k not in now_keys and k not in local_keys), 'not_decided': sum(1 for f in sent if form_key(f) not in by_key),
-                  'local': len(local), 'local_over_saved': sum(1 for k in by_key if k in local_keys),
+                  'local': len(local_all), 'local_over_saved': sum(1 for k in by_key if k in local_keys),
                   'saved_fingerprint': old.get('fingerprint'), 'fingerprint': fp}
         rec = {**{k: old.get(k) for k in ('schema', 'model', 'prompt_file', 'prompt_sha256', 'started') + (('estimate',) if args.reuse else ())},
                'response_from': os.path.abspath(src),
                'own_reply': bool(args.reuse) or os.path.abspath(src) == os.path.abspath(run_path), 'replay': replay,
                'decisions': by_key, 'requests': old.get('requests') if args.reuse else [], 'cost_usd': (old.get('cost_usd') or 0) if args.reuse else 0,
-               'original_cost_usd': old.get('cost_usd'), 'candidates': how, 'reading_rule': rule_rec, **keep,
-               'local': {form_key(f): local[f['id']] for f in fs if f['id'] in local},
+               'original_cost_usd': old.get('cost_usd'), 'candidates': how, 'reading_rule': rule_rec, **keep, **flt_meta,
+               'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},
                **({'dropped': old['_drops'][:DROPPED_KEPT], 'dropped_count': len(old['_drops'])} if old.get('_drops') else {})}
         reasons = {f['id']: old.get('_why', {})[form_key(f)] for f in sent if f['id'] not in dec and form_key(f) in old.get('_why', {})}
         if not args.reuse: json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        merge(R, wo_path, written, {**dec, **local}, rec, held=held, contexts=contexts_of(written, words, reqs), readings=readings, reasons=reasons)
+        merge(R, wo_path, written, {**dec, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule)
         print(f'language step: saved decisions applied by form ({len(dec)} of {len(sent)} forms; {replay["vanished_count"]} no longer found; '
-              f'{replay["not_decided"]} not decided) · {len(local)} decided by the reading rule · no AI request'); return
-    if not ai_fs:                                      # every form decided by the reading rule (#123): nothing to send, no network
+              f'{replay["not_decided"]} not decided) · {len(local)} decided by the reading rule'
+              + (f' · {len(dict_fs)} by dictionary rule' if dict_fs else '') + ' · no AI request'); return
+    if not ai_fs:                                      # every form handled locally (#123/#162): nothing to send, no network
         if args.dry_run:
-            json.dump({'schema': 'language-estimate/1', 'model': None, 'prompt_sha256': prompt_sha, 'forms': len(fs), 'local': len(local), 'sent': 0,
+            json.dump({'schema': 'language-estimate/1', 'model': None, 'prompt_sha256': prompt_sha, 'forms': len(fs), 'sent': 0,
                        'held_back': 0, 'requests': 0, 'to_send': 0, 'reused': 0, 'worst_case_usd': 0.0, 'per_call_worst_usd': 0.0, 'cap_usd': args.max_usd,
-                       'max_tokens': [], 'words_sent': 0}, open(est_path, 'w', encoding='utf-8'), indent=1)
-            print(f'language step: {len(fs)} forms, all decided by the reading rule · nothing to send'); print('dry run: nothing sent'); return
+                       'max_tokens': [], 'words_sent': 0, **est_flt_meta}, open(est_path, 'w', encoding='utf-8'), indent=1)
+            print(f'language step: {len(fs)} forms, all handled locally · nothing to send'); print('dry run: nothing sent'); return
         rec = {'schema': 'language-run/1', 'model': None, 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
                'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'fingerprint': fp, 'candidates': how, 'options': {'grow': bool(args.grow), 'group': bool(args.group)},
-               'reading_rule': rule_rec, 'local': {form_key(f): local[f['id']] for f in fs if f['id'] in local},
+               'reading_rule': rule_rec, 'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local}, **flt_meta,
                'requests': [], 'decisions': {}, 'cost_usd': 0, 'not_decided': 0}
         json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        merge(R, wo_path, written, dict(local), rec, contexts=contexts_of(written, words, reqs), readings=readings)
+        merge(R, wo_path, written, dict(local_all), rec, contexts=_ctx_written(written), readings=readings, dict_rule=dict_rule)
         out('done')
-        print(f'language step: {len(local)} of {len(fs)} forms decided by the reading rule · no AI request · $0.0000 spent on this step'); return
+        print(f'language step: {len(local_all)} of {len(fs)} forms handled locally · no AI request · $0.0000 spent on this step'); return
     # --- the model, its price and parameters (any model is capped: M7)
     load_env()
     model = args.model or os.environ.get('LANGUAGE_MODEL') or DEFAULT_MODEL     # its own default, never the work order's (Patrick, 2026-11-14)
@@ -491,7 +555,7 @@ def main():
     sent, more = fill(sent, {'title': title, 'language': doc_lang}, words, prompt, prompt_sha, answered, pin, pout, room, pbook)
     if more: held, held_why = more + held, 'dollars'
     sent_ids = {x['id'] for x in sent}
-    written = [f for f in fs if f['id'] in local or f['id'] in sent_ids or f['id'] in carry]
+    written = [f for f in fs if f['id'] in local_all or f['id'] in sent_ids or f['id'] in carry]
     reqs = langreq.requests({'title': title, 'language': doc_lang}, sent, words)
     todo = []
     for n, r in enumerate(reqs, 1):
@@ -501,7 +565,7 @@ def main():
         todo.append({'n': n, 'req': r, 'sha256': sha, 'max_tokens': mt, 'input_est': ins, 'input_exp': ins_x, 'worst': ins * pin + mt * pout, 'reused': sha in answered})
     send = [t for t in todo if not t['reused']]
     worst = sum(t['worst'] for t in send)
-    est = {'forms': len(fs), 'local': len(local), 'sent': len(sent), 'held_back': len(held), **(held_summary(held, held_why, room) if held else {}),
+    est = {'forms': len(fs), 'sent': len(sent), 'held_back': len(held), **est_flt_meta, **(held_summary(held, held_why, room) if held else {}),
            **({'all_usd_about': round(sum(t['worst'] for t in todo if not t['reused']) * (len(sent) + len(held)) / max(len(sent), 1), 2)} if held and sent else {}),
            'requests': len(todo), 'to_send': len(send), 'reused': len(todo) - len(send),
            'worst_case_usd': round(worst, 4), 'per_call_worst_usd': round(max((t['worst'] for t in send), default=0), 4), 'cap_usd': args.max_usd,
@@ -538,8 +602,8 @@ def main():
     stopped_before, earlier_usd = carried(done, reuse_ok, answered)    # review 02 M2: kept whatever reuse says
     rec = {'schema': 'language-run/1', 'model': model, 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
            'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'estimate': est, 'fingerprint': fp, 'candidates': how,
-           'options': {'grow': bool(args.grow), 'group': bool(args.group)}, 'reading_rule': rule_rec,
-           'local': {form_key(f): local[f['id']] for f in fs if f['id'] in local},
+           'options': {'grow': bool(args.grow), 'group': bool(args.group)}, 'reading_rule': rule_rec, **flt_meta,
+           'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},
            'requests': [x for t in todo if t['reused'] for x in answered[t['sha256']]], 'decisions': {},
            'cost_usd': round(done.get('cost_usd') or 0, 6) if reuse_ok else 0,
            **({'earlier_cost_usd': earlier_usd} if earlier_usd else {}), **({'stopped_in_flight': stopped_before} if stopped_before else {})}
@@ -571,10 +635,11 @@ def main():
     rec['dropped'] = dropped[:DROPPED_KEPT]; rec['dropped_count'] = len(dropped)
     rec['not_decided'] = sum(1 for f in sent if f['id'] not in dec)          # cut off, invalid, or never sent: listed for a person
     json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-    merge(R, wo_path, written, {**dec, **carry, **local}, rec, held=held, contexts=contexts_of(written, words, reqs), readings=readings, reasons=reasons)
+    merge(R, wo_path, written, {**dec, **carry, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule)
     out('done')
     print(f'language step: {len(dec)} of {len(sent)} forms decided by the AI ({rec["not_decided"]} not decided), {len(local)} by the reading rule'
-          f' · ${rec["cost_usd"]:.4f} spent on this step')
+          + (f', {len(dict_fs)} by the dictionary rule' if dict_fs else '')
+          + f' · ${rec["cost_usd"]:.4f} spent on this step')
 
 CONTEXT_CUT = 2000                 # characters: well above the longest adopted context (sentence mode caps each side)
 def contexts_of(fs, words, reqs=None):
@@ -590,14 +655,14 @@ def contexts_of(fs, words, reqs=None):
         out[f['id']] = langreq.place_text(p, words)[:CONTEXT_CUT]
     return out
 
-def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=None, reasons=None):
+def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=None, reasons=None, dict_rule=None):
     """workorder.json's language_parts from the decisions (checked as every work order is), and, beside them in
     language_run.json, what a person must decide: non-Latin places the AI left untagged (review 02, M6) and every
     existing tag's answer. Always written, on every path (a fresh call, a reuse, a saved reply), so a later rebuild of
     workorder.json (decide.py --response-file) can put them back (review 02, M8)."""
     if not os.path.exists(wo_path): return
     wo = json.load(open(wo_path, encoding='utf-8'))
-    lp = langreq.to_rows(fs, dec, readings=readings, reasons=reasons)
+    lp = langreq.to_rows(fs, dec, readings=readings, reasons=reasons, dict_rule=dict_rule)
     pages = max([p['page'] for f in fs for p in f['places']] + [1])
     tmp = {'language_parts': lp}; dropped = workorder_check.check_language_parts(tmp, 10 ** 6)
     if tmp.get('language_parts', {}).get('parts'): wo['language_parts'] = tmp['language_parts']
@@ -608,6 +673,7 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
     person = []
     for f in fs:
         d = dec.get(f['id'])
+        if d and d.get('rule') == langfilter.RULE: continue
         non_latin = any(c.startswith(langreq.NON_LATIN) for c in f['class'])
         if f['group'] == 'existing' or (not d and non_latin) or (d and langreq.needs_person(f, d)):   # note 6e: low in any script
             person.append({'form': f['form'], 'group': f['group'], 'places': len(f['places']), 'current': f.get('current'),
