@@ -15,7 +15,7 @@ cd pipeline
 bash run_api.sh ../samples/tagged/northkorea.pdf nktest api-run1
 ```
 
-The script audits the PDF and shows the cost estimate and your available credit. It **asks before calling the API**, then applies the AI's work order, verifies the result and writes the report.
+The script audits the PDF and shows the cost estimate and your available credit. It **asks before each step that sends to the AI** (the work order, then page readings and the language step when the PDF needs them), then applies the AI's work order, verifies the result and writes the report.
 
 The short name (`nktest`) names the run folder: `runs/nktest/api-run1/`. The result is named after the original with `_remediated` added (`<file>_remediated.pdf`); `OUT=north-korea.pdf bash run_api.sh …` names it yourself.
 
@@ -39,14 +39,15 @@ These are the commands `run_api.sh` runs, in order. You don't need to run them y
 S=../samples/tagged/teika.pdf
 R=../runs/teika/api-run1;  A=$R/_audit
 python3 intake.py $S $R/_intake                           # untagged only: OCR + auto-tag; then S=$R/_intake/intake.pdf
-python3 audit.py  $S $A                                   # no model, ~30 s; also veraPDF on the original → $A/verapdf.json
+python3 audit.py  $S $A                                   # no AI, ~30 s; also veraPDF on the original → $A/verapdf.json
 python3 decide.py $A $R --dry-run                         # cost estimate + available credit; sends nothing
 python3 decide.py $A $R                                   # the AI request
-python3 read_pages.py $A $R                               # scanned Hawaiian pages read whole (paid; only when the audit lists such pages)
+python3 read_pages.py $A $R                               # scanned Hawaiian or CJK pages read whole (paid; only when the audit lists such pages)
+python3 name_languages.py $A $R --pdf $S                  # the language step: words in other languages (paid; LANG_TAGS=off skips it)
 # REVIEW=1 stops here: workorder.ai.json + review_workorder.py $R --prepare --pdf $S, then a reviewer uses --serve
 O=$R/<file>_remediated.pdf
-python3 apply.py  $S $R/workorder.json $O                 # no model, ~80 s
-python3 verify.py $S $O                                   # no model, ~3 min; veraPDF on the result runs alongside
+python3 apply.py  $S $R/workorder.json $O                 # no AI, ~80 s
+python3 verify.py $S $O                                   # no AI, ~3 min; veraPDF on the result runs alongside
 python3 report.py $R $A                                   # review.md, record.json, review.html; add --keep to keep working files
 ```
 

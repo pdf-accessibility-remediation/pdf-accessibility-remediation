@@ -31,7 +31,7 @@ The app compares every estimate with these limits, in US dollars. "Start Remedia
 
 These are the app's own checks. The firm ceiling is the credit limit set on the app's OpenRouter key, which the key's owner sets on OpenRouter. The page says so beside the limits.
 
-A batch over its limit can start after the limit is raised: raise **Per Batch** on this page, then select "Get a New Estimate" on the batch page.
+A batch over its limit can start after the limit is raised: raise **Per Batch** on this page, then go back to the batch page: it checks the batch against the new limit each time it is shown.
 
 ## Runs at the same time
 

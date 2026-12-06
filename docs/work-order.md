@@ -1,7 +1,7 @@
 ---
 title: Work order
 parent: How it works
-nav_order: 3
+nav_order: 4
 ---
 
 # Work order
@@ -20,7 +20,13 @@ The work order is the JSON list of decisions the AI returns for one PDF. This pa
 - **Orphan runs** that are real content (notes, bibliography), added to the tag tree in page order (`adopt_orphans`).
 - **Reading-order moves.**
 
-Real tables, untagged real content, and OCR errors go to a reviewer.
+- **Tables:** which rows and columns are headers, and how the rows are read (see [Tables](#tables)).
+- **Misread OCR words** in a scanned PDF (`ocr_words`, see [OCR words](ocr-words.md)).
+- **Empty containers** to remove (`remove_empty_containers`), and a note to the reviewer (`notes_for_reviewer`), which `review.md` quotes as the AI's note and which is not a decision.
+
+Tables whose headers it can't tell, untagged real content, and OCR errors it wasn't asked about go to a reviewer.
+
+Three keys come from other steps, never from this AI request: `language_parts` from the language step ([Language tags](languages.md)), `page_readings` from the page readings ([OCR words](ocr-words.md) and [CJK OCR](cjk-ocr.md)), and `schema`, the work order's format. A publisher's style mapped to a standard role is `rolemap`.
 
 ## What the executor always does by itself
 
@@ -94,7 +100,7 @@ the language of any word inside it. The executor puts it only on the words that 
   it to the next word ("Japa nese" → "Japanese"); adjacent differing words share one Span with their spoken text;
 - a space the spoken text adds where the print has none (the label and title a merge joins: "ChaPter 6" | "Demons") is
   kept, in the spoken text of a whole run beside it ("Chapter 6 "), or of the word next to it when that run holds a word
-  in another language (policy S, Patrick 2026-11-30). An element whose characters hold no space at all (an OCR layer) is
+  in another language. An element whose characters hold no space at all (an OCR layer) is
   read from its gaps, as its body text is;
 - each such Span is written in the language step's late pass. A corrected word that is itself a language place gets one
   Span with both its spoken text and its language; a language place over part of a corrected word is refused ("inside a
@@ -104,50 +110,58 @@ the language of any word inside it. The executor puts it only on the words that 
   with words inside and outside a Link becomes one Span on each side, cut at a word boundary. The groups are planned after
   the executor ties link annotations to their text (`op_links`), so a link it builds is planned for too;
 - the outcome per item is recorded: "narrowed", "not needed" (the characters already read as the spoken text), or "whole"
-  with its reason, when the element keeps today's spoken text on all of it: it sits inside a link, holds a link's
-  annotation directly, or holds a link with no words of its own (an empty link, such as "link object": today's spoken
-  text hides it, and narrowing would let a reader announce it); holds a picture or anything with its own alt text; runs
-  across pages; sits on a page rewritten from OCR; or a Span could not be placed for any reason at any stage. A whole
-  fallback takes back the language tags, pairs and split words placed under the element, each listed with today's
-  reason, so the records count exactly what was tagged;
+  with its reason, when the element keeps today's spoken text on all of it:
+  - it sits inside a link, holds a link's annotation directly, or holds a link with no words of its own (an empty
+    link, such as "link object": today's spoken text hides it, and narrowing would let a reader announce it);
+  - holds a picture or anything with its own alt text; runs across pages; sits on a page rewritten from OCR;
+  - or a Span could not be placed for any reason at any stage.
+
+  A whole fallback takes back the language tags, pairs and split words placed under the element, each listed with
+  today's reason, so the records count exactly what was tagged;
 - bookmark titles built from headings take the accepted spoken text, whatever the outcome.
+
 `verify.py`'s `spoken_text` section reads each element back in tree order (a tag's spoken text where it has one, the
-printed characters elsewhere, white space collapsed) and compares it with the accepted spoken text; it reads the
+printed characters elsewhere, white space collapsed) and compares it with the accepted spoken text. It reads the
 characters pdfplumber reads, so spoken text set inside the page content (a publisher's U+00AD spans, OCR-word spans) is
-not part of that reading. It also checks every placed Span and counts the language, pair and spoken-text tags that sit
-under another element's spoken or alt text, which must be 0. That count is made only on books whose work order has
-spoken text (review 04 L3): the line-end pairs' and split words' own checks cover the other books.
+not part of that reading.
+
+It also checks every placed Span and counts the language, pair and spoken-text tags that sit
+under another element's spoken or alt text, which must be 0. That count is made only on PDFs whose work order has
+spoken text: the line-end pairs' and split words' own checks cover the other PDFs.
 
 ### Words broken by a hyphen at a line end
 
 A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the
 hyphen a silent spoken text. The executor gives each such word one Span over both halves, with the joined word as its
 spoken text ("anthology"), on every PDF (`apply.py` `op_hyphens`, `lib/hyphens.py`). The spoken
-text differs from the print only by the line-end hyphen, which sponsor rule 1 allows, and no AI decides it, so no
-person's approval is needed.
+text differs from the print only by the line-end hyphen, and no AI decides it, so it still matches the print and no
+reviewer's approval is needed.
 
 - **Which hyphens:** a real line end (nothing to the hyphen's right on its line within one em, nothing to the left of the
   next word on its line within one em), and the second half is the first word of the next line in the hyphen's column:
   more than half an em and at most 2 em below, starting within 3 em of the hyphen line's start, nothing drawn between.
 - **Break, or a hyphen the word keeps:** a number keeps the hyphen ("1960-70"), and so does a capitalized second half
-  ("Anglo-Saxon"). Then the book's own spellings decide (the word printed whole elsewhere: break; printed with a hyphen
+  ("Anglo-Saxon"). Then the PDF's own spellings decide (the word printed whole elsewhere: break; printed with a hyphen
   inside a line: keep; both: the more frequent), then the English word list. Neither: left as printed.
 - **The Span:** each half is split off its line's run (`lib/mcsplit.py`), and the Span holds the first half, the hyphen
   (or the publisher's own hyphen Span, which keeps its spoken text) and the second half. It is written in the language
   step's late pass, beside the language tags, with the same render check (each edited page drawn once before and once
   after all its edits, and the whole page compared).
-- **Time (round 21):** the step added about half to apply's time on the 19 reference books (performing 67.7 → 105.3 s,
-  dwellings 38.5 → 70.7 s). Most of it was not the render check: each split scanned its page's instructions from the
-  first one (now once per page, carried from split to split: `split_run`'s `state`), and the same large /K arrays were
-  read again and again (now kept until the next write to the tag tree, in this step and the language late pass only;
-  `APPLY_TREE_CHECK=1` compares every kept answer with a new read). The output is the same object for object.
+- **Time:** the step added about half to apply's time on the 19 reference books (one 67.7 → 105.3 s,
+  the Chinese-architecture test book 38.5 → 70.7 s). Most of it was not the render check:
+  - each split scanned its page's instructions from the first one (now once per page, carried from split to split:
+    `split_run`'s `state`);
+  - and the same large /K arrays were read again and again (now kept until the next write to the tag tree, in this
+    step and the language late pass only; `APPLY_TREE_CHECK=1` compares every kept answer with a new read).
+
+  The output is the same object for object.
 - **With a language tag:** a tag exactly over the word moves onto the Span (and a word whose halves were each tagged
   whole keeps those tags inside it); a wider tag holds the Span; a tag over one half only leaves the word as printed. A
   word is never left without a language tag it would have had: a Span that can't be written gives its tag back.
 - **Left as printed, and counted:** page and column breaks, something drawn between the halves, a half inside a link,
   halves under different tags, OCR text, a half cut short by a space inside the word ("per-" "for mance"), a half
   whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside the line, and the
-  words the word list and the book can't tell.
+  words the word list and the PDF can't tell.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
   `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left, before and after. `APPLY_HYPHENS=off` turns the step off (measurement only).
 
@@ -156,15 +170,16 @@ person's approval is needed.
 Some publishers draw a space glyph inside a word ("Japa nese", "pre de ces sor") and mark it with silent spoken text (a
 span with spoken text U+00AD), often each piece and the space in a text object of its own. NVDA was heard reading such
 words in pieces (#177). The executor gives each such word one Span over its pieces with the joined word as its spoken
-text ("Japanese"), on every PDF (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1),
-so no person's approval is needed.
+text ("Japanese"), on every PDF (`apply.py` `op_split_words`): it differs from print only in spacing,
+so no reviewer's approval is needed.
 - A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
-  each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space). A marked space
-  after a real space (the start of a word), at a line change, in a table cell or across a real gap is two words, not one.
-  A word also stops at a line change when there's no space character between the lines (a paragraph's last word and
-  the next line's first). When the Span takes in a whole run that has a space just outside the word, the spoken text
-  keeps that space (" Acknowledgments" after a page number), as a heading's spoken text does, so the word doesn't run
-  into its neighbour.
+  each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space).
+  - A marked space after a real space (the start of a word), at a line change, in a table cell or across a real gap
+    is two words, not one. A word also stops at a line change when there's no space character between the lines (a
+    paragraph's last word and the next line's first).
+  - When the Span takes in a whole run that has a space just outside the word, the spoken text keeps that space
+    (" Acknowledgments" after a page number), as a heading's spoken text does, so the word doesn't run into its
+    neighbour.
 - A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
   joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
   the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after
@@ -173,9 +188,10 @@ so no person's approval is needed.
   characters don't line up with its content, is left as printed and counted.
 - The Span is cut once per text object (`lib/mcsplit.py`'s crossing cuts) and written in the language step's late pass
   like a line-end pair, with the same language cases: a word the language step tagged whole keeps its language on the
-  joined Span. A word a line-end pair or a heading's spoken text (#180) already covers is left to them. When a run's split
-  is refused at one place, only the word or pair whose own place it was is taken out; when a page would draw differently,
-  its split words are tried out first, then its pairs with the split words put back, and only then both.
+  joined Span. A word a line-end pair or a heading's spoken text (#180) already covers is left to them.
+  - When a run's split is refused at one place, only the word or pair whose own place it was is taken out.
+  - When a page would draw differently, its split words are tried out first, then its pairs with the split words put
+    back, and only then both.
 - A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
   pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
   counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left,
@@ -191,8 +207,8 @@ so no person's approval is needed.
 - Without this step, NVDA (in 64-bit Acrobat Reader) read the publisher's marking whole on some words and in pieces on
   others, in one paragraph, though every word was marked the same way. So the marking alone can't be relied on. With the
   step, a listen heard the words whole (#177 has the details).
-- Cost, measured before the build on the most-marked books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
-  time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
+- Cost, measured before the build on the most-marked test books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
+  time on one (2,221 words) and 5.5% on another, since nearly every such page is already checked for line-end
   pairs.
 
 ### Text rules
@@ -236,11 +252,25 @@ Its alt text comes only from the work order (`page_figures`). Without one, the F
 
 ### Page scans kept as pictures
 
-In a scanned book, intake keeps a whole-page scan as a Figure when its image holds more than text (a plate, a map, a photo page; see [Intake](intake.md)), and the digest marks it `kept_by_picture_test`. Alt text for such a Figure must describe the picture: the executor refuses alt text that repeats 20 or more characters of the page's OCR text (white space removed, letter case ignored), or holds 6 or more Chinese, Japanese or Korean characters the OCR text lacks. A refused Figure is left without alt text (the executor never writes alt text of its own), the refusal is in the log (`alt_refused_copied_text`) and review.md lists it under "Alt text refused on page scans kept as pictures". Only the page scan itself is checked: a Figure whose images cover 80% or more of the visible page, measured as the audit measures it (images only, rounded to 0.1%: the audit's test for the figure it marks), not another figure on the same page, and not a Figure whose text spreads over the page around a small image. A person's own alt text in a reviewed work order (`reviewed_by` set, with `changed_by` or an "added by … in review" reason; `decide.py` strips any such fields from AI replies) is not checked. The review page runs the same check first and shows it on the figure's card before "Finish Review".
+In a scanned PDF, intake keeps a whole-page scan as a Figure when its image holds more than text (a plate, a map, a photo page; see [Intake](intake.md)), and the digest marks it `kept_by_picture_test`.
+
+Alt text for such a Figure must describe the picture: the executor refuses alt text that repeats 20 or more characters of the page's OCR text (white space removed, letter case ignored), or holds 6 or more Chinese, Japanese or Korean characters the OCR text lacks. A refused Figure is left without alt text (the executor never writes alt text of its own), the refusal is in the log (`alt_refused_copied_text`) and review.md lists it under "Alt text refused on page scans kept as pictures".
+
+- **Only the page scan itself is checked:** a Figure whose images cover 80% or more of the visible page, measured as the audit measures it (images only, rounded to 0.1%: the audit's test for the figure it marks), not another figure on the same page, and not a Figure whose text spreads over the page around a small image.
+- **A reviewer's own alt text** in a reviewed work order (`reviewed_by` set, with `changed_by` or an "added by … in review" reason; `decide.py` strips any such fields from AI replies) is not checked.
+- **The review page runs the same check first** and shows it on the figure's card before "Finish Review".
 
 ### Tiny glyph images inside running text
 
-When a publisher exports a rare character, diacritic or symbol as a tiny bitmap inside a line of running text (at most 18 pt on both axes, on the same line within 40 pt of visible characters; `lib/glyphtext.py`), `audit.py` marks the Figure `glyph_in_text` and records any existing `/ActualText`. Such a Figure is never decorative: under `workorder_v13.md` and `figures_v3.md`, the AI defers all `glyph_in_text` figures together for a person instead of marking them as decoration or inventing text. The executor (`apply.py`) refuses AI decoration of a `glyph_in_text` Figure (recorded in `artifact_refused_glyph_in_text` and listed in `review.md`), accepts `/ActualText` on a `glyph_in_text` Figure only when entered in a reviewed work order (`reviewed_by` plus `changed_by` or an "added by … in review" reason), and allows a reviewer to override to decoration if an item is truly an inline ornament. `verify.py` accepts a non-empty `/ActualText` on a Figure as addressing it and checks both `/Alt` and `/ActualText` for NUL bytes.
+When a publisher exports a rare character, diacritic or symbol as a tiny bitmap inside a line of running text (at most 18 pt on both axes, on the same line within 40 pt of visible characters; `lib/glyphtext.py`), `audit.py` marks the Figure `glyph_in_text` and records any existing `/ActualText`. Such a Figure is never decorative: under `workorder_v13.md` and `figures_v3.md`, the AI defers all `glyph_in_text` figures together for the reviewer instead of marking them as decoration or inventing text.
+
+The executor (`apply.py`):
+
+- refuses AI decoration of a `glyph_in_text` Figure (recorded in `artifact_refused_glyph_in_text` and listed in `review.md`);
+- accepts `/ActualText` on a `glyph_in_text` Figure only when entered in a reviewed work order (`reviewed_by` plus `changed_by` or an "added by … in review" reason);
+- and allows a reviewer to override to decoration if an item is truly an inline ornament.
+
+`verify.py` accepts a non-empty `/ActualText` on a Figure as addressing it and checks both `/Alt` and `/ActualText` for NUL bytes.
 
 ### Captions and figure order
 
@@ -252,7 +282,7 @@ When a publisher exports a rare character, diacritic or symbol as a tiny bitmap 
 - **A RoleMap entry for a standard tag** (for example the publisher style literally named `H1` → `H3`) cannot be written into the RoleMap, so it is carried out as a retype of every element with that tag. The review lists it as "retype (standard tag)" with the element count.
 - **Text rules** (running heads, page numbers) match the run's text with spacing normalized (double spaces, leading and trailing spaces). A running head split into several runs is hidden as a whole when all its runs sit in the rule's band. A rule that matches nothing is reported, not silently dropped.
 - **Decoration drawn by a shared Form XObject** (for example a junk text grid repeated on many pages) is hidden inside the form when a text rule matches every run in it, and its tags leave the tree.
-- **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with a person. Position-paired captions are listed in the review.
+- **Captions** on a page with several figures are tied to the figure right next to them: above or below, at most 40 pt, overlapping horizontally. Two equally close figures, or a caption inside a figure's area (a panel letter such as "a"), stay with the reviewer. Position-paired captions are listed in the review.
 - **Tables** (below).
 
 ### Tables
@@ -292,7 +322,7 @@ Fonts are checked; the only font change is the invisible OCR layer's (above). `v
 - fonts with no ToUnicode map
 - fonts whose embedded program holds only the `.notdef` glyph: every character drawn with them is undefined (PDF/UA 7.21.8)
 
-`review.md` explains each one and what a person must do, and has a row for undefined glyphs in invisible OCR text. A font program that cannot be read is a CHECK ("every embedded font program could be read"), never a pass: unread means unchecked.
+`review.md` explains each one and what the reviewer must do, and has a row for undefined glyphs in invisible OCR text. A font program that cannot be read is a CHECK ("every embedded font program could be read"), never a pass: unread means unchecked.
 
 A missing ToUnicode map is not flagged for a simple, non-symbolic font whose encoding is WinAnsi, MacRoman or MacExpert with no `/Differences`, because its characters are fixed by that encoding. It is flagged when the encoding is missing, custom, or has `/Differences`. This needs `fonttools` (in `requirements.txt`).
 
@@ -320,14 +350,24 @@ The pass runs before bookmarks are built.
 
 ### Text drawn inside a form
 
-Most collection books draw their text inside a form XObject (741 of 764): the page's own content only draws the form, and the tag tree points into it with `/MCR … /Stm`. The executor reads and moves that text as it does the page's own (#166):
+Most collection PDFs draw their text inside a form XObject (741 of 764): the page's own content only draws the form, and the tag tree points into it with `/MCR … /Stm`. The executor reads and moves that text as it does the page's own (#166):
 
-- **Each character knows which stream drew it.** The page reader records, for every character, whether its marked content is the page's own or which form's (`lib/plumb_fix.py`), so a page run and a form run with the same number are never mixed. A marked-content sequence that names its properties (`/P /MC0 BDC`) is read too. Inside a form XObject the same holds: a form's runs are found by searching its bytes for `/MCID`, as before, and a form whose bytes show a named property list is read operator by operator through its own resources, so its words are placed, its running heads can be hidden and its runs are tagged like any other form's (`lib/tagfix.form_mcids`; the executor's text splits in `lib/mcsplit.py` take the stream's resources too).
+- **Each character knows which stream drew it.** The page reader records, for every character, whether its marked content is the page's own or which form's (`lib/plumb_fix.py`), so a page run and a form run with the same number are never mixed. A marked-content sequence that names its properties (`/P /MC0 BDC`) is read too.
+  - Inside a form XObject the same holds: a form's runs are found by searching its bytes for `/MCID`, as before.
+  - A form whose bytes show a named property list is read operator by operator through its own resources, so its words are placed, its running heads can be hidden and its runs are tagged like any other form's (`lib/tagfix.form_mcids`; the executor's text splits in `lib/mcsplit.py` take the stream's resources too).
 - **Reading:** a heading, a table cell, a list label, a link's text and the text of any tag are read from their form runs, so tables get header cells, headings get bookmarks, and links are tied to their own text.
 - **Moving:** a run that moves to another tag (a merge, the contents list, the one-item list rule, a table's title or note rows, a second Document root folded into the first, a link) takes its entry in the form's own index with it. The move is refused, with its reason, when the form has no tag entry or is drawn in several places ("the text is drawn inside a form used in more than one place").
 - **Text rules:** a running head or page number inside a form becomes decoration inside that form when the form is drawn once, directly from its page, outside the page's own marked content, and has no spoken text of its own; otherwise the match is refused with its reason and is not counted as matched. The line guard reads every stream's characters on the line.
 - **The index repair** also fixes the form's own index, for a form drawn once.
 - **verify.py** reads a heading inside a form as text, and checks reading order on form runs.
+
+### References to nothing
+
+On every PDF, the executor first removes references in the tag tree that point at text not drawn where they say (#168), as intake does after the auto-tagger. See [Intake](intake.md#5-auto-tag).
+
+### A reviewer's corrections of the OCR text
+
+When a reviewer corrected a page's OCR text (#210), the executor writes the corrected words into the OCR text (#215), or gives them as spoken text where the font can't take them or the correction is much longer than its word. A page whose OCR text changed since the correction is deferred. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text).
 
 ### Tag-tree index cleanup
 
@@ -347,7 +387,7 @@ These come from the source file, or from tags the run removed (for example runni
 
 ### What the executor never does
 
-The executor never recolors text, rewrites words (apart from the OCR-word readings, see [OCR words](ocr-words.md)), invents MathML, creates form fields, replaces figures, or rewrites the alt text the work order supplies. Contrast, OCR quality, forms, math, reflow and color-only meaning stay with a person.
+The executor never recolors text, rewrites words (apart from OCR-word readings, page readings and the reviewer's corrections of the OCR text, see [OCR words](ocr-words.md) and [CJK OCR](cjk-ocr.md)), invents MathML, creates form fields, replaces figures, or rewrites the alt text the work order supplies. Contrast, OCR quality, forms, math, reflow and color-only meaning stay with the reviewer.
 
 ## How the report writes pages and missing values
 
@@ -401,7 +441,7 @@ Figure requests go out up to `AI_PARALLEL` at a time (default 16). An interrupti
 
 ### A work order a reviewer changed
 
-A work order a person reviewed (`REVIEW=1`) goes through the same checks as the AI's (`lib/workorder_check.py`) before it is applied, and carries `reviewed_by` ("Name on YYYY-MM-DD"). The AI's version is kept in `record.json` as `workorder_ai`.
+A reviewed work order (`REVIEW=1`) goes through the same checks as the AI's (`lib/workorder_check.py`) before it is applied, and carries `reviewed_by` ("Name on YYYY-MM-DD"). The AI's version is kept in `record.json` as `workorder_ai`.
 
 The reviewer can also add entries the AI left out: a retype, alt text, table headers, a style mapping, the title or language, an OCR reading. They are written in the AI's shape, with `why` "added by <name> in review". The two rules about images the AI never saw (alt text past `--max-images`, readings of OCR words whose sheet was not sent) do not apply to a reviewer's entries. See [Reviewing the work order](review-step.md), which also describes the review's item and decision formats for a later front end.
 
@@ -419,7 +459,7 @@ It judges by the audit's full reading order (`fulltext.json`), or by the digest'
 
 ### One work order per reply
 
-An AI model sometimes writes a work order, then a correction ("This is the intended entry set:") and a second, complete one. Then the **last** block is used, exactly as written: it is the AI's final answer, nothing is merged, and an earlier block is never used in its place. If the last block can't be read, the run stops, even when an earlier one could be.
+The AI sometimes writes a work order, then a correction ("This is the intended entry set:") and a second, complete one. Then the **last** block is used, exactly as written: it is the AI's final answer, nothing is merged, and an earlier block is never used in its place. If the last block can't be read, the run stops, even when an earlier one could be.
 
 `review.md` marks it as a CHECK ("Model reply held one work order"), and quotes what the AI wrote before the last block. `record.json` keeps the full reply (`raw_reply`) and `run.reply_blocks`.
 

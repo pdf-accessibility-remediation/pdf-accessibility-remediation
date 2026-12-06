@@ -1,7 +1,7 @@
 ---
 title: Verification with veraPDF
 parent: How it works
-nav_order: 4
+nav_order: 6
 ---
 
 # Verification with veraPDF
@@ -25,9 +25,9 @@ A rule veraPDF reports that is not in `rules.json` counts as WCAG and is named a
 |---|---|---|
 | the pipeline | flags, `DisplayDocTitle`, links tied and described, tab order, note IDs, the OCR layer's undefined glyphs, role-map loops (7.1-6), standard tags remapped (7.1-7), malformed `/Lang` spelling (7.2-29) | not sent to the AI: the executor fixes these whatever the work order says, and review.md says how many it changed |
 | the AI | figure alt text, heading levels, natural language, untagged content, role mapping (including styles with no mapping), document title, table headers (7.5-x), broken table, list and contents structure | sent to the AI in the digest (`pdfua_check`) as rule, count, example objects, the work-order `key` that fixes it and `objs` (up to 20 tags it failed on) |
-| a person | fonts, Formula alt, Figure bounding boxes, the PDF/UA claim | not sent; listed in `review.md` as known gaps |
+| a person | fonts, Formula alt, Figure bounding boxes, media alt text, the PDF/UA claim | not sent; listed in `review.md` as known gaps |
 
-Which rules belong to whom, and which work-order key fixes each AI rule, is set in `pipeline/vera.py` (`EXECUTOR`, `KEY`, `PERSON`). The AI must address every rule it is sent with its key, or defer it naming the rule (prompt v8, step 9).
+Which rules belong to whom, and which work-order key fixes each AI rule, is set in `pipeline/vera.py` (`EXECUTOR`, `KEY`, `PERSON`). The AI must address every rule it is sent with its key, or defer it naming the rule (the work-order prompt's step 9, since v8).
 
 **Targeting from the original's results.** The audit uses veraPDF's findings to make the flagged tags reachable: a Figure with no alt and no image of its own (a vector logo or drawing) gets a crop of its whole page (`image_is_whole_page`), so the AI can see it; a table whose cells veraPDF flags is marked with `pdfua_rules` (and kept even past the 100-table cap).
 
@@ -39,8 +39,10 @@ Which rules belong to whom, and which work-order key fixes each AI rule, is set 
 |---|---|
 | 7.1-6 | A RoleMap chain that loops is cut where it closes (that style → P) and listed for a reviewer |
 | 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed |
-| 7.2-29 | `/Lang` spelling tidied (`en_US` → `en-US`, case, spaces; `lib/langtag.py`); an empty `/Lang` on a tag removed; a language name written as a tag (`Hawaiian`, `Chinese`) replaced by its code (`haw`, `zh`) and listed in review.md's "Language Tags" section, unless its words look like another language (`Hungarian` on a Hawaiian name, `Japanese` on Latin script, `Hawaii` on mostly English words: listed for a person and left as written; a Polynesian language's name, such as `Tongan` or `Māori`, is never ruled out for Hawaiian-shaped words), and three-letter codes shortened where a two-letter one exists (`jpn-Latn` → `ja-Latn`); anything else listed |
+| 7.2-29 | `/Lang` spelling tidied (`en_US` → `en-US`, case, spaces; `lib/langtag.py`); an empty `/Lang` on a tag removed; a language name written as a tag replaced by its code (see below the table); three-letter codes shortened where a two-letter one exists (`jpn-Latn` → `ja-Latn`); anything else listed |
 | 7.5-1/2 | A header cell (TH) with no direction gets one where the table makes it plain: a row of only TH → Column, a row whose only TH is its first cell → Row; others are listed |
+
+**A language name written as a tag** (`Hawaiian`, `Chinese`) is replaced by its code (`haw`, `zh`) and listed in review.md's "Language Tags" section. It is left as written, and listed for a reviewer, when its words look like another language: `Hungarian` on a Hawaiian name, `Japanese` on Latin script, `Hawaii` on mostly English words. A Polynesian language's name, such as `Tongan` or `Māori`, is never ruled out for Hawaiian-shaped words.
 
 The work order's `tables` key (`op_tables`) marks the header rows and columns the AI names in a real table as TH with their Scope; spans that cross the header edge are rejected for a reviewer. `rolemap` may add a mapping for a style the source never mapped (7.1-5).
 

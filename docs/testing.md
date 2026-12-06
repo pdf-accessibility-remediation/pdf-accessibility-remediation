@@ -22,33 +22,44 @@ Install the test tools once, in the same virtual environment: `pip install -r re
 
 ## Unit tests
 
-The tests in `pipeline/tests/` call one function at a time with hand-made inputs:
+The tests in `pipeline/tests/` call one function at a time with hand-made inputs. The list below names the main ones; every test file opens with a docstring that says what it covers.
 
 - `test_gaptext.py`: where word breaks go in text that has no space characters. This covers a wide gap, letter-spaced type, a gap filled by another glyph, line ends with and without a hyphen, and vertical text.
 - `test_listrule.py`: real list markers (`•`, `1.`, `(a)`, `iv)`), and the false one-item list made from a paragraph's first word.
+- `test_docs_rules.py` (#202): the rules below that a script can check: the pipeline diagram the same in the README and Overview, every page with a parent and listed on its group or parent page, no checklist step numbers, and every link between docs pages landing on a page and a heading.
 - `test_langtag.py`: language tags that are tidied (`en_US` → `en-US`), and values that are not tags (`english`).
 - `test_workorder_check.py`: one test for each reason the work-order checks drop an item:
   - unknown keys and objects; tag types that are not allowed; bad regexes and page ranges; table header counts and, with the audit's table layout, a table reading that doesn't fit its cells; alt text for an image that was not sent; language tags
   - section moves, one or a list. Dropped, each alone: one where the audit finds nothing out of place in its pages or where it lands (kept when it lands before the flagged one of a swapped pair), a fourth, an overlapping one, and one landing inside another. The full reading order is used when given.
   - the [OCR word](ocr-words.md) readings, including the one-third limit and the quarter cost of OCR junk characters
-- `test_split_words.py` (#177, words split inside a line): a word drawn across text objects, several marked spaces in one
-  word, a marked space inside one text object, a marked space at a word start (not joined), a word across two runs, a word
-  inside a form XObject, a word the language step tagged whole (its language kept), the step turned off, and a heading's
-  spoken text taking the word first; hyphenated compounds ("thirty- one" across text objects, "boom- and- bust", "200-
-  mile"), a separator hyphen (not joined), the count of marked spaces by pattern (a marked space after a line-end hyphen
-  left to the line-end step), verify failing a compound whose spoken text drops the hyphen, and a word at a line end
-  not glued to the next line's first word (under two tags, and under one), and a space at the run's edge kept in the
-  spoken text.
+- `test_split_words.py` (#177, words split inside a line):
+  - a word drawn across text objects, several marked spaces in one
+    word, a marked space inside one text object, a marked space at a word start (not joined), a word across two runs, a word
+    inside a form XObject, a word the language step tagged whole (its language kept), the step turned off, and a heading's
+    spoken text taking the word first
+  - hyphenated compounds ("thirty- one" across text objects, "boom- and- bust", "200-
+    mile"), a separator hyphen (not joined), the count of marked spaces by pattern (a marked space after a line-end hyphen
+    left to the line-end step)
+  - verify failing a compound whose spoken text drops the hyphen, and a word at a line end
+    not glued to the next line's first word (under two tags, and under one), and a space at the run's edge kept in the
+    spoken text.
+
   `test_report_split_line.py`: review.md's line (compounds, reasons grouped, the other marked spaces, singular counts, the
   step turned off).
-- `test_heading_spoken.py` (#180, heading spoken text): `lib/spokenwords.py`'s word differences and missing spaces; then
-  `apply.py` and `verify.py` on made-up pages: the label run narrowed with the title's foreign word tagged, the bookmark
-  title, a spoken text that only adds the label | title space (carried on the label run), "not needed", a link or an alt
-  text inside (whole), a corrected word that is a language place (case A), a language place over part of one (refused), a
-  marked split word drawn across text objects, a line-end hyphen the finder leaves, an element with no space characters,
-  and a late refusal falling back with its title's language tag taken back (verify's count under spoken text stays 0);
-  and the review page's helper line. `test_mcsplit.py` also covers a cut across text objects.
-- `test_hyphens.py` (#176, line-end hyphens): the break-or-keep rules and rule 1's check; then `apply.py` and `verify.py` on made-up pages (`tests/hyphenpdf.py`): both halves in two runs, in one run, with a publisher's hyphen Span between them, inside a form XObject; left as printed (a link, a page break, a half cut short, too far below, spoken text in a half); the hyphen Span's admission (named by a `/Ref`, holding an annotation); the language cases (a place per half, one place, halves tagged whole, a wider place, a place over one half); and that a pair never costs a language tag (a failing pair beside a place, a refused pair giving its language back, a page planned again without its pairs, a pair waiting for #172's second pass, a page with only pairs counted in the hyphen record).
+- `test_heading_spoken.py` (#180, heading spoken text): `lib/spokenwords.py`'s word differences and missing spaces.
+  - Then `apply.py` and `verify.py` on made-up pages: the label run narrowed with the title's foreign word tagged, the bookmark
+    title, a spoken text that only adds the label | title space (carried on the label run), "not needed", a link or an alt
+    text inside (whole).
+  - A corrected word that is a language place (case A), a language place over part of one (refused), a
+    marked split word drawn across text objects, a line-end hyphen the finder leaves, an element with no space characters,
+    and a late refusal falling back with its title's language tag taken back (verify's count under spoken text stays 0).
+  - The review page's helper line. `test_mcsplit.py` also covers a cut across text objects.
+- `test_hyphens.py` (#176, line-end hyphens): the break-or-keep rules and rule 1's check; then `apply.py` and `verify.py` on made-up pages (`tests/hyphenpdf.py`):
+  - both halves in two runs, in one run, with a publisher's hyphen Span between them, inside a form XObject
+  - left as printed (a link, a page break, a half cut short, too far below, spoken text in a half)
+  - the hyphen Span's admission (named by a `/Ref`, holding an annotation)
+  - the language cases (a place per half, one place, halves tagged whole, a wider place, a place over one half)
+  - that a pair never costs a language tag (a failing pair beside a place, a refused pair giving its language back, a page planned again without its pairs, a pair waiting for #172's second pass, a page with only pairs counted in the hyphen record).
 - `test_readorder.py`: which sections are read away from their printed place (a small misplaced story is flagged, not the chapter it sits in; a child is never compared with its parent; Divs around figures are skipped), the digest's line format read back, and the `move_section` match with one, none or several candidates.
 - `test_review_dryrun.py`: the review stop's trial run of `apply.py` is reused while nothing it depends on has changed (#52). On a three-page figure PDF, with the real `apply.py`:
   - the same inputs a second time reuse the saved result, and give the same review items
@@ -56,7 +67,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - a failed trial run, an older result without a key, a cut-short one and `REVIEW_DRYRUN=fresh` are never reused
   - the copy kept in `reviews/_audit` is reused by Review Again
   - every variable `apply.py` or `lib/` reads is part of the key
-  - for a run applied from the AI's own decisions (#93): its apply's moves are kept with the key `run_api.sh` worked out before the apply, and the first Review Again reuses them and shows the same cards as a fresh trial run. Nothing is kept when the AI turned the figure step off, after a review or a re-apply, when anything in the key changed during the run, with no key or no apply log, when the record's order differs, or into any folder but the run's own `_audit/`. One builder makes the result (its source and `trial_order`'s are in the key), and a whole `run_api.sh` run on a saved reply keeps it, after which a re-apply leaves it byte for byte as it was.
+  - for a run applied from the AI's own decisions (#93): its apply's moves are kept with the key `run_api.sh` worked out before the apply, and the first Review Again reuses them and shows the same cards as a fresh trial run.
+    - Nothing is kept when the AI turned the figure step off, after a review or a re-apply, when anything in the key changed during the run, with no key or no apply log, when the record's order differs, or into any folder but the run's own `_audit/`.
+    - One builder makes the result (its source and `trial_order`'s are in the key), and a whole `run_api.sh` run on a saved reply keeps it, after which a re-apply leaves it byte for byte as it was.
 - `test_handedit_trial.py`: the kept trial run on PDFs edited by hand (#93 with #62), through the whole loop at no cost (`run_api.sh` with `DECIDE=none`, `handedit.py import`, veraPDF off):
   - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review Again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
   - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review Again shows what a fresh trial run shows
@@ -93,7 +106,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - the operator names the loop compares against, read from `verify.py`'s own code, must be exactly the filter's list; any other read of the operator in the loop (written the other way round, or through a call) fails the test
   - the filter keeps an inline image as `BI ID EI`, all three (with `BI` alone pikepdf drops everything after the first inline image; without them inline images vanish), and refuses anything else
   - the filtered parse gives the same operators, operands and order as the unfiltered one, on a page with inline images, text and paths and on three broken streams (pikepdf stops silently on those, in both modes)
-- `test_verify_inline.py`: `verify.py` counts an untagged inline image as untagged content, exactly as an image XObject: built with each in turn, untagged on the page, tagged, decoration, in a form drawn on two pages (counted once), in a form drawn inside tagged content, in a form inside a form, in the second stream of a `/Contents` array, after which text and a path still count; inside a Type 3 glyph, a tiling pattern or an annotation's appearance it isn't counted (the text or fill that paints it is). End to end with no AI request, review.md's safety-check row and "Untagged Content" section name it, one object in the singular.
+- `test_verify_inline.py`: `verify.py` counts an untagged inline image as untagged content, exactly as an image XObject.
+  - Built with each in turn: untagged on the page, tagged, decoration, in a form drawn on two pages (counted once), in a form drawn inside tagged content, in a form inside a form, in the second stream of a `/Contents` array, after which text and a path still count.
+  - Inside a Type 3 glyph, a tiling pattern or an annotation's appearance it isn't counted (the text or fill that paints it is).
+  - End to end with no AI request, review.md's safety-check row and "Untagged Content" section name it, one object in the singular.
 - `test_review_core.py`: the review page's reading-order cards:
   - group 5, their pages, the move preview, and orphan text for their pages only; rejecting them; the reading-order list from `fulltext.json` or from the digest's lines
   - the findings no decision answers: one seen-only card per section out of place that no text rule removes and per page jump, one card for the sections read late (none when rules remove them all), and every rule that removes a section named by its card id and listed on that rule's card. Marking them seen or rejected changes nothing in the work order.
@@ -114,10 +130,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - which readings replace an OCR word at its place (marks, a misreading; not a garbled or split word), and each place getting its own reading (na and nā)
   - the work-order check's refusals
   - `apply.py` on a tiny tagged page, with its words on the page or in a form XObject drawn once (OCRmyPDF 17's layer), never in a shared one
-- `test_ocr_corrections.py`: a person's corrections of a page's OCR text (#210), on synthetic run folders and the OCRmyPDF-shaped layer of `test_cjk_page_readings.py` with Latin words:
+- `test_ocr_corrections.py`: a reviewer's corrections of a page's OCR text (#210), on synthetic run folders and the OCRmyPDF-shaped layer of `test_cjk_page_readings.py` with Latin words:
   - `lib/ocrfix.py`: the editor's text in drawing order (two columns kept apart, artifacts and untagged characters left out, vertical text), every corrected word given to one OCR word in order (500 random pairs), a stale starting text
   - `review/ocr.py`'s writer: saved, reloaded and shown with the reviewer and the date; replaced and removed with the history kept; record.json's copy for a finished run; each refusal in the page's words, with nothing written
-  - `apply.py` and `verify.py`: the changed words get the person's text as ActualText, no pixel, text, font or untagged-text change; next to the same run without the correction, the content differs only by those spans and the tag tree and the log's other steps are the same; a stale correction is left out and deferred; the AI's page reading of a corrected page is not attached
+  - `apply.py` and `verify.py`: the changed words are rewritten in the OCR text (#215), as spoken text only where the font can't take them or a share is much longer than its word; no pixel change, and `verify.py` allows exactly the logged rewrites; next to the same run without the correction, the content differs only by those spans and the tag tree and the log's other steps are the same; a stale correction is left out and deferred; the AI's page reading of a corrected page is not attached
   - review.md's row and section (a `|` typed in a word can't end the table cell), Ready to Ship waiting for a correction the PDF doesn't carry or that could not be attached, Review Again naming the intake to `apply.py`, and the page's routes (`/ocr/text`'s drawing-order text, `/ocr-correction`)
 - `test_page_costs.py`: what page readings cost: paid money counted at every stage and once, the per-PDF limit on a later attempt, a page reused at no cost, the "page" history and "Not Available Yet" until it exists (against a fake OpenRouter).
 - `test_synthetic.py`: small PDFs built by the test, for rules no tagged sample reaches. These run the real scripts with `VERAPDF=off`.
@@ -128,6 +144,13 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - **Two moves and figure order:** a six-page PDF with two sections out of place gets a list of two moves, made in turn as the chained previews show. A figure read after the last page is moved back unless `fix_figure_order` is false, and the trial run lists it even then.
   - **A table:** a small table goes through the work order with a title, a group row, a source note and a false header cell. It must come out with a Caption, a paragraph after it, data cells tied to headers the IDTree can find, tags the ParentTree still owns, and the same page text.
 
+- Tests for the features added since #22:
+  - `test_hecheck.py`, `test_hecheck_app.py`: the AI check of a hand edit and Ask the AI for More (#100, #179), from saved replies; the Spend gate and the app's routes.
+  - `test_carryover.py`, `test_pagemap.py`, `test_tagdiff.py`: decisions carried onto an edited original by content (#105), pages matched after an edit (#195), and the tag changes a hand edit made (#101).
+  - `test_cjkocr.py`, `test_cjk_probe.py`, `test_hanreading.py`: CJK OCR and page readings matched to the OCR's lines (#119), and Han-only words decided by their printed reading (#123).
+  - `test_ocr_correction_heading.py`, `test_ocr_correction_lang.py`, `test_ocr_correction_languages.py`, `test_ocr_correction_reset.py`: a reviewer's correction of the OCR text (#210, #215), its headings, bookmarks and language tags, and the approval it resets.
+  - `test_form_steps.py`, `test_form_named.py`, `test_strays.py`, `test_tagfix.py`: text drawn inside a form XObject (#166), tag-tree references to text not drawn there (#168), and the checks around the auto-tagger (#127).
+  - `test_review_views.py`: the review page's Show views (#58). `test_webapp_settings.py`: the Settings page (#87). `test_trash.py`: Move to Trash and Put Back (#96).
 The expected values come from the module docstrings and from [Work order](work-order.md) and [OCR words](ocr-words.md), not from what the code happens to return. A failing unit test means a rule changed. If the change was intended, update the test's expected value in the same PR.
 
 ### apply.py's kept tag-tree index and its check mode
@@ -135,8 +158,11 @@ The expected values come from the module docstrings and from [Work order](work-o
 For whoever changes `apply.py` (#93). `reindex()` (page, parent and owner of every tag) and `all_elems()` (every tag in order) keep their result and walk the tag tree again only after `TREE_V` has gone up, which `tree_set()` does before every write. So:
 
 - **Write `/K`, `/P`, `/Pg`, `/Type`, `/MCID` and `/Stm` only through `tree_set(n, key, value)`** (or `set_kids()`, which uses it), and read `/K` only through `kids()`. `test_apply_tree_writes.py` fails on any other write of those keys it can read in the code of `apply.py` and every `lib/*.py`. It can't read a write with a computed key (`n[key] = …`) or an `.update(` on an object built elsewhere: those are the check mode's job.
-- **The check mode, `APPLY_TREE_CHECK=1`:** wherever a kept result is about to be used, `apply.py` walks the tree again anyway and compares (by object number). On any difference, or a tag stored as a direct object, it prints one line starting with **`TREE INDEX STALE:`** (what differed, and which step used it), and stops with `TreeIndexStale` (a `BaseException`, so no `except Exception` in `apply.py` can swallow it). It returns the kept result, so what runs is the production path. A run made in the check mode says so in its apply log (`"tree_check": true` in `<output>.log.json`; the key is absent otherwise, and never reaches record.json).
-- **Where it is on:** always in pytest (`tests/conftest.py` sets it for every test and its child processes, with `APPLY_TREE_STALE_LOG`: any stop fails the test that ran it, and a stop still in the log at the end of the session fails the session) and in `tools/regression.py`'s runs (a stop in a run's log fails the PDF). `review/core.py`'s `run_apply()` raises `TreeIndexStale` when it sees the marker, so a stop inside a trial run is never turned into "the trial run stopped". The review page's draft build reports one as a failed draft; the log is the backstop there. Production runs never set it: there, a kept index is used as it is.
+- **The check mode, `APPLY_TREE_CHECK=1`:** wherever a kept result is about to be used, `apply.py` walks the tree again anyway and compares (by object number). On any difference, or a tag stored as a direct object, it prints one line starting with **`TREE INDEX STALE:`** (what differed, and which step used it), and stops with `TreeIndexStale` (a `BaseException`, so no `except Exception` in `apply.py` can swallow it).
+  - It returns the kept result, so what runs is the production path. A run made in the check mode says so in its apply log (`"tree_check": true` in `<output>.log.json`; the key is absent otherwise, and never reaches record.json).
+- **Where it is on:** always in pytest (`tests/conftest.py` sets it for every test and its child processes, with `APPLY_TREE_STALE_LOG`: any stop fails the test that ran it, and a stop still in the log at the end of the session fails the session) and in `tools/regression.py`'s runs (a stop in a run's log fails the PDF).
+  - `review/core.py`'s `run_apply()` raises `TreeIndexStale` when it sees the marker, so a stop inside a trial run is never turned into "the trial run stopped". The review page's draft build reports one as a failed draft; the log is the backstop there.
+  - Production runs never set it: there, a kept index is used as it is.
 - If you see the marker: a write reached one of the keys above without `tree_set()`. Route it through `tree_set()`.
 
 ## Regression test
@@ -147,7 +173,7 @@ For whoever changes `apply.py` (#93). `reindex()` (page, parent and owner of eve
 |---|---|
 | `reply.txt`, `reply.txt.meta.json` | The saved AI reply, with the model and temperature that produced it, and for a scanned book the OCR-word list the reply was written for (`ocr_words_fingerprint`, `ocr_words_sent`, `ocr_words_list`). This is the run's fixed input (see [Saved replies and OCR words](#saved-replies-and-ocr-words)) |
 | `review.md` | The report the last accepted run wrote |
-| `_intake/` | Untagged and scanned-without-text books only (ilokano, ko-hanja-scan): `intake.json` and `intake.pdf`, the intake result the reply was written for. It is reused (`INTAKE_REUSE=1`, as `FROM=` batches do) instead of rerunning OCR and auto-tagging, whose output varies with the Tesseract and OpenDataLoader versions. A note is printed when `requirements.txt` pins another OpenDataLoader than the one that made it; re-seed then |
+| `_intake/` | Books whose intake did work (ilokano, romanization-ocr, ko-hanja-scan): `intake.json` and `intake.pdf`, the intake result the reply was written for. It is reused (`INTAKE_REUSE=1`, as `FROM=` batches do) instead of rerunning OCR and auto-tagging, whose output varies with the Tesseract and OpenDataLoader versions. A note is printed when `requirements.txt` pins another OpenDataLoader than the one that made it; re-seed then |
 | `lang_reply.json`, `pages_reply.json` | Books whose seeding run had them (ko-essay, ja-tategaki; ko-hanja-scan): the language step's decisions and the page readings, from its `record.json` (`--seed`). They are replayed with `LANG_REPLY=` and `PAGES_REPLY=`, so the paid steps after the work order are tested too, with no request. A book without them replays with the language step not run (#74) |
 | `expect.json` | A fingerprint of that run's `record.json`: veraPDF rules before and after, what `apply.py` did, what the work-order checks dropped, the tag counts, headings and figures `verify.py` found |
 
@@ -251,7 +277,7 @@ Make one update per PR, with its own reason. Don't fold several unrelated change
 
 **After a prompt change:** the saved replies were written for one prompt version (`meta.json` → `prompt`). When `decide.py` uses a new prompt, the test stops and asks for a re-seed instead of showing a diff. To re-seed:
 
-1. Run the baseline books with the new prompt. This is a paid request, about $2.05 for the twelve (v10, 2026-11-03: $1.49 for the seven tagged books, $0.30 for romanization-ocr; ilokano about $0.10; v12, 2026-11-29: $0.05 each for ko-essay and ja-tategaki, $0.04 for ko-hanja-scan with its page readings); ask first. ko-hanja-scan is a single run with `OCR_LANG=kor`. ilokano and romanization-ocr are single runs (`bash run_api.sh ../samples/untagged/ilokano.pdf ilokano <label>`), the others a batch.
+1. Run the baseline books with the new prompt. This is a paid request, about $2 for the twelve (the `workorder_v13.md` re-seed of 2026-12-02 cost $2.01); ask first. ko-hanja-scan is a single run with `OCR_LANG=kor`. ilokano and romanization-ocr are single runs (`bash run_api.sh ../samples/untagged/ilokano.pdf ilokano <label>`), the others a batch.
 2. Run `python3 tools/regression.py --update --seed ../runs/batches/<label> --reason "prompt vN"` for the tagged books, and `--update --books ilokano --seed ../runs/ilokano/<label>` for ilokano (a single run folder; its `_intake/` is copied too), and the same for romanization-ocr.
 
 `--seed` copies each book's `raw_reply` from its `record.json`.
@@ -276,7 +302,9 @@ CI runs it (one move and `--moves 2`) whenever `pipeline/` changes. Run it yours
 
 ## Hand-edit case
 
-`tools/handedit_case.py` covers a PDF edited by hand and brought back (`handedit.py`, see [Editing the PDF by hand](hand-edits.md)) on a real book. It runs the book from its saved baseline reply, exports the result, replaces one figure's image in the copy (a solid image of the same size), and brings it back for review with no AI call. Then it writes that figure's alt text by hand (`review_workorder.py --reviewer`) and applies it. `--base original` edits the original instead and checks that the earlier decisions are carried onto it by content; with `--book ilokano` the original is untagged. With `--insert-page start|middle|end` one page is also added to the edited copy, and the case checks that the decisions tied to a page moved with their pages (#195).
+`tools/handedit_case.py` covers a PDF edited by hand and brought back (`handedit.py`, see [Editing the PDF by hand](hand-edits.md)) on a real book. It runs the book from its saved baseline reply, exports the result, replaces one figure's image in the copy (a solid image of the same size), and brings it back for review with no AI call. Then it writes that figure's alt text by hand (`review_workorder.py --reviewer`) and applies it.
+
+`--base original` edits the original instead and checks that the earlier decisions are carried onto it by content; with `--book ilokano` the original is untagged. With `--insert-page start|middle|end` one page is also added to the edited copy, and the case checks that the decisions tied to a page moved with their pages (#195).
 
 It checks that:
 - the import lists only that figure, and removes its alt
@@ -318,7 +346,7 @@ When an OCR-layer case fails, the script prints intake's OCR-layer test under it
 | New rule or check in `lib/` | Add tests | Maybe update the baseline | — |
 | Changes the output for a baseline book | — | Update the baseline (free) | — |
 | New prompt version | — | Re-seed (a small paid run) | — |
-| Intake change, or a new OpenDataLoader version | — | Re-seed ilokano (a small paid run), since its frozen intake no longer matches | Update or add cases |
+| Intake change, or a new OpenDataLoader version | — | Re-seed ilokano, romanization-ocr and ko-hanja-scan (small paid runs), since their frozen intake no longer matches | Update or add cases |
 | Refactor with no change in behaviour | Must pass unchanged | Must pass unchanged | Must pass unchanged |
 
 ## In CI
@@ -329,8 +357,11 @@ When an OCR-layer case fails, the script prints intake's OCR-layer test under it
   - a second job that installs Tesseract with its CJK packs, the `script/Latin` model and `fonts-noto-cjk`, then runs the two unit tests in `test_lang.py` that the unit-test jobs skip (the Korean language stop needs Tesseract and the CJK font, the scan with no text only Tesseract), then the intake cases, then `--full` with Java 17 and OCRmyPDF 17 (installed with pipx). All three steps are blocking, and a skip fails each of them (the intake cases run with `--strict`), so a missing tool fails the job
 - **`pdf-validation.yml`, when `pipeline/`, `prompts/` or `samples/` change:**
   - the existing veraPDF audit of one sample
-  - a `regression` job per book on Python 3.14 (9 jobs in parallel, with Java 17 and veraPDF 1.30.3) that runs `tools/regression.py --books <book>`, and uploads the run folders when it fails (`regression-runs-<book>-py<version>`)
+  - a `regression` job per book on Python 3.14 (12 jobs in parallel, with Java 17 and veraPDF 1.30.3) that runs `tools/regression.py --books <book>`, and uploads the run folders when it fails (`regression-runs-<book>-py<version>`)
   - a `reorder-case` job on Python 3.14 (no Java, no veraPDF) that runs `tools/reorder_case.py` on hawaii3, once with one move and once with `--moves 2` (about 3 minutes each), and uploads both folders when either fails (`reorder-case`)
+- **`docs.yml`, on every PR:** `docs-check` (a change to `pipeline/` or `prompts/` needs a change to `docs/`, unless the PR has the `no-docs-needed` label) and `link-check` (lychee over `README.md`, `docs/` and `notes/`, anchors included).
+- **`docs-dispatch.yml`, on a push to `docs/` on main:** asks the site repository to build and deploy the docs again.
+- **`codeql.yml`** (every push and PR, and weekly) and **`dependency-review.yml`** (every PR): GitHub's code scanning and its check of new dependencies.
 
 ## Writing the docs
 
@@ -351,5 +382,6 @@ When you write or change a page:
 - Add a term the pages use without explaining it to the [Glossary](glossary.md).
 - Give a new page a `parent:` in its front matter: one of `Get started`, `Review and ship`, `How it works` or `For developers` (#112). Its `nav_order` is a whole number within that group. Add it to the group page's list and to "Where to go next" in [Overview](index.md#where-to-go-next) too. A page without a parent shows at the top level of the sidebar, beside Troubleshooting and Glossary.
 - A page can also sit one level lower, under a page in a group, as the parts of [Reviewing the work order](review-step.md) do (#115). Its `parent:` is that page's title and its `grand_parent:` the group, and its `nav_order` is a whole number among its siblings. List it on its parent page only, not on the group page or in "Where to go next". The parent page has `has_children: true` and `has_toc: false`, and opens with its own list of its parts.
+- `test_docs_rules.py` checks the diagram, the parents, the group lists, the checklist numbers and the links between pages, so `python -m pytest tests -q` catches them before CI does.
 - Moving a section to another page breaks every `page.md#section` link to it, because the site cannot redirect an anchor. Update the links in the same pull request; the link check follows anchors. A link to the docs site from the code (such as the review page's "How to fix it by hand") is pinned by `test_links_to_the_docs_site_land_on_a_section`.
 - The pipeline diagram is a short text diagram in a code block: each step with a few words beside it, and lines of 46 characters or less so it fits a phone screen. The full explanations belong on the docs pages, not in the diagram. It is in both `README.md` and [Overview](index.md#how-it-works): change the two together so they stay identical.

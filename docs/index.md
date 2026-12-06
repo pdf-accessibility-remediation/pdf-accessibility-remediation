@@ -9,7 +9,7 @@ These pages explain how to set up and run the pipeline, review its results and s
 
 The pipeline helps make PDF books accessible. The AI (Claude by default, through OpenRouter) reads a short summary of a tagged PDF and returns a **work order**: a JSON list of decisions such as heading levels, alternative text, decorative content to hide (artifacts), the document language and reading-order fixes. The code carries out those decisions on a copy, checks the result and writes a report for a reviewer. The original PDF is never changed.
 
-Two steps can cost money: the AI's work order (`decide.py`) and, for scanned pages that are mostly in Hawaiian, a reading of each page by the AI (`read_pages.py`). Both show an estimate and ask before anything is sent. See [What a run may cost](options.md#what-a-run-may-cost).
+Three steps can cost money: the AI's work order (`decide.py`); a reading by the AI of each scanned page that is mostly in Hawaiian or holds Chinese, Japanese or Korean text (`read_pages.py`); and the language step, where the AI names the language of words and passages not in the document's language (`name_languages.py`). Each shows an estimate and asks before anything is sent. After a hand edit, the AI's check of the changes (`handedit_check.py`) is a fourth, run only when you ask for it. See [What a run may cost](options.md#what-a-run-may-cost).
 
 ## How it works
 
@@ -22,7 +22,11 @@ audit.py        a summary for the AI
    ↓
 decide.py       the AI's work order (paid)
    ↓
-read_pages.py   reads Hawaiian pages (paid)
+read_pages.py   reads scanned Hawaiian and
+                CJK pages (paid)
+   ↓
+name_languages.py
+                tags other languages (paid)
    ↓
 review step     a reviewer checks (optional)
    ↓
@@ -33,6 +37,9 @@ verify.py       checks the result
 report.py       the PDF and the reports
 
 * untagged PDFs only
+
+After a hand edit, handedit_check.py can ask
+the AI to check the changes (paid, optional).
 ```
 
 **Untagged PDFs** first go through `intake.py`. It uses local tools to add text by OCR where pages have none, then tags the PDF automatically, with checks after each step. Intake makes no AI request. See [Intake: untagged PDFs](intake.md).

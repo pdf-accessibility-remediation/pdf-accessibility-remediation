@@ -140,7 +140,7 @@ manual_checks.py <run> --withdraw-shipment N --by NAME --reason "…"
 
 ## Clean Up Space
 
-Every version is kept as a real PDF; there is no rebuilding from work orders. Repeated reviews keep one full PDF per version (13 MB and 96 MB for two earlier test books). So the run page offers a **Clean Up Space** button under Session History when there is something to remove, with no line under it.
+Every version is kept as a real PDF; there is no rebuilding from work orders. Repeated reviews keep one full PDF per version (13 MB and 96 MB for two earlier test books). So the run page offers a **Clean Up Space** button under **Space Used** when there is something to remove, with no line under it.
 
 Its dialog explains: "Deletes the PDF files of the previous versions you select to free up space. Their records and decisions stay in "Session History." The original AI-generated version is always kept."
 
@@ -162,7 +162,7 @@ Its dialog explains: "Deletes the PDF files of the previous versions you select 
 
 **From the terminal:** `python3 review_workorder.py <run> --remove-older-pdfs` lists them, with their session numbers. `--remove-older-pdfs 3 5` names the sessions to remove (a dry run); add `--yes --by NAME` to remove those PDFs only. `--yes` without sessions is refused: nothing is removed unless chosen.
 
-## Clearing a shipped book
+## Clearing a shipped PDF
 
 **Clearing is optional.** A shipped PDF that is never cleared stays a full run, reachable from the home page at any time: **Review Again**, a newer version shipping as Shipment N+1, withdrawal, the downloads and the evaluation all keep working.
 

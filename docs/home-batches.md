@@ -77,7 +77,7 @@ On a PDF's page the list needs only the PDFs' statuses, so the page and its chec
 
 Each of these numbers can be changed on the [Settings page](home-settings.md).
 
-A queued batch starts only when no run is going, and the runs queued after it wait behind it. So jobs still start oldest first, and none waits forever. A waiting job's card says "Waiting to Start: it starts when the batch "Spring backlist" ends", or its place in line.
+A queued batch starts only when no run is going, and the runs queued after it wait behind it. So jobs still start oldest first, and none waits forever. A waiting job's card on the run page says "Waiting: it starts when the batch "Spring backlist" ends", or its place in line; under **Running or Open** on the home page it reads "Waiting to Start: …".
 
 One accepted exception: the apply that "Review Again" makes runs inside its own review process after "Finish Review", so it can run beside a batch.
 

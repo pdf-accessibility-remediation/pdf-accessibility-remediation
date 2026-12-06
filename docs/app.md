@@ -23,7 +23,7 @@ After that, everything is done in the browser and the terminal can be left alone
 
 ## The pages
 
-Every page except the home page has a **Home Page** button at the top. The table says what each page is for, the one thing a person is usually there to do, and how to get there.
+Every page except the home page has a **Home Page** button, at the top or in the page's own bar. The table says what each page is for, the one thing a person is usually there to do, and how to get there.
 
 | Page | What it is for | Its main action | How you get there |
 |---|---|---|---|
