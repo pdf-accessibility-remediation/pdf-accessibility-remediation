@@ -451,6 +451,35 @@ def test_plan_change_carries_only_what_the_person_changed():
     assert ocrfix.plan_change(old, base, base[:4] + ['德道經', 'Tao-ytlan']) is None   # a word the OCR read as three, changed
     assert ocrfix.plan_change(old, None, ['manuscripts', 'at']) == ocrfix.plan(old, ['manuscripts', 'at'])   # no base: as before
 
+def test_plan_change_maps_base_to_old_in_order_when_words_repeat():
+    """review 12 F13: repeated words beside an artifact (running head / page number) map in order as a subsequence, so a
+    change after the artifact never lands on an earlier OCR word."""
+    got1 = ocrfix.plan_change(['and', 'and', 'and'], ['and', 'HEAD', 'and', 'and'], ['and', 'HEAD', 'andx', 'and'])
+    assert got1 is not None and got1[0] == ['and'] and [w for s in got1 for w in s] == ['and', 'andx', 'and'], got1
+    got2 = ocrfix.plan_change(['德', '德', '德'], ['德', 'HEAD', '德', '德'], ['德', 'HEAD', '德x'])
+    assert got2 is not None and got2[0] == ['德'] and [w for s in got2 for w in s] == ['德', '德x'], got2
+    assert ocrfix.plan_change(['a', 'x'], ['a', 'b'], ['a', 'c']) is None              # old not a subsequence of base: defer
+    # fixed-seed fuzz (review 12 plan_change_fuzz.py): every plan writes new minus untouched artifacts, in order
+    rnd = random.Random(12)
+    vocab = ['the', 'a', 'of', 'Tang', 'chüan', 'kingdom', 'Hawaiʻi', 'and', '德', '經']
+    for _ in range(5000):
+        old = [rnd.choice(vocab) for _ in range(rnd.randint(1, 12))]
+        base = list(old)
+        for _ in range(rnd.randint(0, 2)):
+            base.insert(rnd.randint(0, len(base)), rnd.choice(['89', 'HEAD']))
+        arts = {i for i, w in enumerate(base) if w in ('89', 'HEAD')}
+        new = []
+        for i, w in enumerate(base):
+            r = rnd.random()
+            if i in arts or r < 0.7: new.append(w)
+            elif r < 0.8: new.append(w + 'x')
+            elif r < 0.87: pass
+            elif r < 0.94: new += [w, 'add']
+            else: new.append(rnd.choice(['89', 'HEAD']) + 'z')
+        out = ocrfix.plan_change(old, base, new)
+        if out is None: continue
+        assert len(out) == len(old) and [x for s in out for x in s] == [w for w in new if w not in ('89', 'HEAD')], (old, base, new, out)
+
 def page_number_layer(path):
     """The synthetic layer with a page number ("89") as its first line, in a P of its own (a work order can make it an
     artifact, as on Sample T27's PDF 102)."""

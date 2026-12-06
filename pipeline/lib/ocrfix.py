@@ -65,21 +65,42 @@ def plan(old, new):
     out[0][:0] = front
     return out
 
+def _map_base_to_old(base, old):
+    """Map base word indices to old OCR word indices as an in-order subsequence (review 12 F13).
+    First tries an exact 1-to-1 subsequence (every OCR word matches a base word in order; any other base word is an
+    artifact). If that fails, allows one base word to span several consecutive OCR words glued together without space
+    (e.g. CJK "德首經" from ['德', '首', '經']): those OCR words are consumed in order while leaving the base word
+    unmapped so leaving it untouched keeps them and changing it defers. None when old cannot be matched in order."""
+    to_old, j = {}, 0
+    for i, bw in enumerate(base):
+        if j < len(old) and bw == old[j]:
+            to_old[i] = j; j += 1
+    if j == len(old): return to_old
+    to_old, j = {}, 0
+    for i, bw in enumerate(base):
+        if j < len(old) and bw == old[j]:
+            to_old[i] = j; j += 1
+        elif j < len(old) and bw.startswith(old[j]):
+            acc, k = '', j
+            while k < len(old) and len(acc) < len(bw):
+                acc += old[k]; k += 1
+            if acc == bw and k - j >= 2: j = k
+    return to_old if j == len(old) else None
+
 def plan_change(old, base, new):
     """Each OCR word's share of the person's text, from what the person changed (#215, found on Sample T27): the review
     page's editor starts from base, the page's tagged text in the PDF intake made, while apply.py meets the page after
     its first steps (a page number or running head made an artifact is no OCR word there). So the person's change is
-    the difference between base and new, and only that is carried onto the OCR words: base words are lined up with old
-    (words both have), each changed run of base words gives its OCR words their share of the new words (as plan), a
-    word the person added goes with the OCR word before it (at the start, the one after), and a base word with no OCR
-    word under it that the person left alone, or took out, changes nothing. Every other OCR word keeps itself.
-    None when a change falls on base words that have no OCR words, in order, under them (an artifact the person
-    retyped, one editor word that is several OCR words): the change can't be placed, so none of the page's is.
-    With no base (a record without one), plan(old, new)."""
+    the difference between base and new, and only that is carried onto the OCR words: base words are mapped to old in
+    order as a subsequence (review 12 F13), each changed run of base words gives its OCR words their share of the new
+    words (as plan), a word the person added goes with the OCR word before it (at the start, the one after), and a base
+    word with no OCR word under it that the person left alone, or took out, changes nothing. Every other OCR word keeps
+    itself. None when old is not an in-order subsequence of base, or when a change falls on base words that have no OCR
+    words, in order, under them (an artifact the person retyped, one editor word that is several OCR words): the change
+    can't be placed, so none of the page's is. With no base (a record without one), plan(old, new)."""
     if not base: return plan(old, new)
-    to_old = {}
-    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base, old, autojunk=False).get_opcodes():
-        if tag == 'equal': to_old.update({i1 + k: j1 + k for k in range(i2 - i1)})
+    to_old = _map_base_to_old(base, old)
+    if to_old is None: return None
     out = [[w] for w in old]
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, base, new, autojunk=False).get_opcodes():
         if tag == 'equal': continue
