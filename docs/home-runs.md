@@ -32,7 +32,7 @@ The upload list holds only PDFs not used yet.
 - **Starting a run** ("Get the Estimate") moves the PDF, with its note, into the run's own folder, `runs/<name>/<label>/source/<file name>.pdf`. It leaves the upload list, and every step of that run uses that copy: the estimate's command, "Start Remediation", the first apply, the review record and **Review Again**. Nothing writes to it, and report.py's clean-up leaves it.
 - **When the move can't be made,** the run isn't started and nothing is moved ("The PDF couldn't be moved into the run's folder …").
 - **A batch** does the same for each of its PDFs, all or none (`runs/batches/<label>/<name>/source/`).
-- **"New Run of This PDF"** (a single run's "⋯" menu, and a batch PDF's "⋯" menu on the batch page) copies that run's PDF into the new run: the one time a second copy is made. "New Run from the Saved Reply" gives its new run a copy the same way.
+- **"New Run of This PDF"** (a single run's "⋯" menu, and a batch PDF's "⋯" menu on the batch page) copies that run's PDF into the new run: the one time a second copy is made. "New Run from the Saved Reply" gives its new run a copy the same way. It is offered only when that PDF can be found: the run has its own copy, or, for a run made before runs kept one, its original is not in the Trash. When the original was moved to the Trash, **Put Back** brings the item back.
 - **A run whose estimate fails** keeps its PDF and its page, with **Try Again**: a folder holding only its PDF is a run ("Not Started").
 - **Moving a run, a batch or a batch's PDFs to the Trash** takes their PDFs with them, and the confirmation says so.
 - **The PDF's name** travels with it: names and Titles are kept by sha256.

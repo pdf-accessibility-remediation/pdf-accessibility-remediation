@@ -579,3 +579,24 @@ def test_undo_and_put_back_through_the_app(trash_app):
     assert st == 409 and b['error'] == TR.DONE
     for bad in ('', '../x', 'log-999'): assert post(port, '/api/trash/put-back', {'id': bad})[0] == 409
     assert 'data-undo' not in get(port, '/?trashed=r0&undo=' + r['id'])[1].decode()
+
+
+def test_new_run_of_this_pdf_is_offered_only_when_its_pdf_can_be_found(setup):
+    """#203: the home page's "⋯" menu offers "New Run of This PDF" for a run with its own copy (<run>/source/), or a run
+    made before that whose original is not in the Trash; not when the original was moved to the Trash (until Put Back), nor
+    for a run whose record names no sha256. The pop-up still finds the original itself."""
+    from webapp import home as HM
+    s = S(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book')); key = BK.listing(s)[0]['key']
+    finished_run(setup, label='old', sha=key)                                   # before R17: finds its original by sha256
+    own = finished_run(setup, label='own', sha=key); (own / 'source').mkdir(); (own / 'source' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book'))
+    nosha = finished_run(setup, label='nosha'); rec = json.loads((nosha / 'record.json').read_text())
+    rec['document'].pop('sha256'); (nosha / 'record.json').write_text(json.dumps(rec))
+    def offered(run): return f'data-dialog="/api/form?what=run&amp;run=bk/{run}"' in HM.page(s)
+    assert offered('old') and offered('own') and not offered('nosha')
+    mid = TR.move_pdf(s, key)['id']
+    assert key in TR.pdfs_in_trash(s) and not offered('old') and offered('own')  # its own copy: still offered
+    TR.put_back(s, mid)
+    assert key not in TR.pdfs_in_trash(s) and offered('old')
+    js = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'webapp', 'batch.js'), encoding='utf-8').read()
+    assert "(r.new_run === false ? '' :" in js                                   # the batch dashboard's menu: the same check

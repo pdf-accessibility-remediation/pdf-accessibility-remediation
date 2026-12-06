@@ -304,6 +304,14 @@ def batches(s, rows, nm=None):
     return out
 
 # ------------------------------------------------------------------ the page
+def can_new_run(s, r, trashed):
+    """#203: offer "New Run of This PDF" only when the pop-up can find the PDF: the run's own copy (R17: <run>/source/),
+    or, for a run made before it, its sha256 with that PDF not in the Trash (trashed: TR.pdfs_in_trash). A cheap check
+    when the menu is drawn (one folder listing); the pop-up still finds the original by sha256 (newrun.book_of_run)."""
+    from review import sessions as S
+    if S.own_source(os.path.join(s['runs'], *r['run'].split('/'))): return True
+    return bool(r.get('sha')) and r['sha'] not in trashed
+
 def run_href(run): return '/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/'
 
 def menu(mid, name, items):
@@ -429,6 +437,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
              (f' · the newest {len(shown)} are shown' if len(shown) < len(items) else '') + '</p>')
     if view == 'trash': B.append(f'<p class="pp-note">{E(TR.NEVER_DELETES)}</p>')   # #203: even when it is empty
     if shown and view == 'runs':
+        trashed = TR.pdfs_in_trash(s)                       # #203: one read of the log for every row's menu
         B.append('<div class="pp-tw" tabindex="0" role="region" aria-label="Single Runs Table"><table class="hm-t"><thead><tr><th scope="col">Run</th>'
                  '<th scope="col">Status</th><th scope="col">Pages</th><th scope="col">Date Created</th><th scope="col">Action</th></tr></thead><tbody>')
         for r in shown:                                     # Q5 (Patrick's test, 2026-11-07): the pill alone; Pages; no AI Cost (it is on the run page)
@@ -437,7 +446,8 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
             B.append(f'<tr><th scope="row" id="{rid}"><span class="hm-run">{E(label)}</span>{book_cell(r["book"], r["file"])}</th><td>{pill(r["group"])}</td>'
                      f'<td>{E(pages_words(r.get("pages")))}</td><td class="pp-nw">{E(D.day(r["when"]) if r["when"] else "date not recorded")}</td>'
                      f'<td class="hm-acts"><a class="pp-btn" href="{E(run_href(r["run"]))}" aria-describedby="{rid}">Open</a> ' +
-                     menu(f'{rid}-m', label, [('New Run of This PDF', {'data-dialog': '/api/form?what=run&run=' + urllib.parse.quote(r['run'])}), ('Edit Name', {'data-edit': 'run', 'data-run': r['run']}),
+                     menu(f'{rid}-m', label, ([('New Run of This PDF', {'data-dialog': '/api/form?what=run&run=' + urllib.parse.quote(r['run'])})] if can_new_run(s, r, trashed) else []) +
+                                             [('Edit Name', {'data-edit': 'run', 'data-run': r['run']}),
                                               ('Move to Trash', {'data-trash': 'run', 'data-run': r['run']})]) +
                      '</td></tr>')
         B.append('</tbody></table></div>')

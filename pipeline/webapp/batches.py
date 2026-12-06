@@ -254,8 +254,10 @@ def dashboard(s, label, out, al):
     import report_html
     from lib import editlinks as EL
     from . import runs as RN
+    from . import trash as TR
     B = folder(s, label)
     rows = []
+    trashed = TR.pdfs_in_trash(s)                           # #203: "New Run of This PDF" only when its PDF can be found
     for b in out:
         R = os.path.join(B, b['name'])
         r = None
@@ -275,7 +277,7 @@ def dashboard(s, label, out, al):
         if os.path.isfile(os.path.join(R, 'hand_edits.json')):     # most PDFs have no copy: one stat
             he = RN.hand_edits(s, R, {}, al=al)
         rows.append({'name': b['name'], 'book': b['book'], 'file': b['file'], 'status': b['status'], 'tone': b.get('tone'), 'href': b['href'], 'result': r,
-                     'long': b.get('long'),
+                     'long': b.get('long'), 'new_run': HM.can_new_run(s, {'run': f'batches/{label}/{b["name"]}', 'sha': b.get('key')}, trashed),
                      'edited': [{'label': c['label'], 'state': c['state'], 'words': EL.words(c['state'], inline=True), 'url': c['url']}
                                 for c in (he or {}).get('children') or []]})   # #145: linked when finished or waiting for its review
     rows.sort(key=lambda x: (x['result'] is None, -((x['result'] or {}).get('needs') or 0)))
@@ -320,7 +322,7 @@ def state(s, label, nm=None, with_dashboard=True):
         out.append({'name': b['name'], 'book': nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book'), 'file': BK.shown_file(b.get('file') or ''), 'status': row['words'], 'finished': row['finished'],
                     'tone': tone(row, R, rd), 'language': q,
                     'long': not row['finished'] and (BK.cached_pages(s, b.get('key'), nm) or 0) > RN.LONG_BOOK,   # M6 (review 04)
-                    'href': HM.run_href(f'batches/{label}/{b["name"]}'), 'cost': row.get('cost') or 0})
+                    'href': HM.run_href(f'batches/{label}/{b["name"]}'), 'cost': row.get('cost') or 0, 'key': b.get('key')})
     from . import spend as SP_
     total = costs.batch(Rs, limits=costs.limits_of(s), credit_read=SP_.credit_read(s), folder=B, rd=rd)   # U8: a fresh read counts; spent: the whole batch's
     spent = total['spent_usd']

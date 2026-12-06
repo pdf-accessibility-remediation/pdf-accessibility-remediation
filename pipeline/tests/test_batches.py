@@ -394,6 +394,17 @@ def test_the_dashboard_lists_each_edited_copy_with_its_state(setup, finished_two
         ('cold', 'not started', 'not started', None), ('gone', 'removed', 'its folder is no longer there', None)]
     assert rows['high']['edited'] == []
 
+def test_the_dashboard_offers_a_new_run_only_when_its_pdf_can_be_found(setup, finished_two):
+    """#203: a row's "New Run of This PDF" (batch.js reads new_run): its own copy, or a sha256 whose PDF is not in the
+    Trash; a row with neither is not offered it (the home page's own check, home.can_new_run)."""
+    s = settings(setup); low = setup / 'runs' / 'batches' / 'fb' / 'low'
+    (low / 'source').mkdir(); (low / 'source' / 'low.pdf').write_bytes(b'%PDF-1.7')
+    finished_two[1]['key'] = 'c' * 64
+    rows = {r['name']: r for r in BT.dashboard(s, 'fb', finished_two, al=[])}
+    assert rows['low']['new_run'] is True and rows['high']['new_run'] is True
+    finished_two[1]['key'] = None
+    assert {r['name']: r for r in BT.dashboard(s, 'fb', finished_two, al=[])}['high']['new_run'] is False
+
 def test_a_copy_added_or_finished_later_shows_on_the_next_build(setup, finished_two):
     """The copies are read on every build: the result columns' cache (key_of) never sees hand_edits.json or the copy's folder."""
     s = settings(setup); R = setup / 'runs' / 'batches' / 'fb' / 'low'

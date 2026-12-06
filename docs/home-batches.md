@@ -45,7 +45,7 @@ The batch dashboard is drawn in the page: no separate page to open. Under it are
 
 **The dashboard's rows** each have **Open** and a "⋯" menu, the same menu button as My Workspace's ("More Actions for <PDF name>"):
 - **Edit Name** changes the PDF's display name in place. It is kept by sha256, so it shows on the dashboard, the side list, its run page and any other run of the same file. It is never a file, folder or run name: a batch's PDFs are named by the batch.
-- **New Run of This PDF** opens New Run's pop-up.
+- **New Run of This PDF** opens New Run's pop-up. It is not offered when the PDF can't be found (see [Each run carries its own PDF](home-runs.md#each-run-carries-its-own-pdf)).
 
 **A PDF edited by hand** and brought back (see [Editing the PDF by hand](hand-edits.md)) shows its copies in its Status column, for example "Edited copy: handedit-… (finished)". A finished copy, or one waiting for its review, links to its run page. Any other copy is named with its state: not started, being prepared, or its folder is no longer there. A PDF with no copy shows nothing extra, and the rows keep their order. The state updates without a reload.
 
