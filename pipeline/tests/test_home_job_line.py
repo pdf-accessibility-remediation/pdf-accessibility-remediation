@@ -1,4 +1,4 @@
-"""Round 18 of #176 (Patrick): "Runs in Progress" on the home page reads an estimate job that runs as "Getting the estimate:
+"""Round 18 of #176 (Patrick): "Running or Open" on the home page reads an estimate job that runs as "Getting the estimate:
 Auditing the PDF (2 of 6)", not "Get the estimate: Running: Auditing the PDF (2 of 6)", for every estimate job."""
 import os, sys, json, subprocess
 import pytest

@@ -504,3 +504,11 @@ def test_home_page_ends_the_source_line_on_a_single_run(setup):
     B = setup / 'runs' / 'batches' / 'b1' / 'x'; B.mkdir(parents=True); (B / 'record.json').write_text(json.dumps({'document': {'file': 'x.pdf'}}))
     hb = W.app_header(s, 'batches/b1/x', str(B))
     assert '<div class="pp-hd-batch">' in hb and hb.index('<div class="pp-hd-batch">') < hb.index('>Home Page</a>')
+
+
+def test_running_or_open_says_what_it_lists(setup):
+    """#203: the section was "Runs in Progress", which read like the In Progress group; it lists running jobs and review
+    pages left open, and says so in a line under its heading, outside the list home.js redraws."""
+    page = HM.page(S(setup))
+    assert '<h2 id="hm-act-h">Running or Open</h2><p class="pp-note">' + HM.ACT_LINE.replace("'", '&#x27;') + '</p><div id="hm-active">' in page
+    assert 'Runs in Progress' not in page

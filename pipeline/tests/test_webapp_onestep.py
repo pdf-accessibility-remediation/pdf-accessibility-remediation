@@ -80,7 +80,7 @@ def test_scripts_that_draw_are_plain_in_the_head_and_called_right_after_what_the
     home = pages['/']
     assert ['shared.js', 'home.js'] == re.findall(r'/app/(\w+\.js)', head(home))
     assert home.index('id="hm-active"') < home.index('id="hm-first"') < home.index(HM.call('homeActive')) < home.index('id="hm-runs-h"')
-    assert home.index('id="hm-books-h"') < home.index('</form></section>' + HM.call('homeAdded')) < home.index('id="hm-act-h"')   # #203: Upload a PDF, then Runs in Progress
+    assert home.index('id="hm-books-h"') < home.index('</form></section>' + HM.call('homeAdded')) < home.index('id="hm-act-h"')   # #203: Upload a PDF, then Running or Open
     assert home.index(HM.call('home')) > home.index('</main>')
     run = pages['/run/book/r1/']
     i = run.index('<div id="pdfrem-panel"')

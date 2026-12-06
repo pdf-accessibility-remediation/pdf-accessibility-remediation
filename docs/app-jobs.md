@@ -23,7 +23,7 @@ Every pipeline step the app starts runs as a job. This page explains how jobs wa
 
 These counts can be changed on the [Settings page](home-settings.md) while the app runs. A job already running keeps going; the new count decides what starts next.
 
-Others wait in line, under "Runs in Progress" as "Waiting to Start". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review Again"'s apply runs inside its own review process after "Finish Review", so it is never queued and can run beside a batch.
+Others wait in line, under "Running or Open" as "Waiting to Start". Each card says what it waits for: "it starts when the batch "Spring backlist" ends", or its place in line. One accepted exception: "Review Again"'s apply runs inside its own review process after "Finish Review", so it is never queued and can run beside a batch.
 
 - **An open review page waits on a person,** so it does not count until it is past Finish (applying).
 - **One job at a time per run.** A second click is refused with the reason: another job for this run is waiting or running, or a review started from a terminal holds the run.
