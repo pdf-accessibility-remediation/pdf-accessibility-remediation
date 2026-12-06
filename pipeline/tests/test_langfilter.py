@@ -193,3 +193,88 @@ def test_dictionary_rule_scopes_and_brackets_guard():
     assert out_off['dictionary_rule'] is None
     assert out_off['dict_forms'] == []
     assert len(out_off['kept']) == len(fs)
+
+
+# ------------------------------------------------------------------ Finding A: rawhy joined vs unjoined line wraps
+
+def test_c4_rawhy_keeps_joined_line_wraps_and_drops_unjoined_fragments():
+    """Finding A: langcands-joined line-end hyphen/soft-hyphen words (form extended past text) stay;
+    truly unjoined hyphen/soft-hyphen fragments are still dropped."""
+    words = _words_from(['inuma-', "'ahea\u00ad", 'Maka\u00ad', 'senti-', 'lepi\u00ad', 'frag-'])
+
+    def _p(fid, form, text, w):
+        f = _mk_form(fid, form, w0=w, w1=w)
+        if text is not None:
+            f['places'][0]['text'] = text
+        return f
+
+    fs = [
+        _p(0, 'inumaki', 'inuma', 0),        # joined ASCII hyphen -> KEPT
+        _p(1, 'aheahea', 'ahea', 1),         # joined U+00AD soft hyphen -> KEPT
+        _p(2, "Makapu'u", 'Maka', 2),        # joined U+00AD Hawaiian place -> KEPT
+        _p(3, 'senti', 'senti', 3),          # unjoined ASCII hyphen -> DROPPED
+        _p(4, 'lepi', 'lepi', 4),            # unjoined U+00AD soft hyphen -> DROPPED
+        _p(5, 'frag', None, 5),              # unjoined without text field -> DROPPED
+    ]
+    out = langfilter.filter_forms(fs, words, digest={'source': {'pages': 20}})
+    kept = {f['form'] for f in out['kept']}
+    assert {'inumaki', 'aheahea', "Makapu'u"} <= kept
+    assert 'senti' not in kept and 'lepi' not in kept and 'frag' not in kept
+    assert out['excluded']['by_kind'].get('fragments') == 3
+
+
+# ------------------------------------------------------------------ Finding B: multi-word binomials (catalog_mode only)
+
+def test_multiword_binomials_excluded_only_in_catalog_mode_and_phrases_kept():
+    """Finding B: multi-word ASCII scientific binomials (including OCR ligature splits) are excluded
+    ONLY in catalog_mode; outside catalog_mode they stay untouched; Hawaiian, Palauan, German, and
+    English prose phrases are kept even in catalog_mode."""
+    binomials = [
+        'Ipomoea pes-caprae',
+        'Alyxia oliviformis',
+        'Cyanea superba subsp. regina',
+        'Casuarina equisetif olia',
+        'Chamaesyce multif ormis',
+        'Cyrtandra longif o ia',
+        'Alyxia oliviformis Chamaesyce remyi Cheirodendron trigynum',
+    ]
+    keep_phrases = [
+        'ʻŌhiʻa Lama',
+        'Nā Wahi Pana O Koʻolau Poko',
+        'Mauna Loa',
+        "Pu'u Maka'ala",
+        'Pua niinii honua',
+        'Koa Māmane',
+        'berius daob',
+        'die historische Entwicklung',
+        'Politische Geschichte',
+        'University campus',
+        'Main focus',
+        'like Mauna Loa',
+    ]
+
+    # 1. Outside catalog_mode (no strict taxonomic density): multi-word binomials are NOT excluded
+    toks_noncat = ['text'] * (len(binomials) + len(keep_phrases))
+    words_noncat = _words_from(toks_noncat)
+    fs_noncat = [_mk_form(i, s, w0=i, w1=i, italic=True) for i, s in enumerate(binomials + keep_phrases)]
+    out_noncat = langfilter.filter_forms(fs_noncat, words_noncat, digest={'source': {'pages': 50}})
+    assert out_noncat['excluded']['catalog_mode'] is False
+    kept_noncat = {f['form'] for f in out_noncat['kept']}
+    for b in binomials + keep_phrases:
+        assert b in kept_noncat, f'non-catalog mode must not exclude: {b!r}'
+
+    # 2. Inside catalog_mode (>= 20 strict scientific names & >= 10% density): binomials excluded, phrases kept
+    strict_taxa = [f'Taxon{chr(65 + (i % 26))}{chr(97 + (i // 26))}aceae' for i in range(25)]
+    all_toks = strict_taxa + ['text'] * (len(binomials) + len(keep_phrases))
+    words_cat = _words_from(all_toks)
+    fs_cat = [_mk_form(i, s, w0=i, w1=i) for i, s in enumerate(strict_taxa)]
+    off = len(strict_taxa)
+    for j, s in enumerate(binomials + keep_phrases):
+        fs_cat.append(_mk_form(off + j, s, w0=off + j, w1=off + j, italic=True))
+    out_cat = langfilter.filter_forms(fs_cat, words_cat, digest={'source': {'pages': 200}})
+    assert out_cat['excluded']['catalog_mode'] is True
+    kept_cat = {f['form'] for f in out_cat['kept']}
+    for b in binomials:
+        assert b not in kept_cat, f'catalog_mode should exclude multi-word binomial: {b!r}'
+    for ph in keep_phrases:
+        assert ph in kept_cat, f'catalog_mode must keep non-binomial phrase: {ph!r}'

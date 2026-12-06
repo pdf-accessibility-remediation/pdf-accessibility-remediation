@@ -63,6 +63,20 @@ GENUS = re.compile(r'^[\(\[*]?[A-Z][a-z]{3,}$')
 ABBGEN = re.compile(r'^[\(\[*]?[A-Z]\.$')
 BAD_ABBGEN = {'N.', 'V.', 'S.', 'E.', 'W.', 'I.', 'A.', 'O.', 'U.', 'P.'}
 VARS = {'var.', 'subsp.', 'ssp.', 'f.', 'forma', 'cv.', 'sect.', 'subg.', 'sp.', 'spp.', 'gen.'}
+RANK_TOKS = VARS | {'var', 'subsp', 'ssp', 'sect', 'subg'}
+PROSE_STOP = {
+    'the', 'and', 'of', 'in', 'to', 'for', 'with', 'from', 'on', 'at', 'by', 'or', 'is', 'are', 'was', 'were',
+    'like', 'into', 'over', 'under', 'near', 'about', 'after', 'before', 'between', 'through', 'during',
+    'der', 'die', 'das', 'und', 'ein', 'eine', 'des', 'dem', 'den', 'von', 'zu', 'im', 'mit', 'aus', 'bei',
+    'les', 'une', 'sur', 'dans', 'par', 'pour', 'avec', 'del', 'los', 'las', 'con', 'por', 'para',
+    'ka', 'ke', 'na', 'he', 'ma', 'mai', 'me', 'ua', 'ng', 'ra', 'er', 'not', 'also', 'see', 'new', 'old',
+}
+OCR_LIG_RE = re.compile(
+    r'([a-z])f\s+(o\s*ia|olia|olium|olius|ormis|orme|lora|lorus|lorum|lore|era|erus|erum|ida|idus|idum|ic[au]s?|ic[ae]|il[ie]s?|in[aeu]s?)\b'
+)
+GEN_TOK = re.compile(r'^[A-Z][a-z]{3,}$')
+ABB_TOK = re.compile(r'^[A-Z]\.$')
+EP_TOK = re.compile(r'^[a-z][a-z\-]{2,}$')
 PAGE_NUM = re.compile(r'^[\dSlI]{1,4}[a-z]?[,.;]?$')
 PART = {'de', 'van', 'von', 'du', 'da', 'le', 'la', 'der', 'den', 'di', 'del', 'd', 'dos', 'des', 'ter', 'af', 'zur', 'and', '&', 'et', 'in', 'ex'}
 POS_RE = re.compile(
@@ -164,12 +178,98 @@ def _a_strict(p, words):
     return None
 
 
+def _join_ocr_splits(s):
+    """Rejoin common OCR ligature/letter splits inside multi-word scientific binomials (catalog mode only)."""
+    s = OCR_LIG_RE.sub(lambda m: m.group(1) + 'f' + m.group(2).replace(' ', ''), s)
+    toks = s.split()
+    out = []
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if len(t) == 1 and t.islower() and i + 1 < len(toks) and EP_TOK.match(toks[i + 1]) and LAT_STRONG.search(toks[i + 1]):
+            out.append(t + toks[i + 1])
+            i += 2
+            continue
+        if (len(t) == 2 and t[0].isupper() and t[1].islower() and i + 2 < len(toks)
+                and toks[i + 1].islower() and len(toks[i + 1]) >= 2
+                and EP_TOK.match(toks[i + 2]) and LAT_END.search(toks[i + 2])):
+            out.append(t + toks[i + 1])
+            i += 2
+            continue
+        if (i + 1 < len(toks) and len(toks[i + 1]) <= 2 and toks[i + 1].islower()
+                and re.match(r'^[A-Za-z][a-z]{3,}$', t)
+                and (LAT_STRONG.search(t + toks[i + 1]) or (t[0].isupper() and len(t) >= 5))):
+            out.append(t + toks[i + 1])
+            i += 2
+            continue
+        out.append(t)
+        i += 1
+    return out
+
+
+def _a_cat_multi(p):
+    """Multi-word ASCII scientific binomials (and grown binomial lists) for catalog_mode ONLY (never _a_strict).
+    Strictly excludes non-ASCII characters, apostrophes/'okina, and prose stop words."""
+    f = p['form']
+    if ' ' not in f or not f.isascii() or any(c in f for c in APOS):
+        return None
+    if not all(c.isalpha() or c in ' -.' for c in f):
+        return None
+    toks = _join_ocr_splits(f)
+    if len(toks) < 2 or any(t.lower().rstrip('.') in PROSE_STOP for t in toks):
+        return None
+    strong_pairs = 0
+    end_pairs = 0
+    has_rank = False
+    bad_low = 0
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t in RANK_TOKS:
+            has_rank = True
+            i += 1
+            continue
+        is_gen = bool(GEN_TOK.match(t) or (ABB_TOK.match(t) and t not in BAD_ABBGEN))
+        if is_gen and i + 1 < len(toks):
+            nx = toks[i + 1]
+            if EP_TOK.match(nx) and len(nx) >= 4 and not langcands.in_english(nx):
+                if LAT_STRONG.search(nx) or TAXON_END.match(nx):
+                    strong_pairs += 1
+                    i += 2
+                    continue
+                if LAT_END.search(nx):
+                    end_pairs += 1
+                    i += 2
+                    continue
+        if EP_TOK.match(t):
+            if not (LAT_STRONG.search(t) or TAXON_END.match(t) or (i > 0 and toks[i - 1] in RANK_TOKS)):
+                bad_low += 1
+        elif not GEN_TOK.match(t) and not ABB_TOK.match(t):
+            return None
+        i += 1
+    if ((strong_pairs >= 1 or (end_pairs >= 1 and has_rank)) and bad_low == 0) or (strong_pairs >= 3 and bad_low <= 1):
+        return 'multi-word binomial'
+    return None
+
+
+def _is_unjoined_rawhy(p, words):
+    """True when the raw PDF token ends with a hyphen/soft-hyphen AND langcands did not rejoin it into p['form']."""
+    if not _tok(words, p, 0).endswith(('-', '\u00ad')):
+        return False
+    txt = p.get('text')
+    if txt and len(_letters(p.get('form') or '')) > len(_letters(txt)):
+        return False
+    return True
+
+
 def _a_cat(p, words):
     r = _a_strict(p, words)
     if r:
         return r
     f = p['form']
-    if ' ' in f or any(c in f for c in APOS):
+    if ' ' in f:
+        return _a_cat_multi(p)
+    if any(c in f for c in APOS):
         return None
     pr1, nx1 = _tok(words, p, -1), _tok(words, p, 1)
     low = f[:1].islower()
@@ -604,8 +704,8 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
         if c3_hit:
             excl_lists['fragments'].append(f)
             continue
-        # c4: tightened clear pieces (NO notwhole!)
-        rawhy = sum(1 for p in ps if _tok(words, p, 0).endswith(('-', '\u00ad')))
+        # c4: tightened clear pieces (NO notwhole!; skip already-joined line-end hyphen wraps)
+        rawhy = sum(1 for p in ps if _is_unjoined_rawhy(p, words))
         if len(ls) <= 1 or form.startswith('-') or form.endswith('-') or rawhy / n_ >= 0.5:
             excl_lists['fragments'].append(f)
             continue
