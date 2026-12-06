@@ -13,8 +13,8 @@ thousands of paragraphs and only headings, styled entries and the entries of a c
 A section: {'kind': 'bib' | 'index', 'tier': 1 | 2, 'heading': text or None, 'head': i or None, 'members': [i, ...] (an index:
 its heading, letter headings and entries, in order), 'wrap': [i, ...] (a bibliography: the entries that get a BibEntry),
 'pages': [first, last], 'entries': n}. A refusal: {'kind', 'tier', 'heading', 'page', 'why', 'entries'}; why is one of
-front_matter, too_few_entries, low_signal, prose_length, entries_not_aligned (with 'complete': the entries that line up;
-see alignment()) (and, from apply.py, stm_refusal, mixed_container, spoken_text).
+front_matter, too_few_entries, low_signal, prose_length, chapter_endnotes, entries_not_aligned (with 'complete': the entries
+that line up; see alignment()) (and, from apply.py, stm_refusal, mixed_container, spoken_text).
 Nothing in a refused section is tagged (apply.py: all or nothing per section).
 """
 import collections, re, statistics
@@ -130,22 +130,38 @@ def repeated_head(text, head_text, page, head_page):
     tc, hc = re.sub(r'[\W\d_]', '', t), re.sub(r'[\W\d_]', '', ht)   # one of them OCR-garbled ("Indi ex" over "Index", Sample U23)
     return bool(tc) and len(tc) <= 6 and len(hc) <= 6 and _edits(tc, hc) <= 1 and heading_kind(t) is not None and heading_kind(t) == heading_kind(ht)
 
+def _char_ranges(pred):
+    out, a, b = [], None, None
+    for c in range(0x10000):
+        if pred(chr(c)):
+            if a is None: a = b = c
+            elif c == b + 1: b = c
+            else: out.append(f'{chr(a)}-{chr(b)}' if b > a else chr(a)); a = b = c
+    if a is not None: out.append(f'{chr(a)}-{chr(b)}' if b > a else chr(a))
+    return ''.join(out)
+
+_UC, _LC = _char_ranges(str.isupper), _char_ranges(str.islower)
+_CJK = r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]"
+
 # the shape of one entry
 YEAR = re.compile(r'(?<!\d)(?:1[5-9]\d\d|20[0-2]\d)[a-z]?(?!\d)')
 YEAR_LEAD = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)(?!\d)|^n\.\s?d\.', re.I)   # a work led by its year (OCR: "i960";
                                                  #   read on norm()'s text, which has no spaces)
 NUM_LEAD = re.compile(r'^[\[(]?(\d{1,3})[\]).]')   # an entry led by its number ("(1)", "12.", "[3]"), on norm()'s text
+NOTE_NUM = re.compile(r'^[\[(]?(\d{1,3})(?:[\]).]|\s+(?=\S))')   # numbered note or reference ("1.", "(1)", or bare "1 Author…")
 NUM_SHARE = 0.8                                  # numbered: this share of the numbers one up from the last
 NUM_LINES = 0.25                                 #   and at least this share of the margin lines numbered (flush turnovers)
 YEAR_ONLY = re.compile(r'^[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-z]?[\])]?[.,]?$|^n\.\s?d\.$', re.I)   # a year alone
-REPEAT_LEAD = re.compile(r'^(?:(?:trans|tr|ed|eds|comp|comps)\.?,?\s*)?[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-z]?[\])]?\s*[.,:]',
-                         re.I)                   # a repeated author's work whose dash is a drawn rule or lost to OCR: the line
-                                                 #   opens with its year ("(1956),", "1969d.", "trans. (1967)") at the second step
+REPEAT_LEAD = re.compile(
+    rf'^(?:(?i:trans|tr|ed|eds|comp|comps)\.?,?\s*)?[\[(]?(?:[1Iil][5-9]\d\d|20[0-2]\d)[a-zA-Z]?[\])]?'
+    rf'(?:(\s*[.,:])|\s+(?:["“‘\'(\[]|[{_UC}]|{_CJK}))')
+                                                 # a repeated author's work whose dash is a drawn rule or lost to OCR, or a year-led
+                                                 #   work under a standalone author line ("(1956),", "1969d.", '1998 "…"', "1988 徽州…")
 DASH_LOST = re.compile(r'^\.\s*["“‘\'(\[]|^\.\s+[A-Za-z]')   # a work under a repeated author whose dash the text layer lacks: the dash's
                                                      #   period left at the line's start ('. "The Dynamics of …"': Sample T19)
 AD_SHARE = 0.8                                   # author-date: this share of the first-step lines led by a year
-DASH = re.compile(r'^\s*(?:[—–-]{2,}|[⸺⸻]|_{3,})')
-CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no|n\.\s?d)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
+DASH = re.compile(r'^\s*(?:[—–-](?:\s*[—–-]){1,}|[⸺⸻]|_(?:\s*_){2,})')
+CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:[Ee]ds?|trans|comp|repr|vol|no|n\.\s?d)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
                   r'\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)?:\s+[A-Z]')
 def bib_signal(text):
     t = norm(text)
@@ -253,23 +269,11 @@ def alignment(chars_of):
         a['complete'] = a['first'] == 'start' and a['starts'] == 0 and nxt == 'start'
     return out
 
-def _char_ranges(pred):
-    out, a, b = [], None, None
-    for c in range(0x10000):
-        if pred(chr(c)):
-            if a is None: a = b = c
-            elif c == b + 1: b = c
-            else: out.append(f'{chr(a)}-{chr(b)}' if b > a else chr(a)); a = b = c
-    if a is not None: out.append(f'{chr(a)}-{chr(b)}' if b > a else chr(a))
-    return ''.join(out)
-
-_UC, _LC = _char_ranges(str.isupper), _char_ranges(str.islower)
 _OK = r"[ʻʼ‘']?"                                 # optional ʻokina or modifier apostrophe before a capital ("ʻĪʻī", "ʼAlī")
 _NW = r"[\w’ʻʼ'-]"
 _PART = r"(?:(?:de|da|di|du|des|del|dos|van|von|der|den|le|la|el|al)(?:\s+|[-'’])|d['’])"
 _CAP = rf"{_OK}[{_UC}]{_NW}*"
 _SUR = rf"{_PART}*{_CAP}(?:\s+{_PART}*{_CAP}){{0,2}}"
-_CJK = r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]"
 _CORP_CAP = rf"{_CAP}(?:\.[{_UC}])*"
 _CORP_W = rf"(?:{_CORP_CAP}\.?|of|the|and|&|for|on|in|to|at|de|la|des|du|van|von|[{_LC}])"
 _YR = r"(?:1[5-9]\d\d|20[0-2]\d|n\.\s?d\.)"
@@ -290,10 +294,12 @@ ENTRY_AUTHOR = re.compile(
                                                  #     ("王國維. 1920.")
                                                  #   - corporate author chain ending in a period before a year ("United States
                                                  #     Department of Agriculture. 1950.", "Hawaiian Kingdom. Foreign Office … 1890.")
-PROSE_CITE = re.compile(rf"{_CAP}(?:\s+(?:and|&)\s+{_CAP}|\s+et\s+al\.)?\s+\({_YR}"
-                        rf"|\((?:see\s+(?:also\s+)?|cf\.\s+)?{_CAP}(?:\s+(?:and|&)\s+{_CAP}|\s+et\s+al\.)?,?\s+(?:1[5-9]\d\d|20[0-2]\d)")
+_MONTH = r"(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?|Spring|Summer|Fall|Autumn|Winter)\.?"
+PROSE_CITE = re.compile(rf"{_CAP}(?:\s+(?:and|&)\s+{_CAP}|\s+et\s+al\.)?\s+\({_YR}(?!\s*[-–—])"
+                        rf"|\((?:see\s+(?:also\s+)?|cf\.\s+)?(?!{_MONTH}\b){_CAP}(?:\s+(?:and|&)\s+{_CAP}|\s+et\s+al\.)?,?\s+(?:1[5-9]\d\d|20[0-2]\d)")
                                                  # an in-text citation, the mark of running prose in an author-date book:
-                                                 #   "Linnekin (1990: 45)", "(Kuykendall 1967, 3: 650)", "(see Merry 2000)"
+                                                 #   "Linnekin (1990: 45)", "(Kuykendall 1967, 3: 650)", "(see Merry 2000)";
+                                                 #   never a parenthesized lifespan ("(1763-?)") or issue date ("(September 1992)")
 PROSE_VERB = re.compile(r'\b(?:is|was|were|are|had|has|have|did)\s+[a-z]')   # running prose's verb ("was annexed", "were moved"); a
                                                  #   title-case title ("The Land Was Lost") has none
 PIECE_MAX = 200                                  # a piece of an entry (an auto-tagger's line or two of it) is no longer than this
@@ -302,8 +308,10 @@ def opens_entry(text):
     """A block that opens as a list's entry does (review 10 F1, review 12 F14): its author (ENTRY_AUTHOR), a repeated author's
     dash or the dash's period left behind, a work led by its year, a year alone, a list label."""
     t = norm(text)
-    return bool(ENTRY_AUTHOR.match(t) or DASH.match(t) or DASH_LOST.match(t) or REPEAT_LEAD.match(t) or YEAR_ONLY.match(t)
-                or NUM_LEAD.match(t))
+    m_rep = REPEAT_LEAD.match(t)
+    return bool(ENTRY_AUTHOR.match(t) or DASH.match(t) or DASH_LOST.match(t)
+                or (m_rep and (m_rep.group(1) or not (PROSE_VERB.search(t) and not CITE.search(t))))
+                or YEAR_ONLY.match(t) or NUM_LEAD.match(t))
 
 def cites_like(text):
     """R3's run rule (review 10 F1, review 12 F14): a block reads as part of a reference list when it opens as an entry
@@ -318,10 +326,10 @@ def cites_like(text):
     return len(t) <= BIB_LONG and bool(CITE.search(t) or VOL_PAGES.search(t))
 
 def _prose_like(text):
-    """A block that reads as running prose (review 12 F14): does not open as an entry, and carries an in-text citation, a
-    prose verb, or runs longer than PIECE_MAX."""
+    """A block that reads as running prose (review 12 F14): does not read as a citation (cites_like), and carries an
+    in-text citation, a prose verb, or runs longer than PIECE_MAX."""
     t = norm(text)
-    if not t or opens_entry(t): return False
+    if not t or cites_like(t): return False
     return bool(PROSE_CITE.search(t) or PROSE_VERB.search(t) or len(t) > PIECE_MAX)
 
 def chapter_title(text, next_text=None):
@@ -331,7 +339,7 @@ def chapter_title(text, next_text=None):
     (a subheading in the list, "Hawaiian-Language Sources", has entries after it, not prose)."""
     t = norm(text)
     if not t or len(t) > SUBHEAD_MAX or t.endswith('.') or opens_entry(t): return False
-    if CHAPTER.match(t): return True
+    if CHAPTER.match(t): return not VOL_PAGES.search(t)
     if t.count('(') != t.count(')') or t.count('[') != t.count(']') or not re.search(r'[\w"”’?!]$', t): return False
     return bool(re.match(rf'^(?:\d{{1,2}}\.?\s+)?{_CAP}', t)) and not bib_signal(t) and next_text is not None and _prose_like(next_text)
 
@@ -824,6 +832,22 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
             sig = [bib_signal(tx(e)) for e in es]
             if sum(sig) / len(es) < BIB_SIGNAL: refuse(k, 2, h, page, 'low_signal', len(es)); continue
             if statistics.median(len(tx(e)) for e in es) > BIB_MEDIAN: refuse(k, 2, h, page, 'prose_length', len(es)); continue
+            if any(CHAPTER.match(tx(m)) and len(tx(m)) <= SUBHEAD_MAX for m in members[1:]):
+                def _lead_num(e):
+                    m = NOTE_NUM.match(tx(e))
+                    if not m and chars is not None:
+                        cs = chars(e)[:12]
+                        if cs:
+                            parts = []
+                            for ci, c in enumerate(cs):
+                                if ci and float(c['x0']) - float(cs[ci - 1].get('x1', float(cs[ci - 1]['x0']) + 1)) > 1.0:
+                                    parts.append(' ')
+                                parts.append(str(c.get('text') or ''))
+                            m = NOTE_NUM.match(norm(''.join(parts)))
+                    return int(m.group(1)) if m else None
+                nums = [v for v in (_lead_num(e) for e in es) if v is not None]
+                if len(nums) >= max(3, int(NUM_LINES * len(es))) and nums.count(1) >= 2:
+                    refuse(k, 2, h, page, 'chapter_endnotes', len(es)); continue
             first = es[sig.index(True)]
             nref = len(out['refused'])
             fi = es.index(first)                     # the rebuild also reads the paragraphs just before the first citation when

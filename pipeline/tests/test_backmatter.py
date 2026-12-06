@@ -1650,3 +1650,118 @@ def test_verify_refuses_empty_or_short_loose_entry_keys(tmp_path, short_key):
     v = json.load(open(bad + '.verify.json'))['backmatter']
     whys = ' | '.join(p['why'] for r in v['rebuilt'] for p in r['problems'])
     assert 'did not record' in whys, whys
+
+
+# ------------------------------------------------------------------ review 14 §2: four back-matter shape fixes
+def test_spaced_repeat_author_dashes_open_entries_and_keep_bibliography():
+    """review 14 §2.1: spaced repeat-author dashes ('— — —.', '- - -.', '_ _ _.') match DASH and opens_entry."""
+    for t in ('— — —. Site Fights: Coastal Plans. Ithaca: Coast Press, 2008.',
+              '- - -. 1990. More Field Notes. Tokyo: North Books.',
+              '_ _ _. 1995. Later Notes. Honolulu: Coast Press.'):
+        assert BM.DASH.match(t) and BM.opens_entry(t) and BM.cites_like(t), t
+    rows = [(blk('head', 'H1', page=288, level=1), 'Bibliography')] + CITE_ROWS(288, 'a') + [
+        (blk('entry', page=289), f'— — —. Work {k}. Ithaca: Coast Press, 200{k}.' + F14_PAD) for k in range(4)
+    ] + CITE_ROWS(290, 'b')
+    (s,) = plan(rows, npages=330)['sections']
+    assert s['pages'] == [288, 290] and s['entries'] == 16, s
+
+def test_year_led_work_without_punctuation_after_year_keeps_bibliography():
+    """review 14 §2.2: year-led entries under standalone author lines ('1998 "…"', '1995 Title', '1988 徽州…') match
+    opens_entry, while prose starting with a year + lowercase or a prose verb does not."""
+    for t in ('1998 "Coastal Plans." Journal of Roads 12: 4-19.',
+              '1995 Xixang minju 西藏民居. Beijing: North Press.',
+              '1988 徽州石磚雕藝術. Hefei: South Press.',
+              '1990a “Folktales on the Stove.” Hanxue yanjiu 8: 149-182.'):
+        assert BM.opens_entry(t), t
+    for t in ('1990 was a turning point for the coastal towns and their fisheries.',
+              '1990 In this chapter it was shown that coastal towns shifted inland.'):
+        assert not BM.opens_entry(t), t
+    rows = [(blk('head', 'H1', page=347, level=1), 'References')] + CITE_ROWS(347, 'a') + [
+        (blk('entry', page=348), 'Chen Lusheng 陈鲁生'),
+        (blk('entry', page=348), '1995 Xixang minju 西藏民居. Beijing: North Press.' + F14_PAD),
+        (blk('entry', page=348), 'Chen Lesheng 陈楽生'),
+        (blk('entry', page=348), '1988 徽州石磚雕藝術. Hefei: South Press.' + F14_PAD),
+    ] + CITE_ROWS(349, 'b')
+    (s,) = plan(rows, npages=380)['sections']
+    assert s['pages'] == [347, 349] and s['entries'] == 16, s
+
+def test_parenthesized_lifespan_is_not_prose_cite():
+    """review 14 §2.3: lifespans like '(1763-?)' or '(1763–1820)' and journal issue dates like '(September 1992)' do not
+    trigger PROSE_CITE, 'Ed. by' matches CITE, and multi-part journal lines ('Part VI, 1982:11-71') are not chapter_title."""
+    for t in ('Jingdian jilin 經典集林. By Hong Yixuan (1763-?). Taipei: North Press, 1968.',
+              'Mozi jiangu 墨子閒詁. By Sun Yirang (1848–1908). Tokyo, 1913.',
+              '“Coastal Report.” Island News 16 (September 1975): 6–7.'):
+        assert not BM.PROSE_CITE.search(t) and BM.cites_like(t), t
+    assert BM.CITE.search('Classic Work. By Chang Qu. Ed. by Liu Lin.')
+    assert not BM.chapter_title('Part VI, 1982:11-71; Part VII, 1986:75—129; Part VII, 1988:')
+    assert not BM.chapter_title('Chen Zhendong 陈震东',
+                                '“Xinjiang qu Hasakezu zhanfang” [Yurts in Xinjiang]. In Wang Zhili, chief ed. '
+                                'Zhongguo chuantong minju, pp. 10–20. Beijing: North Press, 1992.' + ' x' * 60)
+    for t in ('Linnekin (1990: 45) argues that land tenure shifted.',
+              'As Smith (1990) showed, the archive was incomplete.',
+              'According to (Kuykendall 1967, 3: 650), the treaty held.'):
+        assert BM.PROSE_CITE.search(t), t
+    rows = [(blk('head', 'H1', page=228, level=1), 'Bibliography')] + CITE_ROWS(228, 'a') + [
+        (blk('entry', page=228), 'Huayangguo zhi. By Chang Qu. Ed. by Liu'),
+        (blk('entry', page=228), 'Jingdian jilin 經典集林. By Hong Yixuan (1763-?). Taipei: North Press, 1968.'),
+    ] + CITE_ROWS(229, 'b')
+    (s,) = plan(rows, npages=260)['sections']
+    assert s['pages'] == [228, 229] and s['entries'] == 14, s
+
+def test_chapter_grouped_endnotes_are_refused_while_numbered_bibs_stay():
+    """review 14 §2.4: a numbered References section containing Chapter subheadings with numbering restarting at 1 is
+    refused as chapter_endnotes (never rebuilt), while continuous numbered bibliographies and chapter-end References stay."""
+    # 1. Chapter-grouped endnotes with bare leading numbers (text in P)
+    endnotes = [
+        (blk('head', 'H1', page=374, level=1), 'References'),
+        (blk('head', 'H2', page=374, level=2), 'Preface'),
+        (blk('entry', page=374), '1 Vickie S. Hotema. "Coastal Policy." Island News, October 12, 1993.'),
+        (blk('entry', page=374), '2 Robert E. Potter. Higher Education Study. Honolulu: Coast Press, 1982.'),
+        (blk('head', 'H2', page=374, level=2), 'Chapter 1'),
+        (blk('entry', page=374), '1 Management Audit of Coastal Lands. State Report, March 1981, pp. 7-21.'),
+        (blk('entry', page=374), '2 E. Alison Kay. Academic Development Plan. Honolulu: Coast Press, 1978.'),
+        (blk('head', 'H2', page=375, level=2), 'Chapter 2'),
+        (blk('entry', page=375), '1 Mark Twain. Travel Notes. New York: North Press, 1930, p. 530.'),
+        (blk('entry', page=375), '2 For a chronology up to June 10, 1985, see Island News, June 10, 1985.'),
+    ]
+    r = plan(endnotes, npages=420)
+    assert not r['sections'] and not r['rebuild']
+    assert [(x['heading'], x['why']) for x in r['refused']] == [('References', 'chapter_endnotes')], r
+
+    # 2. Same shape when numbers sit in list labels (chars has '1 ...', LBody text does not)
+    no_num_rows = [(b, re.sub(r'^\d+\s+', '', t) if b['kind'] == 'entry' else t) for b, t in endnotes]
+    blocks = [b for b, _ in no_num_rows]; texts = [t for _, t in no_num_rows]
+    orig_texts = [t for _, t in endnotes]
+    def mk_chars(i):
+        t = orig_texts[i]
+        return [{'pg': blocks[i]['page'], 'x0': 50.0 + k * 5.0, 'x1': 54.0 + k * 5.0, 'top': 100.0 + i * 12.0,
+                 'bottom': 110.0 + i * 12.0, 'text': ch} for k, ch in enumerate(t)]
+    r2 = BM.plan(blocks, 420, lambda i: texts[i], (), chars=mk_chars)
+    assert not r2['sections'] and not r2['rebuild']
+    assert [(x['heading'], x['why']) for x in r2['refused']] == [('References', 'chapter_endnotes')], r2
+
+    # 3. Continuous numbered Literature Cited (no Chapter subheadings, like U93): kept
+    numbered_bib = [(blk('head', 'H1', page=164, level=1), 'LITERATURE CITED')] + [
+        (blk('entry', page=164 + k // 4), f'{k}. Author{k}, A. 195{k}. Coastal Work {k}. Honolulu: Coast Press.')
+        for k in range(1, 9)
+    ]
+    r3 = plan(numbered_bib, npages=200)
+    assert [(s['heading'], s['entries']) for s in r3['sections']] == [('LITERATURE CITED', 8)] and not r3['refused']
+
+    # 4. Separate chapter-end References (one heading per chapter, like U8/U29): both kept
+    chap_bibs = (
+        [(blk('head', 'H1', page=30, level=1), 'Chapter 1'), (blk('head', 'H2', page=40, level=2), 'References')] +
+        [(blk('entry', page=40), f'{k}. Author{k}, A. 198{k}. Work {k}. Honolulu: Coast Press.') for k in range(1, 5)] +
+        [(blk('head', 'H1', page=41, level=1), 'Chapter 2'), (blk('head', 'H2', page=55, level=2), 'References')] +
+        [(blk('entry', page=55), f'{k}. Writer{k}, B. 199{k}. Study {k}. Tokyo: North Press.') for k in range(1, 5)]
+    )
+    r4 = plan(chap_bibs, npages=120)
+    assert [(s['pages'], s['entries']) for s in r4['sections']] == [([40, 40], 4), ([55, 55], 4)] and not r4['refused']
+
+    # 5. Chapter-subheaded unnumbered author-date bibliography (not numbered endnotes): kept
+    unnum_chap = (
+        [(blk('head', 'H1', page=200, level=1), 'Bibliography'), (blk('head', 'H2', page=200, level=2), 'Chapter 1')] +
+        CITE_ROWS(200, 'a')[:4] + [(blk('head', 'H2', page=201, level=2), 'Chapter 2')] + CITE_ROWS(201, 'b')[:4]
+    )
+    r5 = plan(unnum_chap, npages=250)
+    assert [(s['heading'], s['entries']) for s in r5['sections']] == [('Bibliography', 8)] and not r5['refused']
