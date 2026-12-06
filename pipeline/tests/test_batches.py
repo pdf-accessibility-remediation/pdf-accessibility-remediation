@@ -122,7 +122,12 @@ def test_again_estimates_only_the_unfinished(two):
 
 def test_the_review_page_links_home():
     p = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "a.textContent = 'Home Page'" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page
+    assert "link(o + '/', 'Home Page', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page
+    # #203: "Back to the Run Page" then "Home Page" in the header line, as on the evaluation page; a copy of both beside
+    # "Show Header" while the header is hidden; the header's foot keeps only the note
+    assert p.index("link(back, 'Back to the Run Page', 'backTop')") < p.index("link(o + '/', 'Home Page', 'home')")
+    assert '<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks"' in p and "document.getElementById('hdrMini').hidden = shown;" in p
+    assert '<p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>' in p
 
 def test_the_forms_send_what_the_routes_read(two):
     """New Run's form sends `book` (one key), New Batch's `books` (a list): home.js turns only a field named "books" into a

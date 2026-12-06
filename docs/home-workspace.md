@@ -72,7 +72,7 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 - On a single run's page it ends the "Source PDF:" line, as on any page without a PDF list button.
 - On the batch page, **Hide the PDF List** / **Show the PDF List (N)** comes first, then **Home Page**.
 - On a batch PDF's page, both are on its "Assigned to the batch" line, in that order.
-- On the review page and the OCR-only page, it follows the page count in the header line, spaced so it touches nothing else.
+- On the review page and the OCR-only page, **Back to the Run Page** and then **Home Page** follow the page count in the header line, the same order as on the Accessibility Evaluation page (#203). While the header is hidden, both stay at the window's top right beside **Show Header**.
 - Three pages have it in their own bar, after the bar's other buttons, instead: the Accessibility Evaluation page (after "Back to the Run Page"), a previous result's dashboard (after "Review Again from This Session") and review.md in a page (before "The Plain File"). Those pages have nothing above the title, which starts at the top.
 
 "Home Page" and "Show/Hide the PDF List" are the same size wherever they sit together.
