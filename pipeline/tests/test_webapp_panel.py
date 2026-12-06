@@ -378,6 +378,8 @@ def test_every_response_refuses_framing_and_run_pages_get_the_script_policy(app)
     st, b, hd = get(app['port'], '/run/book/r1/')
     page = b.decode()
     assert page.index('</header>') < page.index('id="pdfrem-panel"') < page.index('<main id="main">')    # the panel's h2 follows the h1
+    assert page.count('Skip to Run Actions') == 1 and page.index('href="#pp-h">Skip to Run Actions') < page.index('href="#main">Skip to the content')   # #203
+    assert 'id="pp-h" tabindex="-1"' in src('webapp/panel.js')                                        # its target, focusable
     assert 'data-current="ai"' in page and f'<script>{INLINE}</script>' in page                        # the inline script unchanged, so its hash holds
     st, b, hd = get(app['port'], '/run/old/r0/')
     assert hd['Content-Security-Policy'] == f"frame-ancestors 'none'; script-src 'self' 'sha256-{call('panel')}'" and b.decode().index('</header>') < b.decode().index('pdfrem-panel')

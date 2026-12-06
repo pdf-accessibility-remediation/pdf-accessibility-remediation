@@ -138,6 +138,9 @@ STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.pat
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
           'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
+# #203: a run page's actions come before <main> (the panel follows the header), so "Skip to the content" passes them: a
+# first skip link goes to the Run Actions heading (panel.js draws #pp-h, tabindex="-1"); the second still goes to <main>
+SKIP_ACTIONS = '<a class="skip" href="#pp-h">Skip to Run Actions</a>'
 
 FRAME = {'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'"}   # every response: never in a frame
 # an error in the app itself, as the page says it; the details (and where they are) are in runs/.app/server.log only
@@ -190,6 +193,7 @@ def with_panel(page, run, current=None, waiting=False, first=None):
     # defines; the call right after the panel's place draws Run Actions from the first answer while the page is read
     head = PANEL_HEAD
     page = in_head(page, head)
+    if SKIP in page and SKIP_ACTIONS not in page: page = page.replace(SKIP, SKIP_ACTIONS + SKIP, 1)   # #203: Tab reaches it first
     if '</header>' in page: page = page.replace('</header>', '</header>' + box, 1)
     elif SKIP in page: page = page.replace(SKIP, SKIP + box, 1)
     else: page = after_body(page, box)
