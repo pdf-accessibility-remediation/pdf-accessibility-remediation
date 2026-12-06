@@ -82,7 +82,7 @@ The box keeps showing the page's OCR text as intake left it, so a correction sav
 
 **Which pages are corrected.** A corrected page's heading ends "· Corrected", and the side list marks it **Corrected**. **Corrected Pages**, under **Current Verdict**, links to each, with where its correction stands. Under the page's **Corrected Text** a line says "Corrected by Kim on December 3, 2026." and then one of:
 - "Saved. Finish Review attaches it." (or, on the OCR-only page, "It is attached the next time a review of this book is finished.")
-- "In the current result: screen readers, search and copied text use these words."
+- "In the current result: search and copied text use these words, and so do screen readers that read the PDF's text (tested in Chrome's reader; Acrobat, NVDA and JAWS not yet tested)."
 
 On Review Again, the corrections are there to read, edit or remove.
 
@@ -154,7 +154,7 @@ verify.py allows exactly the logged rewrites (`_rewritten`; when a language spli
 | scan, beside a word OCR really missed | 14 | 13 | 10.7 / 16.2 pt (the gap holds both words) |
 | Korean scan | 109 | 95 | 0 / 10.9 pt (no gap 5, too narrow 8, too wide 1) |
 
-The six words OCRmyPDF really missed on the scan were all placed in their gaps, within 0.3 pt along the line. The Korean numbers are better than real use: OCRmyPDF stretches a CJK word to meet the next one when the space is under 2 em, so a real CJK miss usually leaves no gap. Share limit: with a share rewritten into its word's width, the box and the next word never move, and every word read whole at every ratio tried (1.5 to 6); the last letter's end moved on the scan by 1.1 / 1.3 / 1.7 / 2.0 / 2.3 pt at ratios 1.5 / 2 / 3 / 4 / 6. 4 is the largest ratio under 2 pt.
+The six words OCRmyPDF really missed on the scan were all placed in their gaps, within 0.3 pt along the line. The Korean numbers are better than real use: OCRmyPDF stretches a CJK word to meet the next one when the space is under 2 em, so a real CJK miss usually leaves no gap. Share limit: with a share rewritten into its word's width, the box and the next word never move, and every word read whole at every ratio tried (1.5 to 6); the last letter's end moved on the scan by 1.05 / 1.27 / 1.73 / 1.99 / 2.25 pt at ratios 1.5 / 2 / 3 / 4 / 6. 4 is the largest ratio under 2 pt.
 
 **The verdict reset.** `record_correction` moves an `approved` verdict to `history`, sets `ocr_text_approved` to null and records `ocr_text_reset` (`date`, `page`, `reviewer`, `action`: saved, edited or removed, and the earlier approval's `reviewer`, `date`, `recorded`), mirrored to `record.json` with review.md's row. `lib/glance.py`'s `ocr_reset_words` gives the plain sentence for Ready to Ship, review.md, report.py and the section (`reset`). The next verdict (`write`) removes `ocr_text_reset`.
 
