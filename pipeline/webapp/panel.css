@@ -99,6 +99,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp-dlg button.pp-primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
 .pp-dlg::backdrop { background: rgba(0, 0, 0, .45); }
 .pp-dlg button:disabled { opacity: .55; cursor: not-allowed; }
+#pp-dlg input[type=text], #pp-dlg textarea { font: inherit; width: 100%; box-sizing: border-box; }   /* #203: the run page's dialogs (Bring Back, Clean Up Space, Clear, Mark as Shipped): fields as wide as the dialog */
 .pp-prune { border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; padding: 4px 10px 6px; }   /* "Clean Up Space": one checkbox per version */
 .pp-prune legend { font-weight: 600; padding: 0 4px; } .pp-prune label { display: flex; align-items: center; gap: 8px; min-height: 32px; }
 @media (max-width: 640px) { #pdfrem-panel, #pdfrem-version, .pp-wrap, .pp-page main, .pp-page header { padding-left: 10px; padding-right: 10px; } }

@@ -417,7 +417,7 @@ function pruneDlg(p, opener) {                                    // a checkbox 
       '<fieldset class="pp-prune"><legend>Previous Versions</legend>' +
       p.versions.map((v, i) => '<label><input type="checkbox" id="pp-prune-' + i + '" value="' + i + '"> ' + esc(v.label) + ' · ' + esc(v.size) + '</label>').join('') +
       '</fieldset><p id="pp-prune-sel" class="pp-note" aria-live="polite">None selected.</p>' +
-      '<p><label for="pp-prune-by">Removed By</label> <input type="text" id="pp-prune-by" autocomplete="name"></p>' +
+      '<p><label for="pp-prune-by">Removed By</label><br><input type="text" id="pp-prune-by" autocomplete="name"></p>' +
       '<p>This can\'t be undone.</p><p id="pp-prune-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes" disabled>' + removeLabel(0) +
       '</button><button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };

@@ -1301,3 +1301,11 @@ def test_the_batch_page_hides_move_to_trash_while_it_runs():
     assert "const BUSY = new Set(['estimating', 'running']);" in js and "(BUSY.has(s.phase) ?" in js
     assert 'Get New Estimates for the Unfinished PDFs' in js and 'Run the Unfinished PDFs Again' not in js
     assert "missing: 'Stopped: An Estimate Is Missing'" in js
+
+
+def test_the_run_page_dialogs_fields_are_as_wide_as_the_dialog():
+    """#203: What You Changed (Bring Back) had no width; every text field of the run page's dialog fills it, label above."""
+    css, js = src('webapp/panel.css'), src('webapp/panel.js')
+    assert '#pp-dlg input[type=text], #pp-dlg textarea { font: inherit; width: 100%; box-sizing: border-box; }' in css
+    for f in ('pp-bring-by', 'pp-bring-note', 'pp-prune-by', 'pp-clear-by', 'pp-clear-ok', 'pp-ship-by', 'pp-ship-note'):
+        assert re.search(r'</label><br><(input|textarea)[^>]* id="' + f + '"', js), f
