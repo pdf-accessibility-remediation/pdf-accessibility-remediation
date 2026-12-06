@@ -124,7 +124,7 @@ Those runs stay. A run that needs the PDF says on its page: "The original PDF wa
 
 ### Putting things back
 
-**Trash** in My Workspace's switch lists everything the app moved to the Trash, newest first, 25 at a time (**Show More from the Trash**). Each row says:
+**Trash** in My Workspace's switch lists everything the app moved to the Trash, newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be put back, until the Trash is emptied (in Finder, Empty Trash)." Each row says:
 - what it is: the run's name with its PDF and "Source PDF: <file name>", the batch's name and how many PDFs it held, the PDFs taken from a batch (three named, then "and N more"), or the uploaded PDF's name and file
 - where it came from: "Single Runs", "Batches", "The Batch "<name>"" or "The Upload List"
 - when it was moved

@@ -69,6 +69,8 @@ TAKEN_BATCH = 'A batch with its old name is in its place now, so it can\'t be pu
 TAKEN_PDF = 'The batch has a PDF of the same short name now, so it can\'t be put back.'
 TAKEN_FILE = 'The upload list has another file with its old file name now, so it can\'t be put back.'
 DONE = 'It was put back already.'
+NEVER_DELETES = ('The app never deletes anything. What it moves stays in the computer\'s Trash, and can be put back, '
+                 'until the Trash is emptied (in Finder, Empty Trash).')   # #203: the Trash view says it once, above its table
 NO_SUCH = 'There is no such item in the Trash. Reload the page.'
 
 class Refused(Exception):

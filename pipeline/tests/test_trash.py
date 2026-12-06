@@ -525,6 +525,19 @@ def test_the_trash_view_lists_moves_newest_first(setup):
     TR.put_back(s, a)
     assert f'data-putback="{a}"' not in HM.page(s, view='trash')                # put back: no longer in the Trash
 
+
+def test_the_trash_view_says_the_app_never_deletes(setup):
+    """#203: the Trash view says once, above its table and even when empty, that nothing is deleted until the computer's
+    Trash is emptied; the other views don't."""
+    from webapp import home as HM
+    s = S(setup); line = TR.NEVER_DELETES.replace("'", '&#x27;')
+    empty = HM.page(s, view='trash')
+    assert empty.count(line) == 1 and '0 items in the Trash' in empty
+    finished_run(setup); TR.move_run(s, 'bk/r1')
+    page = HM.page(s, view='trash')
+    assert page.count(line) == 1 and page.index('1 item in the Trash') < page.index(line) < page.index('aria-label="Trash Table"')
+    assert line not in HM.page(s) and line not in HM.page(s, view='batches')
+
 def test_the_messages_offer_undo_while_it_can_be_done(setup):
     from webapp import home as HM
     s = S(setup); finished_run(setup); B = batch(setup, s); jobs_done(s)
