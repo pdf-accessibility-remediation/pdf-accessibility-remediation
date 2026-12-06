@@ -93,3 +93,42 @@ def test_a_live_run_sends_the_new_form_through_its_estimate_and_pays_once(tmp_pa
     calls = run(src, A, R, monkeypatch)
     sent = [it['form'] for c in calls for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
     assert sent == ['wahine kāne'] and forms(R) == {'mappo', 'wahine kāne'}          # only the new form is asked about
+
+def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed_workorder(tmp_path, monkeypatch):
+    """#215 review 03 L1: forms decided by a person under "Found in Corrections" (tagged or left untagged) in
+    workorder.json are carried by form key into a later language-step run (live, --reuse, and --response-file on a
+    reused intake), so they are never asked or paid again; undecided or newly corrected forms still go to the AI."""
+    from review import core
+    src, A, R = folders(tmp_path)
+    run(src, A, R, monkeypatch)                                                      # initial run: mappo decided
+    fixed = OCR.replace('Onjoji', 'Onjōji').replace('wahine', 'wahine kāne')
+    correct(R, fixed)
+    wo = load(R / 'workorder.json')
+    found_rows = core.correction_forms(src, [{'page': 1, 'text': fixed, 'base': OCR}], wo['language_parts'], 'en')
+    core.add_correction_rows(wo, found_rows)
+    items = core.build_items(wo, {'source': {'pages': 1, 'file': 'b.pdf'}})
+    by = {it['label']: it for it in items if it['kind'] == core.LANG_KIND}
+    # Person tags "wahine kāne" as haw, leaves "Onjōji" untagged
+    reviewed = core.apply_decisions(wo, items, {
+        by['wahine kāne']['id']: {'status': 'changed', 'value': 'haw'},
+        by['Onjōji']['id']: {'status': 'rejected'},
+    })
+    (R / 'workorder.json').write_text(json.dumps(reviewed, ensure_ascii=False, indent=1), encoding='utf-8')
+    # 1. --reuse in the same run folder carries both decisions (0 not_decided, no AI call)
+    assert run(src, A, R, monkeypatch, '--reuse') == [] and LAST['exit'] is None
+    assert load(R / 'language_run.json')['not_decided'] == 0
+    assert forms(R) == {'mappo', 'wahine kāne'}
+    # 2. --response-file in a new run folder reusing the intake carries both decisions from R/workorder.json
+    R2 = tmp_path / 'run2'; (R2 / '_intake').mkdir(parents=True)
+    (R2 / '_intake' / 'intake.json').write_text((R / '_intake' / 'intake.json').read_text(encoding='utf-8'), encoding='utf-8')
+    (R2 / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'T'}}), encoding='utf-8')
+    assert run(src, A, R2, monkeypatch, '--response-file', str(R / 'language_run.json')) == [] and LAST['exit'] is None
+    assert load(R2 / 'language_run.json')['not_decided'] == 0
+    assert forms(R2) == {'mappo', 'wahine kāne'}
+    # 3. Live run in R after adding a third form ("mālama"): only "mālama" is sent to the AI
+    (R / 'workorder.json').write_text(json.dumps(reviewed, ensure_ascii=False, indent=1), encoding='utf-8')
+    correct(R, fixed.replace('temple', 'mālama'))
+    assert run(src, A, R, monkeypatch, '--dry-run') == [] and load(R / 'language_estimate.json')['to_send'] == 1
+    calls = run(src, A, R, monkeypatch)
+    sent = [it['form'] for c in calls for it in json.loads(json.loads(c)['messages'][1]['content'])['items']]
+    assert sent == ['mālama'] and forms(R) == {'mappo', 'wahine kāne', 'mālama'}

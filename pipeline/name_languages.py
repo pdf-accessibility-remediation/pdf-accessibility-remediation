@@ -116,6 +116,18 @@ def corrections_of(R):
     return {x['page']: {'text': x['text'], 'base': x.get('base')} for x in xs if isinstance(x, dict) and isinstance(x.get('page'), int)
             and not isinstance(x.get('page'), bool) and isinstance(x.get('text'), str) and x['text'].strip()}
 
+def reviewed_decisions(wo):
+    """#215: a person's decisions on "Found in Corrections" forms from a reviewed workorder.json, by form key.
+    Carries them into a later language-step run so forms already decided on the review page are not asked or paid again."""
+    out = {}
+    for f in ((wo or {}).get('language_parts') or {}).get('forms') or []:
+        if not (isinstance(f, dict) and f.get('key') and f.get('found_in') == 'correction' and f.get('decided')): continue
+        if f.get('tag') and f.get('lang') and langtag.valid_part(f['lang']):
+            out[f['key']] = {'lang': f['lang'], 'confidence': 'high', 'why': 'language'}
+        elif f.get('decided') == 'untagged':
+            out[f['key']] = {'lang': None, 'confidence': 'high', 'why': 'doc_lang'}
+    return out
+
 def candidates(args, wo):
     """(places, words, doc_lang, how): the audit's, found again over spoken text on a scanned book, plus existing tags."""
     doc_lang = ((wo.get('document') or {}).get('lang')) or ''
@@ -433,7 +445,8 @@ def main():
             print(f'language step: no saved decisions in {src}: not run')
             merge(R, wo_path, fs, {}, {'schema': 'language-run/1', 'decisions': {}, 'requests': [], 'cost_usd': 0, 'response_from': os.path.abspath(src), **keep},
                   note='not run (the saved reply has no language decisions)'); return
-        by_key = old.get('decisions') or {}
+        src_wo = wo if args.reuse else (_load(os.path.join(os.path.dirname(os.path.abspath(src)), 'workorder.json')) or {})
+        by_key = {**(old.get('decisions') or {}), **reviewed_decisions(src_wo)}
         dec = {f['id']: by_key[form_key(f)] for f in sent if form_key(f) in by_key}
         now_keys = {form_key(f) for f in sent}
         local_keys = {form_key(f) for f in fs if f['id'] in local}         # decided by the reading rule now: never the saved answer
@@ -479,7 +492,7 @@ def main():
     answered = reusable(done) if reuse_ok else {}
     carry = {}                                         # #215: after a person's correction of the OCR text, the forms this
     if reuse_ok and corrections_of(R):                 # folder's own run decided keep their decisions, never asked or paid again;
-        by_key_ = done.get('decisions') or {}          # only the forms the corrected words hold are sent (estimate, limits, as ever)
+        by_key_ = {**(done.get('decisions') or {}), **reviewed_decisions(wo)}   # also a person's "Found in Corrections" decisions
         carry = {f['id']: by_key_[form_key(f)] for f in sent if form_key(f) in by_key_}
         sent = [f for f in sent if f['id'] not in carry]
     # #159 (Language step: words over the 5,000-form limit are never tagged or shown): the dollar fill. Forms are sent in
