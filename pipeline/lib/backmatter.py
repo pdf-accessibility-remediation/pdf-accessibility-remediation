@@ -145,7 +145,7 @@ DASH_LOST = re.compile(r'^\.\s*["“‘\'(\[]|^\.\s+[A-Za-z]')   # a work under 
                                                      #   period left at the line's start ('. "The Dynamics of …"': Sample T19)
 AD_SHARE = 0.8                                   # author-date: this share of the first-step lines led by a year
 DASH = re.compile(r'^\s*(?:[—–-]{2,}|[⸺⸻]|_{3,})')
-CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
+CITE = re.compile(r'\bIn\s+[A-Z]|\b(?:eds?|trans|comp|repr|vol|no|n\.\s?d)\.|\b(?:Press|Journal|University|Publishers?|Publishing|Books)\b|'
                   r'\b[A-Z][a-z]+(?:\s[A-Z][a-z]+)?:\s+[A-Z]')
 def bib_signal(text):
     t = norm(text)
@@ -271,7 +271,7 @@ _CAP = rf"{_OK}[{_UC}]{_NW}*"
 _SUR = rf"{_PART}*{_CAP}(?:\s+{_PART}*{_CAP}){{0,2}}"
 _CJK = r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]"
 _CORP_CAP = rf"{_CAP}(?:\.[{_UC}])*"
-_CORP_W = rf"(?:{_CORP_CAP}\.?|of|the|and|&|for|on|in|to|at|de|la|des|du|van|von)"
+_CORP_W = rf"(?:{_CORP_CAP}\.?|of|the|and|&|for|on|in|to|at|de|la|des|du|van|von|[{_LC}])"
 _YR = r"(?:1[5-9]\d\d|20[0-2]\d|n\.\s?d\.)"
 
 VOL_PAGES = re.compile(r'\d{1,4}\s?(?:\(\d{1,3}\)\s?)?:\s?\d{1,4}\s?[-–—]\s?\d{1,4}')   # a journal's volume and pages ("58: 1-35")

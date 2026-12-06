@@ -6131,6 +6131,15 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         def fail(why, **kw): out['failed'].append({**rec, 'why': why, **kw})
         E = [m for m in cd['entries'] if blocks[m]['kind'] == 'entry']
         if not E: continue
+        if cd['kind'] == 'index':                     # a publisher-tagged index already carries Index tags: never rebuild it
+            def _in_idx(e_):
+                cur_ = e_
+                while isinstance(cur_, pikepdf.Dictionary) and cur_.objgen != st.objgen:
+                    if mapped(S(cur_)) == 'Index': return True
+                    cur_ = parent_of.get(cur_.objgen)
+                par_ = parent_of.get(e_.objgen)
+                return isinstance(par_, pikepdf.Dictionary) and any(_bm_has_index(k) for k in kids(par_) if is_elem(k))
+            if any(_in_idx(belem[m]) for m in E): continue
         lists, extra, why_ = _bm_lists(E, belem)
         if why_: fail(why_); continue
         if extra: E = sorted(set(E) | extra)         # a list's last items past the section's trim: taken in, judged by the re-plan

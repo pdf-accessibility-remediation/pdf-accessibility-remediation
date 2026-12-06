@@ -1536,6 +1536,28 @@ def test_glued_auto_tagger_bibliography_paragraphs_count_as_citations():
                  'ocean circulation. J. Met., 7:79-93. National Data Center, 1964: Summary of Temperature-Salinity Characteristics.')
     assert len(glued_cite) > BM.PIECE_MAX and len(glued_vol) > BM.PIECE_MAX
     assert BM.cites_like(glued_cite) and BM.cites_like(glued_vol)
+    # n.d. in bib_signal/cites_like and corporate author with a 1-letter lowercase connector before . (YEAR)
+    assert BM.bib_signal('Local Temple Chronicle. (n.d.). Quang Ngai Province.')
+    assert BM.cites_like('Local Temple Chronicle. (n.d.). Quang Ngai Province.')
+    corp = 'Ministerio de Ciencia y Cultura Nacional. (2013). Informe Anual sobre el Archivo. ' + F14_PAD
+    assert BM.opens_entry(corp) and BM.cites_like(corp)
+
+def test_a_publisher_tagged_index_is_never_rebuilt(tmp_path):
+    """Regression on fishers: a book whose index already sits under publisher Index tags must not be rebuilt by
+    _bm_rebuild (rebuilding split/merged publisher paragraphs inside existing Index tags caused verify problems)."""
+    entries = [f'Alpha term {n}, {10 + n}, {40 + n}' for n in range(10)]
+    bl = BODY + [{'S': 'H1', 'text': 'Index', 'page': 4}] + [{'S': 'P', 'lines': [entries[k], entries[k + 1]], 'page': 4} for k in range(0, 10, 2)]
+    src = book(str(tmp_path / 'a.pdf'), 4, bl)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        doc = next(k for k in pdf.Root.StructTreeRoot.K if str(k.get('/S')) == '/Document')
+        ps = [k for k in list(doc.K) if str(k.get('/S')) == '/P' and int(pdf.pages.index(k.Pg)) == 3]
+        ix = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Index, P=doc, Pg=pdf.pages[3].obj, K=pikepdf.Array(ps[-3:])))
+        for p_ in ps[-3:]: p_.P = ix
+        doc.K = pikepdf.Array([k for k in doc.K if k not in ps[-3:]] + [ix])
+        pdf.save(src)
+    out, log, ver = go(tmp_path, src)
+    assert not (log['backmatter'].get('rebuilt') or []), log['backmatter']
+    assert ver['backmatter']['problems'] == 0, ver['backmatter']
 
 def test_bibliography_keeps_long_okina_entries_with_and_without_subheading():
     """review 12 F14 (syn_head12.py F14 and F14b; fails on 4a4a522, which cut both to 6 entries)."""
