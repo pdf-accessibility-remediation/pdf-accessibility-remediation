@@ -253,15 +253,45 @@ def alignment(chars_of):
         a['complete'] = a['first'] == 'start' and a['starts'] == 0 and nxt == 'start'
     return out
 
+def _char_ranges(pred):
+    out, a, b = [], None, None
+    for c in range(0x10000):
+        if pred(chr(c)):
+            if a is None: a = b = c
+            elif c == b + 1: b = c
+            else: out.append(f'{chr(a)}-{chr(b)}' if b > a else chr(a)); a = b = c
+    if a is not None: out.append(f'{chr(a)}-{chr(b)}' if b > a else chr(a))
+    return ''.join(out)
+
+_UC, _LC = _char_ranges(str.isupper), _char_ranges(str.islower)
+_OK = r"[ʻʼ‘']?"                                 # optional ʻokina or modifier apostrophe before a capital ("ʻĪʻī", "ʼAlī")
+_NW = r"[\w’ʻʼ'-]"
+_PART = r"(?:(?:de|da|di|du|des|del|dos|van|von|der|den|le|la|el|al)(?:\s+|[-'’])|d['’])"
+_CAP = rf"{_OK}[{_UC}]{_NW}*"
+_SUR = rf"{_PART}*{_CAP}(?:\s+{_PART}*{_CAP}){{0,2}}"
+_CJK = r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]"
+_CORP_CAP = rf"{_CAP}(?:\.[{_UC}])*"
+_CORP_W = rf"(?:{_CORP_CAP}\.?|of|the|and|&|for|on|in|to|at|de|la|des|du|van|von)"
+_YR = r"(?:1[5-9]\d\d|20[0-2]\d|n\.\s?d\.)"
+
 VOL_PAGES = re.compile(r'\d{1,4}\s?(?:\(\d{1,3}\)\s?)?:\s?\d{1,4}\s?[-–—]\s?\d{1,4}')   # a journal's volume and pages ("58: 1-35")
 BIB_RUN_END = 3                                  # tier 2 bibliography: this many entries in a row that don't read as citations end it
-ENTRY_AUTHOR = re.compile(r"^(?:[A-Z][\w’ʻ'-]+(?:\s+[A-Z][\w’ʻ'-]+){0,2}(?:,\s+(?:[A-Z]\.|[A-Z][\w’ʻ'-]+(?![\w’ʻ'-]*\s+[a-z]))"
-                          r"|\s+(?:and|&)\s+[A-Z][\w’ʻ'-]+,))")   # review 10 F1: an entry opens with its author: a name, then an
-                                                 #   initial or a given name ("Smith, J.", "Smith, John", "Hawaii State Archives,
-                                                 #   Honolulu."), or two names ("Smith and Jones,"); never "However, the …" or
-                                                 #   "Thus, Hawaii was …" (a name a lowercase word follows)
-PROSE_CITE = re.compile(r"[A-Z][\w’ʻ'-]+(?:\s+(?:and|&)\s+[A-Z][\w’ʻ'-]+|\s+et\s+al\.)?\s+\((?:1[5-9]\d\d|20[0-2]\d|n\.\s?d\.)"
-                        r"|\((?:see\s+(?:also\s+)?|cf\.\s+)?[A-Z][\w’ʻ'-]+(?:\s+(?:and|&)\s+[A-Z][\w’ʻ'-]+|\s+et\s+al\.)?,?\s+(?:1[5-9]\d\d|20[0-2]\d)")
+ENTRY_AUTHOR = re.compile(
+    rf"^(?:{_SUR}(?:,\s+(?:{_OK}[{_UC}]\.|{_OK}[{_UC}]{_NW}*(?!{_NW}*\s+[{_LC}]))|\s+(?:and|&)\s+{_PART}*{_CAP},)"
+    rf"|{_CAP}(?:\s+{_CAP}){{0,2}}\s*{_CJK}(?:[\s·・]?{_CJK}){{1,7}}(?:\s*[.,，。]|\s*[\[(（]?\s*{_YR})"
+    rf"|{_CJK}(?:[\s·・]?{_CJK}){{1,7}}(?:\.\s|\s*[.,，。]?\s*[\[(（]?\s*{_YR})"
+    rf"|{_CORP_CAP}\.?(?:\s+{_CORP_W}){{0,11}}\.\s*[\[(]?{_YR})")
+                                                 # review 10 F1 + review 12 F14: an entry opens with its author:
+                                                 #   - Unicode surname (+ optional ʻokina or particle) then initial/given name
+                                                 #     ("Smith, J.", "ʻĪʻī, John Papa.", "Ōta, Kenji.", "de Certeau, Michel.",
+                                                 #     "al-Faruqi, Ismail.", "Hawaii State Archives, Honolulu.") or two names
+                                                 #     ("Smith and Jones,"); never "However, the …" or "Thus, Hawaii was …"
+                                                 #   - Chinese/East Asian order with CJK ("Wang Guowei 王國維. 1920.") or direct CJK
+                                                 #     ("王國維. 1920.")
+                                                 #   - corporate author chain ending in a period before a year ("United States
+                                                 #     Department of Agriculture. 1950.", "Hawaiian Kingdom. Foreign Office … 1890.")
+PROSE_CITE = re.compile(rf"{_CAP}(?:\s+(?:and|&)\s+{_CAP}|\s+et\s+al\.)?\s+\({_YR}"
+                        rf"|\((?:see\s+(?:also\s+)?|cf\.\s+)?{_CAP}(?:\s+(?:and|&)\s+{_CAP}|\s+et\s+al\.)?,?\s+(?:1[5-9]\d\d|20[0-2]\d)")
                                                  # an in-text citation, the mark of running prose in an author-date book:
                                                  #   "Linnekin (1990: 45)", "(Kuykendall 1967, 3: 650)", "(see Merry 2000)"
 PROSE_VERB = re.compile(r'\b(?:is|was|were|are|had|has|have|did)\s+[a-z]')   # running prose's verb ("was annexed", "were moved"); a
@@ -269,29 +299,36 @@ PROSE_VERB = re.compile(r'\b(?:is|was|were|are|had|has|have|did)\s+[a-z]')   # r
 PIECE_MAX = 200                                  # a piece of an entry (an auto-tagger's line or two of it) is no longer than this
 CHAPTER = re.compile(r'^(?:chapter|part)\s+(?:\d{1,3}|[ivxlc]{1,6}|[a-z]+)\b', re.I)   # "Chapter 3. The Second Essay", "Part II"
 def opens_entry(text):
-    """A block that opens as a list's entry does (review 10 F1): its author (ENTRY_AUTHOR), a repeated author's dash or the
-    dash's period left behind, a work led by its year, a year alone, a list label."""
+    """A block that opens as a list's entry does (review 10 F1, review 12 F14): its author (ENTRY_AUTHOR), a repeated author's
+    dash or the dash's period left behind, a work led by its year, a year alone, a list label."""
     t = norm(text)
     return bool(ENTRY_AUTHOR.match(t) or DASH.match(t) or DASH_LOST.match(t) or REPEAT_LEAD.match(t) or YEAR_ONLY.match(t)
                 or NUM_LEAD.match(t))
 
 def cites_like(text):
-    """R3's run rule (review 10 F1): a block reads as part of a reference list when it opens as an entry does, or is a
-    short piece of one (PIECE_MAX: a turnover line an auto-tagger made a paragraph of, "Honolulu: University of Hawaiʻi
-    Press.", "22:249-270") with a citation's words, and holds no in-text citation or prose verb. A citation's words in prose
-    (an author-date chapter's "As Linnekin (1990: 45) argues, …") don't count."""
+    """R3's run rule (review 10 F1, review 12 F14): a block reads as part of a reference list when it opens as an entry does,
+    or is a short piece of one (PIECE_MAX: a turnover line an auto-tagger made a paragraph of, "Honolulu: University of
+    Hawaiʻi Press.", "22:249-270") with a citation's words, and holds no in-text citation or prose verb. A citation's words
+    in prose (an author-date chapter's "As Linnekin (1990: 45) argues, …", or plain prose with a year) don't count."""
     t = norm(text)
     if opens_entry(t): return True
     return len(t) <= PIECE_MAX and bool(bib_signal(t) or VOL_PAGES.search(t)) and not PROSE_CITE.search(t) and not PROSE_VERB.search(t)
 
+def _prose_like(text):
+    """A block that reads as running prose (review 12 F14): does not open as an entry, and carries an in-text citation, a
+    prose verb, or runs longer than PIECE_MAX."""
+    t = norm(text)
+    if not t or opens_entry(t): return False
+    return bool(PROSE_CITE.search(t) or PROSE_VERB.search(t) or len(t) > PIECE_MAX)
+
 def chapter_title(text, next_text=None):
-    """A paragraph that reads as the next chapter's title ends a reference list (review 10 F1): "Chapter 3 …", "Part II",
-    or a short line with no closing period that opens no entry, followed by a paragraph that doesn't read as a citation
-    (a subheading in the list, "Primary Sources", has citations after it)."""
+    """A paragraph that reads as the next chapter's title ends a reference list (review 10 F1, review 12 F14): "Chapter 3 …",
+    "Part II", or a short line with no closing period that opens no entry, followed by a paragraph that reads as prose
+    (a subheading in the list, "Hawaiian-Language Sources", has entries after it, not prose)."""
     t = norm(text)
     if not t or len(t) > SUBHEAD_MAX or t.endswith('.') or opens_entry(t): return False
     if CHAPTER.match(t): return True
-    return bool(re.match(r'^(?:\d{1,2}\.?\s+)?[A-Z]', t)) and not bib_signal(t) and next_text is not None and not cites_like(next_text)
+    return bool(re.match(rf'^(?:\d{{1,2}}\.?\s+)?{_CAP}', t)) and not bib_signal(t) and next_text is not None and _prose_like(next_text)
 
 def bib_like(text):
     """A citation by its words (bib_signal), or one that opens with an author and a comma and is citation-length (an archival

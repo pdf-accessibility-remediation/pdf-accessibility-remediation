@@ -1478,6 +1478,64 @@ def test_a_subheading_inside_a_reference_list_is_no_chapter_title():
     (s,) = plan(rows, npages=300)['sections']
     assert s['members'][-1] == len(rows) - 1
 
+# ------------------------------------------------------------------ review 12 F14: non-ASCII / particle / CJK / corporate authors
+F14_PAD = (' Honolulu: University of Hawaiʻi Press. An annotated study of the period, which was long neglected and has '
+           'since been read again by many scholars of the region and its history.')
+F14_LEADS = [
+    'ʻĪʻī, John Papa. 1959. Fragments of Hawaiian History.',
+    'Ōta, Kenji. 1988. Okinawa.',
+    'Éluard, Paul. 1951. Poèmes.',
+    'de Certeau, Michel. 1984. The Practice of Everyday Life.',
+    'von Bergenstamm, J. 1894. Diptera.',
+    'al-Faruqi, Ismail. 1986. Atlas.',
+    'Wang Guowei 王國維. 1920. Guantang jilin.',
+    '王國維. 1920. 觀堂集林.',
+    'United States Department of Agriculture. 1950. Yearbook.',
+    'Hawaiian Kingdom. Foreign Office and Executive. 1890. Letters.',
+]
+
+@pytest.mark.parametrize('lead', F14_LEADS)
+def test_long_entries_with_unicode_particle_cjk_or_corporate_authors_open_an_entry(lead):
+    """review 12 F14 (fails on 4a4a522): long annotated entries (> PIECE_MAX) opening with ʻokina, macrons, diacritics,
+    lowercase particles, Chinese name order + CJK, direct CJK, or corporate authors + year still count as entries."""
+    t = lead + F14_PAD
+    assert BM.opens_entry(t) and BM.cites_like(t), t
+
+@pytest.mark.parametrize('prose', [
+    'In 1898 the islands were annexed and the legislature met to debate the treaty and the new charter of the territory. ' * 2,
+    'The council met again in 1898, after the long debate over the islands and the treaty, and the vote on the land tenure '
+    'bill went forward the next day without any further delay or amendment to the charter.',
+    'Wang Guowei 王國維 wrote in 1920 about the studio and its archive, which remained unread for decades afterwards, '
+    'until scholars in Shanghai and Kyoto brought the manuscripts together again and compared them with the printed editions.',
+    '王國維是一位學者。他寫了許多關於歷史和文學的著作，影響深遠。' * 5,
+])
+def test_plain_prose_with_a_year_still_does_not_count_as_a_citation(prose):
+    """review 12 F14: widening entry openings never lets long plain prose with a year count as a citation."""
+    assert not BM.opens_entry(prose) and not BM.cites_like(prose), prose
+
+@pytest.mark.parametrize('sub, nxt, ends', [
+    ('Hawaiian-Language Sources', F14_LEADS[0] + F14_PAD, False),
+    ('Japanese Sources', F14_LEADS[1] + F14_PAD, False),
+    ('Chinese Sources', 'Wang Guowei 王國維. 1920. Guantang jilin 觀堂集林 [Collected essays], 4 vols. Shanghai: Guji, 1983.', False),
+    ('Primary Sources', 'Newspapers', False),   # subheading before another short subheading, not prose
+    ('3 Land and Law in the Kingdom', 'In 1898 the islands were annexed.', True),
+    ('3 Land and Law in the Kingdom', CITED_BODY[0], True),
+])
+def test_subheading_ends_list_only_when_prose_follows(sub, nxt, ends):
+    """review 12 F14 (fails on 4a4a522): a list subheading followed by a non-ASCII/particle/CJK long entry or another
+    subheading stays in the list; one followed by prose ends it."""
+    assert BM.chapter_title(sub, nxt) is ends
+
+def test_bibliography_keeps_long_okina_entries_with_and_without_subheading():
+    """review 12 F14 (syn_head12.py F14 and F14b; fails on 4a4a522, which cut both to 6 entries)."""
+    haw = [(blk('entry', page=30), f'ʻĪʻī{k}, John Papa. 19{50 + k}. Fragments of Hawaiian History.' + F14_PAD) for k in range(4)]
+    r1 = plan([(blk('head', 'H1', page=29, level=1), 'Bibliography')] + CITE_ROWS(29, 'x') +
+              [(blk('entry', page=30), 'Hawaiian-Language Sources')] + haw + CITE_ROWS(31, 'z'), npages=300)
+    assert [(s['pages'], s['entries']) for s in r1['sections']] == [([29, 31], 17)], r1
+    r2 = plan([(blk('head', 'H1', page=29, level=1), 'Bibliography')] + CITE_ROWS(29, 'x') +
+              haw[:3] + CITE_ROWS(31, 'z'), npages=300)
+    assert [(s['pages'], s['entries']) for s in r2['sections']] == [([29, 31], 15)], r2
+
 # ------------------------------------------------------------------ review 10 F2: the rebuild checks a moved form run's entry first
 @pytest.mark.parametrize('case', ['no_struct_parents', 'shared'])
 def test_a_rebuild_whose_form_runs_cannot_follow_is_refused_before_any_write(tmp_path, case):
