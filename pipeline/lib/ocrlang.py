@@ -288,10 +288,11 @@ def parse(text, allowed, finish=None):
     t = text or ''
     def none(kind, note): return {'lang': None, 'reason': '', 'note': note, 'no_answer': kind, **({'raw_head': t[:RAW_KEPT]} if t.strip() else {})}
     o = _obj(t) if t.strip() else None
-    if finish == 'content_filter' or ((o is None or 'lang' not in o) and REFUSAL.search(t[:400])):
-        return none('declined', 'the AI declined to answer')
-    if not t.strip(): return none('empty', 'the AI gave an empty reply')
-    if o is None or 'lang' not in o: return none('unreadable', 'the AI\'s reply was not in the form asked for')
+    if o is None or 'lang' not in o:
+        if finish == 'content_filter' or REFUSAL.search(t[:400]):
+            return none('declined', 'the AI declined to answer')
+        if not t.strip(): return none('empty', 'the AI gave an empty reply')
+        return none('unreadable', 'the AI\'s reply was not in the form asked for')
     reason = ' '.join(str(o.get('reason') or '').split())[:600]
     lang = o.get('lang')
     if lang is None or (isinstance(lang, str) and lang.strip().lower() in ('', 'null', 'none')): return {'lang': None, 'reason': reason, 'note': None}

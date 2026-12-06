@@ -1157,12 +1157,18 @@ def keep_old_layer(path, pages, outd, rec, lang):
     return {'pages': pages, 'language': lang, 'producer': rec['original'].get('producer'),
             'layer_test': {k: ol.get(k) for k in ('verdict', 'median_cer', 'scored', 'diacritics', 'cjk_on_images')},
             'old_text_file': 'old_ocr_layer.json.gz', 'old_text_sha256': {k: hashlib.sha256(v.encode('utf-8')).hexdigest()[:16] for k, v in old.items()}}
-def stop_answer(outd, ocr_lang):
-    """Review 08 C5: the language a person chose at the CJK stop (webapp/lang.py record_stop_answer, _intake/
-    reocr_stop_answer.json), when it is the language these pages are read in now; else None."""
+def stop_answer(outd, ocr_lang, stop_pages=None):
+    """Review 08 C5 + review 10 nit: the language a person chose at the CJK stop (webapp/lang.py record_stop_answer,
+    _intake/reocr_stop_answer.json), when it is the language these pages are read in now and (when stop_pages is given)
+    its stop_pages match the current stop; else None."""
     try: d = json.load(open(os.path.join(outd, 'reocr_stop_answer.json'), encoding='utf-8'))
     except (OSError, ValueError): return None
-    return d if isinstance(d, dict) and d.get('by') and ocr_lang and d.get('answer') == ocr_lang else None
+    if not (isinstance(d, dict) and d.get('by') and ocr_lang and d.get('answer') == ocr_lang): return None
+    if stop_pages:
+        try:
+            if sorted(int(x) for x in (d.get('stop_pages') or [])) != sorted(int(x) for x in stop_pages): return None
+        except (TypeError, ValueError): return None
+    return d
 def keepers(path):
     """What must survive every step: bookmarks, link annotations, page labels, page count."""
     with pikepdf.open(path) as p:
@@ -2286,7 +2292,7 @@ def main():
                         found_ = [int(x) for x in sr.get('found') or []] if sr.get('pdf_sha256') == src_sha else []   # new text holds
                     except (OSError, ValueError, AttributeError, TypeError): found_ = []      #   few CJK characters (Sample T12:
                     rec['reocr']['cjk_stop_pages'] = sorted({int(x) for x in prior_cjk['pages']} | set(found_))   # handwriting, 9-11)
-                sa = stop_answer(OUTD, settings.get('OCR_LANG'))   # review 08 C5: chosen at the CJK stop in the app, with a name
+                sa = stop_answer(OUTD, settings.get('OCR_LANG'), prior_cjk.get('pages'))   # review 08 C5 + review 10 nit
                 if sa: rec['reocr_choice'] = {'answer': sa['answer'], 'pages': plan['reocr_pages'], 'by': sa['by'], 'when': sa['when'],
                                               'stop_pages': sa.get('stop_pages') or []}
             t1 = time.time(); r = run(cmd)

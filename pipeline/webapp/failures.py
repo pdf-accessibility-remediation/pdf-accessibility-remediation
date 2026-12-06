@@ -220,6 +220,7 @@ def _details(s, c, row):
     if not line: line = _tb(c) or next((l.strip() for l in reversed(c['text'].splitlines()) if l.strip() and not l.startswith(('  ✓', '▶', 'job '))), None)
     d['line'] = (line or '')[:400] or None
     if row and row[8]: d['command'] = row[8]
+    if row and row[0] == 'C5r': d['note'] = 'For a run started outside the app, see docs/intake.md.'
     return d
 
 def explain(s, R, job):

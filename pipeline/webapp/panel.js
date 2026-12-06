@@ -749,6 +749,7 @@ function failureCard(f) {
     (d.step ? '<li>Step: ' + esc(d.step) + '</li>' : '') + (d.exit != null ? '<li>Exit code: ' + esc(d.exit) + '</li>' : '') +
     (d.line ? '<li>Message: <code>' + esc(d.line) + '</code></li>' : '') + (d.record ? '<li>Recorded in: ' + esc(d.record) + '</li>' : '') +
     (d.command ? '<li>From the terminal: <code>' + esc(d.command) + '</code></li>' : '') +
+    (d.note ? '<li>' + esc(d.note) + '</li>' : '') +
     (d.log ? '<li>Full log: ' + esc(d.log) + '</li>' : '') + '</ul></details></div>';
 }
 function pendingBlock(s) {

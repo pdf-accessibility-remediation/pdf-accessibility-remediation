@@ -258,6 +258,14 @@ def test_a_null_answer_whose_reason_mentions_copyright_is_not_a_refusal():
     r = OL.parse('{"lang": null, "reason": "A copyrighted glossary mixing Chinese and Japanese."}', ['jpn+eng'])
     assert r['lang'] is None and r['note'] is None and 'no_answer' not in r
 
+def test_valid_json_wins_over_content_filter_and_bare_copyright_is_unreadable():
+    """review 10 F9: parse reads a valid JSON answer before checking finish == 'content_filter'; an unreadable reply
+    mentioning a bare 'copyright' (e.g. a copyright page) is 'unreadable', not 'declined'."""
+    r = OL.parse('{"lang": "jpn+eng", "reason": "Hiragana on page 4."}', ['jpn+eng'], finish='content_filter')
+    assert r['lang'] == 'jpn+eng' and r['note'] is None and 'no_answer' not in r
+    r2 = OL.parse('This looks like a copyright page in English.', ['jpn+eng'], finish='stop')
+    assert r2['lang'] is None and r2['no_answer'] == 'unreadable'
+
 def test_the_script_passes_the_finish_reason(tmp_path):
     import suggest_ocr_lang as SO
     R = tmp_path / 'r'; (R / '_intake').mkdir(parents=True)

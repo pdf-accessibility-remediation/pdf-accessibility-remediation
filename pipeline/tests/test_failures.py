@@ -109,11 +109,12 @@ def test_details_hold_the_tools_words(setup):
     assert 'URLError' in f['details']['line'] and 'decide.py:327' in f['details']['line']
 
 def test_the_cjk_stop_card_names_the_batch_page_not_commands(setup):
-    """Review 08 C6: a batch's PDF is asked on its row of the batch page, so the card names that page and "Details" holds
-    no commands (review 11 M1's RUN_DIR commands are gone with it)."""
+    """Review 08 C6 + review 10 F12: a batch's PDF is asked on its row of the batch page, so the card names that page
+    and "Details" holds no commands, pointing runs started outside the app to docs/intake.md."""
     s = settings(setup)
     f = case(setup, s, log=INTAKE, exit=3, intake={'status': 'stopped', 'summary': 'CJK text the existing OCR text lacks (page 12): run again with REOCR=1'})
     assert f['code'] == 'C5r' and not f['details'].get('command')
+    assert 'docs/intake.md' in (f['details'].get('note') or '')
     assert "on this PDF's row of its batch page" in f['todo'] and 'Language of the Scanned Pages' in f['todo']
 
 def test_a_finished_or_running_job_has_no_failure(setup):

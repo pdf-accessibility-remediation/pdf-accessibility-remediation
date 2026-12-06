@@ -121,7 +121,10 @@ def is_ruby(text, height, median):
     letters = [c for c in (text or '') if c.isalpha()]
     return bool(letters) and bool(median) and height < RUBY_HEIGHT * median and sum(1 for c in letters if KANA.match(c)) >= RUBY_KANA * len(letters)
 
-REFUSAL = re.compile(r"(?i)\b(?:i can(?:'|no)t|i (?:am|'m) (?:not able|unable)|cannot (?:transcribe|reproduce|help)|copyright(?:ed)?)\b")
+REFUSAL = re.compile(
+    r"(?i)\b(?:i can(?:'|no)t|i (?:am|'m) (?:not able|unable)|cannot (?:transcribe|reproduce|help)"
+    r"|copyrighted\s+(?:material|text|content|work|book|image|page)|copyright\s+(?:law|restrictions?|policy|protection|issues?)"
+    r"|(?:protected\s+by|under|subject\s+to)\s+copyright)\b")
 def refused(reading, ocr_text=''):
     """A refusal instead of the page's text (Sonnet 5.5 refused one test page as copyrighted, the same page on every
     run): refusal wording, and the reading holds no CJK although the OCR found some. Never used as a reading."""

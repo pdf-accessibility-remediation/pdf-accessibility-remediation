@@ -66,6 +66,8 @@ def test_a_refusal_is_never_a_reading():
     assert C.refused('', ocr) and C.refused('   ', ocr)
     assert not C.refused('한미동맹은 지역안보와 국제협력에 기여', ocr)
     assert not C.refused('The Copyright Act of 1976 著作権法', '著作権法')        # the word copyright on the page itself
+    assert not C.refused('This is the copyright page.', ocr)                     # review 10 F9: bare "copyright" is not a refusal
+    assert C.refused('This page contains copyrighted material.', ocr)
 
 def test_split_line_says_where_the_reading_has_a_space():
     assert C.split_line(['날', '博物', '館과'], '날 博物館과', spaces=True) == [('날', True), ('博物', False), ('館과', False)]

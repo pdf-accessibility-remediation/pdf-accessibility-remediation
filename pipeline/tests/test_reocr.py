@@ -133,7 +133,9 @@ def test_the_reocr_stop_answer(setup, monkeypatch):
     assert k['answer'] == 'chi_tra+eng' and k['name'] == 'Chinese (Traditional) and English' and k['by'] == 'Kim Lee' and k['when'] and k['stop_pages'] == [3]
     assert (R / '_intake' / 'cjk_page_3.png').exists()                         # review 08 C1: the page image stays for the rerun
     assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng')['by'] == 'Kim Lee'   # intake copies it into reocr_choice
-    assert intake.stop_answer(str(R / '_intake'), 'jpn+eng') is None            # only for the language it reads in
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng', [3])['by'] == 'Kim Lee'
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng', [9]) is None         # review 10 nit: stop_pages must match
+    assert intake.stop_answer(str(R / '_intake'), 'jpn+eng') is None                  # only for the language it reads in
     assert intake.stop_answer(str(R / '_intake'), None) is None
 
 
