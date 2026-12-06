@@ -147,8 +147,8 @@ reviewer's approval is needed.
   (or the publisher's own hyphen Span, which keeps its spoken text) and the second half. It is written in the language
   step's late pass, beside the language tags, with the same render check (each edited page drawn once before and once
   after all its edits, and the whole page compared).
-- **Time:** the step added about half to apply's time on the 19 reference books (performing 67.7 → 105.3 s,
-  dwellings 38.5 → 70.7 s). Most of it was not the render check:
+- **Time:** the step added about half to apply's time on the 19 reference books (one 67.7 → 105.3 s,
+  the Chinese-architecture test book 38.5 → 70.7 s). Most of it was not the render check:
   - each split scanned its page's instructions from the first one (now once per page, carried from split to split:
     `split_run`'s `state`);
   - and the same large /K arrays were read again and again (now kept until the next write to the tag tree, in this
@@ -208,7 +208,7 @@ so no reviewer's approval is needed.
   others, in one paragraph, though every word was marked the same way. So the marking alone can't be relied on. With the
   step, a listen heard the words whole (#177 has the details).
 - Cost, measured before the build on the most-marked test books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
-  time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
+  time on one (2,221 words) and 5.5% on another, since nearly every such page is already checked for line-end
   pairs.
 
 ### Text rules

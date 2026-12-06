@@ -24,10 +24,12 @@ approved.
      not a number or a URL, and not in the English word list, is a candidate even when it is short or capitalized:
      "gu" in "gu poisoning", "du" in "Ch. du", the first word of a foreign title in a bibliography.
      - **What it gives** (measured 2026-11-21 on four test books, the forms the rule adds: 643): 295 (46%) were tagged
-       with a language. By test book: 80% on dwellings (Chinese architecture terms and titles), 65% on cadaverous, 18% on
-       translation (mostly names of people and peoples), 1% on an English-language book with italic English titles.
-       No tagged form was English; about 29 were pieces of longer titles tagged one by one, 3 joined two things that
-       don't belong together, and 1 had the wrong language, for the reviewer to catch as with any AI decision.
+       with a language.
+       - By test book: 80% on a test book on Chinese architecture (its terms and titles), 65% on the large
+         Japanese-subject test book, 18% on a third (mostly names of people and peoples), 1% on an English-language
+         book with italic English titles.
+       - No tagged form was English; about 29 were pieces of longer titles tagged one by one, 3 joined two things that
+         don't belong together, and 1 had the wrong language, for the reviewer to catch as with any AI decision.
      - **What it costs:** the other forms come back as names (161), English (106) or "not a word" (69). Those are paid
        for in the language step's requests but add no rows to the review page: the reviewer decides only the tagged ones.
        Across 34 test books the rule adds about 5,200 word forms, a median of $0.23 a PDF at worst to send (at most $0.94).
@@ -375,7 +377,7 @@ form without the AI when every place of it has a reading directly beside it and 
 - **Turn it off** with `LANG_READING_RULE=off`.
 
 Measured 2026-11-15 (free, no AI request; checked by eye where it says so):
-- **The large Japanese-subject test book** (cadaverous, 2,722 forms, 1,276 of them Han-only): 492 decided (425 Japanese, 67 Chinese), against 494 by the rule without the guard. The step's worst case drops from $4.84 to $3.98 (19 requests to 15). Checked by eye: the 47 Chinese outside the bibliography and index, 40 Japanese, and 35 of the 174 in the bibliography and index; one is wrong (see the known limit).
+- **The large Japanese-subject test book** (2,722 forms, 1,276 of them Han-only): 492 decided (425 Japanese, 67 Chinese), against 494 by the rule without the guard. The step's worst case drops from $4.84 to $3.98 (19 requests to 15). Checked by eye: the 47 Chinese outside the bibliography and index, 40 Japanese, and 35 of the 174 in the bibliography and index; one is wrong (see the known limit).
 - **The Ryukyu book** (814 forms, 488 Han-only, its characters all in its character list and bibliographies): 18
   decided, all checked right by eye; the guard refused 16 that the issue's count of 34 had included, publisher names
   read as readings.
@@ -388,7 +390,7 @@ language found, the first reading, places with one, places), counted over its pl
 in the same phrase as the characters (大福もち) counted too. The review page's "Approve Characters with Matching
 Readings" uses it: see [Review page](review-page.md#group-approval).
 
-Measured 2026-11-15: 370 forms on cadaverous have a
+Measured 2026-11-15: 370 forms on the large Japanese-subject test book have a
 reading of one language this way (361 of them decided by the rule), 90 on moralfoods (73) and 40 on the Ryukyu book (5).
 A form the rule decided only from bibliography entries has none, so it is approved on its own row.
 
@@ -573,7 +575,7 @@ The child must be a Span (after the role map)
 carrying nothing but its class and an ID nothing refers to (no table header names it), hold only letters, have no
 spoken text in or around its marks, and be covered whole by the word; a /Lang in its marks is removed with the
 word's. Other shapes (a word split between a list label and its body, a child holding other text or tags) are still
-listed here. On the test books this moved clans' list from 573 words to 8, and translation's from 13 to 0.
+listed here. On the test books this moved one test book's list from 573 words to 8, and another's from 13 to 0.
 
 ### Sending, retries and interruptions
 
@@ -658,11 +660,11 @@ Each request's answer may run to 800 tokens plus 200 for each of its first 20 wo
 (`lib/costs.py allowance`; raised 2026-11-14 after 58 of 1,040 test replies reached the earlier 300 + 100 per form).
 Output is billed as used, so this raises only the worst case the estimate shows, not what a PDF costs.
 
-On cadaverous (2,722 forms, 19 requests, 10 words of context) the worst case is about $4.84 (expected about $2.90),
+On the large Japanese-subject test book (2,722 forms, 19 requests, 10 words of context) the worst case is about $4.84 (expected about $2.90),
 within the language step's default limit ($6 then, $25 since #155); with the work order it is about $5.46, within the default per PDF ($8 then, $50 since #155).
 
 Sonnet 5.5 stays the language step's model: Opus 5.5 was no more accurate on the 473 test items and costs
-about 2.2 times as much. Sonnet 5.5, measured on the test books (2026-11-13): about $0.09 per 100 forms. A PDF with 2,800 forms (cadaverous)
+about 2.2 times as much. Sonnet 5.5, measured on the test books (2026-11-13): about $0.09 per 100 forms. A PDF with 2,800 forms (the large Japanese-subject test book)
 cost $2.53; one with 840 forms (ryukyu) $0.78. A PDF with no candidates costs nothing.
 
 ## Dictionary Marks

@@ -281,7 +281,7 @@ It opens with one paragraph, the same on every PDF:
   - Each place's italics come from its characters' fonts
     by the finder's own rule (`lib/langcands.italic_font`); a form broken at a line end is italic when both halves are.
   - The rows show at once and their italics follow a moment later (the server reads the PDF's characters for them).
-    Screen readers hear no difference: the italics are visual only. On cadaverous 1,543 word forms are italic at every
+    Screen readers hear no difference: the italics are visual only. On the large Japanese-subject test book 1,543 word forms are italic at every
     place and 39 at some places only ("Ishinpō": 39 of 40).
 - **"Clear Choice"**, at the bottom right of a row that has a choice, puts the row back as if never decided ("Not
   reviewed"), and the counts update. An undecided row doesn't show it.
@@ -389,7 +389,7 @@ It opens with one paragraph, the same on every PDF:
     - A word in single quotation marks ("‘aloha’") has them dropped first, so it finds "aloha".
     - Marks kept: a form typed without them, "Tonisho", gets "Found with different letters: "Ton’ishō"".
     - A form in Chinese, Japanese or Korean characters is also found inside a longer run of characters, since that text
-      has no spaces between words. A search takes about a second (cadaverous: "Kyoto", 18 places, 1.5 s) once the
+      has no spaces between words. A search takes about a second (the large Japanese-subject test book: "Kyoto", 18 places, 1.5 s) once the
       PDF's text is read; see "The places' text, read in the background" below.
   - **Context:** every list of places ("Add a Word Form", "Places (N)" and a varying form's list) shows 10 words on each
     side of the place (6 before). A word is a piece with at least one
@@ -484,7 +484,7 @@ It opens with one paragraph, the same on every PDF:
 
 The places of "Places (N)", a varying form's list and "Add a Word Form" come from the PDF's text: each page's text
 (PDFium), the tag tree (pikepdf) and each page's characters (pdfplumber). Before the preload below, a search read all of it at
-once, the first time one was made: on cadaverous (323 pages) the first "Places" fold took 13–35 s, the reading of every
+once, the first time one was made: on the large Japanese-subject test book (323 pages) the first "Places" fold took 13–35 s, the reading of every
 page's characters about 9 s of it.
 
 Now (`review/addform.py` `Search.preload`, `review/server.py` `Foreground`):
@@ -493,7 +493,7 @@ Now (`review/addform.py` `Search.preload`, `review/server.py` `Foreground`):
 - **Page images, Acrobat boxes and searches always come first.** Every request to the server, and the boxes worked out
   in the background, hold the server's foreground gate while they work; the preload waits before each page while the
   gate is held, so it delays none of them by more than the page in hand. At the start the boxes are worked out first
-  (on cadaverous about 25 s), then the preload reads (about 10 s).
+  (on that test book about 25 s), then the preload reads (about 10 s).
 - **A fold opened before the preload ends** reads only what it lacks: the text of pages not read yet, the tag tree if
   not built, and the characters of the pages its word form is on (16 of 323 for "Shōyūki"), never the whole PDF.
 - **While the page is served** Python switches between threads every 0.5 ms, not every 5 ms, so a search's many short
@@ -505,7 +505,7 @@ Now (`review/addform.py` `Search.preload`, `review/server.py` `Foreground`):
   pages, 621,029 characters) the review server's memory grows by about 290 MB and stays there while the page is open
   (about 470 bytes a character), so a PDF of 2 million characters holds about 1 GB.
 
-Measured on copies of cadaverous (`runs/176-line-end-hyphens/round22/preload/`), the time to open "Shōyūki"'s fold
+Measured on copies of the large Japanese-subject test book (`runs/176-line-end-hyphens/round22/preload/`), the time to open "Shōyūki"'s fold
 (88 places):
 
 | Fold opened | Before (two runs) | With the preload |
@@ -567,7 +567,7 @@ All Word Forms in Acrobat":
     stand when last saved: the AI's word forms, without those left untagged with "Leave Untagged", in the
     language chosen with "Change Language", and the added word forms.
     - They are worked out again after each change, in
-      a fraction of a second: each place's boxes are kept for the PDF (about 10 s on cadaverous before), and a
+      a fraction of a second: each place's boxes are kept for the PDF (about 10 s on that test book before), and a
       page link boxes only its own pages.
     - "Build a Draft PDF" applies all of the choices, added word forms included, and the boxes then come from its tags,
       solid.
@@ -594,7 +594,7 @@ All Word Forms in Acrobat":
       row the result never tried (a word form the AI left untagged that a person tags).
   - **Before a result** (the first review of a run stopped before apply), they are predicted from the PDF's structure:
     spoken text it already has and the spoken text the work order will add (the AI's spoken text decisions on headings
-    and other elements, so "Māras" in cadaverous's chapter titles is greyed on the first review), figures, formulas, and
+    and other elements, so "Māras" in that test book's chapter titles is greyed on the first review), figures, formulas, and
     pages rewritten from OCR.
     - Rotated or vertical text, and where a tag would change how the page looks, are known only
       once the PDF is processed (finding them before the first review is #187 (Review step: find places a language tag

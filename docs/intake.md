@@ -261,7 +261,7 @@ Intake removes alt text that is exactly one of those two forms; any other alt, s
 
 **References to nothing (#168).** OpenDataLoader also leaves references in the tag tree that point at text not drawn where they say. A screen reader that follows such a reference finds nothing. On the PDFs measured (54, of which 20 draw their text inside a form), three kinds came up:
 - a reference to the page's own text for a run that is really drawn inside the page's form (and that another tag already names)
-- a reference to a run that is really on the page before (bringing: 23,334)
+- a reference to a run that is really on the page before (an earlier test book: 23,334)
 - on every PDF whose text is in a form, one Figure per blank page pointing into a shared page image the tagger had already marked as decoration.
 
 Intake removes them right after the page-scan step (`lib/strays.py`), with the index entry each one had, and removes a tag left with nothing in it (unless it carries alt text, spoken text, an expansion or an ID, or something else refers to it). The removal is a note in `intake.md` ("Stray tag-tree references removed").
