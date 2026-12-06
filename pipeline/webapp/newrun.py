@@ -209,8 +209,9 @@ def dict_estimate(s, run, R, body):
         raise ValueError('This run has moved past the estimate step.')
     if any(j['run'] == run and j['status'] in jobs.ACTIVE for j in jobs.all_jobs(s['jobs'])):
         raise ValueError('A job is already running for this PDF. Wait for it to finish first.')
-    scope = str((body or {}).get('scope') or 'entries_and_examples').strip()
-    if scope not in ('entries_and_examples', 'headwords_only', 'ai'):
+    scope_raw = str((body or {}).get('scope') or 'entries').strip().lower()
+    scope = {'entries_and_examples': 'entries', 'headwords_only': 'headwords', 'ai': 'off'}.get(scope_raw, scope_raw)
+    if scope not in ('entries', 'headwords', 'off'):
         raise ValueError('Choose a valid Dictionary Language Rule scope.')
     lang_raw = str((body or {}).get('lang') or '').strip()
     lang = ''

@@ -203,7 +203,7 @@ def _is_stray_symbol(form):
             if i == 0 or i == len(form) - 1:
                 return True
             prev_ok = form[i - 1].isalpha() or form[i - 1] in APOS
-            next_ok = form[i + 1].isalpha() or form[i + 1] in APOS
+            next_ok = form[i + 1].isalpha() or form[i + 1] in APOS or (c == '.' and form[i + 1] == ' ')
             if not (prev_ok and next_ok):
                 return True
             continue
@@ -282,7 +282,12 @@ def _has_etymology_marker(p, words):
 
 
 def _is_non_latin(f):
-    return any(c.startswith(NON_LATIN_PREFIX) for c in f.get('class') or [])
+    if any(c.startswith(NON_LATIN_PREFIX) for c in f.get('class') or []):
+        return True
+    for ch in f.get('form') or '':
+        if unicodedata.category(ch)[0] == 'L' and not ch.isascii() and not unicodedata.name(ch, '').startswith('LATIN'):
+            return True
+    return False
 
 
 def is_ocr_book(run_dir=None, digest=None):
@@ -426,6 +431,7 @@ def detect_dictionary(remaining, words, digest=None, pdf_path=None, cat_mode=Fal
         'suggested_name': langtag.name(suggested) if suggested else None,
         'brackets_count': sq_count,
         'brackets_ai_default': brackets_ai_default,
+        'sample': sample_forms(latin, words, n=20, seed=162),
         'signals': {
             'title': title_signal,
             'pos_pages_pct': round(100 * pos_share, 1),

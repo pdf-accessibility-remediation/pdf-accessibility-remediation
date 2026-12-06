@@ -755,9 +755,9 @@ function dictEstimateBlock(s) {
   const e = s.estimate || {}, dh = e.dictionary_hint;
   if (!dh) return '';
   const ds = e.dictionary_settings || {};
-  const scope = ds.scope || 'entries_and_examples';
-  const curLang = ds.lang || dh.lang || '';
-  const brk = !!ds.brackets_ai;
+  const scope = ds.scope || 'entries';
+  const curLang = ds.lang || dh.suggested_lang || dh.lang || '';
+  const brk = ds.brackets_ai != null ? !!ds.brackets_ai : !!dh.brackets_ai_default;
   const langs = s.dict_languages || [];
   const opts = '<option value="">Choose a Language</option>' +
     langs.map(x => '<option value="' + esc(x[0]) + '"' + (x[0] === curLang ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('');
@@ -767,9 +767,9 @@ function dictEstimateBlock(s) {
   return '<fieldset class="pp-dict-est" id="pp-dict-est" data-scope="' + esc(scope) + '" data-lang="' + esc(curLang) + '" data-brk="' + (brk ? '1' : '0') + '">' +
     '<legend>Dictionary Language Rule</legend>' +
     '<p class="pp-note">This PDF looks like a bilingual dictionary. Applying one target language to its dictionary entries avoids sending them to the AI; you will inspect a sample and confirm the rule on the review page before anything is tagged.</p>' +
-    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries_and_examples"' + (scope === 'entries_and_examples' ? ' checked' : '') + '> Use Dictionary Rule for Entries and Examples</label></div>' +
-    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords_only"' + (scope === 'headwords_only' ? ' checked' : '') + '> Use Dictionary Rule for Headwords Only</label></div>' +
-    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="ai"' + (scope === 'ai' ? ' checked' : '') + '> Send All Word Forms to the AI</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries"' + (scope === 'entries' ? ' checked' : '') + '> Use Dictionary Rule for Entries and Examples</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords"' + (scope === 'headwords' ? ' checked' : '') + '> Use Dictionary Rule for Headwords Only</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="off"' + (scope === 'off' ? ' checked' : '') + '> Send All Word Forms to the AI</label></div>' +
     '<div class="pp-row"><label for="pp-dict-lang">Target Language</label> <select id="pp-dict-lang">' + opts + '</select></div>' +
     '<div class="pp-row"><label><input type="checkbox" id="pp-dict-brackets"' + (brk ? ' checked' : '') + '> Send Bracketed Notes to the AI' +
       (dh.brackets_count ? ' (' + esc(String(dh.brackets_count)) + ' word forms)' : '') + '</label></div>' +
@@ -994,7 +994,7 @@ box.addEventListener('click', async e => {
   if (act === 'dict-estimate') {                                  // #162: free re-estimate with updated Dictionary Language Rule settings
     const fs = $('pp-dict-est'); if (!fs) return;
     const scopeEl = fs.querySelector('input[name=pp-dict-scope]:checked');
-    const scope = scopeEl ? scopeEl.value : 'entries_and_examples';
+    const scope = scopeEl ? scopeEl.value : 'entries';
     const lang = ($('pp-dict-lang') || {}).value || '';
     const brackets_ai = !!($('pp-dict-brackets') || {}).checked;
     b.disabled = true;
@@ -1087,7 +1087,7 @@ box.addEventListener('click', async e => {
 box.addEventListener('change', e => {                            // #162: require "Update Estimate" when Dictionary Language Rule settings change
   const fs = $('pp-dict-est'); if (!fs || !fs.contains(e.target)) return;
   const scopeEl = fs.querySelector('input[name=pp-dict-scope]:checked');
-  const scope = scopeEl ? scopeEl.value : 'entries_and_examples';
+  const scope = scopeEl ? scopeEl.value : 'entries';
   const lang = ($('pp-dict-lang') || {}).value || '';
   const brk = ($('pp-dict-brackets') || {}).checked ? '1' : '0';
   const dirty = scope !== (fs.dataset.scope || '') || lang !== (fs.dataset.lang || '') || brk !== (fs.dataset.brk || '0');

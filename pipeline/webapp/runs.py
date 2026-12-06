@@ -699,7 +699,7 @@ def pending_state(s, run, R, nm=None):
         from lib import langtag
         seen_c = set(langtag.NAMES)
         extra_c = {}
-        for c in ((est.get('dictionary_hint') or {}).get('lang'), (est.get('dictionary_settings') or {}).get('lang')):
+        for c in ((est.get('dictionary_hint') or {}).get('suggested_lang'), (est.get('dictionary_hint') or {}).get('lang'), (est.get('dictionary_settings') or {}).get('lang')):
             if c and c not in seen_c:
                 extra_c[c] = langtag.name(c) or c
         dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items()), key=lambda x: x[1])

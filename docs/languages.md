@@ -366,8 +366,8 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
   dictionary (detected from its title/metadata and repeated hanging-margin or bold headwords via `lib/dictlayout.py`),
   candidates that belong to dictionary entries are assigned locally to the proposed target language (`rule: "dictionary"`)
   instead of being sent to the AI.
-  - **Two scopes:** `entries_and_examples` (default: covers headwords, example phrases, and related entry words) and
-    `headwords_only` (covers only headwords detected by layout; other entry text goes to the AI). Choosing `ai` sends
+  - **Two scopes:** `entries` (default: covers headwords, example phrases, and related entry words) and
+    `headwords` (covers only headwords detected by layout; other entry text goes to the AI). Choosing `off` sends
     all remaining word forms to the AI.
   - **Exception guards:** clear English runs, other scripts (Han/kana/Hangul/Greek/Cyrillic), and—unless
     `DICT_BRACKETS_AI=0` is overridden—post-part-of-speech bracketed cognate notes (e.g., romanized Japanese or Chinese
