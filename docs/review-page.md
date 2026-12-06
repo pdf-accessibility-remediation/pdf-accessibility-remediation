@@ -108,7 +108,7 @@ They are not in `review.md`.
 
 ### The notes boxes
 
-**Notes** opens a session's notes, read-only, in a pop-up box beside the page. It is not modal: the page stays usable.
+**Notes** opens a session's notes, read-only, in a pop-up box beside the page. It is not modal: the page stays usable, and it keeps scrolling while boxes are open (#203).
 - There is one box per session, and several can be open at once. Opening one that is already open brings it to the front.
 - Drag its title bar to move it, and its corner to resize it. The notes scroll inside it, so reading them never needs either.
 - × or Escape closes it; Escape closes the box that has focus.

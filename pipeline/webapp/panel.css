@@ -345,8 +345,9 @@ header.nr-head { padding-top: 18px; } header.nr-head h1 { margin: 0 0 10px; }
 /* U3: "Home Page" at the end of the "Source PDF:" line where there is no PDF list button */
 .pp-hd-src { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 2px 0 4px; }
 .pp-hd-src .pp-appbar { margin: 0; padding: 0; max-width: none; }
-/* U6: while a pop-up is open the page behind doesn't scroll (and stays where it was) */
-html:has(dialog[open]) { overflow: hidden; }
+/* U6: while a pop-up is open the page behind doesn't scroll (and stays where it was). #203: modal pop-ups only
+   (showModal()); a session's Notes box (show(), not modal) leaves the page scrolling, as it is meant to stay usable */
+html:has(dialog:modal) { overflow: hidden; }
 /* U7: "Home Page" (a link) and "Show/Hide the PDF List" (a button) the same size wherever they sit together */
 .pp-appbar .pp-btn { display: inline-flex; align-items: center; justify-content: center; line-height: 20px; height: 34px; min-height: 0; padding: 0 12px; vertical-align: middle; }
 /* review 06 H1: the CJK stop's pages, each with its image, and "Your Name" for Keep */
