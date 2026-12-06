@@ -104,7 +104,7 @@ out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
 if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
                                    'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0
-                                                          if not any(w in n and o in n for _x, n in REWRITES.get(p_, [])))}
+                                                          if not any(o in x_ and w in n for x_, n in REWRITES.get(p_, [])))}
 out['offpage_chars_read_aloud'] = sum(offp.values()); out['offpage_pages'] = sorted(offp)
 with pikepdf.open(B) as _p:                       # pages with annotations, and those without /Tabs /S (WCAG 2.4.3)
     _ann = [i + 1 for i, pg in enumerate(_p.pages) if pg.obj.get('/Annots')]

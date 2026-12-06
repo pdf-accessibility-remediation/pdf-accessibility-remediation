@@ -3681,7 +3681,7 @@ def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None,
         else: _REWRITES[page.obj.objgen].append([before, before + ad['text']])
         _ADDED[page.obj.objgen].append([before.strip(), ad['text'].strip()])
         if mc is not None and pno:
-            if (ckey, i) in wrap.get(ckey, {}): _RUN_SUBS[(pno, mc)][-1] = (_RUN_SUBS[(pno, mc)][-1][0], _RUN_SUBS[(pno, mc)][-1][1] + ad['text'])
+            if i in wrap.get(ckey, {}): _RUN_SUBS[(pno, mc)][-1] = (_RUN_SUBS[(pno, mc)][-1][0], _RUN_SUBS[(pno, mc)][-1][1] + ad['text'])
             else: _RUN_SUBS[(pno, mc)].append((before, before + ad['text']))
             _RUN_DELTA[(pno, mc)] += len(cs); _RUN_REWRITTEN.add((pno, mc))
     for ckey in list(wrap) + [k for k in dict.fromkeys(ck for ck, _ in adds) if k not in wrap]:

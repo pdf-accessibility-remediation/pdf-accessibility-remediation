@@ -386,6 +386,28 @@ def test_verify_refuses_an_added_word_the_log_does_not_carry(tmp_path):
     v2 = json.load(open(out + '.verify.json'))
     assert v2['text_pages_changed'] == [1] and v2['ocr_text_added']['not_in_rewrites'] == 1
 
+def test_a_multiword_operator_both_rewritten_and_gap_extended_keeps_run_subs_and_verifies(tmp_path):
+    """#215 review 03 M1 & M2: a single multi-word Tj ("qnick fox ") that is both rewritten ("quick fox ") and has a
+    missed word ("jumped") added in the gap after it extends its _RUN_SUBS entry (bookmark title has "quick fox jumped")
+    and passes verify's ocr_text_added check (not_in_rewrites == 0)."""
+    src_path = str(tmp_path / 'src.pdf')
+    cjk_layer(src_path, lines=[['The', 'qnick fox', 'jumped', 'over']], spaced=True, missed=frozenset({(0, 2)}))
+    with pikepdf.open(src_path, allow_overwriting_input=True) as p:
+        p.Root.StructTreeRoot.K[0].K[0].S = pikepdf.Name.H1
+        p.save(src_path)
+    src, out, log, v = corrected(tmp_path, text='The quick fox jumped over')
+    r, = log['ocr_corrections']['pages']
+    assert r['rewritten'] == 1 and r['missed_in_gaps'] == 1 and r['missed_words'] == [['qnick fox', 'jumped']]
+    assert log['ocr_text_rewritten'] == {'1': [['qnick fox ', 'quick fox jumped ']]}
+    assert log['ocr_text_added'] == {'1': [['qnick fox', 'jumped']]}
+    assert run_texts(out)[1] == 'quick fox jumped '
+    with pikepdf.open(out) as p:
+        with p.open_outline() as ol:
+            titles = [it.title for it in ol.root]
+    assert titles == ['The quick fox jumped over']                                    # M1: _RUN_SUBS extended, not duplicated
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+    assert v['ocr_text_added'] == {'words': 1, 'not_in_rewrites': 0}                  # M2: o matched against x_, w against n
+
 def test_a_language_tag_on_the_word_before_takes_the_missed_word_with_it(tmp_path):
     """The missed word sits in the word before's run, so a tag on that word is a tag on the run, missed word included
     (count_fits counts the added characters); verify's language check agrees."""
