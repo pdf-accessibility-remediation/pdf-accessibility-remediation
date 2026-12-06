@@ -231,7 +231,9 @@ def build_items(wo, digest, order=None, ro=None):
                 guess=f.get('lang') if not f.get('tag') and f.get('lang') else None,   # an untagged answer's language (review 14, 2)
                 rule=f.get('rule'), reading=rd, reading_bulk=reading_bulk or None, rule_bulk=rule_bulk or None,   # #123, #124, #132
                 no_answer=f.get('no_answer'),                                           # #137: why there is no AI answer
-                latin_list=f.get('latin_list') or None, latin_phrase=f.get('latin_phrase') or None)   # proposal 14: the dictionary marks
+                latin_list=f.get('latin_list') or None, latin_phrase=f.get('latin_phrase') or None,   # proposal 14: the dictionary marks
+                found_in=f.get('found_in'), corrected_pages=f.get('corrected_pages'),   # #215: only a correction holds it,
+                snippet=f.get('snippet') if f.get('found_in') else None)               #   and the corrected words around it
     if wo.get('notes_for_reviewer'):
         refs = sorted({int(m.group(1)) for m in PAGE_REF.finditer(wo['notes_for_reviewer']) if 1 <= int(m.group(1)) <= N})
         add('notes_for_reviewer', 'notes_for_reviewer', 'Deferred by the AI', ['notes_for_reviewer'], wo['notes_for_reviewer'],
@@ -1048,6 +1050,7 @@ def earlier_review(he_raw):
 
 LANG_KIND = 'Languages'
 LANG_UNTAGGED, LANG_EXISTING = 'Left Untagged by the AI', 'Existing Language Tags'
+LANG_CORRECTED = 'Found in Corrections'               # #215: words only a person's correction of the OCR text holds (no AI answer)
 LANG_PAGE = 25                                     # rows the review page asks for at a time (Patrick, round 12: 25)
 
 # ---- #124: group approval. Three buttons per language fold: "Approve All Shown" (`bulk`: one language, high confidence,
@@ -1107,6 +1110,7 @@ def lang_group(it):
     left untagged and for the PDF's own tags."""
     c = it.get('context') or {}
     if c.get('current') is not None or c.get('group') == 'existing': return LANG_EXISTING
+    if c.get('found_in') == FOUND_IN: return LANG_CORRECTED
     if it.get('ai') is None: return LANG_UNTAGGED
     return langtag.name(it['ai']) or 'Another Language'
 
@@ -1139,7 +1143,7 @@ def language_summary(items):
         if c.get('rule_bulk'): x['rule_ids'].append(it['id'])            # #132: the rows the reading rule decided
         codes[k].add(lang_written(it))
     for k, x in g.items(): x['code'] = next(iter(codes[k])) if len(codes[k]) == 1 and k != LANG_UNTAGGED else None
-    order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING), x['group']))
+    order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING, LANG_CORRECTED), x['group']))
     names = sorted({(code, name) for code, name in langtag.NAMES.items() if code != 'qaa'}, key=lambda x: x[1])
     return {'groups': order, 'total': sum(x['count'] for x in order), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE}
 
@@ -1192,6 +1196,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
                     'bulk': bool(c.get('bulk')), 'needs_person': bool(c.get('needs_person')), 'written': lang_written(it), 'guess': c.get('guess'), 'guess_name': langtag.name(c['guess']) if c.get('guess') else None,
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
+                    **({'found_in': c['found_in'], 'corrected_pages': c.get('corrected_pages') or []} if c.get('found_in') else {}),   # #215
                     **({'reading': {'text': rd.get('text'), 'lang': rd.get('lang'), 'langs': rd.get('langs') or [],
                                     'names': [langtag.name(x) or x for x in rd.get('langs') or []], 'with': rd.get('with'), 'places': rd.get('places')}} if rd else {}),
                     **current_words(c.get('current'))})
@@ -1458,6 +1463,84 @@ def add_form(wo, a, search, reviewer, tag, taken):
         else: lp['parts'].append([r[0], r[1], fi] + ([r[2]] if len(r) > 2 else [])); lp['version'] = 3
     return None
 
+# #215 part 2: words only a person's correction of the OCR text holds, as rows of the "Languages" section. They are found
+# when the correction is saved (and when the review page opens), by the finder on that page with the correction
+# (lib/langcands.corrected_words: the pairing apply.py writes), never from the review's OCR text, which can't hold them.
+# They are not saved anywhere of their own: the corrections are (the intake), and the rows are found from them again.
+FOUND_IN = 'correction'
+
+def correction_forms(pdf, corrections, lp, doc_lang=None):
+    """The word forms that only a correction holds: [{key, form, group, class, places, pages}], the places in the finder's
+    shape, on the OCR characters (a corrected word is its whole run; a word the OCR missed is a phrase on the word before
+    it, the run it is written into). A form is new when the finder does not find it on that page without the correction
+    and its key (the language step's: group|form) is not already in lp, the work order's language_parts (those keep
+    their decisions). A stale correction (lib/ocrfix.stale) holds none: apply.py leaves it out. [] when lp has no forms
+    (the language step did not run) or there are no corrections."""
+    if not langreq.has_forms(lp) or not corrections or not pdf or not os.path.isfile(pdf): return []
+    from lib import plumb_fix, plpages, langcands  # noqa: F401  plumb_fix before pdfplumber reads a page
+    import pikepdf
+    have = {f.get('key') for f in lp.get('forms') or [] if isinstance(f, dict)}
+    out = collections.OrderedDict()
+    PL = plpages.Lazy(pdf)
+    try:
+        with pikepdf.open(pdf) as pk:
+            for c in corrections:
+                p = c.get('page')
+                if not isinstance(p, int) or isinstance(p, bool) or not 1 <= p <= len(PL.pages) or not str(c.get('text') or '').strip(): continue
+                before = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk)
+                after = langcands.book(PL, pages={p}, doc_lang=doc_lang, pdf=pk, spoken={'corrected': {p: {'text': c['text'], 'base': c.get('base')}}})
+                old = {f'{f["group"]}|{f["form"]}' for f in langreq.forms(before['places'])}
+                for f in langreq.forms(after['places']):
+                    k = f'{f["group"]}|{f["form"]}'
+                    if f['group'] == 'existing' or k in old or k in have: continue
+                    e = out.setdefault(k, {'key': k, 'form': f['form'], 'group': f['group'], 'class': f['class'], 'places': [], 'pages': []})
+                    if 'snippet' not in e:              # the words around its first place, the corrected words (as the step's contexts)
+                        q = next((x for x in f['places'] if x.get('w0') is not None), None)
+                        if q is not None: e['snippet'] = langreq.place_text(q, after['words'])[:2000]
+                    e['places'] += f['places']
+                    if p not in e['pages']: e['pages'].append(p)
+    finally: PL.close()
+    return list(out.values())
+
+def add_correction_rows(ai_wo, found):
+    """Each form correction_forms found, appended to ai_wo's language_parts as a form a person decides (`person`, no AI
+    language, `found_in`: correction, `corrected_pages`), its places as rows in the shape the language step writes
+    (langreq.to_rows). Undecided, it is not tagged; "Change Language" tags it at Finish like any other row."""
+    lp = ai_wo.get('language_parts')
+    if not langreq.has_forms(lp): return
+    for e in found:
+        i = len(lp['forms'])
+        lp['forms'].append({'key': e['key'], 'form': e['form'], 'group': e['group'], 'class': e['class'], 'lang': None, 'confidence': None,
+                            'why': None, 'tag': False, 'person': True, 'places': len(e['places']), 'found_in': FOUND_IN,
+                            'corrected_pages': sorted(e['pages']), **({'snippet': e['snippet']} if e.get('snippet') else {})})
+        for p in e['places']:
+            if p.get('segments'):
+                lp['parts'].append([p['page'], [list(x) for x in p['segments']], i] + ([list(p['breaks'])] if p.get('breaks') else [])); lp['version'] = 3
+            else: lp['parts'].append([p['page'], p['mcid'], p['first'], p['last'], i])
+
+def drop_correction_rows(ai_wo):
+    """Takes the rows add_correction_rows added out of ai_wo's language_parts again (they come last), so they can be found
+    anew after a correction is saved, edited or removed."""
+    lp = ai_wo.get('language_parts')
+    if not langreq.has_forms(lp): return
+    keep = [i for i, f in enumerate(lp['forms']) if not (isinstance(f, dict) and f.get('found_in') == FOUND_IN)]
+    if len(keep) == len(lp['forms']): return
+    new = {o: n for n, o in enumerate(keep)}
+    parts = []
+    for r in lp['parts']:
+        page, segs, *fi = langreq.parse_row(r)
+        if page is None or not fi: parts.append(r); continue
+        if fi[0] not in new: continue
+        r = list(r)
+        if len(r) == 5: r[4] = new[fi[0]]
+        else: r[2] = new[fi[0]]
+        parts.append(r)
+    lp['forms'] = [lp['forms'][i] for i in keep]; lp['parts'] = parts
+
+def correction_items(ai_wo, digest):
+    """The review page's rows for the forms add_correction_rows added (build_items' own rows, those only)."""
+    return [it for it in build_items(ai_wo, digest) if it.get('kind') == LANG_KIND and (it.get('context') or {}).get('found_in') == FOUND_IN]
+
 def rewritten_pages(ai_wo, digest):
     """The pages apply.py rewrites from OCR (page readings, and the pages of OCR words given a reading): no language tag
     on part of a word there (#215: apply.py refuses part of a rewritten word only; the review predicts it page-wide)."""
@@ -1591,6 +1674,34 @@ def mark_untaggable(items, ut):
             else: c.pop(k_, None)
         c['ptag'] = max((c.get('places') or 0) - len(lst) - len(jn), 0)
 
+def mark_correction_untaggable(items, ai_wo, ut):
+    """#215: mark newly added "Found in Corrections" rows against ut['runs'] (no extra tag-tree walk), updating
+    ut['rows'] for their form keys and calling mark_untaggable."""
+    runs = (ut or {}).get('runs') or {}
+    rows_map = ut.setdefault('rows', {}) if isinstance(ut, dict) else {}
+    lp = (ai_wo or {}).get('language_parts') or {}
+    rows_of = collections.defaultdict(list)
+    for pg, segs, fi in langreq.rows(lp): rows_of[fi].append((pg, segs))
+    for it in items or []:
+        if it.get('kind') != LANG_KIND: continue
+        c = it.get('context') or {}; key = c.get('form_key')
+        fi = (it.get('loc') or [None, None, None])[2]
+        if not key or not isinstance(fi, int): continue
+        lst = []
+        for pg, segs in rows_of.get(fi, []):
+            hit = next((runs[(pg, sg[0])] for sg in segs if (pg, sg[0]) in runs), None)
+            if hit: lst.append({'id': langreq.row_id(pg, segs), 'page': pg, 'why': hit})
+        if lst: rows_map[key] = lst
+        else: rows_map.pop(key, None)
+    mark_untaggable(items, ut)
+
+def corrections_now(run_dir):
+    """#215: the run's corrections of the OCR text as {page: {text, base}} (run_dir/_intake/intake.json, review/ocr.py),
+    the ones apply.py attaches at Finish."""
+    from review import ocr as O
+    return {c['page']: {'text': c['text'], 'base': c.get('base')}
+            for c in O.corrections(load(os.path.join(run_dir, '_intake', 'intake.json')) or {}) if c['text'].strip()}
+
 def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
     """The review server's "Add a Word Form" search (review/addform.Search) for this review: the PDF the decisions are made
     on, the AI's language_parts (forms already listed, rows not to overlap), the page labels, the word forms held back
@@ -1618,7 +1729,8 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
         return where.get(f'language:{f.get("key") or i}')
     return addform.Search(data.get('pdf'), lp, labels=labels, held=held, rewritten=rewritten,
                           doc_lang=(ai_wo.get('document') or {}).get('lang'), row_of=row_of,
-                          untag=(untag or {}).get('runs'))   # review 25 E: the server's one walk (N2)
+                          untag=(untag or {}).get('runs'),   # review 25 E: the server's one walk (N2)
+                          corrected=corrections_now(run_dir or R))   # #215: words only a correction holds are found too
 
 BULK_ACTS = ('bulk', 'readings', 'printed_reading')   # the review page's group-approval buttons (round 34: one Undo each)
 

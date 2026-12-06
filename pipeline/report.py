@@ -647,6 +647,11 @@ checks = [
          f'{sum(x.get("changed") or 0 for x in ocx_on)} OCR text pieces given the corrected words ({_by(ocx_on)})'
          + (lambda n_sp: f', {n_sp} of them as spoken text (the OCR text\'s font can\'t take the letters, or the words are much longer than OCR\'s)'
             if n_sp else '')(sum(x.get('spans') or 0 for x in ocx_on))                                      # #215
+         + (lambda n_g: f', {n_g} word{"" if n_g == 1 else "s"} the OCR missed written in the gap it left, where '
+            f'{"it is" if n_g == 1 else "they are"} printed' if n_g else '')(
+             sum(len(str(w[1]).split()) for x in ocx_on for w in x.get('missed_words') or []))              # #215 part 1
+         + (lambda pp: f', words the OCR missed with no gap for them written with the word before (a search highlights that '
+            f'word): {pgs(pp)}' if pp else '')([x['page'] for x in ocx_on if x.get('missed_off_print')])
          + '; the page image is unchanged'
          if ocx_on else 'no correction was attached')
         + (f' · not attached: {pgs([x["page"] for x in ocx_off])} (the page has no tagged OCR text, or its OCR text is not the text the correction '

@@ -93,8 +93,13 @@ class Search:
     lp: the AI's language_parts (forms and rows): its forms are "already listed", its rows' places may not be overlapped.
     labels: {page: printed label}. held: the word forms the language step held back. rewritten: pages whose text apply.py
     rewrites from OCR (no language tag there). row_of(form key) -> {id, group, index} of an existing row, for the page."""
-    def __init__(self, pdf, lp=None, labels=None, held=(), rewritten=(), doc_lang=None, row_of=None, untag=None):
+    def __init__(self, pdf, lp=None, labels=None, held=(), rewritten=(), doc_lang=None, row_of=None, untag=None, corrected=None):
         self.pdf, self.labels, self.doc_lang, self.row_of = pdf, labels or {}, doc_lang, row_of
+        # #215 (Patrick's answer 5): {page: {text, base}}, a person's corrections of the OCR text: their words are searched
+        # too (the page filter reads the corrected text beside PDFium's), and found where apply.py writes them
+        # (lib/langcands.corrected_words), so a corrected word the finder didn't list can be added
+        self.corrected = {p: c for p, c in (corrected or {}).items() if isinstance(c, dict) and str(c.get('text') or '').strip()}
+        self._cfold = {p: _page_fold(c['text']) for p, c in self.corrected.items()}
         self.rewritten = set(rewritten or ())
         self.untag = dict(untag or {})                   # review 25 E: (page, MCID) -> why a tag can't reach that run, in words
         self.lock, self.cache = threading.Lock(), {}
@@ -251,13 +256,16 @@ class Search:
         o = self._load()
         cjk = len(words) == 1 and langcands._is_cjk(words[0]) and not langcands.LATIN.search(words[0])
         want = fold(words[0]) if cjk else ' ' + ' '.join(_NONWORD.sub(' ', fold(w)).strip() for w in words) + ' '
-        pages = {n for n, t in enumerate(o['texts'], 1) if want in (t.replace(' ', '') if cjk else t)}   # CJK: inside a run of characters
+        pages = {n for n, t in list(enumerate(o['texts'], 1)) + list(self._cfold.items())
+                 if want in (t.replace(' ', '') if cjk else t)}   # CJK: inside a run of characters; #215: a corrected page's text too
         if not pages: return {'state': 'not_found', 'form': form, 'variants': []}
         with self._pk: return self._found(form, words, k, ai_left, o, pages)   # pikepdf: one user at a time (the preload too)
 
     def _found(self, form, words, k, ai_left, o, pages):
         from lib import langcands
-        res = langcands.book(o['PL'], pages=pages, doc_lang=self.doc_lang, grow=True, pdf=o['pdf'], only=words)
+        corr = {p: c for p, c in self.corrected.items() if p in pages}
+        res = langcands.book(o['PL'], pages=pages, doc_lang=self.doc_lang, grow=True, pdf=o['pdf'], only=words,
+                             spoken={'corrected': corr} if corr else None)
         ws = res['words']
         occ = collections.OrderedDict()
         for p in res['places']: occ.setdefault((p['page'], p.get('occ')), []).append(p)

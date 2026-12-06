@@ -21,6 +21,8 @@ FONTMAP = {(x['font'], x['old']): x['new'] for x in (_alog.get('font_maps') or {
 def _as_fixed(c): return FONTMAP.get((c.get('fontname'), c['text']), c['text'])     # the original's text with those corrections
 REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items()}   # OCR words apply.py rewrote to their printed spelling (#49)
 REWRITE_AT = {int(k): v for k, v in (_alog.get('ocr_text_rewritten_at') or {}).items()}   # review 10 F10: per pair, [stream, MCID] of the run it was written in
+ADDED = {int(k): v for k, v in (_alog.get('ocr_text_added') or {}).items()}   # #215: words the OCR missed, written in the gap after an OCR word;
+                                                   # each is in that word's REWRITES pair (its marked content reads both), checked as one
 def _rewritten(pno, ca, cb):
     """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
     check is _rewritten_in_order."""
@@ -177,6 +179,9 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         _CM.update(content_mcids_page); PA.close(); PB.close()
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
+if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
+                                   'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0
+                                                          if not any(o in x_ and w in n for x_, n in REWRITES.get(p_, [])))}
 out['offpage_chars_read_aloud'] = sum(offp.values()); out['offpage_pages'] = sorted(offp)
 with pikepdf.open(B) as _p:                       # pages with annotations, and those without /Tabs /S (WCAG 2.4.3)
     _ann = [i + 1 for i, pg in enumerate(_p.pages) if pg.obj.get('/Annots')]

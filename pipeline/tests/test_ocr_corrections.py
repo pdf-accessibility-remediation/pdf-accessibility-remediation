@@ -293,11 +293,129 @@ def test_a_share_much_longer_than_its_word_gets_spoken_text_not_a_rewrite(tmp_pa
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []
 
 def test_share_fits_the_measured_limit():
+    """tools/share_measure.py: up to 4 times the word's letters (docs/review-ocr.md)."""
     src = open(os.path.join(PIPE, 'apply.py'), encoding='utf-8').read()
-    ns = {}; exec(src[src.index('SHARE_RATIO, SHARE_EXTRA'):src.index('def _ocr_corrections')], ns)   # the rule alone
+    ns = {}; exec(src[src.index('SHARE_RATIO, SHARE_EXTRA = '):src.index('def _ocr_corrections')], ns)   # the rule alone
     fits = ns['share_fits']
     assert fits('jumpd', 'jumped') and fits('a', 'ʻao') and fits('rnalarna', 'mālama') and fits('fox', 'fox big')
+    assert fits('to', 'to the') and fits('a', 'ʻaʻa') and not fits('a', 'ʻaʻao') and fits('the', 'the big house')
     assert not fits('dog.', 'dog. A line the OCR missed altogether.') and not fits('to', 'to the house')
+
+# ------------------------------------------------------------------ #215 part 1: words the OCR missed, in the gap it left
+GAP_LINES = [['The', 'quick', 'brown'], ['fox', 'jumped', 'over'], ['the', 'lazy', 'dog.']]
+GAP_TEXT = 'The quick brown\nfox jumped over\nthe lazy dog.'
+
+def test_parts_name_the_words_added_after_each_word():
+    P = ocrfix.parts
+    assert P('a c d'.split(), 'a b c d'.split()) == [(['a', 'b'], ['b']), (['c'], []), (['d'], [])]
+    assert P('a b'.split(), 'z a b y'.split()) == [(['z', 'a'], []), (['b', 'y'], ['y'])]       # before the first: no word before it
+    assert P(['jumpd'], ['big', 'jumped']) == [(['big', 'jumped'], [])]                         # a replaced run's words are its own
+    assert P(['qnick', 'brown'], ['quick', 'brown', 'fox']) == [(['quick'], []), (['brown', 'fox'], ['fox'])]
+    rnd = random.Random(215)
+    for _ in range(500):                                  # plan() unchanged; the added words end their share
+        old = [rnd.choice('abcde') for _ in range(rnd.randint(1, 12))]
+        new = [rnd.choice('abcdef') for _ in range(rnd.randint(0, 12))]
+        got = P(old, new)
+        assert [s for s, _a in got] == ocrfix.plan(old, new), (old, new)
+        assert all(not a or s[-len(a):] == a for s, a in got), (old, new)
+
+def gap_run(tmp_path, text=GAP_TEXT, missed=frozenset({(1, 1)}), spaced=True, lines=GAP_LINES, wo=None):
+    """The synthetic page with words the OCR missed (not drawn, their place left empty), corrected by the person."""
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=lines, spaced=spaced, missed=missed)
+    return corrected(tmp_path, text=text, wo=wo)
+
+def chars_of(path, m):
+    from lib import plumb_fix  # noqa: F401
+    import pdfplumber
+    with pdfplumber.open(path) as p: return [c for c in p.pages[0].chars if c.get('mcid') == m]
+
+def test_a_word_the_ocr_missed_is_written_in_the_gap_where_it_is_printed(tmp_path):
+    """"jumped" was not read (its place on the line is empty): the person's text puts it back, as hidden text of its own in
+    that gap, inside the word before's marked content, at the gap's width: search highlights it where it is printed, every
+    reader reads "fox jumped over", and verify allows exactly that addition (in fox's logged pair) and nothing else."""
+    src, out, log, v = gap_run(tmp_path)
+    r, = log['ocr_corrections']['pages']
+    assert r['missed_in_gaps'] == 1 and r['missed_words'] == [['fox', 'jumped']] and r['changes'] == [['fox', 'fox jumped']]
+    assert (r['rewritten'], r['spans']) == (0, 0) and 'missed_off_print' not in r
+    assert log['ocr_text_rewritten'] == {'1': [['fox ', 'fox jumped ']]} and log['ocr_text_added'] == {'1': [['fox', 'jumped']]}
+    assert run_texts(out)[3] == 'fox jumped ' and form_ops(out)[1] == []                  # in fox's run; no spoken text
+    assert 'fox jumped over' in ' '.join(page_text(out).split())
+    added = chars_of(out, 3)[4:]                                                          # where the print is: the empty place
+    assert ''.join(c['text'] for c in added) == 'jumped ' and abs(added[0]['x0'] - (72 + 4 * 11)) < 0.01
+    assert abs(added[-1]['x1'] - chars_of(out, 4)[0]['x0']) < 0.01                       # ends where "over" starts
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['untagged_chars'] == 0
+    assert v['ocr_text_added'] == {'words': 1, 'not_in_rewrites': 0} and tree(out) == tree(src)
+    assert log['applied']['OCR text corrected by a person: missed words written in the gap the OCR left'] == 1
+
+def test_a_missed_word_after_a_corrected_word_goes_in_the_gap_and_the_word_is_rewritten(tmp_path):
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=[['The', 'qnick', 'brown'], ['fox', 'jumpd', 'over', 'it']], spaced=True, missed={(1, 2)})
+    src, out, log, v = corrected(tmp_path, text='The qnick brown\nfox jumped over it')
+    r, = log['ocr_corrections']['pages']                  # jumpd read wrong and over missed: one replaced pair to the
+    assert r['rewritten'] == 1 and 'missed_words' not in r   # alignment (lib/ocrfix.parts), so over stays in jumpd's share
+    assert r['off_print_words'] == [['jumpd', 'jumped over']] and run_texts(out)[4] == 'jumped over '
+    _, out2, log2, v2 = corrected(tmp_path, text='The quick brown\nfox jumpd over it', name='right')
+    r2, = log2['ocr_corrections']['pages']                # jumpd left as read: over is an added word, in its gap
+    assert r2['missed_words'] == [['jumpd', 'over']] and log2['ocr_text_rewritten'] == {'1': [['qnick ', 'quick '], ['jumpd ', 'jumpd over ']]}
+    assert run_texts(out2)[4] == 'jumpd over ' and v2['text_pages_changed'] == [] and v2['pixel_pages_differing'] == []
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+
+def test_with_no_gap_a_missed_word_stays_with_the_word_before_and_its_highlight_is_noted(tmp_path):
+    """The words overlap (60 points apart, 11-point letters): no room on the line, so "big" goes into fox's width (the
+    measured limit) and the log notes its search highlight is fox's; a missed word at a line's end has no word after it."""
+    src, out, log, v = gap_run(tmp_path, text='The quick brown big\nfox big jumped over\nthe lazy dog.', missed=frozenset(), spaced=False)
+    r, = log['ocr_corrections']['pages']
+    assert 'missed_in_gaps' not in r and r['missed_off_print'] == 2
+    assert r['off_print_words'] == [['brown', 'brown big'], ['fox', 'fox big']] and r['no_gap'] == {'no word after it on the line': 1, 'the gap is too narrow': 1}
+    t = run_texts(out); assert t[2] == 'brown big ' and t[3] == 'fox big ' and 'ocr_text_added' not in log
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+
+def test_a_missed_word_in_a_font_that_cannot_be_written_gets_spoken_text(tmp_path):
+    bfrange_layer(str(tmp_path / 'src.pdf'))
+    src, out, log, v = corrected(tmp_path, text=BASE.replace('fox ', 'fox big '))
+    r, = log['ocr_corrections']['pages']
+    assert 'missed_in_gaps' not in r and 'missed_off_print' not in r          # spoken text: no search highlight to place
+    assert form_ops(out)[1] == ['fox big '] and run_texts(out) == run_texts(src)
+    assert v['text_pages_changed'] == [] and 'ocr_text_added' not in log
+
+def test_verify_refuses_an_added_word_the_log_does_not_carry(tmp_path):
+    """Tamper: fox's pair without the added word; verify then finds the page's text changed."""
+    src, out, log, v = gap_run(tmp_path)
+    log['ocr_text_rewritten'] = {'1': [['fox ', 'fox ']]}
+    json.dump(log, open(out + '.log.json', 'w'))
+    run('verify.py', src, out)
+    v2 = json.load(open(out + '.verify.json'))
+    assert v2['text_pages_changed'] == [1] and v2['ocr_text_added']['not_in_rewrites'] == 1
+
+def test_a_multiword_operator_both_rewritten_and_gap_extended_keeps_run_subs_and_verifies(tmp_path):
+    """#215 review 03 M1 & M2: a single multi-word Tj ("qnick fox ") that is both rewritten ("quick fox ") and has a
+    missed word ("jumped") added in the gap after it extends its _RUN_SUBS entry (bookmark title has "quick fox jumped")
+    and passes verify's ocr_text_added check (not_in_rewrites == 0)."""
+    src_path = str(tmp_path / 'src.pdf')
+    cjk_layer(src_path, lines=[['The', 'qnick fox', 'jumped', 'over']], spaced=True, missed=frozenset({(0, 2)}))
+    with pikepdf.open(src_path, allow_overwriting_input=True) as p:
+        p.Root.StructTreeRoot.K[0].K[0].S = pikepdf.Name.H1
+        p.save(src_path)
+    src, out, log, v = corrected(tmp_path, text='The quick fox jumped over')
+    r, = log['ocr_corrections']['pages']
+    assert r['rewritten'] == 1 and r['missed_in_gaps'] == 1 and r['missed_words'] == [['qnick fox', 'jumped']]
+    assert log['ocr_text_rewritten'] == {'1': [['qnick fox ', 'quick fox jumped ']]}
+    assert log['ocr_text_added'] == {'1': [['qnick fox', 'jumped']]}
+    assert run_texts(out)[1] == 'quick fox jumped '
+    with pikepdf.open(out) as p:
+        with p.open_outline() as ol:
+            titles = [it.title for it in ol.root]
+    assert titles == ['The quick fox jumped over']                                    # M1: _RUN_SUBS extended, not duplicated
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+    assert v['ocr_text_added'] == {'words': 1, 'not_in_rewrites': 0}                  # M2: o matched against x_, w against n
+
+def test_a_language_tag_on_the_word_before_takes_the_missed_word_with_it(tmp_path):
+    """The missed word sits in the word before's run, so a tag on that word is a tag on the run, missed word included
+    (count_fits counts the added characters); verify's language check agrees."""
+    from test_language_forms import wo_of, spans
+    src, out, log, v = gap_run(tmp_path, text='The quick brown\nthe ohana kai dog.', lines=[['The', 'quick', 'brown'], ['the', 'ohana', 'kai', 'dog.']],
+                               missed=frozenset({(1, 2)}), wo=wo_of([('ohana', 'haw', [[1, 4, 0, 4]])]))
+    assert run_texts(out)[4] == 'ohana kai ' and [(lg, ms) for lg, ms, _p, _k in spans(out)] == [('haw', [4])]
+    assert not (log.get('language_parts') or {}).get('refused_places') and v['language']['all_match'] and v['text_pages_changed'] == []
 
 def test_a_review_again_correction_is_not_stale_after_an_earlier_rewrite(tmp_path):
     """The editor and apply.py's stale check read the run's input (the OCR text as it was), never a result that already
@@ -340,6 +458,24 @@ def test_review_md_names_the_pages_who_corrected_them_and_what_changed(tmp_path)
     assert '### 1. OCR Text Corrected by a Person (1 page)' in md and '| PDF 1 | Kim on December 3, 2026 | 3 | ' in md
     assert 'qnick → quick' in md and 'lazy → la/zy' in md                         # a "|" typed in a word can't end the table cell
     assert json.load(open(R / 'record.json'))['apply']['ocr_corrections']['pages'][0]['attached'] is True
+
+def test_review_md_counts_the_missed_words_in_gaps_and_names_pages_with_one_off_print(tmp_path):
+    """"over" was missed with a gap left for it; "big" at a line's end has no word after it, so it goes with "brown"."""
+    R, A = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A.mkdir()
+    src = cjk_layer(str(tmp_path / 'src.pdf'), lines=[['The', 'quick', 'brown'], ['fox', 'jumpd', 'over', 'it']], spaced=True, missed={(1, 2)})
+    t = O.Text(src); base = t.flow(1); t.close()
+    j = tmp_path / 'intake.json'
+    j.write_text(json.dumps({'review': {'ocr_corrections': [{'page': 1, 'text': 'The quick brown big\nfox jumpd over it', 'base': base,
+                                                             'reviewer': 'Kim', 'date': '2026-12-03'}]}}))
+    (R / 'workorder.json').write_text(json.dumps({'source': {'file': 'src.pdf'}}))
+    run('apply.py', src, R / 'workorder.json', R / 'book.pdf', APPLY_OCR_CORRECTIONS=str(j))
+    run('verify.py', src, R / 'book.pdf')
+    r, = json.load(open(str(R / 'book.pdf') + '.log.json'))['ocr_corrections']['pages']
+    assert r['missed_words'] == [['jumpd', 'over']] and r['off_print_words'] == [['brown', 'brown big']]
+    run('report.py', R, A, '--keep')
+    row = (R / 'review.md').read_text(encoding='utf-8').split('| OCR text corrected by a person |')[1].split('\n')[0]
+    assert ', 1 word the OCR missed written in the gap it left, where it is printed' in row
+    assert ', words the OCR missed with no gap for them written with the word before (a search highlights that word): PDF 1;' in row
 
 # ------------------------------------------------------------------ Review Again: the intake goes to apply.py
 def test_review_again_names_the_intake_to_apply_when_it_has_corrections(tmp_path, monkeypatch):

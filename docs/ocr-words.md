@@ -83,7 +83,7 @@ On 5 pages of one Hawaiian book, the readings got 1,256 of 1,258 words with mark
 
 ## Rewriting the OCR text
 
-The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). Where the OCR layer was written by OCRmyPDF, the word's own text is rewritten. Search, copying, selection and every screen reader then get the printed spelling, Acrobat and Preview included. A reviewer's correction of a page's OCR text ([OCR text review](review-ocr.md), #215) is written the same way, with the same checks, except that a correction much longer than its word is given as spoken text instead, and a page whose OCR text changed since the correction is deferred.
+The project leads agreed that the hidden OCR text may be rewritten where it is misspelled (#49). Where the OCR layer was written by OCRmyPDF, the word's own text is rewritten. Search, copying, selection and every screen reader then get the printed spelling, Acrobat and Preview included. A reviewer's correction of a page's OCR text ([OCR text review](review-ocr.md), #215) is written the same way, with the same checks, except that a correction much longer than its word is given as spoken text instead, and a page whose OCR text changed since the correction is deferred; a word the OCR missed is written into the gap OCR left for it on the line, where there is one. For corrections, Acrobat, NVDA and JAWS are not yet tested: PDFium (Chrome's reader) is.
 
 Any other text (another OCR program's layer, a visible font) is wrapped in ActualText instead. ActualText is read by Chrome and by screen readers that use it (NVDA, JAWS), but not reliably in this OCR layer:
 - Acrobat's Read Out Loud skipped, and its selection jumped over, every word wrapped this way on an OCRmyPDF page (#49).
