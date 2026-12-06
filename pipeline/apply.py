@@ -4816,12 +4816,16 @@ def plan_heading_spoken(og):
 # draws a space glyph inside a word ("Japa nese") and marks it with silent spoken text (a span with spoken text U+00AD,
 # no MCID), often each piece and the space in a text object of its own. NVDA was heard reading such words in pieces. Each
 # such word gets one Span over its pieces with the joined word as its spoken text ("Japanese"), which differs from print
-# only in spacing (sponsor rule 1), so no person's approval is needed: the J way of the probe (handoff/176 02, §4),
+# only in spacing (sponsor rule 1), so no person's approval is needed; so does a compound drawn with a marked space after
+# its hyphen ("thirty- one" read as "thirty-one", SW_HYPHENS). The J way of the probe (handoff/176 02, §4),
 # planned with plan_spoken_span (crossing cuts, one per text object) and written in the late pass like a line-end pair.
 # A word that can't be joined is left as printed and counted by reason. APPLY_SPLITWORDS=off turns the step off (the
-# final NVDA listen's control file, and if that listen finds the publisher's marking already read whole).
+# final NVDA listen's control file). That listen (2026-12-05, NVDA's Speech Viewer, teika PDF 11) heard the publisher's
+# marking whole on some words and in pieces on others in one paragraph ("predecessor" whole, "Lit er a ture." in
+# pieces), so the step is needed; the word in pieces was one the finder had glued to the next line (see _sw_words).
+# A second listen to the fixed output heard it, and the run-edge space case (plan_split_word), read whole.
 SW_STEP = os.environ.get('APPLY_SPLITWORDS', '') != 'off'
-SPLITR = log['split_words'] = {'found': 0, 'planned': 0, 'joined': 0, 'case_a': 0, 'case_b': 0, 'left': collections.Counter(),
+SPLITR = log['split_words'] = {'found': 0, 'found_compounds': 0, 'marks': collections.Counter(), 'planned': 0, 'joined': 0, 'case_a': 0, 'case_b': 0, 'left': collections.Counter(),
                                'refused': collections.Counter(), 'written': [], 'left_examples': []}
 SW_LEFT_WORDS = {'form_twice': 'drawn in a form the page draws more than once', 'glyphs': 'the characters do not line up with the content',
                  'untagged': 'untagged text', 'rotated': 'rotated or vertical text', 'ocr_rewritten': 'page text rewritten from OCR',
@@ -4868,33 +4872,70 @@ def _sw_glyphs(ins, res):
 SW_GAP_EM = 0.15          # review 04 M4: wider than this, the letters either side of a marked space are two words
 
 
+def sw_same_line(c1, c2):
+    """Two characters on one line: their tops less than half the type size apart."""
+    size = max(float(c1.get('size') or 0), float(c2.get('size') or 0), 1.0)
+    return abs(float(c2['top']) - float(c1['top'])) < 0.5 * size
+
+
 def sw_close(c1, c2):
     """The letters either side of a marked space sit on one line (their tops less than half the type size apart) with a gap
     under SW_GAP_EM of it: one word the publisher split, not two words (a line change, a table cell, a real space)."""
     size = max(float(c1.get('size') or 0), float(c2.get('size') or 0), 1.0)
-    return abs(float(c2['top']) - float(c1['top'])) < 0.5 * size and float(c2['x0']) - float(c1['x1']) < SW_GAP_EM * size
+    return sw_same_line(c1, c2) and float(c2['x0']) - float(c1['x1']) < SW_GAP_EM * size
+
+
+# #177, the probe of 2026-12-03 (teika, migrant): about one marked space in seven follows a hyphen inside a line, in a
+# compound the publisher drew with a space after its hyphen ("thirty- one", "Go- Toba", "boom- and- bust", "200- mile").
+# It is joined like a split word, its hyphen kept ("thirty-one"): only the spacing differs from print (sponsor rule 1).
+# A hyphen with a space before it ("study - finds") is a separator, and one at a line end is the line-end step's (#176).
+SW_HYPHENS = '-‐‑'
+SW_LETTER = re.compile(r'[^\W\d_]')                 # a letter
+SW_ALNUM = re.compile(r'[^\W_]')                    # a letter or a digit
+# The publisher's marked spaces, by what sits either side (the checklist's count of each pattern, 3.3–3.5). The first two
+# are joined; the rest sit between words or over printed text and need no change.
+SW_MARKS = ('inside_word', 'after_hyphen', 'beside_space', 'after_line_end_hyphen', 'apart', 'after_punctuation',
+            'over_text', 'edge', 'other', 'empty', 'unread')
+
+
+def sw_mark(cs, ks):
+    """The pattern of one marked space (the indexes ks of its characters in cs), one of SW_MARKS."""
+    if ''.join(cs[k]['text'] for k in ks).strip(): return 'over_text'
+    a, z = ks[0] - 1, ks[-1] + 1
+    if a < 0 or z >= len(cs): return 'edge'
+    prev, nxt = cs[a]['text'][-1:], cs[z]['text'][:1]
+    if not prev.strip() or not nxt.strip(): return 'beside_space'
+    if SW_LETTER.match(prev) and SW_LETTER.match(nxt): return 'inside_word' if sw_close(cs[a], cs[z]) else 'apart'
+    if prev in SW_HYPHENS and a > 0 and SW_ALNUM.match(cs[a - 1]['text'][-1:] or '') and SW_ALNUM.match(nxt):
+        if sw_close(cs[a], cs[z]): return 'after_hyphen'
+        return 'apart' if sw_same_line(cs[a], cs[z]) else 'after_line_end_hyphen'
+    return 'other' if SW_ALNUM.match(prev) and SW_ALNUM.match(nxt) else 'after_punctuation'   # other: a digit beside it
 
 
 def _sw_words(cs, gm):
     """The words to join in one stream: [[character indexes]] of each stretch between real white space that holds a
-    marked space with a letter on each side (the probe's "inside a word" class), and the indexes of those spaces."""
+    marked space with a letter on each side (the probe's "inside a word" class) or after a compound's hyphen; the indexes
+    of those spaces; the indexes of the ones after a hyphen; and a Counter of every marked space by pattern (SW_MARKS)."""
     groups = collections.OrderedDict()
     for k, (soft, _m) in enumerate(gm):
         if soft is not None: groups.setdefault(soft, []).append(k)
-    inside = set()
+    inside, hyph, marks = set(), set(), collections.Counter()
     for ks in groups.values():
-        a, z = ks[0] - 1, ks[-1] + 1
-        if a < 0 or z >= len(cs): continue
-        if ''.join(cs[k]['text'] for k in ks).strip() == '' and re.match(r'[^\W\d_]', cs[a]['text'][-1:] or '') \
-                and re.match(r'[^\W\d_]', cs[z]['text'][:1] or '') and sw_close(cs[a], cs[z]): inside |= set(ks)
+        mark = sw_mark(cs, ks); marks[mark] += 1
+        if mark in ('inside_word', 'after_hyphen'): inside |= set(ks)
+        if mark == 'after_hyphen': hyph |= set(ks)
     out, k = [], 0
     while k < len(cs):
         if not cs[k]['text'].strip() and k not in inside: k += 1; continue
         j, has = k, False
-        while j < len(cs) and (cs[j]['text'].strip() or j in inside): has |= j in inside; j += 1
+        # A word stops at a line change too: a paragraph's last word and the next line's first often have no space
+        # character between them ("Lit er a ture.At", teika PDF 11, heard in pieces in the final listen; inside one tag
+        # the joined word took in the next line's word). A marked space at a line change is never inside a word (sw_mark).
+        while j < len(cs) and (cs[j]['text'].strip() or j in inside) and (j == k or sw_same_line(cs[j - 1], cs[j])):
+            has |= j in inside; j += 1
         if has: out.append(list(range(k, j)))
         k = j
-    return out, inside
+    return out, inside, hyph, marks
 
 
 def op_split_words(spec):
@@ -4928,17 +4969,23 @@ def _sw_page(pno):
     taken = {(m, j) for ph in _HY_PHRASES if ph['page'] == pno and HY_ON.get(ph['hyphen']) and ph.get('kind') != 'heading'
              for m, a_, b_, _w in ph['segs'] for j in range(a_, b_ + 1)}
     for mk, ins, sres, uses in streams:
-        if not any(str(x.operator) == 'BDC' and x.operands and isinstance(tagfix.bdc_props(x.operands, sres), pikepdf.Dictionary)
-                   and str(tagfix.bdc_props(x.operands, sres).get('/ActualText', '')) == '\xad' for x in ins): continue
+        nsoft = sum(1 for x in ins if str(x.operator) == 'BDC' and x.operands and isinstance(tagfix.bdc_props(x.operands, sres), pikepdf.Dictionary)
+                    and '/MCID' not in tagfix.bdc_props(x.operands, sres)
+                    and str(tagfix.bdc_props(x.operands, sres).get('/ActualText', '')) == '\xad')
+        if not nsoft: continue
         gm = _sw_glyphs(ins, sres)
         cs = [c for c in pchars if c.get('mcs') == mk]
-        words, inside = _sw_words(cs, gm) if len(gm) == len(cs) else ([], set())
-        if len(gm) != len(cs): sw_left(pno, 'glyphs'); continue      # nothing to count reliably: the stream is left as it is
+        if len(gm) != len(cs):                                      # nothing to count reliably: the stream is left as it is
+            SPLITR['marks']['unread'] += nsoft; sw_left(pno, 'glyphs'); continue
+        words, inside, hyph, marks = _sw_words(cs, gm)
+        marks['empty'] += nsoft - sum(marks.values())               # a marked span that draws no character
+        SPLITR['marks'].update(marks)
         if uses is not None and uses != 1:
             for w in words: SPLITR['found'] += 1; sw_left(pno, 'form_twice', ''.join(cs[k]['text'] for k in w))
             continue
         for w in words:
             SPLITR['found'] += 1
+            if any(k in hyph for k in w): SPLITR['found_compounds'] += 1
             plan_split_word(pno, [cs[k] for k in w], {id(cs[k]) for k in w if k in inside}, taken)
 
 
@@ -4984,6 +5031,15 @@ def plan_split_word(pno, wcs, spaces, taken):
     if wrapped and (len(wrapped) != len(keys) or len({str(x.Lang) for x in wrapped.values()}) != 1): return left('language_part_of_word')
     o = parent_of.get(wrapped[keys[0][0]].objgen) if keys[0][0] in wrapped else own_[keys[0][0]]
     if o is None or any(not same(parent_of.get(wrapped[m].objgen) if m in wrapped else own_[m], o) for m, _s in keys): return left('different_elements')
+    # plan_spoken_span takes in a whole run when only space lies outside the word in it: that space is kept in the spoken
+    # text, or the word runs into its neighbour (teika PDF 11's running head, "x" + " Acknowl edgments" read "xAcknowledgments").
+    # The same rule as a heading's spoken text (plan_heading_spoken's lead and trail).
+    def edges(m):
+        rc = run_chars(pno, m); at = [j for j, c in enumerate(rc) if id(c) in in_word]
+        bef, aft = ''.join(c['text'] for c in rc[:at[0]]), ''.join(c['text'] for c in rc[at[-1] + 1:])
+        return (bef != '' and not bef.strip() and not aft.strip(), aft != '' and not aft.strip() and not bef.strip())
+    lead, trail = edges(keys[0][0])[0], edges(keys[-1][0])[1]
+    spoken = (' ' if lead else '') + spoken + (' ' if trail else '')
     hid = len(HY_CAND); HY_CAND[hid] = ('split', pno)
     r_ = plan_spoken_span(pno, hid, o, keys, wcs, fx, sk, wrapped, {sp_.objgen: [m] for m, sp_ in wrapped.items()}, None,
                           left, False, SPLITR, {'form': printed, 'text': printed, 'spoken': spoken}, kind='split', part_extra={'cross': True})
@@ -5013,8 +5069,9 @@ def spoken_finish():
         it = by_obj.get(x['obj'])
         if it: x.update({k: it[k] for k in ('outcome', 'why', 'groups', 'role') if k in it})
     if not SPOKEN['items']: log.pop('spoken_text', None)
-    if not SPLITR['found'] and not SPLITR['left'] and not SPLITR.get('off'): log.pop('split_words', None)   # #177: no marked word in the book
-    elif not SPLITR['found'] and SPLITR.get('off'): log.pop('split_words', None)
+    SPLITR['marks'] = {k: SPLITR['marks'][k] for k in SW_MARKS if SPLITR['marks'].get(k)}   # #177: every marked space, by pattern
+    if SPLITR.get('off'): log['split_words'] = {'off': True}            # the listen's control file: review.md says the step was off
+    elif not SPLITR['found'] and not SPLITR['left']: log.pop('split_words', None)   # #177: no marked word in the book
 
 
 def _on(x):

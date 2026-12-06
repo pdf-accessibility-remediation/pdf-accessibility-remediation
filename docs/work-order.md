@@ -163,6 +163,14 @@ person's approval is needed.
 - A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
   each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space). A marked space
   after a real space (the start of a word), at a line change, in a table cell or across a real gap is two words, not one.
+  A word also stops at a line change when there's no space character between the lines (a paragraph's last word and
+  the next line's first). When the Span takes in a whole run that has a space just outside the word, the spoken text
+  keeps that space (" Acknowledgments" after a page number), as a heading's spoken text does, so the word doesn't run
+  into its neighbour.
+- A hyphenated compound drawn with a marked space after its hyphen ("thirty- one", "boom- and- bust", "200- mile") is
+  joined the same way and keeps its hyphen ("thirty-one"). A letter or digit must sit right before the hyphen and after
+  the space, on one line: a hyphen with a space before it ("study - finds") separates two words, and a marked space after
+  a hyphen at a line end is left to the line-end step above.
 - Found in the page's content and in forms the page draws once; a word in a form drawn more than once, or a stream whose
   characters don't line up with its content, is left as printed and counted.
 - The Span is cut once per text object (`lib/mcsplit.py`'s crossing cuts) and written in the language step's late pass
@@ -172,9 +180,25 @@ person's approval is needed.
   its split words are tried out first, then its pairs with the split words put back, and only then both.
 - A word that can't be joined (untagged, rotated, on a page rewritten from OCR, under spoken or alt text or a link, its
   pieces under different tags, a language tag over part of it, or refused at the late pass) is left as printed and
-  counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left.
-- review.md has one line: "Words split inside a line (checklist 3.3–3.5): N of M words … are given their whole spelling as
-  spoken text". `APPLY_SPLITWORDS=off` turns the step off (the final listen's control file).
+  counted by reason. `verify.py`'s `split_words` section checks every Span and counts the words found, joined and left,
+  and the hyphenated compounds among them.
+- Every marked space is also counted by what sits either side of it: inside a word, after a compound's hyphen, beside a
+  real space (a second space between two words), after a line-end hyphen, after a dash or other punctuation, apart (a
+  real gap or a line change), over printed text, or in content whose characters can't be lined up with the page. On the
+  test PDFs only about two in five marked spaces are inside a word or a compound: the rest sit between words and need no
+  change.
+- review.md has one line: "Words split inside a line: N of M words … are given their whole spelling as spoken text",
+  with the hyphenated compounds among them, the words left by reason, and how many other marked spaces sit between words.
+  `APPLY_SPLITWORDS=off` turns the step off (the final listen's control file); review.md then says the step was off.
+- Two pages of one test PDF, one heard in pieces and one heard whole before this step, carry the same marking: each
+  marked space in a text object of its own, in the same font, with the next letter drawn at the space's own width (a gap
+  of about 0 em). The difference lies in the screen reader, not in the file.
+- The final listen (#177; NVDA in 64-bit Acrobat Reader, with NVDA's Speech Viewer showing what was said) found the
+  publisher's marking read whole for some words and in pieces for others, in one paragraph: "predecessor" whole, "Lit
+  er a ture." in pieces. So the marking alone can't be relied on, and the step is needed. The word heard in pieces was
+  one the step had left as printed: it ends a paragraph, and with no space character before the next line the finder
+  took the next paragraph's first word into it ("Lit er a ture.At"). A word now stops at a line change. A listen to the
+  fixed output heard "Literature." and the running head on that page (a page number, then "Acknowledgments") read whole.
 - Cost, measured before the build on the most-marked books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
   time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
   pairs.

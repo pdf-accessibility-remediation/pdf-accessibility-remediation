@@ -78,9 +78,10 @@ def test_word_tagged_whole_by_the_language_step_keeps_its_language(tmp_path):
 
 
 def test_switch_off(tmp_path):
+    """The listen's control file: nothing joined, and the entry says only that the step was off (review.md's line)."""
     src = hyphenpdf.build(str(tmp_path / 'h.pdf'), [JAPA] + TAIL)
     out, log, ver = apply_verify(tmp_path, src, env={'APPLY_SPLITWORDS': 'off'})
-    assert spans(out) == [] and 'split_words' not in log
+    assert spans(out) == [] and log['split_words'] == {'off': True} and ver['split_words']['off']
 
 
 def test_heading_spoken_text_takes_the_word_first(tmp_path):
@@ -151,3 +152,106 @@ def test_split_word_in_remapped_standard_tag_matches_verify(tmp_path):
     out, log, ver = apply_verify(tmp_path, src)
     assert log['split_words']['written'][0]['parent_type'] == 'P'
     assert ver['split_words']['all_match'] and ver['split_words']['mismatches'] == 0
+
+
+# ------------------------------------------------------------------ hyphenated compounds and the count by pattern
+def width(t):
+    """Helvetica 11 pt width of t in points (where hyphenpdf's next text object starts)."""
+    from pdfminer.fontmetrics import FONT_METRICS
+    return round(sum(FONT_METRICS['Helvetica'][1][c] for c in t) * 11 / 1000, 2)
+
+
+def test_hyphen_compound_across_text_objects(tmp_path):
+    """teika PDF 16: "thirty- one" (a marked space after the hyphen, each piece in a text object of its own) is read
+    "thirty-one", its hyphen kept: only the spacing differs from print (sponsor rule 1)."""
+    x = width('The thirty-')
+    word = {'objects': [(0, ['(The thirty-) Tj']), (x, SOFT), (x, ['(one poems.) Tj'])]}
+    src = hyphenpdf.build(str(tmp_path / 'hc.pdf'), [word] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['thirty-one']
+    check(log, ver, 1, words=1)
+    assert log['split_words']['found_compounds'] == 1 and ver['split_words']['compounds'] == 1
+    assert log['split_words']['marks'] == {'after_hyphen': 1}
+
+
+def test_several_hyphens_in_one_compound(tmp_path):
+    """migrant: "boom- and- bust" is one word with two marked spaces, one Span."""
+    src = hyphenpdf.build(str(tmp_path / 'hb.pdf'), [{'raw': ['(A boom-) Tj', *SOFT_BACK, '(and-) Tj', *SOFT_BACK, '(bust cycle.) Tj']}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['boom-and-bust']
+    check(log, ver, 1, words=1)
+    assert ver['split_words']['compounds'] == 1
+
+
+def test_digit_before_hyphen(tmp_path):
+    """migrant: "200- mile" is read "200-mile"."""
+    src = hyphenpdf.build(str(tmp_path / 'hd.pdf'), [{'raw': ['(A 200-) Tj', *SOFT_BACK, '(mile zone.) Tj']}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['200-mile']
+    check(log, ver, 1)
+
+
+def test_separator_hyphen_is_not_joined(tmp_path):
+    """migrant: "study - finds" (a space before the hyphen) is a separator between words, not a compound."""
+    src = hyphenpdf.build(str(tmp_path / 'hs.pdf'), [{'raw': ['(A study -) Tj', *SOFT_BACK, '(finds more.) Tj']}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert spans(out) == [] and 'split_words' not in log
+
+
+def test_marks_counted_by_pattern(tmp_path):
+    """The checklist's count of each pattern: every marked space on the page is counted by what sits either side, the
+    joined ones and the ones between words; a marked space after a line-end hyphen is left to the line-end step."""
+    page = [{'raw': ['(The Japa) Tj', *SOFT_BACK, '(nese and the ) Tj', *SOFT, '(thirty-) Tj', *SOFT_BACK, '(one poems on large-) Tj', *SOFT]},
+            'NL', {'text': 'scale screens.'}] + TAIL
+    src = hyphenpdf.build(str(tmp_path / 'hm.pdf'), page)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert sorted(r['spoken'] for r in log['split_words']['written']) == ['Japanese', 'thirty-one']
+    assert log['split_words']['marks'] == {'inside_word': 1, 'after_hyphen': 1, 'beside_space': 1, 'after_line_end_hyphen': 1}
+    assert ver['split_words']['marks'] == log['split_words']['marks'] and ver['split_words']['compounds'] == 1
+
+
+def test_verify_catches_a_tampered_compound(tmp_path):
+    """A compound's Span whose spoken text drops the hyphen ("thirtyone") changes a word: verify's check fails it."""
+    from test_heading_spoken import _tampered, _objs
+    src = hyphenpdf.build(str(tmp_path / 'ht.pdf'), [{'raw': ['(The thirty-) Tj', *SOFT_BACK, '(one poems.) Tj']}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    def dropped(pdf):
+        for o in _objs(pdf, lambda o: str(o.get('/ActualText', '')) == 'thirty-one'): o.ActualText = pikepdf.String('thirtyone')
+    v = _tampered(tmp_path, src, out, 'dropped', dropped)['split_words']
+    assert v['mismatches'] == 1 and not v['all_match'] and v['compounds'] == 0, v
+
+
+# ------------------------------------------------------------------ a word never crosses a line (teika PDF 11, the final listen)
+def test_word_at_a_paragraph_end_is_not_glued_to_the_next_line(tmp_path):
+    """teika PDF 11: "and Lit er a ture." ends a paragraph and "At Montana …" starts the next, with no space character
+    between the lines. The finder read "Lit er a ture.At" as one word, found its pieces under two tags and left it as
+    printed, and NVDA read it in pieces. The word stops at the line change and is joined."""
+    word = {'raw': ['(and Lit) Tj', *SOFT_BACK, '(er) Tj', *SOFT_BACK, '(a) Tj', *SOFT_BACK, '(ture.) Tj']}
+    src = hyphenpdf.build(str(tmp_path / 'pe.pdf'), [word, 'NL', {'text': 'At Montana State.', 'parent': 'P1'}] + TAIL,
+                          parents={'P1': {'S': 'P', 'in': None}})
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['Literature.']
+    check(log, ver, 1, words=1)
+
+
+def test_word_at_a_line_end_inside_one_paragraph_is_not_glued_to_the_next_line(tmp_path):
+    """The same lines under one tag: the next line's first word is not taken into the joined word ("Literature.At")."""
+    word = {'raw': ['(and Lit) Tj', *SOFT_BACK, '(er) Tj', *SOFT_BACK, '(a) Tj', *SOFT_BACK, '(ture.) Tj']}
+    src = hyphenpdf.build(str(tmp_path / 'pl.pdf'), [word, 'NL', {'text': 'At Montana State.'}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['Literature.']
+    check(log, ver, 1, words=1)
+
+
+def test_a_space_at_the_run_edge_stays_in_the_spoken_text(tmp_path):
+    """teika PDF 11's running head: the folio "x" in its own run, then the run " Acknowl edgments", which starts with a space.
+    The joined word's Span takes in the whole run, so its spoken text keeps that space (" Acknowledgments"): without it
+    a screen reader reads "xAcknowledgments". Likewise a space at the run's end."""
+    src = hyphenpdf.build(str(tmp_path / 'ed.pdf'), [{'text': 'x'}, {'raw': ['( Acknowl) Tj', *SOFT_BACK, '(edgments) Tj']}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == [' Acknowledgments']
+    check(log, ver, 1)
+    src = hyphenpdf.build(str(tmp_path / 'et.pdf'), [{'raw': ['(Japa) Tj', *SOFT_BACK, '(nese ) Tj']}, {'text': 'poets wrote.'}] + TAIL)
+    out, log, ver = apply_verify(tmp_path, src)
+    assert [s[0] for s in spans(out)] == ['Japanese ']
+    check(log, ver, 1)
