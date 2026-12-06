@@ -1674,6 +1674,27 @@ def mark_untaggable(items, ut):
             else: c.pop(k_, None)
         c['ptag'] = max((c.get('places') or 0) - len(lst) - len(jn), 0)
 
+def mark_correction_untaggable(items, ai_wo, ut):
+    """#215: mark newly added "Found in Corrections" rows against ut['runs'] (no extra tag-tree walk), updating
+    ut['rows'] for their form keys and calling mark_untaggable."""
+    runs = (ut or {}).get('runs') or {}
+    rows_map = ut.setdefault('rows', {}) if isinstance(ut, dict) else {}
+    lp = (ai_wo or {}).get('language_parts') or {}
+    rows_of = collections.defaultdict(list)
+    for pg, segs, fi in langreq.rows(lp): rows_of[fi].append((pg, segs))
+    for it in items or []:
+        if it.get('kind') != LANG_KIND: continue
+        c = it.get('context') or {}; key = c.get('form_key')
+        fi = (it.get('loc') or [None, None, None])[2]
+        if not key or not isinstance(fi, int): continue
+        lst = []
+        for pg, segs in rows_of.get(fi, []):
+            hit = next((runs[(pg, sg[0])] for sg in segs if (pg, sg[0]) in runs), None)
+            if hit: lst.append({'id': langreq.row_id(pg, segs), 'page': pg, 'why': hit})
+        if lst: rows_map[key] = lst
+        else: rows_map.pop(key, None)
+    mark_untaggable(items, ut)
+
 def corrections_now(run_dir):
     """#215: the run's corrections of the OCR text as {page: {text, base}} (run_dir/_intake/intake.json, review/ocr.py),
     the ones apply.py attaches at Finish."""

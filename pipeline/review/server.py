@@ -219,7 +219,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
         except Exception: found = []                  # the rows are a help, never a reason the page can't open
         core.add_correction_rows(ai, found)
         new = core.correction_items(ai, digest) if found else []
-        core.mark_untaggable(new, untag); data['items'].extend(new)
+        core.mark_correction_untaggable(new, ai, untag); data['items'].extend(new)
         with form_lock:
             s_ = form_search.pop('s', None)
         if s_ is not None:

@@ -137,9 +137,53 @@ def test_a_saved_correction_lists_its_words_at_once_and_finish_tags_the_decided_
 
 def test_the_page_shows_the_rows_and_counts_only_rows_listed_now():
     """The row's line; a saved correction's answer reloads the section; a choice for a row whose correction was removed
-    stays saved but is not counted (the header's "Languages: n of m decided", the sidebar, the Finish dialog)."""
+    stays saved but is not counted (the header's "Languages: n of m decided", the sidebar, the Finish dialog);
+    progressLang() strips the Languages suffix when LANGS.total drops to 0 (review 03 L3)."""
     src = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "'Found in the correction of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'" in src
     assert "if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);" in src
     assert "return Math.max(0, ((DATA.languages || {}).total || 0) - langDecided());" in src and "const n = langDecided();" in src
+    assert "if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + (LANGS.total ?" in src
     assert 'Acrobat, NVDA and JAWS not yet tested' in src
+
+def test_untaggable_found_in_corrections_row_is_marked_after_save_and_at_startup(tmp_path, monkeypatch):
+    """#215 review 03 M3: a "Found in Corrections" place on a run untag['runs'] knows can't be tagged (here inside a
+    Formula tag) is marked untaggable before Finish, both after POST /ocr-correction and when the server opens with the
+    correction already saved."""
+    import pikepdf, urllib.parse
+    from test_ocr_verdict import intake
+    from test_review_acrobat import call, start
+    monkeypatch.setenv('REVIEW_DRYRUN', 'off'); monkeypatch.setenv('VERAPDF', 'off'); monkeypatch.setenv('OPENROUTER_API_KEY', '')
+    src = page(tmp_path)
+    with pikepdf.open(src, allow_overwriting_input=True) as pk:
+        p_ = pk.Root.StructTreeRoot.K[0].K[0]
+        form = pk.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Formula, P=p_, K=pikepdf.Array([p_.K[7]])))
+        p_.K[7] = form
+        pk.Root.StructTreeRoot.ParentTree.Nums[1][7] = form
+        pk.save(src)
+    run_dir = tmp_path / 'run'; (run_dir / '_intake').mkdir(parents=True)
+    core.save(str(run_dir / '_intake' / 'intake.json'), intake(pages=1))
+    subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(run_dir / '_audit')], check=True, capture_output=True, cwd=PIPE,
+                   env=dict(os.environ, VERAPDF='off'))
+    core.save(str(run_dir / 'workorder.ai.json'), {'schema': 'workorder/0.1', 'language_parts': ai_lp(src)})
+    core.prepare(str(run_dir), src)
+    # 1. After POST /ocr-correction
+    port, t, _ = start(run_dir, monkeypatch, 'mac')
+    try:
+        st, b, _ = call(port, '/ocr-correction', {'page': 1, 'text': FIXED, 'reviewer': 'Kim'})
+        assert st == 200, b
+        st, b, _ = call(port, '/languages.json?group=' + urllib.parse.quote(core.LANG_CORRECTED))
+        by = {r['form']: r for r in json.loads(b)['rows']}
+        assert st == 200 and by['kāne']['ptag'] == 0 and len(by['kāne'].get('untag') or []) == 1, by['kāne']
+        assert by['Onjōji']['ptag'] == 1 and not by['Onjōji'].get('untag'), by['Onjōji']
+        call(port, '/cancel', {})
+    finally: t.join(15)
+    # 2. At startup with the correction already saved
+    port2, t2, _ = start(run_dir, monkeypatch, 'mac')
+    try:
+        st, b, _ = call(port2, '/languages.json?group=' + urllib.parse.quote(core.LANG_CORRECTED))
+        by2 = {r['form']: r for r in json.loads(b)['rows']}
+        assert st == 200 and by2['kāne']['ptag'] == 0 and len(by2['kāne'].get('untag') or []) == 1, by2['kāne']
+        assert by2['Onjōji']['ptag'] == 1 and not by2['Onjōji'].get('untag'), by2['Onjōji']
+        call(port2, '/cancel', {})
+    finally: t2.join(15)
