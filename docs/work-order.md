@@ -122,7 +122,7 @@ spoken text (review 04 L3): the line-end pairs' and split words' own checks cove
 
 A screen reader reads a word broken at a line end ("anthol-" | "ogy") as two words, even where the publisher gave the
 hyphen a silent spoken text. The executor gives each such word one Span over both halves, with the joined word as its
-spoken text ("anthology"), on every book (`apply.py` `op_hyphens`, `lib/hyphens.py`; sponsor checklist 3.3). The spoken
+spoken text ("anthology"), on every PDF (`apply.py` `op_hyphens`, `lib/hyphens.py`). The spoken
 text differs from the print only by the line-end hyphen, which sponsor rule 1 allows, and no AI decides it, so no
 person's approval is needed.
 
@@ -149,17 +149,15 @@ person's approval is needed.
   whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside the line, and the
   words the word list and the book can't tell.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
-  `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left (checklist 3.3's count
-  before and after). `APPLY_HYPHENS=off` turns the step off (measurement only).
+  `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left, before and after. `APPLY_HYPHENS=off` turns the step off (measurement only).
 
 ### Words split by a marked space inside a line
 
 Some publishers draw a space glyph inside a word ("Japa nese", "pre de ces sor") and mark it with silent spoken text (a
 span with spoken text U+00AD), often each piece and the space in a text object of its own. NVDA was heard reading such
-words in pieces (#177, Executor: join words split by a space inside a line for screen readers; sponsor checklist
-3.3–3.5). The executor gives each such word one Span over its pieces with the joined word as its spoken text
-("Japanese"), on every book (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1), so no
-person's approval is needed.
+words in pieces (#177). The executor gives each such word one Span over its pieces with the joined word as its spoken
+text ("Japanese"), on every PDF (`apply.py` `op_split_words`): it differs from print only in spacing (sponsor rule 1),
+so no person's approval is needed.
 - A word to join: a stretch of characters between real (unmarked) white space that holds a marked space with a letter on
   each side, on one line and less than 0.15 em apart (the publisher draws the next letter over the space). A marked space
   after a real space (the start of a word), at a line change, in a table cell or across a real gap is two words, not one.
@@ -190,15 +188,9 @@ person's approval is needed.
 - review.md has one line: "Words split inside a line: N of M words … are given their whole spelling as spoken text",
   with the hyphenated compounds among them, the words left by reason, and how many other marked spaces sit between words.
   `APPLY_SPLITWORDS=off` turns the step off (the final listen's control file); review.md then says the step was off.
-- Two pages of one test PDF, one heard in pieces and one heard whole before this step, carry the same marking: each
-  marked space in a text object of its own, in the same font, with the next letter drawn at the space's own width (a gap
-  of about 0 em). The difference lies in the screen reader, not in the file.
-- The final listen (#177; NVDA in 64-bit Acrobat Reader, with NVDA's Speech Viewer showing what was said) found the
-  publisher's marking read whole for some words and in pieces for others, in one paragraph: "predecessor" whole, "Lit
-  er a ture." in pieces. So the marking alone can't be relied on, and the step is needed. The word heard in pieces was
-  one the step had left as printed: it ends a paragraph, and with no space character before the next line the finder
-  took the next paragraph's first word into it ("Lit er a ture.At"). A word now stops at a line change. A listen to the
-  fixed output heard "Literature." and the running head on that page (a page number, then "Acknowledgments") read whole.
+- Without this step, NVDA (in 64-bit Acrobat Reader) read the publisher's marking whole on some words and in pieces on
+  others, in one paragraph, though every word was marked the same way. So the marking alone can't be relied on. With the
+  step, a listen heard the words whole (#177 has the details).
 - Cost, measured before the build on the most-marked books (`runs/180-heading-spoken-text/m177/`): about 9.5% more apply
   time on performing (2,221 words) and 5.5% on translation, since nearly every such page is already checked for line-end
   pairs.
