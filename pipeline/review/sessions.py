@@ -571,14 +571,30 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
         data = readable(core.prepare, p['dir'], inp)
         items = data['items']; s['items_sha256'] = sha_obj([[it['id'], it['ai']] for it in items])
         start, additions, gaps_ack, missed = {}, [], {}, []
+        dict_rule_draft = None
         if src != 'ai':
             sv = session(R, src)
             start, missed = carry(items, sv.get('decisions'))
             additions = copy.deepcopy(sv.get('additions') or [])
             gaps_ack = {g['id']: g['reason'] for g in (sv.get('review') or {}).get('gaps') or [] if g.get('reason')}
+            dict_rule_draft = copy.deepcopy(sv.get('dictionary_rule')) if isinstance(sv.get('dictionary_rule'), dict) else None
+            if dict_rule_draft is None:                # M4: infer from prior session's reviewed work order if not on session record
+                prev_wo = load(os.path.join(p['sessions'], f'{src}.workorder.json')) or {}
+                pdr = (prev_wo.get('language_parts') or {}).get('dictionary_rule')
+                if isinstance(pdr, dict):
+                    ovs = {}
+                    for i_, f_ in enumerate((prev_wo.get('language_parts') or {}).get('forms') or []):
+                        if isinstance(f_, dict) and f_.get('rule') == 'dictionary' and f_.get('dict_override'):
+                            k_ = f_.get('key') or f'form{i_}'
+                            ovs[k_] = ({'action': 'change', 'lang': f_.get('lang'), **({'places': f_['picked']} if isinstance(f_.get('picked'), list) else {})}
+                                       if f_.get('tag') and f_.get('lang') else {'action': 'untag'})
+                    dict_rule_draft = {'confirmed': bool(pdr.get('confirmed')), 'declined': bool(pdr.get('declined')),
+                                       'lang': pdr.get('lang'), 'overrides': ovs,
+                                       **({'sample_shown': pdr['sample_shown']} if pdr.get('sample_shown') else {})}
         s.update(start=start, start_additions=additions, carried=len(start), not_carried=missed, gaps_ack=gaps_ack)
         save_session(R, s)
         save(p['draft'], {'reviewer': '', 'decisions': page_decisions(start), 'additions': additions,
+                          **({'dictionary_rule': dict_rule_draft} if dict_rule_draft else {}),
                           'saved_at': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')})
     data = load(p['items'])
     if data is None: data = readable(core.prepare, p['dir'], inp)
@@ -620,6 +636,7 @@ def finish_session(R, s, rec):
     for k in ('name', 'notes'): s.pop(k, None)
     s.update(name_notes(draft, s['id']))
     s.update(status='finished', finished=now(), reviewer=v.get('reviewer'), method=v.get('method'), review=v, decisions=dec, additions=adds,
+             **({'dictionary_rule': draft['dictionary_rule']} if isinstance(draft.get('dictionary_rule'), dict) else {}),
              since_start=since, carried=sum(1 for d in dec.values() if d['set_in'] != s['id']),
              ocr_verdict=((intake or {}).get('review') or {}).get('ocr_text_approved') if intake else None,
              **ocr_corrections_at(intake))

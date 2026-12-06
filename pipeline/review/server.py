@@ -318,8 +318,12 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             d = saved.get('decisions') if isinstance(saved.get('decisions'), dict) else {}
             a = [x for x in saved.get('additions') or [] if isinstance(x, dict)] if isinstance(saved.get('additions'), list) else []
             rv = str(saved.get('reviewer') or '').strip()
-            wo = core.apply_decisions(ai, items, d); core.add_entries(wo, a, adds, rv, forms=forms)   # as /keep's build()
-            probs, gaps = core.problems(R, ai, items, d, a, adds, rv, set_in, forms=forms)
+            drs = core.dict_rule_record(saved.get('dictionary_rule'))
+            wo = core.apply_decisions(ai, items, d)
+            if drs is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):
+                core.apply_dictionary_rule(wo, drs, reviewer=rv)
+            core.add_entries(wo, a, adds, rv, forms=forms)   # as /keep's build()
+            probs, gaps = core.problems(R, ai, items, d, a, adds, rv, set_in, forms=forms, dict_state=drs)
             return {'problems': probs, 'gaps': gaps, 'move_previews': core.move_previews(data, d, a, wo)}
         except Exception: return None
 
@@ -538,12 +542,16 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 added_more = (core.added_totals(saved, items, word_search, untag.get('added_more'))
                               if not ocr_only and data.get('word_forms_addable')
                               else {k: dict(v) for k, v in (untag.get('added_more') or {}).items() if isinstance(v, dict)})
+                flt_info = {} if ocr_only else core.language_filter_info(R, run_dir)
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
                          'languages': {**core.language_summary(data['items']),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
                                        'added_more': added_more,                                                   # review 29 N1; UI Fix 3
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
-                                       'unplaced': None if ocr_only else core.unplaced_info(R, run_dir)}}   # by /languages.json; #159, #161
+                                       'unplaced': None if ocr_only else core.unplaced_info(R, run_dir),
+                                       'dictionary_rule': None if ocr_only else core.dictionary_rule_info(ai, R, run_dir, saved=saved),   # #162
+                                       'excluded': flt_info.get('excluded'),                                       # #162
+                                       'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0)}}   # #162
                 boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc, 'reviewer_default': reviewer_default or '',
                                    'check': first_check(), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
                                    'img_sizes': img_sizes()},
@@ -565,6 +573,23 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 keys = [k for k in (q.get('k') or [])[:100] if isinstance(k, str)]
                 return self.send(200, {k: v for k in keys for v in [italic_of(k)] if v})
+            if path == '/dict-sample' and not ocr_only:   # #162: fresh 30-form stratified sample for Dictionary Language Rule
+                from urllib.parse import parse_qs
+                q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+                try: seed = int((q.get('seed') or ['0'])[0])
+                except ValueError: seed = 0
+                return self.send(200, {'sample': core.dictionary_sample(ai, R, run_dir, seed=seed, n=30, search=word_search() if data.get('word_forms_addable') else None)})
+            if path == '/dict-search' and not ocr_only:   # #162: search dictionary-rule forms for per-form overrides
+                from urllib.parse import parse_qs
+                q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+                term = (q.get('q') or [''])[0][:200]
+                return self.send(200, {'rows': core.dictionary_search(ai, term, limit=30)})
+            if path == '/ocr-misreads.json' and not ocr_only:   # #162: paginated Suspected OCR Misreads (c5)
+                from urllib.parse import parse_qs
+                q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+                try: start = max(0, int((q.get('start') or ['0'])[0]))
+                except ValueError: start = 0
+                return self.send(200, core.ocr_misreads_page(R, run_dir, start=start))
             if path == '/lang-places' and not ocr_only:   # round 18: a form's own places, for a person to choose (round 21: any
                 from urllib.parse import parse_qs        #   row but one with the PDF's own tag)
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
@@ -641,6 +666,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
             hba = ({'count': hba['count'], 'sha': hba['sha'][:64]} if isinstance(hba, dict) and isinstance(hba.get('count'), int)   #   by the forms it was given for
                    and not isinstance(hba.get('count'), bool) and isinstance(hba.get('sha'), str) else None)
             bu = core.bulk_undo_record(body.get('bulk_undo'))   # round 34: each group approval's Undo, kept with the draft
+            dr_draft = core.dict_rule_record(body.get('dictionary_rule'))   # #162: book-level Dictionary Language Rule state
             if self.path == '/ocr-verdict':                # on its own, at once; never during or after Finish
                 if not ocr_section(): return self.send(400, {'error': 'This book has no OCR text to review.'})
                 fields = {k: body.get(k) for k in ('verdict', 'reviewer', 'reason', 'pages', 'to')}
@@ -714,13 +740,16 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 core.save(os.path.join(R, 'review_decisions.json'),
                           {'reviewer': reviewer, 'decisions': decisions, 'additions': additions,
                            **({'session_name': name} if name else {}), **({'session_notes': notes} if notes else {}),
-                           **({'held_back_draft': hba} if hba else {}), **({'bulk_undo': bu} if bu else {}), 'saved_at': saved_at})
+                           **({'held_back_draft': hba} if hba else {}), **({'bulk_undo': bu} if bu else {}),
+                           **({'dictionary_rule': dr_draft} if dr_draft else {}), 'saved_at': saved_at})
                 return True
             def build():
                 wo = core.apply_decisions(ai, items, decisions)
+                if dr_draft is not None or ((ai.get('language_parts') or {}).get('dictionary_rule') is not None):
+                    core.apply_dictionary_rule(wo, dr_draft, reviewer=reviewer, date=date)
                 return wo, core.add_entries(wo, additions, adds, reviewer, forms=forms)
             def checked():                              # the check's verdict card by card, and the gaps left after it
-                return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in, forms=forms)
+                return core.problems(R, ai, items, decisions, additions, adds, reviewer, set_in, forms=forms, dict_state=dr_draft)
             if self.path == '/keep':
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: nothing more is kept.'})
@@ -768,7 +797,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 wo = build()[0]
                 probs, gaps = checked()
                 return self.send(200, {'saved': True, 'changes': len(core.diff(ai, wo)), 'problems': probs,
-                                       'gaps': gaps, 'unreviewed': len(core.unreviewed(items, decisions)),
+                                       'gaps': gaps, 'unreviewed': len(core.unreviewed(items, decisions, dict_state=dr_draft, ai_wo=ai)),
                                        'move_previews': core.move_previews(data, decisions, additions, wo)})
             if self.path == '/finish':
                 if not reviewer: return self.send(400, {'error': 'Enter your name as the reviewer first.'})
@@ -778,7 +807,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 probs, open_gaps = checked()
                 if probs['fields'] or probs['conflicts']:      # anything that would be dropped and that a card can fix: not yet
                     return self.send(200, {'finished': False, 'needs': 'invalid', 'error': 'Some choices cannot be applied yet.', 'problems': probs})
-                left = core.unreviewed(items, decisions)
+                left = core.unreviewed(items, decisions, dict_state=dr_draft, ai_wo=ai)
                 if left and not body.get('accept_unreviewed'):
                     return self.send(200, {'finished': False, 'needs': 'unreviewed', 'error': f'{len(left)} items are not reviewed yet.', 'unreviewed': left})
                 wo, refused = build()

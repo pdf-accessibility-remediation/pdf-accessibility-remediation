@@ -1602,9 +1602,19 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
     lp = ai_wo.get('language_parts') or {}
     have = {addform.key(f.get('form')) for f in (lp.get('forms') or []) if isinstance(f, dict)} if langreq.has_forms(lp) else set()
     held = [h for h in (held_back_info(R, run_dir) or {}).get('forms') or [] if isinstance(h, str)]
+    lfi = language_filter_info(R, run_dir) or {}
+    filtered_keys = {addform.key(x.get('form')) for x in (lfi.get('ocr_misreads') or []) if isinstance(x, dict) and x.get('form')}
+    for cat in (lfi.get('excluded') or {}).values():
+        if isinstance(cat, dict):
+            for s in cat.get('sample') or []:
+                if isinstance(s, str): filtered_keys.add(addform.key(s))
     lc = load(os.path.join(R, '_audit', 'lang_candidates.json')) or load(os.path.join(run_dir or R, '_audit', 'lang_candidates.json'))
-    if isinstance(lc, dict):
+    if isinstance(lc, dict) and not lfi:
         held += [f['form'] for f in langreq.forms(lc.get('places') or []) if addform.key(f['form']) not in have]
+    elif isinstance(lc, dict) and lfi:
+        held_keys = {addform.key(h) for h in held}
+        held += [f['form'] for f in langreq.forms(lc.get('places') or [])
+                 if addform.key(f['form']) not in have and addform.key(f['form']) not in filtered_keys and addform.key(f['form']) in held_keys]
     words = {w.get('id'): w for w in digest.get('ocr_words') or [] if isinstance(w, dict)}
     rewritten = {r.get('page') for r in ai_wo.get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)}
     for w in ai_wo.get('ocr_words') or []:
@@ -1731,9 +1741,253 @@ def added_totals(saved, items, search, base_more=None):
         except Exception: pass
     return out
 
-def unreviewed(items, decisions):
-    return [it['id'] for it in items if not (decisions.get(it['id']) or {}).get('status')
-            or (it.get('kind') == LANG_KIND and not group_ok(it, decisions.get(it['id'])))]     # #124: a group approval it doesn't qualify for
+def unreviewed(items, decisions, dict_state=None, ai_wo=None):
+    out = [it['id'] for it in items if not (decisions.get(it['id']) or {}).get('status')
+           or (it.get('kind') == LANG_KIND and not group_ok(it, decisions.get(it['id'])))]     # #124: a group approval it doesn't qualify for
+    dr = ((ai_wo or {}).get('language_parts') or {}).get('dictionary_rule') if isinstance(ai_wo, dict) else None
+    if isinstance(dr, dict):
+        ds = dict_state if isinstance(dict_state, dict) else {}
+        if not (ds.get('confirmed') or ds.get('declined')):
+            out.append('dictionary_rule')
+    return out
+
+
+# ------------------------------------------------------------------ #162 dictionary rule, excluded forms, OCR misreads
+def language_filter_info(R, run_dir=None):
+    """Read excluded forms, suspected OCR misreads, and initial dictionary sample from language_run.json (first review),
+    reviews/_audit/language_filter.json (Review Again, M4), or record.json's language_status fallback."""
+    run_dir = run_dir or R
+    lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json')) or {}
+    lf = load(os.path.join(R, 'reviews', '_audit', 'language_filter.json')) or load(os.path.join(run_dir, 'reviews', '_audit', 'language_filter.json')) or {}
+    rec = load(os.path.join(run_dir, 'record.json')) or {}
+    st = rec.get('language_status') if isinstance(rec.get('language_status'), dict) else {}
+    excl = lr.get('excluded') or lf.get('excluded') or st.get('excluded')
+    mis = lr.get('ocr_misreads') or lf.get('ocr_misreads') or st.get('ocr_misreads')
+    dsamp = ((lr.get('dictionary_rule') or {}).get('sample') if isinstance(lr.get('dictionary_rule'), dict) else None) or lf.get('dictionary_sample')
+    return {'excluded': excl if isinstance(excl, dict) and excl.get('total') else None,
+            'ocr_misreads': mis if isinstance(mis, dict) and mis.get('count') else None,
+            'dictionary_sample': dsamp if isinstance(dsamp, list) else None}
+
+
+def dict_rule_record(x):
+    """Sanitize a browser-submitted dictionary_rule draft state for review_decisions.json."""
+    if not isinstance(x, dict):
+        return None
+    lang = x.get('lang')
+    lang = str(lang).strip()[:64] if isinstance(lang, str) and lang.strip() else None
+    ovs = {}
+    if isinstance(x.get('overrides'), dict):
+        for k, v in list(x['overrides'].items())[:5000]:
+            if not isinstance(k, str) or len(k) > 400 or not isinstance(v, dict):
+                continue
+            act = v.get('action')
+            if act not in ('change', 'untag'):
+                continue
+            ov = {'action': act}
+            if act == 'change' and isinstance(v.get('lang'), str) and v['lang'].strip():
+                ov['lang'] = v['lang'].strip()[:64]
+            if isinstance(v.get('places'), list):
+                ov['places'] = [str(p)[:200] for p in v['places'] if isinstance(p, str)][:2000]
+            ovs[k] = ov
+    out = {'confirmed': bool(x.get('confirmed')), 'declined': bool(x.get('declined')),
+           'lang': lang, 'overrides': ovs}
+    if out['confirmed'] and out['declined']:
+        out['confirmed'] = False
+    if isinstance(x.get('sample_shown'), int) and not isinstance(x.get('sample_shown'), bool) and x['sample_shown'] > 0:
+        out['sample_shown'] = min(x['sample_shown'], 500)
+    return out
+
+
+def dictionary_sample(ai_wo, R, run_dir=None, seed=0, n=30, search=None):
+    """Stratified sample of up to n dictionary-rule word forms for review-page inspection (#162)."""
+    import random
+    lp = (ai_wo or {}).get('language_parts') or {}
+    forms = lp.get('forms') or []
+    dict_idx = [i for i, f in enumerate(forms) if isinstance(f, dict) and f.get('rule') == 'dictionary']
+    if not dict_idx:
+        return []
+    first_pg = {}
+    for pg, _segs, fi in langreq.rows(lp):
+        if fi not in first_pg or pg < first_pg[fi]:
+            first_pg[fi] = pg
+    dict_idx.sort(key=lambda i: (first_pg.get(i, 0), forms[i].get('form') or ''))
+    rng = random.Random(int(seed or 0))
+    if len(dict_idx) <= n:
+        picks = list(dict_idx)
+    else:
+        k = len(dict_idx)
+        bands = [dict_idx[:k // 3], dict_idx[k // 3:2 * k // 3], dict_idx[2 * k // 3:]]
+        picks, seen = [], set()
+        per = max(1, n // 3)
+        for b in bands:
+            if not b:
+                continue
+            for idx_ in rng.sample(b, min(per, len(b))):
+                if idx_ not in seen:
+                    seen.add(idx_); picks.append(idx_)
+        rest = [idx_ for idx_ in dict_idx if idx_ not in seen]
+        if len(picks) < n and rest:
+            picks += rng.sample(rest, min(n - len(picks), len(rest)))
+        picks.sort(key=lambda i: (first_pg.get(i, 0), forms[i].get('form') or ''))
+    ctxs = language_contexts(run_dir or R)
+    saved_samp = {x.get('key'): x.get('context') for x in (language_filter_info(R, run_dir).get('dictionary_sample') or []) if isinstance(x, dict)}
+    out = []
+    for i in picks[:n]:
+        f = forms[i]
+        key = f.get('key') or f'form{i}'
+        ctx = ctxs.get(key) or saved_samp.get(key) or ''
+        if not ctx and search is not None:
+            try:
+                res = search.occurrences(f.get('form') or '')
+                ps = res.get('places') or [] if res.get('state') == 'found' else []
+                if ps and ps[0].get('context'):
+                    c0 = ps[0]['context']
+                    ctx = f'{c0[0]} [{c0[1]}] {c0[2]}'.strip() if isinstance(c0, list) and len(c0) == 3 else str(c0)
+            except Exception:
+                pass
+        out.append({'key': key, 'form': f.get('form') or '', 'places': f.get('places') or 1,
+                    'page': first_pg.get(i), 'context': ctx})
+    return out
+
+
+def dictionary_search(ai_wo, query, limit=30):
+    """Fast substring search across `rule == 'dictionary'` forms in language_parts for per-form overrides (#162)."""
+    from lib import langcands
+    q = langcands.apos_drop(str(query or '').strip().casefold())
+    if not q:
+        return []
+    lp = (ai_wo or {}).get('language_parts') or {}
+    forms = lp.get('forms') or []
+    pages_of = {}
+    hits = []
+    for i, f in enumerate(forms):
+        if not isinstance(f, dict) or f.get('rule') != 'dictionary':
+            continue
+        fm = f.get('form') or ''
+        if q in langcands.apos_drop(fm.casefold()):
+            hits.append((i, f))
+            if len(hits) >= limit:
+                break
+    hit_set = {i for i, _ in hits}
+    if hit_set:
+        for pg, _segs, fi in langreq.rows(lp):
+            if fi in hit_set:
+                pages_of.setdefault(fi, set()).add(pg)
+    return [{'key': f.get('key') or f'form{i}', 'form': f.get('form') or '', 'places': f.get('places') or 1,
+             'pages': sorted(pages_of.get(i) or [])[:6], 'lang': f.get('lang')} for i, f in hits]
+
+
+def dictionary_rule_info(ai_wo, R, run_dir=None, saved=None):
+    """Review-page view of the book-level Dictionary Language Rule (#162), or None when absent."""
+    lp = (ai_wo or {}).get('language_parts') or {}
+    dr = lp.get('dictionary_rule')
+    if not isinstance(dr, dict):
+        return None
+    sd = (saved or {}).get('dictionary_rule') if isinstance(saved, dict) else None
+    sd = sd if isinstance(sd, dict) else {}
+    lang = sd.get('lang') if 'lang' in sd else dr.get('lang')
+    confirmed = bool(sd.get('confirmed')) if 'confirmed' in sd else bool(dr.get('confirmed'))
+    declined = bool(sd.get('declined')) if 'declined' in sd else bool(dr.get('declined'))
+    overrides = sd.get('overrides') if isinstance(sd.get('overrides'), dict) else {}
+    fi = language_filter_info(R, run_dir)
+    sample = fi.get('dictionary_sample') or dictionary_sample(ai_wo, R, run_dir, seed=0, n=30)
+    return {
+        'scope': dr.get('scope') or 'entries',
+        'lang': lang,
+        'lang_name': langtag.name(lang) if lang else None,
+        'custom': bool(lang and not langtag.valid_part(lang) and langtag.registered(lang)),
+        'confirmed': confirmed,
+        'declined': declined,
+        'brackets_ai': bool(dr.get('brackets_ai')),
+        'forms': int(dr.get('forms') or sum(1 for f in lp.get('forms') or [] if isinstance(f, dict) and f.get('rule') == 'dictionary')),
+        'places': int(dr.get('places') or 0),
+        'exceptions': dr.get('exceptions') or {},
+        'sample': sample[:30],
+        'overrides': overrides,
+        'sample_shown': int(sd.get('sample_shown') or len(sample[:30]) or 30),
+    }
+
+
+def apply_dictionary_rule(wo, dict_state, reviewer=None, date=None):
+    """Apply the reviewer's Dictionary Language Rule confirmation/decline/overrides onto wo['language_parts'] (#162).
+    Fail-closed (H3): unconfirmed or declined forms always carry tag=False."""
+    lp = (wo or {}).get('language_parts')
+    if not isinstance(lp, dict) or not isinstance(lp.get('dictionary_rule'), dict):
+        return
+    dr = lp['dictionary_rule']
+    ds = dict_state if isinstance(dict_state, dict) else {}
+    raw_lang = ds.get('lang') if 'lang' in ds else dr.get('lang')
+    lang = None
+    custom = False
+    if isinstance(raw_lang, str) and raw_lang.strip():
+        cand = langtag.without_suppressed_script(langtag.shortest(raw_lang.strip()) or raw_lang.strip())
+        if langtag.valid_part(cand):
+            lang = cand
+        else:
+            c2 = langtag.custom(raw_lang.strip())
+            if c2 and langtag.registered(c2):
+                lang = c2; custom = True
+    confirmed = bool(ds.get('confirmed')) and not bool(ds.get('declined')) and bool(lang)
+    declined = bool(ds.get('declined'))
+    overrides = ds.get('overrides') if isinstance(ds.get('overrides'), dict) else {}
+    dr['lang'] = lang
+    dr['custom'] = custom
+    dr['confirmed'] = confirmed
+    dr['declined'] = declined
+    if confirmed or declined:
+        if reviewer: dr['by'] = reviewer.strip()
+        if date: dr['date'] = date
+    if ds.get('sample_shown'):
+        dr['sample_shown'] = int(ds['sample_shown'])
+    forms = lp.get('forms') or []
+    ov_count = 0
+    for i, f in enumerate(forms):
+        if not isinstance(f, dict) or f.get('rule') != 'dictionary':
+            continue
+        key = f.get('key') or f'form{i}'
+        ov = overrides.get(key)
+        if isinstance(ov, dict) and ov.get('action') in ('change', 'untag'):
+            ov_count += 1
+            f['dict_override'] = True
+            if ov['action'] == 'untag':
+                f['tag'] = False; f['decided'] = 'untagged'; f.pop('picked', None)
+            else:
+                ol = str(ov.get('lang') or '').strip()
+                oc = langtag.without_suppressed_script(langtag.shortest(ol) or ol)
+                if langtag.valid_part(oc):
+                    f['lang'] = oc; f['tag'] = True; f['decided'] = 'changed'; f.pop('custom', None)
+                else:
+                    c2 = langtag.custom(ol)
+                    if c2 and langtag.registered(c2):
+                        f['lang'] = c2; f['tag'] = True; f['decided'] = 'changed'; f['custom'] = True
+                    else:
+                        f['tag'] = False; f['decided'] = 'untagged'
+                if isinstance(ov.get('places'), list) and f.get('tag'):
+                    mine = {langreq.row_id(pg_, sg_) for pg_, sg_, fi_ in langreq.rows(lp) if fi_ == i}
+                    pk = sorted({y for x in ov['places'] if isinstance(x, str) for y in x.split(';')} & mine)
+                    if pk and len(pk) < len(mine): f['picked'] = pk
+                    elif not pk: f['tag'] = False; f['decided'] = 'untagged'; f.pop('picked', None)
+                    else: f.pop('picked', None)
+        else:
+            f.pop('dict_override', None); f.pop('picked', None)
+            if confirmed:
+                f['lang'] = lang; f['tag'] = True; f['decided'] = 'tagged'
+                if custom: f['custom'] = True
+                else: f.pop('custom', None)
+            elif declined:
+                f['tag'] = False; f['decided'] = 'untagged'
+            else:
+                f['lang'] = lang; f['tag'] = False; f.pop('decided', None)
+    dr['overrides'] = ov_count
+
+
+def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE):
+    """Paginated slice of Suspected OCR Misreads (c5) for the review page's informational fold (#162)."""
+    mis = language_filter_info(R, run_dir).get('ocr_misreads')
+    if not mis or not mis.get('count'):
+        return {'total': 0, 'listed': 0, 'start': 0, 'rows': []}
+    rows = mis.get('forms') or []
+    return {'total': int(mis['count']), 'listed': len(rows), 'start': start, 'rows': rows[start:start + n]}
 
 # ------------------------------------------------------------------ gaps
 def _level(style, wo, styles):
@@ -2047,7 +2301,7 @@ def languages():
     named = {**langtag.NAMES, 'en-US': 'English (US)', 'en-GB': 'English (UK)'}
     return sorted(([t, n] for t, n in named.items()), key=lambda x: x[1])
 
-def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=None, forms=None):
+def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=None, forms=None, dict_state=None):
     """The check's verdict on the reviewed order, card by card, and the gaps left after it: ({fields, conflicts, unplaced}, gaps).
     The order is built as for Finish (apply_decisions, add_entries), each entry marked with its card first, then checked.
       fields:    [{card, why, fix, origin, parts?}]  a card whose own value fails a rule (parts: which of a move's page boxes)
@@ -2064,6 +2318,8 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
         except (KeyError, IndexError, TypeError): x = None
         if isinstance(x, dict): x['_card'] = it['id']
     wo = apply_decisions(marked, items, decisions)
+    if dict_state is not None or ((ai_wo.get('language_parts') or {}).get('dictionary_rule') is not None):
+        apply_dictionary_rule(wo, dict_state, reviewer=reviewer)
     refused = add_entries(wo, additions, adds, reviewer, mark=True, forms=forms)
     ids = {it['id'] for it in items} | {f'add:{a.get("kind")}:{a.get("target")}' for a in additions or [] if isinstance(a, dict)}
     moves, tables = list(readorder.moves(wo)), list(wo.get('tables') or [])
@@ -2242,6 +2498,13 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
                else held_back.get('accepted'))
         if acc:
             lang = {**(lang or {'forms': 0, 'approved': 0, 'changed': 0, 'rejected': 0, 'not_reviewed': 0}), 'held_back_accepted': acc}
+    dr_ = ((wo.get('language_parts') or {}).get('dictionary_rule')) if isinstance(wo.get('language_parts'), dict) else None
+    if isinstance(dr_, dict):                          # #162 (H3): always write review['language'] even when 0 AI rows (e.g., DR-42)
+        dr_rec = {'status': 'confirmed' if dr_.get('confirmed') else 'declined' if dr_.get('declined') else 'unconfirmed',
+                  'lang': dr_.get('lang'), 'scope': dr_.get('scope'), 'forms': dr_.get('forms', 0), 'places': dr_.get('places', 0),
+                  'overrides': dr_.get('overrides', 0), 'sample_shown': dr_.get('sample_shown'),
+                  'by': dr_.get('by') or reviewer.strip(), 'date': dr_.get('date') or date}
+        lang = {**(lang or {'forms': 0, 'approved': 0, 'changed': 0, 'rejected': 0, 'not_reviewed': 0}), 'dictionary_rule': dr_rec}
     v = {'reviewer': reviewer.strip(), 'date': date, 'recorded': datetime.datetime.now().isoformat(timespec='seconds'), 'method': method,
          **({'language': {**lang, 'reviewer': reviewer.strip(), 'date': date}} if lang else {}),
          'changes': changes, 'dropped_on_check': dropped,
