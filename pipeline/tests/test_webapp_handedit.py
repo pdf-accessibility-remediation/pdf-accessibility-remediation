@@ -247,10 +247,10 @@ def test_a_log_that_cannot_be_written_never_stops_the_download(mapp):
 
 def test_a_cleared_book_is_never_brought_back_or_started(setup):
     s = settings(setup); R = finished_run(setup); upload(setup)
-    (R / 'release').mkdir(); (R / 'release' / 'cleared.json').write_text(json.dumps({'state': 'done'}))   # "Clear This Book's Files"
+    (R / 'release').mkdir(); (R / 'release' / 'cleared.json').write_text(json.dumps({'state': 'done'}))   # "Clear This PDF's Files"
     with pytest.raises(ValueError, match='were cleared'): runs.start_bring_back(s, 'book/r1', str(R), 'edited.pdf', 'Pat', 'n')
     with pytest.raises(ValueError, match='were cleared'): runs.resume_bring_back(s, 'book/r1', str(R), 'cold')
-    assert "s.cleared ? ' · this book\\'s files were cleared, so it can\\'t be started'" in src('webapp/panel.js')     # and the panel offers no Start
+    assert "s.cleared ? ' · this PDF\\'s files were cleared, so it can\\'t be started'" in src('webapp/panel.js')     # and the panel offers no Start
 
 # ------------------------------------------------------------------ the upload (POST /api/run/<run>/upload, raw PDF bytes)
 def put(port, path, data, name='edited.pdf', ctype='application/pdf', length=None, origin=None, ours=True):

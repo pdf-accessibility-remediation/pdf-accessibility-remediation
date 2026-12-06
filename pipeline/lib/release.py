@@ -261,7 +261,7 @@ def mirror(rel, cur):
 
 # ------------------------------------------------------------------ removed PDFs ("Clean Up Space", review/prune.py)
 def cleared(R):
-    """release/cleared.json when this book's working files were cleared or are being cleared (#45, review/clear.py), else
+    """release/cleared.json when this PDF's working files were cleared or are being cleared (#45, review/clear.py), else
     None. Read in either state: `planned` already means read only (03 §10)."""
     p = os.path.join(R, 'release', 'cleared.json')
     try: d = _json(p, None)

@@ -156,7 +156,7 @@ Where the items go, and how whoever looks after the app can put one back by hand
 
 ## Clearing a shipped PDF
 
-After a PDF has shipped and its record ZIP was downloaded, its run page may offer **Clear This Book's Files** to free space. It is optional, never suggested: see [Accessibility evaluation and release](shipping.md#clearing-a-shipped-book). It keeps the run's own original PDF (`source/`): a cleared run still holds the full PDF it was made from.
+After a PDF has shipped and its record ZIP was downloaded, its run page may offer **Clear This PDF's Files** to free space. It is optional, never suggested: see [Accessibility evaluation and release](shipping.md#clearing-a-shipped-book). It keeps the run's own original PDF (`source/`): a cleared run still holds the full PDF it was made from.
 
 ## For developers
 

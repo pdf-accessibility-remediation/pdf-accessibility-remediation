@@ -340,7 +340,7 @@ function handEditBlock(s) {
     h += '<ul>' + he.children.map(c => '<li><b>' + esc(c.label) + '</b> · ' + esc(c.state) +
       (c.base ? ' · edit of the ' + (c.base === 'original' ? 'original' : 'result') : '') + (c.by ? ' · ' + esc(c.by) : '') + (c.when ? ', ' + esc(fmtDay(c.when)) : '') + (c.note ? ' · “' + esc(c.note) + '”' : '') +
       (c.url ? ' · <a href="' + esc(c.url) + '">Open</a>' : '') +
-      (c.state === 'not started' ? (s.cleared ? ' · this book\'s files were cleared, so it can\'t be started' : c.startable ? ' <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start This Copy</button>'
+      (c.state === 'not started' ? (s.cleared ? ' · this PDF\'s files were cleared, so it can\'t be started' : c.startable ? ' <button type="button" id="pp-start-' + esc(c.label) + '" data-act="bring-start" data-label="' + esc(c.label) + '">Start This Copy</button>'
                                                 : ' · brought back for the full pipeline (a paid AI call): start it in a terminal') : '') + '</li>').join('') + '</ul>';
   return h;
 }
@@ -439,22 +439,22 @@ function pruneDlg(p, opener) {                                    // a checkbox 
     d.showModal(); $('pp-prune-0').focus();
   });
 }
-// "Clear This Book's Files" (#45): only here, only once its gate is open (a shipped book whose record ZIP was downloaded);
+// "Clear This PDF's Files" (#45): only here, only once its gate is open (a shipped book whose record ZIP was downloaded);
 // never prompted or suggested anywhere else. The dialog says what goes and what stays, and asks for a name and CLEAR.
 function clearBlock(s) {
   if (!s.clear) return '';
-  return '<div class="pp-row"><button type="button" id="pp-clear" data-act="clear">Clear This Book\'s Files</button></div>';
+  return '<div class="pp-row"><button type="button" id="pp-clear" data-act="clear">Clear This PDF\'s Files</button></div>';
 }
 function clearDlg(c, opener) {
   return new Promise(res => {
     const d = $('pp-dlg');
-    d.innerHTML = '<h2 id="pp-dlg-h">Clear This Book\'s Files</h2>' + (c.resume ? '<p>Clearing stopped partway; this finishes it.</p>' : '') +
-      '<p>Deletes the working files this book no longer needs now that it has shipped' + (c.shipment ? ' (Shipment ' + esc(c.shipment) + ')' : '') + ', to free up space:</p><ul>' +
+    d.innerHTML = '<h2 id="pp-dlg-h">Clear This PDF\'s Files</h2>' + (c.resume ? '<p>Clearing stopped partway; this finishes it.</p>' : '') +
+      '<p>Deletes the working files this PDF no longer needs now that it has shipped' + (c.shipment ? ' (Shipment ' + esc(c.shipment) + ')' : '') + ', to free up space:</p><ul>' +
       c.goes.map(g => '<li>' + esc(g.what) + ' · ' + esc(g.size) + '</li>').join('') + '</ul><p>Kept: every record (the decisions, the reviews, the evaluation, ' +
-      'the reports), the shipped copy with its report, and the original PDF. Afterwards this book can\'t be reviewed or changed here; a new run of it can.</p>' +
+      'the reports), the shipped copy with its report, and the original PDF. Afterwards this PDF can\'t be reviewed or changed here; a new run of it can.</p>' +
       '<p><label for="pp-clear-by">Your Name</label><br><input type="text" id="pp-clear-by" autocomplete="name"></p>' +
       '<p><label for="pp-clear-ok">Type ' + esc(c.confirm) + ' to Confirm</label><br><input type="text" id="pp-clear-ok" autocomplete="off" spellcheck="false"></p>' +
-      '<p>This can\'t be undone.</p><p id="pp-clear-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Clear This Book\'s Files</button>' +
+      '<p>This can\'t be undone.</p><p id="pp-clear-err" class="pp-warn-t" role="alert"></p><div><button type="button" class="pp-primary" value="yes">Clear This PDF\'s Files</button>' +
       '<button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = v => { d.close(); ($(id) || opener).focus(); res(v); };
     d.querySelector('button[value=no]').addEventListener('click', () => done(null));
@@ -875,13 +875,13 @@ function render() {
     h += '<p><b>OCR Verdict Recorded:</b> ' + esc(s.ocr.verdict || 'a new verdict') + '. The report below was made before it.</p>' +
       '<div class="pp-row"><button type="button" class="pp-primary" id="pp-show" data-act="reload">Show the Updated Report</button></div>';
   if (s.cleared) h += '<div class="pp-msg pp-okmsg pp-cleared"><span class="pp-msg-t">' + (s.cleared.state === 'done' ?
-      'This book\'s working files were cleared on ' + esc(s.cleared.day) + (s.cleared.shipment ? ' after it shipped as Shipment ' + esc(s.cleared.shipment) : '') +
+      'This PDF\'s working files were cleared on ' + esc(s.cleared.day) + (s.cleared.shipment ? ' after it shipped as Shipment ' + esc(s.cleared.shipment) : '') +
       ' (' + esc(s.cleared.mb) + ' MB freed). Its records and the shipped copy are kept; to work on it again, start a new run of the book from the home page.'
-      : 'Clearing this book\'s files stopped partway. "Clear This Book\'s Files" finishes it.') + '</span></div>';
+      : 'Clearing this PDF\'s files stopped partway. "Clear This PDF\'s Files" finishes it.') + '</span></div>';
   if (s.replay) h += '<p>A new run of this book from its saved AI reply can be made instead (free, no AI request; it runs on today\'s pipeline, so it is not a review of this result).</p>' +
     '<div class="pp-row"><button type="button" id="pp-replay" data-act="replay">New Run from the Saved Reply</button></div>';
   // #203: grouped by task: the review, the edited copies, the history, the space used. A cleared book (done or partway)
-  // shows no review buttons: the server refuses them all (S.CLEARED) until "Clear This Book's Files" is finished
+  // shows no review buttons: the server refuses them all (S.CLEARED) until "Clear This PDF's Files" is finished
   const acts = s.cleared ? '' : actions(s), copies = bringBlock(s) + handEditBlock(s), space = (s.cleared ? '' : pruneBlock(s)) + clearBlock(s);
   h += jobsBlock(s) + (acts ? '<h3 id="pp-g-review">Review</h3>' + acts : '') + (copies ? '<h3 id="pp-g-copies">Edited Copies</h3>' + copies : '') +
     historyBlock(s) + (space ? '<h3 id="pp-g-space">Space Used</h3>' + space : '');
@@ -903,7 +903,7 @@ box.addEventListener('click', async e => {
     const r = (st.sessions || []).find(x => String(x.id) === b.dataset.id); if (!r) return;
     return notesBox(tc('Notes: ' + r.label) + (r.name ? ' · ' + r.name : ''), r.notes || '', b, String(r.id));
   }
-  if (act === 'clear') {                                         // "Clear This Book's Files": then the home page
+  if (act === 'clear') {                                         // "Clear This PDF's Files": then the home page
     const c = st.clear; if (!c) return;
     const v = await clearDlg(c, b); if (!v) return;
     try {

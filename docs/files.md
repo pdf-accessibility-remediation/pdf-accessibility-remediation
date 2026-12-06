@@ -69,7 +69,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
-| `review/clear.py` | "Clear This Book's Files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-book)) |
+| `review/clear.py` | "Clear This PDF's Files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-book)) |
 | `review/prune.py` | "Clean Up Space": which previous versions' PDFs can go (never the current version, the AI's own, an evaluated or a shipped one), and their removal under `reviews/.lock` and the record lock, recorded in `release/removed.json`. `review_workorder.py --remove-older-pdfs` is its command line |
 | `webapp/` | The app's core parts (see [webapp/](#webapp)) |
 | `webapp/home.py`, `webapp/home.js` | The home page ([Finding your way](home-workspace.md#the-home-page)): the PDFs, runs in progress, My Workspace (cached in `runs/.app/home-index.json`), the "Upload a PDF" drop zone, the "⋯" menus and Edit Name in place, and the app bar on every page but the home page |
@@ -405,6 +405,6 @@ Clearing a shipped PDF removes the PDFs and images there, and keeps every `.json
 
 **`uploads/`** (repository root, git-ignored) holds the PDFs added with **Upload a PDF** and not used yet, each with a `<name>.json` note.
 
-**A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear This Book's Files".
+**A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear This PDF's Files".
 
 A run's `_intake/languages.json` is intake's `--languages` result. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96).

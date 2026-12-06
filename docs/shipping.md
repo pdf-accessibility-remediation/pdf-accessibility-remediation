@@ -166,7 +166,7 @@ Its dialog explains: "Deletes the PDF files of the previous versions you select 
 
 **Clearing is optional.** A shipped PDF that is never cleared stays a full run, reachable from the home page at any time: **Review Again**, a newer version shipping as Shipment N+1, withdrawal, the downloads and the evaluation all keep working.
 
-**Clear This Book's Files** is offered only on the run page, and only once its gate is open. The home page never prompts for it, counts it, highlights it or lists it as a to-do, and no status or message suggests that a shipped PDF should be cleared.
+**Clear This PDF's Files** is offered only on the run page, and only once its gate is open. The home page never prompts for it, counts it, highlights it or lists it as a to-do, and no status or message suggests that a shipped PDF should be cleared.
 
 **The gate** is open when:
 - the PDF is **Shipped**: its current PDF, hashed now, has a live (not withdrawn) shipment's hash
@@ -190,11 +190,11 @@ Only PDFs and images at named places, never a whole folder:
 - all of `release/shipped/NNN/`
 - the original in `samples/` or `uploads/`, which is never touched, and the run's own original PDF (`source/`)
 
-A clear that stopped partway shows on the run page, and **Clear This Book's Files** finishes it: each file still there is deleted only when it is the one planned; one that changed is kept and named.
+A clear that stopped partway shows on the run page, and **Clear This PDF's Files** finishes it: each file still there is deleted only when it is the one planned; one that changed is kept and named.
 
 ### After clearing, the run is read only
 
-From the app and the terminal alike, these are refused ("This book's working files were cleared after it shipped …"): Review Again, Apply, an OCR verdict, the evaluation's Record, Mark as Shipped, Clean Up Space, and New Run from the Saved Reply.
+From the app and the terminal alike, these are refused ("This PDF's working files were cleared after it shipped …"): Review Again, Apply, an OCR verdict, the evaluation's Record, Mark as Shipped, Clean Up Space, and New Run from the Saved Reply.
 
 - Withdrawing a shipment still works.
 - **Available Downloads** lists the shipped copies (built from `release/shipped/NNN/`) and no current version.

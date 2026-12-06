@@ -502,7 +502,7 @@ def make(s, setup, code=None):
                 return
             if segs[-1] not in ('clear', 'stop', 'stop-other') and REL.cleared(R):   # a cleared book is read only (#45): its own words first
                 return self.send(409, {'error': S.CLEARED})
-            if segs[-1] == 'clear':                             # "Clear This Book's Files" (#45): review/clear.py, its locks and its gate
+            if segs[-1] == 'clear':                             # "Clear This PDF's Files" (#45): review/clear.py, its locks and its gate
                 from review import clear as CL
                 def busy():                                     # read under the dispatch lock while reviews/.lock is held (03 §10)
                     with jobs.locked(J): return jobs.busy(J, run, R)

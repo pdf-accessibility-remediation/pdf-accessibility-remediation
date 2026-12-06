@@ -399,7 +399,7 @@ def resume_bring_back(s, run, R, label):
     terminal command. The label must be one of this run's children; it is never used as a path on its own."""
     rec = load(os.path.join(R, 'record.json'))
     if not rec: raise ValueError('This run is not finished.')
-    if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so an edited copy can\'t be compared with its result.')
+    if REL.cleared(R): raise ValueError('This PDF\'s working files were cleared, so an edited copy can\'t be compared with its result.')
     kid = next((c for c in (hand_edits(s, R, rec) or {}).get('children') or [] if c['label'] == label), None)
     if not kid: raise ValueError('No edited copy of this run has that name.')
     if kid['state'] != 'not started': raise ValueError(f'"{label}" is {kid["state"]}: there is nothing to start.')
@@ -425,7 +425,7 @@ def start_bring_back(s, run, R, name, by, note, base='output'):
     dialog, before anything runs."""
     rec = load(os.path.join(R, 'record.json'))
     if not rec: raise ValueError('This run is not finished: bring an edited PDF back to a finished run.')
-    if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so an edited copy can\'t be compared with its result.')
+    if REL.cleared(R): raise ValueError('This PDF\'s working files were cleared, so an edited copy can\'t be compared with its result.')
     from . import manualpage as MP
     ds = MP.disk_state(R, rec)
     if ds['missing']: raise ValueError('This run\'s remediated PDF is missing, so an edited copy can\'t be compared with it.')
@@ -466,7 +466,7 @@ def cleared_view(R):
             'mb': round((c.get('freed_bytes') or 0) / 1e6, 1)}
 
 def clear_offer(s, run, R, rec, al=None):
-    """"Clear This Book's Files" (#45, review/clear.py): offered only when its gate is open (never prompted elsewhere), with
+    """"Clear This PDF's Files" (#45, review/clear.py): offered only when its gate is open (never prompted elsewhere), with
     what goes and what stays in words and sizes. Hashes come from the app's display cache; the clear itself hashes afresh
     (and reads the jobs afresh). al: the jobs as the page already read them (#93)."""
     from review import clear as CL
@@ -808,7 +808,7 @@ def start_ai_check(s, run, R, step, body=None):
     from . import spend as SP
     if not EL.waiting(R) or not isinstance(EL.hand_edit(R), dict): raise ValueError('The AI check is for a PDF brought back from a hand edit that waits for its review.')
     if os.path.isfile(os.path.join(R, 'review.json')): raise ValueError('The review is finished: the AI check comes before it.')
-    if REL.cleared(R): raise ValueError('This book\'s working files were cleared, so the edit can\'t be checked.')
+    if REL.cleared(R): raise ValueError('This PDF\'s working files were cleared, so the edit can\'t be checked.')
     if step in ('ask-estimate', 'ask'):                                   # #179: the reviewer's requests, after a finished check
         from lib import hecheck
         try: asks, refused = hecheck.clean_asks((body or {}).get('asks'), hecheck.saved(R))

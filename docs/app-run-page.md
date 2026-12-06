@@ -20,7 +20,7 @@ The panel shows, in this order (#203):
 - **Review:** the review buttons (below).
 - **Edited Copies:** **Bring Back an Edited PDF** and the copies made from this run (see [Bring Back an Edited PDF](#bring-back-an-edited-pdf)).
 - **Session History,** newest first (see [Session History](#session-history)).
-- **Space Used:** **Clean Up Space** and **Clear This Book's Files**, when they apply (see [Downloads, shipping and clearing](shipping.md#clean-up-space)).
+- **Space Used:** **Clean Up Space** and **Clear This PDF's Files**, when they apply (see [Downloads, shipping and clearing](shipping.md#clean-up-space)).
 
 A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** under the evaluation, and **Mark as Shipped** once the PDF can ship. The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
 
@@ -77,7 +77,7 @@ The new run is made beside this one, with no AI call ($0), and this run is not c
 
 It is refused, with the reason in the dialog, when:
 - the file is not a PDF, or is larger than `upload_max_mb`
-- this PDF's working files were cleared (**Clear This Book's Files**): there is no result to compare it with (the button is not shown then, nor while a job runs or a review page is open)
+- this PDF's working files were cleared (**Clear This PDF's Files**): there is no result to compare it with (the button is not shown then, nor while a job runs or a review page is open)
 - it is the same file as the result
 - the run's own PDF was changed after the run made it, or is missing (the button is not shown in either case, #203)
 - a name or note is missing, or longer than one line of 200 characters
