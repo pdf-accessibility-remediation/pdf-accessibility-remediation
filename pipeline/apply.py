@@ -3772,7 +3772,7 @@ def cjk_page_reading(it, page):
             if not (cjkocr.CJK.search(core) or cjkocr.CJK.search(nw)): skipped_latin += 1; continue   # only CJK words: the reading's
                                                      #   other words (quotes straightened, Markdown asterisks, a quote read as a
                                                      #   note number: Sample T38) keep the OCR text, never AI-written Latin
-            if not cjkocr.keeps_print(core, nw): kept_mixed.append([core, nw]); continue   # review 10 F4: inside a CJK word, only
+            if not cjkocr.keeps_print(core, nw, line=reading): kept_mixed.append([core, nw]); continue   # review 10 F4, 12 F15: inside a CJK word, only
             ckey, idx, _t = cand[ci]                 #   its CJK characters change ("“Tang唐”", "首都3" keep their quotes and digits)
             wrap[ckey][idx] = (nw + (' ' if w.endswith(' ') else '')) or ' '
             changes.append([core, nw]); n_chars += cjkocr.lev(core, nw)

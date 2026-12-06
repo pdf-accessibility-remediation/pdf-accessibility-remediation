@@ -349,25 +349,31 @@ def test_the_audit_also_lists_the_pages_the_cjk_stop_named(tmp_path):
     pr = json.load(open(A2 / 'page_reads.json'))
     assert [(p['page'], p['kind'], p.get('cjk_stop')) for p in pr['pages']] == [(1, 'cjk', True)] and 'CJK stop named' in pr['rule']
 
-# ------------------------------------------------------------------ review 10 F4: inside a CJK word, only its CJK characters change
-@pytest.mark.parametrize('word, reading, ok', [('“Tang唐”', '"Tang唐"', False), ('首都”', '首都"', False), ('首都3', '首都', False),
-                                               ('「Ran」', '「ラン」', False), ('MEE', '博物館과', True), ('MEE,', '博物館과,', True),
-                                               ('書에', '文書에', True), ('Tang', 'Tang唐', True), ('MEE3', '博物館', False)])
-def test_a_reading_changes_only_the_cjk_characters_of_a_word(word, reading, ok):
-    assert cjkocr.keeps_print(word, reading) is ok
+# ------------------------------------------------------------------ review 10 F4 + review 12 F15: inside a CJK word, only its CJK characters change
+@pytest.mark.parametrize('word, reading, line, ok', [
+    ('“Tang唐”', '"Tang唐"', None, False), ('首都”', '首都"', None, False), ('首都3', '首都', None, False),
+    ('「Ran」', '「ラン」', None, False), ('MEE', '博物館과', '날 博物館과 公園으로', True), ('MEE,', '博物館과,', '날 博物館과, 公園으로', True),
+    ('書에', '文書에', None, True), ('Tang', 'Tang唐', None, True), ('MEE3', '博物館', None, False),
+    # review 12 F15: Latin-only OCR words that are English words or appear in the reading line stay untouched
+    ('Tang', '唐', 'Tang 唐', False), ('the', '唐', 'the 唐', False), ('kings', '王', 'kings 王', False),
+    ('Ming', '明', 'Ming 明', False), ('Qian', '錢', 'Qian 錢', False), ('Qian', '錢', '錢', True),
+])
+def test_a_reading_changes_only_the_cjk_characters_of_a_word(word, reading, line, ok):
+    assert cjkocr.keeps_print(word, reading, line=line) is ok
 
 def test_a_cjk_words_quotes_digits_and_latin_letters_keep_the_ocr_text(tmp_path):
-    """review 10 F4: the four words of the review keep the OCR text and are logged; the reading's other CJK words are written."""
-    lines = [['大韓民國의', '“Tang唐”', '首都”'], ['날', 'MEE', '首都3'], ['漢字는', '「Ran」', '書에']]
+    """review 10 F4 + review 12 F15: the four mixed words and Latin-only OCR words that are English ("Ming") or appear
+    elsewhere on the reading line ("Qian") keep the OCR text and are logged; noise ("MEE") and CJK words are rewritten."""
+    lines = [['大韓民國의', '“Tang唐”', '首都”'], ['날', 'MEE', '首都3'], ['漢字는', '「Ran」', '書에'], ['Ming', 'Qian', '史']]
     src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=lines)
-    reading = '大韓民國의 "Tang唐" 首都"\n날 博物館과 首都\n漢字는 「ラン」 文書에'
+    reading = '大韓民國의 "Tang唐" 首都"\n날 博物館과 首都\n漢字는 「ラン」 文書에\n明 錢 史Qian'
     wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]}, ensure_ascii=False))
     out = str(tmp_path / 'out.pdf'); run('apply.py', src, wo, out); run('verify.py', src, out)
     r = json.load(open(out + '.log.json'))['page_readings'][0]
     assert sorted(map(tuple, r['changes'])) == [('MEE', '博物館과'), ('書에', '文書에')], r
-    assert r['cjk_words_kept'] == 4 and sorted(map(tuple, r['cjk_words_kept_list'])) == sorted(
-        [('“Tang唐”', '"Tang唐"'), ('首都”', '首都"'), ('首都3', '首都'), ('「Ran」', '「ラン」')])
+    assert r['cjk_words_kept'] == 7 and all(pair in [tuple(x) for x in r['cjk_words_kept_list']] for pair in
+        [('“Tang唐”', '"Tang唐"'), ('首都”', '首都"'), ('首都3', '首都'), ('「Ran」', '「ラン」'), ('Ming', '明'), ('Qian', '錢')])
     t = page_text(out)
-    assert '“Tang唐”' in t and '首都3' in t and '「Ran」' in t and '博物館과' in t
+    assert '“Tang唐”' in t and '首都3' in t and '「Ran」' in t and '博物館과' in t and 'Ming' in t and 'Qian' in t
     v = json.load(open(out + '.verify.json'))
     assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []

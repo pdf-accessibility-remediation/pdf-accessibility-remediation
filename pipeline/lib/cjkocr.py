@@ -22,14 +22,24 @@ KANA = re.compile(r'[぀-ヿ]')
 # whether an OCR word is a CJK word at all (keeps_print).
 CJK_WORD = re.compile(r'[぀-ヿ㐀-鿿豈-﫿가-힯　-〿＀-￯ᄀ-ᇿ㄰-㆏\U00020000-\U0003134F]')
 
-def keeps_print(word, reading):
-    """Review 10 F4: may a CJK page reading replace this OCR word? Only its CJK characters may change: the characters
-    outside CJK_WORD (Latin letters, digits, quotes) must be the same on both sides ("“Tang唐”" read '"Tang唐"', "首都3"
-    read "首都", "「Ran」" read "「ラン」": the OCR word is kept). One exception: an OCR word with no CJK at all whose
-    letters were noise for CJK the OCR missed ("MEE" read "博物館과"): its letters may go, its digits and marks stay."""
+def keeps_print(word, reading, line=None):
+    """Review 10 F4 + review 12 F15: may a CJK page reading replace this OCR word? Only its CJK characters may change:
+    the characters outside CJK_WORD (Latin letters, digits, quotes) must be the same on both sides ("“Tang唐”" read
+    '"Tang唐"', "首都3" read "首都", "「Ran」" read "「ラン」": the OCR word is kept). One exception: an OCR word with no
+    CJK at all whose letters were noise for CJK the OCR missed ("MEE" read "博物館과"): its letters may go, its digits
+    and marks stay, except when those letters are an English word (langcands.in_english) or also appear as a word in
+    the reading line itself ("Ming 明" where OCR missed 明: Ming stays)."""
     a, b = CJK_WORD.sub('', word), CJK_WORD.sub('', reading)
     if a == b: return True
-    return not CJK_WORD.search(word) and b == re.sub(r'[^\W\d_]', '', a)
+    if CJK_WORD.search(word) or b != re.sub(r'[^\W\d_]', '', a): return False
+    parts = re.findall(r"[^\W\d_]+(?:[-'ʻ’][^\W\d_]+)*", a)
+    if not parts: return False
+    from lib import langcands
+    if all(langcands.in_english(p) for p in parts): return False
+    if line is not None:
+        line_words = {m.group(0).casefold() for m in re.finditer(r"[^\W\d_]+(?:[-'ʻ’][^\W\d_]+)*", CJK_WORD.sub(' ', line))}
+        if any(p.casefold() in line_words for p in parts): return False
+    return True
 ACCEPT = 0.2          # similarity a Tesseract line and an AI line need to be paired (order is kept: a skip costs nothing).
                       # Measured: 0.5 left Hanja lines Tesseract read as junk unpaired (Korean with Hanja 92.5% read);
                       # 0.2 read 99.7% there and 98.4% overall, with no wrong pairing found
