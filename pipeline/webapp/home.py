@@ -334,11 +334,6 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
          '<header class="hm-hd"><h1>PDF Accessibility Remediation</h1><nav class="hm-hd-nav" aria-label="Settings">'
          '<a class="pp-btn" href="/settings">Settings</a></nav></header><main id="main" tabindex="-1">']   # #87: Settings
     if test: B.append('<p class="pp pp-bar">Test: saved replies, no AI request.</p>')
-    first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"
-    B.append('<section class="pp hm-card hm-c-act" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
-             '><h2 id="hm-act-h">Runs in Progress</h2><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
-             '<div id="hm-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
-             + (first_answer('hm-first', first) if first is not None else '') + call('homeActive'))
     # the PDFs added through the drop zone (samples/ is never listed: P3). Patrick's test, 2026-11-07 (Q1, Q3, Q4): one
     # drop zone for several PDFs; a new PDF comes first, highlighted, with its name box open (home.js); Edit Name in place.
     new = [k for k in (added or '').split(',') if k] if added else []
@@ -382,6 +377,11 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
         B.append('<div class="pp-row"><button type="submit" id="hm-batch-b">New Batch</button>'
                  '<span class="pp-note" id="hm-batch-n">Select two or more PDFs first.</span></div>')
     B.append('</form></section>' + call('homeAdded'))
+    first = active_jobs(s, nm)                              # #93: the list drawn from the page itself, no "Loading…"; #203: after Upload a PDF, so adding a PDF comes first
+    B.append('<section class="pp hm-card hm-c-act" id="hm-act-sec" aria-labelledby="hm-act-h"' + ('' if active else ' hidden') +
+             '><h2 id="hm-act-h">Runs in Progress</h2><div id="hm-active">' + ('' if first is not None else '<p>Loading…</p>') + '</div></section>'
+             '<div id="hm-live" class="pp-sr" role="status" aria-live="polite" aria-atomic="true"></div>'
+             + (first_answer('hm-first', first) if first is not None else '') + call('homeActive'))
     # My Workspace: single runs or batches, searched and filtered by status group
     ql = q.casefold()
     runs_ = [r for r in idx['runs'] if not r['batch']]
