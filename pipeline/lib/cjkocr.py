@@ -20,7 +20,7 @@ KANA = re.compile(r'[぀-ヿ]')
 # (U+3000-303F, FF00-FFEF), Hangul Jamo (U+1100-11FF, 3130-318F) and the Ext B+ ideographs (U+20000 up): a page made of
 # those alone is not listed, so its OCR text stays as it was (fails safe; review 10 nit). CJK_WORD adds them, to tell
 # whether an OCR word is a CJK word at all (keeps_print).
-CJK_WORD = re.compile(r'[぀-ヿ㐀-鿿豈-﫿가-힯　-〿＀-￯ᄀ-ᇿ㄰-㆏\U00020000-\U0003134F]')
+CJK_WORD = re.compile(r'[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\uff00-\uffef\u1100-\u11ff\u3130-\u318f\U00020000-\U0003134F]')
 
 def keeps_print(word, reading, line=None):
     """Review 10 F4 + review 12 F15: may a CJK page reading replace this OCR word? Only its CJK characters may change:
