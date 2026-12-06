@@ -151,7 +151,7 @@ Then the home page says "Put back: <name>." (the batch page, after its **Undo**:
 - a batch saved with nothing started, one of whose PDFs is no longer in the upload list: put that PDF back, or upload it again, first
 - PDFs taken from a batch before the app could put them back: whoever looks after the app can put them back by hand
 
-Where the items go, and how whoever looks after the app can put one back by hand: [The app](app-setup.md#move-to-trash).
+Where the items go, and how whoever looks after the app can put one back by hand: [Setup, settings and security](app-setup.md#move-to-trash).
 
 ## Clearing a shipped PDF
 

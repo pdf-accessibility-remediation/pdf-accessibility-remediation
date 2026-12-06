@@ -117,7 +117,7 @@ Acrobat or Acrobat Reader on this computer:
 
 ## Move to Trash
 
-**Move to Trash** never deletes anything, and **Put Back** in the home page's Trash view brings an item back (#96). [The home page](home-workspace.md#move-to-trash) says where the buttons are, what each confirmation says and [what Put Back restores](home-workspace.md#putting-things-back).
+**Move to Trash** never deletes anything, and **Put Back** in the home page's Trash view, or **Undo** right after a move, brings an item back (#96). How to use them, what each confirmation says, when a move is refused and what Put Back restores are in [Finding your way](home-workspace.md#move-to-trash). This section is for whoever looks after the app: where the items go, and what to do when the app can't put one back.
 
 **Where things go:** the macOS Trash (`~/.Trash`), moved there whole by renaming, never copied then deleted. When the Trash is on another disk than the app's folders, the move is refused. Names in the Trash:
 - a single run: `<short name> - <run label>`, for example `ilokano - First-pass-March`
@@ -127,7 +127,7 @@ Acrobat or Acrobat Reader on this computer:
 
 A name already in the Trash gets " 2", " 3"…, before a PDF's ".pdf": "ilokano 2.pdf", with its note "ilokano 2.json".
 
-**Putting things back is done in the app** (#96): **Put Back** in the Trash view, or **Undo** in the message right after a move. Finder's own **Put Back** doesn't know items the app moved, because Finder only remembers its own moves.
+**Finder's own Put Back** doesn't know items the app moved, because Finder only remembers its own moves. Use the app's.
 
 **Uploading the PDF again also works,** for a PDF emptied from the Trash: **Choose PDFs** on the home page. The app finds it by its sha256, so its runs can "Review Again" again, and a run that was waiting for "Start Remediation" (or "Get a New Estimate") goes on with the copy, its estimate unchanged. A different file name is fine: the copy's sha256 is read again before it is used, and the result is named after the copy's file name.
 
@@ -139,8 +139,6 @@ A name already in the Trash gets " 2", " 3"…, before a PDF's ".pdf": "ilokano 
 The app finds a folder or PDF dragged back at once: a run is listed again, and a PDF's runs can "Review Again" again. Its plain name doesn't come back by itself (the log keeps it), and a batch's PDF dragged back is not on the batch's list of PDFs again.
 
 **Only what the home page lists can be moved:** a run folder (never `runs/.app` or another folder whose name starts with "."), a batch folder, a PDF in the uploads folder.
-
-**When a move is refused:** while anything affected is processing, waiting to start or waiting for a new estimate, has a review page open, or sits between "Finish Review" and its apply. A PDF is also refused while any job's command names it. The confirmation then says why, and nothing moves.
 
 ## For developers
 
