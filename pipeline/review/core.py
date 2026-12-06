@@ -1603,11 +1603,12 @@ def word_form_search(R, run_dir, data, ai_wo, digest, items, untag=None):
     have = {addform.key(f.get('form')) for f in (lp.get('forms') or []) if isinstance(f, dict)} if langreq.has_forms(lp) else set()
     held = [h for h in (held_back_info(R, run_dir) or {}).get('forms') or [] if isinstance(h, str)]
     lfi = language_filter_info(R, run_dir) or {}
-    filtered_keys = {addform.key(x.get('form')) for x in (lfi.get('ocr_misreads') or []) if isinstance(x, dict) and x.get('form')}
-    for cat in (lfi.get('excluded') or {}).values():
-        if isinstance(cat, dict):
-            for s in cat.get('sample') or []:
-                if isinstance(s, str): filtered_keys.add(addform.key(s))
+    filtered_keys = {addform.key(x.get('form')) for x in ((lfi.get('ocr_misreads') or {}).get('forms') or []) if isinstance(x, dict) and x.get('form')}
+    for smp in ((lfi.get('excluded') or {}).get('samples') or {}).values():
+        if isinstance(smp, list):
+            for s in smp:
+                if isinstance(s, dict) and s.get('form'): filtered_keys.add(addform.key(s['form']))
+                elif isinstance(s, str): filtered_keys.add(addform.key(s))
     lc = load(os.path.join(R, '_audit', 'lang_candidates.json')) or load(os.path.join(run_dir or R, '_audit', 'lang_candidates.json'))
     if isinstance(lc, dict) and not lfi:
         held += [f['form'] for f in langreq.forms(lc.get('places') or []) if addform.key(f['form']) not in have]

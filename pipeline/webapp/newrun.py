@@ -216,7 +216,13 @@ def dict_estimate(s, run, R, body):
     lang_raw = str((body or {}).get('lang') or '').strip()
     lang = ''
     if lang_raw:
-        lang = langtag.clean(lang_raw) or ''
+        cand = langtag.without_suppressed_script(langtag.shortest(lang_raw) or lang_raw)
+        if langtag.valid_part(cand):
+            lang = cand
+        else:
+            c2 = langtag.custom(lang_raw)
+            if c2 and langtag.registered(c2):
+                lang = c2
         if not lang: raise ValueError('Choose a valid target language.')
     brackets_ai = bool((body or {}).get('brackets_ai'))
     A = os.path.join(R, '_audit')
@@ -232,7 +238,7 @@ def dict_estimate(s, run, R, body):
         raise ValueError('The PDF for this run was not found. Select "Get a New Estimate" first.')
     L = costs.limits_of(s)
     extra = {'LANG_TAGS': 'on', 'BOOK_MAX_USD': f'{L["per_book_usd"]:.2f}',
-             'LANGUAGE_MAX_USD': f'{L["per_call_usd"]:.2f}',
+             'LANGUAGE_MAX_USD': f'{L["language_usd"]:.2f}',
              'DICT_SCOPE': scope, 'DICT_BRACKETS_AI': '1' if brackets_ai else '0'}
     if lang: extra['DICT_LANG'] = lang
     argv = [sys.executable, 'name_languages.py', A, R, '--pdf', pdf, '--dry-run',

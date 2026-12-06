@@ -339,18 +339,80 @@ def test_spend_language_env_carries_dictionary_settings_and_costs_fingerprint(tm
     assert e1['fingerprint'] != e2['fingerprint']
 
 
+def test_dict_estimate_validates_lang_and_uses_language_usd(tmp_path, monkeypatch):
+    """H1 + H2: newrun.dict_estimate() validates target language tags ('pau', 'ryu-Latn', rejects invalid)
+    and passes L['language_usd'] (not L['per_call_usd']) as LANGUAGE_MAX_USD."""
+    import pytest
+    from webapp import newrun
+
+    R = tmp_path / 'runs' / 'book' / 'r1'
+    (R / '_audit').mkdir(parents=True)
+    (R / '_intake').mkdir(parents=True)
+    (R / '_intake' / 'intake.pdf').write_bytes(b'%PDF-1.4\n')
+    jobs_dir = tmp_path / 'jobs'
+    jobs_dir.mkdir()
+    s = {'runs': str(tmp_path / 'runs'), 'jobs': str(jobs_dir), 'settings': {},
+         'tools': {'path_prepend': [], 'VERAPDF': ''}}
+
+    calls = []
+
+    class _FakeRes:
+        returncode = 0
+        stdout = ''
+        stderr = ''
+
+    def _fake_run(argv, **kw):
+        calls.append((argv, kw.get('env') or {}))
+        return _FakeRes()
+
+    monkeypatch.setattr(subprocess, 'run', _fake_run)
+
+    # Valid tags: 'pau' and 'ryu-Latn'
+    assert newrun.dict_estimate(s, 'book/r1', str(R), {'scope': 'entries', 'lang': 'pau', 'brackets_ai': False}) is True
+    assert newrun.dict_estimate(s, 'book/r1', str(R), {'scope': 'headwords', 'lang': 'ryu-Latn', 'brackets_ai': True}) is True
+    assert len(calls) == 2
+    argv1, env1 = calls[0]
+    argv2, env2 = calls[1]
+    assert '--dict-lang' in argv1 and argv1[argv1.index('--dict-lang') + 1] == 'pau'
+    assert '--dict-lang' in argv2 and argv2[argv2.index('--dict-lang') + 1] == 'ryu-Latn'
+    want_lang_cap = f'{costs.DEFAULT_LIMITS["language_usd"]:.2f}'
+    assert env1['LANGUAGE_MAX_USD'] == want_lang_cap
+    assert env2['LANGUAGE_MAX_USD'] == want_lang_cap
+    assert env2['DICT_LANG'] == 'ryu-Latn' and env2['DICT_BRACKETS_AI'] == '1'
+
+    # Invalid tag raises ValueError instead of AttributeError
+    with pytest.raises(ValueError, match='Choose a valid target language'):
+        newrun.dict_estimate(s, 'book/r1', str(R), {'scope': 'entries', 'lang': 'not-a-tag-999', 'brackets_ai': False})
+
+
 def test_ui_wording_h4_and_l1():
-    """H4 + L1: Decline Rule copy avoids 'Ask the AI Again'; panel.js has no raw '([...])' and shows names only."""
+    """H3 + H4 + M1 + M2 + L1-L3 + Patrick wording tweaks."""
     with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as f:
         page = f.read()
     with open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8') as f:
         panel = f.read()
+    with open(os.path.join(HERE, 'webapp', 'runs.py'), encoding='utf-8') as f:
+        runs_py = f.read()
     assert 'Send All Word Forms to the AI' in page
     assert 'Add a Word Form' in page
     idx = page.index('Declining leaves dictionary-rule word forms untagged')
     assert 'Ask the AI Again' not in page[idx:idx + 350]
     assert '(not sent to the AI)' in page
     assert '(for review)' in page
+    # M1: deleting an inherited override must not re-merge base.overrides
+    assert '(dr && dr.overrides) ? dr.overrides : (base.overrides || {})' in page
+    # L1-L3 + Patrick blank-language helper in page.html
+    assert 'English OCR misreading accents or macrons' in page
+    assert 'misreads of common English words' not in page
+    assert '<label for="dictSearchField">Word Form</label>' in page
+    assert '((LANGS.ocr_misreads || {}).page)' not in page
+    assert 'No target language was preselected. Choose one above before confirming the rule.' in page
+    # H3 + L1 + Patrick wording tweaks in panel.js
     assert 'Send Bracketed Notes to the AI' in panel
     assert '([...])' not in panel
     assert 'Preview Sample (' in panel
+    assert 'e.language_misreads.count' in panel
+    assert 'This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.' in panel
+    assert 'No target language was preselected because the front matter names more than one language (or none). Choose one here or on the review page before confirming.' in panel
+    # M2: qaa excluded from dict_languages
+    assert "if t != 'qaa'" in runs_py

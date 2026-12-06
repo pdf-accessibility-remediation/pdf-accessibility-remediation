@@ -399,10 +399,11 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
   - **Pronunciation respellings:** bracketed or parenthesized phonetic respellings immediately following dictionary entry
     words (book-gated to dictionaries that print systematic pronunciation keys) are excluded before the AI request.
   - **Suspected OCR misreads (`c5`, informational fold):** on OCR'd books only (gated on intake's OCR record, text-layer
-    test, or audit's scan detector, and requiring a sufficient English vocabulary reference), single-edit OCR misreads of
-    common English words are held out of the AI request and shown in a separate **Suspected OCR Misreads** fold on the
-    review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to jump straight
-    into **Add a Word Form** if a word is actually non-English.
+    test, or audit's scan detector), words with mid-word capitals or unusual letter pairs (three or more unseen bigrams
+    relative to the book's own repeated candidate words, requiring at least 500 reference forms) that look like English
+    OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
+    fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
+    jump straight into **Add a Word Form** if a word is actually non-English.
 
 ### What stays untagged
 

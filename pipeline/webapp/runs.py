@@ -702,7 +702,7 @@ def pending_state(s, run, R, nm=None):
         for c in ((est.get('dictionary_hint') or {}).get('suggested_lang'), (est.get('dictionary_hint') or {}).get('lang'), (est.get('dictionary_settings') or {}).get('lang')):
             if c and c not in seen_c:
                 extra_c[c] = langtag.name(c) or c
-        dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items()), key=lambda x: x[1])
+        dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items() if t != 'qaa'), key=lambda x: x[1])
     return {'run': run, 'mode': 'pending', 'title': name, 'file': file, 'run_name': snap.shown_run(run), 'phase': phase, 'language': lq,
             'estimate': est, 'sent': sent_words(est) if est else None, 'spend': spend, 'retry': retry, 'failure': fail, 'test': test,
             **({'dict_languages': dict_langs} if dict_langs else {}),

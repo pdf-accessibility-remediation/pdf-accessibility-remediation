@@ -766,11 +766,12 @@ function dictEstimateBlock(s) {
     '<p class="pp-note">' + smp.map(x => esc(typeof x === 'string' ? x : x.form)).join(' · ') + '</p></details>' : '';
   return '<fieldset class="pp-dict-est" id="pp-dict-est" data-scope="' + esc(scope) + '" data-lang="' + esc(curLang) + '" data-brk="' + (brk ? '1' : '0') + '">' +
     '<legend>Dictionary Language Rule</legend>' +
-    '<p class="pp-note">This PDF looks like a bilingual dictionary. Applying one target language to its dictionary entries avoids sending them to the AI; you will inspect a sample and confirm the rule on the review page before anything is tagged.</p>' +
+    '<p class="pp-note">This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.</p>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries"' + (scope === 'entries' ? ' checked' : '') + '> Use Dictionary Rule for Entries and Examples</label></div>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords"' + (scope === 'headwords' ? ' checked' : '') + '> Use Dictionary Rule for Headwords Only</label></div>' +
     '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="off"' + (scope === 'off' ? ' checked' : '') + '> Send All Word Forms to the AI</label></div>' +
     '<div class="pp-row"><label for="pp-dict-lang">Target Language</label> <select id="pp-dict-lang">' + opts + '</select></div>' +
+    (!curLang ? '<p class="pp-note">No target language was preselected because the front matter names more than one language (or none). Choose one here or on the review page before confirming.</p>' : '') +
     '<div class="pp-row"><label><input type="checkbox" id="pp-dict-brackets"' + (brk ? ' checked' : '') + '> Send Bracketed Notes to the AI' +
       (dh.brackets_count ? ' (' + esc(String(dh.brackets_count)) + ' word forms)' : '') + '</label></div>' +
     smpHtml +
@@ -783,8 +784,9 @@ function filterNotesBlock(e) {
   if (e.language_excluded && e.language_excluded.total) {
     h += '<p class="pp-note">Excluded before the AI request: ' + esc(String(e.language_excluded.total)) + ' word form' + (e.language_excluded.total === 1 ? '' : 's') + ' (scientific names, OCR fragments, or pronunciation respellings).</p>';
   }
-  if (e.language_misreads) {
-    h += '<p class="pp-note">Suspected OCR misreads: ' + esc(String(e.language_misreads)) + ' word form' + (e.language_misreads === 1 ? '' : 's') + ' (not sent to the AI; listed for review on the review page).</p>';
+  const mc = e.language_misreads && (typeof e.language_misreads === 'object' ? e.language_misreads.count : e.language_misreads);
+  if (mc) {
+    h += '<p class="pp-note">Suspected OCR misreads: ' + esc(String(mc)) + ' word form' + (mc === 1 ? '' : 's') + ' (not sent to the AI; listed for review on the review page).</p>';
   }
   return h;
 }

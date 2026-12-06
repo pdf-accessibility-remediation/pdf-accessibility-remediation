@@ -2439,7 +2439,7 @@ function dictRuleState() {                               // #162: working dictio
   const base = (DATA.languages || {}).dictionary_rule;
   if (!base) return null;
   const dr = state.dictionary_rule || {};
-  return Object.assign({}, base, dr, { overrides: Object.assign({}, base.overrides || {}, dr.overrides || {}) });
+  return Object.assign({}, base, dr, { overrides: Object.assign({}, (dr && dr.overrides) ? dr.overrides : (base.overrides || {})) });
 }
 function dictRuleUnconfirmed() {
   const dr = dictRuleState();
@@ -3103,6 +3103,7 @@ function langDictRuleBlock() {
       (dr.confirmed ? 'Undo Confirmation' : 'Confirm Dictionary Rule') + '</button>' +
     '<button type="button" data-dict="decline">' + (dr.declined ? 'Undo Decline' : 'Decline Rule') + '</button>' +
     '</div>' +
+    (!dr.lang ? '<p class="lang-meta">No target language was preselected. Choose one above before confirming the rule.</p>' : '') +
     '<div id="dictRuleCustom" class="lang-custom" hidden><label for="dictRuleCustomTag">Language Tag</label> ' +
     '<input type="text" id="dictRuleCustomTag" size="14" autocomplete="off" aria-describedby="dictRuleCustomErr"> ' +
     '<button type="button" data-dict="customuse">Confirm</button><div class="field-err" id="dictRuleCustomErr" hidden></div></div>';
@@ -3145,7 +3146,7 @@ function langDictRuleBlock() {
 
   const ovFold = '<details id="dictOverrideFold"' + (DICT_OPEN.override ? ' open' : '') + '><summary>Search and Override a Word Form' +
     (ovKeys.length ? ' (' + fmtN(ovKeys.length) + ' override' + (ovKeys.length === 1 ? '' : 's') + ')' : '') + '</summary>' +
-    '<div class="dict-rule-bar"><label for="dictSearchField">Word form</label> ' +
+    '<div class="dict-rule-bar"><label for="dictSearchField">Word Form</label> ' +
     '<input type="text" id="dictSearchField" size="26" maxlength="200" value="' + esc(DICT_SEARCH_Q) + '" autocomplete="off"> ' +
     '<button type="button" data-dict="search">Find</button></div>' +
     '<div id="dictSearchResults">' + searchRows + '</div>' + ovList + '</details>';
@@ -3190,7 +3191,7 @@ function langMisreadsBlock(mr) {
   }).join('') + '</ul>' : '';
   return '<div class="pp-note" id="langMisreads"><details id="langMisreadsFold"' + (DICT_OPEN.misreads ? ' open' : '') + '>' +
     '<summary>Suspected OCR Misreads: ' + fmtN(total) + ' word form' + (total === 1 ? '' : 's') + ' (for review)</summary>' +
-    '<p>These look like OCR misreads of common English words and were not sent to the AI. This list is informational and does not block "Ready to Ship?". ' +
+    '<p>These have unusual letter patterns or mid-word capitals that look like English OCR misreading accents or macrons, and were not sent to the AI. This list is informational and does not block "Ready to Ship?". ' +
     'If a word is a genuine non-English word, select "Tag This Word Form" to search and tag it.</p>' +
     pager + list + (pages > 1 ? pager : '') + '</details></div>';
 }
@@ -3475,7 +3476,7 @@ langBox.addEventListener('click', async e => {
   const mp = e.target.closest('button[data-misread-page]');
   if (mp) {
     const p = Number(mp.dataset.misreadPage) || 1;
-    const per = ((LANGS.ocr_misreads || {}).page) || 25;
+    const per = LANG_PAGE || 25;
     try {
       const r = await fetch('/ocr-misreads.json?start=' + (p - 1) * per);
       const b = await r.json();
