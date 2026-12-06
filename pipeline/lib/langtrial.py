@@ -33,9 +33,13 @@ def _sha_json(obj):
 
 
 def has_forms(ai_wo):
-    """True when the AI work order carries language_parts word forms worth testing."""
+    """True when the AI work order carries language_parts word forms worth testing (H5: excludes non-overridden
+    dictionary-rule forms, which are not shown as per-row items on the review page)."""
     lp = (ai_wo or {}).get('language_parts')
-    return isinstance(lp, dict) and bool(lp.get('forms'))
+    if not isinstance(lp, dict) or not lp.get('forms'):
+        return False
+    return any(isinstance(f, dict) and not (f.get('rule') == 'dictionary' and not f.get('dict_override'))
+               for f in lp['forms'])
 
 
 def _primary(tag):
@@ -48,9 +52,10 @@ def _placeholder_lang(doc_lang):
 
 
 def trial_workorder(ai_wo, base_wo=None):
-    """Build (trial_wo, trial_lp) from ai_wo (or base_wo): every form in language_parts.forms is
+    """Build (trial_wo, trial_lp) from ai_wo (or base_wo): every non-dictionary form in language_parts.forms is
     enabled (`tag: True`), unfiltered (`picked` cleared), and given a valid non-document BCP-47
-    tag if the AI left `lang` empty or set it to the document language."""
+    tag if the AI left `lang` empty or set it to the document language. Non-overridden `rule == 'dictionary'`
+    forms stay `tag: False` (#162, H5) so prepare() never renders hundreds of pages for book-level dictionary spans."""
     wo = copy.deepcopy(base_wo if base_wo is not None else (ai_wo or {}))
     lp = wo.get('language_parts')
     if not isinstance(lp, dict) or not lp.get('forms'):
@@ -58,15 +63,20 @@ def trial_workorder(ai_wo, base_wo=None):
     doc_lang = ((wo.get('document') or {}).get('lang') if isinstance(wo.get('document'), dict) else None) or 'en'
     doc_prim = _primary(doc_lang) or 'en'
     ph = _placeholder_lang(doc_lang)
+    any_tested = False
     for f in lp['forms']:
         if not isinstance(f, dict):
             continue
+        if f.get('rule') == 'dictionary' and not f.get('dict_override'):
+            f['tag'] = False
+            continue
+        any_tested = True
         f['tag'] = True
         f.pop('picked', None)
         lg = langtag.norm(f.get('lang')) if f.get('lang') else None
         if not lg or _primary(lg) == doc_prim:
             f['lang'] = ph
-    return wo, lp
+    return (wo, lp) if any_tested else (wo, None)
 
 
 def _compact_apply_lp(lang_log):

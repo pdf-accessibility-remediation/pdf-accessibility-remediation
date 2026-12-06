@@ -192,10 +192,67 @@ def again_estimate(s, run, R):
         else:
             from . import runs as RN
             if RN.moved_words(s, e.get('book_sha')): raise ValueError(SP.MOVED)
-    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('ESTIMATE', 'OCR_LANG', 'ASK_LANG', 'REOCR', 'KEEP_CJK_PAGES')}
+    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('ESTIMATE', 'OCR_LANG', 'ASK_LANG', 'REOCR', 'KEEP_CJK_PAGES', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI')}
+    le = _load(os.path.join(R, 'language_estimate.json')) or {}
+    ds = le.get('dictionary_settings') if isinstance(le, dict) and isinstance(le.get('dictionary_settings'), dict) else None
+    if ds:
+        if ds.get('scope') and 'DICT_SCOPE' not in env: env['DICT_SCOPE'] = str(ds['scope'])
+        if ds.get('lang') and 'DICT_LANG' not in env: env['DICT_LANG'] = str(ds['lang'])
+        if ds.get('brackets_ai') is not None and 'DICT_BRACKETS_AI' not in env:
+            env['DICT_BRACKETS_AI'] = '1' if ds['brackets_ai'] else '0'
     keep = {k: e.get(k) for k in ('book_sha', 'book_name', 'book_file', 'run_name', 'ocr_name')}
     return jobs.create(s['jobs'], 'estimate', run, argv, config.child_env(s, env), env_set=env, R=R, supersede_waiting=True,
                        what='Get a new estimate', **keep)
+
+def dict_estimate(s, run, R, body):
+    """#162 (M1): re-run name_languages.py --dry-run (free, no AI call) with updated dictionary-rule settings so the
+    pending Estimate card shows the exact updated cost and fingerprint before Spend."""
+    import subprocess
+    from lib import costs, langtag
+    if os.path.isfile(os.path.join(R, 'record.json')) or os.path.isfile(os.path.join(R, 'workorder.ai.json')):
+        raise ValueError('This run has moved past the estimate step.')
+    if any(j['run'] == run and j['status'] in jobs.ACTIVE for j in jobs.all_jobs(s['jobs'])):
+        raise ValueError('A job is already running for this PDF. Wait for it to finish first.')
+    scope_raw = str((body or {}).get('scope') or 'entries').strip().lower()
+    scope = {'entries_and_examples': 'entries', 'headwords_only': 'headwords', 'ai': 'off'}.get(scope_raw, scope_raw)
+    if scope not in ('entries', 'headwords', 'off'):
+        raise ValueError('Choose a valid Dictionary Language Rule scope.')
+    lang_raw = str((body or {}).get('lang') or '').strip()
+    lang = ''
+    if lang_raw:
+        cand = langtag.without_suppressed_script(langtag.shortest(lang_raw) or lang_raw)
+        if langtag.valid_part(cand):
+            lang = cand
+        else:
+            c2 = langtag.custom(lang_raw)
+            if c2 and langtag.registered(c2):
+                lang = c2
+        if not lang: raise ValueError('Choose a valid target language.')
+    brackets_ai = bool((body or {}).get('brackets_ai'))
+    A = os.path.join(R, '_audit')
+    if not os.path.isdir(A): raise ValueError('This run has no audit yet. Select "Get a New Estimate" first.')
+    pdf = os.path.join(R, '_intake', 'intake.pdf')
+    if not os.path.isfile(pdf):
+        from . import runs as RN
+        pdf = RN.own_pdf(R)
+        if not (pdf and os.path.isfile(pdf)):
+            ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] == 'estimate']
+            if ej and len(ej[-1].get('argv') or []) > 2 and os.path.isfile(ej[-1]['argv'][2]): pdf = ej[-1]['argv'][2]
+    if not (pdf and os.path.isfile(pdf)):
+        raise ValueError('The PDF for this run was not found. Select "Get a New Estimate" first.')
+    L = costs.limits_of(s)
+    extra = {'LANG_TAGS': 'on', 'BOOK_MAX_USD': f'{L["per_book_usd"]:.2f}',
+             'LANGUAGE_MAX_USD': f'{L["language_usd"]:.2f}',
+             'DICT_SCOPE': scope, 'DICT_BRACKETS_AI': '1' if brackets_ai else '0'}
+    if lang: extra['DICT_LANG'] = lang
+    argv = [sys.executable, 'name_languages.py', A, R, '--pdf', pdf, '--dry-run',
+            '--dict-scope', scope, '--dict-brackets-ai', '1' if brackets_ai else '0']
+    if lang: argv += ['--dict-lang', lang]
+    r = subprocess.run(argv, cwd=config.PIPELINE, env=config.child_env(s, extra),
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise ValueError('The language estimate could not be updated. Select "Get a New Estimate".')
+    return True
 
 # ------------------------------------------------------------------ Try Again, decided from disk (03 §2)
 def retry_kind(R):

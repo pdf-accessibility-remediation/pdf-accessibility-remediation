@@ -383,7 +383,7 @@ def test_round12_panel_text():
     "Remove" and "Save", no "Added by a person: " in their grey line, no results heading."""
     p = page_src()
     assert '<label for="langAddField">Word form or phrase, as printed in the PDF</label>' in p and '<button type="button" id="langAddFind">Find</button>' in p   # round 14
-    assert p.count('>Confirm</button>') == 3 and 'Use This Tag</button>' not in p   # round 14: an added row's Custom Tag too
+    assert p.count('>Confirm</button>') == 4 and 'Use This Tag</button>' not in p   # round 14: an added row's Custom Tag too; #162: Dictionary Language Rule's Custom Tag too
     assert "e.target.textContent = open ? 'Hide' : 'Add a Word Form';" in p and "ob.textContent = 'Hide';" in p
     assert "aria-label=\"Remove ' + esc(a.target) + '\">Remove</button>" in p and '>Save</button>' in p and 'Save the Places' not in p
     assert 'are saved: ' not in p and "'Places of \"' + esc(r.form) + '\"</h3>'" not in p

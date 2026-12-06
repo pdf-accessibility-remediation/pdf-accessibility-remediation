@@ -161,6 +161,7 @@ def language_status():
     elif ref == 'book': state = 'left_out_book'
     elif ref == 'cap': state = 'left_out_cap'
     elif lr_run and lr_run.get('held_back_count') and not lr_run.get('requests'): state = 'held_back'   # #159: every form held back, none sent
+    elif lr_run and (((lr_run.get('excluded') or {}).get('total') or 0) or ((lr_run.get('ocr_misreads') or {}).get('count') or 0)) and not lr_run.get('requests'): state = 'decided'   # #162: every form excluded/misread locally
     elif lr_run: state = 'failed'                       # it started (its run file exists) and decided nothing
     else: state = 'not_run'
     out = {'candidates': n, 'state': state}
@@ -170,6 +171,13 @@ def language_status():
     if up: out['unplaced'] = up                        # #161 addition 3: words the finder could not place (none: no key, as before)
     note = ((lc or {}).get('reading') or {}).get('note') if isinstance(lc, dict) else None
     if note: out['reading_note'] = note                # a terminal run with LANG_FINDER_RULES (review 02 L2): said in review.md
+    prev_st = (prev or {}).get('language_status') if isinstance((prev or {}).get('language_status'), dict) else {}
+    excl_ = (lr_run or {}).get('excluded') if isinstance(lr_run, dict) else prev_st.get('excluded')
+    if isinstance(excl_, dict) and excl_.get('total'):
+        out['excluded'] = {k: excl_[k] for k in ('total', 'catalog_mode', 'strict_scientific', 'respelling_delim', 'by_kind', 'samples') if k in excl_}
+    mis_ = (lr_run or {}).get('ocr_misreads') if isinstance(lr_run, dict) else prev_st.get('ocr_misreads')
+    if isinstance(mis_, dict) and mis_.get('count'):
+        out['ocr_misreads'] = {'count': mis_['count'], 'forms': list(mis_.get('forms') or [])[:50]}
     return out
 
 def unplaced_of(lc):
@@ -1523,18 +1531,57 @@ haw_el_ = (log.get('haw_elements') or {}).get('elements') or []     # review 08,
 _hb = (record.get('language_status') or {}).get('held_back') if isinstance(record.get('language_status'), dict) else None   # #159
 _unp = (record.get('language_status') or {}).get('unplaced') if isinstance(record.get('language_status'), dict) else None   # #161
 _rnote = (record.get('language_status') or {}).get('reading_note') if isinstance(record.get('language_status'), dict) else None
-if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, dict) and ai_override.get('by')) or _hb or _unp or _rnote:   # #118 (#151: an override, #159: forms not sent, #161: words not tagged)
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import langtag as LT
+_excl = (record.get('language_status') or {}).get('excluded') if isinstance(record.get('language_status'), dict) else None   # #162
+_mis = (record.get('language_status') or {}).get('ocr_misreads') if isinstance(record.get('language_status'), dict) else None   # #162
+_dr = lp_.get('dictionary_rule') if isinstance(lp_.get('dictionary_rule'), dict) else None   # #162
+if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, dict) and ai_override.get('by')) or _hb or _unp or _rnote or _excl or _mis or _dr:   # #118 (#151, #159, #161, #162)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import langtag as LT, hanreading as HR_
     forms_ = lp_.get('forms') or []
     pages_of_ = collections.defaultdict(set)
     for pg_, _segs_, fi_ in langreq_.rows(lp_):
         if langreq_.picked_ok(lp_['forms'][fi_], pg_, _segs_): pages_of_[fi_].add(pg_)   # round 18: a varying form's chosen places only
     tagged_ = [(i, f) for i, f in enumerate(forms_) if f.get('tag') and f.get('lang')]
     person_ = [(i, f) for i, f in enumerate(forms_) if not f.get('tag') and f.get('person') and f.get('decided') not in ('untagged', 'remove', 'kept')]
-    exempt_ = collections.Counter(f.get('why') for f in forms_ if not f.get('tag') and not f.get('person'))
+    exempt_ = collections.Counter(f.get('why') for f in forms_ if not f.get('tag') and not f.get('person') and f.get('rule') != 'dictionary')
     n += 1; L += [f'### {n}. Language Tags', '',
                   'Words and passages in another language get a language tag, so a screen reader switches to that language\'s voice (WCAG 3.1.2). '
                   'Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.', '']
+    if _dr:                                                               # #162 (L1): book-level dictionary language rule summary
+        _dl = LT.name(_dr.get('lang')) or _dr.get('lang') or 'no language chosen'
+        _scope_w = 'Headwords only' if _dr.get('scope') == 'headwords' else 'All entries and examples'
+        _ov_n = sum(1 for f in forms_ if f.get('rule') == 'dictionary' and f.get('dict_override'))
+        _ov_s = f' ({_ov_n:,} override{"" if _ov_n == 1 else "s"} recorded)' if _ov_n else ''
+        if _dr.get('declined'):
+            _dr_st = f'declined by {_dr.get("by") or "the reviewer"}' + (f' on {DT.day(_dr.get("date"))}' if _dr.get('date') else '') + '; these word forms are left untagged.'
+        elif _dr.get('confirmed'):
+            _smp_n = _dr.get('sample_shown') or 30
+            _dr_st = (f'assigned {_dl} by the book-level dictionary rule, confirmed by {_dr.get("by") or "the reviewer"}'
+                      + (f' on {DT.day(_dr.get("date"))}' if _dr.get('date') else '')
+                      + f' after inspecting a {_smp_n}-form sample{_ov_s}.')
+        else:
+            _dr_st = f'not confirmed yet on the review page (suggested language: {_dl}); these word forms are left untagged until confirmed.'
+        L += [line(f'**Dictionary language rule ({_dr.get("forms", 0):,} word form{"" if _dr.get("forms") == 1 else "s"}, '
+                   f'{_dr.get("places", 0):,} place{"" if _dr.get("places") == 1 else "s"}):** {_scope_w} — {_dr_st}', entry=False), '']
+    if _excl and _excl.get('total'):                                      # #162 (L1): local exclusions before AI
+        _ex_names = {'scientific': 'Scientific names', 'fragments': 'OCR fragments and garbles', 'respellings': 'Pronunciation respellings'}
+        L += [line(f'**Excluded before the AI request ({_excl["total"]:,} word form{"" if _excl["total"] == 1 else "s"}):** '
+                   'left untagged locally without an AI request.', entry=False)]
+        for _ek, _ec in (_excl.get('by_kind') or {}).items():
+            _es = (_excl.get('samples') or {}).get(_ek) or []
+            _ex_txt = ' · '.join(f'"{excerpt(x["form"])}"' for x in _es[:20])
+            L += [line(f'- {_ex_names.get(_ek, _ek)} ({_ec:,} word form{"" if _ec == 1 else "s"})'
+                       + (f': {_ex_txt}' if _ex_txt else ''), entry=False)]
+        L.append('')
+    if _mis and _mis.get('count'):                                        # #162 (L1): suspected OCR misreads (listed for a person)
+        L += [line(f'**Suspected OCR misreads ({_mis["count"]:,} word form{"" if _mis["count"] == 1 else "s"}, not sent to the AI):** '
+                   'words with unusual letter patterns or mid-word capitals that look like English OCR misreading accents or macrons. '
+                   'They are not tagged and were not sent to the AI; inspect the list on the review page or use "Add a Word Form" if a valid word appears here.', entry=False)]
+        _mf = _mis.get('forms') or []
+        if _mf:
+            L += [line(('The first 50: ' if _mis['count'] > len(_mf) else '')
+                       + ' · '.join(f'"{excerpt(u["form"])}"' + (f' ({", ".join(pg(p) for p in (u.get("pages") or [])[:3])})' if u.get('pages') else '') for u in _mf[:50])
+                       + (f' · and {_mis["count"] - len(_mf):,} more in the run record' if _mis['count'] > len(_mf) else ''), entry=False)]
+        L.append('')
     if _hb:                                                               # #159: word forms the limits held back, never sent and never tagged
         from lib import langreq as _LQ, glance as _G
         _acc = ((record.get('language_review') or {}).get('held_back_accepted')) or {}
@@ -1632,7 +1679,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
               'Hawaiian in shape; the person who reads Hawaiian checks them with each page.', '']
         L += [line(f'- "{excerpt(e.get("text"))}" · {pg(e.get("page"))}', key=f'lang:haw:{e.get("page")}:{i}', pages=[e.get('page')]) for i, e in enumerate(haw_el_)]
         L.append('')
-    rule_ = [f for _, f in tagged_ if f.get('rule') and f.get('decided') != 'changed']      # #123: decided by the reading printed beside them
+    rule_ = [f for _, f in tagged_ if f.get('rule') == HR_.RULE and f.get('decided') != 'changed']      # #123 (H2): reading rule only, never dictionary rule
     grp_ = [(i, f) for i, f in tagged_ if isinstance(f.get('group_approval'), dict)]   # #124: approved with a group-approval button
     if rule_:
         L += [line(f'Decided by the reading printed beside the characters at every place, not by the AI: {len(rule_)} word form'
@@ -1661,15 +1708,16 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         if pt: words += f' ({len(pt)} in part: ' + ', '.join(f'{x["tagged"]} of {x["of"]} words' for x in pt[:3]) + (' …' if len(pt) > 3 else '') + ')'
         words += (f', {left} left untagged' if left else '') + (f', {rule} inside runs the fixed rule tags' if rule else '')
         return words, sorted({e['pages'][p] for p in e['tagged']})[:4]
-    if tagged_ok_:
-        tagged_ = tagged_ok_
-        L += [f'**Tagged ({len(tagged_)} word forms):**', '']
+    tagged_listed_ = [(i, f) for i, f in tagged_ok_ if not (f.get('rule') == 'dictionary' and not f.get('dict_override'))]   # #162 (H2): omit non-overridden dictionary-rule forms from per-form bullets
+    if tagged_listed_:
+        L += [f'**Tagged ({len(tagged_listed_)} word forms):**', '']
         L += [line(f'- "{excerpt(f.get("form"))}": {LT.name(f["lang"]) or f["lang"]}' + (' (changed by the reviewer)' if f.get('decided') == 'changed' else '')
                    + ((' (added by a person' + (f', {(f.get("added") or {})["by"]}' if (f.get('added') or {}).get('by') else '') + ')') if f.get('decided') == 'added' else '')   # #176 round 08 item 13
-                   + (' (by the reading printed beside it)' if f.get('rule') and f.get('decided') != 'changed' else '')
+                   + (' (by the reading printed beside it)' if f.get('rule') == HR_.RULE and f.get('decided') != 'changed' else '')
+                   + (' (override of the dictionary rule)' if f.get('rule') == 'dictionary' and f.get('dict_override') else '')
                    + (' (group approval)' if isinstance(f.get('group_approval'), dict) and f.get('decided') != 'changed' else '')
                    + _done(i, f)[0] + f' · {", ".join(pg(p) for p in _done(i, f)[1])}',
-                   key=f'lang:{f.get("key")}', pages=_done(i, f)[1]) for i, f in tagged_]
+                   key=f'lang:{f.get("key")}', pages=_done(i, f)[1]) for i, f in tagged_listed_]
         L.append('')
 if n == 0: L.append('Nothing flagged.')
 
@@ -1740,6 +1788,13 @@ except Exception as e: print(f'figure moves and section moves not kept for a lat
 if lr_run and lr_run.get('contexts'):               # the words around each language form (#118): for a later review, beside the digest
     os.makedirs(os.path.join(R, 'reviews', '_audit'), exist_ok=True)
     json.dump(lr_run['contexts'], open(os.path.join(R, 'reviews', '_audit', 'language_contexts.json'), 'w', encoding='utf-8'), ensure_ascii=False)
+if lr_run and any(lr_run.get(k) for k in ('excluded', 'ocr_misreads', 'dictionary_rule')):   # #162 (M4): kept for Review Again (--reopen)
+    os.makedirs(os.path.join(R, 'reviews', '_audit'), exist_ok=True)
+    _lf = {k: lr_run[k] for k in ('excluded', 'ocr_misreads') if lr_run.get(k)}
+    if isinstance(lr_run.get('dictionary_rule'), dict) and lr_run['dictionary_rule'].get('sample'):
+        _lf['dictionary_sample'] = lr_run['dictionary_rule']['sample']
+    with open(os.path.join(R, 'reviews', '_audit', 'language_filter.json'), 'w', encoding='utf-8') as _lff:
+        json.dump(_lf, _lff, ensure_ascii=False)
 if not KEEP:
     from review import sessions as RS                 # the digest, fulltext and OCR word sheets stay, for a later review
     if rv: RS.keep_first(R, A)

@@ -57,6 +57,7 @@ SCRIPTS = [('greek', r'[Ͱ-Ͽἀ-῿]'), ('cyrillic', r'[Ѐ-ӿ]'), ('hebrew', r'
 SCRIPTS = [(n, re.compile(p)) for n, p in SCRIPTS]
 CUT = set('—–/“”"…«»„‚()[]{}')
 HYPHENS = '-‐‑'
+LINE_END_HYPHENS = HYPHENS + '\u00ad'    # #162: soft hyphen at a real line end only (never in-line #177 or same-line continuation)
 GROW_STOP = {'of', 'or', 'and', 'the', 'by', 'for', 'with', 'from', 'at'}   # English function words never join a title (#136)
 EN_SHORT = {'in', 'on', 'is', 'it', 'an', 'as', 'if', 'up', 'so', 'be', 'we', 'he', 'me', 'us', 'am', 'my', 'or', 'at', 'by', 'of'}
                                   # #176 round 08 item 10: short English words that never join as a particle before an edge
@@ -184,7 +185,7 @@ def line_end(hy, first, chars):
     compound whose second part comes later in content order ("homes-abroad" with "are" from the next line next; "non-
     Western" or "neo- Tahiti" with a wide gap) fails (a); a word inside its line fails (b). hy: the hyphen's char (None:
     False); first: the joined word's first char; chars: the page's characters."""
-    if not hy or not first or hy.get('text') not in HYPHENS: return False
+    if not hy or not first or hy.get('text') not in LINE_END_HYPHENS: return False
     em = _em
     def same_line(c, ref): return abs((c['top'] + c['bottom']) / 2 - (ref['top'] + ref['bottom']) / 2) <= em(ref) / 2
     for c in chars:
@@ -349,7 +350,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     #    (#140, review 06/08): each half stays a word of its own, as an unbroken word
     lines = None                                         # the page's characters by line, made at the first join (review 06, L1)
     for a, b in zip(words, words[1:]):
-        if a['all'][-1:] in HYPHENS and a['chars'] and b['chars'] and abs(a['chars'][-1]['top'] - b['chars'][0]['top']) > 3 \
+        if a['all'][-1:] in LINE_END_HYPHENS and a['chars'] and b['chars'] and abs(a['chars'][-1]['top'] - b['chars'][0]['top']) > 3 \
                 and b['text'][:1].islower():
             lines = lines or LineIndex(chars)
             le = line_end(a.get('tail'), b['chars'][0], lines.near(a.get('tail'), b['chars'][0]))
@@ -811,7 +812,7 @@ def whole_spellings(words):
     out = set()
     for ws in words.values():
         for w in ws:
-            if w.rstrip()[-1:] in HYPHENS: continue
+            if w.rstrip()[-1:] in LINE_END_HYPHENS: continue
             out.update(x.lower() for x in _TOKEN.findall(w))
     return out
 

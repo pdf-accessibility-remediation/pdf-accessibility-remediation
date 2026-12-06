@@ -773,6 +773,45 @@ function failureCard(f) {
     (d.note ? '<li>' + esc(d.note) + '</li>' : '') +
     (d.log ? '<li>Full log: ' + esc(d.log) + '</li>' : '') + '</ul></details></div>';
 }
+function dictEstimateBlock(s) {
+  const e = s.estimate || {}, dh = e.dictionary_hint;
+  if (!dh) return '';
+  const ds = e.dictionary_settings || {};
+  const scope = ds.scope || 'entries';
+  const curLang = ds.lang || dh.suggested_lang || dh.lang || '';
+  const brk = ds.brackets_ai != null ? !!ds.brackets_ai : !!dh.brackets_ai_default;
+  const langs = s.dict_languages || [];
+  const opts = '<option value="">Choose a Language</option>' +
+    langs.map(x => '<option value="' + esc(x[0]) + '"' + (x[0] === curLang ? ' selected' : '') + '>' + esc(x[1]) + '</option>').join('');
+  const smp = (dh.sample || []).slice(0, 20);
+  const smpHtml = smp.length ? '<details id="pp-dict-sample"><summary>Preview Sample (' + smp.length + ' word form' + (smp.length === 1 ? '' : 's') + ')</summary>' +
+    '<p class="pp-note">' + smp.map(x => esc(typeof x === 'string' ? x : x.form)).join(' · ') + '</p></details>' : '';
+  return '<fieldset class="pp-dict-est" id="pp-dict-est" data-scope="' + esc(scope) + '" data-lang="' + esc(curLang) + '" data-brk="' + (brk ? '1' : '0') + '">' +
+    '<legend>Dictionary Language Rule</legend>' +
+    '<p class="pp-note">This PDF looks like a dictionary or wordbook. Applying one target language to its entries avoids sending them to the AI; a sample is inspected and the rule is confirmed on the review page before anything is tagged.</p>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="entries"' + (scope === 'entries' ? ' checked' : '') + '> Use Dictionary Rule for Entries and Examples</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="headwords"' + (scope === 'headwords' ? ' checked' : '') + '> Use Dictionary Rule for Headwords Only</label></div>' +
+    '<div class="pp-row"><label><input type="radio" name="pp-dict-scope" value="off"' + (scope === 'off' ? ' checked' : '') + '> Send All Word Forms to the AI</label></div>' +
+    '<div class="pp-row"><label for="pp-dict-lang">Target Language</label> <select id="pp-dict-lang">' + opts + '</select></div>' +
+    (!curLang ? '<p class="pp-note">No target language was preselected because the front matter names more than one language (or none). Choose one here or on the review page before confirming.</p>' : '') +
+    '<div class="pp-row"><label><input type="checkbox" id="pp-dict-brackets"' + (brk ? ' checked' : '') + '> Send Bracketed Notes to the AI' +
+      (dh.brackets_count ? ' (' + esc(String(dh.brackets_count)) + ' word forms)' : '') + '</label></div>' +
+    smpHtml +
+    '<div class="pp-row"><button type="button" id="pp-dict-update" data-act="dict-estimate">Update Estimate</button>' +
+    '<span class="pp-note" id="pp-dict-dirty" hidden>Settings changed: select "Update Estimate" to refresh the cost before starting.</span></div>' +
+    '</fieldset>';
+}
+function filterNotesBlock(e) {
+  let h = '';
+  if (e.language_excluded && e.language_excluded.total) {
+    h += '<p class="pp-note">Excluded before the AI request: ' + esc(String(e.language_excluded.total)) + ' word form' + (e.language_excluded.total === 1 ? '' : 's') + ' (scientific names, OCR fragments, or pronunciation respellings).</p>';
+  }
+  const mc = e.language_misreads && (typeof e.language_misreads === 'object' ? e.language_misreads.count : e.language_misreads);
+  if (mc) {
+    h += '<p class="pp-note">Suspected OCR misreads: ' + esc(String(mc)) + ' word form' + (mc === 1 ? '' : 's') + ' (not sent to the AI; listed for review on the review page).</p>';
+  }
+  return h;
+}
 function pendingBlock(s) {
   const e = s.estimate;
   let h = s.test ? '<p class="pp-note">Test: saved replies, no AI request.</p>' : '';    // #203: no box inside the panel's box
@@ -790,7 +829,7 @@ function pendingBlock(s) {
   if (s.phase === 'saved-reply') return h + '<p>No AI request is needed: the AI\'s reply from a previous attempt is saved and will be used again, at no cost.</p>' +
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-retry" data-act="retry">Continue</button></div>';
   if (!e) return h + '<p>This run has no estimate yet.</p><div class="pp-row"><button type="button" class="pp-primary" id="pp-reest" data-act="estimate">Get an Estimate</button></div>';
-  h += '<p id="pp-cost">' + costLines(e) + '</p>';                           // P12: no "Review First" or "Sent to the AI" lines
+  h += '<p id="pp-cost">' + costLines(e) + '</p>' + filterNotesBlock(e) + dictEstimateBlock(s);   // P12: no "Review First" or "Sent to the AI" lines; #162
   if (s.spend && s.spend.code === 'no_credit') return h + '<p class="pp-warn-t">' + esc(s.spend.why) + '</p>' +   // U8: why, and a way on
     '<div class="pp-row"><button type="button" class="pp-primary" id="pp-credit" data-act="credit">Check Credit Again</button>' +
     '<button type="button" id="pp-reest" data-act="estimate">Get a New Estimate</button></div>';
@@ -1031,6 +1070,21 @@ box.addEventListener('click', async e => {
     } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
     return;
   }
+  if (act === 'dict-estimate') {                                  // #162: free re-estimate with updated Dictionary Language Rule settings
+    const fs = $('pp-dict-est'); if (!fs) return;
+    const scopeEl = fs.querySelector('input[name=pp-dict-scope]:checked');
+    const scope = scopeEl ? scopeEl.value : 'entries';
+    const lang = ($('pp-dict-lang') || {}).value || '';
+    const brackets_ai = !!($('pp-dict-brackets') || {}).checked;
+    b.disabled = true;
+    try {
+      const [s, r] = await api(API + '/dict-estimate', { scope, lang, brackets_ai });
+      if (s !== 200) { b.disabled = false; return msg(r.error || 'The estimate could not be updated.', false, true); }
+      msg('Estimate updated.', true, true);
+      await poll(true);
+    } catch (err) { b.disabled = false; msg('The app is not running. ' + START + ' Then try again.', false, true); }
+    return;
+  }
   if (['spend', 'estimate', 'dismiss', 'retry', 'replay', 'language'].includes(act)) {
     try {
       let s, r;
@@ -1114,6 +1168,16 @@ box.addEventListener('click', async e => {
     const hd = $('jh-' + r.job.id); if (hd) hd.focus();
   } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
   finally { if (lockBtn && b.isConnected) b.disabled = false; }
+});
+box.addEventListener('change', e => {                            // #162: require "Update Estimate" when Dictionary Language Rule settings change
+  const fs = $('pp-dict-est'); if (!fs || !fs.contains(e.target)) return;
+  const scopeEl = fs.querySelector('input[name=pp-dict-scope]:checked');
+  const scope = scopeEl ? scopeEl.value : 'entries';
+  const lang = ($('pp-dict-lang') || {}).value || '';
+  const brk = ($('pp-dict-brackets') || {}).checked ? '1' : '0';
+  const dirty = scope !== (fs.dataset.scope || '') || lang !== (fs.dataset.lang || '') || brk !== (fs.dataset.brk || '0');
+  const note = $('pp-dict-dirty'); if (note) note.hidden = !dirty;
+  const sp = $('pp-spend'); if (sp) sp.disabled = dirty;
 });
 
 // ---------------------------------------------------------------- following the jobs

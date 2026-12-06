@@ -39,7 +39,7 @@ NAMES = {'en': 'English', 'fr': 'French', 'de': 'German', 'es': 'Spanish', 'pt':
          # #118 (language tagging): every language the language step may write, so the pages never show a code
          'ja-Latn': 'Japanese (Romanized)', 'zh-Latn': 'Chinese (Romanized)', 'ko-Latn': 'Korean (Romanized)',
          'sa': 'Sanskrit', 'sa-Latn': 'Sanskrit (Romanized)', 'pi': 'Pali', 'pi-Latn': 'Pali (Romanized)', 'yue': 'Cantonese',
-         'mh': 'Marshallese', 'chk': 'Chuukese', 'pon': 'Pohnpeian', 'ch': 'Chamorro', 'ty': 'Tahitian', 'fj': 'Fijian',
+         'mh': 'Marshallese', 'chk': 'Chuukese', 'pon': 'Pohnpeian', 'pau': 'Palauan', 'ch': 'Chamorro', 'ty': 'Tahitian', 'fj': 'Fijian',
          'gil': 'Gilbertese', 'ceb': 'Cebuano', 'hil': 'Hiligaynon', 'pam': 'Kapampangan', 'pag': 'Pangasinan', 'war': 'Waray',
          'bo': 'Tibetan', 'mn': 'Mongolian', 'hi': 'Hindi', 'ur': 'Urdu', 'fa': 'Persian', 'tr': 'Turkish', 'km': 'Khmer',
          'my': 'Burmese', 'lo': 'Lao', 'ug': 'Uyghur', 'ain': 'Ainu', 'ryu': 'Okinawan', 'sv': 'Swedish', 'da': 'Danish',
@@ -205,7 +205,7 @@ def registered(tag):
 # certain meaning (#118; review 02 of the scoping: hawaii3 writes "Hawaii", "Hawaiian", "Marshallese"). "Hawaii" is the
 # place's name, used by that publisher for the language; no other place name is read as a language.
 NAME_ALIASES = {'hawaii': 'haw', 'hawai': 'haw', "hawai'i": 'haw', 'hawaiʻi': 'haw', 'hawai‘i': 'haw', 'olelo hawaii': 'haw', 'ʻōlelo hawaiʻi': 'haw',
-                'mandarin': 'zh', 'chinese': 'zh', 'cantonese': 'yue'}
+                'mandarin': 'zh', 'chinese': 'zh', 'cantonese': 'yue', 'ponapean': 'pon'}
 
 def from_name(value):
     """The code for a language name written as a value ('Hawaiian' → 'haw', 'Japanese' → 'ja'), case and spaces ignored;

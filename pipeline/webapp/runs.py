@@ -705,8 +705,18 @@ def pending_state(s, run, R, nm=None):
         spend = {'ok': ok, 'why': None if ok else (SP.credit_words(s) if b['code'] == 'no_credit' else b['words']), 'code': None if ok else b['code']}
     if lq: fail = None
     if est: est = {**est, **held_back_view(R)}               # #159: word forms the limits hold back, said beside the cost
+    dict_langs = None
+    if est and est.get('dictionary_hint'):
+        from lib import langtag
+        seen_c = set(langtag.NAMES)
+        extra_c = {}
+        for c in ((est.get('dictionary_hint') or {}).get('suggested_lang'), (est.get('dictionary_hint') or {}).get('lang'), (est.get('dictionary_settings') or {}).get('lang')):
+            if c and c not in seen_c:
+                extra_c[c] = langtag.name(c) or c
+        dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items() if t != 'qaa'), key=lambda x: x[1])
     return {'run': run, 'mode': 'pending', 'title': name, 'file': file, 'run_name': snap.shown_run(run), 'phase': phase, 'language': lq,
             'estimate': est, 'sent': sent_words(est) if est else None, 'spend': spend, 'retry': retry, 'failure': fail, 'test': test,
+            **({'dict_languages': dict_langs} if dict_langs else {}),
             'from_app': from_app, 'batch': batch, 'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
             'jobs': [job_view(s, j, ctx=ctx) for j in js]}
 

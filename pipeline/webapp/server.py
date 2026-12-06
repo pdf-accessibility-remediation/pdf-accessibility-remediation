@@ -451,7 +451,7 @@ def make(s, setup, code=None):
             segs = segments(p[len('/api/run/'):]) if p.startswith('/api/run/') else None
             if segs and len(segs) >= 3 and segs[-2] == 'checks' and segs[-1] in ('draft', 'record'):   # two-segment actions: the run is segs[:-2]
                 return self.checks_post(segs[:-2], segs[-1], body)
-            PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language', 'ocr-lang-estimate', 'ocr-lang')   # #211: "Suggest Language with AI"
+            PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language', 'ocr-lang-estimate', 'ocr-lang', 'dict-estimate')   # #211, #162
             HELD = ('ai-retry', 'ai-retry-estimate', 'review-without')          # #151: a waiting run held because AI suggestions are missing
             if not segs or len(segs) < 2 or segs[-1] not in ('review', 'apply', 'stop', 'stop-other', 'discard', 'ocr', 'remove-older-pdfs', 'ship', 'replay', 'clear', 'bring-back', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + PEND + HELD:
                 return self.send(404, {'error': 'not found'})
@@ -463,6 +463,8 @@ def make(s, setup, code=None):
                 try:
                     if segs[-1] == 'dismiss':
                         n = jobs.dismiss(J, run); return self.send(200, {'dismissed': n})
+                    if segs[-1] == 'dict-estimate':
+                        NR.dict_estimate(s, run, R, body); return self.send(200, {'updated': True})
                     if segs[-1] == 'spend': j = NR.start_spend(s, run, R, body)
                     elif segs[-1] == 'estimate': j = NR.again_estimate(s, run, R)
                     elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True)   # D4; review 10 F6

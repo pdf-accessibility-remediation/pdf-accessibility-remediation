@@ -63,15 +63,22 @@ def current_language_prompt():
 
 def language_env(est):
     """The language step as the estimate showed it (issue 118): its cap and model when it was in the estimate, else off, so a
-    job never sends what the person was not shown (config.child_env keeps it off otherwise)."""
+    job never sends what the person was not shown (config.child_env keeps it off otherwise). #162: carries dictionary_settings
+    (DICT_SCOPE, DICT_LANG, DICT_BRACKETS_AI) onto both paid and local-only ($0.00) language runs."""
     lg = est.get('language') if isinstance(est, dict) else None
+    ds = est.get('dictionary_settings') if isinstance(est, dict) and isinstance(est.get('dictionary_settings'), dict) else None
+    dict_env = {}
+    if ds:
+        if ds.get('scope'): dict_env['DICT_SCOPE'] = str(ds['scope'])
+        if ds.get('lang'): dict_env['DICT_LANG'] = str(ds['lang'])
+        if ds.get('brackets_ai') is not None: dict_env['DICT_BRACKETS_AI'] = '1' if ds['brackets_ai'] else '0'
     if not lg or est['bounds'].get('LANGUAGE_MAX_USD') is None:                    # config.child_env: off unless set here
-        # #123: every word form decided by the reading printed beside it: the step runs with a $0 cap, so it sends nothing
-        # (any form it would send is refused); never when the estimate left the language step out
+        # #123 / #162: every word form decided locally (printed reading or dictionary rule): the step runs with a $0 cap,
+        # so it sends nothing (any form it would send is refused); never when the estimate left the language step out
         if isinstance(est, dict) and est.get('language_local') and not any((x or {}).get('kind') == 'language' for x in est.get('left_out') or []):
-            return {'LANG_TAGS': 'on', 'LANGUAGE_MAX_USD': '0.00'}
+            return {'LANG_TAGS': 'on', 'LANGUAGE_MAX_USD': '0.00', **dict_env}
         return {}
-    return {'LANG_TAGS': 'on', 'LANGUAGE_MAX_USD': f'{est["bounds"]["LANGUAGE_MAX_USD"]:.2f}', 'LANGUAGE_MODEL': lg['model']}
+    return {'LANG_TAGS': 'on', 'LANGUAGE_MAX_USD': f'{est["bounds"]["LANGUAGE_MAX_USD"]:.2f}', 'LANGUAGE_MODEL': lg['model'], **dict_env}
 
 def last_estimate_job(s, run):
     """The run's newest estimate job that finished: its settings are the ones Spend uses."""

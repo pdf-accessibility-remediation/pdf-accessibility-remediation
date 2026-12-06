@@ -263,10 +263,17 @@ def _workorder(R):
     if pr: covered['page_reads'] = {k: v for k, v in pr.items() if k != 'expected'}     # the expected figure stays out, like the credit
     le = language_estimate(R, book=False)
     if le: covered['language'] = {k: v for k, v in le.items() if k != 'expected'}
+    le_raw = _load(os.path.join(R, 'language_estimate.json'))
+    dict_settings = le_raw.get('dictionary_settings') if isinstance(le_raw, dict) and isinstance(le_raw.get('dictionary_settings'), dict) else None
+    dict_hint = le_raw.get('dictionary_hint') if isinstance(le_raw, dict) and isinstance(le_raw.get('dictionary_hint'), dict) else None
+    lang_excl = le_raw.get('excluded') if isinstance(le_raw, dict) and isinstance(le_raw.get('excluded'), dict) else None
+    lang_mis = le_raw.get('ocr_misreads') if isinstance(le_raw, dict) and isinstance(le_raw.get('ocr_misreads'), dict) else None
     local = language_local(R)
     if local: covered['language_local'] = local
+    if dict_settings: covered['dictionary_settings'] = dict_settings    # #162 (M1): fingerprint covers pre-spend dictionary choice
     return {'run': run, 'e': e, 'passes': passes, 'per_call': per_call, 'spent_before': spent, 'covered': covered,
-            'sheets': sheets if isinstance(sheets, int) else None, 'page_reads': pr, 'language': le, 'language_local': local}
+            'sheets': sheets if isinstance(sheets, int) else None, 'page_reads': pr, 'language': le, 'language_local': local,
+            'dictionary_hint': dict_hint, 'dictionary_settings': dict_settings, 'language_excluded': lang_excl, 'language_misreads': lang_mis}
 
 KINDS = {'workorder': _workorder}
 
@@ -349,7 +356,13 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             'page_reads': {'pages': int(pr['to_read']), 'ceiling_usd': pr_total, **({'cjk': int(pr['cjk_to_read'])} if pr.get('cjk_to_read') else {})} if pr else None,
             'language': {'forms': int(le.get('sent') or 0), 'requests': int(le['to_send']), 'ceiling_usd': le_total, 'model': le.get('model'),
                          'prompt_sha256': le.get('prompt_sha256'), 'local': int(le.get('local') or 0)} if le else None,
-            'language_local': x.get('language_local') or 0,     # #123: forms decided by a printed reading, at no cost
+            'language_local': x.get('language_local') or 0,     # #123/#162: forms handled locally, at no cost
+            **({'dictionary_hint': x['dictionary_hint']} if x.get('dictionary_hint') else {}),
+            **({'dictionary_settings': x['dictionary_settings']} if x.get('dictionary_settings') else {}),
+            **({'language_excluded': {'total': int(x['language_excluded'].get('total') or 0), 'by_kind': x['language_excluded'].get('by_kind') or {}}}
+               if x.get('language_excluded') and x['language_excluded'].get('total') else {}),
+            **({'language_misreads': {'count': int(x['language_misreads'].get('count') or 0)}}
+               if x.get('language_misreads') and x['language_misreads'].get('count') else {}),
             'limits': {'per_call_usd': L['per_call_usd'], 'per_book_usd': per_book if book_cap is not None else None},
             'credit_usd': credit, 'fits': fits, 'blocked': blocked, 'expected': _expected({**x, 'page_reads': pr, 'language': le}), 'fingerprint': fp,
             'left_out': left_out,
