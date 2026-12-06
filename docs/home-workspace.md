@@ -14,7 +14,10 @@ This page explains the home page's lists of PDFs, runs and batches, how to move 
 The page is titled "PDF Accessibility Remediation". Its sections are cards like the run page's; each card's top border is the accent blue, and the status pills keep their colors. The review page's "seen" cards use the same blue.
 
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
-- **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one." Each has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open. A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF (2 of 6)", "Getting a new estimate: …" (round 18 of #176; other jobs read "Running: …" after their action). A job that ends is announced; focus never moves by itself. To keep this light as the jobs add up (#93), the page asks the app only about jobs whose status can still change (waiting, running, waiting for a new estimate, or stopped without finishing while it may still be running) and about the ones it last saw (`/api/jobs?active=1&seen=…`): every 2 seconds while a job runs, else every 5, as before. Its first answer comes with the page (a JSON data block, `hm-first`: what that request would return for a page that has seen no job), so the list is drawn on first load with no "Loading…" (#93); later answers are asked for as before.
+- **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
+  - Each line has its PDF, its run name, its step or "Waiting to Start", and **Open**, kept current while the page is open.
+  - A running estimate reads as what it is doing: "Getting the estimate: Auditing the PDF (2 of 6)", "Getting a new estimate: …" (#176). Other jobs read "Running: …" after their action.
+  - A job that ends is announced; focus never moves by itself. How the list stays current: [For developers](#how-running-or-open-stays-current).
 - **My Workspace:** your single runs and batches, and what was moved to the Trash (below).
 
 ### My Workspace
@@ -159,6 +162,12 @@ Where the items go, and how whoever looks after the app can put one back by hand
 After a PDF has shipped and its record ZIP was downloaded, its run page may offer **Clear This PDF's Files** to free space. It is optional, never suggested: see [Accessibility evaluation and release](shipping.md#clearing-a-shipped-book). It keeps the run's own original PDF (`source/`): a cleared run still holds the full PDF it was made from.
 
 ## For developers
+
+### How Running or Open stays current
+
+To keep the home page light as the jobs add up (#93), it asks the app only about jobs whose status can still change (waiting, running, waiting for a new estimate, or stopped without finishing while it may still be running) and about the ones it last saw (`/api/jobs?active=1&seen=…`): every 2 seconds while a job runs, else every 5.
+
+Its first answer comes with the page, as a JSON data block (`hm-first`): what that request would return for a page that has seen no job. So the list is drawn on first load with no "Loading…"; later answers are asked for as before.
 
 ### Where the app keeps names and the home list
 
