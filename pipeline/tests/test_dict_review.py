@@ -625,6 +625,11 @@ def test_part_a_ui_markup_and_filter_notes_guard():
     assert 'window.scrollY' in ex_blk and 'window.scrollTo(0, y)' in ex_blk and 'scrollIntoView' not in ex_blk
     ms_blk = page[page.index("if (act === 'more-sample')"):page.index("if (act === 'search')")]
     assert 'window.scrollY' in ms_blk and 'window.scrollTo(0, y)' in ms_blk
+    # Sidebar stability & badge spacing
+    assert 'html { background: var(--bg); scrollbar-gutter: stable; }' in page
+    assert 'main { display: flex; gap: 16px; padding: 16px 16px 0;' in page
+    assert '.col { flex: 1; min-width: 0; padding-bottom: 16px; }' in page
+    assert '.dict-badge { display: inline-block; margin-left: -2px;' in page
     # A.8: Estimate card hides filter notes on regular books
     idx = panel.index('function filterNotesBlock(e)')
     body = panel[idx:idx + 300]

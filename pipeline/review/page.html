@@ -25,7 +25,7 @@
 /* a jump to a card or section lands below the sticky header. On the targets, not as html's scroll-padding: that padding
    also covered the header's own reviewer field, so the browser scrolled the list on every key typed there */
 main [id] { scroll-margin-top: calc(var(--top, 0px) + 8px); }
-html { background: var(--bg); }
+html { background: var(--bg); scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 header.top { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; }
 .top h1 { font-size: 17px; margin: 0 0 6px; }
@@ -91,7 +91,7 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 8px 
 #msg.err { color: var(--reject); }
 #session { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #session b { color: inherit; } #session a { color: var(--accent); }
-main { display: flex; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+main { display: flex; gap: 16px; padding: 16px 16px 0; max-width: 1400px; margin: 0 auto; }
 nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
 /* round 38 (Patrick): the list's box, and so its scrollbar, runs from the header's line (the window's top with the header
    hidden) to the window's bottom; -16px cancels main's padding, so at the very top of the page too. Its text keeps its
@@ -99,7 +99,7 @@ nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gu
 nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
 nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: 4px; }
 nav a:hover { background: var(--line); }
-.col { flex: 1; min-width: 0; }
+.col { flex: 1; min-width: 0; padding-bottom: 16px; }
 .card.added { border-left-color: var(--accent); }
 .he-sum { margin: 0 0 12px; } .he-sum h3 { font-size: 15px; margin: 10px 0 4px; } .he-sum ul { margin: 0 0 4px 1.2em; padding: 0; }
 .card.hand { border-left-color: var(--change); } .card.hand[data-done] { border-left-color: var(--ok); }
@@ -198,7 +198,7 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .excl-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
 .excl-cat { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
 .excl-cat:first-of-type { margin-top: 6px; padding-top: 0; border-top: 0; }
-.dict-badge { display: inline-block; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
+.dict-badge { display: inline-block; margin-left: -2px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
 .lang-pscroll[data-expanded="1"]::before { position: static; }   /* review 02 M3: keep spacing under legend without sticking to viewport */
 #languages fieldset.lang-plist > legend { position: relative; z-index: 2; background: var(--panel); }   /* the list scrolls up */
 #langAddResult fieldset.lang-plist > legend { background: var(--bg); }                                   /*   under its legend */

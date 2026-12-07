@@ -14,8 +14,10 @@ back with that evidence, offering only the CJK languages.
 An answer of English leaves OCR_LANG unset (English is intake's own default), so the run is exactly what it was before
 this question existed; any other answer sets OCR_LANG. The catalogue language (part 2 of #37) is not read here.
 """
-import os, re, json
+import os, re, json, threading
 from . import books as BK
+
+_PREVIEW_LOCK = threading.Lock()                     # pypdfium2 is not thread-safe across parallel preview requests
 
 CJK = ('chi_tra', 'chi_sim', 'jpn', 'kor')
 KEEP = 'keep'                                        # #121: "Keep the Existing OCR Text", the default answer to a re-OCR question
@@ -100,7 +102,7 @@ def question(s, R, js=None, nm=None):
             q = {'kind': 'reocr', 'stopped': True, 'pages': n,
                  'choices': [[KEEP, 'Keep the Existing OCR Text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
                  'suggested': None, 'found': fd,
-                 'evidence': ['The check read Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
+                 'evidence': ['The check reads Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
                               'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.']
                              + script_words(fd) + ([] if cj else [NO_CJK])}
             if prev: q['preview'] = prev
@@ -217,12 +219,14 @@ def preview_image(R, page):
     return os.path.join(R, '_intake', 'preview_pages', f'p{int(page)}.jpg')
 
 def render_preview_page(pdf, page, out_path):
-    """Render one PDF page to JPEG (150 DPI, long side <= 1500 px) atomically for the CJK-stop click-to-zoom preview."""
+    """Render one PDF page to JPEG (150 DPI, long side <= 1500 px) atomically for the CJK-stop click-to-zoom preview.
+    Callers serving concurrent HTTP requests must use ensure_preview_image() (guarded by _PREVIEW_LOCK)."""
     if not (pdf and os.path.isfile(pdf)): return False
     import pypdfium2 as pdfium
     from PIL import Image
     from lib import ocrlang
     doc = pdfium.PdfDocument(pdf)
+    tmp = None
     try:
         idx = int(page) - 1
         if idx < 0 or idx >= len(doc): return False
@@ -233,14 +237,27 @@ def render_preview_page(pdf, page, out_path):
             sc = ocrlang.LONG_SIDE / max(w, h)
             im = im.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.LANCZOS)
         os.makedirs(os.path.dirname(out_path), exist_ok=True)
-        tmp = out_path + '.tmp'
+        tmp = f'{out_path}.{os.getpid()}.{threading.get_ident()}.tmp'
         im.save(tmp, format='JPEG', quality=ocrlang.JPEG_QUALITY)
         os.replace(tmp, out_path)
+        tmp = None
         return True
     except Exception:
         return False
     finally:
+        if tmp and os.path.exists(tmp):
+            try: os.remove(tmp)
+            except OSError: pass
         doc.close()
+
+def ensure_preview_image(R, src, page):
+    """Thread-safe, atomic cached preview render for page (guards pypdfium2 with _PREVIEW_LOCK)."""
+    out_path = preview_image(R, page)
+    if os.path.isfile(out_path): return out_path
+    with _PREVIEW_LOCK:
+        if os.path.isfile(out_path): return out_path
+        if render_preview_page(src, page, out_path): return out_path
+    return None
 
 def _page_labels(ij, src, pages):
     """Map {page_int: printed_label} for pages whose printed page label differs from str(page)."""
@@ -266,28 +283,43 @@ def _page_labels(ij, src, pages):
             pass
     return out
 
+def _pick_neighbor_pages(fl, sc, skip=(), n=4):
+    """Pick up to n preview pages matching suggest_ocr_lang.py's CJK page search order: flagged pages first,
+    then neighboring pages around flagged pages (via ocrlang.search_order: +/-1, +/-2, tail, spread)."""
+    from lib import ocrlang
+    fl = sorted({int(p) for p in fl or [] if isinstance(p, int) and p > 0})
+    if len(fl) >= n: return ocrlang.even(fl, n)
+    if not fl: return ocrlang.pick_pages(fl, sc, skip, n=n)
+    order = ocrlang.search_order(fl, sc, skip)
+    extra = order[:n - len(fl)]
+    if len(fl) + len(extra) < n:
+        return ocrlang.pick_pages(fl + extra, sc, skip, n=n)
+    return sorted(fl + extra)
+
 def _pick_preview_nums(R, kind, ij=None, found=None):
-    """Up to 4 sampled page numbers shown immediately at the CJK stop (or AI-selected pages once available)."""
+    """Up to 4 sampled page numbers shown immediately at the CJK stop (matching AI language check selection)."""
     from lib import ocrlang
     for fn in (ocrlang.SAVED, ocrlang.ESTIMATE):
         d = _load(os.path.join(R, '_intake', fn)) or {}
         ps = [p for p in (d.get('pages') or []) if isinstance(p, int) and p > 0]
         if ps: return ps[:4]
+    cs = _load(os.path.join(R, '_intake', ocrlang.SEARCH)) or {}
+    cs_found = [p for p in (cs.get('found') or []) if isinstance(p, int) and p > 0] if cs.get('kind') == kind else []
     if kind == 'reocr':
-        fl = [f['page'] for f in (found or []) if isinstance(f.get('page'), int)]
+        fl = [f['page'] for f in (found or []) if isinstance(f.get('page'), int)] + cs_found
         sc = ((ij or {}).get('triage') or {}).get('pages', {}).get('ocr-layer') or []
-        return ocrlang.pick_pages(fl, sc, n=4) if sc else fl[:4]
+        return _pick_neighbor_pages(fl, sc, n=4) if sc else sorted(set(fl))[:4]
     if kind == 'cjk':
         f = next((x for x in (ij or {}).get('flags') or [] if x.get('what') == 'OCR language needed'), {}) or {}
-        fl = [p for p in (f.get('pages') or []) if isinstance(p, int)]
+        fl = [p for p in (f.get('pages') or []) if isinstance(p, int)] + cs_found
         sc = ((ij or {}).get('plan') or {}).get('ocr_pages') or []
-        return ocrlang.pick_pages(fl, sc, n=4) if (fl or sc) else []
+        return _pick_neighbor_pages(fl, sc, n=4) if (fl or sc) else []
     if kind == 'first':
         lj = _load(os.path.join(R, '_intake', 'languages.json')) or {}
         sp = [d for d in (lj.get('evidence') or {}).get('scan_pages') or [] if isinstance(d, dict) and isinstance(d.get('page'), int)]
-        fl = [d['page'] for d in sp if d.get('script') in ocrlang.CJK_SCRIPTS]
+        fl = [d['page'] for d in sp if d.get('script') in ocrlang.CJK_SCRIPTS] + cs_found
         sc = [d['page'] for d in sp if d.get('script')]
-        return ocrlang.pick_pages(fl, sc, n=4) if (fl or sc) else []
+        return _pick_neighbor_pages(fl, sc, n=4) if (fl or sc) else []
     return []
 
 def preview_entries(s, R, kind, ij=None, found=None, js=None, pages_override=None):

@@ -680,11 +680,9 @@ def make(s, setup, code=None):
                         if pg in LG.allowed_preview_pages(s, R):
                             ai_p = LG.ai_page_image(R, pg)
                             if os.path.isfile(ai_p): return self.file(ai_p)
-                            pv_p = LG.preview_image(R, pg)
-                            if not os.path.isfile(pv_p):
-                                src, _ = LG.source(s, R)
-                                LG.render_preview_page(src, pg, pv_p)
-                            if os.path.isfile(pv_p): return self.file(pv_p)
+                            src, _ = LG.source(s, R)
+                            pv_p = LG.ensure_preview_image(R, src, pg)
+                            if pv_p and os.path.isfile(pv_p): return self.file(pv_p)
                             cjk_p = LG.cjk_image(R, pg)
                             if os.path.isfile(cjk_p): return self.file(cjk_p)
                         return self.send(404, {'error': 'not found'})

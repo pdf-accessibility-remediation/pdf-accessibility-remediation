@@ -430,6 +430,8 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
     # Visual pass item 3: leveled thumbnails, captions underneath, PDF N (printed page X), click-to-zoom modal
     assert 'function pdfPageCite(pg, label)' in panel and 'PDF ' in panel and ' (printed page ' in panel
     assert 'function openZoom(src, cap, opener)' in panel and 'pp-zoom-dlg' in panel and 'pp-zoom-dlg' in css
+    assert 'pp-zoom-close' not in panel
+    assert 'max-width: min(760px, 85vw); white-space: normal; overflow-wrap: break-word;' in css
     assert 'object-fit: contain; object-position: top center;' in css
     assert "items.push('<li>' + imgHtml + '<p>' + esc(cap) + '</p></li>');" in panel
     # Visual pass item 4: updated CJK-stop intro, helper wording, and post-AI verdict line
@@ -489,13 +491,25 @@ def test_cjk_stop_immediate_four_previews_with_printed_labels_and_zoom_route(app
     )
     q = LG.question(s, str(R))
     assert q and q.get('preview') and len(q['preview']) == 4
+    assert 'The check reads Chinese, Japanese or Korean characters' in q['evidence'][0]
     assert q['found'][0]['page'] == 3 and q['found'][0]['label'] == 'iii'
     by_pg = {x['page']: x for x in q['preview']}
-    assert 3 in by_pg and by_pg[3]['label'] == 'iii' and by_pg[3]['src'] == 'preview-page-3.jpg'
-    # Allowed preview page renders on demand and serves image/jpeg
-    for x in q['preview']:
-        st, body, hdr = get(port, f'/run/labeled/Labeled/preview-page-{x["page"]}.jpg')
-        assert st == 200 and body.startswith(b'\xff\xd8\xff') and hdr.get('Content-Type') == 'image/jpeg'
+    # Neighbor-based page picking around flagged page 3 -> [1, 2, 3, 4]
+    assert sorted(by_pg) == [1, 2, 3, 4]
+    assert by_pg[3]['label'] == 'iii' and by_pg[3]['src'] == 'preview-page-3.jpg'
+    # Verify neighbor picking on a 260-page book flagged at 137 matches AI search neighbors [135, 136, 137, 138]
+    assert LG._pick_neighbor_pages([137], list(range(1, 261)), n=4) == [135, 136, 137, 138]
+    # Fetch all 4 preview pages concurrently to verify pypdfium2 thread safety and valid JPEG bytes
+    import concurrent.futures, io
+    from PIL import Image
+    def fetch_one(pg):
+        return pg, get(port, f'/run/labeled/Labeled/preview-page-{pg}.jpg')
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(fetch_one, [x['page'] for x in q['preview']]))
+    for pg, (st, body, hdr) in results:
+        assert st == 200 and body.startswith(b'\xff\xd8\xff') and hdr.get('Content-Type') == 'image/jpeg', pg
+        im = Image.open(io.BytesIO(body))
+        im.verify()
     # Non-sampled page returns 404
     not_picked = next(p for p in range(1, 9) if p not in by_pg)
     st404, _, _ = get(port, f'/run/labeled/Labeled/preview-page-{not_picked}.jpg')

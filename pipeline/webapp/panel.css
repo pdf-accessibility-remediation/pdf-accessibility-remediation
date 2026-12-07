@@ -363,7 +363,8 @@ html:has(dialog:modal) { overflow: hidden; }
 #pp-ai-lang { margin-top: 2px; }
 dialog.pp-zoom-dlg { max-width: 96vw; max-height: 96vh; padding: 10px 14px; border: 1px solid var(--muted); border-radius: 8px; background: var(--panel); color: var(--ink); box-sizing: border-box; }
 dialog.pp-zoom-dlg::backdrop { background: rgba(0, 0, 0, .75); }
-.pp-zoom-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; font-size: 14px; }
+.pp-zoom-fig { margin: 0; width: min-content; max-width: 92vw; }
+.pp-zoom-cap { margin: 0 0 8px; font-size: 14px; line-height: 1.35; max-width: min(760px, 85vw); white-space: normal; overflow-wrap: break-word; }
 .pp-zoom-dlg img { display: block; max-width: 92vw; max-height: 82vh; width: auto; height: auto; margin: 0 auto; background: #fff; border: 1px solid var(--line); cursor: zoom-out; }
 .pp .pp-row input[type=text] { font: inherit; font-size: 14px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); max-width: 100%; }
 .pp .pp-askrow input[type=text] { font: inherit; font-size: 14px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); flex: 1 1 14em; min-width: 8em; }

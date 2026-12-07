@@ -888,11 +888,11 @@ function openZoom(src, cap, opener) {
     d = document.createElement('dialog');
     d.id = 'pp-zoom';
     d.className = 'pp-zoom-dlg';
+    d.tabIndex = -1;
     d.setAttribute('aria-label', 'Zoomed Page Image');
-    d.innerHTML = '<div class="pp-zoom-bar"><span id="pp-zoom-cap"></span><button type="button" class="pp-zoom-close">Close</button></div><img id="pp-zoom-img" alt="">';
+    d.innerHTML = '<figure class="pp-zoom-fig"><figcaption id="pp-zoom-cap" class="pp-zoom-cap"></figcaption><img id="pp-zoom-img" alt=""></figure>';
     document.body.appendChild(d);
     const close = () => { if (d.open) d.close(); if (d._opener && document.body.contains(d._opener)) d._opener.focus(); };
-    d.querySelector('.pp-zoom-close').addEventListener('click', close);
     d.querySelector('#pp-zoom-img').addEventListener('click', close);
     d.addEventListener('click', ev => { if (ev.target === d) close(); });
     d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
@@ -903,7 +903,7 @@ function openZoom(src, cap, opener) {
   im.src = src;
   im.alt = cap || 'Zoomed page image';
   if (!d.open) d.showModal();
-  d.querySelector('.pp-zoom-close').focus();
+  d.focus();
 }
 function langCard(q, id) {
   if (!q) return '';
