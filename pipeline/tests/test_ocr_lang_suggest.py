@@ -100,6 +100,7 @@ def first_run(tmp_path):
     return R, pdf
 
 def fake_openrouter(monkeypatch, price=(3e-6, 15e-6), credit=10.0):
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'test-key')
     def get(url, key=None):
         if url.endswith('/models'): return {'data': [{'id': MODEL, 'architecture': {'input_modalities': ['text', 'image']}, 'pricing': {'prompt': str(price[0]), 'completion': str(price[1])}}]}
         return {'data': {'limit_remaining': credit}}
@@ -107,6 +108,7 @@ def fake_openrouter(monkeypatch, price=(3e-6, 15e-6), credit=10.0):
 
 def test_a_dry_run_saves_the_estimate_and_sends_nothing(tmp_path, monkeypatch):
     R, pdf = first_run(tmp_path); fake_openrouter(monkeypatch)
+    monkeypatch.setenv('OPENROUTER_API_KEY', 'test-key')
     monkeypatch.setattr(SOL.aisend, 'openrouter', lambda *a: pytest.fail('a dry run never sends'))
     assert SOL.main([str(R), '--pdf', str(pdf), '--kind', 'first', '--choices', 'eng,jpn+eng,chi_tra+eng', '--dry-run']) == 0
     e = json.load(open(R / '_intake' / OL.ESTIMATE))

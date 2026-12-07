@@ -626,7 +626,7 @@ def test_part_a_ui_markup_and_filter_notes_guard():
     ms_blk = page[page.index("if (act === 'more-sample')"):page.index("if (act === 'search')")]
     assert 'window.scrollY' in ms_blk and 'window.scrollTo(0, y)' in ms_blk
     # Sidebar stability & badge spacing
-    assert 'html { background: var(--bg); scrollbar-gutter: stable; }' in page
+    assert 'html { background: var(--bg); }' in page and 'html { scrollbar-gutter: stable; }' in page
     assert 'main { display: flex; gap: 16px; padding: 16px 16px 0;' in page
     assert '.col { flex: 1; min-width: 0; padding-bottom: 16px; }' in page
     assert '.dict-badge { display: inline-block; margin-left: -2px;' in page
