@@ -76,7 +76,7 @@ Where the OCR text's font can't take the new letters, or a word's share of the c
 
 **A word OCR missed.** Where OCR left a gap on the line for a word it did not read (the space the printed word takes), the reviewer's word is written into that gap as hidden text of its own, at the gap's width, so a search finds it where it is printed. Where there is no gap (the word before was misread too, or the OCR set the next word against it, as it does with Chinese, Japanese and Korean characters), the missed word is written with the word before it, and a search highlights that word instead. review.md counts both.
 
-**Tested so far.** PDFium (Chrome's PDF reader) reads the corrected words, the missed words in their gaps included, in order, and verify.py finds no other text change. Acrobat (Read Out Loud, search, select and copy), NVDA and JAWS: not yet tested.
+**Tested so far.** Tested and passing in Chrome's reader (PDFium), macOS Preview (VoiceOver, search highlight on print, select and copy), and Adobe Acrobat on macOS (Read Out Loud, search highlight on print, VoiceOver): corrected words and missed words in their gaps read in order, and verify.py finds no other text change. NVDA and JAWS (Windows): not yet tested.
 
 The box keeps showing the page's OCR text as intake left it, so a correction saved again on Review Again starts from the same text and is never taken for one made against other text.
 
@@ -97,7 +97,7 @@ A later run of the language step over the PDF finds the corrected words too: wor
 
 **Which pages are corrected.** A corrected page's heading ends "· Corrected", and the side list marks it **Corrected**. **Corrected Pages**, under **Current Verdict**, links to each, with where its correction stands. Under the page's **Corrected Text** a line says "Corrected by Kim on December 3, 2026." and then one of:
 - "Saved. Finish Review attaches it." (or, on the OCR-only page, "It is attached the next time a review of this book is finished.")
-- "In the current result: search and copied text use these words, and so do screen readers that read the PDF's text (tested in Chrome's reader; Acrobat, NVDA and JAWS not yet tested)."
+- "In the current result: search and copied text use these words, and so do screen readers that read the PDF's text (tested in Chrome's reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested)."
 
 On Review Again, the corrections are there to read, edit or remove.
 

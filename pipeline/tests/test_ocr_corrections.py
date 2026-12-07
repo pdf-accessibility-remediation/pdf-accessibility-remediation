@@ -650,3 +650,20 @@ def test_a_page_number_made_an_artifact_before_the_correction_is_not_added_to_th
     r2, = log2['ocr_corrections']['pages']
     assert not r2['attached'] and 'artifact' in r2['why'] and not log2.get('ocr_text_rewritten')
     assert any('not attached' in d['what'] and d['pages'] == [1] for d in log2['deferred'])
+
+def test_gap_added_word_keeps_ocr_text_rewritten_at_aligned(tmp_path):
+    """#215 review 03 L4: a gap-added word on an un-rewritten OCR word (put_added's else branch) appends its
+    [stream, MCID] to ocr_text_rewritten_at so len(at) == len(pairs) holds for verify's per-run place check."""
+    src, out, log, v = gap_run(tmp_path)
+    pairs = log['ocr_text_rewritten']['1']
+    at = log['ocr_text_rewritten_at']['1']
+    assert pairs == [['fox ', 'fox jumped ']] and len(at) == len(pairs) == 1 and at[0][1] == 3
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
+    # page with both a rewritten word and a separate gap-added word
+    cjk_layer(str(tmp_path / 'src.pdf'), lines=[['The', 'qnick', 'brown'], ['fox', 'jumpd', 'over', 'it']], spaced=True, missed={(1, 2)})
+    _, out2, log2, v2 = corrected(tmp_path, text='The quick brown\nfox jumpd over it', name='both')
+    pairs2 = log2['ocr_text_rewritten']['1']
+    at2 = log2['ocr_text_rewritten_at']['1']
+    assert pairs2 == [['qnick ', 'quick '], ['jumpd ', 'jumpd over ']]
+    assert len(at2) == len(pairs2) == 2 and [x[1] for x in at2] == [1, 4]
+    assert v2['text_pages_changed'] == [] and v2['pixel_pages_differing'] == []
