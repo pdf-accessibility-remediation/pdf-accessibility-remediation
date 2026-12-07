@@ -675,6 +675,19 @@ def make(s, setup, code=None):
                         if pg in allowed and os.path.isfile(LG.ai_page_image(R, pg)):
                             return self.file(LG.ai_page_image(R, pg))
                         return self.send(404, {'error': 'not found'})
+                    if len(rest) == 1 and re.fullmatch(r'preview-page-[1-9][0-9]{0,5}\.jpg', rest[0]):  # #211: immediate up-to-4 CJK-stop previews (150 DPI)
+                        pg = int(rest[0][len('preview-page-'):-len('.jpg')])
+                        if pg in LG.allowed_preview_pages(s, R):
+                            ai_p = LG.ai_page_image(R, pg)
+                            if os.path.isfile(ai_p): return self.file(ai_p)
+                            pv_p = LG.preview_image(R, pg)
+                            if not os.path.isfile(pv_p):
+                                src, _ = LG.source(s, R)
+                                LG.render_preview_page(src, pg, pv_p)
+                            if os.path.isfile(pv_p): return self.file(pv_p)
+                            cjk_p = LG.cjk_image(R, pg)
+                            if os.path.isfile(cjk_p): return self.file(cjk_p)
+                        return self.send(404, {'error': 'not found'})
                     if rest: return self.send(404, {'error': 'not found'})
                     if not p.endswith('/'): return self.redirect(p + '/')
                     return self.send(200, self.in_batch(run, waiting_page(run, R, s, nm, first=self.panel_first(run, R, nm)), nm), 'text/html; charset=utf-8')

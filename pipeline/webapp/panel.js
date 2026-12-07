@@ -845,43 +845,76 @@ function pendingBlock(s) {
 }
 // "Language of the Scanned Pages" (D4): intake's suggestion preselected, its evidence in plain words; nothing preselected
 // when the characters can't tell (Chinese or Japanese is never guessed), and then "Continue" needs a choice
+function pdfPageCite(pg, label) {
+  const p = String(pg), l = label != null ? String(label).trim() : '';
+  return l && l !== p ? 'PDF ' + p + ' (printed page ' + l + ')' : 'PDF ' + p;
+}
 function cjkPreviewList(q) {
+  const prevList = Array.isArray(q.preview) ? q.preview : [];
   const aiSampled = (q.ai && Array.isArray(q.ai.sampled)) ? q.ai.sampled : [];
-  const aiByPage = new Map(aiSampled.map(s => [Number(s.page), s]));
-  const items = [], seen = new Set();
-  for (const f of (q.found || [])) {
-    const pg = Number(f.page);
-    seen.add(pg);
-    const aiS = aiByPage.get(pg);
-    const src = f.image ? 'cjk-page-' + esc(String(f.page)) + '.png'
-      : (aiS && aiS.image ? 'ai-lang-page-' + esc(String(f.page)) + '.jpg' : '');
-    const cap = 'Page ' + esc(String(f.page)) + ': ' +
-      (f.characters != null ? esc(f.characters) + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
-       (f.different != null ? ', ' + esc(f.different) + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
-      (f.picture ? ' (on a page that looks like a picture)' : '') + '.';
-    items.push('<li><p>' + cap + '</p>' +
-      (src ? '<img src="' + src + '" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') + '</li>');
+  const prevByPage = new Map(prevList.map(x => [Number(x.page), x]));
+  const aiByPage = new Map(aiSampled.map(x => [Number(x.page), x]));
+  const foundByPage = new Map((q.found || []).map(f => [Number(f.page), f]));
+  const order = [], seen = new Set();
+  const push = pg => { const n = Number(pg); if (n > 0 && !seen.has(n)) { seen.add(n); order.push(n); } };
+  for (const f of (q.found || [])) push(f.page);
+  for (const x of prevList) push(x.page);
+  for (const s of aiSampled) push(s.page);
+  const items = [];
+  for (const pg of order) {
+    if (items.length >= 4) break;
+    const f = foundByPage.get(pg), pv = prevByPage.get(pg), aiS = aiByPage.get(pg);
+    const label = (f && f.label) || (pv && pv.label) || (aiS && aiS.label) || '';
+    const cite = pdfPageCite(pg, label);
+    const src = (pv && pv.image && pv.src) ? pv.src
+      : (aiS && aiS.image) ? 'ai-lang-page-' + pg + '.jpg'
+      : (f && f.image) ? 'cjk-page-' + pg + '.png' : '';
+    if (!f && !src) continue;
+    const cap = f
+      ? cite + ': ' + (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
+          (f.different != null ? ', ' + f.different + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
+          (f.picture ? ' (on a page that looks like a picture)' : '') + '.'
+      : cite + ': sampled page.';
+    const imgHtml = src ? '<button type="button" class="pp-thumb" data-zoom="' + esc(src) + '" data-cap="' + esc(cap) + '" aria-label="Zoom ' + esc(cite) + '">' +
+      '<img src="' + esc(src) + '" alt="' + esc(cite) + ' of the PDF" loading="lazy"></button>' : '';
+    items.push('<li>' + imgHtml + '<p>' + esc(cap) + '</p></li>');
   }
-  for (const s of aiSampled) {
-    const pg = Number(s.page);
-    if (seen.has(pg) || !s.image) continue;
-    seen.add(pg);
-    items.push('<li><p>Page ' + esc(String(pg)) + ': sampled for the AI language check.</p>' +
-      '<img src="ai-lang-page-' + esc(String(pg)) + '.jpg" alt="Page ' + esc(String(pg)) + ' of the PDF, as sampled" loading="lazy"></li>');
+  return items.length ? '<ul class="pp-found">' + items.join('') + '</ul>' : '';
+}
+function openZoom(src, cap, opener) {
+  if (!src || !/^(?:(?:\/run\/[^?#]+\/)?(?:preview-page|ai-lang-page|cjk-page)-\d+\.(?:jpg|png))$/.test(src)) return;
+  let d = $('pp-zoom');
+  if (!d) {
+    d = document.createElement('dialog');
+    d.id = 'pp-zoom';
+    d.className = 'pp-zoom-dlg';
+    d.setAttribute('aria-label', 'Zoomed Page Image');
+    d.innerHTML = '<div class="pp-zoom-bar"><span id="pp-zoom-cap"></span><button type="button" class="pp-zoom-close">Close</button></div><img id="pp-zoom-img" alt="">';
+    document.body.appendChild(d);
+    const close = () => { if (d.open) d.close(); if (d._opener && document.body.contains(d._opener)) d._opener.focus(); };
+    d.querySelector('.pp-zoom-close').addEventListener('click', close);
+    d.querySelector('#pp-zoom-img').addEventListener('click', close);
+    d.addEventListener('click', ev => { if (ev.target === d) close(); });
+    d.addEventListener('cancel', ev => { ev.preventDefault(); close(); });
   }
-  const shown = items.slice(0, 4);
-  return shown.length ? '<ul class="pp-found">' + shown.join('') + '</ul>' : '';
+  d._opener = opener || null;
+  d.querySelector('#pp-zoom-cap').textContent = cap || '';
+  const im = d.querySelector('#pp-zoom-img');
+  im.src = src;
+  im.alt = cap || 'Zoomed page image';
+  if (!d.open) d.showModal();
+  d.querySelector('.pp-zoom-close').focus();
 }
 function langCard(q, id) {
   if (!q) return '';
   const opts = (q.suggested ? '' : '<option value="" selected disabled>Choose a language</option>') +
     q.choices.map(c => '<option value="' + esc(c[0]) + '"' + (c[0] === q.suggested ? ' selected' : '') + '>' + esc(c[1]) + '</option>').join('');
   return '<p>' + (q.kind === 'reocr' && q.stopped ? 'This PDF already has OCR text, but the page images seem to show Chinese, Japanese or Korean text that it lacks. ' +
-      'Look at the pages below. If they hold such text, choose its language: the scanned pages are read again by OCR in that language; the page images stay exactly as they are. Text read again ' +
-      'requires a person\'s approval ("OCR Text Approval") before the PDF can be ready to ship.' :
+      'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are. ' +
+      'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' :
       q.kind === 'reocr' ? 'This PDF already has OCR text, but it seems to have lost characters that the page images show. ' +
-      'The scanned pages can be read again by OCR in their language; the page images stay exactly as they are. Text read again ' +
-      'requires a person\'s approval ("OCR Text Approval") before the PDF can be ready to ship.' :
+      'The scanned pages can be read again by OCR in their language; the page images stay exactly as they are. ' +
+      'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' :
       q.kind === 'cjk' ? 'The scanned pages need a language with Chinese, Japanese or Korean characters before they can be read (OCR).' :
       (q.pages === 1 ? '1 page of this PDF is a scan with no text, so it is read by OCR. Choose the language it is in.' :
        (q.pages ? q.pages + ' pages of this PDF are scans' : 'Some pages are scans') + ' with no text, so they are read by OCR. Choose the language they are in.')) + '</p>' +
@@ -899,9 +932,9 @@ function langCard(q, id) {
 // keep_old_layer; read_pages.py's CJK pages; the OCR Text Approval gate)
 function pagesN(q) { return q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages'; }
 function stopNotes(q) {
-  return '<p class="pp-note">Choosing a language re-runs OCR on ' + pagesN(q) + ' with OCR text (keeping the old text in the run\'s records). ' +
-    'CJK pages are then read by the AI ("Page Readings"), with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
-    '<p class="pp-note">"Keep the Existing OCR Text" is only for pages above that hold no CJK text (such as a map or chart); any Chinese, Japanese, or Korean text stays out of the OCR layer.</p>';
+  return '<p class="pp-note">Choosing a language re-runs OCR on ' + pagesN(q) + ' with OCR text. ' +
+    'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
+    '<p class="pp-note">"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
 }
 // Review 08 C5: the confirm after "Continue" at intake's CJK stop; resolves true or false
 function stopConfirm(q, v, name, opener) {
@@ -918,7 +951,10 @@ function stopConfirm(q, v, name, opener) {
 let aiLangCancelled = null;                                    // the estimate (fingerprint) a person cancelled: its offer stays hidden
 function aiLangBlock(a) {
   if (!a) return '';
-  if (a.state === 'suggested') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + ' Check before selecting "Continue." AI\'s Verdict: ' + esc(a.name || a.lang || '') + '</p>';
+  if (a.state === 'suggested') {
+    const w = String(a.words || '').replace(/\.+\s*$/, '');
+    return '<p class="pp-note" id="pp-ai-lang-said">' + esc(w) + ', check before selecting "Continue." AI\'s Verdict: ' + esc(a.name || a.lang || '') + '</p>';
+  }
   if (a.state === 'none' || a.state === 'no_key' || a.state === 'contradicted') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + '</p>';
   const e = a.estimate, n = e ? e.pages.length : 0;
   let h = a.failed ? '<p class="pp-note">The AI language check did not give an answer. You can ask again.</p>' : '';
@@ -994,6 +1030,8 @@ function render() {
 
 // ---------------------------------------------------------------- what the person does
 box.addEventListener('click', async e => {
+  const zm = e.target.closest('button[data-zoom]');
+  if (zm) { openZoom(zm.dataset.zoom, zm.dataset.cap || '', zm); return; }
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const act = b.dataset.act;
   if (act === 'dismiss') { msg(''); $('pp-h').focus(); return; }   // the message goes; focus to the Run Actions heading

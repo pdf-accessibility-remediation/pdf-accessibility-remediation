@@ -425,15 +425,25 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
     # Item 9: primary style + 2px margin-top
     assert 'class="pp-primary" id="pp-ai-lang"' in panel
     assert '#pp-ai-lang { margin-top: 2px; }' in css
-    # Item 10: cleaner CJK-stop helper wording, no "A language:" colon, no "Your Name" sentence
+    # Visual pass item 2: <select> text sits 1px higher / visually centered
+    assert 'line-height: 1.3; min-height: 32px; padding: 1px 6px 3px;' in css
+    # Visual pass item 3: leveled thumbnails, captions underneath, PDF N (printed page X), click-to-zoom modal
+    assert 'function pdfPageCite(pg, label)' in panel and 'PDF ' in panel and ' (printed page ' in panel
+    assert 'function openZoom(src, cap, opener)' in panel and 'pp-zoom-dlg' in panel and 'pp-zoom-dlg' in css
+    assert 'object-fit: contain; object-position: top center;' in css
+    assert "items.push('<li>' + imgHtml + '<p>' + esc(cap) + '</p></li>');" in panel
+    # Visual pass item 4: updated CJK-stop intro, helper wording, and post-AI verdict line
     for js in (panel, batch):
+        assert 'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are.' in js
+        assert 'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' in js
         assert 'Choosing a language re-runs OCR on ' in js
-        assert 'CJK pages are then read by the AI ("Page Readings"), with their cost shown before anything is spent, and the new text requires "OCR Text Approval".' in js
-        assert '"Keep the Existing OCR Text" is only for pages above that hold no CJK text (such as a map or chart); any Chinese, Japanese, or Korean text stays out of the OCR layer.' in js
+        assert 'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".' in js
+        assert '"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\\\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).' in js
         assert 'A language:' not in js
         assert 'Either answer requires your name' not in js
-    # Item 11: post-AI verdict line
-    assert 'Check before selecting "Continue." AI\\\'s Verdict: ' in panel
+    # Post-AI verdict line strips trailing period and joins with ", check before selecting"
+    assert "replace(/\\.+\\s*$/, '')" in panel
+    assert ', check before selecting "Continue." AI\\\'s Verdict: ' in panel
     # Item 12: cjkPreviewList renders up to 4 thumbnails
     assert 'function cjkPreviewList(q)' in panel and 'ai-lang-page-' in panel
     # Item 13: no Your Name input in langCard/batch CJK stop, but unrelated dialogs keep theirs
@@ -447,4 +457,48 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
     # Item 15: CJK pages + no Counted Toward This PDF
     assert "' CJK'" in panel and "' Hawaiian and CJK'" in panel
     assert 'Counted Toward This PDF' not in panel
+
+
+def test_cjk_stop_immediate_four_previews_with_printed_labels_and_zoom_route(app, monkeypatch):
+    """Visual pass item 3: CJK stop returns up to 4 preview pages immediately (before Suggest Language with AI),
+    attaches printed page labels when they differ from PDF page numbers, and serves /preview-page-N.jpg."""
+    from test_webapp import get
+    port, t = app['port'], app['t']
+    s = settings(t)
+    monkeypatch.setattr(BK, 'installed_langs', lambda s_: ['eng', 'jpn', 'chi_tra'])
+
+    # 8-page PDF with /PageLabels: PDF 1-4 -> roman i..iv, PDF 5-8 -> decimal 1..4
+    pdf_path = t / 'uploads' / 'labeled.pdf'
+    pdf = pikepdf.new()
+    for _ in range(8):
+        pdf.add_blank_page(page_size=(300, 400))
+    pdf.Root.PageLabels = pikepdf.Dictionary(Nums=pikepdf.Array([
+        0, pikepdf.Dictionary(S=pikepdf.Name.r, St=1),
+        4, pikepdf.Dictionary(S=pikepdf.Name.D, St=1),
+    ]))
+    pdf.save(str(pdf_path))
+    pdf.close()
+
+    key = BK.listing(s)[0]['key']
+    j = NR.start_estimate(s, [], key, 'Labeled')
+    jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    R = t / 'runs' / 'labeled' / 'Labeled'
+    stopped_json(
+        R,
+        triage={'counts': {'ocr-layer': 8}, 'pages': {'ocr-layer': [1, 2, 3, 4, 5, 6, 7, 8]}},
+    )
+    q = LG.question(s, str(R))
+    assert q and q.get('preview') and len(q['preview']) == 4
+    assert q['found'][0]['page'] == 3 and q['found'][0]['label'] == 'iii'
+    by_pg = {x['page']: x for x in q['preview']}
+    assert 3 in by_pg and by_pg[3]['label'] == 'iii' and by_pg[3]['src'] == 'preview-page-3.jpg'
+    # Allowed preview page renders on demand and serves image/jpeg
+    for x in q['preview']:
+        st, body, hdr = get(port, f'/run/labeled/Labeled/preview-page-{x["page"]}.jpg')
+        assert st == 200 and body.startswith(b'\xff\xd8\xff') and hdr.get('Content-Type') == 'image/jpeg'
+    # Non-sampled page returns 404
+    not_picked = next(p for p in range(1, 9) if p not in by_pg)
+    st404, _, _ = get(port, f'/run/labeled/Labeled/preview-page-{not_picked}.jpg')
+    assert st404 == 404
+
 

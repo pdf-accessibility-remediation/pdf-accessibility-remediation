@@ -145,13 +145,17 @@ function body(s) {
         q.choices.map(c => '<option value="' + esc(c[0]) + '"' + (c[0] === q.suggested ? ' selected' : '') + '>' + esc(c[1]) + '</option>').join('');
       const stop = q.kind === 'reocr' && q.stopped;                    // review 08 C6: intake's CJK stop, asked here too
       h += '<div class="pp-job"><p><b>' + esc(b.book) + '</b><br><span class="hm-file">Source PDF: ' + esc(b.file) + '</span></p>' +
-        (stop ? '<p>This PDF already has OCR text, but the page images seem to show Chinese, Japanese or Korean text that it lacks. Look at the pages below. ' +
-          'If they hold such text, choose its language; the page images stay exactly as they are.</p>' : '') +
+        (stop ? '<p>This PDF already has OCR text, but the page images seem to show Chinese, Japanese or Korean text that it lacks. ' +
+          'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are. ' +
+          'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.</p>' : '') +
         (q.evidence && q.evidence.length ? '<ul class="pp-note">' + q.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-        (stop && q.found && q.found.length ? '<ul class="pp-found">' + q.found.map(f => '<li><p>Page ' + esc(String(f.page)) + ': ' +
-          (f.characters != null ? esc(f.characters) + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' : 'Chinese, Japanese or Korean characters read') + '.</p>' +
-          (f.image ? '<img src="/run/batches/' + encodeURIComponent(LABEL) + '/' + encodeURIComponent(b.name) + '/cjk-page-' + esc(String(f.page)) + '.png" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') +
-          '</li>').join('') + '</ul>' : '') +
+        (stop && q.found && q.found.length ? '<ul class="pp-found">' + q.found.slice(0, 4).map(f => {
+          const p = String(f.page), l = f.label != null ? String(f.label).trim() : '';
+          const cite = l && l !== p ? 'PDF ' + p + ' (printed page ' + l + ')' : 'PDF ' + p;
+          const cap = cite + ': ' + (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' : 'Chinese, Japanese or Korean characters read') + '.';
+          const src = f.image ? '/run/batches/' + encodeURIComponent(LABEL) + '/' + encodeURIComponent(b.name) + '/cjk-page-' + encodeURIComponent(p) + '.png' : '';
+          return '<li>' + (src ? '<img src="' + src + '" alt="' + esc(cite) + ' of the PDF, as scanned" loading="lazy">' : '') + '<p>' + esc(cap) + '</p></li>';
+        }).join('') + '</ul>' : '') +
         '<div class="pp-row"><label for="' + esc(id) + '">Language of the Scanned Pages</label><select id="' + esc(id) + '" data-book="' + esc(b.name) + '">' + opts + '</select>' +
         '<button type="button" class="pp-primary" data-act="language" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Continue</button>' +
         (asking.length > 1 && !stop ? '<button type="button" data-act="language-all" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Use for All Waiting PDFs</button>' : '') +
@@ -168,9 +172,9 @@ function body(s) {
 }
 // Review 08 C4 (the run page's words, webapp/panel.js stopNotes): what each answer at intake's CJK stop does
 function stopNotes(q) {
-  return '<p class="pp-note">Choosing a language re-runs OCR on ' + (q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages') + ' with OCR text (keeping the old text in the run\'s records). ' +
-    'CJK pages are then read by the AI ("Page Readings"), with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
-    '<p class="pp-note">"Keep the Existing OCR Text" is only for pages above that hold no CJK text (such as a map or chart); any Chinese, Japanese, or Korean text stays out of the OCR layer.</p>';
+  return '<p class="pp-note">Choosing a language re-runs OCR on ' + (q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages') + ' with OCR text. ' +
+    'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
+    '<p class="pp-note">"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
 }
 // Review 08 C5/C6: the confirm after "Continue" at a PDF's CJK stop; resolves true or false
 function stopConfirm(q, v, name, opener) {

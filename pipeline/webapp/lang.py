@@ -95,13 +95,16 @@ def question(s, R, js=None, nm=None):
         if reocr_stopped(R, ij):                       # review 04 H2: CJK under an OCR layer that lacks it stops the run
             choices = choices_(); n = ((ij.get('triage') or {}).get('counts') or {}).get('ocr-layer')
             fd = cjk_found(R, ij)
+            prev = preview_entries(s, R, 'reocr', ij=ij, found=fd, js=js)
             cj = [c for c in choices if any(x in c[0] for x in CJK)]
-            return {'kind': 'reocr', 'stopped': True, 'pages': n,
-                    'choices': [[KEEP, 'Keep the Existing OCR Text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
-                    'suggested': None, 'found': fd,
-                    'evidence': ['The check read Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
-                                 'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.']
-                                + script_words(fd) + ([] if cj else [NO_CJK])}
+            q = {'kind': 'reocr', 'stopped': True, 'pages': n,
+                 'choices': [[KEEP, 'Keep the Existing OCR Text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
+                 'suggested': None, 'found': fd,
+                 'evidence': ['The check read Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
+                              'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.']
+                             + script_words(fd) + ([] if cj else [NO_CJK])}
+            if prev: q['preview'] = prev
+            return q
         f = next((f for f in ij.get('flags') or [] if f.get('what') == 'OCR language needed'), None)
         if ij.get('status') != 'stopped' or not f:
             if not reocr_pending(R, ij): return None
@@ -112,17 +115,24 @@ def question(s, R, js=None, nm=None):
         choices = choices_()
         cj = [c for c in choices if any(x in c[0] for x in CJK)]
         pages = f.get('pages') or []
-        return {'kind': 'cjk', 'pages': len((ij.get('plan') or {}).get('ocr_pages') or []) or None, 'choices': cj or choices, 'suggested': None,
-                'evidence': [f'Chinese, Japanese or Korean text was found on {"page" if len(pages) == 1 else "pages"} {", ".join(map(str, pages[:12]))}'
-                             + (' and others' if len(pages) > 12 else '') + ' of the pages to be read by OCR, so a language with those characters is needed.',
-                             'Chinese and Japanese are never guessed: choose the one the PDF is in.']}
+        prev = preview_entries(s, R, 'cjk', ij=ij, js=js)
+        q = {'kind': 'cjk', 'pages': len((ij.get('plan') or {}).get('ocr_pages') or []) or None, 'choices': cj or choices, 'suggested': None,
+             'evidence': [f'Chinese, Japanese or Korean text was found on {"page" if len(pages) == 1 else "pages"} {", ".join(map(str, pages[:12]))}'
+                          + (' and others' if len(pages) > 12 else '') + ' of the pages to be read by OCR, so a language with those characters is needed.',
+                          'Chinese and Japanese are never guessed: choose the one the PDF is in.']}
+        if prev: q['preview'] = prev
+        return q
     lj = _load(os.path.join(R, '_intake', 'languages.json'))
     if not lj or not lj.get('needs_ocr') or not lj.get('ask', True): return None
     est = [j for j in js if j.get('kind') in ('estimate', 'batch-estimate')]
     if not est or not stopped_to_ask(est[-1]): return None            # answered since, and that estimate failed otherwise
     sug = lj.get('suggestion'); choices = choices_()
-    return {'kind': 'first', 'pages': lj.get('pages_to_ocr'), 'choices': choices,
-            'suggested': sug if sug in [c[0] for c in choices] else None, 'evidence': evidence(lj)}
+    sug_ok = sug if sug in [c[0] for c in choices] else None
+    q = {'kind': 'first', 'pages': lj.get('pages_to_ocr'), 'choices': choices, 'suggested': sug_ok, 'evidence': evidence(lj)}
+    if sug_ok is None:
+        prev = preview_entries(s, R, 'first', js=js)
+        if prev: q['preview'] = prev
+    return q
 
 def env_for(lang, reocr=False):
     """The estimate's environment for an answer: English leaves OCR_LANG unset (intake's own default: the run is as before).
@@ -202,13 +212,133 @@ def ai_page_image(R, page):
     """The file of an AI-sampled page image (lib/ocrlang.py PAGES_DIR): built from an integer page, never from a request's text."""
     return os.path.join(R, '_intake', 'ai_lang_pages', f'p{int(page)}.jpg')
 
-def ai_sampled_pages(R, pages):
+def preview_image(R, page):
+    """On-demand cached JPEG preview of a sampled CJK-stop page (150 DPI): built from an integer page only."""
+    return os.path.join(R, '_intake', 'preview_pages', f'p{int(page)}.jpg')
+
+def render_preview_page(pdf, page, out_path):
+    """Render one PDF page to JPEG (150 DPI, long side <= 1500 px) atomically for the CJK-stop click-to-zoom preview."""
+    if not (pdf and os.path.isfile(pdf)): return False
+    import pypdfium2 as pdfium
+    from PIL import Image
+    from lib import ocrlang
+    doc = pdfium.PdfDocument(pdf)
+    try:
+        idx = int(page) - 1
+        if idx < 0 or idx >= len(doc): return False
+        bm = doc[idx].render(scale=ocrlang.DPI / 72)
+        im = bm.to_pil().convert('RGB'); bm.close()
+        w, h = im.size
+        if max(w, h) > ocrlang.LONG_SIDE:
+            sc = ocrlang.LONG_SIDE / max(w, h)
+            im = im.resize((max(1, int(w * sc)), max(1, int(h * sc))), Image.LANCZOS)
+        os.makedirs(os.path.dirname(out_path), exist_ok=True)
+        tmp = out_path + '.tmp'
+        im.save(tmp, format='JPEG', quality=ocrlang.JPEG_QUALITY)
+        os.replace(tmp, out_path)
+        return True
+    except Exception:
+        return False
+    finally:
+        doc.close()
+
+def _page_labels(ij, src, pages):
+    """Map {page_int: printed_label} for pages whose printed page label differs from str(page)."""
+    want = {int(p) for p in pages or [] if isinstance(p, int) and p > 0}
+    if not want: return {}
+    out = {}
+    cited = (ij or {}).get('cited_labels') or {}
+    for p in list(want):
+        lab = cited.get(str(p))
+        if isinstance(lab, str) and lab.strip() and lab.strip() != str(p): out[p] = lab.strip()
+    missing = want - set(out)
+    if missing and src and os.path.isfile(src):
+        try:
+            import pikepdf
+            with pikepdf.open(src) as pdf:
+                if '/PageLabels' in pdf.Root:
+                    n_pg = len(pdf.pages)
+                    for p in missing:
+                        if 1 <= p <= n_pg:
+                            lab = str(pdf.pages[p - 1].label).strip()
+                            if lab and lab != str(p): out[p] = lab
+        except Exception:
+            pass
+    return out
+
+def _pick_preview_nums(R, kind, ij=None, found=None):
+    """Up to 4 sampled page numbers shown immediately at the CJK stop (or AI-selected pages once available)."""
+    from lib import ocrlang
+    for fn in (ocrlang.SAVED, ocrlang.ESTIMATE):
+        d = _load(os.path.join(R, '_intake', fn)) or {}
+        ps = [p for p in (d.get('pages') or []) if isinstance(p, int) and p > 0]
+        if ps: return ps[:4]
+    if kind == 'reocr':
+        fl = [f['page'] for f in (found or []) if isinstance(f.get('page'), int)]
+        sc = ((ij or {}).get('triage') or {}).get('pages', {}).get('ocr-layer') or []
+        return ocrlang.pick_pages(fl, sc, n=4) if sc else fl[:4]
+    if kind == 'cjk':
+        f = next((x for x in (ij or {}).get('flags') or [] if x.get('what') == 'OCR language needed'), {}) or {}
+        fl = [p for p in (f.get('pages') or []) if isinstance(p, int)]
+        sc = ((ij or {}).get('plan') or {}).get('ocr_pages') or []
+        return ocrlang.pick_pages(fl, sc, n=4) if (fl or sc) else []
+    if kind == 'first':
+        lj = _load(os.path.join(R, '_intake', 'languages.json')) or {}
+        sp = [d for d in (lj.get('evidence') or {}).get('scan_pages') or [] if isinstance(d, dict) and isinstance(d.get('page'), int)]
+        fl = [d['page'] for d in sp if d.get('script') in ocrlang.CJK_SCRIPTS]
+        sc = [d['page'] for d in sp if d.get('script')]
+        return ocrlang.pick_pages(fl, sc, n=4) if (fl or sc) else []
+    return []
+
+def preview_entries(s, R, kind, ij=None, found=None, js=None, pages_override=None):
+    """Up to 4 preview page entries [{page, image, src, label?}] shown right away at the CJK stop (#211)."""
+    nums = [int(p) for p in (pages_override or []) if isinstance(p, int) and p > 0][:4] if pages_override else _pick_preview_nums(R, kind, ij=ij, found=found)
+    if not nums: return []
+    src, _ = source(s, R, js)
+    has_src = bool(src and os.path.isfile(src))
+    all_pgs = set(nums) | {f['page'] for f in (found or []) if isinstance(f.get('page'), int)}
+    labs = _page_labels(ij, src, all_pgs)
+    if found:
+        for f in found:
+            if f.get('page') in labs: f['label'] = labs[f['page']]
+    out = []
+    for p in nums[:4]:
+        if os.path.isfile(ai_page_image(R, p)): img_src = f'ai-lang-page-{p}.jpg'
+        elif os.path.isfile(preview_image(R, p)) or has_src: img_src = f'preview-page-{p}.jpg'
+        elif os.path.isfile(cjk_image(R, p)): img_src = f'cjk-page-{p}.png'
+        else: img_src = ''
+        if not img_src: continue
+        row = {'page': p, 'image': True, 'src': img_src}
+        if p in labs: row['label'] = labs[p]
+        out.append(row)
+    return out
+
+def allowed_preview_pages(s, R, js=None):
+    """Strict allowlist of page integers that /preview-page-<N>.jpg may render and serve for run folder R."""
+    from lib import ocrlang
+    allowed = set()
+    ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+    for p in (((ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}).get('pages') or []):
+        if isinstance(p, int): allowed.add(p)
+    for fn in (ocrlang.ESTIMATE, ocrlang.SAVED):
+        d = _load(os.path.join(R, '_intake', fn)) or {}
+        for p in d.get('pages') or []:
+            if isinstance(p, int): allowed.add(p)
+    fd = cjk_found(R, ij) if ij else []
+    for k in ('reocr', 'cjk', 'first'):
+        for p in _pick_preview_nums(R, k, ij=ij, found=fd):
+            if isinstance(p, int): allowed.add(p)
+    return allowed
+
+def ai_sampled_pages(R, pages, labs=None):
     """Up to 4 sampled page thumbnails from _intake/ai_lang_pages/p<N>.jpg for the CJK-stop preview (#211)."""
     out, seen = [], set()
     for p in pages or []:
         if not isinstance(p, int) or p in seen: continue
         seen.add(p)
-        out.append({'page': p, 'image': os.path.isfile(ai_page_image(R, p))})
+        row = {'page': p, 'image': os.path.isfile(ai_page_image(R, p))}
+        if labs and p in labs: row['label'] = labs[p]
+        out.append(row)
         if len(out) >= 4: break
     return out
 
@@ -317,16 +447,20 @@ def ai_view(s, R, q, js=None):
     def drop(): q['evidence'] = [t for t in q.get('evidence') or [] if not (NEVER_GUESSED.match(t) or HAN_NOT_CHOSEN.match(t))]
     if got:
         drop(); pw = _pages_words(got.get('pages'))
+        ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+        labs = _page_labels(ij, src, got.get('pages'))
+        prev = preview_entries(s, R, q['kind'], ij=ij, found=q.get('found'), js=js, pages_override=got.get('pages'))
+        if prev: q['preview'] = prev
         why_not = script_conflict(got.get('lang'), q.get('found')) if q.get('stopped') and got.get('lang') in codes else None
         if why_not:                                    # review 08 C3: the AI's line shown, nothing selected
             q['ai'] = {'state': 'contradicted', 'lang': got['lang'], 'name': names[got['lang']], 'reason': got.get('reason') or '', 'pages': got.get('pages'),
-                       'sampled': ai_sampled_pages(R, got.get('pages')), 'cost_usd': ocrlang.total(got),
+                       'sampled': ai_sampled_pages(R, got.get('pages'), labs), 'cost_usd': ocrlang.total(got),
                        'words': f'The AI suggested {names[got["lang"]]} from {pw}' + (f' ({got["reason"].rstrip(".")})' if got.get('reason') else '')
                                 + f', but {why_not}, which doesn\'t fit that answer, so nothing is selected. Choose the language below.'}
         elif got.get('lang') in codes:
             q['suggested'] = got['lang']
             q['ai'] = {'state': 'suggested', 'lang': got['lang'], 'name': names[got['lang']], 'reason': got.get('reason') or '', 'pages': got.get('pages'),
-                       'sampled': ai_sampled_pages(R, got.get('pages')),
+                       'sampled': ai_sampled_pages(R, got.get('pages'), labs),
                        'words': f'Suggested by AI from {pw}' + (f': {got["reason"]}' if got.get('reason') else '.'), 'cost_usd': ocrlang.total(got)}
         else:
             if got.get('lang'): why = 'its answer is not one of the languages offered for this question'   # e.g. asked again at intake's CJK stop
@@ -337,7 +471,7 @@ def ai_view(s, R, q, js=None):
             else: why = got.get('note') or got.get('reason')
             why = (why or 'no reason was given').rstrip('.')
             na = ocrlang.no_answer(got)                # Patrick, 2026-12-05: which kind of no answer, in its own words
-            q['ai'] = {'state': 'none', 'pages': got.get('pages'), 'sampled': ai_sampled_pages(R, got.get('pages')), 'cost_usd': ocrlang.total(got),
+            q['ai'] = {'state': 'none', 'pages': got.get('pages'), 'sampled': ai_sampled_pages(R, got.get('pages'), labs), 'cost_usd': ocrlang.total(got),
                        'words': NO_ANSWER[na].format(pages=pw) if na else
                                 f'The AI check couldn\'t pick one language from {pw}: {why}. Choose the main language below.'}
         return q

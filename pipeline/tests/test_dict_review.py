@@ -620,6 +620,11 @@ def test_part_a_ui_markup_and_filter_notes_guard():
     assert '.dict-rule-sample li, .misread-list li {' in page and 'flex-direction: column; align-items: flex-start;' in page
     assert 'data-excl-kind=' in page and 'data-excl-page=' in page
     assert 'DICT_SAMPLE_LOADING' in page and 'MISREAD_LOADING' in page and 'EXCL_LOADING' in page
+    # Visual pass item 1: pagination & Show Another Sample keep window.scrollY and never scrollIntoView
+    ex_blk = page[page.index("const ep = e.target.closest('button[data-excl-page]')"):page.index("const mt = e.target.closest('button[data-misread-tag]')")]
+    assert 'window.scrollY' in ex_blk and 'window.scrollTo(0, y)' in ex_blk and 'scrollIntoView' not in ex_blk
+    ms_blk = page[page.index("if (act === 'more-sample')"):page.index("if (act === 'search')")]
+    assert 'window.scrollY' in ms_blk and 'window.scrollTo(0, y)' in ms_blk
     # A.8: Estimate card hides filter notes on regular books
     idx = panel.index('function filterNotesBlock(e)')
     body = panel[idx:idx + 300]

@@ -3542,16 +3542,15 @@ langBox.addEventListener('click', async e => {
     const kind = ep.dataset.exclKind || '', p = Number(ep.dataset.exclPage) || 1;
     if (!kind || EXCL_LOADING[kind]) return;
     const per = LANG_PAGE || 25;
-    EXCL_LOADING[kind] = true; renderLanguages();
+    const y = window.scrollY;
+    EXCL_LOADING[kind] = true; renderLanguages(); window.scrollTo(0, y);
     try {
       const r = await fetch('/excluded.json?kind=' + encodeURIComponent(kind) + '&start=' + (p - 1) * per);
       if (!r.ok) throw new Error(r.status);
       const b = await r.json();
       EXCL_PAGE[kind] = p; EXCL_ROWS[kind] = b.rows || []; DICT_OPEN.excluded = true;
     } catch (err) { saveAlert('The excluded word forms could not be loaded. Reload the page.'); }
-    finally { EXCL_LOADING[kind] = false; renderLanguages(); }
-    const cat = langBox.querySelector('.excl-cat[data-excl-cat="' + CSS.escape(kind) + '"]');
-    if (cat) cat.scrollIntoView({ block: 'nearest' });
+    finally { EXCL_LOADING[kind] = false; renderLanguages(); window.scrollTo(0, y); }
     return;
   }
   const mp = e.target.closest('button[data-misread-page]');
@@ -3559,16 +3558,15 @@ langBox.addEventListener('click', async e => {
     if (MISREAD_LOADING) return;
     const p = Number(mp.dataset.misreadPage) || 1;
     const per = LANG_PAGE || 25;
-    MISREAD_LOADING = true; renderLanguages();
+    const y = window.scrollY;
+    MISREAD_LOADING = true; renderLanguages(); window.scrollTo(0, y);
     try {
       const r = await fetch('/ocr-misreads.json?start=' + (p - 1) * per);
       if (!r.ok) throw new Error(r.status);
       const b = await r.json();
       MISREAD_PAGE = p; MISREAD_ROWS = b.rows || []; DICT_OPEN.misreads = true;
     } catch (err) { saveAlert('The suspected OCR misreads could not be loaded. Reload the page.'); }
-    finally { MISREAD_LOADING = false; renderLanguages(); }
-    const fold = document.getElementById('langMisreadsFold');
-    if (fold) fold.scrollIntoView({ block: 'nearest' });
+    finally { MISREAD_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
     return;
   }
   const mt = e.target.closest('button[data-misread-tag]');
@@ -3587,14 +3585,15 @@ langBox.addEventListener('click', async e => {
   const act = db.dataset.dict;
   if (act === 'more-sample') {
     if (DICT_SAMPLE_LOADING) return;
-    DICT_SEED += 1; DICT_SAMPLE_LOADING = true; DICT_OPEN.sample = true; renderLanguages();
+    const y = window.scrollY;
+    DICT_SEED += 1; DICT_SAMPLE_LOADING = true; DICT_OPEN.sample = true; renderLanguages(); window.scrollTo(0, y);
     try {
       const r = await fetch('/dict-sample?seed=' + DICT_SEED);
       if (!r.ok) throw new Error(r.status);
       const b = await r.json();
       DICT_SAMPLE = b.sample || []; DICT_OPEN.sample = true;
     } catch (err) { saveAlert('Another sample could not be loaded. Reload the page.'); }
-    finally { DICT_SAMPLE_LOADING = false; renderLanguages(); }
+    finally { DICT_SAMPLE_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
     return;
   }
   if (act === 'search') {
