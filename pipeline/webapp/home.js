@@ -142,7 +142,7 @@ if (ws) {
     // Enter in the search box submits with the form's first button ("Single Runs"): only a switch button the person
     // pressed changes the view; the search keeps the one shown
     const sw = e.submitter && e.submitter.closest('.hm-switch') && document.activeElement !== $('hm-q');
-    const cur = (f.querySelector('.hm-switch button[aria-pressed="true"]') || {}).value || 'runs';
+    const cur = f.getAttribute('data-view') || 'runs';   // the view shown (the Trash view presses no switch button)
     const fd = new FormData(f), p = new URLSearchParams();
     const view = sw ? e.submitter.value : cur, q = (fd.get('q') || '').trim(), group = fd.get('group') || '';
     if (view !== 'runs') p.set('view', view);

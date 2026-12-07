@@ -488,7 +488,7 @@ def test_workspace_swaps_in_place():
     (history.replaceState), keep focus on the control used and announce the new count; a failed fetch loads the page."""
     js = open(os.path.join(HERE, 'webapp', 'home.js'), encoding='utf-8').read()
     for x in ("ws.innerHTML = nw.innerHTML; history.replaceState(null, '', url);", "live(note ? note.textContent : '');",
-              "catch (err) { location.assign(url); }", "const view = sw ? e.submitter.value : cur", "'.hm-filter a, a#hm-more'",
+              "catch (err) { location.assign(url); }", "const view = sw ? e.submitter.value : cur", "const cur = f.getAttribute('data-view') || 'runs';", "'.hm-filter a, a#hm-more'",
               "e.ctrlKey || e.metaKey || e.shiftKey || e.button"):
         assert x in js, x
 

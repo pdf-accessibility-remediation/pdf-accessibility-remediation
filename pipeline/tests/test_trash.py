@@ -518,10 +518,17 @@ def test_the_trash_view_lists_moves_newest_first(setup):
     shutil.rmtree(setup / 'Trash' / 'bk - gone')
     page = HM.page(s, view='trash')
     assert page.index(f'data-putback="{b}"') < page.index(f'data-putback="{a}"') and f'data-putback="{g}"' not in page
-    assert TR.EMPTIED.replace("'", '&#x27;') in page and '3 items in the Trash' in page and 'Filter by Status' not in page
-    assert '<button type="submit" name="view" value="trash" aria-pressed="true">Trash</button>' in page
+    assert TR.EMPTIED.replace("'", '&#x27;') in page and '3 items in the Trash' in page and 'All (' not in page
+    # the status row holds only "Trash (3)", marked current (the emptied move still counts: it stays listed); no switch
+    # button is pressed, and the switch has no Trash button
+    assert '<a class="pp-btn hm-f hm-f-trash" href="/?view=trash" aria-current="true">Trash (3)</a>' in page and TR.count(s) == 3
+    assert 'aria-pressed="true"' not in page and 'value="trash" aria-pressed' not in page and 'data-view="trash"' in page
     assert '<label for="hm-q">Search by Name</label>' in page and '1 item in the Trash matching' in HM.page(s, view='trash', q='second')
-    assert 'Filter by Status' in HM.page(s) and '>Trash</button>' in HM.page(s)   # the switch on every view
+    assert 'href="/?view=trash&amp;q=second" aria-current="true">Trash (3)</a>' in HM.page(s, view='trash', q='second')   # the count is the whole Trash's
+    for v in ('runs', 'batches'):                                               # "Trash (N)" ends the status row on both views
+        p = HM.page(s, view=v); row = p[p.index('aria-label="Filter by Status"'):]; row = row[:row.index('</div>')]
+        assert row.endswith('<a class="pp-btn hm-f hm-f-trash" href="/?view=trash" aria-current="false">Trash (3)</a>') and 'Failed (' in row
+        assert '>Trash</button>' not in p and f'value="{v}" aria-pressed="true"' in p
     TR.put_back(s, a)
     assert f'data-putback="{a}"' not in HM.page(s, view='trash')                # put back: no longer in the Trash
 

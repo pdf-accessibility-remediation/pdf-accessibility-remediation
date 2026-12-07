@@ -416,19 +416,23 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     items = runs_ if view == 'runs' else bs if view == 'batches' else TR.listing(s, nm, q)   # #96: the Trash view, searched by name
     counts = {g: sum(1 for x in items if x.get('group') == g) for g in GROUP_NAMES}
     if group: items = [x for x in items if x['group'] == group]
+    # Demo, 2026-12-07: "Trash (N)" ends the status row (grey top bar) instead of being the switch's third button; in the
+    # Trash view the row holds only it, marked current, and neither switch button is pressed
+    tr_link = (f'<a class="pp-btn hm-f hm-f-trash" href="{E(qs(view="trash", q=q))}" aria-current="{"true" if view == "trash" else "false"}">'
+               f'Trash ({TR.count(s)})</a>')
     B.append('<section class="pp hm-card hm-c-ws" aria-labelledby="hm-runs-h"><h2 id="hm-runs-h">My Workspace</h2>'
-             '<form method="get" action="/" class="hm-ws" role="search" aria-label="My Workspace">'
+             f'<form method="get" action="/" class="hm-ws" role="search" aria-label="My Workspace" data-view="{view}">'
              f'<input type="hidden" name="group" value="{E(group)}">'
              '<div class="hm-switch" role="group" aria-label="Show">' +
              ''.join(f'<button type="submit" name="view" value="{v}" aria-pressed="{"true" if view == v else "false"}">{w}</button>'
-                     for v, w in (('runs', 'Single Runs'), ('batches', 'Batches'), ('trash', 'Trash'))) + '</div>'
+                     for v, w in (('runs', 'Single Runs'), ('batches', 'Batches'))) + '</div>'
              f'<div class="hm-search"><label for="hm-q">Search by {"PDF or Run Name" if view == "runs" else "Batch Name" if view == "batches" else "Name"}</label> '
-             f'<input type="search" id="hm-q" name="q" value="{E(q)}"> <button type="submit" name="view" value="{view}">Search</button></div></form>' +
-             ('' if view == 'trash' else                    # #96: the Trash has no status groups
+             f'<input type="search" id="hm-q" name="q" value="{E(q)}"> <button type="submit" name="view" value="{view}">Search</button></div></form>'
              '<div class="hm-filter" role="group" aria-label="Filter by Status">' +
+             ('' if view == 'trash' else                    # #96: the Trash has no status groups
              f'<a class="pp-btn" href="{E(qs(view=view if view != "runs" else None, q=q))}" aria-current="{"true" if not group else "false"}">All ({sum(counts.values())})</a>' +
              ''.join(f'<a class="pp-btn hm-f hm-f-{g}" href="{E(qs(view=view if view != "runs" else None, q=q, group=g))}" aria-current="{"true" if group == g else "false"}">'
-                     f'{E(w)} ({counts[g]})</a>' for g, w in GROUPS) + '</div>'))
+                     f'{E(w)} ({counts[g]})</a>' for g, w in GROUPS)) + tr_link + '</div>')
     what = {'runs': 'run', 'batches': 'batch', 'trash': 'item'}[view]
     plural = lambda k: f'{k} {what}' + ('' if k == 1 else 'es' if what == 'batch' else 's') + (' in the Trash' if view == 'trash' else '')
     lim = bn if view == 'batches' else n

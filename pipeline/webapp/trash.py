@@ -124,6 +124,12 @@ def moved_pdf(s, sha):
     back = _put_back_ids(log_)
     return next((e for i, e in reversed(_with_ids(log_)) if e.get('what') == 'pdf' and e.get('sha256') == sha and i not in back), None)
 
+def count(s):
+    """How many moves the Trash view lists (the home page's "Trash (N)"), from one read of the log: every move not put
+    back, as listing() has them, without its per-item checks."""
+    groups, back = _groups(_load(_log_path(s)) or [])
+    return sum(1 for mid in groups if mid not in back)
+
 def pdfs_in_trash(s):
     """The sha256 of every original PDF in the Trash, not put back (#203: the home page's "New Run of This PDF"), from one
     read of the log."""
