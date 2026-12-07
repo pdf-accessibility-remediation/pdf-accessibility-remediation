@@ -22,7 +22,7 @@ The page is titled "PDF Accessibility Remediation". Its sections are cards like 
 
 ### My Workspace
 
-A switch between **Single Runs** and **Batches**, a search (by PDF or run name; by batch name; by name in the Trash), and a row of filters: for runs and batches, each status group with its count, and last, on both views, **Trash (N)** with the number of items in the Trash. In the Trash view that row holds only **Trash (N)**, marked as the current choice, and neither switch button is pressed: **Single Runs** or **Batches** leads back. The Trash view is under [Putting things back](#putting-things-back).
+A switch between **Single Runs** and **Batches**, a search (by PDF or run name; by batch name; by name in the Trash), and a row of filters: **All**, each status group with its count, and last **Trash (N)**. The row is the same on both views and its counts are the shown view's. **Trash (N)** is a filter like the others: under **Single Runs** it lists the single runs and uploaded PDFs moved to the Trash, under **Batches** the batches and the PDFs taken from a batch, and N counts them (the whole Trash of that kind, whatever the search). While it is selected it is the row's current choice and the switch keeps its pressed button: the other switch button shows the other kind's Trash, and a status button leaves the Trash for that view filtered by it. The address is `?group=trash` (with `view=batches` for Batches); an older `?view=trash` opens the Single Runs Trash. The Trash view is under [Putting things back](#putting-things-back).
 
 - **A single run's row:** its run name, the PDF's name, "Source PDF: <file name>", its status pill, **Pages**, **Date Created**, **Open** and a "⋯" menu.
 - **A batch's row:** its name, its status pill with its state in words beside it ("0 of 2 Ready or Shipped"), Pages (the total of its PDFs; "(1 PDF not counted)" when one has no count), Date Created, **Open** and a "⋯" menu.
@@ -134,7 +134,7 @@ Those runs stay. A run that needs the PDF says on its page: "The original PDF wa
 
 ### Putting things back
 
-**Trash (N)**, at the end of My Workspace's filter row, lists everything the app moved to the Trash, newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be put back, until that Trash is emptied." Each row says:
+**Trash (N)**, at the end of My Workspace's filter row, lists what the app moved to the Trash, of the kind the switch shows (Single Runs: runs and uploaded PDFs; Batches: batches and PDFs taken from a batch), newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be put back, until that Trash is emptied." Each row says:
 - what it is: the run's name with its PDF and "Source PDF: <file name>", the batch's name and how many PDFs it held, the PDFs taken from a batch (three named, then "and N more"), or the uploaded PDF's name and file
 - where it came from: "Single Runs", "Batches", "The Batch "<name>"" or "The Upload List"
 - when it was moved

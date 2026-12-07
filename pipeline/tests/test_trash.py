@@ -510,27 +510,51 @@ def test_moves_logged_before_put_back_existed(setup):
     TR.put_back(s, 'log-0')
     assert R.is_dir() and NM.run_name(s, 'bk/r1') == 'Old pass'
 
-def test_the_trash_view_lists_moves_newest_first(setup):
+def _row(page):
+    """My Workspace's status row: its buttons, from "All" to "Trash (N)"."""
+    r = page[page.index('aria-label="Filter by Status"'):]; return r[:r.index('</div>')]
+
+def test_the_trash_is_a_filter_of_each_view(setup):
+    """Demo, 2026-12-07: "Trash (N)" ends the status row on Single Runs and Batches and filters the view the switch has
+    pressed: Single Runs' Trash holds the runs and uploaded PDFs, Batches' Trash the batches and the PDFs taken from a
+    batch; the switch keeps its pressed button, the row stays whole, and only "Trash (N)" is current."""
     from webapp import home as HM
     s = S(setup)
     for l in ('first', 'second', 'gone'): finished_run(setup, label=l)
     a = TR.move_run(s, 'bk/first')['id']; b = TR.move_run(s, 'bk/second')['id']; g = TR.move_run(s, 'bk/gone')['id']
     shutil.rmtree(setup / 'Trash' / 'bk - gone')
-    page = HM.page(s, view='trash')
+    batch(setup, s); p = TR.move_batch(s, 'Spring', ['b'])['id']               # PDFs taken from a batch: Batches' Trash
+    assert (TR.count(s, 'runs'), TR.count(s, 'batches')) == (3, 1)
+    page = HM.page(s, group='trash')
     assert page.index(f'data-putback="{b}"') < page.index(f'data-putback="{a}"') and f'data-putback="{g}"' not in page
-    assert TR.EMPTIED.replace("'", '&#x27;') in page and '3 items in the Trash' in page and 'All (' not in page
-    # the status row holds only "Trash (3)", marked current (the emptied move still counts: it stays listed); no switch
-    # button is pressed, and the switch has no Trash button
-    assert '<a class="pp-btn hm-f hm-f-trash" href="/?view=trash" aria-current="true">Trash (3)</a>' in page and TR.count(s) == 3
-    assert 'aria-pressed="true"' not in page and 'value="trash" aria-pressed' not in page and 'data-view="trash"' in page
-    assert '<label for="hm-q">Search by Name</label>' in page and '1 item in the Trash matching' in HM.page(s, view='trash', q='second')
-    assert 'href="/?view=trash&amp;q=second" aria-current="true">Trash (3)</a>' in HM.page(s, view='trash', q='second')   # the count is the whole Trash's
-    for v in ('runs', 'batches'):                                               # "Trash (N)" ends the status row on both views
-        p = HM.page(s, view=v); row = p[p.index('aria-label="Filter by Status"'):]; row = row[:row.index('</div>')]
-        assert row.endswith('<a class="pp-btn hm-f hm-f-trash" href="/?view=trash" aria-current="false">Trash (3)</a>') and 'Failed (' in row
-        assert '>Trash</button>' not in p and f'value="{v}" aria-pressed="true"' in p
+    assert TR.EMPTIED.replace("'", '&#x27;') in page and '3 items in the Trash' in page and f'data-putback="{p}"' not in page
+    row = _row(page)
+    assert row.endswith('<a class="pp-btn hm-f hm-f-trash" href="/?group=trash" aria-current="true">Trash (3)</a>')
+    assert row.count('aria-current="true"') == 1 and '>All (' in row and '>Failed (' in row and 'href="/?group=failed"' in row
+    assert 'value="runs" aria-pressed="true">Single Runs</button>' in page and '>Trash</button>' not in page
+    assert '<input type="hidden" name="group" value="trash">' in page             # the switch carries the Trash to the other view
+    assert _row(HM.page(s, view='trash')) == row                                 # an older address: Single Runs' Trash
+    bp = HM.page(s, view='batches', group='trash')
+    assert f'data-putback="{p}"' in bp and f'data-putback="{b}"' not in bp and '1 item in the Trash' in bp
+    assert _row(bp).endswith('<a class="pp-btn hm-f hm-f-trash" href="/?view=batches&amp;group=trash" aria-current="true">Trash (1)</a>')
+    assert 'value="batches" aria-pressed="true">Batches</button>' in bp and 'href="/?view=batches&amp;group=done"' in _row(bp)
+    assert '<label for="hm-q">Search by Name</label>' in page and '1 item in the Trash matching' in HM.page(s, group='trash', q='second')
+    assert '0 items in the Trash matching' in HM.page(s, view='batches', group='trash', q='second')   # only that kind
+    assert 'href="/?q=second&amp;group=trash" aria-current="true">Trash (3)</a>' in HM.page(s, group='trash', q='second')   # N: the whole Trash's
+    for v, n in (('runs', 3), ('batches', 1)):                                   # outside the Trash: the last, not current
+        pg = HM.page(s, view=v); assert _row(pg).endswith(f'aria-current="false">Trash ({n})</a>') and 'items in the Trash' not in pg
     TR.put_back(s, a)
-    assert f'data-putback="{a}"' not in HM.page(s, view='trash')                # put back: no longer in the Trash
+    assert f'data-putback="{a}"' not in HM.page(s, group='trash') and TR.count(s) == 2   # put back: no longer in the Trash
+
+def test_the_trash_shows_more_from_the_trash(setup, monkeypatch):
+    from webapp import home as HM
+    s = S(setup)
+    fake = [{'id': f'm{i}', 'what': 'run', 'name': f'run {i}', 'kind': 'Single Run', 'book': None, 'file': '', 'came_from': 'Single Runs',
+             'at': '2026-12-01T10:00:00', 'why': None} for i in range(30)]
+    monkeypatch.setattr(TR, 'listing', lambda s, nm=None, q='', view=None: fake)
+    page = HM.page(s, group='trash')
+    assert '30 items in the Trash · the newest 25 are shown' in page and 'href="/?group=trash&amp;n=50#hm-more" id="hm-more">Show More from the Trash</a>' in page
+    assert 'data-putback="m29"' in HM.page(s, group='trash', n=50)
 
 
 def test_the_trash_view_says_the_app_never_deletes(setup):
@@ -538,10 +562,10 @@ def test_the_trash_view_says_the_app_never_deletes(setup):
     Trash is emptied; the other views don't."""
     from webapp import home as HM
     s = S(setup); line = TR.NEVER_DELETES.replace("'", '&#x27;')
-    empty = HM.page(s, view='trash')
-    assert empty.count(line) == 1 and '0 items in the Trash' in empty
+    empty = HM.page(s, group='trash')
+    assert empty.count(line) == 1 and '0 items in the Trash' in empty and HM.page(s, view='batches', group='trash').count(line) == 1
     finished_run(setup); TR.move_run(s, 'bk/r1')
-    page = HM.page(s, view='trash')
+    page = HM.page(s, group='trash')
     assert page.count(line) == 1 and page.index('1 item in the Trash') < page.index(line) < page.index('aria-label="Trash Table"')
     assert line not in HM.page(s) and line not in HM.page(s, view='batches')
 
@@ -577,8 +601,10 @@ def test_undo_and_put_back_through_the_app(trash_app):
     st, r = post(port, '/api/trash/move', {'what': 'run', 'run': 'old/r0'})
     assert st == 200 and r['id'] and (t / 'Trash' / 'old - r0').is_dir()
     assert f'data-undo="{r["id"]}">Moved to the Trash: r0.</p>' in get(port, '/?trashed=r0&undo=' + r['id'])[1].decode()
-    tv = get(port, '/?view=trash')[1].decode()
+    tv = get(port, '/?view=trash')[1].decode()                                  # an older address: Single Runs' Trash
     assert f'data-putback="{r["id"]}"' in tv and '<td>Single Runs</td>' in tv
+    assert f'data-putback="{r["id"]}"' in get(port, '/?group=trash')[1].decode()
+    assert f'data-putback="{r["id"]}"' not in get(port, '/?view=batches&group=trash')[1].decode()   # Batches' Trash: no runs
     assert post(port, '/api/trash/put-back', {'id': r['id']}, origin='http://evil.example')[0] == 403   # another site: refused
     st, b = post(port, '/api/trash/put-back', {'id': r['id']})
     assert st == 200 and b['put_back'] == 'r0' and (t / 'runs' / 'old' / 'r0' / 'record.json').exists() and not (t / 'Trash' / 'old - r0').exists()

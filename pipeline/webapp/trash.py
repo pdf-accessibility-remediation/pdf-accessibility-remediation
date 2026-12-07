@@ -124,11 +124,16 @@ def moved_pdf(s, sha):
     back = _put_back_ids(log_)
     return next((e for i, e in reversed(_with_ids(log_)) if e.get('what') == 'pdf' and e.get('sha256') == sha and i not in back), None)
 
-def count(s):
-    """How many moves the Trash view lists (the home page's "Trash (N)"), from one read of the log: every move not put
-    back, as listing() has them, without its per-item checks."""
+# My Workspace's Trash is a filter of the view the switch has pressed (demo, 2026-12-07): Single Runs' Trash holds the
+# runs and the uploaded PDFs (a single run is made from one), Batches' Trash the batches and the PDFs taken from a batch
+VIEW_KINDS = {'runs': ('run', 'pdf'), 'batches': ('batch', 'batch-pdfs')}
+
+def count(s, view='runs'):
+    """How many moves that view's Trash lists (the home page's "Trash (N)"), from one read of the log: every move not
+    put back, as listing() has them, without its per-item checks."""
     groups, back = _groups(_load(_log_path(s)) or [])
-    return sum(1 for mid in groups if mid not in back)
+    kinds = VIEW_KINDS[view]
+    return sum(1 for mid, es in groups.items() if mid not in back and KIND.get(es[0].get('what')) in kinds)
 
 def pdfs_in_trash(s):
     """The sha256 of every original PDF in the Trash, not put back (#203: the home page's "New Run of This PDF"), from one
@@ -614,16 +619,17 @@ def _why(s, what, es, k, later, al, nm, groups):
     if same: return f'The same PDF is in the upload list already, as "{same["name"]}", so this copy stays in the Trash.'
     return None
 
-def listing(s, nm=None, q=''):
+def listing(s, nm=None, q='', view=None):
     """The Trash view (#96): every move not put back, newest first, each {id, what, name, kind, book, file, came_from, at,
     why} (why: None when "Put Back" is offered, else the reason in plain words). q: only the items whose words hold it.
-    A move whose item was emptied from the Trash stays listed, saying so."""
+    view: 'runs' or 'batches', only that view's kinds (VIEW_KINDS). A move whose item was emptied from the Trash stays
+    listed, saying so."""
     nm = nm or NM.snapshot(s)
     groups, back = _groups(_load(_log_path(s)) or [])
     later, al, out = _later(groups), nm.jobs(), []
     for k, (mid, es) in enumerate(groups.items()):
         what = KIND.get(es[0].get('what'))
-        if mid in back or not what: continue
+        if mid in back or not what or (view and what not in VIEW_KINDS[view]): continue
         try: it = {'id': mid, 'what': what, 'at': es[0].get('at'), **_shown(s, what, es, nm, groups), 'why': _why(s, what, es, k, later, al, nm, groups)}
         except Exception: continue                          # an entry the log can't explain is left out, never fails the page
         out.append(it)
