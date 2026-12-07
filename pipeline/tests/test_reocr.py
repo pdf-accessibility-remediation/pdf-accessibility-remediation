@@ -429,6 +429,7 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
     assert 'line-height: 1.3; min-height: 32px; padding: 1px 6px 3px;' in css
     # Visual pass item 3: leveled thumbnails, captions underneath, PDF N (printed page X), click-to-zoom modal
     assert 'function pdfPageCite(pg, label)' in panel and 'PDF ' in panel and ' (printed page ' in panel
+    assert ': sampled page.' not in panel
     assert 'function openZoom(src, cap, opener)' in panel and 'pp-zoom-dlg' in panel and 'pp-zoom-dlg' in css
     assert 'pp-zoom-close' not in panel
     assert 'max-width: min(760px, 85vw); white-space: normal; overflow-wrap: break-word;' in css

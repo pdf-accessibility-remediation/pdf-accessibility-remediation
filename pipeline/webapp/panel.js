@@ -874,7 +874,7 @@ function cjkPreviewList(q) {
       ? cite + ': ' + (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
           (f.different != null ? ', ' + f.different + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
           (f.picture ? ' (on a page that looks like a picture)' : '') + '.'
-      : cite + ': sampled page.';
+      : cite;
     const imgHtml = src ? '<button type="button" class="pp-thumb" data-zoom="' + esc(src) + '" data-cap="' + esc(cap) + '" aria-label="Zoom ' + esc(cite) + '">' +
       '<img src="' + esc(src) + '" alt="' + esc(cite) + ' of the PDF" loading="lazy"></button>' : '';
     items.push('<li>' + imgHtml + '<p>' + esc(cap) + '</p></li>');
