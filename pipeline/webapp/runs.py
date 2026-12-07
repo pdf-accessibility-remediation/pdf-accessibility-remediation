@@ -202,7 +202,8 @@ def action(j):
     """The job's action, as it was asked for: "Review again from session 2"."""
     return shown(j.get('what') or {'apply': 'Apply', 'review': 'Review', 'pin': 'Pin', 'ocr': 'Review OCR Text', 'estimate': 'Get the estimate',
                                     'spend': 'Start remediation: the AI request', 'ai-estimate': 'Get an estimate for the AI draft', 'rerun': 'Try again', 'batch': 'Run the batch',
-                                    'ai-retry': 'Ask the AI again', 'ai-retry-estimate': 'Get a new estimate'}.get(j['kind'], j['kind']))
+                                    'ai-retry': 'Ask the AI again', 'ai-retry-estimate': 'Get a new estimate',
+                                    'ocr-lang-estimate': 'Get an estimate for the AI language check', 'ocr-lang': 'The AI language check of the scanned pages'}.get(j['kind'], j['kind']))
 
 def heading(j):
     """A job card's heading (Patrick, round 24 of #118): a job that processes the PDF reads "Processing: …"; a person's own
@@ -216,6 +217,8 @@ def heading(j):
     if k == 'spend': return 'Processing: AI Request' + test
     if k == 'ai-retry': return 'Processing: Asking the AI Again'                      # #151
     if k == 'ai-retry-estimate': return 'Processing: New Cost Estimate'
+    if k == 'ocr-lang-estimate': return 'Processing: Cost Estimate (AI Language Check)'          # #211
+    if k == 'ocr-lang': return 'Processing: AI Language Check' + test
     if k in ('estimate', 'batch-estimate'):
         m = re.match(r'Get the estimate (\(.*\))$', a)      # "Get the estimate (Hawaiian)": the OCR language chosen
         return 'Processing: ' + ('New Cost Estimate' if a == 'Get a new estimate' else 'Cost Estimate') + (f' {m.group(1)}' if m else '')
@@ -255,7 +258,11 @@ def result(R, j, v):
         return 'stopped to ask the language of the scanned pages' + when
     if designed_stop(j) == 'stopped': return 'stopped for a person (see why on this page)' + when
     if st == 'failed': return 'failed' + when
-    if j['kind'] in ('estimate', 'batch-estimate', 'ai-retry-estimate', 'ai-estimate') and st == 'done': return 'estimate ready' + when
+    if j['kind'] in ('estimate', 'batch-estimate', 'ai-retry-estimate', 'ai-estimate', 'ocr-lang-estimate') and st == 'done': return 'estimate ready' + when
+    if j['kind'] == 'ocr-lang' and st == 'done':                       # #211: what the AI answered, never "finished" alone
+        from lib import ocrlang
+        sv = ocrlang.saved(R) if R else None
+        return ('language suggested' if sv and sv.get('lang') else 'no single language suggested' if sv else 'finished, but no answer was recorded') + when
     if j['kind'] == 'spend' and j.get('check') and st == 'done':        # #100: the check of a hand edit, never "stopped for review"
         from lib import hecheck
         sv = hecheck.saved(R) if R else None
@@ -684,6 +691,8 @@ def pending_state(s, run, R, nm=None):
     fail = None if active else failures.explain(s, R, js[-1] if js else None)
     from . import lang as LG
     lq = None if active else LG.question(s, R, js)                 # D4: "Language of the Scanned Pages"
+    batch_ = run.startswith('batches/') and len(run.split('/')) == 3
+    if lq and not batch_: lq = LG.ai_view(s, R, lq, js)          # #211: "Suggest Language with AI", a single run's page only
     phase = 'active' if active else 'needs-spend' if needs else 'language' if lq else 'stopped' if fail else 'saved-reply' if retry == 'rerun' else 'estimate' if est else 'new'
     from_app = any(j['kind'] == 'estimate' for j in js)
     batch = run.split('/')[1] if run.startswith('batches/') and len(run.split('/')) == 3 else None
@@ -696,8 +705,18 @@ def pending_state(s, run, R, nm=None):
         spend = {'ok': ok, 'why': None if ok else (SP.credit_words(s) if b['code'] == 'no_credit' else b['words']), 'code': None if ok else b['code']}
     if lq: fail = None
     if est: est = {**est, **held_back_view(R)}               # #159: word forms the limits hold back, said beside the cost
+    dict_langs = None
+    if est and est.get('dictionary_hint'):
+        from lib import langtag
+        seen_c = set(langtag.NAMES)
+        extra_c = {}
+        for c in ((est.get('dictionary_hint') or {}).get('suggested_lang'), (est.get('dictionary_hint') or {}).get('lang'), (est.get('dictionary_settings') or {}).get('lang')):
+            if c and c not in seen_c:
+                extra_c[c] = langtag.name(c) or c
+        dict_langs = sorted(([t, n] for t, n in {**langtag.NAMES, **extra_c}.items() if t != 'qaa'), key=lambda x: x[1])
     return {'run': run, 'mode': 'pending', 'title': name, 'file': file, 'run_name': snap.shown_run(run), 'phase': phase, 'language': lq,
             'estimate': est, 'sent': sent_words(est) if est else None, 'spend': spend, 'retry': retry, 'failure': fail, 'test': test,
+            **({'dict_languages': dict_langs} if dict_langs else {}),
             'from_app': from_app, 'batch': batch, 'batch_name': snap.shown_run(f'batches/{batch}') if batch else None,
             'jobs': [job_view(s, j, ctx=ctx) for j in js]}
 

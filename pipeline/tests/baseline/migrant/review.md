@@ -289,6 +289,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | split words: word joined inside a line (spoken text) | 2640 |
 | spoken text: placed on the corrected words | 1 |
 | hyphens: word joined across a line end (spoken text) | 981 |
+| back matter: index wrapped in Index | 1 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 42 |
 | tag tree index: entries pointing outside the tree removed (IDTree) | 1 |
 

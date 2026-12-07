@@ -51,7 +51,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays
+from lib import tagfix, strays, ocrlang
 from lib.glance import ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -853,8 +853,21 @@ def cjk_probe_tsv(stdout):
         except ValueError: continue
         if bh >= CJK_PROBE_MIN_H and lo_asp <= (bw / max(len(txt), 1)) / bh <= hi_asp:
             clean.extend(cj); by_line[(blk, par, ln)].extend(cj)
+    sc = scripts(''.join(clean))                 # review 08 §3 C: which CJK script the clean letters are in (cjk_script below)
     return {'n60': len(c60), 'd60': len(set(c60)), 'med60': round(statistics.median(confs60), 1) if confs60 else 0.0,
-            'cn': len(clean), 'cd': len(set(clean)), 'ln2': sum(len(v) for v in by_line.values() if len(v) >= 2)}
+            'cn': len(clean), 'cd': len(set(clean)), 'ln2': sum(len(v) for v in by_line.values() if len(v) >= 2),
+            'kana': sc.get('kana', 0), 'hangul': sc.get('hangul', 0), 'han': sc.get('han', 0)}
+SCRIPT_SHARE, SCRIPT_MIN = 0.2, 10           # review 08 §3 C: kana (or Hangul) read as at least this share of a page's clean CJK
+                                             #   letters, and at least this many, name the script; a few kana in Chinese text
+                                             #   are Tesseract's misreadings (ロ for 口), never Japanese
+def cjk_script(p):
+    """The CJK script a probe read on a page: 'kana' (Japanese), 'hangul' (Korean), 'han' (Han characters only: Chinese
+    or Japanese), or None (no clean CJK letters, or a probe made before the counts were kept)."""
+    if not isinstance(p, dict) or 'kana' not in p: return None
+    cn = max(p.get('cn') or 0, 1)
+    for k in ('kana', 'hangul'):
+        if p[k] >= SCRIPT_MIN and p[k] >= SCRIPT_SHARE * cn: return k
+    return 'han' if p.get('han') else None
 def cjk_probe(img, langs, distinct=False, detail=False):
     """CJK characters Tesseract reads on a page image rendered at OCR_DPI (300 dpi: h >= 14 px assumes 300 dpi), with the
     CJK packs only. detail=True returns the full cjk_probe_tsv() dict; distinct=True returns (n60, d60); default returns cn."""
@@ -877,8 +890,10 @@ def layer_cjk_hits(pick, pictures, keep, probe):
     probe(page) -> cjk_probe_tsv dict (two-tier: strong -> hit [STOP], weak cjk_page(n60, d60) -> rec['possible'] [CHECK]),
     or legacy (n, nd) tuple (evaluated with cjk_page(n, nd) for existing unit tests).
     Returns ({page: (n, nd)}, {page: 'sample page' | 'picture-like page'}, record)."""
-    def classify_probe(val):
+    scr = {}                                     # page -> the script read (review 08 §3 C), for the stop's pages
+    def classify_probe(val, i=None):
         if isinstance(val, dict):
+            if cjk_script(val) and i is not None: scr[i] = cjk_script(val)
             if cjk_page_strong(val): return 'strong', (val['cn'], val['cd'])
             if cjk_page(val['n60'], val['d60']): return 'possible', (val['n60'], val['d60'])
             return None, None
@@ -887,7 +902,7 @@ def layer_cjk_hits(pick, pictures, keep, probe):
     t2 = time.time(); hit, by_, poss, poss_by = {}, {}, {}, {}; checked = 0
     for i in pick[:: max(1, len(pick) // LAYER_CJK_SAMPLE)][:LAYER_CJK_SAMPLE]:
         if i in keep: continue
-        tier, pair = classify_probe(probe(i)); checked += 1
+        tier, pair = classify_probe(probe(i), i); checked += 1
         if tier == 'strong':
             hit[i] = pair; by_[i] = 'sample page'
             if pictures is None: break
@@ -898,7 +913,7 @@ def layer_cjk_hits(pick, pictures, keep, probe):
         t3 = time.time(); pics = pictures(); checked = 0   #   glyphs lie outside the layer's boxes)
         for i in pics[:: max(1, len(pics) // LAYER_FIGURE_CJK_SAMPLE)][:LAYER_FIGURE_CJK_SAMPLE]:
             if i in keep or i in hit: continue
-            tier, pair = classify_probe(probe(i)); checked += 1
+            tier, pair = classify_probe(probe(i), i); checked += 1
             if tier == 'strong':
                 hit[i] = pair; by_[i] = 'picture-like page'; poss.pop(i, None); poss_by.pop(i, None)
             elif tier == 'possible' and i not in poss:
@@ -909,6 +924,7 @@ def layer_cjk_hits(pick, pictures, keep, probe):
                             'cjk_distinct': {str(k): v[1] for k, v in sorted(poss.items())},
                             'found_by': {str(k): poss_by[k] for k in sorted(poss)}}
     if keep: rec_['kept_pages_skipped'] = sorted(keep)
+    if any(k in scr for k in hit): rec_['scripts'] = {str(k): scr[k] for k in sorted(hit) if k in scr}
     return hit, by_, rec_
 def cjk_page(n, nd):
     """Legacy / Tier-2 CJK page floor (#121, #154): 10+ CJK characters at 60%+ with 20+ different, or 10+ different that are
@@ -1141,6 +1157,18 @@ def keep_old_layer(path, pages, outd, rec, lang):
     return {'pages': pages, 'language': lang, 'producer': rec['original'].get('producer'),
             'layer_test': {k: ol.get(k) for k in ('verdict', 'median_cer', 'scored', 'diacritics', 'cjk_on_images')},
             'old_text_file': 'old_ocr_layer.json.gz', 'old_text_sha256': {k: hashlib.sha256(v.encode('utf-8')).hexdigest()[:16] for k, v in old.items()}}
+def stop_answer(outd, ocr_lang, stop_pages=None):
+    """Review 08 C5 + review 10 nit: the language a person chose at the CJK stop (webapp/lang.py record_stop_answer,
+    _intake/reocr_stop_answer.json), when it is the language these pages are read in now and (when stop_pages is given)
+    its stop_pages match the current stop; else None."""
+    try: d = json.load(open(os.path.join(outd, 'reocr_stop_answer.json'), encoding='utf-8'))
+    except (OSError, ValueError): return None
+    if not (isinstance(d, dict) and (d.get('when') or d.get('by')) and ocr_lang and d.get('answer') == ocr_lang): return None
+    if stop_pages:
+        try:
+            if sorted(int(x) for x in (d.get('stop_pages') or [])) != sorted(int(x) for x in stop_pages): return None
+        except (TypeError, ValueError): return None
+    return d
 def keepers(path):
     """What must survive every step: bookmarks, link annotations, page labels, page count."""
     with pikepdf.open(path) as p:
@@ -1533,6 +1561,14 @@ OSD_CJK_CONF = 1.5      # a reading of a CJK script (Korean, Japanese, Han) coun
                         #   was not asked, and its estimate ran 3.5 minutes to intake's CJK stop before the question came).
                         #   None of the 14 calibration pages under 4.0 was read as a CJK script; a wrong one costs only a
                         #   question, with Korean or Japanese suggested and Han never guessed.
+STRAY_MAJORITY_MIN = 4  # --languages (review 06 M2, 2026-12-04): a script read on exactly ONE sampled scanned page is set aside
+                        #   as a stray when the most-read script has at least this many readable pages and either the
+                        #   majority is Latin and the stray is neither Latin nor CJK (teika: 11 Latin pages and one
+                        #   "Cyrillic" reading asked an "other script" question that a Latin book never needed), or the
+                        #   majority is Han and the stray is kana or Hangul (yao-intelligences: Han pages and one "Hangul"
+                        #   reading preselected Korean on a Chinese book). A CJK reading among Latin pages always counts
+                        #   (a few CJK pages in an English book are what the question is for), and so does a script read
+                        #   on 2+ pages or any reading when the majority has fewer pages than this.
 TEXT_CJK_MIN, TEXT_OTHER_MIN, TEXT_OTHER_SHARE = 5, 50, 0.05   # text-layer letters before a script counts: a stray CJK
                                        #   character, or the Greek letters of a math book (under 5% of its letters), don't
                                        #   make the language matter
@@ -1610,6 +1646,15 @@ def suggest_language(sc, viet, pages, others=None):
         k = OSD_SCRIPTS.get(d['script'], d['script'])   #   counts as Chinese characters: asked, nothing preselected (never
         return 'han' if k == 'kana' and (d.get('orient_conf') or 0) < OSD_TEXT_CONF else k   #   guess Japanese vs Chinese)
     scan = collections.Counter(kind(d) for d in seen if d.get('script'))
+    stray = []                                          # review 06 M2: one-page readings against a clear majority
+    if scan:                                            #   (only the question: main()'s found_ and its CJK CHECK keep
+        top, n_top = scan.most_common(1)[0]             #   every reading, since a missed CJK page costs more there)
+        if n_top >= STRAY_MAJORITY_MIN:
+            for k, n in list(scan.items()):
+                if n != 1 or k == top: continue
+                if (top == 'Latin' and k not in ('Latin', 'kana', 'hangul', 'han')) or (top == 'han' and k in ('kana', 'hangul')):
+                    stray += [{'page': d['page'], 'script': k} for d in seen if d.get('script') and kind(d) == k]
+                    del scan[k]
     unknown = [d['page'] for d in seen if not d.get('script')]
     kana = sc['kana'] >= TEXT_CJK_MIN or scan['kana'] > 0
     hangul = sc['hangul'] >= TEXT_CJK_MIN or scan['hangul'] > 0
@@ -1618,7 +1663,8 @@ def suggest_language(sc, viet, pages, others=None):
     n_other, letters = sum(others.values()), sum(sc[k] for k in ('latin', 'kana', 'hangul', 'han')) + sum(others.values())
     other = (n_other >= TEXT_OTHER_MIN and n_other >= TEXT_OTHER_SHARE * max(letters, 1)) or any(k not in ('Latin', 'kana', 'hangul', 'han') for k in scan)
     latin = sc['latin'] > 0 or scan['Latin'] > 0
-    ev = {'sampled_scans': len(pages), 'scan_pages': pages, 'scan_scripts': dict(scan), 'scans_with_no_text': len(pages) - len(seen),
+    raw = collections.Counter(kind(d) for d in seen if d.get('script'))
+    ev = {'sampled_scans': len(pages), 'scan_pages': pages, 'scan_scripts': dict(raw), 'stray_readings': stray, 'scans_with_no_text': len(pages) - len(seen),
           'text_layer': {k: sc[k] for k in ('kana', 'hangul', 'han', 'latin') if sc.get(k)}, 'text_other_scripts': dict(others), 'vietnamese_letters': viet}
     if kana and hangul: s, found = None, 'mixed'
     elif kana: s, found = 'jpn+eng', 'cjk'
@@ -2046,7 +2092,8 @@ def main():
                 if hit:
                     ol['cjk_on_images'] = {'pages': sorted(hit), 'cjk_characters': {str(k): v[0] for k, v in sorted(hit.items())},
                                            'cjk_distinct': {str(k): v[1] for k, v in sorted(hit.items())},
-                                           'found_by': {str(k): by_[k] for k in sorted(hit)}}
+                                           'found_by': {str(k): by_[k] for k in sorted(hit)},
+                                           **({'cjk_script': ol['cjk_probe'].pop('scripts')} if ol['cjk_probe'].get('scripts') else {})}
                     if not settings['REOCR']:           # the page images, for the run page's question (webapp/lang.py)
                         for k in sorted(hit)[:CJK_STOP_IMAGES]:
                             try: render(doc, k - 1, 60, os.path.join(OUTD, f'cjk_page_{k}.png'))
@@ -2073,6 +2120,7 @@ def main():
                                                                   if str(p_) in (prior_cjk.get('cjk_characters') or {}) else None)
                     if c_: cnt[str(p_)] = c_
                 ol['cjk_kept'] = {'pages': sorted(keep_), 'by': ck.get('by'), 'at': ck.get('at'), 'counts': cnt}
+                if ck.get('by') or ck.get('at'): rec['reocr_choice'] = {'answer': 'keep', 'pages': sorted(keep_), 'by': ck.get('by') or '', 'when': ck.get('at')}   # review 08 C5
                 flag('OCR layer: CJK kept', 'a person kept the existing OCR text on these pages although the CJK check read Chinese, '
                      'Japanese or Korean text on their images (KEEP_CJK_PAGES' + (f', {ck["by"]}' if ck.get('by') else '') + '): '
                      'they go to the AI as pictures, and any CJK text on them is not in the text layer', sorted(keep_), check=False)
@@ -2140,10 +2188,11 @@ def main():
             else:
                 found, details, strong_h = {}, {}, set()
                 cjk_lang = any(l in ocr_lang for l in ('chi', 'jpn', 'kor')); ps = plan['ocr_pages']
-                sample = sorted({ps[int(k * (len(ps) - 1) / (PROBE_SAMPLE - 1))] for k in range(PROBE_SAMPLE)})   # spread through the book
-                if len(ps) <= PROBE_ALL_MAX: mode, todo = 'all', ps
-                elif cjk_lang or plan['ocr_mode'] == 'redo': mode, todo = 'sample', sample   # redo: hundreds of pages, a sample
-                else: mode, todo = 'until the first CJK page', sample + [p for p in ps if p not in sample]
+                if len(ps) <= PROBE_ALL_MAX: mode = 'all'
+                elif cjk_lang or plan['ocr_mode'] == 'redo': mode = 'sample'           # redo: hundreds of pages, a sample
+                else: mode = 'until the first CJK page'
+                todo = ocrlang.cjk_probe_todo(ps, mode, PROBE_SAMPLE)   # a sample spread through the book first (one order, read back
+                                                                       #   by the AI language check's page search: lib/ocrlang.py)
                 checked = 0
                 for p in todo:
                     img = os.path.join(tmp, f'cjk{p}.png'); render(doc, p - 1, OCR_DPI, img)
@@ -2237,6 +2286,15 @@ def main():
                    '-l', ocr_lang] + (['--pages', ','.join(map(str, plan['ocr_pages']))] if plan['ocr_mode'] in ('skip', 'redo') else []) + [cur, out]
             if plan['ocr_mode'] == 'redo':               # #121 (M9): the layer being replaced, kept on record (text and hash)
                 rec['reocr'] = keep_old_layer(cur, plan['reocr_pages'], OUTD, rec, ocr_lang)
+                if prior_cjk.get('pages') and any(l in ocr_lang for l in ('jpn', 'chi', 'kor')):   # the pages the CJK stop named, and
+                    try:                             #   those the AI check's page search found (#211, same PDF): read by the AI even
+                        sr = json.load(open(os.path.join(OUTD, 'ai_lang_cjk_search.json'), encoding='utf-8'))   # when Tesseract's
+                        found_ = [int(x) for x in sr.get('found') or []] if sr.get('pdf_sha256') == src_sha else []   # new text holds
+                    except (OSError, ValueError, AttributeError, TypeError): found_ = []      #   few CJK characters (Sample T12:
+                    rec['reocr']['cjk_stop_pages'] = sorted({int(x) for x in prior_cjk['pages']} | set(found_))   # handwriting, 9-11)
+                sa = stop_answer(OUTD, settings.get('OCR_LANG'), prior_cjk.get('pages'))   # review 08 C5 + review 10 nit
+                if sa: rec['reocr_choice'] = {'answer': sa['answer'], 'pages': plan['reocr_pages'], 'by': sa['by'], 'when': sa['when'],
+                                              'stop_pages': sa.get('stop_pages') or []}
             t1 = time.time(); r = run(cmd)
             rec['steps'].append({'step': 'ocr', 'tool': f'OCRmyPDF {tv["ocrmypdf"]} / Tesseract {tv["tesseract"]}',
                                  'command': ' '.join(cmd[:-2]) + ' <in> <out>', 'seconds': round(time.time() - t1, 1),

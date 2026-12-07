@@ -18,7 +18,7 @@ title, the XMP and the tags are the same as without it); Acrobat shows it under 
 """
 import sys, os, json, re, collections, hashlib, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, ocrfix  # plumb_fix first: it patches pdfplumber
+from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
@@ -326,6 +326,7 @@ def block_of(last):
 FORM_GEN = 'a form with a generation number other than 0'   # #166: no character's stream matches it (review 02, stage A)
 def skey(f):
     """A form XObject's stream key, as lib/plumb_fix writes it on each character (`mcs`): its object number."""
+    if f.objgen == (0, 0): return 'direct'            # review 10 F11: a form stored as a direct object, as lib/plumb_fix keys it (DIRECT)
     return f.objgen[0] if f.objgen[1] == 0 else FORM_GEN
 def run_of(k, pg):
     """(page, stream, MCID) of a content kid k under an element whose page is pg: an integer or a page /MCR (stream
@@ -2555,6 +2556,7 @@ def op_flatten(spec):
         elif t in ('LBody', 'TD', 'TH'): new = 'Div' if any(is_elem(k) and mapped(S(k)) in BLOCK | {'Div'} for k in kids(n)) else 'P'
         elif t == 'Lbl': new = 'Span'
         else: return
+        FLAT_ORIG[n.objgen] = t                      # the back-matter rebuild reads a flattened list as the list it was
         n.S = pikepdf.Name('/' + new)
         if '/A' in n: del n['/A']                    # list / table attributes no longer apply
     done = set()
@@ -2617,6 +2619,7 @@ def point_at(el, ks, epg):
         elif is_objr(k) and '/StructParent' in k.Obj: pt_set_key(int(k.Obj.StructParent), el)
         elif is_mcr(k) and isinstance(k.get('/Stm'), pikepdf.Stream) and '/MCID' in k: form_slot_set(k, el)   # #166
 FLATTENED = set()                             # everything inside a list or table the work order flattened
+FLAT_ORIG = {}                                # of those, each list or table part's type before it was flattened (objgen: type)
 LIST_RULE = set()                             # lists the one-item list rule turned into paragraphs
 def op_list_rule(_spec=None):
     """One-item lists that are really paragraphs: OpenDataLoader sometimes takes a paragraph's first word ("as", "at",
@@ -3585,6 +3588,7 @@ def _finish_font_maps():
         m['added'] = {}
 _REWRITTEN = collections.defaultdict(list)             # page objgen -> the original text of each operator rewritten in place
 _REWRITES = collections.defaultdict(list)              # page objgen -> [old text, new text] per operator rewritten, in drawing order
+_REWRITE_AT = collections.defaultdict(list)            # page objgen -> [stream, MCID] of each of those operators' runs (review 10 F10)
 # #215: per run (page, MCID), what the OCR rewrites and spoken-text fixes changed there, for the steps that read the run later
 _RUN_DELTA = collections.Counter()                     # (page, MCID) -> character codes added (+) or taken out (-) by a rewrite in place
 _RUN_REWRITTEN = set()                                 # (page, MCID) runs whose OCR text was rewritten in place
@@ -3606,11 +3610,47 @@ def _forget_content(pno, c, ckey):
     else:
         for d in (_FINS, _FBYTES, _FCOUNT, _FPROPS): d.pop(c.objgen, None)
         _SPOKEN.pop((pno, c.objgen), None)
+_ADDED = collections.defaultdict(list)                 # #215: page objgen -> [OCR word, words written in the gap after it]
+_RW_KEYS = set()                                       # (container key, instruction index) rewritten in place by the last _write_fixes
 def _log_rewrites():
-    """log['ocr_text_rewritten']: {page: [[old, new], …]}, what verify.py allows to differ in the page text."""
+    """log['ocr_text_rewritten']: {page: [[old, new], …]}, what verify.py allows to differ in the page text. A word the OCR
+    missed, written in the gap after an OCR word (#215), is in that word's pair (its marked content reads both), and listed
+    again in log['ocr_text_added']: {page: [[OCR word, added words], …]}."""
     num = {p.obj.objgen: n for n, p in enumerate(pages, 1)}
     log['ocr_text_rewritten'] = {str(num[k]): v for k, v in sorted(_REWRITES.items(), key=lambda kv: num[kv[0]]) if v}
-def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None):
+    log['ocr_text_rewritten_at'] = {str(num[k]): _REWRITE_AT[k] for k, v in sorted(_REWRITES.items(), key=lambda kv: num[kv[0]]) if v}
+    if _ADDED: log['ocr_text_added'] = {str(num[k]): v for k, v in sorted(_ADDED.items(), key=lambda kv: num[kv[0]]) if v}
+def _text_units(m, text):
+    """text's glyph widths (1/1000 em) in the OCR font m, as _encode would write it, without adding any code."""
+    out = 0.0
+    for ch in text:
+        if ch in m['rev']: out += m['widths'].get(m['rev'][ch], m['dw']); continue
+        base = unicodedata.normalize('NFD', ch)[0]
+        out += m['widths'].get(m['rev'][base], m['dw']) if base in m['rev'] and base != ch else m['dw']
+    return out
+def _gap_after(page, conts, cand, ci, st, text, lays):
+    """#215: the gap the OCR left after candidate ci's word on its line, wide enough for text (lib/ocrgap), or (None, why).
+    The word must be a Tj in an OCR font apply.py can write (_ocr_font_map) in invisible text; lays caches each
+    container's layout."""
+    ckey, i, _t = cand[ci]
+    f, tr, _tz = (tuple(st.get((ckey, i)) or (None, 0, 100.0)))[:3]
+    m = _ocr_font_map(f) if tr == 3 else None
+    if m is None or str(conts[ckey][1][i].operator) != 'Tj': return None, 'its font can\'t be written'
+    j = next((cand[k][1] for k in range(ci + 1, len(cand)) if cand[k][0] == ckey and cand[k][2].strip()), None)
+    if j is None: return None, 'no word after it on the line'
+    if ckey not in lays:
+        c = conts[ckey][0]
+        res = (_inherited(page, '/Resources') or {}) if ckey == 'page' else (c.get('/Resources') or _inherited(page, '/Resources') or {})
+        def width(font, b):
+            fm = _ocr_font_map(font)
+            if fm is None or len(b) % 2: return None
+            cs = [int.from_bytes(b[k:k + 2], 'big') for k in range(0, len(b), 2)]
+            return _width(fm, cs), len(cs)
+        lays[ckey] = ocrgap.layout(conts[ckey][1], {str(k): v for k, v in (res.get('/Font') or {}).items()}, width)
+    g, why = ocrgap.gap(lays[ckey], i, j, _text_units(m, text))
+    if g: g.update(a=lays[ckey][i]['tlm'][0], fs=lays[ckey][i]['fs'], tc=lays[ckey][i]['tc'])
+    return g, why
+def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None, adds=None):
     """wrap: {container key: {instruction index: printed spelling}}. An operator of an invisible OCR layer (render mode 3)
     in a font _ocr_font_map can rewrite gets the printed spelling as its own text, at the same width (Tz around it):
     every reader then has it (Acrobat's Read Out Loud and selection skip a word whose ActualText span sits inside its
@@ -3620,13 +3660,47 @@ def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None)
     correction much longer than its OCR word). olds: {(container key, instruction index): the operator's text}, for the
     run's text as read later (bookmarks). Each changed operator's run is noted (_RUN_SUBS; a rewrite also in _RUN_DELTA and
     _RUN_REWRITTEN), and what the language step read from the container is read again.
+    adds: {(container key, instruction index): {text, tx, width, a, fs, tc}} (#215): words the OCR missed, written after
+    that operator (inside its marked content) as a Tj of their own in its OCR font, moved by tx to the gap's start and
+    scaled (Tz) to fill its width (lib/ocrgap), the line matrix and Tz then put back; the operator's run notes them as part
+    of its text (_RUN_SUBS, _RUN_DELTA, _REWRITES' pair for it) and _ADDED lists them.
     -> (operators rewritten, operators wrapped)."""
     n_rw = n_sp = 0
     pno = pidx.get(page.obj.objgen)
-    for ckey, w in wrap.items():
+    adds = adds or {}; _RW_KEYS.clear()
+    def put_added(out, ckey, i, ins, f, tz, mc, rewritten):
+        ad = adds.get((ckey, i))
+        m = _ocr_font_map(f) if ad else None
+        codes_ = _encode(m, ad['text']) if m else None
+        if not codes_: return
+        cs = [int.from_bytes(codes_[k:k + 2], 'big') for k in range(0, len(codes_), 2)]
+        adv = (_width(m, cs) / 1000.0 * ad['fs'] + ad['tc'] * len(cs)) * ad['a']
+        if adv <= 0: return
+        out += [pikepdf.ContentStreamInstruction([round(ad['tx'], 4), 0], pikepdf.Operator('Td')),
+                pikepdf.ContentStreamInstruction([round(100.0 * ad['width'] / adv, 4)], pikepdf.Operator('Tz')),
+                pikepdf.ContentStreamInstruction([pikepdf.String(codes_)], pikepdf.Operator('Tj')),
+                pikepdf.ContentStreamInstruction([tz], pikepdf.Operator('Tz')),
+                pikepdf.ContentStreamInstruction([round(-ad['tx'], 4), 0], pikepdf.Operator('Td'))]
+        before = (olds or {}).get((ckey, i), '')
+        if rewritten: _REWRITES[page.obj.objgen][-1][1] += ad['text']
+        else:
+            _REWRITES[page.obj.objgen].append([before, before + ad['text']])
+            _REWRITE_AT[page.obj.objgen].append([None if ckey == 'page' else skey(conts[ckey][0]), mc])   # #215 review 03 L4: keep len(at) == len(pairs)
+        _ADDED[page.obj.objgen].append([before.strip(), ad['text'].strip()])
+        if mc is not None and pno:
+            if i in wrap.get(ckey, {}): _RUN_SUBS[(pno, mc)][-1] = (_RUN_SUBS[(pno, mc)][-1][0], _RUN_SUBS[(pno, mc)][-1][1] + ad['text'])
+            else: _RUN_SUBS[(pno, mc)].append((before, before + ad['text']))
+            _RUN_DELTA[(pno, mc)] += len(cs); _RUN_REWRITTEN.add((pno, mc))
+    for ckey in list(wrap) + [k for k in dict.fromkeys(ck for ck, _ in adds) if k not in wrap]:
+        w = wrap.get(ckey, {})
         c, ins_list = conts[ckey]; out = []
         for i, ins in enumerate(ins_list):
-            if i not in w: out.append(ins); continue
+            if i not in w:
+                out.append(ins)
+                if (ckey, i) in adds:
+                    st_ = tuple(state.get((ckey, i)) or (None, 0, 100.0))
+                    put_added(out, ckey, i, ins, st_[0], st_[2], st_[3] if len(st_) > 3 else None, False)
+                continue
             st_ = tuple(state.get((ckey, i)) or (None, 0, 100.0)); f, tr, tz = st_[:3]; mc = st_[3] if len(st_) > 3 else None
             m = _ocr_font_map(f) if tr == 3 and str(ins.operator) == 'Tj' and not spans and (ckey, i) not in keep_span else None
             old = bytes(ins.operands[0]) if m else b''
@@ -3635,6 +3709,7 @@ def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None)
             if new:
                 was = ''.join(m['cmap'].get(int.from_bytes(old[k:k + 2], 'big'), '') for k in range(0, len(old), 2))
                 _REWRITTEN[page.obj.objgen].append(was); _REWRITES[page.obj.objgen].append([was, w[i]])
+                _REWRITE_AT[page.obj.objgen].append([None if ckey == 'page' else skey(c), mc])   # verify finds the pair at its own run
                 if mc is not None and pno:
                     _RUN_DELTA[(pno, mc)] += len(new) // 2 - len(old) // 2; _RUN_REWRITTEN.add((pno, mc))
                     if not (olds or {}).get((ckey, i)): _RUN_SUBS[(pno, mc)][-1] = (was, w[i])
@@ -3643,11 +3718,13 @@ def _write_fixes(page, conts, wrap, state, spans=False, keep_span=(), olds=None)
                 out += [pikepdf.ContentStreamInstruction([round(scale, 4)], pikepdf.Operator('Tz')),
                         pikepdf.ContentStreamInstruction([pikepdf.String(new)], pikepdf.Operator('Tj')),
                         pikepdf.ContentStreamInstruction([tz], pikepdf.Operator('Tz'))]
-                n_rw += 1
+                n_rw += 1; _RW_KEYS.add((ckey, i))
+                put_added(out, ckey, i, ins, f, tz, mc, True)
             else:
                 out += [pikepdf.ContentStreamInstruction([pikepdf.Name('/Span'), pikepdf.Dictionary(ActualText=pikepdf.String(w[i]))], pikepdf.Operator('BDC')),
                         ins, pikepdf.ContentStreamInstruction([], pikepdf.Operator('EMC'))]
                 n_sp += 1
+                put_added(out, ckey, i, ins, f, tz, mc, False)
         data = pikepdf.unparse_content_stream(out)
         if ckey == 'page': c.obj.Contents = pdf.make_stream(data)
         else: c.write(data)
@@ -3754,7 +3831,7 @@ def cjk_page_reading(it, page):
         return {**r, **cjk_checked_draft(it, page, cand, conts, lines, st)}
     if not lines or share < cjkocr.MATCH_MIN:
         return {**r, 'draft': True, 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': []}
-    wrap = collections.defaultdict(dict); changes, n_chars = [], 0
+    wrap = collections.defaultdict(dict); changes, n_chars, skipped_latin, kept_mixed = [], 0, 0, []
     for li, reading in read.items():
         L = lines[li]; words = [cand[ci][2] for ci in L]
         cores = [w.strip() for w in words]
@@ -3763,7 +3840,11 @@ def cjk_page_reading(it, page):
         # made pdfium drop characters whose box overlaps the next word's (measured on a real OCRmyPDF layer, 2026-11-22)
         for ci, w, core, nw in zip(L, words, cores, new):
             if nw == core: continue
-            ckey, idx, _t = cand[ci]
+            if not (cjkocr.CJK.search(core) or cjkocr.CJK.search(nw)): skipped_latin += 1; continue   # only CJK words: the reading's
+                                                     #   other words (quotes straightened, Markdown asterisks, a quote read as a
+                                                     #   note number: Sample T38) keep the OCR text, never AI-written Latin
+            if not cjkocr.keeps_print(core, nw, line=reading): kept_mixed.append([core, nw]); continue   # review 10 F4, 12 F15: inside a CJK word, only
+            ckey, idx, _t = cand[ci]                 #   its CJK characters change ("“Tang唐”", "首都3" keep their quotes and digits)
             wrap[ckey][idx] = (nw + (' ' if w.endswith(' ') else '')) or ' '
             changes.append([core, nw]); n_chars += cjkocr.lev(core, nw)
     # furigana the OCR read as its own line (much smaller type, mostly kana) and the reading left out: blanked, so a screen
@@ -3780,6 +3861,7 @@ def cjk_page_reading(it, page):
     n_rw, n_sp = _write_fixes(page, conts, wrap, st) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
+            'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed[:50]} if kept_mixed else {}),
             'changes': changes[:200]}
 
 # ================================================================== #210: a person's corrections of a page's OCR text
@@ -3787,11 +3869,14 @@ def cjk_page_reading(it, page):
 # the run's _intake/intake.json (its review.ocr_corrections), or a list of {page, text, base}. Not part of the work order.
 OCR_CORRECTED = set()                                   # pages whose correction was attached: the AI's page readings leave them alone
 CORR_RUNS = set()                                       # #215: (page, MCID) runs whose words a person's correction changed
-# #215: a share of the corrected words is rewritten into its OCR word only when it is close in length: at most twice the
-# word's characters, or 4 more (a short word given back its marks and letters: "a" as "ʻao"). A longer share (words the
-# OCR missed, given to the word before them by lib/ocrfix.plan) gets spoken text instead, so one word's width never holds
-# a line of rewritten text. A rewrite keeps the word's width (Tz), so its ends stay where the OCR put them.
-SHARE_RATIO, SHARE_EXTRA = 2.0, 4
+# #215: a share of the corrected words is rewritten into its OCR word only when it is close in length: at most SHARE_RATIO
+# times the word's characters (SHARE_EXTRA more for a short word). Measured (tools/share_measure.py, docs/review-ocr.md):
+# a rewrite keeps the word's width (Tz), so its box's end and the next word never move, and pdfplumber, PDFium and
+# verify.py read every word whole up to 6 times; what moves is the word's last letter, inside its box, as its trailing
+# space is squeezed with it: under 2 points up to 4 times on an OCRmyPDF Latin layer (1.99 at 4, 2.25 at 6). A longer
+# share gets spoken text instead. Words the OCR missed go in the gap it left for them where there is one (lib/ocrgap);
+# with none they stay in the word before's share, under this same limit.
+SHARE_RATIO, SHARE_EXTRA = 4.0, 0
 def share_fits(old, new):
     o, n = len(''.join(old.split())), len(''.join(new.split()))
     return n <= max(SHARE_RATIO * o, o + SHARE_EXTRA)
@@ -3814,7 +3899,12 @@ def op_ocr_corrections(_spec=None):
     /Span <</ActualText (…)>> BDC … EMC instead. The page image and the tag tree stay as they were. Runs before the
     headings' spoken text (op_actual_text corrects it from these words), the page readings and OCR words: the person's
     text wins on its page (the AI's page reading of that page is not attached), and ocr_words leaves the words alone. A
-    page whose OCR words are not the text the correction was made from (lib/ocrfix.stale) is left as it was, and deferred."""
+    page whose OCR words are not the text the correction was made from (lib/ocrfix.stale) is left as it was, and deferred.
+    Words the OCR missed (lib/ocrfix.parts: added after an OCR word, Patrick's answer 2 to 01-builder-proposal): where the
+    OCR left a gap for them on the line (lib/ocrgap), they are written in it as hidden text of their own, inside the word
+    before's marked content, so search highlights them where they are printed (log missed_in_gaps); with no such gap they
+    stay in the word before's share, rewritten into its width when it fits (log missed_off_print: their highlight is that
+    word's), else spoken text."""
     items = _ocr_corrections()
     if not items: return
     res = []
@@ -3828,30 +3918,52 @@ def op_ocr_corrections(_spec=None):
         if not old: res.append({**r, 'attached': False, 'why': 'the page has no tagged OCR text'}); continue
         if ocrfix.stale(old, ocrfix.words(it.get('base'))):
             res.append({**r, 'attached': False, 'why': 'the page\'s OCR text is not the text the correction was made from'}); continue
-        per = collections.defaultdict(list)
-        for (ci, _w), share in zip(at, ocrfix.plan(old, ocrfix.words(it['text']))): per[ci].extend(share)
-        wrap, changes, long_ = collections.defaultdict(dict), [], set()
+        planned = ocrfix.parts_change(old, ocrfix.words(it.get('base')), ocrfix.words(it['text']))
+        if planned is None:                              # a change on words apply meets as no OCR word (an artifact, one word in several)
+            res.append({**r, 'attached': False, 'why': 'a change falls on text that is not one of the page\'s OCR words here (a page number or running head made an artifact, or one word the OCR read as several)'}); continue
+        per, added, last = collections.defaultdict(list), {}, {}
+        for k, ((ci, _w), (share, add)) in enumerate(zip(at, planned)):
+            per[ci].extend(share); last[ci] = k
+            if add: added[ci] = (k, add)
+        wrap, changes, long_, adds, lays = collections.defaultdict(dict), [], set(), {}, {}
+        in_gap, off_print, no_gap = [], [], collections.Counter()
         for ci in sorted(per):
-            ckey, i, t = cand[ci]; new = ' '.join(per[ci])
-            if new.replace(' ', '') == ''.join(t.split()): continue          # the same words, a space more or less: left alone
+            ckey, i, t = cand[ci]; share = per[ci]; full = ' '.join(share)
+            ad = added.get(ci)
+            if ad and ad[0] == last[ci]:                 # #215: words the OCR missed after this word: in the gap it left, if any
+                sep = ' ' if t[-1:].isspace() else ''
+                g, why = _gap_after(page, conts, cand, ci, st, ' '.join(ad[1]) + sep, lays)
+                if g:
+                    adds[(ckey, i)] = {**g, 'text': ' '.join(ad[1]) + sep}
+                    share = share[:len(share) - len(ad[1])]; in_gap.append([' '.join(t.split()), ' '.join(ad[1])])
+                else: no_gap[why] += 1
+            new = ' '.join(share)
+            mc = (st.get((ckey, i)) or (None,) * 4)[3]
+            if full.replace(' ', '') == ''.join(t.split()): continue         # the same words, a space more or less: left alone
+            changes.append([' '.join(t.split()), full])
+            if mc is not None: CORR_RUNS.add((it['page'], mc))
+            if new.replace(' ', '') == ''.join(t.split()): continue          # only words added after it, in the gap
             wrap[ckey][i] = (new + (' ' if t[-1:].isspace() else '')) if new else ' '
             if not share_fits(t, new): long_.add((ckey, i))
-            changes.append([' '.join(t.split()), new])
-            mc = (st.get((ckey, i)) or (None,) * 4)[3]
-            if mc is not None: CORR_RUNS.add((it['page'], mc))
+            elif len(share) > len(t.split()): off_print.append(((ckey, i), [' '.join(t.split()), new]))   # more words than it read
         olds = {(ckey, i): t for ckey, i, t in cand}
-        n_rw, n_sp = _write_fixes(page, conts, wrap, st, keep_span=long_, olds=olds) if wrap else (0, 0)
+        n_rw, n_sp = _write_fixes(page, conts, wrap, st, keep_span=long_, olds=olds, adds=adds) if (wrap or adds) else (0, 0)
+        off_print = [x for k, x in off_print if k in _RW_KEYS]     # rewritten into the word's width: its highlight is the word's
         OCR_CORRECTED.add(it['page'])
         res.append({**r, 'attached': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
-                    **({'long_shares': len(long_)} if long_ else {}), 'changes': changes[:200]})
+                    **({'long_shares': len(long_)} if long_ else {}),
+                    **({'missed_in_gaps': len(in_gap), 'missed_words': in_gap[:200]} if in_gap else {}),
+                    **({'missed_off_print': len(off_print), 'off_print_words': off_print[:200], 'no_gap': dict(no_gap)} if off_print else {}),
+                    'changes': changes[:200]})
         if n_rw: ok('OCR text corrected by a person: written into the OCR text', n_rw)
         if n_sp: ok('OCR text corrected by a person: attached as spoken text', n_sp)
+        if in_gap: ok('OCR text corrected by a person: missed words written in the gap the OCR left', sum(len(x[1].split()) for x in in_gap))
     log['ocr_corrections'] = {'pages': res}
     left = [x['page'] for x in res if not x['attached']]
     if left:
         log['deferred'].append({'what': f'{len(left)} correction{"" if len(left) == 1 else "s"} of the OCR text by a person not attached',
-                                'why': 'the page has no tagged OCR text, or its OCR text is not the text the correction was made from: '
-                                       'a person checks the page against the scan and corrects it again', 'pages': left})
+                                'why': 'the page has no tagged OCR text, its OCR text is not the text the correction was made from, or a change '
+                                       'falls on text that is no OCR word here: a person checks the page against the scan and corrects it again', 'pages': left})
 
 def op_page_readings(spec):
     """Each item is a whole-page AI reading of a scanned page (read_pages.py, issue #49): {page, text}. The page's OCR
@@ -5906,6 +6018,547 @@ def _fix_language_pass():
     if _HY_PHRASES: HYR['late_pass_seconds'] = round(HYR.get('late_pass_seconds', 0) + time.time() - t0, 2)   # the language late pass, with its pairs
     return True
 
+# ================================================================== #209: bibliography entries and the index (lib/backmatter)
+# #209 (Executor: recognize Index and Bibliography structure by shape and tag Index / BibEntry). Runs after every Span is
+# written (fix_language_parts, spoken_finish: review 02 H1) and after the RoleMap fixes, before the tag-tree index is
+# rebuilt: each bibliography entry's content moves into a BibEntry inside its P (or LBody), and an index's heading and entries
+# into one Index under the grouping element that holds them. Every section is checked whole before anything is written, and
+# one entry that can't be moved refuses its whole section (nothing is half-tagged). The Spans the language, hyphen, split-word
+# and spoken-text steps wrote inside a wrapped entry keep their place; their records name BibEntry as their parent, as verify
+# finds it. APPLY_BACKMATTER=off turns the step off.
+BM_STEP = os.environ.get('APPLY_BACKMATTER', '') != 'off'
+BM_REBUILD = os.environ.get('APPLY_BACKMATTER_REBUILD', '') != 'off'   # review 08 §3 A: entries rebuilt from the lines (off: as before)
+BM_SKIP = {'TOC', 'TOCI', 'Table', 'TR', 'TH', 'TD', 'Figure', 'Caption', 'Note', 'BibEntry', 'Index', 'Lbl', 'Formula', 'Form', 'Artifact'}
+BM_HEADS = {'H': None, 'H1': 1, 'H2': 2, 'H3': 3, 'H4': 4, 'H5': 5, 'H6': 6}
+BM_HOLDERS = {'Document', 'Part', 'Art', 'Sect', 'Div'} | set(GROUPING)
+def _bm_type(n):
+    t = mapped(S(n))
+    return t if t in STANDARD_TYPES or t in BM_HEADS else S(n)
+def _bm_listtype(n):
+    """_bm_type, but a list part the work order flattened (op_flatten: L and LI to Div, Lbl to Span, LBody to P or Div)
+    reads as the part it was: the rebuild takes such a list apart like an auto-tagger's (Sample T18: a label left in a
+    Span under a Div held an index entry's last page number)."""
+    return FLAT_ORIG.get(n.objgen) or _bm_type(n)
+def _bm_record_targets(wrapped, slices=None):
+    """The records whose parent (as verify finds it) is about to change: (record, new parent type). An entry about to be
+    wrapped gives BibEntry; a record whose element is itself a direct kid of an index holder, inside the slice about to be
+    wrapped (review 06 L2: a Span straight under the Sect), gives Index. slices: {holder objgen: {kid objgens}}."""
+    slices = slices or {}
+    out = []
+    for r in LANG['spans'] + HYR['written'] + SPOKEN['written'] + SPLITR['written']:
+        pt = r.get('parent_type')
+        if not pt or not r.get('page'): continue
+        ms = list(r.get('mcids') or ([r['mcid']] if r.get('mcid') is not None else []))
+        if not ms and r.get('children'): ms = list(r['children'][0].get('mcids') or [])
+        if not ms: continue
+        e = owner.get((r['page'], ms[0]))
+        if e is None:
+            fo = fowner.get((r['page'], ms[0])) or []
+            e = fo[0][0] if fo else None
+        hops, prev = 0, None
+        while e is not None and hops < 6:
+            if S(e) == pt:
+                if e.objgen in wrapped: out.append((r, 'BibEntry'))
+                elif prev is not None and prev.objgen in slices.get(e.objgen, ()): out.append((r, 'Index'))
+                break
+            prev = e; e = parent_of.get(e.objgen); hops += 1
+            if not isinstance(e, pikepdf.Dictionary) or e.objgen == st.objgen: break
+    return out
+BM_INDEX_GROUPS = 4                              # an index split into more places than this is refused (mixed_container)
+def _bm_has_index(e, depth=0):
+    if mapped(S(e)) == 'Index': return True
+    return depth < 40 and any(_bm_has_index(k, depth + 1) for k in kids(e) if is_elem(k))
+def _bm_index_groups(h, M, under, depth=0, E=frozenset()):
+    """Where an index's blocks M sit under holder h: [(holder, lo, hi)], each a run of h's kids that holds index blocks and
+    nothing else (kids with no blocks, such as figures or running heads left out, go with the run they sit inside). A kid
+    holding index blocks and other text is a holder split in turn (fishers, #209 fix 4: the index's start shares a Div with
+    the last chapters and the bibliography); anything else that mixes them, or more than BM_INDEX_GROUPS places, is None.
+    E: index blocks with no text (fishers: four paragraphs at the Document's root holding only an off-page link), counted as
+    holding nothing, so they never make a place of their own."""
+    out, run = [], None                          # run: [lo, hi, holds a member]
+    def close():
+        if run and run[2]: out.append((h, run[0], run[1]))
+    lk = kids(h)
+    for p_, k in enumerate(lk):
+        u = under.get(k.objgen, set()) - E if is_elem(k) else set()
+        if u and u <= M: run = [run[0], p_, True] if run else [p_, p_, True]
+        elif not u:
+            if run: run[1] = p_
+        else:
+            close(); run = None
+            if u & M:
+                if depth > 20 or (mapped(S(k)) not in BM_HOLDERS and S(k) not in BM_HOLDERS): return None
+                sub = _bm_index_groups(k, M, under, depth + 1, E)
+                if sub is None: return None
+                out += sub
+    close()
+    out = [(h_, lo, _trim(h_, lo, hi, under, E)) for h_, lo, hi in out]
+    return out if 0 < len(out) <= BM_INDEX_GROUPS else None
+def _trim(h, lo, hi, under, E=frozenset()):
+    """A run's trailing kids with no blocks (taken in while it might go on) are left where they are."""
+    lk = kids(h)
+    while hi > lo and not (is_elem(lk[hi]) and under.get(lk[hi].objgen, set()) - E): hi -= 1
+    return hi
+BM_NOWRAP = set()                                # paragraphs a rebuild made for a subheading between entries: never wrapped
+BM_REBUILT = set()                               # paragraphs a rebuild left as entries (new or kept): its section's own, never cut by R3's run rule
+BM_READ = set()                                  # of those, the new ones: one printed entry each, read from the lines (lined up by the read)
+def _bm_collect():
+    """The blocks lib/backmatter reads (headings, paragraphs and list bodies, in document order), their elements, the
+    running heads left out, and text(i)."""
+    reindex()
+    els = all_elems()
+    inside, bad, spoken, has_block = {DOC.objgen}, set(), set(), set()
+    for n, par in reversed(els):                       # children before parents: does an element hold a block below it?
+        if not isinstance(par, pikepdf.Dictionary): continue
+        t = _bm_type(n)
+        if t == 'P' or t == 'LBody' or t in BM_HEADS or n.objgen in has_block: has_block.add(par.objgen)
+    blocks, belem = [], []
+    for n, par in els:                                 # document order
+        pog = par.objgen if isinstance(par, pikepdf.Dictionary) else None
+        if pog not in inside: continue
+        og = n.objgen; inside.add(og)
+        t = _bm_type(n)
+        lbl_only = t == 'Lbl' and isinstance(par, pikepdf.Dictionary) and _bm_type(par) == 'LI' and \
+            not any(is_elem(k) and _bm_type(k) == 'LBody' for k in kids(par))
+        #   ^ a list item left with only its label (its empty LBody removed: Sample T3's years as labels, each work's text in
+        #     paragraphs of its own): the label is read as a paragraph, so its year reaches the plan and the rebuild
+        if pog in bad or (t in BM_SKIP or S(n) in BM_SKIP) and not lbl_only: bad.add(og); continue
+        if pog in spoken or '/ActualText' in n or '/Alt' in n: spoken.add(og)
+        pg = eff_pg.get(og)
+        if t in BM_HEADS:
+            blocks.append({'kind': 'head', 'level': BM_HEADS[t], 'style': S(n), 'custom': False, 'page': pg, 'spoken': og in spoken}); belem.append(n)
+        elif ((t == 'P' or t == 'LBody') and og not in has_block) or lbl_only:
+            blocks.append({'kind': 'entry', 'level': None, 'style': S(n), 'custom': S(n) not in STANDARD_TYPES and t == 'P',
+                           'page': pg, 'spoken': og in spoken, **({'nowrap': True} if og in BM_NOWRAP or lbl_only else {}),
+                           **({'rebuilt': True} if og in BM_REBUILT else {}), **({'read': True} if og in BM_READ else {})}); belem.append(n)
+    TX = {}
+    def etext(e):
+        if e.objgen not in TX: TX[e.objgen] = elem_gaptext(e)   # spaces from gaps: words drawn as runs of their own read apart
+        return TX[e.objgen]
+    keep, rheads = [], []                              # rheads: the running heads left out, (page, text), for plan()
+    for i, b in enumerate(blocks):                     # a P that reads "Bibliography" or "Index" is a heading too; one with the page
+        if b['kind'] == 'head' or (b['kind'] == 'entry' and mapped(S(belem[i])) == 'P' and not b['custom']):   #   number beside it
+            cs_ = elem_chars(belem[i])                 #   is a running head: left out, a heading too ("422 Index" tagged H1 by an
+            if len(cs_) > 80: keep.append(i); continue    #   auto-tagger: #209 testing ground); too long for either: read only
+            tx_ = TX[belem[i].objgen] = GT(cs_)        #   if a section needs it
+            if backmatter.running_head(tx_): rheads.append((b.get('page'), tx_)); continue
+            if b['kind'] == 'entry' and backmatter.heading_kind(tx_): b['kind'] = 'head'
+        keep.append(i)
+    blocks, belem = [blocks[i] for i in keep], [belem[i] for i in keep]
+    def text(i): return etext(belem[i])
+    return blocks, belem, rheads, text
+BM_LIST_PARTS = ('Lbl', 'LBody')
+BM_HDR = None                                        # the IDs table cells name in /Headers (_bm_lists), read once
+def _bm_lists(E, belem):
+    """Review 08 §3 A (T3's and Sample T14's author-date layout): the lists an auto-tagger made inside a section (years as
+    Lbl, the rest in LBody, items cutting across the printed entries). A list is dissolved by the rebuild only when its
+    items hold only Lbl and LBody (an LBody only runs, Spans, Links, paragraphs of those, or a list of the same shape
+    (Sample T15, T1: one nested list), taken apart with it), nothing in the chain carries spoken text, alt text, an ID or
+    a language of its own, and every item lies inside the section, or after its last paragraph (Sample T1: a numbered
+    list whose last item the section's trim left out; the rebuilt book must then take those entries too, or nothing is
+    written). Returns ({outermost L objgen: {'L', 'first': its first paragraph, 'blocks', 'lang'}}, paragraphs after the
+    section to take in, None) or (None, None, why)."""
+    bidx, Es = {e.objgen: i for i, e in enumerate(belem)}, set(E)
+    lists, extra, plain = {}, set(), set()
+    CHAIN = ('L', 'LI', 'LBody', 'Lbl', 'P')
+    T_ = _bm_listtype
+    def top(e):                                      # the outermost L above a list paragraph
+        cur, found = e, None
+        for _ in range(12):
+            par = parent_of.get(cur.objgen)
+            if not isinstance(par, pikepdf.Dictionary) or T_(par) not in CHAIN: break
+            if T_(par) == 'L': found = par
+            cur = par
+        return found
+    global BM_HDR
+    if BM_HDR is None:                               # IDs a table cell's /Headers names: an element holding one is never removed
+        BM_HDR = set()
+        for n_, _ in all_elems():
+            h_ = table_attr(n_, '/Headers')
+            if isinstance(h_, pikepdf.Array): BM_HDR |= {bytes(x) for x in h_ if isinstance(x, pikepdf.String)}
+    def bad(n_):                                     # an /ID nothing names (an auto-tagger's, Sample T15, T28) goes with the list;
+        return any(k_ in n_ for k_ in ('/ActualText', '/Alt', '/E')) or ('/ID' in n_ and bytes(n_.ID) in BM_HDR)   # fix_index clears it
+    def check(L, langs, inside, depth=0):
+        if bad(L): return 'list_spoken_text'
+        langs.add(str(L.get('/Lang', '')))
+        for li in kids(L):
+            if not is_elem(li) or T_(li) != 'LI': return 'list_shape'
+            if bad(li): return 'list_spoken_text'
+            langs.add(str(li.get('/Lang', '')))
+            for part in kids(li):
+                if not is_elem(part) or T_(part) not in BM_LIST_PARTS: return 'list_shape'
+                if bad(part): return 'list_spoken_text'
+                langs.add(str(part.get('/Lang', ''))); inside.append(part)
+                for k in kids(part):
+                    if is_elem(k) and T_(k) == 'P':
+                        if bad(k): return 'list_spoken_text'
+                        if any(is_elem(k2) and T_(k2) not in ('Span', 'Link') for k2 in kids(k)): return 'list_shape'
+                        langs.add(str(k.get('/Lang', ''))); inside.append(k)
+                    elif is_elem(k) and T_(k) == 'L':
+                        if depth >= 2: return 'list_shape'
+                        why = check(k, langs, inside, depth + 1)
+                        if why: return why
+                    elif is_elem(k) and T_(k) not in ('Span', 'Link'): return 'list_shape'
+        return None
+    last = max(E)
+    for m in E:
+        e = belem[m]; L = top(e)
+        if L is None:
+            if _bm_type(e) != 'P': return None, None, 'list_items'
+            continue
+        if L.objgen in plain: continue
+        if L.objgen in lists: lists[L.objgen]['blocks'].add(m); continue
+        langs, inside = set(), []
+        why = check(L, langs, inside)
+        bl = {bidx[x.objgen] for x in inside if x.objgen in bidx}
+        out_ = bl - Es
+        if why is None and len(langs - {''}) > 1: why = 'list_languages'   # two languages in one list's chain
+        if why is None and any(x < last for x in out_): why = 'list_outside_section'   # an item of it lies before or among others
+        if why and L.objgen in FLAT_ORIG:            # a list the work order flattened that can't be taken apart: its
+            plain.add(L.objgen); continue            #   paragraphs are rebuilt as paragraphs, as before (nothing refused for it)
+        if why: return None, None, why
+        extra |= out_
+        lists[L.objgen] = {'L': L, 'first': min(bl | {m}), 'blocks': bl | {m}, 'lang': next(iter(langs - {''}), '')}
+    return lists, extra, None
+def _bm_units(belem, E, lists=None):
+    """The content of paragraphs E, kid by kid in order: {'block', 'kid', 'chars', 'atomic', 'pg'}. An element kid (a Span, a
+    Link), an annotation or a run drawn in a form moves whole (atomic); a page run may be cut (stage d). A list from
+    _bm_lists gives its items' Lbl and LBody content (a paragraph inside an LBody opened, a nested list taken item by
+    item), all under its first paragraph, with 'anchor': the outermost L (the rebuilt paragraphs take its place)."""
+    units, done, lst_of = [], set(), {}
+    for li in (lists or {}).values():
+        for m in li['blocks']: lst_of[m] = li
+    bidx = {e.objgen: i for i, e in enumerate(belem)}
+    def unit(m, k, pg, anchor=None, orig=None):
+        if is_elem(k): units.append({'block': m, 'kid': k, 'chars': elem_chars(k), 'atomic': True, 'pg': pg, 'anchor': anchor, 'orig': orig}); return
+        r = run_of(k, pg)
+        units.append({'block': m, 'kid': k, 'chars': RI.chars_at(*r) if r and r[0] else [], 'atomic': r is None or r[1] is not None,
+                      'pg': pg, 'anchor': anchor, 'orig': orig})
+    def emit(L, li, top_):
+        for it in kids(L):                           # orig: the item's own paragraph (its LBody, or the first paragraph in it)
+            body = next((p_ for p_ in kids(it) if is_elem(p_) and _bm_listtype(p_) == 'LBody'), None)
+            orig = None if body is None else bidx.get(body.objgen, next((bidx[k.objgen] for k in kids(body) if is_elem(k) and k.objgen in bidx), None))
+            for part in kids(it):
+                ppg = eff_pg.get(part.objgen) or eff_pg.get(it.objgen) or eff_pg.get(L.objgen)
+                for k in kids(part):
+                    if is_elem(k) and _bm_listtype(k) == 'P':
+                        for k2 in kids(k): unit(li['first'], k2, eff_pg.get(k.objgen) or ppg, top_, orig)
+                    elif is_elem(k) and _bm_listtype(k) == 'L': emit(k, li, top_)
+                    else: unit(li['first'], k, ppg, top_, orig)
+    for m in E:
+        li = lst_of.get(m)
+        if li is not None:
+            if li['L'].objgen in done: continue
+            done.add(li['L'].objgen); emit(li['L'], li, li['L'])
+            continue
+        e = belem[m]; pg = eff_pg.get(e.objgen)
+        for k in kids(e): unit(m, k, pg)
+    return units
+def _bm_printed(units, ents, grp):
+    """The units' indexes with each new group's units in printed order (read_entries' 'order'; a unit with no characters
+    after the unit before it) and every other unit where it was. One pass: each group's units gathered, then sorted."""
+    members, pos, last = collections.defaultdict(list), {}, collections.defaultdict(lambda: -1.0)
+    for u in range(len(units)):
+        g_ = grp(u)
+        if g_[0] != 'new': continue
+        if g_[1] not in pos: pos[g_[1]] = {v: n for n, v in enumerate(ents[g_[1]].get('order') or [])}
+        k = pos[g_[1]].get(u)
+        last[g_] = float(k) if k is not None else last[g_] + 0.001
+        members[g_].append((last[g_], u))
+    out, placed = [], set()
+    for u in range(len(units)):
+        g_ = grp(u)
+        if g_[0] != 'new': out.append(u); continue
+        if g_ in placed: continue
+        placed.add(g_); out += [v for _, v in sorted(members[g_])]
+    return out
+def _bm_rebuild(cands, blocks, belem, text, rheads):
+    """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
+    their lines (backmatter.read_entries) and written as one paragraph per printed entry, the marked content moved, never
+    changed. Every gate is checked, and the book planned again with the rebuilt paragraphs in place (plan() must then take
+    the section), before anything is written. An entry whose run also holds another entry's text keeps its old paragraph,
+    with that other entry (both listed); past REBUILD_REFUSED_MAX of the entries, the section stays as it was.
+    Returns {'written': sections written, 'records': [...], 'failed': [...]}."""
+    out = {'written': 0, 'records': [], 'failed': []}
+    todo, bmc = [], _bm_chars(belem)
+    for cd in cands:
+        rec = {'kind': cd['kind'], 'heading': text(cd['head']), 'page': blocks[cd['head']].get('page')}
+        def fail(why, **kw): out['failed'].append({**rec, 'why': why, **kw})
+        E = [m for m in cd['entries'] if blocks[m]['kind'] == 'entry']
+        if not E: continue
+        if cd['kind'] == 'index':                     # a publisher-tagged index already carries Index tags: never rebuild it
+            def _in_idx(e_):
+                cur_ = e_
+                while isinstance(cur_, pikepdf.Dictionary) and cur_.objgen != st.objgen:
+                    if mapped(S(cur_)) == 'Index': return True
+                    cur_ = parent_of.get(cur_.objgen)
+                par_ = parent_of.get(e_.objgen)
+                return isinstance(par_, pikepdf.Dictionary) and any(_bm_has_index(k) for k in kids(par_) if is_elem(k))
+            if any(_in_idx(belem[m]) for m in E): continue
+        lists, extra, why_ = _bm_lists(E, belem)
+        if why_: fail(why_); continue
+        if extra: E = sorted(set(E) | extra)         # a list's last items past the section's trim: taken in, judged by the re-plan
+        if any(blocks[m].get('spoken') for m in E): fail('spoken_text'); continue
+        units = _bm_units(belem, E, lists)
+        ah = cd['kind'] == 'bib' and any(blocks[m]['kind'] == 'head' and backmatter.AUTHOR_NAME.match(backmatter.norm(text(m)))
+                                         for m in cd['members'])   # authors' names tagged as headings (Sample T3)
+        rec.update({'author_heads': True} if ah else {})
+        r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT, author_heads=ah)
+        ents = r['entries']
+        if not ents: fail('no_lines'); continue
+        uent = collections.defaultdict(set)
+        for ei, e_ in enumerate(ents):
+            for u, _, _ in e_['parts']: uent[u].add(ei)
+        own = {u: min(es_) for u, es_ in uent.items()}
+        last = {}                                    # a kid with no characters goes with its paragraph's previous kid, else its next
+        for u, un in enumerate(units):
+            if u in own: last[un['block']] = own[u]
+            elif un['block'] in last: own[u] = last[un['block']]
+        nxt_ = {}
+        for u in range(len(units) - 1, -1, -1):
+            un = units[u]
+            if u in own: nxt_[un['block']] = own[u]
+            else: own[u] = nxt_.get(un['block'], 'old')
+        per_block = collections.defaultdict(set)
+        for u, o in own.items(): per_block[units[u]['block']].add(o)
+        same = all(len(per_block[m]) == 1 for m in E) and len(set(own.values())) == len(E)
+        if same: continue                            # the paragraphs already are the printed entries: nothing to rebuild
+        n_ent = sum(1 for e_ in ents if e_['kind'] == 'entry')
+        if r['fit'] < backmatter.ALIGN_MIN: fail('lines_not_aligned', lines=r['lines'], fit=round(r['fit'], 3)); continue
+        lmax = backmatter.REBUILD_LINES_MAX_INDEX if cd['kind'] == 'index' else backmatter.REBUILD_LINES_MAX
+        too_long = {ei for ei, e_ in enumerate(ents) if e_['kind'] == 'entry' and e_.get('longest', e_['lines']) > lmax}
+        #   ^ an entry read longer than REBUILD_LINES_MAX lines (author-date: per work): its lines were misread (Sample T3: years
+        #     the auto-tagger put in list labels away from their works); it keeps its old paragraphs, counted against the limit
+        if len(too_long) > backmatter.REBUILD_REFUSED_MAX * len(ents):
+            fail('entry_too_long', lines=max(ents[ei].get('longest', ents[ei]['lines']) for ei in too_long), entries=len(too_long)); continue
+        stay = set(r['tangled']) | too_long
+        for u, es_ in uent.items():
+            if len(es_) > 1: stay |= es_             # a run across an entry boundary: its entries keep their old paragraph
+        ms_of = collections.defaultdict(set)         # an entry joining paragraphs of different languages, or of different kinds
+        for u, o in own.items():
+            if o != 'old': ms_of[o].add(units[u]['block'])
+        lfirst = {li['first']: li for li in (lists or {}).values()}   # a dissolved list's content: paragraphs, in its language
+        def lang_(m): return lfirst[m]['lang'] if m in lfirst else str(belem[m].get('/Lang', ''))
+        def kind_(m): return 'P' if m in lfirst else S(belem[m])
+        for ei, ms in ms_of.items():
+            if len({lang_(m) for m in ms}) > 1 or len({kind_(m) for m in ms}) > 1: stay.add(ei)
+        if len(stay) > backmatter.REBUILD_REFUSED_MAX * len(ents):
+            fail('entries_cannot_move', entries=n_ent, cannot_move=len(stay)); continue
+        def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
+        xonly = {ei for ei in range(len(ents)) if extra and all(units[u].get('orig') in extra for u, es_ in uent.items() if ei in es_)}
+        #   ^ entries made only of a list's items taken in from past the section: plain paragraphs if the re-plan leaves them out
+        if any(un.get('anchor') is not None and grp(u)[0] == 'old' for u, un in enumerate(units)):
+            fail('list_cannot_move', entries=n_ent); continue   # a dissolved list leaves nothing behind
+        groups, seen_ = [], set()
+        for u in range(len(units)):
+            g_ = grp(u)
+            if g_ not in seen_: seen_.add(g_); groups.append((g_, units[u]['block']))
+        gchars = collections.defaultdict(list)
+        for u in _bm_printed(units, ents, grp):
+            un, g_ = units[u], grp(u)
+            if g_[0] == 'new':
+                gchars[g_] += [un['chars'][k] for uu, f, l in ents[g_[1]]['parts'] if uu == u for k in range(f, l + 1)]
+            else: gchars[g_] += un['chars']
+        Es = set(E); vb, vc, vg = [], [], {}         # the book planned again, the rebuilt paragraphs in place
+        for i, b in enumerate(blocks):
+            if i not in Es: vb.append(b); vc.append(None); continue
+            for g_, m in groups:
+                if m != i: continue
+                cs = gchars[g_]
+                head_ = g_[0] == 'new' and ents[g_[1]]['kind'] == 'head'
+                vb.append({'kind': 'entry', 'level': None, 'style': 'P', 'custom': False, 'spoken': False,
+                           'page': next((c['pg'] for c in cs if c.get('pg')), b.get('page')),
+                           **({'nowrap': True} if head_ else ({} if g_[0] == 'new' and g_[1] in xonly else {'rebuilt': True})),
+                           **({'read': True} if g_[0] == 'new' and not head_ else {})}); vc.append(cs)
+                vg[len(vb) - 1] = g_
+        vt, orig_of = {}, {id(b): i for i, b in enumerate(blocks)}
+        def vtext(i, vb=vb, vc=vc, vt=vt, orig_of=orig_of):
+            if vc[i] is None: return text(orig_of[id(vb[i])])
+            if i not in vt: vt[i] = GT(vc[i])
+            return vt[i]
+        def vchars(i, vb=vb, vc=vc, orig_of=orig_of): return vc[i] if vc[i] is not None else bmc(orig_of[id(vb[i])])
+        vpl = backmatter.plan(vb, len(pages), vtext, TOC_PAGES, chars=vchars, running=rheads)
+        hit = next((s_ for s_ in vpl['sections'] if s_['kind'] == cd['kind'] and s_['heading'] == rec['heading'] and (s_['pages'] or [None])[0] == rec['page']), None)
+        if hit is None:
+            why = next((r_['why'] for r_ in vpl['refused'] if r_['kind'] == cd['kind'] and r_['heading'] == rec['heading'] and r_['page'] == rec['page']), 'not_taken')
+            fail('still_refused', refused=why, entries=n_ent); continue
+        mine = {i for i, b in enumerate(vb) if b.get('rebuilt') and vc[i] is not None}
+        took = set(hit['wrap'] if cd['kind'] == 'bib' else hit['members'])   # a bibliography: the entries that get a BibEntry
+        left = mine - took                           # a rebuilt paragraph left untagged: allowed only after the section's last
+        if left and cd['kind'] == 'bib' and took and min(left) > max(took) and all(backmatter.bio_like(vtext(i)) for i in left):
+            xonly = xonly | {vg[i][1] for i in left if vg[i][0] == 'new'}; left = set()   #   entry, reading as a contributor's note
+        nt = [{'page': vb[i].get('page'), 'chars': len(vtext(i)), 'starts': vtext(i)[:40],
+               'why': 'outside_section' if i not in hit['members'] else 'too_short' if not backmatter.wrappable(vtext(i))
+                      else 'before_first_citation' if i < min(took or [i + 1]) else 'not_lined_up'} for i in sorted(left)]
+        if left and len(left) + len(stay) <= backmatter.REBUILD_REFUSED_MAX * len(ents):   # a few the re-plan leaves out (a
+            rec.update(not_tagged=len(left), not_tagged_entries=nt); left = set()          #   subheading, a year alone): plain
+                                                     #   paragraphs, counted with the entries not moved under the same 10%
+        if left:                                     # every rebuilt entry tagged in the section planned again, or nothing is written
+            fail('section_cut', entries=n_ent, taken=len(mine & took),
+                 not_tagged=nt[:5]); continue
+        stay_e = [ei for ei in sorted(stay) if ents[ei]['kind'] == 'entry']   # review 10 F5: each entry not moved, by page and opening
+        if stay_e:                                                            #   text, so verify can match the ones it finds loose
+            def ech(ei): return [units[u]['chars'][k] for u, f, l in ents[ei]['parts'] for k in range(f, l + 1)]
+            rec['cannot_move_entries'] = [{'page': next((c['pg'] for c in ech(ei) if c.get('pg')), None), 'starts': GT(ech(ei))[:40]} for ei in stay_e]
+        why_f = stm_refusal([units[u]['kid'] for u in range(len(units)) if grp(u)[0] == 'new' and isinstance(units[u]['kid'], pikepdf.Dictionary)])
+        if why_f: fail('stm_refusal', form=why_f, entries=n_ent); continue   # review 10 F2: a moved form run whose index entry
+                                                     #   can't be set (a shared form, no /StructParents), checked before any write
+        todo.append((cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly))
+    for cd, rec, E, units, ents, own, stay, groups, n_ent, r, lists, xonly in todo:      # every check made: now the writes
+        def grp(u): o = own[u]; return ('old', units[u]['block']) if o == 'old' or o in stay else ('new', o)
+        newp, us_of, keep_of = {}, collections.defaultdict(list), collections.defaultdict(list)
+        for u in _bm_printed(units, ents, grp):          # a rebuilt paragraph's runs in printed order (an OCR layer may write a
+            g_ = grp(u); us_of[g_].append(u)           #   work's year after its text: Sample T3); an old one's as they were
+            if g_[0] == 'old': keep_of[units[u]['block']].append(units[u]['kid'])
+        for g_, m in groups:
+            if g_[0] != 'new': continue
+            us = us_of[g_]
+            old = units[us[0]].get('anchor') or belem[units[us[0]]['block']]; par = parent_of.get(old.objgen)
+            ks = []
+            for u in us:
+                k = units[u]['kid']
+                if isinstance(k, int): k = mcr(units[u].get('pg') or eff_pg.get(belem[units[u]['block']].objgen), k)
+                ks.append(k)
+            pg0 = next((c['pg'] for u in us for c in units[u]['chars'] if c.get('pg')), eff_pg.get(old.objgen))
+            for u, k in zip(us, ks):                 # a kid (run, annotation, tag) with no page of its own took its old paragraph's:
+                upg = units[u].get('pg')             #   under a paragraph set on another page (an entry carried over a page), it gets its page
+                if isinstance(k, pikepdf.Dictionary) and '/Pg' not in k and upg and upg != pg0: tree_set(k, '/Pg', pages[upg - 1].obj)
+                #   ^ Sample T14: runs drawn in page 227's form, moved under a paragraph of page 226, read as page 226's
+            np_ = new_elem('P', par, ks, pg=pg0, **({'Lang': old.Lang} if '/Lang' in old else {}))
+            for k in ks:
+                if is_elem(k): tree_set(k, '/P', np_)
+            point_at(np_, [k for k in ks if not is_elem(k)], pg0)
+            newp[g_] = np_
+            if ents[g_[1]]['kind'] == 'head': BM_NOWRAP.add(np_.objgen)
+            elif g_[1] not in xonly: BM_REBUILT.add(np_.objgen)
+            if ents[g_[1]]['kind'] != 'head': BM_READ.add(np_.objgen)
+        repl_of = collections.defaultdict(list)
+        for g_, mm in groups: repl_of[mm].append(g_)
+        lst_of = {m: li for li in lists.values() for m in li['blocks']}
+        for m in dict.fromkeys(E):
+            li = lst_of.get(m)
+            if li is not None and m != li['first']: continue   # a dissolved list: replaced once, at its first paragraph
+            e = li['L'] if li is not None else belem[m]; par = parent_of.get(e.objgen)
+            keep = keep_of.get(m, []) if li is None else []
+            repl = [newp[g_] if g_[0] == 'new' else e for g_ in repl_of[m]]
+            if keep: set_kids(e, keep); BM_REBUILT.add(e.objgen)    # an old paragraph left holding entries that couldn't move
+            lk = kids(par); pos = next(i for i, k in enumerate(lk) if is_elem(k) and k.objgen == e.objgen)
+            set_kids(par, lk[:pos] + repl + lk[pos + 1:])
+        out['written'] += 1
+        out['records'].append({**rec, 'paragraphs': len(E), 'entries': n_ent, 'subheadings': sum(1 for e_ in ents if e_['kind'] == 'head'),
+                               'lines': r['lines'], 'fit': round(r['fit'], 3), **({'cannot_move': len(stay)} if stay else {}),
+                               **({'lists_dissolved': len(lists)} if lists else {}), **({'layout': r['layout']} if r.get('layout') else {}),
+                               **({'visual_pages': r['visual_pages']} if r.get('visual_pages') else {})})
+    return out
+def _bm_chars(belem):
+    """chars(i) for backmatter.plan: a paragraph's characters, with its list item's label in front when it is an LBody (or
+    the first paragraph inside one): the line-up check reads the lines as printed, so a numbered list whose turnovers sit
+    under the text (Sample T1: "(1) T. Eichten, …") lines up instead of reading each first line as indented."""
+    def lbl(e):
+        body = e if _bm_type(e) == 'LBody' else parent_of.get(e.objgen)
+        if not isinstance(body, pikepdf.Dictionary) or _bm_type(body) != 'LBody': return []
+        first = next((k for k in kids(body) if is_elem(k)), None)
+        if body is not e and (first is None or first.objgen != e.objgen): return []   # not the LBody's first paragraph
+        li = parent_of.get(body.objgen)
+        if not isinstance(li, pikepdf.Dictionary) or _bm_type(li) != 'LI': return []
+        out_ = []
+        for k in kids(li):
+            if is_elem(k) and k.objgen == body.objgen: break
+            if is_elem(k) and _bm_type(k) == 'Lbl': out_ += elem_chars(k)
+        return out_
+    return lambda i: lbl(belem[i]) + elem_chars(belem[i])
+def fix_backmatter():
+    import time
+    t0 = time.time()
+    if not BM_STEP: log['backmatter'] = {'off': True}; return
+    if DOC is None: return
+    blocks, belem, rheads, text = _bm_collect()
+    pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=_bm_chars(belem), running=rheads)
+    rb = _bm_rebuild(pl.pop('rebuild', []), blocks, belem, text, rheads) if BM_REBUILD else {'written': 0, 'records': [], 'failed': []}
+    if rb['written']:                                  # planned again on the rebuilt paragraphs, then tagged as any section
+        blocks, belem, rheads, text = _bm_collect()
+        pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=_bm_chars(belem), running=rheads)
+    pl.pop('rebuild', None)
+    for r_ in rb['records']:                           # the section's pages as planned again: where verify reads the lines
+        s_ = next((s_ for s_ in pl['sections'] if (s_['kind'], s_['heading'], (s_['pages'] or [None])[0]) == (r_['kind'], r_['heading'], r_['page'])), None)
+        r_['pages'] = s_['pages'] if s_ else None
+    for f_ in rb['failed']:                            # a rebuild tried and refused: its reason on the section's refusal
+        r_ = next((r_ for r_ in pl['refused'] if (r_['kind'], r_['heading'], r_['page']) == (f_['kind'], f_['heading'], f_['page'])), None)
+        if r_ is not None: r_['rebuild'] = {k: v for k, v in f_.items() if k not in ('kind', 'heading', 'page')}
+    res = log['backmatter'] = {'bib_entries': 0, 'index_sections': 0, 'index_tags': 0, 'sections': [], 'refused': pl['refused'],
+                               **({'rebuilt': rb['records']} if rb['records'] else {})}
+    def refuse(sec, why):
+        res['refused'].append({'kind': sec['kind'], 'tier': sec['tier'], 'heading': sec['heading'], 'page': (sec['pages'] or [None])[0], 'why': why, 'entries': sec['entries']})
+    def ancestors(e):
+        out_ = [e]
+        while True:
+            p_ = parent_of.get(out_[-1].objgen)
+            if not isinstance(p_, pikepdf.Dictionary) or p_.objgen == st.objgen: return out_
+            out_.append(p_)
+    under = {}                                         # element -> the blocks below it (or itself)
+    for i_, e_ in enumerate(belem):
+        for x in ancestors(e_): under.setdefault(x.objgen, set()).add(i_)
+    bib_todo, idx_todo = [], []
+    for sec in pl['sections']:
+        if sec['kind'] == 'bib':
+            ents = [belem[i] for i in sec['wrap'] if not any(is_elem(k) and S(k) == 'BibEntry' for k in kids(belem[i]))]
+            if not ents: continue
+            why = next((w for w in (stm_refusal(kids(e)) for e in ents) if w), None)
+            if why: refuse(sec, 'stm_refusal'); continue
+            bib_todo.append((sec, ents))
+        else:
+            mem = [belem[i] for i in sec['members']]
+            chains = [ancestors(e) for e in mem]
+            common = set(x.objgen for x in chains[0])
+            for c in chains[1:]: common &= {x.objgen for x in c}
+            lca = next((x for x in chains[0] if x.objgen in common), None)
+            while lca is not None and mapped(S(lca)) not in BM_HOLDERS and S(lca) not in BM_HOLDERS:
+                lca = parent_of.get(lca.objgen)
+                if not isinstance(lca, pikepdf.Dictionary) or lca.objgen == st.objgen: lca = None
+            if lca is None or any(mapped(S(x)) == 'Index' for x in ancestors(lca)): refuse(sec, 'mixed_container'); continue
+            M = set(sec['members'])
+            grp = _bm_index_groups(lca, M, under, E=frozenset(i for i in M if not text(i).strip()))
+            if grp is None: refuse(sec, 'mixed_container'); continue
+            grp = [(h, lo, hi) for h, lo, hi in grp if not any(_bm_has_index(k) for k in kids(h)[lo:hi + 1] if is_elem(k))]
+            if not grp: continue                     # the publisher's own Index tags already hold it
+            if any(stm_refusal([k for k in kids(h)[lo:hi + 1] if not is_elem(k)]) for h, lo, hi in grp): refuse(sec, 'stm_refusal'); continue
+            idx_todo.append((sec, grp))
+    # every check made: now the writes, then one rebuild of the tag-tree index
+    wrapped = {e.objgen for _, ents in bib_todo for e in ents}
+    slices = {}
+    for _, grp in idx_todo:
+        for h, lo, hi in grp: slices.setdefault(h.objgen, set()).update(k.objgen for k in kids(h)[lo:hi + 1] if is_elem(k))
+    for r, t_ in _bm_record_targets(wrapped, slices): r['parent_type'] = t_
+    for sec, ents in bib_todo:
+        for e in ents:
+            ks = kids(e); epg = eff_pg.get(e.objgen)
+            be = new_elem('BibEntry', e, list(ks), pg=pidx.get(e.Pg.objgen) if '/Pg' in e else None, **({'Lang': e.Lang} if '/Lang' in e else {}))
+            # (the entry's /Lang repeated: the runs' owner is now the BibEntry, and checks that read a run's language from its
+            #  owner (verify: whole elements tagged haw, publisher conflicts) find the same language there)
+            for k in ks:
+                if is_elem(k): tree_set(k, '/P', be)
+            point_at(be, [k for k in ks if not is_elem(k)], epg)
+            set_kids(e, [be])
+        res['bib_entries'] += len(ents); ok('back matter: bibliography entry tagged BibEntry', len(ents))
+        res['sections'].append({'kind': 'bib', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': len(ents),
+                                **({'aligned': sec['aligned']} if sec.get('aligned') else {})})
+    for sec, grp in idx_todo:
+        res['index_sections'] += 1; res['index_tags'] += len(grp); ok('back matter: index wrapped in Index')
+        res['sections'].append({'kind': 'index', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': sec['entries'],
+                                **({'index_tags': len(grp)} if len(grp) > 1 else {})})
+    # later places first in each holder: an earlier one's place stays right (holders never overlap: a holder that is split is
+    # never inside another group's slice)
+    for h, lo, hi in sorted((g for _, grp in idx_todo for g in grp), key=lambda g: -g[1]):
+        lk = kids(h); sl = lk[lo:hi + 1]
+        ix = new_elem('Index', h, list(sl))
+        for k in sl:
+            if is_elem(k): tree_set(k, '/P', ix)
+        point_at(ix, [k for k in sl if not is_elem(k)], eff_pg.get(h.objgen))
+        set_kids(h, lk[:lo] + [ix] + lk[hi + 1:])
+    res['sections'].sort(key=lambda s_: (s_['pages'] or [0])[0])
+    if bib_todo or idx_todo or rb['written']: reindex()   # review 10 F2: also after a rebuild whose sections were then refused
+    res['seconds'] = round(time.time() - t0, 2)
+
 # ================================================================== run, in a fixed order
 STEPS = [('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
@@ -5942,6 +6595,8 @@ for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_value
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
+try: fix_backmatter()                      # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
+except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_parenttree()
 except Exception as e: log['failed'].append({'op': 'fix_parenttree', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_index()

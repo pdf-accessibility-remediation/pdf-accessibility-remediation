@@ -329,6 +329,8 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | spoken text: placed on the corrected words | 17 |
 | hyphens: word joined across a line end (spoken text) | 1556 |
 | split words: word joined inside a line (spoken text) | 1 |
+| back matter: bibliography entry tagged BibEntry | 664 |
+| back matter: index wrapped in Index | 1 |
 | tag tree index: entries repaired | 1 |
 | tab order: /Tabs /S set on pages with annotations | 1 |
 

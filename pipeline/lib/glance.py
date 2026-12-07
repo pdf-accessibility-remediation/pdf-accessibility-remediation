@@ -170,19 +170,32 @@ def _language_line(record):
     hb = (st or {}).get('held_back') if isinstance(st, dict) else None        # #159: word forms the limits held back
     acc = lr.get('held_back_accepted') or {}
     hb_open = bool(hb) and not (acc.get('by') and acc.get('count') == hb.get('count') and acc.get('sha') == hb.get('sha'))   # review 29 L2
-    if not todo and not lr.get('forms') and not hb: return True, 'Not Applicable'
+    dr = lp.get('dictionary_rule') if isinstance(lp.get('dictionary_rule'), dict) else None    # #162 (H3): fail closed
+    dr_open = bool(dr and not dr.get('confirmed') and not dr.get('declined'))
+    dr_rev = lr.get('dictionary_rule') if isinstance(lr.get('dictionary_rule'), dict) else None
+    if dr_open and (not todo or lr.get('not_reviewed') == 0):
+        extra = f'; {hb["count"]:,} not sent: {held_back_reason(hb)}' if hb_open else ''
+        return False, f'Not Reviewed (Dictionary Language Rule not confirmed on the review page{extra})'
+    if not todo and not lr.get('forms') and not hb and not dr: return True, 'Not Applicable'
     left = lr.get('not_reviewed') if lr else None
     hb_words = (f'{hb["count"]:,} not sent: ' + held_back_reason(hb)) if hb else ''
+    if dr and not todo and not hb_open:
+        if (dr.get('confirmed') or dr.get('declined')) and (lr.get('reviewer') or (dr_rev and dr_rev.get('by')) or dr.get('by')):
+            who = lr.get('reviewer') or (dr_rev or {}).get('by') or dr.get('by')
+            when = lr.get('date') or (dr_rev or {}).get('date') or dr.get('date')
+            return True, f'Approved ({who} on {D.day(when)}' + (f' · {hb["count"]:,} word form{"" if hb["count"] == 1 else "s"} not sent, accepted by {acc["by"]})' if hb else ')')
+        return False, 'Not Reviewed (Dictionary Language Rule not confirmed on the review page)'
     if hb_open and (left == 0 or not todo):
         return False, f'Not Reviewed ({hb["count"]:,} word form{" was" if hb["count"] == 1 else "s were"} not sent: {held_back_reason(hb)})'   # review 31 L4
-    if lr and left == 0:
+    if lr and left == 0 and not dr_open:
         return True, f'Approved ({lr.get("reviewer")} on {D.day(lr.get("date"))}' + (f' · {hb["count"]:,} word form{"" if hb["count"] == 1 else "s"} not sent, accepted by {acc["by"]})' if hb else ')')
     n = len(todo) if left is None else left
+    dr_note = '; Dictionary Language Rule not confirmed' if dr_open else ''
     if hb_open:                                        # review 29 L3: both open
-        return False, f'Not Reviewed ({n:,} word form{"" if n == 1 else "s"} to decide on the review page; {hb_words})'
+        return False, f'Not Reviewed ({n:,} word form{"" if n == 1 else "s"} to decide on the review page; {hb_words}{dr_note})'
     if none_tagged:                                    # the AI proposed no tag: a person confirms what it left untagged
-        return False, f'Not Reviewed ({n:,} word form{"" if n == 1 else "s"} the AI left untagged to confirm on the review page)'
-    return False, f'Not Reviewed ({n:,} word form{"" if n == 1 else "s"} to decide on the review page)'
+        return False, f'Not Reviewed ({n:,} word form{"" if n == 1 else "s"} the AI left untagged to confirm on the review page{dr_note})'
+    return False, f'Not Reviewed ({n:,} word form{"" if n == 1 else "s"} to decide on the review page{dr_note})'
 def held_back_reason(hb):
     """#159: why word forms were held back, in plain words (review 29 L3: a count limit is worded as one)."""
     if hb.get('why') == 'forms': return 'more than the set number of word forms'

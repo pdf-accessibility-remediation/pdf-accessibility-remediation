@@ -146,7 +146,7 @@ Session History lists every session, newest first: its name under its number, wh
 
 Every run the app starts, single or in a batch, stops after the AI's decisions for review. That covers "Start Remediation", "Try Again", "New Run from the Saved Reply" and batches, whatever an older job file says. From a terminal, `REVIEW=1` stays optional.
 
-**The OCR language** is asked only when it matters ([The home page](home-runs.md#language-of-the-scanned-pages)). Scans in the Latin script, or with no text to read, are OCR'd as English, as before. That includes a Hawaiian, Ilokano or Bikol scan; lost ʻokina or kahakō are caught at "OCR Text Approval", and the catalogue language (part 2 of #37) is the later fix.
+**The OCR language** is asked only when it matters ([The home page](home-runs.md#language-of-the-scanned-pages)). At intake's stop for Chinese, Japanese or Korean text the existing OCR text lacks, both answers need "Your Name" and a confirm, and each says under the list what it does (how many pages are read again, the page readings that follow, the approval). Scans in the Latin script, or with no text to read, are OCR'd as English, as before. That includes a Hawaiian, Ilokano or Bikol scan; lost ʻokina or kahakō are caught at "OCR Text Approval", and the catalogue language (part 2 of #37) is the later fix.
 
 **Before the first review.** A run stopped before its first review gets a page with **Open the Review Page** ("Waiting for Review"); `python3 app.py <run>` opens it too. Until the first apply, only that page, its state and those buttons answer for the run: no evaluation, downloads or files. See [Review step](review-page.md#steps).
 

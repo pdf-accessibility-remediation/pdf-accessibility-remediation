@@ -247,6 +247,25 @@ def test_the_committed_seed_gives_the_language_step_a_figure():
     F = BT.forward(kind='language')
     assert len(F) >= 200 and BT.rate(F, BT.inside) >= 0.80 and BT.rate(F, BT.within(0.5)) >= 0.95
 
+def test_the_committed_seed_gives_cjk_page_readings_a_figure():
+    """#119's CJK page readings (read_pages.py, google/gemini-3.8-flash), seeded from the ledger in #211's round: 12 readings
+    from 6 books, so a new computer has an expected cost for them instead of "Not Available Yet"."""
+    G = [r for r in H.seed_rows() if r['kind'] == 'page' and r['model'] == 'google/gemini-3.8-flash']
+    assert len(G) >= H.MIN_CALLS and len({r['book'] for r in G}) >= H.MIN_BOOKS
+    x = H.expected([{'kind': 'page', 'input_est': 4500, 'max_tokens': 8000}], 'google/gemini-3.8-flash', 0.825e-6, 4.125e-6, ceiling=0.04, history=H.seed_rows())
+    assert 'none' not in x and 0 < x['usd'] < 0.04 and x['basis'] == {'calls': 12, 'books': 6}
+
+def test_a_rebuilt_seed_takes_page_readings_from_the_ledger(tmp_path):
+    """tools/cost_seed.py --only page: the ledger's page rows, their book id kept as it is (already sha-based, never hashed
+    again, so the labels file's key matches the ledger's)."""
+    import cost_seed
+    r = {'kind': 'page', 'model': 'google/gemini-3.8-flash', 'prompt': 'page_reading_cjk_v1.md', 'input_est': 4100, 'input_billed': 1275, 'output': 199,
+         'images': 1, 'forms': 0, 'date': '2026-12-03T19:24:13', 'book': 'ab12cd34ab12cd34', 'pass': '11', 'attempt': 1}
+    H.append(r); H.append(dict(r, kind='workorder'))
+    rows, dropped, unproved = cost_seed.collect(str(tmp_path), only='page')
+    assert [(x['kind'], x['_bid'], x['output']) for x in rows] == [('page', 'ab12cd34ab12cd34', 199)] and dropped == unproved == 0
+    assert cost_seed.collect(str(tmp_path), only='language')[0] == []
+
 def test_the_committed_seed_alone_gives_a_figure():
     x = H.expected([{'kind': 'workorder', 'input_est': 60000, 'max_tokens': 48000}], MODEL, ceiling=0.61, history=H.seed_rows(), **P)
     assert 0.05 < x['usd'] < 0.61 and x['basis']['calls'] == 80
@@ -287,8 +306,8 @@ def test_the_committed_seed_holds_only_the_listed_fields():
     assert set(d) == {'format', 'rows'} and len(d['rows']) > 200
     for r in d['rows']:
         assert set(r) == set(H.SEED_KEYS)
-        assert r['kind'] in ('workorder', 'figure', 'language') and re.fullmatch(r'[a-z0-9-]+/[a-z0-9.\-]+', r['model'])
-        assert re.fullmatch(r'(workorder_v\d+|figures_v\d+|language_v\d+)\.md', r['prompt']) and DATE.match(r['date']) and LABEL.match(r['book'])
+        assert r['kind'] in ('workorder', 'figure', 'language', 'page') and re.fullmatch(r'[a-z0-9-]+/[a-z0-9.\-]+', r['model'])
+        assert re.fullmatch(r'(workorder_v\d+|figures_v\d+|language_v\d+|page_reading(_[a-z]+)?_v\d+)\.md', r['prompt']) and DATE.match(r['date']) and LABEL.match(r['book'])
         assert all(isinstance(r[k], int) and not isinstance(r[k], bool) and r[k] >= 0 for k in ('input_est', 'input_billed', 'output', 'images', 'forms'))
 
 # ------------------------------------------------------------------ the backtest, on the committed seed

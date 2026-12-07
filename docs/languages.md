@@ -18,7 +18,8 @@ approved.
    occurs. A publisher's own `/Lang` tags are listed too ("existing").
    - **A word that ends in a hyphen is joined with the next word** only when the hyphen is at a real line end (the
      line-end test below), or when the joined word is English (a real break the test misjudges, beside a drop cap or a
-     narrow gutter: "prac-" + "tices"). A hyphen inside its line ("homes-abroad", whose second part some PDFs draw
+     narrow gutter: "prac-" + "tices"). Soft hyphens (`U+00AD`) at a real line end join the same way (#162), while
+     staying out of the same-line `continuation` rule. A hyphen inside its line ("homes-abroad", whose second part some PDFs draw
      after the next line's first word) is no join: each part is a word of its own, as an unbroken word is.
    - **Italic words (#136; on by default since 2026-11-21).** An italic word of two or more letters, in Latin script,
      not a number or a URL, and not in the English word list, is a candidate even when it is short or capitalized:
@@ -409,6 +410,54 @@ These tags come from a fixed rule, not the Languages section: review.md lists ea
 reviewer who reads Hawaiian and checks those pages, and verify.py counts them with the other language tags. See
 [OCR words](ocr-words.md#pages-read-whole).
 
+### Dictionaries, catalogs and floras (#162)
+
+Before sending candidates to the AI, `lib/langfilter.py` applies local rules designed for bilingual dictionaries and
+natural-history catalogs or floras (no external taxonomy tool or GNfinder dependency):
+
+- **Bilingual dictionaries (Dictionary Language Rule).** When the PDF looks like a single-target-language bilingual
+  dictionary (detected from its title/metadata and repeated hanging-margin or bold headwords via `lib/dictlayout.py`),
+  candidates that belong to dictionary entries are assigned locally to the proposed target language (`rule: "dictionary"`)
+  instead of being sent to the AI.
+  - **Two scopes:** `entries` (default: covers headwords, example phrases, and related entry words) and
+    `headwords` (covers only headwords detected by layout; other entry text goes to the AI). Choosing `off` sends
+    all remaining word forms to the AI.
+  - **Exception guards:** clear English runs, other scripts (Han/kana/Hangul/Greek/Cyrillic), and—unless
+    `DICT_BRACKETS_AI=0` is overridden—post-part-of-speech bracketed cognate notes (e.g., romanized Japanese or Chinese
+    notes inside brackets) stay out of the dictionary rule so they can be classified by the AI.
+  - **Pre-spend selector and mandatory confirmation:** on the run page's Estimate card, staff can switch scope, choose
+    the target language (shown by language name), toggle "Send Bracketed Notes to the AI", preview a sample, and update
+    the estimate for free before spending. All dictionary-rule word forms start fail-closed (`tag: False`) and are never
+    applied until a person inspects a 30-form sample on the review page and selects **Confirm Dictionary Rule** (with
+    optional per-word overrides). Declining the rule leaves dictionary-rule word forms untagged; to classify them word
+    by word with the AI instead, start a new run with "Send All Word Forms to the AI" chosen in the Estimate card, or use
+    "Add a Word Form" for individual words.
+  - **Trial run and report:** the pre-review reachability trial (`lib/langtrial.py`) skips non-overridden dictionary-rule
+    forms so large dictionaries stay fast, and `review.md` summarizes the Dictionary Language Rule and language totals
+    without listing thousands of individual dictionary entries as bullets.
+
+- **Catalogs, floras, and noisy scans (excluded before the AI request):**
+  - **Scientific names (group `a`, two-tier pure-Python rule):** strict binomials and taxonomic ranks (`subsp.`, `var.`,
+    `f.`, `sp. nov.`, authority citations) are left untagged on any book; broader single-word Latinate genera/epithets
+    are excluded only on books with a high density of scientific names. Pacific and Hawaiian proper names and vernacular
+    names (group `b`) stay in the AI candidates.
+  - **Clear OCR fragments and stray symbols (`c1–c4`):** stray punctuation/symbols, digit-mixed OCR junk, and broken
+    non-word fragments are excluded before the AI request, while allowing spaces, Unicode hyphens (`U+2010`, `U+2011`),
+    and interior middle dots (`U+00B7`) in genuine multi-word phrases and never dropping words merely because they sit
+    inside a tagged paragraph.
+    - *Homograph-number trade-off (`c1`):* plain-ASCII words containing digits (such as dictionary homograph markers like
+      `ala1` or `ka2`) are excluded by `c1` alongside OCR digit-letter garbles. Clean non-ASCII marked words with a
+      trailing 1–2 digit footnote number (such as `Onjōji1`) are kept. On dictionaries, staff can tag any individual
+      excluded homograph with **Add a Word Form** if needed.
+  - **Pronunciation respellings:** bracketed or parenthesized phonetic respellings immediately following dictionary entry
+    words (book-gated to dictionaries that print systematic pronunciation keys) are excluded before the AI request.
+  - **Suspected OCR misreads (`c5`, informational fold):** on OCR'd books only (gated on intake's OCR record, text-layer
+    test, or audit's scan detector), words with mid-word capitals or unusual letter pairs (three or more unseen bigrams
+    relative to the book's own repeated candidate words, requiring at least 500 reference forms) that look like English
+    OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
+    fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
+    jump straight into **Add a Word Form** if a word is actually non-English.
+
 ### What stays untagged
 
 - names of people and places (listed, not decided)
@@ -524,6 +573,9 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
     forms, through the estimate and limits; `--reuse` or a saved reply sends nothing and lists the new forms as not
     decided. Either way the new forms appear under "Languages" as not decided, and "Language Tags" reads Not
     Reviewed.
+  - On the review page, the forms only a correction holds are found as soon as the correction is saved, with no
+    request: they are listed under "Found in Corrections" ("No AI suggestion") for a person to decide, and "Add a Word
+    Form" finds them too ([OCR text review](review-ocr.md#correcting-a-pages-text)).
 - **More word forms after the estimate hold the review.** The estimate is made before the work order, from the words the
   audit found under the PDF's own language setting. After the work order the step finds its words again, and the set can
   change:

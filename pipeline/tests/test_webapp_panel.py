@@ -505,6 +505,27 @@ def test_ctrl_c_before_finish_still_stops(tmp_path):
     assert 'stopped: the review is not finished' in out and 'RESULT none' in out, out
 
 # ------------------------------------------------------------------ Patrick's pass on the run page
+def test_every_stage_label_has_plain_words():
+    """Review 08 R1: every step label run_api.sh and batch_api.sh print (stage "…", echo "▶ …", print('▶ …')) and
+    suggest_ocr_lang.py's search line reads in plain words on the run page, never as the raw label."""
+    shown = set(logs.PLAIN.values())
+    def ok(label):
+        w = logs.plain(label)
+        return w in shown or w.startswith('sending to the AI') or w == 'using the saved language tags (no AI request)'
+    labels = []
+    for f in ('run_api.sh', 'batch_api.sh'):
+        t = src(f)
+        labels += [l for l in re.findall(r'\bstage "([^"]+)"', t) if l != 'label']   # not the usage comment
+        labels += [l for l in re.findall(r'echo "▶ ([^"]+)"', t) if '$(' not in l and l != '$label']
+        labels += re.findall(r"print\(f?'▶ ([^']+)'", t)
+    labels.append('asking the AI again for the unfinished page readings (the work order is not decided again)')  # run_api.sh's $( ) echo
+    labels += re.findall(r"print\('▶ ([^']+)'", src('suggest_ocr_lang.py'))
+    subs = {'$USE_MODEL': 'anthropic/claude-sonnet-5.5', '${RETRY:+retry: }': ''}
+    for k, v in subs.items(): labels = [l.replace(k, v) for l in labels]
+    assert len(labels) > 20 and any('veraPDF on the original' in l for l in labels), labels
+    bad = [l for l in labels if not ok(l)]
+    assert not bad, bad
+
 def test_steps_in_plain_words():
     assert logs.plain('apply (no model)') == 'applying the decisions' and logs.plain('verify (no model)') == 'checking the result'
     assert logs.plain('report') == 'writing the report' and logs.plain('1/5 audit (no model)') == 'auditing the PDF'

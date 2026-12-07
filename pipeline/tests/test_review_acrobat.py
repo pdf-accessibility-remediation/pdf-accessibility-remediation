@@ -461,7 +461,7 @@ def test_round08_custom_tag_refusal_text_in_the_page_fallback():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     assert "var CUSTOM_REFUSED = '" + langtag.CUSTOM_REFUSED + "';" in page
     assert 'err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;' in page and "'This is not a valid language tag.'" not in page
-    assert page.count('err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;') == 3   # "Change Language", "Add a Word Form" and an added row (round 14)
+    assert page.count('err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED;') == 4   # "Change Language", "Add a Word Form", an added row (round 14), and Dictionary Language Rule (#162)
     for code, msg in langtag.CUSTOM_MESSAGES.items():                                  # round 10: the page's own words, by the server's code
         if code != 'invalid': assert f"{code}: '{msg}'" in page, code
 

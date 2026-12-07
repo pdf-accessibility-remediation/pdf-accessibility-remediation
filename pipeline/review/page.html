@@ -26,6 +26,7 @@
    also covered the header's own reviewer field, so the browser scrolled the list on every key typed there */
 main [id] { scroll-margin-top: calc(var(--top, 0px) + 8px); }
 html { background: var(--bg); }
+html { scrollbar-gutter: stable; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 header.top { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--line); padding: 10px 16px; }
 .top h1 { font-size: 17px; margin: 0 0 6px; }
@@ -91,7 +92,7 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 8px 
 #msg.err { color: var(--reject); }
 #session { margin-top: 6px; font-size: 14px; color: var(--muted); }
 #session b { color: inherit; } #session a { color: var(--accent); }
-main { display: flex; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+main { display: flex; gap: 16px; padding: 16px 16px 0; max-width: 1400px; margin: 0 auto; }
 nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gutter: stable; position: sticky; top: var(--top, 0px); align-self: flex-start; max-height: calc(100vh - var(--top, 0px)); overflow: auto; overscroll-behavior: contain; font-size: 14px; }   /* its scrolling never moves the page */
 /* round 38 (Patrick): the list's box, and so its scrollbar, runs from the header's line (the window's top with the header
    hidden) to the window's bottom; -16px cancels main's padding, so at the very top of the page too. Its text keeps its
@@ -99,7 +100,7 @@ nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gu
 nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
 nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: 4px; }
 nav a:hover { background: var(--line); }
-.col { flex: 1; min-width: 0; }
+.col { flex: 1; min-width: 0; padding-bottom: 16px; }
 .card.added { border-left-color: var(--accent); }
 .he-sum { margin: 0 0 12px; } .he-sum h3 { font-size: 15px; margin: 10px 0 4px; } .he-sum ul { margin: 0 0 4px 1.2em; padding: 0; }
 .card.hand { border-left-color: var(--change); } .card.hand[data-done] { border-left-color: var(--ok); }
@@ -187,6 +188,18 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 #langAddResult .lang-pscroll::before { background: var(--bg); }
 #langAddResult .lang-pscroll { max-height: calc(28em - 0.725em - 3px); }
 .lang-pscroll[data-expanded="1"], #langAddResult .lang-pscroll[data-expanded="1"] { max-height: none; overflow-y: visible; }
+.dict-rule { margin: .6em 0 var(--lang-fold-gap); }
+.dict-rule-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 6px; }
+.dict-rule h3 { margin: 0; font-size: 1.05em; }
+.dict-rule-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.dict-rule-sample, .dict-ov-list, .misread-list, .excl-list, .unplaced-list { margin: 6px 0; padding: 0; list-style: none; }
+.dict-ov-list li { padding: 4px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.dict-rule-sample li, .misread-list li { padding: 6px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.excl-list li, .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
+.dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .excl-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
+.excl-cat { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--border); }
+.excl-cat:first-of-type { margin-top: 6px; padding-top: 0; border-top: 0; }
+.dict-badge { display: inline-block; margin-left: -2px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
 .lang-pscroll[data-expanded="1"]::before { position: static; }   /* review 02 M3: keep spacing under legend without sticking to viewport */
 #languages fieldset.lang-plist > legend { position: relative; z-index: 2; background: var(--panel); }   /* the list scrolls up */
 #langAddResult fieldset.lang-plist > legend { background: var(--bg); }                                   /*   under its legend */
@@ -368,7 +381,8 @@ const srv = DATA.saved || {};
 let state = { reviewer: srv.reviewer || '', decisions: srv.decisions || {}, additions: srv.additions || [],
               session_name: srv.session_name || '', session_notes: srv.session_notes || '', saved_at: srv.saved_at || '',
               ...(srv.held_back_draft ? { held_back_draft: srv.held_back_draft } : {}),   // review 31 L3
-              ...(srv.bulk_undo ? { bulk_undo: srv.bulk_undo } : {}) };                  // round 34: each group approval's Undo
+              ...(srv.bulk_undo ? { bulk_undo: srv.bulk_undo } : {}),                    // round 34: each group approval's Undo
+              ...(srv.dictionary_rule ? { dictionary_rule: srv.dictionary_rule } : {}) };   // #162: dictionary language rule draft
 try {
   const s = JSON.parse(localStorage.getItem(KEY) || 'null');
   if (s && s.decisions && (!state.saved_at || (s.saved_at && new Date(s.saved_at) >= new Date(state.saved_at)))) state = Object.assign({ additions: [] }, s);
@@ -708,7 +722,7 @@ const fixOf = n => (OCR.corrections || []).find(c => c.page === n) || null;
 const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
 const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
 function fixState(c) {                                 // where a saved correction stands, in words
-  if (c.attached) return 'In the current result: screen readers, search and copied text use these words.';
+  if (c.attached) return 'In the current result: search and copied text use these words, and so do screen readers that read the PDF\'s text (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested).';
   if (c.left_out) return 'Not attached: this page\'s OCR text changed after the correction was made. Check it against the page image and save it again.';
   return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
 }
@@ -723,9 +737,11 @@ function fixBlock(p) {
       '<textarea id="' + id + '" data-page="' + p.page + '" maxlength="' + OCR.limits.text + '" spellcheck="false"' + ocrLang() + ' aria-describedby="' + id + '-help"' +
       (ed.text == null ? ' disabled' : '') + '></textarea>' +
       '<div class="ctx" id="' + id + '-help">Type the words as the page image prints them, in this order: it is the order a screen reader reads the page. ' +
-      'Your words then take the place of the OCR\'s in the PDF\'s text, so screen readers, search and copied text use them; the page image stays as it is.' +
+      'Your words then take the place of the OCR\'s in the PDF\'s text, so search, copied text and screen readers that read that text use them (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested); the page image stays as it is. ' +
+      'A word the OCR missed is written where it is printed when the OCR left room for it, otherwise with the word before it.' +
       (OCR.current && OCR.current.verdict === 'approved' ? ' Saving a correction sets the verdict back to Not Reviewed: the approval was of the text before it.' : '') +
-      ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.' +
+      (OCR_ONLY ? ' Words in another language that only your correction holds are not under "Languages" yet: the next run of the language step finds them, and they appear there as not decided.'
+                : ' Words in another language that only your correction holds appear under "Languages", in "Found in Corrections", when you save it, for you to choose their language.') +
       (p.ai_reading || (c && c.ai_reading) ? ' The AI also read this page: your correction takes the place of its reading here.' : '') + '</div>' +
       '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
@@ -868,12 +884,22 @@ async function ocrPost(n, body, done) {
     const r = await fetch('/ocr-correction', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const b = await r.json();
     if (!r.ok) { ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; }); return fixSay(n, esc(b.error || 'The correction was not saved.'), true); }
-    delete ocrEdits[n]; OCR = b.ocr; renderOcr(); nav(); ocrStopDone();
+    delete ocrEdits[n]; OCR = b.ocr; renderOcr();
+    if (b.languages && !OCR_ONLY) langAfterCorrection(b.languages);   // #215: the words it holds, as rows, at once
+    nav(); ocrStopDone();
     fixSay(n, done(b));
   } catch (err) {
     ocrBox.querySelectorAll('#ocr-page-' + n + ' button').forEach(x => { x.disabled = false; });
     fixSay(n, 'Could not reach the review server: is it still running? Your text is still in the box.', true);
   }
+}
+// #215 part 2: a saved, edited or removed correction finds its words again on the server ("Found in Corrections"): the
+// section's folds come back with the answer, and that fold's rows are read again (at once when it is open)
+function langAfterCorrection(l) {
+  const G = 'Found in Corrections';
+  Object.assign(LANGS, l); delete langRows[G]; delete langPage[G];
+  renderLanguages(); progressLang();
+  const f = langFoldEl(G); if (f && f.open) langLoad(G, 1);
 }
 const whenAttached = () => OCR_ONLY ? 'the next time a review of this book is finished' : 'when you select <b>Finish Review</b>';
 ocrBox.addEventListener('input', e => {
@@ -1744,7 +1770,9 @@ function nav() {
     '</span><span>' + (s.hand ? todo : s.count) + '</span></a>').join('');
   h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.map(([n, c]) => '<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span><span>' + c + '</span></a>').join('');
-  if ((DATA.languages || {}).total) h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeft()) + '</span></a>';   // review 08, L4
+  if ((DATA.languages || {}).total || (DATA.languages || {}).dictionary_rule || ((DATA.languages || {}).excluded || {}).total || ((DATA.languages || {}).ocr_misreads || {}).count) {
+    h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeftNav()) + '</span></a>';   // review 08, L4; #162
+  }
   h += '<h2>All Decisions</h2>' + kinds.map(k => '<a href="#kind-' + k.replace(/\W+/g, '-') + '" data-view="all"><span>' + esc(tc(k)) + '</span><span>' + items.filter(it => it.kind === k).length + '</span></a>').join('');
   h += '<h2>Page Index</h2>' + Object.keys(pages).map(Number).sort((a, b) => a - b).map(p =>
     '<a href="#card-' + esc(pages[p][0]) + '" data-view="priority"><span>p. ' + p + '</span><span>' + pages[p].length + '</span></a>').join('');
@@ -2004,7 +2032,8 @@ async function post(path, extra) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(Object.assign({ reviewer: state.reviewer, decisions: state.decisions, additions: state.additions,
       session_name: state.session_name, session_notes: state.session_notes, saved_at: state.saved_at,
-      held_back_draft: state.held_back_draft || null, bulk_undo: state.bulk_undo || null }, extra || {})) });
+      held_back_draft: state.held_back_draft || null, bulk_undo: state.bulk_undo || null,
+      dictionary_rule: state.dictionary_rule || null }, extra || {})) });
   return [r.status, await r.json()];
 }
 // gaps left open at Finish: the reviewer gives a reason for each, or goes back to add what is missing
@@ -2067,10 +2096,12 @@ async function askFinish() {
   try { const at = state.saved_at, [s, b] = await post('/save'); if (s === 200) { chk = b; gotCheck(b, at); refreshMoves(b.move_previews); if (!saving) { dirty = false; saveAlert(''); saveState('All changes saved'); } } } catch (e) {}
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
+  const drLeft = dictRuleUnconfirmed();
   const ov = OCR && OCR.current ? verdictText(OCR.current) : 'Not yet reviewed';
   dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div class="ctx" id="finCtx">' +
     (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish Review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
          ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.') +
+    (drLeft ? ' The Dictionary Language Rule has not been confirmed: "Finish Review" leaves dictionary-rule word forms untagged, and "Language Tags" in "Ready to Ship?" stays Not Reviewed.' : '') +
     ((DATA.languages || {}).total && !OCR_ONLY ? (langLeft() ? ' ' + fmtN(langLeft()) + (langLeft() === 1 ? ' word form' : ' word forms') + ' under "Languages" ' + (langLeft() === 1 ? 'is' : 'are') +
          ' not decided: "Finish Review" applies ' + (langLeft() === 1 ? 'it' : 'them') + ' as the AI decided (the PDF\'s own tags stay as they are), and "Language Tags" in "Ready to Ship?" stays Not Reviewed.'
          : ' Every word form under "Languages" is decided.') : '') +
@@ -2094,7 +2125,7 @@ async function askFinish() {
       if (f === 'finish') {                            // the dialog's name and notes are the session's from now on
         sName.value = state.session_name = document.getElementById('finName').value;
         sNotes.value = padNotes.value = state.session_notes = document.getElementById('finNotes').value; persist();
-        answer = { unreviewed: n };
+        answer = { unreviewed: n + (drLeft ? 1 : 0) };
       }
       if (f === 'left') answer = 'left';
       dlg.close();
@@ -2401,7 +2432,8 @@ function langRowHtml(r) {
   const pagesTxt = (r.pages || []).slice(0, 8).map(acroLink).join(', ') + ((r.pages || []).length > 8 ? ', …' : '');   // #143: each page opens Acrobat there
   const cur = r.current_name ? esc(r.current_name) + (r.current_written ? ' (written "' + esc(r.current_written) + '")' : '')   // review 08, L4: a name, never a code
             : '"' + esc(r.current_written || r.current) + '", which is not a known language';
-  const what = r.current ? 'The PDF tags it as ' + cur + (r.ai ? '; the AI suggests ' + esc(r.lang_name || r.ai) : '')
+  const what = r.found_in ? 'Found in the correction of ' + (r.corrected_pages || []).map(p => 'PDF ' + esc(p)).join(', ') + '. No AI suggestion'   // #215
+             : r.current ? 'The PDF tags it as ' + cur + (r.ai ? '; the AI suggests ' + esc(r.lang_name || r.ai) : '')
              : r.ai && r.rule ? 'The reading printed beside it tags it as <b>' + esc(r.lang_name || r.ai) + '</b> (a fixed rule, not the AI: every place has the reading)'   // #123
              : r.ai ? 'The AI tags it as <b>' + esc(r.lang_name || r.ai) + '</b>' + (r.confidence ? ' (' + esc(r.confidence) + ' confidence)' : '')
              : langUntagged(r);
@@ -2429,8 +2461,23 @@ function langRowHtml(r) {
 function langCode(v) { return v ? ' <span class="lang-code">· ' + esc(v) + '</span>' : ''; }
 function fmtN(x) { return Number(x || 0).toLocaleString('en-US'); }      // review 08, L4: 1,130 word forms, never 1130
 function langLeft() {                                    // word forms under "Languages" with no choice yet (declared, not const: nav() runs before LANGS is set)
-  return Math.max(0, ((DATA.languages || {}).total || 0) - Object.keys(state.decisions).filter(k => k.startsWith('language:') && (state.decisions[k] || {}).status).length);
+  return Math.max(0, ((DATA.languages || {}).total || 0) - langDecided());
 }
+function langDecided() {                                 // the rows listed now with a choice (#215: a row found in a correction goes when the
+  const ids = new Set(((DATA.languages || {}).groups || []).flatMap(g => g.ids || []));   //   correction is removed; its choice stays saved)
+  return Object.keys(state.decisions).filter(k => k.startsWith('language:') && (state.decisions[k] || {}).status && ids.has(k)).length;
+}
+function dictRuleState() {                               // #162: working dictionary rule state (draft overrides initial server record)
+  const base = (DATA.languages || {}).dictionary_rule;
+  if (!base) return null;
+  const dr = state.dictionary_rule || {};
+  return Object.assign({}, base, dr, { overrides: Object.assign({}, (dr && dr.overrides) ? dr.overrides : (base.overrides || {})) });
+}
+function dictRuleUnconfirmed() {
+  const dr = dictRuleState();
+  return !!(dr && !dr.confirmed && !dr.declined);
+}
+function langLeftNav() { return langLeft() + (dictRuleUnconfirmed() ? 1 : 0); }
 function langFillSelect(sel) {                         // #159: the "Change Language" list, built when the control is reached
   if (!sel || !sel.dataset.lazy) return;
   const d = state.decisions[sel.closest('.lang-row').dataset.id] || {};
@@ -2552,10 +2599,15 @@ function langHeld(h) {
 // #161 addition 3: words the finder could not place: read-only, never a condition of Ready (Patrick, 2026-11-19)
 function langUnplaced(u) {
   if (!u || !u.count) return '';
+  const items = (u.forms || []).length
+    ? '<ul class="unplaced-list">' + u.forms.map(f =>
+        '<li><strong>' + esc(f[0]) + '</strong> <span class="lang-meta">(' +
+        f[1].slice(0, 3).map(p => 'PDF page ' + esc(p)).join(', ') +
+        (f[1].length > 3 ? ' …' : '') + ')</span></li>').join('') + '</ul>'
+    : '';
   return '<div class="pp-note" id="langUnplaced"><details id="langUnplacedList"><summary>Words Not Tagged (' + fmtN(u.count) + ')</summary>' +
     '<p>Each is printed as one word, but the PDF stores its letters in separate places, so no language tag can cover it. ' +
-    'They may be in another language; the list gives their pages.</p>' +
-    (u.forms.length ? '<p>' + u.forms.map(f => esc(f[0]) + ' (' + f[1].slice(0, 3).map(p => 'PDF page ' + p).join(', ') + (f[1].length > 3 ? ' …' : '') + ')').join(' · ') + '</p>' : '') +
+    'They may be in another language; the list gives their pages.</p>' + items +
     '</details></div>';
 }
 // "Add a Word Form" (#176 round 08, item 13; report 06 §10, review 07 §2): a person types a word or phrase as the PDF prints
@@ -3036,12 +3088,186 @@ async function acroOpen(page, form, all, range, quick) {
   }
   say('The boxes are taking a long time to prepare. Try again in a minute.');
 }
+// #162: Dictionary Language Rule, Excluded Word Forms, and Suspected OCR Misreads
+let DICT_SAMPLE = null, DICT_SEED = 0, DICT_SAMPLE_LOADING = false, DICT_SEARCH = null, DICT_SEARCH_Q = '';
+let MISREAD_PAGE = 1, MISREAD_ROWS = null, MISREAD_LOADING = false;
+const EXCL_PAGE = {}, EXCL_ROWS = {}, EXCL_LOADING = {};
+const DICT_OPEN = { sample: false, override: false, excluded: false, misreads: false };
+const DICT_SCOPE_LABEL = { entries: 'All Entries and Examples', headwords: 'Headwords Only' };
+const EXCL_LABELS = { scientific: 'Scientific names', fragments: 'OCR fragments and stray symbols', respellings: 'Pronunciation respellings' };
+
+function dictRuleInfoPop(scopeTxt) {
+  const lines = [
+    '"Dictionary Language Rule" (' + scopeTxt + ') applies the chosen target language to all detected dictionary entries in the PDF without sending them one by one to the AI.',
+    '"Confirm Dictionary Rule" approves tagging all dictionary-rule word forms in the chosen target language, except any overridden word forms. "Undo Confirmation" returns the rule to not confirmed.',
+    '"Decline Rule" leaves all dictionary-rule word forms untagged. "Undo Decline" clears the decline.',
+    '"Search and Override a Word Form" searches across every dictionary-rule word form in the PDF (not just the sample) so a single word form can be given a different language or left untagged.'
+  ];
+  return '<span class="lang-iwrap"><button type="button" class="lang-i" data-lang="info" aria-label="About the Dictionary Language Rule" aria-expanded="false" aria-controls="dict-rule-pop"><span aria-hidden="true">i</span></button>' +
+    '<div class="lang-pop" id="dict-rule-pop" hidden><button type="button" class="msg-x lang-popx" data-lang="popx" aria-label="Close"><span aria-hidden="true">×</span></button>' +
+    '<h3 class="lang-pop-h">Details</h3>' + lines.map(l => '<p>' + esc(l) + '</p>').join('') + '</div></span>';
+}
+
+function dictRuleMutate(fn) {
+  const cur = dictRuleState(); if (!cur) return;
+  const next = { lang: cur.lang || '', scope: cur.scope || 'entries',
+                 confirmed: !!cur.confirmed, declined: !!cur.declined,
+                 overrides: Object.assign({}, cur.overrides || {}) };
+  fn(next);
+  state.dictionary_rule = next;
+  persist(); renderLanguages(); progressLang();
+}
+
+function dictKeyLabel(k) {
+  const s = String(k || '');
+  const i = s.indexOf('|');
+  return i >= 0 ? s.slice(i + 1) : s;
+}
+
+function langDictRuleBlock() {
+  const dr = dictRuleState(); if (!dr) return '';
+  const sample = DICT_SAMPLE || dr.sample || [];
+  const ovs = dr.overrides || {};
+  const ovKeys = Object.keys(ovs);
+  const formsN = dr.forms || 0, placesN = dr.places || 0;
+  const scopeTxt = DICT_SCOPE_LABEL[dr.scope] || 'All Entries and Examples';
+  const langDisp = dr.lang ? esc(langNameOf(dr.lang)) : '<em>Not set</em>';
+  let status = '';
+  if (dr.confirmed) {
+    status = '<p><strong>Confirmed:</strong> ' + fmtN(formsN) + ' word form' + (formsN === 1 ? '' : 's') +
+      ' (' + fmtN(placesN) + ' place' + (placesN === 1 ? '' : 's') + ') will be tagged as ' + langDisp +
+      (ovKeys.length ? ', with ' + fmtN(ovKeys.length) + ' override' + (ovKeys.length === 1 ? '' : 's') : '') + '.</p>';
+  } else if (dr.declined) {
+    status = '<p><strong>Rule declined:</strong> dictionary-rule word forms will be left untagged.</p>' +
+      '<p class="lang-meta">Declining leaves dictionary-rule word forms untagged. To classify them word by word with the AI, ' +
+      'start a new run with "Send All Word Forms to the AI" chosen in the Estimate card. To tag individual words here, use "Add a Word Form".</p>';
+  } else {
+    status = '<p><strong>Not yet confirmed:</strong> ' + fmtN(formsN) + ' word form' + (formsN === 1 ? '' : 's') +
+      ' (' + fmtN(placesN) + ' place' + (placesN === 1 ? '' : 's') + ') proposed as ' + langDisp +
+      '. Inspect the sample below, adjust the target language or add overrides if needed, then select "Confirm Dictionary Rule" to apply it.</p>';
+  }
+  const controls = finished ? '' : '<div class="dict-rule-bar">' +
+    '<label for="dictRuleLang">Target Language</label> ' +
+    '<select id="dictRuleLang">' + langOpts(dr.lang || '', 'Choose a Language') + '<option value="__custom">Custom Tag</option></select>' +
+    '<button type="button" class="' + (dr.confirmed ? '' : 'primary') + '" data-dict="confirm">' +
+      (dr.confirmed ? 'Undo Confirmation' : 'Confirm Dictionary Rule') + '</button>' +
+    '<button type="button" data-dict="decline">' + (dr.declined ? 'Undo Decline' : 'Decline Rule') + '</button>' +
+    '</div>' +
+    (!dr.lang ? '<p class="lang-meta">No target language was preselected. Choose one above before confirming the rule.</p>' : '') +
+    '<div id="dictRuleCustom" class="lang-custom" hidden><label for="dictRuleCustomTag">Language Tag</label> ' +
+    '<input type="text" id="dictRuleCustomTag" size="14" autocomplete="off" aria-describedby="dictRuleCustomErr"> ' +
+    '<button type="button" data-dict="customuse">Confirm</button><div class="field-err" id="dictRuleCustomErr" hidden></div></div>';
+
+  const sampleList = sample.length ? '<ul class="dict-rule-sample">' + sample.map(s =>
+    '<li><span><strong lang="' + esc(dr.lang || '') + '">' + esc(s.form) + '</strong> (' + fmtN(s.places || 0) + ' place' + ((s.places || 0) === 1 ? '' : 's') +
+    (s.page ? ', PDF ' + esc(s.page) : '') + ')' +
+    (s.context ? ' <span class="lang-ctx">— ' + esc(s.context) + '</span>' : '') + '</span>' +
+    (finished ? '' : '<button type="button" data-dict="pick" data-form="' + esc(s.form) + '">Override</button>') + '</li>').join('') + '</ul>'
+    : '<p class="lang-meta">No sample word forms available.</p>';
+  const sampleFold = '<details id="dictSampleFold"' + (DICT_OPEN.sample ? ' open' : '') + '><summary>Sample Word Forms (' + fmtN(sample.length) + ' word form' + (sample.length === 1 ? '' : 's') + ')</summary>' +
+    sampleList +
+    (formsN > sample.length ? '<p><button type="button" data-dict="more-sample"' + (DICT_SAMPLE_LOADING ? ' disabled' : '') + '>' + (DICT_SAMPLE_LOADING ? 'Loading…' : 'Show Another Sample') + '</button></p>' : '') +
+    '</details>';
+
+  const searchRows = (DICT_SEARCH && DICT_SEARCH.rows && DICT_SEARCH.rows.length) ? '<ul class="dict-ov-list">' + DICT_SEARCH.rows.map(r => {
+    const rk = r.key || r.form;
+    const ov = ovs[rk];
+    const curVal = ov ? (ov.action === 'untag' ? '__untag' : (ov.lang || '')) : '';
+    const stText = ov ? (ov.action === 'untag' ? 'Overridden: left untagged' : 'Overridden: ' + esc(langNameOf(ov.lang)))
+      : ('Follows rule (' + langDisp + ')');
+    const pg0 = (r.pages && r.pages.length) ? r.pages[0] : r.page;
+    return '<li><span><strong>' + esc(r.form) + '</strong> (' + fmtN(r.places || 0) + ' place' + ((r.places || 0) === 1 ? '' : 's') +
+      (pg0 ? ', PDF ' + esc(pg0) : '') + ') · <span class="lang-meta">' + stText + '</span></span>' +
+      (finished ? '' : '<span><select data-dict-ov="' + esc(rk) + '" aria-label="Override Language for ' + esc(r.form) + '">' +
+        '<option value="">Follow Dictionary Rule</option>' +
+        '<option value="__untag"' + (curVal === '__untag' ? ' selected' : '') + '>Leave Untagged</option>' +
+        LANGS.names.map(x => '<option value="' + esc(x.code) + '"' + (curVal === x.code ? ' selected' : '') + '>' + esc(x.name) + ' · ' + esc(x.code) + '</option>').join('') +
+        (curVal && curVal !== '__untag' && !LANGS.names.some(x => x.code === curVal) ? '<option value="' + esc(curVal) + '" selected>' + esc(langNameOf(curVal)) + ' · ' + esc(curVal) + '</option>' : '') +
+        '</select></span>') + '</li>';
+  }).join('') + '</ul>' : (DICT_SEARCH ? '<p class="lang-meta">No dictionary-rule word forms matched "' + esc(DICT_SEARCH_Q) + '".</p>' : '');
+
+  const ovList = ovKeys.length ? '<h4>Overrides to the Dictionary Rule (' + fmtN(ovKeys.length) + ')</h4><ul class="dict-ov-list">' +
+    ovKeys.map(k => {
+      const o = ovs[k] || {};
+      const desc = o.action === 'untag' ? 'Leave untagged' : esc(langNameOf(o.lang));
+      return '<li><span><strong>' + esc(dictKeyLabel(k)) + '</strong>: ' + desc + '</span>' +
+        (finished ? '' : '<button type="button" data-dict="rm-ov" data-form="' + esc(k) + '">Remove Override</button>') + '</li>';
+    }).join('') + '</ul>' : '';
+
+  const ovFold = '<details id="dictOverrideFold"' + (DICT_OPEN.override ? ' open' : '') + '><summary>Search and Override a Word Form' +
+    (ovKeys.length ? ' (' + fmtN(ovKeys.length) + ' override' + (ovKeys.length === 1 ? '' : 's') + ')' : '') + '</summary>' +
+    '<div class="dict-rule-bar"><label for="dictSearchField">Word Form</label> ' +
+    '<input type="text" id="dictSearchField" size="26" maxlength="200" value="' + esc(DICT_SEARCH_Q) + '" autocomplete="off"> ' +
+    '<button type="button" data-dict="search">Find</button></div>' +
+    '<div id="dictSearchResults">' + searchRows + '</div>' + ovList + '</details>';
+
+  return '<div class="pp-note dict-rule" id="dictRuleCard"><div class="dict-rule-head"><h3 id="dictRuleTitle">Dictionary Language Rule</h3>' +
+    dictRuleInfoPop(scopeTxt) + '<span class="dict-badge">' + esc(scopeTxt) + '</span></div>' +
+    status + controls + sampleFold + ovFold + '</div>';
+}
+
+function langExcludedBlock(ex) {
+  if (!ex || !ex.total) return '';
+  const byKind = ex.by_kind || {}, pagesObj = ex.pages || {}, samples = ex.samples || {}, per = LANG_PAGE || 25;
+  const parts = Object.entries(EXCL_LABELS).filter(([k]) => (byKind[k] || 0) > 0).map(([k, lab]) => {
+    const cnt = byKind[k] || 0;
+    const init = pagesObj[k] || {};
+    const listed = init.listed || (init.rows || samples[k] || []).length || cnt;
+    const pages = Math.max(1, Math.ceil(listed / per));
+    const curPage = EXCL_PAGE[k] || 1;
+    const rows = EXCL_ROWS[k] != null ? EXCL_ROWS[k] : (init.rows || samples[k] || []).slice(0, per);
+    const busy = !!EXCL_LOADING[k];
+    const pager = pages > 1 ? '<div class="dict-rule-bar"><span class="lang-meta">Page ' + fmtN(curPage) + ' of ' + fmtN(pages) +
+      (listed < cnt ? ' (showing ' + fmtN(listed) + ' of ' + fmtN(cnt) + ')' : '') + '</span>' +
+      (curPage > 1 ? '<button type="button" data-excl-kind="' + esc(k) + '" data-excl-page="' + (curPage - 1) + '"' + (busy ? ' disabled' : '') + '>Previous</button>' : '') +
+      (curPage < pages ? '<button type="button" data-excl-kind="' + esc(k) + '" data-excl-page="' + (curPage + 1) + '"' + (busy ? ' disabled' : '') + '>Next</button>' : '') + '</div>' : '';
+    const list = rows.length ? '<ul class="excl-list">' + rows.map(x => {
+      const fm = typeof x === 'string' ? x : x.form;
+      const pgs = typeof x === 'string' ? [] : (x.pages || []);
+      return '<li><strong>' + esc(fm) + '</strong>' +
+        (pgs.length ? ' <span class="lang-meta">(PDF ' + pgs.map(p => esc(p)).join(', ') + ')</span>' : '') + '</li>';
+    }).join('') + '</ul>' : '';
+    return '<div class="excl-cat" data-excl-cat="' + esc(k) + '"><p><strong>' + esc(lab) + ':</strong> ' + fmtN(cnt) + ' word form' + (cnt === 1 ? '' : 's') + '</p>' +
+      pager + list + (pages > 1 ? pager : '') + '</div>';
+  }).join('');
+  return '<div class="pp-note" id="langExcluded"><details id="langExcludedFold"' + (DICT_OPEN.excluded ? ' open' : '') + '>' +
+    '<summary>Excluded Word Forms: ' + fmtN(ex.total) + ' word form' + (ex.total === 1 ? '' : 's') + ' (not sent to the AI)</summary>' +
+    '<p>These word forms were left out before the AI request so scientific names, clear OCR fragments, and pronunciation respellings are not tagged as foreign words. ' +
+    'To tag any word form listed here, use "Add a Word Form".</p>' + parts + '</details></div>';
+}
+
+function langMisreadsBlock(mr) {
+  const total = mr ? (mr.total || mr.count || 0) : 0;
+  if (!total) return '';
+  const per = LANG_PAGE || 25, listed = mr.listed || (mr.rows || mr.forms || []).length || total;
+  const pages = Math.max(1, Math.ceil(listed / per));
+  const rows = MISREAD_ROWS !== null ? MISREAD_ROWS : (mr.rows || mr.forms || []).slice(0, per);
+  const pager = pages > 1 ? '<div class="dict-rule-bar"><span class="lang-meta">Page ' + fmtN(MISREAD_PAGE) + ' of ' + fmtN(pages) + '</span>' +
+    (MISREAD_PAGE > 1 ? '<button type="button" data-misread-page="' + (MISREAD_PAGE - 1) + '"' + (MISREAD_LOADING ? ' disabled' : '') + '>Previous</button>' : '') +
+    (MISREAD_PAGE < pages ? '<button type="button" data-misread-page="' + (MISREAD_PAGE + 1) + '"' + (MISREAD_LOADING ? ' disabled' : '') + '>Next</button>' : '') + '</div>' : '';
+  const list = rows.length ? '<ul class="misread-list">' + rows.map(r => {
+    const pg0 = (r.pages && r.pages.length) ? r.pages[0] : r.page;
+    return '<li><span><strong>' + esc(r.form) + '</strong>' +
+      (r.why ? ' <span class="lang-meta">(' + esc(r.why) + ')</span>' : '') +
+      ' · ' + fmtN(r.places || 0) + ' place' + ((r.places || 0) === 1 ? '' : 's') +
+      (pg0 ? ', PDF ' + esc(pg0) : '') +
+      (r.context ? ' <span class="lang-ctx">— ' + esc(r.context) + '</span>' : '') + '</span>' +
+      (finished ? '' : '<button type="button" data-misread-tag="' + esc(r.form) + '">Tag This Word Form</button>') + '</li>';
+  }).join('') + '</ul>' : '';
+  return '<div class="pp-note" id="langMisreads"><details id="langMisreadsFold"' + (DICT_OPEN.misreads ? ' open' : '') + '>' +
+    '<summary>Suspected OCR Misreads: ' + fmtN(total) + ' word form' + (total === 1 ? '' : 's') + ' (for review)</summary>' +
+    '<p>These have unusual letter patterns or mid-word capitals that look like English OCR misreading accents or macrons, and were not sent to the AI. This list is informational and does not block "Ready to Ship?". ' +
+    'If a word is a genuine non-English word, select "Tag This Word Form" to search and tag it.</p>' +
+    pager + list + (pages > 1 ? pager : '') + '</details></div>';
+}
+
 function renderLanguages() {
-  if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced && !DATA.word_forms_addable) || OCR_ONLY) { langBox.hidden = true; return; }
+  if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced && !LANGS.dictionary_rule && !(LANGS.excluded && LANGS.excluded.total) && !(LANGS.ocr_misreads && (LANGS.ocr_misreads.total || LANGS.ocr_misreads.count)) && !DATA.word_forms_addable) || OCR_ONLY) { langBox.hidden = true; return; }
   const open = new Set([...langBox.querySelectorAll('details[open][data-group]')].map(d => d.dataset.group));   // round 24: language folds only
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langDictRuleBlock() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    langExcludedBlock(LANGS.excluded) + langMisreadsBlock(LANGS.ocr_misreads) +
     LANGS.groups.map(langFold).join('');
   langAddRestore();
   langBox.querySelectorAll('details[data-group]').forEach(d => { if (open.has(d.dataset.group)) d.open = true; });   // a row's "Places"
@@ -3292,11 +3518,160 @@ langBox.addEventListener('change', e => {
 ['mousedown', 'focusin'].forEach(ev => langBox.addEventListener(ev, e => {   // #159: the list is built when the control is reached
   const sel = e.target.closest && e.target.closest('select[data-lazy]'); if (sel) langFillSelect(sel);
 }));
+// #162: Dictionary Language Rule, Excluded Word Forms, and Suspected OCR Misreads events
+langBox.addEventListener('toggle', e => {
+  const d = e.target; if (d.tagName !== 'DETAILS') return;
+  if (d.id === 'dictSampleFold') DICT_OPEN.sample = d.open;
+  else if (d.id === 'dictOverrideFold') DICT_OPEN.override = d.open;
+  else if (d.id === 'langExcludedFold') DICT_OPEN.excluded = d.open;
+  else if (d.id === 'langMisreadsFold') DICT_OPEN.misreads = d.open;
+}, true);
+async function dictSearchDo(q) {
+  DICT_SEARCH_Q = String(q || '').trim();
+  if (!DICT_SEARCH_Q) { DICT_SEARCH = null; renderLanguages(); return; }
+  try {
+    const r = await fetch('/dict-search?q=' + encodeURIComponent(DICT_SEARCH_Q));
+    DICT_SEARCH = await r.json();
+  } catch (e) { DICT_SEARCH = { rows: [], total: 0 }; }
+  DICT_OPEN.override = true;
+  renderLanguages();
+  const f = document.getElementById('dictSearchField'); if (f) f.focus();
+}
+langBox.addEventListener('click', async e => {
+  const ep = e.target.closest('button[data-excl-page]');
+  if (ep) {
+    const kind = ep.dataset.exclKind || '', p = Number(ep.dataset.exclPage) || 1;
+    if (!kind || EXCL_LOADING[kind]) return;
+    const per = LANG_PAGE || 25;
+    const y = window.scrollY;
+    EXCL_LOADING[kind] = true; renderLanguages(); window.scrollTo(0, y);
+    try {
+      const r = await fetch('/excluded.json?kind=' + encodeURIComponent(kind) + '&start=' + (p - 1) * per);
+      if (!r.ok) throw new Error(r.status);
+      const b = await r.json();
+      EXCL_PAGE[kind] = p; EXCL_ROWS[kind] = b.rows || []; DICT_OPEN.excluded = true;
+    } catch (err) { saveAlert('The excluded word forms could not be loaded. Reload the page.'); }
+    finally { EXCL_LOADING[kind] = false; renderLanguages(); window.scrollTo(0, y); }
+    return;
+  }
+  const mp = e.target.closest('button[data-misread-page]');
+  if (mp) {
+    if (MISREAD_LOADING) return;
+    const p = Number(mp.dataset.misreadPage) || 1;
+    const per = LANG_PAGE || 25;
+    const y = window.scrollY;
+    MISREAD_LOADING = true; renderLanguages(); window.scrollTo(0, y);
+    try {
+      const r = await fetch('/ocr-misreads.json?start=' + (p - 1) * per);
+      if (!r.ok) throw new Error(r.status);
+      const b = await r.json();
+      MISREAD_PAGE = p; MISREAD_ROWS = b.rows || []; DICT_OPEN.misreads = true;
+    } catch (err) { saveAlert('The suspected OCR misreads could not be loaded. Reload the page.'); }
+    finally { MISREAD_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
+    return;
+  }
+  const mt = e.target.closest('button[data-misread-tag]');
+  if (mt && !finished) {
+    const form = mt.dataset.misreadTag || '';
+    const box = document.getElementById('langAddBox'), ob = document.getElementById('langAddOpen');
+    if (box && box.hidden) {
+      box.hidden = false;
+      if (ob) { ob.setAttribute('aria-expanded', 'true'); ob.textContent = 'Hide'; ob.setAttribute('aria-label', 'Hide Add a Word Form'); }
+    }
+    const f = document.getElementById('langAddField');
+    if (f) { f.value = form; f.scrollIntoView({ block: 'center' }); langAddFind(); }
+    return;
+  }
+  const db = e.target.closest('button[data-dict]'); if (!db) return;
+  const act = db.dataset.dict;
+  if (act === 'more-sample') {
+    if (DICT_SAMPLE_LOADING) return;
+    const y = window.scrollY;
+    DICT_SEED += 1; DICT_SAMPLE_LOADING = true; DICT_OPEN.sample = true; renderLanguages(); window.scrollTo(0, y);
+    try {
+      const r = await fetch('/dict-sample?seed=' + DICT_SEED);
+      if (!r.ok) throw new Error(r.status);
+      const b = await r.json();
+      DICT_SAMPLE = b.sample || []; DICT_OPEN.sample = true;
+    } catch (err) { saveAlert('Another sample could not be loaded. Reload the page.'); }
+    finally { DICT_SAMPLE_LOADING = false; renderLanguages(); window.scrollTo(0, y); }
+    return;
+  }
+  if (act === 'search') {
+    const f = document.getElementById('dictSearchField');
+    dictSearchDo(f ? f.value : '');
+    return;
+  }
+  if (finished) return;
+  if (act === 'pick') {
+    DICT_OPEN.override = true;
+    dictSearchDo(db.dataset.form || '');
+    return;
+  }
+  if (act === 'confirm') {
+    const dr = dictRuleState();
+    if (dr && !dr.confirmed && !dr.lang) return msg('Choose a target language before confirming the Dictionary Language Rule.', true);
+    dictRuleMutate(x => { x.confirmed = !x.confirmed; if (x.confirmed) x.declined = false; });
+    return;
+  }
+  if (act === 'decline') {
+    dictRuleMutate(x => { x.declined = !x.declined; if (x.declined) x.confirmed = false; });
+    return;
+  }
+  if (act === 'customuse') {
+    const f = document.getElementById('dictRuleCustomTag'), err = document.getElementById('dictRuleCustomErr');
+    let s, b;
+    try { [s, b] = await post('/lang-tag', { tag: f.value }); } catch (err_) { s = 0; b = { error: 'This page can\'t reach its server.' }; }
+    if (s !== 200) { f.setAttribute('aria-invalid', 'true'); err.textContent = b.error || CUSTOM_MSGS[b.code] || CUSTOM_REFUSED; err.hidden = false; f.focus(); return; }
+    if (b.name) CUSTOM_NAMES[b.tag] = b.name;
+    dictRuleMutate(x => { x.lang = b.tag; x.confirmed = false; });
+    return;
+  }
+  if (act === 'rm-ov') {
+    const form = db.dataset.form;
+    dictRuleMutate(x => { delete x.overrides[form]; });
+    return;
+  }
+});
+langBox.addEventListener('change', e => {
+  if (finished) return;
+  if (e.target.id === 'dictRuleLang') {
+    const v = e.target.value;
+    if (v === '__custom') {
+      const box = document.getElementById('dictRuleCustom');
+      if (box) { box.hidden = false; const inp = document.getElementById('dictRuleCustomTag'); if (inp) inp.focus(); }
+      e.target.value = (dictRuleState() || {}).lang || '';
+      return;
+    }
+    if (!v) return;
+    dictRuleMutate(x => { x.lang = v; x.confirmed = false; });
+    return;
+  }
+  const ovSel = e.target.closest('select[data-dict-ov]');
+  if (ovSel) {
+    const key = ovSel.dataset.dictOv, v = ovSel.value;
+    dictRuleMutate(x => {
+      if (!v) delete x.overrides[key];
+      else if (v === '__untag') x.overrides[key] = { action: 'untag' };
+      else x.overrides[key] = { action: 'change', lang: v };
+    });
+  }
+});
+langBox.addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  if (e.target.id === 'dictSearchField') { e.preventDefault(); dictSearchDo(e.target.value); }
+  if (e.target.id === 'dictRuleCustomTag' && !finished) { e.preventDefault(); const b = langBox.querySelector('button[data-dict=customuse]'); if (b) b.click(); }
+});
 function progressLang() {
-  const n = Object.entries(state.decisions).filter(([k, d]) => k.startsWith('language:') && d && d.status).length;
+  const n = langDecided();                             // #215: the rows listed now
   const el = document.getElementById('progress');
   if (el && LANGS.total) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
-  const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = fmtN(langLeft());     // the sidebar's count (review 08, L4)
+  else if (el) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '');
+  if (el && LANGS.dictionary_rule) {
+    const dr = dictRuleState();
+    el.textContent = el.textContent.replace(/ · Dictionary rule: .*$/, '') + ' · Dictionary rule: ' + (dr.confirmed ? 'confirmed' : dr.declined ? 'declined' : 'not confirmed');
+  }
+  const nl = document.getElementById('navLangLeft'); if (nl) nl.textContent = fmtN(langLeftNav());     // the sidebar's count (review 08, L4; #162)
 }
 LANG_READY = true; renderLanguages(); progressLang();
 

@@ -331,6 +331,8 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | hyphens: word joined across a line end (spoken text) | 1791 |
 | spoken text: placed on the corrected words | 1 |
 | language: /Lang spelling tidied | 32 |
+| back matter: bibliography entry tagged BibEntry | 671 |
+| back matter: index wrapped in Index | 1 |
 | tag tree index: entries pointing outside the tree cleared (ParentTree) | 242 |
 
 Line-end hyphens (checklist 3.3): 1,791 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 226 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 75 were refused by a check).

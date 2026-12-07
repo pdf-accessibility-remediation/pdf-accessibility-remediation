@@ -5,6 +5,7 @@
     cjkocr.is_ruby(line_text, height, median_height) -> True for furigana cut out as its own line
     cjkocr.refused(reading)               -> True when a model answered with a refusal instead of the page's text
     cjkocr.split_line(words, reading)     -> one reading per OCR word of a line, by character alignment
+    cjkocr.keeps_print(word, reading)     -> True when the reading changes only the word's CJK characters (review 10 F4)
 
 Measured on 27 test pages (20 born-digital pages made to look scanned, 7 synthetic: vertical Japanese and Chinese,
 furigana, Korean with Hanja, Japanese only; 2026-11-22, tools/cjk_ocr_test.py): a whole-page AI reading matched back to
@@ -15,6 +16,30 @@ import re, difflib, collections
 
 CJK = re.compile(r'[぀-ヿ㐀-鿿豈-﫿가-힯]')
 KANA = re.compile(r'[぀-ヿ]')
+# CJK counts the characters a page reading is listed and matched by. It leaves out CJK punctuation and full-width forms
+# (U+3000-303F, FF00-FFEF), Hangul Jamo (U+1100-11FF, 3130-318F) and the Ext B+ ideographs (U+20000 up): a page made of
+# those alone is not listed, so its OCR text stays as it was (fails safe; review 10 nit). CJK_WORD adds them, to tell
+# whether an OCR word is a CJK word at all (keeps_print).
+CJK_WORD = re.compile(r'[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\uac00-\ud7af\uff00-\uffef\u1100-\u11ff\u3130-\u318f\U00020000-\U0003134F]')
+
+def keeps_print(word, reading, line=None):
+    """Review 10 F4 + review 12 F15: may a CJK page reading replace this OCR word? Only its CJK characters may change:
+    the characters outside CJK_WORD (Latin letters, digits, quotes) must be the same on both sides ("“Tang唐”" read
+    '"Tang唐"', "首都3" read "首都", "「Ran」" read "「ラン」": the OCR word is kept). One exception: an OCR word with no
+    CJK at all whose letters were noise for CJK the OCR missed ("MEE" read "博物館과"): its letters may go, its digits
+    and marks stay, except when those letters are an English word (langcands.in_english) or also appear as a word in
+    the reading line itself ("Ming 明" where OCR missed 明: Ming stays)."""
+    a, b = CJK_WORD.sub('', word), CJK_WORD.sub('', reading)
+    if a == b: return True
+    if CJK_WORD.search(word) or b != re.sub(r'[^\W\d_]', '', a): return False
+    parts = re.findall(r"[^\W\d_]+(?:[-'ʻ’][^\W\d_]+)*", a)
+    if not parts: return False
+    from lib import langcands
+    if all(langcands.in_english(p) for p in parts): return False
+    if line is not None:
+        line_words = {m.group(0).casefold() for m in re.finditer(r"[^\W\d_]+(?:[-'ʻ’][^\W\d_]+)*", CJK_WORD.sub(' ', line))}
+        if any(p.casefold() in line_words for p in parts): return False
+    return True
 ACCEPT = 0.2          # similarity a Tesseract line and an AI line need to be paired (order is kept: a skip costs nothing).
                       # Measured: 0.5 left Hanja lines Tesseract read as junk unpaired (Korean with Hanja 92.5% read);
                       # 0.2 read 99.7% there and 98.4% overall, with no wrong pairing found
@@ -96,7 +121,10 @@ def is_ruby(text, height, median):
     letters = [c for c in (text or '') if c.isalpha()]
     return bool(letters) and bool(median) and height < RUBY_HEIGHT * median and sum(1 for c in letters if KANA.match(c)) >= RUBY_KANA * len(letters)
 
-REFUSAL = re.compile(r"(?i)\b(?:i can(?:'|no)t|i (?:am|'m) (?:not able|unable)|cannot (?:transcribe|reproduce|help)|copyright(?:ed)?)\b")
+REFUSAL = re.compile(
+    r"(?i)\b(?:i can(?:'|no)t|i (?:am|'m) (?:not able|unable)|cannot (?:transcribe|reproduce|help)"
+    r"|copyrighted\s+(?:material|text|content|work|book|image|page)|copyright\s+(?:law|restrictions?|policy|protection|issues?)"
+    r"|(?:protected\s+by|under|subject\s+to)\s+copyright)\b")
 def refused(reading, ocr_text=''):
     """A refusal instead of the page's text (Sonnet 5.5 refused one test page as copyrighted, the same page on every
     run): refusal wording, and the reading holds no CJK although the OCR found some. Never used as a reading."""

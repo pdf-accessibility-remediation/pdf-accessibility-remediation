@@ -10,7 +10,8 @@ batch's Spend runs batch_api.sh, which estimates again (intake and audits reused
                                              the next Spend adds RETRY=1
 
     runs/.app/batches/<label>.books.txt      one book per line: <short name> <absolute path> (batch_api.sh's book list)
-    runs/.app/batches/<label>.json           {label, created, langs: {name: OCR language answered}, books: [{name, key, file, book}]}
+    runs/.app/batches/<label>.json           {label, created, langs: {name: OCR language answered}, reocr: {name: true}, keep: {name: [pages]},
+                                             books: [{name, key, file, book}]} (reocr, keep: review 08 C6, answers at intake's CJK stop)
                                              (a batch made before D4 has one ocr_lang for every book instead)
     estimate job   ESTIMATE=1 RUN_DIR=runs/batches/<label>/<name> [OCR_LANG] bash run_api.sh <book> <name> <label>
     batch job      AUTO=1 JOBS=… BATCH_MAX_USD=… MAX_USD=… MODEL=… [OCR_LANG] [RETRY=1] bash batch_api.sh <label> <books.txt>
@@ -208,8 +209,11 @@ def estimate_job(s, label, b):
     R = os.path.join(folder(s, label), b['name'])
     meta = _load(meta_path(s, label)) or {}
     lang = (meta.get('langs') or {}).get(b['name'])
-    env = {**(LG.env_for(lang) if lang else {'ESTIMATE': '1', 'OCR_LANG': meta['ocr_lang']} if meta.get('ocr_lang')   # a batch made before D4
-              else {'ESTIMATE': '1', 'ASK_LANG': '1'}), 'RUN_DIR': R}
+    keep = (meta.get('keep') or {}).get(b['name'])
+    env = {**(LG.env_for(lang, reocr=bool((meta.get('reocr') or {}).get(b['name']))) if lang
+              else {'ESTIMATE': '1', 'OCR_LANG': meta['ocr_lang']} if meta.get('ocr_lang')   # a batch made before D4
+              else {'ESTIMATE': '1', 'ASK_LANG': '1'}), 'RUN_DIR': R,
+           **({'KEEP_CJK_PAGES': ','.join(map(str, keep))} if keep else {})}    # review 08 C6: pages kept at intake's CJK stop
     path = b.get('path') or next((x.split(' ', 1)[1].rstrip('\n') for x in open(list_path(s, label), encoding='utf-8')
                                   if not x.startswith('#') and x.split(' ', 1)[0] == b['name']), None)
     return jobs.create(s['jobs'], 'batch-estimate', f'batches/{label}/{b["name"]}', ['bash', 'run_api.sh', path, b['name'], label],
@@ -362,6 +366,10 @@ def state(s, label, nm=None, with_dashboard=True):
 
 # ------------------------------------------------------------------ Spend, and again
 def spend(s, label, body):
+    with meta_lock(s, label):                            # review 10 F8: never between a PDF's answer and its record
+        return _spend(s, label, body)
+
+def _spend(s, label, body):
     from . import spend as SP
     st = state(s, label)
     if st['phase'] != 'ready': raise ValueError('This batch isn\'t ready to send: reload the page.')
@@ -406,6 +414,8 @@ def forget_books(s, label, names, moved):
             meta = _load(mp) or {}
             meta['books'] = [b for b in meta.get('books') or [] if b.get('name') not in gone]
             meta['langs'] = {k: v for k, v in (meta.get('langs') or {}).items() if k not in gone}
+            for f_ in ('reocr', 'keep'):                    # review 08 C6: answers at intake's CJK stop
+                if f_ in meta: meta[f_] = {k: v for k, v in meta[f_].items() if k not in gone}
             tmp = mp + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, mp)
     B = folder(s, label)
     ol = os.path.join(B, 'ocr_langs.tsv')
@@ -505,26 +515,63 @@ def trashed(s, label):
     """[{name, cost_usd, moved}]: PDFs of this batch still in the Trash (the batch folder's trashed.json, without any put back)."""
     return costs.still_trashed(folder(s, label))
 
-def answer_language(s, label, name, lang):
-    """A PDF's "Language of the Scanned Pages" answered on the batch page (D4): kept in the batch's record and, when it is
-    not English, in the batch folder's ocr_langs.tsv (batch_api.sh gives that PDF its own OCR_LANG); then its estimate again."""
-    from . import lang as LG
+OCR_LANGS_HEAD = ('# <short name> <TAB> <OCR_LANG> <TAB> <REOCR: 1> <TAB> <KEEP_CJK_PAGES>, "-" for none: written by the app '
+                  '(Language of the Scanned Pages)\n')
+
+def ocr_langs_rows(meta):
+    """ocr_langs.tsv's rows from the batch's record: a PDF's own OCR language (not English), REOCR=1 when it was chosen at
+    intake's CJK stop, and the pages kept there (review 08 C6); "-" for an empty field (a tab-separated read collapses
+    empty ones)."""
+    langs, reocr, keep = meta.get('langs') or {}, meta.get('reocr') or {}, meta.get('keep') or {}
+    names = sorted({n for n, l in langs.items() if l != 'eng'} | {n for n, v in reocr.items() if v} | {n for n, v in keep.items() if v})
+    def row(n):
+        l = langs.get(n) if langs.get(n) and langs.get(n) != 'eng' else '-'
+        more = f'\t{"1" if reocr.get(n) else "-"}\t{",".join(map(str, keep.get(n) or [])) or "-"}' if reocr.get(n) or keep.get(n) else ''
+        return f'{n}\t{l}{more}\n'                        # a language alone: the two columns as before
+    return ''.join(row(n) for n in names)
+
+import contextlib
+
+@contextlib.contextmanager
+def meta_lock(s, label):
+    """The batch's record lock (fcntl, per open file: threads of the app wait for each other). Review 10 F8: held over a
+    whole answer at a PDF's row (its _intake/ files, the record and ocr_langs.tsv) and over the batch's spend start, so a
+    spend never reads an answer half written."""
     import fcntl
-    meta = _load(meta_path(s, label))
-    if not meta: raise ValueError('This batch wasn\'t made from the home page, so its settings aren\'t known here.')
-    b = next((x for x in meta.get('books') or [] if x['name'] == name), None)
-    if not b: raise ValueError('There is no such PDF in this batch.')
-    name = b['name']                                     # the record's own name, never the request's text (CodeQL py/path-injection)
-    LG.check(s, os.path.join(folder(s, label), name), lang)
+    os.makedirs(os.path.dirname(meta_path(s, label)), exist_ok=True)
     with open(meta_path(s, label) + '.lock', 'a') as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
-        meta = _load(meta_path(s, label)) or meta
-        meta.setdefault('langs', {})[name] = lang
+        yield
+
+def answer_language(s, label, name, lang, by='', confirmed=False):
+    """A PDF's "Language of the Scanned Pages" answered on the batch page (D4): kept in the batch's record and, when it is
+    not English, in the batch folder's ocr_langs.tsv (batch_api.sh gives that PDF its own OCR_LANG); then its estimate again.
+    At intake's CJK stop (review 08 C6) either answer requires dialog confirmation (by is optional): a language is read again
+    (REOCR=1 for that PDF), "Keep the Existing OCR Text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
+    from . import lang as LG
+    with meta_lock(s, label):                            # review 10 F8: the whole answer under the batch's lock
+        meta = _load(meta_path(s, label))
+        if not meta: raise ValueError('This batch wasn\'t made from the home page, so its settings aren\'t known here.')
+        b = next((x for x in meta.get('books') or [] if x['name'] == name), None)
+        if not b: raise ValueError('There is no such PDF in this batch.')
+        name = b['name']                                 # the record's own name, never the request's text (CodeQL py/path-injection)
+        R = os.path.join(folder(s, label), name)
+        q = LG.question(s, R) or {}
+        lname = LG.check(s, R, lang)
+        if lang == LG.KEEP and not q.get('stopped'): raise ValueError('Choose a language from the list.')
+        LG.check_stop(q, lang, confirmed)                # review 10 F6, F7
+        pages = None
+        if q.get('stopped'):
+            if lang == LG.KEEP: pages = LG.keep_cjk(R, by)
+            else: LG.record_stop_answer(R, lang, lname, by)
+        if pages is not None: meta.setdefault('keep', {})[name] = pages
+        else:
+            meta.setdefault('langs', {})[name] = lang
+            if q.get('stopped'): meta.setdefault('reocr', {})[name] = True
         tmp = meta_path(s, label) + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, meta_path(s, label))
-        rows = ''.join(f'{n}\t{l}\n' for n, l in sorted(meta['langs'].items()) if l != 'eng')
         p = os.path.join(folder(s, label), 'ocr_langs.tsv'); tmp = p + '.tmp'
-        open(tmp, 'w', encoding='utf-8').write('# <short name> <TAB> <OCR_LANG>: written by the app (Language of the Scanned Pages)\n' + rows); os.replace(tmp, p)
-    return estimate_job(s, label, b)
+        open(tmp, 'w', encoding='utf-8').write(OCR_LANGS_HEAD + ocr_langs_rows(meta)); os.replace(tmp, p)
+        return estimate_job(s, label, b)
 
 def answer_all(s, label, lang):
     """"Use for All Waiting PDFs" (R10, Patrick's test 2026-11-07): the language the person chose, for every PDF of the
@@ -538,7 +585,7 @@ def answer_all(s, label, lang):
     for b in waiting:
         if any(jobs.related(x['run'], f'batches/{label}/{b["name"]}') and x['status'] in jobs.ACTIVE for x in jobs.all_jobs(s['jobs'])):
             continue                                        # being worked on (answered a moment ago): not asked now
-        if lang not in [c[0] for c in b['language']['choices']]: left.append(b['book']); continue
+        if lang not in [c[0] for c in b['language']['choices']] or b['language'].get('stopped'): left.append(b['book']); continue   # review 08 C6: a name each
         try: out.append(answer_language(s, label, b['name'], lang))
         except ValueError: left.append(b['book'])
     if not out and left: raise ValueError('The language chosen isn\'t one of the choices for the PDFs still waiting. Choose on each one\'s row.')

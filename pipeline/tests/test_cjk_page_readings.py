@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from test_decide_allowance import Resp  # noqa: E402
+from lib import cjkocr  # noqa: E402
 
 MODELS = ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash', 'google/gemini-4-carbon']
 def fake(calls, reply):
@@ -37,10 +38,12 @@ LINES = [['大韓民國의', '首都', '서울에는'],          # the OCR as re
          ['漢字는', '오랫동안', '公式', '書에']]
 READING = '大韓民國의 首都 서울에는\n날 博物館과 公園으로\n漢字는 오랫동안 公式 文書에'
 
-def cjk_layer(path, lines=LINES, producer='Synthetic OCR', sizes=None):
+def cjk_layer(path, lines=LINES, producer='Synthetic OCR', sizes=None, spaced=False, missed=()):
     """An OCRmyPDF 17 shaped page: an image-free page whose OCR layer is a form XObject drawn once, each line its own
     BT … ET, each word its own Tj in render mode 3 with a Type0 Identity-H font (single-code ToUnicode, CIDToGIDMap
-    stream, /W), each word in its own marked content under one P."""
+    stream, /W), each word in its own marked content under one P. Each word is placed 60 points after the one before;
+    spaced (#215): each word right after the one before and its space (its own width), so the words don't overlap;
+    missed: {(line, word)} words the OCR missed: not drawn, their place left empty (a gap of their width)."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     chars = sorted({c for line in lines for w in line for c in w + ' '})
@@ -68,8 +71,10 @@ def cjk_layer(path, lines=LINES, producer='Synthetic OCR', sizes=None):
     body, k = [], 0
     for n, line in enumerate(lines):
         words = []
-        for w in line:
-            words.append(f'100 Tz /P <</MCID {k}>> BDC <{hexw(w + " ")}> Tj EMC 60 0 Td'); k += 1
+        for x, w in enumerate(line):
+            step = len(w + ' ') * (sizes or {}).get(n, 11) if spaced else 60
+            if (n, x) in missed: words.append(f'{step} 0 Td'); continue
+            words.append(f'100 Tz /P <</MCID {k}>> BDC <{hexw(w + " ")}> Tj EMC {step} 0 Td'); k += 1
         body.append(f'BT 3 Tr 72 {700 - 30 * n} Td /F1 {(sizes or {}).get(n, 11)} Tf ' + ' '.join(words) + ' ET')   # sizes: {line: font size}
     fx = pdf.make_indirect(pikepdf.Stream(pdf, '\n'.join(body).encode())); fx.Type = pikepdf.Name.XObject; fx.Subtype = pikepdf.Name.Form
     fx.BBox = [0, 0, 612, 792]; fx.Resources = pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)); fx.StructParents = 1
@@ -112,6 +117,21 @@ def test_a_cjk_reading_is_written_into_each_lines_words(tmp_path):
     assert r['rewritten'] == r['operators'] and r['spans'] == 0                     # rewritten in place: Acrobat reads it
     assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == [] and v['ocr_text_rewritten']['words'] == r['changed']
     assert any('CJK pages read by the AI' in d['what'] for d in log['deferred'])
+
+def test_a_reading_changes_cjk_words_only_and_leaves_latin_words_as_the_ocr_read_them(tmp_path):
+    """Sample T38: a reading writes straight quotes for the printed curly ones, Markdown asterisks for italics, an en dash
+    for a hyphen. Only words with CJK characters (in the OCR text or the reading) are rewritten; the others keep the OCR."""
+    lines = [['大韓民國의', '“kings”', '首都'], ['날', 'MEE', '(887-946).'], ['漢字는', 'Jiu', '書에']]
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=lines)
+    reading = '大韓民國의 "kings" 首都\n날 博物館과 (887–946).\n漢字는 *Jiu 文書에'
+    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]}, ensure_ascii=False))
+    out = str(tmp_path / 'out.pdf'); run('apply.py', src, wo, out); run('verify.py', src, out)
+    r = json.load(open(out + '.log.json'))['page_readings'][0]
+    assert sorted(map(tuple, r['changes'])) == [('MEE', '博物館과'), ('書에', '文書에')] and r['latin_kept'] == 3, r
+    t = page_text(out)
+    assert '“kings”' in t and '(887-946).' in t and '*' not in t and '博物館과' in t
+    v = json.load(open(out + '.verify.json'))
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []
 
 def test_a_page_whose_lines_do_not_match_is_a_draft_for_a_person(tmp_path):
     src, out, log, v = apply_reading(tmp_path, reading='全く別の行\nまた別の行\nさらに別の行\n四つ目')
@@ -320,3 +340,44 @@ def test_finishing_a_review_passes_the_approved_drafts_to_apply(tmp_path, monkey
     monkeypatch.setattr(S, '_run', fake_run)
     with pytest.raises(S.Refused, match='stop here'): S.reapply(R, {'id': '003', 'review': {}}, say=lambda *a: None)
     assert seen['env'] == {'APPLY_CJK_CHECKED': '4,9', 'APPLY_OCR_CORRECTIONS': ''}   # #210: none, set empty so none is inherited
+
+def test_the_audit_also_lists_the_pages_the_cjk_stop_named(tmp_path):
+    """#173, Sample T12: handwritten Japanese re-OCR'd with jpn+eng gave 9-11 CJK characters a page, under CJK_READ_MIN; the
+    pages intake's CJK stop named (intake.json reocr.cjk_stop_pages, beside the PDF) are read whenever they hold any."""
+    d = tmp_path / '_intake'; d.mkdir()
+    src = cjk_layer(str(d / 'intake.pdf'), lines=LINES[:1])                        # one line: fewer than 20 CJK characters
+    A = tmp_path / '_audit'; run('audit.py', src, A)
+    assert json.load(open(A / 'page_reads.json'))['pages'] == []                   # no stop recorded: under the bar, not read
+    (d / 'intake.json').write_text(json.dumps({'reocr': {'pages': [1], 'language': 'jpn+eng', 'cjk_stop_pages': [1]}}))
+    A2 = tmp_path / '_audit2'; run('audit.py', src, A2)
+    pr = json.load(open(A2 / 'page_reads.json'))
+    assert [(p['page'], p['kind'], p.get('cjk_stop')) for p in pr['pages']] == [(1, 'cjk', True)] and 'CJK stop named' in pr['rule']
+
+# ------------------------------------------------------------------ review 10 F4 + review 12 F15: inside a CJK word, only its CJK characters change
+@pytest.mark.parametrize('word, reading, line, ok', [
+    ('“Tang唐”', '"Tang唐"', None, False), ('首都”', '首都"', None, False), ('首都3', '首都', None, False),
+    ('「Ran」', '「ラン」', None, False), ('MEE', '博物館과', '날 博物館과 公園으로', True), ('MEE,', '博物館과,', '날 博物館과, 公園으로', True),
+    ('書에', '文書에', None, True), ('Tang', 'Tang唐', None, True), ('MEE3', '博物館', None, False),
+    # review 12 F15: Latin-only OCR words that are English words or appear in the reading line stay untouched
+    ('Tang', '唐', 'Tang 唐', False), ('the', '唐', 'the 唐', False), ('kings', '王', 'kings 王', False),
+    ('Ming', '明', 'Ming 明', False), ('Qian', '錢', 'Qian 錢', False), ('Qian', '錢', '錢', True),
+])
+def test_a_reading_changes_only_the_cjk_characters_of_a_word(word, reading, line, ok):
+    assert cjkocr.keeps_print(word, reading, line=line) is ok
+
+def test_a_cjk_words_quotes_digits_and_latin_letters_keep_the_ocr_text(tmp_path):
+    """review 10 F4 + review 12 F15: the four mixed words and Latin-only OCR words that are English ("Ming") or appear
+    elsewhere on the reading line ("Qian") keep the OCR text and are logged; noise ("MEE") and CJK words are rewritten."""
+    lines = [['大韓民國의', '“Tang唐”', '首都”'], ['날', 'MEE', '首都3'], ['漢字는', '「Ran」', '書에'], ['Ming', 'Qian', '史']]
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=lines)
+    reading = '大韓民國의 "Tang唐" 首都"\n날 博物館과 首都\n漢字는 「ラン」 文書에\n明 錢 史Qian'
+    wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]}, ensure_ascii=False))
+    out = str(tmp_path / 'out.pdf'); run('apply.py', src, wo, out); run('verify.py', src, out)
+    r = json.load(open(out + '.log.json'))['page_readings'][0]
+    assert sorted(map(tuple, r['changes'])) == [('MEE', '博物館과'), ('書에', '文書에')], r
+    assert r['cjk_words_kept'] == 7 and all(pair in [tuple(x) for x in r['cjk_words_kept_list']] for pair in
+        [('“Tang唐”', '"Tang唐"'), ('首都”', '首都"'), ('首都3', '首都'), ('「Ran」', '「ラン」'), ('Ming', '明'), ('Qian', '錢')])
+    t = page_text(out)
+    assert '“Tang唐”' in t and '首都3' in t and '「Ran」' in t and '博物館과' in t and 'Ming' in t and 'Qian' in t
+    v = json.load(open(out + '.verify.json'))
+    assert v['text_pages_changed'] == [] and v['pixel_pages_differing'] == []

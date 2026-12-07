@@ -24,6 +24,9 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /api/run/<run>/discard     Discard the open session: review_workorder.py --discard-open (marked abandoned, kept);
                                refused while its review page is open or past Finish
     /api/run/<run>/ocr         Review OCR Text: the OCR-only review page (review_ocr.py --serve), a job that waits on a person
+    /api/run/<run>/ocr-lang-estimate  "Suggest Language with AI" (#211): suggest_ocr_lang.py --dry-run, free (a run waiting on
+                               "Language of the Scanned Pages" with nothing preselected, from the home page, not a batch's)
+    /api/run/<run>/ocr-lang    {fingerprint}: its own Spend (webapp/spend.py authorize_ocr_lang): one paid request
     /api/run/<run>/bring-back  {file, by, note, base}: Bring Back an Edited PDF: handedit.py import of a PDF in uploads/.edited/
                                (sent by /upload; base "output" or "original", the original found by the app), as a new run that
                                stops for its review (no AI call); {resume: label} starts
@@ -66,7 +69,7 @@ from lib import release as REL, runlock
 
 FILES = ('review.html', 'review.md')
 TYPES = {'.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.pdf': 'application/pdf',
-         '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png'}
+         '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg'}
 RESERVED = ('ocr',)                                          # /run/<run>/checks is the Manual Checks page (#38)
 UPLOAD_IDLE = 60                                               # seconds an upload may send nothing before it is dropped
 MAX_BODY = 65536                                              # a POST body: digits only in Content-Length, at most this
@@ -413,7 +416,7 @@ def make(s, setup, code=None):
                         book = str(body.get('book') or '')
                         if any(jobs.related(x['run'], f'batches/{label}/{book}') and x['status'] in jobs.ACTIVE for x in jobs.all_jobs(J)):
                             return self.send(409, {'error': 'This PDF is being worked on: try again when it stops.'})
-                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''))
+                        j = BT.answer_language(s, label, book, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True)   # review 08 C6, review 10 F6
                     elif bs[1] == 'spend': j = BT.spend(s, label, body)
                     else: j = BT.again(s, label)[0]
                 except ValueError as e: return self.send(409, {'error': str(e)})
@@ -448,7 +451,7 @@ def make(s, setup, code=None):
             segs = segments(p[len('/api/run/'):]) if p.startswith('/api/run/') else None
             if segs and len(segs) >= 3 and segs[-2] == 'checks' and segs[-1] in ('draft', 'record'):   # two-segment actions: the run is segs[:-2]
                 return self.checks_post(segs[:-2], segs[-1], body)
-            PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language')
+            PEND = ('spend', 'estimate', 'dismiss', 'retry', 'language', 'ocr-lang-estimate', 'ocr-lang', 'dict-estimate')   # #211, #162
             HELD = ('ai-retry', 'ai-retry-estimate', 'review-without')          # #151: a waiting run held because AI suggestions are missing
             if not segs or len(segs) < 2 or segs[-1] not in ('review', 'apply', 'stop', 'stop-other', 'discard', 'ocr', 'remove-older-pdfs', 'ship', 'replay', 'clear', 'bring-back', 'ai-estimate', 'ai-check', 'ai-ask-estimate', 'ai-ask') + PEND + HELD:
                 return self.send(404, {'error': 'not found'})
@@ -460,9 +463,14 @@ def make(s, setup, code=None):
                 try:
                     if segs[-1] == 'dismiss':
                         n = jobs.dismiss(J, run); return self.send(200, {'dismissed': n})
+                    if segs[-1] == 'dict-estimate':
+                        NR.dict_estimate(s, run, R, body); return self.send(200, {'updated': True})
                     if segs[-1] == 'spend': j = NR.start_spend(s, run, R, body)
                     elif segs[-1] == 'estimate': j = NR.again_estimate(s, run, R)
-                    elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''))   # D4
+                    elif segs[-1] == 'language': j = NR.answer_language(s, run, R, str(body.get('lang') or ''), str(body.get('by') or ''), body.get('confirmed') is True)   # D4; review 10 F6
+                    elif segs[-1] in ('ocr-lang-estimate', 'ocr-lang'):    # #211: a free estimate, then its own Spend
+                        from . import lang as LG_
+                        j = LG_.start_ai(s, run, R, 'estimate' if segs[-1] == 'ocr-lang-estimate' else 'spend', body)
                     else: j = NR.start_rerun(s, run, R) if NR.retry_kind(R) == 'rerun' else NR.again_estimate(s, run, R)
                 except ValueError as e: return self.send(409, {'error': str(e)})
                 if j is None: return self.send(200, {'kept': True})   # #121: "Keep the Existing OCR Text" starts no job
@@ -655,6 +663,28 @@ def make(s, setup, code=None):
                         ij = LG._load(os.path.join(R, '_intake', 'intake.json')) or {}
                         if pg in (((ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}).get('pages') or []) and os.path.isfile(LG.cjk_image(R, pg)):
                             return self.file(LG.cjk_image(R, pg))
+                        return self.send(404, {'error': 'not found'})
+                    if len(rest) == 1 and re.fullmatch(r'ai-lang-page-[1-9][0-9]{0,5}\.jpg', rest[0]):  # #211: AI language check sampled pages (up to 4)
+                        pg = int(rest[0][len('ai-lang-page-'):-len('.jpg')])
+                        from lib import ocrlang
+                        allowed = set()
+                        for fn in (ocrlang.ESTIMATE, ocrlang.SAVED):
+                            d = LG._load(os.path.join(R, '_intake', fn)) or {}
+                            for x in d.get('pages') or []:
+                                if isinstance(x, int): allowed.add(x)
+                        if pg in allowed and os.path.isfile(LG.ai_page_image(R, pg)):
+                            return self.file(LG.ai_page_image(R, pg))
+                        return self.send(404, {'error': 'not found'})
+                    if len(rest) == 1 and re.fullmatch(r'preview-page-[1-9][0-9]{0,5}\.jpg', rest[0]):  # #211: immediate up-to-4 CJK-stop previews (150 DPI)
+                        pg = int(rest[0][len('preview-page-'):-len('.jpg')])
+                        if pg in LG.allowed_preview_pages(s, R):
+                            ai_p = LG.ai_page_image(R, pg)
+                            if os.path.isfile(ai_p): return self.file(ai_p)
+                            src, _ = LG.source(s, R)
+                            pv_p = LG.ensure_preview_image(R, src, pg)
+                            if pv_p and os.path.isfile(pv_p): return self.file(pv_p)
+                            cjk_p = LG.cjk_image(R, pg)
+                            if os.path.isfile(cjk_p): return self.file(cjk_p)
                         return self.send(404, {'error': 'not found'})
                     if rest: return self.send(404, {'error': 'not found'})
                     if not p.endswith('/'): return self.redirect(p + '/')

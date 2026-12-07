@@ -464,43 +464,56 @@ def rows(lp):
 
 SPOKEN_WHY = 'under an element with its own spoken or alt text'   # apply.py's refusal (unspoken_owner): a tag there is never heard
 
-def to_rows(fs, decisions, tag_conf=('high', 'medium'), readings=None, reasons=None):
+def to_rows(fs, decisions, tag_conf=('high', 'medium'), readings=None, reasons=None, dict_rule=None):
     """Decisions → language_parts, version 2 (review 06, record size): one entry per form, with the AI's answer and whether
     it is tagged (`tag`: high or medium confidence with a language), and the places as rows [page, mcid, first, last,
     form index]. Every form with places is kept, tagged or not, so a person can tag what the AI left untagged; apply.py
     tags only forms with `tag` true. Existing tags carry `current` (the PDF's value), never `tag`: a person decides them.
     A decision made by the reading rule (lib/hanreading.py, #123) carries `rule`; readings ({form id: the reading printed
     beside a Han-only form, hanreading.compact}) go into each form's `reading` (#124's group approval). reasons ({form id:
-    NO_ANSWER code}): why a form has no decision at all, kept as its `no_answer` (#137)."""
+    NO_ANSWER code}): why a form has no decision at all, kept as its `no_answer` (#137).
+    dict_rule (#162): book-level dictionary rule record; non-overridden `rule == 'dictionary'` forms always carry
+    `tag: False` until confirmed on the review page (H3 fail-closed)."""
     forms, rows = [], []
+    dr_confirmed = bool(isinstance(dict_rule, dict) and dict_rule.get('confirmed') is True and not dict_rule.get('declined'))
     for f in fs:
         d = decisions.get(f['id']) or {}
+        is_dict = d.get('rule') == 'dictionary'
+        can_tag = (bool(dr_confirmed and d.get('lang')) if is_dict
+                   else bool(f['group'] != 'existing' and d.get('lang') and d.get('confidence') in tag_conf))
         e = {'key': f'{f["group"]}|{f["form"]}' + (f'|{f["current"]}' if f.get('current') else ''), 'form': f['form'], 'group': f['group'],
              'class': f['class'], 'lang': d.get('lang'), 'confidence': d.get('confidence'), 'why': d.get('why'),
              **({'evidence': d['evidence']} if d.get('evidence') else {}), **({'current': f['current']} if f.get('current') else {}),
              **({'rule': d['rule']} if d.get('rule') else {}), **({'reading': (readings or {})[f['id']]} if f['id'] in (readings or {}) else {}),
              **({'carried': f['carried']} if f.get('carried') else {}),
+             **({'custom': True} if d.get('custom') else {}),
              **({'no_answer': (reasons or {})[f['id']]} if not d and (reasons or {}).get(f['id']) in NO_ANSWER else {}),
-             'tag': bool(f['group'] != 'existing' and d.get('lang') and d.get('confidence') in tag_conf),
-             **({'person': True} if needs_person(f, d) else {}), 'places': len(f['places']),
+             'tag': can_tag,
+             **({'person': True} if (not is_dict and needs_person(f, d)) else {}), 'places': len(f['places']),
              **({'latin_list': True} if f.get('latin_list') else {}),                        # proposal 14 (review 15, M1):
              **({'latin_phrase': f['latin_phrase']} if f.get('latin_phrase') else {})}       # shown by the review page only
         i = len(forms); forms.append(e)
         for p in f['places']:
             rows.append(([p['page'], [list(x) for x in p['segments']], i] + ([list(p['breaks'])] if p.get('breaks') else []))
                         if p.get('segments') else [p['page'], p['mcid'], p['first'], p['last'], i])
-    return {'version': 3 if any(len(r) in (3, 4) for r in rows) else 2, 'forms': forms, 'parts': rows}   # version 2 byte for byte with no segments
+    out = {'version': 3 if any(len(r) in (3, 4) for r in rows) else 2, 'forms': forms, 'parts': rows}   # version 2 byte for byte with no segments
+    if isinstance(dict_rule, dict):
+        out['dictionary_rule'] = {k: v for k, v in dict_rule.items() if k != 'sample'}
+    return out
 
 def to_decide(forms):
     """The indexes of the version-2 forms a person decides on the review page: those the AI tagged or left to a person;
     when the AI proposed no tag at all, every form, so a person confirms what it left untagged (Patrick, 2026-11-14:
     never Not Applicable after the step ran). One rule for the review page's rows and the Language Tags line.
     A form inside a whole known Latin phrase (`latin_phrase`, proposal 14 option A) is added to the tagged-or-person list,
-    so a person decides it; it never shrinks the every-form fallback (review 15, M2)."""
+    so a person decides it; it never shrinks the every-form fallback (review 15, M2).
+    Non-overridden `rule == 'dictionary'` forms (#162) are decided at the book level by the Dictionary Language Rule card,
+    not as individual review rows."""
     fs = [f if isinstance(f, dict) else {} for f in forms or []]
-    pick = [i for i, f in enumerate(fs) if f.get('tag') or f.get('person')]
-    if not pick: return list(range(len(fs)))
-    return sorted(set(pick) | {i for i, f in enumerate(fs) if f.get('latin_phrase')})
+    non_dict = [i for i, f in enumerate(fs) if not (f.get('rule') == 'dictionary' and not f.get('dict_override'))]
+    pick = [i for i in non_dict if fs[i].get('tag') or fs[i].get('person')]
+    if not pick: return non_dict
+    return sorted(set(pick) | {i for i in non_dict if fs[i].get('latin_phrase')})
 
 def row_id(page, segs):
     """One place's id from its page and segments [[mcid, first, last], …]: the same as review/addform.place_id gives the
@@ -519,16 +532,22 @@ def picked_ok(f, page, segs):
 def expand(lp):
     """language_parts of any version → the parts to tag, as dicts {page, mcid, first, last, lang, form, text?}: version 1
     as written (every part tagged), versions 2 and 3 the rows of forms with `tag` true. A version 3 row across several runs
-    carries `segments` [[mcid, first, last], …] (mcid, first, last: its first segment's). apply.py and the checks read this."""
+    carries `segments` [[mcid, first, last], …] (mcid, first, last: its first segment's). apply.py and the checks read this.
+    Fail-closed (#162, H3): non-overridden `rule == 'dictionary'` forms are emitted only when `dictionary_rule.confirmed`
+    is True (and not declined)."""
     if not isinstance(lp, dict): return []
     if not has_forms(lp): return list(lp.get('parts') or [])
     forms = lp.get('forms') or []
+    dr = lp.get('dictionary_rule') if isinstance(lp.get('dictionary_rule'), dict) else None
+    dict_ok = bool(dr and dr.get('confirmed') is True and not dr.get('declined'))
     out = []
     n = len(forms)
     for r in lp.get('parts') or []:
         page, segs, *fi = parse_row(r)
         if page is None or not fi or not 0 <= fi[0] < n: continue
         f = forms[fi[0]]
+        if f.get('rule') == 'dictionary' and not f.get('dict_override') and not dict_ok:
+            continue
         if f.get('tag') and f.get('lang') and picked_ok(f, page, segs):   # round 18: only a person's chosen places, when chosen
             m, a, b = segs[0]
             brk = row_breaks(r) if len(segs) > 1 else None

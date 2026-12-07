@@ -73,9 +73,10 @@ def line_of(js, start):
 def test_the_run_pages_cost_wording():
     """The wording Patrick decided (handoff/cost-estimates/03's brief): every state the run page can show, in its source."""
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    for w in ("' for ' + esc(e.requests) + ' AI requests'", "' · Counted Toward This PDF\\'s Limit So Far: '", "' · Credit: '", "' · Credit: Not Checked'",
+    for w in ("' for ' + esc(e.requests) + ' AI requests'", "' · Credit: '", "' · Credit: Not Checked'",
               '"Start Remediation" sends the PDF to the AI service. "Expected Cost" is based on the PDF\\\'s content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
         assert w in js, w
+    assert 'Counted Toward This PDF' not in js
 
 def test_no_cost_line_on_a_page_says_tokens_or_the_old_words():
     for f in ('panel.js', 'batch.js'):
@@ -182,12 +183,13 @@ def test_a_paid_job_is_never_a_then(setup):
     assert jobs.load(J, j['id'])['then_job'] == 'refused' and not [x for x in jobs.all_jobs(J) if x['kind'] == 'spend']
 
 def test_every_route_job_keeps_the_rule():
-    """The app's own job makers: only spend.py's (spend, batch, and #151's ai-retry) put AUTO in a job, and each passes paid and the tick."""
-    for f in ('runs.py', 'newrun.py', 'batches.py'):
+    """The app's own job makers: only spend.py's (spend, batch, #151's ai-retry and #211's AI language check) put AUTO in a job, and
+    each passes paid and the tick."""
+    for f in ('runs.py', 'newrun.py', 'batches.py', 'lang.py'):
         p = os.path.join(HERE, 'webapp', f)
         if os.path.exists(p): assert "'AUTO'" not in open(p, encoding='utf-8').read(), f
     sp = open(os.path.join(HERE, 'webapp', 'spend.py'), encoding='utf-8').read()
-    assert sp.count("'AUTO': '1'") == 5 and 'personal' not in sp           # the tick was removed (Patrick, 2026-11-06); #151's retry and #100's check of a hand edit are the newest two
+    assert sp.count("'AUTO': '1'") == 6 and 'personal' not in sp           # the tick was removed (Patrick, 2026-11-06); #151's retry, #100's check of a hand edit and #211's AI language check are the newest three
 
 # ------------------------------------------------------------------ needs-spend has a way out (03 §1)
 def test_restart_needs_spend_then_a_new_estimate_then_spend(setup):

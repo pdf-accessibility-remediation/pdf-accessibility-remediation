@@ -251,6 +251,29 @@ def test_verify_flags_a_text_change_that_was_not_logged(tmp_path):
     run('verify.py', src, out)
     assert json.load(open(str(out) + '.verify.json', encoding='utf-8'))['text_pages_changed'] == [1]
 
+@pytest.mark.parametrize('logged', [True, False], ids=['logged', 'one pair missing'])
+def test_verify_allows_logged_rewrites_on_a_page_whose_other_runs_changed(tmp_path, logged):
+    """Sample T27: a page whose OCR words were rewritten and whose page number was made an artifact (its marked content
+    gone): the page's text, in order, differs only by the logged pairs, so it passes; with a pair missing it is flagged."""
+    src = ocrmypdf_like(str(tmp_path / 'ocr.pdf'))
+    w = tmp_path / 'wo.json'; w.write_text(json.dumps({'schema': 'workorder/0.2', 'page_readings': [{'page': 1, 'text': 'nā ʻo Hina na'}]}))
+    out = tmp_path / 'out.pdf'; run('apply.py', src, w, out)
+    with pikepdf.open(str(out), allow_overwriting_input=True) as pdf:     # the last word (unchanged) made an artifact
+        fx = pdf.pages[0].Resources.XObject.OCR
+        ops = list(pikepdf.parse_content_stream(fx))
+        k = next(i for i, x in enumerate(ops) if str(x.operator) == 'BDC' and int(x.operands[1].get('/MCID', -1)) == 3)
+        ops[k] = pikepdf.ContentStreamInstruction([pikepdf.Name.Artifact], pikepdf.Operator('BMC'))
+        fx.write(pikepdf.unparse_content_stream(ops))
+        p_ = pdf.Root.StructTreeRoot.K[0].K[0]
+        p_.K = pikepdf.Array([m for m in p_.K if not (isinstance(m, pikepdf.Dictionary) and int(m.get('/MCID', -1)) == 3)])
+        pdf.save(str(out))
+    if not logged:
+        log = json.load(open(str(out) + '.log.json', encoding='utf-8')); log['ocr_text_rewritten']['1'] = log['ocr_text_rewritten']['1'][:1]
+        json.dump(log, open(str(out) + '.log.json', 'w', encoding='utf-8'))
+    run('verify.py', src, out)
+    v = json.load(open(str(out) + '.verify.json', encoding='utf-8'))
+    assert v['text_pages_changed'] == ([] if logged else [1]) and not v['pixel_pages_differing']
+
 def test_a_shared_form_is_not_changed(tmp_path):
     """A form drawn from two places would show a change in both: its words are left alone."""
     src = hawaiian_pdf(str(tmp_path / 'haw.pdf'), True)

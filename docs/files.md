@@ -19,6 +19,7 @@ This page lists what each script, module and data file in the repository does. I
 | `decide.py` | The AI request: estimates cost, checks credit, sends the digest and crops, parses and validates the reply (see [decide.py](#decidepy)) |
 | `read_pages.py` | Scanned PDFs: pages that are mostly Hawaiian, and pages with Chinese, Japanese or Korean text (#119, with their own prompt and model, `PAGE_READS_CJK_MODEL`). Sends each such page image to the AI to transcribe as printed. Paid (see [read_pages.py](#read_pagespy)) |
 | `name_languages.py` | The language step (#118): the AI names the language of the words and passages the audit found, saved as the work order's `language_parts`. Paid, with its own model (`LANGUAGE_MODEL`) and limit (`LANGUAGE_MAX_USD`). See [Language tags](languages.md) |
+| `suggest_ocr_lang.py` | The app's "Suggest Language with AI" (#211): up to 4 scanned pages to the AI, which names the OCR language or none. Paid unless `--dry-run` or `--reply` (see [The AI language check](intake.md#the-ai-language-check)) |
 | `apply.py` | The executor. Original + work order → `<original>_remediated.pdf`. pikepdf only; checks each target first and rejects what doesn't fit. Keeps its tag-tree index between steps and walks the tree again only after a write through `tree_set()`; `APPLY_TREE_CHECK=1` (tests and `tools/regression.py` only) checks that kept index against a new walk ([Testing](testing.md#applypys-kept-tag-tree-index-and-its-check-mode)) |
 | `verify.py` | Checks the result against the original, adds the WCAG checks veraPDF does not make, and runs veraPDF on the result |
 | `report.py` | Writes `review.md`, `record.json` and `review.html`, then removes the working files (see [report.py](#reportpy)) |
@@ -286,6 +287,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/pagereads.py` | Which scanned pages are mostly Hawaiian (`audit.py`), and how a whole-page reading is paired with the OCR words, place by place (`apply.py`). See [OCR words](ocr-words.md#pages-read-whole) |
 | `lib/langtag.py` | Checks and tidies a BCP 47 language tag. Used by `apply.py` (`/Lang` spelling) and `decide.py` (the work order's `document.lang`) |
 | `lib/langtrial.py` | Pre-review language trial pass (#187): builds the all-forms trial work order for `review/core.py::dry_run()`, persists compact `trial_lang.json`, and provides standalone kana/Hangul fixed-rule prediction when `REVIEW_DRYRUN=off` |
+| `lib/ocrlang.py` | "Suggest Language with AI" (#211): which pages are sent (with the CJK page search for a Chinese, Japanese or Korean question with fewer than 4 flagged pages, saved in `_intake/ai_lang_cjk_search.json`), the prompt, the reply's reading (one offered code or none), and the files it keeps in `_intake/`; `cjk_probe_todo` is the order intake's CJK stop reads its pages in |
 | `lib/glyphtext.py` | Detects tiny glyph images inside running text (#125) and provides H1 human-review provenance helpers (`strip_ai_provenance`, `is_person_decision`) |
 | `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a reviewer's "Custom Tag" against |
 | `tools/langtag_registry.py` | Converts the IANA registry's text file into `lib/langtag_registry.json`; `--changes-since DATE` lists the subtags added or deprecated after a date |
@@ -305,6 +307,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/contentops.py` | The content-stream operators `verify.py`'s untagged-content loop acts on, and the filter that asks pikepdf for those only (an inline image named `BI ID EI`, all three); the loop and the filter share this one list |
 | `lib/spokenwords.py` | Where the work order's spoken text goes (#180): the printed words it changes (letter case, joins, line-end hyphens) and the spaces it adds, read from the characters and the gap text; the plain-words outcome the review page and review.md show. What it records: [lib/spokenwords.py](#libspokenwordspy) |
 | `apply.py` `op_split_words` | Words split by a marked space inside a line (#177): record.json's `apply.split_words` holds the words found (`found_compounds`: the hyphenated compounds among them), joined, and left by reason (`left`, `refused`), how many Spans were written, and every marked space by pattern (`marks`); `verify.split_words` the check of each Span, the count, `compounds` and `marks`. With the step off it holds only `off` |
+| `apply.py` `fix_backmatter` and `lib/backmatter.py` | Bibliography entries and the index (#209): `lib/backmatter.py` finds them (publisher styles, or a heading and the entries' shape); `apply.py` adds `BibEntry` and `Index` after every Span is written. record.json's `apply.backmatter` holds the sections tagged and the refusals with their reasons; `verify.backmatter` the count and where each tag sits |
 | `lib/hyphens.py` | Words broken by a hyphen at a line end (#176): the finder, break or keep, rule 2's position test, and the check of a spoken text against the print (one copy for `apply.py` and `verify.py`). What it records: [lib/hyphens.py](#libhyphenspy) |
 | `lib/plumb_fix.py` | Fix for pdfplumber's nested marked-content bug. Required; imported before pdfplumber reads a page |
 | `lib/aisend.py` | One runner for the AI requests of the paid steps after the work order (#135): figure requests, the language step and page readings, `AI_PARALLEL` at a time |
@@ -374,6 +377,8 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 | `prompts/page_reading_cjk_v1.md` | The CJK page readings' prompt (`read_pages.py`, #119) |
 | `prompts/language_v4.md` | The language step's prompt (`name_languages.py`, `lib/langreq.py`) |
 | `prompts/handedit_check_v3.md` | The AI check of a hand edit (`lib/hecheck.py`) |
+| `prompts/ocr_lang_v1.md` | The prompt of "Suggest Language with AI" (`suggest_ocr_lang.py`) for a question about another script, or none told: pick one of the OCR languages listed, or none. Its file and hash are recorded in `_intake/ai_lang_suggestion.json` and `record.json` under `ocr_lang_ai` |
+| `prompts/ocr_lang_cjk_v1.md` | The same check's prompt for a question about Chinese, Japanese or Korean text (`lib/ocrlang.py` `scope`): pick one of the CJK packs listed, or none (none when the pages hold no East Asian characters). Recorded the same way |
 | `verapdf/` | `WCAG-2-2-Machine.xml` (the pinned profile), `rules.json` (each rule's WCAG success criteria, or why it is PDF/UA-only), `install.sh` |
 
 ### Prompt versions
@@ -470,4 +475,4 @@ Clearing a shipped PDF removes the PDFs and images there, and keeps every `.json
 
 **A run started from the app** keeps its own original in `source/` (`<file name>.pdf` and its note). It is never written to, and kept by report.py's clean-up and by "Clear This PDF's Files".
 
-A run's `_intake/languages.json` is intake's `--languages` result. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96).
+A run's `_intake/languages.json` is intake's `--languages` result. At the CJK stop, `_intake/reocr_stop_answer.json` holds a language chosen in the app (with the name and the date) and `_intake/cjk_keep.json` a Keep; intake.json's `reocr_choice` records the answer it ran with. A batch folder may hold `ocr_langs.tsv` (each PDF's OCR language) and `trashed.json` (its PDFs moved to the Trash, with their cost; a PDF put back leaves it, #96).

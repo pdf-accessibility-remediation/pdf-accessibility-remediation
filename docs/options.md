@@ -39,6 +39,9 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `PAGE_READS=all` | Page readings for every scanned page with text, not only mostly Hawaiian ones |
 | `PAGE_READS_MAX_USD=30` | The limit on what the page readings together could cost, in dollars (default 25) |
 | `PAGE_READS_CJK_MODEL=google/gemini-4-carbon` | The model that reads scanned Chinese, Japanese and Korean pages (default `google/gemini-3.8-flash`; see [CJK OCR](cjk-ocr.md)) |
+| `OCR_LANG_AI_MODEL=…` | The model of the app's "Suggest Language with AI" (default `anthropic/claude-sonnet-5.5`; Claude models only; see [The AI language check](intake.md#the-ai-language-check)) |
+| `OCR_LANG_MAX_USD=0.20` | The limit on what one "Suggest Language with AI" check could cost, in dollars (default 0.10). The app's Spend sets it to the estimate shown |
+| `OCR_LANG_SEARCH=off` | "Suggest Language with AI" skips its CJK page search (a Chinese, Japanese or Korean question with fewer than 4 flagged pages then sends the flagged pages topped up from evenly spaced scanned pages, as before) ([intake.md](intake.md#the-ai-language-check)) |
 | `LANG_TAGS=off` | No language step: words and passages in other languages are not sent to the AI (see [Language tags](#language-tags)) |
 | `LANGUAGE_MODEL=…` | The model the language step uses (default: Sonnet 5.5, whatever the work order uses). Google's Gemini 3.8 Flash, 4 Hydrogen, 4 Argon and 4 Neon were scored against it on the language test set (#142): see [Scoring another model](languages.md#scoring-another-model) |
 | `LANGUAGE_MAX_USD=30` | The limit on what the language step could cost, in dollars (default 25) |
@@ -50,6 +53,10 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `LANG_GROW=off` | The language step tags only the candidate words of a title, not its whole extent. By default (on, since #136) it tags a title's whole extent (romanized words around a candidate, inside quotes or italics, or before a Chinese-character gloss), so the voice switches once (see [Language tags](#language-tags)) |
 | `LANG_GROUP=on` | Adjacent single Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) become one word form for the language step and the review page (fewer rows). Off by default |
 | `LANG_READING_RULE=off` | Every word form in Han characters goes to the AI, even one with a reading printed beside every place (by default those are decided locally, #123; see [Language tags](#language-tags)) |
+| `DICT_SCOPE=…` | Controls the Dictionary Language Rule (#162) on bilingual dictionaries: `entries` (default: covers headwords and example phrases), `headwords` (only layout-detected headwords), or `off` (disable the rule and send all remaining word forms to the AI) |
+| `DICT_LANG=…` | Overrides the proposed BCP 47 target language for the Dictionary Language Rule (#162), e.g., `haw`, `mh`, `pau`, `ryu-Latn` |
+| `DICT_BRACKETS_AI=1` | When set (`1` / `on`), sends bracketed cognate notes inside dictionary entries to the AI instead of applying the Dictionary Language Rule to them (#162) |
+| `LANG_FILTER=off` | Disables `#162`'s local pre-AI filters (scientific names, OCR fragments, respellings, suspected OCR misreads, and the Dictionary Language Rule) for testing or comparison |
 | `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per PDF. A relative path is taken from the folder you run the command in |
 | `PAGES_REPLY=…` | Saved page readings (a `page_reads_run.json`, or the regression test's `pages_reply.json`) put into the work order instead of reading the pages, with no request and no cost (#74). Only where the audit lists pages to read. A relative path is taken from the folder you run the command in |
 | `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests, its page readings and its language step (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)) |
@@ -93,7 +100,7 @@ For any other model the estimate is approximate and is not a limit. The line pri
 
 ### The limit per PDF
 
-`BOOK_MAX_USD` counts every request for the PDF: the work order, its figure requests, and what previous attempts in the same run folder spent. The run stops before any request when the total is over the limit, and says the value to set.
+`BOOK_MAX_USD` counts every request for the PDF: the work order, its figure requests, what previous attempts in the same run folder spent, and the app's "Suggest Language with AI" check before OCR. The run stops before any request when the total is over the limit, and says the value to set.
 
 The page readings and the language step are optional, and never stop the work order. Each counts toward `BOOK_MAX_USD`
 only when it fits together with the work order (the page readings first, then the language step). One that doesn't fit is
@@ -291,6 +298,7 @@ Money spent by previous attempts in the folder is shown the same way.
 | `APPLY_DRAFT=1` | Set by the review page's **Build a Draft PDF** for its own run of `apply.py`, not by hand: marks the output as a draft (a RemediationDraft document property). See [Checking a draft PDF while you review](review-finish.md#checking-a-draft-pdf-while-you-review) |
 | `APPLY_OCR_CORRECTIONS=/path` | Set by `run_api.sh`, Review Again and **Build a Draft PDF**, not by hand: the run's `_intake/intake.json`, whose corrections of a page's OCR text `apply.py` attaches as spoken text. Empty: none. See [Correcting a page's text](review-ocr.md#correcting-a-pages-text) |
 | `ALLOW_PDF20=1` | Lets a PDF 2.0 file (or one with namespaced tags) through instead of stopping it. Only for building PDF 2.0 support; never on real work (see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)) |
+| `APPLY_BACKMATTER=off` | `apply.py` leaves bibliography entries and the index untagged (no `BibEntry` or `Index`, #209; see [Bibliography entries and the index](work-order.md#bibliography-entries-and-the-index)). For comparing results only |
 | `COST_HISTORY=/path` | Writes the cost history somewhere other than `runs/.cost-history.jsonl`. A relative path is taken from the folder you run the command in |
 | `APPLY_HYPHENS=off`, `APPLY_SPLITWORDS=off` | Turn off joining words broken by a line-end hyphen, or split by a marked space, for measuring only (see [Words broken by a hyphen at a line end](work-order.md#words-broken-by-a-hyphen-at-a-line-end)) |
 | `APPLY_CJK_CHECKED=3,7` | Set by the review page, not by hand: the CJK pages a reader approved, whose readings `apply.py` attaches (see [CJK OCR](cjk-ocr.md)) |

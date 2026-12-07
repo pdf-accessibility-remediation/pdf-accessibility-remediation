@@ -200,7 +200,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp .pp-check input { width: 20px; height: 20px; margin-top: 2px; flex: none; }
 .pp .pp-fail { border-left: 4px solid var(--reject); padding: 2px 0 2px 12px; margin: 8px 0; }
 .pp .pp-fail h4 { margin: 8px 0 4px; }
-.hm-form { max-width: 48em; } .hm-form select { font: inherit; min-height: 32px; padding: 2px 6px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); }
+.hm-form { max-width: 48em; } .hm-form select { font: inherit; line-height: 1.3; min-height: 32px; padding: 1px 6px 3px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); }
 .hm-check { display: flex !important; align-items: center; gap: 8px; }
 .mc-book .hm-file { display: block; }
 /* the side column of a batch (#45): "PDFs in This Batch"; fixed at the left on a wide screen (bn-on), in the page's flow
@@ -253,7 +253,7 @@ html, body { background: var(--bg); }
 @media (max-width: 48em) { body.bn-auto .bn { display: none; } }
 /* D4: "Language of the Scanned Pages": the label, its select and "Continue" on one row */
 .pp .pp-row label { font-weight: 600; }
-.pp .pp-row select { font: inherit; font-size: 14px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); max-width: 100%; }
+.pp .pp-row select { font: inherit; font-size: 14px; line-height: 1.3; min-height: 32px; padding: 1px 6px 3px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); max-width: 100%; }
 /* Patrick's test, 2026-11-07: the drop zone (Q1), the narrow Select column (Q3), the "⋯" menus (Q4), Edit Name in place */
 .hm-drop { display: flex; gap: 12px; align-items: center; border: 2px dashed var(--muted); border-radius: 8px; padding: 14px 16px; margin: 8px 0; }
 .hm-drop.hm-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
@@ -349,14 +349,23 @@ header.nr-head { padding-top: 18px; } header.nr-head h1 { margin: 0 0 10px; }
 .pp-hd-src .pp-appbar { margin: 0; padding: 0; max-width: none; }
 /* U6: while a pop-up is open the page behind doesn't scroll (and stays where it was). #203: modal pop-ups only
    (showModal()); a session's Notes box (show(), not modal) leaves the page scrolling, as it is meant to stay usable */
+html { scrollbar-gutter: stable; }
 html:has(dialog:modal) { overflow: hidden; }
 /* U7: "Home Page" (a link) and "Show/Hide the PDF List" (a button) the same size wherever they sit together */
 .pp-appbar .pp-btn { display: inline-flex; align-items: center; justify-content: center; line-height: 20px; height: 34px; min-height: 0; padding: 0 12px; vertical-align: middle; }
-/* review 06 H1: the CJK stop's pages, each with its image, and "Your Name" for Keep */
-.pp .pp-found { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 12px; }
-.pp .pp-found li { max-width: 260px; }
-.pp .pp-found p { margin: 0 0 4px; font-size: 14px; }
-.pp .pp-found img { display: block; max-width: 100%; height: auto; border: 1px solid var(--muted); }
+/* review 06 H1 / #211: the CJK stop's pages (up to 4 thumbnails leveled horizontally with captions below and click-to-zoom) */
+.pp .pp-found { list-style: none; padding: 0; margin: 8px 0; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.pp .pp-found li { flex: 0 1 200px; max-width: 220px; display: flex; flex-direction: column; }
+.pp .pp-found .pp-thumb { padding: 0; margin: 0 0 6px; border: 0; background: none; cursor: zoom-in; display: block; width: 100%; min-height: 0; text-align: left; }
+.pp .pp-found .pp-thumb:hover { background: none; }
+.pp .pp-found img { display: block; width: 100%; height: 260px; object-fit: contain; object-position: top center; background: #fff; border: 1px solid var(--muted); box-sizing: border-box; }
+.pp .pp-found p { margin: 0; font-size: 13px; line-height: 1.35; }
+#pp-ai-lang { margin-top: 2px; }
+dialog.pp-zoom-dlg { max-width: 96vw; max-height: 96vh; padding: 10px 14px; border: 1px solid var(--muted); border-radius: 8px; background: var(--panel); color: var(--ink); box-sizing: border-box; }
+dialog.pp-zoom-dlg::backdrop { background: rgba(0, 0, 0, .75); }
+.pp-zoom-fig { margin: 0; width: min-content; max-width: 92vw; }
+.pp-zoom-cap { margin: 0 0 8px; font-size: 14px; line-height: 1.35; max-width: min(760px, 85vw); white-space: normal; overflow-wrap: break-word; }
+.pp-zoom-dlg img { display: block; max-width: 92vw; max-height: 82vh; width: auto; height: auto; margin: 0 auto; background: #fff; border: 1px solid var(--line); cursor: zoom-out; }
 .pp .pp-row input[type=text] { font: inherit; font-size: 14px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); max-width: 100%; }
 .pp .pp-askrow input[type=text] { font: inherit; font-size: 14px; min-height: 32px; padding: 2px 6px; border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); flex: 1 1 14em; min-width: 8em; }
 .pp .pp-askrow label { flex: 1 1 100%; }

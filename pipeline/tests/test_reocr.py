@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import intake  # noqa: E402
 from lib import glance  # noqa: E402
 from webapp import lang as LG, books as BK, newrun as NR, jobs  # noqa: E402
-from test_webapp import setup, settings  # noqa: E402,F401
+from test_webapp import setup, settings, app  # noqa: E402,F401
 from test_webapp_home import pdf_bytes  # noqa: E402
 
 
@@ -104,17 +104,18 @@ def test_the_reocr_stop_question(setup, monkeypatch):
     stopped_json(R)
     q = LG.question(s, str(R))
     assert LG.asks(str(R)) == 'reocr' and q['kind'] == 'reocr' and q['stopped'] and q['suggested'] is None
-    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and q['needs_name'] == LG.KEEP
+    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and 'needs_name' not in q   # Item 13: no name required at CJK stop
     assert len(q['choices']) > 1 and all(any(x in c[0] for x in LG.CJK) for c in q['choices'][1:])
-    assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'picture': True, 'image': False}]
+    assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'picture': True, 'script': None, 'image': False}]
+    assert not any('never guessed' in t for t in q['evidence']) and len(q['evidence']) == 2   # review 08 C2: no stale line, no script recorded
     (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
     assert LG.question(s, str(R))['found'][0]['image']
     assert 'pictures of text' in q['evidence'][1]
     assert LG.check(s, str(R), LG.KEEP) == 'Keep the Existing OCR Text'
     stopped_json(R, settings={'REOCR': True})                                  # stopped again after a re-OCR: not this question
     assert LG.question(s, str(R)) is None
-    B = setup / 'runs' / 'batches' / 'b1' / 'bk'; stopped_json(B)             # a batch's PDF: stopped with a CHECK, not asked
-    assert LG.question(s, str(B)) is None and not LG.asks(str(B))
+    B = setup / 'runs' / 'batches' / 'b1' / 'bk'; stopped_json(B)             # review 08 C6: a batch's PDF is asked too (on its row)
+    assert LG.question(s, str(B))['stopped'] and LG.asks(str(B)) == 'reocr'
 
 
 def test_the_reocr_stop_answer(setup, monkeypatch):
@@ -124,8 +125,37 @@ def test_the_reocr_stop_answer(setup, monkeypatch):
     key = BK.listing(s)[0]['key']
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
-    a = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng')
+    (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
+    a0 = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', confirmed=True)  # Item 13: succeeds without a name
+    assert a0['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'chi_tra+eng', 'REOCR': '1'}
+    k0 = json.loads((R / '_intake' / LG.STOP_ANSWER_FILE).read_text())
+    assert k0['answer'] == 'chi_tra+eng' and k0['by'] == '' and k0['when'] and k0['stop_pages'] == [3]
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng', [3])['answer'] == 'chi_tra+eng'
+    jobs.update(s['jobs'], a0['id'], status='failed', exit=3)
+    a = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', ' Kim  Lee', True)
     assert a['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'chi_tra+eng', 'REOCR': '1'} and 'read again' in a['what']
+    k = json.loads((R / '_intake' / LG.STOP_ANSWER_FILE).read_text())
+    assert k['answer'] == 'chi_tra+eng' and k['name'] == 'Chinese (Traditional) and English' and k['by'] == 'Kim Lee' and k['when'] and k['stop_pages'] == [3]
+    assert (R / '_intake' / 'cjk_page_3.png').exists()                         # review 08 C1: the page image stays for the rerun
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng')['by'] == 'Kim Lee'   # intake copies it into reocr_choice
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng', [3])['by'] == 'Kim Lee'
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng', [9]) is None         # review 10 nit: stop_pages must match
+    assert intake.stop_answer(str(R / '_intake'), 'jpn+eng') is None                  # only for the language it reads in
+    assert intake.stop_answer(str(R / '_intake'), None) is None
+
+
+def test_a_language_chosen_at_the_stop_shows_in_review_md_and_on_the_review_page(tmp_path):
+    """Review 08 C5: intake's reocr_choice (answer, pages, by, when) is named in review.md's intake rows and in the review
+    page's OCR Text section."""
+    from review import ocr as RO
+    it = {'status': 'done', 'reocr_choice': {'answer': 'jpn+eng', 'pages': [2, 3, 5], 'by': 'Kim Lee', 'when': '2026-12-04T10:00:00', 'stop_pages': [3]}}
+    w = RO.choice_words(it)
+    assert w == ('Kim Lee chose Japanese and English at intake on December 4, 2026, after a check read Chinese, Japanese or Korean '
+                 'characters on PDF 3 that the book\'s own OCR text lacked: the 3 pages with OCR text were read again in it ("Language of the Scanned Pages").')
+    assert RO.choice_words({'reocr_choice': {'answer': 'keep', 'pages': [3], 'by': 'Kim'}}) is None and RO.choice_words({}) is None
+    assert RO.choice_name('jpn_vert+jpn+eng') == 'Japanese and English'
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'report.py'), encoding='utf-8').read()   # report.py runs on import
+    assert "Language chosen at intake\\'s CJK stop (checklist 3.7)" in src and 'reocr_choice' in src
 
 
 def test_keep_at_the_cjk_stop(setup, monkeypatch):
@@ -138,16 +168,19 @@ def test_keep_at_the_cjk_stop(setup, monkeypatch):
     key = BK.listing(s)[0]['key']
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP)
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '   ')
-    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '  Kim   Lee ')
+    a0 = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, confirmed=True)        # Item 13: succeeds without a name
+    assert a0['env_set'] == {'ESTIMATE': '1', 'KEEP_CJK_PAGES': '3'}
+    k0 = json.loads((R / '_intake' / LG.CJK_KEEP_FILE).read_text())
+    assert k0['pages'] == [3] and k0['by'] == '' and k0['at']
+    jobs.update(s['jobs'], a0['id'], status='failed', exit=3)
+    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '  Kim   Lee ', True)
     assert a['env_set'] == {'ESTIMATE': '1', 'KEEP_CJK_PAGES': '3'} and 'kept on page 3' in a['what']
     k = json.loads((R / '_intake' / LG.CJK_KEEP_FILE).read_text())
     assert k['pages'] == [3] and k['by'] == 'Kim Lee' and k['at'] and k['counts'] == {'3': {'cjk_characters': 14, 'cjk_distinct': 12}}
     jobs.update(s['jobs'], a['id'], status='failed', exit=3)                  # stopped again on another page: both are kept
     stopped_json(R, settings={'REOCR': False, 'KEEP_CJK_PAGES': [3]}, ocr_layer_test={'cjk_on_images': {
         'pages': [9], 'cjk_characters': {'9': 30}, 'cjk_distinct': {'9': 21}, 'found_by': {'9': 'picture-like page'}}})
-    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim')
+    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim', True)
     assert a['env_set']['KEEP_CJK_PAGES'] == '3,9'
     k = json.loads((R / '_intake' / LG.CJK_KEEP_FILE).read_text())
     assert k['pages'] == [3, 9] and set(k['counts']) == {'3', '9'}
@@ -196,10 +229,10 @@ def test_a_language_answer_after_a_keep_keeps_the_pages(setup, monkeypatch):
     key = BK.listing(s)[0]['key']
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
-    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim'); jobs.update(s['jobs'], a['id'], status='failed', exit=3)
+    a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim', True); jobs.update(s['jobs'], a['id'], status='failed', exit=3)
     stopped_json(R, settings={'REOCR': False, 'KEEP_CJK_PAGES': [3]}, ocr_layer_test={'cjk_kept': {'pages': [3]}})   # stopped on the
     q = LG.question(s, str(R))                                                          # diacritics question instead
-    b = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng')
+    b = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', 'Kim', True)
     assert b['env_set']['KEEP_CJK_PAGES'] == '3' and b['env_set'].get('REOCR') == '1' and q['kind'] == 'reocr'
 
 
@@ -240,3 +273,247 @@ def test_a_keep_keeps_ocr_text_approval_required(tmp_path):
     sec = RO.section(str(R))
     f35 = next(p for p in sec['pages'] if p['page'] == 35)['findings']
     assert any('kept at the Chinese, Japanese or Korean check: 14 such characters' in x for x in f35)
+
+
+def test_both_answers_at_the_cjk_stop_on_the_batch_page(setup, monkeypatch):
+    """Review 08 C6: a batch PDF stopped for CJK its OCR text lacks is asked on its row: a language (with a name) goes into
+    ocr_langs.tsv with REOCR=1 and its estimate reads the pages again; Keep (with a name) puts its pages there and its estimate
+    carries KEEP_CJK_PAGES; "Use for All Waiting PDFs" leaves both to their rows; batch_api.sh reads the columns per PDF."""
+    from webapp import batches as BT
+    import subprocess
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn', 'chi_tra'])
+    s = settings(setup)
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    js = BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Spring')
+    for j in js: jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    B = setup / 'runs' / 'batches' / 'Spring'
+    stopped_json(B / 'a'); stopped_json(B / 'b')
+    st = BT.state(s, 'Spring')
+    assert sorted(st['asking']) == ['a', 'b'] and all(b['language']['stopped'] for b in st['books'])
+    with pytest.raises(ValueError, match="Choose on each one's row"): BT.answer_all(s, 'Spring', 'jpn+eng')   # each stopped PDF confirmed individually
+    j = BT.answer_language(s, 'Spring', 'a', 'jpn+eng', confirmed=True)            # Item 13: no name required
+    assert j['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'jpn+eng', 'REOCR': '1', 'RUN_DIR': str(B / 'a')}
+    assert json.loads((B / 'a' / '_intake' / LG.STOP_ANSWER_FILE).read_text())['when']
+    j = BT.answer_language(s, 'Spring', 'b', LG.KEEP, confirmed=True)
+    assert j['env_set'] == {'ESTIMATE': '1', 'ASK_LANG': '1', 'RUN_DIR': str(B / 'b'), 'KEEP_CJK_PAGES': '3'}
+    assert json.loads((B / 'b' / '_intake' / LG.CJK_KEEP_FILE).read_text())['at']
+    meta = json.load(open(BT.meta_path(s, 'Spring')))
+    assert meta['langs'] == {'a': 'jpn+eng'} and meta['reocr'] == {'a': True} and meta['keep'] == {'b': [3]}
+    rows = [l for l in (B / 'ocr_langs.tsv').read_text().splitlines() if not l.startswith('#')]
+    assert rows == ['a\tjpn+eng\t1\t-', 'b\t-\t-\t3']
+    jobs.update(s['jobs'], j['id'], status='done')
+    assert BT.estimate_job(s, 'Spring', next(b for b in meta['books'] if b['name'] == 'b'))['env_set']['KEEP_CJK_PAGES'] == '3'   # kept on later estimates
+    # batch_api.sh's per-PDF read of those rows (the same lines as in its each())
+    src = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'batch_api.sh'), encoding='utf-8').read()
+    i0 = src.index('if [[ -f $B/ocr_langs.tsv ]]; then while'); body = src[i0:src.index('fi', src.index('done < "$B/ocr_langs.tsv"')) + 2]
+    body = body.replace("$'" + '"' + "'" + '"' + "'\\t'" + '"' + "'" + '"' + "'", "$'\\t'")   # the bash -c quoting, undone
+    for name, want in (('a', 'L=jpn+eng R=1 K='), ('b', 'L= R= K=3'), ('c', 'L= R= K=')):
+        out = subprocess.run(['bash', '-c', 'unset OCR_LANG REOCR KEEP_CJK_PAGES; ' + body + '; echo "L=${OCR_LANG:-} R=${REOCR:-} K=${KEEP_CJK_PAGES:-}"'],
+                             env={**os.environ, 'B': str(B), 'name': name}, capture_output=True, text=True).stdout.strip()
+        assert out == want, (name, out)
+
+
+def test_the_stop_answer_needs_the_confirm_on_the_server(setup, monkeypatch):
+    """Review 10 F6: at intake's CJK stop nothing starts unless the request says the person confirmed in the dialog, on a
+    run's page and on a batch's row, for either answer; nothing is written before."""
+    from webapp import batches as BT
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn'])
+    s = settings(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book'))
+    j = NR.start_estimate(s, [], BK.listing(s)[0]['key'], 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
+    for lang in (LG.KEEP, 'jpn+eng'):
+        for c in (False, None, 'true', 1):
+            with pytest.raises(ValueError, match='Confirm your choice'): NR.answer_language(s, 'bk/First', str(R), lang, 'Kim', c)
+    assert not (R / '_intake' / LG.CJK_KEEP_FILE).exists() and not (R / '_intake' / LG.STOP_ANSWER_FILE).exists()
+    assert NR.answer_language(s, 'bk/First', str(R), 'jpn+eng', 'Kim', True)['env_set']['REOCR'] == '1'
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    js = BT.start(s, [], [b['key'] for b in BK.listing(s) if b['file'] in ('a.pdf', 'b.pdf')], 'Spring')
+    for j in js: jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    B = setup / 'runs' / 'batches' / 'Spring'; stopped_json(B / 'a')
+    with pytest.raises(ValueError, match='Confirm your choice'): BT.answer_language(s, 'Spring', 'a', LG.KEEP, 'Kim')
+    assert not (B / 'a' / '_intake' / LG.CJK_KEEP_FILE).exists() and 'keep' not in json.load(open(BT.meta_path(s, 'Spring')))
+
+
+def test_no_cjk_language_installed_at_the_stop(setup, monkeypatch):
+    """Review 10 F7: with no Chinese, Japanese or Korean installed the stop offers only "Keep the Existing OCR Text" and
+    says why; any other language is refused (English would leave OCR_LANG unset and record nothing)."""
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'mri'])
+    s = settings(setup)
+    (setup / 'uploads' / 'bk.pdf').write_bytes(pdf_bytes(1, 'A Book'))
+    j = NR.start_estimate(s, [], BK.listing(s)[0]['key'], 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
+    q = LG.question(s, str(R))
+    assert q['choices'] == [[LG.KEEP, 'Keep the Existing OCR Text']] and q['evidence'][-1] == LG.NO_CJK
+    with pytest.raises(ValueError, match='Choose a language'): NR.answer_language(s, 'bk/First', str(R), 'eng', 'Kim', True)
+    with pytest.raises(ValueError, match='none of these languages is installed'): LG.check_stop(q, 'eng', True)
+    with pytest.raises(ValueError, match='none of these languages is installed'): LG.check_stop(q, 'mri+eng', True)
+    LG.check_stop(q, 'jpn+eng', True); LG.check_stop(q, LG.KEEP, True); LG.check_stop({'kind': 'first'}, 'eng', False)   # not at the stop: not asked
+    assert NR.answer_language(s, 'bk/First', str(R), LG.KEEP, 'Kim', True)['env_set']['KEEP_CJK_PAGES'] == '3'
+
+
+def test_the_batch_answer_and_the_spend_start_share_one_lock(setup, monkeypatch):
+    """Review 10 F8: a PDF's answer holds the batch's lock from its first read to its estimate job, and the batch's spend
+    start takes the same lock, so it can't read ocr_langs.tsv between the answer's files."""
+    import threading, time
+    from webapp import batches as BT
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn'])
+    s = settings(setup)
+    for n in ('a', 'b'): (setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}'))
+    js = BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Spring')
+    for j in js: jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    stopped_json(setup / 'runs' / 'batches' / 'Spring' / 'a')
+    seen = []
+    real = LG.record_stop_answer
+    def slow(*a):
+        seen.append('answer in'); time.sleep(0.4); real(*a); seen.append('answer out')
+    monkeypatch.setattr(LG, 'record_stop_answer', slow)
+    monkeypatch.setattr(BT, '_spend', lambda s_, l_, b_: seen.append('spend'))
+    t = threading.Thread(target=BT.answer_language, args=(s, 'Spring', 'a', 'jpn+eng', 'Kim', True)); t.start()
+    while not seen: time.sleep(0.01)
+    BT.spend(s, 'Spring', {}); t.join()
+    assert seen == ['answer in', 'answer out', 'spend']
+    import inspect
+    assert 'with meta_lock(s, label):' in inspect.getsource(BT.answer_language).split('LG.question')[0]
+
+
+def test_a_post_without_the_confirm_is_refused(app):
+    """Review 10 F6: the route itself refuses the stop's answer without confirmed: true (a page's dialog can be skipped)."""
+    from test_webapp import get
+    port, t = app['port'], app['t']
+    R = t / 'runs' / 'bk' / 'Stopped'; stopped_json(R)
+    def post(body):
+        st, b, _ = get(port, '/api/run/bk/Stopped/language', method='POST', headers={'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{port}'}, body=json.dumps(body))
+        return st, json.loads(b or b'{}')
+    assert post({'lang': LG.KEEP, 'by': 'Kim'}) == (409, {'error': LG.NOT_CONFIRMED})
+    assert post({'lang': LG.KEEP, 'by': 'Kim', 'confirmed': 'yes'}) == (409, {'error': LG.NOT_CONFIRMED})
+    st, b = post({'lang': LG.KEEP, 'by': 'Kim', 'confirmed': True})      # past the confirm: no estimate job to carry it here
+    assert st == 409 and b['error'] != LG.NOT_CONFIRMED and 'home page' in b['error']
+    assert not (R / '_intake' / LG.CJK_KEEP_FILE).exists()
+
+
+def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
+    """Part B (Items 9–15): ai-lang-page-N.jpg route serves up to 4 sampled pages only; UI/CSS/JS copy matches spec."""
+    from test_webapp import get
+    from lib import ocrlang
+    port, t = app['port'], app['t']
+    R = t / 'runs' / 'bk' / 'Stopped4'
+    stopped_json(R)
+    pdir = R / '_intake' / ocrlang.PAGES_DIR
+    pdir.mkdir(parents=True)
+    for pg in (3, 7, 12, 20, 25):
+        (pdir / f'p{pg}.jpg').write_bytes(b'\xff\xd8\xff\xe0TESTJPG')
+    (R / '_intake' / ocrlang.SAVED).write_text(json.dumps({
+        'outcome': 'done', 'pdf_sha256': 'x', 'lang': 'jpn+eng', 'pages': [3, 7, 12, 20],
+        'reason': 'Vertical Japanese text.', 'cost_usd': 0.015,
+    }), encoding='utf-8')
+    # Sampled pages return 200; unsampled page (25) returns 404
+    for pg in (3, 7, 12, 20):
+        st, body, hdr = get(port, f'/run/bk/Stopped4/ai-lang-page-{pg}.jpg')
+        assert st == 200 and body.startswith(b'\xff\xd8\xff\xe0') and hdr.get('Content-Type') == 'image/jpeg'
+    st404, _, _ = get(port, '/run/bk/Stopped4/ai-lang-page-25.jpg')
+    assert st404 == 404
+    # ai_sampled_pages caps at 4
+    samp = LG.ai_sampled_pages(str(R), [3, 7, 12, 20, 25])
+    assert len(samp) == 4 and all(x['image'] for x in samp)
+
+    # Check Items 9–15 in panel.js, panel.css, batch.js
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    panel = open(os.path.join(here, 'webapp', 'panel.js'), encoding='utf-8').read()
+    css = open(os.path.join(here, 'webapp', 'panel.css'), encoding='utf-8').read()
+    batch = open(os.path.join(here, 'webapp', 'batch.js'), encoding='utf-8').read()
+    # Item 9: primary style + 2px margin-top
+    assert 'class="pp-primary" id="pp-ai-lang"' in panel
+    assert '#pp-ai-lang { margin-top: 2px; }' in css
+    # Visual pass item 2: <select> text sits 1px higher / visually centered
+    assert 'line-height: 1.3; min-height: 32px; padding: 1px 6px 3px;' in css
+    # Visual pass item 3: leveled thumbnails, captions underneath, PDF N (printed page X), click-to-zoom modal
+    assert 'function pdfPageCite(pg, label)' in panel and 'PDF ' in panel and ' (printed page ' in panel
+    assert ': sampled page.' not in panel
+    assert 'function openZoom(src, cap, opener)' in panel and 'pp-zoom-dlg' in panel and 'pp-zoom-dlg' in css
+    assert 'pp-zoom-close' not in panel
+    assert 'max-width: min(760px, 85vw); white-space: normal; overflow-wrap: break-word;' in css
+    assert 'object-fit: contain; object-position: top center;' in css
+    assert "items.push('<li>' + imgHtml + '<p>' + esc(cap) + '</p></li>');" in panel
+    # Visual pass item 4: updated CJK-stop intro, helper wording, and post-AI verdict line
+    for js in (panel, batch):
+        assert 'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are.' in js
+        assert 'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' in js
+        assert 'Choosing a language re-runs OCR on ' in js
+        assert 'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".' in js
+        assert '"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\\\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).' in js
+        assert 'A language:' not in js
+        assert 'Either answer requires your name' not in js
+    # Post-AI verdict line strips trailing period and joins with ", check before selecting"
+    assert "replace(/\\.+\\s*$/, '')" in panel
+    assert ', check before selecting "Continue." AI\\\'s Verdict: ' in panel
+    # Item 12: cjkPreviewList renders up to 4 thumbnails
+    assert 'function cjkPreviewList(q)' in panel and 'ai-lang-page-' in panel
+    # Item 13: no Your Name input in langCard/batch CJK stop, but unrelated dialogs keep theirs
+    assert 'q.needs_name' not in panel and "id + '-by'" not in panel
+    assert 'pp-clear-by' in panel and 'pp-without-by' in panel
+    # Item 14: scrollbar-gutter: stable + Re-run OCR? / Re-run OCR
+    assert 'html { scrollbar-gutter: stable; }' in css
+    for js in (panel, batch):
+        assert "'Re-run OCR?'" in js and "'Re-run OCR'" in js
+        assert 'Read the Pages Again' not in js
+    # Item 15: CJK pages + no Counted Toward This PDF
+    assert "' CJK'" in panel and "' Hawaiian and CJK'" in panel
+    assert 'Counted Toward This PDF' not in panel
+
+
+def test_cjk_stop_immediate_four_previews_with_printed_labels_and_zoom_route(app, monkeypatch):
+    """Visual pass item 3: CJK stop returns up to 4 preview pages immediately (before Suggest Language with AI),
+    attaches printed page labels when they differ from PDF page numbers, and serves /preview-page-N.jpg."""
+    from test_webapp import get
+    port, t = app['port'], app['t']
+    s = settings(t)
+    monkeypatch.setattr(BK, 'installed_langs', lambda s_: ['eng', 'jpn', 'chi_tra'])
+
+    # 8-page PDF with /PageLabels: PDF 1-4 -> roman i..iv, PDF 5-8 -> decimal 1..4
+    pdf_path = t / 'uploads' / 'labeled.pdf'
+    pdf = pikepdf.new()
+    for _ in range(8):
+        pdf.add_blank_page(page_size=(300, 400))
+    pdf.Root.PageLabels = pikepdf.Dictionary(Nums=pikepdf.Array([
+        0, pikepdf.Dictionary(S=pikepdf.Name.r, St=1),
+        4, pikepdf.Dictionary(S=pikepdf.Name.D, St=1),
+    ]))
+    pdf.save(str(pdf_path))
+    pdf.close()
+
+    key = BK.listing(s)[0]['key']
+    j = NR.start_estimate(s, [], key, 'Labeled')
+    jobs.update(s['jobs'], j['id'], status='failed', exit=3)
+    R = t / 'runs' / 'labeled' / 'Labeled'
+    stopped_json(
+        R,
+        triage={'counts': {'ocr-layer': 8}, 'pages': {'ocr-layer': [1, 2, 3, 4, 5, 6, 7, 8]}},
+    )
+    q = LG.question(s, str(R))
+    assert q and q.get('preview') and len(q['preview']) == 4
+    assert 'The check reads Chinese, Japanese or Korean characters' in q['evidence'][0]
+    assert q['found'][0]['page'] == 3 and q['found'][0]['label'] == 'iii'
+    by_pg = {x['page']: x for x in q['preview']}
+    # Neighbor-based page picking around flagged page 3 -> [1, 2, 3, 4]
+    assert sorted(by_pg) == [1, 2, 3, 4]
+    assert by_pg[3]['label'] == 'iii' and by_pg[3]['src'] == 'preview-page-3.jpg'
+    # Verify neighbor picking on a 260-page book flagged at 137 matches AI search neighbors [135, 136, 137, 138]
+    assert LG._pick_neighbor_pages([137], list(range(1, 261)), n=4) == [135, 136, 137, 138]
+    # Fetch all 4 preview pages concurrently to verify pypdfium2 thread safety and valid JPEG bytes
+    import concurrent.futures, io
+    from PIL import Image
+    def fetch_one(pg):
+        return pg, get(port, f'/run/labeled/Labeled/preview-page-{pg}.jpg')
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(fetch_one, [x['page'] for x in q['preview']]))
+    for pg, (st, body, hdr) in results:
+        assert st == 200 and body.startswith(b'\xff\xd8\xff') and hdr.get('Content-Type') == 'image/jpeg', pg
+        im = Image.open(io.BytesIO(body))
+        im.verify()
+    # Non-sampled page returns 404
+    not_picked = next(p for p in range(1, 9) if p not in by_pg)
+    st404, _, _ = get(port, f'/run/labeled/Labeled/preview-page-{not_picked}.jpg')
+    assert st404 == 404
+
+

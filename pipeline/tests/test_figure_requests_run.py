@@ -192,7 +192,8 @@ def test_a_live_run_sends_the_figure_requests_and_merges_them(book, tmp_path, mo
     monkeypatch.setattr(sys, 'argv', ['decide.py', str(book[1]), str(R), '--figure-probe', '5'])
     monkeypatch.chdir(HERE)
     runpy.run_path(os.path.join(HERE, 'decide.py'), run_name='__main__')
-    assert [(c['first'], c['n']) for c in calls] == [(True, 100), (False, 30), (False, 30), (False, 5)]
+    seen = [(c['first'], c['n']) for c in calls]
+    assert seen[0] == (True, 100) and sorted(seen[1:]) == sorted([(False, 30), (False, 30), (False, 5)])
     assert all(c['auth'] == 'Bearer test-not-a-key' for c in calls) and [c['max_tokens'] for c in calls[1:]] == [32000] * 3
     assert all('NoSuchStyle' not in c['data'] for c in calls[1:])                # the context comes from the validated first reply
     run = json.load(open(R / 'run.json')); wo = json.load(open(R / 'workorder.json')); val = json.load(open(R / 'validation.json'))

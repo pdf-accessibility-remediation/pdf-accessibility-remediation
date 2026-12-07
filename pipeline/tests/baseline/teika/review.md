@@ -381,6 +381,8 @@ Each one:
 | split words: word joined inside a line (spoken text) | 1648 |
 | hyphens: word joined across a line end (spoken text) | 1274 |
 | spoken text: placed on the corrected words | 12 |
+| back matter: bibliography entry tagged BibEntry | 225 |
+| back matter: index wrapped in Index | 2 |
 | tag tree index: entries repaired | 2 |
 | tab order: /Tabs /S set on pages with annotations | 194 |
 

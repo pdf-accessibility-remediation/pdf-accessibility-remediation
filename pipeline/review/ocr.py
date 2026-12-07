@@ -383,6 +383,20 @@ def plain_reason(t):
     if t.get('marks'): return 'a new OCR reading missed the accent marks that the book\'s OCR text has, so the two cannot be compared fairly'
     return r.replace('in the OCR layer', 'in its OCR text').replace('Greek letters', 'Greek letters on it')
 
+def choice_name(code):
+    """An OCR language setting (e.g. jpn+eng) by name ("Japanese and English"); codes with no name are left out."""
+    return and_list([n for n in ((NAMES | LATIN_NAMES).get(c) for c in dict.fromkeys(x.replace('_vert', '') for x in str(code or '').split('+') if x)) if n])
+
+def choice_words(intake):
+    """Review 08 C5: the language a person chose at intake's CJK stop (intake.json reocr_choice), in plain words; None for
+    no choice or a Keep (layer_words says that one)."""
+    rc = intake.get('reocr_choice') or {}
+    if not rc.get('answer') or rc['answer'] == 'keep': return None
+    n, sp = len(rc.get('pages') or []), rc.get('stop_pages') or []
+    return (f'{rc.get("by") or "A person"} chose {choice_name(rc["answer"]) or "a language"} at intake' + (f' on {_day(rc.get("when"))}' if rc.get('when') else '')
+            + (f', after a check read Chinese, Japanese or Korean characters on PDF {and_list([str(p) for p in sp])} that the book\'s own OCR text lacked' if sp else '')
+            + f': the {n} page{"" if n == 1 else "s"} with OCR text {"was" if n == 1 else "were"} read again in it ("Language of the Scanned Pages").')
+
 def layer_words(ol):
     """The intro's sentence on a flagged existing OCR layer (the review.md wording, ocr_layer_finding, stays as it is)."""
     scored, sample, v = ol.get('scored'), ol.get('sample'), ol.get('verdict')
@@ -489,6 +503,7 @@ def section(R, digest=None, wo=None):
         what.append(f'During intake, OCR added text to {len(added)} page{"s" if len(added) != 1 else ""}'
                     + (f', read as {and_list(names)}' if names else '') + '.')
     if flagged: what.append(layer_words(ol))
+    if choice_words(intake): what.append(choice_words(intake))   # review 08 C5
     pics = o.get('image_pages_without_text') or []
     if pics:
         shown = pics[:12] + ([f'{len(pics) - 12} more'] if len(pics) > 12 else [])

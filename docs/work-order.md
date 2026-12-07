@@ -211,6 +211,163 @@ so no reviewer's approval is needed.
   time on one (2,221 words) and 5.5% on another, since nearly every such page is already checked for line-end
   pairs.
 
+### Bibliography entries and the index
+
+A book's bibliography entries are tagged `BibEntry` and its index is grouped in one `Index` (#209 (Executor: recognize Index
+and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x structure), on every book, by `apply.py`
+`fix_backmatter()` with `lib/backmatter.py`. No AI decides it, and no text or page changes: only tags are added.
+- **Where they go:** a `BibEntry` inside each entry's `P` (or `LBody`), holding what the entry held (`P > BibEntry`,
+  `L > LI > LBody > BibEntry`); an `Index` under the section, page container or Document that holds the index, around its
+  heading, letter headings and entries (`Index > H1 + P …`, or `Index > Art, Art …` when each page is its own container).
+  An index that begins inside a section also holding the last chapter or the bibliography gets its `Index` there, around
+  its own part only, and a second one around the containers after it (no more than four places; the other text stays
+  where it is, outside). A part the publisher already tagged `Index` is left as it is, never nested.
+  Both forms passed veraPDF's WCAG and PDF/UA-1 profiles on a test file (handoff/209-index-bib-and-211-ai-lang/01 §1.2).
+- **Found two ways.** By the publisher's style names mapped to `P` (`BIB`, `BIBUL`, `dev_pbib`; `IX`, `IXA`, `index`,
+  `dev_p.index`), confirmed by the entries' shape; chapter-end "Works Cited" sections count too. Otherwise by a heading
+  ("Bibliography", "References", "Works Cited", "Index", "Index to Loanwords", …) and the shape of what follows it: a
+  bibliography needs at least 4 entries, 35% of them with a year (old-style figures in the Private Use Area read as digits),
+  a repeat-author dash or a publisher, and entries 800 characters long at most (median); a shorter one counts only under a
+  heading that reads exactly "Works Cited", "References" or "Bibliography", with every entry a citation that lines up (a
+  chapter's two or three works cited); an index needs at least 8 entries,
+  30% of them with page numbers or "See", 160 characters long at most (mean).
+- **Refused, nothing tagged in that section:** an index heading in the first 15% of pages, or any heading on the work
+  order's contents pages (a contents line such as "Index: Tools to Use xv"; a chapter-end "Works Cited" early in the book
+  still counts), too few entries, too little of the shape, prose-length paragraphs
+  under "References", entries that don't line up with the printed ones (below), an index that shares a container other
+  than a section with other text, or an entry whose content can't move. Each refusal
+  is listed with its reason in `record.json`'s `apply.backmatter.refused`. An entry with spoken or alternate text, or with
+  fewer than 3 letters (a lone year or page number the auto-tagger cut off), is left as it is.
+- Headings are read with spaces from gaps, and with spaces optional ("IndextoLoanwords" when each word is its own run). A
+  paragraph or heading tag that reads like a heading with a page number beside it ("336 Works Cited", "422 Index" tagged
+  `H1` by an auto-tagger) is a running head: never a heading and never an entry, so it neither splits the section nor gets
+  a `BibEntry`.
+- **Running heads an auto-tagger split in two.** On scanned books the auto-tagger may keep each page's running head as a
+  heading ("INDEX") and its page number as a heading of its own ("1737"). Inside a section, the section's own heading
+  repeated on a later page continues the section (also shortened: "Bibliography" over a "Selected Bibliography"; and when
+  the section is refused, those repeats never start a section of their own), and a heading that holds only numbers (a page number, OCR'd "18 13", or
+  page references "459,480-485") never ends one; inside an index, neither does an entry tagged as a heading ("ambigua, 8,
+  811": a comma, then a number at the end), nor a short heading with a number at the top of a page, above its entries,
+  when the index goes on below it (an OCR'd running head such as "ln~x 418"), nor any other heading when the index's own
+  heading repeats by the end of the next page with entries holding page references on the way (a main entry such as
+  "Tree" tagged as a heading). That repeat may also be a running head with its page number ("102 INDEX") atop the
+  heading's page or the next, though such running heads are otherwise left out. So one printed index is one `Index`, not one per page (a 511-page book of the
+  #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
+  section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it. A
+  bibliography's heading repeated continues it only at the top of the page right after its last entry; and a
+  bibliography ends before three entries in a row that don't read as part of a list (`cites_like`). An entry reads as
+  one when it opens as an entry does: its author, a name in Unicode letters (with an optional ʻokina or particle such as
+  "de", "von", "al-") then an initial or a given name ("Smith, J.", "ʻĪʻī, John Papa.", "Ōta, Kenji.", "de Certeau,
+  Michel.", "Hawaii State Archives, Honolulu."; never "However, the …" or "Thus, Hawaii was …"), two names ("Smith and
+  Jones,"), an author in East Asian order with CJK characters ("Wang Guowei 王國維. 1920.", "王國維. 1920."), a corporate
+  author ending in a period before a year ("United States Department of Agriculture. 1950."), a repeated author's dash,
+  a work led by its year, a year alone, or a list label; or when it is a short piece
+  of one (200 characters at most: an auto-tagger's turnover line, "Honolulu: University of Hawaiʻi Press.", or a
+  journal's volume and pages such as "22:249-270": an OCR layer may put a work's year, title and pages in paragraphs of
+  their own) with a year, a publisher or a citation's words, or a longer merged paragraph (up to 1,200 characters: an
+  auto-tagger's paragraph joining a turnover line with the next entries) carrying publisher or journal structure
+  (`CITE` or `VOL_PAGES`), with no in-text citation ("Linnekin (1990: 45)",
+  "(Merry 2000: 112)") and no prose verb ("was annexed"). A bare year or citation's words inside running prose never count, so an
+  author-date book's next chapter, whose paragraphs cite sources, does not keep the list going. A paragraph that reads
+  as the next chapter's title ends the list at once: "Chapter 3 …", "Part II", or a short line with no closing period,
+  balanced parentheses and a title ending that opens no entry and is followed by a paragraph that reads as prose (an in-text citation, a prose verb, or a
+  paragraph over 200 characters that does not open as an entry; a subheading inside the list such as "Hawaiian-Language
+  Sources" or "Primary Sources" has entries after it, not prose). So when an auto-tagger leaves the next chapter's title a paragraph, that
+  chapter's body is never taken into the list above it. Inside a bibliography, a heading that is part of its entries never ends it: an
+  author's name with initials, also after the page's running head ("Frey, R.", "Cresson, E.T., Jr.", "Bibliography 705
+  Basden, E. B."), or a piece of a citation ("833: 1-2.").
+- **Section ends checked on the surveyor's testing ground (tg209b, seven faults).** A running head with its page number
+  and a period first ("352. Index") is a running head too, so it doesn't split the index. Inside an index, a heading that
+  holds only page references with a note number ("435 (n. 36)", an entry's last line) never ends it. An OCR'd index heading one letter off
+  ("Indi ex", "lndex": five or six letters, one edit from "index", with no digits and hardly anything else) is the
+  index's heading, and repeats of it continue the section; a turnover line of page references that holds the word
+  ("442, 444; index, 342, 387") is not. An index named with a qualifier ("Systematic Index", "Name and Subject Index": a qualifier from a fixed list, so
+  "Consumer Price Index" is none) is found like any other. Inside a bibliography, a heading at the top of a page that reads as the book's running head with its
+  page number ("444 Mental Health Research in …") doesn't end the list when citations led by an author follow it. A
+  colophon or "Production Notes" whose title an OCR layer prefixed with a stray digit or ornament ("0 Production Notes")
+  still ends an index. A heading between an index's own heading and its first entry, on the same page, with entries
+  below that read as index entries, is a credit line or subtitle ("PREPARED BY …" tagged `H2` under an "Index" set as a
+  paragraph), never the index's end.
+- **Where the back matter ends.** A title of what follows it ends a section, as a heading of any level or as a short
+  paragraph at the top of its page: "About the Author(s)", "Contributors" ("Notes on Contributors"), "Colophon",
+  "Production Note", "Other Books in the Series", or a publisher's series list ("… Monograph Series"). Without it, an index at the end of a book
+  took in the author's note and the series list after it. Inside an index such a title ends it only when no page
+  references follow on the rest of its page (or, at a page's end, in the first five entries of the next): an index entry
+  such as "… Reprint Series" or "Contributors" at the top of a page is an entry, not the index's end. A heading-like line that ends on a small word ("Index of all
+  Grants Issued by the", the first line of a title in an index of titles) is not a heading, so it never starts a second
+  index.
+- **Entries must line up with the printed ones.** A bibliography's hanging indent shows where each entry begins: a line at
+  the column's left margin starts one, an indented line continues it (with two indent steps, as in an author-date list,
+  both continue it; a list item's label is read with its body, so a number on the margin starts the item). Each
+  paragraph is checked against that: it must
+  begin at the margin, hold no further line at the margin, and the next paragraph must begin at the margin too. Only such
+  paragraphs get a `BibEntry`, so none ever holds part of an entry, or the end of one and the start of the next. When fewer
+  than 90% line up (common on auto-tagged intakes, whose paragraphs follow the lines rather than the entries), the whole
+  section is refused (`entries_not_aligned`, with the counts). Trailing paragraphs that don't hang, or that read as a
+  contributor's note ("… is a professor of …", "Name, PhD, …"), are left out of the section; when that leaves fewer than
+  four entries of what were four or more citations (a numbered list whose items don't hang; a paragraph left out counts
+  as a citation only when it opens with an author and a comma, or the repeated author's dash, so contributors' notes
+  never do), the section is refused (`entries_not_aligned`), not taken as a short one. A bibliography set with its
+  first lines indented, or with no indent at all, can't be read this way and is refused. A short line between two
+  entries with no digit and no closing period, after an entry that ends with a period ("Published Sources cited in
+  Western languages"), is a subheading, whatever its indent: it is left out of the check, never wrapped, and the entry
+  above it counts as complete.
+- **Entries rebuilt from the lines.** When the paragraphs don't follow the printed entries (a bibliography refused
+  `entries_not_aligned`, or an index whose paragraphs each hold many entries: an auto-tagger's), the section's lines are
+  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's, the page's top and foot lines (a heading over both columns, a page number under them) not counted; a line set across the gutter stays one line, in the column where it starts): a
+  bibliography entry starts at a line on its column's margin and runs through the lines indented under it; an index
+  main entry starts on the margin, a subentry one indent step in, and turnover lines a further step (with a single
+  step, an indented line after one that ends on a page reference is a subentry, else a turnover). A scanned page column
+  set at a slant (its left edges drifting down the page) is measured along its slope: the slope, up to 3 points per 100,
+  that brings at least 3 more of its lines onto one margin than the column as it is. Each printed entry
+  then becomes one paragraph of its own (main entries and subentries alike, all under the one `Index`), at the place of
+  the paragraph it starts in, with the marked content moved, never changed (a run, annotation or tag with no page of its
+  own, moved under a paragraph set on another page, is given its page); a paragraph left empty is removed, and the
+  section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
+  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it. An author-date list (the author on the margin, each work one step in and led by its year, its
+  turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
+  12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
+  the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
+  "1969d.", "trans. (1967)") starts an entry and counts as lined up; so does an indented line that opens with the lost
+  dash's period ('. "The Dynamics of …"', at any step; an ellipsis doesn't count). In a hanging-indent list with two indent steps
+  where more lines sit at the second (the turnovers, with a list set less deeply in elsewhere in the section), the
+  second step is the turnovers': its lines line up and continue their entry, year-led or not. When the authors' names are tagged as headings, a line left of the years' column
+  is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
+  an entry. A page whose content order goes back up the page (an OCR layer written column by column), or goes back to a column after a later one (a layer that alternates between the columns a few lines at a time), is read top to
+  bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry. A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
+  set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
+  the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
+  and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
+  then taken in, and must be in the section planned again), the items hold only labels and bodies, nothing in it carries
+  spoken text, alt text, an ID a table's header cells name, or a second language, and every part of it moves (else the section stays as it was, the
+  reason recorded: `list_items`, `list_shape`, `list_spoken_text`, `list_languages`, `list_outside_section`,
+  `list_cannot_move`). A list the work order flattened (its list and item tags made `Div`, its labels `Span`) is read
+  as the list it was and taken apart the same way, so a label's text moves with its entry; one that doesn't qualify
+  is rebuilt paragraph by paragraph, as before, and refuses nothing. Before anything is written: every run that moves and is drawn inside a form must have a form whose tag-tree index entry can be set (a form drawn from one place, with `/StructParents`), as every other move checks (else `stm_refusal`, nothing moved); at least 90% of the lines must sit on the margin or an indent
+  step, an entry read longer than 12 lines (45 in an index, where a run-in entry may fill a column; its lines misread) keeps its old paragraphs and counts against the 10% below,
+  and the book is planned again with the rebuilt paragraphs in place, which must
+  then take the section (the same count, signal and length tests as any section; a rebuilt paragraph counts as lined up,
+  since the read placed it) and tag every rebuilt entry (in a bibliography: give each a `BibEntry`). Two exceptions: a
+  paragraph after the section's last entry that reads as a contributor's note stays a plain paragraph, and a few entries
+  the re-plan leaves untagged (a year alone, a subheading read as an entry) stay plain paragraphs too, counted with the
+  entries not moved under the same 10% and recorded (`not_tagged`, `not_tagged_entries` with why). An entry whose run also holds part of
+  another entry keeps its old paragraph, with that other entry; past 10% of the entries, nothing is written. What was
+  rebuilt is listed in `record.json`'s `apply.backmatter.rebuilt` (paragraphs before, entries after, lines, the share that
+  fit, entries not moved, lists taken apart, `layout: author-date`); a rebuild tried and refused adds `rebuild` (its reason) to the section's refusal; `section_cut` lists the first entries left untagged (a section written lists all of them, `not_tagged_entries`), each with why: `outside_section`, `too_short` (under 3 letters), `before_first_citation` or `not_lined_up`.
+  `APPLY_BACKMATTER_REBUILD=off` leaves the paragraphs as they are. `verify.py` reads each rebuilt section again from
+  the result's own characters and tag tree (the page's own content and every form XObject's, as most collection books
+  and OCRmyPDF's layer draw their text in one), from the first entry tag to the last: every printed entry must sit wholly in
+  one entry tag, no tag may hold two, and no run may be held twice. apply's record is not taken on trust: it lists every
+  entry not moved (`cannot_move_entries`) and every entry the re-plan left untagged (`not_tagged_entries`), each with
+  its page and opening text, and each entry verify finds in no entry tag must match one of them by page and opening
+  text; no more than 10% of the entries verify reads may be loose; and an entry tag whose runs give no characters, or
+  a section whose entry tags give no printed entry at all, is a problem (a reading blind spot). Each failure is a
+  back-matter problem. A record written before those lists is checked by count only.
+- It runs after every Span is written (language tags, line-end pairs, split words, spoken text), so those stay inside the
+  entry, now under its `BibEntry`. `verify.py`'s `backmatter` section counts the `BibEntry` and `Index` tags and checks
+  where each sits (for information: not one of the five safety checks); it compares its counts with apply's only when the
+  original held no `BibEntry` or `Index` tags of its own. `APPLY_BACKMATTER=off` turns the step off.
+
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.

@@ -13,7 +13,7 @@ A batch runs several PDFs together, with one estimate and one "Start Remediation
 
 1. **Select two or more PDFs** on the home page and choose **New Batch**. A pop-up like New Run's opens, with **Batch Name** (required), **Get the Estimates**, **Save Batch for Later** and **Cancel**. A batch holds up to 50 PDFs; more is refused: "A batch can hold up to 50 PDFs. Split them into two batches".
 2. **Get the Estimates** moves each PDF into its own folder in the batch, and queues one free estimate per PDF.
-3. **Language of the Scanned Pages:** a PDF whose pages need OCR stops with the same question on its own row of the batch page; the other PDFs go on. The batch can start once every one is answered.
+3. **Language of the Scanned Pages:** a PDF whose pages need OCR stops with the same question on its own row of the batch page; the other PDFs go on. The batch can start once every one is answered. A PDF stopped for Chinese, Japanese or Korean text its OCR text lacks is asked there too, with its pages' images, "Your Name" and a confirm ([The home page](home-runs.md#language-of-the-scanned-pages)); "Use for All Waiting PDFs" leaves it to its own row.
 4. **The batch page** shows the batch's state, its costs, the PDFs that stopped and need a person (not sent), **Start Remediation**, the total cost, and the batch dashboard (see [The batch page](#the-batch-page)).
 5. **Start Remediation** sends the batch. It estimates again (intake and audits reused) and refuses on its own when over the limit.
 6. **Every PDF stops for review.** The batch page then says how many wait, and each PDF's page offers **Open the Review Page**, even while the batch still runs. Its "Finish Review" applies that PDF and writes the batch's summary again after.

@@ -1,7 +1,8 @@
 """Verify work/remediated.pdf against the original. Read-only."""
-import sys, json, re, collections
+import sys, json, re, collections, difflib
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
+from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
@@ -19,38 +20,109 @@ _alog = json.load(open(B + '.log.json')) if os.path.exists(B + '.log.json') else
 FONTMAP = {(x['font'], x['old']): x['new'] for x in (_alog.get('font_maps') or {}).get('for_verify') or []}
 def _as_fixed(c): return FONTMAP.get((c.get('fontname'), c['text']), c['text'])     # the original's text with those corrections
 REWRITES = {int(k): v for k, v in (_alog.get('ocr_text_rewritten') or {}).items()}   # OCR words apply.py rewrote to their printed spelling (#49)
+REWRITE_AT = {int(k): v for k, v in (_alog.get('ocr_text_rewritten_at') or {}).items()}   # review 10 F10: per pair, [stream, MCID] of the run it was written in
+ADDED = {int(k): v for k, v in (_alog.get('ocr_text_added') or {}).items()}   # #215: words the OCR missed, written in the gap after an OCR word;
+                                                   # each is in that word's REWRITES pair (its marked content reads both), checked as one
 def _rewritten(pno, ca, cb):
-    """True when the page's characters cb differ from ca only by the logged rewrites: each OCR word is its own marked
-    content (an MCID), so the words are compared one by one, and every word that changed must be one of the page's
-    logged [old, new] pairs, each used once. Text outside marked content must be unchanged."""
-    def words(cs, fix):
+    """True when the page's characters cb differ from ca only by the page's logged rewrites (#49, #173, #215): the one
+    check is _rewritten_in_order."""
+    return _rewritten_in_order(pno, ca, cb)
+def _rewritten_word_edge(s, start, end, run_ids=None):
+    """True when s[start:end] does not split a non-CJK alphabetic word inside one run (review 12 §0b: 'the' -> 'thé'
+    must not match inside 'therapist', while touching runs ('MEE' then 'XY') and CJK characters stay allowed)."""
+    def _aw(ch):
+        return ch.isalpha() and not ('\u3000' <= ch <= '\u9fff' or '\uac00' <= ch <= '\ud7af' or '\uf900' <= ch <= '\ufaff'
+                                     or '\U00020000' <= ch <= '\U0003134f')
+    if start > 0 and (run_ids is None or run_ids[start] == run_ids[start - 1]) and _aw(s[start - 1]) and _aw(s[start]):
+        return False
+    if end < len(s) and (run_ids is None or run_ids[end] == run_ids[end - 1]) and _aw(s[end - 1]) and _aw(s[end]):
+        return False
+    return True
+def _rewritten_find(txt, pos, o, start, subs):
+    """Find o in txt starting at `start`, at character boundaries and non-CJK word edges, not overlapping `subs`."""
+    k = start
+    while True:
+        k = txt.find(o, k)
+        if k < 0: return -1
+        first, last = pos[k], pos[k + len(o) - 1]
+        char_ok = not ((k and pos[k - 1] == first) or (k + len(o) < len(pos) and pos[k + len(o)] == last))
+        if char_ok and _rewritten_word_edge(txt, k, k + len(o)) and not any(i in subs for i in range(first, last + 1)):
+            return k
+        k += 1
+def _rewritten_fits(a, b, left, run_ids=None, max_steps=200000):
+    """b is a with some of the pairs in left ({(old, new): count}) made, each at most its count, at places that don't
+    overlap and respect non-CJK word edges inside a run, in any order; every other character, spaces too, the same."""
+    steps = [0]
+    def go(i, j):
+        while True:
+            if i == len(a): return j == len(b)
+            for (o, n), v in list(left.items()):
+                if v and o and a.startswith(o, i) and b.startswith(n, j) and _rewritten_word_edge(a, i, i + len(o), run_ids):
+                    steps[0] += 1
+                    if steps[0] > max_steps: return False
+                    left[(o, n)] -= 1
+                    if go(i + len(o), j + len(n)): return True
+                    left[(o, n)] += 1
+            if j < len(b) and a[i] == b[j]: i += 1; j += 1; continue
+            return False
+    return go(0, 0)
+def _rewritten_unplaced(pairs, ca, cb):
+    """A log with no places (written before ocr_text_rewritten_at). On a page whose runs are unchanged (the same runs, the
+    same text outside them) each run that changed must be its own text with some of the page's pairs made in it; else
+    the whole page's text must be the original's with some of them made. Each pair once, every space kept, in any order
+    (two steps on one page logged their pairs out of drawing order: Sample T38's old outputs)."""
+    def split(cs, fix):
         w, rest = collections.defaultdict(str), ''
         for c in cs:
-            t = fix(c)
-            if c.get('mcid') is None: rest += t
-            else: w[c['mcid']] += t
+            if c.get('mcid') is None: rest += fix(c)
+            else: w[(c.get('mcs'), c['mcid'])] += fix(c)
         return w, rest
-    (wa, ra), (wb, rb) = words(ca, _as_fixed), words(cb, lambda c: c['text'])
-    if ra != rb: return False
-    if set(wa) != set(wb): return _rewritten_in_order(pno, ca, cb)   # #215: a language tag split a run (new MCIDs)
-    left = collections.Counter((o.strip(), n.strip()) for o, n in REWRITES.get(pno, []))
-    for k in wa:
-        if wa[k] != wb[k]:
-            pair = (wa[k].strip(), wb[k].strip())
-            if not left[pair]: return False
-            left[pair] -= 1
-    return True
+    left = collections.Counter((o, n) for o, n in pairs)
+    (wa, ra), (wb, rb) = split(ca, _as_fixed), split(cb, lambda c: c['text'])
+    if ra == rb and set(wa) == set(wb) and all(wa[k] == wb[k] or _rewritten_fits(wa[k], wb[k], left) for k in wa): return True
+    left = collections.Counter((o, n) for o, n in pairs)      # run by run takes pairs greedily ("鎮" before "鎮西"): the page backtracks
+    a_txt, rids = '', []
+    for c in ca:
+        t = _as_fixed(c); a_txt += t; rids += [(c.get('mcs'), c.get('mcid'))] * len(t)
+    return _rewritten_fits(a_txt, ''.join(c['text'] for c in cb), left, run_ids=rids)
 def _rewritten_in_order(pno, ca, cb):
-    """#215: the page's marked text, in content order, is the original's with each logged rewrite made in turn (each old
-    text found after the one before, in drawing order, as apply.py wrote them): for a page where a language tag split a
-    rewritten page's run into new MCIDs, so the run-by-run comparison has no run to compare."""
-    a = ''.join(_as_fixed(c) for c in ca if c.get('mcid') is not None); b = ''.join(c['text'] for c in cb if c.get('mcid') is not None)
-    out, at = [], 0
-    for o, n in REWRITES.get(pno, []):
-        k = a.find(o, at)
+    """The page's text, in content order and with every space kept, is the original's with each logged [old, new] pair
+    made once, at its own place: in the run (stream, MCID) apply.py logged beside the pair, at non-CJK word edges
+    (review 10 F3, F10; review 12 §0b). Within a run, pairs are searched from the last match first and wrap to the run's
+    start when two steps rewrite two operators of the same run out of drawing order. The whole page is compared, marked
+    or not, as on a page with no rewrite: a run split by a language tag or a rebuilt index (new MCIDs) or a page number
+    made an artifact (Sample T27) changes no text, so it passes; a space added or taken out anywhere does not. A log
+    with no places: _rewritten_unplaced."""
+    pairs = REWRITES.get(pno) or []
+    at = REWRITE_AT.get(pno) or []
+    if len(at) != len(pairs) or any(not x or x[1] is None for x in at): return _rewritten_unplaced(pairs, ca, cb)
+    ta = [_as_fixed(c) for c in ca]
+    def seq(idx):
+        """(text, position -> character index) of the characters idx, in order."""
+        txt, pos = '', []
+        for i in idx: txt += ta[i]; pos += [i] * len(ta[i])
+        return txt, pos
+    runs = collections.defaultdict(list)
+    for i, c in enumerate(ca):
+        if c.get('mcid') is not None: runs[(c.get('mcs'), c['mcid'])].append(i)
+    runs = {k: seq(v) for k, v in runs.items()}
+    subs, after = {}, collections.Counter()
+    for (o, n), place in zip(pairs, at):
+        key = (place[0], place[1])
+        if key not in runs or not o: return False
+        txt, pos = runs[key]
+        k = _rewritten_find(txt, pos, o, after[key], subs)
+        if k < 0 and after[key]: k = _rewritten_find(txt, pos, o, 0, subs)
         if k < 0: return False
-        out.append(a[at:k] + n); at = k + len(o)
-    return ''.join(out) + a[at:] == b
+        first, last = pos[k], pos[k + len(o) - 1]
+        subs[first] = n; subs.update({i: '' for i in range(first + 1, last + 1)})
+        if k >= after[key]: after[key] = k + len(o)
+    return ''.join(subs.get(i, t) for i, t in enumerate(ta)) == ''.join(c['text'] for c in cb)
+def _skey(stm):
+    """A form's stream key as lib/plumb_fix writes it on each character (`mcs`): its object number, DIRECT for a form with
+    none (review 10 F11); None for anything that is not a stream (the page's own content)."""
+    if not isinstance(stm, pikepdf.Stream): return None
+    return plumb_fix.DIRECT if stm.objgen == (0, 0) else stm.objgen[0]
 rewritten_ok = []
 nouni, pua = collections.Counter(), collections.Counter(); pua_pages = collections.Counter()   # 3.6, read-aloud text only
 def _no_unicode(t): return t.startswith('(cid:') or t == '\ufffd' or (len(t) == 1 and ord(t) < 32 and t not in '\t\n\r')
@@ -66,6 +138,9 @@ _HYK = {(r['page'], m) for r in _HYW + _SPW + _SWW for m in (r.get('mcids') or [
 _SPK = {(k[0], k[1], k[2]) for it in _SPL.get('items') or [] for k in it.get('keys') or [] if k[0]}
 _SPC = collections.defaultdict(list)                        # #180: the characters of those elements' runs, for a gap-aware reading
 _HYC = collections.defaultdict(list)
+_BMR = [r for r in ((_alog.get('backmatter') or {}).get('rebuilt') or []) if r.get('pages')]   # review 08 §3 A: the sections apply rebuilt
+_BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
+_BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
@@ -89,6 +164,10 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
             if _no_unicode(t): nouni[i + 1] += 1
             elif len(t) == 1 and 0xE000 <= ord(t) <= 0xF8FF: pua[ord(t)] += 1; pua_pages[i + 1] += 1
         content_mcids_page = {(i + 1, c['mcid']) for c in cb if c.get('mcid') is not None}
+        if (i + 1) in _BMP:
+            _BMPG[i + 1] = [dict(c, pg=i + 1) for c in cb]
+            for c in _BMPG[i + 1]:
+                if c.get('mcid') is not None: _BMC[(i + 1, c.get('mcs'), c['mcid'])].append(c)   # form content too (OCR layers)
         for n_c, c in enumerate(cb):
             if c.get('mcid') is None: continue
             k = (i + 1, c['mcid']); _TXT[k].append(c['text'])
@@ -100,6 +179,9 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         _CM.update(content_mcids_page); PA.close(); PB.close()
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
+if ADDED: out['ocr_text_added'] = {'words': sum(len(w.split()) for v in ADDED.values() for _o, w in v),    # #215: and an addition outside
+                                   'not_in_rewrites': sum(1 for p_, v in ADDED.items() for o, w in v           #   its word's logged pair: 0
+                                                          if not any(o in x_ and w in n for x_, n in REWRITES.get(p_, [])))}
 out['offpage_chars_read_aloud'] = sum(offp.values()); out['offpage_pages'] = sorted(offp)
 with pikepdf.open(B) as _p:                       # pages with annotations, and those without /Tabs /S (WCAG 2.4.3)
     _ann = [i + 1 for i, pg in enumerate(_p.pages) if pg.obj.get('/Annots')]
@@ -147,7 +229,7 @@ while stack:
             run_seq.append((pidx[n.Pg.objgen] if '/Pg' in n else pg, None, int(n.MCID)))
         else:
             owner_stm[(n.Stm.objgen, int(n.MCID))] = par.objgen; stm_page[(n.Stm.objgen, int(n.MCID))] = pidx.get(n.Pg.objgen) if '/Pg' in n else pg
-            run_seq.append((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, n.Stm.objgen[0], int(n.MCID)))   # #166: form runs too
+            run_seq.append((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, _skey(n.Stm), int(n.MCID)))   # #166: form runs too
         continue
     if t == '/OBJR':
         if n.Obj.objgen in live: objr_owner[n.Obj.objgen] = par.objgen
@@ -747,6 +829,157 @@ for idk in (_id_nulls(st.IDTree, []) if '/IDTree' in st else []): dangling.appen
 out['index'] = {'dangling': len(dangling), 'dangling_examples': dangling, 'stale_entries': stale}
 out['structure'] = {'empty_tags': len(empty_el), 'empty_tag_examples': empty_el, 'empty_tables': empty_tables,
                     'paragraphs_holding_only_figures': fig_only, 'captions_not_grouped': cap_loose, 'links_url_only': url_links}
+# #209: the bibliography entries and the index apply.py tagged (lib/backmatter), each where it belongs: a BibEntry inside a P or
+# LBody, holding content and no BibEntry; an Index under a grouping element, holding content and no Index. Counted under the
+# Document only (a publisher's Index tags at the root, around link annotations, are not the book's index). For a person's
+# information: not one of the five safety checks, which already cover what the move could break (pages, text, tag-tree index).
+def _bm_count(root, whole=False):
+    """(BibEntry, Index) tags under a tag tree's Document (whole: anywhere in the tree)."""
+    rm = {str(k).lstrip('/'): str(v).lstrip('/') for k, v in (root.get('/RoleMap') or {}).items()}
+    def mp(s):
+        for _ in range(5): s = rm.get(s, s)
+        return s
+    doc = next((k for k in _kids(root) if _is_el(k) and str(k.get('/S')) == '/Document'), None)
+    n = {'BibEntry': 0, 'Index': 0}; stack = _kids(root) if whole else (_kids(doc) if doc is not None else [])
+    while stack:
+        x = stack.pop()
+        if not _is_el(x): continue
+        t = mp(str(x.get('/S', '')).lstrip('/'))
+        if t in n: n[t] += 1
+        stack += _kids(x)
+    return n['BibEntry'], n['Index']
+def _backmatter_section():
+    doc = next((k for k in _kids(st) if _is_el(k) and str(k.get('/S')) == '/Document'), None)
+    bib = idx = 0; probs = []
+    stack = [(k, doc) for k in _kids(doc)] if doc is not None else []
+    while stack:
+        n, par = stack.pop()
+        if not _is_el(n): continue
+        t = mapped(str(n.get('/S', '')).lstrip('/')); pt = mapped(str(par.get('/S', '')).lstrip('/'))
+        if t in ('BibEntry', 'Index'):
+            if t == 'BibEntry': bib += 1
+            else: idx += 1
+            why = None
+            if not _kids(n): why = 'it holds nothing'
+            elif t == 'BibEntry' and pt not in ('P', 'LBody'): why = f'it sits in {pt}, not in a paragraph or list body'
+            elif t == 'Index' and pt not in ('Document', 'Part', 'Art', 'Sect', 'Div', 'Story', 'Article'): why = f'it sits in {pt}, not in a section'
+            else:
+                st_ = [x for x in _kids(n) if _is_el(x)]
+                while st_ and why is None:
+                    x = st_.pop()
+                    if mapped(str(x.get('/S', '')).lstrip('/')) == t: why = f'it holds another {t}'
+                    st_ += [y for y in _kids(x) if _is_el(y)]
+            if why: probs.append({'tag': t, 'page': _first_pg(n), 'why': why})
+        stack += [(k, n) for k in _kids(n)]
+    with pikepdf.open(A) as src_:                    # the publisher's own, anywhere in its tree (whole=True: fishers holds 25 Index
+                                                     #   tags, 2 at the root around off-page link annotations, which go with them,
+                                                     #   and 23 in its body, one empty and removed: 22 in the result, as intended)
+        o_ = src_.Root.get('/StructTreeRoot'); ob, oi = _bm_count(o_, whole=True) if o_ is not None else (0, 0)
+    al = _alog.get('backmatter') or {}               # compared only when the original had none (apply moves or removes the publisher's);
+                                                     #   an index split over two holders is two Index tags (index_tags)
+    same = None if al.get('off') or 'bib_entries' not in al or ob or oi else (al['bib_entries'] == bib and al.get('index_tags', al['index_sections']) == idx)
+    rb = _bm_rebuilt_check(doc)
+    probs += [p_ for r in rb for p_ in r['problems']]
+    return {'bib_entries': bib, 'index_sections': idx, 'in_original': {'bib_entries': ob, 'index_sections': oi},
+            'problems': len(probs), 'problem_examples': probs[:20], 'matches_apply': same, **({'rebuilt': rb} if rb else {})}
+def _bm_rebuilt_check(doc):
+    """Review 08 §3 A: each section apply.py rebuilt from the lines, read again here from the result's own characters and
+    tag tree (apply's record gives only where to look, and how many entries it could not move). The section is every
+    paragraph on its pages from the first entry tag to the last (a BibEntry's paragraph; for an index, each paragraph inside
+    the Index). Its lines are read as apply read them (backmatter.read_entries); then every printed entry must sit wholly in
+    one entry tag (a BibEntry, or an index paragraph), no entry tag may hold two entries, and no run may be held twice.
+    Review 10 F5: apply's record is not taken on trust for what it lets pass. Each entry left in a paragraph with no entry
+    tag must be one apply recorded as not moved or not tagged, matched by its page and opening text (a record written
+    before those lists: by count only); no more than backmatter.REBUILD_REFUSED_MAX (10%) of the entries read here may be
+    loose; and an entry tag whose runs give no characters, or a section whose entry tags give no printed entry, is a
+    problem (a reading blind spot, as form XObjects were before cad87f0, passes nothing). A section apply rebuilt and
+    then did not tag (no entry tag on its pages) is reported with no entries read and no problem: apply's log says why."""
+    if doc is None or not _BMR: return []
+    blocks = []                                  # (leaf paragraph, its entry tag or None, page) in document order
+    def first_pg(n, inh):
+        return pidx.get(n.Pg.objgen) if '/Pg' in n and n.Pg.objgen in pidx else inh
+    stack = [(k, doc, first_pg(doc, None), None) for k in reversed(_kids(doc))]
+    while stack:
+        n, par, pg, ix = stack.pop()
+        if not _is_el(n): continue
+        pg = first_pg(n, pg); t = mapped(str(n.get('/S', '')).lstrip('/'))
+        if t == 'Index': ix = n
+        sub = [k for k in _kids(n) if _is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) not in ('BibEntry', 'Span', 'Link', 'Lbl', 'Reference', 'Note', 'Quote', 'Em', 'Strong')]
+        lbl_only = t == 'Lbl' and mapped(str(par.get('/S', '')).lstrip('/')) == 'LI' and \
+            not any(_is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) == 'LBody' for k in _kids(par))   # as apply reads it
+        if (t in ('P', 'LBody') and not sub) or lbl_only:
+            be = next((k for k in _kids(n) if _is_el(k) and mapped(str(k.get('/S', '')).lstrip('/')) == 'BibEntry'), None)
+            blocks.append((n, be, pg, ix)); continue
+        for k in reversed(_kids(n)): stack.append((k, n, pg, ix))
+    def runs(n, pg, acc, depth=0):
+        for k in _kids(n):
+            if isinstance(k, int): acc.append((pg, None, k))
+            elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR':   # a run in a form XObject by its stream
+                acc.append((pidx.get(k.Pg.objgen, pg) if '/Pg' in k else pg,           #   (OCRmyPDF's text layer, Sample T32)
+                            _skey(k.get('/Stm')), int(k.MCID)))
+            elif _is_el(k) and depth < 20: runs(k, first_pg(k, pg), acc, depth + 1)
+        return acc
+    out_ = []
+    for r in _BMR:
+        p0, p1 = r['pages']
+        on = [b for b in blocks if b[2] is not None and p0 <= b[2] <= p1]
+        if r['kind'] == 'bib':
+            idx_ = [i for i, b in enumerate(on) if b[1] is not None]
+            sec = on[idx_[0]:idx_[-1] + 1] if idx_ else []
+            ent_of = [b[1] if b[1] is not None else None for b in sec]
+        else:
+            sec = [b for b in on if b[3] is not None]
+            ent_of = [b[0] for b in sec]
+        units, uent, seen, probs = [], [], collections.Counter(), []
+        got = collections.defaultdict(int)       # per entry tag: the characters read from its runs (review 10 F5)
+        for (n, be, pg, _), et in zip(sec, ent_of):
+            for k in runs(n, pg, []):
+                seen[k] += 1; units.append(_BMC.get(k, [])); uent.append(et)
+                if et is not None: got[id(et)] += len(units[-1])
+        unread = sum(1 for v in got.values() if not v)
+        twice = [k for k, v in seen.items() if v > 1]
+        if twice: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'Index', 'page': twice[0][0], 'why': f'{len(twice)} runs held twice'})
+        rd = backmatter.read_entries(r['kind'], units, lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, [])),
+                                     author_heads=bool(r.get('author_heads')), visual=set(r.get('visual_pages') or ()))
+        held = collections.defaultdict(set); loose = 0; loose_at = []
+        gt_ = lambda cs: gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))
+        for ei, e in enumerate(rd['entries']):
+            if e['kind'] != 'entry': continue
+            ets = {id(uent[u]) if uent[u] is not None else None for u, _, _ in e['parts']}
+            if ets == {None}:
+                loose += 1; cs = [units[u][k] for u, f, l in e['parts'] for k in range(f, l + 1)]
+                loose_at.append((next((c['pg'] for c in cs if c.get('pg')), None), gt_(cs))); continue
+            if len(ets) > 1: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': 'a printed entry split over two tags'}); continue
+            held[next(iter(ets))].add(ei)
+        merged = sum(1 for v in held.values() if len(v) > 1)
+        if merged: probs.append({'tag': 'BibEntry' if r['kind'] == 'bib' else 'P', 'page': p0, 'why': f'{merged} tags hold two printed entries'})
+        tag_ = 'BibEntry' if r['kind'] == 'bib' else 'P'
+        printed = sum(1 for e in rd['entries'] if e['kind'] == 'entry')
+        allowed = (r.get('cannot_move') or 0) + (r.get('not_tagged') or 0)   # entries not moved, and those the re-plan left untagged
+        cap = backmatter.REBUILD_REFUSED_MAX
+        listed = r.get('cannot_move_entries') is not None or r.get('not_tagged_entries') is not None
+        if listed:                               # each loose entry matched to one apply recorded, by page and opening text
+            key = lambda t: re.sub(r'\s+', '', t or '')[:20]
+            rec_ = collections.Counter((x.get('page'), key(x.get('starts'))) for x in (r.get('cannot_move_entries') or []) + (r.get('not_tagged_entries') or []))
+            unmatched = 0
+            for pg_, t_ in loose_at:
+                kt = key(t_)                     # review 12 F16: require >= 4 chars on both sides so empty/short keys never match
+                hit = next((k for k, v in rec_.items() if v and k[0] == pg_ and len(k[1]) >= 4 and len(kt) >= 4
+                            and (k[1].startswith(kt) or kt.startswith(k[1]))), None)
+                if hit is None: unmatched += 1
+                else: rec_[hit] -= 1
+            if unmatched: probs.append({'tag': tag_, 'page': p0, 'why': f'{unmatched} printed entries in no entry tag that apply did not record as not moved or not tagged'})
+        elif loose > allowed:
+            probs.append({'tag': tag_, 'page': p0, 'why': f'{loose} printed entries in no entry tag ({allowed} recorded)'})
+        if printed and loose > cap * printed:
+            probs.append({'tag': tag_, 'page': p0, 'why': f'{loose} of {printed} printed entries in no entry tag (more than {cap:.0%})'})
+        if sec and printed == 0:                 # entry tags there, and no printed entry read from them: a reading blind spot
+            probs.append({'tag': tag_, 'page': p0, 'why': 'no printed entries read in a rebuilt section'})
+        if unread: probs.append({'tag': tag_, 'page': p0, 'why': f'{unread} entry tags whose text was not read'})
+        out_.append({'kind': r['kind'], 'heading': r['heading'], 'pages': r['pages'], 'printed_entries': printed,
+                     'entry_tags': len(held), 'not_moved': loose, 'problems': probs})
+    return out_
+out['backmatter'] = _backmatter_section()
 # 6 pages wrapped whole as one Figure, and pages with no tags at all that still hold drawn content
 src = pikepdf.open(A)
 def _raw(p):
@@ -776,7 +1009,7 @@ def _el_text(n, pg=None, acc=None, d=0):    # a tag's ActualText, else the text 
     for k in _kids(n):
         if isinstance(k, int): acc.extend(_TXS.get((pg, None, k), ()))          # #166: each run from its own stream
         elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-            acc.extend(_TXS.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), ()))
+            acc.extend(_TXS.get((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)), ()))
         elif _is_el(k): _el_text(k, pg, acc, d + 1)
     return acc
 def _text(n): return re.sub(r'\s+', ' ', ''.join(_el_text(n))).strip()
@@ -814,7 +1047,7 @@ def _sp_read(el):
         for k in _kids(n):
             if isinstance(k, int): flat.extend((c, None) for c in _SPC.get((pg, None, k), ()))
             elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-                flat.extend((c, None) for c in _SPC.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), ()))
+                flat.extend((c, None) for c in _SPC.get((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)), ()))
             elif _is_el(k): walk(k, pg, d + 1)
     walk(el, None)
     cs = [c for c, _ in flat if c['text']]
@@ -833,7 +1066,7 @@ def _sp_chars(n, pg, d=0):
     for k in _kids(n):
         if isinstance(k, int): out += _SPC.get((pg, None, k), [])
         elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-            out += _SPC.get((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)), [])
+            out += _SPC.get((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)), [])
         elif _is_el(k) and d < 60: out += _sp_chars(k, pg, d + 1)
     return out
 def _sp_under_count():
@@ -893,7 +1126,7 @@ def _runs_s(n, pg=None, acc=None, d=0):
     for k in _kids(n):
         if isinstance(k, int): acc.add((pg, None, k))
         elif isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR' and '/MCID' in k:
-            acc.add((_own_pg(k) or pg, k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else None, int(k.MCID)))
+            acc.add((_own_pg(k) or pg, _skey(k.get('/Stm')), int(k.MCID)))
         elif _is_el(k) and d < 60: _runs_s(k, pg, acc, d + 1)
     return acc
 W = collections.defaultdict(list)
