@@ -955,7 +955,9 @@ function aiLangBlock(a) {
     const w = String(a.words || '').replace(/\.+\s*$/, '');
     return '<p class="pp-note" id="pp-ai-lang-said">' + esc(w) + ', check before selecting "Continue." AI\'s Verdict: ' + esc(a.name || a.lang || '') + '</p>';
   }
-  if (a.state === 'none' || a.state === 'no_key' || a.state === 'contradicted') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + '</p>';
+  // Demo, 2026-12-07: a contradicted answer keeps its words and selects nothing, then names the AI's answer as the suggested state does
+  if (a.state === 'contradicted') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + ' AI\'s Verdict: ' + esc(a.name || a.lang || '') + '</p>';
+  if (a.state === 'none' || a.state === 'no_key') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + '</p>';
   const e = a.estimate, n = e ? e.pages.length : 0;
   let h = a.failed ? '<p class="pp-note">The AI language check did not give an answer. You can ask again.</p>' : '';
   if (e && aiLangCancelled !== e.fingerprint) {

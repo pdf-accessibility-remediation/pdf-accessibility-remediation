@@ -447,6 +447,8 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
     # Post-AI verdict line strips trailing period and joins with ", check before selecting"
     assert "replace(/\\.+\\s*$/, '')" in panel
     assert ', check before selecting "Continue." AI\\\'s Verdict: ' in panel
+    # a contradicted answer: its words unchanged, nothing selected, then the same verdict line
+    assert "if (a.state === 'contradicted') return '<p class=\"pp-note\" id=\"pp-ai-lang-said\">' + esc(a.words) + ' AI\\'s Verdict: ' + esc(a.name || a.lang || '') + '</p>';" in panel
     # Item 12: cjkPreviewList renders up to 4 thumbnails
     assert 'function cjkPreviewList(q)' in panel and 'ai-lang-page-' in panel
     # Item 13: no Your Name input in langCard/batch CJK stop, but unrelated dialogs keep theirs
