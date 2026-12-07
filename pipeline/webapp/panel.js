@@ -745,13 +745,12 @@ function including(e) {                                         // the parts of 
 }
 function pageKind(p) {                                          // #119: Hawaiian pages, CJK pages, or both
   const c = Number(p.cjk || 0);
-  return !c ? ' Hawaiian' : c >= p.pages ? ' Chinese, Japanese or Korean' : ' Hawaiian, Chinese, Japanese or Korean';
+  return !c ? ' Hawaiian' : c >= p.pages ? ' CJK' : ' Hawaiian and CJK';
 }
 function costLines(e) {                                          // #65 (costs in dollars and an expected cost): the figure people read first, then the ceiling
   const x = e.expected;                                          // no key (an estimate made before #65): no line; {none}: "Not Available Yet"
   return (x ? 'Expected Cost: ' + (x.usd != null ? usd(x.usd) : 'Not Available Yet' + noneWhy(x)) + '<br>' : '') +
     'Max Estimated Cost: ' + usd(e.ceiling_usd) + (e.requests > 1 ? ' for ' + esc(e.requests) + ' AI requests' : '') + including(e) +
-    (e.spent_before_usd ? ' · Counted Toward This PDF\'s Limit So Far: ' + usd(e.spent_before_usd) : '') +
     (e.credit_usd != null ? ' · Credit: ' + usd(e.credit_usd) : ' · Credit: Not Checked') +
     (e.left_out || []).map(x => '<br>' + esc(x.words)).join('') +   // review 08, H1: an optional step that doesn't fit is left out, never the PDF
     (e.held_back_words ? '</p><p class="pp-warn-t" id="pp-held-back">' + esc(e.held_back_words) +      // #159: a warning before money is spent
@@ -846,6 +845,33 @@ function pendingBlock(s) {
 }
 // "Language of the Scanned Pages" (D4): intake's suggestion preselected, its evidence in plain words; nothing preselected
 // when the characters can't tell (Chinese or Japanese is never guessed), and then "Continue" needs a choice
+function cjkPreviewList(q) {
+  const aiSampled = (q.ai && Array.isArray(q.ai.sampled)) ? q.ai.sampled : [];
+  const aiByPage = new Map(aiSampled.map(s => [Number(s.page), s]));
+  const items = [], seen = new Set();
+  for (const f of (q.found || [])) {
+    const pg = Number(f.page);
+    seen.add(pg);
+    const aiS = aiByPage.get(pg);
+    const src = f.image ? 'cjk-page-' + esc(String(f.page)) + '.png'
+      : (aiS && aiS.image ? 'ai-lang-page-' + esc(String(f.page)) + '.jpg' : '');
+    const cap = 'Page ' + esc(String(f.page)) + ': ' +
+      (f.characters != null ? esc(f.characters) + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
+       (f.different != null ? ', ' + esc(f.different) + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
+      (f.picture ? ' (on a page that looks like a picture)' : '') + '.';
+    items.push('<li><p>' + cap + '</p>' +
+      (src ? '<img src="' + src + '" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') + '</li>');
+  }
+  for (const s of aiSampled) {
+    const pg = Number(s.page);
+    if (seen.has(pg) || !s.image) continue;
+    seen.add(pg);
+    items.push('<li><p>Page ' + esc(String(pg)) + ': sampled for the AI language check.</p>' +
+      '<img src="ai-lang-page-' + esc(String(pg)) + '.jpg" alt="Page ' + esc(String(pg)) + ' of the PDF, as sampled" loading="lazy"></li>');
+  }
+  const shown = items.slice(0, 4);
+  return shown.length ? '<ul class="pp-found">' + shown.join('') + '</ul>' : '';
+}
 function langCard(q, id) {
   if (!q) return '';
   const opts = (q.suggested ? '' : '<option value="" selected disabled>Choose a language</option>') +
@@ -860,17 +886,12 @@ function langCard(q, id) {
       (q.pages === 1 ? '1 page of this PDF is a scan with no text, so it is read by OCR. Choose the language it is in.' :
        (q.pages ? q.pages + ' pages of this PDF are scans' : 'Some pages are scans') + ' with no text, so they are read by OCR. Choose the language they are in.')) + '</p>' +
     (q.evidence && q.evidence.length ? '<ul class="pp-note">' + q.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-    (q.found && q.found.length ? '<ul class="pp-found">' + q.found.map(f => '<li><p>Page ' + esc(String(f.page)) + ': ' +
-      (f.characters != null ? esc(f.characters) + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
-       (f.different != null ? ', ' + esc(f.different) + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
-      (f.picture ? ' (on a page that looks like a picture)' : '') + '.</p>' +
-      (f.image ? '<img src="cjk-page-' + esc(String(f.page)) + '.png" alt="Page ' + esc(String(f.page)) + ' of the PDF, as scanned" loading="lazy">' : '') + '</li>').join('') + '</ul>' : '') +
+    cjkPreviewList(q) +
     (q.kind === 'reocr' && q.stopped ? '' :
      q.kind === 'reocr' ? '<p class="pp-note">"Keep the Existing OCR Text" continues with the current estimate. Choosing a language gets a new estimate with the pages read again.</p>' :
      q.suggested ? '<p class="pp-note">The suggestion below comes from these findings; check it before you continue.</p>' : '') +
     aiLangBlock(q.ai) +
     '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '">' + opts + '</select>' +
-    (q.needs_name ? '<label for="' + id + '-by">Your Name</label><input type="text" id="' + id + '-by" autocomplete="name" data-for="' + esc(q.needs_name) + '">' : '') +
     '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>' +
     (q.kind === 'reocr' && q.stopped ? stopNotes(q) : '');
 }
@@ -878,20 +899,18 @@ function langCard(q, id) {
 // keep_old_layer; read_pages.py's CJK pages; the OCR Text Approval gate)
 function pagesN(q) { return q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages'; }
 function stopNotes(q) {
-  return '<p class="pp-note">A language: reads again ' + pagesN(q) + ' that have OCR text (not only the pages above), in this language, and keeps the old text in the run\'s records. ' +
-    'Pages with Chinese, Japanese or Korean text are then read by the AI ("Page Readings"), with their cost shown before anything is spent. ' +
-    'The new text requires a reader\'s approval ("OCR Text Approval").</p>' +
-    '<p class="pp-note">"Keep the Existing OCR Text": only for pages above that hold no such text (a map, a chart). Their Chinese, Japanese or Korean text, if any, stays out of the OCR text.</p>' +
-    '<p class="pp-note">Either answer requires your name, which is recorded.</p>';
+  return '<p class="pp-note">Choosing a language re-runs OCR on ' + pagesN(q) + ' with OCR text (keeping the old text in the run\'s records). ' +
+    'CJK pages are then read by the AI ("Page Readings"), with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
+    '<p class="pp-note">"Keep the Existing OCR Text" is only for pages above that hold no CJK text (such as a map or chart); any Chinese, Japanese, or Korean text stays out of the OCR layer.</p>';
 }
 // Review 08 C5: the confirm after "Continue" at intake's CJK stop; resolves true or false
 function stopConfirm(q, v, name, opener) {
   const keep = v === 'keep', ps = (q.found || []).map(f => String(f.page));
   const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
-  return confirmDlg(keep ? 'Keep the Existing OCR Text?' : 'Read the Pages Again?',
+  return confirmDlg(keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?',
     keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
          : 'Replace the existing OCR text on ' + (q.pages ? q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'every page that has it') + ' with a new reading in ' + name + '?',
-    keep ? 'Keep the Existing OCR Text' : 'Read the Pages Again', opener);
+    keep ? 'Keep the Existing OCR Text' : 'Re-run OCR', opener);
 }
 // "Suggest Language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is
 // preselected. The button gets a free estimate; its ceiling is shown before any spend ("Check with AI" / "Cancel"); the answer is
@@ -899,7 +918,7 @@ function stopConfirm(q, v, name, opener) {
 let aiLangCancelled = null;                                    // the estimate (fingerprint) a person cancelled: its offer stays hidden
 function aiLangBlock(a) {
   if (!a) return '';
-  if (a.state === 'suggested') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + ' Check it before you select "Continue".</p>';
+  if (a.state === 'suggested') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + ' Check before selecting "Continue." AI\'s Verdict: ' + esc(a.name || a.lang || '') + '</p>';
   if (a.state === 'none' || a.state === 'no_key' || a.state === 'contradicted') return '<p class="pp-note" id="pp-ai-lang-said">' + esc(a.words) + '</p>';
   const e = a.estimate, n = e ? e.pages.length : 0;
   let h = a.failed ? '<p class="pp-note">The AI language check did not give an answer. You can ask again.</p>' : '';
@@ -910,7 +929,7 @@ function aiLangBlock(a) {
       '<button type="button" id="pp-ai-lang-cancel" data-act="ocr-lang-cancel" data-fp="' + esc(e.fingerprint) + '">Cancel</button></div>';
     return h;
   }
-  return h + '<div class="pp-row"><button type="button" id="pp-ai-lang" data-act="ocr-lang-estimate">Suggest Language with AI</button></div>';
+  return h + '<div class="pp-row"><button type="button" class="pp-primary" id="pp-ai-lang" data-act="ocr-lang-estimate">Suggest Language with AI</button></div>';
 }
 const PHASE = { language: 'Language of the Scanned Pages', outside: 'Started Outside the App', batch: 'Batch', active: 'In Progress', estimate: 'Cost Estimate', 'needs-spend': 'Waiting for a New Estimate', stopped: 'Stopped', 'saved-reply': 'No AI Request Is Needed', new: 'Not Started' };
 
@@ -1090,17 +1109,14 @@ box.addEventListener('click', async e => {
     try {
       let s, r;
       if (act === 'language') {                                 // D4: the answer, then the estimate again
-        const v = $(b.dataset.sel).value, nb = $(b.dataset.sel + '-by');
+        const v = $(b.dataset.sel).value;
         if (!v) { msg('Choose a language first.', false, true); $(b.dataset.sel).focus(); return; }
-        const named = nb && (v === nb.dataset.for || nb.dataset.for === '*');   // review 06 H1, review 08 C5: a name at the CJK stop
-        const by = named ? nb.value.trim() : '';
-        if (named && !by) { msg(v === 'keep' ? 'Enter your name in "Your Name" to keep the existing OCR text.' : 'Enter your name in "Your Name" to continue.', false, true); nb.focus(); return; }
         const q = st.language, stop = !!(q && q.kind === 'reocr' && q.stopped);
         if (stop) {
           const sel = $(b.dataset.sel), name = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v;
           if (!await stopConfirm(q, v, name, b)) return;
         }
-        [s, r] = await api(API + '/language', { lang: v, ...(by ? { by } : {}), ...(stop ? { confirmed: true } : {}) });   // review 10 F6
+        [s, r] = await api(API + '/language', { lang: v, ...(stop ? { confirmed: true } : {}) });   // review 10 F6
         if (s === 200 && r.kept) { msg('The existing OCR text is kept.', true, true); return poll(true); }   // #121: no job
       } else if (act === 'spend') {
         [s, r] = await api(API + '/spend', { kind: 'workorder', fingerprint: st.estimate.fingerprint });

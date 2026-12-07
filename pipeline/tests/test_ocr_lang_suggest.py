@@ -201,7 +201,7 @@ def waiting_first(setup, monkeypatch, key=True, test_reply=False):
 def test_the_offer_points_to_the_button_and_needs_a_key(setup, monkeypatch):
     s, R, pdf = waiting_first(setup, monkeypatch)
     q = LG.ai_view(s, str(R), LG.question(s, str(R)))
-    assert q['ai'] == {'state': 'offer', 'estimate': None, 'failed': False} and q['suggested'] is None
+    assert q['ai'] == {'state': 'offer', 'estimate': None, 'sampled': [], 'failed': False} and q['suggested'] is None
     assert any('select "Suggest Language with AI" to check sample pages' in t for t in q['evidence'])
     assert not any("isn't chosen for you" in t for t in q['evidence'])
     assert any('(used in Chinese, and as kanji in Japanese and hanja in Korean)' in t for t in q['evidence'])

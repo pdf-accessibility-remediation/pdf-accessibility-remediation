@@ -69,7 +69,7 @@ from lib import release as REL, runlock
 
 FILES = ('review.html', 'review.md')
 TYPES = {'.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.pdf': 'application/pdf',
-         '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png'}
+         '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg'}
 RESERVED = ('ocr',)                                          # /run/<run>/checks is the Manual Checks page (#38)
 UPLOAD_IDLE = 60                                               # seconds an upload may send nothing before it is dropped
 MAX_BODY = 65536                                              # a POST body: digits only in Content-Length, at most this
@@ -663,6 +663,17 @@ def make(s, setup, code=None):
                         ij = LG._load(os.path.join(R, '_intake', 'intake.json')) or {}
                         if pg in (((ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}).get('pages') or []) and os.path.isfile(LG.cjk_image(R, pg)):
                             return self.file(LG.cjk_image(R, pg))
+                        return self.send(404, {'error': 'not found'})
+                    if len(rest) == 1 and re.fullmatch(r'ai-lang-page-[1-9][0-9]{0,5}\.jpg', rest[0]):  # #211: AI language check sampled pages (up to 4)
+                        pg = int(rest[0][len('ai-lang-page-'):-len('.jpg')])
+                        from lib import ocrlang
+                        allowed = set()
+                        for fn in (ocrlang.ESTIMATE, ocrlang.SAVED):
+                            d = LG._load(os.path.join(R, '_intake', fn)) or {}
+                            for x in d.get('pages') or []:
+                                if isinstance(x, int): allowed.add(x)
+                        if pg in allowed and os.path.isfile(LG.ai_page_image(R, pg)):
+                            return self.file(LG.ai_page_image(R, pg))
                         return self.send(404, {'error': 'not found'})
                     if rest: return self.send(404, {'error': 'not found'})
                     if not p.endswith('/'): return self.redirect(p + '/')

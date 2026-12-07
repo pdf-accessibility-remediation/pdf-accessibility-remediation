@@ -546,8 +546,8 @@ def meta_lock(s, label):
 def answer_language(s, label, name, lang, by='', confirmed=False):
     """A PDF's "Language of the Scanned Pages" answered on the batch page (D4): kept in the batch's record and, when it is
     not English, in the batch folder's ocr_langs.tsv (batch_api.sh gives that PDF its own OCR_LANG); then its estimate again.
-    At intake's CJK stop (review 08 C6) either answer needs the person's name: a language is read again (REOCR=1 for that
-    PDF), "Keep the Existing OCR Text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
+    At intake's CJK stop (review 08 C6) either answer requires dialog confirmation (by is optional): a language is read again
+    (REOCR=1 for that PDF), "Keep the Existing OCR Text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
     from . import lang as LG
     with meta_lock(s, label):                            # review 10 F8: the whole answer under the batch's lock
         meta = _load(meta_path(s, label))

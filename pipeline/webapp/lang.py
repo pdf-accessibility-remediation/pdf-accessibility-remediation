@@ -98,7 +98,7 @@ def question(s, R, js=None, nm=None):
             cj = [c for c in choices if any(x in c[0] for x in CJK)]
             return {'kind': 'reocr', 'stopped': True, 'pages': n,
                     'choices': [[KEEP, 'Keep the Existing OCR Text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
-                    'suggested': None, 'found': fd, 'needs_name': ANY,     # review 08 C5: a name for either answer, after a confirm
+                    'suggested': None, 'found': fd,
                     'evidence': ['The check read Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
                                  'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.']
                                 + script_words(fd) + ([] if cj else [NO_CJK])}
@@ -183,13 +183,12 @@ def script_conflict(lang, fd):
 
 STOP_ANSWER_FILE = 'reocr_stop_answer.json'           # review 08 C5: _intake/<this>: the language chosen at the stop, by whom, when
 
-def record_stop_answer(R, lang, name, by):
-    """Review 08 C5: a language chosen at intake's CJK stop, with the person's name and the date, beside intake's record;
+def record_stop_answer(R, lang, name, by=''):
+    """Review 08 C5: a language chosen at intake's CJK stop, with optional name and the date, beside intake's record;
     intake.py copies it into intake.json's reocr_choice when it reads the pages again in that language."""
     import datetime
     ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
     by = ' '.join(str(by or '').split())[:80]
-    if not by: raise ValueError('Enter your name in "Your Name" to continue.')
     p = os.path.join(R, '_intake', STOP_ANSWER_FILE); tmp = p + '.tmp'
     json.dump({'answer': lang, 'name': name, 'stop_pages': [f['page'] for f in cjk_found(R, ij)], 'by': by,
                'when': datetime.datetime.now().isoformat(timespec='seconds')}, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
@@ -199,14 +198,27 @@ def cjk_image(R, page):
     """The file of a stop page's image (intake.py CJK_STOP_IMAGES): built from an integer page, never from a request's text."""
     return os.path.join(R, '_intake', f'cjk_page_{int(page)}.png')
 
-def keep_cjk(R, by):
+def ai_page_image(R, page):
+    """The file of an AI-sampled page image (lib/ocrlang.py PAGES_DIR): built from an integer page, never from a request's text."""
+    return os.path.join(R, '_intake', 'ai_lang_pages', f'p{int(page)}.jpg')
+
+def ai_sampled_pages(R, pages):
+    """Up to 4 sampled page thumbnails from _intake/ai_lang_pages/p<N>.jpg for the CJK-stop preview (#211)."""
+    out, seen = [], set()
+    for p in pages or []:
+        if not isinstance(p, int) or p in seen: continue
+        seen.add(p)
+        out.append({'page': p, 'image': os.path.isfile(ai_page_image(R, p))})
+        if len(out) >= 4: break
+    return out
+
+def keep_cjk(R, by=''):
     """Review 06 H1: "Keep the Existing OCR Text" at intake's CJK stop: the stopped pages (with any kept before) are recorded
-    with the person's name, the date and the check's counts in _intake/cjk_keep.json; the estimate runs again with
+    with the date and the check's counts (and optional name) in _intake/cjk_keep.json; the estimate runs again with
     KEEP_CJK_PAGES naming them, so the CJK check skips those pages. Returns the pages."""
     import datetime
     ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
     by = ' '.join(str(by or '').split())[:80]
-    if not by: raise ValueError('Enter your name in "Your Name" to keep the existing OCR text.')
     old = _load(os.path.join(R, '_intake', CJK_KEEP_FILE)) or {}
     pages = sorted({int(p) for p in (ij.get('settings') or {}).get('KEEP_CJK_PAGES') or []} | {f['page'] for f in cjk_found(R, ij)})
     counts = {**(old.get('counts') or {}), **{str(f['page']): {'cjk_characters': f['characters'], 'cjk_distinct': f['different']} for f in cjk_found(R, ij)}}
@@ -308,12 +320,13 @@ def ai_view(s, R, q, js=None):
         why_not = script_conflict(got.get('lang'), q.get('found')) if q.get('stopped') and got.get('lang') in codes else None
         if why_not:                                    # review 08 C3: the AI's line shown, nothing selected
             q['ai'] = {'state': 'contradicted', 'lang': got['lang'], 'name': names[got['lang']], 'reason': got.get('reason') or '', 'pages': got.get('pages'),
-                       'cost_usd': ocrlang.total(got),
+                       'sampled': ai_sampled_pages(R, got.get('pages')), 'cost_usd': ocrlang.total(got),
                        'words': f'The AI suggested {names[got["lang"]]} from {pw}' + (f' ({got["reason"].rstrip(".")})' if got.get('reason') else '')
                                 + f', but {why_not}, which doesn\'t fit that answer, so nothing is selected. Choose the language below.'}
         elif got.get('lang') in codes:
             q['suggested'] = got['lang']
             q['ai'] = {'state': 'suggested', 'lang': got['lang'], 'name': names[got['lang']], 'reason': got.get('reason') or '', 'pages': got.get('pages'),
+                       'sampled': ai_sampled_pages(R, got.get('pages')),
                        'words': f'Suggested by AI from {pw}' + (f': {got["reason"]}' if got.get('reason') else '.'), 'cost_usd': ocrlang.total(got)}
         else:
             if got.get('lang'): why = 'its answer is not one of the languages offered for this question'   # e.g. asked again at intake's CJK stop
@@ -324,7 +337,7 @@ def ai_view(s, R, q, js=None):
             else: why = got.get('note') or got.get('reason')
             why = (why or 'no reason was given').rstrip('.')
             na = ocrlang.no_answer(got)                # Patrick, 2026-12-05: which kind of no answer, in its own words
-            q['ai'] = {'state': 'none', 'pages': got.get('pages'), 'cost_usd': ocrlang.total(got),
+            q['ai'] = {'state': 'none', 'pages': got.get('pages'), 'sampled': ai_sampled_pages(R, got.get('pages')), 'cost_usd': ocrlang.total(got),
                        'words': NO_ANSWER[na].format(pages=pw) if na else
                                 f'The AI check couldn\'t pick one language from {pw}: {why}. Choose the main language below.'}
         return q
@@ -344,7 +357,8 @@ def ai_view(s, R, q, js=None):
     if e and e.get('pdf_sha256') == sha and e.get('kind_of_question') == q['kind'] and e.get('choices') == codes:   # this question's own, never a stale one
         est = {'pages': e['pages'], 'ceiling_usd': costs.up(e['ceiling_usd']), 'fingerprint': e['fingerprint'], 'blocked': (e['blocked'] or {}).get('words')}
     sv = ocrlang.saved(R)
-    q['ai'] = {'state': 'offer', 'estimate': est, 'failed': bool(sv and sv.get('pdf_sha256') == sha and sv.get('outcome') != 'done')}   # it may be asked again
+    q['ai'] = {'state': 'offer', 'estimate': est, 'sampled': ai_sampled_pages(R, est['pages'] if est else None),
+               'failed': bool(sv and sv.get('pdf_sha256') == sha and sv.get('outcome') != 'done')}   # it may be asked again
     return q
 
 def start_ai(s, run, R, step, body=None):

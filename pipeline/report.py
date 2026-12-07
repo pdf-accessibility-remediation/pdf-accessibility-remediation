@@ -548,15 +548,18 @@ def intake_rows():
                 c_ = (ck.get('counts') or {}).get(str(p_)) or {}
                 return (f'{pgs([p_])}: {c_["cjk_characters"]} CJK characters read' + (f', {c_["cjk_distinct"]} different' if c_.get('cjk_distinct') is not None else '')
                         if c_.get('cjk_characters') is not None else pgs([p_]))
+            who = (f'{str(ck["by"]).replace("|", "/")}, {DT.day(ck.get("at"))}' if ck.get('by')
+                   else DT.day(ck.get('at')) if ck.get('at')
+                   else 'set with KEEP_CJK_PAGES, no name recorded')
             rows.append(('CJK text not in the layer (checklist 3.7)', 'CHECK',
-                         f'kept by a person on {pgs(ck["pages"])} (' + (f'{str(ck["by"]).replace("|", "/")}, {DT.day(ck.get("at"))}' if ck.get('by') else 'set with KEEP_CJK_PAGES, no name recorded')
-                         + '): ' + '; '.join(cnt_(p_) for p_ in ck['pages']) + '. These pages go to the AI as pictures; any Chinese, Japanese or Korean text '
+                         f'kept by a person on {pgs(ck["pages"])} ({who}): ' + '; '.join(cnt_(p_) for p_ in ck['pages']) + '. These pages go to the AI as pictures; any Chinese, Japanese or Korean text '
                          'on them is not in the text layer'))
     rc = intake.get('reocr_choice') or {}
-    if rc.get('answer') and rc['answer'] != 'keep':    # review 08 C5: chosen at intake's CJK stop in the app, with a name
+    if rc.get('answer') and rc['answer'] != 'keep':    # review 08 C5: chosen at intake's CJK stop in the app
         from review.ocr import choice_name
+        who = (f', chosen by {str(rc["by"]).replace("|", "/")}' if rc.get('by') else ', chosen at the stop')
         rows.append(('Language chosen at intake\'s CJK stop (checklist 3.7)', 'OK',
-                     f'{choice_name(rc["answer"]) or rc["answer"]}, chosen by {str(rc.get("by") or "no name recorded").replace("|", "/")}'
+                     f'{choice_name(rc["answer"]) or rc["answer"]}{who}'
                      + (f' on {DT.day(rc.get("when"))}' if rc.get('when') else '')
                      + (f' after the check read CJK characters the layer lacked on {pgs(rc["stop_pages"])}' if rc.get('stop_pages') else '')
                      + f': {len(rc.get("pages") or [])} pages with OCR text read again in it (the old text kept in intake\'s records)'))

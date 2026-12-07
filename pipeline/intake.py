@@ -1163,7 +1163,7 @@ def stop_answer(outd, ocr_lang, stop_pages=None):
     its stop_pages match the current stop; else None."""
     try: d = json.load(open(os.path.join(outd, 'reocr_stop_answer.json'), encoding='utf-8'))
     except (OSError, ValueError): return None
-    if not (isinstance(d, dict) and d.get('by') and ocr_lang and d.get('answer') == ocr_lang): return None
+    if not (isinstance(d, dict) and (d.get('when') or d.get('by')) and ocr_lang and d.get('answer') == ocr_lang): return None
     if stop_pages:
         try:
             if sorted(int(x) for x in (d.get('stop_pages') or [])) != sorted(int(x) for x in stop_pages): return None
@@ -2120,7 +2120,7 @@ def main():
                                                                   if str(p_) in (prior_cjk.get('cjk_characters') or {}) else None)
                     if c_: cnt[str(p_)] = c_
                 ol['cjk_kept'] = {'pages': sorted(keep_), 'by': ck.get('by'), 'at': ck.get('at'), 'counts': cnt}
-                if ck.get('by'): rec['reocr_choice'] = {'answer': 'keep', 'pages': sorted(keep_), 'by': ck['by'], 'when': ck.get('at')}   # review 08 C5
+                if ck.get('by') or ck.get('at'): rec['reocr_choice'] = {'answer': 'keep', 'pages': sorted(keep_), 'by': ck.get('by') or '', 'when': ck.get('at')}   # review 08 C5
                 flag('OCR layer: CJK kept', 'a person kept the existing OCR text on these pages although the CJK check read Chinese, '
                      'Japanese or Korean text on their images (KEEP_CJK_PAGES' + (f', {ck["by"]}' if ck.get('by') else '') + '): '
                      'they go to the AI as pictures, and any CJK text on them is not in the text layer', sorted(keep_), check=False)

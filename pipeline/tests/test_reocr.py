@@ -104,7 +104,7 @@ def test_the_reocr_stop_question(setup, monkeypatch):
     stopped_json(R)
     q = LG.question(s, str(R))
     assert LG.asks(str(R)) == 'reocr' and q['kind'] == 'reocr' and q['stopped'] and q['suggested'] is None
-    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and q['needs_name'] == LG.ANY   # review 08 C5: both answers
+    assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and 'needs_name' not in q   # Item 13: no name required at CJK stop
     assert len(q['choices']) > 1 and all(any(x in c[0] for x in LG.CJK) for c in q['choices'][1:])
     assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'picture': True, 'script': None, 'image': False}]
     assert not any('never guessed' in t for t in q['evidence']) and len(q['evidence']) == 2   # review 08 C2: no stale line, no script recorded
@@ -126,7 +126,12 @@ def test_the_reocr_stop_answer(setup, monkeypatch):
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
     (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', confirmed=True)   # review 08 C5
+    a0 = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', confirmed=True)  # Item 13: succeeds without a name
+    assert a0['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'chi_tra+eng', 'REOCR': '1'}
+    k0 = json.loads((R / '_intake' / LG.STOP_ANSWER_FILE).read_text())
+    assert k0['answer'] == 'chi_tra+eng' and k0['by'] == '' and k0['when'] and k0['stop_pages'] == [3]
+    assert intake.stop_answer(str(R / '_intake'), 'chi_tra+eng', [3])['answer'] == 'chi_tra+eng'
+    jobs.update(s['jobs'], a0['id'], status='failed', exit=3)
     a = NR.answer_language(s, 'bk/First', str(R), 'chi_tra+eng', ' Kim  Lee', True)
     assert a['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'chi_tra+eng', 'REOCR': '1'} and 'read again' in a['what']
     k = json.loads((R / '_intake' / LG.STOP_ANSWER_FILE).read_text())
@@ -163,8 +168,11 @@ def test_keep_at_the_cjk_stop(setup, monkeypatch):
     key = BK.listing(s)[0]['key']
     j = NR.start_estimate(s, [], key, 'First'); jobs.update(s['jobs'], j['id'], status='failed', exit=3)
     R = setup / 'runs' / 'bk' / 'First'; stopped_json(R)
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP, confirmed=True)
-    with pytest.raises(ValueError, match='Your Name'): NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '   ', True)
+    a0 = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, confirmed=True)        # Item 13: succeeds without a name
+    assert a0['env_set'] == {'ESTIMATE': '1', 'KEEP_CJK_PAGES': '3'}
+    k0 = json.loads((R / '_intake' / LG.CJK_KEEP_FILE).read_text())
+    assert k0['pages'] == [3] and k0['by'] == '' and k0['at']
+    jobs.update(s['jobs'], a0['id'], status='failed', exit=3)
     a = NR.answer_language(s, 'bk/First', str(R), LG.KEEP, '  Kim   Lee ', True)
     assert a['env_set'] == {'ESTIMATE': '1', 'KEEP_CJK_PAGES': '3'} and 'kept on page 3' in a['what']
     k = json.loads((R / '_intake' / LG.CJK_KEEP_FILE).read_text())
@@ -282,15 +290,13 @@ def test_both_answers_at_the_cjk_stop_on_the_batch_page(setup, monkeypatch):
     stopped_json(B / 'a'); stopped_json(B / 'b')
     st = BT.state(s, 'Spring')
     assert sorted(st['asking']) == ['a', 'b'] and all(b['language']['stopped'] for b in st['books'])
-    with pytest.raises(ValueError, match="Choose on each one's row"): BT.answer_all(s, 'Spring', 'jpn+eng')   # a name each
-    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'a', 'jpn+eng', confirmed=True)
-    j = BT.answer_language(s, 'Spring', 'a', 'jpn+eng', 'Kim', True)
+    with pytest.raises(ValueError, match="Choose on each one's row"): BT.answer_all(s, 'Spring', 'jpn+eng')   # each stopped PDF confirmed individually
+    j = BT.answer_language(s, 'Spring', 'a', 'jpn+eng', confirmed=True)            # Item 13: no name required
     assert j['env_set'] == {'ESTIMATE': '1', 'OCR_LANG': 'jpn+eng', 'REOCR': '1', 'RUN_DIR': str(B / 'a')}
-    assert json.loads((B / 'a' / '_intake' / LG.STOP_ANSWER_FILE).read_text())['by'] == 'Kim'
-    with pytest.raises(ValueError, match='Your Name'): BT.answer_language(s, 'Spring', 'b', LG.KEEP, confirmed=True)
-    j = BT.answer_language(s, 'Spring', 'b', LG.KEEP, 'Lee', True)
+    assert json.loads((B / 'a' / '_intake' / LG.STOP_ANSWER_FILE).read_text())['when']
+    j = BT.answer_language(s, 'Spring', 'b', LG.KEEP, confirmed=True)
     assert j['env_set'] == {'ESTIMATE': '1', 'ASK_LANG': '1', 'RUN_DIR': str(B / 'b'), 'KEEP_CJK_PAGES': '3'}
-    assert json.loads((B / 'b' / '_intake' / LG.CJK_KEEP_FILE).read_text())['by'] == 'Lee'
+    assert json.loads((B / 'b' / '_intake' / LG.CJK_KEEP_FILE).read_text())['at']
     meta = json.load(open(BT.meta_path(s, 'Spring')))
     assert meta['langs'] == {'a': 'jpn+eng'} and meta['reocr'] == {'a': True} and meta['keep'] == {'b': [3]}
     rows = [l for l in (B / 'ocr_langs.tsv').read_text().splitlines() if not l.startswith('#')]
@@ -384,3 +390,61 @@ def test_a_post_without_the_confirm_is_refused(app):
     st, b = post({'lang': LG.KEEP, 'by': 'Kim', 'confirmed': True})      # past the confirm: no estimate job to carry it here
     assert st == 409 and b['error'] != LG.NOT_CONFIRMED and 'home page' in b['error']
     assert not (R / '_intake' / LG.CJK_KEEP_FILE).exists()
+
+
+def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
+    """Part B (Items 9–15): ai-lang-page-N.jpg route serves up to 4 sampled pages only; UI/CSS/JS copy matches spec."""
+    from test_webapp import get
+    from lib import ocrlang
+    port, t = app['port'], app['t']
+    R = t / 'runs' / 'bk' / 'Stopped4'
+    stopped_json(R)
+    pdir = R / '_intake' / ocrlang.PAGES_DIR
+    pdir.mkdir(parents=True)
+    for pg in (3, 7, 12, 20, 25):
+        (pdir / f'p{pg}.jpg').write_bytes(b'\xff\xd8\xff\xe0TESTJPG')
+    (R / '_intake' / ocrlang.SAVED).write_text(json.dumps({
+        'outcome': 'done', 'pdf_sha256': 'x', 'lang': 'jpn+eng', 'pages': [3, 7, 12, 20],
+        'reason': 'Vertical Japanese text.', 'cost_usd': 0.015,
+    }), encoding='utf-8')
+    # Sampled pages return 200; unsampled page (25) returns 404
+    for pg in (3, 7, 12, 20):
+        st, body, hdr = get(port, f'/run/bk/Stopped4/ai-lang-page-{pg}.jpg')
+        assert st == 200 and body.startswith(b'\xff\xd8\xff\xe0') and hdr.get('Content-Type') == 'image/jpeg'
+    st404, _, _ = get(port, '/run/bk/Stopped4/ai-lang-page-25.jpg')
+    assert st404 == 404
+    # ai_sampled_pages caps at 4
+    samp = LG.ai_sampled_pages(str(R), [3, 7, 12, 20, 25])
+    assert len(samp) == 4 and all(x['image'] for x in samp)
+
+    # Check Items 9–15 in panel.js, panel.css, batch.js
+    here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    panel = open(os.path.join(here, 'webapp', 'panel.js'), encoding='utf-8').read()
+    css = open(os.path.join(here, 'webapp', 'panel.css'), encoding='utf-8').read()
+    batch = open(os.path.join(here, 'webapp', 'batch.js'), encoding='utf-8').read()
+    # Item 9: primary style + 2px margin-top
+    assert 'class="pp-primary" id="pp-ai-lang"' in panel
+    assert '#pp-ai-lang { margin-top: 2px; }' in css
+    # Item 10: cleaner CJK-stop helper wording, no "A language:" colon, no "Your Name" sentence
+    for js in (panel, batch):
+        assert 'Choosing a language re-runs OCR on ' in js
+        assert 'CJK pages are then read by the AI ("Page Readings"), with their cost shown before anything is spent, and the new text requires "OCR Text Approval".' in js
+        assert '"Keep the Existing OCR Text" is only for pages above that hold no CJK text (such as a map or chart); any Chinese, Japanese, or Korean text stays out of the OCR layer.' in js
+        assert 'A language:' not in js
+        assert 'Either answer requires your name' not in js
+    # Item 11: post-AI verdict line
+    assert 'Check before selecting "Continue." AI\\\'s Verdict: ' in panel
+    # Item 12: cjkPreviewList renders up to 4 thumbnails
+    assert 'function cjkPreviewList(q)' in panel and 'ai-lang-page-' in panel
+    # Item 13: no Your Name input in langCard/batch CJK stop, but unrelated dialogs keep theirs
+    assert 'q.needs_name' not in panel and "id + '-by'" not in panel
+    assert 'pp-clear-by' in panel and 'pp-without-by' in panel
+    # Item 14: scrollbar-gutter: stable + Re-run OCR? / Re-run OCR
+    assert 'html { scrollbar-gutter: stable; }' in css
+    for js in (panel, batch):
+        assert "'Re-run OCR?'" in js and "'Re-run OCR'" in js
+        assert 'Read the Pages Again' not in js
+    # Item 15: CJK pages + no Counted Toward This PDF
+    assert "' CJK'" in panel and "' Hawaiian and CJK'" in panel
+    assert 'Counted Toward This PDF' not in panel
+

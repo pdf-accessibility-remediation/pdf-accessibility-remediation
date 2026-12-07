@@ -73,9 +73,10 @@ def line_of(js, start):
 def test_the_run_pages_cost_wording():
     """The wording Patrick decided (handoff/cost-estimates/03's brief): every state the run page can show, in its source."""
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    for w in ("' for ' + esc(e.requests) + ' AI requests'", "' · Counted Toward This PDF\\'s Limit So Far: '", "' · Credit: '", "' · Credit: Not Checked'",
+    for w in ("' for ' + esc(e.requests) + ' AI requests'", "' · Credit: '", "' · Credit: Not Checked'",
               '"Start Remediation" sends the PDF to the AI service. "Expected Cost" is based on the PDF\\\'s content and may vary. "Max Estimated Cost" is the estimated cost ceiling; it must fit within your spending limits and available credit. The actual cost is usually much lower.'):
         assert w in js, w
+    assert 'Counted Toward This PDF' not in js
 
 def test_no_cost_line_on_a_page_says_tokens_or_the_old_words():
     for f in ('panel.js', 'batch.js'):

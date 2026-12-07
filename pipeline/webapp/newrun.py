@@ -152,9 +152,8 @@ def start_estimate(s, setup, key, plain, from_run=None):
 
 def answer_language(s, run, R, lang, by='', confirmed=False):
     """"Language of the Scanned Pages" answered (D4): the estimate again, with that OCR language (English: unset).
-    by: the person's name, needed for either answer at intake's CJK stop (review 06 H1, review 08 C5: Keep, or a language
-    read again, recorded in _intake/ and then in intake's record as reocr_choice); confirmed: the request says the person
-    confirmed in the dialog, required there too (review 10 F6)."""
+    by: optional person name recorded with the choice at intake's CJK stop; confirmed: the request says the person
+    confirmed in the dialog, required at intake's CJK stop (review 10 F6)."""
     from . import lang as LG
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
