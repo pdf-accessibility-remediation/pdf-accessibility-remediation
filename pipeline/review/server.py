@@ -564,7 +564,11 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 added_more = (core.added_totals(saved, items, word_search, untag.get('added_more'))
                               if not ocr_only and data.get('word_forms_addable')
                               else {k: dict(v) for k, v in (untag.get('added_more') or {}).items() if isinstance(v, dict)})
-                flt_info = {} if ocr_only else core.language_filter_info(R, run_dir)
+                if 'flt_info' not in lang_ctx:
+                    lang_ctx['flt_info'] = {} if ocr_only else core.language_filter_info(R, run_dir)
+                if 'excl_all' not in lang_ctx:
+                    lang_ctx['excl_all'] = {} if ocr_only else core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])
+                flt_info = lang_ctx['flt_info']
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
                          'languages': {**core.language_summary(data['items']),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
@@ -572,8 +576,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
                                        'unplaced': None if ocr_only else core.unplaced_info(R, run_dir),
                                        'dictionary_rule': None if ocr_only else core.dictionary_rule_info(ai, R, run_dir, saved=saved),   # #162
-                                       'excluded': flt_info.get('excluded'),                                       # #162
-                                       'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0)}}   # #162
+                                       'excluded': None if ocr_only else core.excluded_initial(R, run_dir, flt_info=flt_info, all_forms=lang_ctx['excl_all']),   # #162
+                                       'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0, flt_info=flt_info)}}   # #162
                 boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc, 'reviewer_default': reviewer_default or '',
                                    'check': first_check(), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
                                    'img_sizes': img_sizes()},
@@ -595,12 +599,16 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 keys = [k for k in (q.get('k') or [])[:100] if isinstance(k, str)]
                 return self.send(200, {k: v for k in keys for v in [italic_of(k)] if v})
-            if path == '/dict-sample' and not ocr_only:   # #162: fresh 30-form stratified sample for Dictionary Language Rule
+            if path == '/dict-sample' and not ocr_only:   # #162: fresh 30-form stratified sample for Dictionary Language Rule (fast: no PDF scan)
                 from urllib.parse import parse_qs
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 try: seed = int((q.get('seed') or ['0'])[0])
                 except ValueError: seed = 0
-                return self.send(200, {'sample': core.dictionary_sample(ai, R, run_dir, seed=seed, n=30, search=word_search() if data.get('word_forms_addable') else None)})
+                if 'flt_info' not in lang_ctx: lang_ctx['flt_info'] = core.language_filter_info(R, run_dir)
+                if 'dict_ctx' not in lang_ctx:
+                    lang_ctx['dict_ctx'] = {**core.candidate_contexts(R, run_dir), **core.language_contexts(run_dir or R)}
+                return self.send(200, {'sample': core.dictionary_sample(ai, R, run_dir, seed=seed, n=30,
+                                                                        contexts=lang_ctx['dict_ctx'], flt_info=lang_ctx['flt_info'])})
             if path == '/dict-search' and not ocr_only:   # #162: search dictionary-rule forms for per-form overrides
                 from urllib.parse import parse_qs
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
@@ -611,7 +619,18 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
                 try: start = max(0, int((q.get('start') or ['0'])[0]))
                 except ValueError: start = 0
-                return self.send(200, core.ocr_misreads_page(R, run_dir, start=start))
+                if 'flt_info' not in lang_ctx: lang_ctx['flt_info'] = core.language_filter_info(R, run_dir)
+                return self.send(200, core.ocr_misreads_page(R, run_dir, start=start, flt_info=lang_ctx['flt_info']))
+            if path == '/excluded.json' and not ocr_only:   # #162: paginated Excluded Word Forms by category (25 per page)
+                from urllib.parse import parse_qs
+                q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
+                kind = (q.get('kind') or [''])[0]
+                try: start = max(0, int((q.get('start') or ['0'])[0]))
+                except ValueError: start = 0
+                if 'flt_info' not in lang_ctx: lang_ctx['flt_info'] = core.language_filter_info(R, run_dir)
+                if 'excl_all' not in lang_ctx: lang_ctx['excl_all'] = core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])
+                return self.send(200, core.excluded_page(R, run_dir, kind=kind, start=start,
+                                                         flt_info=lang_ctx['flt_info'], all_forms=lang_ctx['excl_all']))
             if path == '/lang-places' and not ocr_only:   # round 18: a form's own places, for a person to choose (round 21: any
                 from urllib.parse import parse_qs        #   row but one with the PDF's own tag)
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')

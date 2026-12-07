@@ -416,3 +416,212 @@ def test_ui_wording_h4_and_l1():
     assert 'No target language was preselected because the front matter names more than one language (or none). Choose one here or on the review page before confirming.' in panel
     # M2: qaa excluded from dict_languages
     assert "if t != 'qaa'" in runs_py
+
+
+# ------------------------------------------------------------------ Part A: review page fixes & live endpoint tests
+
+def test_dictionary_sample_never_calls_search_occurrences_and_uses_candidates(tmp_path):
+    """A.1: core.dictionary_sample pulls contexts from _audit/lang_candidates.json without calling search.occurrences()."""
+    R = tmp_path / 'run'
+    (R / '_audit').mkdir(parents=True)
+    forms = [
+        {'key': f'single|word{i:02d}', 'form': f'word{i:02d}', 'group': 'single', 'class': ['marked'],
+         'lang': 'haw', 'confidence': 'high', 'why': 'language', 'rule': langfilter.RULE, 'tag': False, 'places': 1}
+        for i in range(40)
+    ]
+    parts = [[1, i, 0, 5, i] for i in range(40)]
+    wo = {'language_parts': {'version': 2, 'forms': forms, 'parts': parts,
+                             'dictionary_rule': {'lang': 'haw', 'scope': 'entries', 'confirmed': False, 'declined': False,
+                                                 'forms': 40, 'places': 40}}}
+    words = {'1': ['Intro'] + [f'word{i:02d}' for i in range(40)]}
+    places = [{'form': f'word{i:02d}', 'page': 1, 'mcid': i, 'w0': i + 1, 'w1': i + 1, 'group': 'single'}
+              for i in range(40)]
+    (R / '_audit' / 'lang_candidates.json').write_text(json.dumps({'words': words, 'places': places}), encoding='utf-8')
+
+    class _TrapSearch:
+        def occurrences(self, *a, **kw):
+            raise AssertionError('dictionary_sample must not call search.occurrences()')
+
+    s1 = core.dictionary_sample(wo, str(R), seed=1, n=30, search=_TrapSearch())
+    s2 = core.dictionary_sample(wo, str(R), seed=2, n=30, search=_TrapSearch())
+    assert len(s1) == 30 and len(s2) == 30
+    assert [x['form'] for x in s1] != [x['form'] for x in s2]
+    assert all(x['context'] for x in s1)
+
+
+def test_langfilter_saves_full_excluded_forms_and_costs_forwards_catalog_mode(tmp_path):
+    """A.6 + A.8: langfilter.filter_forms stores full per-category 'forms' lists; costs.estimate forwards catalog_mode."""
+    fs = []
+    words = {'1': []}
+    idx = 0
+    for i in range(30):
+        fm = f'x{i}9'
+        words['1'].append({'text': fm, 'x0': 10 + i * 20, 'x1': 25 + i * 20, 'top': 10})
+        fs.append({'id': idx, 'form': fm, 'group': 'single', 'class': ['marked'],
+                   'places': [{'form': fm, 'page': 1, 'mcid': idx, 'first': idx, 'last': idx}]})
+        idx += 1
+    res = langfilter.filter_forms(fs, words, digest={'source': {'pages': 1}, 'elements': []}, dict_scope='off')
+    assert res['excluded']['by_kind']['fragments'] == 30
+    assert len(res['excluded']['samples']['fragments']) == 20
+    assert len(res['excluded']['forms']['fragments']) == 30
+
+    (tmp_path / 'run.json').write_text(json.dumps({
+        'model': 'anthropic/claude-sonnet-5.5', 'prompt_sha256': '0' * 16, 'price_source': 'openrouter',
+        'estimate': {'worst_case_total_usd': 0.50, 'worst_case_usd': 0.50, 'per_call_ceiling_usd': 0.50,
+                     'expected_usd': 0.25, 'requests': 1, 'max_tokens': 16000, 'credit_available_usd': 100.0},
+    }), encoding='utf-8')
+    (tmp_path / 'language_estimate.json').write_text(json.dumps({
+        'model': 'anthropic/claude-sonnet-5.5', 'prompt_sha256': '1' * 16, 'price_source': 'openrouter',
+        'to_send': 10, 'local': 50, 'worst_case_usd': 0.20, 'worst_case_total_usd': 0.20,
+        'expected_usd': 0.10, 'requests': 1, 'per_call_max_usd': 0.20,
+        'excluded': {'total': 30, 'by_kind': {'fragments': 30}, 'catalog_mode': True},
+    }), encoding='utf-8')
+    est = costs.estimate(str(tmp_path), 'workorder', costs.DEFAULT_LIMITS, credit_read=100.0)
+    assert est['language_excluded']['catalog_mode'] is True
+
+
+def test_review_server_dict_sample_misreads_excluded_and_custom_tag(tmp_path):
+    """A.1–A.7 live HTTP test: /dict-sample, /ocr-misreads.json, /excluded.json, /dict-search, /lang-tag, /save."""
+    import socket, threading, time, urllib.error, urllib.request
+    import pikepdf
+
+    R = tmp_path / 'run'
+    rev = R / 'reviews'
+    ra = rev / '_audit'
+    ra.mkdir(parents=True)
+    inp = tmp_path / 'book.pdf'
+    p = pikepdf.new(); p.add_blank_page(page_size=(612, 792)); p.save(str(inp)); p.close()
+
+    dict_forms = [
+        {'key': f'single|aloha{i:02d}', 'form': f'aloha{i:02d}', 'group': 'single', 'class': ['marked'],
+         'lang': 'haw', 'confidence': 'high', 'why': 'language', 'rule': langfilter.RULE, 'tag': False, 'places': 1}
+        for i in range(35)
+    ]
+    ai_form = {'key': 'single|sensei', 'form': 'sensei', 'group': 'single', 'class': ['italic'],
+               'lang': 'ja-Latn', 'confidence': 'high', 'why': 'language', 'tag': True, 'places': 1}
+    all_forms = dict_forms + [ai_form]
+    parts = [[1, i, 0, 5, i] for i in range(len(all_forms))]
+    ai_wo = {'document': {'title': 'Synthetic Dict', 'lang': 'en'},
+             'language_parts': {'version': 2, 'forms': all_forms, 'parts': parts,
+                                'dictionary_rule': {'lang': 'haw', 'scope': 'entries', 'confirmed': False,
+                                                    'declined': False, 'forms': 35, 'places': 35}}}
+    dg = {'source': {'file': 'book.pdf', 'pages': 1, 'title': 'Synthetic Dict', 'lang': 'en',
+                     'sha256': sessions.sha_file(str(inp))},
+          'elements': [], 'figures': [], 'tables': [], 'styles': {}}
+    (ra / 'digest.json').write_text(json.dumps(dg), encoding='utf-8')
+    (rev / 'workorder.ai.json').write_text(json.dumps(ai_wo), encoding='utf-8')
+    (ra / 'fulltext.json').write_text(json.dumps({'1': ' '.join(f'aloha{i:02d}' for i in range(35))}), encoding='utf-8')
+    misreads = [{'form': f'misR{i:02d}', 'why': 'mid-word capital', 'places': 1, 'pages': [1],
+                 'context': f'word misR{i:02d} here'} for i in range(36)]
+    sci = [{'form': f'Genus{i:02d} sp', 'pages': [1]} for i in range(60)]
+    frags = [{'form': f'fr{i:02d}9', 'pages': [1]} for i in range(30)]
+    (ra / 'language_filter.json').write_text(json.dumps({
+        'excluded': {'total': 90, 'by_kind': {'scientific': 60, 'fragments': 30},
+                     'samples': {'scientific': sci[:20], 'fragments': frags[:20]},
+                     'forms': {'scientific': sci, 'fragments': frags}},
+        'ocr_misreads': {'count': 36, 'forms': misreads, 'ocr_book': True},
+        'dictionary_rule': ai_wo['language_parts']['dictionary_rule'],
+    }), encoding='utf-8')
+
+    items = core.build_items(ai_wo, dg)
+    (rev / 'review_items.json').write_text(json.dumps({
+        'book': 'book.pdf', 'run': 'run', 'pages': 1, 'pdf': str(inp),
+        'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
+        'items': items, 'addable': core.addable(ai_wo, dg),
+    }), encoding='utf-8')
+    (rev / 'review_decisions.json').write_text(json.dumps({'reviewer': '', 'decisions': {}, 'additions': []}), encoding='utf-8')
+
+    with socket.socket() as s:
+        s.bind(('127.0.0.1', 0))
+        port = s.getsockname()[1]
+
+    out = {}
+    t = threading.Thread(
+        target=lambda: out.update(v=__import__('review.server', fromlist=['serve']).serve(
+            str(rev), '2026-12-06', port, open_browser=False)),
+        daemon=True,
+    )
+    t.start()
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        try:
+            urllib.request.urlopen(f'http://127.0.0.1:{port}/').read()
+            break
+        except OSError:
+            time.sleep(0.05)
+
+    def get_json(path):
+        with urllib.request.urlopen(f'http://127.0.0.1:{port}{path}') as r:
+            return json.loads(r.read().decode('utf-8'))
+
+    def post_json(path, body):
+        req = urllib.request.Request(
+            f'http://127.0.0.1:{port}{path}', data=json.dumps(body).encode('utf-8'),
+            headers={'Content-Type': 'application/json', 'Host': f'127.0.0.1:{port}'},
+        )
+        with urllib.request.urlopen(req) as r:
+            return json.loads(r.read().decode('utf-8'))
+
+    try:
+        s1 = get_json('/dict-sample?seed=1')
+        s2 = get_json('/dict-sample?seed=2')
+        assert len(s1['sample']) == 30 and len(s2['sample']) == 30
+        assert [x['form'] for x in s1['sample']] != [x['form'] for x in s2['sample']]
+        assert all(x['context'] for x in s1['sample'])
+
+        m0 = get_json('/ocr-misreads.json?start=0')
+        m1 = get_json('/ocr-misreads.json?start=25')
+        assert m0['total'] == 36 and m0['listed'] == 36 and len(m0['rows']) == 25
+        assert len(m1['rows']) == 11 and m1['rows'][0]['form'] == 'misR25'
+
+        e0 = get_json('/excluded.json?kind=scientific&start=0')
+        e1 = get_json('/excluded.json?kind=scientific&start=25')
+        e2 = get_json('/excluded.json?kind=scientific&start=50')
+        ef = get_json('/excluded.json?kind=fragments&start=25')
+        assert e0['total'] == 60 and e0['listed'] == 60 and len(e0['rows']) == 25
+        assert len(e1['rows']) == 25 and e1['rows'][0]['form'] == 'Genus25 sp'
+        assert len(e2['rows']) == 10 and e2['rows'][0]['form'] == 'Genus50 sp'
+        assert ef['total'] == 30 and len(ef['rows']) == 5 and ef['rows'][0]['form'] == 'fr259'
+
+        srch = get_json('/dict-search?q=aloha0')
+        assert len(srch['rows']) == 10 and srch['rows'][0]['form'] == 'aloha00'
+
+        ok_tag = post_json('/lang-tag', {'tag': 'fr'})
+        assert ok_tag['tag'] == 'fr' and ok_tag['name'] == 'French'
+        try:
+            post_json('/lang-tag', {'tag': 'invalid!'})
+            raise AssertionError('invalid tag should return 400')
+        except urllib.error.HTTPError as he:
+            assert he.code == 400
+
+        sv = post_json('/save', {
+            'reviewer': 'Pat', 'decisions': {'lang:single|sensei': {'status': 'approved'}}, 'additions': [],
+            'dictionary_rule': {'lang': 'haw', 'confirmed': True, 'declined': False,
+                                'overrides': {'single|aloha00': {'action': 'untag'}}},
+        })
+        assert sv['saved'] is True
+    finally:
+        post_json('/finish', {
+            'reviewer': 'Pat', 'decisions': {'lang:single|sensei': {'status': 'approved'}}, 'additions': [],
+            'dictionary_rule': {'lang': 'haw', 'confirmed': True, 'declined': False,
+                                'overrides': {'single|aloha00': {'action': 'untag'}}},
+        })
+        t.join(5)
+
+
+def test_part_a_ui_markup_and_filter_notes_guard():
+    """A.4, A.5, A.6, A.7, A.8: Details popover, vertical unplaced list, stacked buttons, filterNotesBlock guard."""
+    with open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8') as f:
+        page = f.read()
+    with open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8') as f:
+        panel = f.read()
+    assert 'id="dict-rule-pop"' in page and 'aria-label="About the Dictionary Language Rule"' in page
+    assert '<ul class="unplaced-list">' in page
+    assert '.dict-rule-sample li, .misread-list li {' in page and 'flex-direction: column; align-items: flex-start;' in page
+    assert 'data-excl-kind=' in page and 'data-excl-page=' in page
+    assert 'DICT_SAMPLE_LOADING' in page and 'MISREAD_LOADING' in page and 'EXCL_LOADING' in page
+    # A.8: Estimate card hides filter notes on regular books
+    idx = panel.index('function filterNotesBlock(e)')
+    body = panel[idx:idx + 300]
+    assert 'e.dictionary_hint' in body and 'catalog_mode' in body
+

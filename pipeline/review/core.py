@@ -1867,19 +1867,67 @@ def unreviewed(items, decisions, dict_state=None, ai_wo=None):
 
 # ------------------------------------------------------------------ #162 dictionary rule, excluded forms, OCR misreads
 def language_filter_info(R, run_dir=None):
-    """Read excluded forms, suspected OCR misreads, and initial dictionary sample from language_run.json (first review),
-    reviews/_audit/language_filter.json (Review Again, M4), or record.json's language_status fallback."""
+    """Read excluded forms, suspected OCR misreads, and initial dictionary sample from reviews/_audit/language_filter.json
+    (fast small file kept for Review Again), language_run.json (first review), or record.json's language_status fallback."""
     run_dir = run_dir or R
-    lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json')) or {}
-    lf = load(os.path.join(R, 'reviews', '_audit', 'language_filter.json')) or load(os.path.join(run_dir, 'reviews', '_audit', 'language_filter.json')) or {}
-    rec = load(os.path.join(run_dir, 'record.json')) or {}
-    st = rec.get('language_status') if isinstance(rec.get('language_status'), dict) else {}
-    excl = lr.get('excluded') or lf.get('excluded') or st.get('excluded')
-    mis = lr.get('ocr_misreads') or lf.get('ocr_misreads') or st.get('ocr_misreads')
-    dsamp = ((lr.get('dictionary_rule') or {}).get('sample') if isinstance(lr.get('dictionary_rule'), dict) else None) or lf.get('dictionary_sample')
+    lf = (load(os.path.join(R, '_audit', 'language_filter.json'))
+          or load(os.path.join(R, 'reviews', '_audit', 'language_filter.json'))
+          or load(os.path.join(run_dir, 'reviews', '_audit', 'language_filter.json'))
+          or {})
+    excl = lf.get('excluded')
+    mis = lf.get('ocr_misreads')
+    dsamp = lf.get('dictionary_sample')
+    if not (excl and mis and dsamp):
+        lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json')) or {}
+        if not excl: excl = lr.get('excluded')
+        if not mis: mis = lr.get('ocr_misreads')
+        if not dsamp and isinstance(lr.get('dictionary_rule'), dict): dsamp = lr['dictionary_rule'].get('sample')
+    if not (excl and mis):
+        rec = load(os.path.join(run_dir, 'record.json')) or {}
+        st = rec.get('language_status') if isinstance(rec.get('language_status'), dict) else {}
+        if not excl: excl = st.get('excluded')
+        if not mis: mis = st.get('ocr_misreads')
     return {'excluded': excl if isinstance(excl, dict) and excl.get('total') else None,
             'ocr_misreads': mis if isinstance(mis, dict) and mis.get('count') else None,
             'dictionary_sample': dsamp if isinstance(dsamp, list) else None}
+
+
+def candidate_contexts(R, run_dir=None):
+    """Fast context map ({form_text: snippet, key: snippet}) from _audit/lang_candidates.json or reviews/_audit/fulltext.json
+    so /dict-sample never searches the PDF synchronously (#162)."""
+    run_dir = run_dir or R
+    out = {}
+    lc = None
+    for base in (run_dir, R):
+        p = os.path.join(base, '_audit', 'lang_candidates.json')
+        if os.path.isfile(p):
+            lc = load(p)
+            if isinstance(lc, dict): break
+    if isinstance(lc, dict) and isinstance(lc.get('places'), list) and isinstance(lc.get('words'), dict):
+        words = lc['words']
+        for pl in lc['places']:
+            if not isinstance(pl, dict): continue
+            fm = pl.get('form') or pl.get('text') or ''
+            if not fm or fm in out or pl.get('w0') is None: continue
+            try:
+                ctx = langreq.place_text(pl, words)
+            except Exception:
+                ctx = ''
+            if ctx: out[fm] = ctx[:300]
+        return out
+    return out
+
+
+def _fulltext_snippet(fulltext, pg, form):
+    """Single-page fallback snippet from reviews/_audit/fulltext.json (in memory, no PDF scan)."""
+    if not (isinstance(fulltext, dict) and pg and form): return ''
+    txt = fulltext.get(str(pg)) or ''
+    if not txt: return ''
+    i = txt.casefold().find(form.casefold())
+    if i < 0: return ''
+    lo = max(0, i - 60); hi = min(len(txt), i + len(form) + 60)
+    pre = txt[lo:i].strip(); hit = txt[i:i + len(form)]; post = txt[i + len(form):hi].strip()
+    return f'{pre} [{hit}] {post}'.strip()
 
 
 def dict_rule_record(x):
@@ -1911,8 +1959,10 @@ def dict_rule_record(x):
     return out
 
 
-def dictionary_sample(ai_wo, R, run_dir=None, seed=0, n=30, search=None):
-    """Stratified sample of up to n dictionary-rule word forms for review-page inspection (#162)."""
+def dictionary_sample(ai_wo, R, run_dir=None, seed=0, n=30, search=None, contexts=None, flt_info=None):
+    """Stratified sample of up to n dictionary-rule word forms for review-page inspection (#162).
+    Never calls search.occurrences() synchronously: pulls context snippets from language_contexts,
+    saved dictionary_sample, _audit/lang_candidates.json, or reviews/_audit/fulltext.json."""
     import random
     lp = (ai_wo or {}).get('language_parts') or {}
     forms = lp.get('forms') or []
@@ -1942,23 +1992,33 @@ def dictionary_sample(ai_wo, R, run_dir=None, seed=0, n=30, search=None):
         if len(picks) < n and rest:
             picks += rng.sample(rest, min(n - len(picks), len(rest)))
         picks.sort(key=lambda i: (first_pg.get(i, 0), forms[i].get('form') or ''))
-    ctxs = language_contexts(run_dir or R)
-    saved_samp = {x.get('key'): x.get('context') for x in (language_filter_info(R, run_dir).get('dictionary_sample') or []) if isinstance(x, dict)}
+    ctxs = contexts if isinstance(contexts, dict) else language_contexts(run_dir or R)
+    fi_ = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
+    saved_samp = {x.get('key'): x.get('context') for x in (fi_.get('dictionary_sample') or []) if isinstance(x, dict)}
+    cand_ctx = None
+    fulltext = None
     out = []
     for i in picks[:n]:
         f = forms[i]
         key = f.get('key') or f'form{i}'
-        ctx = ctxs.get(key) or saved_samp.get(key) or ''
-        if not ctx and search is not None:
-            try:
-                res = search.occurrences(f.get('form') or '')
-                ps = res.get('places') or [] if res.get('state') == 'found' else []
-                if ps and ps[0].get('context'):
-                    c0 = ps[0]['context']
-                    ctx = f'{c0[0]} [{c0[1]}] {c0[2]}'.strip() if isinstance(c0, list) and len(c0) == 3 else str(c0)
-            except Exception:
-                pass  # fallback context lookup is optional; sample entry still shows form and page
-        out.append({'key': key, 'form': f.get('form') or '', 'places': f.get('places') or 1,
+        fm = f.get('form') or ''
+        ctx = ctxs.get(key) or saved_samp.get(key) or ctxs.get(fm) or ''
+        if not ctx:
+            if cand_ctx is None: cand_ctx = candidate_contexts(R, run_dir)
+            ctx = cand_ctx.get(fm) or ''
+        if not ctx and first_pg.get(i):
+            if fulltext is None:
+                ft = None
+                for base in (run_dir or R, R):
+                    for rel in (os.path.join('reviews', '_audit', 'fulltext.json'), os.path.join('_audit', 'fulltext.json')):
+                        p = os.path.join(base, rel)
+                        if os.path.isfile(p):
+                            ft = load(p)
+                            if isinstance(ft, dict): break
+                    if isinstance(ft, dict): break
+                fulltext = ft if isinstance(ft, dict) else {}
+            ctx = _fulltext_snippet(fulltext, first_pg.get(i), fm)
+        out.append({'key': key, 'form': fm, 'places': f.get('places') or 1,
                     'page': first_pg.get(i), 'context': ctx})
     return out
 
@@ -2094,13 +2154,73 @@ def apply_dictionary_rule(wo, dict_state, reviewer=None, date=None):
     dr['overrides'] = ov_count
 
 
-def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE):
+def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE, flt_info=None):
     """Paginated slice of Suspected OCR Misreads (c5) for the review page's informational fold (#162)."""
-    mis = language_filter_info(R, run_dir).get('ocr_misreads')
+    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
+    mis = fi.get('ocr_misreads')
     if not mis or not mis.get('count'):
         return {'total': 0, 'listed': 0, 'start': 0, 'rows': []}
     rows = mis.get('forms') or []
     return {'total': int(mis['count']), 'listed': len(rows), 'start': start, 'rows': rows[start:start + n]}
+
+
+def excluded_forms_all(R, run_dir=None, flt_info=None):
+    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}) for paginated inspection (#162).
+    Reads excluded['forms'] when saved; on older runs that saved only 20-form samples, reconstructs the full lists once
+    from _audit/lang_candidates.json when available, else falls back to excluded['samples']."""
+    run_dir = run_dir or R
+    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
+    excl = fi.get('excluded')
+    if not isinstance(excl, dict) or not excl.get('total'):
+        return {}
+    if isinstance(excl.get('forms'), dict) and any(excl['forms'].values()):
+        return excl['forms']
+    # Older run (saved samples only): reconstruct full lists once from _audit/lang_candidates.json if present
+    lc = None
+    for base in (run_dir, R):
+        p = os.path.join(base, '_audit', 'lang_candidates.json')
+        if os.path.isfile(p):
+            lc = load(p)
+            if isinstance(lc, dict): break
+    if isinstance(lc, dict) and isinstance(lc.get('places'), list) and isinstance(lc.get('words'), dict):
+        try:
+            from lib import langfilter
+            fs = langreq.forms(lc['places'])
+            dig = load(os.path.join(run_dir, '_audit', 'digest.json')) or load(os.path.join(R, 'reviews', '_audit', 'digest.json'))
+            flt = langfilter.filter_forms(fs, lc['words'], digest=dig, run_dir=run_dir, dict_scope='off')
+            rebuilt = (flt.get('excluded') or {}).get('forms')
+            if isinstance(rebuilt, dict) and any(rebuilt.values()):
+                return rebuilt
+        except Exception:
+            pass
+    return excl.get('samples') if isinstance(excl.get('samples'), dict) else {}
+
+
+def excluded_page(R, run_dir=None, kind=None, start=0, n=LANG_PAGE, flt_info=None, all_forms=None):
+    """Paginated slice of one category of Excluded Word Forms (25 per page, #162)."""
+    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
+    excl = fi.get('excluded')
+    if not isinstance(excl, dict) or not excl.get('total'):
+        return {'total': 0, 'kind': kind, 'listed': 0, 'start': 0, 'rows': []}
+    forms_map = all_forms if isinstance(all_forms, dict) else excluded_forms_all(R, run_dir, flt_info=fi)
+    rows = forms_map.get(kind) or [] if kind else []
+    return {'total': int((excl.get('by_kind') or {}).get(kind) or len(rows)), 'kind': kind,
+            'listed': len(rows), 'start': start, 'rows': rows[start:start + n]}
+
+
+def excluded_initial(R, run_dir=None, flt_info=None, all_forms=None):
+    """Initial Excluded Word Forms payload for DATA.languages.excluded: counts plus page 1 (25 forms) per category."""
+    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
+    excl = fi.get('excluded')
+    if not isinstance(excl, dict) or not excl.get('total'):
+        return None
+    forms_map = all_forms if isinstance(all_forms, dict) else excluded_forms_all(R, run_dir, flt_info=fi)
+    pages = {}
+    for k in (excl.get('by_kind') or {}):
+        rows = forms_map.get(k) or []
+        pages[k] = {'listed': len(rows), 'start': 0, 'rows': rows[:LANG_PAGE]}
+    return {**{k: excl[k] for k in ('total', 'catalog_mode', 'strict_scientific', 'respelling_delim', 'by_kind', 'samples') if k in excl},
+            'pages': pages}
 
 # ------------------------------------------------------------------ gaps
 def _level(style, wo, styles):

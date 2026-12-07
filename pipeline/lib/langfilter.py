@@ -733,13 +733,16 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
                 continue
         remaining.append(f)
 
-    # Compact excluded summary with deterministic 20-form samples per category
+    # Compact excluded summary with deterministic 20-form samples per category (for review.md/record.json)
+    # and full per-category sorted lists under 'forms' (for paginated review-page inspection, #162)
     rng = random.Random(162)
     by_kind = {k: len(v) for k, v in excl_lists.items() if v}
-    samples = {}
+    samples, excl_forms = {}, {}
     for k, v in excl_lists.items():
         if not v:
             continue
+        all_sorted = sorted(v, key=lambda x: (x['places'][0]['page'] if x.get('places') else 0, x['form']))
+        excl_forms[k] = [{'form': x['form'], 'pages': sorted({p['page'] for p in x['places']})[:4]} for x in all_sorted]
         pick = rng.sample(v, min(20, len(v)))
         pick.sort(key=lambda x: (x['places'][0]['page'] if x.get('places') else 0, x['form']))
         samples[k] = [{'form': x['form'], 'pages': sorted({p['page'] for p in x['places']})[:4]} for x in pick]
@@ -750,6 +753,7 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
         'respelling_delim': dom_delim,
         'by_kind': by_kind,
         'samples': samples,
+        'forms': excl_forms,
     }
     ocr_misreads = {
         'count': len(misreads_all),

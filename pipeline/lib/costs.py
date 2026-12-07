@@ -359,7 +359,8 @@ def estimate(R, kind='workorder', limits=None, credit_read=None):
             'language_local': x.get('language_local') or 0,     # #123/#162: forms handled locally, at no cost
             **({'dictionary_hint': x['dictionary_hint']} if x.get('dictionary_hint') else {}),
             **({'dictionary_settings': x['dictionary_settings']} if x.get('dictionary_settings') else {}),
-            **({'language_excluded': {'total': int(x['language_excluded'].get('total') or 0), 'by_kind': x['language_excluded'].get('by_kind') or {}}}
+            **({'language_excluded': {'total': int(x['language_excluded'].get('total') or 0), 'by_kind': x['language_excluded'].get('by_kind') or {},
+                                      'catalog_mode': bool(x['language_excluded'].get('catalog_mode'))}}
                if x.get('language_excluded') and x['language_excluded'].get('total') else {}),
             **({'language_misreads': {'count': int(x['language_misreads'].get('count') or 0)}}
                if x.get('language_misreads') and x['language_misreads'].get('count') else {}),

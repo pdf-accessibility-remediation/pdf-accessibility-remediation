@@ -802,6 +802,7 @@ function dictEstimateBlock(s) {
     '</fieldset>';
 }
 function filterNotesBlock(e) {
+  if (!e || (!e.dictionary_hint && !(e.language_excluded && e.language_excluded.catalog_mode))) return '';
   let h = '';
   if (e.language_excluded && e.language_excluded.total) {
     h += '<p class="pp-note">Excluded before the AI request: ' + esc(String(e.language_excluded.total)) + ' word form' + (e.language_excluded.total === 1 ? '' : 's') + ' (scientific names, OCR fragments, or pronunciation respellings).</p>';
