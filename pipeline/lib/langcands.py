@@ -294,11 +294,15 @@ def _core_span(cs):
     return i0, i1
 
 def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=None, grow=False, keep=None, removed=None, info=None, words0=None, extra=(),
-                adjacent=None, can_map=None, only=None):
+                adjacent=None, can_map=None, only=None, caps=None):
     """chars: one page's pdfplumber characters in content order (plpages). Returns (places, words): the page's candidate
     places, and the page's words in reading order (for context: each place names its words by index). keep: joined
     spellings (lower case) the hyphen check must not take for English, because the book prints them whole (#140, book());
     removed: a list the caller supplies, to which the spellings the hyphen check took for English are appended.
+    caps (#220): hyphenated spellings (hyphen_key) the book prints whole inside a line; a word broken at a line end before
+    a capital ("d’Extrême-" / "Asie") is joined, its hyphen kept, only when its spelling is one of them (book()'s second
+    pass); without it no such word is joined (each half stays a word, as before #220). info['caps'] collects the
+    spellings of such breaks on the page.
     only: "Add a Word Form" (#176 round 08, item 13): a phrase's words (as a person typed them); the page's places are then
     every occurrence of that phrase, word for word, case ignored and marks kept, a word broken by a line-end hyphen read
     joined (with or without its hyphen), whatever the word list says (see match_phrase)."""
@@ -348,14 +352,36 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
     #    when the rejoined word is English (a real break the line-end test misjudges: "prac-" / "tices" beside a drop cap or
     #    a narrow gutter). A hyphen inside its line whose second part the PDF draws later in content order is no join
     #    (#140, review 06/08): each half stays a word of its own, as an unbroken word
+    #    #220 (part C): a second half that starts with a capital ("d’Extrême-" / "Asie") is joined only at a real line end, its
+    #    hyphen kept, and only when the book prints that spelling whole inside a line (caps, book()'s second pass): a word
+    #    next in content order is not always the line's continuation ("Tala-" / "Tal." in a two-column list, "vimokka-" /
+    #    "II." before a heading), and the book's own spelling tells ("d’Extrême-Asie"); and every word ending in a hyphen records
+    #    hy_end (a real hyphen, never U+00AD): False when the next word starts on the same line and no letter touches the
+    #    hyphen on its right (a hyphen before a space: a cited affix "maka-", "Nord- und"), else True (a line end, or a word
+    #    whose continuation touches it); lib/langfilter reads it (a hyphen before a space is no line-end half)
     lines = None                                         # the page's characters by line, made at the first join (review 06, L1)
     for a, b in zip(words, words[1:]):
+        if a['all'][-1:] in HYPHENS and a['chars'] and b['chars']:      # real hyphens only: a soft hyphen inside a line is
+            a['hy_end'] = abs(a['chars'][-1]['top'] - b['chars'][0]['top']) > 3   # #177's split word, its half no candidate
+            if not a['hy_end'] and a.get('tail'):     # a letter touching the hyphen (within 0.1 em: the saved runs' touching
+                lines = lines or LineIndex(chars)     # letters lie within 0.03 em, word spaces from 0.16 em) is the word's own
+                hy = a['tail']; em_ = _em(hy); mid = (hy['top'] + hy['bottom']) / 2     # continuation ("Sigale-gale" drawn later,
+                a['hy_end'] = any(c is not hy and c['text'][:1].isalpha() and abs((c['top'] + c['bottom']) / 2 - mid) <= em_ / 2
+                                  and -0.05 * em_ <= c['x0'] - hy['x1'] <= 0.1 * em_ for c in lines.near(hy))   # "socio-" "economic"): a piece
         if a['all'][-1:] in LINE_END_HYPHENS and a['chars'] and b['chars'] and abs(a['chars'][-1]['top'] - b['chars'][0]['top']) > 3 \
-                and b['text'][:1].islower():
+                and (b['text'][:1].islower() or (b['text'][:1].isupper() and a['all'][-1] in HYPHENS)):
             lines = lines or LineIndex(chars)
             le = line_end(a.get('tail'), b['chars'][0], lines.near(a.get('tail'), b['chars'][0]))
-            if not le and not in_english(a['text'] + b['text']): continue
-            a['joined'] = b['joined_from'] = a['text'] + b['text']
+            if b['text'][:1].isupper():
+                if not le: continue
+                key = hyphen_key(a['text'] + '-' + b['text'])
+                if info is not None: info.setdefault('caps', set()).add(key)
+                if not (caps and key in caps): continue
+                a['joined'] = b['joined_from'] = a['text'] + a['all'][-1] + b['text']
+                b['cap_from'] = a                    # a passage's form writes this half once (step 5)
+            else:
+                if not le and not in_english(a['text'] + b['text']): continue
+                a['joined'] = b['joined_from'] = a['text'] + b['text']
             a['hy_to'] = b
             a['line_end'] = le                       # #140: only then is the second half a place
     # 2b. #136 (its comment, the continuation rule; measured, off unless `extra` names it): a hyphen inside its line whose
@@ -436,6 +462,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
                        'w0': wi[0], 'w1': wi[1]})
         src = sorted({x['src'] for x in words[wi[0]:wi[1] + 1] if x.get('src')}) if wi[0] is not None else []
         if src: places[-1]['source'] = src
+        if wi[1] is not None and 'hy_end' in words[wi[1]]: places[-1]['hy_end'] = words[wi[1]]['hy_end']   # #220 (step 2)
     # word index of each character, for context
     wix = {}
     for k, w in enumerate(words):
@@ -707,7 +734,8 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
         cls = sorted({c for w in ws if not w.get('half_cls') and w.get('cls') != ['italic_english'] for c in w.get('cls', [])}) or ['unknown']
         wi = [wix[id(w['chars'][0])] for w in ws if w['chars'] and id(w['chars'][0]) in wix]
         pas[m] = ({'page': pno, 'mcid': m, 'first': f, 'last': l, 'n': len(cs), 'text': ''.join(c['text'] for c in cs[f:l + 1]),
-                    'form': ' '.join(w.get('form', w['text']) for w in ws), 'class': ['passage'] + cls,
+                    'form': ' '.join(w.get('form', w['text']) for w in ws if not any(x is w.get('cap_from') for x in ws)),   # #220
+                    'class': ['passage'] + cls,
                     'italic': all(w.get('italic') for w in ws if w.get('cls') and not w.get('half_cls')),
                     'whole': not re.search(r'[^\W_]', ''.join(c['text'] for k_, c in enumerate(cs) if k_ < f or k_ > l)),
                     'w0': min(wi) if wi else None, 'w1': max(wi) if wi else None})
@@ -816,6 +844,22 @@ def whole_spellings(words):
             out.update(x.lower() for x in _TOKEN.findall(w))
     return out
 
+_HY_TOKEN = re.compile(r"[^\W\d_](?:[^\W\d_]|['’ʻ‘])*(?:[-‐‑](?:[^\W\d_]|['’ʻ‘])*[^\W\d_])+")
+def hyphen_key(w):
+    """A hyphenated spelling as compared by the capital join (#220): NFC, lower case, every hyphen '-'."""
+    return unicodedata.normalize('NFC', re.sub('[‐‑]', '-', w)).lower()
+
+def whole_hyphenated(words):
+    """The hyphenated spellings a book prints whole inside a line (#220): every hyphenated word-shaped token (hyphen_key)
+    of its pages' words ({page: [word as shown]}) that doesn't end in a hyphen. A word broken at a line end is two words
+    there, so it never vouches for itself."""
+    out = set()
+    for ws in words.values():
+        for w in ws:
+            if w.rstrip()[-1:] in LINE_END_HYPHENS: continue
+            out.update(hyphen_key(x) for x in _HY_TOKEN.findall(w))
+    return out
+
 RULES = ('join', 'inrun', 'cross')              # lib/langjoin: #150's join, #161's in-run and cross-run joins (all on)
 EXTRA = ('looser', 'italic', 'continuation', 'brackets', 'marked', 'italic_english', 'grow_english', 'grow_romanized')   # page_places' own rules
 RULE_NAMES = RULES + ('grow',) + EXTRA          # #136's three, measured; italic is on by default
@@ -869,7 +913,8 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
     if not struct.ok: rules -= {'join', 'cross'}
     C = collections.Counter()
     unplaced = []
-    def read(pno, pg, keep=None, removed=None, collect=False):
+    capped = {}                                      # #220: page -> spellings of its capital line-end breaks (pass 1)
+    def read(pno, pg, keep=None, removed=None, collect=False, caps=None):
         if struct.ok: struct.use_streams(pno, pg.chars)   # #166: each run's owner by the stream that draws it
         R = langjoin.reading(pno, pg.chars, struct, rules) if rules else None
         chars = R.chars if R else pg.chars
@@ -886,13 +931,14 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
                 return langjoin.run_break_ok(_r.get(x) or [], _r.get(y) or [])
         elif grow and struct.ok:
             adj = lambda a, b, _R=R: _R.adjacent(struct, a, b)
-        places, words_ = page_places(pno, chars, lambda p, _c=chars: _c, doc_lang=doc_lang, grow=grow, keep=keep, removed=removed, info=info,
+        places, words_ = page_places(pno, chars, lambda p, _c=chars: _c, doc_lang=doc_lang, grow=grow, keep=keep, removed=removed, info=info, caps=caps,
                                      words0=R.words if R else None, extra=extra, adjacent=adj, only=only,
                                      can_map=(lambda segs, _R=R: _R.can_map(segs, struct)) if R else (lambda segs, _r=runs_, _p=pno: langjoin.pieces_fill(_r, segs)
                                               and struct.in_order(_p, segs, {m_: ''.join(c['text'] for c in cs_) for m_, cs_ in _r.items()})) if adj else None,
                                      spoken={'forms': (spoken or {}).get('forms') or {}, 'reading': ((spoken or {}).get('pages') or {}).get(pno)
                                              if pno not in ((spoken or {}).get('corrected') or {}) else None,   # #215: apply.py doesn't attach it there
                                              'correction': ((spoken or {}).get('corrected') or {}).get(pno)} if spoken else None)
+        if collect and info.get('caps'): capped[pno] = info['caps']
         if R:
             gaptext._LINES.pop(id(chars), None)
             mapped = [(p, R.map(p)) for p in places]
@@ -915,10 +961,12 @@ def book(PL, pages=None, doc_lang=None, spoken=None, grow=False, pdf=None, rules
         if pages and pno not in pages: continue
         rm = []; by_page[pno], words[str(pno)] = read(pno, pg, removed=rm, collect=True)
         if rm: gone[pno] = set(rm)
-    if gone and only is None:
-        whole = whole_spellings(words)
-        for pno, rm in gone.items():
-            if rm & whole: by_page[pno], words[str(pno)] = read(pno, PL.pages[pno - 1], keep=rm & whole)
+    if (gone or capped) and only is None:
+        whole = whole_spellings(words) if gone else set()
+        hy = whole_hyphenated(words) if capped else set()
+        for pno in sorted(set(gone) | set(capped)):
+            kp, cp = gone.get(pno, set()) & whole, capped.get(pno, set()) & hy
+            if kp or cp: by_page[pno], words[str(pno)] = read(pno, PL.pages[pno - 1], keep=kp or None, caps=cp or None)
     allp = [p for pno in sorted(by_page) for p in by_page[pno]]
     forms = collections.defaultdict(set)
     for p in allp:
