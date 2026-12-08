@@ -522,7 +522,7 @@ def _is_unjoined_rawhy(p, words, ocr_book=False):
 def _attested_before_half(form, st):
     """#220: a born-digital form of two words or more that ends in an unjoined line-end half is sent when every word
     before the half is printed twice or more in the book (a title broken at a line end: "Kalo mana loa pai-" with
-    "Kalo", "mana", "loa" printed elsewhere). The half itself is not judged. OCR books keep the c4 rule: their
+    "Kalo", "mana", "loa" printed elsewhere; invented words). The half itself is not judged. OCR books keep the c4 rule: their
     halves of split scientific names and lines of lost letters hold words printed only once."""
     toks = form.split()
     if st['ocr_book'] or len(toks) < 2:
