@@ -96,3 +96,44 @@ def test_filtered_equals_unfiltered_with_inline_images_text_and_paths():
 ])
 def test_a_broken_stream_gives_the_same_survivors_both_ways(broken):
     assert handled(broken, None) == handled(broken, CO.FILTER)
+
+# ---------------------------------------------------------------- #220 (Decision 7a): verify.py's `_mc` pass
+
+def mc_ops(src=None):
+    """The operator names verify.py's `_mc` compares `o` against (`o = str(o)` then `o == '…'`)."""
+    tree = ast.parse(src if src is not None else open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read())
+    fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_mc')
+    seen = set()
+    for c in (n for n in ast.walk(fn) if isinstance(n, ast.Compare)):
+        if isinstance(c.left, ast.Name) and c.left.id == 'o':
+            assert all(isinstance(x, ast.Constant) and isinstance(x.value, str) for x in c.comparators), f'line {c.lineno}'
+            seen |= {x.value for x in c.comparators}
+    return seen
+
+def test_the_mc_pass_and_its_filter_name_the_same_operators():
+    assert mc_ops() == CO.MC_HANDLED
+    src = open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read()
+    assert 'pikepdf.parse_content_stream(owner_, CO.MC_FILTER)' in src
+    assert {'BI', 'ID', 'EI'} <= set(CO.MC_FILTER.split()) and set(CO.MC_FILTER.split()) == {'BDC', 'Do', 'BI', 'ID', 'EI'}
+
+def mc_handled(stream_bytes, flt):
+    pdf = pikepdf.new()
+    s = pdf.make_stream(stream_bytes)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        ops = pikepdf.parse_content_stream(s, flt) if flt else pikepdf.parse_content_stream(s)
+    return [(str(i.operator), pikepdf.unparse_content_stream([i])) for i in ops if str(i.operator) in CO.MC_HANDLED]
+
+OCR_LAYER = (b'/P <</MCID 0>> BDC BT 3 Tr /F1 9 Tf 1 0 0 1 72 700 Tm (an OCR line) Tj [(word) -20 (s)] TJ ET EMC\n'
+             b'q 10 0 0 10 10 10 cm BI /W 1 /H 1 /BPC 8 /CS /G ID \x80 EI Q /Span <</MCID 1 /Lang (fr)>> BDC /Fm2 Do EMC\n'
+             b'/P /MC2 BDC BT (named) Tj ET EMC /Fm3 Do\n')
+
+@pytest.mark.parametrize('stream', [OCR_LAYER, PAGE] + [
+    b'BT /F1 12 Tf (never closed Tj ET /P <</MCID 3>> BDC /Fm1 Do EMC',
+    b'q 10 0 0 10 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID \x80\x80\x80 Q /P <</MCID 4>> BDC /Fm1 Do EMC'])
+def test_the_mc_filter_gives_the_same_bdc_and_do_as_a_full_parse(stream):
+    """The marked-content pass reads the same BDC and Do, with the same operands, in the same order, filtered or not: an
+    OCR text layer, a page with inline images, and broken streams (pikepdf stops the same way in both modes)."""
+    a, b = mc_handled(stream, None), mc_handled(stream, CO.MC_FILTER)
+    assert a == b
+    if stream is OCR_LAYER: assert [o for o, _ in b] == ['BDC', 'BDC', 'Do', 'BDC', 'Do']

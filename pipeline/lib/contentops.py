@@ -32,3 +32,9 @@ def filter_for(ops):
 
 FILTER = filter_for(HANDLED)
 assert set(INLINE) <= set(FILTER.split()), 'the filter must keep inline images (BI ID EI)'
+
+# verify.py's second pass (`_mc`, on PDFs whose form XObjects carry their own /StructParents) acts on BDC and Do only
+# (#220, Decision 7a): MC_FILTER asks pikepdf for those, inline images kept whole as above, so an OCR text layer's text
+# operators never become Python objects. tests/test_contentops.py reads `_mc` and checks it compares against MC_HANDLED.
+MC_HANDLED = frozenset({'BDC', 'Do'})
+MC_FILTER = filter_for(MC_HANDLED | {'INLINE IMAGE'})
