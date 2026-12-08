@@ -4066,6 +4066,7 @@ def _blank_truetype(advances):
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     order = ['.notdef'] + [f'blank{k}' for k in range(len(advances))]
     fb = FontBuilder(1000, isTTF=True); fb.setupGlyphOrder(order); fb.setupCharacterMap({})
+    fb.updateHead(created=0x7C259DC0, modified=0x7C259DC0)   # #220: a fixed date (1970-01-01, in the font's 1904-based seconds), not the clock: the same input gives the same bytes
     pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 1)); pen.closePath()
     glyphs = {'.notdef': pen.glyph()}; glyphs.update({g: TTGlyphPen(None).glyph() for g in order[1:]})
     fb.setupGlyf(glyphs)
@@ -6661,7 +6662,7 @@ if TRIAL:                                  # check mode only (production stopped
     pdf.save(io.BytesIO())
     print(f'trial ({TRIAL}): check mode ran the later steps and the save; the log is the one written at the stop', flush=True)
     sys.exit(0)
-pdf.save(OUT)
+pdf.save(OUT, deterministic_id=True)   # #220: /ID's second part from the file's content, not the clock: the same input gives the same bytes
 log['applied'] = dict(log['applied'])
 json.dump(log, open(OUT + '.log.json', 'w'), ensure_ascii=False, indent=1)
 print(json.dumps(log['applied'], indent=1, ensure_ascii=False))
