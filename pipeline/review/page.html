@@ -3212,13 +3212,12 @@ function langExcludedBlock(ex) {
   const parts = Object.entries(EXCL_LABELS).filter(([k]) => (byKind[k] || 0) > 0).map(([k, lab]) => {
     const cnt = byKind[k] || 0;
     const init = pagesObj[k] || {};
-    const listed = init.listed || (init.rows || samples[k] || []).length || cnt;
+    const listed = init.listed != null ? init.listed : ((init.rows || samples[k] || []).length || cnt);
     const pages = Math.max(1, Math.ceil(listed / per));
     const curPage = EXCL_PAGE[k] || 1;
     const rows = EXCL_ROWS[k] != null ? EXCL_ROWS[k] : (init.rows || samples[k] || []).slice(0, per);
     const busy = !!EXCL_LOADING[k];
-    const pager = pages > 1 ? '<div class="dict-rule-bar"><span class="lang-meta">Page ' + fmtN(curPage) + ' of ' + fmtN(pages) +
-      (listed < cnt ? ' (showing ' + fmtN(listed) + ' of ' + fmtN(cnt) + ')' : '') + '</span>' +
+    const pager = pages > 1 ? '<div class="dict-rule-bar"><span class="lang-meta">Page ' + fmtN(curPage) + ' of ' + fmtN(pages) + '</span>' +
       (curPage > 1 ? '<button type="button" data-excl-kind="' + esc(k) + '" data-excl-page="' + (curPage - 1) + '"' + (busy ? ' disabled' : '') + '>Previous</button>' : '') +
       (curPage < pages ? '<button type="button" data-excl-kind="' + esc(k) + '" data-excl-page="' + (curPage + 1) + '"' + (busy ? ' disabled' : '') + '>Next</button>' : '') + '</div>' : '';
     const list = rows.length ? '<ul class="excl-list">' + rows.map(x => {
@@ -3227,8 +3226,12 @@ function langExcludedBlock(ex) {
       return '<li><strong>' + esc(fm) + '</strong>' +
         (pgs.length ? ' <span class="lang-meta">(PDF ' + pgs.map(p => esc(p)).join(', ') + ')</span>' : '') + '</li>';
     }).join('') + '</ul>' : '';
+    // #220: an older run saved only a sample of each list; the rows were found again, so their number can differ from the count
+    const gap = listed < cnt ? '<p class="lang-meta">The full list was not saved for this run, so ' + fmtN(listed) + ' of these ' + fmtN(cnt) + ' word forms are listed.</p>'
+      : listed > cnt ? '<p class="lang-meta">The full list was not saved for this run. It was found again with the current rules, which list ' +
+        fmtN(listed) + ' word forms here against the ' + fmtN(cnt) + ' counted when the run was made.</p>' : '';
     return '<div class="excl-cat" data-excl-cat="' + esc(k) + '"><p><strong>' + esc(lab) + ':</strong> ' + fmtN(cnt) + ' word form' + (cnt === 1 ? '' : 's') + '</p>' +
-      pager + list + (pages > 1 ? pager : '') + '</div>';
+      gap + pager + list + (pages > 1 ? pager : '') + '</div>';
   }).join('');
   return '<div class="pp-note" id="langExcluded"><details id="langExcludedFold"' + (DICT_OPEN.excluded ? ' open' : '') + '>' +
     '<summary>Excluded Word Forms: ' + fmtN(ex.total) + ' word form' + (ex.total === 1 ? '' : 's') + ' (not sent to the AI)</summary>' +

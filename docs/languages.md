@@ -504,6 +504,10 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
     OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
     fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
     jump straight into **Add a Word Form** if a word is actually non-English.
+  - **Older runs (#220):** a run made before the full lists were saved kept 20 forms of each kind. The review page's
+    **Excluded Word Forms** finds its lists again with today's filter and adds any saved form missing from them; web
+    addresses and file names go under OCR fragments, where the filter listed them then. The counts stay the run's, and
+    each kind gives both numbers when the list is shorter or longer than its count.
 
 ### What stays untagged
 

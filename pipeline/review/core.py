@@ -2194,10 +2194,34 @@ def excluded_forms_all(R, run_dir=None, flt_info=None):
             flt = langfilter.filter_forms(fs, lc['words'], digest=dig, run_dir=run_dir, dict_scope='off')
             rebuilt = (flt.get('excluded') or {}).get('forms')
             if isinstance(rebuilt, dict) and any(rebuilt.values()):
-                return rebuilt
+                return _rebuilt_for_run(rebuilt, excl)
         except Exception:
             pass
     return excl.get('samples') if isinstance(excl.get('samples'), dict) else {}
+
+
+def _rebuilt_for_run(rebuilt, excl):
+    """The rows to list for an older run (saved samples only, #220), per kind it saved. The rebuild uses today's filter,
+    so it can differ from what the run did: when it agrees (same counts, every saved sample in it) it is listed as it
+    is. Otherwise each saved kind lists its rebuilt rows, web addresses and file names under fragments (where the filter
+    listed them before they had a kind of their own), and any saved sample missing from them, so no row is lost. The
+    counts stay the run's; the page gives both numbers when they differ."""
+    saved = {k: int(n or 0) for k, n in (excl.get('by_kind') or {}).items()}
+    samples = excl.get('samples') if isinstance(excl.get('samples'), dict) else {}
+    fm = lambda x: x.get('form') if isinstance(x, dict) else x
+    if ({k: len(v) for k, v in rebuilt.items() if v} == {k: n for k, n in saved.items() if n}
+            and all(fm(x) in {fm(y) for y in rebuilt.get(k) or []} for k, v in samples.items() for x in v)):
+        return rebuilt
+    out = {}
+    for k in saved:
+        rows = list(rebuilt.get(k) or [])
+        web = (rebuilt.get('web') or []) if k == 'fragments' and 'web' not in saved else []
+        have = {fm(x) for x in rows}
+        extra = [x for x in samples.get(k) or [] if fm(x) not in have]
+        if web or extra:
+            rows = sorted(rows + web + extra, key=lambda x: (((x.get('pages') or [0])[0] if isinstance(x, dict) else 0), fm(x)))
+        out[k] = rows
+    return out
 
 
 def excluded_page(R, run_dir=None, kind=None, start=0, n=LANG_PAGE, flt_info=None, all_forms=None):
