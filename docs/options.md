@@ -120,7 +120,9 @@ After a finished check, `handedit_check.py RUN --ask alt:<figure id> [--hint TEX
 
 ### The trial run at the review stop
 
-At the review stop, the pipeline runs `apply.py` once as a trial. It works out which figures the executor moves, and whether it makes the AI's section move. It takes about as long as the apply step: about 2 minutes for a 250-page PDF.
+At the review stop, the pipeline runs `apply.py` once as a trial. It works out which figures the executor moves, and whether it makes the AI's section move (and, when the AI named word forms, which places a language tag can't reach: [the language trial](languages.md)).
+
+The trial stops once it has what the review page shows (#220): right after the figure step, or, with the language trial, once the language step is done, before the back matter, the ParentTree, the fonts and the save. What it finds is exactly what a whole apply finds, but it takes less time: on a 422-page scanned book about 44 seconds instead of about 4½ minutes. It writes no PDF. If the apply would fail after that point (a crash, a save error, running past the 30-minute limit, running out of memory), the trial doesn't see it: the review page shows the moves, and the failure shows when "Finish Review" runs the real apply. Every check, and the result "Finish Review" makes, are as before. (`apply.py ORIGINAL ORDER OUT --trial=moves|lang` is for the trial run only; `run_api.sh` and drafts never pass it.)
 
 `REVIEW_DRYRUN=off` skips it; the review page then says the figure moves were not worked out. A later review reuses the saved trial run while nothing it depends on has changed. A run applied from the AI's own decisions (no review stop) keeps its apply's result the same way, so its first Review Again reuses that (#93). `REVIEW_DRYRUN=fresh` makes it again regardless.
 

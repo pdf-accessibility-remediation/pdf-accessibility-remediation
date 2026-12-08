@@ -25,6 +25,15 @@ import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
 
 SRC, WO, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+# #220: `--trial=moves|lang`, an optional fourth argument given only by review/core.py's dry_run() (never by run_api.sh or
+# the draft): the review page's trial run stops once its log holds what the page reads, writes that log and no PDF, and
+# exits 0. moves: after the figure step; lang: after the language step's entry is final, before fix_backmatter. An
+# argument, not a variable, so nothing left set in a shell can turn a real apply into a trial.
+TRIAL = None
+if len(sys.argv) > 4:
+    if len(sys.argv) > 5 or sys.argv[4] not in ('--trial=moves', '--trial=lang'):
+        sys.exit(f'apply.py: unknown argument {" ".join(sys.argv[4:])!r} (only --trial=moves or --trial=lang)')
+    TRIAL = sys.argv[4].split('=', 1)[1]
 assert os.path.abspath(SRC) != os.path.abspath(OUT), 'refusing to write over the original'
 wo = json.load(open(WO, encoding='utf-8'))
 if str(wo.get('schema', '')).startswith('record/'): wo = wo['workorder']      # a record.json from report.py works too
@@ -6592,10 +6601,23 @@ for fn in (fix_root, fix_flags):
 ALWAYS = {'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
+def trial_stop(mode):
+    """#220: the trial run's stop (TRIAL == mode): the log written as at the end (the moves and the language entry are
+    final here: nothing after this point writes them), no PDF, exit 0. In check mode (APPLY_TREE_CHECK=1, the tests) the
+    later steps still run, each checked as before, then a save into memory that is thrown away; the log on disk stays the
+    one written here."""
+    if TRIAL != mode: return
+    log['trial'] = mode
+    json.dump({**log, 'applied': dict(log['applied'])}, open(OUT + '.log.json', 'w'), ensure_ascii=False, indent=1)
+    if not TREE_CHECK:
+        print(f'trial ({mode}): stopped once the review page\'s result was final; no PDF written', flush=True)
+        sys.exit(0)
+    print(f'trial ({mode}): log written; check mode runs the later steps (no PDF written)', flush=True)
 for key, fn in STEPS:
     if key in ALWAYS or (key in ON_UNLESS_FALSE and wo.get(key) is not False) or (key in wo and wo[key] not in (None, False)):
         try: fn(wo.get(key))
         except Exception as e: log['failed'].append({'op': key, 'error': f'{type(e).__name__}: {e}'[:300]})
+    if key == 'fix_figure_order': trial_stop('moves')
 try: fix_page_figures()
 except Exception as e: log['failed'].append({'op': 'fix_page_figures', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_notes()
@@ -6614,6 +6636,7 @@ for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_value
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
+trial_stop('lang')
 try: fix_backmatter()                      # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
 if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
@@ -6632,6 +6655,11 @@ left = [S(k) for k in kids(st) if is_elem(k) and not same(k, DOC)]
 if left: log['deferred'].append({'what': 'elements still outside the Document', 'count': len(left)})
 if os.environ.get('APPLY_DRAFT') == '1':
     pdf.docinfo['/RemediationDraft'] = 'Not final: built during review, not verified, no review record. Finish makes the real result.'
+if TRIAL:                                  # check mode only (production stopped at trial_stop): the save runs, into memory
+    import io
+    pdf.save(io.BytesIO())
+    print(f'trial ({TRIAL}): check mode ran the later steps and the save; the log is the one written at the stop', flush=True)
+    sys.exit(0)
 pdf.save(OUT)
 log['applied'] = dict(log['applied'])
 json.dump(log, open(OUT + '.log.json', 'w'), ensure_ascii=False, indent=1)

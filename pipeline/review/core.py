@@ -339,14 +339,15 @@ class TreeIndexStale(RuntimeError):
     tests/conftest.py fails the test and, at the end, the whole session on any line in it: that log is the backstop
     (review 14 L3)."""
 
-def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None):
+def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None, trial=None):
     """apply.py on pdf with the work order wo (a dict, written beside out), into out. Returns (exit code, out's log, or
     None when it wrote none). low: at a lower priority (nice 10, where there is nice), so the review page stays quick
     while it runs. on_start(process): the caller keeps the process, to stop it. A run past timeout is killed, and
-    subprocess.TimeoutExpired raised."""
+    subprocess.TimeoutExpired raised. trial: 'moves' or 'lang' (#220, dry_run() only): apply.py stops once the trial's
+    result is final, writes its log and no PDF."""
     path = os.path.join(os.path.dirname(out), 'workorder.json')
     save(path, wo)
-    cmd = [sys.executable, os.path.join(HERE, 'apply.py'), pdf, path, out]
+    cmd = [sys.executable, os.path.join(HERE, 'apply.py'), pdf, path, out] + ([f'--trial={trial}'] if trial else [])
     if low and shutil.which('nice'): cmd = ['nice', '-n', '10'] + cmd
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     if on_start: on_start(p)
@@ -422,7 +423,10 @@ def dry_run(R, pdf):
         print('  working out the figure moves and the section move: a trial run of apply.py on a copy (no model)…', flush=True)
         tmp = tempfile.mkdtemp(prefix='dryrun-')
         run_wo, trial_lp = langtrial.trial_workorder(ai, wo) if need_lang else (wo, None)
-        code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'))
+        # #220: apply.py stops once what this result reads is final: after the figure step, or, with the language trial,
+        # once the language step's entry is final (before fix_backmatter). A failure past that point shows at "Finish
+        # Review" (docs/options.md). The choice stays here, in a function dryrun_key() hashes.
+        code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves')
         if code != 0 or log is None:
             return {'figure_moves': None, 'why': f'the trial run of apply.py stopped (exit {code})'}
         res = trial_result(log, round(time.time() - t, 1), key)
