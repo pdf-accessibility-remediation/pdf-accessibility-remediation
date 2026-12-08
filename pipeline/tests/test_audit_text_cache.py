@@ -17,7 +17,8 @@ CACHED = re.compile(r"_TEXT = \{\}.*?return h\[1\][^\n]*\n", re.S)
 
 
 def source():
-    return open(os.path.join(PIPE, 'audit.py'), encoding='utf-8').read()
+    with open(os.path.join(PIPE, 'audit.py'), encoding='utf-8') as f:
+        return f.read()
 
 
 def test_the_cache_premise_holds_in_audits_code():

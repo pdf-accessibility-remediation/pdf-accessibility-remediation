@@ -22,7 +22,9 @@ def walk_ops(src=None):
     """Every operator name verify.py's _walk compares `op` against. Any other read of `op` in _walk (written the other way
     round, `'cm' == op`, or through a call, `str(op) in (…)`) fails, so no operator the loop looks at can be left out
     of the filter unseen (review 14 L1); the one exception is the line `op = str(op)`."""
-    tree = ast.parse(src if src is not None else open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read())
+    if src is None:
+        src = verify_src()
+    tree = ast.parse(src)
     fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_walk')
     names = {'PAINT': CO.PAINT, 'SHOW': CO.SHOW, 'PATH': CO.PATH}
     seen, read = set(), set()
@@ -53,14 +55,14 @@ def test_the_loop_and_the_filter_name_the_same_operators():
 def test_a_read_of_op_the_test_cannot_follow_fails(line):
     """review 14 L1: verify.py's _walk with one more line that reads `op` some other way (on a copy of the source, in
     memory): walk_ops refuses it instead of passing it by."""
-    src = open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read()
+    src = verify_src()
     at = '        op = str(op)\n'
     assert src.count(at) == 1
     with pytest.raises(AssertionError, match='a read of op this test cannot follow'):
         walk_ops(src.replace(at, at + '        ' + line + '\n'))
 
 def test_verify_parses_its_loop_with_the_filter():
-    src = open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read()
+    src = verify_src()
     assert 'pikepdf.parse_content_stream(stream, CO.FILTER)' in src and 'contentops as CO' in src
 
 def test_the_filter_keeps_inline_images_whole():
@@ -99,9 +101,15 @@ def test_a_broken_stream_gives_the_same_survivors_both_ways(broken):
 
 # ---------------------------------------------------------------- #220 (Decision 7a): verify.py's `_mc` pass
 
+def verify_src():
+    with open(os.path.join(PIPE, 'verify.py'), encoding='utf-8') as f:
+        return f.read()
+
 def mc_ops(src=None):
     """The operator names verify.py's `_mc` compares `o` against (`o = str(o)` then `o == '…'`)."""
-    tree = ast.parse(src if src is not None else open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read())
+    if src is None:
+        src = verify_src()
+    tree = ast.parse(src)
     fn = next(n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == '_mc')
     seen = set()
     for c in (n for n in ast.walk(fn) if isinstance(n, ast.Compare)):
@@ -112,7 +120,7 @@ def mc_ops(src=None):
 
 def test_the_mc_pass_and_its_filter_name_the_same_operators():
     assert mc_ops() == CO.MC_HANDLED
-    src = open(os.path.join(PIPE, 'verify.py'), encoding='utf-8').read()
+    src = verify_src()
     assert 'pikepdf.parse_content_stream(owner_, CO.MC_FILTER)' in src
     assert {'BI', 'ID', 'EI'} <= set(CO.MC_FILTER.split()) and set(CO.MC_FILTER.split()) == {'BDC', 'Do', 'BI', 'ID', 'EI'}
 
