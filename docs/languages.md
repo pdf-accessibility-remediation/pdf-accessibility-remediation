@@ -491,6 +491,10 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
       book keeps the earlier rule. Places from before #220 have no mark and are judged as before. A capitalized second half at a real line end is joined, its hyphen
       kept, only when the book prints that hyphenated spelling inside a line elsewhere (`d’Extrême-` / `Asie` becomes
       `d’Extrême-Asie`); otherwise the halves stay apart, as before (`Tala-` / `Tal.` read across a two-column list).
+      On a born-digital book, a form of two words or more that ends in such a half is still sent when every word
+      before the half is printed twice or more in the book (a title broken at a line end, `Kalo mana loa pai-`); a
+      word printed only once keeps it out. OCR books keep the rule as it was: their split scientific names and lines
+      of lost letters hold words printed once.
   - **Pronunciation respellings:** bracketed or parenthesized phonetic respellings immediately following dictionary entry
     words (book-gated to dictionaries that print systematic pronunciation keys) are excluded before the AI request.
   - **Suspected OCR misreads (`c5`, informational fold):** on OCR'd books only (gated on intake's OCR record, text-layer

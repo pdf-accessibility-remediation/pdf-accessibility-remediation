@@ -519,6 +519,21 @@ def _is_unjoined_rawhy(p, words, ocr_book=False):
     return True
 
 
+def _attested_before_half(form, st):
+    """#220: a born-digital form of two words or more that ends in an unjoined line-end half is sent when every word
+    before the half is printed twice or more in the book (a title broken at a line end: "Kalo mana loa pai-" with
+    "Kalo", "mana", "loa" printed elsewhere). The half itself is not judged. OCR books keep the c4 rule: their
+    halves of split scientific names and lines of lost letters hold words printed only once."""
+    toks = form.split()
+    if st['ocr_book'] or len(toks) < 2:
+        return False
+    for t in toks[:-1]:
+        w = re.sub(r'^[^\w]+|[^\w]+$', '', t).lower()
+        if not w or st['seen_n'].get(w, 0) < 2:
+            return False
+    return True
+
+
 def _a_cat(p, words):
     r = _a_strict(p, words)
     if r:
@@ -909,7 +924,7 @@ def rule(f, words, st):
     if form.startswith('-') or form.endswith('-'):
         return 'c4-edgehyphen'
     rawhy = sum(1 for p in ps if _is_unjoined_rawhy(p, words, st['ocr_book']))
-    if rawhy / n_ >= 0.5:
+    if rawhy / n_ >= 0.5 and not _attested_before_half(form, st):
         return 'c4-rawhy'
     # Pronunciation respellings (book-gated)
     if st['dom_delim'] and sum(1 for p in ps if _is_respelling_place(p, words, st['dom_delim'])) / n_ >= 0.5:

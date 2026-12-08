@@ -401,6 +401,23 @@ def test_c4_an_inline_hyphen_is_no_line_end_half():
     assert kept == set()
 
 
+def test_c4_rawhy_sends_a_born_digital_title_whose_other_words_the_book_repeats():
+    """#220: a form of two words or more ending in an unjoined line-end half is sent on a born-digital book when every
+    word before the half is printed twice or more in the book; a word printed once, a one-word half and any OCR book's
+    form stay excluded as before."""
+    words = {'1': ['Kalo', 'mana', 'loa', 'pai-', 'Ruvo', 'teska', 'pai-', 'senti-'],
+             '2': ['Kalo', 'mana', 'loa', 'Ruvo']}
+    fs = [_mk_form(0, 'Kalo mana loa pai', w0=0, w1=3), _mk_form(1, 'Ruvo teska pai', w0=4, w1=6),
+          _mk_form(2, 'senti', w0=7, w1=7)]
+    for f in fs:
+        f['places'][0].update(text=f['form'], hy_end=True)
+    kept, out = _kept(fs, words)
+    assert kept == {'Kalo mana loa pai'}                 # "teska" is printed once: still a fragment
+    assert out['excluded']['by_kind'].get('fragments') == 2
+    kept, _ = _kept(fs, words, digest=OCR)               # an OCR book keeps the c4 rule
+    assert kept == set()
+
+
 def test_scientific_rule_skips_language_names_and_romanized_words():
     """A word after a language's name ("the Hawaiian alii") or a romanized word after a language abbreviation
     ("J. kekkai") is no binomial; real binomials stay scientific."""
