@@ -6608,7 +6608,8 @@ def trial_stop(mode):
     one written here."""
     if TRIAL != mode: return
     log['trial'] = mode
-    json.dump({**log, 'applied': dict(log['applied'])}, open(OUT + '.log.json', 'w'), ensure_ascii=False, indent=1)
+    with open(OUT + '.log.json', 'w') as lf_:
+        json.dump({**log, 'applied': dict(log['applied'])}, lf_, ensure_ascii=False, indent=1)
     if not TREE_CHECK:
         print(f'trial ({mode}): stopped once the review page\'s result was final; no PDF written', flush=True)
         sys.exit(0)

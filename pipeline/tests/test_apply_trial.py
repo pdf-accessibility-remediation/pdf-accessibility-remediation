@@ -10,7 +10,7 @@ mode off) stops there; check mode (APPLY_TREE_CHECK=1, the tests) still runs the
 the log the one written at the stop, and a stale index there still stops the run. Only dry_run() passes --trial.
 No model; veraPDF is off.
 """
-import os, sys, json, hashlib, inspect, subprocess
+import os, sys, json, hashlib, inspect, pathlib, subprocess
 import pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -36,14 +36,14 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 
 def apply(src, wo, out, trial=None, check=True, stale_at=None, env=None):
     """apply.py on src with the order wo (a dict): (the finished process, its log or None)."""
-    wp = out + '.wo.json'; json.dump(wo, open(wp, 'w'))
+    wp = out + '.wo.json'; pathlib.Path(wp).write_text(json.dumps(wo))
     args = [str(src), wp, out] + ([f'--trial={trial}'] if trial else [])
     e = dict(os.environ, VERAPDF='off', APPLY_TREE_CHECK='1' if check else '', **(env or {}))
     for k in set(core.DRYRUN_ENV) - set(core.TREE_CHECK_ENV): e.pop(k, None)
     if stale_at: e.pop('APPLY_TREE_STALE_LOG', None)   # this stop is the test's own: never in the session's ledger (conftest)
     cmd = [sys.executable] + (['-c', TRACE, stale_at] if stale_at else []) + [os.path.join(PIPE, 'apply.py')] + args
     r = subprocess.run(cmd, cwd=PIPE, env=e, capture_output=True, text=True, timeout=600)
-    return r, (json.load(open(out + '.log.json', encoding='utf-8')) if os.path.exists(out + '.log.json') else None)
+    return r, (json.loads(pathlib.Path(out + '.log.json').read_text(encoding='utf-8')) if os.path.exists(out + '.log.json') else None)
 
 def same_trial(tmp_path, src, wo, mode, check, env=None):
     """A full apply and a trial of the same order: the trial wrote no PDF, its log says so, and what dry_run() keeps is the
@@ -61,14 +61,14 @@ def same_trial(tmp_path, src, wo, mode, check, env=None):
 
 def trial_lang_bytes(tmp_path, name, pdf, ai, lp, log):
     d = tmp_path / name; d.mkdir()
-    return open(langtrial.save_trial(str(d), pdf, ai, lp, log, 0), 'rb').read()
+    return pathlib.Path(langtrial.save_trial(str(d), pdf, ai, lp, log, 0)).read_bytes()
 
 CHECK = pytest.mark.parametrize('check', [True, False], ids=['check', 'production'])
 
 @CHECK
 def test_a_figure_move_is_the_same_in_a_trial(tmp_path, check):
     src = figure_pdf(tmp_path / 'book.pdf')
-    sha = hashlib.sha256(open(src, 'rb').read()).hexdigest()
+    sha = hashlib.sha256(pathlib.Path(src).read_bytes()).hexdigest()
     wo = core.trial_order({'schema': 'workorder/0.1', 'source': {'sha256': sha}, 'alt': [{'obj': '16 0', 'alt': 'A blue box'}], 'fix_figure_order': False})
     full, tri = same_trial(tmp_path, src, wo, 'moves', check)
     assert len(full['figure_moves']) == 1
@@ -133,7 +133,9 @@ def test_run_apply_passes_the_trial_and_only_dry_run_asks_for_one(tmp_path, monk
     core.dry_run(LR, lpdf)
     assert seen == ['moves', 'lang']
     # the real apply (run_api.sh, batch_api.sh) and the draft never stop early
-    for f in ('run_api.sh', 'batch_api.sh'): assert '--trial' not in open(os.path.join(PIPE, f), encoding='utf-8').read(), f
+    for f in ('run_api.sh', 'batch_api.sh'):
+        text = pathlib.Path(PIPE, f).read_text(encoding='utf-8')
+        assert '--trial' not in text, f
     assert 'trial' not in inspect.getsource(core.draft_pdf)
     calls = [l.strip() for l in inspect.getsource(core).splitlines() if 'run_apply(' in l and 'def run_apply' not in l]
     assert [c for c in calls if 'trial=' in c] == ["code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves')"], calls

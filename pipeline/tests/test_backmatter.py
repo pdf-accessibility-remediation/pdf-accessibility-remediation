@@ -3,7 +3,7 @@ lib/backmatter.py's detection on made-up blocks, then apply.py + verify.py on ti
 
     python -m pytest tests/test_backmatter.py -q
 """
-import os, re, sys, json
+import os, re, sys, json, pathlib
 import pikepdf
 import pytest
 
@@ -1777,7 +1777,7 @@ def _kept_answers(tmp_path, name, src, check=True):
     pre = 'tree check: back-matter kept answers compared: '
     line = next((l[len(pre):] for l in r.stderr.splitlines() if l.startswith(pre)), '')
     got = dict((k, int(v)) for k, v in (p.rsplit(' ', 1) for p in line.split(', '))) if line else {}
-    return json.load(open(out + '.log.json')), got
+    return json.loads(pathlib.Path(out + '.log.json').read_text()), got
 
 def test_the_kept_per_parent_index_answer_is_compared_again_in_check_mode(tmp_path):
     """#220 (review 02 M1): an auto-tagged index's paragraphs ask once per parent whether a kid holds an Index tag; check
