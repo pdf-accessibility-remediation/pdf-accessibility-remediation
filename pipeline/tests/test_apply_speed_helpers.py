@@ -5,7 +5,8 @@
 _kids() indexes a /K array instead of iterating it; _type() reads /Type with an `in` test first on a book whose elements
 have none (ELEMS_UNTYPED); without() drops one element from a list of kids by its object number. Each is compared here
 with the old expression on a small synthetic tag tree (no book content), on both kinds of book: elements with /Type and
-elements without it. The five-book identity runs are in handoff/220-speed-up-review-prepare/07-builder-report.md.
+elements without it. The back-matter rebuild's placement scan, now with the object number tested first, is compared
+the same way; test_backmatter.py's test_misaligned_paragraphs_get_no_bibentry_in_the_pdf runs a real rebuild through it.
 """
 import os, sys, json, runpy, contextlib, io
 import pikepdf
@@ -98,3 +99,17 @@ def test_without_equals_the_same_filter(applied):
         if not isinstance(el, pikepdf.Dictionary): continue      # an MCR or OBJR is a direct dictionary: the full same() test
         old = [k for k in ks if not g['same'](k, el)]
         assert [g['_kog'](x) for x in g['without'](ks, el)] == [g['_kog'](x) for x in old]
+
+def test_the_rebuild_placement_scan_finds_the_same_first_kid(applied):
+    """_bm_rebuild's `next(i for i, k in enumerate(lk) if …)`: object number first, is_elem second, against the old order, for
+    every element as the one sought, in a list of numbers, names, direct MCRs and OBJRs and elements, each element twice."""
+    g, _ = applied
+    pool = everything(g)
+    elems = [x for x in pool if isinstance(x, pikepdf.Dictionary) and x.is_indirect]
+    lk = [0, pikepdf.Name('/X')] + pool + [7] + pool
+    for e in elems:
+        old = next((i for i, k in enumerate(lk) if g['is_elem'](k) and k.objgen == e.objgen), None)
+        eg = e.objgen
+        new = next((i for i, k in enumerate(lk) if getattr(k, 'objgen', None) == eg and g['is_elem'](k)), None)
+        assert old == new
+    assert any(g['is_elem'](e) for e in elems)
