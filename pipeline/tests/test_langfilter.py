@@ -376,6 +376,12 @@ def test_c3_consonant_runs_read_sch_and_hyphens():
     kept, _ = _kept(fs, words)
     assert {'Tijdschrift voor Indië', 'Zeitschrift', 'Scherenschnitt-Erzählungen'} <= kept
     assert not kept & {'Witchcraft', 'paramdrtha'}
+    words = _words_from(['Lindströms', 'Förlag', 'Kndstrom'])        # a run of five, past the floor of four
+    fs = [_mk_form(0, 'Lindströms Förlag', w0=0, w1=1), _mk_form(1, 'Kndstrom', w0=2, w1=2)]
+    kept, _ = _kept(fs, words)
+    assert kept == {'Lindströms Förlag'}                              # a diacritic: the publisher's own spelling
+    kept, _ = _kept(fs, words, digest=OCR)
+    assert 'Lindströms Förlag' not in kept                            # an OCR book keeps the limit
     assert langfilter._english_token('handscroll') and langfilter._english_token('all-KMT')
     assert not langfilter._english_token('Tijdschrift')
 
@@ -405,6 +411,10 @@ def test_scientific_rule_skips_language_names_and_romanized_words():
     kept, out = _kept(fs, words)
     assert {'alii', 'kekkai', 'wujia'} <= kept
     assert not kept & {'racemosa', 'album'}
+    # a catalog's etymology ("from the Greek lithos, stone") cites a word of a language, no binomial
+    words = _words_from(['from', 'the', 'Greek', 'lithos,', 'stone', 'Barringtonia', 'racemosa'])
+    assert langfilter._a_cat(_mk_form(0, 'lithos', w0=3, w1=3)['places'][0], words) is None
+    assert langfilter._a_cat(_mk_form(1, 'racemosa', w0=6, w1=6)['places'][0], words) == 'binomial'
 
 
 def test_c5_bigram_spares_romanized_words():

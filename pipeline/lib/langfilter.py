@@ -34,7 +34,8 @@ existing publisher /Lang tags are NEVER excluded or covered by the dictionary ru
        tch/ch/sh/zh) as one sound, and pass when the book's repeated words hold the same run; OCR
        books count across hyphens; English words and catalogs keep the old count. A triple inside one part
        passes in a word the book prints three times or more, unless it is a roman numeral or the audit lists
-       it as an OCR misread (digest ocr_words).
+       it as an OCR misread (digest ocr_words). Outside OCR books and catalogs a word with a letter outside
+       ASCII has no run limit (a publisher's own spelling: Swedish, Czech, Polish).
      - c4: clear pieces — 1-letter Latin stray, leading/trailing hyphen, or unjoined line-end hyphenated
        half. (Does NOT use `not p['whole']`, which falsely drops words in normal tagged paragraphs.)
        On a born-digital book, a place the finder marks `hy_end: False` (a hyphen before a space
@@ -529,9 +530,9 @@ def _a_cat(p, words):
         return None
     pr1, nx1 = _tok(words, p, -1), _tok(words, p, 1)
     low = f[:1].islower()
-    if low and len(f) >= 4 and LAT_STRONG.search(f) and GENUS.match(pr1):
+    if low and len(f) >= 4 and LAT_STRONG.search(f) and _genus_word(pr1):
         return 'binomial'
-    if low and len(f) >= 4 and LAT_END.search(f) and GENUS.match(pr1) and (CAPW.match(nx1) or ABBGEN.match(nx1)):
+    if low and len(f) >= 4 and LAT_END.search(f) and _genus_word(pr1) and (CAPW.match(nx1) or ABBGEN.match(nx1)):
         return 'binomial with author'
     if low and len(f) >= 4 and LAT_END.search(f) and ABBGEN.match(pr1):
         return 'abbreviated genus'
@@ -897,7 +898,9 @@ def rule(f, words, st):
                 return 'c3-triple'
             if len(tls) >= 4 and not any(x in VOWELS for x in bl):
                 return 'c3-novowel'
-            if _consonant_run(tk) > st['runlim'] and (st['cat_mode'] or _english_token(tk) or any(
+            # #220: a born-digital word with a letter outside ASCII is the publisher's spelling ("Lindström"): no limit
+            if _consonant_run(tk) > st['runlim'] and (st['ocr_book'] or st['cat_mode'] or tk.isascii()) and (
+                    st['cat_mode'] or _english_token(tk) or any(
                     n > st['runlim'] and cl not in st['clusters'] for n, cl in _clusters(tk, st['ocr_book']))):
                 return 'c3-run'             # #220: a run the book's repeated words also hold ("tamskrit") is no garble
     # c4: tightened clear pieces (NO notwhole!; skip already-joined line-end hyphen wraps)

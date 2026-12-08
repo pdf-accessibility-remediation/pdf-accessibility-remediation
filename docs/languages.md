@@ -442,7 +442,8 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
     are excluded only on books with a high density of scientific names. Pacific and Hawaiian proper names and vernacular
     names (group `b`) stay in the AI candidates. A word after the name of a language or a people ("the Hawaiian alii",
     "the Dutch boerenkermis") is no binomial, nor is a romanized word after a language's abbreviation ("J. kekkai"), or
-    a pair of romanized words whose first has no Latin ending ("Gufeng wujia") (#220).
+    a pair of romanized words whose first has no Latin ending ("Gufeng wujia") (#220). The language-name rule holds in a
+    catalog too, where an etymology cites a word of a language ("from the Greek lithos, stone").
   - **Web addresses and file names (`web`, #220):** a word that is part of a web address or names a file (a domain such as
     `english.vov.vn` or `dl.ndl.go.jp`, a path piece, a query, an e-mail address, `report.pdf`) is listed under its own
     label, before the digit and symbol rules see it. A place counts when its own words are address pieces and an anchor
@@ -478,7 +479,8 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
       a word the audit lists as an OCR misread (the book's OCR word sheets: `Prajiiiipiiramitii`). A consonant run longer than the
       book's limit is counted per part, German and Dutch `sch` (and outside OCR books `tch`, `ch`, `sh`, `zh`) as one
       sound (`Tijdschrift`, `Zeitschrift`), and passes when the book's repeated words hold the same run (`tamskrit`);
-      in OCR books the run is counted across hyphens, as before (`kdt-phal` stays out); English words and compounds
+      in a book with no OCR text that isn't a catalog, a word with a letter outside ASCII (`Lindström`) has no run
+      limit, being the publisher's own spelling; in OCR books the run is counted across hyphens, as before (`kdt-phal` stays out); English words and compounds
       (`Witchcraft`, `handscroll`) and catalogs keep the old count.
     - *Line-end halves (`c4`):* the finder marks each word ending in a hyphen (`hy_end`; a real hyphen only, not the
       soft hyphen #177 joins inside a line). A hyphen with a space after it inside its line (a cited affix `maka-`, a
