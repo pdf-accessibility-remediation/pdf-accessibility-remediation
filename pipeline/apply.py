@@ -6272,6 +6272,7 @@ def _bm_printed(units, ents, grp):
         if g_ in placed: continue
         placed.add(g_); out += [v for _, v in sorted(members[g_])]
     return out
+BM_KEPT = collections.Counter()            # #220, check mode only: kept per-parent answers compared again, by answer, and direct-object parents
 def _bm_rebuild(cands, blocks, belem, text, rheads):
     """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
     their lines (backmatter.read_entries) and written as one paragraph per printed entry, the marked content moved, never
@@ -6287,13 +6288,31 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         E = [m for m in cd['entries'] if blocks[m]['kind'] == 'entry']
         if not E: continue
         if cd['kind'] == 'index':                     # a publisher-tagged index already carries Index tags: never rebuild it
+            # #220: one answer per parent for this check (an auto-tagged index's paragraphs share one parent, often the
+            # Document: each one read every kid of it again, 250 s on a scanned book). Nothing in this check loop writes
+            # to the tag tree (the rebuilds are written after it, in the `for … in todo` loop), so a parent's answer
+            # can't change while it is kept; the dict is new for each candidate all the same. A direct-object parent
+            # (objgen (0, 0), which objgen can't tell apart) is never kept. Check mode (APPLY_TREE_CHECK=1) reads every
+            # kept answer again and stops on a difference, as kids()' kept /K does.
+            _par_idx = {}
+            def _par_has_index(par_): return any(_bm_has_index(k) for k in kids(par_) if is_elem(k))
             def _in_idx(e_):
                 cur_ = e_
                 while isinstance(cur_, pikepdf.Dictionary) and cur_.objgen != st.objgen:
                     if mapped(S(cur_)) == 'Index': return True
                     cur_ = parent_of.get(cur_.objgen)
                 par_ = parent_of.get(e_.objgen)
-                return isinstance(par_, pikepdf.Dictionary) and any(_bm_has_index(k) for k in kids(par_) if is_elem(k))
+                if not isinstance(par_, pikepdf.Dictionary): return False
+                if par_.objgen == (0, 0):
+                    if TREE_CHECK: BM_KEPT['direct'] += 1
+                    return _par_has_index(par_)
+                if par_.objgen not in _par_idx:
+                    _par_idx[par_.objgen] = _par_has_index(par_)
+                    if TREE_CHECK: BM_KEPT['read_yes' if _par_idx[par_.objgen] else 'read_no'] += 1
+                elif TREE_CHECK:
+                    BM_KEPT['kept_yes' if _par_idx[par_.objgen] else 'kept_no'] += 1
+                    if _par_idx[par_.objgen] != _par_has_index(par_): _stale('a kept back-matter parent answer differs')
+                return _par_idx[par_.objgen]
             if any(_in_idx(belem[m]) for m in E): continue
         lists, extra, why_ = _bm_lists(E, belem)
         if why_: fail(why_); continue
@@ -6597,6 +6616,8 @@ for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_value
 if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
 try: fix_backmatter()                      # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
+if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
+    print('tree check: back-matter kept answers compared: ' + ', '.join(f'{k} {v}' for k, v in sorted(BM_KEPT.items())), file=sys.stderr, flush=True)
 try: fix_parenttree()
 except Exception as e: log['failed'].append({'op': 'fix_parenttree', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_index()

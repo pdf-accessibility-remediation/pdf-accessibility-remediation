@@ -1765,3 +1765,44 @@ def test_chapter_grouped_endnotes_are_refused_while_numbered_bibs_stay():
     )
     r5 = plan(unnum_chap, npages=250)
     assert [(s['heading'], s['entries']) for s in r5['sections']] == [('Bibliography', 8)] and not r5['refused']
+
+
+def _kept_answers(tmp_path, name, src, check=True):
+    """apply.py on src: (its log, the check mode's count line of kept back-matter parent answers as a dict)."""
+    import subprocess
+    wo = tmp_path / 'wo.json'; wo.write_text('{}'); out = str(tmp_path / f'{name}.out.pdf')
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'apply.py'), src, str(wo), out], capture_output=True, text=True, cwd=PIPE,
+                       env=dict(os.environ, VERAPDF='off', APPLY_TREE_CHECK='1' if check else ''))
+    assert r.returncode == 0, r.stderr[-3000:]
+    pre = 'tree check: back-matter kept answers compared: '
+    line = next((l[len(pre):] for l in r.stderr.splitlines() if l.startswith(pre)), '')
+    got = dict((k, int(v)) for k, v in (p.rsplit(' ', 1) for p in line.split(', '))) if line else {}
+    return json.load(open(out + '.log.json')), got
+
+def test_the_kept_per_parent_index_answer_is_compared_again_in_check_mode(tmp_path):
+    """#220 (review 02 M1): an auto-tagged index's paragraphs ask once per parent whether a kid holds an Index tag; check
+    mode compares every kept answer with a new read (the count line says how many). A kept yes is never read again (the
+    first yes ends the candidate's check), so the kept answers compared are noes; a yes is read and refuses the rebuild.
+    A direct-object parent is read every time; check mode stops on any direct-object element before this step, so that
+    case runs with check mode off."""
+    entries = [f'Alpha term {n}, {10 + n}, {40 + n}' for n in range(24)]
+    paras = [{'S': 'P', 'lines': [entries[k], entries[k + 1]], 'page': 4} for k in range(0, 24, 2)]
+    head = BODY + [{'S': 'H1', 'text': 'Index', 'page': 4}]
+    log, got = _kept_answers(tmp_path, 'flat', book(str(tmp_path / 'flat.pdf'), 4, head + paras))      # all under the Document
+    assert len(log['backmatter']['rebuilt']) == 1 and got == {'read_no': 1, 'kept_no': 11}, got
+    g = {'A': {'S': 'Sect'}, 'B': {'S': 'Sect'}, 'X': {'S': 'Index', 'in': 'B'}}
+    bl = head + [dict(p, **{'in': 'A'}) for p in paras[:8]] + [dict(p, **{'in': 'B'}) for p in paras[8:]] + [{'S': 'P', 'text': 'Zeta, 99', 'page': 4, 'in': 'X'}]
+    log, got = _kept_answers(tmp_path, 'mixed', book(str(tmp_path / 'mixed.pdf'), 4, bl, groups=g))   # noes kept, then a yes
+    assert not log['backmatter'].get('rebuilt') and got == {'read_no': 1, 'kept_no': 7, 'read_yes': 1}, got
+    for with_index, n in ((False, 1), (True, 0)):                                     # a direct-object parent, either answer
+        bl = head + [dict(p, **{'in': 'A'}) for p in paras] + ([{'S': 'Index', 'text': 'Zeta, 99', 'page': 4, 'in': 'A'}] if with_index else [])
+        src = book(str(tmp_path / f'direct{n}.pdf'), 4, bl, groups={'A': {'S': 'Sect'}})
+        with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+            doc = pdf.Root.StructTreeRoot.K[0]; ks = list(doc.K)
+            i = next(i for i, k in enumerate(ks) if str(k.get('/S')) == '/Sect')
+            ks[i] = pikepdf.Dictionary({k: ks[i][k] for k in ks[i].keys()}); doc.K = pikepdf.Array(ks)
+            for k in ks[i].K:
+                if isinstance(k, pikepdf.Dictionary): k.P = doc
+            pdf.save(src)
+        log, got = _kept_answers(tmp_path, f'direct{n}', src, check=False)
+        assert len(log['backmatter'].get('rebuilt') or []) == n and got == {}, (with_index, log['backmatter'])

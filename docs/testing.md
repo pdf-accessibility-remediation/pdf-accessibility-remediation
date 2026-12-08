@@ -54,7 +54,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   it is, entries lined up with the printed ones (hanging indents, split and joined paragraphs, columns, first-line indents
   refused, contributors' notes, a short "Works Cited"), letter headings, the negative controls (a contents line, prose
   under "References", a dictionary), the switch, publisher styles, a running head, a line-end pair and a language tag
-  inside an entry kept (their records naming `BibEntry`), and verify catching a `BibEntry` out of place.
+  inside an entry kept (their records naming `BibEntry`), and verify catching a `BibEntry` out of place. #220: an
+  auto-tagged index asks once per parent whether a kid holds an `Index` tag; check mode reads every kept answer again
+  (its count line names how many), on a flat tree, on a tree whose second parent holds an `Index`, and, with check mode
+  off, under a parent stored as a direct object.
 - `test_ocr_lang_suggest.py` (#211, "Suggest Language with AI"): the pages chosen for each question, the 150 DPI images, the
   reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
   changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and
