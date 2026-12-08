@@ -85,6 +85,7 @@ def forms(places, skip=LOCAL, unknown_italic_only=False, group=False):
         if p.get('latin_list'): f['latin_list'] = True                          # proposal 14: the dictionary marks, from
         if p.get('latin_phrase') and not f.get('latin_phrase'): f['latin_phrase'] = p['latin_phrase']   # any place (the first phrase)
         if p.get('carried'): f['carried'] = p['carried'] if f.get('carried') in (None, p['carried']) else 'mixed'   # review 12, C
+        if p.get('form_was') and not f.get('form_was'): f['form_was'] = p['form_was']   # #220: the passage's key before Decision 2
     out = list(by.values())
     out.sort(key=lambda f: (ORDER.index(f['group']) if f['group'] in ORDER else 99, f['places'][0]['page']))
     for i, f in enumerate(out, 1): f.setdefault('id', str(i))

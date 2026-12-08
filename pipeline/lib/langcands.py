@@ -382,6 +382,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             else:
                 if not le and not in_english(a['text'] + b['text']): continue
                 a['joined'] = b['joined_from'] = a['text'] + b['text']
+                b['low_from'] = a                    # #220 (Decision 2): so is a lowercase join's half (step 5)
             a['hy_to'] = b
             a['line_end'] = le                       # #140: only then is the second half a place
     # 2b. #136 (its comment, the continuation rule; measured, off unless `extra` names it): a hyphen inside its line whose
@@ -402,6 +403,7 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             whole = a['text'] + b['text']               # English joined either way ("para-" + "military"): no candidate
             a['joined'] = b['joined_from'] = whole if in_english(whole) else a['text'] + '-' + b['text']
             a['hy_to'] = b; a['line_end'] = True; a['src'] = 'continuation'
+            b['low_from'] = a                            # #220 (Decision 2): a passage's form writes this half once (step 5)
     # 3. classify Latin and other-script words
     for w in words:
         t = w['text']
@@ -733,8 +735,13 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
         f = idx[id(ws[0]['chars'][0])][1]; l = idx[id(ws[-1]['chars'][-1])][1]
         cls = sorted({c for w in ws if not w.get('half_cls') and w.get('cls') != ['italic_english'] for c in w.get('cls', [])}) or ['unknown']
         wi = [wix[id(w['chars'][0])] for w in ws if w['chars'] and id(w['chars'][0]) in wix]
+        # #220: a joined word is written once; a second half whose first half is in another run stays. The form written
+        # before #220's Decision 2 (a lowercase or continuation join's second half written again) is kept as `form_was`, on
+        # such passages only, so saved decisions made by its old key still match (name_languages.saved_key)
+        form = ' '.join(w.get('form', w['text']) for w in ws if not any(x is w.get('cap_from') or x is w.get('low_from') for x in ws))
+        was = ' '.join(w.get('form', w['text']) for w in ws if not any(x is w.get('cap_from') for x in ws))
         pas[m] = ({'page': pno, 'mcid': m, 'first': f, 'last': l, 'n': len(cs), 'text': ''.join(c['text'] for c in cs[f:l + 1]),
-                    'form': ' '.join(w.get('form', w['text']) for w in ws if not any(x is w.get('cap_from') for x in ws)),   # #220
+                    'form': form, **({'form_was': was} if was != form else {}),
                     'class': ['passage'] + cls,
                     'italic': all(w.get('italic') for w in ws if w.get('cls') and not w.get('half_cls')),
                     'whole': not re.search(r'[^\W_]', ''.join(c['text'] for k_, c in enumerate(cs) if k_ < f or k_ > l)),
@@ -750,7 +757,9 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             del places[n0:]
             continue
         if p['mcid'] in passage and not p['class'][0].startswith('cjk:'): continue
-        if fm in pas: p['form'], p['class'] = pas[fm]['form'], list(pas[fm]['class'])   # #140: a second half of a passage's last word
+        if fm in pas:                                    # #140: a second half of a passage's last word
+            p['form'], p['class'] = pas[fm]['form'], list(pas[fm]['class'])
+            if 'form_was' in pas[fm]: p['form_was'] = pas[fm]['form_was']
         out.append(p)
     out += [pas[m] for m in sorted(pas)]
     out.sort(key=lambda p: (p['mcid'], p['first']))

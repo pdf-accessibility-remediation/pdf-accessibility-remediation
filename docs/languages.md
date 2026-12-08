@@ -137,6 +137,10 @@ approved.
      starts its own line (nothing visible to its left within one em).
      - Then, in one run, one place covers both halves; in two runs, the second half is a place of its own with the
        same word form, so one decision tags both lines.
+     - A passage (a run most of whose words are candidates) writes a word joined across a line end once in its form
+       ("kalémània", never "kalémània kalémània"; #220). Passages written before that fix kept the second half twice:
+       the finder keeps that older form beside the new one (`form_was`, on such passages only), so a `FROM=` rerun, or
+       a person's "Found in Corrections" decision carried from a reviewed run, still finds its saved answer.
      - Otherwise the hyphen is inside a line ("homes-abroad", "non- Western", whose second part some PDFs draw after
        the next line's first word): the word that follows in the text keeps no tag of the first part's, as before.
    - **Known misses of the hyphen check:** a non-English word broken at a line end whose two halves are both English

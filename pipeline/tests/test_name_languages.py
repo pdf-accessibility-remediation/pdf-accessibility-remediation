@@ -488,3 +488,31 @@ def test_the_expected_figure_before_the_work_order_prices_the_pdfs_own_title(tmp
     run(src, A, R, monkeypatch, '--dry-run'); after = load(R / 'language_estimate.json')
     assert len(got) == 2 and got[0] == got[1]                                       # the same input behind both expected figures
     assert before['worst_case_usd'] > after['worst_case_usd']                       # the maximum still reserves the title
+
+
+def test_a_replay_finds_a_passages_decision_by_its_key_from_before_the_joined_word_fix(tmp_path, monkeypatch):
+    """#220 (Decision 2): a passage that holds a word joined across a line end writes it once now ("kalémània", was
+    "kalémània kalémània"). A saved decision, and a person's "Found in Corrections" decision (#215), keyed by the old form
+    still apply on a replay; the form is counted as found, not as vanished."""
+    from langpdf import show
+    runs = [{'text': 'This short paragraph is written in English.'},
+            {'body': [show('F1', 'élève théâtre préféré écoutée kalé-'), 'T*', show('F1', 'mània déjà répété bientôt')]}]
+    src, A, R = folders(tmp_path, runs=runs)
+    pas = [p for p in load(A / 'lang_candidates.json')['places'] if 'passage' in p['class']]
+    assert len(pas) == 1 and pas[0]['form'].count('kalémània') == 1 and pas[0]['form_was'].count('kalémània') == 2
+    old = f"passage|{pas[0]['form_was']}"
+    saved = tmp_path / 'saved.language.json'
+    saved.write_text(json.dumps({'schema': 'language-run/1', 'model': MODEL, 'requests': [{'n': 1, 'sha256': 'x', 'ids': ['1'], 'id_keys': {'1': old}}],
+                                 'decisions': {old: {'lang': 'fr', 'confidence': 'high', 'why': 'language'}}, 'cost_usd': 0}))
+    assert run(src, A, R, monkeypatch, '--response-file', saved) == []
+    rp = load(R / 'language_run.json')['replay']
+    assert rp['used'] == 1 and rp['vanished_count'] == 0 and rp['not_decided'] == 0
+    assert {p['lang'] for p in tagged(R)} == {'fr'}
+    # a person's decision on a form found in corrections (#215), carried from the saved run's reviewed work order
+    (tmp_path / 'b').mkdir(); src2, A2, R2 = folders(tmp_path / 'b', runs=runs)
+    sv = tmp_path / 'sv'; sv.mkdir()
+    (sv / 'workorder.json').write_text(json.dumps({'language_parts': {'forms': [{'key': old, 'found_in': 'correction', 'decided': 'tag', 'tag': True, 'lang': 'fr'}]}}))
+    (sv / 'language_run.json').write_text(json.dumps({'schema': 'language-run/1', 'model': MODEL, 'requests': [{'n': 1, 'sha256': 'x', 'ids': [], 'id_keys': {}}],
+                                                       'decisions': {'unknown|other': {'lang': 'de', 'confidence': 'high', 'why': 'language'}}, 'cost_usd': 0}))
+    assert run(src2, A2, R2, monkeypatch, '--response-file', sv / 'language_run.json') == []
+    assert {p['lang'] for p in tagged(R2)} == {'fr'} and load(R2 / 'language_run.json')['replay']['not_decided'] == 0

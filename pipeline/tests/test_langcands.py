@@ -269,6 +269,26 @@ def test_capital_join_in_a_passage_writes_its_second_half_once(tmp_path):
         and pas[0]['form'].count('Générale') == 1, [p['form'] for p in places]
 
 
+def test_lowercase_and_continuation_joins_in_a_passage_write_the_word_once(tmp_path):
+    """#220 (Decision 2): a passage holding "kalé-" / "mània" (a line-end join) writes "kalémània" once, never twice; so
+    does the continuation rule's join ("kalé-" touched by "mània" drawn later, on when `extra` names it). The form
+    written before the fix is kept as `form_was` on that passage only, for saved decisions made by its old key."""
+    from langpdf import show
+    body = [show('F1', 'élève théâtre préféré écoutée kalé-'), 'T*', show('F1', 'mània déjà répété bientôt')]
+    places, _ = langcands.page_places(1, plpages.Pages(langpdf.build(str(tmp_path / 'l.pdf'), [{'body': body}])).pages[0].chars)
+    assert [(p['form'], p['form_was']) for p in places] == [
+        ('élève théâtre préféré écoutée kalémània déjà répété bientôt', 'élève théâtre préféré écoutée kalémània kalémània déjà répété bientôt')]
+    m = plpages.Pages(langpdf.build(str(tmp_path / 'm.pdf'), [{'body': [show('F1', 'élève théâtre préféré kalé-')]}])).pages[0].chars
+    x1 = round([c for c in m if c['text'] == '-'][-1]['x1'], 2)
+    body = [show('F1', 'élève théâtre préféré kalé-'), 'T*', show('F1', 'déjà répété bientôt écoutée'), f'1 0 0 1 {x1} 740 Tm', show('F1', 'mània')]
+    chars = plpages.Pages(langpdf.build(str(tmp_path / 'c.pdf'), [{'body': body}])).pages[0].chars
+    places, _ = langcands.page_places(1, chars, extra=('continuation',))
+    assert [(p['form'], p['form_was']) for p in places] == [
+        ('élève théâtre préféré kalé-mània déjà répété bientôt écoutée', 'élève théâtre préféré kalé-mània déjà répété bientôt écoutée mània')]
+    places, _ = langcands.page_places(1, chars)                  # the rule off: no join, nothing written twice, no form_was
+    assert [(p['form'], 'form_was' in p) for p in places] == [('élève théâtre préféré kalé déjà répété bientôt écoutée mània', False)]
+
+
 def test_a_hyphen_touched_by_its_continuation_stays_a_line_end_half(tmp_path):
     """#220 part C: "Sigalé-" whose continuation "galé" touches the hyphen but is drawn later in content order (the next
     word in order, "appeared", is on the same line) is still a piece of a word (hy_end True, as a line-end half); a cited
