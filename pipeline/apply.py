@@ -4066,7 +4066,7 @@ def _blank_truetype(advances):
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     order = ['.notdef'] + [f'blank{k}' for k in range(len(advances))]
     fb = FontBuilder(1000, isTTF=True); fb.setupGlyphOrder(order); fb.setupCharacterMap({})
-    fb.updateHead(created=0x7C259DC0, modified=0x7C259DC0)   # #220: a fixed date (1970-01-01, in the font's 1904-based seconds), not the clock: the same input gives the same bytes
+    fb.updateHead(created=0x7C259DC0, modified=0x7C259DC0)   # #220: a fixed date (0x7C259DC0, fontTools' own "January 1, 1970" mark), not the clock: the same input gives the same bytes
     pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 1)); pen.closePath()
     glyphs = {'.notdef': pen.glyph()}; glyphs.update({g: TTGlyphPen(None).glyph() for g in order[1:]})
     fb.setupGlyf(glyphs)

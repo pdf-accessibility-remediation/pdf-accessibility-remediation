@@ -27,7 +27,7 @@ def test_the_blank_font_is_the_same_bytes_whatever_the_clock(monkeypatch):
     b = make([500, 250, 1000])
     assert a == b
     head = TTFont(io.BytesIO(a))['head']
-    assert head.created == head.modified == 0x7C259DC0               # 1970-01-01 in the font's 1904-based seconds: fixed, not the clock
+    assert head.created == head.modified == 0x7C259DC0               # fontTools' own "January 1, 1970" mark: fixed, not the clock
 
 def test_two_applies_of_the_same_input_give_the_same_bytes(tmp_path, monkeypatch):
     monkeypatch.delenv('SOURCE_DATE_EPOCH', raising=False)
