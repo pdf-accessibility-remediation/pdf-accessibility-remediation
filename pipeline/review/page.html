@@ -3094,7 +3094,7 @@ let MISREAD_PAGE = 1, MISREAD_ROWS = null, MISREAD_LOADING = false;
 const EXCL_PAGE = {}, EXCL_ROWS = {}, EXCL_LOADING = {};
 const DICT_OPEN = { sample: false, override: false, excluded: false, misreads: false };
 const DICT_SCOPE_LABEL = { entries: 'All Entries and Examples', headwords: 'Headwords Only' };
-const EXCL_LABELS = { scientific: 'Scientific names', fragments: 'OCR fragments and stray symbols', respellings: 'Pronunciation respellings' };
+const EXCL_LABELS = { scientific: 'Scientific names', fragments: 'OCR fragments and stray symbols', respellings: 'Pronunciation respellings', web: 'Web addresses and file names' };
 
 function dictRuleInfoPop(scopeTxt) {
   const lines = [
@@ -3232,7 +3232,7 @@ function langExcludedBlock(ex) {
   }).join('');
   return '<div class="pp-note" id="langExcluded"><details id="langExcludedFold"' + (DICT_OPEN.excluded ? ' open' : '') + '>' +
     '<summary>Excluded Word Forms: ' + fmtN(ex.total) + ' word form' + (ex.total === 1 ? '' : 's') + ' (not sent to the AI)</summary>' +
-    '<p>These word forms were left out before the AI request so scientific names, clear OCR fragments, and pronunciation respellings are not tagged as foreign words. ' +
+    '<p>These word forms were left out before the AI request so scientific names, clear OCR fragments, pronunciation respellings, and web addresses and file names are not tagged as foreign words. ' +
     'To tag any word form listed here, use "Add a Word Form".</p>' + parts + '</details></div>';
 }
 

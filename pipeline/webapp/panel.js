@@ -804,7 +804,7 @@ function filterNotesBlock(e) {
   if (!e || (!e.dictionary_hint && !(e.language_excluded && e.language_excluded.catalog_mode))) return '';
   let h = '';
   if (e.language_excluded && e.language_excluded.total) {
-    h += '<p class="pp-note">Excluded before the AI request: ' + esc(String(e.language_excluded.total)) + ' word form' + (e.language_excluded.total === 1 ? '' : 's') + ' (scientific names, OCR fragments, or pronunciation respellings).</p>';
+    h += '<p class="pp-note">Excluded before the AI request: ' + esc(String(e.language_excluded.total)) + ' word form' + (e.language_excluded.total === 1 ? '' : 's') + ' (scientific names, OCR fragments, pronunciation respellings, or web addresses and file names).</p>';
   }
   const mc = e.language_misreads && (typeof e.language_misreads === 'object' ? e.language_misreads.count : e.language_misreads);
   if (mc) {

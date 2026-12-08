@@ -440,20 +440,58 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
   - **Scientific names (group `a`, two-tier pure-Python rule):** strict binomials and taxonomic ranks (`subsp.`, `var.`,
     `f.`, `sp. nov.`, authority citations) are left untagged on any book; broader single-word Latinate genera/epithets
     are excluded only on books with a high density of scientific names. Pacific and Hawaiian proper names and vernacular
-    names (group `b`) stay in the AI candidates.
+    names (group `b`) stay in the AI candidates. A word after the name of a language or a people ("the Hawaiian alii",
+    "the Dutch boerenkermis") is no binomial, nor is a romanized word after a language's abbreviation ("J. kekkai"), or
+    a pair of romanized words whose first has no Latin ending ("Gufeng wujia") (#220).
+  - **Web addresses and file names (`web`, #220):** a word that is part of a web address or names a file (a domain such as
+    `english.vov.vn` or `dl.ndl.go.jp`, a path piece, a query, an e-mail address, `report.pdf`) is listed under its own
+    label, before the digit and symbol rules see it. A place counts when its own words are address pieces and an anchor
+    (a scheme, `www.`, an e-mail address, a domain, a file name) is among them or among the address pieces next to them
+    (up to six on each side). A domain needs a generic ending (`.com`, `.org`, `.edu`, …) or a country ending after two
+    or more dots with a label of four letters or a second level such as `go`, `ac` or `co`, so dotted headwords
+    (`ka.la.ni`) and OCR words with a dot (`remem.ber`) never count.
   - **Clear OCR fragments and stray symbols (`c1–c4`):** stray punctuation/symbols, digit-mixed OCR junk, and broken
     non-word fragments are excluded before the AI request, while allowing spaces, Unicode hyphens (`U+2010`, `U+2011`),
     and interior middle dots (`U+00B7`) in genuine multi-word phrases and never dropping words merely because they sit
-    inside a tagged paragraph.
-    - *Homograph-number trade-off (`c1`):* plain-ASCII words containing digits (such as dictionary homograph markers like
-      `ala1` or `ka2`) are excluded by `c1` alongside OCR digit-letter garbles. Clean non-ASCII marked words with a
-      trailing 1–2 digit footnote number (such as `Onjōji1`) are kept. On dictionaries, staff can tag any individual
-      excluded homograph with **Add a Word Form** if needed.
+    inside a tagged paragraph. Since #220 each rule is judged word by word, on what the saved runs showed it dropping:
+    - *Digits (`c1`):* a form is excluded when one of its words holds digits, unless that word has one of three shapes
+      whose letters are not English: a counter after a number (`1150-nen`, `4-kai`, `7-chōme`), a number of one or two
+      digits after a word (`Dai-1`), or one digit after a word in lower case that the book also prints alone or with
+      another digit (a dictionary's sense number `tomika2` beside `tomika1`, a tone number `yung4`, the old Indonesian
+      reduplication `tjerita2`). In an OCR book a counter or numbered word needs letters of Hepburn or pinyin shape
+      (`2-rtoma` is a misread); in a catalog (catalog mode) no digit word passes (`smithii1` is a footnoted epithet).
+      Years and English (`mid-1950s`, `cobalt-60`, `ikko-1972`) and a digit read for a letter (`Osak6`) stay out. Clean
+      non-ASCII marked words with a trailing 1–2 digit footnote number (such as `Onjōji1`) are kept, as before.
+    - *Stray symbols (`c2`):* two words joined with no space by a comma, an equals sign, a tilde, a figure or en dash, an
+      ellipsis or a single guillemet (`maka-,ma`, `tapa=kapa`, `kalu...mena`) pass when neither word is English
+      (`curriculum,Yan`, `water...are` stay out), the form has four letters or more, each side has two (one only for a
+      dictionary's part of speech after a comma, `kalo-pai,n`) and a vowel. A tilde passes only where the book prints the
+      hyphenated spelling (`lo~chuan` beside `lo-chuan`; in `pani~ads` it is a misread letter). In an OCR book both words
+      must be printed elsewhere on their own (`gover,nment` stays out); a catalog joins none. `St.-Étienne`'s period
+      before a hyphen passes when the word after it is not English.
+    - *Impossible letter runs (`c3`):* three identical letters count inside one part of a word (between hyphens and
+      apostrophes), so `ka'a'ala`, `ni'i'i` and `koo-olani` pass, and across parts only when every part touched is
+      an English word (`small-little`) or a part has no vowel; in a book with no OCR text a vowel's three is a printed
+      word (`naaaráman`); a roman numeral in a title (`Kōgai Genron III`) is skipped. A consonant run longer than the
+      book's limit is counted per part, German and Dutch `sch` (and outside OCR books `tch`, `ch`, `sh`, `zh`) as one
+      sound (`Tijdschrift`, `Zeitschrift`), and passes when the book's repeated words hold the same run (`tamskrit`);
+      in OCR books the run is counted across hyphens, as before (`kdt-phal` stays out); English words and compounds
+      (`Witchcraft`, `handscroll`) and catalogs keep the old count.
+    - *Line-end halves (`c4`):* the finder marks each word ending in a hyphen (`hy_end`; a real hyphen only, not the
+      soft hyphen #177 joins inside a line). A hyphen with a space after it inside its line (a cited affix `maka-`, a
+      suspended compound `Nord- und`) is no line-end half. A hyphen that a letter touches (within a tenth of an em) stays
+      one, even when the next word in content order is on the same line: the touching letters are the word's own
+      continuation, drawn later (`Sigale-gale`) or read as a word of its own (`socio-` `economic`). The mark is read on
+      born-digital books only: an OCR text layer's lines put broken words on one line too (`grandpar- ents`), so an OCR
+      book keeps the earlier rule. Places from before #220 have no mark and are judged as before. A capitalized second half at a real line end is joined, its hyphen
+      kept, only when the book prints that hyphenated spelling inside a line elsewhere (`d’Extrême-` / `Asie` becomes
+      `d’Extrême-Asie`); otherwise the halves stay apart, as before (`Tala-` / `Tal.` read across a two-column list).
   - **Pronunciation respellings:** bracketed or parenthesized phonetic respellings immediately following dictionary entry
     words (book-gated to dictionaries that print systematic pronunciation keys) are excluded before the AI request.
   - **Suspected OCR misreads (`c5`, informational fold):** on OCR'd books only (gated on intake's OCR record, text-layer
     test, or audit's scan detector), words with mid-word capitals or unusual letter pairs (three or more unseen bigrams
-    relative to the book's own repeated candidate words, requiring at least 500 reference forms) that look like English
+    relative to the book's own repeated candidate words, requiring at least 500 reference forms; never a word of pinyin
+    or Hepburn shape, `qiangzhi`, `ryoogoku`, #220) that look like English
     OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
     fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
     jump straight into **Add a Word Form** if a word is actually non-English.

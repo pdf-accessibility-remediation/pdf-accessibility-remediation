@@ -278,3 +278,121 @@ def test_multiword_binomials_excluded_only_in_catalog_mode_and_phrases_kept():
         assert b not in kept_cat, f'catalog_mode should exclude multi-word binomial: {b!r}'
     for ph in keep_phrases:
         assert ph in kept_cat, f'catalog_mode must keep non-binomial phrase: {ph!r}'
+
+
+# ------------------------------------------------------------------ #220 part C: false exclusions found on saved runs
+# Short forms from the books' own text (born-digital and scanned books of the repo's runs; a dictionary sample by label
+# only): each rule keeps the real words and still drops the fragments it was made for.
+
+OCR = {'source': {'pages': 10}, 'text_quality': {'producer_says_ocr': True}}
+
+
+def _kept(fs, words, digest=None):
+    out = langfilter.filter_forms(fs, words, digest=digest or {'source': {'pages': 10}})
+    return {f['form'] for f in out['kept']}, out
+
+
+def test_web_addresses_and_file_names_have_their_own_kind():
+    """A URL's pieces (a domain, a path, a file name), with an anchor within reach, are "web", never fragments or sent;
+    dotted headwords and OCR words with a dot stay what they were."""
+    toks = ['at', 'https://', 'english.vov.vn', '/society', '/buddhist-sangha-proposes-paper-', 'and',
+            '//colbase.nich.go.jp', '/collection_items', '/kyuhaku', 'also', 'mr22mar10.pdf', 'and', 'ka.la.ni', 'R.tem', '/uvo']
+    words = _words_from(toks)
+    fs = [_mk_form(0, 'english.vov.vn', w0=2, w1=2), _mk_form(1, 'buddhist-sangha-proposes-paper', w0=4, w1=4),
+          _mk_form(2, 'colbase.nich.go.jp collection_items kyuhaku', w0=6, w1=8), _mk_form(3, 'mr22mar10.pdf', w0=10, w1=10),
+          _mk_form(4, 'ka.la.ni', w0=12, w1=12), _mk_form(5, 'R.tem uvo', w0=13, w1=14)]
+    kept, out = _kept(fs, words)
+    web = {x['form'] for x in out['excluded']['forms']['web']}
+    assert web == {'english.vov.vn', 'buddhist-sangha-proposes-paper', 'colbase.nich.go.jp collection_items kyuhaku', 'mr22mar10.pdf'}
+    assert 'ka.la.ni' in kept                       # a dotted headword: .ni is a country domain, but no label of four letters
+    assert not langfilter._web_anchor('remem.ber') and langfilter._web_anchor('dl.ndl.go.jp')
+    assert langfilter._web_anchor('xroads.php') and langfilter._web_anchor('//www.oﬀoﬀ.com')   # a font's own digit, ligatures
+
+
+def test_c1_digit_words_by_shape():
+    """c1 judged word by word: counters ("1150-nen", "4-kai", "7-chōme") and numbered words ("Dai-1") pass when their
+    letters are not English; a sense number passes when the book prints the same letters with another number; years,
+    English and misreads stay out."""
+    toks = ['kichō', '1150-nen', 'tokubetsuten', 'Dai', '4-kai', 'Kokusai', 'mid-1950s', 'cobalt-60', 'ikko-1972',
+            'tomika1', 'tomika2', 'Osak6', 'Dai-1', 'kai', '7-chōme']
+    words = _words_from(toks)
+    fs = [_mk_form(0, 'kichō 1150-nen tokubetsuten', w0=0, w1=2), _mk_form(1, 'Dai 4-kai Kokusai', w0=3, w1=5),
+          _mk_form(2, 'mid-1950s', w0=6, w1=6), _mk_form(3, 'cobalt-60', w0=7, w1=7), _mk_form(4, 'ikko-1972', w0=8, w1=8),
+          _mk_form(5, 'tomika2', w0=10, w1=10), _mk_form(6, 'Osak6', w0=11, w1=11), _mk_form(7, 'Dai-1 kai', w0=12, w1=13),
+          _mk_form(8, '7-chōme', w0=14, w1=14)]
+    kept, _ = _kept(fs, words)
+    assert {'kichō 1150-nen tokubetsuten', 'Dai 4-kai Kokusai', 'tomika2', 'Dai-1 kai', '7-chōme'} <= kept
+    assert not kept & {'mid-1950s', 'cobalt-60', 'ikko-1972', 'Osak6'}
+    assert langfilter._digit_word('2-rtoma', ocr_book=True) is None      # in an OCR book a counter needs a romanized shape
+    assert langfilter._digit_word('3-chōme', ocr_book=True) == 'chōme'
+
+
+def test_c2_words_joined_without_a_space():
+    """A comma, an equals sign, an ellipsis or a tilde between two words that are not English joins them; English beside
+    it, too few letters, or (in an OCR book) a word the book never prints on its own keeps the form out."""
+    s = langfilter._stray
+    assert not s('maka-,ma') and not s('kalu...mena') and not s('lani=kalpana') and not s('kalo-pai,n')
+    assert s('curriculum,Yan') and s('water...are') and s('and..then') and s('òk,l') and s('y,kotoba') and s('Cank,-sutta')
+    assert not s('lo~chuan', {'lo-chuan'}) and s('pani~ads', {'pani'})       # a tilde for a hyphen only where the book prints it
+    assert not s('St.-Étienne') and s('U.S.-China') and s('Jf.-gveda')
+    assert s('gover,nment', {'gover'}, ocr_book=True) and not s('vovit,Sororem', {'vovit', 'sororem'}, ocr_book=True)
+    assert s('maka-,ma', cat_mode=True)
+
+
+def test_c3_triples_across_okina_and_vowel_triples():
+    """Three letters across an ʻokina or a hyphen are no triple unless every part is English or a part has no vowel; a
+    vowel's three is a printed word in a book with no OCR text."""
+    t = langfilter._triple
+    assert not t("ka'a'ala", True) and not t("ni'i'i", True) and not t('koo-olani', True)
+    assert t('small-little', False) and t("kanofel'll", True) and t("kaa'eee", True)
+    assert not t('naaaráman', False) and t('naaaráman', True) and t('unremittting', False)
+    words = _words_from(['Kōgai', 'Genron', 'III', 'III'])
+    kept, _ = _kept([_mk_form(0, 'Kōgai Genron III', w0=0, w1=2), _mk_form(1, 'III', w0=3, w1=3)], words)
+    assert 'Kōgai Genron III' in kept and 'III' not in kept          # a title's volume numeral, not a numeral alone
+
+
+def test_c3_consonant_runs_read_sch_and_hyphens():
+    """German and Dutch sch and words between hyphens keep real words; English and vowel-less Sanskrit misreads stay out."""
+    toks = ['Tijdschrift', 'voor', 'Indië', 'Zeitschrift', 'Witchcraft', 'paramdrtha', 'Scherenschnitt-Erzählungen']
+    words = _words_from(toks)
+    fs = [_mk_form(0, 'Tijdschrift voor Indië', w0=0, w1=2), _mk_form(1, 'Zeitschrift', w0=3, w1=3),
+          _mk_form(2, 'Witchcraft', w0=4, w1=4), _mk_form(3, 'paramdrtha', w0=5, w1=5),
+          _mk_form(4, 'Scherenschnitt-Erzählungen', w0=6, w1=6)]
+    kept, _ = _kept(fs, words)
+    assert {'Tijdschrift voor Indië', 'Zeitschrift', 'Scherenschnitt-Erzählungen'} <= kept
+    assert not kept & {'Witchcraft', 'paramdrtha'}
+    assert langfilter._english_token('handscroll') and langfilter._english_token('all-KMT')
+    assert not langfilter._english_token('Tijdschrift')
+
+
+def test_c4_an_inline_hyphen_is_no_line_end_half():
+    """The finder's hy_end: False (a space after the hyphen inside its line: a cited affix "maka-") keeps the form on a
+    born-digital book; True (a line end, the half not joined), a place from before #220 (no hy_end) and any place of an
+    OCR book drop it as before."""
+    words = _words_from(['maka-', 'senti-', 'frag-'])
+    fs = [_mk_form(0, 'maka', w0=0, w1=0), _mk_form(1, 'senti', w0=1, w1=1), _mk_form(2, 'frag', w0=2, w1=2)]
+    fs[0]['places'][0].update(text='maka', hy_end=False)
+    fs[1]['places'][0].update(text='senti', hy_end=True)
+    fs[2]['places'][0].update(text='frag')
+    kept, _ = _kept(fs, words)
+    assert kept == {'maka'}
+    kept, _ = _kept(fs, words, digest=OCR)       # an OCR book: the mark is not read ("grandpar- ents" on one OCR line)
+    assert kept == set()
+
+
+def test_scientific_rule_skips_language_names_and_romanized_words():
+    """A word after a language's name ("the Hawaiian alii") or a romanized word after a language abbreviation
+    ("J. kekkai") is no binomial; real binomials stay scientific."""
+    words = _words_from(['the', 'Hawaiian', 'alii', 'J.', 'kekkai', 'Barringtonia', 'racemosa', 'C.', 'album', 'Gufeng', 'wujia'])
+    fs = [_mk_form(0, 'alii', w0=2, w1=2, italic=True), _mk_form(1, 'kekkai', w0=4, w1=4, italic=True),
+          _mk_form(2, 'racemosa', w0=6, w1=6, italic=True), _mk_form(3, 'album', w0=8, w1=8, italic=True),
+          _mk_form(4, 'wujia', w0=10, w1=10, italic=True)]
+    kept, out = _kept(fs, words)
+    assert {'alii', 'kekkai', 'wujia'} <= kept
+    assert not kept & {'racemosa', 'album'}
+
+
+def test_c5_bigram_spares_romanized_words():
+    """An OCR book's unusual-letter-pair rule never lists a word of pinyin or Hepburn shape as a misread."""
+    assert langfilter._romanized('qiangzhi') and langfilter._romanized('ryoogoku') and langfilter._romanized('kekkai')
+    assert not langfilter._romanized('blortyfeew')
