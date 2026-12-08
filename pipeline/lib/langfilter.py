@@ -26,13 +26,15 @@ existing publisher /Lang tags are NEVER excluded or covered by the dictionary ru
      - c2: stray symbols — allows Unicode letters/combining marks, ASCII space ' ' (H1: keeps multi-word
        Hawaiian/Palauan/romanized phrases), apostrophes/'okina, ASCII & Unicode hyphens (- ‐ ‑), and
        interior dots (. ·) between letters/apostrophes. Since #220, two words joined without a space
-       by a comma, dash, '=', '...' or '~' pass when each side is a real word (vowel, length; in OCR
-       books both printed on their own); catalogs: none.
+       by a comma, dash, '=', '...' or '~' pass when each side is a real word (vowel, length) printed
+       elsewhere in the book on its own; catalogs: none.
      - c3: impossible Latin runs (3+ identical base letters within one part between hyphens/apostrophes,
        4+ letters with no vowel, consonant run exceeding the book's 99.5th-percentile repeated-word
        limit, floor 4). Since #220 runs are counted per part with 'sch' (outside OCR books also
        tch/ch/sh/zh) as one sound, and pass when the book's repeated words hold the same run; OCR
-       books count across hyphens; English words and catalogs keep the old count.
+       books count across hyphens; English words and catalogs keep the old count. A triple inside one part
+       passes in a word the book prints three times or more, unless it is a roman numeral or the audit lists
+       it as an OCR misread (digest ocr_words).
      - c4: clear pieces — 1-letter Latin stray, leading/trailing hyphen, or unjoined line-end hyphenated
        half. (Does NOT use `not p['whole']`, which falsely drops words in normal tagged paragraphs.)
        On a born-digital book, a place the finder marks `hy_end: False` (a hyphen before a space
@@ -247,7 +249,7 @@ def _english_side(w):
     return n == 0 or w.lower() in EN_FUNCTION or (n >= 4 and langcands.in_english(w))
 
 
-def _stray(form, attested=frozenset(), ocr_book=False, cat_mode=False):
+def _stray(form, attested=frozenset(), cat_mode=False):
     """c2 with joined words (#220): the form has a stray symbol other than JOINERS between two words that aren't English.
     An abbreviation's period before a hyphen ("St.-Étienne") counts as an interior dot when the word after it isn't English."""
     form = re.sub(r'\b(St|Ste|Sta|Mt|Ft)\.(?=[' + re.escape(HYPHEN_CHARS) + r'](\w+))',
@@ -275,10 +277,11 @@ def _stray(form, attested=frozenset(), ocr_book=False, cat_mode=False):
             return True                                   # a side with no vowel: "Brahmajiilasuttanta,ll"
         if j == ',' and not form[m.end()].isalpha():
             return True                                   # "Cank,-sutta"
-        if ocr_book and not (j == ',' and right in ('n', 'v')) and not all(
+        if not (j == ',' and right in ('n', 'v')) and not all(
                 re.sub(r'^[^\w]+|[^\w]+$', '', x).lower() in attested for x in (left, right)):
-            return True                                   # in an OCR book both words must be printed elsewhere on their
-                                                          # own: a comma read inside a word ("gover,nment") stays out
+            return True                                   # both words must be printed elsewhere on their own: a comma
+                                                          # read inside a word ("gover,nment") stays out, and so does a
+                                                          # word the finder joined across a line ("maka-,ikafor": "ika- for")
         if j == '~' and f'{left}-{right}'.lower() not in attested:
             return True                                   # a tilde is a misread hyphen only where the book prints the
                                                           # hyphenated spelling ("lo~chuan" beside "lo-chuan"); in
@@ -328,6 +331,17 @@ def _triple(tk, ocr_book):
                 or any(not any(_base(ch) in VOWELS for ch in _letters(parts[k])) for k in ks):   # "kanofel'll"
             return True
     return False
+
+
+def _repeated_word(tk, st):
+    """#220: a word the book prints three times or more with its three letters inside one part ("hooolu", a spelling
+    invented here) is a spelling, not a garble; never a roman numeral ("Iii") or a word the audit lists as an OCR
+    misread ("Prajiiiipiiramitii", digest ocr_words)."""
+    w = re.sub(r'^[^\w]+|[^\w]+$', '', tk).lower()
+    if st.get('seen_n', {}).get(w, 0) < 3 or w in st.get('misread', ()) or ROMAN.match(w.upper()):
+        return False
+    return any(re.search(r'([^\W\d_])\1\1', ''.join(_base(c) for c in _letters(x)))
+               for x in re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk))
 
 
 def _english_token(tk):
@@ -864,7 +878,7 @@ def rule(f, words, st):
                 return 'c1'
             clean = ' '.join(kept)
     # c2: stray symbols (H1: spaces, Unicode hyphens, interior dots allowed; #220: words joined by JOINERS)
-    if _stray(clean, st['attested'], st['ocr_book'], st['cat_mode']):
+    if _stray(clean, st['attested'], cat_mode=st['cat_mode']):
         return 'c2'
     # c3: impossible Latin letter runs (checked per space-separated token so multi-word phrases stay clean). #220: three
     # identical letters only in OCR books (a printed word may hold them: "naaaráman", a typo "boudddhisme"), counted in each
@@ -878,7 +892,7 @@ def rule(f, words, st):
             if ROMAN.match(tk):                 # a roman numeral alone ("III") counts, as before #220; one in a title
                 hit = len(clean.split()) == 1 and _triple(tk, True)     # ("Genron III") is skipped
             else:
-                hit = _triple(tk, st['ocr_book'])
+                hit = _triple(tk, st['ocr_book']) and not _repeated_word(tk, st)
             if hit:
                 return 'c3-triple'
             if len(tls) >= 4 and not any(x in VOWELS for x in bl):
@@ -987,12 +1001,13 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
     excl_lists = {'scientific': [], 'fragments': [], 'respellings': [], 'web': []}
     misreads_all = []
     remaining = []
-    attested = set()
+    attested = set(); seen_n = collections.Counter()
     for toks in (words or {}).values():
         for t in toks:
             c_ = re.sub(r'^[^\w]+|[^\w]+$', '', t).lower()
-            if c_: attested.add(c_)
-    st = {'afn': _a_cat if cat_mode else _a_strict, 'runlim': runlim, 'clusters': clusters, 'attested': attested, 'cat_mode': cat_mode, 'ref': ref, 'big': big, 'ocr_book': ocr_book,
+            if c_: attested.add(c_); seen_n[c_] += 1
+    misread = {str(x.get('text') or '').lower() for x in ((digest or {}).get('ocr_words') or []) if isinstance(x, dict)}
+    st = {'seen_n': seen_n, 'misread': misread, 'afn': _a_cat if cat_mode else _a_strict, 'runlim': runlim, 'clusters': clusters, 'attested': attested, 'cat_mode': cat_mode, 'ref': ref, 'big': big, 'ocr_book': ocr_book,
           'dom_delim': dom_delim}
     for f in fs:
         if f['id'] not in latin_ids:

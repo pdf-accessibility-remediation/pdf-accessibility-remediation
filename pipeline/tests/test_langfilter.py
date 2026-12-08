@@ -329,14 +329,16 @@ def test_c1_digit_words_by_shape():
 
 def test_c2_words_joined_without_a_space():
     """A comma, an equals sign, an ellipsis or a tilde between two words that are not English joins them; English beside
-    it, too few letters, or (in an OCR book) a word the book never prints on its own keeps the form out."""
+    it, too few letters, or a word the book never prints on its own keeps the form out."""
     s = langfilter._stray
-    assert not s('maka-,ma') and not s('kalu...mena') and not s('lani=kalpana') and not s('kalo-pai,n')
+    seen = {'maka', 'ma', 'kalu', 'mena', 'lani', 'kalpana'}       # each word printed on its own elsewhere in the book
+    assert not s('maka-,ma', seen) and not s('kalu...mena', seen) and not s('lani=kalpana', seen) and not s('kalo-pai,n')
+    assert s('maka-,ma') and s('maka-,ikafor', seen)       # never printed alone: a word the finder joined across a line ("ika- for")
     assert s('curriculum,Yan') and s('water...are') and s('and..then') and s('òk,l') and s('y,kotoba') and s('Cank,-sutta')
-    assert not s('lo~chuan', {'lo-chuan'}) and s('pani~ads', {'pani'})       # a tilde for a hyphen only where the book prints it
+    assert not s('lo~chuan', {'lo-chuan', 'lo', 'chuan'}) and s('pani~ads', {'pani', 'ads'})   # a tilde for a hyphen only where the book prints it
     assert not s('St.-Étienne') and s('U.S.-China') and s('Jf.-gveda')
-    assert s('gover,nment', {'gover'}, ocr_book=True) and not s('vovit,Sororem', {'vovit', 'sororem'}, ocr_book=True)
-    assert s('maka-,ma', cat_mode=True)
+    assert s('gover,nment', {'gover'}) and not s('vovit,Sororem', {'vovit', 'sororem'})
+    assert s('maka-,ma', seen, cat_mode=True)
 
 
 def test_c3_triples_across_okina_and_vowel_triples():
@@ -349,6 +351,19 @@ def test_c3_triples_across_okina_and_vowel_triples():
     words = _words_from(['Kōgai', 'Genron', 'III', 'III'])
     kept, _ = _kept([_mk_form(0, 'Kōgai Genron III', w0=0, w1=2), _mk_form(1, 'III', w0=3, w1=3)], words)
     assert 'Kōgai Genron III' in kept and 'III' not in kept          # a title's volume numeral, not a numeral alone
+
+
+def test_c3_triple_in_a_word_the_book_repeats():
+    """In an OCR book a triple inside one part passes when the book prints the word three times or more ("hooolu",
+    invented); printed twice, a roman numeral, or a word the audit lists as an OCR misread, it stays out."""
+    toks = ['hooolu', 'hooolu', 'hooolu', 'kaaalo', 'kaaalo', 'Iii', 'Iii', 'Iii', 'kraaal', 'kraaal', 'kraaal']
+    words = _words_from(toks)
+    fs = [_mk_form(0, 'hooolu', w0=0, w1=0), _mk_form(1, 'kaaalo', w0=3, w1=3), _mk_form(2, 'Iii', w0=5, w1=5),
+          _mk_form(3, 'kraaal', w0=8, w1=8)]
+    kept, out = _kept(fs, words, digest={**OCR, 'ocr_words': [{'text': 'kraaal'}]})
+    assert kept == {'hooolu'}, out['excluded']
+    assert langfilter._repeated_word('hooolu', {'seen_n': {'hooolu': 3}}) \
+        and not langfilter._repeated_word("hoo'olu", {'seen_n': {"hoo'olu": 3}})     # across parts: _triple decides
 
 
 def test_c3_consonant_runs_read_sch_and_hyphens():

@@ -466,13 +466,16 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
       ellipsis or a single guillemet (`maka-,ma`, `tapa=kapa`, `kalu...mena`) pass when neither word is English
       (`curriculum,Yan`, `water...are` stay out), the form has four letters or more, each side has two (one only for a
       dictionary's part of speech after a comma, `kalo-pai,n`) and a vowel. A tilde passes only where the book prints the
-      hyphenated spelling (`lo~chuan` beside `lo-chuan`; in `pani~ads` it is a misread letter). In an OCR book both words
-      must be printed elsewhere on their own (`gover,nment` stays out); a catalog joins none. `St.-Étienne`'s period
+      hyphenated spelling (`lo~chuan` beside `lo-chuan`; in `pani~ads` it is a misread letter). Both words must be printed
+      elsewhere in the book on their own (`gover,nment` and a word joined across a line, `maka-,ikafor`, stay out); a
+      catalog joins none. `St.-Étienne`'s period
       before a hyphen passes when the word after it is not English.
     - *Impossible letter runs (`c3`):* three identical letters count inside one part of a word (between hyphens and
       apostrophes), so `ka'a'ala`, `ni'i'i` and `koo-olani` pass, and across parts only when every part touched is
       an English word (`small-little`) or a part has no vowel; in a book with no OCR text a vowel's three is a printed
-      word (`naaaráman`); a roman numeral in a title (`Kōgai Genron III`) is skipped. A consonant run longer than the
+      word (`naaaráman`); a roman numeral in a title (`Kōgai Genron III`) is skipped. A triple inside one part also
+      passes in a word the book prints three times or more (a spelling, not a garble), unless it is a roman numeral or
+      a word the audit lists as an OCR misread (the book's OCR word sheets: `Prajiiiipiiramitii`). A consonant run longer than the
       book's limit is counted per part, German and Dutch `sch` (and outside OCR books `tch`, `ch`, `sh`, `zh`) as one
       sound (`Tijdschrift`, `Zeitschrift`), and passes when the book's repeated words hold the same run (`tamskrit`);
       in OCR books the run is counted across hyphens, as before (`kdt-phal` stays out); English words and compounds
