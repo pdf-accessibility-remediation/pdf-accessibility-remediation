@@ -1,0 +1,100 @@
+"""test_apply_speed_helpers.py: #220's faster tag-tree reads in apply.py give the same answers as the reads they replace.
+
+    python -m pytest tests/test_apply_speed_helpers.py -q
+
+_kids() indexes a /K array instead of iterating it; _type() reads /Type with an `in` test first on a book whose elements
+have none (ELEMS_UNTYPED); without() drops one element from a list of kids by its object number. Each is compared here
+with the old expression on a small synthetic tag tree (no book content), on both kinds of book: elements with /Type and
+elements without it. The five-book identity runs are in handoff/220-speed-up-review-prepare/07-builder-report.md.
+"""
+import os, sys, json, runpy, contextlib, io
+import pikepdf
+import pytest
+
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+def tree_pdf(path, typed):
+    """One page; a Document holding two paragraphs (MCID 0 through an MCR, MCID 1 as a number), a Link with an OBJR, and a
+    Span. typed: every element carries /Type /StructElem; otherwise none does (a publisher's tree)."""
+    pdf = pikepdf.new()
+    font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica, Encoding=pikepdf.Name.WinAnsiEncoding)
+    c = b'/P <</MCID 0>> BDC BT /F1 12 Tf 72 700 Td (First paragraph.) Tj ET EMC\n/P <</MCID 1>> BDC BT /F1 12 Tf 72 680 Td (Second one.) Tj ET EMC\n'
+    annot = pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=[72, 600, 200, 620], StructParent=1,
+                               A=pikepdf.Dictionary(S=pikepdf.Name.URI, URI=pikepdf.String('https://example.org/')))
+    pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 612, 792], StructParents=0,
+                                                     Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)), Contents=pdf.make_stream(c))))
+    pg = pdf.pages[0].obj
+    annot = pdf.make_indirect(annot); pg.Annots = pikepdf.Array([annot])
+    T = {'Type': pikepdf.Name.StructElem} if typed else {}
+    root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot))
+    doc = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.Document, P=root, **T))
+    p1 = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.P, P=doc, Pg=pg, K=pikepdf.Array([pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=pg, MCID=0)]), **T))
+    p2 = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.P, P=doc, Pg=pg, K=1, **T))
+    link = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.Link, P=doc, Pg=pg, K=pikepdf.Array([pikepdf.Dictionary(Type=pikepdf.Name.OBJR, Obj=annot, Pg=pg)]), **T))
+    span = pdf.make_indirect(pikepdf.Dictionary(S=pikepdf.Name.Span, P=doc, **T))
+    doc.K = pikepdf.Array([p1, p2, link, span]); root.K = doc
+    root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=[0, pikepdf.Array([p1, p2]), 1, link]))
+    pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
+    pdf.save(path, deterministic_id=True)
+    return path
+
+@pytest.fixture(params=[True, False], ids=['typed', 'untyped'])
+def applied(request, tmp_path, monkeypatch):
+    """apply.py run in this process on tree_pdf with an empty work order; its live globals afterwards."""
+    src = tree_pdf(str(tmp_path / 'b.pdf'), request.param); wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'schema': 'workorder/0.2'}))
+    monkeypatch.setenv('APPLY_TREE_CHECK', '1'); monkeypatch.setenv('VERAPDF', 'off')
+    monkeypatch.setenv('APPLY_TREE_STALE_LOG', str(tmp_path / 'own-stale.log'))
+    monkeypatch.setattr(sys, 'argv', ['apply.py', src, str(wo), str(tmp_path / 'out.pdf')])
+    monkeypatch.syspath_prepend(PIPE)
+    with contextlib.redirect_stdout(io.StringIO()):
+        g = runpy.run_path(os.path.join(PIPE, 'apply.py'), run_name='__main__')
+    return g['reindex'].__globals__, request.param
+
+def everything(g):
+    """Every object the helpers can meet in the tree: the root, its elements, and every kid of each (MCRs, OBJRs, numbers)."""
+    out, stack, seen = [], [g['st']], set()
+    while stack:
+        n = stack.pop(); out.append(n)
+        k = n.get('/K')
+        for x in (list(k) if isinstance(k, pikepdf.Array) else [] if k is None else [k]):
+            out.append(x)
+            if isinstance(x, pikepdf.Dictionary) and x.is_indirect and x.objgen not in seen: seen.add(x.objgen); stack.append(x)
+    return out
+
+def test_the_book_kind_is_read_from_its_first_elements(applied):
+    g, typed = applied
+    assert g['ELEMS_UNTYPED'] is (not typed)
+
+def test_kids_by_index_equal_kids_by_iteration(applied):
+    g, _ = applied
+    for n in everything(g):
+        if not isinstance(n, pikepdf.Dictionary): continue
+        k = n.get('/K'); old = [] if k is None else (list(k) if isinstance(k, pikepdf.Array) else [k])
+        new = g['_kids'](n)
+        assert [g['_kog'](x) for x in new] == [g['_kog'](x) for x in old] and [type(x) for x in new] == [type(x) for x in old]
+
+@pytest.mark.parametrize('untyped', [True, False])
+def test_type_and_the_tests_built_on_it_match_a_plain_get(applied, monkeypatch, untyped):
+    """Both settings of ELEMS_UNTYPED on both kinds of book, so a wrong guess of the kind costs time, never an answer."""
+    g, _ = applied
+    monkeypatch.setitem(g, 'ELEMS_UNTYPED', untyped)
+    seen = 0
+    odd = [g['pdf'].make_indirect(pikepdf.Object.parse(b)) for b in (b'<< /S /Span /Type null >>', b'<< /S /Span /Type /MCR >>',
+                                                                       b'<< /S /Span /Type 3 >>')] + [pikepdf.Object.parse(b'<< /MCID 2 >>')]
+    for x in everything(g) + odd:                       # odd: a null /Type (read as missing), an element typed /MCR, a number, no /Type
+        if not isinstance(x, pikepdf.Dictionary): continue
+        seen += 1
+        assert str(g['_type'](x)) == str(x.get('/Type'))
+        t = str(x.get('/Type'))
+        assert g['is_elem'](x) == (t not in ('/MCR', '/OBJR'))
+        assert g['is_mcr'](x) == (t == '/MCR') and g['is_objr'](x) == (t == '/OBJR')
+    assert seen >= 11                                   # root, Document, P, P, Link, Span, an MCR, an OBJR and the odd four
+
+def test_without_equals_the_same_filter(applied):
+    g, _ = applied
+    pool = everything(g)
+    ks = pool + [0, 5, pikepdf.Name('/X')]
+    for el in pool:
+        if not isinstance(el, pikepdf.Dictionary): continue      # an MCR or OBJR is a direct dictionary: the full same() test
+        old = [k for k in ks if not g['same'](k, el)]
+        assert [g['_kog'](x) for x in g['without'](ks, el)] == [g['_kog'](x) for x in old]
