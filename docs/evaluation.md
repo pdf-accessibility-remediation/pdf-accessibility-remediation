@@ -128,7 +128,7 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 
 **Every check records the sha256 of the remediated PDF it was made on.** A check counts only for the file with that hash: the hash shown, the hash on disk and the hash in `record.json` (`document.output_sha256`) must be the same. Nothing relies on an apply making new bytes.
 
-**In practice, any new apply makes the checks out of date.** A re-apply gives a new file: pikepdf writes a new `/ID` on each save, and the `/ID` follows the clock. So do the PAC check after the last review is applied. An OCR verdict does not change the PDF, so it does not make checks out of date.
+**A new version whose file is identical, byte for byte, to an earlier one keeps that file's evaluation and shipment.** Since #220 an apply is reproducible: the same work order on the same source, with the same code, gives the same bytes (a fixed `/ID` and fixed font dates), so the same sha256. Such a version stays Ready (or Shipped, with no "Newer version" line), and the same file is never shipped twice. **Any other re-apply makes the checks out of date:** a changed decision or source, or code that writes the file differently, gives a new file. So do the PAC check after the last review is applied. An OCR verdict does not change the PDF, so it does not make checks out of date.
 
 **A check is refused,** and nothing is written, when:
 - the PDF on disk is not the one `record.json` describes

@@ -397,7 +397,7 @@ def test_ui_wording_h4_and_l1():
     assert 'Add a Word Form' in page
     idx = page.index('Declining leaves dictionary-rule word forms untagged')
     assert 'Ask the AI Again' not in page[idx:idx + 350]
-    assert '(not sent to the AI)' in page
+    assert '(not sent to the AI)' not in page and 'id="langAddExcl">Not sent to the AI' in page   # #220: the excluded fold's summary is gone; "Add a Word Form"'s note
     assert '(for review)' in page
     # M1: deleting an inherited override must not re-merge base.overrides
     assert '(dr && dr.overrides) ? dr.overrides : (base.overrides || {})' in page
@@ -574,14 +574,9 @@ def test_review_server_dict_sample_misreads_excluded_and_custom_tag(tmp_path):
         assert m0['total'] == 36 and m0['listed'] == 36 and len(m0['rows']) == 25
         assert len(m1['rows']) == 11 and m1['rows'][0]['form'] == 'misR25'
 
-        e0 = get_json('/excluded.json?kind=scientific&start=0')
-        e1 = get_json('/excluded.json?kind=scientific&start=25')
-        e2 = get_json('/excluded.json?kind=scientific&start=50')
-        ef = get_json('/excluded.json?kind=fragments&start=25')
-        assert e0['total'] == 60 and e0['listed'] == 60 and len(e0['rows']) == 25
-        assert len(e1['rows']) == 25 and e1['rows'][0]['form'] == 'Genus25 sp'
-        assert len(e2['rows']) == 10 and e2['rows'][0]['form'] == 'Genus50 sp'
-        assert ef['total'] == 30 and len(ef['rows']) == 5 and ef['rows'][0]['form'] == 'fr259'
+        try: urllib.request.urlopen(f'http://127.0.0.1:{port}/excluded.json?kind=scientific&start=0', timeout=10); gone = False   # #220: the fold's list
+        except urllib.error.HTTPError as e: gone = e.code == 404                                                                 #   is gone
+        assert gone
 
         srch = get_json('/dict-search?q=aloha0')
         assert len(srch['rows']) == 10 and srch['rows'][0]['form'] == 'aloha00'
@@ -618,11 +613,11 @@ def test_part_a_ui_markup_and_filter_notes_guard():
     assert 'id="dict-rule-pop"' in page and 'aria-label="About the Dictionary Language Rule"' in page
     assert '<ul class="unplaced-list">' in page
     assert '.dict-rule-sample li, .misread-list li {' in page and 'flex-direction: column; align-items: flex-start;' in page
-    assert 'data-excl-kind=' in page and 'data-excl-page=' in page
-    assert 'DICT_SAMPLE_LOADING' in page and 'MISREAD_LOADING' in page and 'EXCL_LOADING' in page
+    assert 'data-excl-kind=' not in page and 'data-excl-page=' not in page and 'EXCL_LOADING' not in page   # #220: no "Excluded Word Forms" fold
+    assert 'DICT_SAMPLE_LOADING' in page and 'MISREAD_LOADING' in page
     # Visual pass item 1: pagination & Show Another Sample keep window.scrollY and never scrollIntoView
-    ex_blk = page[page.index("const ep = e.target.closest('button[data-excl-page]')"):page.index("const mt = e.target.closest('button[data-misread-tag]')")]
-    assert 'window.scrollY' in ex_blk and 'window.scrollTo(0, y)' in ex_blk and 'scrollIntoView' not in ex_blk
+    ex_blk = page[page.index("const mp = e.target.closest('button[data-misread-page]')"):page.index("const mt = e.target.closest('button[data-misread-tag]')")]
+    assert 'window.scrollY' in ex_blk and 'window.scrollTo(0, y)' in ex_blk and 'scrollIntoView' not in ex_blk   # #220: the misreads' pages (the excluded fold is gone)
     ms_blk = page[page.index("if (act === 'more-sample')"):page.index("if (act === 'search')")]
     assert 'window.scrollY' in ms_blk and 'window.scrollTo(0, y)' in ms_blk
     # Sidebar stability & badge spacing

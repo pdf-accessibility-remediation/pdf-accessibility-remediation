@@ -5,7 +5,7 @@
     python3 tools/ladder.py PLAN.json --out DIR [--yes]  the levels in order, each only after the one before finished
 
 PLAN.json: {"reference_median_s": 54.4, "levels": [{"name": "level 1", "books": [{"name": "bikol", "run": RUN_DIR,
-"pdf": PDF, "env": {"AI_PARALLEL": "40", "LANGUAGE_MAX_USD": "14", "BOOK_MAX_USD": "16"}}, …]}, …]}. Each run folder
+"pdf": PDF, "env": {"LANGUAGE_PARALLEL": "40", "LANGUAGE_MAX_USD": "14", "BOOK_MAX_USD": "16"}}, …]}, …]}. Each run folder
 holds the audit (_audit/) and, ideally, the work order; its language_estimate.json (from name_languages.py --dry-run)
 gives the requests, the worst case and the forms sent. Every book of a level starts at once, as a batch's JOBS would
 start them, each a name_languages.py process with its own environment (limits raised for this test only, never in the
@@ -54,7 +54,7 @@ def dry_run(plan, credit=None):
     tot_e = tot_w = 0.0
     for lv in plan['levels']:
         rows = amounts(lv); e, w = sum(r['expected'] for r in rows), sum(r['worst'] for r in rows)
-        n = sum(min(r['requests'], int(r['env'].get('AI_PARALLEL') or aisend.DEFAULT_CAP)) for r in rows)   # each book at most its own cap
+        n = sum(min(r['requests'], aisend.language_cap(r['env'])) for r in rows)   # each book at most its own cap (LANGUAGE_PARALLEL, #220)
         tot_e += e; tot_w += w
         print(f'{lv["name"]}: {len(rows)} book(s), {n} requests at once at most · expected ${e:.2f} · worst case ${w:.2f}')
         for r in rows:

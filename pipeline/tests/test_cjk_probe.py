@@ -140,7 +140,7 @@ def test_weak_vertical_trigger_catches_low_conf_horizontal_cjk_and_rejects_engli
     monkeypatch.setattr(intake, 'osd_detail', lambda img: {'script': None, 'conf': 0.0})
 
     # Case 1: vertical Japanese page (cd < 3, n60 >= 5) -> triggers _vert, stops, suggests _vert
-    def fake_probe_vert(img, langs, detail=False):
+    def fake_probe_vert(img, langs, detail=False, env=None):   # env: TESSERACT_JOBS above 1 (#220)
         tsv = vert_cjk_tsv if '_vert' in langs else horiz_tsv
         d = intake.cjk_probe_tsv(tsv)
         return d if detail else d['cn']
@@ -155,7 +155,7 @@ def test_weak_vertical_trigger_catches_low_conf_horizontal_cjk_and_rejects_engli
     assert rec1['cjk_probe']['vertical_trial']['vertical_pages'] == [1]
 
     # Case 2: English scan with same weak horizontal signal (cd < 3, n60 >= 5) and _vert med60 < 85 -> planned, no stop
-    def fake_probe_eng(img, langs, detail=False):
+    def fake_probe_eng(img, langs, detail=False, env=None):   # env: TESSERACT_JOBS above 1 (#220)
         tsv = vert_eng_tsv if '_vert' in langs else horiz_tsv
         d = intake.cjk_probe_tsv(tsv)
         return d if detail else d['cn']

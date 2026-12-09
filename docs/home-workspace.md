@@ -22,14 +22,14 @@ The page is titled "PDF Accessibility Remediation". Its sections are cards like 
 
 ### My Workspace
 
-A switch between **Single Runs**, **Batches** and **Trash**, a search (by PDF or run name; by batch name; by name in the Trash), and, for runs and batches, a filter by status group with each group's count. The Trash view is under [Putting things back](#putting-things-back).
+A switch between **Single Runs** and **Batches**, a search (by PDF or run name; by batch name; by name in the Trash), and a row of filters: **All**, each status group with its count, and last **Trash (N)**. The row is the same on both views and its counts are the shown view's. **Trash (N)** is a filter like the others: under **Single Runs** it lists the single runs and uploaded PDFs moved to the Trash, under **Batches** the batches and the PDFs taken from a batch, and N counts them (the whole Trash of that kind, whatever the search). While it is selected it is the row's current choice and the switch keeps its pressed button: the other switch button shows the other kind's Trash, and a status button leaves the Trash for that view filtered by it. The address is `?group=trash` (with `view=batches` for Batches); an older `?view=trash` opens the Single Runs Trash. The Trash view is under [Putting things back](#putting-things-back).
 
 - **A single run's row:** its run name, the PDF's name, "Source PDF: <file name>", its status pill, **Pages**, **Date Created**, **Open** and a "⋯" menu.
 - **A batch's row:** its name, its status pill with its state in words beside it ("0 of 2 Ready or Shipped"), Pages (the total of its PDFs; "(1 PDF not counted)" when one has no count), Date Created, **Open** and a "⋯" menu.
 
 There is no AI Cost column: a run's cost is in its run page's header, a batch's on the batch page. Rows come 25 at a time (**Show More Runs** / **Show More Batches**). Listing a run never changes it.
 
-The switch, a filter, a search and **Show More** swap the table in place, with no reload and no jump to the top. The address keeps the choice, so refreshing keeps it. Focus stays on the control used, and the new count ("3 batches · In Progress") is announced. Enter in the search box keeps the view shown, and after the table is swapped the caret is at the end of the search text, so typing goes on where it stopped (#93).
+The switch, a filter (**Trash (N)** too), a search and **Show More** swap the table in place, with no reload and no jump to the top. The address keeps the choice, so refreshing keeps it. Focus stays on the control used, and the new count ("3 batches · In Progress") is announced. Enter in the search box keeps the view shown, and after the table is swapped the caret is at the end of the search text, so typing goes on where it stopped (#93).
 
 ### The "⋯" menus
 
@@ -134,7 +134,7 @@ Those runs stay. A run that needs the PDF says on its page: "The original PDF wa
 
 ### Putting things back
 
-**Trash** in My Workspace's switch lists everything the app moved to the Trash, newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be put back, until that Trash is emptied." Each row says:
+**Trash (N)**, at the end of My Workspace's filter row, lists what the app moved to the Trash, of the kind the switch shows (Single Runs: runs and uploaded PDFs; Batches: batches and PDFs taken from a batch), newest first, 25 at a time (**Show More from the Trash**). Above the list it says: "The app never deletes anything. What it moves stays in the computer's Trash, and can be put back, until that Trash is emptied." Each row says:
 - what it is: the run's name with its PDF and "Source PDF: <file name>", the batch's name and how many PDFs it held, the PDFs taken from a batch (three named, then "and N more"), or the uploaded PDF's name and file
 - where it came from: "Single Runs", "Batches", "The Batch "<name>"" or "The Upload List"
 - when it was moved

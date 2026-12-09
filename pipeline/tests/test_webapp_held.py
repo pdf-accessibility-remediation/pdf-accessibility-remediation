@@ -259,7 +259,7 @@ def test_the_apps_retry_job_runs_run_api_sh(setup, credit, tmp_path):
     cfg = tmp_path / 'fake2.json'; log = tmp_path / 'calls2.jsonl'; cfg.write_text(json.dumps({'log': str(log)}))
     env = dict(j['env'], VERAPDF='off', PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), FAKE_OR=str(cfg), OPENROUTER_API_KEY='test-not-a-key',
                HTTPS_PROXY='http://127.0.0.1:9', HTTP_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9', http_proxy='http://127.0.0.1:9',
-               COST_HISTORY=str(tmp_path / 'ledger2.jsonl'), AI_PARALLEL='1')
+               COST_HISTORY=str(tmp_path / 'ledger2.jsonl'), AI_PARALLEL='1', LANGUAGE_PARALLEL='1')
     p = subprocess.run(j['argv'], cwd=HERE, env=env, capture_output=True, text=True, timeout=900)
     assert p.returncode == 0, p.stdout[-3000:] + p.stderr[-2000:]
     sent = [json.loads(l) for l in open(log, encoding='utf-8')]

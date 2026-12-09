@@ -256,7 +256,7 @@ form_mc = set(); page_mc_seen = set()
 if any(isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Form' and '/StructParents' in o for o in pdf.objects):
     def _mc(owner_, res, pno, form, depth):
         owner_res = owner_.get('/Resources') if isinstance(owner_, pikepdf.Stream) else res
-        try: ops = pikepdf.parse_content_stream(owner_)
+        try: ops = pikepdf.parse_content_stream(owner_, CO.MC_FILTER)      # BDC and Do only (#220, Decision 7a)
         except Exception: return
         for a, o in ops:
             o = str(o)

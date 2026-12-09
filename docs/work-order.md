@@ -86,7 +86,7 @@ The executor gives the invisible OCR layer of scanned pages defined glyphs, when
 - every use of it is invisible (render mode 3)
 - its embedded program holds only `.notdef`
 
-The font program is swapped for a blank TrueType one: each character a defined, empty glyph of the same width. The character codes, ToUnicode map, widths and render mode stay the same. The swap is kept only if a replay of those pages shows none looking different and no text changed. It does not correct OCR errors, and it never touches a visible font.
+The font program is swapped for a blank TrueType one: each character a defined, empty glyph of the same width. The character codes, ToUnicode map, widths and render mode stay the same. The swap is kept only if a replay of those pages shows none looking different and no text changed. It does not correct OCR errors, and it never touches a visible font. The blank font carries a fixed date, not the time it was made, so the same input gives the same file (#220).
 
 ### Spoken text
 

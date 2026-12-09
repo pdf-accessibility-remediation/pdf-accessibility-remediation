@@ -56,10 +56,11 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `DICT_SCOPE=…` | Controls the Dictionary Language Rule (#162) on bilingual dictionaries: `entries` (default: covers headwords and example phrases), `headwords` (only layout-detected headwords), or `off` (disable the rule and send all remaining word forms to the AI) |
 | `DICT_LANG=…` | Overrides the proposed BCP 47 target language for the Dictionary Language Rule (#162), e.g., `haw`, `mh`, `pau`, `ryu-Latn` |
 | `DICT_BRACKETS_AI=1` | When set (`1` / `on`), sends bracketed cognate notes inside dictionary entries to the AI instead of applying the Dictionary Language Rule to them (#162) |
-| `LANG_FILTER=off` | Disables `#162`'s local pre-AI filters (scientific names, OCR fragments, respellings, suspected OCR misreads, and the Dictionary Language Rule) for testing or comparison |
+| `LANG_FILTER=off` | Disables `#162`'s local pre-AI filters (scientific names, OCR fragments, respellings, web addresses and file names, suspected OCR misreads, and the Dictionary Language Rule) for testing or comparison. With it on, the excluded word forms are listed in `review.md` and the run's records, not on the review page; "Add a Word Form" notes one it finds ("Not sent to the AI: …") |
 | `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per PDF. A relative path is taken from the folder you run the command in |
 | `PAGES_REPLY=…` | Saved page readings (a `page_reads_run.json`, or the regression test's `pages_reply.json`) put into the work order instead of reading the pages, with no request and no cost (#74). Only where the audit lists pages to read. A relative path is taken from the folder you run the command in |
-| `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests, its page readings and its language step (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)) |
+| `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests and its page readings (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)). The language step has its own setting, `LANGUAGE_PARALLEL`; when `AI_PARALLEL` is set and `LANGUAGE_PARALLEL` isn't (an empty value counts as not set), the language step follows `AI_PARALLEL` too, exactly as before #220 (no 96 total, no 16 floor) |
+| `LANGUAGE_PARALLEL=16` | How many language-step requests one PDF sends at once (default 32; #220). `LANGUAGE_PARALLEL=1` sends them one at a time, in order. It differs from `AI_PARALLEL` because a language request is long (about 47 s): at 32 a 47-request PDF needs two waves instead of three, about 50 s less, with the same requests. When several PDFs run at once it is lowered toward 96 language requests at once in all, but never below 16 (see [Batches](#batches)). Not set while `AI_PARALLEL` is: `AI_PARALLEL` sets the language step instead |
 | `FIGURE_PASSES=off` | No figure requests: figures past the first request's 100 images go to a reviewer (see [Files](files.md)) |
 
 ## Untagged PDFs (intake)
@@ -73,6 +74,7 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `REOCR=1` | With `OCR_LANG`: reads pages that already have an OCR layer again, in that language (see [Reading an existing OCR layer again](intake.md#reading-an-existing-ocr-layer-again-re-ocr)) |
 | `KEEP_CJK_PAGES=35,41` | Keeps the existing OCR text on pages a CJK stop listed, so the run goes on (see [An existing OCR layer on scanned pages](intake.md#an-existing-ocr-layer-on-scanned-pages)) |
 | `ASK_LANG=1` | With no `OCR_LANG`: a PDF whose pages need OCR in an unknown language stops before intake (exit 4) so the language can be asked; the app sets it (see [Asking for the OCR language](intake.md#asking-for-the-ocr-language)) |
+| `TESSERACT_JOBS=1` | Pages intake's CJK check reads at once (default 3, each Tesseract on one thread; #220). A batch with `JOBS` above 1 sets 1; the app sets 3 for a single run it starts while no other job runs, else 1 (a batch's estimates always 1). See [Chinese, Japanese or Korean on pages to be OCR'd](intake.md#chinese-japanese-or-korean-on-pages-to-be-ocrd) |
 | `INTAKE_REUSE=1` | Reuses the run folder's intake result, when it was made from the same original, instead of running intake again; a batch with `FROM=` sets it (see [Replaying a saved reply](review-again.md#replaying-a-saved-reply)) |
 
 ## Batches
@@ -82,11 +84,13 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `JOBS=1` | PDFs run at the same time (default 3). Use 1 after a rate limit (see [When the AI request fails](troubleshooting.md#when-the-ai-request-fails)) |
 | `SUMMARY_ONLY=1` | No run and no cost: writes the batch's summary again from its PDF folders (see [Settings the app uses](batch-runs.md#settings-the-app-uses)) |
 
-`AI_PARALLEL` counts per PDF, so a batch can have `AI_PARALLEL` × `JOBS` requests out at once: 48 with the defaults (16 × 3). The default 16 was measured (#135 (parallel requests)): one PDF's 15 language requests took 70 s at 15 (118 s at 8, 852 s one at a time), and almost every PDF has 15 requests or fewer, so at 16 it sends them in one wave.
+`AI_PARALLEL` counts per PDF, so a batch can have `AI_PARALLEL` × `JOBS` figure requests or page readings out at once: 48 with the defaults (16 × 3). The default 16 was measured (#135 (parallel requests)): one PDF's 15 language requests took 70 s at 15 (118 s at 8, 852 s one at a time), and almost every PDF has 15 requests or fewer, so at 16 it sends them in one wave.
 
 **Up to 6 PDFs at once at 16 was measured clean:** six PDFs side by side with no cap put 97 requests out at once (and 17 PDFs 79), with no rate limit and no request slower than at 24 in flight; a probe took 200 tiny requests at once. So `JOBS=6` is the most measured at the default.
 
-A request refused with "too many requests" (429) waits 60 s and is sent once more. If a batch still meets rate limits, rerun it with `JOBS=1` (the batch summary prints the command), or lower `AI_PARALLEL`.
+**The language step goes past 16 per PDF only while the batch stays at or under 96 requests at once** (#220): each PDF sends at most `LANGUAGE_PARALLEL` (32), and at most 96 ÷ `JOBS` (rounded down) or 16, whichever is larger. `JOBS` up to 3 keeps 32 each; `JOBS=4` gives 24, `JOBS=5` 19, and from `JOBS=6` on each PDF sends 16, as before #220 (so `JOBS=10` has up to 160 out at once, as before). The extra above 16 never takes the batch past 96, the level measured clean above. A `LANGUAGE_PARALLEL` below 16 is kept as it is. A batch passes `JOBS` to each PDF as `BOOKS_AT_ONCE`; the app passes its **Single Runs** setting the same way (see [Settings](home-settings.md#runs-at-the-same-time)). Two or more terminal runs started side by side by hand don't know of each other: each takes 32. All of this holds unless `AI_PARALLEL` is set without `LANGUAGE_PARALLEL`: the language step then sends `AI_PARALLEL` per PDF, as before #220, with no 96 total and no 16 floor (so a batch run with `AI_PARALLEL=4` after a rate limit sends 4 per PDF in every step).
+
+A request refused with "too many requests" (429) waits 60 s and is sent once more. If a batch still meets rate limits, rerun it with `JOBS=1` (the batch summary prints the command), or lower `AI_PARALLEL` and `LANGUAGE_PARALLEL`.
 
 `BATCH_MAX_USD` and the other batch settings are explained in [Batch runs](batch-runs.md).
 
@@ -120,7 +124,9 @@ After a finished check, `handedit_check.py RUN --ask alt:<figure id> [--hint TEX
 
 ### The trial run at the review stop
 
-At the review stop, the pipeline runs `apply.py` once as a trial. It works out which figures the executor moves, and whether it makes the AI's section move. It takes about as long as the apply step: about 2 minutes for a 250-page PDF.
+At the review stop, the pipeline runs `apply.py` once as a trial. It works out which figures the executor moves, and whether it makes the AI's section move (and, when the AI named word forms, which places a language tag can't reach: [the language trial](languages.md)).
+
+The trial stops once it has what the review page shows (#220): right after the figure step, or, with the language trial, once the language step is done, before the back matter, the ParentTree, the fonts and the save. What it finds is exactly what a whole apply finds, but it takes less time: on a 422-page scanned book with the language trial, about 46 seconds instead of about 5 minutes. It writes no PDF. If the apply would fail after that point (a crash, a save error, running past the 30-minute limit, running out of memory), the trial doesn't see it: the review page shows the moves, and the failure shows when "Finish Review" runs the real apply. Every check, and the result "Finish Review" makes, are as before. (`apply.py ORIGINAL ORDER OUT --trial=moves|lang` is for the trial run only; `run_api.sh` and drafts never pass it.)
 
 `REVIEW_DRYRUN=off` skips it; the review page then says the figure moves were not worked out. A later review reuses the saved trial run while nothing it depends on has changed. A run applied from the AI's own decisions (no review stop) keeps its apply's result the same way, so its first Review Again reuses that (#93). `REVIEW_DRYRUN=fresh` makes it again regardless.
 

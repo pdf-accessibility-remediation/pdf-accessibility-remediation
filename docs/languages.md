@@ -137,6 +137,10 @@ approved.
      starts its own line (nothing visible to its left within one em).
      - Then, in one run, one place covers both halves; in two runs, the second half is a place of its own with the
        same word form, so one decision tags both lines.
+     - A passage (a run most of whose words are candidates) writes a word joined across a line end once in its form
+       ("kalémània", never "kalémània kalémània"; #220). Passages written before that fix kept the second half twice:
+       the finder keeps that older form beside the new one (`form_was`, on such passages only), so a `FROM=` rerun, or
+       a person's "Found in Corrections" decision carried from a reviewed run, still finds its saved answer.
      - Otherwise the hyphen is inside a line ("homes-abroad", "non- Western", whose second part some PDFs draw after
        the next line's first word): the word that follows in the text keeps no tag of the first part's, as before.
    - **Known misses of the hyphen check:** a non-English word broken at a line end whose two halves are both English
@@ -244,7 +248,7 @@ approved.
    in version 2. Only `lib/langreq.py` reads rows by their shape: `rows()` and `has_forms()`).
    The work-order prompt (`workorder_v11.md`, `workorder_v12.md`, and `workorder_v13.md` after them) leaves language tags to this step.
    - **Finder join boundaries (#189):** `lib/langcands.py::next_run()` requires matching italic state across a run boundary so a roman English candidate never joins an adjacent italicized foreign word, and `lib/langjoin.py::_rule1()` (`strict=True`) treats `langcands.CUT` (brackets, quotes, dashes, slashes) at a run boundary as a word break.
-   - **Pre-review reachability trial (#187):** during `review_workorder.py --prepare`, `review/core.py::dry_run()` runs `apply.py` once on a temporary copy with every AI word form enabled (`lib/langtrial.py`), saving a compact `trial_lang.json` (discarding the trial PDF) so the first review greys out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs) before Finish Review. When `REVIEW_DRYRUN=off`, `langtrial.predict_local_rules()` still predicts fixed kana/Hangul runs. `report.py` removes `trial_lang.json` once a real result is built.
+   - **Pre-review reachability trial (#187):** during `review_workorder.py --prepare`, `review/core.py::dry_run()` runs `apply.py` once on a temporary copy with every AI word form enabled (`lib/langtrial.py`), saving a compact `trial_lang.json`; the trial stops once the language step's result is final, before the back matter and the save, and writes no PDF (`--trial=lang`, #220) so the first review greys out places a tag cannot reach (including pixel-diff refusals and fixed kana/Hangul runs) before Finish Review. When `REVIEW_DRYRUN=off`, `langtrial.predict_local_rules()` still predicts fixed kana/Hangul runs. `report.py` removes `trial_lang.json` once a real result is built.
 4. **The reviewer decides every form** on the review page's "Languages" section (see [Review page](review-page.md#languages)),
    one by one or with a group approval ([Group approval](review-page.md#group-approval), #124).
 5. **The executor applies the tags** (`apply.py`, `op_language`): a tagged word gets its own Span with `/Lang`; a whole
@@ -440,23 +444,81 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
   - **Scientific names (group `a`, two-tier pure-Python rule):** strict binomials and taxonomic ranks (`subsp.`, `var.`,
     `f.`, `sp. nov.`, authority citations) are left untagged on any book; broader single-word Latinate genera/epithets
     are excluded only on books with a high density of scientific names. Pacific and Hawaiian proper names and vernacular
-    names (group `b`) stay in the AI candidates.
+    names (group `b`) stay in the AI candidates. A word after the name of a language or a people ("the Hawaiian alii",
+    "the Dutch boerenkermis") is no binomial, nor is a romanized word after a language's abbreviation ("J. kekkai"), or
+    a pair of romanized words whose first has no Latin ending ("Gufeng wujia") (#220). The language-name rule holds in a
+    catalog too, where an etymology cites a word of a language ("from the Greek lithos, stone").
+  - **Web addresses and file names (`web`, #220):** a word that is part of a web address or names a file (a domain such as
+    `english.vov.vn` or `dl.ndl.go.jp`, a path piece, a query, an e-mail address, `report.pdf`) is listed under its own
+    label, before the digit and symbol rules see it. A place counts when its own words are address pieces and an anchor
+    (a scheme, `www.`, an e-mail address, a domain, a file name) is among them or among the address pieces next to them
+    (up to six on each side). A domain needs a generic ending (`.com`, `.org`, `.edu`, …) or a country ending after two
+    or more dots with a label of four letters or a second level such as `go`, `ac` or `co`, so dotted headwords
+    (`ka.la.ni`) and OCR words with a dot (`remem.ber`) never count.
   - **Clear OCR fragments and stray symbols (`c1–c4`):** stray punctuation/symbols, digit-mixed OCR junk, and broken
     non-word fragments are excluded before the AI request, while allowing spaces, Unicode hyphens (`U+2010`, `U+2011`),
     and interior middle dots (`U+00B7`) in genuine multi-word phrases and never dropping words merely because they sit
-    inside a tagged paragraph.
-    - *Homograph-number trade-off (`c1`):* plain-ASCII words containing digits (such as dictionary homograph markers like
-      `ala1` or `ka2`) are excluded by `c1` alongside OCR digit-letter garbles. Clean non-ASCII marked words with a
-      trailing 1–2 digit footnote number (such as `Onjōji1`) are kept. On dictionaries, staff can tag any individual
-      excluded homograph with **Add a Word Form** if needed.
+    inside a tagged paragraph. Since #220 each rule is judged word by word, on what the saved runs showed it dropping:
+    - *Digits (`c1`):* a form is excluded when one of its words holds digits, unless that word has one of three shapes
+      whose letters are not English: a counter after a number (`1150-nen`, `4-kai`, `7-chōme`), a number of one or two
+      digits after a word (`Dai-1`), or one digit after a word in lower case that the book also prints alone or with
+      another digit (a dictionary's sense number `tomika2` beside `tomika1`, a tone number `yung4`, the old Indonesian
+      reduplication `tjerita2`). In an OCR book a counter or numbered word needs letters of Hepburn or pinyin shape
+      (`2-rtoma` is a misread); in a catalog (catalog mode) no digit word passes (`smithii1` is a footnoted epithet).
+      Years and English (`mid-1950s`, `cobalt-60`, `ikko-1972`) and a digit read for a letter (`Osak6`) stay out. Clean
+      non-ASCII marked words with a trailing 1–2 digit footnote number (such as `Onjōji1`) are kept, as before.
+    - *Stray symbols (`c2`):* two words joined with no space by a comma, an equals sign, a tilde, a figure or en dash, an
+      ellipsis or a single guillemet (`maka-,ma`, `tapa=kapa`, `kalu...mena`) pass when neither word is English
+      (`curriculum,Yan`, `water...are` stay out), the form has four letters or more, each side has two (one only for a
+      dictionary's part of speech after a comma, `kalo-pai,n`) and a vowel. A tilde passes only where the book prints the
+      hyphenated spelling (`lo~chuan` beside `lo-chuan`; in `pani~ads` it is a misread letter). Both words must be printed
+      elsewhere in the book on their own (`gover,nment` and a word joined across a line, `maka-,ikafor`, stay out); a
+      catalog joins none. `St.-Étienne`'s period
+      before a hyphen passes when the word after it is not English.
+    - *Impossible letter runs (`c3`):* three identical letters count inside one part of a word (between hyphens and
+      apostrophes), so `ka'a'ala`, `ni'i'i` and `koo-olani` pass, and across parts only when every part touched is
+      an English word (`small-little`) or a part has no vowel; in a book with no OCR text a vowel's three is a printed
+      word (`naaaráman`); a roman numeral in a title (`Kōgai Genron III`) is skipped. A triple inside one part also
+      passes in a word the book prints three times or more (a spelling, not a garble), unless it is a roman numeral or
+      a word the audit lists as an OCR misread (the book's OCR word sheets: `Prajiiiipiiramitii`). A consonant run longer than the
+      book's limit is counted per part, German and Dutch `sch` (and outside OCR books `tch`, `ch`, `sh`, `zh`) as one
+      sound (`Tijdschrift`, `Zeitschrift`), and passes when the book's repeated words hold the same run (`tamskrit`);
+      in a book with no OCR text that isn't a catalog, a word with a letter outside ASCII (`Lindström`) has no run
+      limit, being the publisher's own spelling; in OCR books the run is counted across hyphens, as before (`kdt-phal` stays out); English words and compounds
+      (`Witchcraft`, `handscroll`) and catalogs keep the old count.
+    - *Line-end halves (`c4`):* the finder marks each word ending in a hyphen (`hy_end`; a real hyphen only, not the
+      soft hyphen #177 joins inside a line). A hyphen with a space after it inside its line (a cited affix `maka-`, a
+      suspended compound `Nord- und`) is no line-end half. A hyphen that a letter touches (within a tenth of an em) stays
+      one, even when the next word in content order is on the same line: the touching letters are the word's own
+      continuation, drawn later (`Sigale-gale`) or read as a word of its own (`socio-` `economic`). The mark is read on
+      born-digital books only: an OCR text layer's lines put broken words on one line too (`grandpar- ents`), so an OCR
+      book keeps the earlier rule. Places from before #220 have no mark and are judged as before. A capitalized second half at a real line end is joined, its hyphen
+      kept, only when the book prints that hyphenated spelling inside a line elsewhere (`d’Extrême-` / `Asie` becomes
+      `d’Extrême-Asie`); otherwise the halves stay apart, as before (`Tala-` / `Tal.` read across a two-column list).
+      On a born-digital book, a form of two words or more that ends in such a half is still sent when every word
+      before the half is printed twice or more in the book (a title broken at a line end, `Kalo mana loa pai-`); a
+      word printed only once keeps it out. OCR books keep the rule as it was: their split scientific names and lines
+      of lost letters hold words printed once.
   - **Pronunciation respellings:** bracketed or parenthesized phonetic respellings immediately following dictionary entry
     words (book-gated to dictionaries that print systematic pronunciation keys) are excluded before the AI request.
   - **Suspected OCR misreads (`c5`, informational fold):** on OCR'd books only (gated on intake's OCR record, text-layer
     test, or audit's scan detector), words with mid-word capitals or unusual letter pairs (three or more unseen bigrams
-    relative to the book's own repeated candidate words, requiring at least 500 reference forms) that look like English
+    relative to the book's own repeated candidate words, requiring at least 500 reference forms; never a word of pinyin
+    or Hepburn shape, `qiangzhi`, `ryoogoku`, #220) that look like English
     OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
     fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
     jump straight into **Add a Word Form** if a word is actually non-English.
+  - **Where the list is (#220):** the review page has no list of these word forms. They are a record: `review.md`'s
+    "Excluded before the AI request" gives the count of each kind with up to 20 forms of each, and the full lists are
+    kept in `record.json` (`language_run.excluded.forms`) and `reviews/_audit/language_filter.json` (before the report,
+    in `language_run.json` and `language_estimate.json`). On the review page,
+    "Add a Word Form" says why when a person's search finds one of them: a grey line under the match, "Not sent to the
+    AI: Scientific names" (or "OCR fragments and stray symbols", "Pronunciation respellings", "Web addresses and file
+    names"). The form can be added as any other.
+  - **Older runs (#220):** a run made before the full lists were saved kept 20 forms of each kind. For "Add a Word
+    Form"'s note, its lists are found again with today's filter, adding any saved form missing from them; web addresses
+    and file names go under OCR fragments, where the filter listed them then. `review.md` lists the run's own saved
+    forms, as before.
 
 ### What stays untagged
 
@@ -632,8 +694,10 @@ listed here. On the test books this moved one test book's list from 573 words to
 ### Sending, retries and interruptions
 
 #135 (parallel requests):
-- **Several requests at once:** up to `AI_PARALLEL` (default 16, per PDF; see [Options](options.md#model-and-cost)).
-  `AI_PARALLEL=1` sends them one after another, in order. The replies are kept in request order, whatever order they
+- **Several requests at once:** up to `LANGUAGE_PARALLEL` (default 32, per PDF; #220), lowered toward 96 in all
+  across the PDFs of a batch or the app's single runs, never below 16 (see [Options](options.md#batches)). `AI_PARALLEL` (16) is for the figure
+  requests and page readings, and for the language step too when `LANGUAGE_PARALLEL` is not set and `AI_PARALLEL`
+  is, exactly as before #220. `LANGUAGE_PARALLEL=1` sends them one after another, in order. The replies are kept in request order, whatever order they
   come back in. The log prints one line per request as it finishes ("request 3 of 15: …, done in 41 s (5 of 15 done)").
 - **One retry:** a request that fails (an error from OpenRouter, no connection, no reply in time, a reply that reports an
   error (`finish_reason` "error", or an error object beside its answer), or a reply with no decisions that can be read) is sent once more, 60 s after "too many requests" (429) and 20 s after anything else. It is

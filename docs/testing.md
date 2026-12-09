@@ -54,7 +54,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   it is, entries lined up with the printed ones (hanging indents, split and joined paragraphs, columns, first-line indents
   refused, contributors' notes, a short "Works Cited"), letter headings, the negative controls (a contents line, prose
   under "References", a dictionary), the switch, publisher styles, a running head, a line-end pair and a language tag
-  inside an entry kept (their records naming `BibEntry`), and verify catching a `BibEntry` out of place.
+  inside an entry kept (their records naming `BibEntry`), and verify catching a `BibEntry` out of place. #220: an
+  auto-tagged index asks once per parent whether a kid holds an `Index` tag; check mode reads every kept answer again
+  (its count line names how many), on a flat tree, on a tree whose second parent holds an `Index`, and, with check mode
+  off, under a parent stored as a direct object.
 - `test_ocr_lang_suggest.py` (#211, "Suggest Language with AI"): the pages chosen for each question, the 150 DPI images, the
   reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
   changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and
@@ -85,6 +88,8 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - for a run applied from the AI's own decisions (#93): its apply's moves are kept with the key `run_api.sh` worked out before the apply, and the first Review Again reuses them and shows the same cards as a fresh trial run.
     - Nothing is kept when the AI turned the figure step off, after a review or a re-apply, when anything in the key changed during the run, with no key or no apply log, when the record's order differs, or into any folder but the run's own `_audit/`.
     - One builder makes the result (its source and `trial_order`'s are in the key), and a whole `run_api.sh` run on a saved reply keeps it, after which a re-apply leaves it byte for byte as it was.
+- `test_apply_trial.py` (#220): `apply.py --trial=moves|lang` gives what the review page reads (the figure moves, the section moves made and refused, `trial_lang.json` with a refused place and a fixed-rule span, and with no language entry at all) exactly as a whole apply does, writes no PDF, and in check mode still runs the later steps (a stale index there still stops the run); production stops at the trial point; an unknown argument stops `apply.py`; only `dry_run()` asks for a trial, never `run_api.sh` or the draft.
+- `test_apply_reproducible.py` (#220): `apply.py` writes the same bytes for the same input, with no `SOURCE_DATE_EPOCH`: the blank TrueType font of the OCR-font step has fixed `head` dates whatever the clock, and two applies of a synthetic PDF a second apart give the same sha256 (the PDF's `/ID` is made from its content).
 - `test_handedit_trial.py`: the kept trial run on PDFs edited by hand (#93 with #62), through the whole loop at no cost (`run_api.sh` with `DECIDE=none`, `handedit.py import`, veraPDF off):
   - an edited copy applied with no review stop (`--to pipeline`'s shape) keeps its apply under its own input (`_handedit/input.pdf`); the first Review Again reuses it and shows what a fresh trial run shows; the kept result is never reused for the edited file as saved or for the parent's result
   - a hand edit brought back for review (`--to review`) keeps nothing and says why ("the order applied was reviewed"), and its first Review Again shows what a fresh trial run shows
@@ -121,6 +126,9 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - the operator names the loop compares against, read from `verify.py`'s own code, must be exactly the filter's list; any other read of the operator in the loop (written the other way round, or through a call) fails the test
   - the filter keeps an inline image as `BI ID EI`, all three (with `BI` alone pikepdf drops everything after the first inline image; without them inline images vanish), and refuses anything else
   - the filtered parse gives the same operators, operands and order as the unfiltered one, on a page with inline images, text and paths and on three broken streams (pikepdf stops silently on those, in both modes)
+  - `verify.py`'s second pass (`_mc`, on PDFs whose form XObjects carry their own `/StructParents`, as an auto-tagged OCR layer does) asks only for `BDC` and `Do` (`MC_FILTER`, inline images kept whole, #220): the names `_mc` compares against are read from its code, and the filtered parse gives the same `BDC` and `Do` as a full one on an OCR text layer, a page with inline images and two broken streams
+- `test_audit_text_cache.py`: `audit.py` works out each element's text once (#220): its code fills the characters by run before the tree walk and never after, and sets an element's runs and kids in the walk alone; an audit with the uncached text (a copy of `audit.py` in a temporary folder) writes byte-identical files on a synthetic tagged PDF
+- `test_langjoin_words.py`: `lib/langjoin.py` builds a page's word list once when nothing between its two readings drops a character, puts in a space or changes a `_join` or `_soft` flag (#220); on the pages of `test_langjoin.py`'s cases the finder's result is the same as when the list is always built twice
 - `test_verify_inline.py`: `verify.py` counts an untagged inline image as untagged content, exactly as an image XObject.
   - Built with each in turn: untagged on the page, tagged, decoration, in a form drawn on two pages (counted once), in a form drawn inside tagged content, in a form inside a form, in the second stream of a `/Contents` array, after which text and a path still count.
   - Inside a Type 3 glyph, a tiling pattern or an annotation's appearance it isn't counted (the text or fill that paints it is).

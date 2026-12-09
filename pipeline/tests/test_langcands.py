@@ -226,3 +226,77 @@ def test_shin_joins_a_title_but_not_english_beyond_it(tmp_path):
     assert not langcands.common_romanized('Shin') and langcands.common_romanized('King')
     assert places('a.pdf', 'Shin kokin wakashu') == [('Shin kokin wakashu', 'Shin kokin wakashu')]
     assert places('b.pdf', 'Shin splints, kokin wakashu') == [('kokin wakashu', 'kokin wakashu')]
+
+def test_capital_second_half_joined_and_inline_hyphen_marked(tmp_path):
+    """#220 part C: a line-end hyphen before a capital ("d’Extrême-" / "Asie") joins at a real line end with its hyphen
+    kept, when the book prints that spelling inside a line (caps); without caps each half stays a word, as before; a
+    hyphen with its next word on the same line ("maka- ma") is marked hy_end False, one at a line end hy_end True."""
+    runs = [{'text': "Cahiers d'Extrême-"}, {'text': 'Asie and the affix maka- ma here.'}]
+    chars = plpages.Pages(langpdf.build(str(tmp_path / 'c.pdf'), runs)).pages[0].chars
+    info = {}
+    plain, _ = langcands.page_places(1, chars, info=info)
+    assert not any(p['form'].endswith('-Asie') for p in plain)
+    assert info['caps'] == {"d'extrême-asie"}
+    places, _ = langcands.page_places(1, chars, caps={"d'extrême-asie"})
+    forms = {p['form'] for p in places}
+    assert any(f.endswith("d'Extrême-Asie") for f in forms), forms
+    first = next(p for p in places if p['mcid'] == 0)
+    assert first['hy_end'] is True
+    mk = next(p for p in places if p['text'] == 'maka')
+    assert mk['hy_end'] is False
+
+
+def test_capital_join_only_for_a_spelling_printed_whole(tmp_path):
+    """#220 part C (book()): "d'Extrême-" / "Asie" joins because the book also prints "d'Extrême-Asie" inside a line;
+    "Tala-" / "Tal." (a two-column list read across) is printed whole nowhere, so it stays two words, as before #220."""
+    runs = [{'text': "Annales de l'École française d'Extrême-"}, {'text': 'Asie and Farmers Tala-'},
+            {'text': "Tal. lany and again the Cahiers d'Extrême-Asie here."}]
+    res = langcands.book(plpages.Pages(langpdf.build(str(tmp_path / 'b.pdf'), runs)), doc_lang='en')
+    forms = [p['form'] for p in res['places']]
+    assert "l'École française d'Extrême-Asie" in forms and "d'Extrême-Asie" in forms, forms   # both halves: one form
+    assert not any('Tala-Tal' in f for f in forms), forms
+
+
+def test_capital_join_in_a_passage_writes_its_second_half_once(tmp_path):
+    """#220 part C: a passage (a run most of whose words are candidates) holding "Société-" / "Générale" on two lines of
+    one run writes the joined word once in its form, never "Société-Générale Générale"."""
+    from langpdf import show
+    body = [show('F1', 'élève théâtre préféré écoutée Société-'), 'T*', show('F1', 'Générale déjà répété bientôt')]
+    chars = plpages.Pages(langpdf.build(str(tmp_path / 's.pdf'), [{'body': body}])).pages[0].chars
+    places, _ = langcands.page_places(1, chars, caps={'société-générale'})
+    pas = [p for p in places if 'passage' in p['class']]
+    assert pas and 'Société-Générale' in pas[0]['form'] and 'Générale Générale' not in pas[0]['form'] \
+        and pas[0]['form'].count('Générale') == 1, [p['form'] for p in places]
+
+
+def test_lowercase_and_continuation_joins_in_a_passage_write_the_word_once(tmp_path):
+    """#220 (Decision 2): a passage holding "kalé-" / "mània" (a line-end join) writes "kalémània" once, never twice; so
+    does the continuation rule's join ("kalé-" touched by "mània" drawn later, on when `extra` names it). The form
+    written before the fix is kept as `form_was` on that passage only, for saved decisions made by its old key."""
+    from langpdf import show
+    body = [show('F1', 'élève théâtre préféré écoutée kalé-'), 'T*', show('F1', 'mània déjà répété bientôt')]
+    places, _ = langcands.page_places(1, plpages.Pages(langpdf.build(str(tmp_path / 'l.pdf'), [{'body': body}])).pages[0].chars)
+    assert [(p['form'], p['form_was']) for p in places] == [
+        ('élève théâtre préféré écoutée kalémània déjà répété bientôt', 'élève théâtre préféré écoutée kalémània kalémània déjà répété bientôt')]
+    m = plpages.Pages(langpdf.build(str(tmp_path / 'm.pdf'), [{'body': [show('F1', 'élève théâtre préféré kalé-')]}])).pages[0].chars
+    x1 = round([c for c in m if c['text'] == '-'][-1]['x1'], 2)
+    body = [show('F1', 'élève théâtre préféré kalé-'), 'T*', show('F1', 'déjà répété bientôt écoutée'), f'1 0 0 1 {x1} 740 Tm', show('F1', 'mània')]
+    chars = plpages.Pages(langpdf.build(str(tmp_path / 'c.pdf'), [{'body': body}])).pages[0].chars
+    places, _ = langcands.page_places(1, chars, extra=('continuation',))
+    assert [(p['form'], p['form_was']) for p in places] == [
+        ('élève théâtre préféré kalé-mània déjà répété bientôt écoutée', 'élève théâtre préféré kalé-mània déjà répété bientôt écoutée mània')]
+    places, _ = langcands.page_places(1, chars)                  # the rule off: no join, nothing written twice, no form_was
+    assert [(p['form'], 'form_was' in p) for p in places] == [('élève théâtre préféré kalé déjà répété bientôt écoutée mània', False)]
+
+
+def test_a_hyphen_touched_by_its_continuation_stays_a_line_end_half(tmp_path):
+    """#220 part C: "Sigalé-" whose continuation "galé" touches the hyphen but is drawn later in content order (the next
+    word in order, "appeared", is on the same line) is still a piece of a word (hy_end True, as a line-end half); a cited
+    affix "säko-" with a space after it is not (hy_end False)."""
+    m = plpages.Pages(langpdf.build_lines(str(tmp_path / 'm.pdf'), [[{'text': 'Sigalé-'}]])).pages[0].chars
+    x1 = max(c['x1'] for c in m)
+    src = langpdf.build_lines(str(tmp_path / 't.pdf'), [[{'text': 'Sigalé-'}, {'text': 'appeared and the affix säko- ma here', 'xy': (x1 + 60, 740)},
+                                                         {'text': 'galé', 'xy': (x1, 740)}]])
+    places, _ = langcands.page_places(1, plpages.Pages(src).pages[0].chars)
+    by = {p['form']: p.get('hy_end') for p in places}
+    assert by.get('Sigalé') is True and by.get('säko') is False, by

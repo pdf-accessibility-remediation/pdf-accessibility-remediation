@@ -32,7 +32,7 @@ def run(tmp_path, src, fail=(), fake=None, **extra):
     cfg.write_text(json.dumps({'log': str(log), 'fail_language': list(fail), **(fake or {})}))
     if log.exists(): log.unlink()
     env = dict(os.environ, VERAPDF='off', RUN_DIR=str(tmp_path / 'run'), INTAKE='off', OPENROUTER_API_KEY='test-not-a-key', FAKE_OR=str(cfg),
-               PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), AI_PARALLEL='1', COST_HISTORY=str(tmp_path / 'ledger.jsonl'),
+               PYTHONPATH=os.path.join(HERE, 'tests', 'fakeor'), AI_PARALLEL='1', LANGUAGE_PARALLEL='1', COST_HISTORY=str(tmp_path / 'ledger.jsonl'),
                HTTPS_PROXY='http://127.0.0.1:9', HTTP_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9', http_proxy='http://127.0.0.1:9',
                RUNS_DIR=str(tmp_path / 'runs'), PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
     env.update(extra)

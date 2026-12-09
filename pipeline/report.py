@@ -1566,7 +1566,8 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [line(f'**Dictionary language rule ({_dr.get("forms", 0):,} word form{"" if _dr.get("forms") == 1 else "s"}, '
                    f'{_dr.get("places", 0):,} place{"" if _dr.get("places") == 1 else "s"}):** {_scope_w} — {_dr_st}', entry=False), '']
     if _excl and _excl.get('total'):                                      # #162 (L1): local exclusions before AI
-        _ex_names = {'scientific': 'Scientific names', 'fragments': 'OCR fragments and garbles', 'respellings': 'Pronunciation respellings'}
+        _ex_names = {'scientific': 'Scientific names', 'fragments': 'OCR fragments and garbles', 'respellings': 'Pronunciation respellings',
+                     'web': 'Web addresses and file names'}
         L += [line(f'**Excluded before the AI request ({_excl["total"]:,} word form{"" if _excl["total"] == 1 else "s"}):** '
                    'left untagged locally without an AI request.', entry=False)]
         for _ek, _ec in (_excl.get('by_kind') or {}).items():

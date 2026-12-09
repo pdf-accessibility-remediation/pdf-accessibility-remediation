@@ -25,7 +25,7 @@ def book(tmp_path, name, requests, worst=1.0):
     R = tmp_path / name; (R / '_audit').mkdir(parents=True)
     (R / 'spec.json').write_text(json.dumps({'requests': requests}))
     (R / 'language_estimate.json').write_text(json.dumps({'to_send': len(requests), 'sent': 100 * len(requests), 'worst_case_usd': worst}))
-    return {'name': name, 'run': str(R), 'pdf': 'x.pdf', 'env': {'AI_PARALLEL': str(len(requests))}}
+    return {'name': name, 'run': str(R), 'pdf': 'x.pdf', 'env': {'LANGUAGE_PARALLEL': str(len(requests))}}
 
 def go(tmp_path, plan, credit=50.0):
     fake = tmp_path / 'fake.py'; fake.write_text(FAKE)
@@ -72,8 +72,8 @@ def test_the_dry_run_starts_nothing(tmp_path, capsys):
     assert not os.path.exists(os.path.join(a['run'], 'language_run.json'))
 
 def test_the_dry_run_counts_each_book_at_most_at_its_cap(tmp_path, capsys):
-    a = book(tmp_path, 'a', [(0, 1, None)] * 12); a['env'] = {'AI_PARALLEL': '8'}
-    b = book(tmp_path, 'b', [(0, 1, None)] * 3); b['env'] = {}                       # the default (8)
+    a = book(tmp_path, 'a', [(0, 1, None)] * 12); a['env'] = {'LANGUAGE_PARALLEL': '8'}
+    b = book(tmp_path, 'b', [(0, 1, None)] * 3); b['env'] = {}                       # the default (32): its 3 requests
     ladder.dry_run({'levels': [{'name': 'level 3', 'books': [a, b]}]})
     assert '11 requests at once at most' in capsys.readouterr().out
 

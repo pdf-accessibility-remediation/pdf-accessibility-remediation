@@ -523,3 +523,32 @@ def test_the_saved_undo_record_keeps_only_its_shape():
     rec = core.bulk_undo_record({'Japanese': {'bulk': ['a', 'b', 3], 'readings': ['r'], 'other': ['x'], 'printed_reading': []}, 'French': 'no', 7: {'bulk': ['q']}})
     assert rec == {'Japanese': {'bulk': ['a', 'b'], 'readings': ['r']}}
     assert core.bulk_undo_record(None) is None and core.bulk_undo_record({'Latin': {'bulk': []}}) is None
+
+
+def test_the_side_menu_shows_languages_whenever_the_section_is_shown(tmp_path):
+    """#220: the side menu's "Languages" entry ("Word Forms" and its count) and the section are shown on one condition
+    (langSectionShown), so they can't disagree: a book with no word forms where "Add a Word Form" is offered shows the
+    entry with "0"; an OCR-only page or a book with nothing to show has neither."""
+    import subprocess
+    from test_dates import js_runner, js_file_cmd
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    page = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
+    assert "  if (!langSectionShown()) { langBox.hidden = true; return; }" in page          # the section's own condition
+    nav = page[page.index('function nav() {'):page.index('\n}\n', page.index('function nav() {'))]
+    a = nav.index('  if (langSectionShown()) {'); entry = nav[a:nav.index('\n  }\n', a) + 4]
+    fn = page[page.index('function langSectionShown() {'):page.index('\nfunction renderLanguages()')]
+    cases = [{'word_forms_addable': True, 'languages': {'total': 0}},                    # no word forms, "Add a Word Form" offered
+             {'languages': {'total': 0}},                                                  # nothing to show
+             {'languages': {'total': 3}},
+             {'languages': {'held_back': {'count': 2}}},
+             {'languages': {'excluded': {'total': 4}}},                                    # excluded forms alone: no list to show
+             {'word_forms_addable': True, 'languages': {'total': 2}, 'ocr': True}]        # the OCR-only page
+    code = (fn + '\nconst fmtN = n => String(n), langLeftNav = () => 0;\nlet DATA = null, OCR_ONLY = false;\n'
+            + 'function navEntry() { let h = "";\n' + entry + '  return h; }\n'
+            + 'const out = ' + json.dumps(cases) + '.map(c => { DATA = c; OCR_ONLY = !!c.ocr; return [langSectionShown(), navEntry()]; });\n'
+            + '(typeof print === "function" ? print : console.log)(JSON.stringify(out));')
+    out = subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=30)
+    assert out.returncode == 0, out.stderr
+    got = json.loads(out.stdout)
+    shown = '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">0</span></a>'
+    assert got == [[True, shown], [False, ''], [True, shown], [True, shown], [False, ''], [False, '']]

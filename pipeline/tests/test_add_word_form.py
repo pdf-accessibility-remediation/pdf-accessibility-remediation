@@ -1624,3 +1624,47 @@ st.innerHTML = langAddedStatusHtml(a); const afterClose = st.innerHTML;
     assert out['afterClear'] == 'English <span class="lang-code">· en</span> · 0 of 5 places'
     assert out['afterAllMore'] == 'English <span class="lang-code">· en</span> · 60 of 60 places'
     assert out['afterClose'] == out['initial']
+
+
+# ------------------------------------------------------------------ #220: a form the filter left out before the AI request
+def test_the_search_says_when_a_form_was_left_out_before_the_ai_request(R, monkeypatch):
+    """The "Excluded Word Forms" fold is gone (#220); "Add a Word Form" says why a form it finds was not sent: the
+    server's /lang-find names the filter's kind (case and spacing ignored), and a form that wasn't excluded has none.
+    The form can still be added (the places are listed as any search's)."""
+    from test_review_acrobat import call, start, stop
+    excl = {'total': 2, 'by_kind': {'fragments': 1, 'scientific': 1},
+            'samples': {'fragments': [{'form': 'kyū', 'pages': [1]}]},
+            'forms': {'fragments': [{'form': 'kyū', 'pages': [1]}], 'scientific': [{'form': 'Moxibustion', 'pages': [1]}]}}
+    (R / '_audit' / 'language_filter.json').write_text(json.dumps({'excluded': excl}), encoding='utf-8')
+    port, t, _ = start(R, monkeypatch, 'mac')
+    try:
+        got = {f: json.loads(call(port, '/lang-find', {'form': f})[1]) for f in ('kyū', 'KYŪ', 'moxibustion', 'Tale of Genji')}
+        assert got['kyū']['excluded'] == got['KYŪ']['excluded'] == 'fragments' and got['moxibustion']['excluded'] == 'scientific'
+        assert 'excluded' not in got['Tale of Genji']                           # not left out: no note
+        assert all(v['state'] == 'found' and v['ok'] for v in got.values())     # each can still be added
+        assert call(port, '/excluded.json?kind=fragments&start=0')[0] == 404   # the fold's list is gone with it
+    finally: stop(port, t)
+
+def test_the_search_note_reads_as_the_fold_named_the_kind(tmp_path):
+    """The page's line under a match: "Not sent to the AI: <kind>" in sentence case, the kind named as the fold named it,
+    and no line for a form that wasn't left out."""
+    import test_dates
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
+    assert 'langExcludedBlock' not in page and 'Excluded Word Forms:' not in page and '/excluded.json' not in page
+    a = page.index('const EXCL_LABELS'); b = page.index('\n', a) + 1
+    c = page.index('function langAddResultHtml(r) {'); d = page.index('\n}\n', c) + 3
+    code = page[a:b] + page[c:d] + r'''
+const esc = s => String(s), fmtN = n => String(n), pdfPage = p => 'PDF ' + p, ctxHtml = p => p.id, placeWhy = () => '', nameLeft = () => false;
+const LANGS = { names: [] }; let LADD = { picked: null, lang: null }; const langNameOf = x => x;
+const r = k => ({ form: 'kyū', total: 1, ok: 1, places: [{ id: 'p1', page: 1, ok: true }], more: 0, ...(k ? { excluded: k } : {}) });
+const pick = h => (h.match(/<p class="lang-meta" id="langAddExcl">[^<]*<\/p>/) || [''])[0];
+(typeof print === "function" ? print : console.log)(JSON.stringify([pick(langAddResultHtml(r('fragments'))), pick(langAddResultHtml(r('scientific'))),
+  pick(langAddResultHtml(r('respellings'))), pick(langAddResultHtml(r('web'))), pick(langAddResultHtml(r(null))),
+  langAddResultHtml(r('fragments')).includes('data-ladd="save"')]));'''
+    cmd = test_dates.js_file_cmd(code, tmp_path)
+    if cmd is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    line = '<p class="lang-meta" id="langAddExcl">Not sent to the AI: {}</p>'.format
+    assert json.loads(res.stdout) == [line('OCR fragments and stray symbols'), line('Scientific names'), line('Pronunciation respellings'),
+                                       line('Web addresses and file names'), '', True]

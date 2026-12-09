@@ -339,14 +339,15 @@ class TreeIndexStale(RuntimeError):
     tests/conftest.py fails the test and, at the end, the whole session on any line in it: that log is the backstop
     (review 14 L3)."""
 
-def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None):
+def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None, trial=None):
     """apply.py on pdf with the work order wo (a dict, written beside out), into out. Returns (exit code, out's log, or
     None when it wrote none). low: at a lower priority (nice 10, where there is nice), so the review page stays quick
     while it runs. on_start(process): the caller keeps the process, to stop it. A run past timeout is killed, and
-    subprocess.TimeoutExpired raised."""
+    subprocess.TimeoutExpired raised. trial: 'moves' or 'lang' (#220, dry_run() only): apply.py stops once the trial's
+    result is final, writes its log and no PDF."""
     path = os.path.join(os.path.dirname(out), 'workorder.json')
     save(path, wo)
-    cmd = [sys.executable, os.path.join(HERE, 'apply.py'), pdf, path, out]
+    cmd = [sys.executable, os.path.join(HERE, 'apply.py'), pdf, path, out] + ([f'--trial={trial}'] if trial else [])
     if low and shutil.which('nice'): cmd = ['nice', '-n', '10'] + cmd
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     if on_start: on_start(p)
@@ -422,7 +423,10 @@ def dry_run(R, pdf):
         print('  working out the figure moves and the section move: a trial run of apply.py on a copy (no model)…', flush=True)
         tmp = tempfile.mkdtemp(prefix='dryrun-')
         run_wo, trial_lp = langtrial.trial_workorder(ai, wo) if need_lang else (wo, None)
-        code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'))
+        # #220: apply.py stops once what this result reads is final: after the figure step, or, with the language trial,
+        # once the language step's entry is final (before fix_backmatter). A failure past that point shows at "Finish
+        # Review" (docs/options.md). The choice stays here, in a function dryrun_key() hashes.
+        code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves')
         if code != 0 or log is None:
             return {'figure_moves': None, 'why': f'the trial run of apply.py stopped (exit {code})'}
         res = trial_result(log, round(time.time() - t, 1), key)
@@ -2165,7 +2169,8 @@ def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE, flt_info=None):
 
 
 def excluded_forms_all(R, run_dir=None, flt_info=None):
-    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}) for paginated inspection (#162).
+    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}), for "Add a Word Form"'s note (#162; #220:
+    excluded_index; the page no longer lists them).
     Reads excluded['forms'] when saved; on older runs that saved only 20-form samples, reconstructs the full lists once
     from _audit/lang_candidates.json when available, else falls back to excluded['samples']."""
     run_dir = run_dir or R
@@ -2190,37 +2195,49 @@ def excluded_forms_all(R, run_dir=None, flt_info=None):
             flt = langfilter.filter_forms(fs, lc['words'], digest=dig, run_dir=run_dir, dict_scope='off')
             rebuilt = (flt.get('excluded') or {}).get('forms')
             if isinstance(rebuilt, dict) and any(rebuilt.values()):
-                return rebuilt
+                return _rebuilt_for_run(rebuilt, excl)
         except Exception:
             pass
     return excl.get('samples') if isinstance(excl.get('samples'), dict) else {}
 
 
-def excluded_page(R, run_dir=None, kind=None, start=0, n=LANG_PAGE, flt_info=None, all_forms=None):
-    """Paginated slice of one category of Excluded Word Forms (25 per page, #162)."""
-    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
-    excl = fi.get('excluded')
-    if not isinstance(excl, dict) or not excl.get('total'):
-        return {'total': 0, 'kind': kind, 'listed': 0, 'start': 0, 'rows': []}
-    forms_map = all_forms if isinstance(all_forms, dict) else excluded_forms_all(R, run_dir, flt_info=fi)
-    rows = forms_map.get(kind) or [] if kind else []
-    return {'total': int((excl.get('by_kind') or {}).get(kind) or len(rows)), 'kind': kind,
-            'listed': len(rows), 'start': start, 'rows': rows[start:start + n]}
+def _rebuilt_for_run(rebuilt, excl):
+    """The rows to list for an older run (saved samples only, #220), per kind it saved. The rebuild uses today's filter,
+    so it can differ from what the run did: when it agrees (same counts, every saved sample in it) it is listed as it
+    is. Otherwise each saved kind lists its rebuilt rows, web addresses and file names under fragments (where the filter
+    listed them before they had a kind of their own), and any saved sample missing from them, so no row is lost. The
+    counts stay the run's; the page gives both numbers when they differ."""
+    saved = {k: int(n or 0) for k, n in (excl.get('by_kind') or {}).items()}
+    samples = excl.get('samples') if isinstance(excl.get('samples'), dict) else {}
+    fm = lambda x: x.get('form') if isinstance(x, dict) else x
+    if ({k: len(v) for k, v in rebuilt.items() if v} == {k: n for k, n in saved.items() if n}
+            and all(fm(x) in {fm(y) for y in rebuilt.get(k) or []} for k, v in samples.items() for x in v)):
+        return rebuilt
+    out = {}
+    for k in saved:
+        rows = list(rebuilt.get(k) or [])
+        web = (rebuilt.get('web') or []) if k == 'fragments' and 'web' not in saved else []
+        have = {fm(x) for x in rows}
+        extra = [x for x in samples.get(k) or [] if fm(x) not in have]
+        if web or extra:
+            rows = sorted(rows + web + extra, key=lambda x: (((x.get('pages') or [0])[0] if isinstance(x, dict) else 0), fm(x)))
+        out[k] = rows
+    return out
 
 
-def excluded_initial(R, run_dir=None, flt_info=None, all_forms=None):
-    """Initial Excluded Word Forms payload for DATA.languages.excluded: counts plus page 1 (25 forms) per category."""
-    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
-    excl = fi.get('excluded')
-    if not isinstance(excl, dict) or not excl.get('total'):
-        return None
-    forms_map = all_forms if isinstance(all_forms, dict) else excluded_forms_all(R, run_dir, flt_info=fi)
-    pages = {}
-    for k in (excl.get('by_kind') or {}):
-        rows = forms_map.get(k) or []
-        pages[k] = {'listed': len(rows), 'start': 0, 'rows': rows[:LANG_PAGE]}
-    return {**{k: excl[k] for k in ('total', 'catalog_mode', 'strict_scientific', 'respelling_delim', 'by_kind', 'samples') if k in excl},
-            'pages': pages}
+def excluded_index(forms_map):
+    """#220: {word-form key: kind} for the forms the filter left out before the AI request (forms_map: excluded_forms_all,
+    an older run's rebuilt lists included), so "Add a Word Form" can say why a form it finds was not sent. The key is
+    addform.key (case, spacing and apostrophes ignored); a form listed under two kinds keeps the first in EXCLUDED_KINDS."""
+    from review import addform
+    out = {}
+    for k in EXCLUDED_KINDS + tuple(x for x in (forms_map or {}) if x not in EXCLUDED_KINDS):
+        for x in (forms_map or {}).get(k) or []:
+            f = x.get('form') if isinstance(x, dict) else x
+            if isinstance(f, str) and f.strip(): out.setdefault(addform.key(f), k)
+    return out
+
+EXCLUDED_KINDS = ('scientific', 'fragments', 'respellings', 'web')    # the filter's kinds, in review.md's order
 
 # ------------------------------------------------------------------ gaps
 def _level(style, wo, styles):

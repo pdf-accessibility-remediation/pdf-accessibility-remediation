@@ -334,7 +334,8 @@ def qs(**kw): return '/?' + urllib.parse.urlencode({k: v for k, v in kw.items() 
 
 def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs', group='', trashed=False, opened=None, undo=None, restored=None):
     """The home page. opened: {url, html} of the pop-up a saved batch's address opens (?open=, server.py), carried by the
-    page so the pop-up comes with it, filled (15). view: 'runs', 'batches' or 'trash' (#96: what the app moved to the
+    page so the pop-up comes with it, filled (15). view: 'runs' or 'batches' (the switch); group: a status group, or
+    'trash' (#96: what the app moved to the Trash, of that view's kind; an older address's view='trash' is Single Runs'
     Trash). undo: the move's id after a move (?undo=): its message offers "Undo" while that move can still be put back;
     restored: the name a Put Back gives ("Put back: <name>.")."""
     from . import trash as TR
@@ -343,8 +344,10 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     try: bn = max(25, min(int(bn), 100000))
     except (TypeError, ValueError): bn = 25
     q = (q or '').strip()[:200]
-    view = view if view in ('batches', 'trash') else 'runs'
-    group = group if group in GROUP_NAMES and view != 'trash' else ''
+    if view == 'trash': view, group = 'runs', 'trash'      # an address from before the Trash became a filter
+    view = view if view == 'batches' else 'runs'
+    group = group if group in GROUP_NAMES or group == 'trash' else ''
+    in_trash = group == 'trash'
     from . import names as NM
     nm = NM.snapshot(s)                                     # #93: each names file and the job files read once for the page
     bk = BK.listing(s, nm)                                  # first: it reads each PDF's Title, which the rows' names use
@@ -413,31 +416,38 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
     bs = idx['batches']
     if q: bs = [b for b in bs if ql in b['label'].casefold() or ql in b['name'].casefold()]   # both names match
     for r in runs_: r['group'] = group_of(r)
-    items = runs_ if view == 'runs' else bs if view == 'batches' else TR.listing(s, nm, q)   # #96: the Trash view, searched by name
+    items = runs_ if view == 'runs' else bs
     counts = {g: sum(1 for x in items if x.get('group') == g) for g in GROUP_NAMES}
-    if group: items = [x for x in items if x['group'] == group]
+    if in_trash: items = TR.listing(s, nm, q, view)        # #96: the Trash of the pressed view's kind, searched by name
+    elif group: items = [x for x in items if x['group'] == group]
+    # Demo, 2026-12-07: "Trash (N)" ends the status row (grey top bar), a filter like the status groups: the Trash of the
+    # view the switch has pressed, N its whole count (no search); the switch keeps its pressed button there
+    vq = view if view != 'runs' else None
+    tr_link = (f'<a class="pp-btn hm-f hm-f-trash" href="{E(qs(view=vq, q=q, group="trash"))}" aria-current="{"true" if in_trash else "false"}">'
+               f'Trash ({TR.count(s, view)})</a>')
     B.append('<section class="pp hm-card hm-c-ws" aria-labelledby="hm-runs-h"><h2 id="hm-runs-h">My Workspace</h2>'
              '<form method="get" action="/" class="hm-ws" role="search" aria-label="My Workspace">'
              f'<input type="hidden" name="group" value="{E(group)}">'
              '<div class="hm-switch" role="group" aria-label="Show">' +
              ''.join(f'<button type="submit" name="view" value="{v}" aria-pressed="{"true" if view == v else "false"}">{w}</button>'
-                     for v, w in (('runs', 'Single Runs'), ('batches', 'Batches'), ('trash', 'Trash'))) + '</div>'
-             f'<div class="hm-search"><label for="hm-q">Search by {"PDF or Run Name" if view == "runs" else "Batch Name" if view == "batches" else "Name"}</label> '
-             f'<input type="search" id="hm-q" name="q" value="{E(q)}"> <button type="submit" name="view" value="{view}">Search</button></div></form>' +
-             ('' if view == 'trash' else                    # #96: the Trash has no status groups
+                     for v, w in (('runs', 'Single Runs'), ('batches', 'Batches'))) + '</div>'
+             f'<div class="hm-search"><label for="hm-q">Search by {"Name" if in_trash else "PDF or Run Name" if view == "runs" else "Batch Name"}</label> '
+             f'<input type="search" id="hm-q" name="q" value="{E(q)}"> <button type="submit" name="view" value="{view}">Search</button></div></form>'
              '<div class="hm-filter" role="group" aria-label="Filter by Status">' +
-             f'<a class="pp-btn" href="{E(qs(view=view if view != "runs" else None, q=q))}" aria-current="{"true" if not group else "false"}">All ({sum(counts.values())})</a>' +
-             ''.join(f'<a class="pp-btn hm-f hm-f-{g}" href="{E(qs(view=view if view != "runs" else None, q=q, group=g))}" aria-current="{"true" if group == g else "false"}">'
-                     f'{E(w)} ({counts[g]})</a>' for g, w in GROUPS) + '</div>'))
-    what = {'runs': 'run', 'batches': 'batch', 'trash': 'item'}[view]
-    plural = lambda k: f'{k} {what}' + ('' if k == 1 else 'es' if what == 'batch' else 's') + (' in the Trash' if view == 'trash' else '')
+             f'<a class="pp-btn" href="{E(qs(view=vq, q=q))}" aria-current="{"true" if not group else "false"}">All ({sum(counts.values())})</a>' +
+             ''.join(f'<a class="pp-btn hm-f hm-f-{g}" href="{E(qs(view=vq, q=q, group=g))}" aria-current="{"true" if group == g else "false"}">'
+                     f'{E(w)} ({counts[g]})</a>' for g, w in GROUPS) + tr_link + '</div>')
+    what = 'item' if in_trash else {'runs': 'run', 'batches': 'batch'}[view]
+    plural = lambda k: f'{k} {what}' + ('' if k == 1 else 'es' if what == 'batch' else 's') + (' in the Trash' if in_trash else '')
     lim = bn if view == 'batches' else n
     shown = items[:lim]
     # T1 (Patrick, 2026-11-07): parts joined by a middle dot: "7 runs · Not Started", "3 batches matching "x" · Done"
-    B.append(f'<p class="pp-note">{plural(len(items))}' + (f' matching "{E(q)}"' if q else '') + (f' · {GROUP_NAMES[group]}' if group else '') +
+    B.append(f'<p class="pp-note">{plural(len(items))}' + (f' matching "{E(q)}"' if q else '') + (f' · {GROUP_NAMES[group]}' if group and not in_trash else '') +
              (f' · the newest {len(shown)} are shown' if len(shown) < len(items) else '') + '</p>')
-    if view == 'trash': B.append(f'<p class="pp-note">{E(TR.NEVER_DELETES)}</p>')   # #203: even when it is empty
-    if shown and view == 'runs':
+    if in_trash: B.append(f'<p class="pp-note">{E(TR.NEVER_DELETES)}</p>')   # #203: even when it is empty
+    if shown and in_trash:
+        B.append(trash_table(shown))
+    elif shown and view == 'runs':
         trashed = TR.pdfs_in_trash(s)                       # #203: one read of the log for every row's menu
         B.append('<div class="pp-tw" tabindex="0" role="region" aria-label="Single Runs Table"><table class="hm-t"><thead><tr><th scope="col">Run</th>'
                  '<th scope="col">Status</th><th scope="col">Pages</th><th scope="col">Date Created</th><th scope="col">Action</th></tr></thead><tbody>')
@@ -452,8 +462,6 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
                                               ('Move to Trash', {'data-trash': 'run', 'data-run': r['run']})]) +
                      '</td></tr>')
         B.append('</tbody></table></div>')
-    elif shown and view == 'trash':
-        B.append(trash_table(shown))
     elif shown:
         B.append('<div class="pp-tw" tabindex="0" role="region" aria-label="Batches Table"><table class="hm-t"><thead><tr><th scope="col">Batch</th>'
                  '<th scope="col">Status</th><th scope="col">Pages</th><th scope="col">Date Created</th><th scope="col">Action</th></tr></thead><tbody>')
@@ -469,7 +477,7 @@ def page(s, q='', n=25, test=False, added=None, bn=25, renamed=None, view='runs'
         B.append('</tbody></table></div>')
     if len(items) > lim:
         more = qs(view=view if view != 'runs' else None, q=q, group=group, n=n + 25 if view != 'batches' else n, bn=bn + 25 if view == 'batches' else bn)
-        B.append(f'<p><a class="pp-btn" href="{E(more)}#hm-more" id="hm-more">Show More {"Runs" if view == "runs" else "Batches" if view == "batches" else "from the Trash"}</a></p>')
+        B.append(f'<p><a class="pp-btn" href="{E(more)}#hm-more" id="hm-more">Show More {"from the Trash" if in_trash else "Runs" if view == "runs" else "Batches"}</a></p>')
     B.append('</section></main>' + (first_answer('hm-open', opened) if opened else '') + call('home') +
              '<script src="/app/trash.js" defer></script></body></html>')   # trash.js draws nothing until it is used
     return '\n'.join(B)

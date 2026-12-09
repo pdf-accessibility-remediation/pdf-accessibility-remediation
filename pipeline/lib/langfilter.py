@@ -12,17 +12,34 @@ existing publisher /Lang tags are NEVER excluded or covered by the dictionary ru
        abbreviated genus + italic epithet, words after var./subsp./f., italic genus before epithet.
      - Catalog/flora extended rules, gated by taxonomic density:
        (strict_a >= 50 and strict_a / total >= 0.03) or (strict_a >= 20 and strict_a / total >= 0.10).
+     - Never a language name (Okinawan, Manchu, ...), and in binomial/abbreviated-genus shapes never a
+       pair of romanized (pinyin/Hepburn-shaped) words whose first has no Latin ending (#220).
+  W. Web addresses and file names (kind 'web', #220): a word inside a URL or e-mail address or naming a
+     file (a domain ending .com/.org/.edu/..., or a country code in a three-label domain with a long or
+     second-level label such as .go.jp; a file extension; "www", "http", "://", an e-mail) is excluded under its own label, before c1-c4, so a URL is never counted as an OCR fragment.
   2. Proper names (group b): KEPT in candidates (not excluded locally) so Hawaiian/Pacific place and
      personal names can be tagged.
   3. Clear OCR fragments and garbles (c1–c4):
-     - c1: digits inside a Latin form (trade-off: glued homograph numbers like "kumu-i1" also match).
+     - c1: digits inside a Latin form, except printed word shapes (#220): a counter after a number
+       ("1150-nen", "7-chōme"), a numbered word ("Dai-1"), a dictionary sense number on a word the book
+       also prints alone ("tomika1"); in OCR books the first two need a romanized shape; catalogs: none.
      - c2: stray symbols — allows Unicode letters/combining marks, ASCII space ' ' (H1: keeps multi-word
        Hawaiian/Palauan/romanized phrases), apostrophes/'okina, ASCII & Unicode hyphens (- ‐ ‑), and
-       interior dots (. ·) between letters/apostrophes.
-     - c3: impossible Latin runs (3+ identical base letters, 4+ letters with no vowel, consonant run
-       exceeding the book's 99.5th-percentile repeated-word limit, floor 4).
+       interior dots (. ·) between letters/apostrophes. Since #220, two words joined without a space
+       by a comma, dash, '=', '...' or '~' pass when each side is a real word (vowel, length) printed
+       elsewhere in the book on its own; catalogs: none.
+     - c3: impossible Latin runs (3+ identical base letters within one part between hyphens/apostrophes,
+       4+ letters with no vowel, consonant run exceeding the book's 99.5th-percentile repeated-word
+       limit, floor 4). Since #220 runs are counted per part with 'sch' (outside OCR books also
+       tch/ch/sh/zh) as one sound, and pass when the book's repeated words hold the same run; OCR
+       books count across hyphens; English words and catalogs keep the old count. A triple inside one part
+       passes in a word the book prints three times or more, unless it is a roman numeral or the audit lists
+       it as an OCR misread (digest ocr_words). Outside OCR books and catalogs a word with a letter outside
+       ASCII has no run limit (a publisher's own spelling: Swedish, Czech, Polish).
      - c4: clear pieces — 1-letter Latin stray, leading/trailing hyphen, or unjoined line-end hyphenated
        half. (Does NOT use `not p['whole']`, which falsely drops words in normal tagged paragraphs.)
+       On a born-digital book, a place the finder marks `hy_end: False` (a hyphen before a space
+       inside its line: a cited affix, a suspended compound; #220) is no line-end half.
   4. Pronunciation respellings after entry words (DR-04 (...) / DR-12 [...]):
      - Book-level density gate: >= 100 forms AND >= 3% of forms on the dominant pre-POS delimiter.
      - Leaves post-POS square-bracket cognates (DR-08) untouched.
@@ -30,6 +47,7 @@ existing publisher /Lang tags are NEVER excluded or covered by the dictionary ru
      - OCR/scanned books only (M2: intake.ocr.pages_with_ocr_text OR intake.ocr_layer_test OR digest scan signals).
      - Forms seen <= 2 times with a mid-word capital [a-z][A-Z] (excluding Mc/Mac) OR >= 3 unseen letter
        bigrams when the book has a large single-language reference corpus (len(ref) >= 500).
+       Never a word of pinyin or Hepburn shape (#220).
   6. Book-level Dictionary Language Rule (two scopes: 'entries' default, 'headwords' optional, 'off'):
      - Detects bilingual dictionaries/wordbooks/verb handbooks and suggests an unambiguous target language
        from title/front matter (hint only, never auto-confirmed).
@@ -131,6 +149,221 @@ def _window(words, p, before, after):
     return a[lo:hi]
 
 
+# #220 part C: web addresses and file names (their own kind, "web"): never words of a language. A place is one when its
+# words, with the address pieces the PDF prints beside them (a scheme, a path, a query), reach an anchor: a scheme or
+# "www.", an e-mail address, a domain (a generic top-level domain, or a country one after two or more dots and a label of
+# four or more characters, so dotted headwords such as "ka.la.ni" never count) or a file name.
+SECOND_LEVEL = {'go', 'ac', 'co', 'or', 'ne', 'gov', 'edu', 'com', 'org', 'net', 'gob', 'gc', 'govt'}   # dl.ndl.go.jp
+TLD_GENERIC = {'com', 'org', 'net', 'edu', 'gov', 'int', 'info', 'io', 'mil', 'biz'}
+DOMAIN = re.compile(r'^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+([a-z]{2,6})$')
+FILE_EXT = re.compile(r'[a-z0-9]\.(?:pdf|html?|php|aspx?|jsp|cgi|xml|txt|docx?|xlsx?|jpe?g|png|gif|tiff?|zip)$', re.I)
+URL_MARK = re.compile(r'://|^(?:https?:?/*|www\.)|[a-z0-9]@[a-z0-9-]+\.[a-z]', re.I)
+URL_PIECE = re.compile(r'^/|/$|[A-Za-z0-9]/[A-Za-z0-9]|[?=#&_]')
+WEB_REACH = 6                                   # address pieces walked through on each side of a place
+
+
+def _web_core(t):
+    """A word as an address reads: ligatures unfolded (NFKC: "oﬀoﬀoﬀ.com"), private-use glyphs (a font's own digits) dropped."""
+    t = ''.join(ch for ch in unicodedata.normalize('NFKC', t) if unicodedata.category(ch) != 'Co')
+    return t.strip('.,;:()[]<>"“”‘’\'')
+
+
+def _web_anchor(t):
+    t = _web_core(t)
+    if not t or not t.isascii():
+        return False
+    if URL_MARK.search(t) or FILE_EXT.search(t):
+        return True
+    for piece in t.split('/'):
+        m = DOMAIN.match(piece.lower())
+        if m:
+            labels = piece.split('.')
+            if m.group(1) in TLD_GENERIC or (len(m.group(1)) == 2 and len(labels) >= 3 and (
+                    any(len(x) >= 4 for x in labels[:-1]) or labels[-2].lower() in SECOND_LEVEL)):
+                return True
+    return False
+
+
+def _web_piece(t):
+    t = _web_core(t)
+    return bool(t) and t.isascii() and (_web_anchor(t) or bool(URL_PIECE.search(t)))
+
+
+def _is_web_place(p, words):
+    """The place is (part of) a web address or a file name: its own words are address pieces, and the pieces next to them,
+    up to WEB_REACH on each side, hold an anchor. A place with no word positions is judged on its form and text."""
+    a = words.get(str(p.get('page'))) or []
+    w0, w1 = p.get('w0'), p.get('w1')
+    if w0 is None or w1 is None or w1 >= len(a):
+        toks = (p.get('text') or p.get('form') or '').split()
+        return bool(toks) and all(_web_piece(t) for t in toks) and any(_web_anchor(t) for t in toks)
+    own = a[w0:w1 + 1]
+    if not own or not all(_web_piece(t) for t in own):
+        return False
+    if any(_web_anchor(t) for t in own):
+        return True
+    for rng in (range(w0 - 1, max(-1, w0 - 1 - WEB_REACH), -1), range(w1 + 1, min(len(a), w1 + 1 + WEB_REACH))):
+        for k in rng:
+            if not _web_piece(a[k]):
+                break
+            if _web_anchor(a[k]):
+                return True
+    return False
+
+
+# #220 part C, c1 by word: a word with digits of one of these shapes is a word of the text, when its letters are not English:
+# a counter after a number ("1150-nen", "4-kai", "2-ji"), a number after a word ("Dai-1"), or one digit after a word (a
+# dictionary's sense number, "tomika2", or a reduplication mark, "Tjeritera2")
+COUNTER = re.compile(r'\d{1,4}-([^\W\d_]{2,})')               # 1150-nen, 4-kai, 7-chōme, 188-TTg
+NUMBERED = re.compile(r'([^\W\d_][^\W\d_A-Z]+)-\d{1,2}')                # Dai-1, Ban-2 (not "ikko-1972", a misread year)
+SENSE = re.compile(r'([^\W\d_][^\W\d_A-Z]{2,})([1-9])')           # tomika2, Tjeritera2, yung4: lower case after the first letter
+
+
+def _digit_word(tk, attested=frozenset(), ocr_book=False):
+    """The word's letters without its digits when tk is an allowed digit word, else None. A sense number or a tone number
+    ("tomika2", "yung4") passes only when the book prints the same letters alone or with another digit (attested: the
+    book's words in lower case), so a digit misread for a letter ("Osak6" for Osaka, "factsheet1") stays out. In an OCR book
+    a counter or a numbered word needs letters of Hepburn or pinyin shape ("7-chōme", "Dai-1"; "2-rtoma" is a misread)."""
+    m = COUNTER.fullmatch(tk) or NUMBERED.fullmatch(tk)
+    if m and not (m.re is NUMBERED and m.group(1).isupper()) and not langcands.in_english(m.group(1)) \
+            and (not ocr_book or _romanized(m.group(1))):
+        return m.group(1)
+    m = SENSE.fullmatch(tk)
+    if m and not langcands.in_english(m.group(1)):
+        low = m.group(1).lower()
+        if low in attested or any(f'{low}{d}' in attested for d in '123456789' if d != m.group(2)):
+            return m.group(1)
+    return None
+
+
+# #220 part C, c2: a comma, an equals sign, a tilde, a figure or en dash, an ellipsis or a single guillemet set between two
+# words with no space ("maka-,ma", "tapa=kapa", "lo~chuan", "kalu...mena") joins two words of the text, unless a
+# word beside it is English ("curriculum,Yan", "water...are", "and..then"), the form has under four letters ("òk,l"), neither
+# side has three, or the first has one ("y,kotoba")
+JOINERS = re.compile(r'\.{2,}|…|[,=~\u2012\u2013›]')
+EN_FUNCTION = langcands.GROW_STOP | langcands.EN_SHORT | {'the', 'and', 'but', 'not', 'nor', 'yet', 'are', 'was', 'his', 'her', 'its', 'then', 'that', 'this', 'when'}
+
+
+def _english_side(w):
+    w = w.strip(HYPHEN_CHARS + APOS)
+    n = sum(ch.isalpha() for ch in w)
+    return n == 0 or w.lower() in EN_FUNCTION or (n >= 4 and langcands.in_english(w))
+
+
+def _stray(form, attested=frozenset(), cat_mode=False):
+    """c2 with joined words (#220): the form has a stray symbol other than JOINERS between two words that aren't English.
+    An abbreviation's period before a hyphen ("St.-Étienne") counts as an interior dot when the word after it isn't English."""
+    form = re.sub(r'\b(St|Ste|Sta|Mt|Ft)\.(?=[' + re.escape(HYPHEN_CHARS) + r'](\w+))',
+                  lambda m: m.group(1) + ('.' if _english_side(m.group(2)) else ''), form)
+    if not _is_stray_symbol(form):
+        return False
+    ms = list(JOINERS.finditer(form))
+    if not ms or cat_mode:                       # a catalog's joined words are misreads ("gover,nment")
+        return True
+    ok = lambda ch: ch.isalpha() or ch in HYPHEN_CHARS or ch in APOS
+    nl = lambda w: sum(ch.isalpha() for ch in w)
+    if nl(form) < 4:                             # "òk,l": too short to be two words
+        return True
+    for m in ms:
+        if m.start() == 0 or m.end() >= len(form) or not ok(form[m.start() - 1]) or not ok(form[m.end()]):
+            return True
+        left = form[:m.start()].split()[-1:] or ['']
+        left = JOINERS.split(left[0])[-1]
+        right = JOINERS.split(form[m.end():].split()[0])[0]
+        j = m.group()
+        if _english_side(left) or _english_side(right) or max(nl(left), nl(right)) < 3 or nl(left) < 2 \
+                or (nl(right) < 2 and not (j == ',' and right in ('n', 'v'))):   # one letter only after a comma (a dictionary's part of speech:
+            return True                                   # "kalo-pai,n"); "y,kotoba" is a misread
+        if any(nl(x) >= 2 and not any(_base(c) in VOWELS for c in _letters(x)) for x in (left, right)):
+            return True                                   # a side with no vowel: "Brahmajiilasuttanta,ll"
+        if j == ',' and not form[m.end()].isalpha():
+            return True                                   # "Cank,-sutta"
+        if not (j == ',' and right in ('n', 'v')) and not all(
+                re.sub(r'^[^\w]+|[^\w]+$', '', x).lower() in attested for x in (left, right)):
+            return True                                   # both words must be printed elsewhere on their own: a comma
+                                                          # read inside a word ("gover,nment") stays out, and so does a
+                                                          # word the finder joined across a line ("maka-,ikafor": "ika- for")
+        if j == '~' and f'{left}-{right}'.lower() not in attested:
+            return True                                   # a tilde is a misread hyphen only where the book prints the
+                                                          # hyphenated spelling ("lo~chuan" beside "lo-chuan"); in
+                                                          # "pani~ads" it is a misread letter
+    return _is_stray_symbol(JOINERS.sub(' ', form))
+
+
+ROMAN = re.compile(r'^[IVXLCDM]+$')
+DIGRAPHS = re.compile(r'sch|tch|ch|sh|zh')      # never an aspirate (th, dh, bh): a Sanskrit word that lost its vowels to OCR
+                                                # ("paramdrtha") stays out
+
+
+def _segments(tk):
+    """A word's parts between hyphens and apostrophes (an ʻokina parts syllables: "ka'a'ala" holds no triple)."""
+    return [x for x in re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk) if x]
+
+
+DIGRAPHS_OCR = re.compile(r'sch')               # in an OCR book only German and Dutch sch ("dnmchet" is a misread)
+
+
+def _clusters(s, ocr_book=False):
+    """#220: a word's consonant runs as (length, letters), counted in each part between hyphens and apostrophes (in an OCR
+    book across the whole word, as before: a misread there often joins two parts), a digraph
+    or trigraph of one sound (DIGRAPHS: sch, tch, ch, sh, zh) counted as one consonant: "Tijdschrift",
+    "Zeitschrift", "Scherenschnitt"."""
+    out = []
+    for seg in ([s] if ocr_book else _segments(s)):   # an OCR book counts across hyphens, as before ("Phdp-Nam", "kdt-phal")
+        b = ''.join(_base(c) for c in _letters(seg))
+        for m in re.finditer(r'[b-df-hj-np-tv-xz]+', b):    # ASCII consonants (y is a vowel here, as VOWELS has it)
+            out.append((len((DIGRAPHS_OCR if ocr_book else DIGRAPHS).sub('C', m.group())), m.group()))
+    return out
+
+
+def _triple(tk, ocr_book):
+    """#220: three identical letters in a word. Inside one part (between hyphens and apostrophes) they count, but in a
+    book with no OCR text a vowel's three ("naaaráman", "Aiiieeeee") is a printed word; across parts ("ka'a'ala",
+    "koo-olani", "ni'i'i") they count only when every part they touch is an English word of three or more letters
+    ("small-little") or when a part they touch has no vowel ("kanofel'll")."""
+    parts = re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk)
+    seq = [(_base(c), k) for k, x in enumerate(parts) for c in _letters(x)]
+    for i in range(len(seq) - 2):
+        a, b, c = seq[i:i + 3]
+        if not (a[0] == b[0] == c[0]) or (not ocr_book and a[0] in VOWELS):
+            continue
+        ks = {a[1], b[1], c[1]}
+        if len(ks) == 1 or all(len(parts[k]) >= 3 and langcands.in_english(parts[k]) for k in ks) \
+                or any(not any(_base(ch) in VOWELS for ch in _letters(parts[k])) for k in ks):   # "kanofel'll"
+            return True
+    return False
+
+
+def _repeated_word(tk, st):
+    """#220: a word the book prints three times or more with its three letters inside one part ("hooolu", a spelling
+    invented here) is a spelling, not a garble; never a roman numeral ("Iii") or a word the audit lists as an OCR
+    misread ("Prajiiiipiiramitii", digest ocr_words)."""
+    w = re.sub(r'^[^\w]+|[^\w]+$', '', tk).lower()
+    if st.get('seen_n', {}).get(w, 0) < 3 or w in st.get('misread', ()) or ROMAN.match(w.upper()):
+        return False
+    return any(re.search(r'([^\W\d_])\1\1', ''.join(_base(c) for c in _letters(x)))
+               for x in re.split('[' + re.escape(HYPHEN_CHARS + APOS) + ']', tk))
+
+
+def _english_token(tk):
+    """#220: the token is English: every part between periods, hyphens and slashes is on the English list, with a final 's
+    or n't read off ("mother-in-law's", "wouldn't"), or is a closed compound of two listed words of three or more
+    letters ("handscroll", "highschool"). Such a token keeps the old consonant-run rule ("Witchcraft", "nightclub")."""
+    def en(x):
+        x2 = re.sub(r"[’']s$|n[’']t$", '', x)
+        if langcands.in_english(x) or (x2 != x and x2 and langcands.in_english(x2)):
+            return True
+        lw = x.lower()
+        return any(langcands.in_english(lw[:i]) and langcands.in_english(lw[i:]) for i in range(3, len(lw) - 2))
+    parts = [x for x in re.split(r"[./\-‐‑]", tk) if x]
+    acro = lambda x: x.isupper() and x.isalpha() and len(x) >= 2      # "all-KMT": an acronym beside an English word
+    return bool(parts) and all(en(x) or acro(x) for x in parts) and any(en(x) for x in parts)
+
+
+def _consonant_run2(s):
+    return max((n for n, _ in _clusters(s)), default=0)
+
+
 def _consonant_run(s):
     b = [_base(c) for c in _letters(s)]
     m = c = 0
@@ -157,6 +390,23 @@ def _author_follow(p, words, cat):
     return cat and any(CAPW.match(t) for t in r[:2]) and any(PAGE_NUM.match(t) and re.search(r'\d', t) for t in r[:4])
 
 
+# #220 part C: a word before a candidate that names a language or a people is no genus ("the Hawaiian alii", "the Dutch
+# boerenkermis", "Korean ttae"), and a candidate of Hepburn or pinyin shape after an abbreviated "genus" is a romanized word
+# after a language's abbreviation ("J. kekkai", "Ch. shanshui")
+LANG_WORDS = {n for n in langtag.NAMES.values() if ' ' not in n and '(' not in n} | {
+    'Mongol', 'Manchu', 'Ryukyuan', 'Polynesian', 'Melanesian', 'Micronesian', 'Austronesian', 'Caucasian', 'Sinitic', 'Taiwanese'}
+
+
+def _romanized(w):
+    """Hepburn or pinyin shape, a doubled consonant read as one (kekkai, gakkō), as langcands.hyphen_english reads it."""
+    w = w.lower()
+    return langcands.romanized_shape(w) or langcands.romanized_shape(langcands.GEMINATE.sub(r'\1', w.replace('tch', 'ch')))
+
+
+def _genus_word(t):
+    return bool(GENUS.match(t)) and t.lstrip('([*') not in LANG_WORDS
+
+
 def _a_strict(p, words):
     f = p['form']
     if ' ' in f or not _ascii_alpha_word(f):
@@ -165,9 +415,11 @@ def _a_strict(p, words):
     low = f[:1].islower()
     if TAXON_END.match(f.lower()):
         return 'higher-taxon'
-    if low and len(f) >= 4 and LAT_STRONG.search(f) and GENUS.match(pr1) and (p.get('italic') or CAPW.match(nx1) or nx1.startswith(')')):
+    if low and len(f) >= 4 and LAT_STRONG.search(f) and _genus_word(pr1) \
+            and not (_romanized(f) and _romanized(pr1.lstrip('([*')) and not LAT_END.search(pr1.lstrip('([*').lower())) and (p.get('italic') or CAPW.match(nx1) or nx1.startswith(')')):
         return 'binomial'
-    if low and len(f) >= 4 and LAT_END.search(f) and ABBGEN.match(pr1) and pr1.lstrip('([*') not in BAD_ABBGEN and p.get('italic'):
+    if low and len(f) >= 4 and LAT_END.search(f) and ABBGEN.match(pr1) and pr1.lstrip('([*') not in BAD_ABBGEN and p.get('italic') \
+            and not (_romanized(f) and not LAT_STRONG.search(f)):
         return 'abbreviated genus'
     if low and len(f) >= 3 and pr1 in VARS:
         return 'infraspecific rank'
@@ -252,13 +504,33 @@ def _a_cat_multi(p):
     return None
 
 
-def _is_unjoined_rawhy(p, words):
-    """True when the raw PDF token ends with a hyphen/soft-hyphen AND langcands did not rejoin it into p['form']."""
+def _is_unjoined_rawhy(p, words, ocr_book=False):
+    """True when the raw PDF token ends with a hyphen/soft-hyphen AND langcands did not rejoin it into p['form'].
+    #220: on a born-digital book, a place the finder marks hy_end False (a space after the hyphen inside its line: a cited
+    affix "maka-", a suspended compound "Nord- und") is no half. An OCR book's line geometry is not trusted for this (the
+    saved runs: "grandpar- ents" read on one line), so there the mark is not read, as before."""
     if not _tok(words, p, 0).endswith(('-', '\u00ad')):
+        return False
+    if p.get('hy_end') is False and not ocr_book:
         return False
     txt = p.get('text')
     if txt and len(_letters(p.get('form') or '')) > len(_letters(txt)):
         return False
+    return True
+
+
+def _attested_before_half(form, st):
+    """#220: a born-digital form of two words or more that ends in an unjoined line-end half is sent when every word
+    before the half is printed twice or more in the book (a title broken at a line end: "Kalo mana loa pai-" with
+    "Kalo", "mana", "loa" printed elsewhere; invented words). The half itself is not judged. OCR books keep the c4 rule: their
+    halves of split scientific names and lines of lost letters hold words printed only once."""
+    toks = form.split()
+    if st['ocr_book'] or len(toks) < 2:
+        return False
+    for t in toks[:-1]:
+        w = re.sub(r'^[^\w]+|[^\w]+$', '', t).lower()
+        if not w or st['seen_n'].get(w, 0) < 2:
+            return False
     return True
 
 
@@ -273,9 +545,9 @@ def _a_cat(p, words):
         return None
     pr1, nx1 = _tok(words, p, -1), _tok(words, p, 1)
     low = f[:1].islower()
-    if low and len(f) >= 4 and LAT_STRONG.search(f) and GENUS.match(pr1):
+    if low and len(f) >= 4 and LAT_STRONG.search(f) and _genus_word(pr1):
         return 'binomial'
-    if low and len(f) >= 4 and LAT_END.search(f) and GENUS.match(pr1) and (CAPW.match(nx1) or ABBGEN.match(nx1)):
+    if low and len(f) >= 4 and LAT_END.search(f) and _genus_word(pr1) and (CAPW.match(nx1) or ABBGEN.match(nx1)):
         return 'binomial with author'
     if low and len(f) >= 4 and LAT_END.search(f) and ABBGEN.match(pr1):
         return 'abbreviated genus'
@@ -584,6 +856,93 @@ def sample_forms(fs, words, n=30, seed=0):
     return out
 
 
+KIND = {'a': 'scientific', 'web': 'web', 'respell': 'respellings', 'c1': 'fragments', 'c2': 'fragments',
+        'c3-triple': 'fragments', 'c3-novowel': 'fragments', 'c3-run': 'fragments', 'c4-oneletter': 'fragments',
+        'c4-edgehyphen': 'fragments', 'c4-rawhy': 'fragments'}
+
+
+def rule(f, words, st):
+    """The rule that keeps one Latin-script form from the AI request, or None (sent). st: the book-level values
+    filter_forms works out first (afn, runlim, ref, big, ocr_book, dom_delim). 'c5-…' forms are listed as suspected
+    OCR misreads; every other rule's forms are listed under KIND[rule]."""
+    form = f['form']
+    ps = f['places']
+    n_ = len(ps)
+    words = words or {}
+    # a: scientific names
+    na = sum(1 for p in ps if st['afn'](p, words))
+    if na >= 1 and na / n_ >= 0.5:
+        return 'a'
+    # web: web addresses and file names (#220), before c1 and c2, which would otherwise list them as fragments
+    nw = sum(1 for p in ps if _is_web_place(p, words))
+    if nw >= 1 and nw / n_ >= 0.5:
+        return 'web'
+    # b: proper names are KEPT in candidates (not excluded locally)
+    ls = _letters(form)
+    # c1: digits (OCR digit-for-letter garbles or glued page numbers), judged word by word (#220): a clean non-ASCII marked
+    # word with a trailing 1-2 digit footnote/homograph number ("Onjōji1", "mappō12") or an allowed digit word (DIGIT_WORDS:
+    # "1150-nen", "Dai-1", "tomika2") passes; c2 and c3 then read the form without those digits
+    clean = form
+    if re.search(r'\d', form):
+        if (not form.isascii()) and re.fullmatch(r"[^\W\d_]+(?:['’ʻ\-][^\W\d_]+)*\d{1,2}", form):
+            clean = re.sub(r'\d{1,2}$', '', form)
+        else:
+            toks = form.split()
+            kept = [_digit_word(t, st['attested'], st['ocr_book']) if re.search(r'\d', t) and not st['cat_mode'] else None
+                    if re.search(r'\d', t) else t for t in toks]   # a catalog's digits are its footnotes ("smithii1"): no digit words
+            if any(k is None for k in kept):
+                return 'c1'
+            clean = ' '.join(kept)
+    # c2: stray symbols (H1: spaces, Unicode hyphens, interior dots allowed; #220: words joined by JOINERS)
+    if _stray(clean, st['attested'], cat_mode=st['cat_mode']):
+        return 'c2'
+    # c3: impossible Latin letter runs (checked per space-separated token so multi-word phrases stay clean). #220: three
+    # identical letters only in OCR books (a printed word may hold them: "naaaráman", a typo "boudddhisme"), counted in each
+    # part between hyphens and apostrophes ("kaa'eee" still counts, "ka'a'ala" doesn't), a roman numeral of a title
+    # ("Genron III") skipped; consonant runs counted as _consonant_run2 counts them
+    for tk in [t for t in clean.split() if t]:
+        tls = _letters(tk)
+        lat = [c for c in tls if c.isascii() or unicodedata.name(c, '').startswith('LATIN')]
+        if len(tls) >= 3 and len(lat) == len(tls):
+            bl = [_base(c) for c in tls]
+            if ROMAN.match(tk):                 # a roman numeral alone ("III") counts, as before #220; one in a title
+                hit = len(clean.split()) == 1 and _triple(tk, True)     # ("Genron III") is skipped
+            else:
+                hit = _triple(tk, st['ocr_book']) and not _repeated_word(tk, st)
+            if hit:
+                return 'c3-triple'
+            if len(tls) >= 4 and not any(x in VOWELS for x in bl):
+                return 'c3-novowel'
+            # #220: a born-digital word with a letter outside ASCII is the publisher's spelling ("Lindström"): no limit
+            if _consonant_run(tk) > st['runlim'] and (st['ocr_book'] or st['cat_mode'] or tk.isascii()) and (
+                    st['cat_mode'] or _english_token(tk) or any(
+                    n > st['runlim'] and cl not in st['clusters'] for n, cl in _clusters(tk, st['ocr_book']))):
+                return 'c3-run'             # #220: a run the book's repeated words also hold ("tamskrit") is no garble
+    # c4: tightened clear pieces (NO notwhole!; skip already-joined line-end hyphen wraps)
+    if len(ls) <= 1:
+        return 'c4-oneletter'
+    if form.startswith('-') or form.endswith('-'):
+        return 'c4-edgehyphen'
+    rawhy = sum(1 for p in ps if _is_unjoined_rawhy(p, words, st['ocr_book']))
+    if rawhy / n_ >= 0.5 and not _attested_before_half(form, st):
+        return 'c4-rawhy'
+    # Pronunciation respellings (book-gated)
+    if st['dom_delim'] and sum(1 for p in ps if _is_respelling_place(p, words, st['dom_delim'])) / n_ >= 0.5:
+        return 'respell'
+    # c5: suspected OCR misreads (OCR books only, <= 2 places, NOT sent to AI, listed for a person)
+    if st['ocr_book'] and n_ <= 2 and ' ' not in form:
+        mid = re.search(r'[a-z][A-Z]', form) is not None and not re.match(r'^(Mc|Mac)[A-Z]', form)
+        unseen = 0
+        if len(st['ref']) >= 500 and ls:
+            sb = '^' + ''.join(_base(c) for c in ls) + '$'
+            unseen = sum(1 for i in range(len(sb) - 1) if st['big'][sb[i:i + 2]] == 0)
+        if mid:
+            return 'c5-mid'
+        if unseen >= 3 and not _romanized(form):        # #220: "qiangzhi", "ryoogoku": pinyin and Hepburn are words
+            return 'c5-bigram'
+    return None
+
+
 def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
                  dict_scope=None, dict_lang=None, dict_brackets_ai='auto',
                  enabled=True):
@@ -603,6 +962,9 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
         'by_kind': {}, 'samples': {},
     }
     empty_mis = {'count': 0, 'forms': [], 'ocr_book': False}
+    if words and any(isinstance(t, dict) for toks in words.values() for t in toks):   # word boxes ({'text': …}) read as
+        words = {k: [t if isinstance(t, str) else str(t.get('text') or '') for t in toks]   # their text, as the saved
+                 for k, toks in words.items()}                                           # runs' word lists are
     if not enabled or not fs:
         return {
             'kept': list(fs or []), 'dict_forms': [], 'excluded': empty_excl,
@@ -643,6 +1005,7 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
     # 3. Reference corpus for c3 consonant-run limit and c5 unseen bigrams
     ref = [f['form'] for f in fs if f['id'] in latin_ids and len(f['places']) >= 3 and not re.search(r'\d', f['form'])]
     runs = sorted(_consonant_run(x) for x in ref) or [4]
+    clusters = {cl for x in ref for _, cl in _clusters(x)}
     runlim = max(4, runs[int(len(runs) * 0.995) - 1] if len(runs) > 20 else 4)
     big = collections.Counter()
     if len(ref) >= 500:
@@ -652,86 +1015,36 @@ def filter_forms(fs, words, digest=None, run_dir=None, pdf_path=None,
                 big[sb[i:i + 2]] += 1
     ocr_book = is_ocr_book(run_dir, digest)
 
-    # 4. Classify each form in order
-    excl_lists = {'scientific': [], 'fragments': [], 'respellings': []}
+    # 4. Classify each form in order (rule(): which rule excludes it, KIND: where it is listed)
+    excl_lists = {'scientific': [], 'fragments': [], 'respellings': [], 'web': []}
     misreads_all = []
     remaining = []
-    afn = _a_cat if cat_mode else _a_strict
-
+    attested = set(); seen_n = collections.Counter()
+    for toks in (words or {}).values():
+        for t in toks:
+            c_ = re.sub(r'^[^\w]+|[^\w]+$', '', t).lower()
+            if c_: attested.add(c_); seen_n[c_] += 1
+    misread = {str(x.get('text') or '').lower() for x in ((digest or {}).get('ocr_words') or []) if isinstance(x, dict)}
+    st = {'seen_n': seen_n, 'misread': misread, 'afn': _a_cat if cat_mode else _a_strict, 'runlim': runlim, 'clusters': clusters, 'attested': attested, 'cat_mode': cat_mode, 'ref': ref, 'big': big, 'ocr_book': ocr_book,
+          'dom_delim': dom_delim}
     for f in fs:
         if f['id'] not in latin_ids:
             remaining.append(f)
             continue
-        form = f['form']
-        ps = f['places']
-        n_ = len(ps)
-        # a: scientific names
-        na = sum(1 for p in ps if afn(p, words))
-        if na >= 1 and na / n_ >= 0.5:
-            excl_lists['scientific'].append(f)
-            continue
-        # b: proper names are KEPT in candidates (not excluded locally)
-        ls = _letters(form)
-        # c1: digits (OCR digit-for-letter garbles or glued page numbers; keep clean non-ASCII marked words with a
-        # trailing 1-2 digit footnote/homograph number such as "Onjōji1" or "mappō12")
-        marked_note = False
-        if re.search(r'\d', form):
-            marked_note = (not form.isascii()) and bool(re.fullmatch(r"[^\W\d_]+(?:['’ʻ\-][^\W\d_]+)*\d{1,2}", form))
-            if not marked_note:
-                excl_lists['fragments'].append(f)
-                continue
-        # c2: stray symbols (H1: spaces, Unicode hyphens, interior dots allowed)
-        if _is_stray_symbol(re.sub(r'\d{1,2}$', '', form) if marked_note else form):
-            excl_lists['fragments'].append(f)
-            continue
-        # c3: impossible Latin letter runs (checked per space-separated token so multi-word phrases stay clean)
-        tokens_f = [t for t in form.split() if t]
-        c3_hit = False
-        for tk in tokens_f:
-            tls = _letters(tk)
-            lat = [c for c in tls if c.isascii() or unicodedata.name(c, '').startswith('LATIN')]
-            if len(tls) >= 3 and len(lat) == len(tls):
-                bl = [_base(c) for c in tls]
-                if any(bl[i] == bl[i + 1] == bl[i + 2] for i in range(len(bl) - 2)):
-                    c3_hit = True
-                    break
-                if len(tls) >= 4 and not any(x in VOWELS for x in bl):
-                    c3_hit = True
-                    break
-                if _consonant_run(tk) > runlim:
-                    c3_hit = True
-                    break
-        if c3_hit:
-            excl_lists['fragments'].append(f)
-            continue
-        # c4: tightened clear pieces (NO notwhole!; skip already-joined line-end hyphen wraps)
-        rawhy = sum(1 for p in ps if _is_unjoined_rawhy(p, words))
-        if len(ls) <= 1 or form.startswith('-') or form.endswith('-') or rawhy / n_ >= 0.5:
-            excl_lists['fragments'].append(f)
-            continue
-        # Pronunciation respellings (book-gated)
-        if dom_delim:
-            if sum(1 for p in ps if _is_respelling_place(p, words, dom_delim)) / n_ >= 0.5:
-                excl_lists['respellings'].append(f)
-                continue
-        # c5: suspected OCR misreads (OCR books only, <= 2 places, NOT sent to AI, listed for a person)
-        if ocr_book and n_ <= 2 and ' ' not in form:
-            mid = re.search(r'[a-z][A-Z]', form) is not None and not re.match(r'^(Mc|Mac)[A-Z]', form)
-            unseen = 0
-            if len(ref) >= 500 and ls:
-                sb = '^' + ''.join(_base(c) for c in ls) + '$'
-                unseen = sum(1 for i in range(len(sb) - 1) if big[sb[i:i + 2]] == 0)
-            if mid or unseen >= 3:
-                p0 = ps[0]
-                misreads_all.append({
-                    'form': form,
-                    'places': n_,
-                    'pages': sorted({p['page'] for p in ps})[:6],
-                    'context': _place_context(p0, words),
-                    'why': 'mid-word capital' if mid else 'unusual letter pairs',
-                })
-                continue
-        remaining.append(f)
+        r = rule(f, words, st)
+        if r is None:
+            remaining.append(f)
+        elif r.startswith('c5'):
+            ps = f['places']; p0 = ps[0]
+            misreads_all.append({
+                'form': f['form'],
+                'places': len(ps),
+                'pages': sorted({p['page'] for p in ps})[:6],
+                'context': _place_context(p0, words),
+                'why': 'mid-word capital' if r == 'c5-mid' else 'unusual letter pairs',
+            })
+        else:
+            excl_lists[KIND[r]].append(f)
 
     # Compact excluded summary with deterministic 20-form samples per category (for review.md/record.json)
     # and full per-category sorted lists under 'forms' (for paginated review-page inspection, #162)

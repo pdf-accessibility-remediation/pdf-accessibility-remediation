@@ -95,7 +95,11 @@ def raw_text(e, depth=0):
     """The characters as stored (no spaces where the file has none): used where the audit decides by length."""
     if depth > 40: return ''
     return ''.join(c['text'] for r in e['mcids'] for c in mc_chars.get(r, [])) + ''.join(raw_text(k, depth + 1) for k in e['kids'])
-def text_of(e): return GT(_chars(e))           # what the digest shows: spaces from gaps (gaptext.py)
+_TEXT = {}                                      # #220 (Decision 7b): one text per element; the tree, its runs and their
+def text_of(e):                                 # characters are fixed once read, and the element is kept with its text,
+    h = _TEXT.get(id(e))                        # so its id stays its own
+    if h is None: h = _TEXT[id(e)] = (e, GT(_chars(e)))
+    return h[1]                                 # what the digest shows: spaces from gaps (gaptext.py)
 def first_page(e):
     if e['mcids']: return min(r[0] for r in e['mcids'])
     ps = [first_page(k) for k in e['kids']]; ps = [p for p in ps if p]
@@ -531,6 +535,8 @@ json.dump({'rule': f'every scanned page with {pagereads.WORDS_MIN}+ words of {pa
 _lc_rules, _lc_note = langcands.rules_from_env(grow=os.environ.get('LANG_GROW', 'on').lower() in ('on', '1', 'yes', 'true'))   # LANG_FINDER_RULES: measurement only (never set by the app); LANG_GROW: titles grown here, once (#136, L4), on by default (Patrick, 2026-11-20); the italics rule on by default (langcands.DEFAULT_RULES, Patrick, 2026-11-21)
 if _lc_note: print(f'language candidates: read with testing settings ({_lc_note})')
 _lc = langcands.book(PL, doc_lang=str(pdf.Root.get('/Lang', '') or ''), pdf=pdf, rules=_lc_rules)
+_TEXT.clear()                                   # the finder sets _join/_soft on the shared characters (lib/langjoin.py), which
+                                                #   gaptext reads: text read from here on is worked out again (review 11 L1)
 if _lc_note: _lc['reading']['note'] = _lc_note
 if _lc['reading']['parents'] != 'ok': print(f"language candidates: the tag tree's parents could not be read ({_lc['reading']['parents']}): no run is joined to another")
 json.dump(_lc, open(os.path.join(OUT, 'lang_candidates.json'), 'w', encoding='utf-8'), ensure_ascii=False)

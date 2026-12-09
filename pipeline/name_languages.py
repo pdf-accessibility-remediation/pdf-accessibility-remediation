@@ -65,6 +65,19 @@ def get(url, key=None):
 
 def form_key(f): return f'{f["group"]}|{f["form"]}' + (f'|{f["current"]}' if f.get('current') else '')
 
+def old_key(f):
+    """#220 (Decision 2): the key f had before a passage wrote a joined word once (`form_was`, kept by the finder on
+    such passages only), or None."""
+    return form_key({**f, 'form': f['form_was']}) if f.get('form_was') else None
+
+def saved_key(f, saved):
+    """The key under which saved (decisions or reasons by form key) holds f: its own, else its old key, else None. A
+    replay (FROM=, a person's "Found in Corrections" decisions) made before the passage fix still finds its decision."""
+    k = form_key(f)
+    if k in saved: return k
+    k = old_key(f)
+    return k if k is not None and k in saved else None
+
 DROPPED_KEPT = 2000                 # dropped answers kept in the record (#137; was 200), with dropped_count for the rest
 
 def keyed(dropped, id_keys, form_of):
@@ -263,8 +276,8 @@ def carried(done, reuse_ok, answered):
 
 def send_live(R, rec_d, send, todo, sent, words, title, doc_lang, model, prompt, prompt_file, supported, pin, pout, key, digest,
               max_usd, book_spent, book_max_usd):
-    """The requests, AI_PARALLEL at a time (lib/aisend.py, #135 (parallel requests)). Each failure is sent once more after a
-    pause, when its worst case still fits the step's limit and the PDF's (one locked step). A reply cut off or read only in
+    """The requests, LANGUAGE_PARALLEL at a time (aisend.language_cap: 32, above 16 only within 96 across BOOKS_AT_ONCE books;
+    AI_PARALLEL instead, as before, when only it is set; #135 (parallel requests), #220). Each failure is sent once more after a pause, when its worst case still fits the step's limit and the PDF's (one locked step). A reply cut off or read only in
     pieces keeps the decisions it finished, and its undecided forms (`not_answered`: those it never reached) are sent once
     more as one smaller request (01 §4.3, §5); answers refused as echo, tag or invalid are never resent. language_run.json
     is changed only through one lock and written whole each time (each call stored as it comes back), and keeps the
@@ -351,7 +364,7 @@ def send_live(R, rec_d, send, todo, sent, words, title, doc_lang, model, prompt,
     def on_stop(started):                            # an interruption: nothing queued starts; what was in flight is counted at its worst case
         rec.close(lambda d: d.update(stopped_in_flight=list(d.get('stopped_in_flight') or []) + aisend.stopped(d.pop('in_flight', None) or [])))
     rec.change()
-    aisend.run(send, job, aisend.cap(), on_done=on_done, on_stop=on_stop)
+    aisend.run(send, job, aisend.language_cap(), on_done=on_done, on_stop=on_stop)   # LANGUAGE_PARALLEL (#220), not AI_PARALLEL
 
 def main():
     ap = argparse.ArgumentParser()
@@ -510,11 +523,11 @@ def main():
                   note='not run (the saved reply has no language decisions)'); return
         src_wo = wo if args.reuse else (_load(os.path.join(os.path.dirname(os.path.abspath(src)), 'workorder.json')) or {})
         by_key = {**(old.get('decisions') or {}), **reviewed_decisions(src_wo)}
-        dec = {f['id']: by_key[form_key(f)] for f in sent if form_key(f) in by_key}
-        now_keys = {form_key(f) for f in sent}
+        dec = {f['id']: by_key[k] for f in sent if (k := saved_key(f, by_key)) is not None}
+        now_keys = {form_key(f) for f in sent} | {old_key(f) for f in sent if old_key(f)}      # #220: an old key found too
         local_keys = {form_key(f) for f in fs if f['id'] in local_all}      # decided by a local rule now: never the saved answer
         replay = {'from': os.path.abspath(src), 'used': len(dec), 'vanished': sorted(k for k in by_key if k not in now_keys and k not in local_keys)[:200],
-                  'vanished_count': sum(1 for k in by_key if k not in now_keys and k not in local_keys), 'not_decided': sum(1 for f in sent if form_key(f) not in by_key),
+                  'vanished_count': sum(1 for k in by_key if k not in now_keys and k not in local_keys), 'not_decided': sum(1 for f in sent if saved_key(f, by_key) is None),
                   'local': len(local_all), 'local_over_saved': sum(1 for k in by_key if k in local_keys),
                   'saved_fingerprint': old.get('fingerprint'), 'fingerprint': fp}
         rec = {**{k: old.get(k) for k in ('schema', 'model', 'prompt_file', 'prompt_sha256', 'started') + (('estimate',) if args.reuse else ())},
@@ -524,7 +537,7 @@ def main():
                'original_cost_usd': old.get('cost_usd'), 'candidates': how, 'reading_rule': rule_rec, **keep, **flt_meta,
                'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},
                **({'dropped': old['_drops'][:DROPPED_KEPT], 'dropped_count': len(old['_drops'])} if old.get('_drops') else {})}
-        reasons = {f['id']: old.get('_why', {})[form_key(f)] for f in sent if f['id'] not in dec and form_key(f) in old.get('_why', {})}
+        reasons = {f['id']: old['_why'][k] for f in sent if f['id'] not in dec and (k := saved_key(f, old.get('_why') or {})) is not None}
         if not args.reuse: json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         merge(R, wo_path, written, {**dec, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule)
         print(f'language step: saved decisions applied by form ({len(dec)} of {len(sent)} forms; {replay["vanished_count"]} no longer found; '
@@ -558,7 +571,7 @@ def main():
     carry = {}                                         # #215: after a person's correction of the OCR text, the forms this
     if reuse_ok and corrections_of(R):                 # folder's own run decided keep their decisions, never asked or paid again;
         by_key_ = {**(done.get('decisions') or {}), **reviewed_decisions(wo)}   # also a person's "Found in Corrections" decisions
-        carry = {f['id']: by_key_[form_key(f)] for f in sent if form_key(f) in by_key_}
+        carry = {f['id']: by_key_[k] for f in sent if (k := saved_key(f, by_key_)) is not None}
         sent = [f for f in sent if f['id'] not in carry]
     # #159 (Language step: words over the 5,000-form limit are never tagged or shown): the dollar fill. Forms are sent in
     # their order (kinds, then pages) while the step's worst case fits the smaller of its own limit and the room left in

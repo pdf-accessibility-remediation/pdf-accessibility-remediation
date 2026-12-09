@@ -596,6 +596,13 @@ def _words(cs):
     return list(ocrwords.words(cs, lambda _p, _c=cs: _c))
 
 
+def _flags(cs):
+    """What the word reader reads of a page's characters besides themselves (ocrwords.words, gaptext.breaks): `_join` and
+    `_soft`. #220 (D1): when the passes before _rebuild drop no character, put in no space and change neither flag, the
+    rebuilt page holds the same characters in the same order and the word list is the one already built."""
+    return [(c.get('_join'), c.get('_soft')) for c in cs]
+
+
 def _rule1(words, pos, put_space, notes=None, strict=False):
     """A word drawn across runs: kept whole when the piece beside the change holds one letter (cut at a dash, slash or
     quote), or its letters joined are English and a piece is not; else a word break before the next piece with letters.
@@ -668,15 +675,16 @@ def _rebuild(cs, ln, notes, drop, put_space):
 def _ocr_page(pno, cs, real_runs, struct):
     ln = lines_of(cs); notes = notes_of(cs, ln)
     pos = {id(c): k for k, c in enumerate(cs)}
-    words = _words(cs)
+    words = _words(cs); f0 = _flags(cs)
     put_space, drop = set(), set()
     _rule1(words, pos, put_space)
     _glue(cs, ln, words, pos, drop)
     joins = []
     one_letter(cs, ln, words, pos, drop, joins, lambda a, b, kind: True)
+    same = not drop and not put_space and _flags(cs) == f0       # #220 (D1): the same characters and flags, the same words
     cs, ln, onote = _rebuild(cs, ln, notes, drop, put_space)
     pos = {id(c): k for k, c in enumerate(cs)}
-    words = _words(cs)
+    if not same: words = _words(cs)
     gaps_page = []
     for a, b in zip(words, words[1:]):
         if ln[pos[id(a[-1])]] == ln[pos[id(b[0])]]:
@@ -735,7 +743,7 @@ def _other_page(pno, cs, real_runs, struct, rules):
     """#161 on a page that isn't an OCR-pattern page: in-run one-letter joins (A) and words across two runs (B)."""
     ln = lines_of(cs); notes = notes_of(cs, ln)
     pos = {id(c): k for k, c in enumerate(cs)}
-    words = _words(cs)
+    words = _words(cs); f0 = _flags(cs)
     put_space, drop = set(), set()
     cross = 'cross' in rules
     if cross: _rule1(words, pos, put_space, notes, strict=True)
@@ -782,9 +790,10 @@ def _other_page(pno, cs, real_runs, struct, rules):
             if any(langcands.in_english(letters(words[lo:hi + 1])) for lo, hi in spans):
                 for k_ in range(1, len(w)):
                     if w[k_].get('_m') != w[k_ - 1].get('_m'): put_space.add(pos[id(w[k_])])
+    same = not drop and not put_space and _flags(cs) == f0       # #220 (D1): the same characters and flags, the same words
     cs, ln, onote = _rebuild(cs, ln, notes, drop, put_space)
     pos = {id(c): k for k, c in enumerate(cs)}
-    words = _words(cs)
+    if not same: words = _words(cs)
     run_text = {m: ''.join(c['text'] for c in rr) for m, rr in real_runs.items()}
     # where a word crosses runs: placed (no stretch break) when one tag may cover it, else read whole, unplaced
     keep = set()

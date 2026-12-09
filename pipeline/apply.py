@@ -25,6 +25,15 @@ import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
 
 SRC, WO, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
+# #220: `--trial=moves|lang`, an optional fourth argument given only by review/core.py's dry_run() (never by run_api.sh or
+# the draft): the review page's trial run stops once its log holds what the page reads, writes that log and no PDF, and
+# exits 0. moves: after the figure step; lang: after the language step's entry is final, before fix_backmatter. An
+# argument, not a variable, so nothing left set in a shell can turn a real apply into a trial.
+TRIAL = None
+if len(sys.argv) > 4:
+    if len(sys.argv) > 5 or sys.argv[4] not in ('--trial=moves', '--trial=lang'):
+        sys.exit(f'apply.py: unknown argument {" ".join(sys.argv[4:])!r} (only --trial=moves or --trial=lang)')
+    TRIAL = sys.argv[4].split('=', 1)[1]
 assert os.path.abspath(SRC) != os.path.abspath(OUT), 'refusing to write over the original'
 wo = json.load(open(WO, encoding='utf-8'))
 if str(wo.get('schema', '')).startswith('record/'): wo = wo['workorder']      # a record.json from report.py works too
@@ -116,8 +125,8 @@ def obj(ref):
 
 # ------------------------------------------------------------------ tree helpers
 def _kids(n):
-    k = n.get('/K')
-    return [] if k is None else (list(k) if isinstance(k, pikepdf.Array) else [k])
+    k = n.get('/K')                                  # #220: indexing reads the same items as list(k) at a fraction of pikepdf's
+    return [] if k is None else ([k[i] for i in range(len(k))] if isinstance(k, pikepdf.Array) else [k])   #   per-call iterator cost
 # Round 21 (apply's slowdown with #176's line-end step: dwellings read the same large /K arrays about 52,000 more times):
 # while _KC['on'] (op_hyphens and fix_language_parts only, see kids_kept), an element's kids and its run positions
 # (mc_entry_index) are read once and kept until the next write to the tag tree. Every such write goes through tree_set,
@@ -153,8 +162,29 @@ def tree_set(n, key, value):
     TREE_V += 1
     n[key] = value
 def set_kids(n, lst): tree_set(n, '/K', pikepdf.Array(lst))
-def is_elem(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) not in ('/MCR', '/OBJR')
+# #220: pikepdf's Dictionary.get() is slow on a missing key (about 15 µs, against under 1 µs for `in`), and a publisher's
+# tag tree often leaves /Type out of every element. _type(k) is k.get('/Type') for the dictionary k, read with an `in` test
+# first on a book whose first elements mostly have no /Type (ELEMS_UNTYPED), so is_elem, is_mcr and is_objr give the same
+# answers either way; only the time differs (an MCR or OBJR is a direct dictionary and keeps the plain get()).
+def _elems_untyped():
+    stack, n, miss, looked = [st], 0, 0, 0
+    while stack and n < 64 and looked < 2000:
+        for x in _kids(stack.pop()):
+            looked += 1
+            if isinstance(x, pikepdf.Dictionary) and x.is_indirect and '/S' in x:
+                n += 1; miss += '/Type' not in x; stack.append(x)
+            if n >= 64 or looked >= 2000: break
+    return miss * 2 > n
+ELEMS_UNTYPED = _elems_untyped()
+def _type(k): return k.get('/Type') if not (ELEMS_UNTYPED and k.is_indirect) or '/Type' in k else None
+def is_elem(k): return isinstance(k, pikepdf.Dictionary) and str(_type(k)) not in ('/MCR', '/OBJR')
 def same(a, b): return isinstance(a, pikepdf.Dictionary) and isinstance(b, pikepdf.Dictionary) and a.objgen == b.objgen
+def without(ks, el):
+    """[k for k in ks if not same(k, el)] (#220): for an indirect dictionary el only el itself carries its object number, so
+    one compare per kid does; a direct el keeps the full same() test."""
+    if isinstance(el, pikepdf.Dictionary) and el.objgen != (0, 0):
+        g = el.objgen; return [k for k in ks if getattr(k, 'objgen', None) != g]
+    return [k for k in ks if not same(k, el)]
 class KidSets:
     """#159 (scale check): "is el one of par's kids?" (`any(same(k, el) for k in kids(par))`) from a set of each parent's
     kid objgens, made once per parent instead of a list rebuilt and scanned for every element: quadratic on a flat book
@@ -169,8 +199,8 @@ class KidSets:
     def drop(self, par, el):
         if not any(same(k, el) for k in kids(par)): self.sets.get(par.objgen, set()).discard(el.objgen)
 def S(n): return str(n.get('/S', '')).lstrip('/')
-def is_objr(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/OBJR'
-def is_mcr(k): return isinstance(k, pikepdf.Dictionary) and str(k.get('/Type')) == '/MCR'
+def is_objr(k): return isinstance(k, pikepdf.Dictionary) and str(_type(k)) == '/OBJR'
+def is_mcr(k): return isinstance(k, pikepdf.Dictionary) and str(_type(k)) == '/MCR'
 # An MCR with /Stm points into a Form XObject: its MCID is numbered inside that form, not the page,
 # so it must never be keyed as a page MCID (it would collide with the page's own marked content).
 def is_pmcr(k): return is_mcr(k) and '/Stm' not in k
@@ -433,7 +463,7 @@ def pt_set(pg, m, el, stream=None):
 def pt_set_key(key, el):
     r = nt_find(st.ParentTree, key); r[0].Nums[r[1]] = el
 def detach(el):
-    par = parent_of[el.objgen]; set_kids(par, [k for k in kids(par) if not same(k, el)])
+    par = parent_of[el.objgen]; set_kids(par, without(kids(par), el))
 def mc_text(pg, m): return ''.join(c['text'] for c in RI.chars(pg, m))
 def elem_text(el, depth=0, now=False):
     """The element's text in tree order, its form runs included (#166), each run read from its own stream. now: each run as
@@ -500,7 +530,7 @@ def artifact_form(form, props, label):
         ks = kids(el); keep = [k for k in ks if not (is_mcr(k) and '/Stm' in k and k.Stm.objgen == form.objgen)]
         if len(keep) == len(ks): continue
         if keep: set_kids(el, keep)
-        else: set_kids(par, [k for k in kids(par) if not same(k, el)]); gone.add(el.objgen)
+        else: set_kids(par, without(kids(par), el)); gone.add(el.objgen)
     ok(f'artifact: "{label}" (inside a shared form XObject)', n)
     return gone
 
@@ -699,7 +729,7 @@ def op_artifacts(spec):
         else: owner_.write(pikepdf.unparse_content_stream(out)); _FINS.pop(owner_.objgen, None); _FBYTES.pop(owner_.objgen, None)
         for m in hit:
             n, par, props, label = targets[(pg, sk, m)]
-            if n is not None: set_kids(par, [k for k in kids(par) if not same(k, n)])
+            if n is not None: set_kids(par, without(kids(par), n))
             if arr is not None and m < len(arr): arr[m] = None
             ok(f'artifact: "{label}"' if sk is None else f'artifact: "{label}" (inside a form)'); done.append((pg, sk, m))
     for pg, sk, m in done:                     # the reader now sees these as artifacts too
@@ -1062,7 +1092,7 @@ def merge(el, direction, allowed):
             if is_elem(k): tree_set(k, '/P', other)
             moved.append(k)
     set_kids(other, moved + kids(other) if direction == 'next' else kids(other) + moved)
-    set_kids(par, [k for k in kids(par) if not same(k, el)])
+    set_kids(par, without(kids(par), el))
     _index_add(other, opar); index_fresh(); ok(f'heading: merged into {direction}')
 def op_merges(spec):
     for rule in spec:
@@ -1311,10 +1341,10 @@ def op_alt(spec):
 def op_move_to_document_start(spec):
     for ref in spec:
         o = obj(ref)
-        if any(same(k, o) for k in kids(st)): set_kids(st, [k for k in kids(st) if not same(k, o)])
+        if any(same(k, o) for k in kids(st)): set_kids(st, without(kids(st), o))
         elif o.objgen in parent_of and not same(parent_of[o.objgen], DOC): detach(o)
         elif o.objgen in parent_of and same(kids(DOC)[0], o): continue          # already first
-        elif o.objgen in parent_of: set_kids(DOC, [k for k in kids(DOC) if not same(k, o)])
+        elif o.objgen in parent_of: set_kids(DOC, without(kids(DOC), o))
         else: reject(f'move {ref}', 'not in the structure tree'); continue
         tree_set(o, '/P', DOC); set_kids(DOC, [o] + kids(DOC)); ok('figure: moved into Document, first')
     reindex()
@@ -1412,7 +1442,7 @@ def tie_caption(cap, wrapper_style):
         if 'refs' not in REFS: REFS['refs'] = struct_refs()
         if provably_empty(blk, REFS['refs']):
             _kept['index'] = None; _index_drop(blk)
-            set_kids(bpar, [k for k in kids(bpar) if not same(k, blk)]); index_fresh(); FIGS.moved(blk, gone=True)
+            set_kids(bpar, without(kids(bpar), blk)); index_fresh(); FIGS.moved(blk, gone=True)
             ok('figure: empty figure-holder paragraph removed (proven empty)')
             log.setdefault('empty_holders_removed', []).append({'page': cpg, 'tag': S(blk)})
 REFS = {}
@@ -1457,7 +1487,7 @@ class FigureMap:
                     else: self.page.pop(e.objgen, None)
             stack += [k for k in kids(e) if is_elem(k)]
 FIGS = FigureMap()
-def detach_from(par, el): set_kids(par, [k for k in kids(par) if not same(k, el)])
+def detach_from(par, el): set_kids(par, without(kids(par), el))
 def op_captions(spec):
     reindex(); FIGS.build()
     for cap in [e for e, _ in all_elems() if S(e) == spec['style']]: tie_caption(cap, spec.get('wrapper_style'))
@@ -2264,7 +2294,7 @@ def op_links(spec):
                 ks.append(pikepdf.Dictionary(Type=pikepdf.Name('/OBJR'), Obj=a, Pg=pages[pno - 1].obj))
             set_kids(home, ks)
             pt_set_key(int(a.StructParent), home)
-            if W is not None: set_kids(st, [k for k in kids(st) if not same(k, W)])
+            if W is not None: set_kids(st, without(kids(st), W))
             prev = objr_home.get(a.objgen)              # another element inside the document held it too
             if prev is not None and not same(prev, home):
                 set_kids(prev, [k for k in kids(prev) if not (is_objr(k) and k.Obj.objgen == a.objgen)])
@@ -2277,7 +2307,7 @@ def op_links(spec):
             W = new_elem('Link', st, []); pt_set_key(int(a.StructParent), W); ok('links: new Link element created')
         W.S = pikepdf.Name('/Link'); tree_set(W, '/Pg', pages[pno - 1].obj)
         objr = pikepdf.Dictionary(Type=pikepdf.Name('/OBJR'), Obj=a, Pg=pages[pno - 1].obj)
-        set_kids(st, [k for k in kids(st) if not same(k, W)])
+        set_kids(st, without(kids(st), W))
         if under and not all(run_owner(pno, r) is not None for r in under):      # the link's text is not in the tag tree
             log['deferred'].append({'page': pno, 'what': 'link on text that is missing from the tag tree',
                                     'why': f'tied to the nearest tagged text instead: "{excerpt(text)}"'})
@@ -2334,7 +2364,7 @@ def op_links(spec):
     for el, par in all_elems():
         if S(el) == 'Reference' and not elem_text(el).strip() and kids(el) and all(
                 is_elem(k) and S(k) == 'Link' and all(is_objr(g) and g.Obj.objgen not in live_ids for g in kids(k)) for k in kids(el)):
-            set_kids(par, [k for k in kids(par) if not same(k, el)]); ok('links: dead Reference shell removed')
+            set_kids(par, without(kids(par), el)); ok('links: dead Reference shell removed')
     reindex(); describe_url_links(live)
 
 URL_ONLY = re.compile(r'\s*(?:https?://|www\.)\S+\s*')
@@ -2419,7 +2449,7 @@ def op_move_section(_spec):
         if len(sec) != 1 or host is None:
             reject('move_section', f'{tag}{len(sec)} candidate sections, host found: {host is not None}')
             log.setdefault('section_moves', []).append(None); continue
-        s, spar = sec[0]; set_kids(spar, [k for k in kids(spar) if not same(k, s)])
+        s, spar = sec[0]; set_kids(spar, without(kids(spar), s))
         hk = kids(host); j = next(i for i, k in enumerate(hk) if is_elem(k) and pp(k) and min(pp(k)) >= before)
         set_kids(host, hk[:j] + [s] + hk[j:]); tree_set(s, '/P', host); ok('order: section moved')
         prev = next((max(pp(k)) for k in reversed(hk[:j]) if is_elem(k) and pp(k)), None)
@@ -2457,14 +2487,14 @@ def op_fix_figure_order(_spec):
             if min(ps) <= fp and not any(is_elem(k) and S(k) == 'Figure' for k in kids(b)): target = (b, bp)
             if min(ps) > fp: break
         if target is None: reject(f'figure order {PG(fp)}', 'no target block'); continue
-        set_kids(par, [k for k in kids(par) if not same(k, div)])
+        set_kids(par, without(kids(par), div))
         tb, tp = target; tk = kids(tp); j = next(x for x, k in enumerate(tk) if same(k, tb))
         set_kids(tp, tk[:j + 1] + [div] + tk[j + 1:]); tree_set(div, '/P', tp)
         log.setdefault('figure_moves', []).append({'page': fp, 'label': labels.get(fp), 'was_after_page': max(prev_pages),
                                                    'now_after_page': max(ppb(tb)) if ppb(tb) else None})
         c = par
         while c is not None and is_container(c) and not kids(c):
-            gp = c.P; set_kids(gp, [k for k in kids(gp) if not same(k, c)]); c = gp
+            gp = c.P; set_kids(gp, without(kids(gp), c)); c = gp
         ok('order: figure moved to its page')
 def op_toc_finalize(_spec):
     stack = [DOC]
@@ -2501,7 +2531,7 @@ def op_toc_finalize(_spec):
 def op_remove_empty_containers(_spec):
     for _ in range(3):
         for c, p in containers():
-            if not kids(c): set_kids(p, [k for k in kids(p) if not same(k, c)]); ok('order: empty container removed')
+            if not kids(c): set_kids(p, without(kids(p), c)); ok('order: empty container removed')
 
 
 # ================================================================== 0. always: one Document root, tagged flag, title shown
@@ -2531,7 +2561,7 @@ def fix_root():
                 else:
                     if is_elem(k): tree_set(k, '/P', DOC)
                     moved.append(k)
-            set_kids(DOC, kids(DOC) + moved); set_kids(st, [k for k in kids(st) if not same(k, extra_doc)])
+            set_kids(DOC, kids(DOC) + moved); set_kids(st, without(kids(st), extra_doc))
             ok('document: second Document root merged')
     reindex()
 def fix_flags():
@@ -2699,8 +2729,8 @@ def rebuild_idtree():
 def table_row_out(t, row):
     """Take a row out of its table; a THead, TBody or TFoot it leaves empty goes too."""
     host = parent_of[row.objgen]
-    set_kids(host, [k for k in kids(host) if not same(k, row)])
-    if not same(host, t) and not kids(host): set_kids(t, [k for k in kids(t) if not same(k, host)])
+    set_kids(host, without(kids(host), row))
+    if not same(host, t) and not kids(host): set_kids(t, without(kids(t), host))
 BLOCKS = {'P', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'Div', 'L', 'BlockQuote', 'Note', 'Code', 'Figure', 'Formula'}
 def op_tables(spec):
     """Real tables: the work order reads their rows ({obj, title_rows, note_rows, header_rows, header_cols, group_rows,
@@ -2924,7 +2954,7 @@ def fix_notes():
     refs = struct_refs(); removed = 0; ks = KidSets()
     for el, par in notes:
         if provably_empty(el, refs) and ks.has(par, el):
-            set_kids(par, [k for k in kids(par) if not same(k, el)]); removed += 1; ks.drop(par, el)
+            set_kids(par, without(kids(par), el)); removed += 1; ks.drop(par, el)
             log['empty_notes_removed'].append({'obj': f'{el.objgen[0]} {el.objgen[1]}', 'in': S(par)})
             ok('notes: empty Note tag removed (no content; nothing refers to it)')
     seen, added, n = set(), 0, 0
@@ -3071,14 +3101,14 @@ def fix_empty_tags():
                                             'why': [f'{S(n)} inside it: {w}' if not same(n, el) else w for n, ws in acc['blocked'] for w in ws][:6]}
                     continue
                 n = count_parts(el); record(el, par); res['tables_removed'].append({'page': eff_pg.get(el.objgen), 'parts': n})
-                set_kids(par, [k for k in kids(par) if not same(k, el)]); changed = True; ks.drop(par, el)
+                set_kids(par, without(kids(par), el)); changed = True; ks.drop(par, el)
                 ok('structure: empty table removed (every part proven empty)'); continue
             if kids(el): continue
             b = blockers(el)
             if b:
                 kept_seen[el.objgen] = {'tag': S(el), 'type': t, 'page': eff_pg.get(el.objgen), 'why': b}; continue
             record(el, par)
-            set_kids(par, [k for k in kids(par) if not same(k, el)]); changed = True; ks.drop(par, el)
+            set_kids(par, without(kids(par), el)); changed = True; ks.drop(par, el)
             ok('structure: empty tag removed (proven empty)')
         if changed: reindex()
     res['kept'] = [v for og, v in kept_seen.items() if og not in removed_ids]
@@ -4057,6 +4087,7 @@ def _blank_truetype(advances):
     from fontTools.pens.ttGlyphPen import TTGlyphPen
     order = ['.notdef'] + [f'blank{k}' for k in range(len(advances))]
     fb = FontBuilder(1000, isTTF=True); fb.setupGlyphOrder(order); fb.setupCharacterMap({})
+    fb.updateHead(created=0x7C259DC0, modified=0x7C259DC0)   # #220: a fixed date (0x7C259DC0, fontTools' own "January 1, 1970" mark), not the clock: the same input gives the same bytes
     pen = TTGlyphPen(None); pen.moveTo((0, 0)); pen.lineTo((0, 1)); pen.lineTo((1, 1)); pen.closePath()
     glyphs = {'.notdef': pen.glyph()}; glyphs.update({g: TTGlyphPen(None).glyph() for g in order[1:]})
     fb.setupGlyf(glyphs)
@@ -6272,6 +6303,7 @@ def _bm_printed(units, ents, grp):
         if g_ in placed: continue
         placed.add(g_); out += [v for _, v in sorted(members[g_])]
     return out
+BM_KEPT = collections.Counter()            # #220, check mode only: kept per-parent answers compared again, by answer, and direct-object parents
 def _bm_rebuild(cands, blocks, belem, text, rheads):
     """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
     their lines (backmatter.read_entries) and written as one paragraph per printed entry, the marked content moved, never
@@ -6287,13 +6319,31 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         E = [m for m in cd['entries'] if blocks[m]['kind'] == 'entry']
         if not E: continue
         if cd['kind'] == 'index':                     # a publisher-tagged index already carries Index tags: never rebuild it
+            # #220: one answer per parent for this check (an auto-tagged index's paragraphs share one parent, often the
+            # Document: each one read every kid of it again, 250 s on a scanned book). Nothing in this check loop writes
+            # to the tag tree (the rebuilds are written after it, in the `for … in todo` loop), so a parent's answer
+            # can't change while it is kept; the dict is new for each candidate all the same. A direct-object parent
+            # (objgen (0, 0), which objgen can't tell apart) is never kept. Check mode (APPLY_TREE_CHECK=1) reads every
+            # kept answer again and stops on a difference, as kids()' kept /K does.
+            _par_idx = {}
+            def _par_has_index(par_): return any(_bm_has_index(k) for k in kids(par_) if is_elem(k))
             def _in_idx(e_):
                 cur_ = e_
                 while isinstance(cur_, pikepdf.Dictionary) and cur_.objgen != st.objgen:
                     if mapped(S(cur_)) == 'Index': return True
                     cur_ = parent_of.get(cur_.objgen)
                 par_ = parent_of.get(e_.objgen)
-                return isinstance(par_, pikepdf.Dictionary) and any(_bm_has_index(k) for k in kids(par_) if is_elem(k))
+                if not isinstance(par_, pikepdf.Dictionary): return False
+                if par_.objgen == (0, 0):
+                    if TREE_CHECK: BM_KEPT['direct'] += 1
+                    return _par_has_index(par_)
+                if par_.objgen not in _par_idx:
+                    _par_idx[par_.objgen] = _par_has_index(par_)
+                    if TREE_CHECK: BM_KEPT['read_yes' if _par_idx[par_.objgen] else 'read_no'] += 1
+                elif TREE_CHECK:
+                    BM_KEPT['kept_yes' if _par_idx[par_.objgen] else 'kept_no'] += 1
+                    if _par_idx[par_.objgen] != _par_has_index(par_): _stale('a kept back-matter parent answer differs')
+                return _par_idx[par_.objgen]
             if any(_in_idx(belem[m]) for m in E): continue
         lists, extra, why_ = _bm_lists(E, belem)
         if why_: fail(why_); continue
@@ -6442,7 +6492,8 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
             keep = keep_of.get(m, []) if li is None else []
             repl = [newp[g_] if g_[0] == 'new' else e for g_ in repl_of[m]]
             if keep: set_kids(e, keep); BM_REBUILT.add(e.objgen)    # an old paragraph left holding entries that couldn't move
-            lk = kids(par); pos = next(i for i, k in enumerate(lk) if is_elem(k) and k.objgen == e.objgen)
+            lk = kids(par); eg = e.objgen                   # #220: the object number first, is_elem only on a match (same answer)
+            pos = next(i for i, k in enumerate(lk) if getattr(k, 'objgen', None) == eg and is_elem(k))
             set_kids(par, lk[:pos] + repl + lk[pos + 1:])
         out['written'] += 1
         out['records'].append({**rec, 'paragraphs': len(E), 'entries': n_ent, 'subheadings': sum(1 for e_ in ents if e_['kind'] == 'head'),
@@ -6573,10 +6624,24 @@ for fn in (fix_root, fix_flags):
 ALWAYS = {'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
+def trial_stop(mode):
+    """#220: the trial run's stop (TRIAL == mode): the log written as at the end (the moves and the language entry are
+    final here: nothing after this point writes them), no PDF, exit 0. In check mode (APPLY_TREE_CHECK=1, the tests) the
+    later steps still run, each checked as before, then a save into memory that is thrown away; the log on disk stays the
+    one written here."""
+    if TRIAL != mode: return
+    log['trial'] = mode
+    with open(OUT + '.log.json', 'w') as lf_:
+        json.dump({**log, 'applied': dict(log['applied'])}, lf_, ensure_ascii=False, indent=1)
+    if not TREE_CHECK:
+        print(f'trial ({mode}): stopped once the review page\'s result was final; no PDF written', flush=True)
+        sys.exit(0)
+    print(f'trial ({mode}): log written; check mode runs the later steps (no PDF written)', flush=True)
 for key, fn in STEPS:
     if key in ALWAYS or (key in ON_UNLESS_FALSE and wo.get(key) is not False) or (key in wo and wo[key] not in (None, False)):
         try: fn(wo.get(key))
         except Exception as e: log['failed'].append({'op': key, 'error': f'{type(e).__name__}: {e}'[:300]})
+    if key == 'fix_figure_order': trial_stop('moves')
 try: fix_page_figures()
 except Exception as e: log['failed'].append({'op': 'fix_page_figures', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_notes()
@@ -6595,8 +6660,11 @@ for fn in (fix_rolemap_cycles, fix_standard_remaps, fix_th_scope, fix_lang_value
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
 if not (LANG['spans'] or LANG['refused'] or LANG.get('existing_removed') or LANG.get('existing_kept') or LANG.get('names_converted') or LANG.get('names_not_converted') or LANG.get('restored_pages') or LANG.get('explicit_overridden') or LANG.get('fallback')) and not any(f['op'].startswith('fix_language_parts') for f in log['failed']): log.pop('language_parts')      # nothing tagged, refused or converted (fix_lang_values, M4 of 08): no entry
+trial_stop('lang')
 try: fix_backmatter()                      # #209: after every Span is written (review 02 H1), before the tag-tree index is rebuilt
 except Exception as e: log['failed'].append({'op': 'fix_backmatter', 'error': f'{type(e).__name__}: {e}'[:300]})
+if TREE_CHECK and BM_KEPT:                 # #220: what the check compared, for the tests and regression.py (stderr, check mode only)
+    print('tree check: back-matter kept answers compared: ' + ', '.join(f'{k} {v}' for k, v in sorted(BM_KEPT.items())), file=sys.stderr, flush=True)
 try: fix_parenttree()
 except Exception as e: log['failed'].append({'op': 'fix_parenttree', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_index()
@@ -6611,7 +6679,12 @@ left = [S(k) for k in kids(st) if is_elem(k) and not same(k, DOC)]
 if left: log['deferred'].append({'what': 'elements still outside the Document', 'count': len(left)})
 if os.environ.get('APPLY_DRAFT') == '1':
     pdf.docinfo['/RemediationDraft'] = 'Not final: built during review, not verified, no review record. Finish makes the real result.'
-pdf.save(OUT)
+if TRIAL:                                  # check mode only (production stopped at trial_stop): the save runs, into memory
+    import io
+    pdf.save(io.BytesIO())
+    print(f'trial ({TRIAL}): check mode ran the later steps and the save; the log is the one written at the stop', flush=True)
+    sys.exit(0)
+pdf.save(OUT, deterministic_id=True)   # #220: /ID's second part from the file's content, not the clock: the same input gives the same bytes
 log['applied'] = dict(log['applied'])
 json.dump(log, open(OUT + '.log.json', 'w'), ensure_ascii=False, indent=1)
 print(json.dumps(log['applied'], indent=1, ensure_ascii=False))
