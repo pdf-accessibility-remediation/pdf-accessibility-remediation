@@ -193,7 +193,7 @@ Its data and HTML, escaped, with its data in a JSON block with `<`, `>` and `&` 
 | `tools/intake_cases.py` | Synthetic test PDFs for intake's classification (see [tools/intake_cases.py](#toolsintake_casespy)) |
 | `tools/reorder_case.py` | `move_section` on a real book's tag tree (see [tools/reorder_case.py](#toolsreorder_casepy)) |
 | `tools/handedit_case.py` | `handedit.py` on a real book (see [tools/handedit_case.py](#toolshandedit_casepy)) |
-| `tools/cap_sweep.py` | **Paid unless `--dry-run`.** Sends a run's saved language requests again at a given `AI_PARALLEL` cap, to measure time, rate limits and cost per cap (#135 (parallel requests); see [tools/cap_sweep.py](#toolscap_sweeppy)) |
+| `tools/cap_sweep.py` | **Paid unless `--dry-run`.** Sends a run's saved language requests again at a given cap (`--cap`; the language step's is now `LANGUAGE_PARALLEL`, #220), to measure time, rate limits and cost per cap (#135 (parallel requests); see [tools/cap_sweep.py](#toolscap_sweeppy)) |
 | `tools/probe_cap.py` | **Paid unless `--dry-run`, a few cents.** How many AI requests OpenRouter takes at once: waves of tiny requests (no book text, 20 output tokens, data collection denied), each wave sent whole (default 50, then 100, then 200), stopping at the first refusal (429) or failure or at its $1 limit, never retrying. Records each request's times, status and cost (#135 (parallel requests)) |
 | `tools/ladder.py` | **Paid unless `--dry-run`.** How many language requests can be out at once across several PDFs: runs the real language step (`name_languages.py`) on prepared run folders, a level at a time (#135 (parallel requests); see [tools/ladder.py](#toolsladderpy)) |
 | `tools/regression.py` | The regression test: reruns the baseline books (`tests/baseline/`) from their saved replies (no AI request), and compares `record.json` fields and `review.md` with the baseline, plus checks that must always hold. `--update --reason "…"` writes a new baseline; `--seed RUNS_BATCH_DIR` copies the replies after a prompt change. See [Testing](testing.md) |
@@ -257,7 +257,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 
 ### tools/cap_sweep.py
 
-**Paid unless `--dry-run`.** It sends a run's saved language requests again (its `record.json`, or `language_run.json` for a language step run alone), byte for byte, at a given `AI_PARALLEL` cap, with the language step's retry rule and limit, to measure time, rate limits and cost per cap (#135 (parallel requests)).
+**Paid unless `--dry-run`.** It sends a run's saved language requests again (its `record.json`, or `language_run.json` for a language step run alone), byte for byte, at a given cap (`--cap`; the language step's is now `LANGUAGE_PARALLEL`, #220), with the language step's retry rule and limit, to measure time, rate limits and cost per cap (#135 (parallel requests)).
 - Each request is checked first against its record entry by sha256 and for data collection denied.
 - Several run folders run side by side, one runner each, as a batch's `JOBS` would.
 - `--dry-run` sends nothing and prints the expected cost and the worst case per cap and in all.
@@ -310,7 +310,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `apply.py` `fix_backmatter` and `lib/backmatter.py` | Bibliography entries and the index (#209): `lib/backmatter.py` finds them (publisher styles, or a heading and the entries' shape); `apply.py` adds `BibEntry` and `Index` after every Span is written. record.json's `apply.backmatter` holds the sections tagged and the refusals with their reasons; `verify.backmatter` the count and where each tag sits |
 | `lib/hyphens.py` | Words broken by a hyphen at a line end (#176): the finder, break or keep, rule 2's position test, and the check of a spoken text against the print (one copy for `apply.py` and `verify.py`). What it records: [lib/hyphens.py](#libhyphenspy) |
 | `lib/plumb_fix.py` | Fix for pdfplumber's nested marked-content bug. Required; imported before pdfplumber reads a page |
-| `lib/aisend.py` | One runner for the AI requests of the paid steps after the work order (#135): figure requests, the language step and page readings, `AI_PARALLEL` at a time |
+| `lib/aisend.py` | One runner for the AI requests of the paid steps after the work order (#135): figure requests and page readings `AI_PARALLEL` at a time, the language step `LANGUAGE_PARALLEL` at a time (at most 96 in all across `BOOKS_AT_ONCE` PDFs, #220) |
 | `lib/models.py` | What the pipeline knows about models, for every step that sends a request: `TEMPERATURE`, and the models sent none |
 | `lib/figpasses.py`, `lib/replies.py` | Alt text for figures past the image limit (#63), and those requests' saved answers beside a saved reply |
 | `lib/carryover.py`, `lib/pagemap.py` | An earlier run's decisions carried onto an edited original by what their targets hold (#105), and which earlier page each edited page is (#195) |
