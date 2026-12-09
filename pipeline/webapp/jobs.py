@@ -323,13 +323,15 @@ def counts(job, runs):
     if job.get('counted'): return 1                     # a batch too: one place, whatever its JOBS (Patrick, 2026-11-06)
     return 1 if job['kind'] == 'review' and review_past_finish(run_dir(job, runs), job.get('started')) else 0
 
-def start_env(env, s):
+def start_env(env, s, alone=False):
     """#220: the settings a job's child reads at its start, from the settings current then (a job may wait in the queue
-    while they change): BOOKS_AT_ONCE, the "Single Runs" setting (max_jobs), so the language step holds its requests to 96
-    in all across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS); and
-    TESSERACT_JOBS=1, since the app can run single runs and a batch's estimates side by side: intake's CJK probe reads one
-    page at a time, as before. Never taken from the app's own environment."""
-    return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))), TESSERACT_JOBS='1')
+    while they change): BOOKS_AT_ONCE, the "Single Runs" setting (max_jobs), so the language step sends more than 16 at once
+    only within 96 across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS); and
+    TESSERACT_JOBS, how many pages intake's CJK probe reads at once: 3 (intake's own default) when the job starts with no
+    other job running (alone), else 1, as before. Jobs started later beside one reading 3 add one each: for a while, 2 more
+    Tesseract processes than jobs (5 at 3 single runs, 12 with 10 batch estimates), the output unchanged
+    (docs/intake.md). batch_api.sh sets its own (1 unless JOBS=1). Never taken from the app's own environment."""
+    return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))), TESSERACT_JOBS='3' if alone else '1')
 
 def _start(J, job):
     lp = log_path(J, job['id'])
@@ -373,6 +375,7 @@ def tick(J, s):
         long_on = any(long_book(j) and counts(j, s['runs']) for j in running)   # #167: so does a book over LONG_PAGES
         busy_runs = [j['run'] for j in running]
         held = held_est = False                         # once a counted job waits for a place, newer ones of its pool wait behind it
+        started = 0                                     # #220: jobs started on this pass (a job is alone only with none running)
         for j in sorted((j for j in jobs if j['status'] == 'queued'), key=lambda j: j['id']):
             if any(related(j['run'], r) and not (j['kind'] in PERSON and stopped_in_batch(j['run'], run_dir(j, s['runs']), r, j['kind']))
                    for r in busy_runs): continue                # a stopped PDF's review page opens while its batch runs; its apply waits
@@ -389,8 +392,8 @@ def tick(J, s):
                         if alone or lone: held_est = True   # a waiting batch (or long book) holds every newer job, estimates too
                         continue
                     n += 1; batch_on = batch_on or alone; long_on = long_on or lone
-            j['env'] = start_env(j['env'], s)        # #220: the environment the child really gets, kept in the job file
-            _start(J, j); busy_runs.append(j['run'])
+            j['env'] = start_env(j['env'], s, alone=not running and not started)   # #220: what the child really gets, kept in the job file
+            _start(J, j); busy_runs.append(j['run']); started += 1
 
 def recover(J):
     """At app start: a paid job still queued needs its Spend click again; a "Finish Review" claim left at 'starting'

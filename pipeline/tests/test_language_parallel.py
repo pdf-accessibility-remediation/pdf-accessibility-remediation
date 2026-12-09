@@ -1,5 +1,5 @@
 """test_language_parallel.py: #220, the language step's own number of requests at once (LANGUAGE_PARALLEL, default 32),
-held to 96 in all across the books that may run together (BOOKS_AT_ONCE: batch_api.sh's JOBS, the app's "Single Runs").
+above 16 only within 96 across the books that may run together, never below 16 (BOOKS_AT_ONCE: batch_api.sh's JOBS, the app's "Single Runs").
 No network, no key, no cost: the fake OpenRouter of tests/fakeor for the run, made-up words.
 - the rule: LANGUAGE_PARALLEL read as a whole number of at least 1, never more than 96 // BOOKS_AT_ONCE; AI_PARALLEL
   doesn't touch it, and it doesn't touch AI_PARALLEL (figure requests and page readings stay at 16);
@@ -77,7 +77,7 @@ def test_the_app_sets_books_at_once_at_a_jobs_start_from_the_settings_then():
     assert env['PATH'] == '/bin' and env['BOOKS_AT_ONCE'] == '4'
     assert jobs.start_env({}, {'max_jobs': 3})['BOOKS_AT_ONCE'] == '3'
     src = text('webapp', 'jobs.py')
-    assert "j['env'] = start_env(j['env'], s)" in src and src.index("j['env'] = start_env(j['env'], s)") < src.index("_start(J, j); busy_runs")
+    assert "j['env'] = start_env(j['env'], s, " in src and src.index("j['env'] = start_env(j['env'], s, ") < src.index("_start(J, j); busy_runs")
 
 def test_a_childs_environment_keeps_language_parallel_and_never_inherits_books_at_once():
     assert 'LANGUAGE_PARALLEL' in config.BASE_ENV and 'BOOKS_AT_ONCE' not in config.BASE_ENV + config.JOB_ENV

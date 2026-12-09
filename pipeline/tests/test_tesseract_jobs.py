@@ -68,15 +68,50 @@ def test_batch_api_reads_one_page_at_a_time_unless_it_runs_one_book_at_a_time(jo
     r = subprocess.run(['bash', '-c', script], env=dict(os.environ, TESSERACT_JOBS='5'), capture_output=True, text=True)
     assert r.stdout.split() == [tess]
 
-def test_the_app_reads_one_page_at_a_time_whatever_its_own_environment_says(tmp_path, monkeypatch):
+def test_start_env_reads_three_only_for_a_job_alone():
     from webapp import jobs, config
-    assert jobs.start_env({'TESSERACT_JOBS': '3'}, {'max_jobs': 1})['TESSERACT_JOBS'] == '1'
-    assert 'TESSERACT_JOBS' not in config.BASE_ENV + config.JOB_ENV
-    import test_jobs_long_book as LB                           # the dispatcher puts it in the job's environment at its start
+    assert jobs.start_env({'TESSERACT_JOBS': '7'}, {'max_jobs': 1})['TESSERACT_JOBS'] == '1'
+    assert jobs.start_env({'TESSERACT_JOBS': '7'}, {'max_jobs': 1}, alone=True)['TESSERACT_JOBS'] == '3'
+    assert 'TESSERACT_JOBS' not in config.BASE_ENV + config.JOB_ENV    # never the app's own environment
+
+def _queue(J, jobs, tmp_path, *names, env=None):
+    import test_jobs_long_book as LB
+    small = LB.pdf(tmp_path / 'a.pdf', 3)
+    for n in names: jobs.create(J, 'run', f'{n}/x', ['bash', 'run_api.sh', small, n, 'x'], dict(env or {}))
+
+def _tess(jobs, J, run):
+    return next(j for j in jobs.all_jobs(J) if j['run'] == run)['env']['TESSERACT_JOBS']
+
+def test_the_dispatcher_gives_three_to_a_job_that_starts_alone_and_one_to_the_rest(tmp_path, monkeypatch):
+    """The app's dispatcher (tick), its start replaced (nothing runs): a job started with no other job running reads 3
+    pages at once; the jobs started beside it on the same pass, and a job started while one runs, read 1."""
+    from webapp import jobs
+    import test_jobs_long_book as LB
     J, started = LB.setup(tmp_path, monkeypatch)
-    jobs.create(J, 'run', 'a/x', ['bash', 'run_api.sh', LB.pdf(tmp_path / 'a.pdf', 3), 'a', 'x'], {'TESSERACT_JOBS': '3'})
-    jobs.tick(J, {'max_jobs': 1, 'runs': str(tmp_path / 'runs')})
-    assert started == ['a/x'] and jobs.all_jobs(J)[0]['env']['TESSERACT_JOBS'] == '1'
+    s = {'max_jobs': 3, 'runs': str(tmp_path / 'runs')}
+    _queue(J, jobs, tmp_path, 'a', 'b', env={'TESSERACT_JOBS': '5'})
+    jobs.tick(J, s)
+    assert started == ['a/x', 'b/x'] and _tess(jobs, J, 'a/x') == '3' and _tess(jobs, J, 'b/x') == '1'
+    _queue(J, jobs, tmp_path, 'c')                              # a and b still running
+    jobs.tick(J, s)
+    assert started[-1] == 'c/x' and _tess(jobs, J, 'c/x') == '1'
+    for j in jobs.all_jobs(J):                                  # all three end; the next one starts alone again
+        j.update(status='done', ended=jobs.now(), exit=0); jobs.save(J, j)
+    _queue(J, jobs, tmp_path, 'd')
+    jobs.tick(J, s)
+    assert started[-1] == 'd/x' and _tess(jobs, J, 'd/x') == '3'
+
+def test_a_running_job_that_takes_no_place_still_keeps_the_next_one_at_one(tmp_path, monkeypatch):
+    """"No other job running" means any job: a review page (not counted against "Single Runs") is enough."""
+    from webapp import jobs
+    import test_jobs_long_book as LB
+    J, started = LB.setup(tmp_path, monkeypatch)
+    small = LB.pdf(tmp_path / 'a.pdf', 3)
+    r = jobs.create(J, 'review', 'r/x', ['python3', 'review_workorder.py'], {}, counted=False)
+    r.update(status='running', started=jobs.now(), pid=1, pgid=1); jobs.save(J, r)
+    jobs.create(J, 'run', 'a/x', ['bash', 'run_api.sh', small, 'a', 'x'], {})
+    jobs.tick(J, {'max_jobs': 3, 'runs': str(tmp_path / 'runs')})
+    assert started == ['a/x'] and _tess(jobs, J, 'a/x') == '1'
 
 
 # ------------------------------------------------------------------ probe_each
