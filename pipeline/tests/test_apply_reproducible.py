@@ -2,7 +2,6 @@
 bytes, with no SOURCE_DATE_EPOCH: the blank TrueType font of fix_ocr_fonts (_blank_truetype) carries fixed head dates,
 not the clock's, and the PDF's /ID is made from its content (deterministic_id), not from the time of the save."""
 import ast, hashlib, io, os, pathlib, sys, time
-import pytest
 from fontTools.ttLib import TTFont
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
