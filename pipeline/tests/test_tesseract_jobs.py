@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import intake
 
 TSV_HEAD = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n'
-CJK = '春はあけぼのやうやう白くなりゆく山ぎは少しあかりて紫だちたる雲'   # 30 distinct CJK letters (a made-up line of text)
+CJK = '春はあけぼのやうやう白くなりゆく山ぎは少しあかりて紫だちたる雲'   # 30 CJK letters: the classical lines test_cjk_probe.py already uses
 
 def tsv(page, strong):
     """A page's TSV: clean CJK on a strong page (24 px boxes, conf 93, two lines), else a short Latin line."""

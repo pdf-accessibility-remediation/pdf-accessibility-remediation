@@ -8,7 +8,7 @@ No network, no key, no cost: the fake OpenRouter of tests/fakeor for the run, ma
   beside it: test_tesseract_jobs.py);
 - the requests a run sends are byte-identical one at a time and at 32.
 """
-import ast, os, sys, subprocess, pytest
+import ast, os, sys, json, subprocess, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
@@ -78,19 +78,24 @@ def test_a_childs_environment_keeps_language_parallel_and_never_inherits_books_a
 
 
 # ------------------------------------------------------------------ the requests are the same
-def test_the_requests_sent_are_byte_identical_one_at_a_time_and_at_32(tmp_path):
+@pytest.mark.parametrize('limit,n', [(None, 3), ('0.40', 2)])
+def test_the_requests_sent_are_byte_identical_one_at_a_time_and_at_32(tmp_path, limit, n):
     """run_api.sh twice on the same made-up book (320 candidate forms: three language requests) against the fake
-    OpenRouter: LANGUAGE_PARALLEL=1, then the default (32). Every request file the step keeps is the same, byte for byte."""
+    OpenRouter: LANGUAGE_PARALLEL=1, then the default (32). Every request file the step keeps is the same, byte for byte,
+    and so are the forms held back. At a language limit with room for only two of the three requests ($0.40: the worst
+    case is about $0.54), the dollar fill decides before anything is sent, so the same two go out either way."""
     import test_ai_retry as TR
     got = {}
-    for name, extra in (('one', {'LANGUAGE_PARALLEL': '1'}), ('default', {'LANGUAGE_PARALLEL': None})):
+    for name, lp in (('one', '1'), ('default', None)):
         d = tmp_path / name; d.mkdir()
         src = TR.book(d, n=320)
-        r, R, calls = TR.run(d, src, AUTO='1', PAGE_READS='off', **extra)
+        r, R, calls = TR.run(d, src, AUTO='1', PAGE_READS='off', LANGUAGE_PARALLEL=lp, LANGUAGE_MAX_USD=limit)
         assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
         req = sorted((R / 'language_requests').glob('*.request.json'))
-        got[name] = ({p.name: p.read_bytes() for p in req}, sorted(tuple(c['ids']) for c in calls if c['kind'] == 'language'))
-    assert len(got['one'][0]) == 3 and got['one'] == got['default']
+        held = json.loads((R / 'record.json').read_text(encoding='utf-8'))['language_run'].get('held_back')
+        got[name] = ({p.name: p.read_bytes() for p in req}, sorted(tuple(c['ids']) for c in calls if c['kind'] == 'language'), held)
+    assert len(got['one'][0]) == n and got['one'] == got['default']
+    assert bool(got['one'][2]) == (limit is not None)
 
 def test_a_started_job_carries_the_settings_current_at_its_start(tmp_path, monkeypatch):
     """The dispatcher (tick) gives a job BOOKS_AT_ONCE from "Single Runs" as it is when the job starts, not when it was
