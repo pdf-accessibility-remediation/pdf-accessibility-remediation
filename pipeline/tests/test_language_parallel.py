@@ -23,17 +23,23 @@ def text(*path):
 @pytest.mark.parametrize('lp,books,n', [
     (None, None, 32), ('', '', 32), ('16', None, 16), ('1', None, 1), (' 8 ', None, 8), ('0', None, 1), ('-3', None, 1),
     ('thirty', None, 32), ('200', None, 96),                       # one book alone: never more than 96
-    (None, '1', 32), (None, '3', 32), (None, '4', 24), (None, '6', 16), (None, '10', 9), (None, '16', 6),
-    (None, '96', 1), (None, '500', 1), (None, '0', 32), (None, 'x', 32), ('64', '2', 48), ('8', '10', 8)])
+    (None, '1', 32), (None, '3', 32), (None, '4', 24), (None, '5', 19), (None, '6', 16), (None, '7', 16),
+    (None, '10', 16), (None, '16', 16), (None, '96', 16), (None, '500', 16),     # never below main's 16 (report 10)
+    (None, '0', 32), (None, 'x', 32), ('64', '2', 48), ('8', '10', 8), ('1', '10', 1), ('24', '10', 16), ('12', '3', 12)])
 def test_the_language_cap(lp, books, n):
     env = {k: v for k, v in (('LANGUAGE_PARALLEL', lp), ('BOOKS_AT_ONCE', books)) if v is not None}
     assert aisend.language_cap(env) == n
 
-def test_the_books_running_together_never_send_more_than_96():
+def test_never_below_main_and_never_past_96_when_a_book_gets_more_than_16():
+    """Every number of books at once from 1 to 96, at seven settings: a book never gets fewer than main gave it
+    (min(LANGUAGE_PARALLEL, 16)) nor more than LANGUAGE_PARALLEL; whenever one gets more than 16, all of them together
+    stay at or under 96."""
+    assert aisend.LANGUAGE_TOTAL == 96 and aisend.LANGUAGE_FLOOR == 16
     for books in range(1, 97):
         for lp in (1, 8, 16, 32, 64, 96, 500):
             c = aisend.language_cap({'LANGUAGE_PARALLEL': str(lp), 'BOOKS_AT_ONCE': str(books)})
-            assert 1 <= c <= lp and books * c <= aisend.LANGUAGE_TOTAL == 96
+            assert min(lp, 16) <= c <= lp
+            if c > 16: assert books * c <= 96
 
 def test_ai_parallel_and_the_language_setting_stay_apart():
     assert aisend.language_cap({'AI_PARALLEL': '1'}) == 32 and aisend.language_cap({'AI_PARALLEL': '64'}) == 32

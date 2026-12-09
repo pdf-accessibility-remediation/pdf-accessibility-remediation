@@ -687,8 +687,8 @@ listed here. On the test books this moved one test book's list from 573 words to
 ### Sending, retries and interruptions
 
 #135 (parallel requests):
-- **Several requests at once:** up to `LANGUAGE_PARALLEL` (default 32, per PDF; #220), and at most 96 in all across the
-  PDFs of a batch or the app's single runs (see [Options](options.md#batches)). `AI_PARALLEL` (16) is for the figure
+- **Several requests at once:** up to `LANGUAGE_PARALLEL` (default 32, per PDF; #220), lowered toward 96 in all
+  across the PDFs of a batch or the app's single runs, never below 16 (see [Options](options.md#batches)). `AI_PARALLEL` (16) is for the figure
   requests and page readings. `LANGUAGE_PARALLEL=1` sends them one after another, in order. The replies are kept in request order, whatever order they
   come back in. The log prints one line per request as it finishes ("request 3 of 15: …, done in 41 s (5 of 15 done)").
 - **One retry:** a request that fails (an error from OpenRouter, no connection, no reply in time, a reply that reports an
