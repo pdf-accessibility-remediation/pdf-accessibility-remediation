@@ -1768,7 +1768,7 @@ function nav() {
     '</span><span>' + (s.hand ? todo : s.count) + '</span></a>').join('');
   h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.map(([n, c]) => '<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span><span>' + c + '</span></a>').join('');
-  if (((DATA || {}).languages || {}).total || ((DATA || {}).languages || {}).dictionary_rule || ((((DATA || {}).languages || {}).excluded || {}).total && (DATA || {}).word_forms_addable) || (((DATA || {}).languages || {}).ocr_misreads || {}).count) {
+  if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
     h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeftNav()) + '</span></a>';   // review 08, L4; #162
   }
   h += '<h2>All Decisions</h2>' + kinds.map(k => '<a href="#kind-' + k.replace(/\W+/g, '-') + '" data-view="all"><span>' + esc(tc(k)) + '</span><span>' + items.filter(it => it.kind === k).length + '</span></a>').join('');
@@ -3229,8 +3229,12 @@ function langMisreadsBlock(mr) {
     pager + list + (pages > 1 ? pager : '') + '</details></div>';
 }
 
+function langSectionShown() {                           // #220: whether "Languages" is shown, for the section and its side-menu entry.
+  const L = (DATA || {}).languages || {};               //   DATA.languages, the object LANGS is: nav() runs before LANGS is set
+  return !OCR_ONLY && !!(L.total || L.held_back || L.unplaced || L.dictionary_rule || (L.ocr_misreads && (L.ocr_misreads.total || L.ocr_misreads.count)) || (DATA || {}).word_forms_addable);
+}
 function renderLanguages() {
-  if ((!LANGS.total && !LANGS.held_back && !LANGS.unplaced && !LANGS.dictionary_rule && !(LANGS.ocr_misreads && (LANGS.ocr_misreads.total || LANGS.ocr_misreads.count)) && !(DATA || {}).word_forms_addable) || OCR_ONLY) { langBox.hidden = true; return; }
+  if (!langSectionShown()) { langBox.hidden = true; return; }
   const open = new Set([...langBox.querySelectorAll('details[open][data-group]')].map(d => d.dataset.group));   // round 24: language folds only
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
