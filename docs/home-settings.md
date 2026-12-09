@@ -37,9 +37,9 @@ A batch over its limit can start after the limit is raised: raise **Per Batch** 
 
 | Setting | Default | Allowed | What it counts |
 |---|---|---|---|
-| Single Runs | 3 | 1 to 8 | Single runs going at once. A batch always runs on its own. Each run's language step sends at most 96 ÷ this number of requests at once, never fewer than 16 (32 at the default 3; 16 from 6 runs), so runs that send more than 16 each send at most 96 together |
+| Single Runs | 3 | 1 to 8 | Single runs going at once. A batch always runs on its own. Each run's language step sends at most 96 ÷ this number of requests at once, never fewer than 16 (32 at the default 3; 16 from 6 runs), so runs that send more than 16 each send at most 96 together. When the app was started with `AI_PARALLEL` set and `LANGUAGE_PARALLEL` not, `AI_PARALLEL` replaces this rule, as before #220 |
 | A Batch's Estimates | 10 | 1 to 16 | PDFs of a batch estimated at once. The estimate is free |
-| A Batch's AI Step | 10 | 1 to 16 | PDFs of a started batch worked on at once. This is the paid step. Each PDF's language step sends at most 96 ÷ this number of requests at once, never fewer than 16 (16 at the default 10, as before #220) |
+| A Batch's AI Step | 10 | 1 to 16 | PDFs of a started batch worked on at once. This is the paid step. Each PDF's language step sends at most 96 ÷ this number of requests at once, never fewer than 16 (16 at the default 10, as before #220). When the app was started with `AI_PARALLEL` set and `LANGUAGE_PARALLEL` not, `AI_PARALLEL` replaces this rule, as before #220 |
 
 The page shows this computer's cores and memory. When an allowed number is higher than the cores, a hint says it may slow the computer down while scans are read. The hint is advice only: the value is still saved. A number outside the allowed range gets only its refusal, not the hint.
 

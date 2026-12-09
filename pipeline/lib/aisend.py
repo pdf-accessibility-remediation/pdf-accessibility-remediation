@@ -6,7 +6,8 @@ the figure requests (decide.py, lib/figpasses.py), the language step (name_langu
                                                         the figure requests and the page readings
     aisend.language_cap()                               LANGUAGE_PARALLEL: the language step's requests at once, per book
                                                         (default 32), held so that BOOKS_AT_ONCE books send at most
-                                                        LANGUAGE_TOTAL (96) at once in all, never below 16 each
+                                                        LANGUAGE_TOTAL (96) at once in all, never below 16 each;
+                                                        AI_PARALLEL, as before, when only it is set
     aisend.books_at_once()                              BOOKS_AT_ONCE: books that may be running at the same time (batch_api.sh
                                                         sets it to JOBS, the app to its "Single Runs" setting; default 1)
     aisend.run(jobs, one, cap, on_done, on_stop)        one(job) for every job, at most `cap` at a time, results in job order
@@ -48,6 +49,10 @@ def _whole(v, default):
     except ValueError: n = default
     return max(1, n)
 
+def _given(v):
+    """A setting a person gave: present, and not empty or blank."""
+    return v is not None and str(v).strip() != ''
+
 def books_at_once(environ=None):
     """BOOKS_AT_ONCE as a whole number of at least 1 (1 when it is not set or not a number): how many books may be running at
     the same time. batch_api.sh sets it to JOBS; the app sets it to its "Single Runs" setting (max_jobs) when a job starts."""
@@ -58,8 +63,11 @@ def language_cap(environ=None):
     the larger of LANGUAGE_TOTAL // BOOKS_AT_ONCE and LANGUAGE_FLOOR (16, what each book sent before #220). So up to 3
     books at once get 32 each, 4 to 6 get 24 to 16, and above 6 each gets 16, as before: the total stays at or under 96
     whenever a book gets more than 16, and no book gets fewer than before unless LANGUAGE_PARALLEL asks for fewer.
-    AI_PARALLEL does not apply to the language step."""
+    One exception (review 11 M2): when AI_PARALLEL is set and LANGUAGE_PARALLEL isn't (an empty value counts as not set),
+    the language step follows AI_PARALLEL exactly as before #220, cap(): no 96 total and no 16 floor, so a person who set
+    AI_PARALLEL=1 or a lower number after a rate limit still gets it here."""
     e = os.environ if environ is None else environ
+    if not _given(e.get('LANGUAGE_PARALLEL')) and _given(e.get('AI_PARALLEL')): return cap(e)
     return max(1, min(_whole(e.get('LANGUAGE_PARALLEL'), LANGUAGE_DEFAULT_CAP),
                       max(LANGUAGE_FLOOR, LANGUAGE_TOTAL // books_at_once(e))))
 
