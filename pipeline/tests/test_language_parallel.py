@@ -8,12 +8,15 @@ No network, no key, no cost: the fake OpenRouter of tests/fakeor for the run, ma
   beside it: test_tesseract_jobs.py);
 - the requests a run sends are byte-identical one at a time and at 32.
 """
-import ast, os, sys, json, subprocess, pytest
+import ast, os, sys, subprocess, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from lib import aisend  # noqa: E402
 from webapp import jobs, config  # noqa: E402
+
+def text(*path):
+    with open(os.path.join(HERE, *path), encoding='utf-8') as f: return f.read()
 
 
 # ------------------------------------------------------------------ the rule
@@ -38,7 +41,7 @@ def test_ai_parallel_and_the_language_setting_stay_apart():
 
 def _run_caps(path):
     """The cap argument of every aisend.run(...) call in a file, as source text."""
-    tree = ast.parse(open(os.path.join(HERE, path), encoding='utf-8').read())
+    tree = ast.parse(text(path))
     return [ast.unparse(c.args[2]) for c in ast.walk(tree) if isinstance(c, ast.Call) and ast.unparse(c.func) == 'aisend.run']
 
 def test_the_language_step_sends_with_its_own_cap_and_the_others_with_ai_parallel():
@@ -50,7 +53,7 @@ def test_the_language_step_sends_with_its_own_cap_and_the_others_with_ai_paralle
 # ------------------------------------------------------------------ who sets BOOKS_AT_ONCE
 def batch_lines(name):
     """batch_api.sh's lines that set `name`, among the few that follow JOBS's default (shared with test_tesseract_jobs.py)."""
-    src = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read().splitlines()
+    src = text('batch_api.sh').splitlines()
     i = next(k for k, l in enumerate(src) if l.startswith('JOBS=${JOBS:-3}'))
     lines = [l for l in src[i + 1:i + 8] if name + '=' in l and not l.startswith('#')]
     assert len(lines) == 1, lines
@@ -67,7 +70,7 @@ def test_the_app_sets_books_at_once_at_a_jobs_start_from_the_settings_then():
     env = jobs.start_env({'PATH': '/bin', 'BOOKS_AT_ONCE': '40'}, {'max_jobs': 4})
     assert env['PATH'] == '/bin' and env['BOOKS_AT_ONCE'] == '4'
     assert jobs.start_env({}, {'max_jobs': 3})['BOOKS_AT_ONCE'] == '3'
-    src = open(os.path.join(HERE, 'webapp', 'jobs.py'), encoding='utf-8').read()
+    src = text('webapp', 'jobs.py')
     assert "j['env'] = start_env(j['env'], s)" in src and src.index("j['env'] = start_env(j['env'], s)") < src.index("_start(J, j); busy_runs")
 
 def test_a_childs_environment_keeps_language_parallel_and_never_inherits_books_at_once():

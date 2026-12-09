@@ -10,7 +10,7 @@ events, never by a clock.
 - a whole --plan-only intake writes the same intake.json at 1 and at 3, in the probe's "all" and "until the first CJK
   page" modes (only its own clock differs).
 """
-import os, sys, json, threading, subprocess, pytest
+import os, sys, json, pathlib, threading, subprocess, pytest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import intake
@@ -157,14 +157,14 @@ def plan(tmp_path, monkeypatch, pages, strong, jobs_, name):
     if not pdf_p.exists(): scan_pdf(pdf_p, pages)
     langs = set(intake.CJK_PROBE_LANGS.split('+') + intake.VERT_PROBE_LANGS.split('+') + ['eng'])
     monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': sorted(langs)})
-    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: open(out, 'wb').write(b'PNG'))
+    monkeypatch.setattr(intake, 'render', lambda doc, idx, dpi, out: pathlib.Path(out).write_bytes(b'PNG'))
     monkeypatch.setattr(intake, 'osd_detail', lambda img: {'script': None, 'conf': 0.0})
     fake = FakeTesseract(strong=strong); monkeypatch.setattr(intake, 'run', fake)
     monkeypatch.setenv('TESSERACT_JOBS', str(jobs_))
     out = tmp_path / name
     monkeypatch.setattr(sys, 'argv', ['intake.py', str(pdf_p), str(out), '--plan-only'])
     rc = intake.main()
-    rec = json.load(open(out / 'intake.json', encoding='utf-8'))
+    rec = json.loads((out / 'intake.json').read_text(encoding='utf-8'))
     return rc, rec, fake
 
 def clockless(x):
