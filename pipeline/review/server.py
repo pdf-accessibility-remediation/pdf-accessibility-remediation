@@ -566,8 +566,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                               else {k: dict(v) for k, v in (untag.get('added_more') or {}).items() if isinstance(v, dict)})
                 if 'flt_info' not in lang_ctx:
                     lang_ctx['flt_info'] = {} if ocr_only else core.language_filter_info(R, run_dir)
-                if 'excl_all' not in lang_ctx:
-                    lang_ctx['excl_all'] = {} if ocr_only else core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])
+                if 'excl_all' not in lang_ctx:          # #220: read (an older run's rebuilt) with the page, as before, so the first
+                    lang_ctx['excl_all'] = {} if ocr_only else core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])   #   search's note is quick
                 flt_info = lang_ctx['flt_info']
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
                          'languages': {**core.language_summary(data['items']),
@@ -576,7 +576,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
                                        'unplaced': None if ocr_only else core.unplaced_info(R, run_dir),
                                        'dictionary_rule': None if ocr_only else core.dictionary_rule_info(ai, R, run_dir, saved=saved),   # #162
-                                       'excluded': None if ocr_only else core.excluded_initial(R, run_dir, flt_info=flt_info, all_forms=lang_ctx['excl_all']),   # #162
+                                       'excluded': None if ocr_only else {'total': int(((flt_info.get('excluded') or {}).get('total')) or 0)},   # #162; #220: its count only (the list is in review.md and the record)
                                        'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0, flt_info=flt_info)}}   # #162
                 boot = json.dumps({**light, 'saved': saved, 'date': date, 'return_to': return_to, 'ocr': oc, 'reviewer_default': reviewer_default or '',
                                    'check': first_check(), 'draft': None if ocr_only else draft_state(), 'ocr_text': first_texts(oc),
@@ -621,16 +621,6 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 except ValueError: start = 0
                 if 'flt_info' not in lang_ctx: lang_ctx['flt_info'] = core.language_filter_info(R, run_dir)
                 return self.send(200, core.ocr_misreads_page(R, run_dir, start=start, flt_info=lang_ctx['flt_info']))
-            if path == '/excluded.json' and not ocr_only:   # #162: paginated Excluded Word Forms by category (25 per page)
-                from urllib.parse import parse_qs
-                q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
-                kind = (q.get('kind') or [''])[0]
-                try: start = max(0, int((q.get('start') or ['0'])[0]))
-                except ValueError: start = 0
-                if 'flt_info' not in lang_ctx: lang_ctx['flt_info'] = core.language_filter_info(R, run_dir)
-                if 'excl_all' not in lang_ctx: lang_ctx['excl_all'] = core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])
-                return self.send(200, core.excluded_page(R, run_dir, kind=kind, start=start,
-                                                         flt_info=lang_ctx['flt_info'], all_forms=lang_ctx['excl_all']))
             if path == '/lang-places' and not ocr_only:   # round 18: a form's own places, for a person to choose (round 21: any
                 from urllib.parse import parse_qs        #   row but one with the PDF's own tag)
                 q = parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '')
@@ -764,8 +754,17 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 if not data.get('word_forms_addable'): return self.send(400, {'error': 'The PDF\'s text can\'t be searched for this review.'})
                 others = [a for a in body.get('others') or [] if isinstance(a, dict) and isinstance(a.get('target'), str)][:500] if isinstance(body.get('others'), list) else []
                 decs = body.get('decisions') if isinstance(body.get('decisions'), dict) else {}   # review 11 L3: forms left untagged
-                try: return self.send(200, core.word_form_view(word_search().find(f), others, word_search(), core.released_keys(items, decs)))
+                try: v = core.word_form_view(word_search().find(f), others, word_search(), core.released_keys(items, decs))
                 except Exception: return self.send(500, {'error': 'The PDF\'s text could not be searched.'})
+                if v.get('state') == 'found':           # #220: a form the filter left out before the AI request says so (its kind)
+                    if 'excl_index' not in lang_ctx:
+                        if 'flt_info' not in lang_ctx: lang_ctx['flt_info'] = core.language_filter_info(R, run_dir)
+                        if 'excl_all' not in lang_ctx: lang_ctx['excl_all'] = core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])
+                        lang_ctx['excl_index'] = core.excluded_index(lang_ctx['excl_all'])
+                    from review import addform
+                    k = lang_ctx['excl_index'].get(addform.key(v.get('form') or f)) or lang_ctx['excl_index'].get(addform.key(f))
+                    if k: v['excluded'] = k
+                return self.send(200, v)
             if self.path == '/acrobat' and not ocr_only and copies is not None:   # #143: a review copy, opened at a page
                 return self.send(*acrobat_open(body))
             if ocr_only or self.path not in ('/save', '/keep', '/finish', '/draft'): return self.send(404, {'error': 'not found'})

@@ -508,10 +508,17 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
     OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
     fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
     jump straight into **Add a Word Form** if a word is actually non-English.
-  - **Older runs (#220):** a run made before the full lists were saved kept 20 forms of each kind. The review page's
-    **Excluded Word Forms** finds its lists again with today's filter and adds any saved form missing from them; web
-    addresses and file names go under OCR fragments, where the filter listed them then. The counts stay the run's, and
-    each kind gives both numbers when the list is shorter or longer than its count.
+  - **Where the list is (#220):** the review page has no list of these word forms. They are a record: `review.md`'s
+    "Excluded before the AI request" gives the count of each kind with up to 20 forms of each, and the full lists are
+    kept in `record.json` (`language_run.excluded.forms`) and `reviews/_audit/language_filter.json` (before the report,
+    in `language_run.json` and `language_estimate.json`). On the review page,
+    "Add a Word Form" says why when a person's search finds one of them: a grey line under the match, "Not sent to the
+    AI: Scientific names" (or "OCR fragments and stray symbols", "Pronunciation respellings", "Web addresses and file
+    names"). The form can be added as any other.
+  - **Older runs (#220):** a run made before the full lists were saved kept 20 forms of each kind. For "Add a Word
+    Form"'s note, its lists are found again with today's filter, adding any saved form missing from them; web addresses
+    and file names go under OCR fragments, where the filter listed them then. `review.md` lists the run's own saved
+    forms, as before.
 
 ### What stays untagged
 

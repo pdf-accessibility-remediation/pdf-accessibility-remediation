@@ -2169,7 +2169,8 @@ def ocr_misreads_page(R, run_dir=None, start=0, n=LANG_PAGE, flt_info=None):
 
 
 def excluded_forms_all(R, run_dir=None, flt_info=None):
-    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}) for paginated inspection (#162).
+    """Full per-category excluded word-form lists ({kind: [{form, pages}, ...]}), for "Add a Word Form"'s note (#162; #220:
+    excluded_index; the page no longer lists them).
     Reads excluded['forms'] when saved; on older runs that saved only 20-form samples, reconstructs the full lists once
     from _audit/lang_candidates.json when available, else falls back to excluded['samples']."""
     run_dir = run_dir or R
@@ -2224,31 +2225,19 @@ def _rebuilt_for_run(rebuilt, excl):
     return out
 
 
-def excluded_page(R, run_dir=None, kind=None, start=0, n=LANG_PAGE, flt_info=None, all_forms=None):
-    """Paginated slice of one category of Excluded Word Forms (25 per page, #162)."""
-    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
-    excl = fi.get('excluded')
-    if not isinstance(excl, dict) or not excl.get('total'):
-        return {'total': 0, 'kind': kind, 'listed': 0, 'start': 0, 'rows': []}
-    forms_map = all_forms if isinstance(all_forms, dict) else excluded_forms_all(R, run_dir, flt_info=fi)
-    rows = forms_map.get(kind) or [] if kind else []
-    return {'total': int((excl.get('by_kind') or {}).get(kind) or len(rows)), 'kind': kind,
-            'listed': len(rows), 'start': start, 'rows': rows[start:start + n]}
+def excluded_index(forms_map):
+    """#220: {word-form key: kind} for the forms the filter left out before the AI request (forms_map: excluded_forms_all,
+    an older run's rebuilt lists included), so "Add a Word Form" can say why a form it finds was not sent. The key is
+    addform.key (case, spacing and apostrophes ignored); a form listed under two kinds keeps the first in EXCLUDED_KINDS."""
+    from review import addform
+    out = {}
+    for k in EXCLUDED_KINDS + tuple(x for x in (forms_map or {}) if x not in EXCLUDED_KINDS):
+        for x in (forms_map or {}).get(k) or []:
+            f = x.get('form') if isinstance(x, dict) else x
+            if isinstance(f, str) and f.strip(): out.setdefault(addform.key(f), k)
+    return out
 
-
-def excluded_initial(R, run_dir=None, flt_info=None, all_forms=None):
-    """Initial Excluded Word Forms payload for DATA.languages.excluded: counts plus page 1 (25 forms) per category."""
-    fi = flt_info if isinstance(flt_info, dict) else language_filter_info(R, run_dir)
-    excl = fi.get('excluded')
-    if not isinstance(excl, dict) or not excl.get('total'):
-        return None
-    forms_map = all_forms if isinstance(all_forms, dict) else excluded_forms_all(R, run_dir, flt_info=fi)
-    pages = {}
-    for k in (excl.get('by_kind') or {}):
-        rows = forms_map.get(k) or []
-        pages[k] = {'listed': len(rows), 'start': 0, 'rows': rows[:LANG_PAGE]}
-    return {**{k: excl[k] for k in ('total', 'catalog_mode', 'strict_scientific', 'respelling_delim', 'by_kind', 'samples') if k in excl},
-            'pages': pages}
+EXCLUDED_KINDS = ('scientific', 'fragments', 'respellings', 'web')    # the filter's kinds, in review.md's order
 
 # ------------------------------------------------------------------ gaps
 def _level(style, wo, styles):

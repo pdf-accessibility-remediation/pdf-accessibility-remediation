@@ -407,6 +407,11 @@ It opens with one paragraph, the same on every PDF:
       Places", "Save") are changed there. The page doesn't move by itself; the note is said in the status line.
     - A form held back (under "Word Forms Not Sent", never sent to the AI) has no row, so it is searched
       like any other, with "This word form was not sent to the AI: select the places to tag."; it can then be added.
+    - A form the filter left out before the AI request (a scientific name, an OCR fragment, a pronunciation respelling,
+      a web address or file name; #162, #220) has no row either: it is searched like any other, with a grey line under
+      the match saying why, "Not sent to the AI: OCR fragments and stray symbols", and it can be added. These forms have
+      no list on the page: their counts and up to 20 of each kind are in `review.md`'s "Excluded before the AI request",
+      and the full lists in `record.json` and the run's language files (see [Languages](languages.md)).
     - A form the AI left
       untagged with no row (a name, part of English) is searched like any other, its places listed with "The AI left this
       word form untagged as a name: select the places to tag."; its own untagged places don't count as an overlap.

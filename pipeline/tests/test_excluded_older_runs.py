@@ -1,6 +1,7 @@
-"""#220: the review page's Excluded Word Forms on an older run, one that saved only a sample of each list. The rows are
+"""#220: the excluded word forms of an older run, one that saved only a sample of each list, as "Add a Word Form"'s note
+reads them (the review page's own list of them is gone, #220). The rows are
 found again with today's filter; they keep every row the rebuild finds and every saved sample, and the counts stay
-the run's (review/core.py excluded_forms_all, _rebuilt_for_run, excluded_initial). Synthetic forms only."""
+the run's (review/core.py excluded_forms_all, _rebuilt_for_run, excluded_index). Synthetic forms only."""
 import json
 import os
 import sys
@@ -66,12 +67,12 @@ def test_a_run_that_saved_its_full_lists_is_unchanged(tmp_path):
     (R / '_audit' / 'language_filter.json').write_text(json.dumps({'excluded': excl}), encoding='utf-8')
     allf = core.excluded_forms_all(str(R), str(R))
     assert allf == {'fragments': frags}
-    ini = core.excluded_initial(str(R), str(R), all_forms=allf)
-    assert ini['pages']['fragments']['listed'] == ini['by_kind']['fragments'] == 30
+    idx = core.excluded_index(allf)
+    assert len(idx) == 30 and set(idx.values()) == {'fragments'} and idx['q7x9'] == 'fragments'
 
 
 def test_an_older_run_lists_the_rebuild_and_its_missing_samples(tmp_path, monkeypatch):
-    """End to end through excluded_forms_all and excluded_initial, with the filter's rebuild stubbed."""
+    """End to end through excluded_forms_all and excluded_index, with the filter's rebuild stubbed."""
     R = tmp_path / 'run'
     (R / '_audit').mkdir(parents=True)
     excl = {'total': 5, 'by_kind': {'fragments': 5},
@@ -83,8 +84,6 @@ def test_an_older_run_lists_the_rebuild_and_its_missing_samples(tmp_path, monkey
     monkeypatch.setattr(langfilter, 'filter_forms', lambda *a, **k: {'excluded': {'forms': rebuilt}})
     allf = core.excluded_forms_all(str(R), str(R))
     assert forms_of(allf['fragments']) == ['qa1', 'qb2', 'example.org', 'qz9']
-    ini = core.excluded_initial(str(R), str(R), all_forms=allf)
-    assert ini['by_kind'] == {'fragments': 5}                    # the run's count
-    assert ini['pages']['fragments']['listed'] == 4              # the rows; the page shows "4 of these 5"
-    pg = core.excluded_page(str(R), str(R), kind='fragments', all_forms=allf)
-    assert pg['total'] == 5 and pg['listed'] == 4
+    idx = core.excluded_index(allf)                              # "Add a Word Form"'s note: every row, the saved sample included
+    assert idx == {'qa1': 'fragments', 'qb2': 'fragments', 'example.org': 'fragments', 'qz9': 'fragments'}
+    assert core.excluded_index({'web': rows(['Example.ORG']), 'fragments': rows(['example.org'])}) == {'example.org': 'fragments'}   # review.md's order
