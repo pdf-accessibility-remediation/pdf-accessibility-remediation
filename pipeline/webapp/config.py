@@ -42,7 +42,7 @@ FOLDERS = ('runs', 'samples', 'uploads', 'jobs')
 BASE_ENV = ('PATH', 'HOME', 'LANG', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL',
             'APPLY_TREE_CHECK', 'APPLY_TREE_STALE_LOG',   # apply.py's check mode, set only by the tests (#93 C2)
             'AI_PARALLEL',                                # #135 (parallel requests): requests at once per PDF, as the app was started
-            'LANGUAGE_PARALLEL')                          # #220: the language step's own (BOOKS_AT_ONCE: set at a job's start)
+            'LANGUAGE_PARALLEL')                          # #220: the language step's own (BOOKS_AT_ONCE, TESSERACT_JOBS: set at a job's start)
 JOB_ENV = ('REVIEW', 'AUTO', 'ESTIMATE', 'OCR_LANG', 'RUN_DIR', 'INTAKE_REUSE', 'REPLY', 'MAX_USD', 'INTAKE', 'OUT',
            'JOBS', 'BATCH_MAX_USD', 'BOOK_MAX_USD', 'RETRY', 'MODEL', 'FROM',    # #45: batches, the caps, the estimate's model
            'SUMMARY_ONLY', 'ASK_LANG',                                         # round 4: the batch summary rebuild (D3, D8), the language question (D4)

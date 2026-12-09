@@ -251,7 +251,7 @@ def test_review_needs_the_original_and_then_queues_a_pin_and_the_review(app):
                        f'http://127.0.0.1:{port}/run/book/r1/?after=finish'] and j['then']['counted'] is False
     assert set(j['env']) <= set(config.BASE_ENV) | {'VERAPDF', 'PYTHONUNBUFFERED', 'RUNS_DIR', 'PAGE_READS', 'LANG_TAGS', 'LC_ALL', 'LC_CTYPE',
                                                   'APP_LANGUAGE_MAX_USD', 'APP_PAGE_READS_MAX_USD', 'APP_BOOK_MAX_USD',   # review 31 L1: the limits, never spent under
-                                                  'BOOKS_AT_ONCE'}   # #220: set by the dispatcher at the job's start
+                                                  'BOOKS_AT_ONCE', 'TESSERACT_JOBS'}   # #220: set by the dispatcher at the job's start
     st, b = post(port, '/api/run/book/r1/review')
     assert st == 409 and 'already' in b['error']
     assert wait(lambda: jobs.load(str(t / 'runs' / '.app'), j['id'])['status'] in ('failed', 'done'), 60)

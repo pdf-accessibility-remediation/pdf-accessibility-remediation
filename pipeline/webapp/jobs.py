@@ -326,9 +326,10 @@ def counts(job, runs):
 def start_env(env, s):
     """#220: the settings a job's child reads at its start, from the settings current then (a job may wait in the queue
     while they change): BOOKS_AT_ONCE, the "Single Runs" setting (max_jobs), so the language step holds its requests to 96
-    in all across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS).
-    Never taken from the app's own environment."""
-    return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))))
+    in all across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS); and
+    TESSERACT_JOBS=1, since the app can run single runs and a batch's estimates side by side: intake's CJK probe reads one
+    page at a time, as before. Never taken from the app's own environment."""
+    return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))), TESSERACT_JOBS='1')
 
 def _start(J, job):
     lp = log_path(J, job['id'])

@@ -167,6 +167,9 @@ PAGE_FIGURE_COVER = 0.85                   # #122: a Figure drawing an image ove
 PAGE_FIGURE_TREE, PAGE_FIGURE_TEXT = 0.5, 0.1   # such Figures on half its pages or more and text elements on 10% or less is a
                                            #   placeholder. Set on the sponsors' 18 such trees (figures on 99.2-99.9% of pages, text on
                                            #   0-0.8%) against every tagged sample (figures on 0-4.2%, text on 89-99%; 03-builder-report.md)
+TESSERACT_JOBS = 3                          # #220: intake's CJK probe reads up to this many pages at once (each Tesseract on one
+                                           #   thread, OMP_THREAD_LIMIT=1); the same TSV, byte for byte (report 08 §4). TESSERACT_JOBS
+                                           #   in the environment: batch_api.sh with JOBS above 1, and the app, set 1 (one page at a time)
 LAYER_CJK_SAMPLE = 3                       # #121: existing Latin OCR layer: up to 3 sample page images probed for CJK
 LAYER_FIGURE_CJK_SAMPLE = 8                # #121 with #128 (review 04 H2): and up to 8 spread pages whose scan looks like a picture
                                            #   (more than SCAN_TEXT_INK ink outside the layer's text); both samples read in full (review 08 M2)
@@ -868,20 +871,62 @@ def cjk_script(p):
     for k in ('kana', 'hangul'):
         if p[k] >= SCRIPT_MIN and p[k] >= SCRIPT_SHARE * cn: return k
     return 'han' if p.get('han') else None
-def cjk_probe(img, langs, distinct=False, detail=False):
+def cjk_probe(img, langs, distinct=False, detail=False, env=None):
     """CJK characters Tesseract reads on a page image rendered at OCR_DPI (300 dpi: h >= 14 px assumes 300 dpi), with the
-    CJK packs only. detail=True returns the full cjk_probe_tsv() dict; distinct=True returns (n60, d60); default returns cn."""
-    r = run(['tesseract', img, 'stdout', '-l', langs, '--psm', '3', 'tsv'])
+    CJK packs only. detail=True returns the full cjk_probe_tsv() dict; distinct=True returns (n60, d60); default returns cn.
+    env: the Tesseract process's environment (probe_each's parallel path); None keeps intake's own, as before."""
+    r = run(['tesseract', img, 'stdout', '-l', langs, '--psm', '3', 'tsv'], **({'env': env} if env is not None else {}))
     p = cjk_probe_tsv(r.stdout)
     if detail: return p
     return (p['n60'], p['d60']) if distinct else p['cn']
+def tesseract_jobs(environ=None):
+    """TESSERACT_JOBS as a whole number of at least 1 (TESSERACT_JOBS, 3, when it is not set or not a number): how many
+    pages intake's CJK probe reads at once (#220)."""
+    v = (os.environ if environ is None else environ).get('TESSERACT_JOBS')
+    try: n = int(str(v).strip()) if v not in (None, '') else TESSERACT_JOBS
+    except ValueError: n = TESSERACT_JOBS
+    return max(1, n)
+def probe_each(pages, img_of, langs, n):
+    """(page, cjk_probe(img, langs, detail=True)) for each page, in page order. img_of(page) renders the page and returns
+    its image's path; it always runs in the calling thread (pdfium is not thread-safe), and the image is removed once read.
+    n == 1: one page after another, as before #220 (no thread, intake's own environment). n > 1: up to n Tesseract processes
+    at once, each with OMP_THREAD_LIMIT=1 (one thread each, so n processes use n cores); the results still come back in page
+    order. A caller that stops early (break) never sees a later page's result: the pages already sent finish, their images
+    are removed, and nothing else is rendered."""
+    if n <= 1:
+        for p in pages:
+            img = img_of(p)
+            try: r = cjk_probe(img, langs, detail=True)
+            finally: os.remove(img)
+            yield p, r
+        return
+    from concurrent.futures import ThreadPoolExecutor
+    env = dict(os.environ, OMP_THREAD_LIMIT='1')
+    def read(img):
+        try: return cjk_probe(img, langs, detail=True, env=env)
+        finally: os.remove(img)
+    pool = ThreadPoolExecutor(max_workers=n, thread_name_prefix='tesseract')
+    it, pend = iter(pages), collections.deque()
+    def send():
+        for p in it:
+            pend.append((p, pool.submit(read, img_of(p)))); return True
+        return False
+    try:
+        while len(pend) < n and send(): pass
+        while pend:
+            p, f = pend.popleft()
+            r = f.result()
+            send()
+            yield p, r
+    finally:
+        pool.shutdown(wait=True)
 def cjk_page_strong(p):
     """Strong CJK page signal (#154, #120), used to stop both existing-OCR-layer and image-only scans."""
     cn, cd, med, ln2 = p['cn'], p['cd'], p['med60'], p['ln2']
     if cn < CJK_PROBE_MIN or med < CJK_PROBE_MED_CONF or ln2 < CJK_PROBE_LINE_CHARS: return False
     return (cd >= CJK_PROBE_DISTINCT or (cd >= CJK_PROBE_SHORT and cd / cn >= CJK_PROBE_SHARE)
             or (cd >= CJK_PROBE_REP_DISTINCT and cn >= CJK_PROBE_REP_MIN and med >= CJK_PROBE_REP_CONF and ln2 >= CJK_PROBE_REP_LINE))
-def layer_cjk_hits(pick, pictures, keep, probe):
+def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None):
     """#121, #154: pages of an existing OCR layer whose image holds CJK text the layer lacks.
     Up to LAYER_CJK_SAMPLE spread pages of pick (the layer test's sample) and, when pictures (a callable: the layer's pages
     whose scan looks like a picture; None with REOCR) is given, up to LAYER_FIGURE_CJK_SAMPLE spread pages of those: every
@@ -889,6 +934,8 @@ def layer_cjk_hits(pick, pictures, keep, probe):
     sample stops at its first hit, which is all the redo needs). Pages in keep (KEEP_CJK_PAGES: kept by a person) are skipped.
     probe(page) -> cjk_probe_tsv dict (two-tier: strong -> hit [STOP], weak cjk_page(n60, d60) -> rec['possible'] [CHECK]),
     or legacy (n, nd) tuple (evaluated with cjk_page(n, nd) for existing unit tests).
+    probe_many(pages) -> (page, value) for each page in order (probe_each, #220); default: probe(page) one after another.
+    Each loop's pages are listed before it starts: keep, and the first loop's hits, don't change while a loop runs.
     Returns ({page: (n, nd)}, {page: 'sample page' | 'picture-like page'}, record)."""
     scr = {}                                     # page -> the script read (review 08 §3 C), for the stop's pages
     def classify_probe(val, i=None):
@@ -899,21 +946,22 @@ def layer_cjk_hits(pick, pictures, keep, probe):
             return None, None
         n, nd = val
         return ('strong', (n, nd)) if cjk_page(n, nd) else (None, None)
+    many = probe_many or (lambda pages: ((i, probe(i)) for i in pages))
     t2 = time.time(); hit, by_, poss, poss_by = {}, {}, {}, {}; checked = 0
-    for i in pick[:: max(1, len(pick) // LAYER_CJK_SAMPLE)][:LAYER_CJK_SAMPLE]:
-        if i in keep: continue
-        tier, pair = classify_probe(probe(i), i); checked += 1
-        if tier == 'strong':
-            hit[i] = pair; by_[i] = 'sample page'
-            if pictures is None: break
-        elif tier == 'possible':
-            poss[i] = pair; poss_by[i] = 'sample page'
+    with contextlib.closing(many([i for i in pick[:: max(1, len(pick) // LAYER_CJK_SAMPLE)][:LAYER_CJK_SAMPLE] if i not in keep])) as each:
+        for i, val in each:
+            tier, pair = classify_probe(val, i); checked += 1
+            if tier == 'strong':
+                hit[i] = pair; by_[i] = 'sample page'
+                if pictures is None: break
+            elif tier == 'possible':
+                poss[i] = pair; poss_by[i] = 'sample page'
     rec_ = {'pages_checked': checked, 'seconds': round(time.time() - t2, 1)}
     if pictures is not None:   # a page whose scan looks like a picture may be CJK text the layer lacks (its
         t3 = time.time(); pics = pictures(); checked = 0   #   glyphs lie outside the layer's boxes)
-        for i in pics[:: max(1, len(pics) // LAYER_FIGURE_CJK_SAMPLE)][:LAYER_FIGURE_CJK_SAMPLE]:
-            if i in keep or i in hit: continue
-            tier, pair = classify_probe(probe(i), i); checked += 1
+        for i, val in many([i for i in pics[:: max(1, len(pics) // LAYER_FIGURE_CJK_SAMPLE)][:LAYER_FIGURE_CJK_SAMPLE]
+                            if i not in keep and i not in hit]):
+            tier, pair = classify_probe(val, i); checked += 1
             if tier == 'strong':
                 hit[i] = pair; by_[i] = 'picture-like page'; poss.pop(i, None); poss_by.pop(i, None)
             elif tier == 'possible' and i not in poss:
@@ -2081,12 +2129,11 @@ def main():
             have = [l for l in CJK_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
             keep_ = set(settings['KEEP_CJK_PAGES'])      # review 06 H1: pages a person kept: never probed (the samples are drawn as
             if have and not any(r.get('script') in ('kana', 'hangul', 'han') for r in ol['pages']):   #   before, then these skipped)
-                def probe_(i):
-                    img = os.path.join(tmp, f'olc{i}.png'); render(doc, i - 1, OCR_DPI, img)
-                    try: return cjk_probe(img, '+'.join(have), detail=True)
-                    finally: os.remove(img)
+                def olc_img(i):
+                    img = os.path.join(tmp, f'olc{i}.png'); render(doc, i - 1, OCR_DPI, img); return img
                 pics = (lambda: [i for i in kinds['ocr-layer'] if not scan_page_is_text(doc, i)[0]]) if not settings['REOCR'] else None
-                hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics, keep_, probe_)
+                hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics, keep_, None,
+                                                           lambda pages: probe_each(pages, olc_img, '+'.join(have), tesseract_jobs()))
                 ol['cjk_probe']['langs'] = '+'.join(have)
                 poss = ol['cjk_probe'].pop('possible', None)
                 if hit:
@@ -2194,15 +2241,16 @@ def main():
                 todo = ocrlang.cjk_probe_todo(ps, mode, PROBE_SAMPLE)   # a sample spread through the book first (one order, read back
                                                                        #   by the AI language check's page search: lib/ocrlang.py)
                 checked = 0
-                for p in todo:
-                    img = os.path.join(tmp, f'cjk{p}.png'); render(doc, p - 1, OCR_DPI, img)
-                    pr_ = cjk_probe(img, '+'.join(have), detail=True)
-                    os.remove(img); checked += 1
-                    details[p] = pr_
-                    if pr_['cn']: found[p] = pr_['cn']
-                    if cjk_page_strong(pr_):
-                        strong_h.add(p)
-                        if mode == 'until the first CJK page': break
+                def cjk_img(p):
+                    img = os.path.join(tmp, f'cjk{p}.png'); render(doc, p - 1, OCR_DPI, img); return img
+                with contextlib.closing(probe_each(todo, cjk_img, '+'.join(have), tesseract_jobs())) as each:   # TESSERACT_JOBS at once (#220)
+                    for p, pr_ in each:
+                        checked += 1
+                        details[p] = pr_
+                        if pr_['cn']: found[p] = pr_['cn']
+                        if cjk_page_strong(pr_):
+                            strong_h.add(p)
+                            if mode == 'until the first CJK page': break
                 vhave = [l for l in VERT_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
                 vt, vt_det = {}, {}                      # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
                 weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details
