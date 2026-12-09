@@ -203,9 +203,9 @@ def plan(tmp_path, monkeypatch, pages, strong, jobs_, name):
     return rc, rec, fake
 
 def clockless(x):
-    """intake.json without what the clock writes (its times and seconds)."""
+    """intake.json without what the clock writes (its times, seconds and `written`)."""
     if isinstance(x, dict):
-        return {k: clockless(v) for k, v in x.items() if not ('second' in k or k in ('started', 'finished', 'made', 'date', 'time', 'at'))}
+        return {k: clockless(v) for k, v in x.items() if not ('second' in k or k in ('started', 'finished', 'made', 'date', 'time', 'at', 'written'))}
     if isinstance(x, list): return [clockless(v) for v in x]
     return x
 
