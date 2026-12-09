@@ -328,8 +328,9 @@ def start_env(env, s, alone=False):
     while they change): BOOKS_AT_ONCE, the "Single Runs" setting (max_jobs), so the language step sends more than 16 at once
     only within 96 across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS); and
     TESSERACT_JOBS, how many pages intake's CJK probe reads at once: 3 (intake's own default) when the job starts with no
-    other job running (alone), else 1, as before. Jobs started later beside one reading 3 add one each: for a while, 2 more
-    Tesseract processes than jobs (5 at 3 single runs, 12 with 10 batch estimates), the output unchanged
+    other job running (alone), else 1, as before. A batch's estimate jobs are never alone (tick): that pool runs many at
+    once, so no batch runs more Tesseract processes than one per PDF (review 11 M1). Single runs started later beside one
+    reading 3 add one each: for a while, 2 more Tesseract processes than jobs (5 at 3 single runs), the output unchanged
     (docs/intake.md). batch_api.sh sets its own (1 unless JOBS=1). Never taken from the app's own environment."""
     return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))), TESSERACT_JOBS='3' if alone else '1')
 
@@ -392,7 +393,7 @@ def tick(J, s):
                         if alone or lone: held_est = True   # a waiting batch (or long book) holds every newer job, estimates too
                         continue
                     n += 1; batch_on = batch_on or alone; long_on = long_on or lone
-            j['env'] = start_env(j['env'], s, alone=not running and not started)   # #220: what the child really gets, kept in the job file
+            j['env'] = start_env(j['env'], s, alone=not running and not started and not est(j))   # #220: what the child gets, kept in the job file
             _start(J, j); busy_runs.append(j['run']); started += 1
 
 def recover(J):

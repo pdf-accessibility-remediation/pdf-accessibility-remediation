@@ -101,6 +101,24 @@ def test_the_dispatcher_gives_three_to_a_job_that_starts_alone_and_one_to_the_re
     jobs.tick(J, s)
     assert started[-1] == 'd/x' and _tess(jobs, J, 'd/x') == '3'
 
+def test_a_batchs_estimates_always_read_one_page_at_a_time_and_a_single_run_alone_still_three(tmp_path, monkeypatch):
+    """Review 11 M1: ten queued batch estimates with nothing running all start with TESSERACT_JOBS=1 (no batch runs more
+    Tesseract processes than one per PDF); once they end, a single run that starts alone still gets 3."""
+    from webapp import jobs
+    import test_jobs_long_book as LB
+    J, started = LB.setup(tmp_path, monkeypatch)
+    small = LB.pdf(tmp_path / 'a.pdf', 3)
+    for i in range(10):
+        jobs.create(J, 'batch-estimate', f'batches/b/p{i}', ['bash', 'run_api.sh', small, f'p{i}', 'b'], {})
+    s = {'max_jobs': 3, 'batch_estimate_jobs': 10, 'runs': str(tmp_path / 'runs')}
+    jobs.tick(J, s)
+    est = [j for j in jobs.all_jobs(J) if j['kind'] == 'batch-estimate']
+    assert len(started) == 10 and all(j['env']['TESSERACT_JOBS'] == '1' for j in est)
+    for j in est: j.update(status='done', ended=jobs.now(), exit=0); jobs.save(J, j)
+    _queue(J, jobs, tmp_path, 'a')
+    jobs.tick(J, s)
+    assert started[-1] == 'a/x' and _tess(jobs, J, 'a/x') == '3'
+
 def test_a_running_job_that_takes_no_place_still_keeps_the_next_one_at_one(tmp_path, monkeypatch):
     """"No other job running" means any job: a review page (not counted against "Single Runs") is enough."""
     from webapp import jobs
