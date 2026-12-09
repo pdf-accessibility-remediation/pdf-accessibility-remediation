@@ -63,6 +63,9 @@ if [[ -z ${SUMMARY_ONLY:-} ]]; then VERA=$(python3 vera.py --check) || {
   echo "$VERA"; echo "veraPDF is needed for the WCAG checks: bash verapdf/install.sh (see README), or run with VERAPDF=off to skip them"; exit 1; }; fi
 export RUNS_DIR=${RUNS_DIR:-$(cd .. && pwd)/runs}
 JOBS=${JOBS:-3}; MAX=${BATCH_MAX_USD:-$(python3 -c "from lib import costs; print(costs.DEFAULT_LIMITS['per_batch_usd'])")}
+# #220: JOBS books run at once, so the language step holds its requests to 96 in all across them (BOOKS_AT_ONCE, read by
+# lib/aisend.py language_cap). Set here, whatever the caller's environment says.
+export BOOKS_AT_ONCE=$JOBS
 export COST_HISTORY=${COST_HISTORY:-$RUNS_DIR/.cost-history.jsonl}
 B=$RUNS_DIR/batches/$LABEL
 if [[ -n ${SUMMARY_ONLY:-} ]]; then [[ -d $B ]] || { echo "no batch $LABEL in $RUNS_DIR/batches"; exit 1; }

@@ -2,7 +2,13 @@
 the figure requests (decide.py, lib/figpasses.py), the language step (name_languages.py) and the page readings
 (read_pages.py).
 
-    aisend.cap()                                        AI_PARALLEL: requests in flight at once, per book (default 16; 1 = one at a time)
+    aisend.cap()                                        AI_PARALLEL: requests in flight at once, per book (default 16; 1 = one at a time):
+                                                        the figure requests and the page readings
+    aisend.language_cap()                               LANGUAGE_PARALLEL: the language step's requests at once, per book
+                                                        (default 32), held so that BOOKS_AT_ONCE books send at most
+                                                        LANGUAGE_TOTAL (96) at once in all
+    aisend.books_at_once()                              BOOKS_AT_ONCE: books that may be running at the same time (batch_api.sh
+                                                        sets it to JOBS, the app to its "Single Runs" setting; default 1)
     aisend.run(jobs, one, cap, on_done, on_stop)        one(job) for every job, at most `cap` at a time, results in job order
     aisend.Budget(limits, planned)                      the money limits a step's retries are checked against, under one lock
     aisend.Record(path, data)                           a step's record: every change under one lock, written atomically
@@ -22,6 +28,10 @@ worst case (their charge is not known), and raises the exception again (review 0
 import os, json, time, queue, socket, threading, urllib.request, urllib.error
 
 DEFAULT_CAP = 16                      # set from the cap sweep, the batch test and the ceiling test (handoff/137-language-answers-parallel/14, 16, 18)
+LANGUAGE_DEFAULT_CAP = 32             # #220 (report 08 §5): 32 beat 16 in two pairs of paid runs, identical requests; the language
+                                      #   step's requests are long (about 47 s each), so one wave fewer saves about 50 s on a 47-request book
+LANGUAGE_TOTAL = 96                   # the language step's requests at once across the books running together: the level measured
+                                      #   clean with real language requests (branch 137's report 18: 97 at once, no 429 or failure)
 PAUSE = {'429': 60}                   # seconds before the one retry, by HTTP status; PAUSE_OTHER otherwise
 PAUSE_OTHER = 20
 
@@ -31,6 +41,23 @@ def cap(environ=None):
     try: n = int(str(v).strip()) if v not in (None, '') else DEFAULT_CAP
     except ValueError: n = DEFAULT_CAP
     return max(1, n)
+
+def _whole(v, default):
+    try: n = int(str(v).strip()) if v not in (None, '') else default
+    except ValueError: n = default
+    return max(1, n)
+
+def books_at_once(environ=None):
+    """BOOKS_AT_ONCE as a whole number of at least 1 (1 when it is not set or not a number): how many books may be running at
+    the same time. batch_api.sh sets it to JOBS; the app sets it to its "Single Runs" setting (max_jobs) when a job starts."""
+    return _whole((os.environ if environ is None else environ).get('BOOKS_AT_ONCE'), 1)
+
+def language_cap(environ=None):
+    """The language step's requests at once for one book: LANGUAGE_PARALLEL (default 32, at least 1), and never more than
+    LANGUAGE_TOTAL // BOOKS_AT_ONCE, so the books running together send at most LANGUAGE_TOTAL (96) at once in all (at
+    least 1 each: above 96 books at once, one request each). AI_PARALLEL does not apply to the language step."""
+    e = os.environ if environ is None else environ
+    return max(1, min(_whole(e.get('LANGUAGE_PARALLEL'), LANGUAGE_DEFAULT_CAP), LANGUAGE_TOTAL // books_at_once(e)))
 
 def pause(code):
     return PAUSE.get(str(code or ''), PAUSE_OTHER)

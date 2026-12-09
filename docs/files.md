@@ -265,7 +265,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 
 ### tools/ladder.py
 
-**Paid unless `--dry-run`.** How many language requests can be out at once across several PDFs (#135 (parallel requests)). It runs the real language step (`name_languages.py`) on prepared run folders, a level at a time, each level's PDFs started together (each with its own `AI_PARALLEL` and limits, raised for the test only through the environment).
+**Paid unless `--dry-run`.** How many language requests can be out at once across several PDFs (#135 (parallel requests)). It runs the real language step (`name_languages.py`) on prepared run folders, a level at a time, each level's PDFs started together (each with its own `LANGUAGE_PARALLEL` and limits, raised for the test only through the environment; the PDFs of a level don't share the 96 limit, which is what the tool measures).
 - After each level it counts the true peak from the requests' send and finish times, every 429 and failure, and each request's own time.
 - It holds back the next level after any 429 or failure, a median request time more than 20% above the reference, or a worst case the credit left can't cover.
 

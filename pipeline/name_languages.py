@@ -276,8 +276,8 @@ def carried(done, reuse_ok, answered):
 
 def send_live(R, rec_d, send, todo, sent, words, title, doc_lang, model, prompt, prompt_file, supported, pin, pout, key, digest,
               max_usd, book_spent, book_max_usd):
-    """The requests, AI_PARALLEL at a time (lib/aisend.py, #135 (parallel requests)). Each failure is sent once more after a
-    pause, when its worst case still fits the step's limit and the PDF's (one locked step). A reply cut off or read only in
+    """The requests, LANGUAGE_PARALLEL at a time (aisend.language_cap: 32, held to 96 in all across BOOKS_AT_ONCE books;
+    #135 (parallel requests), #220). Each failure is sent once more after a pause, when its worst case still fits the step's limit and the PDF's (one locked step). A reply cut off or read only in
     pieces keeps the decisions it finished, and its undecided forms (`not_answered`: those it never reached) are sent once
     more as one smaller request (01 §4.3, §5); answers refused as echo, tag or invalid are never resent. language_run.json
     is changed only through one lock and written whole each time (each call stored as it comes back), and keeps the
@@ -364,7 +364,7 @@ def send_live(R, rec_d, send, todo, sent, words, title, doc_lang, model, prompt,
     def on_stop(started):                            # an interruption: nothing queued starts; what was in flight is counted at its worst case
         rec.close(lambda d: d.update(stopped_in_flight=list(d.get('stopped_in_flight') or []) + aisend.stopped(d.pop('in_flight', None) or [])))
     rec.change()
-    aisend.run(send, job, aisend.cap(), on_done=on_done, on_stop=on_stop)
+    aisend.run(send, job, aisend.language_cap(), on_done=on_done, on_stop=on_stop)   # LANGUAGE_PARALLEL (#220), not AI_PARALLEL
 
 def main():
     ap = argparse.ArgumentParser()

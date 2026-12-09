@@ -323,6 +323,13 @@ def counts(job, runs):
     if job.get('counted'): return 1                     # a batch too: one place, whatever its JOBS (Patrick, 2026-11-06)
     return 1 if job['kind'] == 'review' and review_past_finish(run_dir(job, runs), job.get('started')) else 0
 
+def start_env(env, s):
+    """#220: the settings a job's child reads at its start, from the settings current then (a job may wait in the queue
+    while they change): BOOKS_AT_ONCE, the "Single Runs" setting (max_jobs), so the language step holds its requests to 96
+    in all across the runs that may go at once (lib/aisend.py language_cap; a batch's batch_api.sh sets its own JOBS).
+    Never taken from the app's own environment."""
+    return dict(env, BOOKS_AT_ONCE=str(max(1, int(s.get('max_jobs') or 1))))
+
 def _start(J, job):
     lp = log_path(J, job['id'])
     open(lp, 'ab').close()
@@ -381,6 +388,7 @@ def tick(J, s):
                         if alone or lone: held_est = True   # a waiting batch (or long book) holds every newer job, estimates too
                         continue
                     n += 1; batch_on = batch_on or alone; long_on = long_on or lone
+            j['env'] = start_env(j['env'], s)        # #220: the environment the child really gets, kept in the job file
             _start(J, j); busy_runs.append(j['run'])
 
 def recover(J):

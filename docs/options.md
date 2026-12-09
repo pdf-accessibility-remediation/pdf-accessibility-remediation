@@ -59,7 +59,8 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `LANG_FILTER=off` | Disables `#162`'s local pre-AI filters (scientific names, OCR fragments, respellings, web addresses and file names, suspected OCR misreads, and the Dictionary Language Rule) for testing or comparison |
 | `LANG_REPLY=…` | A saved language reply (a `language_run.json`) to apply instead of a request; `FROM=` sets it per PDF. A relative path is taken from the folder you run the command in |
 | `PAGES_REPLY=…` | Saved page readings (a `page_reads_run.json`, or the regression test's `pages_reply.json`) put into the work order instead of reading the pages, with no request and no cost (#74). Only where the audit lists pages to read. A relative path is taken from the folder you run the command in |
-| `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests, its page readings and its language step (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)) |
+| `AI_PARALLEL=2` | How many AI requests one PDF sends at once, for its figure requests and its page readings (default 16). `AI_PARALLEL=1` sends them one at a time, in order. In a batch it applies to each PDF (see [Batches](#batches)). The language step has its own setting, `LANGUAGE_PARALLEL` |
+| `LANGUAGE_PARALLEL=16` | How many language-step requests one PDF sends at once (default 32; #220). `LANGUAGE_PARALLEL=1` sends them one at a time, in order. It differs from `AI_PARALLEL` because a language request is long (about 47 s): at 32 a 47-request PDF needs two waves instead of three, about 50 s less, with the same requests. When several PDFs run at once it is lowered so that they send at most 96 language requests at once in all (see [Batches](#batches)) |
 | `FIGURE_PASSES=off` | No figure requests: figures past the first request's 100 images go to a reviewer (see [Files](files.md)) |
 
 ## Untagged PDFs (intake)
@@ -82,11 +83,13 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `JOBS=1` | PDFs run at the same time (default 3). Use 1 after a rate limit (see [When the AI request fails](troubleshooting.md#when-the-ai-request-fails)) |
 | `SUMMARY_ONLY=1` | No run and no cost: writes the batch's summary again from its PDF folders (see [Settings the app uses](batch-runs.md#settings-the-app-uses)) |
 
-`AI_PARALLEL` counts per PDF, so a batch can have `AI_PARALLEL` × `JOBS` requests out at once: 48 with the defaults (16 × 3). The default 16 was measured (#135 (parallel requests)): one PDF's 15 language requests took 70 s at 15 (118 s at 8, 852 s one at a time), and almost every PDF has 15 requests or fewer, so at 16 it sends them in one wave.
+`AI_PARALLEL` counts per PDF, so a batch can have `AI_PARALLEL` × `JOBS` figure requests or page readings out at once: 48 with the defaults (16 × 3). The default 16 was measured (#135 (parallel requests)): one PDF's 15 language requests took 70 s at 15 (118 s at 8, 852 s one at a time), and almost every PDF has 15 requests or fewer, so at 16 it sends them in one wave.
 
 **Up to 6 PDFs at once at 16 was measured clean:** six PDFs side by side with no cap put 97 requests out at once (and 17 PDFs 79), with no rate limit and no request slower than at 24 in flight; a probe took 200 tiny requests at once. So `JOBS=6` is the most measured at the default.
 
-A request refused with "too many requests" (429) waits 60 s and is sent once more. If a batch still meets rate limits, rerun it with `JOBS=1` (the batch summary prints the command), or lower `AI_PARALLEL`.
+**The language step is held to 96 requests at once across the batch** (#220): each PDF sends at most `LANGUAGE_PARALLEL` (32) and at most 96 ÷ `JOBS` (rounded down, at least 1), so the PDFs running together never pass 96, the level measured clean above. `JOBS=3` keeps 32 each; `JOBS=4` gives 24, `JOBS=6` 16 and `JOBS=10` 9. A batch passes `JOBS` to each PDF as `BOOKS_AT_ONCE`; the app passes its **Single Runs** setting the same way (see [Settings](home-settings.md#runs-at-the-same-time)). Two or more terminal runs started side by side by hand don't know of each other: each takes 32. Above 96 PDFs at once, each still sends one.
+
+A request refused with "too many requests" (429) waits 60 s and is sent once more. If a batch still meets rate limits, rerun it with `JOBS=1` (the batch summary prints the command), or lower `AI_PARALLEL` and `LANGUAGE_PARALLEL`.
 
 `BATCH_MAX_USD` and the other batch settings are explained in [Batch runs](batch-runs.md).
 

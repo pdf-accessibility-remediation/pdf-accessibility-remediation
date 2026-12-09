@@ -1,0 +1,101 @@
+"""test_language_parallel.py: #220, the language step's own number of requests at once (LANGUAGE_PARALLEL, default 32),
+held to 96 in all across the books that may run together (BOOKS_AT_ONCE: batch_api.sh's JOBS, the app's "Single Runs").
+No network, no key, no cost: the fake OpenRouter of tests/fakeor for the run, made-up words.
+- the rule: LANGUAGE_PARALLEL read as a whole number of at least 1, never more than 96 // BOOKS_AT_ONCE; AI_PARALLEL
+  doesn't touch it, and it doesn't touch AI_PARALLEL (figure requests and page readings stay at 16);
+- name_languages.py sends with it, the other two steps with AI_PARALLEL;
+- batch_api.sh and the app set BOOKS_AT_ONCE themselves, whatever the caller's environment says (TESSERACT_JOBS, set
+  beside it: test_tesseract_jobs.py);
+- the requests a run sends are byte-identical one at a time and at 32.
+"""
+import ast, os, sys, json, subprocess, pytest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+from lib import aisend  # noqa: E402
+from webapp import jobs, config  # noqa: E402
+
+
+# ------------------------------------------------------------------ the rule
+@pytest.mark.parametrize('lp,books,n', [
+    (None, None, 32), ('', '', 32), ('16', None, 16), ('1', None, 1), (' 8 ', None, 8), ('0', None, 1), ('-3', None, 1),
+    ('thirty', None, 32), ('200', None, 96),                       # one book alone: never more than 96
+    (None, '1', 32), (None, '3', 32), (None, '4', 24), (None, '6', 16), (None, '10', 9), (None, '16', 6),
+    (None, '96', 1), (None, '500', 1), (None, '0', 32), (None, 'x', 32), ('64', '2', 48), ('8', '10', 8)])
+def test_the_language_cap(lp, books, n):
+    env = {k: v for k, v in (('LANGUAGE_PARALLEL', lp), ('BOOKS_AT_ONCE', books)) if v is not None}
+    assert aisend.language_cap(env) == n
+
+def test_the_books_running_together_never_send_more_than_96():
+    for books in range(1, 97):
+        for lp in (1, 8, 16, 32, 64, 96, 500):
+            c = aisend.language_cap({'LANGUAGE_PARALLEL': str(lp), 'BOOKS_AT_ONCE': str(books)})
+            assert 1 <= c <= lp and books * c <= aisend.LANGUAGE_TOTAL == 96
+
+def test_ai_parallel_and_the_language_setting_stay_apart():
+    assert aisend.language_cap({'AI_PARALLEL': '1'}) == 32 and aisend.language_cap({'AI_PARALLEL': '64'}) == 32
+    assert aisend.cap({'LANGUAGE_PARALLEL': '1', 'BOOKS_AT_ONCE': '10'}) == 16 == aisend.DEFAULT_CAP
+
+def _run_caps(path):
+    """The cap argument of every aisend.run(...) call in a file, as source text."""
+    tree = ast.parse(open(os.path.join(HERE, path), encoding='utf-8').read())
+    return [ast.unparse(c.args[2]) for c in ast.walk(tree) if isinstance(c, ast.Call) and ast.unparse(c.func) == 'aisend.run']
+
+def test_the_language_step_sends_with_its_own_cap_and_the_others_with_ai_parallel():
+    assert _run_caps('name_languages.py') == ['aisend.language_cap()']
+    assert _run_caps('read_pages.py') == ['aisend.cap()']
+    assert _run_caps('lib/figpasses.py') == ['cap or aisend.cap()']
+
+
+# ------------------------------------------------------------------ who sets BOOKS_AT_ONCE
+def batch_lines(name):
+    """batch_api.sh's lines that set `name`, among the few that follow JOBS's default (shared with test_tesseract_jobs.py)."""
+    src = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read().splitlines()
+    i = next(k for k, l in enumerate(src) if l.startswith('JOBS=${JOBS:-3}'))
+    lines = [l for l in src[i + 1:i + 8] if name + '=' in l and not l.startswith('#')]
+    assert len(lines) == 1, lines
+    return lines
+
+@pytest.mark.parametrize('jobs_', ['1', '3', '10'])
+def test_batch_api_sets_books_at_once_from_jobs(jobs_):
+    """The line in batch_api.sh, run with a caller whose own BOOKS_AT_ONCE (7) would be wrong."""
+    script = f'JOBS={jobs_}\n' + '\n'.join(batch_lines('BOOKS_AT_ONCE')) + '\necho "$BOOKS_AT_ONCE"'
+    r = subprocess.run(['bash', '-c', script], env=dict(os.environ, BOOKS_AT_ONCE='7'), capture_output=True, text=True)
+    assert r.stdout.split() == [jobs_]
+
+def test_the_app_sets_books_at_once_at_a_jobs_start_from_the_settings_then():
+    env = jobs.start_env({'PATH': '/bin', 'BOOKS_AT_ONCE': '40'}, {'max_jobs': 4})
+    assert env['PATH'] == '/bin' and env['BOOKS_AT_ONCE'] == '4'
+    assert jobs.start_env({}, {'max_jobs': 3})['BOOKS_AT_ONCE'] == '3'
+    src = open(os.path.join(HERE, 'webapp', 'jobs.py'), encoding='utf-8').read()
+    assert "j['env'] = start_env(j['env'], s)" in src and src.index("j['env'] = start_env(j['env'], s)") < src.index("_start(J, j); busy_runs")
+
+def test_a_childs_environment_keeps_language_parallel_and_never_inherits_books_at_once():
+    assert 'LANGUAGE_PARALLEL' in config.BASE_ENV and 'BOOKS_AT_ONCE' not in config.BASE_ENV + config.JOB_ENV
+
+
+# ------------------------------------------------------------------ the requests are the same
+def test_the_requests_sent_are_byte_identical_one_at_a_time_and_at_32(tmp_path):
+    """run_api.sh twice on the same made-up book (320 candidate forms: three language requests) against the fake
+    OpenRouter: LANGUAGE_PARALLEL=1, then the default (32). Every request file the step keeps is the same, byte for byte."""
+    import test_ai_retry as TR
+    got = {}
+    for name, extra in (('one', {'LANGUAGE_PARALLEL': '1'}), ('default', {'LANGUAGE_PARALLEL': None})):
+        d = tmp_path / name; d.mkdir()
+        src = TR.book(d, n=320)
+        r, R, calls = TR.run(d, src, AUTO='1', PAGE_READS='off', **extra)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+        req = sorted((R / 'language_requests').glob('*.request.json'))
+        got[name] = ({p.name: p.read_bytes() for p in req}, sorted(tuple(c['ids']) for c in calls if c['kind'] == 'language'))
+    assert len(got['one'][0]) == 3 and got['one'] == got['default']
+
+def test_a_started_job_carries_the_settings_current_at_its_start(tmp_path, monkeypatch):
+    """The dispatcher (tick) gives a job BOOKS_AT_ONCE from "Single Runs" as it is when the job starts, not when it was
+    queued; the job file keeps what the child got. The start itself is replaced: nothing runs."""
+    import test_jobs_long_book as LB
+    J, started = LB.setup(tmp_path, monkeypatch)
+    small = LB.pdf(tmp_path / 'a.pdf', 3)
+    jobs.create(J, 'run', 'a/x', ['bash', 'run_api.sh', small, 'a', 'x'], {'PATH': '/bin', 'BOOKS_AT_ONCE': '50'})
+    jobs.tick(J, {'max_jobs': 2, 'runs': str(tmp_path / 'runs')})          # the setting changed to 2 while it waited
+    j = next(j for j in jobs.all_jobs(J) if j['run'] == 'a/x')
+    assert started == ['a/x'] and j['env']['PATH'] == '/bin' and j['env']['BOOKS_AT_ONCE'] == '2'
