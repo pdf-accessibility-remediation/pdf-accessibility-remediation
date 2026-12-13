@@ -25,16 +25,19 @@ from lib.sections import excerpt
 import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
 
-SRC, WO, OUT = sys.argv[1], sys.argv[2], sys.argv[3]
-# #220: `--trial=moves|lang`, an optional fourth argument given only by review/core.py's dry_run() (never by run_api.sh or
+# #223 (review 02 H2, H3): `--role=original|intake|handedit`, what the input is (lib/inputrole.py), from run_api.sh, a
+# session's re-apply and the review page's trial runs and drafts. The leftover-text step runs only on `original`; without a
+# role it doesn't run. An argument, like the trial's, so nothing left set in a shell can change it.
+ROLE, _args = inputrole.take(sys.argv[1:], 'apply.py', also=('--trial',))
+# #220: `--trial=moves|lang`, an optional argument given only by review/core.py's dry_run() (never by run_api.sh or
 # the draft): the review page's trial run stops once its log holds what the page reads, writes that log and no PDF, and
 # exits 0. moves: after the figure step; lang: after the language step's entry is final, before fix_backmatter. An
 # argument, not a variable, so nothing left set in a shell can turn a real apply into a trial.
-TRIAL = None
-if len(sys.argv) > 4:
-    if len(sys.argv) > 5 or sys.argv[4] not in ('--trial=moves', '--trial=lang'):
-        sys.exit(f'apply.py: unknown argument {" ".join(sys.argv[4:])!r} (only --trial=moves or --trial=lang)')
-    TRIAL = sys.argv[4].split('=', 1)[1]
+_trial = [a for a in _args if a.startswith('--')]
+if len(_args) != 3 + len(_trial) or len(_trial) > 1 or (_trial and _trial[0] not in ('--trial=moves', '--trial=lang')):
+    sys.exit(f'apply.py: unknown argument {" ".join(_args[3:] if len(_args) > 3 else _trial)!r} (only --trial=moves or --trial=lang, and --role=…)')
+SRC, WO, OUT = [a for a in _args if not a.startswith('--')]
+TRIAL = _trial[0].split('=', 1)[1] if _trial else None
 assert os.path.abspath(SRC) != os.path.abspath(OUT), 'refusing to write over the original'
 wo = json.load(open(WO, encoding='utf-8'))
 if str(wo.get('schema', '')).startswith('record/'): wo = wo['workorder']      # a record.json from report.py works too
@@ -970,6 +973,358 @@ def fix_offpage_text(_spec=None):
                                   'lines': [l for l in lines if l] if n > OFFPAGE_LIST else [l for l in lines if l][:1]})
         ok('artifact: text outside the visible page area (printer\'s slug, cropped-away cover)', n)
     reindex()
+
+# ================================================================== always, first: text the original leaves outside the tags
+# #223 (Report page: make the page cleaner and easier to read), Part A step 3; review 02 H1, H3, H4, M2, M5, L3, L4.
+LT_TOP, LT_BOTTOM = 70, 60          # op_artifacts' bands (in_band), measured from the visible page area: heads and folios
+LT_SHORT, LT_INDENT = 15, 5         # a line ending this far short of its column's right edge ends a paragraph; an indent
+def _tree_runs():
+    """Every run the tag tree names, in reading order: [(page, MCID or None for a form's run, element)]: each element's own
+    runs and its child elements in /K order, as verify.py's run_seq reads them."""
+    out, stack, end = [], [(iter(kids(st)), None, None)], object()
+    while stack:
+        it, el, pg = stack[-1]
+        k = next(it, end)
+        if k is end: stack.pop(); continue
+        if el is not None:
+            r = run_of(k, pg)
+            if r is not None: out.append((r[0], r[2] if r[1] is None else None, el)); continue
+        if is_elem(k): stack.append((iter(kids(k)), k, pidx.get(k.Pg.objgen, pg) if '/Pg' in k else pg))
+    return out
+def _subtree_ogs(el):
+    out, stack = set(), [el]
+    while stack:
+        e = stack.pop()
+        if is_elem(e) and e.objgen not in out: out.add(e.objgen); stack += kids(e)
+    return out
+def _leftover_anchor(a, b):
+    """Where pages a..b (none of them tagged) go in reading order (H1): (host, the block they follow or None for the start
+    of host, the previous run's element, why not). The boundary in tree order where a run on the last tagged page before a
+    is directly followed by a run on the first tagged page after b, used only when there is exactly one, it lies between
+    two blocks, and the block before ends there and the block after begins there. No tagged page before: first in the
+    Document. Otherwise why says the place is not clear and nothing is tagged."""
+    runs = _tree_runs()
+    have = {r[0] for r in runs if r[0]}
+    P = max((p for p in have if p < a), default=None); N = min((p for p in have if p > b), default=None)
+    if P is None: return DOC, None, None, None
+    at = [i for i in range(len(runs)) if runs[i][0] == P and (runs[i + 1][0] == N if i + 1 < len(runs) else N is None)]
+    nxt = f'{PG(N)}' if N is not None else 'the end of the tags'
+    if len(at) != 1:
+        return None, None, None, (f'its place in the reading order is not clear: the tags go from {PG(P)} straight to {nxt} '
+                                  f'{"nowhere" if not at else f"in {len(at)} places"}')
+    i = at[0]; ei = runs[i][2]; Bi = block_of(ei)
+    Bj = block_of(runs[i + 1][2]) if i + 1 < len(runs) else None
+    if Bi is None or (Bj is not None and same(Bi, Bj)):
+        return None, None, None, f'its place in the reading order is not clear: one tag holds text from {PG(P)} and {nxt}'
+    si = _subtree_ogs(Bi)
+    if any(runs[k][2].objgen in si for k in range(i + 1, len(runs))):
+        return None, None, None, f'its place in the reading order is not clear: the tag that ends on {PG(P)} goes on later'
+    if Bj is not None:
+        sj = _subtree_ogs(Bj)
+        if any(runs[k][2].objgen in sj for k in range(0, i + 1)):
+            return None, None, None, f'its place in the reading order is not clear: the tag that starts on {nxt} starts earlier'
+    return parent_of[Bi.objgen], Bi, runs[i], None
+def _band_texts(q, band):
+    """The decoration lines in band ('top' or 'bottom') on page q, each without its folio (the page's label or number)."""
+    if q < 1 or q > len(pages): return set()
+    vt, vb = PL.pages[q - 1].vis[1], PL.pages[q - 1].vis[3]
+    cs = [c for c in PL.pages[q - 1].chars if c.get('tag') == 'Artifact' and c['text'].strip()
+          and ((c['top'] - vt < LT_TOP) if band == 'top' else (c['top'] - vt > (vb - vt) - LT_BOTTOM))]
+    return {_no_folio(_offpage_text(cs, seg), q) for seg in _offpage_lines(cs)}
+def _no_folio(text, q):
+    fol = {str(labels.get(q) or ''), str(q)} - {''}
+    return ' '.join(t for t in norm_ws(text).split(' ') if t and t not in fol)
+def _leftover_page(pno):
+    """Page pno's untagged text, read for the leftover-text step: {why} when the page is left as it is, else {ops, lines,
+    res}: the page's operators and its lines of untagged text, each {ops (operator indices), chars, top, bottom, x0, x1,
+    size, band, text}. Left (M2): text inside marked content that carries properties (ActualText, optional content), in
+    render mode 3 (a hidden OCR layer) or 7 (a clipping path), inside a form XObject, or operators and characters that
+    don't line up. Text outside the visible page area is left to the off-page step."""
+    page = pages[pno - 1]; chars = PL.pages[pno - 1].chars
+    ops = list(pikepdf.parse_content_stream(page)); res_ = _inherited(page, '/Resources') or pikepdf.Dictionary()
+    pos, op_chars, info, bad = [0], {}, {}, []
+    def walk(seq, resources, top, depth):
+        fonts = resources.get('/Font') or {}; xo = resources.get('/XObject') or {}
+        font, mode, gs, mc = None, 0, [], []
+        for idx, ins in enumerate(seq):
+            o = str(ins.operator); a = ins.operands
+            if o == 'q': gs.append((font, mode))
+            elif o == 'Q': font, mode = gs.pop() if gs else (font, mode)
+            elif o == 'Tf': font = fonts.get(str(a[0]))
+            elif o == 'Tr': mode = int(a[0])
+            elif o in ('BDC', 'BMC'):
+                p_ = tagfix.bdc_props(a, resources) if o == 'BDC' else None
+                mc.append((str(a[0]), p_ is not None and '/MCID' in p_, sorted(str(k) for k in p_.keys()) if isinstance(p_, pikepdf.Dictionary) else []))
+            elif o == 'EMC':
+                if mc: mc.pop()
+            elif o == 'Do':
+                x = xo.get(a[0])
+                if x is not None and str(x.get('/Subtype')) == '/Form':
+                    if depth >= 4: raise ValueError('forms nested too deeply')
+                    start = pos[0]; walk(list(pikepdf.parse_content_stream(x)), x.get('/Resources') or resources, False, depth + 1)
+                    if not any(t == '/Artifact' for t, _m, _p in mc) and any(
+                            chars[i]['text'].strip() and chars[i].get('mcid') is None and chars[i].get('tag') != 'Artifact' for i in range(start, pos[0])):
+                        bad.append('some of its untagged text is drawn inside a form XObject')
+            elif o in TEXT_OPS:
+                gb = _glyph_bytes(font)
+                if gb is None: raise ValueError('a font whose strings are not 1 or 2 bytes per glyph')
+                n = sum(len(s) for s in _shown(o, a)) // gb
+                take = list(range(pos[0], pos[0] + n)); pos[0] += n
+                if pos[0] > len(chars): raise ValueError('more glyphs than characters')
+                if top: op_chars[idx] = take; info[idx] = (list(mc), mode)
+    try:
+        walk(ops, res_, True, 0)
+        if pos[0] != len(chars): raise ValueError(f'{pos[0]} glyphs drawn, {len(chars)} characters read')
+    except Exception as e:
+        return {'why': f'its drawing operations and its characters do not line up ({e})'}
+    if bad: return {'why': bad[0]}
+    mb = [float(v) for v in page.mediabox]; cb = [float(v) for v in page.cropbox]
+    vx0, vx1 = max(cb[0], mb[0]) - mb[0], min(cb[2], mb[2]) - mb[0]
+    vt, vb = mb[3] - min(cb[3], mb[3]), mb[3] - max(cb[1], mb[1])
+    def off(c): return c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb
+    free, blank = [], []
+    for idx, take in op_chars.items():
+        mc, mode = info[idx]
+        if any(t == '/Artifact' for t, _m, _p in mc) or not take: continue
+        if any(m for _t, m, _p in mc): return {'why': 'part of the page is marked as tagged text'}
+        if mc:
+            t, _m, keys_ = mc[-1]
+            what = 'ActualText' if '/ActualText' in keys_ else 'optional content' if t == '/OC' or '/OC' in keys_ else f'{t.lstrip("/")} marks'
+            return {'why': f'some of its text is inside marked content that carries properties ({what}): marking it would change what is read'}
+        if mode == 3: return {'why': 'it has hidden text (render mode 3, an OCR layer): the page is a scan, not text to tag'}
+        if mode == 7: return {'why': 'some of its text is drawn as a clipping path (render mode 7)'}
+        vis = [i for i in take if chars[i]['text'].strip()]
+        if not vis: blank.append(idx); continue
+        o_ = [i for i in vis if off(chars[i])]
+        if o_ and len(o_) < len(vis): return {'why': 'one of its text operations draws both visible and off-page text'}
+        if o_: continue                                           # wholly off the page: the off-page step's
+        free.append(idx)
+    if not free: return {'why': None}
+    lines = []
+    for idx in free:                                          # an operation joins the line it overlaps, in content order
+        vis = [i for i in op_chars[idx] if chars[i]['text'].strip()]
+        t, b = min(chars[i]['top'] for i in vis), max(chars[i]['bottom'] for i in vis)
+        x0, x1 = min(chars[i]['x0'] for i in vis), max(chars[i]['x1'] for i in vis)
+        sz = max(float(chars[i].get('size') or 0) for i in vis)
+        hit = next((L for L in lines if min(b, L['bottom']) - max(t, L['top']) > 0.05
+                    and x0 < L['x1'] + 3 * max(sz, 1) and L['x0'] < x1 + 3 * max(sz, 1)), None)
+        if hit is None: lines.append({'ops': [idx], 'top': t, 'bottom': b, 'x0': x0, 'x1': x1, 'size': sz}); continue
+        hit['ops'].append(idx); hit['top'] = min(hit['top'], t); hit['bottom'] = max(hit['bottom'], b)
+        hit['x0'] = min(hit['x0'], x0); hit['x1'] = max(hit['x1'], x1); hit['size'] = max(hit['size'], sz)
+    for idx in blank:                                         # spaces drawn on their own: with the line they sit on
+        cs_ = [chars[i] for i in op_chars[idx]]
+        t, b = min(c['top'] for c in cs_), max(c['bottom'] for c in cs_)
+        hit = next((L for L in lines if min(b, L['bottom']) - max(t, L['top']) > 0.05), None)
+        (hit['ops'] if hit is not None else lines[-1]['ops']).append(idx)
+    pv = PL.pages[pno - 1].vis
+    def zone(L):
+        tt = L['top'] - pv[1]
+        return 'top' if tt < LT_TOP else 'bottom' if tt > (pv[3] - pv[1]) - LT_BOTTOM else None
+    # A line in a band is a head or a folio only when it stands apart from the text: more than a line's spacing (the page's
+    # usual distance from one line to the next) from the nearest line on the text's side. The first line of text often starts
+    # inside the 70 pt band; it stays text. Lines in the same band at the same height are one line (a folio and a running
+    # head far apart), so a line is never half decoration.
+    tops = sorted(L['top'] for L in lines)
+    steps_ = sorted(b_ - a_ for a_, b_ in zip(tops, tops[1:]) if b_ - a_ > 1)
+    pitch = steps_[(len(steps_) - 1) // 2] if steps_ else 12.0
+    by_top = sorted(lines, key=lambda L: L['top'])
+    for k, L in enumerate(by_top):
+        z = zone(L); L['band'] = None
+        if z == 'top':
+            nxt = next((M for M in by_top[k + 1:] if M['top'] > L['bottom']), None)
+            L['band'] = 'top' if nxt is None or nxt['top'] - L['bottom'] > min(pitch, 2 * max(L['size'], nxt['size'])) else None
+        elif z == 'bottom':
+            prv = next((M for M in reversed(by_top[:k]) if M['bottom'] < L['top']), None)
+            L['band'] = 'bottom' if prv is None or L['top'] - prv['bottom'] > min(pitch, 2 * max(L['size'], prv['size'])) else None
+    for z in ('top', 'bottom'):                               # one band line per height
+        bl = [L for L in lines if L['band'] == z]
+        for L in bl:
+            if L.get('gone'): continue
+            for M in bl:
+                if M is not L and not M.get('gone') and min(L['bottom'], M['bottom']) - max(L['top'], M['top']) > 0.05:
+                    L['ops'] += M['ops']; M['gone'] = True
+                    L['top'], L['bottom'] = min(L['top'], M['top']), max(L['bottom'], M['bottom'])
+                    L['x0'], L['x1'], L['size'] = min(L['x0'], M['x0']), max(L['x1'], M['x1']), max(L['size'], M['size'])
+    lines = [L for L in lines if not L.get('gone')]
+    for L in lines:
+        L['ops'].sort()
+        L['chars'] = [i for idx in L['ops'] for i in op_chars[idx]]
+        L['text'] = _offpage_text(chars, L['chars'])
+    lines.sort(key=lambda L: L['ops'][0])
+    for L in lines:     # its column's right edge, from the other lines beside it (None: no other line, so no evidence)
+        L['right'] = max((M['x1'] for M in lines if M is not L and M['band'] is None and M['x0'] < L['x1'] and L['x0'] < M['x1']),
+                         default=None) if L['band'] is None else None
+    return {'ops': ops, 'lines': lines, 'op_chars': op_chars, 'why': None}
+def op_leftover_text(_spec=None):
+    """Text the original leaves outside the tags (no marked content at all, not decoration), on a page where nothing else is
+    tagged: a page the publisher added after tagging (a copyright page, a corrected page). Tagged here with no AI, before
+    every other step, so the work order's text rules, the language step, the hyphens and the links read it as any text:
+      - only on the original (H3): intake's leftovers are the pipeline's own, and a hand edit is the person's to finish;
+      - each text operation becomes its own marked run; lines become paragraphs where a line ends short of its column's right
+        edge (op_adopt_orphans' rule); a paragraph runs on from one such page to the next, and from the tagged paragraph
+        before it, when the last line ran to the margin and the next one isn't indented;
+      - a line in the top or bottom band (H4) is a paragraph of its own, never joined, so a later text rule can hide it; it
+        is made decoration here only when its text, without the folio, is a decoration line on a page two before or after
+        (a running head), or it is the page's folio alone;
+      - the page group is placed at the one boundary in tree order between the tagged pages around it (H1), else left;
+      - no headings (checklist 7.4) and no images (8.1): a page with larger type is listed for a person, and images stay
+        as they are;
+      - pages left: part of the page tagged, text in marked content with properties, hidden or clipping text, text inside a
+        form (M2), a page the work order names in its untagged-text rules, a page that is a drawing (page_figure_check, L4).
+    Every page tagged or left is logged for review.md (M5)."""
+    res = log['leftover_text'] = {'role': ROLE, 'tagged': [], 'left': []}
+    if ROLE != 'original':
+        res['off'] = {None: 'no input role was given', 'intake': 'the input is intake\'s result: what it left untagged is the pipeline\'s own',
+                      'handedit': 'the input is a hand-edited PDF: what it leaves untagged is the person\'s to finish'}[ROLE]
+        return
+    named = set()
+    for rule in (wo.get('artifacts') or {}).get('untagged') or []:
+        try: named |= set(range(int(rule['pages'][0]), int(rule['pages'][1]) + 1))
+        except Exception: pass
+    cand = []
+    for pno in range(1, len(pages) + 1):
+        if not any(c['text'].strip() and c.get('mcid') is None and c.get('tag') != 'Artifact' for c in PL.pages[pno - 1].chars): continue
+        if pno in named: continue                                   # the work order's (pearl's blank-page notices)
+        pc = PL.pages[pno - 1]
+        if any(c.get('mcid') is not None for c in pc.chars + pc.images) or _page_inventory(pages[pno - 1])['mcid']:
+            res['left'].append({'page': pno, 'why': 'part of the page is tagged: where the rest goes in the reading order is for a person to decide'}); continue
+        why, _n = page_figure_check(pno)
+        if why is None: continue                                    # a drawing: fix_page_figures wraps it (L4)
+        got = _leftover_page(pno)
+        if got.get('why') is not None: res['left'].append({'page': pno, 'why': got['why']}); continue
+        if not got.get('lines'): continue
+        got['page'] = pno; cand.append(got)
+    groups = []
+    for g in cand:
+        if groups and groups[-1][-1]['page'] == g['page'] - 1: groups[-1].append(g)
+        else: groups.append([g])
+    for grp in groups:
+        reindex()
+        a, b = grp[0]['page'], grp[-1]['page']
+        host, after, prev_run, why = _leftover_anchor(a, b)
+        if why:
+            for g in grp: res['left'].append({'page': g['page'], 'why': why})
+            continue
+        _leftover_write(grp, host, after, prev_run, res)
+
+def _leftover_write(grp, host, after, prev_run, res):
+    """Marks and tags one group of consecutive leftover pages, placed after block `after` in host (None: first in host)."""
+    units, recs = [], []                     # units: [P being built: [(page, mcid)]]; band paragraphs are units of their own
+    joined_prev, last_body = None, None      # runs joined to the tagged paragraph before; the index of the last body unit
+    for gi, g in enumerate(grp):
+        pno, chars = g['page'], PL.pages[g['page'] - 1].chars
+        lines = g['lines']; body = [L for L in lines if L['band'] is None]
+        sizes = collections.Counter(round(float(chars[i].get('size') or 0), 1) for L in body for i in L['chars'] if chars[i]['text'].strip())
+        body_size = sizes.most_common(1)[0][0] if sizes else 0
+        left_x = min((L['x0'] for L in body), default=0)
+        rec = {'page': pno, 'label': labels.get(pno), 'chars': sum(1 for L in lines for i in L['chars'] if chars[i]['text'].strip()),
+               'paragraphs': 0, 'decoration': [], 'band_paragraphs': [], 'joined_previous': False, 'continues_on': None,
+               'larger_type': any(L['size'] > body_size * 1.15 for L in body)}
+        art_ops, p_ops, m_next = {}, {}, [0]
+        def run_of_line(L):
+            ms = []
+            for idx in L['ops']:
+                p_ops[idx] = m_next[0]; ms.append((pno, m_next[0])); m_next[0] += 1
+            return ms
+        page_units = []
+        for L in [L for L in lines if L['band'] == 'top'] + [L for L in lines if L['band'] == 'bottom']:
+            rest = _no_folio(L['text'], pno)
+            if not rest or rest in (_band_texts(pno - 2, L['band']) | _band_texts(pno + 2, L['band'])):
+                art_ops.update({idx: L['band'] for idx in L['ops']}); rec['decoration'].append(norm_ws(L['text']))
+            else:
+                rec['band_paragraphs'].append(norm_ws(L['text'])); page_units.append(('band-' + L['band'], run_of_line(L)))
+        paras, cur, prev = [], [], None
+        for L in body:
+            if prev is not None and prev['right'] is not None and prev['x1'] < prev['right'] - LT_SHORT: paras.append(cur); cur = []
+            cur += run_of_line(L); prev = L
+        if cur: paras.append(cur)
+        first_runs_on = body[0]['x0'] <= left_x + LT_INDENT if body else False
+        if paras:                         # cross-page joins read the lines outside the bands only (H4)
+            if gi == 0 and prev_run is not None and first_runs_on and _ran_to_margin(prev_run, after):
+                joined_prev = paras.pop(0); rec['joined_previous'] = True
+            elif gi > 0 and first_runs_on and last_body is not None and recs[-1].get('_ends_full'):
+                units[last_body][1].extend(paras.pop(0)); rec['joined_previous'] = True
+        rec['_ends_full'] = bool(body) and body[-1]['right'] is not None and body[-1]['x1'] >= body[-1]['right'] - LT_SHORT
+        top_units = [u for u in page_units if u[0] == 'band-top']; bot_units = [u for u in page_units if u[0] == 'band-bottom']
+        units += top_units + [('body', p) for p in paras]
+        if paras or (rec['joined_previous'] and gi > 0): last_body = len(units) - 1 if paras else last_body
+        units += bot_units
+        rec['paragraphs'] = len(paras) + len(top_units) + len(bot_units)
+        g['p_ops'], g['art_ops'], g['n_mcid'] = p_ops, art_ops, m_next[0]
+        recs.append(rec)
+    if recs and recs[-1].pop('_ends_full', False):
+        nxt = min((p for p in {r[0] for r in _tree_runs() if r[0]} if p > grp[-1]['page']), default=None)
+        if nxt is not None: recs[-1]['continues_on'] = nxt
+    for r in recs: r.pop('_ends_full', None)
+    where = 'start of the document' if after is None else (    # read before the join adds to it
+        f'"{norm_ws(elem_text(after))[-50:]}" ' + (f'on {PG(max(pp(after)))}' if pp(after) else '(page: not on this tag)'))
+    # write: each page's content, its index array, the elements, the reader's characters
+    elem_of = {}
+    new = []
+    for kind, ms in units:
+        pg0 = ms[0][0]
+        el = new_elem('P', host, [m if p == pg0 else mcr(p, m) for p, m in ms], pg=pg0)
+        new.append(el)
+        for k in ms: elem_of[k] = el
+    if joined_prev:
+        set_kids(after, kids(after) + [mcr(p, m) for p, m in joined_prev])
+        for k in joined_prev: elem_of[k] = after
+    for g in grp:
+        pno, page = g['page'], pages[g['page'] - 1]
+        props = {'top': pikepdf.Dictionary(Type=pikepdf.Name('/Pagination'), Subtype=pikepdf.Name('/Header')),
+                 'bottom': pikepdf.Dictionary(Type=pikepdf.Name('/Pagination'), Subtype=pikepdf.Name('/Footer'))}
+        out = []
+        for idx, ins in enumerate(g['ops']):
+            if idx in g['p_ops']:
+                out += [pikepdf.ContentStreamInstruction([pikepdf.Name('/P'), pikepdf.Dictionary(MCID=g['p_ops'][idx])], pikepdf.Operator('BDC')),
+                        ins, pikepdf.ContentStreamInstruction([], pikepdf.Operator('EMC'))]
+            elif idx in g['art_ops']:
+                out += [pikepdf.ContentStreamInstruction([pikepdf.Name('/Artifact'), props[g['art_ops'][idx]]], pikepdf.Operator('BDC')),
+                        ins, pikepdf.ContentStreamInstruction([], pikepdf.Operator('EMC'))]
+            else: out.append(ins)
+        page.obj.Contents = pdf.make_stream(pikepdf.unparse_content_stream(out))
+        arr = pt_arr(pno) if '/StructParents' in page.obj else None
+        if arr is None:
+            arr = pdf.make_indirect(pikepdf.Array()); page.obj.StructParents = pt_new_key(arr)
+        while len(arr) < g['n_mcid']: arr.append(None)
+        for idx, m in g['p_ops'].items(): arr[m] = elem_of[(pno, m)]
+        chars = PL.pages[pno - 1].chars
+        for idx, m in g['p_ops'].items():
+            for i in g['op_chars'][idx]: chars[i]['mcid'] = m; chars[i]['tag'] = 'P'; chars[i]['mcs'] = None
+        for idx in g['art_ops']:
+            for i in g['op_chars'][idx]: chars[i]['mcid'] = None; chars[i]['tag'] = 'Artifact'
+        RI.touch(pno)
+    ks = kids(host)
+    j = next((i for i, k in enumerate(ks) if same(k, after)), None) if after is not None else -1
+    set_kids(host, ks[:j + 1] + new + ks[j + 1:])
+    for el in new: _index_add(el, host)
+    if joined_prev: _index_add(after, parent_of[after.objgen])
+    index_fresh()
+    for k, r in enumerate(recs):                      # the group's later pages are read after the page before them
+        r['after'] = where if k == 0 else f'{PG(recs[k - 1]["page"])}'
+        res['tagged'].append(r)
+        ok('leftover text: untagged text on a page with no tags, tagged as paragraphs', r['paragraphs'])
+        if r['decoration']: ok('leftover text: running heads and folios made decoration', len(r['decoration']))
+def _ran_to_margin(prev_run, el):
+    """True when the tagged block el is a paragraph whose last line on the page of prev_run (outside the bands) runs to its
+    column's right edge: its paragraph goes on onto the next page."""
+    if el is None or mapped(S(el)) != 'P': return False
+    pno = prev_run[0]
+    if not pno: return False
+    pv = PL.pages[pno - 1].vis
+    def body(c): return pv[1] + LT_TOP <= c['top'] <= pv[3] - LT_BOTTOM and c['text'].strip()
+    own = [c for p_, sk, m in desc_runs(el, eff_pg.get(el.objgen)) if p_ == pno and sk is None for c in RI.chars(pno, m) if body(c)]
+    if not own: return False
+    last = max(own, key=lambda c: c['bottom'])
+    line = [c for c in own if min(c['bottom'], last['bottom']) - max(c['top'], last['top']) > 0.05]
+    x0, x1 = min(c['x0'] for c in line), max(c['x1'] for c in line)
+    # the column's edge from its other lines (a line is not its own margin): the tagged lines that overlap this one across
+    rows = collections.defaultdict(list)
+    for c in PL.pages[pno - 1].chars:
+        if c.get('mcid') is not None and body(c) and not min(c['bottom'], last['bottom']) - max(c['top'], last['top']) > 0.05:
+            rows[round(c['top'])].append(c)
+    edges = [max(c['x1'] for c in r) for r in rows.values() if min(c['x0'] for c in r) < x1 and x0 < max(c['x1'] for c in r)]
+    return bool(edges) and x1 >= max(edges) - LT_SHORT
 
 # ================================================================== orphans: real content adopted into the tree
 BLOCK_PARENTS = {'Document', 'Div', 'Sect', 'Art', 'Part', 'NonStruct', 'BlockQuote', 'Note'}
@@ -2389,6 +2744,9 @@ def describe_url_links(live):
         while blk is not None and blk.objgen in parent_of and mapped(S(blk)) in INLINE: blk = parent_of[blk.objgen]
         entry = {'page': pno, 'url': uri or cur.strip(), 'description': None}
         text = elem_text(blk) if blk is not None and blk.objgen in parent_of else ''
+        if text:                                      # #223: a page that draws no spaces (words placed apart): spaces from gaps
+            gt = elem_gaptext(blk)
+            if len(gt.split()) > 2 * len(text.split()): text = gt
         printed = ''.join(c['text'] for c in rect_chars(pno, a))
         hit = None
         def trim(u):                                  # a closing bracket the URL has no opening for belongs to the sentence
@@ -4226,22 +4584,27 @@ def _group_left(res_log):
     res_log['left'] = [x for x in res_log['left'] if 'font_objects' in x] + [{'font': f, 'why': w, 'font_objects': n} for (f, w), n in c.items()]
 
 # ================================================================== always, last: the tag-tree index matches the tree
-def fix_parenttree():
-    reindex()
+def pt_new_key(value):
+    """A new key in the tag-tree index (ParentTree) holding value, after every key in use; returns the key. Shared by
+    fix_parenttree and the leftover-text step (#223), which gives a page its first index array."""
     def keys(node, acc):
         if '/Nums' in node: acc += [int(node.Nums[j]) for j in range(0, len(node.Nums), 2)]
         for k in node.get('/Kids') or []: keys(k, acc)
         return acc
-    def new_key(value):
-        key = max([int(st.get('/ParentTreeNextKey', 0))] + [k + 1 for k in keys(st.ParentTree, [])])
-        node = st.ParentTree; path = [node]
-        while '/Kids' in node and len(node.Kids): node = node.Kids[len(node.Kids) - 1]; path.append(node)
-        if '/Nums' not in node: node.Nums = pikepdf.Array()
-        node.Nums.append(key); node.Nums.append(value)
-        for n in path:
-            if '/Limits' in n: n.Limits = pikepdf.Array([n.Limits[0], key])
-        st.ParentTreeNextKey = key + 1
-        return key
+    if '/ParentTree' not in st: st.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=pikepdf.Array()))
+    key = max([int(st.get('/ParentTreeNextKey', 0))] + [k + 1 for k in keys(st.ParentTree, [])])
+    node = st.ParentTree; path = [node]
+    while '/Kids' in node and len(node.Kids): node = node.Kids[len(node.Kids) - 1]; path.append(node)
+    if '/Nums' not in node: node.Nums = pikepdf.Array()
+    node.Nums.append(key); node.Nums.append(value)
+    for n in path:
+        if '/Limits' in n: n.Limits = pikepdf.Array([n.Limits[0], key])
+    st.ParentTreeNextKey = key + 1
+    _NTC.pop(st.ParentTree.objgen, None)              # nt_find's map of the tree: made again on next use
+    return key
+def fix_parenttree():
+    reindex()
+    new_key = pt_new_key
     by_page = collections.defaultdict(list)
     for (pg, m), el in owner.items():
         if pg: by_page[pg].append((m, el))
@@ -6630,7 +6993,7 @@ def fix_backmatter():
     res['seconds'] = round(time.time() - t0, 2)
 
 # ================================================================== run, in a fixed order
-STEPS = [('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
+STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
          ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
          ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
@@ -6640,7 +7003,7 @@ wo.setdefault('links', {})                 # links are always tied to their text
 for fn in (fix_root, fix_flags):
     try: fn()
     except Exception as e: log['failed'].append({'op': fn.__name__, 'error': f'{type(e).__name__}: {e}'[:300]})
-ALWAYS = {'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
+ALWAYS = {'leftover_text', 'offpage', 'list_rule', 'language', 'hyphens', 'spoken_words', 'split_words', 'ocr_corrections'}    # mechanical: run whether or not the work order asks (#176: hyphens; #210: a person's corrections, from APPLY_OCR_CORRECTIONS)
 ON_UNLESS_FALSE = {'fix_figure_order'}            # runs unless the work order turns it off for this book (false)
 if wo.get('fix_figure_order') is False: log['figure_order_off'] = True
 def trial_stop(mode):

@@ -279,6 +279,31 @@ def page_figure_line(w, alt, pg):
     return (f'- {pg(w["page"])}: ' + ('read first in the document. ' if w['after'] == 'start of the document' else f'read after {w["after"]}. ')
             + (f'{n:,} printed {"character" if n == 1 else "characters"} on this page {"is" if n == 1 else "are"} read only through the alt text. ' if n else '')
             + (f'Alt text from the AI: "{alt}"' if alt else f'**{pg(w["page"])} is a figure wrap. Write the alt text.**'))
+LEFTOVER_LISTED = 30
+def leftover_lines(lft, pg):
+    """review.md's lines for apply.py's leftover-text step (#223, review 02 M5): one per page it tagged, with where it is
+    read, the lines made decoration, the paragraphs joined or split at a page break, and larger type; one per page it left,
+    with the reason."""
+    L = ['Text with no tags at all, on pages where nothing else is tagged (often a page added after the book was tagged). '
+         'The pipeline tagged it as paragraphs, with no AI and no change to the page. Check where each page is read, and '
+         'whether any line should be a heading.', '']
+    for r in lft.get('tagged') or []:
+        n = r.get('paragraphs') or 0
+        s = (f'- {pg(r["page"])}: {r.get("chars", 0):,} characters tagged as {n} {"paragraph" if n == 1 else "paragraphs"}, '
+             + ('read first in the document.' if r.get('after') == 'start of the document' else f'read after {r.get("after")}.'))
+        if r.get('joined_previous'): s += ' Its first paragraph continues the paragraph before it.'
+        if r.get('decoration'): s += ' Made decoration (running head or page number): ' + '; '.join(f'"{t}"' for t in r['decoration']) + '.'
+        if r.get('band_paragraphs'): s += (' Kept as a paragraph of its own at the top or bottom of the page: '
+                                          + '; '.join(f'"{t}"' for t in r['band_paragraphs']) + '.')
+        if r.get('continues_on'): s += (f' Its last paragraph continues on {pg(r["continues_on"])} in the publisher\'s own tags, '
+                                        'so it is split at the page break.')
+        if r.get('larger_type'): s += ' **Some lines are in larger type: heading levels on this page were not decided.**'
+        L.append(s)
+    left = lft.get('left') or []
+    for r in left[:LEFTOVER_LISTED]:
+        L.append(f'- {pg(r["page"])}: **left untagged**: {r["why"]}.')
+    if len(left) > LEFTOVER_LISTED: L.append(f'- {len(left) - LEFTOVER_LISTED:,} more pages left untagged (the record lists them).')
+    return L
 def hyphen_line(h, vh):
     """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
     A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check")."""
@@ -310,6 +335,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's, as spoken text
+              **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
               **({'actual_text_checked': log['actual_text_checked']} if log.get('actual_text_checked') else {}),
@@ -1023,6 +1049,10 @@ if pfw_wrapped or pfw_left:
     for x in by_page(pfw_left):
         L.append(f'- {pg(x["page"])}: not wrapped, left as it is ({x["why"]}).')
     L.append('')
+lft = log.get('leftover_text') or {}
+if lft.get('tagged') or lft.get('left'):
+    n += 1; L += [f'### {n}. Text the original left outside the tags ({len(lft.get("tagged") or []) + len(lft.get("left") or [])} pages)', '']
+    L += leftover_lines(lft, pg) + ['']
 alts = wo.get('alt', [])
 if alts:
     n += 1; L += [f'### {n}. Alt text written or changed {BY_AI} ({len(alts)})', '', '| Page | Before | After |', '|---|---|---|']

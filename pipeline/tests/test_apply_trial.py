@@ -138,5 +138,5 @@ def test_run_apply_passes_the_trial_and_only_dry_run_asks_for_one(tmp_path, monk
         assert '--trial' not in text, f
     assert 'trial' not in inspect.getsource(core.draft_pdf)
     calls = [l.strip() for l in inspect.getsource(core).splitlines() if 'run_apply(' in l and 'def run_apply' not in l]
-    assert [c for c in calls if 'trial=' in c] == ["code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves')"], calls
+    assert [c for c in calls if 'trial=' in c] == ["code, log = run_apply(pdf, run_wo, os.path.join(tmp, 'out.pdf'), trial='lang' if trial_lp is not None else 'moves', role=role)"], calls
     assert "trial='lang' if trial_lp is not None else 'moves'" in inspect.getsource(core.dry_run)   # the choice is hashed into dryrun_key()

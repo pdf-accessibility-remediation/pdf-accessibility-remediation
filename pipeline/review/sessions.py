@@ -784,7 +784,7 @@ def reapply(R, s, pdf=None, say=say_):
     fixes = {'APPLY_OCR_CORRECTIONS': ij if O.corrections(intake) else ''}   # #210: a person's corrections of the OCR text, as spoken text
     from lib import inputrole                      # #223 (review 02 H2): what the input is, from sha256 (none: the role is left out)
     role = inputrole.of_run(R, inp)
-    t['4/5 apply (no model)'] = _run(['apply.py', inp, os.path.join(W, 'workorder.json'), os.path.join(W, out)], say, 'apply (no model)',
+    t['4/5 apply (no model)'] = _run(['apply.py', inp, os.path.join(W, 'workorder.json'), os.path.join(W, out)] + ([f'--role={role}'] if role else []), say, 'apply (no model)',
                                      env={'APPLY_CJK_CHECKED': ','.join(map(str, checked)), **fixes})
     t['4/5 verify (no model)'] = _run(['verify.py', inp, os.path.join(W, out)] + ([f'--role={role}'] if role else []), say,
                                       'verify (no model)', quiet=True)
