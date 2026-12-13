@@ -646,13 +646,22 @@ def intake_rows():
     return rows
 ofp = log.get('offpage') or {}
 fpr = run.get('figure_passes') or {}                  # figure requests past the first (issue #63): absent on single-request runs
+UST, UWHY = G0.untagged_state(record)                 # #223 A4: whose untagged content it is (lib/glance.py untagged_state)
+UWHO = 'the edited PDF' if (ver.get('input') or {}).get('role') == 'handedit' else 'the original'
+def untagged_detail(counts):
+    """The row's detail: what is untagged, opened by whose it is, ending with whether anything was damaged."""
+    where = pgs([p for p, _ in uo.get('top_pages') or [] if isinstance(p, int)])
+    if UST == 'input': return f'Not met by {UWHO}: {counts}' + (f' on {where}' if where else '') + '. Nothing was damaged.'
+    if UST == 'not checked': return f'Not checked: {counts}. {UWHY[0].upper() + UWHY[1:]}.'
+    if UST == 'failed': return f'Failed: {counts}' + (f' on {where}' if where else '') + f' ({UWHY}).'
+    return counts
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver.get("pixel_pages_differing") or [])} pages differ'),
     ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver.get("text_pages_changed") or [])} pages changed'),
-    ('All content tagged or marked as decoration', ok(ver.get('untagged_chars') == 0 and not uo.get('total') and not ver_lang.get('not_in_tree')),
-     f'{ver["untagged_chars"] if ver.get("untagged_chars") is not None else "not counted"} untagged characters · {uo["total"] if uo.get("total") is not None else "not counted"} untagged object{"" if uo.get("total") == 1 else "s"}'
+    ('All content tagged or marked as decoration', ok(UST == 'ok'),
+     untagged_detail(f'{ver["untagged_chars"] if ver.get("untagged_chars") is not None else "not counted"} untagged characters · {uo["total"] if uo.get("total") is not None else "not counted"} untagged object{"" if uo.get("total") == 1 else "s"}'
      + (' (' + ', '.join(f'{v} {k}' for k, v in (uo.get('by_kind') or {}).items()) + ')' if uo.get('total') else '')
-     + (f' · {ver_lang["not_in_tree"]:,} language tag{"" if ver_lang["not_in_tree"] == 1 else "s"} not in the tag tree' if ver_lang.get('not_in_tree') else '')),
+     + (f' · {ver_lang["not_in_tree"]:,} language tag{"" if ver_lang["not_in_tree"] == 1 else "s"} not in the tag tree' if ver_lang.get('not_in_tree') else ''))),
     ('Untagged paths: none left', ok(n_paths == 0),
      f'{n_paths} untagged paths' + (f' · {pl["artifacted"]} rules, borders and lines marked as decoration by this run' if pl.get('artifacted') else '')
      + ('; left: ' + '; '.join(f'{c} {w.split(":")[0]}' for w, c in (pl.get('left') or {}).items()) if pl.get('left') else '')),
@@ -1206,7 +1215,8 @@ if uc:
           f'{len(uc)} pages had text outside the tag tree: {tot.get("orphan", 0)} orphan runs (marked, but no tag owns them) and '
           f'{tot.get("untagged", 0)} untagged runs. Running heads and page numbers among them can be hidden as decoration; real content '
           f'must be added to the tag tree by a person. After this run: {nc(ver.get("untagged_chars"))} untagged characters, '
-          f'{nc(t.get("content_mcids_not_in_tree"))} orphan runs remain.', '', line('Pages: ' + page_ranges([x['page'] if isinstance(x, dict) else int(x.split('|')[0]) for x in uc]),
+          f'{nc(t.get("content_mcids_not_in_tree"))} orphan runs remain'
+          + {'input': f': not met by {UWHO}; nothing was damaged.', 'failed': f': failed ({UWHY}).', 'not checked': f': not checked ({UWHY}).'}.get(UST, '.'), '', line('Pages: ' + page_ranges([x['page'] if isinstance(x, dict) else int(x.split('|')[0]) for x in uc]),
                pages=[x['page'] if isinstance(x, dict) else int(x.split('|')[0]) for x in uc]), '']
 art = wo.get('artifacts', {})
 if art.get('elements') or art.get('text_rules') or art.get('untagged'):

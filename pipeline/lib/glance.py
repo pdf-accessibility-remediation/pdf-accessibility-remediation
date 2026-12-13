@@ -210,16 +210,81 @@ def held_back_reason(hb):
     return 'more than the limit for language suggestions'
 def ship_name(s): return SHIP_NAMES.get(s['what'], s['what'])
 
+UNTAGGED = 'all content tagged or decoration'        # the one damage check A4 gives states (SAFETY's label)
+NOT_CHECKED_UNTAGGED = 'this run was made before the check compared the result with its input; run the book again to check it'
+def untagged_state(record):
+    """#223 A4 (review 04 N3): the state of "All content tagged or marked as decoration", from the record's verify fields.
+    (state, why): 'ok' nothing is untagged, whatever the input; 'not checked' something is untagged but the run was made
+    before verify compared the result with its input (no verify.input); 'failed' the run itself left text or objects
+    untagged, a language tag is outside the tree, the input's role or sha256 is not the file the pipeline worked on (the
+    role must agree with the record: intake when intake made the PDF, handedit when the record has hand_edit, else
+    original; the sha256 is document.pipeline_input's, else document's), or intake's own result has anything untagged;
+    'input' what is untagged is the input's own (the original, or the person's edited PDF): not met, nothing damaged."""
+    doc, ve = record.get('document') or {}, record.get('verify') or {}
+    uo, lang = ve.get('untagged_objects') or {}, ve.get('language') or {}
+    if ve.get('untagged_chars') == 0 and not uo.get('total') and not lang.get('not_in_tree'): return 'ok', None
+    inp = ve.get('input')
+    if not isinstance(inp, dict): return 'not checked', NOT_CHECKED_UNTAGGED
+    want = ('intake' if ((record.get('intake') or {}).get('result') or {}).get('pdf') else
+            'handedit' if record.get('hand_edit') else 'original')
+    if inp.get('role') != want:
+        return 'failed', f'the run was checked as {"a run with no input role" if not inp.get("role") else "made from " + ROLE_WORDS.get(inp["role"], inp["role"])}, but it was made from {ROLE_WORDS[want]}'
+    if inp.get('sha256') != ((doc.get('pipeline_input') or {}).get('sha256') or doc.get('sha256')):
+        return 'failed', 'the file checked is not the file the pipeline worked on'
+    add = ve.get('untagged_added')
+    if not isinstance(add, dict) or add.get('chars') is None: return 'failed', 'what this run left untagged was not counted'
+    if add.get('chars') or add.get('objects') or add.get('orphan_runs'): return 'failed', 'this run left text or objects untagged'
+    if lang.get('not_in_tree'): return 'failed', 'language tags outside the tag tree'
+    if ve.get('untagged_chars') is None: return 'failed', 'untagged characters were not counted'
+    if want == 'intake': return 'failed', "text or objects are untagged in intake's own result"
+    return 'input', None
+ROLE_WORDS = {'original': 'the original PDF', 'intake': "intake's tagged PDF", 'handedit': 'a hand-edited PDF'}
+def untagged_detail(record, labels=None):
+    """'input' state's words for the Safety Checks line: what the input leaves untagged, where; nothing damaged."""
+    ve = record.get('verify') or {}; uo = ve.get('untagged_objects') or {}
+    who = 'the edited PDF' if ((ve.get('input') or {}).get('role')) == 'handedit' else 'the original'
+    n, o = ve.get('untagged_chars') or 0, uo.get('total') or 0
+    what = ' and '.join(x for x in [f'{n:,} character{"" if n == 1 else "s"}' if n else None,
+                                    f'{o:,} object{"" if o == 1 else "s"}' if o else None] if x)
+    ps = sorted(p for p, _ in uo.get('top_pages') or [] if isinstance(p, int))
+    return f'{who} leaves {what} untagged{" on " + pages_text(ps, labels) if ps else ""}; nothing was damaged'
 def safety_line(five):
     """(ok, text) of the Safety Checks line from the five damage checks: ok only when all five are there and OK. A run made
     before some of them existed has fewer: "Not Checked", never Failed (nothing failed) and never OK (fail closed). The
-    Safety card and summary.html follow the same rule (safety_ok)."""
+    Safety card and summary.html follow the same rule (safety_ok). #223 A4: an entry with `state` is not a failure:
+    'not checked' (made before verify compared the result with its input) gives "Not Checked", 'input' (what is untagged
+    is the input's own) "Not Met"; any entry failing without a state gives "Failed", which comes first."""
     want = [label for _, label in SAFETY]
-    bad = [x['what'] for x in five if not x['ok']]
-    if bad: return False, f'Failed ({", ".join(bad)})'
+    bad = [x for x in five if not x['ok']]
+    failed = [x['what'] for x in bad if not x.get('state')]
+    if failed: return False, f'Failed ({", ".join(failed)})'
+    nc = [x for x in bad if x.get('state') == 'not checked']
+    if nc: return False, f'Not Checked ({nc[0].get("detail") or NOT_CHECKED_UNTAGGED})'
+    if bad: return False, f'Not Met ({bad[0].get("detail") or "something the input left is untagged; nothing was damaged"})'
     if sorted(x['what'] for x in five) != sorted(want):
         return False, f'Not Checked (only {len(five)} of the {len(want)} checks were recorded for this run)'
     return True, 'Passed'
+def safety_worse(child, parent):
+    """#223 A4 (review 04 N3): the damage checks a hand edit's run (record `child`) does worse than its parent's run
+    (`parent`): a check not OK in any state where the parent's was OK; a "not met" check is not worse than the parent's
+    "not met", a failed or not-checked one is. A check that already failed in the parent is not worse."""
+    def entries(r): return {x['what']: untagged_entry(x, r) for x in (r.get('glance') or {}).get('safety') or [] if x.get('what') != SAFETY_VERA}
+    was = entries(parent)
+    out = []
+    for what, x in entries(child).items():
+        p = was.get(what)
+        if x.get('ok') is not False: continue
+        if p is None or p.get('ok') is not False: out.append(what)        # the parent passed it, or never recorded it
+        elif p.get('state') == 'input' and x.get('state') != 'input': out.append(what)
+    return out
+def untagged_entry(e, record, labels=None):
+    """The stored "all content tagged or decoration" entry with A4's state worked out from the record, when it has none
+    (a glance stored before A4, or made in glance()): 'not checked' or 'input' with its detail; a failure stays one."""
+    if e.get('what') != UNTAGGED or e.get('ok') or e.get('state'): return e
+    st, why = untagged_state(record)
+    if st == 'not checked': return dict(e, state='not checked', detail=why)
+    if st == 'input': return dict(e, state='input', detail=untagged_detail(record, labels))
+    return e
 GATE_ROWS = {'OCR text reviewed by a person', 'Work order reviewed by a person before it was applied'}
 META = {'schema', 'source', 'decided_by', 'notes_for_reviewer', 'deferrals', 'reviewed_by'}
 # the executor's own fixes (applied whatever the work order says): change-label prefix → what the dashboard calls it
@@ -310,7 +375,7 @@ def with_release(g, record, release=None, cur=None):
     from lib import release as REL
     rel = release if release is not None else REL.empty()
     cur = cur or (record.get('document') or {}).get('output_sha256')
-    five = [x for x in g.get('safety') or [] if x.get('what') != SAFETY_VERA]
+    five = [untagged_entry(x, record) for x in g.get('safety') or [] if x.get('what') != SAFETY_VERA]   # A4: a stored entry keeps its state
     ship = []
     for s in g['ship']:
         if s['what'] not in SHIP_BASE: continue
@@ -431,7 +496,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         newly = sorted([k for k in wv if k not in brules] + [k for k in wv if k in brules and wv[k]['failed'] > brules[k]['failed']])
         vera_safe = {'what': SAFETY_VERA, 'ok': not newly}
     else: newly, vera_safe = None, {'what': SAFETY_VERA, 'ok': False, 'state': 'not checked', 'detail': 'veraPDF did not run on both files'}
-    saf = [{'what': label, 'ok': byname[name]['ok']} for name, label in SAFETY if name in byname]   # the five damage checks only
+    saf = [untagged_entry({'what': label, 'ok': byname[name]['ok']}, record, labels) for name, label in SAFETY if name in byname]   # the five damage checks only
     saf_ok = safety_line(saf)[0]                                   # the line, the Safety card and summary.html: one rule
     lang_ok, lang_txt = language_line(record)
     ship = [{'what': 'Work order approved on the review page', 'ok': wo_ok, 'text': wo_txt},
@@ -454,7 +519,11 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         if r['ok'] or r['name'] in POINTER_ROWS: continue
         n_check += 1; name, det = r['name'], r['detail']; rowname = name
         found = [int(x) for x in re.findall(r'PDF (\d+)', det)]
-        if name in dict(SAFETY): add(0, 'safety', f'{name}: {det}', found, None, find=f'| {name} |', key=f'check:{name}')
+        if name in dict(SAFETY):
+            st_ = next((x.get('state') for x in saf if x['what'] == dict(SAFETY)[name]), None)
+            if st_:          # A4: not met by the input, or not checked: for a person (rank 1, yellow pages), not damage
+                add(1, 'check', f'{name}: {det}', found, None, find=f'| {name} |', key=f'check:{name}')
+            else: add(0, 'safety', f'{name}: {det}', found, None, find=f'| {name} |', key=f'check:{name}')
         elif name == 'veraPDF: no rule newly failing or failing more often':   # a safety issue only when the WCAG-only check fails
             # a finding, not a safety check (2026-10-31): first among rank 1 when a WCAG rule regressed or veraPDF did not run
             # on both files; an ordinary check when only PDF/UA-only rules regressed. A CHECK row: counted once, in check_rows
@@ -605,7 +674,10 @@ def glance_md(g, html_name='review.html', top=5):
     L.append('**Ready to ship?**')                        # the status line above carries the answer (2026-10-31)
     L += [f'- {"✓ " if s["ok"] is True else ""}{ship_name(s)}: {s["text"]}' for s in g['ship']] + ['']
     if g['safety']:
-        L.append('**Safety checks:** ' + ' · '.join(f'OK ✔ {x["what"]}' if x['ok'] else f'FAILED ✘ {x["what"]}' for x in g['safety']) + '  ')
+        # #223 A4: the input's own untagged content is "NOT MET" and a check this run could not make "NOT CHECKED", as on
+        # the report page's fold; "FAILED ✘" only for a check that failed
+        mark = lambda x: 'OK ✔' if x['ok'] else {'input': 'NOT MET', 'not checked': 'NOT CHECKED'}.get(x.get('state'), 'FAILED ✘')
+        L.append('**Safety checks:** ' + ' · '.join(f'{mark(x)} {x["what"]}' for x in g['safety']) + '  ')
     np_ = g['needs_person']
     L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} deferred by the executor · '
              f'{np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"}'

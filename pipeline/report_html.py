@@ -618,7 +618,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     np_, ad, vg = g['needs_person'], g['ai_decisions'], g['verapdf']
     saf = sorted(g['safety'], key=lambda x: x['ok']); saf_bad = [x for x in saf if not x['ok']]
     safety_fold = (f'<details class="fold{"" if saf_bad else " plain"}"{" open" if saf_bad else ""}><summary>The {len(saf)} Safety Checks</summary><ul class="checks">'
-                   + ''.join(f'<li>{"OK ✔" if x["ok"] else "<strong>NOT CHECKED</strong>" if x.get("state") == "not checked" else "<strong>FAILED ✘</strong>"} {E(x["what"])}'
+                   + ''.join(f'<li>{"OK ✔" if x["ok"] else "<strong>NOT CHECKED</strong>" if x.get("state") == "not checked" else "<strong>NOT MET</strong>" if x.get("state") == "input" else "<strong>FAILED ✘</strong>"} {E(x["what"])}'
                              + (f' ({E(x["detail"])})' if x.get('detail') else '') + '</li>' for x in saf) + '</ul></details>') if saf else ''
     sst = safety_state(g)
     looked = G.needs_looked_text(g)                         # "What Needs a Person" in this version's evaluation (2026-10-31)
@@ -924,10 +924,15 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     return out
 
 def safety_state(g):
-    """'ok', 'failed' (a check that is present failed) or 'not checked' (none failed, but the run recorded fewer than the
-    five checks, none at all included): the same rule as glance.safety_line() (review 16 J3)."""
+    """'ok', 'failed' (a check that is present failed), 'not met' (#223 A4: the only failing check is "all content tagged
+    or decoration", and what is untagged is the input's own) or 'not checked' (none failed, but the run recorded fewer than
+    the five checks, none at all included, or was made before verify compared the result with its input): the same rule
+    as glance.safety_line() (review 16 J3; review 04 N3)."""
     if g.get('safety_ok'): return 'ok'
-    return 'failed' if any(not x['ok'] for x in g.get('safety') or []) else 'not checked'
+    bad = [x for x in g.get('safety') or [] if not x['ok']]
+    if any(not x.get('state') for x in bad): return 'failed'
+    if any(x.get('state') == 'not checked' for x in bad): return 'not checked'
+    return 'not met' if bad else 'not checked'
 
 _BATCH_LOCKS, _BATCH_LOCKS_LOCK = {}, threading.Lock()
 def summary_html(Bdir):
@@ -987,6 +992,7 @@ def _summary_html(Bdir):
          f'<strong>Pending Evaluation:</strong> {sum(1 for r in rows if r.get("st") == "Pending Evaluation")} · of {len(rows)} books · '
          f'<strong>Needs a person:</strong> {sum(r.get("needs") or 0 for r in rows):,} items · '
          f'<strong>Safety checks failed:</strong> {sum(1 for r in rows if r["done"] and r["safety"] == "failed")} books'
+         + (f' · not met: {nm_} books' if (nm_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not met')) else '')
          + (f' · not checked: {nc_} books' if (nc_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not checked')) else '') + '</p>',
          '<p class="note">Sorted by "Needs a person", most work first. Automated checks are evidence, not sign-off.</p>',
          '<div class="tw"><table id="books"><thead><tr>' + ''.join(f'<th scope="col"{" class=\"num\"" if n else ""} data-k="{k}"{" aria-sort=\"descending\"" if k == "needs" else ""}>{E(t)}</th>'
@@ -1001,8 +1007,8 @@ def _summary_html(Bdir):
                  f'<br><span class="note">{r["np"]["ai_deferrals"]} AI · {r["np"]["executor_deferrals"]} executor · {r["np"]["check_rows"]} automated check{"" if r["np"]["check_rows"] == 1 else "s"}'
                  + (f' · {r["np"]["language_unplaced"]} language tag{"" if r["np"]["language_unplaced"] == 1 else "s"} not placed' if r['np'].get('language_unplaced') else '') + '</span></td>'
                  f'<td class="num" data-v="{r["ai"]}">{r["ai"]:,}</td>'
-                 f'<td data-v="{ {"ok": 2, "not checked": 1}.get(r["safety"], 0)}"><span class="tag {"ok" if r["safety"] == "ok" else "safety" if r["safety"] == "failed" else ""}">'
-                 f'{ {"ok": "OK", "failed": "Failed"}.get(r["safety"], "Not checked")}</span></td>'
+                 f'<td data-v="{ {"ok": 3, "not met": 2, "not checked": 1}.get(r["safety"], 0)}"><span class="tag {"ok" if r["safety"] == "ok" else "safety" if r["safety"] == "failed" else ""}">'
+                 f'{ {"ok": "OK", "failed": "Failed", "not met": "Not Met"}.get(r["safety"], "Not Checked")}</span></td>'
                  f'<td class="num" data-v="{r["va"] if r["va"] is not None else -1}">' + (f'{r["vb"] if r["vb"] is not None else "–"} → {r["va"]}' if r['va'] is not None else 'not run')
                  + (f' <strong>({r["new"]} new)</strong>' if r['new'] else '') + '</td>'
                  f'<td class="num" data-v="{r["cost"] or 0}">' + (f'{origin.money(r["cost"])}<br><span class="note">{origin.money(r["cost"] / r["pages"])} per page</span>'

@@ -201,7 +201,7 @@ const edited = r => !(r.edited && r.edited.length) ? '' : '<br><span class="pp-n
 const BUSY = new Set(['estimating', 'running']);                // #203: phases with a job of this batch running
 function dash(s) {                                               // the batch dashboard (P8): blank result columns until a PDF is applied
   const rs = s.dashboard || []; if (!rs.length) return '';
-  const SAFE = { ok: 'OK', failed: 'Failed', 'not checked': 'Not Checked' };
+  const SAFE = { ok: 'OK', failed: 'Failed', 'not met': 'Not Met', 'not checked': 'Not Checked' };   // #223 A4: report_html.safety_state
   const keep = new Set([...document.querySelectorAll('input[name=trash-pdf]:checked')].map(x => x.value));   // a redraw keeps the ticks
   let h = '<h3 id="bt-dash-h">Batch Dashboard</h3><div class="pp-tw" tabindex="0" role="region" aria-labelledby="bt-dash-h"><table class="hm-t bt-dash"><thead><tr>' +
     ['Select', 'PDF', 'Status', 'Needs a Person', 'AI Decisions', 'Safety', 'veraPDF (WCAG Rules)', 'AI Cost', 'Pages'].map(x => '<th scope="col">' + x + '</th>').join('') + '</tr></thead><tbody>';
