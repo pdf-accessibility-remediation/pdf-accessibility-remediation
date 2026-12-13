@@ -50,7 +50,7 @@ def original_shas(R):
     src = (_load(os.path.join(R, 'review_stop.json')) or {}).get('src')
     if src and os.path.isfile(src):
         try: out.add(sha256_file(src))
-        except OSError: pass
+        except OSError: pass        # unreadable now: the recorded sha256s still name the original
     return out - {None, ''}
 
 def handedit_shas(R):
@@ -71,11 +71,11 @@ def of_run(R, pdf):
     if os.path.isfile(p):
         try:
             if sha256_file(p) == s: return 'intake'
-        except OSError: pass
+        except OSError: pass        # unreadable: not intake's file, the next candidates decide
     if s in handedit_shas(R): return 'handedit'
     p = os.path.join(R, '_handedit', 'input.pdf')
     if os.path.isfile(p):
         try:
             if sha256_file(p) == s: return 'handedit'
-        except OSError: pass
+        except OSError: pass        # unreadable: the original's recorded sha256s decide
     return 'original' if s in original_shas(R) else None

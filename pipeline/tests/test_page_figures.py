@@ -75,7 +75,7 @@ def test_apply_wraps_the_map_counts_its_printed_text_and_leaves_the_text_pages(t
     wo.write_text(json.dumps({'page_figures': [{'page': 2, 'alt': 'A map.'}, {'page': 3, 'alt': 'x'}, {'page': 4, 'alt': 'y'}]}))
     out = tmp_path / 'out.pdf'
     run('apply.py', src, wo, out)
-    log = json.load(open(str(out) + '.log.json'))
+    with open(str(out) + '.log.json', encoding='utf-8') as f: log = json.load(f)
     pf = log['page_figures']
     assert [(w['page'], w['printed_chars']) for w in pf['wrapped']] == [(2, 5)]
     assert {x['page']: x['why'] for x in pf['left']} == {3: '15 of 15 printed characters lie outside the drawing: a page of text, not a figure',
@@ -88,11 +88,11 @@ def test_the_audit_offers_the_ai_only_the_drawing(tmp_path):
     a = tmp_path / 'audit'
     subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(a)], env=dict(os.environ, VERAPDF='off'),
                    capture_output=True, text=True, cwd=PIPE, check=True)
-    assert [p['page'] for p in json.load(open(a / 'digest.json'))['page_figures']] == [2]
+    assert [p['page'] for p in json.loads((a / 'digest.json').read_text(encoding='utf-8'))['page_figures']] == [2]
 
 
 def _page_figure_line():
-    src = open(os.path.join(PIPE, 'report.py'), encoding='utf-8').read()
+    with open(os.path.join(PIPE, 'report.py'), encoding='utf-8') as f: src = f.read()
     ns = {}
     for node in ast.parse(src).body:
         if isinstance(node, ast.FunctionDef) and node.name == 'page_figure_line':

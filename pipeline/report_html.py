@@ -19,7 +19,9 @@ from lib import todo as TD  # noqa: E402   (#223: the "To-Do" steps)
 from lib.titles import title_case as TC  # noqa: E402   (headings, toggles, column headers, card titles: Title Case)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PALETTE = open(os.path.join(HERE, 'review', 'palette.css'), encoding='utf-8').read()
+def _css(name):
+    with open(os.path.join(HERE, 'review', name), encoding='utf-8') as f: return f.read()
+PALETTE = _css('palette.css')
 CSS = PALETTE + """
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -128,7 +130,7 @@ button.ftb[aria-expanded="true"] .tri::before { content: "▾"; }               
 .newly { color: var(--change); font-weight: 600; }        /* "N newly failing" on the veraPDF card: the words say it, the colour adds */
 @media print { .js .mcfull { display: block; } button.nopen.mcopen { display: none; } }
 @media (max-width: 600px) { .mcfull td.item { min-width: 6em; width: auto; } }   /* the inline full results at 320 px, script off (J4) */
-""" + open(os.path.join(HERE, 'review', 'report-page.css'), encoding='utf-8').read()   # #223: the final design's styles
+""" + _css('report-page.css')   # #223: the final design's styles
 E = html.escape
 
 PAGE_REF = re.compile(r'(?<![\w/])PDF (\d+)(?!\d|\.\d)(?:–(\d+))?( \(printed [^)<]*\))?')   # whole word; not "veraPDF 1.30.3" or "PDF 2.0"

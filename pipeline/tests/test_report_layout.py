@@ -10,7 +10,8 @@ import webapp.server as W
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(HERE, '..', 'webapp')
-def read(*p): return open(os.path.join(*p), encoding='utf-8').read()
+def read(*p):
+    with open(os.path.join(*p), encoding='utf-8') as f: return f.read()
 
 def page(tmp_path, record, name='b'):
     R = make_run(tmp_path, name, record)
@@ -44,9 +45,9 @@ def test_the_record_rows_in_order(tmp_path):
 
 def test_a_record_made_before_sections_still_builds(tmp_path):
     R = make_run(tmp_path, 'old', rec(role=None))
-    r = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    with open(os.path.join(R, 'record.json'), encoding='utf-8') as f: r = json.load(f)
     r.pop('sections', None); r.pop('sections_version', None)
-    json.dump(r, open(os.path.join(R, 'record.json'), 'w', encoding='utf-8'))
+    with open(os.path.join(R, 'record.json'), 'w', encoding='utf-8') as f: json.dump(r, f)
     H.review_html(R)
     h = read(R, 'review.html')
     assert h2s(h)[0] == 'Ready to Ship?' and 'Record' in h2s(h)

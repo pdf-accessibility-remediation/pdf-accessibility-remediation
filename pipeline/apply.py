@@ -1167,7 +1167,7 @@ def op_leftover_text(_spec=None):
     named = set()
     for rule in (wo.get('artifacts') or {}).get('untagged') or []:
         try: named |= set(range(int(rule['pages'][0]), int(rule['pages'][1]) + 1))
-        except Exception: pass
+        except Exception: pass      # a malformed range names no page here (the work-order check drops it, logged)
     cand = []
     for pno in range(1, len(pages) + 1):
         if not any(c['text'].strip() and c.get('mcid') is None and c.get('tag') != 'Artifact' for c in PL.pages[pno - 1].chars): continue

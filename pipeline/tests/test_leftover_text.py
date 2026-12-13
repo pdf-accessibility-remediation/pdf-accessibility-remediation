@@ -73,7 +73,9 @@ def apply(tmp_path, src, wo=None, role='original'):
     out = tmp_path / 'out.pdf'
     run('apply.py', src, w, out, *([f'--role={role}'] if role else []))
     run('verify.py', src, out, *([f'--role={role}'] if role else []))
-    return json.load(open(str(out) + '.log.json')), json.load(open(str(out) + '.verify.json')), str(out)
+    with open(str(out) + '.log.json', encoding='utf-8') as f: log = json.load(f)
+    with open(str(out) + '.verify.json', encoding='utf-8') as f: ver = json.load(f)
+    return log, ver, str(out)
 
 
 def doc_order(out):
@@ -402,7 +404,7 @@ def test_the_read_after_quote_starts_at_a_word():
     """Review 04 L-b: review.md's "read after" quote is the end of the paragraph before, cut at a word, with "…"."""
     import importlib.util
     spec = importlib.util.spec_from_file_location('apply_tail', os.path.join(PIPE, 'apply.py'))
-    src = open(spec.origin, encoding='utf-8').read()
+    with open(spec.origin, encoding='utf-8') as f: src = f.read()
     i = src.index('def _tail('); j = src.index('\ndef ', i + 1)
     ns = {'norm_ws': lambda t: ' '.join(t.split())}
     exec(src[i:j], ns)

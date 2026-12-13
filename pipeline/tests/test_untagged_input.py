@@ -49,7 +49,7 @@ def verify(a, b, *extra):
     r = subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), str(a), str(b), *extra], env=dict(os.environ, VERAPDF='off'),
                        capture_output=True, text=True, cwd=PIPE)
     assert r.returncode == 0, r.stderr[-2000:]
-    return json.load(open(str(b) + '.verify.json'))
+    with open(str(b) + '.verify.json', encoding='utf-8') as f: return json.load(f)
 
 
 INPUT = '\n'.join([TAGGED, LOOSE, IM0, '/Figure <</MCID 1>> BDC ' + IM1 + ' EMC'])
@@ -154,7 +154,7 @@ def test_a_hand_edit_is_never_read_as_the_original(tmp_path, with_input, with_re
 def run_api_role(R, src):
     """ROLE and PSRC as run_api.sh chooses them for a source PDF: its own lines, from "# a PDF edited by hand" to the end
     of that block, run in bash with the variables they read."""
-    lines = open(os.path.join(PIPE, 'run_api.sh'), encoding='utf-8').read().splitlines()
+    with open(os.path.join(PIPE, 'run_api.sh'), encoding='utf-8') as f: lines = f.read().splitlines()
     i = next(n for n, l in enumerate(lines) if l.startswith('# a PDF edited by hand'))
     j = next(n for n in range(i, len(lines)) if lines[n] == 'fi')
     script = f'SRC={src!r}; R={str(R)!r}; PSRC=$SRC; ROLE=original\n' + '\n'.join(lines[i:j + 1]) + '\necho "$ROLE|$PSRC"'

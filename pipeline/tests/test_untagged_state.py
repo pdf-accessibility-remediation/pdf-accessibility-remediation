@@ -5,7 +5,7 @@ its parent. Synthetic records and a one-page synthetic PDF; no model, nothing se
 
     python -m pytest tests/test_untagged_state.py -q
 """
-import os, json
+import os
 import pytest
 import pikepdf
 from lib import release as REL, glance as G, sections as SEC
@@ -143,6 +143,6 @@ def test_summary_html_counts_not_met_apart(tmp_path):
     make_run(tmp_path, 'old', rec(role=None))
     make_run(tmp_path, 'bad', rec(added=4))
     H.summary_html(str(tmp_path))
-    s = open(os.path.join(str(tmp_path), 'summary.html'), encoding='utf-8').read()
+    with open(os.path.join(str(tmp_path), 'summary.html'), encoding='utf-8') as f: s = f.read()
     assert '<strong>Safety checks failed:</strong> 1 books · not met: 1 books · not checked: 1 books' in s
     assert '>Not Met</span>' in s and '>Not Checked</span>' in s and '>Failed</span>' in s
