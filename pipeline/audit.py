@@ -21,7 +21,8 @@ import sys, os, re, json, hashlib, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-import pikepdf, pypdfium2 as pdfium
+from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
+import pikepdf, pdfplumber, pypdfium2 as pdfium
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 RARE = 30            # styles with at most this many elements are listed one by one
@@ -271,6 +272,8 @@ for pno, p in enumerate(PL.pages, 1):
     inv = page_inventory(pages[pno - 1])
     if inv['mcid'] or inv['artifact'] or inv['hidden_text'] or pages[pno - 1].obj.get('/Annots'): continue
     if not (inv['images'] or inv['paths']): continue
+    with pdfplumber.open(SRC, pages=[pno]) as one:     # #223 A2: real text outside the drawing: a page of text, not a figure
+        if pagefig.text_outside(one.pages[0])[0]: continue
     name = f'page_{pno:03d}.png'
     page_figures.append({'page': pno, 'label': labels.get(pno), 'images': inv['images'], 'paths': inv['paths'], 'text_operators': inv['text'],
                          'sample_text': clip(GT(p.chars), 80), 'image': 'figures/' + name,

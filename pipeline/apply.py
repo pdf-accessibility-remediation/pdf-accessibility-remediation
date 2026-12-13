@@ -20,6 +20,7 @@ import sys, os, json, re, collections, hashlib, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import pagefig, inputrole  # #223: the one page-figure test; the input's role (the leftover-text step)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
@@ -3207,13 +3208,36 @@ def _anchor_for(pno):
     if 'map' not in PF_LAST: PF_LAST['map'] = last_on_pages()
     if TREE_CHECK and _og(PF_LAST['map'].get(pno)) != _og(last_on_pages().get(pno)): _stale(f'the kept last-on-page map differs (page {pno})')
     return block_of(PF_LAST['map'].get(pno))
+PF_SKIP = ('tagged', 'blank')                 # page_figure_check's answers that are not listed: nothing to wrap
+def page_figure_check(pno):
+    """(why not, printed characters): why is None when the page would be wrapped whole as one Figure by fix_page_figures:
+    nothing on it tagged or marked as decoration, no annotations, no hidden text layer, at least one image or painted path,
+    and every visible character inside the drawing (lib/pagefig.py, #223 A2, review 02 M1). One test for fix_page_figures
+    and the leftover-text step, which leaves such a page to it (review 02 L4). why is one of PF_SKIP when there is nothing
+    to wrap."""
+    page = pages[pno - 1]
+    pc = PL.pages[pno - 1]
+    if any(c.get('mcid') is not None or c.get('tag') == 'Artifact' for c in pc.chars + pc.images): return 'tagged', 0
+    inv = _page_inventory(page)
+    if inv['mcid'] or inv['artifact']: return 'tagged', 0                     # something on it is tagged or decoration
+    if not (inv['images'] or inv['paths'] or inv['text'] or inv['hidden_text']): return 'blank', 0
+    if inv['hidden_text']: return f'hidden text layer ({inv["hidden_text"]} text operators in render mode 3, e.g. OCR): the page is text, not a figure', 0
+    if page.obj.get('/Annots'): return f'has {len(page.obj.Annots)} annotation(s) (links)', 0
+    if not (inv['images'] or inv['paths']): return 'only text is drawn (no image or path): real text, not a figure', 0
+    with pdfplumber.open(SRC, pages=[pno]) as one:
+        out, printed = pagefig.text_outside(one.pages[0])
+    if out: return (f'{len(out):,} of {len(printed):,} printed characters lie outside the drawing: a page of text, '
+                    'not a figure'), len(printed)
+    return None, len(printed)
 def fix_page_figures():
     """A page on which nothing is tagged and nothing is marked as decoration, with no annotations, no hidden text layer,
-    and at least one image or painted path (a full-page map, plate or cover) is wrapped whole in one Figure: one
+    and at least one image or painted path (a full-page map, plate or cover) with every printed character inside it
+    (page_figure_check) is wrapped whole in one Figure: one
     marked-content sequence around its content stream, with a bounding box, placed in reading order after the block
     holding the last tagged content before it (a paragraph that runs across the page goes first), or first in the
     Document when nothing comes before it. Nothing on the page is changed or removed. Alt text comes only from the
-    work order (page_figures); without it the Figure has no alt and review.md asks a person to write one."""
+    work order (page_figures); without it the Figure has no alt and review.md asks a person to write one. A wrapped
+    page's printed characters are read only through that alt text: the log counts them (review 02 D2)."""
     reindex()
     alts = {}
     for item in wo.get('page_figures') or []:
@@ -3223,14 +3247,9 @@ def fix_page_figures():
     for pno in range(1, len(pages) + 1):
         page = pages[pno - 1]
         pc = PL.pages[pno - 1]
-        if any(c.get('mcid') is not None or c.get('tag') == 'Artifact' for c in pc.chars + pc.images): continue
+        why, printed = page_figure_check(pno)
+        if why in PF_SKIP: continue
         inv = _page_inventory(page)
-        if inv['mcid'] or inv['artifact']: continue                     # something on it is tagged or decoration
-        if not (inv['images'] or inv['paths'] or inv['text'] or inv['hidden_text']): continue   # a blank page
-        why = None
-        if inv['hidden_text']: why = f'hidden text layer ({inv["hidden_text"]} text operators in render mode 3, e.g. OCR): the page is text, not a figure'
-        elif page.obj.get('/Annots'): why = f'has {len(page.obj.Annots)} annotation(s) (links)'
-        elif not (inv['images'] or inv['paths']): why = 'only text is drawn (no image or path): real text, not a figure'
         if why:
             res['left'].append({'page': pno, 'label': labels.get(pno), 'why': why})
             if pno in alts: reject(f'page_figures {PG(pno)}', f'page not wrapped: {why}')
@@ -3263,7 +3282,7 @@ def fix_page_figures():
         if 'map' in PF_LAST: PF_LAST['map'][pno] = fig     # nothing else on its page was tagged
         res['wrapped'].append({'page': pno, 'label': labels.get(pno), 'alt': bool(alts.get(pno)),
                                'after': 'start of the document' if anc is None else f'"{norm_ws(elem_text(anc))[-50:]}" ' + (f'on {PG(max(pp(anc)))}' if pp(anc) else '(page: not on this tag)'),
-                               'objects': {k: inv[k] for k in ('images', 'paths', 'text')}})
+                               'objects': {k: inv[k] for k in ('images', 'paths', 'text')}, 'printed_chars': printed})
         ok('figure: whole page wrapped as one Figure')
         if alts.get(pno): ok('figure: alt text from the work order (page figure)')
     for p in alts:

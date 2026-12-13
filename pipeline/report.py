@@ -272,6 +272,13 @@ def split_line(h, vh):
     return ['', line]
 
 
+def page_figure_line(w, alt, pg):
+    """review.md's line for one page wrapped as one Figure (apply.py fix_page_figures' log entry w, the work order's alt):
+    where it is read, how much printed text is read only through the alt text (#223, review 02 D2), and the alt text."""
+    n = w.get('printed_chars') or 0
+    return (f'- {pg(w["page"])}: ' + ('read first in the document. ' if w['after'] == 'start of the document' else f'read after {w["after"]}. ')
+            + (f'{n:,} printed {"character" if n == 1 else "characters"} on this page {"is" if n == 1 else "are"} read only through the alt text. ' if n else '')
+            + (f'Alt text from the AI: "{alt}"' if alt else f'**{pg(w["page"])} is a figure wrap. Write the alt text.**'))
 def hyphen_line(h, vh):
     """#176: review.md's one line on line-end hyphens (checklist 3.3's count, by verify.py), after "What was changed".
     A count of 1 takes the singular verb (review 07, L2: "1 was refused by a check")."""
@@ -1012,8 +1019,7 @@ if pfw_wrapped or pfw_left:
                   'Each page was wrapped whole in one Figure; nothing on it was changed or removed.', '']
     for w in by_page(pfw_wrapped):
         a = next((x.get('alt') for x in wo.get('page_figures') or [] if int(x.get('page', -1)) == w['page']), None)
-        L.append(f'- {pg(w["page"])}: ' + ('read first in the document. ' if w['after'] == 'start of the document' else f'read after {w["after"]}. ')
-                 + (f'Alt text from the AI: "{a}"' if a else f'**{pg(w["page"])} is a figure wrap. Write the alt text.**'))
+        L.append(page_figure_line(w, a, pg))
     for x in by_page(pfw_left):
         L.append(f'- {pg(x["page"])}: not wrapped, left as it is ({x["why"]}).')
     L.append('')
