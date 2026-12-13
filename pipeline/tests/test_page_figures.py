@@ -88,7 +88,8 @@ def test_the_audit_offers_the_ai_only_the_drawing(tmp_path):
     a = tmp_path / 'audit'
     subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(a)], env=dict(os.environ, VERAPDF='off'),
                    capture_output=True, text=True, cwd=PIPE, check=True)
-    assert [p['page'] for p in json.loads((a / 'digest.json').read_text(encoding='utf-8'))['page_figures']] == [2]
+    digest = json.loads((a / 'digest.json').read_text(encoding='utf-8'))
+    assert [p['page'] for p in digest['page_figures']] == [2]
 
 
 def _page_figure_line():
