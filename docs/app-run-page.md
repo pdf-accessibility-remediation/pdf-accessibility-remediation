@@ -13,6 +13,21 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 
 `http://127.0.0.1:8760/run/<run>/` is the run's `review.html` with a **Run Actions** panel at the top. The panel is added when the app serves the page; the file on disk is not changed. Opened as a file, `review.html` is the same report as before.
 
+**The header** (#223 (Report page: make the page cleaner and easier to read)): the **Home Page** button (a house; its
+name is spoken and shown on hover), the PDF's display name, and under them its facts, each with a small label: **Source
+PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the estimate under the cost). A PDF in a
+batch has "Assigned to the batch …" under the facts, with its buttons there; a long book's note is there too.
+
+**The top row:** **Run Actions** and the **Accessibility Evaluation** box side by side, above "Ready to Ship?". Under
+900 px wide they stack, **Run Actions** first. A page with no "Ready to Ship?" card has the evaluation box at the end of
+**Run Actions**. The evaluation box's warning (for example, a finished session not yet applied) has an **×** button
+named "Dismiss this message": it hides the warning for this visit and moves focus to **Complete Evaluation**; the
+warning comes back when the page is loaded again.
+
+**"To-Do" in the app:** each step of the report's "To-Do" names the button the page shows for it ("Select "Apply
+Session 2" under "Run Actions"."). A step whose button isn't shown at that moment (a job running, a lock, a cleared run)
+keeps the report file's own sentence. "Apply Session N" is named only under that label, never as "Try Again".
+
 The panel shows, in this order (#203):
 - **Messages,** right under the "Run Actions" heading, so an answer to a button appears in the same place every time.
 - **The current result:** "Current Result: Session N". "Ready to ship?" is not repeated in the panel: the report's own card, right below, says it.
@@ -171,6 +186,7 @@ The browser's Back button is never the only way back:
 - **A previous result** (`reviews/versions/<id>/review.html`) shows a bar: "You're viewing a previous result (session N)", with **Back to the Current Result**, **Review Again from This Session** (for the result applied without review, **Start Over from the AI's Decisions**) and **Home Page**, in that order. The button starts the review and goes to the run page, which follows it. While a job for the run is running or waiting, a sentence saying so takes the button's place. The file's own "replaced by" note is hidden in the app (the bar says it); it stays in the file.
 - **review.md** opens inside a page with **Back to the Run Page** (and, for a previous result, its dashboard), **Home Page** and **The Plain File**.
 - On these two pages and the Accessibility Evaluation page, **Home Page** is in the page's own bar, after its other buttons, not at the top. Nothing takes its place there, so the title starts at the top.
+- **Home Page** is the same house button everywhere the app shows it (#223): 34 px, its name "Home Page" spoken and shown on hover.
 - **A PDF** opens in the browser's own viewer; its tab or Back button returns.
 
 ### Wording on the pages
@@ -231,7 +247,7 @@ When you click to another page, the page you are on stays on screen, unchanged, 
 How:
 
 - **Every part of a first view is drawn while the page is read.** The scripts that draw (`panel.js`, `batch.js`, `shared.js`, `home.js`, `manual.js`) are plain scripts in the page's head, so they are read before anything of the page can be shown, and they only define.
-  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation strip after the "Ready to Ship?" card, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation forms.
+  - The page then calls each one right after the elements it fills: **Run Actions** after its place, the evaluation box after it in the top row, a previous result's bar, the batch side list (open or closed, at its scroll place), **This Batch**, **Running or Open**, the line after an upload, and the evaluation forms.
   - Each draws from the page's own first answer (a JSON data block), never from a request made after the page shows. These calls are the only inline scripts the app adds; the page's content policy allows exactly them, by their hashes, beside a report's own script.
 - **The app's own files are kept by the browser.** Each page names them with their version (`?v=`, the file's hash), and a file asked for by its version is kept, so these scripts never wait on the network after the first page. Pages and the app's answers are never kept (`no-store`).
 - **No frame is white.** html and body have the app's background, and every page names its color schemes in its head, so a browser that draws the page's canvas before its stylesheets uses the dark one in dark mode.

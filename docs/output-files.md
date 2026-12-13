@@ -41,6 +41,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 - what the AI and the executor deferred
 - anything not applied
 - lines for the words joined at a line-end hyphen and the words split inside a line
+- "Text the Original Left Outside the Tags (N pages)": one line per page the executor's first step tagged or left, with
+  why (see [Text the original left outside the tags](work-order.md#text-the-original-left-outside-the-tags))
 - when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).
@@ -53,23 +55,34 @@ It opens with an Overview (see [The Overview](#the-overview)).
 
 A PDF edited by hand and brought back starts with a note above "Ready to Ship?": on the earlier run, its **Edited Copies** and each one's state; on the copy, the run it was made from. Both link to the other's `review.html` (see [Editing the PDF by hand](hand-edits.md#seeing-the-link-in-reviewhtml-and-summaryhtml)).
 
-1. **"Ready to Ship?"**, with the PDF's status and its four requirements (see ["Ready to ship?"](evaluation.md#ready-to-ship)).
-2. **An Accessibility Evaluation section**, once a result is recorded: a summary line per part, its failed items and notes, and "View Full Results" in a pop-up (in place, in print).
-3. **Four status cards** (see [The status cards](#the-status-cards)).
-4. **A folded "Run details":** result file, intake, libraries, time.
-5. **What needs a person:** every description in full, with its source and pages, and a "Details" link that opens the folded section at that very item. Without JavaScript it lands on the section.
-6. **A filter by source**, whose options show how many issues come from each ("All sources (13)", "Ship condition (1)"). It isn't shown when all come from one source.
-7. **The page strip** (see [The page strip](#the-page-strip)), and the same as a plain list.
-8. **Every section of review.md**, collapsible.
+The page has five parts, in this order (#223 (Report page: make the page cleaner and easier to read)):
+
+1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)). It lists only the
+   requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the list
+   folds into "All 5 Requirements Met", which also holds the five safety checks.
+2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
+   its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
+   requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
+   intro counts the findings in "What Needs a Person" and says where each one is listed. Without JavaScript a link lands
+   on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
+   says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
+   when that button isn't there.
+3. **"Accessibility Evaluation"**, once a result is recorded: a summary line per part, its failed items and notes, and
+   "View Full Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation:
+   2 Issues Noted").
+4. **"Deferred (N)"**: every other finding, in full, with its source and pages, and a filter by source whose options
+   show how many come from each ("All sources (13)"). It turns green once this version's evaluation marks "What Needs a
+   Person" as Pass ("Considered during the evaluation"). The last line counts What Needs a Person by source.
+5. **"Record"**, five folded rows, each with a one-line summary:
+   - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
+     anywhere on the page opens this row and pins that page.
+   - **Summary**: veraPDF before → after (with "N newly failing" in orange, or "newly failing: not checked"), the AI
+     decisions, and what was fixed automatically.
+   - **Review of the AI's Decisions**: the sessions and who reviewed them.
+   - **Details by Section**: every section of review.md, collapsible, in two columns on a wide screen.
+   - **Run Record**: run details, costs, and software.
 
 summary.html keeps its bars.
-
-### The status cards
-
-- **Safety**, with its five checks in a fold. When one fails, the fold opens with the failed check first, and "The 5 Safety Checks" stays a link. When all five pass, that toggle is plain grey.
-- **Needs a person**: green once this version's evaluation marks it Pass ("Considered during the evaluation").
-- **AI decisions.**
-- **veraPDF before → after**, with "N newly failing" in orange, or "newly failing: not checked".
 
 ### The page strip
 
@@ -129,7 +142,7 @@ review.md keeps them all as the record.
 
 - **Status:** Not Ready, Pending Evaluation, Ready or Shipped. Each is followed by "· N issues noted" when its version's evaluation has Fails. See [The status](release.md#the-status).
 - **Ready to ship?** Four requirements: **Work Order Approval**, **OCR Text Approval**, **Safety Checks** and **Accessibility Evaluation** (see [The four requirements](#the-four-requirements)).
-- **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone.
+- **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone; "all content tagged or decoration" can also read "NOT MET" (what is untagged is the input's own) or "NOT CHECKED" (a run made before the check compared the result with its input; see [Untagged content](work-order.md#untagged-content)).
 - **Needs a person:** the AI's deferrals, plus the executor's deferrals, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
 - **AI decisions:** every entry in the work order. Deferrals and the note to the reviewer are not decisions.
   - The language step's word forms are not in this count: they are decided under "Languages" on the review page and counted by the **Language Tags** requirement, and the line adds them after the count ("67 in the work order · 2,190 word forms under "Languages"").

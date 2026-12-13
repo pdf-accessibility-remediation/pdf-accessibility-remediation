@@ -407,6 +407,36 @@ The Figure gets a bounding box, and goes in reading order after the block holdin
 
 Its alt text comes only from the work order (`page_figures`). Without one, the Figure has none, and `review.md` says "Page N is a figure wrap. Write the alt text." A page that fails the guard is left as it is, and listed with the reason.
 
+**A page of text is never a figure** (#223 A2, `lib/pagefig.py`): a page is a drawing only when its text lies inside its
+images and painted shapes, and no shape larger than half the page counts (a background or a frame around the text is not
+a drawing). A `page_figures` entry for a page of text is rejected ("N of N printed characters lie outside the drawing: a
+page of text, not a figure"). A wrapped page that has printed text gets "N printed characters on this page are read only
+through the alt text." in review.md.
+
+### Text the original left outside the tags
+
+Some publishers' PDFs leave whole pages of text untagged (a preface page, a page added late). The executor's first step
+(#223 A3, `op_leftover_text`, always run) tags that text as paragraphs, without the AI:
+- **Only on the original PDF** (the input's role is `original`); on intake's result, a hand-edited PDF or a run with no
+  role it does nothing and says why. The role comes from run_api.sh, a session's re-apply and the review page's trial
+  run alike.
+- **Which pages:** a page with untagged, visible text and nothing tagged. Pages the work order's untagged-text rules name
+  are left, and listed with that reason; drawings go to whole-page figures.
+- **Left and listed** when part of the page is tagged, its text is in a form or under a hidden OCR layer or a clipping
+  path, its drawing and its characters don't line up, or the publisher's own marked spans can't go whole inside one
+  paragraph. The publisher's spans that carry only spoken text (ActualText) or a language go inside the new paragraph,
+  their spoken text kept byte for byte; nested spans, or spans that cross a text object or fall in two paragraphs, leave
+  the page.
+- **Running heads and page numbers** in the top or bottom band are matched against the book's decorations first; a band
+  line that is only a folio, or a running head found two pages away, becomes decoration. Any other band line is its own
+  paragraph, never joined.
+- **Its place in the reading order:** where the last tagged page before it meets the first tagged page after it, at a
+  boundary between two blocks. When that place isn't clear, nothing is tagged and the page is listed. A paragraph that
+  runs on from the page before, or into the next tagged page, is joined or noted ("continues on").
+- **Recorded:** `apply.leftover_text = {role, tagged: [...], left: [[page, why], ...]}`, and review.md's section "Text
+  the Original Left Outside the Tags (N pages)", one line per page. Larger type is flagged ("heading levels on this page
+  were not decided"): no headings are made.
+
 ### Page scans kept as pictures
 
 In a scanned PDF, intake keeps a whole-page scan as a Figure when its image holds more than text (a plate, a map, a photo page; see [Intake](intake.md)), and the digest marks it `kept_by_picture_test`.
@@ -490,6 +520,22 @@ A missing ToUnicode map is not flagged for a simple, non-symbolic font whose enc
 - Untagged text is marked as decoration only in the two `artifacts.untagged` cases.
 - Untagged paths only by the path rule above.
 - Untagged images never.
+
+**Whose untagged content it is** (#223 A1 and A4): verify also compares the result with its input (`verify.input`: its
+role, `original`, `intake` or `handedit`, and its sha256; run_api.sh passes `--role`) and records:
+- `verify.untagged_input`: the input's own untagged characters by page (`chars`, `char_pages`, every page), and its
+  untagged objects on the pages where the result has any (`objects_on_pages_read`, `object_pages`: only those pages are
+  read, to keep verify fast);
+- `verify.untagged_added`: what the run itself left untagged that the input had tagged (characters, objects, and marked
+  runs no element owns), with its pages.
+
+The safety check "All content tagged or marked as decoration" is then:
+- **OK** when nothing is untagged;
+- **Not Met** when the run added nothing untagged and the rest is the input's own (an original's or a hand-edited
+  PDF's): a person tags it or marks it as decoration in Acrobat and brings the PDF back;
+- **Not Checked** for a run made before this comparison;
+- **Failed** otherwise: the run added untagged content, the count is missing, the input is not the file the record names,
+  a language tag is outside the tree, or intake's own tagged result has anything untagged.
 
 A page with no tags at all that holds a drawing is wrapped as a Figure (above), never hidden.
 

@@ -301,7 +301,11 @@ approved.
    - **Under each reason it lists every place:** the words (an excerpt), the language and the page, as
      `"mono no aware" (Japanese (Romanized)) · PDF 12 (printed 3)`. It shows 20 per reason; the rest are in
      `record.json` (`apply.language_parts.refused_places`, every place). review.html shows the same list,
-     nested under each reason.
+     nested under each reason, right after the section's opening paragraph.
+   - **Each place not placed needs a person** (#223 (Report page: make the page cleaner and easier to read)): it
+     counts once in "What Needs a Person" (review.md's Overview adds "N language tags not placed by the executor"),
+     gets the yellow dot and its page is yellow in the page strip. The report page lists them under "Language Tags",
+     not under "Deferred". The language finder's own "words not tagged" are another list and are not counted.
    - **A place across several runs** gets one Span over its runs, written in the executor's last step, after every
      check: all its runs under one element, next to each other, none tagged by a fixed rule (kana, hangul), and the
      page looking the same after the splits.
