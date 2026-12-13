@@ -219,6 +219,46 @@ def test_the_language_step_tags_text_the_step_tagged(tmp_path):
     assert v['untagged_chars'] == 0 and v['language']['not_in_tree'] == 0
 
 
+HEAD_Y = 722        # a running head 12 pt above the first line of text (pdfplumber: top 61.9, bottom 72.1; text top 84.1):
+                    # closer than a line's spacing (14 pt), as in two of the tagged samples (review 04 N2)
+def head(text): return f'BT /F1 11 Tf 72 {HEAD_Y} Td ({text}) Tj ET'
+
+
+def test_a_head_close_to_the_text_is_placed_by_the_text_block_around_it_and_never_joined(tmp_path):
+    """N2: the head stands only 12 pt above the text, so the gap test alone read it as text and joined it to the paragraph
+    the page before ends with. The tagged pages two away give the text block: the head lies above it, the line below it
+    inside, so it is a band line (its own paragraph), and the first line of text continues page 2's paragraph."""
+    two_wide = '/P <</MCID 0>> BDC BT /F1 11 Tf 72 700 Td (' + 'x' * 80 + ') Tj 0 -14 Td (' + 'x' * 80 + ') Tj ET EMC'
+    p3 = head('Other Head') + '\n' + body(['flush left, the paragraph goes on.', SHORT])
+    src = book(str(tmp_path / 's.pdf'), [tagged(1), two_wide, p3, tagged(4), tagged(5)], [(1, 0), (2, 0), (4, 0), (5, 0)])
+    log, v, out = apply(tmp_path, src)
+    r = log['leftover_text']['tagged'][0]
+    assert r['page'] == 3 and r['band_paragraphs'] == ['Other Head'] and r['decoration'] == []
+    assert r['joined_previous'] and v['untagged_chars'] == 0
+
+
+def test_a_page_a_line_longer_than_its_neighbours_keeps_its_last_line_as_text(tmp_path):
+    """N2: the last line sits one line below the tagged pages' text block, in the bottom zone, at the usual spacing: text,
+    not a footer."""
+    deep = lambda n: f'/P <</MCID 0>> BDC BT /F1 11 Tf 72 700 Td (Tagged page {n}.) Tj 0 -634 Td (Its last line.) Tj ET EMC'
+    p3 = body(['Start of the page.'], y=700) + '\n' + body([WIDE, WIDE, 'and one line more.'], y=80)
+    src = book(str(tmp_path / 's.pdf'), [deep(1), deep(2), p3, deep(4), deep(5)], [(1, 0), (2, 0), (4, 0), (5, 0)])
+    log, v, _ = apply(tmp_path, src)
+    r = log['leftover_text']['tagged'][0]
+    assert r['band_paragraphs'] == [] and r['decoration'] == [] and v['untagged_chars'] == 0
+
+
+def test_in_a_run_of_leftover_pages_the_heads_match_each_other(tmp_path):
+    """N2 step 4: pages 2-6 are leftover pages, so the pages two away from page 4 have no decoration yet; their own band
+    lines are matched instead, and every page's head becomes decoration."""
+    pages = [tagged(1)] + [head('Run Head') + '\n' + body([SHORT]) for _ in range(5)] + [tagged(7)]
+    src = book(str(tmp_path / 's.pdf'), pages, [(1, 0), (7, 0)])
+    log, v, out = apply(tmp_path, src)
+    t = log['leftover_text']['tagged']
+    assert [(r['page'], r['decoration'], r['band_paragraphs']) for r in t] == [(p, ['Run Head'], []) for p in range(2, 7)]
+    assert v['untagged_chars'] == 0 and doc_order(out) == [1, 2, 3, 4, 5, 6, 7]
+
+
 def test_a_paragraph_runs_on_across_two_leftover_pages(tmp_path):
     """Page 2 ends on a full line and page 3 starts flush left: one paragraph across the break."""
     src = book(str(tmp_path / 's.pdf'), [tagged(1), body([SHORT, WIDE]), body(['flush left and done.']), tagged(4)],

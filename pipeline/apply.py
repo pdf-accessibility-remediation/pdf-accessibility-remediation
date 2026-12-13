@@ -20,7 +20,7 @@ import sys, os, json, re, collections, hashlib, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import pagefig, inputrole  # #223: the one page-figure test; the input's role (the leftover-text step)
+from lib import pagefig, inputrole, bands  # #223: the one page-figure test; the input's role and the band rule (the leftover-text step)
 from lib.sections import excerpt
 import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
@@ -812,44 +812,9 @@ def _shown(op, operands):
     if op == 'TJ': return [bytes(x) for x in operands[0] if isinstance(x, pikepdf.String)]
     return [bytes(operands[-1])]
 def _offpage_lines(chars):
-    """Lines of characters: same orientation, baselines within 30% of the type size, no gap along the line wider than
-    OFFPAGE_GAP em. Returns lists of indices into chars."""
-    by_dir = collections.defaultdict(list)
-    for i, c in enumerate(chars):
-        up = c.get('upright', True) is not False
-        by_dir[up].append(((c['bottom'] if up else (c['x0'] + c['x1']) / 2), i))
-    lines = []
-    for up, items in by_dir.items():
-        items.sort(); cluster, last = [], None
-        for pos, i in items + [(None, None)]:
-            size = max(float(chars[i].get('size') or 0), 1.0) if i is not None else 0
-            if cluster and (pos is None or pos - last > 0.3 * size):
-                along = sorted(cluster, key=lambda j: chars[j]['x0'] if up else chars[j]['top'])
-                seg = [along[0]]
-                for j, k in zip(along, along[1:]):
-                    gap = (chars[k]['x0'] - chars[j]['x1']) if up else (chars[k]['top'] - chars[j]['bottom'])
-                    if gap > OFFPAGE_GAP * max(float(chars[k].get('size') or 0), 1.0): lines.append(seg); seg = []
-                    seg.append(k)
-                lines.append(seg); cluster = []
-            if pos is not None: cluster.append(i); last = pos
-    return lines
-def _offpage_text(chars, ix):
-    """The characters as one readable string: a space where the reader found a gap but no space character. A gap
-    counts when it is over 15% of the type size and over twice the typical gap in the line (letter-spaced display type)."""
-    ix = sorted(ix)
-    def gap(p, c):                                                # either direction along the line (rotated text runs up)
-        if c.get('upright', True) is not False: return max(c['x0'] - p['x1'], p['x0'] - c['x1'])
-        return max(c['top'] - p['bottom'], p['top'] - c['bottom'])
-    gaps = sorted(gap(chars[a], chars[b]) for a, b in zip(ix, ix[1:]) if chars[a]['text'] != ' ' and chars[b]['text'] != ' ')
-    typical = max(gaps[len(gaps) // 2], 0) if gaps else 0
-    out, prev = '', None
-    for i in ix:
-        c = chars[i]
-        if prev is not None and out and not out.endswith(' ') and c['text'] != ' ':
-            g = gap(prev, c)
-            if g > 0.15 * max(float(c.get('size') or 0), 1.0) and g > 2 * typical: out += ' '
-        out += c['text']; prev = c
-    return re.sub(r'\s+', ' ', out).strip()
+    """Lines of characters, split at a gap wider than OFFPAGE_GAP em (lib/bands.py, shared with the leftover-text step)."""
+    return bands.char_lines(chars, OFFPAGE_GAP)
+_offpage_text = bands.line_text     # the characters as one readable string (lib/bands.py)
 def fix_offpage_text(_spec=None):
     """Text lying entirely outside the visible page area (CropBox): a printer's slug in the margin, or the back cover
     and spine of a cover spread cropped to its front. Nobody sees it on screen or in print, but a screen reader reads
@@ -976,7 +941,7 @@ def fix_offpage_text(_spec=None):
 
 # ================================================================== always, first: text the original leaves outside the tags
 # #223 (Report page: make the page cleaner and easier to read), Part A step 3; review 02 H1, H3, H4, M2, M5, L3, L4.
-LT_TOP, LT_BOTTOM = 70, 60          # op_artifacts' bands (in_band), measured from the visible page area: heads and folios
+LT_TOP, LT_BOTTOM = bands.TOP, bands.BOTTOM   # op_artifacts' bands (in_band), from the visible page area: heads and folios
 LT_SHORT, LT_INDENT = 15, 5         # a line ending this far short of its column's right edge ends a paragraph; an indent
 def _tree_runs():
     """Every run the tag tree names, in reading order: [(page, MCID or None for a form's run, element)]: each element's own
@@ -1024,16 +989,15 @@ def _leftover_anchor(a, b):
         if any(runs[k][2].objgen in sj for k in range(0, i + 1)):
             return None, None, None, f'its place in the reading order is not clear: the tag that starts on {nxt} starts earlier'
     return parent_of[Bi.objgen], Bi, runs[i], None
+def _folios(q): return {str(labels.get(q) or ''), str(q)} - {''}
 def _band_texts(q, band):
     """The decoration lines in band ('top' or 'bottom') on page q, each without its folio (the page's label or number)."""
     if q < 1 or q > len(pages): return set()
-    vt, vb = PL.pages[q - 1].vis[1], PL.pages[q - 1].vis[3]
-    cs = [c for c in PL.pages[q - 1].chars if c.get('tag') == 'Artifact' and c['text'].strip()
-          and ((c['top'] - vt < LT_TOP) if band == 'top' else (c['top'] - vt > (vb - vt) - LT_BOTTOM))]
-    return {_no_folio(_offpage_text(cs, seg), q) for seg in _offpage_lines(cs)}
-def _no_folio(text, q):
-    fol = {str(labels.get(q) or ''), str(q)} - {''}
-    return ' '.join(t for t in norm_ws(text).split(' ') if t and t not in fol)
+    return bands.deco_texts(PL.pages[q - 1].chars, PL.pages[q - 1].vis, band, _folios(q), OFFPAGE_GAP)
+def _no_folio(text, q): return bands.no_folio(text, _folios(q))
+def _near_block(pno):
+    """The text block of the tagged pages near pno (lib/bands.py near_block), or None: the gap test then decides."""
+    return bands.near_block(pno, len(pages), lambda q: (PL.pages[q - 1].chars, PL.pages[q - 1].vis))
 def _leftover_page(pno):
     """Page pno's untagged text, read for the leftover-text step: {why} when the page is left as it is, else {ops, lines,
     res}: the page's operators and its lines of untagged text, each {ops (operator indices), chars, top, bottom, x0, x1,
@@ -1100,61 +1064,49 @@ def _leftover_page(pno):
         if o_: continue                                           # wholly off the page: the off-page step's
         free.append(idx)
     if not free: return {'why': None}
-    lines = []
-    for idx in free:                                          # an operation joins the line it overlaps, in content order
+    boxes = []                                                # an operation joins the line it overlaps, in content order
+    for idx in free:
         vis = [i for i in op_chars[idx] if chars[i]['text'].strip()]
-        t, b = min(chars[i]['top'] for i in vis), max(chars[i]['bottom'] for i in vis)
-        x0, x1 = min(chars[i]['x0'] for i in vis), max(chars[i]['x1'] for i in vis)
-        sz = max(float(chars[i].get('size') or 0) for i in vis)
-        hit = next((L for L in lines if min(b, L['bottom']) - max(t, L['top']) > 0.05
-                    and x0 < L['x1'] + 3 * max(sz, 1) and L['x0'] < x1 + 3 * max(sz, 1)), None)
-        if hit is None: lines.append({'ops': [idx], 'top': t, 'bottom': b, 'x0': x0, 'x1': x1, 'size': sz}); continue
-        hit['ops'].append(idx); hit['top'] = min(hit['top'], t); hit['bottom'] = max(hit['bottom'], b)
-        hit['x0'] = min(hit['x0'], x0); hit['x1'] = max(hit['x1'], x1); hit['size'] = max(hit['size'], sz)
+        boxes.append((idx, min(chars[i]['top'] for i in vis), max(chars[i]['bottom'] for i in vis), min(chars[i]['x0'] for i in vis),
+                      max(chars[i]['x1'] for i in vis), max(float(chars[i].get('size') or 0) for i in vis)))
+    lines = bands.group(boxes)
     for idx in blank:                                         # spaces drawn on their own: with the line they sit on
         cs_ = [chars[i] for i in op_chars[idx]]
         t, b = min(c['top'] for c in cs_), max(c['bottom'] for c in cs_)
         hit = next((L for L in lines if min(b, L['bottom']) - max(t, L['top']) > 0.05), None)
         (hit['ops'] if hit is not None else lines[-1]['ops']).append(idx)
-    pv = PL.pages[pno - 1].vis
-    def zone(L):
-        tt = L['top'] - pv[1]
-        return 'top' if tt < LT_TOP else 'bottom' if tt > (pv[3] - pv[1]) - LT_BOTTOM else None
-    # A line in a band is a head or a folio only when it stands apart from the text: more than a line's spacing (the page's
-    # usual distance from one line to the next) from the nearest line on the text's side. The first line of text often starts
-    # inside the 70 pt band; it stays text. Lines in the same band at the same height are one line (a folio and a running
-    # head far apart), so a line is never half decoration.
-    tops = sorted(L['top'] for L in lines)
-    steps_ = sorted(b_ - a_ for a_, b_ in zip(tops, tops[1:]) if b_ - a_ > 1)
-    pitch = steps_[(len(steps_) - 1) // 2] if steps_ else 12.0
-    by_top = sorted(lines, key=lambda L: L['top'])
-    for k, L in enumerate(by_top):
-        z = zone(L); L['band'] = None
-        if z == 'top':
-            nxt = next((M for M in by_top[k + 1:] if M['top'] > L['bottom']), None)
-            L['band'] = 'top' if nxt is None or nxt['top'] - L['bottom'] > min(pitch, 2 * max(L['size'], nxt['size'])) else None
-        elif z == 'bottom':
-            prv = next((M for M in reversed(by_top[:k]) if M['bottom'] < L['top']), None)
-            L['band'] = 'bottom' if prv is None or L['top'] - prv['bottom'] > min(pitch, 2 * max(L['size'], prv['size'])) else None
+    for L in lines:
+        L['rest'] = _no_folio(_offpage_text(chars, [i for idx in L['ops'] for i in op_chars[idx]]), pno)
+    # Heads and folios (lib/bands.py, review 04 N2): a zone line that is a decoration line two pages away, or the folio
+    # alone, whatever its distance from the text; else the text block of the tagged pages nearby; else the gap test. The
+    # pages of a run of leftover pages are matched against each other's band lines too (op_leftover_text), then finished.
+    bands.classify(lines, PL.pages[pno - 1].vis, {z: _band_texts(pno - 2, z) | _band_texts(pno + 2, z) for z in ('top', 'bottom')},
+                   _near_block(pno))
+    return {'ops': ops, 'lines': lines, 'op_chars': op_chars, 'why': None}
+def _leftover_finish(g):
+    """A page's lines once their bands are final: lines in the same band at the same height are one line (a folio and a
+    running head far apart), decoration only when every piece matched (so a line is never half decoration); each line's
+    characters and text, in content order, and its column's right edge."""
+    chars, lines = PL.pages[g['page'] - 1].chars, g['lines']
+    for L in lines: L['deco'] = L['how'] == 'match'
     for z in ('top', 'bottom'):                               # one band line per height
         bl = [L for L in lines if L['band'] == z]
         for L in bl:
             if L.get('gone'): continue
             for M in bl:
                 if M is not L and not M.get('gone') and min(L['bottom'], M['bottom']) - max(L['top'], M['top']) > 0.05:
-                    L['ops'] += M['ops']; M['gone'] = True
+                    L['ops'] += M['ops']; M['gone'] = True; L['deco'] = L['deco'] and M['deco']
                     L['top'], L['bottom'] = min(L['top'], M['top']), max(L['bottom'], M['bottom'])
                     L['x0'], L['x1'], L['size'] = min(L['x0'], M['x0']), max(L['x1'], M['x1']), max(L['size'], M['size'])
-    lines = [L for L in lines if not L.get('gone')]
+    lines = g['lines'] = [L for L in lines if not L.get('gone')]
     for L in lines:
         L['ops'].sort()
-        L['chars'] = [i for idx in L['ops'] for i in op_chars[idx]]
+        L['chars'] = [i for idx in L['ops'] for i in g['op_chars'][idx]]
         L['text'] = _offpage_text(chars, L['chars'])
     lines.sort(key=lambda L: L['ops'][0])
     for L in lines:     # its column's right edge, from the other lines beside it (None: no other line, so no evidence)
         L['right'] = max((M['x1'] for M in lines if M is not L and M['band'] is None and M['x0'] < L['x1'] and L['x0'] < M['x1']),
                          default=None) if L['band'] is None else None
-    return {'ops': ops, 'lines': lines, 'op_chars': op_chars, 'why': None}
 def op_leftover_text(_spec=None):
     """Text the original leaves outside the tags (no marked content at all, not decoration), on a page where nothing else is
     tagged: a page the publisher added after tagging (a copyright page, a corrected page). Tagged here with no AI, before
@@ -1163,9 +1115,12 @@ def op_leftover_text(_spec=None):
       - each text operation becomes its own marked run; lines become paragraphs where a line ends short of its column's right
         edge (op_adopt_orphans' rule); a paragraph runs on from one such page to the next, and from the tagged paragraph
         before it, when the last line ran to the margin and the next one isn't indented;
-      - a line in the top or bottom band (H4) is a paragraph of its own, never joined, so a later text rule can hide it; it
-        is made decoration here only when its text, without the folio, is a decoration line on a page two before or after
-        (a running head), or it is the page's folio alone;
+      - heads and folios (H4, review 04 N2; lib/bands.py): a line in the top or bottom zone is decoration when its text,
+        without the folio, is a decoration line on a page two before or after (a running head; on a leftover page there,
+        its band line), or it is the page's folio alone, whatever its distance from the text; any other zone line is a
+        band line (a paragraph of its own, never joined, so a later text rule can hide it) when it lies outside the text
+        block of the tagged pages nearby, or, with no such page, when it stands apart from the text; a zone line only the
+        gap test called text is never joined across pages;
       - the page group is placed at the one boundary in tree order between the tagged pages around it (H1), else left;
       - no headings (checklist 7.4) and no images (8.1): a page with larger type is listed for a person, and images stay
         as they are;
@@ -1194,6 +1149,14 @@ def op_leftover_text(_spec=None):
         if got.get('why') is not None: res['left'].append({'page': pno, 'why': got['why']}); continue
         if not got.get('lines'): continue
         got['page'] = pno; cand.append(got)
+    # In a run of leftover pages the pages two away are not decoration yet (N2 step 4): a zone line is also matched against
+    # their band lines, as classified on their own pages, before each page is finished.
+    btext = {g['page']: {z: {L['rest'] for L in g['lines'] if L['band'] == z and L['rest']} for z in ('top', 'bottom')} for g in cand}
+    for g in cand:
+        for L in g['lines']:
+            if L['zone'] and L['how'] != 'match' and any(L['rest'] in btext.get(g['page'] + d, {}).get(L['zone'], ()) for d in (-2, 2)):
+                L['band'], L['how'] = L['zone'], 'match'
+        _leftover_finish(g)
     groups = []
     for g in cand:
         if groups and groups[-1][-1]['page'] == g['page'] - 1: groups[-1].append(g)
@@ -1228,8 +1191,7 @@ def _leftover_write(grp, host, after, prev_run, res):
             return ms
         page_units = []
         for L in [L for L in lines if L['band'] == 'top'] + [L for L in lines if L['band'] == 'bottom']:
-            rest = _no_folio(L['text'], pno)
-            if not rest or rest in (_band_texts(pno - 2, L['band']) | _band_texts(pno + 2, L['band'])):
+            if L['deco']:                 # a decoration line two pages away, or the folio alone (lib/bands.py)
                 art_ops.update({idx: L['band'] for idx in L['ops']}); rec['decoration'].append(norm_ws(L['text']))
             else:
                 rec['band_paragraphs'].append(norm_ws(L['text'])); page_units.append(('band-' + L['band'], run_of_line(L)))
@@ -1238,13 +1200,15 @@ def _leftover_write(grp, host, after, prev_run, res):
             if prev is not None and prev['right'] is not None and prev['x1'] < prev['right'] - LT_SHORT: paras.append(cur); cur = []
             cur += run_of_line(L); prev = L
         if cur: paras.append(cur)
-        first_runs_on = body[0]['x0'] <= left_x + LT_INDENT if body else False
-        if paras:                         # cross-page joins read the lines outside the bands only (H4)
+        # cross-page joins read body lines only, and never a zone line the text block did not place (H4, N2 step 3)
+        first_runs_on = body[0]['x0'] <= left_x + LT_INDENT and bands.joinable(body[0]) if body else False
+        if paras:
             if gi == 0 and prev_run is not None and first_runs_on and _ran_to_margin(prev_run, after):
                 joined_prev = paras.pop(0); rec['joined_previous'] = True
             elif gi > 0 and first_runs_on and last_body is not None and recs[-1].get('_ends_full'):
                 units[last_body][1].extend(paras.pop(0)); rec['joined_previous'] = True
-        rec['_ends_full'] = bool(body) and body[-1]['right'] is not None and body[-1]['x1'] >= body[-1]['right'] - LT_SHORT
+        rec['_ends_full'] = (bool(body) and bands.joinable(body[-1]) and body[-1]['right'] is not None
+                             and body[-1]['x1'] >= body[-1]['right'] - LT_SHORT)
         top_units = [u for u in page_units if u[0] == 'band-top']; bot_units = [u for u in page_units if u[0] == 'band-bottom']
         units += top_units + [('body', p) for p in paras]
         if paras or (rec['joined_previous'] and gi > 0): last_body = len(units) - 1 if paras else last_body
