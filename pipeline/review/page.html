@@ -47,6 +47,11 @@ textarea { width: 100%; max-width: 100%; min-height: 3.2em; resize: vertical; } 
 .sname label { margin-right: 4px; } .sname #notesBtn { margin-left: 18px; }   /* the name close to its box; the notes button apart */
 /* "Back to the Run Page": a link (it goes to another page) that looks like the header's buttons */
 a.btnlink { display: inline-block; font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; }
+/* #223 B3: "Home Page" as a house: a square button; its name is spoken (.vh) and shown on hover (title) */
+a.btnlink.hd-home { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; vertical-align: middle; }
+a.btnlink.hd-home svg { display: block; width: 20px; height: 20px; }
+.hdr-mini a.btnlink.hd-home { width: 28px; height: 28px; padding: 0; }
+.hd-home .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 a.btnlink:hover, button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }   /* R1: no underline on hover */
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 82%, var(--ink)); }
 #title { display: inline-block; vertical-align: middle; margin-right: 12px; } #home, #backTop { vertical-align: middle; margin: 0 8px 8px 0; }   /* R4: spaced, touching nothing */
@@ -399,10 +404,16 @@ function homeLink() {
   let o; try { o = new URL(RETURN_TO).origin; } catch (e) { return; }
   if (document.getElementById('home')) return;
   const link = (href, text, id) => { const a = document.createElement('a'); a.href = href; a.className = 'btnlink'; if (id) a.id = id; a.textContent = text; return a; };
+  // #223 B3: "Home Page" as an outlined house, its name spoken and shown on hover (webapp/home.py HOUSE: keep in step)
+  const house = (href, id) => { const a = link(href, '', id); a.classList.add('hd-home'); a.title = 'Home Page';
+    a.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
+      '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="vh">Home Page</span>';
+    return a; };
   const back = RETURN_TO.split('?')[0];
   document.getElementById('title').insertAdjacentElement('afterend', link(back, 'Back to the Run Page', 'backTop'));
-  document.getElementById('backTop').insertAdjacentElement('afterend', link(o + '/', 'Home Page', 'home'));
-  const mini = document.getElementById('miniLinks'); mini.append(link(back, 'Back to the Run Page'), link(o + '/', 'Home Page'));
+  document.getElementById('backTop').insertAdjacentElement('afterend', house(o + '/', 'home'));
+  const mini = document.getElementById('miniLinks'); mini.append(link(back, 'Back to the Run Page'), house(o + '/'));
 }
 const NEXT = RETURN_TO ? 'the run page' : 'the terminal';
 

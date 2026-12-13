@@ -1,0 +1,270 @@
+/* report-page.css: #223 (Report page): the final design (handoff/223-report-page-design/03-designer-final.md), inlined by
+   report_html.py after its own CSS. From the design's option-c (base), option-c-revised, -highlight and -side styles. */
+
+/* Shared by Options A, C and D. Palette and system font are the report's own. */
+header.top {padding:16px max(16px, (100% - 1120px)/2)}
+header.top h1 {font-size:21px;letter-spacing:-.02em}
+header.top .meta {font-size:14px}
+header.top .meta a {white-space:nowrap}
+#main {overflow-wrap:anywhere}
+body:not(:has(#pdfrem-panel,#pdfrem-version)) #main {max-width:1152px}
+#main h2:not(#pdfrem-checks h2) {font-size:19px;letter-spacing:-.015em;margin:28px 0 10px;border:0;padding:0}
+#main .ship {padding:15px 20px 12px;border-radius:10px;border-left-width:5px}
+#main .ship.pending {border-left-color:var(--change)}
+#main .ship.ship h2:not(#pdfrem-checks h2) {display:inline;font-size:20px;margin:0}
+.ship .st {display:inline;margin-left:12px!important;font-size:16px}
+.ship .st strong {color:var(--reject)}
+.ship.yes .st strong,.met>.mark,.considered,.allmet summary {color:var(--ok)}
+.ship.pending .st strong,.flagged {color:var(--change)}
+.bigmark {display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;background:var(--ok);color:var(--panel);font-size:14px;font-weight:700;margin:0 8px 0 4px}
+.is-done .ship .st strong {font-size:18px}
+.why,.evidence,.refs,.stats p,.bysource,.intro,.side {color:var(--muted);font-size:14px}
+.why {display:block;margin:1px 0}
+.mcfail .why {display:inline;margin-left:6px}
+.ship details.fold {margin:1px 0}
+.ship details.fold summary,.allmet summary {font-size:14px}
+.allmet {margin-top:8px}
+.allmet summary {font-weight:600}
+.ship p.evidence {margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
+.notice {background:var(--flag);border-left:4px solid var(--change);padding:6px 12px;margin:4px 0!important}
+/* the app's panel already offers "Apply Session N" just above: the report does not repeat the instruction there */
+body:has(#pdfrem-panel) .filebit {display:none}
+.jump {float:right;font-size:14px;padding:2px}
+#main ul.group-issue {list-style:none;padding:0;margin:0}
+.refs {display:flex;gap:3px 18px;flex-wrap:wrap;align-items:baseline;margin-top:3px}
+.refs a {text-underline-offset:3px}
+.refs>a {font-weight:550}
+.needs h3 span {color:var(--muted);font-weight:400}
+.considered,.flagged {font-weight:600}
+.stats .metric {font-variant-numeric:tabular-nums;font-weight:650}
+.placeholder {border:1px dashed var(--muted);border-radius:4px;padding:2px 8px;color:var(--ink)!important}
+#main summary:not(#pdfrem-checks summary) {cursor:pointer;min-height:26px}
+#main details.ref {font-size:13px;color:var(--muted)}
+#main details.ref summary {font-size:13px;min-height:24px}
+#main :is(button.ftb,button.nopen) {min-height:26px}
+#main :focus-visible,header.top a:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+/* the strip: no gap under it. A line takes height only when it has something to say */
+#main :is(#stripinfo,#strippreview):empty {min-height:0;margin:0}
+.striphint {display:none;margin:6px 0 8px;font-size:14px;color:var(--muted);min-height:1.5em}
+.js .striphint {display:block}
+#stripinfo:not(:empty)~.striphint {display:none}
+#main .cell.person,.legend .cell.person {border-bottom:3px solid var(--ink)}
+#main .cell:not(.person,.safety) {background:var(--panel);border:1px solid var(--muted)}
+#main .cell.active {outline:2px dotted var(--ink)}
+#main .cell.pinned {outline:2px solid var(--accent)}
+/* record-keeping folds: plain rows with a thin line, no boxes */
+#main details.sec {background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;margin:0;padding:0 2px}
+#main details.sec>summary {padding:5px 0;font-size:14px}
+#main details.sec>summary strong {font-weight:500}
+#main details.sec>summary .count {background:none;color:var(--muted);font-weight:400;font-size:13px;padding:0;margin-left:6px}
+#main details.sec>summary .count.need {background:none;border:1.5px solid var(--change);color:var(--change);font-weight:600;padding:0 7px}
+#main details.sec[open] {background:var(--panel);padding:0 12px 8px}
+@media(forced-colors:active){
+ #main .cell,#main .legend .sw {forced-color-adjust:none;background:Canvas!important;border:1px solid CanvasText!important}
+ #main .cell.person {background:CanvasText!important}
+ #main .cell.safety {background:repeating-linear-gradient(45deg,CanvasText 0 3px,Canvas 3px 5px)!important}
+ #main :is(.cell,.sw).active {outline:2px dotted Highlight}
+ #main :is(.cell,.sw).pinned {outline:2px solid Highlight}
+ #main :focus-visible {outline-color:Highlight}
+}
+@media(max-width:650px){
+ #main {padding-left:10px;padding-right:10px}
+ #main .ship {padding:12px}
+ .ship .st {display:block;margin:4px 0!important}
+ .jump {float:none;display:block;padding:0 0 6px}
+ #main h2:not(#pdfrem-checks h2) {margin-top:22px}
+}
+
+/* Option C: built around what is still missing. Steps carry the weight, the record is one list of closed rows */
+.tally {font-weight:600;margin-top:10px!important}
+#main .metline {list-style:none;display:flex;flex-wrap:wrap;gap:2px 26px;padding:0;margin:3px 0 0}
+#main .metline li {display:flex;gap:5px;align-items:baseline;flex-wrap:wrap}
+#main .metline .mark {position:static;width:auto}
+#main .metline .why {display:inline}
+#main .metline strong {font-weight:500}
+#main .steps-sec h2:not(#pdfrem-checks h2) {margin-bottom:2px}
+.intro {margin:2px 0 10px}
+.steps {list-style:none;padding:0;margin:0;background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.steps>li {position:relative;padding:15px 20px 15px 52px}
+.steps>li+li {border-top:1px solid var(--line)}
+.steps>li::before {content:"";position:absolute;left:24px;top:20px;width:13px;height:13px;border-radius:50%;border:2px solid var(--ink)}
+#main .steps h3 {font-size:17px;margin:0}
+.steps h3 .n {font-weight:500}
+.steps p {margin:2px 0}
+#main .steps p.do {font-size:15px;color:var(--ink);margin:5px 0 0}
+.steps details.fold {margin-top:6px}
+.steps details.fold summary {font-size:14px}
+#main .steps ul.tied {margin-top:9px;border-left:3px solid var(--line);padding-left:13px;font-size:14px}
+#main h3.other {font-size:17px;margin:24px 0 0}
+#main .steps-sec h4,#main .steps-sec details h3 {font-size:14px;margin:14px 0 2px}
+.steps-sec h4 span,.steps-sec details h3 span {color:var(--muted);font-weight:400}
+.steps-sec>ul.group-issue>li,.steps-sec details ul.group-issue>li {padding:7px 2px;border-top:1px solid var(--line)}
+.bysource {margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line)}
+#main .steps-sec>details.fold summary {font-size:15px;font-weight:600}
+#main .allmet ul[role=list] {padding:4px 0 0 22px;margin:0}
+#main .noted {background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 20px 8px;margin-top:14px}
+#main .noted h2:not(#pdfrem-checks h2) {margin-top:12px}
+/* the record */
+#main .record {margin-top:32px}
+#main .record>h2:not(#pdfrem-checks h2) {font-size:16px;color:var(--muted);margin:0 0 4px}
+#main details.rec {background:none;border:0;border-top:1px solid var(--line);border-radius:0;margin:0;padding:0 2px;font-size:14px}
+#main details.rec:last-child {border-bottom:1px solid var(--line)}
+#main details.rec>summary {padding:8px 0;font-size:15px}
+#main details.rec>summary strong {font-weight:600;display:inline-block;min-width:15.5em}
+#main details.rec>summary .side .placeholder {white-space:nowrap;display:inline-block;line-height:1.5;font-size:12px;padding:0 5px}
+#main details.rec>.in {padding:2px 0 14px}
+#main .strip {background:none;border:0;padding:4px 0}
+#main .record .evidence {margin:0 0 8px}
+.stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:8px 32px}
+.stats h3 {margin:0;font-size:14px}
+.stats .metric {font-size:18px}
+.stats p {margin:2px 0}
+#main .in details.fold {margin:0;padding:5px 0;border-bottom:1px solid var(--line)}
+#main .in details.fold summary,#pagelist>summary {font-size:14px}
+@media(max-width:650px){
+ .steps>li {padding:13px 12px 13px 38px}
+ .steps>li::before {left:13px;top:18px}
+ #main details.rec>summary strong {min-width:0}
+ #main details.rec>summary .side {display:block;padding-left:16px}
+}
+
+.removal {border:2px solid var(--change);padding:10px;border-radius:8px}
+/* "Details by Section": two columns; an open section takes the full width */
+.index{display:grid;grid-template-columns:1fr 1fr;gap:0 24px}.index>*{min-width:0}.index>details[open]{grid-column:1/-1}
+@media(max-width:700px){.index{grid-template-columns:1fr}}
+/* C revised. Font sizes are the original page's own: 18 section headings, 16 subheadings, 15 text, 14 details.
+   One color per section: blue = to do, amber = findings, teal = evaluation, button blue = run actions, slate = record, green = considered findings of a Ready book */
+:root {--s-blue:#1c4f8c;--t-blue:#dfe9f5;--s-amber:#7d4a00;--t-amber:#f6e7c6;--s-slate:#3b4a59;--t-slate:#e1e6eb;--s-green:#176335;--t-green:#dcecdf;--s-teal:#0f565c;--t-teal:#d8e9ea}
+@media(prefers-color-scheme:dark){:root {--s-blue:#a6caf5;--t-blue:#1b2f47;--s-amber:#f2c47c;--t-amber:#3b2d14;--s-slate:#c3ced9;--t-slate:#2a323b;--s-green:#8ad6a3;--t-green:#18341f;--s-teal:#86cfd4;--t-teal:#153438}}
+#main .band {--s:var(--s-slate);--t:var(--t-slate);margin:14px 0 0;background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--s);border-radius:10px;overflow:clip}
+#main .band.blue {--s:var(--s-blue);--t:var(--t-blue)}
+#main .band.amber {--s:var(--s-amber);--t:var(--t-amber)}
+#main .band.green {--s:var(--s-green);--t:var(--t-green)}
+#main .band>h2:not(#pdfrem-checks h2) {margin:0;padding:6px 20px;font-size:18px;letter-spacing:0;background:var(--t);color:var(--s)}
+#main .band>.body {padding:10px 20px 14px}
+#main .ship.ship h2:not(#pdfrem-checks h2) {font-size:18px;letter-spacing:0}
+.ship .st,.is-done .ship .st strong {font-size:16px}
+#main .band .intro {margin:0 0 6px;font-size:14px}
+#main .band .steps {border:0;border-radius:0;background:none;margin:0 -20px}
+#main .band .steps>li {padding:13px 20px 13px 48px}
+#main .band .steps>li::before {border-color:var(--s);left:22px;top:17px}
+#main .band .steps>li:first-child {border-top:1px solid var(--line)}
+#main .band .steps h3 {font-size:16px}
+#main .band .steps p.do {font-size:15px}
+#main .band .steps .why {font-size:14px}
+#main .band .steps ul.tied {border-left-color:var(--s);font-size:14px}
+#main .band h3.group,#main .band details.fold h3 {font-size:16px;color:var(--s);margin:16px 0 2px;padding:0 0 3px;border-bottom:2px solid var(--s)}
+#main .band .intro+h3.group {margin-top:12px}
+#main .band h3 span:not(.n) {font-weight:400;color:var(--muted)}
+#main .band h3.group+ul>li:first-child {border-top:0}
+#main .band ul.group-issue>li {padding:7px 2px;border-top:1px solid var(--line)}
+#main .band ul.tied>li {padding:0;border:0}
+#main .band p.considered {font-size:15px;margin:4px 0}
+#main .band details.fold>summary {font-size:15px}
+#main .steps details.fold>summary {font-size:15px!important}
+#main .noted h3 {font-size:16px}
+#main .band details.rec:first-of-type {border-top:1px solid var(--line)}
+#main .band details.rec>summary {font-size:16px;padding:8px 0}
+#main .band details.rec>summary .side {font-size:14px}
+#main .band details.rec>summary strong {color:var(--s)}
+#main .band details.rec:last-child {border-bottom:0}
+#main .stats h3 {font-size:15px}
+#main .in details.fold>summary,#main .band details.sec>summary {font-size:15px!important}
+@media(max-width:650px){
+ #main .band>h2:not(#pdfrem-checks h2) {padding:6px 12px;margin:0}
+ #main .band>.body {padding:8px 12px 10px}
+ #main .band .steps {margin:0 -12px}
+ #main .band .steps>li {padding:13px 12px 13px 38px}
+ #main .band .steps>li::before {left:13px;top:17px}
+}
+/* the app's two boxes, same heading bar and edge; their own font sizes are unchanged */
+#pdfrem-panel .pp,#main #pdfrem-checks .pp {--s:var(--s-slate);--t:var(--t-slate);border-left:5px solid var(--s);border-radius:10px;overflow:clip;padding-left:20px;padding-right:20px}
+#pdfrem-panel .pp {margin-top:12px}
+#main #pdfrem-checks .pp {--s:var(--s-teal);--t:var(--t-teal);margin:14px 0 0}
+#pdfrem-panel .pp>h2,#main #pdfrem-checks .pp>h2 {margin:-12px -20px 10px;padding:6px 20px;border:0;font-size:18px;line-height:1.5;background:var(--t);color:var(--s)}
+#pdfrem-panel h3:not(#pp-cur),#pdfrem-checks h3 {color:var(--s)}
+/* Run Actions: edge in the primary button's own blue, heading bar a light tint of it */
+#pdfrem-panel .pp {--s:var(--accent);--t:color-mix(in srgb,var(--accent) 28%,var(--panel))}
+#pdfrem-panel .pp>h2 {color:var(--s-blue)}
+#main .band.teal {--s:var(--s-teal);--t:var(--t-teal)}
+@media(max-width:650px){
+ #pdfrem-panel .pp,#main #pdfrem-checks .pp {padding-left:12px;padding-right:12px}
+ #pdfrem-panel .pp>h2,#main #pdfrem-checks .pp>h2 {margin-left:-12px;margin-right:-12px;padding:6px 12px}
+}
+/* added after option-c-revised.css: the original table and "Show" list inside "Deferred (N)" */
+#main .band .filter {margin:0 0 8px}
+#main .band .tw {margin:0}
+#main .band .bysource {border:0;margin:8px 0 0;padding:0}
+#main .band details.fold .tw {margin-top:8px}
+@media(max-width:650px){#main #issues {min-width:660px}}
+/* "Run Actions" and "Accessibility Evaluation" side by side at the top of #main; each box tighter. Font sizes unchanged. */
+#main .toprow {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch;margin:0 0 14px}
+#main .toprow>#pdfrem-panel {max-width:none;margin:0;padding:0;display:flex}
+#main .toprow>#pdfrem-checks {margin:0;display:flex}
+#main .toprow .pp.pp {margin:0!important;flex:1;min-width:0;border-top:1px solid var(--line);border-radius:10px;padding-bottom:10px}
+#main .toprow #pdfrem-panel .pp>h2,#main .toprow .pp>h2 {margin:-12px -20px 6px!important;padding:6px 20px;font-size:18px;letter-spacing:0;line-height:1.5}
+@media(max-width:650px){#main .toprow #pdfrem-panel .pp>h2,#main .toprow .pp>h2 {margin:-12px -12px 6px!important;padding:6px 12px}}
+#main .toprow #pp-cur {margin:0 0 2px}
+#main .toprow .pp h3 {margin:8px 0 3px}
+#main .toprow .pp .pp-row {margin:3px 0;gap:6px}
+#main .toprow .pp p {margin:2px 0}
+#main .toprow .pp-dl {margin:6px 0 0}
+#main .toprow .pp-dl select {width:100%}
+#main .toprow #pp-hist {margin-top:6px}
+#main .toprow #pp-hist table {display:block;overflow-x:auto}
+@media(max-width:900px){#main .toprow {grid-template-columns:minmax(0,1fr);gap:12px}}
+/* the evaluation box: one even rhythm, 10 px between its parts */
+#main .toprow #pdfrem-checks .pp>:is(.pp-warn-t,.pp-msg,.pp-warn) {margin:0 0 10px}
+#main .toprow #pdfrem-checks .pp>.pp-row {margin:0 0 10px;gap:8px 10px}
+#main .toprow #pdfrem-checks .pp-dl {margin:4px 0 0}
+#main .toprow #pdfrem-checks .pp-dl h3 {margin:0 0 4px}
+#main .toprow #pdfrem-checks .pp-dl select {margin:0}
+#main .toprow #pdfrem-checks .pp-dl .pp-note {margin:4px 0 8px}
+#main .toprow #pdfrem-checks .pp-dl .pp-row {margin:0;gap:8px}
+/* Run Actions: a stronger heading bar */
+#main .toprow #pdfrem-panel .pp {--t:color-mix(in srgb,var(--accent) 45%,var(--panel))}
+#main .toprow #pdfrem-panel .pp>h2 {color:#123a68}
+@media(prefers-color-scheme:dark){#main .toprow #pdfrem-panel .pp>h2 {color:#e3eefc}}
+/* Patrick's nudges: "Complete Evaluation" 2 px down, the download buttons 2 px up */
+#main .toprow #pdfrem-checks .pp>.pp-row:has(#pp-mc-open) {padding-top:4px;margin-bottom:6px}   /* padding: a margin here merges with the one above and moves nothing */
+#main .toprow #pdfrem-checks .pp-dl .pp-note {margin-bottom:6px}
+/* proposal, nested folds in the Record: an open row is shaded, its contents hang from a rail in the section's color,
+   and a fold inside it has a +/− box instead of a triangle, so the two levels never look alike */
+#main .band details.rec[open]>summary {position:relative;background:var(--t);margin:-1px -22px 0;padding:10px 22px}   /* 22: the row's own 2 px side padding too, so the shading meets the edge */
+#main .band details.rec>.in {margin:8px 0 6px 6px;padding:2px 0 6px 16px}
+#main .band details.rec .in details:not(.ref)>summary {list-style:none;display:flex;align-items:baseline;gap:8px}
+#main .band details.rec .in details:not(.ref)>summary::-webkit-details-marker {display:none}
+#main .band details.rec .in details:not(.ref)>summary::before {content:"+";flex:none;align-self:center;display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:17px;height:17px;border:1.5px solid var(--muted);border-radius:4px;font:600 14px/1 system-ui,sans-serif;color:var(--ink)}
+#main .band details.rec .in details[open]:not(.ref)>summary::before {content:"−"}
+#main .band details.rec .in details[open]:not(.ref)>:not(summary) {margin-left:25px}
+@media(max-width:650px){#main .band details.rec[open]>summary {margin:-1px -14px 0;padding-left:14px;padding-right:14px}#main .band details.rec>.in {margin-left:2px;padding-left:10px}#main .band details.rec .in details[open]:not(.ref)>:not(summary) {margin-left:12px}}
+#main .band details.rec .in details>summary .count {white-space:nowrap;flex:none}
+/* Record: white-grey bar with a slight cool tint, a grey-blue edge, dark slate text (Patrick: white grey, not monotone) */
+:root {--s-rec:#2c3b50;--t-rec:#e8eef6;--e-rec:#7b8faa}
+@media(prefers-color-scheme:dark){:root {--s-rec:#2c3b50;--t-rec:#a2b3c9;--e-rec:#7b8faa}}
+#main .band.slate {--s:var(--s-rec);--t:var(--t-rec);border-left-color:var(--e-rec)}
+/* "needs a person": the whole cell in the color, no dark tip; still told apart from "nothing listed" by being filled, not outlined */
+#main .cell.person,#main .legend .cell.person {border-bottom:0}
+/* an open section in "Details by Section" lines up with the closed ones */
+#main .band details.rec .in details.sec[open] {padding-left:2px;padding-right:2px;background:none}
+/* Run Actions: a bluer bar (Patrick), the same family as the button's blue */
+#main .toprow #pdfrem-panel .pp {--t:#c2d6ef}
+@media(prefers-color-scheme:dark){#main .toprow #pdfrem-panel .pp {--t:#24436c}}
+/* the evaluation box's warning: dismissible for this visit (Patrick) */
+#main .toprow #pdfrem-checks p.dismissible {display:flex;align-items:flex-start;gap:10px}
+#main .toprow #pdfrem-checks p.dismissible .warn-text {flex:1}
+#main .toprow #pdfrem-checks .warn-x.warn-x {flex:none;width:28px;height:28px;min-height:0;padding:0;margin:-2px -4px 0 0;border:0;border-radius:6px;background:none;color:var(--ink);font:400 22px/1 system-ui,sans-serif;cursor:pointer}
+#main .toprow #pdfrem-checks .warn-x.warn-x:hover {background:color-mix(in srgb,var(--ink) 10%,transparent)}
+#main .toprow #pdfrem-checks .warn-x:focus-visible {outline:3px solid var(--accent);outline-offset:1px}
+#main .toprow #pdfrem-checks p.dismissible[hidden] {display:none}
+/* dark mode, Record (Patrick): closed row titles white; the bar and open rows white-grey, with dark text on them */
+@media(prefers-color-scheme:dark){
+ #main .band.slate {--t:#a2b3c9}
+ #main .band.slate>h2:not(#pdfrem-checks h2) {color:#1a3a68}
+ #main .band.slate details.rec>summary strong {color:var(--ink)}
+ #main .band.slate details.rec[open]>summary,#main .band.slate details.rec[open]>summary strong {color:#1a3a68}
+ #main#main .band.slate details.rec[open]>summary .side {color:#1a3a68!important}
+ #main#main .band.slate details.rec[open]>summary .side .placeholder {color:#1a3a68!important;background:#a2b3c9!important;border-color:#1a3a68!important}
+}
+/* the grey line beside a Record row title: centered on the title, not on its baseline */
+#main .band details.rec>summary .side {vertical-align:middle;position:relative;top:-1px}

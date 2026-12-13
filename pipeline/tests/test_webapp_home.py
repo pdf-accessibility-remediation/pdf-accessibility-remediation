@@ -150,10 +150,10 @@ def test_every_app_page_has_the_way_home(app, path):
     st, b, _ = get(app['port'], path)
     page = b.decode()
     if path.endswith('review.md'):                       # in the page's own bar (Patrick, 2026-11-11), nothing in the app bar's place
-        assert page.count('>Home Page</a>') == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page, path
+        assert page.count(HM.home_btn()) == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page, path
         assert W.SKIP + '<header>' in page, path
         return
-    assert page.count('<nav class="pp-appbar" aria-label="App"><a class="pp-btn" href="/">Home Page</a>') == 1, path
+    assert page.count('<nav class="pp-appbar" aria-label="App">' + HM.home_btn()) == 1, path   # #223: the house
 
 def test_home_page_sits_in_the_bar_of_three_pages(app):
     """Patrick, 2026-11-11: on review.md in a page (current or previous result) and a previous result's dashboard, "Home
@@ -164,18 +164,18 @@ def test_home_page_sits_in_the_bar_of_three_pages(app):
     page = get(port, '/run/book/r1/review.md')[1].decode()
     bar = page[page.index('<nav class="pp-wrap" aria-label="Pages of this run" data-appbar="bar">'):]
     bar = bar[:bar.index('</nav>')]
-    assert bar.index('>Back to the Run Page</a>') < bar.index('<a class="pp-btn" href="/">Home Page</a>') < bar.index('>The Plain File</a>')
+    assert bar.index('>Back to the Run Page</a>') < bar.index(HM.home_btn()) < bar.index('>The Plain File</a>')
     assert W.SKIP + '<header>' in page and 'pp-appbar-gap' not in page
     (R / 'reviews' / 'versions' / '001').mkdir(parents=True, exist_ok=True)
     (R / 'reviews' / 'versions' / '001' / 'review.md').write_text('# Review')
     page = get(port, '/run/book/r1/reviews/versions/001/review.md')[1].decode()
-    assert page.index("This Previous Result's Dashboard</a>") < page.index('>Home Page</a>') < page.index('>The Plain File</a>')
+    assert page.index("This Previous Result's Dashboard</a>") < page.index(HM.home_btn()) < page.index('>The Plain File</a>')
     (R / 'reviews' / 'versions' / '001' / 'review.html').write_text('<html><body>' + W.SKIP + '<header><h1>r1</h1></header><main>x</main></body></html>')
     page = get(port, '/run/book/r1/reviews/versions/001/review.html')[1].decode()
     assert 'aria-label="App"' not in page and '>Home Page<' not in page and 'pp-appbar-gap' not in page   # panel.js draws it in the bar
     assert W.SKIP + '<header>' in page
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert ('Back to the Current Result</a> <span id="pp-vact"></span> \' +\n    \'<a class="pp-btn" id="pp-vhome" href="/">Home Page</a></p>\'') in js   # a space before each
+    assert ('Back to the Current Result</a> <span id="pp-vact"></span> \' +\n    \'<a class="pp-btn hd-home" id="pp-vhome" href="/" title="Home Page">\' + HOUSE + \'<span class="vh">Home Page</span></a></p>\'') in js   # a space before each
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()
     assert 'pp-appbar-gap' not in css and '@media (min-width: 601px) { #pp-vback { margin-left: 3px; } }' in css
     assert '@media (min-width: 601px) { #pp-vreview, #pp-vhome, .pp-vbusy { margin-left: 9px; } }' in css   # the busy sentence too (review 20 L1)
@@ -314,19 +314,23 @@ def test_run_page_header_is_the_apps(app):
     before = (R / 'review.html').read_bytes()
     page = get(app['port'], '/run/book/r1/')[1].decode()
     assert 'Review: book.pdf' not in page and 'workorder_v10' not in page and 'anthropic/x' not in page
-    assert 'class="top pp-head pp-hd pp-run-hd"' in page and '12 pages' in page and '<p class="pp-hd-det">r1 · ' in page
+    assert 'class="top pp-head pp-hd pp-run-hd hdr-bl"' in page and '<dt>Pages</dt><dd>12</dd>' in page and '<dt>Run Name</dt><dd>r1</dd>' in page
     assert (R / 'review.html').read_bytes() == before
-    # Q6 (Patrick's test, 2026-11-07): "Home Page" inside the header, on its right; the details on one line; one app bar
-    hd = page[page.index('<header class="top pp-head pp-hd pp-run-hd">'):page.index('</header>')]
-    assert '<nav class="pp-appbar" aria-label="App"><a class="pp-btn" href="/">Home Page</a></nav>' in hd and page.count('aria-label="App"') == 1
-    assert '<p class="pp-hd-det">r1 · 12 pages · AI Cost: not recorded</p>' in hd
+    # #223 B3 (the design's final header): the house inside the header, left of the name; the details as labeled facts;
+    # one app bar
+    hd = page[page.index('<header class="top pp-head pp-hd pp-run-hd hdr-bl">'):page.index('</header>')]
+    assert '<div class="hd-row"><nav class="pp-appbar" aria-label="App">' + HM.home_btn() + '</nav><h1>' in hd and page.count('aria-label="App"') == 1
+    assert ('<dl class="hd-facts"><div class="hd-f"><dt>Run Name</dt><dd>r1</dd></div><div class="hd-f"><dt>Pages</dt><dd>12</dd></div>'
+            '<div class="hd-f"><dt>AI Cost</dt><dd>not recorded</dd></div></dl>') in hd
 
 def test_a_job_recorded_before_the_wording_changed_reads_the_new_way():
     assert RN.shown('Start remediation: the AI call') == 'Start remediation: the AI request'
 
 def test_the_home_page_button_moves_on_the_run_page_only():
+    """#223 B3: the house's own offset on the run page (the design's final header), in place of the old bar's -4 px."""
     css = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'webapp', 'panel.css'), encoding='utf-8').read()
-    assert '.pp-run-hd .pp-appbar { position: relative; left: -4px; }' in css   # 2 px more (Patrick, 2026-11-11)
+    assert 'header.top.pp-run-hd.hdr-bl .hd-home.pp-btn { position: relative; top: 2px; left: 2px; }' in css
+    assert '.pp-run-hd .pp-appbar { position: relative; left: -4px; }' not in css
 
 def test_run_details_in_plain_words(setup):
     """Q6: Run Name, pages, when it ran, the AI by its plain name and the AI cost with the max estimated cost; a saved
@@ -361,16 +365,16 @@ def test_a_batch_pdfs_header_and_the_batch_page_header(app):
     Page" on that line (no "Open the Batch Page", no buttons on the title line); the batch page's header has the list's
     button first, then "Home Page", beside "Batch: <name>"."""
     page = get(app['port'], '/run/batches/b1/x/')[1].decode()
-    hd = page[page.index('<header class="top pp-head pp-hd">'):page.index('</header>')]
+    hd = page[page.index('<header class="top pp-head pp-hd pp-run-hd hdr-bl">'):page.index('</header>')]   # #223: the run page's header
     line = hd[hd.index('<div class="pp-hd-batch">'):]
-    assert line.index('Assigned to the batch "b1"') < line.index('id="bn-toggle"') < line.index('>Home Page</a>')
+    assert line.index('Assigned to the batch "b1"') < line.index('id="bn-toggle"') < line.index(HM.home_btn())
     assert 'Open the Batch Page' not in page and 'Part of the batch' not in page and page.count('aria-label="App"') == 1
-    top = hd[hd.index('<div class="pp-hd-top">'):hd.index('</div>', hd.index('<div class="pp-hd-top">'))]
+    top = hd[hd.index('<div class="hd-row">'):hd.index('</div>', hd.index('<div class="hd-row">'))]
     assert 'Home Page' not in top and 'Hide the PDF List' in hd
     assert page.index('Skip to the content') < page.index('id="pp-bnav"') < page.index('<header')     # the side list: never in the header
     bp = get(app['port'], '/batch/b1/')[1].decode()
     hd = bp[bp.index('<header'):bp.index('</header>')]
-    assert '<h1>Batch: b1</h1>' in hd and hd.index('<h1>') < hd.index('id="bn-toggle"') < hd.index('>Home Page<') and bp.count('aria-label="App"') == 1
+    assert '<h1>Batch: b1</h1>' in hd and hd.index('<h1>') < hd.index('id="bn-toggle"') < hd.index(HM.home_btn()) and bp.count('aria-label="App"') == 1
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     assert 'AI Cost: ' not in js and 'Part of the batch' not in js                  # Q7: the cost is in the header now
 
@@ -466,10 +470,14 @@ def test_home_page_sits_beside_each_pages_name(app):
     pages = {'run': '/run/old/r0/', 'batch': '/batch/b1/'}
     for what, path in pages.items():
         page = get(app['port'], path)[1].decode()
+        if what == 'run':                                    # #223 B3 (the design Patrick picked): the house, then the name
+            row = page[page.index('<div class="hd-row">'):]; row = row[:row.index('</h1></div>') + 11]
+            assert row.index(HM.home_btn()) < row.index('<h1>') and page.count('aria-label="App"') == 1, what
+            continue
         assert "<div class=\"pp-hd-top\">" in page, what
         row = page[page.index("<div class=\"pp-hd-top\">"):]; row = row[:row.index("</nav></div>") + 12]
-        assert row.index('<h1>') < row.index('>Home Page</a>') and page.count('aria-label="App"') == 1, what
-        if what == 'batch': assert row.index('id="bn-toggle"') < row.index('>Home Page</a>'), what     # S4: the list's button first
+        assert row.index('<h1>') < row.index(HM.home_btn()) and page.count('aria-label="App"') == 1, what
+        assert row.index('id="bn-toggle"') < row.index(HM.home_btn()), what     # S4: the list's button first
     for path in ('/new?book=' + keys[0], '/new-batch?book=' + keys[0] + '&book=' + keys[1]):            # T4: pop-ups on the home page now
         assert get(app['port'], path)[2].get('Location') == '/'
 
@@ -492,18 +500,19 @@ def test_workspace_swaps_in_place():
               "e.ctrlKey || e.metaKey || e.shiftKey || e.button"):
         assert x in js, x
 
-def test_home_page_ends_the_source_line_on_a_single_run(setup):
-    """U3: a single run's header has "Home Page" at the end of its "Source PDF:" line, not beside the title; a batch PDF
-    keeps both buttons on its batch line."""
+def test_home_page_starts_the_title_line_on_a_single_run(setup):
+    """#223 B3 (replaces U3's place at the end of the "Source PDF:" line): a single run's header has the house left of
+    the name, and "Source PDF" as the first labeled fact; a batch PDF keeps both buttons on its batch line."""
     s = S(setup); R = setup / 'runs' / 'bk' / 'r1'; R.mkdir(parents=True)
     (R / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf', 'sha256': 'a' * 64}}))
     h = W.app_header(s, 'bk/r1', str(R))
-    top = h[h.index('<div class="pp-hd-top">'):h.index('</div>')]
-    src = h[h.index('<div class="mc-book pp-hd-src">'):]
-    assert 'Home Page' not in top and src.index('Source PDF: bk.pdf') < src.index('>Home Page</a>') and h.count('aria-label="App"') == 1
+    top = h[h.index('<div class="hd-row">'):h.index('</h1></div>')]
+    assert top.index(HM.home_btn()) < top.index('<h1>') and h.count('aria-label="App"') == 1
+    assert '<dl class="hd-facts"><div class="hd-f hm-file"><dt>Source PDF</dt><dd>bk.pdf</dd></div>' in h
     B = setup / 'runs' / 'batches' / 'b1' / 'x'; B.mkdir(parents=True); (B / 'record.json').write_text(json.dumps({'document': {'file': 'x.pdf'}}))
     hb = W.app_header(s, 'batches/b1/x', str(B))
-    assert '<div class="pp-hd-batch">' in hb and hb.index('<div class="pp-hd-batch">') < hb.index('>Home Page</a>')
+    assert '<div class="pp-hd-batch">' in hb and hb.index('<div class="pp-hd-batch">') < hb.index(HM.home_btn())
+    assert HM.home_btn() not in hb[:hb.index('<div class="pp-hd-batch">')]   # S3: no button on the title line
 
 
 def test_running_or_open_says_what_it_lists(setup):

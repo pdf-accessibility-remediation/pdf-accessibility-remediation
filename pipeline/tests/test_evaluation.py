@@ -90,7 +90,7 @@ def test_review_html_folds_review_md_section_only_while_nothing_is_recorded(tmp_
     assert 'final-check-with-pac-2026' in h and 'id="mc-h"' not in h               # nothing recorded: no section; the instructions fold
     M.record(R, 'pac', PAC, say=lambda *a: None, batch=False)
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
-    assert 'id="mc-h">Accessibility Evaluation</h2>' in h and 'id="accessibility-evaluation"' not in h and 'final-check-with-pac-2026' not in h   # H8
+    assert 'id="mc-h">Accessibility Evaluation: Not Completed</h2>' in h and 'id="accessibility-evaluation"' not in h and 'final-check-with-pac-2026' not in h   # H8; #223: its value in the heading
     assert '<strong>PAC 2026:</strong> Completed by Kim on ' in h and '<strong>Screen-Reader Test:</strong> Not completed for this version' in h
     assert 'class="nopen mcopen" data-session="mc-pac" data-html="1" data-title="PAC 2026: Full Results" hidden>View Full Results</button><div class="mcfull">' in h
     assert '@media print { .js .mcfull { display: block; }' in h and "if (b.hasAttribute('data-html')) { nb.innerHTML" in h
@@ -102,13 +102,14 @@ def test_the_card_the_needs_box_and_the_vera_card(tmp_path):
     M.record(R, 'pac', PAC, say=lambda *a: None, batch=False)
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
     assert '<h2 id="ship-h">Ready to Ship?</h2>' in h and 'Ready to Ship? No' not in h and 'Status: <strong>Not Ready</strong>' in h
-    assert '<div class="card good"><h3>Needs a Person</h3><div class="big">1</div><p class="lab">OK</p><p>Considered during the evaluation (Kim, ' in h   # Patrick, 2026-11-01
+    # #223 B2: the "Needs a Person" card is gone; "Deferred" carries the evaluation's answer, green on a Pass
+    assert '<section aria-labelledby="other-h" class="band green"><h2 id="other-h">Deferred (1)</h2><div class="body">\n<p class="considered">✓ Considered during the evaluation (Kim, ' in h   # Patrick, 2026-11-01
     assert '<span class="newly">newly failing: not checked</span> (veraPDF did not run on both files)' in h                     # Q6: said, visibly
-    assert '5 of 5 checks OK' in h and 'Not checked' not in h.split('id="st-h"')[1].split('</section>')[0]
+    assert '· 5 of 5 checks OK' in h and 'NOT CHECKED' not in h
     assert '· considered during the evaluation (Kim, ' in md(R) and 'looked at' not in md(R)   # the card's words (Patrick, 2026-11-01)
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], needs_person={'result': 'fail', 'note': 'two left'})), say=lambda *a: None, batch=False)
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
-    assert '<div class="card warn"><h3>Needs a Person</h3><div class="big">1</div><p class="lab">Needs attention</p><p>marked Fail in the evaluation (Kim, ' in h
+    assert '<section aria-labelledby="other-h" class="band amber"><h2 id="other-h">Deferred (1)</h2><div class="body">\n<p class="considered">Marked Fail in the evaluation (Kim, ' in h
     from lib import glance as G
     g = H.glance_of(R)
     rel = REL.load(R); assert G.with_release(g, json.load(open(os.path.join(R, 'record.json'), encoding='utf-8')), rel)['needs_looked']['result'] == 'fail'

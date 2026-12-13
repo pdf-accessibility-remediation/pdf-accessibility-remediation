@@ -84,8 +84,10 @@ def test_scripts_that_draw_are_plain_in_the_head_and_called_right_after_what_the
     assert home.index(HM.call('home')) > home.index('</main>')
     run = pages['/run/book/r1/']
     i = run.index('<div id="pdfrem-panel"')
-    assert run.index('id="pp-first"', i) < run.index(HM.call('panel'), i) < run.index('<main', i) and 'Loading' not in run
-    assert '<div id="pdfrem-panel" data-strip="card"' in run and '</section>\n<div id="pdfrem-checks" data-run="book/r1"></div>\n' + HM.call('strip') in run
+    # #223 B3: Run Actions and the evaluation box in one row at the top of <main>, each call right after its place
+    assert run.index('<main') < run.index('<div class="toprow">') < i < run.index('id="pp-first"', i) < run.index(HM.call('panel'), i) \
+        < run.index('<div id="pdfrem-checks"') < run.index(HM.call('strip')) < run.index('aria-labelledby="ship-h"') and 'Loading' not in run
+    assert '<div id="pdfrem-panel" data-strip="card"' in run and '<div id="pdfrem-checks" data-run="book/r1"></div>\n' + HM.call('strip') + '\n</div>' in run
     assert run.count('<script>') == 3                                                  # the two calls and the report's own
     batch_book = pages['/run/batches/b1/x/']
     assert re.findall(r'/app/(\w+\.js)', head(batch_book)) == ['panel.js', 'batch.js']
@@ -110,12 +112,16 @@ def W_unver(b):
     return unver(b)
 
 def test_the_strip_is_drawn_right_after_its_own_place():
-    """The evaluation strip sits after the "Ready to Ship?" card, further down than Run Actions: its own call follows it,
-    and the panel is told to leave it to that call (data-strip="card"); a page with no card keeps the strip in the panel."""
+    """#223 B3: the evaluation box sits beside Run Actions, in one row at the top of <main>, before the "Ready to Ship?"
+    card: its own call follows it, and the panel is told to leave it to that call (data-strip="card"). A page whose card
+    has no <main> before it keeps the box right after the card; a page with no card keeps it in the panel."""
     page = '<!doctype html><html><head></head><body><header class="top">h</header><main><section class="ship" aria-labelledby="ship-h">s</section><p>rest</p></main></body></html>'
     out = W.with_panel(page, 'a/b', first={'run': {}, 'setup': []})
     assert '<div id="pdfrem-panel" data-strip="card" data-run="a/b"' in out
-    assert '</section>\n<div id="pdfrem-checks" data-run="a/b"></div>\n' + HM.call('strip') + '\n<p>rest</p>' in out
+    assert '<main>\n<div class="toprow">\n<div id="pdfrem-panel" data-strip="card"' in out
+    assert '<div id="pdfrem-checks" data-run="a/b"></div>\n' + HM.call('strip') + '\n</div>\n<section class="ship" aria-labelledby="ship-h">' in out
+    nomain = W.with_panel(page.replace('<main>', '').replace('</main>', ''), 'a/b', first={'run': {}, 'setup': []})
+    assert '</section>\n<div id="pdfrem-checks" data-run="a/b"></div>\n' + HM.call('strip') + '\n<p>rest</p>' in nomain and 'toprow' not in nomain
     plain = W.with_panel(page.replace(' aria-labelledby="ship-h"', ''), 'a/b')
     assert 'data-strip' not in plain and 'pdfrem-checks' not in plain and HM.call('strip') not in plain
     js = read(WEB, 'panel.js')
@@ -129,9 +135,11 @@ def test_the_gap_above_ready_to_ship_skips_the_panels_call(app):
     assert '#pdfrem-panel ~ main { padding-top: 0; }' in css and '#pdfrem-panel + main' not in css
     (app['R'] / 'review.html').write_text(DOC)
     page = W_unver(get(app['port'], '/run/book/r1/')[1])
-    rest = page[page.index('</div>', page.index('<div id="pdfrem-panel"')) + len('</div>'):]
-    rest = re.sub(r'\s*<script\b[^>]*>.*?</script\b[^>]*>\s*', '', rest, flags=re.S | re.I)
-    assert rest.startswith('<main'), rest[:80]
+    # #223 B3: with a card, the panel is the top row's first box, the first thing in <main>; the rule above still serves a
+    # page with no card, where the panel stays between the header and <main>
+    m = page.index('<main'); rest = page[page.index('>', m) + 1:]
+    rest = re.sub(r'\s*<script\b[^>]*>.*?</script\b[^>]*>\s*', '', rest, flags=re.S | re.I).lstrip()
+    assert rest.startswith('<div class="toprow">\n<div id="pdfrem-panel"'), rest[:80]
 
 def test_every_call_the_pages_make_is_defined_and_allowed():
     """Each call (home.py CALLS) is defined by one of the app's scripts, and the page's policy allows exactly the calls it

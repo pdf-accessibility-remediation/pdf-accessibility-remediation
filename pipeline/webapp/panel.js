@@ -15,6 +15,11 @@ try { localStorage.removeItem('checks:by'); } catch (e) {}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sn = id => /^\d+$/.test(String(id)) ? 'session ' + Number(id) : id === 'ai' ? 'the result applied without review' : String(id);
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+let warnGone = null;                     // #223 B3: the evaluation box's warning dismissed on this visit (its text)
+// #223 B3: "Home Page" as an outlined house (webapp/home.py HOUSE: keep the two in step)
+const HOUSE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
+  '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 // Title Case for labels (headings, toggles, column headers, buttons); explanatory text stays in sentence case. The rule of
 // lib/titles.py: a, an, the, and, or, of, to, in, on, for, by, from, with stay lowercase unless first, last, or first after a
 // colon or question mark; a word with a capital inside, a dot, slash, underscore or digit is left as written, and so is
@@ -155,7 +160,7 @@ if (vbox) {
   const what = SID === 'ai' ? 'the result applied without review' : 'a previous result (' + sn(SID) + ')';
   vbox.innerHTML = '<nav class="pp pp-bar" aria-label="Previous result"><p><b>You\'re viewing ' + esc(what) + '.</b> ' +
     '<a class="pp-btn" id="pp-vback" href="' + BASE + '">Back to the Current Result</a> <span id="pp-vact"></span> ' +
-    '<a class="pp-btn" id="pp-vhome" href="/">Home Page</a></p>' +   // after them, not above the title (Patrick, 2026-11-11)
+    '<a class="pp-btn hd-home" id="pp-vhome" href="/" title="Home Page">' + HOUSE + '<span class="vh">Home Page</span></a></p>' +   // after them, not above the title (Patrick, 2026-11-11); a house (#223)
     '<div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div></nav><dialog class="pp-dlg" id="pp-dlg" aria-labelledby="pp-dlg-h"></dialog>';
   vbox.addEventListener('click', e => {                          // dismiss: the message goes, focus to the bar's first link
     if (!e.target.closest('button[data-act="dismiss"]')) return;
@@ -497,7 +502,9 @@ function stripBlock(s, inPanel) {
   let h = '<section class="pp pp-checks" aria-labelledby="pp-mc-h"><' + hx + ' id="pp-mc-h">Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</' + hx + '>';
   const now = (m.status || '') + (m.newer ? ' · ' + m.newer : ''), card = (m.card_status || '') + (m.card_newer ? ' · ' + m.card_newer : '');
   if (m.status && now !== card) h += '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
-  if (m.refusal) h += '<p class="pp-warn-t">' + esc(m.refusal) + '</p>';
+  // #223 B3: the warning can be dismissed for this visit ("x", spoken "Dismiss this message"); it returns on reload
+  if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
+    '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
   if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn' + (m.ship && m.ship.ok ? '' : ' pp-primary') + '" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // #203: the main one until shipping is next
   h += shipBlock(m.ship) + dlForm(m.downloads, inPanel ? 'h4' : 'h3') + '</section>';
   return h;
@@ -566,9 +573,16 @@ function renderStrip(s) {
     if (ns && chosen && [...ns.options].some(o => o.value === chosen)) { ns.value = chosen; dlMarked(ns); }
     if (keep && $(keep)) $(keep).focus();
   }
-  if (!sb.dataset.shipWired) { sb.dataset.shipWired = '1'; sb.addEventListener('click', e => { const b = e.target.closest('button[data-ship]'); if (b) shipNow(b); }); }
+  if (!sb.dataset.shipWired) { sb.dataset.shipWired = '1'; sb.addEventListener('click', e => {
+    const b = e.target.closest('button[data-ship]'); if (b) shipNow(b);
+    if (e.target.closest('#pp-mc-warn-x')) {                       // #223 B3: hidden for this visit; focus to "Complete Evaluation"
+      const p = $('pp-mc-warn'); warnGone = p.querySelector('.warn-text').textContent; p.hidden = true;
+      ($('pp-mc-open') || $('pp-mc-h')).focus();
+    }
+  }); }
   const dl = $('pp-dlv');
   if (dl && !dl.dataset.wired) { dl.dataset.wired = '1'; dl.addEventListener('change', () => dlMarked(dl)); }
+  appSteps();                                                    // #223 B5: "Complete Evaluation" and the record button live here
 }
 function dlMarked(sel) {                                          // the line under the picker for the chosen version, or none
   const p = $('pp-dl-marked'), m = sel.selectedOptions[0].dataset.marked;
@@ -1021,10 +1035,65 @@ function render() {
   // replaced only when it changed, as the strip is: a poll whose data changed but not what the panel shows (the review
   // page saving a session's draft while a review is open) never swaps the buttons under the mouse or a selection
   const body = $('pp-body');
-  if (body.dataset.h === h) return;
+  if (body.dataset.h === h) { appSteps(); return; }
   body.innerHTML = h; body.dataset.h = h;
   opened.forEach(id => { const d = $(id); if (d) d.open = true; });
   if (keepFocus && $(keepFocus) && box.contains($(keepFocus))) $(keepFocus).focus();
+  appSteps();
+}
+
+// ---------------------------------------------------------------- the report's "To-Do" steps, as the app says them
+// #223 B5 (review 02 M6): report_html.py writes each step's standalone sentence with data-step="<key>"; here it becomes the
+// app's sentence, naming the button by reading the label of the button this panel shows (its id), so the name always
+// matches the screen. Each key accepts only its own labels (pp-apply also reads "Try Again"); when the button is not
+// shown (a job running, a lock, a cleared run), the standalone sentence stays, as written.
+const STEP_LABELS = {
+  apply: /^Apply Session \d+$/, review: /^(Continue Review|Review Again from) /, ocr: /^Review OCR Text$/,
+  bring: /^Bring Back an Edited PDF$/, eval: /^Complete Evaluation$/,
+};
+function shown(id, re) { const b = $(id); const t = b && !b.closest('[hidden]') ? b.textContent.trim() : ''; return re.test(t) ? t : ''; }
+function appSentence(key, orig, all) {
+  const review = shown('pp-review', STEP_LABELS.review), q = t => '"' + t + '"';
+  switch (key) {
+    case 'wo:apply': { const a = shown('pp-apply', STEP_LABELS.apply); return a && 'Select ' + q(a) + ' under "Run Actions".'; }
+    case 'wo:review': return review && 'Select ' + q(review) + ' under "Run Actions", then "Finish Review" on the review page.';
+    case 'ocr:review': case 'ocr:reader': {
+      const o = shown('pp-ocr', STEP_LABELS.ocr) || review;
+      if (!o) return '';
+      const where = o === review ? 'the review page\'s "OCR Text" section' : 'its "OCR Text" section';
+      return key === 'ocr:review' ? 'Select ' + q(o) + ' under "Run Actions", compare the OCR text with the scan, and record a verdict in ' + where + '.'
+        : 'A person who reads the language selects ' + q(o) + ' under "Run Actions" and records the verdict in ' + where + '.';
+    }
+    case 'lang:review': return review && 'Select ' + q(review) + ' under "Run Actions", then decide the word forms in the review page\'s "Languages" section.';
+    case 'safety:untagged': {
+      const m = /^Tag the listed (.+?), or mark it as decoration/.exec(orig);
+      if (!m) return '';                                         // review 04: with the button withheld, a sentence naming none
+      return 'Tag the listed ' + m[1] + ', or mark it as decoration, in Acrobat, then ' + (shown('pp-bring', STEP_LABELS.bring)
+        ? 'select "Bring Back an Edited PDF" under "Run Actions".' : 'bring the edited PDF back to this run.');
+    }
+    case 'safety:damage': {
+      const m = /^Do not ship this result\. (.*) Keep the record \(ZIP\): it holds the evidence for a fix\.$/.exec(orig);
+      const zip = [...document.querySelectorAll('#pdfrem-checks button[name="what"][value="record"]')].some(b => b.textContent.trim() === 'Download the Record (ZIP)');
+      return m && zip && 'Do not ship this result. ' + m[1] + ' Keep the record: select "Download the Record (ZIP)" under "Available Downloads"; it holds the evidence for a fix.';
+    }
+    case 'eval:do': {
+      if (!shown('pp-mc-open', STEP_LABELS.eval)) return '';
+      const ap = all.find(p => p.dataset.step === 'wo:apply' && p.dataset.n);
+      return (ap ? 'After Session ' + ap.dataset.n + ' is applied' : 'On the final version') + ', select "Complete Evaluation" at the top of the page ' +
+        'and record PAC 2026 and the screen-reader test. Their results count only for the exact file that was checked.';
+    }
+  }
+  return '';                                                       // 'lang:notdone', 'safety:notchecked': the same words in the app
+}
+// the panel is drawn while the page is still read, before the report's steps: once more when the whole page is read
+document.addEventListener('DOMContentLoaded', () => appSteps());
+function appSteps() {
+  const all = [...document.querySelectorAll('p.do[data-step]')];
+  all.forEach(p => {
+    if (p.dataset.orig === undefined) p.dataset.orig = p.textContent;
+    const t = appSentence(p.dataset.step, p.dataset.orig, all) || p.dataset.orig;
+    if (p.textContent !== t) p.textContent = t;
+  });
 }
 
 // ---------------------------------------------------------------- what the person does

@@ -371,7 +371,7 @@ def _form(st, s, p):
             h.append(f'<p class="mc-hint">Title: <span{(" lang=" + chr(34) + E(b["lang"]) + chr(34)) if b["lang"] else ""}>{E(b["title"])}</span> · Language: {E(lang_words(b))}</p>')
         if k == 'needs_person':
             n = st.get('needs'); h.append(f'<p class="mc-hint">The report lists {E(n if n is not None else "some")} item{"" if n == 1 else "s"}: '
-                                          f'<a href="{E(st["base"])}#iss-h">the report\'s list</a>.</p>')
+                                          f'<a href="{E(st["base"])}#other-h">"Deferred" in the report</a>.</p>')   # #223 B2
         h.append('<div class="mc-radios">' + ''.join(
             f'<label><input type="radio" name="{base}-r" value="{E(r["value"])}" data-item="{E(k)}"{" checked" if v.get("result") == r["value"] else ""}> {E(r["label"])}</label>'
             for r in it['results']) + '</div>')
@@ -417,7 +417,7 @@ def page(R, run, recorded=None):
     ready = st['ready']; why = [x for x in ready['lines'] if not x['ok']]
     B = [f'<header><h1>Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</h1><p class="mc-book">PDF Title: <span{lang}>{E(b["title"])}</span></p></header>',
          f'<nav class="pp-wrap" aria-label="This page" {HM.HOME_IN_BAR}><p class="pp pp-bar mc-nav"><a class="pp-btn" href="{E(st["base"])}">Back to the Run Page</a>'
-         '<a class="pp-btn" href="/">Home Page</a></p></nav>',   # Home Page right after it, not above the title (Patrick, 2026-11-11)
+         + HM.home_btn() + '</p></nav>',   # Home Page right after it, not above the title (Patrick, 2026-11-11); a house (#223)
          '<main id="main" tabindex="-1"><div class="pp mc">',
          f'<p class="mc-status">Overall Status: <strong>{E(st["status"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '')   # right after "Back to the Run Page" (Patrick, 2026-11-01)
          + (f' · Unsatisfied Requirements: {E(", ".join(x["name"] for x in why))}' if st.get('status_name') == REL.NOT_READY and why else '') + '</p>']

@@ -1,0 +1,131 @@
+"""#223 Part B: the report page's order and parts (B2), and the app's header, top row, house button and "To-Do" sentences
+(B3, B5). The steps' sentences themselves are tested in test_todo.py; A4's states in test_untagged_state.py."""
+import os, re, json
+import pytest
+from test_untagged_state import make_run, rec
+import report_html as H
+from lib import todo as TD
+from webapp import home as HM
+import webapp.server as W
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WEB = os.path.join(HERE, '..', 'webapp')
+def read(*p): return open(os.path.join(*p), encoding='utf-8').read()
+
+def page(tmp_path, record, name='b'):
+    R = make_run(tmp_path, name, record)
+    H.review_html(R)
+    return R, read(R, 'review.html')
+
+def h2s(h): return [re.sub(r'<[^>]+>', '', m) for m in re.findall(r'<h2[^>]*>(.*?)</h2>', h.split('<script')[0])]
+
+def test_the_page_order_is_status_to_do_deferred_record(tmp_path):
+    _, h = page(tmp_path, rec())
+    assert h2s(h) == ['Ready to Ship?', 'To-Do (3)', 'Deferred (0)', 'Record']
+
+def test_to_do_starts_with_the_safety_step_and_holds_its_finding(tmp_path):
+    """A4's Not Met is the first step, with its finding tied under it; that finding is not repeated under "Deferred"."""
+    _, h = page(tmp_path, rec())
+    sec = h[h.find('id="iss-h"'):h.find('id="other-h"')]
+    heads = [re.sub(r'<[^>]+>', '', x) for x in re.findall(r'<h3[^>]*>(.*?)</h3>', sec)]
+    assert heads == ['Safety Checks: Not Met', 'Work Order Approval: Not Approved', 'Accessibility Evaluation: Not Completed']
+    assert 'What Needs a Person: 1 finding. 1 is listed with its requirement.' in sec
+    tied = sec[sec.find('class="group-issue tied"'):]
+    assert 'All content tagged or marked as decoration' in tied.split('</ul>')[0]
+    assert '<p class="do" data-step="safety:untagged">' in sec and '<p class="do" data-step="eval:do">' in sec
+    rest = h[h.find('id="other-h"'):h.find('id="rec-h"')]
+    assert 'Nothing is deferred.' in rest and 'All content tagged' not in rest.split('What Needs a Person, by source')[0]
+
+def test_the_record_rows_in_order(tmp_path):
+    _, h = page(tmp_path, rec())
+    rows = re.findall(r'id="(pages-row|summary-row|review-row|secs-row|run-details)"', h)
+    assert rows == ['pages-row', 'summary-row', 'review-row', 'secs-row', 'run-details']
+    assert 'class="record band slate"' in h and '<div class="index">' in h
+
+def test_a_record_made_before_sections_still_builds(tmp_path):
+    R = make_run(tmp_path, 'old', rec(role=None))
+    r = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    r.pop('sections', None); r.pop('sections_version', None)
+    json.dump(r, open(os.path.join(R, 'record.json'), 'w', encoding='utf-8'))
+    H.review_html(R)
+    h = read(R, 'review.html')
+    assert h2s(h)[0] == 'Ready to Ship?' and 'Record' in h2s(h)
+
+def test_a_page_link_opens_the_folded_pages_row():
+    """B2: the strip sits in "Record"'s closed "Pages" row; goPage opens every fold around it before pinning the page."""
+    src = read(HERE, '..', 'report_html.py')
+    i = src.find('function goPage(c)')
+    assert "for (var d = s.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;" in src[i:i + 500]
+
+def test_unplaced_word_forms_come_right_after_the_opening_paragraph():
+    it = lambda k, t: {'kind': k, 'text': t}
+    items = [it('blank', ''), it('p', 'Opening.'), it('blank', ''), it('p', '**Excluded (5):** x'), it('li', '- a'), it('blank', ''),
+             it('row', '| Japanese | 1 | 2 |'), it('p', '**Not placed by the executor (2):** stay.'), it('blank', ''),
+             it('li', '- the page would look different: 2'), it('p', '  - "w" · PDF 260'), it('blank', ''), it('p', 'Decided by …')]
+    out = [x['text'] for x in H.unplaced_first(items)]
+    assert out[:7] == ['', 'Opening.', '', '**Not placed by the executor (2):** stay.', '', '- the page would look different: 2', '  - "w" · PDF 260']
+    assert out[7:] == ['', '**Excluded (5):** x', '- a', '', '| Japanese | 1 | 2 |', 'Decided by …']
+    assert H.unplaced_first(items[:7]) == items[:7]                  # no unplaced group: as written
+
+# ---------------------------------------------------------------- the app (B3)
+@pytest.mark.parametrize('line', [
+    ['copy', '323 pages', 'Run on November 2, 2026, at 8:20 AM', 'AI Model: Claude Sonnet 5.5', 'AI Cost: $0.10 (max estimated $0.54)'],
+    ['r1', '1 page', 'AI Cost: none (a saved reply was used)'],
+    ['hand', 'Run on December 1, 2026, at 9:00 AM', 'AI Cost: none (no AI request: a PDF edited by hand)'],
+])
+def test_the_header_facts_keep_every_word_of_the_details_line(monkeypatch, line):
+    from webapp import runs
+    monkeypatch.setattr(runs, 'details', lambda *a, **k: line)
+    f = runs.facts(None, 'r', '/nowhere')
+    assert f[0] == ('Run Name', line[0], '')
+    words = lambda t: set(re.findall(r'[\w$.,()]+', t.replace('Run on', '').lower().replace(' pages', ' page')))
+    assert words(' '.join(line)) <= words(' '.join(' '.join(x) for x in f).replace('Pages', 'page'))
+    if '$0.10' in line[-1]: assert f[-1] == ('AI Cost', '$0.10', '(max estimated $0.54)')
+
+def test_the_header_draws_the_house_then_the_name_then_the_facts(monkeypatch):
+    from webapp import runs
+    monkeypatch.setattr(runs, 'book_of', lambda *a, **k: ('A <Book>', 'a&b.pdf'))
+    monkeypatch.setattr(runs, 'details', lambda *a, **k: ['r1', '5 pages'])
+    monkeypatch.setattr(runs, 'long_book', lambda *a, **k: None)
+    class N:                                                         # the names snapshot: only shown_run is read here
+        def shown_run(self, r): return r
+    h = W.app_header(object(), 'book/r1', '/nowhere', nm=N())
+    assert h.index('hd-home') < h.index('<h1>A &lt;Book&gt;</h1>') < h.index('<dl class="hd-facts">')
+    assert '<div class="hd-f hm-file"><dt>Source PDF</dt><dd>a&amp;b.pdf</dd></div>' in h
+    assert '<dt>Run Name</dt><dd>r1</dd>' in h and '<dt>Pages</dt><dd>5</dd>' in h
+def test_home_page_is_a_house_with_its_spoken_name():
+    b = HM.home_btn()
+    assert b.startswith('<a class="pp-btn hd-home" href="/" title="Home Page">') and '<span class="vh">Home Page</span></a>' in b
+    assert 'aria-hidden="true" focusable="false"' in b and HM.home_btn() in HM.appbar()
+    js, rp = read(WEB, 'panel.js'), read(HERE, '..', 'review', 'page.html')
+    assert 'id="pp-vhome" href="/" title="Home Page">\' + HOUSE + \'<span class="vh">Home Page</span>' in js
+    assert "house(o + '/', 'home')" in rp and "house(o + '/'))" in rp
+    for p in (os.path.join(WEB, 'manualpage.py'), os.path.join(WEB, 'server.py')):
+        assert '>Home Page</a>' not in read(p)                     # every "Home Page" drawn by home_btn()
+
+def test_the_top_row_holds_run_actions_and_the_evaluation_box():
+    pg = ('<!doctype html><html><head></head><body><header class="top">h</header><main id="main"><section class="ship" '
+          'aria-labelledby="ship-h">s</section><p>rest</p></main></body></html>')
+    out = W.with_panel(pg, 'a/b', first={'run': {}, 'setup': []})
+    i = out.find('<div class="toprow">')
+    assert i > out.find('<main id="main">') and i < out.find('aria-labelledby="ship-h"')
+    row = out[i:out.find('</div>\n', out.find('id="pdfrem-checks"'))]
+    assert row.find('<div id="pdfrem-panel" data-strip="card"') < row.find('<div id="pdfrem-checks" data-run="a/b">')
+    assert out.count('id="pdfrem-panel"') == 1 and out.count('id="pdfrem-checks"') == 1
+
+def test_the_evaluation_warning_can_be_dismissed_for_the_visit():
+    js = read(WEB, 'panel.js')
+    assert 'aria-label="Dismiss this message" title="Dismiss this message"' in js
+    assert "warnGone = p.querySelector('.warn-text').textContent; p.hidden = true;" in js and "($('pp-mc-open') || $('pp-mc-h')).focus();" in js
+
+def test_the_app_names_only_the_buttons_it_shows():
+    """B5 (review 02 M6): pp-apply's step reads only "Apply Session N" ("Try Again" keeps the file's sentence); the record
+    button is named under "Available Downloads"; with no button shown the standalone sentence stays."""
+    js = read(WEB, 'panel.js')
+    assert 'apply: /^Apply Session \\d+$/' in js
+    assert 'select "Download the Record (ZIP)" under "Available Downloads"' in js
+    assert "? 'select \"Bring Back an Edited PDF\" under \"Run Actions\".' : 'bring the edited PDF back to this run.');" in js
+    assert "appSentence(p.dataset.step, p.dataset.orig, all) || p.dataset.orig" in js
+    assert "document.addEventListener('DOMContentLoaded', () => appSteps());" in js
+    for k in TD.STANDALONE:                                          # every key the page writes has a case or a same-words note
+        assert f"'{k}'" in js

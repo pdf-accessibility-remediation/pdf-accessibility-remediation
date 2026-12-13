@@ -665,6 +665,21 @@ def details(s, run, R, pages=None, nm=None):
         else: out.append('AI Cost: ' + costs.cost_words(c))    # one wording with the batch page and the terminal
     return out
 
+def facts(s, run, R, pages=None, nm=None):
+    """#223 B3: the header's facts as (label, value, note): "Run Name", "Pages", "Run Date", "AI Model", "AI Cost" (the
+    estimate as its note), from details(), so every word of that line is kept."""
+    import re as _re
+    out = []
+    for i, p in enumerate(details(s, run, R, pages, nm)):
+        if i == 0: out.append(('Run Name', p, ''))
+        elif _re.fullmatch(r'[\d,]+ pages?', p): out.append(('Pages', p.split()[0], ''))
+        elif p.startswith('Run on '): out.append(('Run Date', p[len('Run on '):], ''))
+        elif ': ' in p:
+            k, v = p.split(': ', 1); m = _re.fullmatch(r'(\$[\d.,]+) (\(.*\))', v)
+            out.append((k, m.group(1), m.group(2)) if m else (k, v, ''))
+        else: out.append(('', p, ''))
+    return out
+
 def sent_words(est):
     """What leaves the computer with the AI call, in words (02 M9): the parts counted from the estimate, a zero part left out."""
     figs = max(0, (est.get('images') or 0) - (est.get('sheets') or 0)); sh = est.get('sheets') or 0

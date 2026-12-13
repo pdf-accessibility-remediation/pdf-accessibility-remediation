@@ -200,7 +200,7 @@ def with_panel(page, run, current=None, waiting=False, first=None):
     if '</header>' in page: page = page.replace('</header>', '</header>' + box, 1)
     elif SKIP in page: page = page.replace(SKIP, SKIP + box, 1)
     else: page = after_body(page, box)
-    return with_strip(page, run)
+    return with_strip(page, run, box)
 
 def doctype_end(page):
     """Where a doctype at the very start of the page ends (after its ">"; leading white space allowed), else 0. Plain
@@ -218,16 +218,24 @@ def in_head(page, head):
     return page[:i] + head + page[i:]
 
 SHIP_CARD = 'aria-labelledby="ship-h"'
-def with_strip(page, run):
-    """The Manual Checks strip's place, right after the "Ready to Ship?" card's own section (str.find: the card holds no
-    nested section, and book text in it is escaped); a page with no card gets none here, and panel.js puts the strip at
-    the end of the Run Actions panel instead."""
+def with_strip(page, run, panel=None):
+    """The evaluation box's place on a page with a "Ready to Ship?" card. #223 B3: "Run Actions" (`panel`, the box
+    with_panel placed after the header) and the evaluation box side by side, in one row at the top of <main>, before the
+    card (panel.css stacks them under 900 px, "Run Actions" first). Without `panel` in the page, or with no <main> before
+    the card: right after the card's own section, as before (str.find: the card holds no nested section, and book text in
+    it is escaped). A page with no card gets none here, and panel.js puts the box at the end of the Run Actions panel."""
     i = page.find(SHIP_CARD)
     j = page.find('</section>', i) if i >= 0 else -1
     if j < 0: return page
     box = f'\n<div id="pdfrem-checks" data-run="{html.escape(run)}"></div>\n' + HM.call('strip') + '\n'   # 15: drawn right here
+    mark = lambda p: p.replace('<div id="pdfrem-panel" ', '<div id="pdfrem-panel" data-strip="card" ', 1)   # the panel leaves it to that call
+    m = re.search(r'<main\b[^>]*>', page)
+    if panel and panel in page and m and m.end() <= i:
+        page = page.replace(panel, '\n', 1)
+        m = re.search(r'<main\b[^>]*>', page)
+        return page[:m.end()] + '\n<div class="toprow">' + mark(panel) + box + '</div>\n' + page[m.end():]
     page = page[:j + len('</section>')] + box + page[j + len('</section>'):]
-    return page.replace('<div id="pdfrem-panel" ', '<div id="pdfrem-panel" data-strip="card" ', 1)   # the panel leaves it to that call
+    return mark(page)
 
 PANEL_HEAD = '<link rel="stylesheet" href="/app/panel.css">\n<script src="/app/panel.js"></script>\n'
 
@@ -247,7 +255,7 @@ def md_page(text, run, sid, base):
     Page", and a link to the plain file. The text is shown as written, escaped."""
     which = TC(f'a previous result ({S.label(sid).capitalize()})' if sid else 'the current result')   # TC leaves parentheses as written
     links = [f'<a href="{base}">Back to the Run Page</a>'] + ([f'<a href="review.html">This Previous Result\'s Dashboard</a>'] if sid else []) + \
-            ['<a class="pp-btn" href="/">Home Page</a>', '<a href="review.md?raw=1">The Plain File</a>']   # Home Page after them (Patrick, 2026-11-11)
+            [HM.home_btn(), '<a href="review.md?raw=1">The Plain File</a>']   # Home Page after them (Patrick, 2026-11-11); a house (#223)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>review.md: {html.escape(run)}</title><link rel="stylesheet" href="/app/palette.css">{PANEL_HEAD}'
             f'</head><body class="pp-page">\n{SKIP}<header><h1>review.md of {html.escape(run)}: {which}</h1></header>'
@@ -903,12 +911,16 @@ def app_header(s, run, R, pages=None, nm=None):
     sg = run.split('/')
     inb = len(sg) == 3 and sg[0] == 'batches'             # S3: a batch PDF's buttons are on its batch line (with_nav adds the list's)
     batch = (f'<div class="pp-hd-batch"><span>Assigned to the batch "{html.escape(nm.shown_run(run))}"</span>{HM.appbar()}</div>') if inb else ''
-    src_bar = not inb and bool(file)                     # U3: no list button here, so "Home Page" ends the "Source PDF:" line
-    return (f'<header class="top pp-head pp-hd{"" if inb else " pp-run-hd"}">{HM.title_row(html.escape(name), bar=not inb and not file)}'
-            + (f'<div class="mc-book pp-hd-src"><span class="hm-file">Source PDF: {html.escape(file)}</span>{HM.appbar() if src_bar else ""}</div>' if file else '')
-            + '<p class="pp-hd-det">' + ' · '.join(html.escape(x) for x in runs.details(s, run, R, pages, nm)) + '</p>'
-            + (f'<p class="pp-note pp-hd-long">{html.escape(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '')
-            + f'{batch}</header>')
+    # #223 B3: the house, then the name; under them the labeled facts ("Source PDF" first), thin dividers between them; the
+    # long-book note and the batch line under the facts. A batch PDF's "Home Page" is on its batch line (S3)
+    E_ = html.escape
+    fs = ([('Source PDF', file, '')] if file else []) + runs.facts(s, run, R, pages, nm)
+    dl = ''.join(f'<div class="hd-f{" hm-file" if k == "Source PDF" else ""}"><dt>{E_(k)}</dt><dd>{E_(v)}'
+                 + (f'<span class="hd-n">{E_(n)}</span>' if n else '') + '</dd></div>' for k, v, n in fs)
+    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{"" if inb else HM.appbar()}<h1>{E_(name)}</h1></div>'
+            + f'<dl class="hd-facts">{dl}</dl>'
+            + (f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '')
+            + f'{batch}</div></header>')
 
 def with_app_header(page, s, run, R, nm=None):
     """review.html as served, with its own header (a file name, the prompt, the model, the run label) replaced by app_header().
