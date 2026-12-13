@@ -122,6 +122,34 @@ def test_the_header_draws_the_house_then_the_name_then_the_facts(monkeypatch):
     assert h.index('hd-home') < h.index('<h1>A &lt;Book&gt;</h1>') < h.index('<dl class="hd-facts">')
     assert '<div class="hd-f hm-file"><dt>Source PDF</dt><dd>a&amp;b.pdf</dd></div>' in h
     assert '<dt>Run Name</dt><dd>r1</dd>' in h and '<dt>Pages</dt><dd>5</dd>' in h
+
+def test_ai_cost_shows_the_cost_and_the_estimate_moves_to_run_record(monkeypatch):
+    """Patrick's item 5 (07): the header's "AI Cost" is the cost only; "Record" → "Run Record" opens with the cost and its
+    estimate, so the words stay on the page (runs.facts still keeps every word: the test above)."""
+    from webapp import runs
+    monkeypatch.setattr(runs, 'book_of', lambda *a, **k: ('B', 'b.pdf'))
+    monkeypatch.setattr(runs, 'details', lambda *a, **k: ['r1', '5 pages', 'AI Cost: $0.27 (expected $0.31, max estimated $0.67)'])
+    monkeypatch.setattr(runs, 'long_book', lambda *a, **k: None)
+    class N:
+        def shown_run(self, r): return r
+    h = W.app_header(object(), 'book/r1', '/nowhere', nm=N())
+    assert '<dt>AI Cost</dt><dd>$0.27</dd></div>' in h and 'expected' not in h
+    page = ('<header class="top"><h1>x</h1></header><main><details class="rec" id="run-details"><summary>Run Record</summary>'
+            '<div class="in"><ul><li>281 pages</li></ul></div></details></main>')
+    out = W.with_cost_in_record(page, object(), 'book/r1', '/nowhere', nm=N())
+    assert '<div class="in"><p class="pp-cost">AI Cost: $0.27 (expected $0.31, max estimated $0.67)</p><ul>' in out
+    monkeypatch.setattr(runs, 'details', lambda *a, **k: ['r1', 'AI Cost: none (a saved reply was used)'])
+    assert W.with_cost_in_record(page, object(), 'book/r1', '/nowhere', nm=N()) == page      # no estimate: nothing added
+
+def test_the_app_stopped_banner_goes_above_the_top_row():
+    """Patrick (07): the "app is not running" banner goes before the top row, across both boxes, never as a column inside
+    "Run Actions"'s flex box; the panel inside the row stacks its children."""
+    js = read(WEB, 'panel.js')
+    assert ("const row = box.parentElement && box.parentElement.classList.contains('toprow') ? box.parentElement : null;\n"
+            "  if (row) row.before(p); else box.prepend(p);") in js
+    css = read(HERE, '..', 'review', 'report-page.css')
+    assert '#main .toprow>#pdfrem-panel {max-width:none;margin:0;padding:0;display:flex;flex-direction:column}' in css
+    assert "banner('pp-offline', null); live('The app is running again.');" in js     # the removal and its announcement stay
 def test_home_page_is_a_house_with_its_spoken_name():
     b = HM.home_btn()
     assert b.startswith('<a class="pp-btn hd-home" href="/" title="Home Page">') and '<span class="vh">Home Page</span></a>' in b

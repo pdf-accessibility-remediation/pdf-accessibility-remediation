@@ -48,9 +48,10 @@ textarea { width: 100%; max-width: 100%; min-height: 3.2em; resize: vertical; } 
 /* "Back to the Run Page": a link (it goes to another page) that looks like the header's buttons */
 a.btnlink { display: inline-block; font: inherit; padding: 5px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); text-decoration: none; }
 /* #223 B3: "Home Page" as a house: a square button; its name is spoken (.vh) and shown on hover (title) */
-a.btnlink.hd-home { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 0; vertical-align: middle; }
-a.btnlink.hd-home svg { display: block; width: 20px; height: 20px; }
-.hdr-mini a.btnlink.hd-home { width: 28px; height: 28px; padding: 0; }
+a.btnlink.hd-home { display: inline-flex !important; align-items: center !important; justify-content: center !important; box-sizing: border-box !important;
+  width: 34px !important; min-width: 34px !important; height: 34px !important; padding: 0 !important; gap: 0 !important; line-height: 0 !important; vertical-align: middle; }
+a.btnlink.hd-home svg { display: block; flex: none; width: 20px; height: 20px; margin: 0 !important; }
+.hdr-mini a.btnlink.hd-home { width: 28px !important; min-width: 28px !important; height: 28px !important; }
 .hd-home .vh { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 a.btnlink:hover, button:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 8%, var(--panel)); }   /* R1: no underline on hover */
 button.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 82%, var(--ink)); }
@@ -344,6 +345,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 /* #210: a person's correction of a page's OCR text, typed beside the page image; written into the OCR text by the next apply (#215) */
 .ocr-fix { margin: 8px 0 0; } .ocr-fix pre { border-left: 3px solid var(--accept); padding-left: 8px; }
 .ocr-fix-acts { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ocr-testing { color: var(--muted); font-size: 0.9em; }   /* Patrick's note until #224 is fixed */
 .ocr-editor { margin: 8px 0 0; } .ocr-editor label { display: block; font-weight: 600; margin-bottom: 2px; }
 .ocr-editor textarea { width: 100%; min-height: 16em; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; box-sizing: border-box; }
 .ocr-editor .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
@@ -755,8 +757,11 @@ function fixBlock(p) {
       '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
   } else {
-    h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">' +
+    // Patrick's note (#223 07), until #224 (Executor: diagnose and fix problems in the OCR text correction feature) is
+    // fixed: a grey caution beside the button, outside it, and heard with it (aria-describedby: the heading, then the note)
+    h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h ocr-page-' + p.page + '-testing">' +
       (c ? 'Edit the Correction' : 'Correct the Text') + '</button>' +
+      '<span class="ocr-testing" id="ocr-page-' + p.page + '-testing">(In testing, not a fully working feature yet)</span>' +
       (c ? '<button type="button" class="ocr-unfix" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">Remove Correction</button>' : '') + '</div>';
   }
   return h + '<div class="ocr-fix-msg" id="ocrFixMsg-' + p.page + '" role="status" tabindex="-1"></div>';

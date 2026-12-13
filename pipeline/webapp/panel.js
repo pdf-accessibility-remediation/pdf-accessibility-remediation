@@ -1355,7 +1355,10 @@ function banner(id, text) {                                     // one banner pe
   const o = $(id);
   if (!text) { if (o) o.remove(); return; }
   if (o) return;
-  const p = document.createElement('p'); p.id = id; p.className = 'pp-offline'; p.textContent = text; box.prepend(p); live(text);
+  const p = document.createElement('p'); p.id = id; p.className = 'pp-offline'; p.textContent = text;
+  const row = box.parentElement && box.parentElement.classList.contains('toprow') ? box.parentElement : null;
+  if (row) row.before(p); else box.prepend(p);                     // Patrick (07): above the whole top row, across both boxes
+  live(text);
 }
 
 // When a Spend's run stops for review (03 §14, Patrick 2026-11-05): focus moves to "Open the Review Page" only when focus is

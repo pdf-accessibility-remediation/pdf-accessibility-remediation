@@ -63,6 +63,7 @@ from review.server import local_request, Server
 from review import sessions as S
 from lib.titles import title_case as TC
 from . import config, jobs, runs, manualpage as MP, downloads as DL, home as HM, books as BK, newrun as NR, batches as BT, names as NMS, lang as LG
+from . import pages as PG
 RUNS_MOD = runs                                       # find_run's own `runs` is the runs folder
 from review import manual as M
 from lib import release as REL, runlock
@@ -722,6 +723,7 @@ def make(s, setup, code=None):
                     t = self.text(f)
                     if t is None: return self.send(404, {'error': 'not found'})
                     if name == 'review.html':                                              # a previous result: its bar
+                        t = PG.page(d, J, applog) or t                                     # the current code's page (#223 07)
                         return self.send(200, with_version(REL.no_statement(t), run, sid, first=self.panel_first(run, R)), 'text/html; charset=utf-8')
                     return self.send(200, md_page(t, run, sid, base), 'text/html; charset=utf-8')   # review.md with a way back
                 return self.file(f)
@@ -857,6 +859,8 @@ def make(s, setup, code=None):
             cur = S.current_id((runs.load(rec) if rec.startswith(RUNS + os.sep) else None) or {})
             f = os.path.realpath(f)                                                  # checked inside the runs folder first
             t = self.text(f) if f.startswith(RUNS + os.sep) and os.path.isfile(f) else None
+            if os.path.realpath(R).startswith(RUNS + os.sep):                        # Patrick (#223 07): the current code's page,
+                t = PG.page(os.path.realpath(R), J, applog) or t                      # kept in runs/.app/pages; else the stored one
             nm = nm or NMS.snapshot(s)                                               # #93: the header and the side list read once
             first = self.panel_first(run, R, nm)
             if t is not None: return self.send(200, self.in_batch(run, with_panel(with_app_header(card_border(REL.no_statement(t), R), s, run, R, nm), run, cur, first=first), nm), 'text/html; charset=utf-8')
@@ -915,12 +919,24 @@ def app_header(s, run, R, pages=None, nm=None):
     # long-book note and the batch line under the facts. A batch PDF's "Home Page" is on its batch line (S3)
     E_ = html.escape
     fs = ([('Source PDF', file, '')] if file else []) + runs.facts(s, run, R, pages, nm)
+    # Patrick (07): "AI Cost" shows the cost only; its estimate goes to "Record" → "Run Record" (with_app_header), so no
+    # word of the run's facts is lost
     dl = ''.join(f'<div class="hd-f{" hm-file" if k == "Source PDF" else ""}"><dt>{E_(k)}</dt><dd>{E_(v)}'
-                 + (f'<span class="hd-n">{E_(n)}</span>' if n else '') + '</dd></div>' for k, v, n in fs)
+                 + (f'<span class="hd-n">{E_(n)}</span>' if n and k != 'AI Cost' else '') + '</dd></div>' for k, v, n in fs)
     return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{"" if inb else HM.appbar()}<h1>{E_(name)}</h1></div>'
             + f'<dl class="hd-facts">{dl}</dl>'
             + (f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '')
             + f'{batch}</div></header>')
+
+def with_cost_in_record(page, s, run, R, pages=None, nm=None):
+    """Patrick (07): the header's "AI Cost" shows the cost only; the cost with its estimate ("$0.27 (expected $0.31, max
+    estimated $0.67)") opens "Record" → "Run Record", so it stays on the page. Only when there is an estimate to add."""
+    cost = next(((v, n) for k, v, n in runs.facts(s, run, R, pages, nm) if k == 'AI Cost' and n), None)
+    i = page.find('id="run-details"')
+    j = page.find('<div class="in">', i) if i >= 0 else -1
+    if not cost or j < 0: return page
+    j += len('<div class="in">')
+    return page[:j] + f'<p class="pp-cost">AI Cost: {html.escape(cost[0])} {html.escape(cost[1])}</p>' + page[j:]
 
 def with_app_header(page, s, run, R, nm=None):
     """review.html as served, with its own header (a file name, the prompt, the model, the run label) replaced by app_header().
@@ -930,6 +946,7 @@ def with_app_header(page, s, run, R, nm=None):
     if a < 0 or b < 0: return page
     m = re.search(r'· (\d[\d,]*) pages ·', page[a:b])
     page = page[:a] + app_header(s, run, R, m.group(1) if m else None, nm) + page[b + len('</header>'):]
+    page = with_cost_in_record(page, s, run, R, m.group(1) if m else None, nm)
     return re.sub(r'<title>[^<]*</title>', lambda _: f'<title>{html.escape(runs.book_of(s, run, R, nm=nm)[0])}</title>', page, count=1)
 
 def no_dashboard(run, R, current=None, s=None, nm=None, first=None):

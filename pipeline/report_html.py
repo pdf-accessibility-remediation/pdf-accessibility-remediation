@@ -554,7 +554,8 @@ def edit_links_html(R, rec, today=None):
                    + '</p>')
     return out
 
-def review_html(R, rec=None, md=None, labels=None, banner=None):
+def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
+    """review.html of run folder R, written to `out` (default R/review.html; the app passes a file of its own: webapp/pages.py)."""
     rec = rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
     md = md if md is not None else open(os.path.join(R, 'review.md'), encoding='utf-8').read()
     labels = labels if labels is not None else labels_of(R, rec)
@@ -1004,7 +1005,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     });
   });
 })();"""
-    out = os.path.join(R, 'review.html')
+    out = out or os.path.join(R, 'review.html')
     tmp = f'{out}.{os.getpid()}.tmp'                 # whole or not at all: a stop mid-write never leaves half a page
     with open(tmp, 'w', encoding='utf-8') as f: f.write(page(f'Review: {book}', '\n'.join(B), script))
     os.replace(tmp, out)
