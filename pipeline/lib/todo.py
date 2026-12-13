@@ -20,13 +20,11 @@ STANDALONE = {
     'eval:do': ('On the final version, record PAC 2026 and the screen-reader test on this book\'s evaluation page. Their results '
                 'count only for the exact file that was checked.'),
     # #223 A4 and review 02 M6 (Patrick's decided wording): the input's own untagged content, and the pipeline's damage
-    'safety:untagged': ('Tag the listed {what}, or mark it as decoration, in Acrobat, then bring it back with "Bring Back an Edited PDF" '
+    'safety:untagged': ('Tag the listed {what}, or mark {it} as decoration, in Acrobat, then bring it back with "Bring Back an Edited PDF" '
                         'on this book\'s run page.'),
     'safety:damage': 'Do not ship this result. {changed} Keep the record (ZIP): it holds the evidence for a fix.',
-    'safety:notchecked': '{why} Run the book again to check it.',
+    'safety:notchecked': 'Run the book again to check it.',   # review 06 R5: the reason is the grey line's, the action the step's
 }
-NOT_CHECKED_OLD = 'This run was made before the check compared the result with its input.'
-NOT_CHECKED_FEW = 'This run recorded fewer than the five checks.'
 
 def split(text):
     """"Not Approved (65 decisions not reviewed; …)" -> ("Not Approved", "65 decisions not reviewed; …"): the value is the
@@ -113,13 +111,15 @@ def steps(g, record, labels=None):
         value, why = split(s['text'])
         key, n = key_of(s, record)
         step = {'name': G.ship_name(s), 'value': value, 'why': why, 'key': key, 'session': n, 'fill': {}}
-        if key == 'safety:untagged': step['fill'] = {'what': untagged_what(record)}
+        if key == 'safety:untagged':
+            what = untagged_what(record)
+            step['fill'] = {'what': what, 'it': 'them' if what.endswith('images') or ' and ' in what else 'it'}   # review 06 R3
         elif key == 'safety:damage':
             changed, ps = damage(g, record, labels)
             step['fill'], step['pages'] = {'changed': changed}, ps
-        elif key == 'safety:notchecked':
-            old = any(x.get('state') == 'not checked' for x in g.get('safety') or [] if not x.get('ok'))
-            step['fill'] = {'why': NOT_CHECKED_OLD if old else NOT_CHECKED_FEW}
+            failed = [x['what'] for x in g.get('safety') or [] if not x.get('ok') and not x.get('state')]
+            step['why'] = f'Failed check{"" if len(failed) == 1 else "s"}: {", ".join(failed)}'   # review 06 R1: as in the design
+            step['fold'] = True                             # "The 5 Safety Checks" under the step
         out.append(step)
     out.sort(key=lambda x: x['name'] != 'Safety Checks')    # a failed safety check first, as in the findings
     return out

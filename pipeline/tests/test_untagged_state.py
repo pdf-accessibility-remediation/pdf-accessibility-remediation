@@ -34,7 +34,7 @@ def test_nothing_untagged_is_ok_whatever_the_role():
 def test_an_old_record_is_not_checked_not_failed():
     """N3.2: something untagged and no verify.input: its own state, worded for a person."""
     st, why = G.untagged_state(rec(role=None))
-    assert st == 'not checked' and 'run the book again' in why
+    assert st == 'not checked' and why == 'this run was made before the check compared the result with its input'   # the action is the step's (R5)
 
 def test_the_inputs_own_untagged_text_is_not_met():
     assert G.untagged_state(rec()) == ('input', None)
@@ -102,6 +102,10 @@ def test_a_glance_stored_before_a4_gets_its_state_on_read():
     ('input', 'failed', True),
     ('input', 'not checked', True),
     ('failed', 'failed', False),           # already failing in the parent
+    ('not checked', 'failed', True),       # review 06 R8: a failure the parent could not check is worse (fail closed)
+    ('not checked', 'input', True),
+    ('not checked', 'not checked', False),
+    ('failed', 'input', False),
     ('ok', 'ok', False),
 ])
 def test_a_hand_edit_is_worse_than_its_parent(parent, child, worse):

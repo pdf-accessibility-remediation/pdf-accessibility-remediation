@@ -692,15 +692,18 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     n_lang = np_.get('language_unplaced') or 0
     n_tied = sum(len(v) for v in tied.values()); n_all = len(iss) + n_lang
     if steps:
-        parts = [x for x in [f'{n_tied} {"is" if n_tied == 1 else "are"} listed with {"its" if n_tied == 1 else "their"} requirement' if n_tied else '',
-                             f'{len(rest)} under "Deferred"' if rest else '', f'{n_lang} under "Language Tags"' if n_lang else ''] if x]
+        # Patrick's item 4 (07): a place for each count, only the places that have any (also review 06 R4)
+        parts = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else '', f'{len(rest):,} under "Deferred"' if rest else '',
+                             f'{n_lang:,} under "Language Tags"' if n_lang else ''] if x]
+        where = (('It is' if n_all == 1 else 'All are') + ' listed under "Deferred".' if len(rest) == n_all else ', '.join(parts) + '.')
         B.append(f'<section aria-labelledby="iss-h" class="steps-sec band blue"><h2 id="iss-h" tabindex="-1">To-Do ({len(steps)})</h2><div class="body">'
-                 + (f'<p class="intro">What Needs a Person: {n_all:,} finding{"" if n_all == 1 else "s"}. {", ".join(parts)}.</p>' if n_all else '')
+                 + (f'<p class="intro">What Needs a Person: {n_all:,} finding{"" if n_all == 1 else "s"}. {where}</p>' if n_all else '')
                  + '<ul class="steps" role="list">')
         for s_ in steps:
             do = TD.standalone(s_)
             B.append(f'<li><h3><span class="n">{E(s_["name"])}:</span> {E(s_["value"])}</h3>' + (f'<p class="why">{E(s_["why"])}</p>' if s_['why'] else '')
                      + (f'<p class="do" data-step="{E(s_["key"])}"' + (f' data-n="{int(s_["session"])}"' if s_.get('session') else '') + f'>{E(do)}</p>' if do else '')
+                     + (safety_fold if s_.get('fold') else '')          # review 06 R1: the five checks under the failed step
                      + ('<ul role="list" class="group-issue tied">' + ''.join(f'<li data-kind="{x["kind"]}"><div>{E(x["text"])}</div><div class="refs">{link_of(x)}</div></li>'
                                                                          for x in tied.get(s_['name'], [])) + '</ul>' if tied.get(s_['name']) else '') + '</li>')
         B.append('</ul></div></section>')
@@ -717,13 +720,12 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     if considered: B.append(f'<p class="considered">✓ {E(looked)}</p>')
     elif looked: B.append(f'<p class="considered">{E(looked[0].upper() + looked[1:])}</p>')
     if rest:
-        B.append('<p class="intro">These are not tied to one requirement. The accessibility evaluation asks whether each one was looked at.</p>')
         if considered: B.append(f'<details class="fold"><summary>The {len(rest)} Finding{"" if len(rest) == 1 else "s"}</summary>')
         kinds = [k for k in KIND if any(x['kind'] == k for x in rest)]
         if len(kinds) > 1:
             B.append(f'<div class="filter" hidden id="filterbox"><label for="kind">Show </label><select id="kind"><option value="">All sources ({len(rest)})</option>'
                      + ''.join(f'<option value="{k}">{E(KIND[k])} ({sum(1 for x in rest if x["kind"] == k)})</option>' for k in kinds)
-                     + '</select> <span id="shown" aria-live="polite"></span></div>')
+                     + '</select> <span id="shown" class="vh" aria-live="polite"></span></div>')   # Patrick's item 3 (07): heard, not shown
         B.append('<div class="tw"><table id="issues"><tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
         for x in rest:
             B.append(f'<tr data-kind="{x["kind"]}"><td>{E(x["text"])}</td><td><span class="tag {x["kind"]}">{E(KIND[x["kind"]])}</span></td>'
@@ -823,7 +825,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     sel.addEventListener('change', function () {
       var n = 0; Array.prototype.forEach.call(t.querySelectorAll('tr[data-kind]'), function (r) {
         var on = !sel.value || r.getAttribute('data-kind') === sel.value; r.hidden = !on; if (on) n++; });
-      shown.textContent = n + ' shown';
+      shown.textContent = n + (n === 1 ? ' finding' : ' findings') + ' shown';
     });
   }
   // the page strip: one Tab stop. Hover and the arrow keys preview a page; a click or Enter pins it (its details stay, and

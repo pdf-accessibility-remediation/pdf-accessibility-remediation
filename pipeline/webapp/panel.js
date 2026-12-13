@@ -1066,9 +1066,9 @@ function appSentence(key, orig, all) {
     }
     case 'lang:review': return review && 'Select ' + q(review) + ' under "Run Actions", then decide the word forms in the review page\'s "Languages" section.';
     case 'safety:untagged': {
-      const m = /^Tag the listed (.+?), or mark it as decoration/.exec(orig);
+      const m = /^Tag the listed (.+?), or mark (it|them) as decoration/.exec(orig);   // review 06 R3: "them" for more than one
       if (!m) return '';                                         // review 04: with the button withheld, a sentence naming none
-      return 'Tag the listed ' + m[1] + ', or mark it as decoration, in Acrobat, then ' + (shown('pp-bring', STEP_LABELS.bring)
+      return 'Tag the listed ' + m[1] + ', or mark ' + m[2] + ' as decoration, in Acrobat, then ' + (shown('pp-bring', STEP_LABELS.bring)
         ? 'select "Bring Back an Edited PDF" under "Run Actions".' : 'bring the edited PDF back to this run.');
     }
     case 'safety:damage': {

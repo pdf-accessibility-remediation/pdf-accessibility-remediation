@@ -47,7 +47,7 @@ These steps are mechanical, so they never wait for the AI.
 - Defers links on text missing from the tag tree to a reviewer.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
-**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. A link address that looks broken (an unmatched closing bracket) is listed, not changed.
+**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it ("For details, see …", ending on "see", "at", "visit", "from", "via", "here" or a colon): its description stays as it was, with the reason "the sentence around the URL only points to it". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
 
 ### Language of Chinese, Japanese and Korean runs
 
@@ -427,13 +427,23 @@ Some publishers' PDFs leave whole pages of text untagged (a preface page, a page
   paragraph. The publisher's spans that carry only spoken text (ActualText) or a language go inside the new paragraph,
   their spoken text kept byte for byte; nested spans, or spans that cross a text object or fall in two paragraphs, leave
   the page.
-- **Running heads and page numbers** in the top or bottom band are matched against the book's decorations first; a band
-  line that is only a folio, or a running head found two pages away, becomes decoration. Any other band line is its own
-  paragraph, never joined.
+- **Running heads and page numbers** (lib/bands.py): a line in the top 70 pt or bottom 60 pt of the page is decided in
+  three steps.
+  1. **Match:** its text without the folio is a decoration line two pages away, or it is the folio alone: decoration,
+     whatever its distance from the text.
+  2. **The nearby text block** (the tagged pages around it): a line inside the block is body text. A line wholly above
+     or below the block, standing more than half a line's spacing from a text line inside it, is a band line.
+  3. **The gap**, when no tagged page nearby gives a block, or the page's text doesn't sit in it: a band line when it
+     stands more than a line's spacing (or two type sizes) from the nearest text line.
+
+  A head or folio is always the outermost line of its zone. A band line that isn't matched (steps 2 and 3) stays text,
+  as its own paragraph, never joined. Only a line outside the zones, or one step 2 put inside the block, may join a
+  paragraph across pages.
 - **Its place in the reading order:** where the last tagged page before it meets the first tagged page after it, at a
   boundary between two blocks. When that place isn't clear, nothing is tagged and the page is listed. A paragraph that
   runs on from the page before, or into the next tagged page, is joined or noted ("continues on").
-- **Recorded:** `apply.leftover_text = {role, tagged: [...], left: [[page, why], ...]}`, and review.md's section "Text
+- **Recorded:** `apply.leftover_text = {role, tagged: [...], left: [{page, why}, ...]}` (a page the work order's
+  untagged-text rules name also has `named: true`), and review.md's section "Text
   the Original Left Outside the Tags (N pages)", one line per page. Larger type is flagged ("heading levels on this page
   were not decided"): no headings are made.
 

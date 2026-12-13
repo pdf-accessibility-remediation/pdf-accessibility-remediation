@@ -174,3 +174,4 @@ def test_review_md_names_two_untagged_images_in_the_plural(tmp_path):
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
     row = next(l for l in (R / 'review.md').read_text(encoding='utf-8').splitlines() if l.startswith('| All content tagged or marked as decoration |'))
     assert '2 untagged objects (2 images)' in row and '(2 image)' not in row, row
+    assert 'Not met by the original: 2 untagged objects' in row and '0 untagged characters' not in row, row   # review 06 R6

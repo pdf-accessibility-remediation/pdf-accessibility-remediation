@@ -155,6 +155,11 @@ def test_a_running_head_matching_the_neighbours_is_decoration_and_another_band_l
     # review 04: a span that starts outside a text object and ends inside another can't go whole inside one run
     ('/Span <</ActualText (-)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET BT /F1 11 Tf 72 686 Td (more) Tj EMC ET', None,
      'starts and ends in different parts of the drawing'),
+    # review 06 R7: both ends inside a text object, but two different ones; and two different q blocks at the same depth
+    ('BT /F1 11 Tf 72 700 Td /Span <</ActualText (a)>> BDC (text) Tj ET BT /F1 11 Tf 72 686 Td (more) Tj EMC ET', None,
+     'starts and ends in different parts of the drawing'),
+    ('q /Span <</ActualText (a)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET Q q BT /F1 11 Tf 72 686 Td (more) Tj ET EMC Q', None,
+     'starts and ends in different parts of the drawing'),
     ('/Span <</ActualText (a)>> BDC /Span <</Lang (fr)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET EMC EMC', None, 'holds other marks inside it'),
     ('/Span <</ActualText (a) /Alt (b)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET EMC', None, 'already has its own spoken form'),
     ('/OC /oc1 BDC BT /F1 11 Tf 72 700 Td (text) Tj ET EMC', {'/oc1': pikepdf.Dictionary(Type=pikepdf.Name.OCG, Name='x')}, 'optional content'),
@@ -436,6 +441,41 @@ def test_two_urls_in_one_sentence_on_a_page_that_draws_no_spaces(tmp_path):
     d = [x for x in log['link_descriptions'] if x['page'] == 2]
     assert d and d[0]['description'] == 'See and for more.', d
 
+
+def _link_on(tmp_path, words, url):
+    """A leftover page 2 drawing `words` one by one, with a link over `url` whose description is only the URL."""
+    x, ops, at = 72, [], {}
+    for w in words:
+        at[w] = x; ops.append(f'BT /F1 11 Tf {x} 700 Td ({w}) Tj ET'); x += len(w) * 6 + 4
+    src = str(tmp_path / 's.pdf')
+    book(src, three('\n'.join(ops)), [(1, 0), (3, 0)])
+    import pdfplumber
+    with pdfplumber.open(src) as pl:
+        x0 = next(at[w] for w in words if w.startswith(url))
+        u = [c for c in pl.pages[1].chars if c['x0'] >= x0 - 0.5][:len(url)]
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        a = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=[u[0]['x0'] - 0.5, 695, u[-1]['x1'] + 0.5, 712],
+                              Contents=pikepdf.String(url), A=pikepdf.Dictionary(S=pikepdf.Name.URI, URI=pikepdf.String('http://' + url))))
+        pdf.pages[1].obj.Annots = pikepdf.Array([a]); pdf.save(src)
+    log, _, out = apply(tmp_path, src)
+    d = [x for x in log['link_descriptions'] if x['page'] == 2]
+    with pikepdf.open(out) as pdf: contents = str(pdf.pages[1].Annots[0].get('/Contents'))
+    return d, contents
+
+@pytest.mark.parametrize('words, listed, desc', [
+    (['For', 'details,', 'see', 'www.example.org.'], True, None),      # ilokano's CC link: the words only point to it
+    (['More', 'at:', 'www.example.org'], True, None),
+    (['Please', 'visit', 'www.example.org', 'for', 'more', 'works.'], False, 'Please visit for more works.'),   # mid-sentence
+])
+def test_a_url_that_ends_a_sentence_of_pointing_words_is_listed(tmp_path, words, listed, desc):
+    """Review 06 R2: when the URL ended its sentence and the words left only point to it ("see", "at", "visit", "from",
+    "via", "here", or a colon), the link is listed for a person with that reason, and its description is not changed."""
+    d, contents = _link_on(tmp_path, words, 'www.example.org')
+    assert len(d) == 1 and d[0]['description'] == desc
+    if listed:
+        assert d[0]['why'] == 'the sentence around the URL only points to it; a person must write the description'
+        assert contents == 'www.example.org'
+    else: assert contents == desc and 'why' not in d[0]
 
 def test_a_paragraph_runs_on_across_two_leftover_pages(tmp_path):
     """Page 2 ends on a full line and page 3 starts flush left: one paragraph across the break."""

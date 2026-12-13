@@ -1000,7 +1000,7 @@ def _leftover_page(pno):
     res}: the page's operators and its lines of untagged text, each {ops (operator indices), chars, top, bottom, x0, x1,
     size, band, text}, its spans and the span of each operation in one. Spans (review 04, M2 relaxed): a top-level marked
     sequence whose properties are only /ActualText and/or /Lang (no MCID, not an artifact or optional content), starting
-    and ending in the same text object at the same q depth, holding text and no other marks or drawings: its operations
+    and ending in the same text object and the same q block (counted: review 06 R7), holding text and no other marks or drawings: its operations
     go inside one new run, around the span, so its spoken form and language are kept. Left (M2): text inside any other
     marked content that carries properties (optional content, nested spans), in render mode 3 (a hidden OCR layer) or 7
     (a clipping path), inside a form XObject, or operators and characters that don't line up. Text outside the visible
@@ -1012,11 +1012,14 @@ def _leftover_page(pno):
     def walk(seq, resources, top, depth):
         fonts = resources.get('/Font') or {}; xo = resources.get('/XObject') or {}
         font, mode, gs, mc, in_bt = None, 0, [], [], False      # mc: (tag, has MCID, property keys, span id or None)
+        n_bt, n_q, qids = 0, 0, []     # review 06 R7: which text object and which q block, counted, not by flags
         for idx, ins in enumerate(seq):
             o = str(ins.operator); a = ins.operands
-            if o == 'q': gs.append((font, mode))
-            elif o == 'Q': font, mode = gs.pop() if gs else (font, mode)
-            elif o == 'BT': in_bt = True
+            if o == 'q': gs.append((font, mode)); n_q += 1; qids.append(n_q)
+            elif o == 'Q':
+                font, mode = gs.pop() if gs else (font, mode)
+                if qids: qids.pop()
+            elif o == 'BT': in_bt = True; n_bt += 1
             elif o == 'ET': in_bt = False
             elif o == 'Tf': font = fonts.get(str(a[0]))
             elif o == 'Tr': mode = int(a[0])
@@ -1028,14 +1031,14 @@ def _leftover_page(pno):
                     bad.append('a span of spoken text or language (ActualText, Lang) holds other marks inside it')
                 elif (top and not mc and o == 'BDC' and str(a[0]) not in ('/Artifact', '/OC') and keys
                       and set(keys) <= {'/ActualText', '/Lang'}):          # only these spans go inside the new runs
-                    sid = len(spans); spans[sid] = {'bdc': idx, 'emc': None, 'ops': [], 'bt': in_bt, 'q': len(gs)}
+                    sid = len(spans); spans[sid] = {'bdc': idx, 'emc': None, 'ops': [], 'bt': n_bt if in_bt else None, 'q': tuple(qids)}
                 mc.append((str(a[0]), p_ is not None and '/MCID' in p_, keys, sid))
             elif o == 'EMC':
                 if mc:
                     e = mc.pop()
                     if e[3] is not None:
                         s = spans[e[3]]; s['emc'] = idx
-                        if s['bt'] != in_bt or s['q'] != len(gs):
+                        if s['bt'] != (n_bt if in_bt else None) or s['q'] != tuple(qids):
                             bad.append('a span of spoken text or language (ActualText, Lang) starts and ends in different parts of the drawing')
             elif o == 'Do':
                 x = xo.get(a[0])
@@ -2811,6 +2814,11 @@ def describe_url_links(live):
         if mapped(S(blk)) != 'Caption':
             parts = re.split(r'(?<=[.!?])\s+(?=[A-Z\u00C0-\u024F\u201c"(\[]|\d{1,3}\.\s)', t)   # also before a note number
             t = next(p for p in parts if '\x00' in p)
+        pre, post = t.split('\x00', 1)                # review 06 R2: the URL ended its sentence, and the words left only
+        pre = re.sub(r'(?:https?://|www\.)\S+', '', pre).strip()   # point to it ("For details, see <url>."): no words
+        if not re.search(r'[^\W_]', post) and re.search(r'(?:\b(?:see|at|visit|from|via|here)|:)$', pre.rstrip(' ([<'), re.I):
+            entry['why'] = 'the sentence around the URL only points to it; a person must write the description'
+            out.append(entry); continue
         t = t.replace('\x00', '')
         t = re.sub(r'(?:https?://|www\.)\S+', '', t)            # other URLs in the same sentence: removed too, never rewritten
         t = re.sub(r'\(\s*\)|\[\s*\]|<\s*>', '', t)

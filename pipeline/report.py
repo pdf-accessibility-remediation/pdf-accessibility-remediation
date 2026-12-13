@@ -651,7 +651,9 @@ UWHO = 'the edited PDF' if (ver.get('input') or {}).get('role') == 'handedit' el
 def untagged_detail(counts):
     """The row's detail: what is untagged, opened by whose it is, ending with whether anything was damaged."""
     where = pgs([p for p, _ in uo.get('top_pages') or [] if isinstance(p, int)])
-    if UST == 'input': return f'Not met by {UWHO}: {counts}' + (f' on {where}' if where else '') + '. Nothing was damaged.'
+    if UST == 'input':                                 # review 06 R6: a count that is zero is left out here only
+        counts = ' · '.join(x for x in counts.split(' · ') if not re.match(r'0 ', x))
+        return f'Not met by {UWHO}: {counts}' + (f' on {where}' if where else '') + '. Nothing was damaged.'
     if UST == 'not checked': return f'Not checked: {counts}. {UWHY[0].upper() + UWHY[1:]}.'
     if UST == 'failed': return f'Failed: {counts}' + (f' on {where}' if where else '') + f' ({UWHY}).'
     return counts

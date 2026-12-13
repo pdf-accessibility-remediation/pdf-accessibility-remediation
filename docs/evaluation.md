@@ -168,7 +168,8 @@ review.md's Overview writes every requirement, met or not, under `**Ready to shi
      and the run added nothing untagged: "Not Met (the original leaves 1 object untagged on PDF 5 (printed iv);
      nothing was damaged)". A person tags it or marks it as decoration in Acrobat and brings the PDF back; it is never
      Ready until then. The finding needs a person (its pages are yellow in the page strip), not a safety failure.
-   - **Not Checked:** a run made before verify compared the result with its input; running the book again checks it.
+   - **Not Checked:** a run made before verify compared the result with its input ("Not Checked (this run was made
+     before the check compared the result with its input)"); its step under "To-Do" says to run the book again.
    - **Failed** stays for the rest: the run added untagged content, or the count of what it added is missing, or its
      input is not the file the record names (role or sha256), or a language tag sits outside the tree, or intake's own
      result has anything untagged. "Failed" comes first, then "Not Checked", then "Not Met".

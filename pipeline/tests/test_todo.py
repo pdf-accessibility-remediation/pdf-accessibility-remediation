@@ -66,27 +66,40 @@ def safety_g(record, failed=()):
     ok, text = G.safety_line(saf)
     return {'ship': [{'what': 'Safety checks', 'ok': ok, 'text': text}], 'safety': saf}
 
-@pytest.mark.parametrize('by_kind, chars, what', [
-    ({'text': 72}, 1560, 'text'),
-    ({'image': 2}, 0, 'images'),
-    ({'image': 1}, 0, 'image'),
-    ({'text': 72, 'image': 1}, 1560, 'text and image'),
-    ({'path': 3}, 0, 'content'),
+@pytest.mark.parametrize('by_kind, chars, what, it', [
+    ({'text': 72}, 1560, 'text', 'it'),
+    ({'image': 2}, 0, 'images', 'them'),            # review 06 R3: moralfoods' two images
+    ({'image': 1}, 0, 'image', 'it'),
+    ({'text': 72, 'image': 1}, 1560, 'text and image', 'them'),
+    ({'path': 3}, 0, 'content', 'it'),
 ])
-def test_not_met_names_what_is_left_and_the_button(by_kind, chars, what):
+def test_not_met_names_what_is_left_and_the_button(by_kind, chars, what, it):
     r = untagged_rec(by_kind, chars)
     st, text = one(safety_g(r), r)
     assert st['key'] == 'safety:untagged' and st['value'] == 'Not Met'
-    assert text == (f'Tag the listed {what}, or mark it as decoration, in Acrobat, then bring it back with '
+    assert text == (f'Tag the listed {what}, or mark {it} as decoration, in Acrobat, then bring it back with '
                     '"Bring Back an Edited PDF" on this book\'s run page.')
 
 def test_not_checked_an_old_run_and_a_run_with_fewer_checks():
     r = untagged_rec({'text': 3}, 40, role=None); del r['verify']['input']
     st, text = one(safety_g(r), r)
-    assert st['key'] == 'safety:notchecked'
-    assert text == 'This run was made before the check compared the result with its input. Run the book again to check it.'
+    assert st['key'] == 'safety:notchecked'               # review 06 R5: the reason on the grey line, the action in the step, once each
+    assert st['why'] == 'this run was made before the check compared the result with its input'
+    assert text == 'Run the book again to check it.'
     g = {'ship': [{'what': 'Safety checks', 'ok': False, 'text': G.safety_line([])[1]}], 'safety': []}
-    assert T.standalone(one(g)[0]) == 'This run recorded fewer than the five checks. Run the book again to check it.'
+    s = one(g)[0]
+    assert s['why'] == 'only 0 of the 5 checks were recorded for this run' and T.standalone(s) == 'Run the book again to check it.'
+
+@pytest.mark.parametrize('failed, why', [
+    ({'text unchanged'}, 'Failed check: text unchanged'),
+    ({'pages look the same', 'text unchanged'}, 'Failed checks: pages look the same, text unchanged'),
+])
+def test_the_failed_step_names_its_checks_and_folds_the_five(failed, why):
+    """review 06 R1: "Failed check: …" as in the design's scan state, with the five checks folded under the step."""
+    r = untagged_rec({}, 0)
+    r['verify'].update(pixel_pages_differing=[3], text_pages_changed=[4])
+    st, _ = one(safety_g(r, failed=failed), r)
+    assert st['key'] == 'safety:damage' and st['why'] == why and st['fold'] is True
 
 def test_failed_says_what_changed_and_where():
     r = untagged_rec({'text': 3}, 40, added={'chars': 40, 'objects': 3, 'orphan_runs': 0, 'pages': [7]})

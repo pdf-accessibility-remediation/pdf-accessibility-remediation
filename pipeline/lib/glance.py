@@ -211,7 +211,7 @@ def held_back_reason(hb):
 def ship_name(s): return SHIP_NAMES.get(s['what'], s['what'])
 
 UNTAGGED = 'all content tagged or decoration'        # the one damage check A4 gives states (SAFETY's label)
-NOT_CHECKED_UNTAGGED = 'this run was made before the check compared the result with its input; run the book again to check it'
+NOT_CHECKED_UNTAGGED = 'this run was made before the check compared the result with its input'   # the action is the step's (review 06 R5)
 def untagged_state(record):
     """#223 A4 (review 04 N3): the state of "All content tagged or marked as decoration", from the record's verify fields.
     (state, why): 'ok' nothing is untagged, whatever the input; 'not checked' something is untagged but the run was made
@@ -267,7 +267,8 @@ def safety_line(five):
 def safety_worse(child, parent):
     """#223 A4 (review 04 N3): the damage checks a hand edit's run (record `child`) does worse than its parent's run
     (`parent`): a check not OK in any state where the parent's was OK; a "not met" check is not worse than the parent's
-    "not met", a failed or not-checked one is. A check that already failed in the parent is not worse."""
+    "not met", a failed or not-checked one is; where the parent's was "not checked", anything but "not checked" is worse
+    (review 06 R8). A check that already failed plainly in the parent is not worse."""
     def entries(r): return {x['what']: untagged_entry(x, r) for x in (r.get('glance') or {}).get('safety') or [] if x.get('what') != SAFETY_VERA}
     was = entries(parent)
     out = []
@@ -275,7 +276,8 @@ def safety_worse(child, parent):
         p = was.get(what)
         if x.get('ok') is not False: continue
         if p is None or p.get('ok') is not False: out.append(what)        # the parent passed it, or never recorded it
-        elif p.get('state') == 'input' and x.get('state') != 'input': out.append(what)
+        elif p.get('state') and x.get('state') != p.get('state'): out.append(what)   # review 06 R8: fail closed unless the
+                                                                                     # parent's was a plain failure or the same state
     return out
 def untagged_entry(e, record, labels=None):
     """The stored "all content tagged or decoration" entry with A4's state worked out from the record, when it has none

@@ -63,7 +63,10 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
 2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
    its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
-   intro counts the findings in "What Needs a Person" and says where each one is listed. Without JavaScript a link lands
+   intro counts the findings in "What Needs a Person" and names a place for each count, only the places that have
+   any ("What Needs a Person: 10 findings. 1 under "To-Do", 7 under "Deferred", 2 under "Language Tags"."; "All are
+   listed under "Deferred"." when every one is there). A failed safety step reads "Failed check: …" (the checks'
+   names) and folds "The 5 Safety Checks" under it. Without JavaScript a link lands
    on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
    says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
    when that button isn't there.
@@ -71,7 +74,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    "View Full Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation:
    2 Issues Noted").
 4. **"Deferred (N)"**: every other finding, in full, with its source and pages, and a filter by source whose options
-   show how many come from each ("All sources (13)"). It turns green once this version's evaluation marks "What Needs a
+   show how many come from each ("All sources (13)"). When the filter changes, a screen reader hears how many findings
+   are shown; the count is not on screen. It turns green once this version's evaluation marks "What Needs a
    Person" as Pass ("Considered during the evaluation"). The last line counts What Needs a Person by source.
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link

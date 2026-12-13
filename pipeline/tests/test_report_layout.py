@@ -30,12 +30,40 @@ def test_to_do_starts_with_the_safety_step_and_holds_its_finding(tmp_path):
     sec = h[h.find('id="iss-h"'):h.find('id="other-h"')]
     heads = [re.sub(r'<[^>]+>', '', x) for x in re.findall(r'<h3[^>]*>(.*?)</h3>', sec)]
     assert heads == ['Safety Checks: Not Met', 'Work Order Approval: Not Approved', 'Accessibility Evaluation: Not Completed']
-    assert 'What Needs a Person: 1 finding. 1 is listed with its requirement.' in sec
+    assert 'What Needs a Person: 1 finding. 1 under "To-Do".' in sec            # Patrick's item 4 (07)
     tied = sec[sec.find('class="group-issue tied"'):]
     assert 'All content tagged or marked as decoration' in tied.split('</ul>')[0]
     assert '<p class="do" data-step="safety:untagged">' in sec and '<p class="do" data-step="eval:do">' in sec
     rest = h[h.find('id="other-h"'):h.find('id="rec-h"')]
     assert 'Nothing is deferred.' in rest and 'All content tagged' not in rest.split('What Needs a Person, by source')[0]
+
+def test_the_intro_says_all_are_deferred_and_deferred_has_no_extra_sentence(tmp_path):
+    """Patrick's items 3 and 4 (07; review 06 R4): every finding under "Deferred" reads as one sentence; "Deferred" drops
+    "These are not tied …"; the filter's count is a live region, visually hidden."""
+    from test_untagged_state import SAFE
+    from lib import sections as SEC
+    from review import core
+    R = make_run(tmp_path, 'b', rec(chars=0, objects=0))
+    with open(os.path.join(R, 'record.json'), encoding='utf-8') as f: r = json.load(f)
+    L = (['# Remediation Review: b.pdf', '', '## Overview', '', 'x', '', '## Automated Checks', '', '| Check | Result | Detail |', '|---|---|---|']
+         + [f'| {n} | OK | x |' for n in SAFE] + ['| No empty tags | **CHECK** | 1 empty tag |', ''])
+    r['sections'] = SEC.to_sections(L); core.save(os.path.join(R, 'record.json'), r)
+    with open(os.path.join(R, 'review.md'), 'w', encoding='utf-8') as f: f.write('\n'.join(L))
+    H.review_html(R); h = read(R, 'review.html')
+    sec = h[h.find('id="iss-h"'):h.find('id="other-h"')]
+    assert 'What Needs a Person: 1 finding. It is listed under "Deferred".' in sec and 'under "To-Do"' not in sec
+    assert 'These are not tied to one requirement' not in h
+    src = read(HERE, '..', 'report_html.py')
+    assert '<span id="shown" class="vh" aria-live="polite"></span>' in src
+    assert "shown.textContent = n + (n === 1 ? ' finding' : ' findings') + ' shown';" in src
+
+def test_the_failed_step_has_its_line_and_the_five_checks_under_it(tmp_path):
+    """review 06 R1: "Failed check: …" on the grey line, then the step, then "The 5 Safety Checks" folded open under it."""
+    _, h = page(tmp_path, rec(added=3))
+    sec = h[h.find('id="iss-h"'):h.find('id="other-h"')]
+    first = sec[sec.find('<li><h3>'):sec.find('</li><li><h3>')]
+    assert '<span class="n">Safety Checks:</span> Failed</h3><p class="why">Failed check: all content tagged or decoration</p>' in first
+    assert first.find('<p class="do" data-step="safety:damage">') < first.find('<summary>The 5 Safety Checks') < first.find('class="group-issue tied"')
 
 def test_the_record_rows_in_order(tmp_path):
     _, h = page(tmp_path, rec())
@@ -131,6 +159,7 @@ def test_the_app_names_only_the_buttons_it_shows():
     button is named under "Available Downloads"; with no button shown the standalone sentence stays."""
     js = read(WEB, 'panel.js')
     assert 'apply: /^Apply Session \\d+$/' in js
+    assert "/^Tag the listed (.+?), or mark (it|them) as decoration/" in js and "', or mark ' + m[2] + ' as decoration," in js   # review 06 R3
     assert 'select "Download the Record (ZIP)" under "Available Downloads"' in js
     assert "? 'select \"Bring Back an Edited PDF\" under \"Run Actions\".' : 'bring the edited PDF back to this run.');" in js
     assert "appSentence(p.dataset.step, p.dataset.orig, all) || p.dataset.orig" in js
