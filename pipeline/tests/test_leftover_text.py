@@ -194,6 +194,31 @@ def test_a_link_on_a_page_that_draws_no_spaces_is_described_with_spaces(tmp_path
     assert d and d[0]['description'] == 'More details can be found at today.', d
 
 
+def test_the_language_step_tags_text_the_step_tagged(tmp_path):
+    """The leftover step runs first, so the always-run language rules read its paragraphs as any text: a Hangul word on
+    the newly tagged page gets its language tag (Korean, the fixed Hangul rule)."""
+    import langpdf
+    src = str(tmp_path / 's.pdf')
+    book(src, three('BT /F1 11 Tf 72 700 Td (A word in Korean: ) Tj /F2 11 Tf ' + langpdf.show('F2', '한국어') + ' ET'), [(1, 0), (3, 0)])
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        fs = langpdf.fonts(pdf)
+        pdf.pages[1].obj.Resources.Font = pikepdf.Dictionary(F1=fs.F1, F2=fs.F2); pdf.save(src)
+    log, v, out = apply(tmp_path, src)
+    assert [r['page'] for r in log['leftover_text']['tagged']] == [2]
+    with pikepdf.open(out) as pdf:
+        pg2 = pdf.pages[1].obj.objgen
+        langs = set()
+        def walk(e, pg):
+            if not isinstance(e, pikepdf.Dictionary): return
+            pg = e.Pg.objgen if '/Pg' in e else pg
+            if pg == pg2 and '/Lang' in e: langs.add(str(e.Lang))
+            ks = e.get('/K'); ks = ks if isinstance(ks, pikepdf.Array) else [ks] if ks is not None else []
+            for k in ks: walk(k, pg)
+        walk(pdf.Root.StructTreeRoot, None)
+    assert any(x.startswith('ko') for x in langs), langs
+    assert v['untagged_chars'] == 0 and v['language']['not_in_tree'] == 0
+
+
 def test_a_paragraph_runs_on_across_two_leftover_pages(tmp_path):
     """Page 2 ends on a full line and page 3 starts flush left: one paragraph across the break."""
     src = book(str(tmp_path / 's.pdf'), [tagged(1), body([SHORT, WIDE]), body(['flush left and done.']), tagged(4)],
