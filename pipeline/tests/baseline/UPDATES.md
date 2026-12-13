@@ -125,3 +125,5 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-06 · fishers · Python 3.13 · workorder_v13.md: #209 (backmatter): n.d. counted in CITE adds 1 valid BibEntry on fishers (303 -> 304); publisher Index left untouched, all safety checks and veraPDF identical
 
 - 2026-12-06 · ko-hanja-scan · Python 3.13 · workorder_v13.md: #173 (review 10 F4, keeps_print): CJK page readings no longer overwrite digits or punctuation inside OCR words on ko-hanja-scan (74 -> 51 OCR words rewritten); safety checks and veraPDF identical
+
+- 2026-12-13 · hawaii3, globalasias, northkorea, fishers, moralfoods, teika, migrant, ilokano, romanization-ocr, ko-essay, ja-tategaki, ko-hanja-scan · Python 3.13 · workorder_v13.md: #223: the leftover-text step and the ActualText span rule (teika, moralfoods), the Not Met state of the untagged-content check (teika, moralfoods), link text from gap text only when it differs in spacing (ilokano), unplaced language tags in Needs a person (ja-tategaki), the plural of untagged images

@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 2, 2026, at 10:54 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.090 ($0.0018 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 13, 2026, at 9:11 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.090 ($0.0018 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 4.6s · reuse saved reply 1.3s · apply 7.6s · verify 7.8s · total 21.4s
+Time: intake 0.1s · audit 3.4s · reuse saved reply 1.5s · apply 4.2s · verify 7.5s · total 16.7s
 
 ## Overview
 
@@ -200,8 +200,8 @@ The description (what a screen reader announces) was set to the book's own sente
 
 | Page | URL | Description now |
 |---|---|---|
-| PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | national(CCBY-NC-SA4.0),whichpermitsreaderstofreelydownloadandsharetheworkinprintorelectronicformatfornon-commercialpurposes,solongascreditisgiventotheauthor.Thelicensealsopermitsreaderstocreateandsharede-rivativesofthework,solongassuchderivativesaresharedunderthesametermsofthislicense.Commercialusesrequirepermissionfromthepublisher.Fordetails,see.TheCre-ativeCommonslicensedescribedabovedoesnotapplytoanymaterialthatisseparatelycopyrighted. |
-| PDF 4 | http://www.hawaiiopen.org | PleasevisitformoreOpenAccessworksfromUniversityofHawai‘iPress. |
+| PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | For details, see. |
+| PDF 4 | http://www.hawaiiopen.org | Please visit for more Open Access works from University of Hawai‘i Press. |
 
 ### 7. veraPDF (WCAG 2.2 machine profile), Before and After
 

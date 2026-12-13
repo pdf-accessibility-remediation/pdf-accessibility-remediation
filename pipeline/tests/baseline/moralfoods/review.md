@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 5, 2026, at 1:01 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 13, 2026, at 9:09 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
-Libraries: python 3.14.4 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
+Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 83.1s · reuse saved reply 1.1s · apply 121.0s · verify 68.2s · total 273.9s
+Time: intake 0.8s · audit 39.0s · reuse saved reply 1.8s · apply 93.7s · verify 56.5s · total 191.8s
 
 ## Overview
 
@@ -19,26 +19,26 @@ Time: intake 0.5s · audit 83.1s · reuse saved reply 1.1s · apply 121.0s · ve
 **Ready to ship?**
 - Work Order Approval: Not Approved (applied without a review)
 - ✓ OCR Text Approval: Not Applicable
-- Safety Checks: Failed (all content tagged or decoration)
+- Safety Checks: Not Met (the original leaves 2 objects untagged on PDF 5 (printed iv); nothing was damaged)
 - Language Tags: Not Done (the language step was not run)
 - Accessibility Evaluation: Not Completed
 
-**Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · FAILED ✘ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 11 (3 deferred by the AI · 2 deferred by the executor · 6 CHECK rows)  
+**Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
+**Needs a person:** 9 (3 deferred by the AI · 1 deferred by the executor · 5 CHECK rows)  
 **AI decisions:** 65 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 7 · figures moved to their page 7 · empty tags removed 7 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · tag-tree index entries 1 · pages given tab order 1  
-**veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (3,172 checks) → 1 after (260 checks) · 0 newly failing
+**Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 8 · figures moved to their page 7 · empty tags removed 7 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · tag-tree index entries 1 · pages given tab order 1  
+**veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (3,172 checks) → 1 after (2 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| All content tagged or marked as decoration: 1526 untagged characters · 260 untagged objects (258 text, 2 image) | see Automated Checks | [Automated Checks](#automated-checks) |
-| Page-level figure wrap: PDF 1 (printed COVER) wrapped as one Figure · not wrapped: PDF 5 (printed iv) (has 2 annotation(s) (links)) | PDF 1 (printed COVER), PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| Empty tags removed when proven empty: 7 removed · 1 kept: something refers to them or they carry an attribute (listed) | see §11 | [§11](#11-empty-tags-7-removed-1-kept) |
-| No empty tags: 1 empty tag (page: not on this tag) | see §11 | [§11](#11-empty-tags-7-removed-1-kept) |
-| No link whose only text is a URL: 2: PDF 5 (printed iv) | PDF 5 (printed iv) | [§10](#10-links-whose-description-was-only-a-url-9-and-1-address-that-looks-broken) |
-| … and 6 more | | §13, §15, §16 |
+| All content tagged or marked as decoration: Not met by the original: 0 untagged characters · 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
+| Empty tags removed when proven empty: 7 removed · 1 kept: something refers to them or they carry an attribute (listed) | see §12 | [§12](#12-empty-tags-7-removed-1-kept) |
+| No empty tags: 1 empty tag (page: not on this tag) | see §12 | [§12](#12-empty-tags-7-removed-1-kept) |
+| No link whose only text is a URL: 1: PDF 5 (printed iv) | PDF 5 (printed iv) | [§11](#11-links-whose-description-was-only-a-url-9-and-1-address-that-looks-broken) |
+| Content neither tagged nor marked as decoration (veraPDF 7.1-3, 2 checks) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
+| … and 4 more | | §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -48,17 +48,17 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | Every page looks the same as the original | OK | 0 pages differ |
 | Published text unchanged | OK | 0 pages changed |
-| All content tagged or marked as decoration | **CHECK** | 1526 untagged characters · 260 untagged objects (258 text, 2 image) |
+| All content tagged or marked as decoration | **CHECK** | Not met by the original: 0 untagged characters · 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. |
 | Untagged paths: none left | OK | 0 untagged paths · 12 rules, borders and lines marked as decoration by this run |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
-| Page-level figure wrap | **CHECK** | PDF 1 (printed COVER) wrapped as one Figure · not wrapped: PDF 5 (printed iv) (has 2 annotation(s) (links)) |
+| Page-level figure wrap | OK | PDF 1 (printed COVER) wrapped as one Figure |
 | Empty tags removed when proven empty | **CHECK** | 7 removed · 1 kept: something refers to them or they carry an attribute (listed) |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 1 stale entries (marked content no longer drawn) |
 | No empty tables | OK | none |
 | No empty tags | **CHECK** | 1 empty tag (page: not on this tag) |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | **CHECK** | 2: PDF 5 (printed iv) |
+| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -72,7 +72,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
 | Language tags hold their words | OK | 317 tags checked · 0 not matching their words or language |
-| Nothing deferred by the executor | **CHECK** | 3 deferred (listed under "Deferred by the executor") |
+| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode (3 more have none and need none: standard encoding, non-symbolic) |
@@ -80,11 +80,11 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Moral Foods: The Construction of Nutrition and Health in Modern Asia" · en-US |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 4 WCAG rules failed (3172 checks) → after: 1 WCAG rule failed (260 checks) (listed under "veraPDF") |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 4 WCAG rules failed (3172 checks) → after: 1 WCAG rule failed (2 checks) (listed under "veraPDF") |
 | veraPDF: no rule newly failing or failing more often | OK | 3 fixed · 1 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 8 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
-| Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 304 pages flagged |
+| Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 305 pages flagged |
 | Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 14 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Moral Foods: The Construction of Nutrition and Health in Modern Asia" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
@@ -97,9 +97,14 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 Pages with nothing tagged and nothing marked as decoration that hold a drawing (a full-page map, plate or cover). Each page was wrapped whole in one Figure; nothing on it was changed or removed.
 
 - PDF 1 (printed COVER): read first in the document. Alt text from the AI: "Book cover of Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. Two photographs on a dark background show a green rice stalk on the left and a bowl of cooked white rice sprinkled with seeds on the right. The title is in large yellow-green capitals, with the subtitle and editors’ names in light type."
-- PDF 5 (printed iv): not wrapped, left as it is (has 2 annotation(s) (links)).
 
-### 2. Alt Text Written or Changed by the AI (7)
+### 2. Text the Original Left Outside the Tags (1 page)
+
+Text with no tags at all, on pages where nothing else is tagged (often a page added after the book was tagged). The pipeline tagged it as paragraphs, with no AI and no change to the page. Check where each page is read, and whether any line should be a heading.
+
+- PDF 5 (printed iv): 1,526 characters tagged as 20 paragraphs, read after "University of Hawai‘i Press Honolulu" on PDF 4 (printed iii).
+
+### 3. Alt Text Written or Changed by the AI (7)
 
 | Page | Before | After |
 |---|---|---|
@@ -111,7 +116,7 @@ Pages with nothing tagged and nothing marked as decoration that hold a drawing (
 | PDF 286 (printed 273) | The Food Guide Pyramid of the United States Department of Agriculture, 1992. Dairy products are located on the left-hand side of the second-highest tier, just as in the later Chinese food pagoda. Courtesy of the U.S. Department of Agriculture. | The USDA Food Guide Pyramid, 1992, “A Guide to Daily Food Choices.” A pyramid has five levels. The base is the Bread, Cereal, Rice and Pasta group, 6–11 servings. Above it are the Vegetable group (3–5 servings) and the Fruit group (2–4 servings). Above those are the Milk, Yogurt and Cheese group (2–3 servings) on the left and the Meat, Poultry, Fish, Dry Beans, Eggs and Nuts group (2–3 servings) on the right. The tip holds fats, oils and sweets, to be used sparingly. A key explains the symbols for naturally occurring and added fat and sugars. |
 | PDF 293 (printed 280) | 2016 Balanced Diet Plate for Chinese. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | The 2016 Balanced Diet Plate for Chinese, titled in Chinese. A round plate is divided into four sections: grains and tubers (largest), vegetables, fish, meat, eggs and beans, and fruit. A cup labelled “milk” sits at the upper right, with chopsticks and a spoon at the right. Two QR codes appear at the lower left. |
 
-### 3. Headings
+### 4. Headings
 
 Heading levels by style (as applied):
 
@@ -154,13 +159,13 @@ Spoken text set by the AI (should match what is printed):
 | PDF 254 (printed 241) | 11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine |
 | PDF 275 (printed 262) | 12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China |
 
-### 4. Text a Screen Reader Could Not Reach (before this run)
+### 5. Text a Screen Reader Could Not Reach (before this run)
 
-1 pages had text outside the tag tree: 0 orphan runs (marked, but no tag owns them) and 26 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 1526 untagged characters, 0 orphan runs remain.
+1 pages had text outside the tag tree: 0 orphan runs (marked, but no tag owns them) and 26 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 0 untagged characters, 0 orphan runs remain: not met by the original; nothing was damaged.
 
 Pages: PDF 5 (printed iv)
 
-### 5. Hidden from Screen Readers (artifacts)
+### 6. Hidden from Screen Readers (artifacts)
 
 - "running head, contents pages": text matching `(vi Contents|Contents vii|vi|vii|Contents)` on PDF 7–8 (printed vi–vii)
 - "running head, introduction": text matching `(\d+ ?Introduction|Caldwell and Leung ?\d+|\d+|Introduction|Caldwell and Leung)` on PDF 15–16 (printed 2–3)
@@ -170,7 +175,7 @@ Pages: PDF 5 (printed iv)
 - "folio, chapter 3 opener": text matching `\d+` on PDF 79 (printed 66)
 - "folio, index opener": text matching `\d+` on PDF 348 (printed 335)
 
-### 6. Reading Order Changes
+### 7. Reading Order Changes
 
 Listen through these spots with a screen reader.
 
@@ -182,17 +187,17 @@ Listen through these spots with a screen reader.
 - Figure on PDF 286 (printed 273) moved to read with its page (it read after PDF 356 (printed 343); now after PDF 286 (printed 273))
 - Figure on PDF 293 (printed 280) moved to read with its page (it read after PDF 356 (printed 343); now after PDF 293 (printed 280))
 
-### 7. Untagged Paths (rules, borders, lines)
+### 8. Untagged Paths (rules, borders, lines)
 
 12 paths drawn outside any tag were marked as decoration: none of them carries text, an image or a link, and none touches untagged text or images.
 
-### 8. Untagged Content (260 objects)
+### 9. Untagged Content (2 objects)
 
 Drawn content that is neither tagged nor marked as decoration (content reused on several pages counts once). Not changed by the pipeline; a person decides whether each is real content (tag it) or decoration (artifact it). Pages with the most:
 
-- PDF 5 (printed iv): 258 text, 2 image
+- PDF 5 (printed iv): 2 image
 
-### 9. Spoken Text (ActualText) Checked Against the Print (17 accepted with differences, 0 rejected)
+### 10. Spoken Text (ActualText) Checked Against the Print (17 accepted with differences, 0 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
@@ -214,14 +219,14 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 - Accepted, PDF 254 (printed 241): printed "11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics…" → spoken "11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine". A space is added after “Dietetics”.
 - Accepted, PDF 275 (printed 262): printed "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China" → spoken "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China". A space is added after “12 Good Food, Bad Bodies”.
 
-### 10. Links Whose Description Was Only a URL (9, and 1 address that looks broken)
+### 11. Links Whose Description Was Only a URL (9, and 1 address that looks broken)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
 | Page | URL | Description now |
 |---|---|---|
-| PDF 5 (printed iv) | http://www.knowledgeunlatched.org | **still the URL: the URL was not found in the text around the link** |
-| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: the URL was not found in the text around the link** |
+| PDF 5 (printed iv) | http://www.knowledgeunlatched.org | More information about the initiative and links to the open-access version can be found at. |
+| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: no words around the URL in its sentence; a person must write the description** |
 | PDF 101 (printed 88) | http://www.mhlw.go.jp. | Ministry of Health, Labour, and Welfare, accessed April 1, 2017,4 Eating Well for SurvivalChinese Nutrition Experiments during World War IIMichael Shiyung LiuWar has an enormous impact on human health. |
 | PDF 231 (printed 218) | http://www.telegraph.co.uk | For example, see Luisa Dillner, “Is Drinking Tea Bad for You?” Guardian, April 1, 2013, “Tea: Is It Good or Bad for You?” Telegraph, June 18, 2010,5. |
 | PDF 233 (printed 220) | http://www.cbc.ca | Megan Griffith-Greene, “Pesticide Traces in Some Tea Exceed Allowable Limits,” CBC News, March 8, 2014,10 To Build or to Transform Vegetarian ChinaTwo Republican ProjectsAngela Ki Che LeungMeat avoidance had an important place in Chinese dietary prac-tices, not only as a Buddhist food taboo but also as a popular food ritual.1 It was ambiguous in the dietetic tradition of the literati elite, often called “life-nurturing” (yangsheng) practices, for the maintenance of the individual’s somatic vitality, intellectual acuity, and spiritual fulfilment. |
@@ -234,37 +239,36 @@ Link addresses that look broken (listed, not changed):
 
 - PDF 101 (printed 88): `http://www.mhlw.go.jp.`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 
-### 11. Empty Tags (7 removed, 1 kept)
+### 12. Empty Tags (7 removed, 1 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 4 TNI, 3 P
 - **Kept, empty: Note (page: not on this tag)**, because carries /ID "note-0838"; IDTree "note-0838".
 
-### 12. Structure Left for a Person
+### 13. Structure Left for a Person
 
 - 1 empty tag: Note (page: not on this tag)
-- PDF 5 (printed iv): a link's description is only its URL (www.knowledgeunlatched.org)
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/)
 
-### 13. veraPDF (WCAG 2.2 machine profile), Before and After
+### 14. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 1.
 
 | Rule | WCAG | What it checks | Who fixes | Before | After | Status | Pages (after, else before) |
 |---|---|---|---|---:|---:|---|---|
-| ISO 14289-1 7.1-3 | 1.3.1 | Content shall be marked as Artifact or tagged as real content e.g. "Content is neither marked as Artifact nor tagged as real content" | the AI (`artifacts`) | 273 | 260 | still failing | PDF 5 (printed iv) |
+| ISO 14289-1 7.1-3 | 1.3.1 | Content shall be marked as Artifact or tagged as real content e.g. "Content is neither marked as Artifact nor tagged as real content" | the AI (`artifacts`) | 273 | 2 | still failing | PDF 5 (printed iv) |
 | ISO 14289-1 7.18.5-1 | 2.4.4, 4.1.2 | Links shall be tagged according to ISO 32000-1:2008, 14.8.4.4.2, Link Element | the pipeline | 2897 | 0 | fixed | PDF 5 (printed iv), PDF 6 (printed v), PDF 8 (printed vii), PDF 14 (printed 1), PDF 15 (printed 2), PDF 16 (printed 3), PDF 17 (printed 4), PDF 18 (printed 5), PDF 19 (printed 6) |
 | ISO 14289-1 6.2-1 | 1.3.1 | The document catalog dictionary shall include a MarkInfo dictionary containing an entry, Marked, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.18.3-1 | 2.4.3 | Every page on which there is an annotation shall contain in its page dictionary the key Tabs, and its value shall be S | the pipeline (1 changed) | 1 | 0 | fixed | PDF 5 (printed iv) |
 
-### 14. WCAG Checks veraPDF Does Not Make
+### 15. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 1 small section is read more than 5 pages after its printed page, after a longer section that covers it. Not a failure (long stories overlap in InDesign books), but a screen reader hears them far from where they are printed: PDF 106 (printed 93) read after PDF 343 (printed 330)
 
-### 15. Deferred by the AI
+### 16. Deferred by the AI
 
 - **Copyright notice, Library of Congress CIP data and other untagged text on the copyright page (26 untagged runs, veraPDF 7.1-3)**: This is real content with no tags. A person must tag it; it cannot be hidden as an artifact. [PDF 5 (printed iv)]
 - **Chapter-opening paragraphs (style CO) start without their first letter (e.g. “n today’s world…”). The initial drop cap seems to be separate or missing in the text layer.**: I can't see where the initial letters are tagged. A person should check that a screen reader hears the full first word. [PDF 14 (printed 1), PDF 36 (printed 23), PDF 60 (printed 47), PDF 79 (printed 66), PDF 102 (printed 89), PDF 124 (printed 111), PDF 143 (printed 130), PDF 163 (printed 150), PDF 186 (printed 173), PDF 214 (printed 201), PDF 234 (printed 221), PDF 254 (printed 241), PDF 275 (printed 262)]
@@ -272,13 +276,11 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Heading plan: the book title on PDF 4 (printed iii) is the only H1. The half-title lines on PDF 2 and 12 and the series subtitle are demoted to P. Part titles, chapter titles, front and back matter titles are H2. Chapter subtitles (CST) are folded into the chapter title and Part labels into the Part title, with ActualText set for each merged heading. Sections (_H1_) are H3 and sub-sections (style H2) are H4. The chapter “Notes” headings are H3. Running heads and folios that are tagged as text are hidden as pagination artifacts. Endnotes are not one contiguous section, so sections.notes_pages is omitted. The cover (PDF 1) is handled through page_figures. CJK and other-language runs are left to the language step.
 
-### 16. Deferred by the Executor
+### 17. Deferred by the Executor
 
 - **1,020 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
-- link on a page with no tagged text (PDF 5 (printed iv)): tied to tagged text on PDF 4 (printed iii)
-- link on a page with no tagged text (PDF 5 (printed iv)): tied to tagged text on PDF 4 (printed iii)
 
-### 17. Language Tags
+### 18. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -290,6 +292,7 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | Change | Count |
 |---|---:|
 | document: marked as tagged | 1 |
+| leftover text: untagged text on a page with no tags, tagged as paragraphs | 20 |
 | artifact: "folio, contents" | 1 |
 | artifact: "running head, contents pages" | 5 |
 | artifact: "folio, introduction opener" | 1 |
@@ -314,11 +317,10 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | language: ja on existing Span | 1 |
 | links: /Contents set | 2963 |
 | links: new Link element created | 2894 |
-| links: placed beside nearest text | 2 |
+| links: wraps its text | 856 |
 | links: joined existing Link | 69 |
-| links: wraps its text | 854 |
 | links: placed after shared text | 2038 |
-| links: URL-only description replaced by the sentence around it | 7 |
+| links: URL-only description replaced by the sentence around it | 8 |
 | order: figure moved to its page | 7 |
 | contents: entry wrapped in Reference | 34 |
 | order: empty container removed | 10 |

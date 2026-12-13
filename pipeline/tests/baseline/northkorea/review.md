@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 2, 2026, at 10:53 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.112 ($0.0005 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 13, 2026, at 9:10 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.112 ($0.0005 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 22.6s · reuse saved reply 1.1s · apply 36.9s · verify 30.0s · total 91.1s
+Time: intake 0.5s · audit 19.1s · reuse saved reply 1.4s · apply 17.2s · verify 28.9s · total 67.1s
 
 ## Overview
 

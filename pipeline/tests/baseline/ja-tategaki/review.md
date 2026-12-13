@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 2, 2026, at 10:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.044 ($0.015 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 13, 2026, at 9:12 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.044 ($0.015 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 1.9s · reuse saved reply 1.4s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.9s · total 6.0s
+Time: intake 0.1s · audit 1.1s · reuse saved reply 1.4s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.5s · total 4.7s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.2s · audit 1.9s · reuse saved reply 1.4s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 2 (0 deferred by the AI · 0 deferred by the executor · 2 CHECK rows)  
+**Needs a person:** 3 (0 deferred by the AI · 0 deferred by the executor · 2 CHECK rows · 1 language tag not placed by the executor)  
 **AI decisions:** 3 in the work order · 1 word form under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -107,7 +107,7 @@ Runs of Hangul tagged Korean by the fixed rule: 1
 
 **Not placed by the executor (1):** the page and its text stay as they were; the words are read in the book's language.
 
-- rotated or vertical text: whole pieces of text only: 1
+- In rotated or vertical text: 1
   - "moss" (English) · PDF 2
 
 ## What Was Changed

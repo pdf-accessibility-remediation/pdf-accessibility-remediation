@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 2, 2026, at 10:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.050 ($0.025 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 13, 2026, at 9:12 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.050 ($0.025 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.4s · reuse saved reply 1.7s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.4s · total 5.2s
+Time: intake 0.1s · audit 1.1s · reuse saved reply 1.4s · language tags: saved decisions 0.2s · apply 0.7s · verify 1.2s · total 4.7s
 
 ## Overview
 
