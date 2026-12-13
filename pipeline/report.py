@@ -300,8 +300,9 @@ def leftover_lines(lft, pg):
         if r.get('larger_type'): s += ' **Some lines are in larger type: heading levels on this page were not decided.**'
         L.append(s)
     left = lft.get('left') or []
-    for r in left[:LEFTOVER_LISTED]:
-        L.append(f'- {pg(r["page"])}: **left untagged**: {r["why"]}.')
+    for r in left[:LEFTOVER_LISTED]:      # a page the work order's rules name is theirs (review 04 N4): not left untagged
+        L.append(f'- {pg(r["page"])}: not tagged by this step: the work order\'s rules for untagged text name this page, and decide it.'
+                 if r.get('named') else f'- {pg(r["page"])}: **left untagged**: {r["why"]}.')
     if len(left) > LEFTOVER_LISTED: L.append(f'- {len(left) - LEFTOVER_LISTED:,} more pages left untagged (the record lists them).')
     return L
 def hyphen_line(h, vh):
@@ -1051,7 +1052,8 @@ if pfw_wrapped or pfw_left:
     L.append('')
 lft = log.get('leftover_text') or {}
 if lft.get('tagged') or lft.get('left'):
-    n += 1; L += [f'### {n}. Text the original left outside the tags ({len(lft.get("tagged") or []) + len(lft.get("left") or [])} pages)', '']
+    n_lt = len(lft.get('tagged') or []) + len(lft.get('left') or [])
+    n += 1; L += [f'### {n}. Text the original left outside the tags ({n_lt} page{"" if n_lt == 1 else "s"})', '']
     L += leftover_lines(lft, pg) + ['']
 alts = wo.get('alt', [])
 if alts:

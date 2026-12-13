@@ -150,17 +150,135 @@ def test_a_running_head_matching_the_neighbours_is_decoration_and_another_band_l
 
 
 @pytest.mark.parametrize('content,props,why', [
-    ('/Span <</ActualText (-)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET EMC', None, 'ActualText'),
+    # review 04: a span that starts outside a text object and ends inside another can't go whole inside one run
+    ('/Span <</ActualText (-)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET BT /F1 11 Tf 72 686 Td (more) Tj EMC ET', None,
+     'starts and ends in different parts of the drawing'),
+    ('/Span <</ActualText (a)>> BDC /Span <</Lang (fr)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET EMC EMC', None, 'holds other marks inside it'),
+    ('/Span <</ActualText (a) /Alt (b)>> BDC BT /F1 11 Tf 72 700 Td (text) Tj ET EMC', None, 'already has its own spoken form'),
     ('/OC /oc1 BDC BT /F1 11 Tf 72 700 Td (text) Tj ET EMC', {'/oc1': pikepdf.Dictionary(Type=pikepdf.Name.OCG, Name='x')}, 'optional content'),
     ('BT 3 Tr /F1 11 Tf 72 700 Td (text) Tj ET', None, 'render mode 3'),
     ('BT 7 Tr /F1 11 Tf 72 700 Td (text) Tj ET', None, 'render mode 7'),
 ])
 def test_text_whose_reading_its_marks_change_is_left(tmp_path, content, props, why):
-    """M2: tagging it inside those marks would tag a hidden layer, or text whose spoken form the marks already change."""
+    """M2: tagging it inside those marks would tag a hidden layer, or text whose spoken form the marks already change;
+    a span the new run can't hold whole (review 04) is left too."""
     src = book(str(tmp_path / 's.pdf'), three(content), [(1, 0), (3, 0)], props=props)
     log, v, _ = apply(tmp_path, src)
     left = log['leftover_text']['left']
     assert log['leftover_text']['tagged'] == [] and [x['page'] for x in left] == [2] and why in left[0]['why']
+
+
+SPANS = ('BT /F1 11 Tf 72 700 Td (A soft con) Tj /Span <</ActualText ()>> BDC (\xad) Tj EMC (tinue, a gap) Tj '
+         '/Span <</ActualText ( )>> BDC (/) Tj EMC (here, and ) Tj /Span <</Lang (fr)>> BDC (bonjour) Tj EMC ( said.) Tj ET')
+
+
+def page_ops(path, n):
+    with pikepdf.open(path) as pdf: return list(pikepdf.parse_content_stream(pdf.pages[n - 1]))
+
+
+def without_ours(ops):
+    """ops with the step's own marks taken out: each BDC /P <</MCID n>> and the EMC that closes it."""
+    out, stack = [], []
+    for ins in ops:
+        o = str(ins.operator)
+        if o in ('BDC', 'BMC'):
+            ours = o == 'BDC' and str(ins.operands[0]) == '/P' and isinstance(ins.operands[1], pikepdf.Dictionary) and '/MCID' in ins.operands[1]
+            stack.append(ours)
+            if ours: continue
+        elif o == 'EMC' and stack and stack.pop(): continue
+        out.append(ins)
+    return pikepdf.unparse_content_stream(out)
+
+
+def spans_of(ops):
+    return [(str(i.operands[0]), {str(k): bytes(v) for k, v in i.operands[1].items()}) for i in ops
+            if str(i.operator) == 'BDC' and isinstance(i.operands[1], pikepdf.Dictionary) and '/MCID' not in i.operands[1]]
+
+
+def test_the_publishers_spans_go_whole_inside_the_new_runs(tmp_path):
+    """Review 04's decision: a soft-hyphen span (spoken as nothing), a span spoken as a space and a /Lang span on an untagged
+    page go whole inside one new run each. The page's drawing is the input's plus the new marks only; every span is kept
+    byte for byte; every character is tagged, and the span's characters carry the new run's MCID."""
+    src = book(str(tmp_path / 's.pdf'), three(SPANS), [(1, 0), (3, 0)])
+    log, v, out = apply(tmp_path, src)
+    assert [r['page'] for r in log['leftover_text']['tagged']] == [2] and log['leftover_text']['left'] == []
+    a, b = page_ops(src, 2), page_ops(out, 2)
+    assert without_ours(b) == pikepdf.unparse_content_stream(a)
+    assert spans_of(b) == spans_of(a) and len(spans_of(a)) == 3
+    def ours(ins): return str(ins.operator) == 'BDC' and isinstance(ins.operands[1], pikepdf.Dictionary) and '/MCID' in ins.operands[1]
+    for k, ins in enumerate(b):                          # each span sits directly inside one of the new runs
+        if str(ins.operator) == 'BDC' and not ours(ins):
+            assert ours(b[k - 1]) and str(b[next(j for j in range(k + 1, len(b)) if str(b[j].operator) == 'EMC') + 1].operator) == 'EMC'
+    assert v['untagged_chars'] == 0 and v['untagged_added']['chars'] == 0
+    assert v['pixel_pages_differing'] == [] and v['text_pages_changed'] == []
+    import pdfplumber
+    sys.path.insert(0, PIPE)
+    from lib import plumb_fix  # noqa: F401  the nearest enclosing MCID on each character
+    with pdfplumber.open(out) as pl:
+        cs = [c for c in pl.pages[1].chars if c['text'].strip()]
+    assert cs and all(c.get('mcid') is not None for c in cs)
+
+
+def test_a_span_on_one_line_is_tagged_and_a_span_in_two_paragraphs_is_left(tmp_path):
+    """Review 04, test 2: two text operations in one span on one line are one run; a span whose text falls in two
+    paragraphs (a short line ends the first) leaves the page."""
+    one = 'BT /F1 11 Tf 72 700 Td (Two pieces: ) Tj /Span <</ActualText (ab)>> BDC (a) Tj (b) Tj EMC ( end.) Tj ET'
+    src = book(str(tmp_path / 's.pdf'), three(one), [(1, 0), (3, 0)])
+    log, v, out = apply(tmp_path, src)
+    assert [r['page'] for r in log['leftover_text']['tagged']] == [2] and v['untagged_chars'] == 0
+    assert len([i for i in page_ops(out, 2) if str(i.operator) == 'BDC' and '/MCID' in i.operands[1]]) == 3
+    two = (f'BT /F1 11 Tf 72 700 Td ({"x" * 80}) Tj ET BT /F1 11 Tf 72 686 Td (Short. ) Tj /Span <</ActualText (xy)>> BDC (x) Tj '
+           '0 -14 Td (y) Tj EMC ( and the next paragraph.) Tj ET')
+    (tmp_path / 'b').mkdir()
+    src2 = book(str(tmp_path / 'b' / 's.pdf'), three(two), [(1, 0), (3, 0)])
+    log2, _, _ = apply(tmp_path / 'b', src2)
+    assert log2['leftover_text']['tagged'] == [] and [(x['page'], x['why']) for x in log2['leftover_text']['left']] == [
+        (2, 'a span of spoken text or language (ActualText, Lang) lies in two paragraphs')]
+
+
+def test_the_hyphen_and_language_steps_keep_the_spans(tmp_path):
+    """Review 04, test 3: on the newly tagged page the later steps add no second spoken form around a span, the /Lang
+    span keeps its language, and every language mark is in the tree."""
+    src = book(str(tmp_path / 's.pdf'), three(SPANS), [(1, 0), (3, 0)])
+    log, v, out = apply(tmp_path, src)
+    b = page_ops(out, 2)
+    assert sum(1 for i in b if str(i.operator) == 'BDC' and isinstance(i.operands[1], pikepdf.Dictionary) and '/ActualText' in i.operands[1]) == 2
+    assert [d.get('/Lang') for t, d in spans_of(b) if '/Lang' in d] == [b'fr']
+    with pikepdf.open(out) as pdf:
+        st = pdf.Root.StructTreeRoot
+        p2 = pdf.pages[1].obj.objgen
+        stack, at = [st], []
+        while stack:
+            e = stack.pop()
+            if isinstance(e, pikepdf.Dictionary):
+                if '/ActualText' in e and '/Pg' in e and e.Pg.objgen == p2: at.append(e)
+                k = e.get('/K'); stack += list(k) if isinstance(k, pikepdf.Array) else ([k] if k is not None else [])
+            elif isinstance(e, pikepdf.Array): stack += list(e)
+    assert at == []                                     # no spoken form added on page 2's tags
+    assert v['language']['not_in_tree'] == 0 and v['untagged_chars'] == 0
+
+
+def test_a_soft_hyphen_span_at_a_line_end_gets_no_second_spoken_form(tmp_path):
+    """Review 04, test 3: the publisher's soft hyphen ends a line ("con-" / "tinue"): its span already says how the word is
+    read, so the hyphen step adds no spoken form around it."""
+    end = (f'BT /F1 11 Tf 72 700 Td ({"x" * 74} con) Tj /Span <</ActualText ()>> BDC (-) Tj EMC ET '
+           'BT /F1 11 Tf 72 686 Td (tinue the line.) Tj ET')
+    src = book(str(tmp_path / 's.pdf'), three(end), [(1, 0), (3, 0)])
+    log, v, out = apply(tmp_path, src)
+    assert [r['page'] for r in log['leftover_text']['tagged']] == [2]
+    assert log['hyphens']['line_end'] == 1 and log['hyphens']['joined'] == 0, log['hyphens']   # seen, and left as it is
+    b = page_ops(out, 2)
+    assert sum(1 for i in b if str(i.operator) == 'BDC' and isinstance(i.operands[1], pikepdf.Dictionary) and '/ActualText' in i.operands[1]) == 1
+    with pikepdf.open(out) as pdf:
+        n = 0; stack = [pdf.Root.StructTreeRoot]
+        while stack:
+            e = stack.pop()
+            if isinstance(e, pikepdf.Dictionary):
+                n += '/ActualText' in e and '/Type' in e and str(e.Type) == '/StructElem'
+                k = e.get('/K'); stack += list(k) if isinstance(k, pikepdf.Array) else ([k] if k is not None else [])
+            elif isinstance(e, pikepdf.Array): stack += list(e)
+    assert n == 0, log.get('hyphens')
+    assert v['untagged_chars'] == 0 and v['text_pages_changed'] == []
 
 
 def test_a_map_is_still_wrapped_as_a_figure_with_the_step_in_place(tmp_path):
@@ -257,6 +375,64 @@ def test_in_a_run_of_leftover_pages_the_heads_match_each_other(tmp_path):
     t = log['leftover_text']['tagged']
     assert [(r['page'], r['decoration'], r['band_paragraphs']) for r in t] == [(p, ['Run Head'], []) for p in range(2, 7)]
     assert v['untagged_chars'] == 0 and doc_order(out) == [1, 2, 3, 4, 5, 6, 7]
+
+
+def test_a_page_the_work_orders_untagged_rules_name_is_listed_as_left(tmp_path):
+    """Review 04 N4: every page the step leaves is listed, the pages the work order's rules for untagged text decide too."""
+    src = book(str(tmp_path / 's.pdf'), three(body(['This page intentionally left blank.'])), [(1, 0), (3, 0)])
+    wo = {'artifacts': {'untagged': [{'regex': 'This page intentionally left blank.', 'pages': [2, 2], 'label': 'blank-page notice'}]}}
+    log, v, _ = apply(tmp_path, src, wo)
+    lt = log['leftover_text']
+    assert lt['tagged'] == [] and [(x['page'], x['why'], x.get('named')) for x in lt['left']] == [
+        (2, "the work order's rules for untagged text name this page: they decide it", True)]
+    assert log['applied'].get('artifact: "blank-page notice" (untagged text)') == len('This page intentionally left blank.')
+    assert v['untagged_chars'] == 0
+
+
+def test_two_groups_are_placed_from_one_walk_of_the_tree(tmp_path):
+    """Review 04 L-g: the step walks the tree once and keeps its run list up to date; in check mode (conftest) the kept list
+    is compared with a new walk before the second group, so a wrong update stops the run."""
+    src = book(str(tmp_path / 's.pdf'), [tagged(1), body([WIDE, SHORT]), tagged(3), body([SHORT]), tagged(5)], [(1, 0), (3, 0), (5, 0)])
+    log, v, out = apply(tmp_path, src)
+    assert [r['page'] for r in log['leftover_text']['tagged']] == [2, 4] and doc_order(out) == [1, 2, 3, 4, 5]
+    assert v['untagged_chars'] == 0
+
+
+def test_the_read_after_quote_starts_at_a_word():
+    """Review 04 L-b: review.md's "read after" quote is the end of the paragraph before, cut at a word, with "…"."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('apply_tail', os.path.join(PIPE, 'apply.py'))
+    src = open(spec.origin, encoding='utf-8').read()
+    i = src.index('def _tail('); j = src.index('\ndef ', i + 1)
+    ns = {'norm_ws': lambda t: ' '.join(t.split())}
+    exec(src[i:j], ns)
+    tail = ns['_tail']
+    assert tail('Short.') == 'Short.'
+    assert tail('x' * 10 + ' ' + 'word ' * 12 + 'end.') == '…' + ('word ' * 9 + 'end.')
+    assert tail('a ' + 'b' * 49 + ' end') == '…end'
+    assert tail(' ' * 3 + 'y' * 60) == '…' + 'y' * 50                   # one long word: kept as cut
+
+
+def test_two_urls_in_one_sentence_on_a_page_that_draws_no_spaces(tmp_path):
+    """Review 04 L-e: the gap text is taken only when it differs from the text in spacing alone; the other URL in the
+    sentence is removed whole, never left in pieces."""
+    words = ['See', 'www.example.org', 'and', 'www.example.net/a/b', 'for', 'more.']
+    x, ops, at = 72, [], {}
+    for w in words:
+        at[w] = x; ops.append(f'BT /F1 11 Tf {x} 700 Td ({w}) Tj ET'); x += len(w) * 6 + 4
+    src = str(tmp_path / 's.pdf')
+    book(src, three('\n'.join(ops)), [(1, 0), (3, 0)])
+    import pdfplumber
+    with pdfplumber.open(src) as pl:
+        u = [c for c in pl.pages[1].chars if c['x0'] >= at['www.example.org'] - 0.5][:len('www.example.org')]
+    assert ''.join(c['text'] for c in u) == 'www.example.org'
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        a = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=[u[0]['x0'] - 0.5, 695, u[-1]['x1'] + 0.5, 712],
+                              Contents=pikepdf.String('www.example.org'), A=pikepdf.Dictionary(S=pikepdf.Name.URI, URI=pikepdf.String('http://www.example.org'))))
+        pdf.pages[1].obj.Annots = pikepdf.Array([a]); pdf.save(src)
+    log, v, out = apply(tmp_path, src)
+    d = [x for x in log['link_descriptions'] if x['page'] == 2]
+    assert d and d[0]['description'] == 'See and for more.', d
 
 
 def test_a_paragraph_runs_on_across_two_leftover_pages(tmp_path):

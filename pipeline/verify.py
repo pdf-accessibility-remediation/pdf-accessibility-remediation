@@ -1109,7 +1109,8 @@ def _untagged_vs_input():
     by_orph = collections.Counter(p_ for p_, _ in orph)
     pages_ = sorted(set(_UADD) | set(objs) | set(by_orph))
     out['untagged_input'] = {'chars': sum(_UIN.values()), 'char_pages': [[p_, n_] for p_, n_ in sorted(_UIN.items())],
-                             'objects': dict(IW.free), 'object_pages': [[p_, dict(IW.free_pages[p_])] for p_ in P if IW.free_pages.get(p_)],
+                             # review 04 L-d: objects are counted on the pages read only (pages_read), chars on every page
+                             'objects_on_pages_read': dict(IW.free), 'object_pages': [[p_, dict(IW.free_pages[p_])] for p_ in P if IW.free_pages.get(p_)],
                              'pages_read': len(P)}
     out['untagged_added'] = {
         'chars': sum(n_ for n_, _ in _UADD.values()), 'objects': sum(sum(v.values()) for v in objs.values()),
