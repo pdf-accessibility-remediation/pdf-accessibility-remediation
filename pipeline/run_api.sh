@@ -234,6 +234,7 @@ summary() {
 
 # 0. intake (untagged PDFs only): OCR where needed, then auto-tag. Exit 3 = flagged for a person: the book stops here
 PSRC=$SRC                                      # the file the pipeline works on: the original, or the intake result
+ROLE=original                                  # #223 (review 02 H2): what PSRC is, passed to apply.py and verify.py (lib/inputrole.py)
 if [[ ${INTAKE:-auto} != off ]]; then
   if [[ ( -n $REVIEWED || -n $RETRY ) && -f $R/_intake/intake.json ]]; then   # applying a reviewed order (or asking the AI again, #151): the intake it was decided on, never a new one
     python3 -c "import json,hashlib,sys; o=json.load(open(sys.argv[1])).get('original') or {}; sys.exit(0 if o.get('sha256') == hashlib.sha256(open(sys.argv[2],'rb').read()).hexdigest() else 1)" "$R/_intake/intake.json" "$SRC" \
@@ -248,11 +249,11 @@ if [[ ${INTAKE:-auto} != off ]]; then
     fi
     stage "0/5 intake (local, no model)" python3 intake.py "$SRC" "$R/_intake"
   fi
-  [[ -f $R/_intake/intake.pdf ]] && PSRC=$R/_intake/intake.pdf
+  if [[ -f $R/_intake/intake.pdf ]]; then PSRC=$R/_intake/intake.pdf; ROLE=intake; fi
 fi
 # a PDF edited by hand (handedit.py import): the copy with stale alt text removed, unless intake had to tag it
 # (the same folder however it is written: both sides absolute and with links resolved, #144)
-if [[ $PSRC == "$SRC" && -f $R/_handedit/input.pdf && $(cd "$(dirname "$SRC")" && pwd -P) == "$(cd "$R/_handedit" && pwd -P)" ]]; then PSRC=$R/_handedit/input.pdf; fi
+if [[ $PSRC == "$SRC" && -f $R/_handedit/input.pdf && $(cd "$(dirname "$SRC")" && pwd -P) == "$(cd "$R/_handedit" && pwd -P)" ]]; then PSRC=$R/_handedit/input.pdf; ROLE=handedit; fi
 same_source() { [[ -f $A/digest.json ]] && python3 -c "import json,hashlib,sys; d=json.load(open('$A/digest.json')); sys.exit(0 if d['source']['sha256'] == hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "$PSRC"; }
 if same_source; then
   echo "▶ 1/5 audit: reusing the audit already in $A"
@@ -509,7 +510,7 @@ except Exception as e: print(f"note: the figure moves of this apply will not be 
 fi
 OCRFIX=; [[ -f $R/_intake/intake.json ]] && OCRFIX=$R/_intake/intake.json   # #210: a person's corrections of the OCR text (review/ocr.py), kept there; none: nothing
 stage "4/5 apply (no model)"            env APPLY_OCR_CORRECTIONS="$OCRFIX" python3 apply.py "$PSRC" "$R/workorder.json" "$R/$OUT"
-stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" > /dev/null' _ "$PSRC" "$R/$OUT"
+stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" "--role=$3" > /dev/null' _ "$PSRC" "$R/$OUT" "$ROLE"
 write_timing
 stage "5/5 report"                      python3 report.py "$R" "$A" "--pdf=$OUT" "--input=$PSRC" "--lang-tags=$LANG_TAGS" ${KEEP:+--keep}
 summary
