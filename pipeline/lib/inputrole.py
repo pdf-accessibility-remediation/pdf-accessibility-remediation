@@ -53,15 +53,29 @@ def original_shas(R):
         except OSError: pass
     return out - {None, ''}
 
+def handedit_shas(R):
+    """The sha256 of a hand-edited run's input, from _handedit/hand_edit.json: the edited file as brought back, and the
+    copy with stale alt text removed when handedit.py made one (input.pdf). A hand edit's record names the edited file as
+    its document, so it must be told apart before the original is tried (review 04 N1)."""
+    he = _load(os.path.join(R, '_handedit', 'hand_edit.json'))
+    if not isinstance(he, dict): return set()
+    return {(he.get(k) or {}).get('sha256') for k in ('edited', 'input') if isinstance(he.get(k), dict)} - {None, ''}
+
 def of_run(R, pdf):
-    """The role of pdf as run R's input, worked out from sha256: the run's intake result, its hand-edited input, or its
-    original. None when it is none of them (or can't be read): the leftover-text step then doesn't run."""
+    """The role of pdf as run R's input, worked out from sha256: the run's intake result, its hand-edited input (with or
+    without input.pdf), or its original. None when it is none of them (or can't be read): the leftover-text step then
+    doesn't run."""
     try: s = sha256_file(pdf)
     except OSError: return None
-    for role, rel in (('intake', ('_intake', 'intake.pdf')), ('handedit', ('_handedit', 'input.pdf'))):
-        p = os.path.join(R, *rel)
-        if os.path.isfile(p):
-            try:
-                if sha256_file(p) == s: return role
-            except OSError: pass
+    p = os.path.join(R, '_intake', 'intake.pdf')
+    if os.path.isfile(p):
+        try:
+            if sha256_file(p) == s: return 'intake'
+        except OSError: pass
+    if s in handedit_shas(R): return 'handedit'
+    p = os.path.join(R, '_handedit', 'input.pdf')
+    if os.path.isfile(p):
+        try:
+            if sha256_file(p) == s: return 'handedit'
+        except OSError: pass
     return 'original' if s in original_shas(R) else None

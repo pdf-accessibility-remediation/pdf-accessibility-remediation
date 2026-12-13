@@ -251,9 +251,13 @@ if [[ ${INTAKE:-auto} != off ]]; then
   fi
   if [[ -f $R/_intake/intake.pdf ]]; then PSRC=$R/_intake/intake.pdf; ROLE=intake; fi
 fi
-# a PDF edited by hand (handedit.py import): the copy with stale alt text removed, unless intake had to tag it
-# (the same folder however it is written: both sides absolute and with links resolved, #144)
-if [[ $PSRC == "$SRC" && -f $R/_handedit/input.pdf && $(cd "$(dirname "$SRC")" && pwd -P) == "$(cd "$R/_handedit" && pwd -P)" ]]; then PSRC=$R/_handedit/input.pdf; ROLE=handedit; fi
+# a PDF edited by hand (handedit.py import), unless intake had to tag it: its role is handedit whenever the source is the
+# copy in _handedit/ (review 04 N1: most hand edits have no input.pdf), and the copy with stale alt text removed is the
+# input when there is one (the same folder however it is written: both sides absolute and with links resolved, #144)
+if [[ $PSRC == "$SRC" && -d $R/_handedit && $(cd "$(dirname "$SRC")" && pwd -P) == "$(cd "$R/_handedit" && pwd -P)" ]]; then
+  ROLE=handedit
+  if [[ -f $R/_handedit/input.pdf ]]; then PSRC=$R/_handedit/input.pdf; fi
+fi
 same_source() { [[ -f $A/digest.json ]] && python3 -c "import json,hashlib,sys; d=json.load(open('$A/digest.json')); sys.exit(0 if d['source']['sha256'] == hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "$PSRC"; }
 if same_source; then
   echo "▶ 1/5 audit: reusing the audit already in $A"

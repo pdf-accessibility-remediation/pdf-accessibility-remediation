@@ -121,3 +121,51 @@ def test_the_role_of_a_runs_input_is_worked_out_from_sha256(tmp_path, rel, role)
     assert inputrole.of_run(str(R), orig) == 'original'
     other = book(str(tmp_path / 'other.pdf'), IM0)
     assert inputrole.of_run(str(R), other) is None                          # none of the run's files: no role
+
+
+def handedit_run(tmp_path, with_input, with_record):
+    """A hand-edit child run as handedit.py's import writes it: the edited file in _handedit/, hand_edit.json naming its
+    sha256, input.pdf (the copy with stale alt removed) only when with_input; a record (or a review stop) naming the
+    edited file as the document, as report.py writes it for a hand edit."""
+    from lib import inputrole
+    R = tmp_path / 'child'; H = R / '_handedit'; H.mkdir(parents=True)
+    edited = book(str(H / 'edited.pdf'), LOOSE)
+    inp = book(str(H / 'input.pdf'), IM0) if with_input else None
+    he = {'schema': 'hand_edit/1', 'edited': {'file': 'edited.pdf', 'sha256': inputrole.sha256_file(edited)},
+          'input': {'file': '_handedit/input.pdf', 'sha256': inputrole.sha256_file(inp)} if inp else None}
+    (H / 'hand_edit.json').write_text(json.dumps(he))
+    if with_record: (R / 'record.json').write_text(json.dumps({'document': {'sha256': inputrole.sha256_file(edited)}}))
+    else: (R / 'review_stop.json').write_text(json.dumps({'src': edited}))
+    return R, edited, inp
+
+
+@pytest.mark.parametrize('with_input', [False, True])
+@pytest.mark.parametrize('with_record', [False, True])
+def test_a_hand_edit_is_never_read_as_the_original(tmp_path, with_input, with_record):
+    """Review 04 N1: most hand edits have no input.pdf, and their record (or review stop) names the edited file as the
+    document. The edited file, and input.pdf when there is one, are the hand edit's, never the original."""
+    from lib import inputrole
+    R, edited, inp = handedit_run(tmp_path, with_input, with_record)
+    assert inputrole.of_run(str(R), edited) == 'handedit'
+    if inp: assert inputrole.of_run(str(R), inp) == 'handedit'
+    assert inputrole.of_run(str(R), book(str(tmp_path / 'other.pdf'), IM1)) is None
+
+
+def run_api_role(R, src):
+    """ROLE and PSRC as run_api.sh chooses them for a source PDF: its own lines, from "# a PDF edited by hand" to the end
+    of that block, run in bash with the variables they read."""
+    lines = open(os.path.join(PIPE, 'run_api.sh'), encoding='utf-8').read().splitlines()
+    i = next(n for n, l in enumerate(lines) if l.startswith('# a PDF edited by hand'))
+    j = next(n for n in range(i, len(lines)) if lines[n] == 'fi')
+    script = f'SRC={src!r}; R={str(R)!r}; PSRC=$SRC; ROLE=original\n' + '\n'.join(lines[i:j + 1]) + '\necho "$ROLE|$PSRC"'
+    return subprocess.run(['bash', '-c', script], capture_output=True, text=True, check=True).stdout.strip().split('|')
+
+
+@pytest.mark.parametrize('with_input', [False, True])
+def test_run_api_gives_a_hand_edit_its_role_with_or_without_input_pdf(tmp_path, with_input):
+    """Review 04 N1: the role is handedit whenever the source is the copy in _handedit/; input.pdf, when there is one, is
+    the file the pipeline works on. A source anywhere else keeps its role."""
+    R, edited, inp = handedit_run(tmp_path, with_input, True)
+    assert run_api_role(R, edited) == ['handedit', inp or edited]
+    elsewhere = book(str(tmp_path / 'orig.pdf'), LOOSE)
+    assert run_api_role(R, elsewhere) == ['original', elsewhere]
