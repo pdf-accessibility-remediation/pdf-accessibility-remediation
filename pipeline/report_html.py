@@ -244,6 +244,20 @@ def han_pages(R, rec=None):
     except (OSError, ValueError): return []
     return [p for p in ((rec.get('apply') or {}).get('han_only_pages') or []) if isinstance(p, int)]
 
+UNFINISHED_OCR = 'the existing OCR layer is )'
+def stale_glance(rec):
+    """#223: a stored glance worked out again from record.json `sections` when it is read, in two cases only; every other
+    stored glance is read as it is.
+      - review 02 M7: stored before unplaced word forms needed a person, in a run whose review.md lists some (`sections`
+        keyed lang:refused:…). Its "Needs a person" total leaves them out while the page marks them.
+      - its OCR Text Approval line ends in the unfinished "the existing OCR layer is )" (a layer flagged for reasons the
+        sentence had no words for)."""
+    g = rec.get('glance') or {}
+    if rec.get('sections_version') != S.VERSION: return False
+    if any(UNFINISHED_OCR in (s.get('text') or '') for s in g.get('ship') or []): return True
+    if 'language_unplaced' in (g.get('needs_person') or {}): return False
+    return any((it.get('key') or '').startswith('lang:refused:') for s in rec.get('sections') or [] for it in s.get('items') or [])
+
 def glance_of(R, rec=None, labels=None):
     """The run's glance: from record.json, or computed from record.json and review.md for a run made before it existed
     (or before the current glance schema). Its release/-derived parts (the PAC and screen-reader lines, ready, status) are
@@ -252,7 +266,7 @@ def glance_of(R, rec=None, labels=None):
     from lib import release as REL
     rec = rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
     rel = REL.load(REL.run_dir_of(R), rec)
-    if rec.get('glance', {}).get('schema') == G.SCHEMA: g = G.with_release(rec['glance'], rec, rel)
+    if rec.get('glance', {}).get('schema') == G.SCHEMA and not stale_glance(rec): g = G.with_release(rec['glance'], rec, rel)
     elif rec.get('sections_version') == S.VERSION:
         g = G.glance(rec, None, labels if labels is not None else labels_of(R, rec), han_pages(R, rec), sections=rec['sections'], release=rel)
     else:
@@ -288,6 +302,8 @@ def need_items(secs):
                 marks = [(it['key'], q) for q in it.get('pages') or []] if it['key'] in paged else [(it['key'], None)]
                 new = [m for m in marks if m not in seen]
                 if new: ids.append(it['id']); seen.update(new)
+        elif k == 'language-tags':                      # #223: each place the executor could not tag (lib/glance.py `unplaced`)
+            ids = [it['id'] for it in x['items'] if (it.get('key') or '').startswith('lang:refused:') and it.get('id')]
         if ids: out[x['anchor']] = ids
     return out
 
@@ -982,7 +998,8 @@ def _summary_html(Bdir):
         B.append(f'<tr><td data-v="{E(r["name"])}"><a href="{E(r["name"])}/review.html">{E(r["name"])}</a></td>'
                  f'<td data-v="{E(r["status"])}">{E(r["status"])}{"" if r["reviewed"] else " <span class=note>(not reviewed)</span>"}{edited_mark(r)}</td>'
                  f'<td class="num" data-v="{r["needs"]}">{r["needs"]} <span class="bar" style="display:inline-block;width:80px;vertical-align:middle" aria-hidden="true"><i style="width:{100 * r["needs"] / mx:.0f}%"></i></span>'
-                 f'<br><span class="note">{r["np"]["ai_deferrals"]} AI · {r["np"]["executor_deferrals"]} executor · {r["np"]["check_rows"]} automated check{"" if r["np"]["check_rows"] == 1 else "s"}</span></td>'
+                 f'<br><span class="note">{r["np"]["ai_deferrals"]} AI · {r["np"]["executor_deferrals"]} executor · {r["np"]["check_rows"]} automated check{"" if r["np"]["check_rows"] == 1 else "s"}'
+                 + (f' · {r["np"]["language_unplaced"]} language tag{"" if r["np"]["language_unplaced"] == 1 else "s"} not placed' if r['np'].get('language_unplaced') else '') + '</span></td>'
                  f'<td class="num" data-v="{r["ai"]}">{r["ai"]:,}</td>'
                  f'<td data-v="{ {"ok": 2, "not checked": 1}.get(r["safety"], 0)}"><span class="tag {"ok" if r["safety"] == "ok" else "safety" if r["safety"] == "failed" else ""}">'
                  f'{ {"ok": "OK", "failed": "Failed"}.get(r["safety"], "Not checked")}</span></td>'

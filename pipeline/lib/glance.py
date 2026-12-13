@@ -88,12 +88,19 @@ def corrections_waiting(intake, record):
         elif not x.get('attached'): left_out.append(c['page'])
     return sorted(waiting), sorted(left_out)
 
-def ocr_layer_finding(intake):
-    """A few words on what the OCR-layer test found, for the ready-to-ship line."""
+def ocr_layer_finding(intake, labels=None):
+    """A few words on what the OCR-layer test found, for the ready-to-ship line. Every reason ocr_layer_flagged() flags a
+    layer for has its words (#223: a layer flagged only for Chinese, Japanese or Korean on its page images left the
+    sentence unfinished), and a flag with none of them still reads as a whole sentence."""
     ol = (intake or {}).get('ocr_layer_test') or {}
-    return ' and '.join(x for x in [f'{ol["verdict"]} ({ol["median_cer"]:.0%} character error)' if ol.get('verdict') in ('doubtful', 'unusable') and ol.get('median_cer') is not None else None,
-                                    'not checked (no sample page could be scored)' if ol.get('verdict') == 'not enough pages scored' else None,
-                                    'missing diacritics' if ol.get('diacritics') else None] if x)   # reads after "the existing OCR layer is"
+    cjk = sorted(p for p in (ol.get('cjk_on_images') or {}).get('pages') or [] if isinstance(p, int))
+    kept = sorted(p for p in (ol.get('cjk_kept') or {}).get('pages') or [] if isinstance(p, int))
+    words = [x for x in [f'{ol["verdict"]} ({ol["median_cer"]:.0%} character error)' if ol.get('verdict') in ('doubtful', 'unusable') and ol.get('median_cer') is not None else None,
+                         'not checked (no sample page could be scored)' if ol.get('verdict') == 'not enough pages scored' else None,
+                         'missing diacritics' if ol.get('diacritics') else None,
+                         f'missing Chinese, Japanese or Korean text that the page image{"s" if len(cjk) != 1 else ""} show{"" if len(cjk) != 1 else "s"} on {pages_text(cjk, labels)}' if cjk else None,
+                         f'kept as it is at the Chinese, Japanese or Korean check on {pages_text(kept, labels)}' if kept else None] if x]
+    return ' and '.join(words) or 'flagged by the intake test'   # reads after "the existing OCR layer is"
 def marks_missing(intake):
     """#71: how many of the accented letters a fresh OCR reading found on intake's sample pages the existing OCR layer
     lacks, when intake flagged the layer for it (ocr_layer_test.diacritics): {'per_100': missing of every 100, 'ocr':
@@ -407,7 +414,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         elif ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: a correction after the approval
             ocr_ok, ocr_txt = False, f'Not Reviewed ({ocr_reset_words(intake["review"]["ocr_text_reset"], labels)})'
         else: ocr_ok, ocr_txt = False, ('Not Reviewed (' + '; '.join(x for x in [f'OCR text on {pages_text(ocr_pages, labels)}' if ocr_pages else None,
-                                         f'the existing OCR layer is {ocr_layer_finding(intake)}' if flagged else None] if x) + ')')
+                                         f'the existing OCR layer is {ocr_layer_finding(intake, labels)}' if flagged else None] if x) + ')')
         waiting, left_out = corrections_waiting(intake, record)   # #210: a person's corrections the PDF on disk doesn't carry
         if waiting or left_out:
             ocr_ok, ocr_txt = False, '; '.join([ocr_txt] + ([f'corrections of the OCR text not in this PDF yet: {pages_text(waiting, labels)} '
@@ -525,6 +532,10 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     for i_, d in enumerate(d_ai):
         t = re.sub(r'\*\*', '', str(d.get('what') or 'not described')).strip()           # in full: the AI's sentence as written
         add(4, 'ai', t, [p for p in d.get('pages') or [] if isinstance(p, int)], s_ai, find='- ' + t[:60], key=f'ai:{i_}')
+    # #223 (Patrick): a word form the executor could not tag needs a person, one per place review.md lists (its own line
+    # under "Not placed by the executor", keyed lang:refused:…): the count and the page's dots are the same lines. Listed
+    # under "Language Tags", never in `issues`; a run whose sections carry no such keys counts none
+    unplaced = [it for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:refused:')]
     issues.sort(key=lambda x: (x['rank'], x.pop('lead', 9)))   # stable: the veraPDF finding first among rank 1 (H7), text named twice second
     for x in issues: x['pages_text'] = pages_text(x['pages'], labels) if x['pages'] else ''
 
@@ -557,11 +568,17 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     for x in issues:
         for p in x['pages']:
             page_level.setdefault(p, 'safety' if x['rank'] == 0 else 'person'); page_notes.setdefault(p, []).append(x['text'])
+    for it in unplaced:
+        for p in it.get('pages') or []:
+            if not isinstance(p, int): continue
+            page_level.setdefault(p, 'person')
+            page_notes.setdefault(p, []).append('Language tag not placed: ' + it['text'].strip().removeprefix('- ').split(' · ')[0])
     reviewed = None
     if rv: reviewed = {'reviewer': rv.get('reviewer'), 'date': rv.get('date'), 'method': rv.get('method'), 'changed': len(rv.get('changes') or []),
                        **({'session': record['review']['session']} if (record.get('review') or {}).get('session') else {})}
     return with_release({'schema': SCHEMA, 'ready': None, 'ship': ship, 'safety': saf, 'safety_ok': saf_ok,
-            'needs_person': {'total': len(d_ai) + n_exec + n_check, 'ai_deferrals': len(d_ai), 'executor_deferrals': n_exec, 'check_rows': n_check},
+            'needs_person': {'total': len(d_ai) + n_exec + n_check + len(unplaced), 'ai_deferrals': len(d_ai), 'executor_deferrals': n_exec, 'check_rows': n_check,
+                             **({'language_unplaced': len(unplaced)} if unplaced else {})},
             'ai_decisions': {'count': n_decisions(wo), 'reviewed': reviewed,
                              **({'word_forms': n_forms(wo)} if n_forms(wo) else {}),
                              **({'no_model': True} if (record.get('run') or {}).get('no_model') else {})},   # a PDF edited by hand: no AI call
@@ -591,7 +608,9 @@ def glance_md(g, html_name='review.html', top=5):
         L.append('**Safety checks:** ' + ' · '.join(f'OK ✔ {x["what"]}' if x['ok'] else f'FAILED ✘ {x["what"]}' for x in g['safety']) + '  ')
     np_ = g['needs_person']
     L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} deferred by the executor · '
-             f'{np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"})' + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')
+             f'{np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"}'
+             + (f' · {np_["language_unplaced"]} language tag{"" if np_["language_unplaced"] == 1 else "s"} not placed by the executor' if np_.get('language_unplaced') else '')
+             + ')' + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')
     ad = g['ai_decisions']; r = ad.get('reviewed')
     L.append(f'**{"Decisions (no AI call)" if ad.get("no_model") else "AI decisions"}:** {_n(ad["count"])} in the work order'
              + (f' · {forms_text(ad["word_forms"])}' if ad.get('word_forms') else '') + ', ' + (

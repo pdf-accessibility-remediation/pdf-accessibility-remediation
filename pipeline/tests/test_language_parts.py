@@ -440,15 +440,18 @@ def _refused_report(tmp_path, places, refused=None):
 
 def test_refused_places_listed_under_their_reason(tmp_path):
     """review.md names each place the executor could not tag (its words, language and page) under the reason's count
-    line, which stays as it was; review.html shows them too."""
+    line, worded as the review page words the reason (#223); review.html shows them too, each marked as needing a person."""
     why = 'the page would look different'
     md, html = _refused_report(tmp_path, [{'page': 1, 'mcid': 0, 'why': why, 'text': 'mono no aware', 'lang': 'ja-Latn'},
                                           {'page': 1, 'mcid': 0, 'why': why, 'text': 'kōan', 'lang': 'ja-Latn'}])
-    lines = md.splitlines(); i = lines.index(f'- {why}: 2')
+    lines = md.splitlines(); i = lines.index('- A tag here would change how the page looks: 2')
+    assert f'- {why}: 2' not in lines                          # apply.py's own words stay in the record only
     assert lines[i + 1:i + 3] == ['  - "mono no aware" (Japanese (Romanized)) · PDF 1', '  - "kōan" (Japanese (Romanized)) · PDF 1']
     assert '**Not placed by the executor (2):**' in md and 'more, in' not in md
-    assert re.search(r'<li[^>]*>the page would look different: 2<ul><li[^>]*>"mono no aware" \(Japanese \(Romanized\)\) · <a [^>]*>PDF 1</a></li>'
-                     r'<li[^>]*>"kōan" \(Japanese \(Romanized\)\) · <a [^>]*>PDF 1</a></li></ul></li>', html), 'a nested list in review.html'
+    dot = r'<span class="dot" aria-hidden="true"></span><span class="vh">Needs a person: </span>'
+    assert re.search(r'<li[^>]*>A tag here would change how the page looks: 2<ul><li[^>]*class="need"[^>]*>' + dot + r'"mono no aware" \(Japanese \(Romanized\)\) · <a [^>]*>PDF 1</a></li>'
+                     r'<li[^>]*class="need"[^>]*>' + dot + r'"kōan" \(Japanese \(Romanized\)\) · <a [^>]*>PDF 1</a></li></ul></li>', html), 'a nested list in review.html'
+    assert '**Needs a person:** ' in md and '· 2 language tags not placed by the executor)' in md   # counted in the Overview
 
 def test_refused_places_past_twenty_point_to_the_record(tmp_path):
     why = 'the page would look different'

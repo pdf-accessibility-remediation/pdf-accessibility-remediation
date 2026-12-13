@@ -1688,7 +1688,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
                               + ('' if len(ps_) == c else f', and {c - len(ps_)} more') + f'. The word is inside {_where} that has its own spoken text, which a '
                               'screen reader reads instead of the printed words, so a language tag would be ignored; the word is read in the language of the '
                               'text around it.', entry=False))
-            else: L.append(line(f'- {w}: {c}', entry=False))
+            else: L.append(line(f'- {langresult_.WHY_WORDS.get(w, w)}: {c}', entry=False))   # #223: the review page's words; the record keeps apply.py's
             shown_ = ps_[:LANG_REFUSED_SHOWN]
             L += [xl(lambda X, x=x: '  - ' + (f'"{X(x["text"])}"' if (x.get('text') or '').strip() else 'a run whose words were not recorded')
                      + (f' ({LT.name(x["lang"]) or x["lang"]})' if x.get('lang') else '') + f' · {pg(x.get("page"))}',
