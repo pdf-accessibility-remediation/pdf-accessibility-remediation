@@ -114,6 +114,13 @@ def test_the_top_row_holds_run_actions_and_the_evaluation_box():
     assert row.find('<div id="pdfrem-panel" data-strip="card"') < row.find('<div id="pdfrem-checks" data-run="a/b">')
     assert out.count('id="pdfrem-panel"') == 1 and out.count('id="pdfrem-checks"') == 1
 
+def test_the_evaluation_page_links_to_deferred_and_the_report_has_it(tmp_path):
+    """B2: the evaluation page's "needs a person" item links to "Deferred" in the report, by the id the report writes."""
+    _, h = page(tmp_path, rec())
+    assert '<h2 id="other-h">Deferred (' in h
+    src = read(WEB, 'manualpage.py')
+    assert '#other-h">"Deferred" in the report</a>' in src
+
 def test_the_evaluation_warning_can_be_dismissed_for_the_visit():
     js = read(WEB, 'panel.js')
     assert 'aria-label="Dismiss this message" title="Dismiss this message"' in js
