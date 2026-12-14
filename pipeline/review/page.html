@@ -88,7 +88,7 @@ dialog.npad textarea { flex: 1; resize: none; border: 0; border-radius: 0 0 8px 
 [aria-invalid="true"] { border-color: var(--reject); box-shadow: 0 0 0 1px var(--reject); }
 .save-alert:empty { display: none; } .save-alert { margin-top: 6px; font-size: 14px; color: var(--reject); font-weight: 600; }
 .fin-check { border-left: 4px solid var(--change); background: var(--bg); padding: 6px 10px; margin: 8px 0; font-size: 14px; }
-.fin-check ul { margin: 4px 0 0; padding-left: 20px; } .fin-check.err { border-left-color: var(--reject); }
+.fin-check ul { margin: 4px 0 0; padding-left: 20px; } .fin-check.err { border-left-color: var(--reject); } .fin-check.ok { border-left-color: var(--ok); }
 #msg { margin-top: 6px; font-size: 14px; }
 .draft-line { margin-top: 6px; font-size: 14px; } .draft-line[hidden] { display: none; }
 .draft-line .note { color: var(--muted); } .draft-line ul { margin: 4px 0 0 1.2em; padding: 0; } .draft-line a { color: var(--accent); }
@@ -2101,7 +2101,7 @@ function checkHtml(c) {
   };
   if (gp.length) h += '<div class="fin-check"><b>' + gp.length + (gp.length === 1 ? ' gap is' : ' gaps are') + ' still open</b>: ' + gp.map(g => gapHtml(g) + addLink(g)).join(' · ') +
     '. "Finish Review" asks for a reason for each.</div>';
-  return h || '<div class="fin-check">The check accepts every choice.</div>';
+  return h || '<div class="fin-check ok">The check accepts every choice.</div>';   // 10 (Patrick): green, as on approved cards
 }
 async function askFinish() {
   const dlg = document.getElementById('finishDialog');

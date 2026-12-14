@@ -8,7 +8,8 @@ header.top .meta {font-size:14px}
 header.top .meta a {white-space:nowrap}
 #main {overflow-wrap:anywhere}
 body:not(:has(#pdfrem-panel,#pdfrem-version)) #main {max-width:1152px}
-#main h2:not(#pdfrem-checks h2) {font-size:19px;letter-spacing:-.015em;margin:28px 0 10px;border:0;padding:0}
+/* 10 (Patrick): never a dialog's heading (the app's dialogs sit inside #main): panel.css spaces those */
+#main h2:not(#pdfrem-checks h2):not(dialog h2) {font-size:19px;letter-spacing:-.015em;margin:28px 0 10px;border:0;padding:0}
 #main .ship {padding:15px 20px 12px;border-radius:10px;border-left-width:5px}
 #main .ship.pending {border-left-color:var(--change)}
 #main .ship.ship h2:not(#pdfrem-checks h2) {display:inline;font-size:20px;margin:0}
@@ -43,6 +44,9 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main details.ref summary {font-size:13px;min-height:24px}
 #main :is(button.ftb,button.nopen) {min-height:26px}
 #main :focus-visible,header.top a:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+/* 10 (Patrick): a heading or message the script focuses (tabindex="-1") shows no outline here either. The id in the rule
+   above outranks panel.css's [tabindex="-1"]:not(.hit) rule, and Run Actions sits inside #main; .hit keeps its own */
+#main [tabindex="-1"]:not(.hit):focus,#main [tabindex="-1"]:not(.hit):focus-visible {outline:none}
 /* the strip: no gap under it. A line takes height only when it has something to say */
 #main :is(#stripinfo,#strippreview):empty {min-height:0;margin:0}
 .striphint {display:none;margin:6px 0 8px;font-size:14px;color:var(--muted);min-height:1.5em}
@@ -72,7 +76,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
  #main .ship {padding:12px}
  .ship .st {display:block;margin:4px 0!important}
  .jump {float:none;display:block;padding:0 0 6px}
- #main h2:not(#pdfrem-checks h2) {margin-top:22px}
+ #main h2:not(#pdfrem-checks h2):not(dialog h2) {margin-top:22px}
 }
 
 /* Option C: built around what is still missing. Steps carry the weight, the record is one list of closed rows */

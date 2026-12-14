@@ -174,6 +174,39 @@ def test_ai_cost_shows_the_cost_and_the_estimate_moves_to_run_record(monkeypatch
     monkeypatch.setattr(runs, 'details', lambda *a, **k: ['r1', 'AI Cost: none (a saved reply was used)'])
     assert W.with_cost_in_record(page, object(), 'book/r1', '/nowhere', nm=N()) == page      # no estimate: nothing added
 
+def _rules(css):
+    """Each rule of a CSS file as (selector, body), with @media blocks flattened, comments dropped."""
+    css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
+    css = re.sub(r'@media[^{]*\{((?:[^{}]*\{[^{}]*\})*)\s*\}', r'\1', css)
+    return [(s.strip(), b) for s, b in re.findall(r'([^{}]+)\{([^{}]*)\}', css)]
+
+def test_a_heading_focused_by_script_shows_no_outline_on_the_report_page():
+    """Patrick (10): "#main :focus-visible" (an id) outranks panel.css's [tabindex="-1"]:not(.hit) rule, so a heading
+    the panel focuses (Run Actions sits inside #main) showed the blue box. The report page's own rule, also with #main,
+    comes after it and takes the outline away; .hit keeps its own, and nothing else is touched."""
+    R = _rules(read(HERE, '..', 'review', 'report-page.css'))
+    sel = [s for s, _ in R]
+    fix = '#main [tabindex="-1"]:not(.hit):focus,#main [tabindex="-1"]:not(.hit):focus-visible'
+    assert fix in sel and dict(R)[fix].strip() == 'outline:none'
+    assert sel.index('#main :focus-visible,header.top a:focus-visible') < sel.index(fix)
+    assert not any('tabindex' in s for s in sel if s != fix)
+
+def test_dialog_headings_keep_the_panels_spacing():
+    """Patrick (10): the app's dialogs sit inside #main, so "#main h2" gave their headings 28 px above; both of its rules
+    (and the narrow-screen one) leave out any dialog's heading, and no other #main rule names h2 without that."""
+    R = _rules(read(HERE, '..', 'review', 'report-page.css'))
+    h2 = [s for s, _ in R if re.search(r'#main h2\b', s)]
+    assert h2 == ['#main h2:not(#pdfrem-checks h2):not(dialog h2)'] * 2
+    assert '.pp-dlg h2 { font-size: 18px; margin: 0 0 8px; }' in read(WEB, 'panel.css')
+
+def test_the_finish_reviews_accepted_check_is_green():
+    """Patrick (10): "The check accepts every choice." has a green edge (var(--ok), as approved cards); "left out" and
+    gaps stay yellow, "needs fixing" and "could not run" red."""
+    page = read(HERE, '..', 'review', 'page.html')
+    assert "return h || '<div class=\"fin-check ok\">The check accepts every choice.</div>';" in page
+    assert '.fin-check.ok { border-left-color: var(--ok); }' in page and '.fin-check.err { border-left-color: var(--reject); }' in page
+    assert page.count('<div class="fin-check">') == 2 and page.count('<div class="fin-check err"') == 2
+
 def test_the_app_stopped_banner_goes_above_the_top_row():
     """Patrick (07): the "app is not running" banner goes before the top row, across both boxes, never as a column inside
     "Run Actions"'s flex box; the panel inside the row stacks its children."""
