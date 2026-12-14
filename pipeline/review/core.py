@@ -185,7 +185,10 @@ def build_items(wo, digest, order=None, ro=None):
         add(f'page_readings:{i}', 'page_readings', 'Page readings', ['page_readings', i], (it or {}).get('text'),
             f'AI reading of page {labels.get(pg_) or pg_}', page=pg_ if isinstance(pg_, int) else None, edit='text', field='text')
     for i, it in enumerate(wo.get('deferrals') or []):
-        ps = [p for p in it.get('pages') or [] if isinstance(p, int)] if isinstance(it, dict) else []
+        ps = [p for p in it.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)] if isinstance(it, dict) else []
+        pr = it.get('page_range') if isinstance(it, dict) else None
+        if isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) and not isinstance(p, bool) for p in pr) and pr[0] <= pr[1]:
+            ps = ps + pr
         add(f'deferrals:{i}', 'deferrals', 'Deferred by the AI', ['deferrals', i], it, (it or {}).get('what') or 'Deferral',
             page=min(ps) if ps else None, pages=[min(ps), max(ps)] if ps else None, why=(it or {}).get('why'))
     mss = [(i, m) for i, m in enumerate(readorder.moves(wo)) if isinstance(m.get('pages'), list) and len(m['pages']) == 2]

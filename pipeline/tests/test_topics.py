@@ -157,15 +157,16 @@ def test_topics_slugs_and_normalization():
     assert TP.display('Page Furniture') == 'Running Heads and Page Numbers'
     assert TP.display('Links') == 'Links'
 
-def test_workorder_v14_v15_and_v16_list_all_topics_in_order_and_p5_rule():
-    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md'):
+def test_workorder_v14_to_v17_list_all_topics_in_order_and_p5_rule():
+    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md', 'workorder_v17.md'):
         assert TP.expects_topic(name) is True
         txt = _read(os.path.join(PROMPTS, name))
         pos = [txt.index(f'"{t}"') for t in TP.TOPICS]
         assert pos == sorted(pos)                                    # exact TOPICS order
         assert 'do not split or merge deferrals to fit the topics' in txt
         assert 'if it spans two topics, write two' not in txt        # P5: removed
-        assert '"deferrals": [{"what": "…", "why": "…", "topic": "…", "pages": [16, 18]}]' in txt
+    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md'):
+        assert '"deferrals": [{"what": "…", "why": "…", "topic": "…", "pages": [16, 18]}]' in _read(os.path.join(PROMPTS, name))
     # v15 (review 15 L2): single veraPDF rule takes its area; "Checks" is for veraPDF as a whole, metadata or cut-short digest
     v14 = _read(os.path.join(PROMPTS, 'workorder_v14.md')).splitlines()
     v15 = _read(os.path.join(PROMPTS, 'workorder_v15.md')).splitlines()
@@ -184,6 +185,13 @@ def test_workorder_v14_v15_and_v16_list_all_topics_in_order_and_p5_rule():
     fig4 = _read(os.path.join(PROMPTS, 'figures_v4.md'))
     assert 'defer all such figures together in one plain-language deferral' in fig4
     assert 'plain words for library staff' in fig4
+    # v17 / figures_v5 (#223 round 22 L6): page_range for stretches, full pages list, example updated, no first-person "I"
+    v17 = _read(os.path.join(PROMPTS, 'workorder_v17.md'))
+    fig5 = _read(os.path.join(PROMPTS, 'figures_v5.md'))
+    assert '"page_range": [289, 333]' in v17 and '"pages": [16, 17, 18]' in v17
+    assert '"pages": [16, 18]' not in v17 and '"pages": [16, 18]' not in fig5
+    assert '"page_range": [289, 333]' in fig5 and '"pages": [16, 17, 18]' in fig5
+    assert 'never "I left"' in v17 and 'never "I left"' in fig5
 
 # ------------------------------------------------------------------ Repeating-template folding (P3, P6, round 20 item 5)
 def test_fold_text_rules_merges_pages_and_counts_findings():
@@ -197,7 +205,7 @@ def test_fold_text_rules_merges_pages_and_counts_findings():
     assert out[0]['folded'] is True and out[0]['count'] == 18
     assert out[0]['text'] == '18 running heads were not hidden'
     assert len(out[0]['originals']) == 18 and out[0]['pages'] == list(range(9, 27))
-    assert TP.short_item('text_rule_none', out[0]['originals'][0]) == '"running head: Ch 0" on PDF 9'
+    assert TP.short_item('text_rule_none', out[0]['originals'][0]) == '"Ch 0" on PDF 9'
     assert out[1]['folded'] is False and out[1]['count'] == 1
     assert sum(r['count'] for r in out) == len(iss)                  # P6: finding count preserved
 

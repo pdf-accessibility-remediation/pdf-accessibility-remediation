@@ -644,7 +644,7 @@ The executor's own sentences, rejections and deferral reasons use the same form;
   - a `move_section` whose `before_page` is inside its own pages ("it lands inside its own pages");
   - `alt` for a figure the same order marks as decoration in `artifacts.elements` ("the same order marks this figure as decoration").
 
-### Deferral topics (`workorder_v14.md`–`workorder_v16.md`)
+### Deferral topics (`workorder_v14.md`–`workorder_v17.md`)
 
 Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topics.py`). On the report page, `"Page Furniture"` displays as **Running Heads and Page Numbers** (`lib/topics.py::DISPLAY`), while the stored topic string and work order keep `"Page Furniture"`. What each topic holds (under its shown name):
 
@@ -661,7 +661,8 @@ Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topi
 
 - `lib/workorder_check.py` normalizes case and extra whitespace to the list's spelling.
 - A missing or unknown `topic` never drops the deferral: its topic is set to `"Other"`. On replies made with `workorder_v14.md` or later, a drop note (`deferrals.topic`: "not one of the topics") is logged under "Decisions not applied"; older replies (such as `FROM=` reruns of `workorder_v8.md` or `workorder_v13.md` replies) land in `"Other"` silently so their `review.md` does not change.
-- Figure requests (`figures_v4.md`) do not ask for `topic`: `lib/figpasses.py` stamps `"Figures and Alt Text"` on their deferrals when merging. `decide.py`'s own deferrals stamp `"OCR and Text"` (unsent OCR word sheets) and `"Figures and Alt Text"` (unsent figures).
+- Figure requests (`figures_v5.md`) do not ask for `topic`: `lib/figpasses.py` stamps `"Figures and Alt Text"` on their deferrals when merging. `decide.py`'s own deferrals stamp `"OCR and Text"` (unsent OCR word sheets) and `"Figures and Alt Text"` (unsent figures).
+- From `workorder_v17.md` and `figures_v5.md`, a deferral names its pages either in `"pages"` (every individual PDF page) or, for a continuous stretch, in `"page_range": [first, last]` (checked by `lib/workorder_check.py` and rendered as `PDF first–last`, with printed labels where present). Older work orders with `"pages"` only are read as they are.
 - Automated checks, veraPDF rules and executor deferrals are mapped in `lib/topics.py` by identifier (row name, rule ID, or deferral key), never by keyword guessing.
 
 ### Figure requests

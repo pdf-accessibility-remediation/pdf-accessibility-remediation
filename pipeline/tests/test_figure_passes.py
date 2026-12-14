@@ -14,8 +14,8 @@ sys.path.insert(0, HERE)
 from lib import figpasses as F
 
 PROMPTS = os.path.join(os.path.dirname(HERE), 'prompts')
-with open(os.path.join(PROMPTS, 'workorder_v16.md'), encoding='utf-8') as _f: V10 = _f.read()   # the current work-order prompt (name kept from v10)
-with open(os.path.join(PROMPTS, 'figures_v4.md'), encoding='utf-8') as _f: FIG = _f.read()
+with open(os.path.join(PROMPTS, 'workorder_v17.md'), encoding='utf-8') as _f: V10 = _f.read()   # the current work-order prompt (name kept from v10)
+with open(os.path.join(PROMPTS, 'figures_v5.md'), encoding='utf-8') as _f: FIG = _f.read()
 
 def fig(i, page=None, area=10.0, px=(400, 300)):
     return {'obj': f'{1000 + i} 0', 'page': page or (i // 2 + 1), 'label': str(page or (i // 2 + 1)), 'alt': None, 'single_run': True,
@@ -135,7 +135,7 @@ def test_copied_rules_match_v10_word_for_word():
 # backticked names in the copied lines that are not digest fields a figure request must carry, each with its reason
 NOT_FIELDS = {'obj': 'a figure entry\'s own field', 'kept_by_picture_test': 'a figure entry\'s own field (review 06)',
               'glyph_in_text': 'a figure entry\'s own field (#125)', 'page': 'a figure entry\'s own field', 'label': 'a figure entry\'s own field',
-              'pages': 'a deferral field', 'deferrals': 'a key the request writes', 'artifacts.elements': 'a key the request writes',
+              'pages': 'a deferral field', '"page_range": [first, last]': 'a deferral field', 'deferrals': 'a key the request writes', 'artifacts.elements': 'a key the request writes',
               'key': 'a field of each pdfua_check rule', 'objs': 'a field of each pdfua_check rule',
               'failed_rules': 'a field of pdfua_check', 'other_failed_rules': 'a field of pdfua_check', 'rules': 'a field of pdfua_check',
               'notes_for_reviewer': 'mentioned in the copied deferrals rule',

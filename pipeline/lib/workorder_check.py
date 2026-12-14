@@ -50,7 +50,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     words = {w['id']: w for w in digest.get('ocr_words') or []}
     dropped = []
     def drop(where, item, why, **more): dropped.append({'where': where, 'item': item, 'why': why, **more})
-    def page_ok(p): return isinstance(p, int) and 1 <= p <= N
+    def page_ok(p): return isinstance(p, int) and not isinstance(p, bool) and 1 <= p <= N
     BACKWARDS = 'the first page is after the last'      # #59: each number in range, and the range in order
     def range_why(ps, bad='bad page range'):
         if not (isinstance(ps, list) and len(ps) == 2 and all(page_ok(p) for p in ps)): return bad
@@ -100,7 +100,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'its image was not sent (over --max-images), so the alt was written unseen' if it.get('obj') in not_sent else None)
         deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}   # #59
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'the same order marks this figure as decoration' if it.get('obj') in deco else None)
-    if 'deferrals' in wo:                       # optional "pages": PDF page integers; "topic" (v14+): one of topics.TOPICS; deferral always kept
+    if 'deferrals' in wo:                       # optional "pages" (PDF page ints), "page_range" ([first, last], v17+), "topic" (v14+); deferral always kept
         for d_ in wo['deferrals'] if isinstance(wo['deferrals'], list) else []:
             if not isinstance(d_, dict): continue
             if 'pages' in d_:
@@ -109,6 +109,9 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
                 if len(good) != len(ps_): drop('deferrals.pages', {'what': d_.get('what'), 'pages': ps_}, 'not PDF page numbers in range')
                 if good: d_['pages'] = good
                 else: del d_['pages']
+            if 'page_range' in d_:
+                why_r = range_why(d_['page_range'])
+                if why_r: drop('deferrals.page_range', {'what': d_.get('what'), 'page_range': d_.pop('page_range')}, why_r)
             if check_topics:                    # review 13 P4: drop note only on v14+ replies; older replies go to "Other" silently
                 norm = topics.normalize(d_.get('topic'))
                 if norm: d_['topic'] = norm

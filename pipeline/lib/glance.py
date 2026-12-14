@@ -307,7 +307,7 @@ SHORT = {'7.1-3': 'Content neither tagged nor marked as decoration', '7.3-1': 'F
          '7.21.7-1': 'Characters a font cannot map to text', '7.1-5': 'Styles with no standard tag',
          '7.2-34': 'Untagged or wrongly nested text', '7.18.5-1': 'Links not tagged as Link',
          '7.5-1': 'Table header cells without a direction', '7.1-10': 'Title not shown in the window',
-         '6.2-1': 'Not marked as tagged', '7.20-2': 'Embedded graphic blocks (Form XObjects) not included in the tag tree'}
+         '6.2-1': 'Not marked as tagged', '7.20-2': 'Embedded graphic blocks not included in the tag tree'}
 
 # #223 (survey 1 & 2): failure phrasing for Automated Checks rows when they fail, so "Deferred" and "To-Do"
 # state what failed rather than repeating the passing assertion name ("No link...", "Every caption...", "checked").
@@ -336,7 +336,7 @@ FAIL_LABEL = {
     'Every link tied to its text and described': 'Links missing text or description',
     'No link nested inside another': 'Nested links (a link inside another link)',
     'Headings: no skipped levels': 'Headings skip a level',
-    'Headings: exactly one H1 (the title)': 'Document H1 heading count',
+    'Headings: exactly one H1 (the title)': "The document doesn't have exactly one top-level heading",
     'Every Note has a unique ID': 'Notes missing a unique ID',
     'Bookmarks present (documents over 9 pages)': 'Bookmarks missing',
     'Work order reviewed by a person before it was applied': 'Work order not approved by a person',
@@ -390,7 +390,8 @@ def _group_low_res_det(det):
         if p not in counts: order.append(p)
         counts[p] = counts.get(p, 0) + 1
     grouped = [f'{counts[p]} figures at {p}' if counts[p] > 1 and not re.match(r'^\d+ figures? ', p) else p for p in order]
-    return f'{head}: {"; ".join(grouped)}{more}{tail}'
+    sep = ' ' if tail.startswith('·') else ''
+    return f'{head}: {"; ".join(grouped)}{more}{sep}{tail}'
 
 def _clean_caption_det(det):
     """Group repeated "(caption inside ...)" entries per page and drop raw tag names (survey 2 & 7)."""
@@ -408,10 +409,10 @@ def _plain_exec(what):
     s = str(what or '')
     if s == 'CJK mixed with Latin in one run':
         return 'Chinese, Japanese or Korean text mixed with Latin letters in one passage'
-    m = re.match(r'^text rule "(.+)" matched no text on (.+)$', s)
-    if m: return f'running head "{m.group(1)}" was not hidden on {m.group(2)}'
-    m = re.match(r'^text rule "(.+)" hid nothing on (.+)$', s)
-    if m: return f'running head "{m.group(1)}" could not be hidden on {m.group(2)}'
+    m = re.match(r'^(?:text rule|running head) "(.+)" (?:matched no text|was not hidden) on (.+)$', s)
+    if m: return topics.rh_deferred_what(m.group(1), 'was not hidden', m.group(2))
+    m = re.match(r'^(?:text rule|running head) "(.+)" (?:hid nothing|could not be hidden) on (.+)$', s)
+    if m: return topics.rh_deferred_what(m.group(1), 'could not be hidden', m.group(2))
     s = re.sub(r'^/Lang ("[^"]*") on document\b', r'Language tag \1 on the document', s)
     s = re.sub(r'^/Lang ("[^"]*") on \S+\s+', r'Language tag \1 ', s)
     s = s.replace(' is not a language tag', ' is not a valid language tag')
@@ -447,6 +448,17 @@ def pages_text(ps, labels=None):
     if not ps: return NO_PAGE
     if len(ps) <= 4: return ', '.join(one(n) for n in ps)
     return f'{len(ps)} pages, {one(ps[0])} to {one(ps[-1])}'
+
+def page_range_text(a, b, labels=None):
+    """A continuous page stretch: "PDF 289–333 (printed 279–323)" (same wording as report.py's pgr)."""
+    labels = labels or {}
+    a, b = int(a), int(b)
+    if a == b: return pages_text([a], labels)
+    la = str(labels.get(a, labels.get(str(a), '')) or '')
+    lb = str(labels.get(b, labels.get(str(b), '')) or '')
+    pr = ((f' (printed {la} to {lb})' if '–' in la + lb else f' (printed {la}–{lb})')
+          if la and lb and (la != str(a) or lb != str(b)) else '')
+    return f'PDF {a}–{b}{pr}'
 
 def n_decisions(wo):
     n = 0
@@ -822,13 +834,30 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     s_ai = sec('Deferred by the AI')
     for i_, d in enumerate(d_ai):
         t = re.sub(r'\*\*', '', str(d.get('what') or 'not described')).strip()           # in full: the AI's sentence as written
-        add(4, 'ai', t, [p for p in d.get('pages') or [] if isinstance(p, int)], s_ai, find='- ' + t[:60], key=f'ai:{i_}', topic=topics.ai_topic(d.get('topic')))
+        ps_ = [p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)]
+        pr_ = d.get('page_range')
+        valid_pr = (isinstance(pr_, list) and len(pr_) == 2
+                    and all(isinstance(p, int) and not isinstance(p, bool) and p > 0 for p in pr_)
+                    and pr_[0] <= pr_[1])
+        all_ps = sorted(set(ps_) | (set(range(pr_[0], pr_[1] + 1)) if valid_pr and pr_[1] - pr_[0] <= 2000 else set()))
+        add(4, 'ai', t, all_ps, s_ai, find='- ' + t[:60], key=f'ai:{i_}', topic=topics.ai_topic(d.get('topic')))
+        if valid_pr:
+            issues[-1]['page_range'] = [pr_[0], pr_[1]]
+            extra = sorted({p for p in ps_ if not (pr_[0] <= p <= pr_[1])})
+            if extra: issues[-1]['extra_pages'] = extra
     # #223 (Patrick): a word form the executor could not tag needs a person, one per place review.md lists (its own line
     # under "Not placed by the executor", keyed lang:refused:…): the count and the page's dots are the same lines. Listed
     # under "Language Tags", never in `issues`; a run whose sections carry no such keys counts none
     unplaced = [it for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:refused:')]
     issues.sort(key=lambda x: (x['rank'], x.pop('lead', 9)))   # stable: the veraPDF finding first among rank 1 (H7), text named twice second
-    for x in issues: x['pages_text'] = pages_text(x['pages'], labels) if x['pages'] else ''
+    for x in issues:
+        if x.get('page_range'):
+            a_, b_ = x['page_range']
+            pts_ = [page_range_text(a_, b_, labels)]
+            if x.get('extra_pages'): pts_.append(pages_text(x['extra_pages'], labels))
+            x['pages_text'] = '; '.join(pts_)
+        else:
+            x['pages_text'] = pages_text(x['pages'], labels) if x['pages'] else ''
 
     # ---- the other headline numbers
     fixed = {}

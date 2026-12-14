@@ -621,7 +621,7 @@ def intake_rows():
         rows.append(('OCR text added where pages had none (checklist 3.1)', ok(not issues),
                      (f'{n} page{"s" if n != 1 else ""} ({o.get("mode")} mode, Tesseract {intake["tools"].get("tesseract")}, '
                       f'{(intake.get("language") or {}).get("ocr_lang")})' if n else 'no image-only page held text')
-                     + ('; ' + '; '.join(issues).lower() + ' (see "Intake")' if issues else '')))
+                     + ('; ' + '; '.join(issues) + ' (see "Intake")' if issues else '')))
         if n:
             v = (intake.get('review') or {}).get('ocr_text_approved')
             if isinstance(v, dict):                    # recorded on the review page or with review_ocr.py
@@ -1573,8 +1573,26 @@ if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['readi
 d_ai = wo.get('deferrals', [])
 if d_ai or wo.get('notes_for_reviewer'):
     n += 1; L += [f'### {n}. Deferred by the AI', '']
-    L += [line(f'- **{d.get("what") or "(not described)"}**: {d.get("why") or "(no reason given)"}' + (f' [{pgs([p for p in d["pages"] if isinstance(p, int)])}]' if d.get('pages') else ''),
-               key=f'ai:{i}', pages=[p for p in d.get('pages') or [] if isinstance(p, int)]) for i, d in enumerate(d_ai)]
+    def _ai_def_pgs(d):
+        ps_ = [p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)]
+        pr_ = d.get('page_range')
+        valid_pr = (isinstance(pr_, list) and len(pr_) == 2
+                    and all(isinstance(p, int) and not isinstance(p, bool) and p > 0 for p in pr_)
+                    and pr_[0] <= pr_[1])
+        parts_ = []
+        if valid_pr:
+            parts_.append(pgr(pr_[0], pr_[1]))
+            extra = [p for p in ps_ if not (pr_[0] <= p <= pr_[1])]
+            if extra: parts_.append(pgs(extra))
+            all_ps = sorted(set(ps_) | (set(range(pr_[0], pr_[1] + 1)) if pr_[1] - pr_[0] <= 2000 else set()))
+        else:
+            if ps_: parts_.append(pgs(ps_))
+            all_ps = ps_
+        return (f' [{"; ".join(parts_)}]' if parts_ else ''), all_ps
+    for i, d in enumerate(d_ai):
+        tag_p, all_p = _ai_def_pgs(d)
+        L.append(line(f'- **{d.get("what") or "(not described)"}**: {d.get("why") or "(no reason given)"}' + tag_p,
+                      key=f'ai:{i}', pages=all_p))
     if wo.get('notes_for_reviewer'): L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
     L.append('')
 d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']

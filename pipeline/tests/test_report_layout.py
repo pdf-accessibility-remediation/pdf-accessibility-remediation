@@ -626,3 +626,54 @@ def test_totals_match_between_glance_summary_and_review_html_including_real_runs
         n = g['needs_person']['total']
         assert f'What Needs a Person: {n} finding' in h, (rel, n)
         assert len(g['issues']) + len(g.get('unplaced') or []) == n, (rel, n)
+
+
+def test_round22_wording_fixes_l1_l2_l5_and_7202():
+    """Round 22 L1, L2, L5, and 7.20-2 wording fixes."""
+    from lib import glance as G, topics as TP
+    # L1: space before '·' preserved when grouping low-res entries
+    raw = '2 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 71; 96 ppi on PDF 71 · a person checks the scans'
+    got = G._group_low_res_det(raw)
+    assert got == '2 figures below 150 ppi, likely to look blurry: 2 figures at 96 ppi on PDF 71 · a person checks the scans'
+    # L2: leading 'running head' stripped in _plain_exec and short_item; empty label drops quotes
+    assert G._plain_exec('text rule "running head, acknowledgments" matched no text on PDF 8–17') == 'running head "acknowledgments" was not hidden on PDF 8–17'
+    assert G._plain_exec('running head "running head: preface" was not hidden on PDF 2–4') == 'running head "preface" was not hidden on PDF 2–4'
+    assert G._plain_exec('text rule "running head" matched no text on PDF 8–17') == 'running heads were not hidden on PDF 8–17'
+    assert G._plain_exec('text rule "running head" hid nothing on PDF 8–17') == 'running heads could not be hidden on PDF 8–17'
+    assert TP.for_exec('running heads were not hidden on PDF 8–17', strict=True) == 'Page Furniture'
+    assert TP.for_exec('running heads could not be hidden on PDF 8–17', strict=True) == 'Page Furniture'
+    assert TP.short_item('text_rule_none', 'running head "running head, acknowledgments" was not hidden on PDF 8–17') == '"acknowledgments" on PDF 8–17'
+    assert TP.short_item('text_rule_none', 'running heads were not hidden on PDF 8–17') == 'running heads on PDF 8–17'
+    # L5 & 7.20-2
+    assert G.FAIL_LABEL['Headings: exactly one H1 (the title)'] == "The document doesn't have exactly one top-level heading"
+    assert G.SHORT['7.20-2'] == 'Embedded graphic blocks not included in the tag tree'
+    assert 'Form XObjects' not in G.SHORT['7.20-2']
+
+
+def test_deferral_page_range_in_glance_report_and_html(tmp_path):
+    """#223 round 22 L6: deferral page_range renders as 'PDF 289–333' (with printed labels) while old pages-only deferrals stay unchanged."""
+    from lib import glance as G
+    labels = {289: '279', 333: '323', 16: '6', 18: '8'}
+    assert G.page_range_text(289, 333, labels) == 'PDF 289–333 (printed 279–323)'
+    assert G.page_range_text(289, 333, {}) == 'PDF 289–333'
+    assert G.page_range_text(16, 16, labels) == 'PDF 16 (printed 6)'
+    rec = {
+        'document': {'title': 'Book', 'output': 'b.pdf', 'pages': 350},
+        'workorder': {'deferrals': [
+            {'what': 'Index text garbled', 'why': 'OCR errors', 'topic': 'OCR and Text', 'page_range': [289, 333]},
+            {'what': 'Legacy pair', 'why': 'old order', 'topic': 'Links', 'pages': [16, 18]},
+        ]},
+        'apply': {'applied': {}, 'deferred': []},
+        'verify': {'pixel_pages_differing': [], 'text_pages_changed': []},
+    }
+    md = '## Automated Checks\n| Check | Result | Detail |\n|---|---|---|\n\n### 1. Deferred by the AI\n- **Index text garbled**: OCR errors [PDF 289–333 (printed 279–323)]\n- **Legacy pair**: old order [PDF 16 (printed 6), PDF 18 (printed 8)]\n'
+    g = G.glance(rec, md, labels=labels)
+    by_t = {x['text']: x for x in g['issues']}
+    assert by_t['Index text garbled']['pages_text'] == 'PDF 289–333 (printed 279–323)'
+    assert by_t['Index text garbled']['page_range'] == [289, 333]
+    assert 289 in by_t['Index text garbled']['pages'] and 333 in by_t['Index text garbled']['pages']
+    assert by_t['Legacy pair']['pages_text'] == 'PDF 16 (printed 6), PDF 18 (printed 8)'
+    assert 'page_range' not in by_t['Legacy pair']
+    # Also verify report_html turns PDF 289–333 into clickable links
+    linked = H.page_links('PDF 289–333 (printed 279–323)')
+    assert 'href="#pg-289"' in linked and 'href="#pg-333"' in linked and '(printed 279–323)' in linked
