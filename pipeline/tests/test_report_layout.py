@@ -674,6 +674,75 @@ def test_deferral_page_range_in_glance_report_and_html(tmp_path):
     assert 289 in by_t['Index text garbled']['pages'] and 333 in by_t['Index text garbled']['pages']
     assert by_t['Legacy pair']['pages_text'] == 'PDF 16 (printed 6), PDF 18 (printed 8)'
     assert 'page_range' not in by_t['Legacy pair']
-    # Also verify report_html turns PDF 289–333 into clickable links
+    # Also verify report_html turns PDF 289–333 into clickable links with non-breaking space
     linked = H.page_links('PDF 289–333 (printed 279–323)')
-    assert 'href="#pg-289"' in linked and 'href="#pg-333"' in linked and '(printed 279–323)' in linked
+    assert 'href="#pg-289">PDF&nbsp;289</a>' in linked and 'href="#pg-333"' in linked and '(printed 279–323)' in linked
+
+
+def test_survey23_items_1_to_5(tmp_path):
+    """#223 survey 23 items 1–5: full mismatch_pages, omit 0 rejected/0 failed, running-head cleanup, PDF&nbsp;, han_need."""
+    import subprocess, sys
+    from lib import glance as G, topics as TP
+    # Item 1 (glance): full mismatch_pages beats 20-example cap, and old records fall back to mismatch_examples
+    md_lang = '## Automated Checks\n| Check | Result | Detail |\n|---|---|---|\n| Language tags hold their words | **CHECK** | 100 tags checked · 25 not matching their words or language |\n\n### 1. Language Tags\n- ok\n'
+    rec_new = {'document': {'title': 'T', 'output': 'b.pdf', 'pages': 400}, 'workorder': {}, 'apply': {'applied': {}, 'deferred': []},
+               'verify': {'pixel_pages_differing': [], 'text_pages_changed': [],
+                          'language': {'all_match': False, 'mismatches': 25, 'mismatch_pages': [10, 20, 350, 355],
+                                       'mismatch_examples': [{'page': 10}]}}}
+    g_new = G.glance(rec_new, md_lang)
+    assert [x['pages'] for x in g_new['issues'] if 'Language tags' in x['text']] == [[10, 20, 350, 355]]
+    rec_old = {'document': {'title': 'T', 'output': 'b.pdf', 'pages': 400}, 'workorder': {}, 'apply': {'applied': {}, 'deferred': []},
+               'verify': {'pixel_pages_differing': [], 'text_pages_changed': [],
+                          'language': {'all_match': False, 'mismatches': 2, 'mismatch_examples': [{'page': 12}, {'page': 44}]}}}
+    g_old = G.glance(rec_old, md_lang)
+    assert [x['pages'] for x in g_old['issues'] if 'Language tags' in x['text']] == [[12, 44]]
+
+    # Item 2 (glance + report.py): omit "0 rejected · 0 failed" when only language tags were unplaced (new & old records)
+    md_only_old = '## Automated Checks\n| Check | Result | Detail |\n|---|---|---|\n| Executor applied every decision | **CHECK** | 0 rejected · 0 failed (listed under "Decisions not applied") · 7 language tags not placed (listed under "Language Tags") |\n\n### 1. Language Tags\n- unplaced\n'
+    md_only_new = '## Automated Checks\n| Check | Result | Detail |\n|---|---|---|\n| Executor applied every decision | **CHECK** | 7 language tags not placed (listed under "Language Tags") |\n\n### 1. Language Tags\n- unplaced\n'
+    md_both = '## Automated Checks\n| Check | Result | Detail |\n|---|---|---|\n| Executor applied every decision | **CHECK** | 2 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") |\n\n### 1. Decisions not applied (2)\n- x\n'
+    base_rec = {'document': {'title': 'T', 'output': 'b.pdf', 'pages': 5}, 'workorder': {}, 'apply': {'applied': {}, 'deferred': []}, 'verify': {'pixel_pages_differing': [], 'text_pages_changed': []}}
+    for md_ in (md_only_old, md_only_new):
+        iss = G.glance(base_rec, md_)['issues']
+        assert iss[0]['text'] == 'Language tags not placed: 7 language tags not placed (listed under "Language Tags")'
+        assert '0 rejected' not in iss[0]['text']
+        assert iss[0]['where']['title'] == 'Language Tags'
+    iss_both = G.glance(base_rec, md_both)['issues']
+    assert iss_both[0]['text'].startswith('Work-order decisions not applied: 2 rejected · 0 failed')
+    # Verify report.py itself emits the omitted wording when rejected==0, failed==0, lang_refused>0
+    ad = tmp_path / 'a'; ad.mkdir(); rd = tmp_path / 'r'; rd.mkdir()
+    (ad / 'digest.json').write_text(json.dumps({'source': {'file': 'b.pdf', 'sha256': '0' * 64, 'pages': 2}, 'document': {'title': 'T', 'lang': 'en'}, 'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi'], 'tables': [], 'lists': []}), encoding='utf-8')
+    (rd / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.2', 'document': {'title': 'T', 'lang': 'en'}}), encoding='utf-8')
+    (rd / 'run.json').write_text(json.dumps({'model': 'test', 'prompt': 'workorder_v17.md'}), encoding='utf-8')
+    (rd / 'validation.json').write_text(json.dumps({'dropped': []}), encoding='utf-8')
+    (rd / 'b.pdf.log.json').write_text(json.dumps({'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {}, 'language_parts': {'refused': {'the page would look different': 3}}}), encoding='utf-8')
+    (rd / 'b.pdf.verify.json').write_text(json.dumps({'pixel_pages_differing': [], 'text_pages_changed': [], 'untagged_chars': 0, 'untagged_objects': {'total': 0}, 'tree': {'root_children': {'Document': 1}, 'parenttree_missing': 0, 'parenttree_mismatched': 0, 'content_mcids_not_in_tree': 0, 'annotations_unresolved': 0, 'annotations_without_Contents': 0, 'stale_OBJRs': 0, 'nested_Link_in_Link': 0}, 'headings': {'counts': {'H1': 1}, 'skipped_levels': []}, 'figures': {'count': 0, 'generic_or_empty': 0}, 'notes': {'count': 0, 'without_ID': 0, 'duplicate_ID': 0, 'not_in_IDTree': 0}, 'bookmarks': {'pages': 2, 'items': 0}, 'fonts': {'only_notdef': [], 'unreadable': [], 'not_embedded': [], 'no_ToUnicode': []}, 'document': {'title': 'T', 'lang': 'en'}, 'tabs_missing': {'count': 0, 'pages_with_annotations': 0}, 'no_unicode_chars': {'count': 0, 'pages': []}, 'private_use_chars': {'count': 0, 'pages': [], 'ranges': []}, 'structure': {'empty_tables': [], 'empty_tags': 0, 'paragraphs_holding_only_figures': [], 'captions_not_grouped': [], 'links_url_only': []}}), encoding='utf-8')
+    (rd / 'b.pdf').write_bytes(b'%PDF-1.7\n')
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
+    rmd = (rd / 'review.md').read_text(encoding='utf-8')
+    assert '| Executor applied every decision | **CHECK** | 3 language tags not placed (listed under "Language Tags") |' in rmd
+
+    # Item 3: running-head outer parens & mid/end "running head" without doubling, plus folding
+    assert TP.clean_rh_label('running head (book title)') == 'book title'
+    assert TP.clean_rh_label('(Yale/Pinyin part)') == 'Yale/Pinyin part'
+    assert TP.clean_rh_label('((nested))') == '(nested)'
+    assert TP.clean_rh_label('(a) and (b)') == '(a) and (b)'
+    assert TP.rh_deferred_what('page numbers in running head band', 'was not hidden', 'PDF 7–234') == '"page numbers in running head band" was not hidden on PDF 7–234'
+    assert TP.rh_deferred_what('Acknowledgments running head', 'was not hidden', 'PDF 9') == '"Acknowledgments running head" was not hidden on PDF 9'
+    assert TP.rh_deferred_what('running head (book title)', 'was not hidden', 'PDF 2–4') == 'running head "book title" was not hidden on PDF 2–4'
+    assert G._plain_exec('running head "page numbers in running head band" was not hidden on PDF 7–234') == '"page numbers in running head band" was not hidden on PDF 7–234'
+    assert G._plain_exec('text rule "Glossary running head (with page number)" matched no text on PDF 383–386') == '"Glossary running head (with page number)" was not hidden on PDF 383–386'
+    assert TP.for_exec('"page numbers in running head band" was not hidden on PDF 7–234', strict=True) == 'Page Furniture'
+    assert TP.for_exec('"front matter running head" could not be hidden on PDF 9', strict=True) == 'Page Furniture'
+    folded = TP.fold_issues([
+        {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [2], 'text': 'running head "(book title)" was not hidden on PDF 2'},
+        {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [9], 'text': '"Acknowledgments running head" was not hidden on PDF 9'},
+        {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [12], 'text': 'running heads were not hidden on PDF 12'},
+    ])
+    assert len(folded) == 1 and folded[0]['folded'] is True and folded[0]['count'] == 3
+    assert folded[0]['originals'] == ['"book title" on PDF 2', '"Acknowledgments running head" on PDF 9', 'running heads on PDF 12']
+
+    # Item 4: non-breaking space in PDF page links (single page and range) while "(printed ...)" still wraps
+    assert H.page_links('PDF 55') == '<a class="pg" href="#pg-55">PDF&nbsp;55</a>'
+    assert H.page_links('PDF 55 (printed 45)') == '<a class="pg" href="#pg-55">PDF&nbsp;55 (printed 45)</a>'
+    assert H.page_links('PDF 289–333 (printed 279–323)') == '<a class="pg" href="#pg-289">PDF&nbsp;289</a>–<a class="pg" href="#pg-333" aria-label="PDF 333">333</a> (printed 279–323)'

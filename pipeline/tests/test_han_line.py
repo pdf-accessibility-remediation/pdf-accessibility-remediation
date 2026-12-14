@@ -19,9 +19,13 @@ def test_han_open_follows_the_language_step():
     assert G.han_open(HAN, wo(True)) == [HAN[1], HAN[2]]                             # the run whose form a person decided is left out
 
 def test_the_lines_read_as_the_step_left_them():
+    assert G.han_need(1, False, md=True) == 'has no language tag: the language step, which names their language, was not run.'
     assert G.han_need(2, False, md=True) == 'have no language tag: the language step, which names their language, was not run.'
+    assert G.han_need(1, False) == 'has no language tag (the language step was not run)'
+    assert G.han_need(2, False) == 'have no language tag (the language step was not run)'
     assert 'Languages' not in G.han_need(2, False) and 'Languages' not in G.han_need(1, False, md=True)
     assert G.han_need(1, True, md=True) == 'has no language tag: choose Japanese or Chinese for it in the review page\'s "Languages" section.'
+    assert G.han_need(1, True) == 'needs Japanese or Chinese, in the review page\'s "Languages" section'
     assert G.han_need(2, True) == 'need Japanese or Chinese, in the review page\'s "Languages" section'
 
 def _han_issues(ap):

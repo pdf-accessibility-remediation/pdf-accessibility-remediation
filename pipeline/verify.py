@@ -631,6 +631,7 @@ def _lang_section():
     return {'spans_written': len(written), 'haw_elements': len(haw_el),
             'not_in_tree': sum(1 for x in mism if x['why'] == 'not in the tag tree'),   # content not tagged: a failed tagging safety check (Patrick, review 10 H1)
             'by_language': dict(by_lang), 'all_match': not mism, 'mismatches': len(mism),
+            'mismatch_pages': sorted({x['page'] for x in mism if isinstance(x.get('page'), int)}),
             'mismatch_examples': mism[:20], 'publisher_conflicts': len(conflicts), 'publisher_conflict_examples': conflicts[:10],
             'marks_with_lang': sum(langs_seen.values()), 'marks_languages': dict(langs_seen.most_common(8)),
             'invalid_values': dict(invalid)}

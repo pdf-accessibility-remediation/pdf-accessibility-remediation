@@ -792,8 +792,10 @@ checks = [
     ('Model reply held one work order', ok(not rb),
      f'{rb["count"]} work orders; the last one (the model\'s final answer) was used, as written (see "The model\'s reply held {rb["count"]} work orders")' if rb else 'one'),
     ('Executor applied every decision', ok(not log.get('rejected') and not log.get('failed') and not lang_refused),
-     f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed (listed under "Decisions not applied")'
-     + (f' · {lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")' if lang_refused else '')),
+     (f'{lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")'
+      if lang_refused and not log.get('rejected') and not log.get('failed') else
+      f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed (listed under "Decisions not applied")'
+      + (f' · {lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")' if lang_refused else ''))),
     *([('Language tags hold their words', ok(ver_lang.get('all_match', True)),
         f'{ver_lang.get("spans_written", 0) + (ver_lang.get("haw_elements") or 0):,} tags checked'
         + (f' ({ver_lang["haw_elements"]:,} Hawaiian lines on pages read by the AI)' if ver_lang.get('haw_elements') else '')

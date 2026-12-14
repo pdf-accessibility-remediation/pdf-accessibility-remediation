@@ -449,8 +449,8 @@ def test_refused_places_listed_under_their_reason(tmp_path):
     assert lines[i + 1:i + 3] == ['  - "mono no aware" (Japanese (Romanized)) · PDF 1', '  - "kōan" (Japanese (Romanized)) · PDF 1']
     assert '**Not placed by the executor (2):**' in md and 'more, in' not in md
     dot = r'<span class="dot" aria-hidden="true"></span><span class="vh">Needs a person: </span>'
-    assert re.search(r'<li[^>]*>A tag here would change how the page looks: 2<ul><li[^>]*class="need"[^>]*>' + dot + r'"mono no aware" \(Japanese \(Romanized\)\) · <a [^>]*>PDF 1</a></li>'
-                     r'<li[^>]*class="need"[^>]*>' + dot + r'"kōan" \(Japanese \(Romanized\)\) · <a [^>]*>PDF 1</a></li></ul></li>', html), 'a nested list in review.html'
+    assert re.search(r'<li[^>]*>A tag here would change how the page looks: 2<ul><li[^>]*class="need"[^>]*>' + dot + r'"mono no aware" \(Japanese \(Romanized\)\) · <a [^>]*>PDF&nbsp;1</a></li>'
+                     r'<li[^>]*class="need"[^>]*>' + dot + r'"kōan" \(Japanese \(Romanized\)\) · <a [^>]*>PDF&nbsp;1</a></li></ul></li>', html), 'a nested list in review.html'
     assert '**Needs a person:** ' in md and '· 2 language tags not placed by the executor)' in md   # counted in the Overview
 
 def test_refused_places_past_twenty_point_to_the_record(tmp_path):

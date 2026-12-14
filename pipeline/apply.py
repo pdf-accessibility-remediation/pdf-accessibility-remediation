@@ -736,22 +736,31 @@ def op_artifacts(spec):
                         for pm in ms_: targets[pm] = (n_, par_, props, label); hit_on_page.add(pm)
                     matched += 1
         rh_lbl = topics.clean_rh_label(label)
+        rh_has = topics.has_rh_words(rh_lbl)
         if matched == 0 and any(x['rule'] == label for x in log.get('text_rules_refused') or []):   # review 04 M4: it did match
-            if rh_lbl:
-                log['deferred'].append({'what': f'running head "{rh_lbl}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
-                                        'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
-            else:
+            if not rh_lbl:
                 log['deferred'].append({'what': f'running heads could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+            elif rh_has:
+                log['deferred'].append({'what': f'"{rh_lbl}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                        'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+            else:
+                log['deferred'].append({'what': f'running head "{rh_lbl}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                        'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
         elif matched == 0:
-            if rh_lbl:
-                log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+            if not rh_lbl:
+                log['deferred'].append({'what': f'running heads were not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                        'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+            elif rh_has:
+                log['deferred'].append({'what': f'"{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
             else:
-                log['deferred'].append({'what': f'running heads were not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
     gone = set().union(*forms_done.values()) if forms_done else set()
@@ -6628,31 +6637,37 @@ def _bm_listtype(n):
     reads as the part it was: the rebuild takes such a list apart like an auto-tagger's (Sample T18: a label left in a
     Span under a Div held an index entry's last page number)."""
     return FLAT_ORIG.get(n.objgen) or _bm_type(n)
-def _bm_record_targets(wrapped, slices=None):
-    """The records whose parent (as verify finds it) is about to change: (record, new parent type). An entry about to be
-    wrapped gives BibEntry; a record whose element is itself a direct kid of an index holder, inside the slice about to be
-    wrapped (review 06 L2: a Span straight under the Sect), gives Index. slices: {holder objgen: {kid objgens}}."""
-    slices = slices or {}
-    out = []
+def _bm_refresh_parents(bm_new):
+    """After fix_backmatter() dissolves lists (L/LI/LBody -> P) and/or wraps entries in BibEntry or Index and reindexes,
+    refresh r['parent_type'] for every span record in LANG/HYR/SPOKEN/SPLITR whose actual new parent (or Case B
+    grandparent outside a /Lang Span) is an element fix_backmatter() created (`bm_new`), so verify.py checks the real tree."""
+    if not bm_new: return
     for r in LANG['spans'] + HYR['written'] + SPOKEN['written'] + SPLITR['written']:
-        pt = r.get('parent_type')
-        if not pt or not r.get('page'): continue
+        if not r.get('parent_type') or not r.get('page'): continue
         ms = list(r.get('mcids') or ([r['mcid']] if r.get('mcid') is not None else []))
-        if not ms and r.get('children'): ms = list(r['children'][0].get('mcids') or [])
-        if not ms: continue
-        e = owner.get((r['page'], ms[0]))
-        if e is None:
-            fo = fowner.get((r['page'], ms[0])) or []
-            e = fo[0][0] if fo else None
-        hops, prev = 0, None
-        while e is not None and hops < 6:
-            if S(e) == pt:
-                if e.objgen in wrapped: out.append((r, 'BibEntry'))
-                elif prev is not None and prev.objgen in slices.get(e.objgen, ()): out.append((r, 'Index'))
-                break
-            prev = e; e = parent_of.get(e.objgen); hops += 1
-            if not isinstance(e, pikepdf.Dictionary) or e.objgen == st.objgen: break
-    return out
+        if ms:
+            el = owner.get((r['page'], ms[0]))
+            if el is None:
+                fo = fowner.get((r['page'], ms[0])) or []
+                el = fo[0][0] if fo else None
+        elif r.get('children'):
+            m0 = r['children'][0]['mcids'][0]
+            e0 = owner.get((r['page'], m0))
+            if e0 is None:
+                fo = fowner.get((r['page'], m0)) or []
+                e0 = fo[0][0] if fo else None
+            el = parent_of.get(e0.objgen) if e0 is not None else None
+        else:
+            continue
+        if not isinstance(el, pikepdf.Dictionary): continue
+        par = parent_of.get(el.objgen)
+        if not isinstance(par, pikepdf.Dictionary) or par.objgen == st.objgen: continue
+        if par.objgen in bm_new:
+            r['parent_type'] = S(par)
+        elif r.get('case') == 'B' and '/Lang' in par:
+            gpar = parent_of.get(par.objgen)
+            if isinstance(gpar, pikepdf.Dictionary) and gpar.objgen != st.objgen and gpar.objgen in bm_new:
+                r['parent_type'] = S(gpar)
 BM_INDEX_GROUPS = 4                              # an index split into more places than this is refused (mixed_container)
 def _bm_has_index(e, depth=0):
     if mapped(S(e)) == 'Index': return True
@@ -6869,7 +6884,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
     the section), before anything is written. An entry whose run also holds another entry's text keeps its old paragraph,
     with that other entry (both listed); past REBUILD_REFUSED_MAX of the entries, the section stays as it was.
     Returns {'written': sections written, 'records': [...], 'failed': [...]}."""
-    out = {'written': 0, 'records': [], 'failed': []}
+    out = {'written': 0, 'records': [], 'failed': [], 'created': set()}
     todo, bmc = [], _bm_chars(belem)
     for cd in cands:
         rec = {'kind': cd['kind'], 'heading': text(cd['head']), 'page': blocks[cd['head']].get('page')}
@@ -7037,6 +7052,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
                 if is_elem(k): tree_set(k, '/P', np_)
             point_at(np_, [k for k in ks if not is_elem(k)], pg0)
             newp[g_] = np_
+            out['created'].add(np_.objgen)
             if ents[g_[1]]['kind'] == 'head': BM_NOWRAP.add(np_.objgen)
             elif g_[1] not in xonly: BM_REBUILT.add(np_.objgen)
             if ents[g_[1]]['kind'] != 'head': BM_READ.add(np_.objgen)
@@ -7083,7 +7099,7 @@ def fix_backmatter():
     if DOC is None: return
     blocks, belem, rheads, text = _bm_collect()
     pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=_bm_chars(belem), running=rheads)
-    rb = _bm_rebuild(pl.pop('rebuild', []), blocks, belem, text, rheads) if BM_REBUILD else {'written': 0, 'records': [], 'failed': []}
+    rb = _bm_rebuild(pl.pop('rebuild', []), blocks, belem, text, rheads) if BM_REBUILD else {'written': 0, 'records': [], 'failed': [], 'created': set()}
     if rb['written']:                                  # planned again on the rebuilt paragraphs, then tagged as any section
         blocks, belem, rheads, text = _bm_collect()
         pl = backmatter.plan(blocks, len(pages), text, TOC_PAGES, chars=_bm_chars(belem), running=rheads)
@@ -7132,16 +7148,13 @@ def fix_backmatter():
             if not grp: continue                     # the publisher's own Index tags already hold it
             if any(stm_refusal([k for k in kids(h)[lo:hi + 1] if not is_elem(k)]) for h, lo, hi in grp): refuse(sec, 'stm_refusal'); continue
             idx_todo.append((sec, grp))
-    # every check made: now the writes, then one rebuild of the tag-tree index
-    wrapped = {e.objgen for _, ents in bib_todo for e in ents}
-    slices = {}
-    for _, grp in idx_todo:
-        for h, lo, hi in grp: slices.setdefault(h.objgen, set()).update(k.objgen for k in kids(h)[lo:hi + 1] if is_elem(k))
-    for r, t_ in _bm_record_targets(wrapped, slices): r['parent_type'] = t_
+    # every check made: now the writes, then one rebuild of the tag-tree index and parent_type refresh
+    bm_new = set(rb.get('created') or ())
     for sec, ents in bib_todo:
         for e in ents:
             ks = kids(e); epg = eff_pg.get(e.objgen)
             be = new_elem('BibEntry', e, list(ks), pg=pidx.get(e.Pg.objgen) if '/Pg' in e else None, **({'Lang': e.Lang} if '/Lang' in e else {}))
+            bm_new.add(be.objgen)
             # (the entry's /Lang repeated: the runs' owner is now the BibEntry, and checks that read a run's language from its
             #  owner (verify: whole elements tagged haw, publisher conflicts) find the same language there)
             for k in ks:
@@ -7160,12 +7173,15 @@ def fix_backmatter():
     for h, lo, hi in sorted((g for _, grp in idx_todo for g in grp), key=lambda g: -g[1]):
         lk = kids(h); sl = lk[lo:hi + 1]
         ix = new_elem('Index', h, list(sl))
+        bm_new.add(ix.objgen)
         for k in sl:
             if is_elem(k): tree_set(k, '/P', ix)
         point_at(ix, [k for k in sl if not is_elem(k)], eff_pg.get(h.objgen))
         set_kids(h, lk[:lo] + [ix] + lk[hi + 1:])
     res['sections'].sort(key=lambda s_: (s_['pages'] or [0])[0])
-    if bib_todo or idx_todo or rb['written']: reindex()   # review 10 F2: also after a rebuild whose sections were then refused
+    if bib_todo or idx_todo or rb['written']:
+        reindex()                                       # review 10 F2: also after a rebuild whose sections were then refused
+        _bm_refresh_parents(bm_new)                     # #223 survey 23 item 1: refresh parent_type from actual post-backmatter tree
     res['seconds'] = round(time.time() - t0, 2)
 
 # ================================================================== run, in a fixed order

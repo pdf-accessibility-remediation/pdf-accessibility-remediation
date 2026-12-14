@@ -409,9 +409,9 @@ def _plain_exec(what):
     s = str(what or '')
     if s == 'CJK mixed with Latin in one run':
         return 'Chinese, Japanese or Korean text mixed with Latin letters in one passage'
-    m = re.match(r'^(?:text rule|running head) "(.+)" (?:matched no text|was not hidden) on (.+)$', s)
+    m = re.match(r'^(?:(?:text rule|running head) )?"(.+)" (?:matched no text|was not hidden) on (.+)$', s)
     if m: return topics.rh_deferred_what(m.group(1), 'was not hidden', m.group(2))
-    m = re.match(r'^(?:text rule|running head) "(.+)" (?:hid nothing|could not be hidden) on (.+)$', s)
+    m = re.match(r'^(?:(?:text rule|running head) )?"(.+)" (?:hid nothing|could not be hidden) on (.+)$', s)
     if m: return topics.rh_deferred_what(m.group(1), 'could not be hidden', m.group(2))
     s = re.sub(r'^/Lang ("[^"]*") on document\b', r'Language tag \1 on the document', s)
     s = re.sub(r'^/Lang ("[^"]*") on \S+\s+', r'Language tag \1 ', s)
@@ -549,9 +549,9 @@ def han_need(n, ran, md=False):
     with no place to go. md: review.md's line (after the bold count), else the "What Needs a Person" item."""
     if not ran:
         return ('ha' + ('s' if n == 1 else 've') + ' no language tag: the language step, which names their language, was not run.') if md \
-            else 'have no language tag (the language step was not run)'
+            else ('has' if n == 1 else 'have') + ' no language tag (the language step was not run)'
     return (('has' if n == 1 else 'have') + ' no language tag: choose Japanese or Chinese for ' + ('it' if n == 1 else 'them') +
-            ' in the review page\'s "Languages" section.') if md else 'need Japanese or Chinese, in the review page\'s "Languages" section'
+            ' in the review page\'s "Languages" section.') if md else ('needs' if n == 1 else 'need') + ' Japanese or Chinese, in the review page\'s "Languages" section'
 
 def han_words(n, explain=False):
     """The Han-only runs as a person reads them (review.md's line under "Deferred by the executor" and the "What Needs a
@@ -734,6 +734,10 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         if name == 'Tables: every table has header cells (1.3.1)':
             if not pgs_: pgs_ = sorted({x['page'] for x in (wc.get('tables_without_header') or []) if isinstance(x, dict) and isinstance(x.get('page'), int)})
             return f'{FAIL_LABEL[name]}: {clean}', pgs_
+        if name == 'Executor applied every decision':
+            m_only = re.match(r'^(?:0 rejected · 0 failed \(listed under "Decisions not applied"\) · )?(\d+ language tags? not placed.*)$', clean)
+            if m_only:
+                return f'Language tags not placed: {m_only.group(1)}', pgs_
         lbl = FAIL_LABEL.get(name, name)
         return f'{lbl}: {clean}', pgs_
     for r in rows:
@@ -766,7 +770,10 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 'a screen reader may read it twice, or under the wrong heading; a person decides in Acrobat which tag keeps it',
                 tr.get('runs_named_twice_pages') or [], None, find=f'| {name} |', key=f'check:{name}', topic=topics.for_check(name)); issues[-1]['lead'] = 2   # after veraPDF's (review 04 M2)
         elif name == 'Language tags hold their words':          # #118: a tag on other words or under another language (review 06, stage D)
-            ftxt, fpgs = _fail_text_and_pages(name, det, [x['page'] for x in (ve.get('language') or {}).get('mismatch_examples') or [] if isinstance(x.get('page'), int)])
+            vl_ = ve.get('language') or {}
+            mp_ = [p for p in vl_.get('mismatch_pages') or [] if isinstance(p, int)]
+            if not mp_: mp_ = [x['page'] for x in vl_.get('mismatch_examples') or [] if isinstance(x.get('page'), int)]
+            ftxt, fpgs = _fail_text_and_pages(name, det, mp_)
             add(1, 'check', ftxt, fpgs, sec('Language Tags'), key='check:language', topic=topics.for_check(name))
         elif name.startswith('veraPDF WCAG'):
             wr = [x for x in vrules.values() if x.get('scope') == 'wcag']
@@ -791,7 +798,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             s = (sec('Fonts') if name.startswith(('Fonts', 'Characters with no Unicode', 'Private-use')) else
                  sec('Headings') if name.startswith('Headings: no skipped') or name.startswith('Headings: exactly') else
                  sec('WCAG checks veraPDF') if re.search(r'\((1\.1\.1|1\.3\.1|2\.4\.\d)\)$', name) else
-                 sec('Decisions not applied') if name.startswith('Executor applied') else
+                 (sec('Decisions not applied') or sec('Language Tags')) if name.startswith('Executor applied') else
                  sec('OCR words') if name.startswith('OCR words') else
                  sec('Intake') if name.startswith(('Text layer', 'Words separated', 'OCR text added', 'Auto-tagging', 'Existing OCR layer',
                                                    'One printed page')) else

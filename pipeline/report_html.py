@@ -137,8 +137,8 @@ E = html.escape
 PAGE_REF = re.compile(r'(?<![\w/])PDF (\d+)(?!\d|\.\d)(?:–(\d+))?( \(printed [^)<]*\))?')   # whole word; not "veraPDF 1.30.3" or "PDF 2.0"
 def _pg_link(m):
     a, b, printed = m.group(1), m.group(2), m.group(3) or ''
-    if not b: return f'<a class="pg" href="#pg-{a}">{m.group(0)}</a>'
-    return (f'<a class="pg" href="#pg-{a}">PDF {a}</a>–<a class="pg" href="#pg-{b}" aria-label="PDF {b}">{b}</a>{printed}')   # a range: each end
+    if not b: return f'<a class="pg" href="#pg-{a}">PDF&nbsp;{a}{printed}</a>'
+    return (f'<a class="pg" href="#pg-{a}">PDF&nbsp;{a}</a>–<a class="pg" href="#pg-{b}" aria-label="PDF {b}">{b}</a>{printed}')   # a range: each end
 def page_links(h):
     """Every page reference ("PDF 152 (printed 143)", "PDF 381–386") in HTML text becomes a link to that page's cell in the
     page strip; in a range, each end links to its own page. Text already inside a link is left alone."""
