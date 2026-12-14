@@ -199,8 +199,11 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band .filter {display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 8px;font-size:14px}
 #main .band .filter[hidden],#main .band .topics[hidden],#main .band .defempty[hidden],#main .band .tw[hidden] {display:none}
 #main .band .filter .fctrl {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
+#main .band .filter label {font-size:15px}
 #main .band .filter select,#main .band .filter input[type="search"] {font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);min-height:30px;max-width:100%}
-#main .band .filter select {width:16.8em}
+#main .band .filter select {width:17.5em;padding-right:32px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%231d1d1b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;background-size:10px 6px}
+#main .band .filter select::picker-icon {display:none}
+@media(prefers-color-scheme:dark){#main .band .filter select {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%23ecece8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3E%3C/svg%3E")}}
 #main .band .topics {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
 #main .band .topics button {font:inherit;font-size:13px;font-weight:500;line-height:1.3;padding:4px 10px;min-height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;text-align:left}
 #main .band .topics button:hover {background:color-mix(in srgb,var(--ink) 6%,var(--panel))}
@@ -218,7 +221,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band ul.grouped li[hidden],#main .band .more-link[hidden] {display:none}
 #main .band .more-link {margin:4px 0 0;font-size:13px;color:var(--muted)}
 #main .band .defempty {margin:6px 0 4px;font-size:14px;color:var(--muted)}
-@media(forced-colors:active){#main .band .topics button[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:Highlight}}
+@media(forced-colors:active){#main .band .topics button[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:Highlight}#main .band .filter select{appearance:auto;-webkit-appearance:auto;background-image:none;padding-right:8px}#main .band .filter select::picker-icon{display:revert}}
 #main .band .tw {margin:0}
 #main .band .bysource {border:0;margin:8px 0 0;padding:0}
 #main .band details.fold .tw {margin-top:8px}

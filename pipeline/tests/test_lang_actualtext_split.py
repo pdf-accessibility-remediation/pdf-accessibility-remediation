@@ -11,7 +11,7 @@ Synthetic PDFs only (tests/langpdf.py), veraPDF off. Covers:
     the word with no space break (e.g. "(briihmat/a), " for "briihmat"), while never widening across a space into
     another word ("wor foo", "(wor) foo").
 """
-import json, os, subprocess, sys
+import importlib, json, os, subprocess, sys
 import pikepdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -19,6 +19,7 @@ import langpdf  # noqa: E402
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
+importlib.import_module('lib.plumb_fix')
 from lib import plpages, mcsplit  # noqa: E402
 
 
