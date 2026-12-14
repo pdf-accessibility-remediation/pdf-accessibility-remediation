@@ -596,19 +596,53 @@ def op_artifacts(spec):
         vt, vb = PL.pages[pno - 1].vis[1], PL.pages[pno - 1].vis[3]; t = top - vt
         return not (band == 'top' and t >= 70 or band == 'bottom' and t <= (vb - vt) - 60)
     forms_done, form_mcids = {}, collections.defaultdict(set)      # form objgen -> gone elements; page -> runs drawn by an artifacted form
+    by_cache = {}
+    def runs_by_cached(pno):
+        if pno not in by_cache: by_cache[pno] = runs_by_key(pno)
+        return by_cache[pno]
+    def band_lines(pno, by, band, top_max, skip=()):
+        """Multi-run visual lines in band ('top'/'bottom') clustered by vertical overlap (survey 5: split running heads)."""
+        if band not in ('top', 'bottom'): return []
+        items = []
+        for m, cs in by.items():
+            if m in skip or not any(c['text'].strip() for c in cs): continue
+            top = min(c['top'] for c in cs)
+            if top >= top_max or not in_band(band, top, pno): continue
+            items.append((top, min(c['x0'] for c in cs), max(c['bottom'] for c in cs), m, cs))
+        items.sort(key=lambda x: (x[0], x[1]))
+        clusters = []
+        for top, x0, bot, m, cs in items:
+            for cl in clusters:
+                if min(cl['bot'], bot) - max(cl['top'], top) > 0.05:
+                    cl['ms'].append((x0, m)); cl['top'] = min(cl['top'], top); cl['bot'] = max(cl['bot'], bot)
+                    cl['chars'].extend(cs); break
+            else:
+                clusters.append({'ms': [(x0, m)], 'top': top, 'bot': bot, 'chars': list(cs)})
+        out = []
+        for cl in clusters:
+            if len(cl['ms']) < 2: continue
+            ms_s = [m for _, m in sorted(cl['ms'], key=lambda x: x[0])]
+            ordered = sorted(cl['chars'], key=lambda c: c['x0'])
+            sp_j = norm_ws(' '.join(''.join(c['text'] for c in by[m]).strip() for m in ms_s))
+            cat_j = norm_ws(''.join(''.join(c['text'] for c in by[m]) for m in ms_s))
+            out.append({'ms': ms_s, 'chars': ordered, 'cands': (GT(ordered), sp_j, cat_j), 'text': sp_j})
+        return out
     def rule_hits(rule, pno, by):
-        """The runs on page pno that this rule's pattern, band and top_max match."""
+        """The runs on page pno that this rule's pattern, band and top_max match (single runs and split visual lines)."""
         rx = re.compile(rule.get('regex', '.*'), re.S); rxl = re.compile(gaptext.loosen(rule.get('regex', '.*')), re.S); out = set()
+        band, top_max = rule.get('band', 'any'), rule.get('top_max', 1e9)
         for m, cs in by.items():
             raw = ''.join(c['text'] for c in cs); top = min(c['top'] for c in cs)
-            if top < rule.get('top_max', 1e9) and in_band(rule.get('band', 'any'), top, pno) and \
+            if top < top_max and in_band(band, top, pno) and \
                     any(r.fullmatch(x) for r in (rx, rxl) for x in (raw.strip(), norm_ws(raw), GT(cs))): out.add(m)
+        for cl in band_lines(pno, by, band, top_max):
+            if any(r.fullmatch(x) for r in (rx, rxl) for x in cl['cands']): out.update(cl['ms'])
         return out
     band_match = collections.defaultdict(set)          # page -> MCIDs any band rule matches: a running head may need two rules
     for rule in spec.get('text_rules', []):
         if rule.get('band', 'any') not in ('top', 'bottom'): continue
         for pno in range(rule['pages'][0], rule['pages'][1] + 1):
-            band_match[pno] |= rule_hits(rule, pno, runs_by_key(pno))
+            band_match[pno] |= rule_hits(rule, pno, runs_by_cached(pno))
     def line_blocker(pno, m, cs, allowed):
         """A band rule may hide a run only when everything else on its line is matched too (or already decoration): a
         superscript note number on a body line near the top or bottom is matched by a page-number pattern, but the body
@@ -630,7 +664,7 @@ def op_artifacts(spec):
         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
         if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
         for pno in range(rule['pages'][0], rule['pages'][1] + 1):
-            H = float(PL.pages[pno - 1].height); by = runs_by_key(pno)
+            H = float(PL.pages[pno - 1].height); by = runs_by_cached(pno); hit_on_page = set()
             if band == 'any':                       # decoration drawn by a shared Form XObject (e.g. a junk text grid)
                 for form in page_forms(pno, forms_done):
                     if form.objgen in forms_done:
@@ -665,7 +699,7 @@ def op_artifacts(spec):
                     fwhy = form_run_why(m)          #   as matched when it can't be hidden)
                     if fwhy:
                         log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'text': norm_ws(raw), 'why': fwhy}); continue
-                matched += 1
+                matched += 1; hit_on_page.add(m)
                 if orphans:                         # marked content that no tag-tree element owns
                     if m not in owned_now: targets[m] = (None, None, props, label)
                     continue
@@ -673,14 +707,42 @@ def op_artifacts(spec):
                 n, par, ms = hit[0]
                 if len(ms) > 1 and band != 'any' and len(kids(n)) == len(ms) and all(r[0] == pno and r in by and
                         in_band(band, min(c['top'] for c in by[r]), pno) and (r[1] is None or not form_run_why(r)) for r in ms):
-                    for pm in ms: targets[pm] = (n, par, props, label)      # a running head split into several runs, all in the band
+                    for pm in ms: targets[pm] = (n, par, props, label); hit_on_page.add(pm)      # a running head split into several runs, all in the band
                 else: take(n, par, ms, props, label)
+            for cl in band_lines(pno, by, band, rule.get('top_max', 1e9), skip=form_mcids[pno]):   # survey 5: running head split across runs
+                if all(m in hit_on_page for m in cl['ms']): continue
+                if not any(r.fullmatch(x) for r in (rx, rxl) for x in cl['cands']): continue
+                cl_set = set(cl['ms'])
+                blocker = line_blocker(pno, None, cl['chars'], band_match[pno] | cl_set)
+                if blocker is not None:
+                    guard.append({'page': pno, 'rule': label, 'text': cl['text'], 'line': blocker}); continue
+                held = next((m for m in cl['ms'] if m[1] is not None and form_run_why(m)), None)
+                if held is not None:
+                    log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'text': cl['text'], 'why': form_run_why(held)}); continue
+                if orphans:
+                    if all(m not in owned_now for m in cl['ms']):
+                        for m in cl['ms']: targets[m] = (None, None, props, label); hit_on_page.add(m)
+                        matched += 1
+                    continue
+                hits_l = [list(elems_at.get(m, ())) for m in cl['ms']]
+                if any(len(h) != 1 for h in hits_l): continue
+                uniq_tags = {h[0][0].objgen: h[0] for h in hits_l}
+                if all(len(kids(n_)) == len(ms_) and all(r[0] == pno and r in by
+                       and in_band(band, min(c['top'] for c in by[r]), pno)
+                       and (r[1] is None or not form_run_why(r))
+                       and (r in cl_set or r in band_match[pno]) for r in ms_)
+                       for n_, par_, ms_ in uniq_tags.values()):
+                    for n_, par_, ms_ in uniq_tags.values():
+                        for pm in ms_: targets[pm] = (n_, par_, props, label); hit_on_page.add(pm)
+                    matched += 1
         if matched == 0 and any(x['rule'] == label for x in log.get('text_rules_refused') or []):   # review 04 M4: it did match
-            log['deferred'].append({'what': f'text rule "{label}" hid nothing on {PGR(rule["pages"][0], rule["pages"][1])}',
-                                    'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)'})
+            log['deferred'].append({'what': f'running head "{label}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                    'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
+                                    'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
         elif matched == 0:
-            log['deferred'].append({'what': f'text rule "{label}" matched no text on {PGR(rule["pages"][0], rule["pages"][1])}',
-                                    'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)'})
+            log['deferred'].append({'what': f'running head "{label}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                    'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
+                                    'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):
@@ -3365,13 +3427,15 @@ def fix_lang_values():
     if names: LANG['names_converted'] = sorted(names.values(), key=lambda c: -c['count'])      # review.md lists each (review 08, M4)
     if misfit: LANG['names_not_converted'] = [{'value': r, 'code': c, 'why': w, 'text': t.strip()[:60], 'page': p} for _, r, c, w, t, p in misfit[:50]]
     for where, raw, code, why, text, page in misfit[:20]:
-        log['deferred'].append({'what': f'/Lang "{raw[:40]}" on {where} names {langtag.name(code) or code}, but {why}: "{text.strip()[:40]}"',
+        where_w = ' on the document' if where == 'document' else ''
+        log['deferred'].append({'what': f'Language tag "{raw[:40]}"{where_w} names {langtag.name(code) or code}, but {why}: "{text.strip()[:40]}"',
                                 'why': 'set the right tag (e.g. haw, en), or remove it', **({'page': page} if page else {})})
     if len(misfit) > 20: log['deferred'].append({'what': f'{len(misfit) - 20} more language names whose words look like another language'})
     rule_fix('7.2-29', n)
     for where, raw, page in bad[:20]:
-        log['deferred'].append({'what': f'/Lang "{raw[:40]}" on {where} is not a language tag', 'why': 'set the right tag (e.g. en, ja, zh-Hant)', **({'page': page} if page else {})})
-    if len(bad) > 20: log['deferred'].append({'what': f'{len(bad) - 20} more /Lang values that are not language tags'})
+        where_w = ' on the document' if where == 'document' else ''
+        log['deferred'].append({'what': f'Language tag "{raw[:40]}"{where_w} is not a valid language tag', 'why': 'set the right tag (e.g. en, ja, zh-Hant)', **({'page': page} if page else {})})
+    if len(bad) > 20: log['deferred'].append({'what': f'{len(bad) - 20} more invalid language tags'})
 
 
 # ================================================================== always, near the end: every Note has a unique ID
@@ -4495,11 +4559,11 @@ def op_page_readings(spec):
     cjk_ = [r for r in res if r.get('kind') == 'cjk' and not r.get('draft')]
     drafts = [r for r in res if r.get('kind') == 'cjk' and r.get('draft')]
     if haw_:
-        log['deferred'].append({'what': f'{len(haw_)} pages read by the AI (page readings)',
+        log['deferred'].append({'what': f'{len(haw_)} pages read by the AI',
                                 'why': 'AI text is a draft: a person who reads Hawaiian checks each page against the scan before the book ships',
                                 'pages': [r['page'] for r in haw_]})
     if cjk_:
-        log['deferred'].append({'what': f'{len(cjk_)} CJK pages read by the AI (page readings, #119)',
+        log['deferred'].append({'what': f'{len(cjk_)} CJK pages read by the AI',
                                 'why': 'AI text is a draft: a person who reads the language checks each page against the scan before the book ships',
                                 'pages': [r['page'] for r in cjk_]})
     if drafts:

@@ -112,7 +112,7 @@ def test_publisher_language_names_are_converted_listed_or_left(tmp_path):
     assert sorted((c['value'], c['code'], c['count']) for c in lp['names_converted']) == [('Hawaiian', 'haw', 1), ('Tongan', 'to', 1)]
     assert {(x['value'], x['why']) for x in lp['names_not_converted']} == {('Hungarian', 'its words look Hawaiian'), ('Japanese', 'its words are in Latin script'),
                                                                           ('Hawaii', 'most of its words are English')}
-    assert any('/Lang "Hungarian"' in d['what'] for d in json.load(open(out + '.log.json'))['deferred'])
+    assert any('Language tag "Hungarian"' in d['what'] for d in json.load(open(out + '.log.json'))['deferred'])
 
 def with_languages():
     import test_review_problems as TP
