@@ -361,16 +361,19 @@ def test_run_details_of_a_run_with_no_ai_request(setup):
     assert d[-1] == 'AI Cost: none (no AI request: a PDF edited by hand)' and not any(x.startswith('AI Model') for x in d)
 
 def test_a_batch_pdfs_header_and_the_batch_page_header(app):
-    """Q8, Q9, S3, S4: a batch PDF's run page says "Assigned to the batch" with "Show/Hide the PDF List (N)" and then "Home
-    Page" on that line (no "Open the Batch Page", no buttons on the title line); the batch page's header has the list's
-    button first, then "Home Page", beside "Batch: <name>"."""
+    """Q8, Q9, S4, and Patrick (09, replacing S3): a batch PDF's run page has the house on its title row, as a single run
+    does, and says "Assigned to the batch" with "Show/Hide the PDF List (N)" on the batch line under the facts (no "Open
+    the Batch Page", no house there); the batch page's header has the list's button first, then "Home Page", beside
+    "Batch: <name>"."""
     page = get(app['port'], '/run/batches/b1/x/')[1].decode()
     hd = page[page.index('<header class="top pp-head pp-hd pp-run-hd hdr-bl">'):page.index('</header>')]   # #223: the run page's header
     line = hd[hd.index('<div class="pp-hd-batch">'):]
-    assert line.index('Assigned to the batch "b1"') < line.index('id="bn-toggle"') < line.index(HM.home_btn())
+    line = line[:line.index('</div>')]
+    assert line.index('Assigned to the batch "b1"') < line.index('id="bn-toggle"') and HM.home_btn() not in line
     assert 'Open the Batch Page' not in page and 'Part of the batch' not in page and page.count('aria-label="App"') == 1
-    top = hd[hd.index('<div class="hd-row">'):hd.index('</div>', hd.index('<div class="hd-row">'))]
-    assert 'Home Page' not in top and 'Hide the PDF List' in hd
+    top = hd[hd.index('<div class="hd-row">'):hd.index('</h1></div>')]
+    assert top.index(HM.home_btn()) < top.index('<h1>') and 'PDF List' not in top and 'Hide the PDF List' in line
+    assert hd.index('<dl class="hd-facts">') < hd.index('<div class="pp-hd-batch">')     # the batch line under the facts
     assert page.index('Skip to the content') < page.index('id="pp-bnav"') < page.index('<header')     # the side list: never in the header
     bp = get(app['port'], '/batch/b1/')[1].decode()
     hd = bp[bp.index('<header'):bp.index('</header>')]
@@ -502,7 +505,8 @@ def test_workspace_swaps_in_place():
 
 def test_home_page_starts_the_title_line_on_a_single_run(setup):
     """#223 B3 (replaces U3's place at the end of the "Source PDF:" line): a single run's header has the house left of
-    the name, and "Source PDF" as the first labeled fact; a batch PDF keeps both buttons on its batch line."""
+    the name, and "Source PDF" as the first labeled fact; a batch PDF too (Patrick, 09), with its batch line under the
+    facts and no house there."""
     s = S(setup); R = setup / 'runs' / 'bk' / 'r1'; R.mkdir(parents=True)
     (R / 'record.json').write_text(json.dumps({'document': {'file': 'bk.pdf', 'sha256': 'a' * 64}}))
     h = W.app_header(s, 'bk/r1', str(R))
@@ -511,8 +515,9 @@ def test_home_page_starts_the_title_line_on_a_single_run(setup):
     assert '<dl class="hd-facts"><div class="hd-f hm-file"><dt>Source PDF</dt><dd>bk.pdf</dd></div>' in h
     B = setup / 'runs' / 'batches' / 'b1' / 'x'; B.mkdir(parents=True); (B / 'record.json').write_text(json.dumps({'document': {'file': 'x.pdf'}}))
     hb = W.app_header(s, 'batches/b1/x', str(B))
-    assert '<div class="pp-hd-batch">' in hb and hb.index('<div class="pp-hd-batch">') < hb.index(HM.home_btn())
-    assert HM.home_btn() not in hb[:hb.index('<div class="pp-hd-batch">')]   # S3: no button on the title line
+    top = hb[hb.index('<div class="hd-row">'):hb.index('</h1></div>')]
+    assert top.index(HM.home_btn()) < top.index('<h1>') and hb.count('aria-label="App"') == 1
+    assert hb.index('<dl class="hd-facts">') < hb.index('<div class="pp-hd-batch">') and HM.home_btn() not in hb[hb.index('<div class="pp-hd-batch">'):]
 
 
 def test_running_or_open_says_what_it_lists(setup):

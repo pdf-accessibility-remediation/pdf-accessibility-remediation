@@ -317,8 +317,6 @@ header.top.pp-hd { padding-top: 8px; padding-bottom: 6px; }
    colour, no underline, their hover highlight and focus ring), only bigger; its count smaller under it */
 .bn-h a { font-size: 17px; }
 .bn-h > .pp-note { font-size: 12px; }
-/* S3: a batch PDF's batch line holds the list's button and "Home Page" */
-.pp-hd-batch .pp-appbar { margin: 0; padding: 0; max-width: none; flex: none; }
 /* S5: room between a batch's pill and its words */
 .hm-st { margin-left: 6px; }
 /* S6: New Run's header */

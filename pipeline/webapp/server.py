@@ -906,24 +906,26 @@ def card_border(page, R):
 
 def app_header(s, run, R, pages=None, nm=None):
     """The run page's header as the app shows it (P7, Patrick 2026-11-06; Patrick's test 2026-11-07, Q6, Q8): at the top of
-    the screen, the PDF's display name and "Source PDF:", then the run's details on one line (runs.details: Run Name, pages,
-    when it ran, the AI and its cost); for a PDF in a batch, "Assigned to the batch "<name>"" with "Open the Batch Page";
-    "Home Page" on the right, inside the header (the app bar's own nav, so with_appbar adds none). No codes or file names
-    beyond "Source PDF:". review.html on disk keeps its own header. nm: the page's names snapshot (#93)."""
+    the screen, the house ("Home Page", the app bar's own nav, so with_appbar adds none) and the PDF's display name on one
+    row, then the run's facts with their labels (runs.facts: Source PDF, Run Name, pages, when it ran, the AI and its cost);
+    for a PDF in a batch, "Assigned to the batch "<name>"" under the facts, where batches.with_nav adds "Show the PDF List
+    (N)". No codes or file names beyond "Source PDF". review.html on disk keeps its own header. nm: the page's names
+    snapshot (#93)."""
     nm = nm or NMS.snapshot(s)
     name, file = runs.book_of(s, run, R, nm=nm)
     sg = run.split('/')
-    inb = len(sg) == 3 and sg[0] == 'batches'             # S3: a batch PDF's buttons are on its batch line (with_nav adds the list's)
-    batch = (f'<div class="pp-hd-batch"><span>Assigned to the batch "{html.escape(nm.shown_run(run))}"</span>{HM.appbar()}</div>') if inb else ''
+    inb = len(sg) == 3 and sg[0] == 'batches'             # the batch line (with_nav adds the list's button to it)
+    batch = f'<div class="pp-hd-batch"><span>Assigned to the batch "{html.escape(nm.shown_run(run))}"</span></div>' if inb else ''
     # #223 B3: the house, then the name; under them the labeled facts ("Source PDF" first), thin dividers between them; the
-    # long-book note and the batch line under the facts. A batch PDF's "Home Page" is on its batch line (S3)
+    # long-book note and the batch line under the facts. Patrick (09): a batch PDF's house is on the title row too, as for
+    # a single run, so the facts' indent lines up under the name (this replaces S3's house on the batch line)
     E_ = html.escape
     fs = ([('Source PDF', file, '')] if file else []) + runs.facts(s, run, R, pages, nm)
     # Patrick (07): "AI Cost" shows the cost only; its estimate goes to "Record" → "Run Record" (with_app_header), so no
     # word of the run's facts is lost
     dl = ''.join(f'<div class="hd-f{" hm-file" if k == "Source PDF" else ""}"><dt>{E_(k)}</dt><dd>{E_(v)}'
                  + (f'<span class="hd-n">{E_(n)}</span>' if n and k != 'AI Cost' else '') + '</dd></div>' for k, v, n in fs)
-    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{"" if inb else HM.appbar()}<h1>{E_(name)}</h1></div>'
+    return (f'<header class="top pp-head pp-hd pp-run-hd hdr-bl"><div class="hd-in"><div class="hd-row">{HM.appbar()}<h1>{E_(name)}</h1></div>'
             + f'<dl class="hd-facts">{dl}</dl>'
             + (f'<p class="pp-note pp-hd-long">{E_(runs.long_words(lb))}</p>' if (lb := runs.long_book(s, run, R, nm=nm)) else '')
             + f'{batch}</div></header>')

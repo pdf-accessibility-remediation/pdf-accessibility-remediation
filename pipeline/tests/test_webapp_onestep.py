@@ -93,8 +93,8 @@ def test_scripts_that_draw_are_plain_in_the_head_and_called_right_after_what_the
     assert re.findall(r'/app/(\w+\.js)', head(batch_book)) == ['panel.js', 'batch.js']
     nav_end = batch_book.index('</nav>', batch_book.index('id="pp-bnav"'))
     assert batch_book[nav_end:].startswith('</nav>' + HM.call('batchNav'))                                # the side list, set at once
-    t = batch_book.index('id="bn-toggle"')                                  # its button, in the header below: called again right after it
-    assert batch_book[batch_book.index('</nav>', t):].startswith('</nav>' + HM.call('batchNav'))
+    t = batch_book.index('id="bn-toggle"')                                  # its button, on the header's batch line (Patrick, 09):
+    assert batch_book[batch_book.index('</button>', t):].startswith('</button>' + HM.call('batchNav'))    # called again right after it
     js = read(WEB, 'batch.js')
     assert "if (t) { t.setAttribute('aria-expanded', String(open));" in js and 'window.Pdfrem.batchNav = wire;' in js
     b = pages['/batch/b1/']

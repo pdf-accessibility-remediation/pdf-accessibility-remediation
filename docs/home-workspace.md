@@ -73,9 +73,10 @@ Under the name, everywhere a PDF is named (the home page, a run page's header, t
 ## Moving around the app
 
 **The Home Page button.** Every page the app serves except the home page itself has a **Home Page** button at the top, after "Skip to the content":
-- On a single run's page it ends the "Source PDF:" line, as on any page without a PDF list button.
+- On a single run's page it is the house left of the PDF's name (#223).
 - On the batch page, **Hide the PDF List** / **Show the PDF List (N)** comes first, then **Home Page**.
-- On a batch PDF's page, both are on its "Assigned to the batch" line, in that order.
+- On a batch PDF's page, **Home Page** is the house left of the name, as on a single run's page, and the list's button
+  is on the "Assigned to the batch" line under the facts.
 - On the review page and the OCR-only page, **Back to the Run Page** and then **Home Page** follow the page count in the header line, the same order as on the Accessibility Evaluation page (#203). While the header is hidden, both stay at the window's top right beside **Show Header**.
 - Three pages have it in their own bar, after the bar's other buttons, instead: the Accessibility Evaluation page (after "Back to the Run Page"), a previous result's dashboard (after "Review Again from This Session") and review.md in a page (before "The Plain File"). Those pages have nothing above the title, which starts at the top.
 
@@ -99,7 +100,8 @@ The model is named in plain words, never by its id; for a run made from a saved 
 - "AI Cost: not recorded" when the record has no cost
 - nothing, before the AI has answered
 
-A PDF in a batch adds "Assigned to the batch "<name>"", with the list's button and **Home Page** after it. "Batch: <name>" in the side list leads to the batch page.
+A PDF in a batch adds "Assigned to the batch "<name>"" under its facts, with the list's button after it; its **Home
+Page** is the house on the title row. "Batch: <name>" in the side list leads to the batch page.
 
 Run Actions meets the header with no gap, and doesn't repeat the cost. Run Actions, "Ready to Ship?" and the Accessibility Evaluation keep their gaps between each other, and start at the side list's edge when it is shown. The review's own sections below them keep their gap from the list. While a job runs, its card has the one spinner, on its status line.
 

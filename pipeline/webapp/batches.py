@@ -734,7 +734,11 @@ def with_nav(page, s, label, current, closed=None, nm=None):
     st = state(s, label, nm, with_dashboard=False)          # the side list never shows the dashboard (review 09, 12a)
     bar = HM.appbar(first=toggle(len(st['books']), not closed)); side = nav(s, label, current, st=st, closed=closed, nm=nm) + HM.call('batchNav')   # S3: the list's button first
     page = body_class(page, closed)
-    if W.APPBAR_MARK in page:
+    bl = page.find('<div class="pp-hd-batch">')
+    if bl >= 0:                                             # Patrick (09): the run header's batch line takes the list's button;
+        j = page.find('</div>', bl)                         # the house stays on the title row
+        page = page[:j] + toggle(len(st['books']), not closed) + HM.call('batchNav') + page[j:]
+    elif W.APPBAR_MARK in page:
         a = page.rfind('<nav', 0, page.find(W.APPBAR_MARK)); i = page.find('</nav>', a)
         page = page[:a] + bar + HM.call('batchNav') + page[i + 6:]          # 15: again right after the list's button
     else: side = bar + side                                 # a page with no app bar of its own: the bar comes first

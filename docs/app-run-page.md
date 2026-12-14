@@ -15,8 +15,10 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 
 **The header** (#223 (Report page: make the page cleaner and easier to read)): the **Home Page** button (a house; its
 name is spoken and shown on hover), the PDF's display name, and under them its facts, each with a small label: **Source
-PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the estimate under the cost). A PDF in a
-batch has "Assigned to the batch …" under the facts, with its buttons there; a long book's note is there too.
+PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the cost only: the estimate is under
+"Record" → "Run Record", beside the cost). A PDF in a batch has the house on its title row too, and "Assigned to the
+batch …" under the facts, with **Show the PDF List (N)** (or **Hide the PDF List**) beside it; a long book's note is
+there too.
 
 **The top row:** **Run Actions** and the **Accessibility Evaluation** box side by side, above "Ready to Ship?". Under
 900 px wide they stack, **Run Actions** first. A page with no "Ready to Ship?" card has the evaluation box at the end of
