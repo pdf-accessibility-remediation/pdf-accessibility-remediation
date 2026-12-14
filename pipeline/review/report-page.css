@@ -94,7 +94,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .steps p.do {font-size:15px;color:var(--ink);margin:5px 0 0}
 .steps details.fold {margin-top:6px}
 .steps details.fold summary {font-size:14px}
-#main .steps ul.tied {margin-top:9px;border-left:3px solid var(--line);padding-left:13px;font-size:14px}
+#main .steps ul.tied {margin-top:9px;padding-left:16px;font-size:14px}   /* 09 (Patrick): no line; the indent ties them to the step */
 #main h3.other {font-size:17px;margin:24px 0 0}
 #main .steps-sec h4,#main .steps-sec details h3 {font-size:14px;margin:14px 0 2px}
 .steps-sec h4 span,.steps-sec details h3 span {color:var(--muted);font-weight:400}
@@ -152,7 +152,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band .steps h3 {font-size:16px}
 #main .band .steps p.do {font-size:15px}
 #main .band .steps .why {font-size:14px}
-#main .band .steps ul.tied {border-left-color:var(--s);font-size:14px}
+#main .band .steps ul.tied {font-size:14px}
 #main .band h3.group,#main .band details.fold h3 {font-size:16px;color:var(--s);margin:16px 0 2px;padding:0 0 3px;border-bottom:2px solid var(--s)}
 #main .band .intro+h3.group {margin-top:12px}
 #main .band h3 span:not(.n) {font-weight:400;color:var(--muted)}
@@ -169,6 +169,8 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band details.rec>summary strong {color:var(--s)}
 #main .band details.rec:last-child {border-bottom:0}
 #main .stats h3 {font-size:15px}
+#main .fixed h3 {margin-bottom:2px}   /* 09 (Patrick): the line under "Fixed Automatically (no AI)" sits close to it */
+#main .fixed h3+p {margin-top:0}
 #main .in details.fold>summary,#main .band details.sec>summary {font-size:15px!important}
 @media(max-width:650px){
  #main .band>h2:not(#pdfrem-checks h2) {padding:6px 12px;margin:0}

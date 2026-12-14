@@ -96,6 +96,39 @@ def test_unplaced_word_forms_come_right_after_the_opening_paragraph():
     assert out[7:] == ['', '**Excluded (5):** x', '- a', '', '| Japanese | 1 | 2 |', 'Decided by …']
     assert H.unplaced_first(items[:7]) == items[:7]                  # no unplaced group: as written
 
+def test_an_old_runs_unplaced_reasons_read_in_the_review_pages_words():
+    """Patrick (09): an old run's "Not placed by the executor" reasons (apply.py's words) are drawn in langresult.WHY_WORDS'
+    words, as new runs write them. Only a top-level "- <reason>: N" line in that group whose reason is a WHY_WORDS key;
+    a place's line, a reason with no entry, a new run's line and a matching line outside the group stay as written."""
+    texts = ['Opening.', '- the page would look different: 9', '**Not placed by the executor (6):** stay.', '',
+             '- the page would look different: 3', '  - "w" · PDF 260', '- rotated or vertical text: whole pieces of text only: 1',
+             '- a boundary falls inside a spoken-text span: 2', '- A tag here would change how the page looks: 1',
+             "- 2 places are left untagged: the heading on PDF 141. The word is inside a heading that …", '',
+             'Decided by …', '- the page would look different: 4']
+    assert H.unplaced_words(texts) == {4: '- A tag here would change how the page looks: 3', 6: '- In rotated or vertical text: 1'}
+    assert H.unplaced_words(texts[:2]) == {}                          # no group: nothing
+
+def test_an_old_runs_page_shows_the_new_words_and_its_files_stay(tmp_path):
+    """The same through review_html on a run whose record holds the old words: the page has the new words, and
+    record.json and review.md are not changed."""
+    import hashlib
+    from lib import sections as S
+    R = tmp_path / 'run'; R.mkdir()
+    old = '- the page would look different: 3'
+    sec = {'title': '13. Language Tags', 'level': 3, 'anchor': '13-language-tags', 'key': 'language-tags', 'items': [
+        {'kind': 'p', 'text': 'Opening.', 'id': '13-language-tags-1'}, {'kind': 'blank', 'text': ''},
+        {'kind': 'p', 'text': '**Not placed by the executor (3):** stay.', 'id': '13-language-tags-2'},
+        {'kind': 'li', 'text': old, 'id': '13-language-tags-3', 'entry': False}]}
+    rec = {'document': {'file': 'x.pdf', 'pages': 1}, 'sections': [{'title': 'Automated Checks', 'level': 2, 'anchor': 'automated-checks',
+           'key': 'automated-checks', 'items': []}, sec], 'sections_version': S.VERSION}
+    (R / 'record.json').write_text(json.dumps(rec)); (R / 'review.md').write_text(f'# x\n\n## Automated Checks\n\n### 13. Language Tags\n\n{old}\n')
+    before = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in R.iterdir()}
+    out = tmp_path / 'page.html'
+    H.review_html(str(R), out=str(out))
+    page = out.read_text()
+    assert 'A tag here would change how the page looks: 3' in page and 'the page would look different' not in page
+    assert {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in R.iterdir()} == before
+
 # ---------------------------------------------------------------- the app (B3)
 @pytest.mark.parametrize('line', [
     ['copy', '323 pages', 'Run on November 2, 2026, at 8:20 AM', 'AI Model: Claude Sonnet 5.5', 'AI Cost: $0.10 (max estimated $0.54)'],

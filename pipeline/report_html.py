@@ -322,6 +322,23 @@ def unplaced_first(items):
     at = first + 1 + (1 if first + 1 < len(items) and items[first + 1]['kind'] == 'blank' else 0)
     return items[:at] + group + items[at:a] + items[b:]
 
+UNPLACED_WHY = re.compile(r'^- (.+): (\d[\d,]*)$')
+
+def unplaced_words(texts):
+    """#223 (Patrick, 09): "Not placed by the executor" reason lines in the review page's words (langresult.WHY_WORDS), as
+    new runs write them, so an old run's page reads the same. texts: the section's lines in order. Only a top-level
+    "- <apply.py's reason>: N" line inside that group changes, and only when the reason is a WHY_WORDS key exactly (new runs'
+    lines hold its values, which never equal a key). Returns {index: new text}; review.md and record.json keep their words."""
+    from lib import langresult as LR
+    out, on = {}, False
+    for k, t in enumerate(texts):
+        if t.startswith('**Not placed by the executor ('): on = True; continue
+        if not on or not t.strip(): continue
+        if t.startswith('**') or not (t.startswith('- ') or t[:1].isspace()): break   # the group's end: the section's next paragraph
+        m = UNPLACED_WHY.match(t)
+        if m and m.group(1) in LR.WHY_WORDS: out[k] = f'- {LR.WHY_WORDS[m.group(1)]}: {m.group(2)}'
+    return out
+
 def items_html(items, need=()):
     """A section's items (record.json `sections`) as HTML, WCAG only: an item marked "pdfua" is left out, and so is each
     PDF/UA-only part of a line. Every item keeps its id, so a link can land on it; an item in `need` gets a "Needs a
@@ -573,6 +590,9 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
             if x['level'] == 3 and not any(it['kind'] != 'blank' and it.get('scope') != 'pdfua' for it in x['items']): continue   # only PDF/UA-only lines
             b = {'title': x['title'], 'h2': x['level'] == 2, 'anchor': x['anchor'], 'lines': [it['text'] for it in x['items']]}
             its = unplaced_first(x['items']) if x['anchor'].endswith('language-tags') else x['items']   # #223 B2: the page's order
+            if x['anchor'].endswith('language-tags'):   # #223 (09): an old run's reasons in the review page's words
+                new = unplaced_words([it['text'] for it in its])
+                its = [dict(it, text=new[k]) if k in new else it for k, it in enumerate(its)]
             b['need'] = len(need.get(x['anchor'], [])); b['html'], b['items'] = items_html(its, set(need.get(x['anchor'], [])))
             b['entries'] = sum(it.get('n_entries', 1) for it in x['items']  # a grouped line counts the entries it holds
                                if it['kind'] in ('li', 'row') and it.get('id') and it.get('scope') != 'pdfua' and it.get('entry') is not False)
@@ -588,7 +608,11 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                 cur = {'title': l[3:].strip() if not m3 else f'{m3.group(1)}. {m3.group(2)}', 'h2': not m3, 'lines': []}; blocks.append(cur)
             elif cur is not None: cur['lines'].append(l)
         for b in blocks:
-            b['anchor'] = G.slug(b['title']); b['html'], b['items'] = md_html(wcag_only(b['lines']), b['anchor'])
+            b['anchor'] = G.slug(b['title'])
+            ls = b['lines']
+            if b['anchor'].endswith('language-tags'):   # #223 (09): the review page's words, as with `sections`
+                new = unplaced_words(ls); ls = [new.get(k, l) for k, l in enumerate(ls)]
+            b['html'], b['items'] = md_html(wcag_only(ls), b['anchor'])
         head = lines[1:next((k for k, l in enumerate(lines) if l.lower() in ('## overview', '## at a glance', '## automated checks')), len(lines))]
         run_details = [l for l in head if l.strip() and not l.startswith('Automated checks are evidence')]
     from lib import release as REL
