@@ -2,39 +2,45 @@
 {
   "schema": "workorder/0.2",
   "retype": [
-    {"obj": "23 0", "type": "P", "why": "Mid-sentence line ('…성하지 않는다. 그래서 … 수' followed by '있었다.') wrongly tagged H2. It is a continuation of the paragraph, not a heading.", "confidence": 0.85}
+    {"obj": "23 0", "type": "P", "why": "A mid-sentence body line (it continues '…쉽게' and ends '…수 / 있었다.'), wrongly tagged H2. It is set only slightly larger than body text.", "confidence": 0.85}
   ],
   "deferrals": [
     {
-      "what": "The text layer of both pages is badly misrecognized. Hangul is garbled, and the Hanja (Chinese characters) in the running text are read as symbols such as '※', '@', '\\#' and digits.",
-      "why": "This is a scan with Tesseract OCR and a high suspect-token rate (about 52 per 1000). The text cannot be corrected here, and ActualText cannot be written without seeing the scan. The page images were not attached to the digest. The pages need re-OCR with a Korean + Hanja model or manual proofreading.",
+      "what": "The OCR text layer on both pages is very poor. Hangul is garbled and word spaces are missing. Hanja appear to have been read as symbols such as ※, @, \\# and numerals. Examples: '뿌의쌀은', '구쑤이지나도', '$008', '2068'.",
+      "why": "The text cannot be corrected here, and ActualText or ocr_words cannot be used because the word list is empty and no word sheets were supplied. Someone needs to re-OCR with a Korean model that includes Hanja, or proofread against the scan.",
       "topic": "OCR and Text",
       "pages": [1, 2]
     },
     {
-      "what": "Document title. The current title is the file-name-like 'ko-hanja-scan'. The only heading text (H1 on PDF 1, printed 1) is OCR garble ('\\00( 의 | 룬벗'), and there is no title page or catalog data.",
-      "why": "The real title cannot be determined from the digest. A person should read it from the scan and set it. The H1 text should be checked at the same time.",
+      "what": "The H1 on PDF 1 (printed 1) reads '\\00( 의 | 룬벗' and is probably a garbled title. The real title cannot be read from the digest.",
+      "why": "Without the scan image I cannot confirm the title or the correct heading text. The H1 is kept as the only top-level heading. Someone should check it against the scan.",
+      "topic": "Headings and Contents",
+      "pages": [1]
+    },
+    {
+      "what": "Document title is the file name ('ko-hanja-scan'). The real title cannot be read from the garbled OCR.",
+      "why": "A title taken from garbled text could be wrong. Someone should set the title from the page image.",
       "topic": "Checks",
       "pages": [1]
     },
     {
-      "what": "Stray fragments at the top of PDF 2 (printed 2): '녀', '도너', '(주', '8' are each tagged as a separate P.",
-      "why": "They are probably a garbled heading or a title with Hanja. Without the scan I cannot tell whether it is a heading or what it says. A person should check it and retype or merge it.",
-      "topic": "Headings and Contents",
+      "what": "veraPDF reports 2 failed rules, but none are listed in pdfua_check.rules with a work-order key. The file also has marked=false and no PDF/UA claim.",
+      "why": "The failures are not visible in the digest, so no decision can target them. Someone should rerun veraPDF and review the result.",
+      "topic": "Checks"
+    },
+    {
+      "what": "Short fragments at the top of PDF 2 (printed 2), '녀', '도너', '(주', '8', look like a vertical or marginal heading read as separate paragraphs. They may be misplaced text or part of a title.",
+      "why": "I cannot tell from the digest what they are or where they belong in the reading order. Someone should check them against the scan.",
+      "topic": "Reading Order",
       "pages": [2]
     },
     {
-      "what": "Each line of body text is tagged as its own P. This includes sentence fragments such as '였다.' and '있었다.' on PDF 1 (printed 1). The two pages are full-page scan images with no Figure tags.",
-      "why": "Merging the fragments into paragraphs and checking the reading order need the scan image. No tag-level merge is available in the work order.",
-      "topic": "Reading Order",
+      "what": "The body text is split into one paragraph per printed line, with varying font sizes (11–13 pt). Both pages are full-page scans.",
+      "why": "Merging lines into paragraphs is not available in the work order. Someone should decide whether it is needed after a better OCR pass.",
+      "topic": "Tags and Structure",
       "pages": [1, 2]
-    },
-    {
-      "what": "veraPDF reports 2 failed rules that no work-order key can fix. The file has marked=false and no PDF/UA claim.",
-      "why": "The digest lists no actionable rules. A person should re-run the validator after the OCR is redone.",
-      "topic": "Checks"
     }
   ],
-  "notes_for_reviewer": "The file is a 2-page Korean scan with a poor OCR layer. The only structural change made is demoting the false H2 mid-sentence (obj 23 0) to P. The language is already 'ko'. I did not artifact the page scans, because the digest lists no Figure elements. The page images were not attached, so I made no decisions about the title, the garbled heading or the Hanja."
+  "notes_for_reviewer": "Scanned Korean text with a very poor OCR layer. The only structural change is demoting the false H2 on PDF 1 to a paragraph. The heading candidates are ordinary body lines with differing sizes, so none were promoted. Language 'ko' is already set. The document title and the H1 text need checking against the scan."
 }
 ```

@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 13, 2026, at 10:49 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.108 ($0.0005 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 14, 2026, at 1:42 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.109 ($0.0005 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 20.5s · reuse saved reply 1.9s · apply 30.4s · verify 35.5s · total 88.9s
+Time: intake 0.5s · audit 19.7s · reuse saved reply 1.3s · apply 18.4s · verify 28.0s · total 67.9s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.6s · audit 20.5s · reuse saved reply 1.9s · apply 30.4s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (2 deferred by the AI · 1 deferred by the executor · 4 CHECK rows)  
+**Needs a person:** 8 (3 deferred by the AI · 1 deferred by the executor · 4 CHECK rows)  
 **AI decisions:** 70 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · link descriptions that were only a URL 14 · empty tags removed 13 · title shown in the window 1 · Document root 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -35,10 +35,10 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | Empty tags removed when proven empty: 13 removed · 1 kept: something refers to them or they carry an attribute (listed) | see §7 | [§7](#7-empty-tags-13-removed-1-kept) |
 | Every caption grouped with its figure: PDF 75 (printed 62) (caption inside root), PDF 75 (printed 62) (caption inside root) | PDF 75 (printed 62) | [§9](#9-structure-left-for-a-person) |
-| One Document root: P 707, H1 1, Figure 1, H2 11, TOC 1, H3 26, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 | see Automated Checks | [Automated Checks](#automated-checks) |
+| One Document root: P 707, H1 1, Figure 1, H2 10, TOC 1, H3 27, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 | see Automated Checks | [Automated Checks](#automated-checks) |
 | Fonts: embedded and mapped to Unicode: 1 not embedded · 0 without ToUnicode | see §5 | [§5](#5-fonts) |
 | elements still outside the Document | see §13 | [§13](#13-deferred-by-the-executor) |
-| … and 2 more | | §12 |
+| … and 3 more | | §12 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -61,10 +61,10 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No link whose only text is a URL | OK | none |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
-| One Document root | **CHECK** | P 707, H1 1, Figure 1, H2 11, TOC 1, H3 26, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 |
+| One Document root | **CHECK** | P 707, H1 1, Figure 1, H2 10, TOC 1, H3 27, Caption 2, Table 2, L 3, H4 16, Div 1, Sect 1, Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 12 · H3 26 · H4 16 |
+| Headings: no skipped levels | OK | H1 1 · H2 11 · H3 27 · H4 16 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 3 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
@@ -97,11 +97,11 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | PDF 1 (printed Cover) | Cover Page of Language and Truth in North Korea
 
-Author: Sonia Ryang\x00 | Book cover of Language and Truth in North Korea by Sonia Ryang. A bronze statue of a figure with one arm raised stands over a map of the Korean peninsula. The north is colored blue and the red-and-blue North Korean flag is superimposed on it. Faint Korean characters and numerals appear in the background. |
+Author: Sonia Ryang\x00 | Book cover of Language and Truth in North Korea by Sonia Ryang. A bronze statue of Kim Il Sung stands with one arm raised, in front of a map of North Korea in blue with the red, white and blue national flag with its red star across the middle, over a beige background of faint Korean text. |
 | PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawai‘i Press logo |
-| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons logo: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND) |
+| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
 
-### 2. Elements Retyped by the AI (57)
+### 2. Elements Retyped by the AI (58)
 
 Check each one is (or is not) a heading as decided.
 
@@ -159,6 +159,7 @@ Check each one is (or is not) a heading as decided.
 | PDF 179 (printed 166) | Reviving Abolished Words | H3 | H4 |
 | PDF 181 (printed 168) | Rehumanizing Kim Il Sung | H2 | H3 |
 | PDF 187 (printed 174) | CONCLUSION Self | H1 | H2 |
+| PDF 187 (printed 174) | New Nation, New Truth | H2 | H3 |
 | PDF 193 (printed 180) | Self | H2 | H3 |
 | PDF 203 (printed 190) | Final Note: The Anthropology of North Korea | H2 | H3 |
 | PDF 208 (printed 195) | References | H1 | H2 |
@@ -167,7 +168,7 @@ Check each one is (or is not) a heading as decided.
 
 ### 3. Lists and Tables
 
-- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (bibliography entries split by the tagger into a numbered list; the '1.' and '2.' are not list markers)
+- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (bibliography entries (References, PDF 216) tagged as a numbered list; the numbers are page-break artifacts, not list labels)
 - Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
 - Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
 
@@ -244,10 +245,11 @@ Each item is something to look at, not a proven failure.
 
 ### 12. Deferred by the AI
 
-- **Split initial letters in the text layer, e.g. 'W riting books' (Acknowledgments) and 'S onia Ryang' (About the Author), which a screen reader may read as a separate letter**: Text-layer problem; the published text must not be changed here. Check other chapter openings for the same fault. The digest's text-quality signal is also moderately high (about 20 suspect tokens per 1000). [PDF 8 (printed vii), PDF 238 (printed 225)]
-- **Reading order and page coverage. In the digest the Index Sect (PDF 228–236 (printed 215–223)) is listed first, ahead of the copyright Article (PDF 5 (printed iv)). The page_map stops at PDF 226 although the file has 239 pages.**: I cannot tell from the digest whether the Index section is really read out of order, or whether the last pages are missing from the digest. A person should check the tree order in Acrobat. [PDF 5 (printed iv), PDF 228 (printed 215), PDF 236 (printed 223)]
+- **Drop-cap words split by a space in the text layer, e.g. “W riting” (Acknowledgments) and “S onia” (About the Author); the suspect-token rate is also high.**: A screen reader may spell these words out. The correct text is not certain from the digest, so a person should check them. [PDF 8 (printed vii), PDF 238 (printed 225)]
+- **Placement of the copyright-page Article/Story containers (PDF 5 (printed iv)) in the reading order. The reading-order summary shows them listed beside the Index Sect (PDF 228–236 (printed 215–223)).**: It is unclear whether they sit in the right place in the tree. The index also runs in several columns, so its reading order should be checked. [PDF 5 (printed iv), PDF 228 (printed 215), PDF 236 (printed 223)]
+- **The page_map ends at PDF 226 although the file has 239 pages.**: The digest looks cut short for the last pages (the index and About the Author area), so those pages were not reviewed in full. [PDF 227 (printed 214), PDF 239 (printed 226)]
 
-Reviewer note from the AI: Heading levels were shifted per element so that only the title page (PDF 4 (printed iii)) is H1. Half-titles, front and back matter, and chapters are H2; sections are H3; subsections are H4. Table titles on PDF 75 (printed 62) were retyped from H2 to Caption. The two tables' column headers are in row 0. The cover and logo alt texts contained stray NUL characters, which the new alt text replaces.
+Reviewer note from the AI: Headings were re-levelled per element, because the source tags run H1 for every chapter, H2 for sections and H3 for subsections. Now: H1 is the book title on PDF 4 (printed iii); chapters, front matter and back matter are H2; sections are H3; subsections are H4. The two half-title repeats are demoted to P. The Table 1 and Table 2 titles were tagged H2 and are now Caption. The three numbered lists in the Linguistic Manual (PDF 86–88 (printed 73–75)) are kept as real lists. The cover, logo and CC logo alt texts had NUL characters and are replaced.
 
 ### 13. Deferred by the Executor
 
@@ -262,8 +264,8 @@ Reviewer note from the AI: Heading levels were shifted per element so that only 
 | document: /Lang | 1 |
 | retype → P | 2 |
 | retype → H2 | 11 |
-| retype → H3 | 26 |
 | retype → Caption | 2 |
+| retype → H3 | 27 |
 | retype → H4 | 16 |
 | flatten: false list → paragraphs | 1 |
 | table: header cells marked (work order) | 0 |

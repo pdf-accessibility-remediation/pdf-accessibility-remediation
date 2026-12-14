@@ -1,36 +1,32 @@
 {
  "apply": {
   "applied": {
-   "OCR words: printed spelling given as ActualText": 10,
+   "OCR words: printed spelling given as ActualText": 11,
    "artifact: \"blank page scan\"": 1,
-   "artifact: \"page number 21\"": 1,
-   "artifact: \"page number viii\"": 1,
-   "artifact: \"page scan (cover)\"": 1,
+   "artifact: \"cover page scan (text layer carries the cover text)\"": 1,
    "artifact: \"page scan\"": 47,
-   "artifact: \"running head on contents continuation\"": 1,
-   "bookmarks: built from heading tags": 22,
+   "artifact: \"roman page numbers\"": 4,
+   "artifact: \"running head Contents\"": 1,
+   "bookmarks: built from heading tags": 23,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 2,
    "document: marked as tagged": 1,
    "document: title": 1,
    "figure: alt text": 4,
-   "flatten: false list → paragraphs": 7,
-   "flatten: nested list/table already flattened with its parent": 1,
+   "flatten: false list → paragraphs": 11,
+   "flatten: nested list/table already flattened with its parent": 4,
    "fonts: invisible OCR-layer font given defined blank glyphs": 2,
-   "heading: ActualText": 1,
    "one-item list → paragraph (rule)": 38,
    "retype → H2": 3,
    "retype → H3": 9,
    "retype → H4": 4,
-   "retype → P": 14,
-   "structure: empty tag removed (proven empty)": 9,
-   "table: cells wrongly tagged as headers set back to data cells": 4,
-   "table: header cells marked (work order)": 4
+   "retype → P": 13,
+   "structure: empty tag removed (proven empty)": 9
   },
   "deferred": 3,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 2
+  "rejected": 0
  },
  "validation_dropped": [],
  "verapdf": {
@@ -61,7 +57,7 @@
   }
  },
  "verify": {
-  "artifact_chars": 1034,
+  "artifact_chars": 1043,
   "figures": {
    "count": 4,
    "generic_or_empty": 0,
@@ -69,12 +65,17 @@
   },
   "headings": {
    "H1": 1,
-   "H2": 4,
+   "H2": 5,
    "H3": 10,
    "H4": 7
   },
   "pixel_pages_differing": [],
-  "skipped_levels": [],
+  "skipped_levels": [
+   [
+    2,
+    4
+   ]
+  ],
   "structure": {
    "captions_not_grouped": 0,
    "empty_tables": 0,
@@ -85,20 +86,20 @@
   "text_pages_changed": [],
   "tree_types": {
    "Caption": 1,
-   "Div": 31,
+   "Div": 55,
    "Document": 1,
    "Figure": 4,
    "H1": 1,
-   "H2": 4,
+   "H2": 5,
    "H3": 10,
    "H4": 7,
-   "L": 110,
-   "LBody": 410,
-   "LI": 417,
-   "Lbl": 416,
-   "P": 470,
+   "L": 103,
+   "LBody": 403,
+   "LI": 403,
+   "Lbl": 402,
+   "P": 471,
    "Sect": 1,
-   "Span": 18,
+   "Span": 32,
    "TD": 8,
    "TH": 8,
    "TR": 8,

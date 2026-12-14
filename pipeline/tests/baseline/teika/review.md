@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 13, 2026, at 10:50 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.240 ($0.0009 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 14, 2026, at 1:42 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.224 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 44.8s · reuse saved reply 1.3s · apply 54.2s · verify 49.9s · total 151.0s
+Time: intake 0.6s · audit 27.4s · reuse saved reply 1.3s · apply 43.0s · verify 45.0s · total 117.3s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 0.8s · audit 44.8s · reuse saved reply 1.3s · apply 54.2s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 11 (7 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
-**AI decisions:** 57 in the work order, applied without review by a person  
+**Needs a person:** 12 (6 deferred by the AI · 3 deferred by the executor · 3 CHECK rows)  
+**AI decisions:** 48 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 1,648 · note IDs 411 · pages given tab order 194 · decorative lines marked 47 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
 **veraPDF (WCAG 2.2 machine checks):** 9 WCAG rules failing before (3,433 checks) → 1 after (1 check) · 0 newly failing
 
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | All content tagged or marked as decoration: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| Executor applied every decision: 37 rejected · 0 failed (listed under "Decisions not applied") | see §18 | [§18](#18-decisions-not-applied-37) |
-| Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
-| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-executor) |
-| Untagged real content: the copyright and CIP page (PDF 5, printed iv) and the full text of PDF 85 (printed 7… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§16](#16-deferred-by-the-ai) |
-| … and 6 more | | §16 |
+| Executor applied every decision: 33 rejected · 0 failed (listed under "Decisions not applied") | see §17 | [§17](#17-decisions-not-applied-33) |
+| Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§13](#13-verapdf-wcag-22-machine-profile-before-and-after) |
+| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§16](#16-deferred-by-the-executor) |
+| text rule "running head Index" matched no text on PDF 271–272 (printed 258–259) | see §16 | [§16](#16-deferred-by-the-executor) |
+| … and 7 more | | §15, §16 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -64,14 +64,14 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 14 · H3 61 · H4 3 |
+| Headings: no skipped levels | OK | H1 1 · H2 14 · H3 64 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 2 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 411 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 37 rejected · 0 failed (listed under "Decisions not applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
+| Executor applied every decision | **CHECK** | 33 rejected · 0 failed (listed under "Decisions not applied") |
+| Nothing deferred by the executor | **CHECK** | 3 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode (5 more have none and need none: standard encoding, non-symbolic) |
@@ -95,7 +95,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 Pages with nothing tagged and nothing marked as decoration that hold a drawing (a full-page map, plate or cover). Each page was wrapped whole in one Figure; nothing on it was changed or removed.
 
-- PDF 1 (printed Cover): read first in the document. Alt text from the AI: "Book cover: white title TEIKA over the subtitle 'The Life and Works of a Medieval Japanese Poet' in gold capitals, on a black background. Three maple leaves are shown, two grey and one white in the foreground. The author's name, Paul S. Atkins, is in gold at the bottom."
+- PDF 1 (printed Cover): read first in the document. Alt text from the AI: "Front cover of Teika: The Life and Works of a Medieval Japanese Poet by Paul S. Atkins. Three maple leaves, two gray and one white, lie on a black background. The title TEIKA appears in large white capitals, the subtitle in gold, and the author's name in gold script at the bottom."
 
 ### 2. Text the Original Left Outside the Tags (4 pages)
 
@@ -110,7 +110,7 @@ Text with no tags at all, on pages where nothing else is tagged (often a page ad
 
 | Page | Before | After |
 |---|---|---|
-| PDF 4 (printed iii) | — | University of Hawai‘i Press logo |
+| PDF 4 (printed iii) | — | University of Hawaiʻi Press logo |
 
 ### 4. Headings
 
@@ -118,6 +118,7 @@ Heading levels by style (as applied):
 
 | Style | Level | How | Elements |
 |---|---|---|---:|
+| TPT | H1 | RoleMap | 1 |
 | CT | H2 | RoleMap | 7 |
 | FMH | H2 | RoleMap | 2 |
 | BMH | H2 | RoleMap | 4 |
@@ -131,34 +132,17 @@ Spoken text set by the AI (should match what is printed):
 
 | Page | Text |
 |---|---|
-| PDF 10 (printed ix) | Acknowledgments |
 | PDF 22 (printed 9) | Chapter One A Documentary Biography |
 | PDF 56 (printed 43) | Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds |
-| PDF 80 (printed 67) | Taste and Judgment in Medieval Japanese Poetry |
 | PDF 101 (printed 88) | Chapter Three Teika’s Poetics |
-| PDF 114 (printed 101) | Revisiting MAIGETSUSHŌ and TEIKA JITTEI |
-| PDF 125 (printed 112) | Teika’s Judgments at SENGOHYAKUBAN UTAAWASE |
 | PDF 137 (printed 124) | Chapter Four Spirit of Han, Genius of Yamato |
-| PDF 169 (printed 156) | China in THE TALE OF MATSURA |
 | PDF 177 (printed 164) | Chapter Five Teika after Teika A History of Reception |
-| PDF 184 (printed 171) | Another Contemporary View: Kenreimon-in Ukyō no Daibu |
 
-### 5. Elements Retyped by the AI (4)
+### 5. Lists and Tables
 
-Check each one is (or is not) a heading as decided.
-
-| Page | Text | Before | After |
-|---|---|---|---|
-| PDF 4 (printed iii) | Teika | TPT | H1 |
-| PDF 102 (printed 89) | I. Texts That May Be Attributed to Teika with Confidence | H1 | H4 |
-| PDF 104 (printed 91) | II. Texts Whose Authorship Is Disputed | H1 | H4 |
-| PDF 104 (printed 91) | III. Texts That Are Clearly Forgeries | H1 | H4 |
-
-### 6. Lists and Tables
-
-- Header cells marked by the AI on PDF 94 (printed 81): 1 header row(s), 0 header column(s), 2 cells changed to header cells; 1 title row(s) made the caption, 1 note row(s) moved after the table. Check they are the real headers.
-- Header cells marked by the AI on PDF 95 (printed 82): 1 header row(s), 0 header column(s), 3 cells changed to header cells; 1 title row(s) made the caption. Check they are the real headers.
-- Header cells marked by the AI on PDF 96 (printed 83): 1 header row(s), 0 header column(s), 3 cells changed to header cells; 1 title row(s) made the caption. Check they are the real headers.
+- Header cells marked by the AI on PDF 94 (printed 81): 1 header row(s), 1 header column(s), 10 cells changed to header cells; 1 title row(s) made the caption, 1 note row(s) moved after the table. Check they are the real headers.
+- Header cells marked by the AI on PDF 95 (printed 82): 1 header row(s), 1 header column(s), 15 cells changed to header cells; 1 title row(s) made the caption. Check they are the real headers.
+- Header cells marked by the AI on PDF 96 (printed 83): 1 header row(s), 1 header column(s), 20 cells changed to header cells; 1 title row(s) made the caption. Check they are the real headers.
 
 Tables kept as tables (3): check header cells and reading order.
 
@@ -166,28 +150,28 @@ Tables kept as tables (3): check header cells and reading order.
 - PDF 95 (printed 82): 14 rows × 5 columns, 0 header cells. "Table 2. Frequency of taigen- dome at Roppyakuban utaawase"
 - PDF 96 (printed 83): 19 rows × 5 columns, 0 header cells. "Table 3. Frequency of taigen- dome in Omuro gojisshu"
 
-### 7. Text a Screen Reader Could Not Reach (before this run)
+### 6. Text a Screen Reader Could Not Reach (before this run)
 
 4 pages had text outside the tag tree: 0 orphan runs (marked, but no tag owns them) and 154 untagged runs. Running heads and page numbers among them can be hidden as decoration; real content must be added to the tag tree by a person. After this run: 0 untagged characters, 0 orphan runs remain: not met by the original; nothing was damaged.
 
 Pages: PDF 5 (printed iv), PDF 85 (printed 72), PDF 157–158 (printed 144–145)
 
-### 8. Hidden from Screen Readers (artifacts)
+### 7. Hidden from Screen Readers (artifacts)
 
-- "notes running head": text matching `(\d+ )?Notes to Pages \d+[–-]\d+( \d+)?` on PDF 229–256 (printed 216–243)
-- "notes page number": text matching `\d+` on PDF 229–256 (printed 216–243)
-- "acknowledgments running head": text matching `(x )?Acknowl edgments( x)?|x` on PDF 11 (printed x)
-- "introduction running head": text matching `(\d+ )?Introduction( \d+)?|\d+` on PDF 15–16 (printed 2–3)
-- "chapter one running head": text matching `(\d+ )?(Chapter One|A Documentary Biography)( \d+)?|\d+` on PDF 23–24 (printed 10–11)
-- "index running head": text matching `(\d+ )?Index( \d+)?|\d+` on PDF 271–272 (printed 258–259)
-- "index of poems running head": text matching `(\d+ )?Index of Poems Cited( \d+)?|\d+` on PDF 277–278 (printed 264–265)
-- "folio": text matching `[ivxl]+` on PDF 8 (printed vii)
-- "folio": text matching `\d+` on PDF 14 (printed 1)
-- "folio": text matching `\d+` on PDF 101 (printed 88)
-- "folio": text matching `\d+` on PDF 228 (printed 215)
-- "folio": text matching `\d+` on PDF 270 (printed 257)
+- "title page ornament letters": text matching `P` on PDF 4 (printed iii)
+- "running head p.x": text matching `Acknowl edgments( x)?|x` on PDF 11 (printed x)
+- "running head Introduction": text matching `(\d+ )?Introduction( \d+)?|\d+` on PDF 15–16 (printed 2–3)
+- "running head Chapter One": text matching `(\d+ )?(Chapter One|A Documentary Biography)( \d+)?|\d+` on PDF 23–24 (printed 10–11)
+- "running head Notes": text matching `(\d+ )?Notes to Pages \d+[–-]\d+( \d+)?|\d+` on PDF 229–256 (printed 216–243)
+- "running head Index": text matching `(\d+ )?Index( \d+)?` on PDF 271–272 (printed 258–259)
+- "running head Index of Poems Cited": text matching `(\d+ )?Index of Poems Cited( \d+)?` on PDF 277–278 (printed 264–265)
+- "folio p.vii": text matching `vii` on PDF 8 (printed vii)
+- "folio p.1": text matching `1` on PDF 14 (printed 1)
+- "folio p.88": text matching `88` on PDF 101 (printed 88)
+- "folio p.215": text matching `215` on PDF 228 (printed 215)
+- "folio p.257": text matching `257` on PDF 270 (printed 257)
 
-### 9. Untagged Paths (rules, borders, lines)
+### 8. Untagged Paths (rules, borders, lines)
 
 47 paths drawn outside any tag were marked as decoration: none of them carries text, an image or a link, and none touches untagged text or images.
 
@@ -195,43 +179,38 @@ Strokes directly under text, marked as decoration. An underline can carry meanin
 
 - PDF 132 (printed 119): 8
 
-### 10. Untagged Content (1 object)
+### 9. Untagged Content (1 object)
 
 Drawn content that is neither tagged nor marked as decoration (content reused on several pages counts once). Not changed by the pipeline; a person decides whether each is real content (tag it) or decoration (artifact it). Pages with the most:
 
 - PDF 5 (printed iv): 1 image
 
-### 11. Spoken Text (ActualText) Checked Against the Print (8 accepted with differences, 0 rejected)
+### 10. Spoken Text (ActualText) Checked Against the Print (5 accepted with differences, 0 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 10 (printed ix): printed "Acknowl edgments" → spoken "Acknowledgments". Applied to “Acknowl edgments” only.
 - Accepted, PDF 22 (printed 9): printed "Chapter One A Documentary Biography" → spoken "Chapter One A Documentary Biography". A space is added after “Chapter One”.
 - Accepted, PDF 56 (printed 43): printed "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds" → spoken "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds". Applied to the whole heading: the words sit inside a link.
-- Accepted, PDF 80 (printed 67): printed "Taste and Judgment in Medieval Japa nese Poetry" → spoken "Taste and Judgment in Medieval Japanese Poetry". Applied to “Japa nese” only.
 - Accepted, PDF 101 (printed 88): printed "Chapter Three Teika’s Poetics" → spoken "Chapter Three Teika’s Poetics". A space is added after “Chapter Three”.
 - Accepted, PDF 137 (printed 124): printed "Chapter Four Spirit of Han, Genius of Yamato" → spoken "Chapter Four Spirit of Han, Genius of Yamato". A space is added after “Chapter Four”.
 - Accepted, PDF 177 (printed 164): printed "Chapter Five Teika after Teika A History of Reception" → spoken "Chapter Five Teika after Teika A History of Reception". A space is added after “Chapter Five” and after “Teika after Teika”.
-- Accepted, PDF 184 (printed 171): printed "Another Con temporary View: Kenreimon-in Ukyō no Daibu" → spoken "Another Contemporary View: Kenreimon-in Ukyō no Daibu". Applied to “Con temporary” only.
 
-### 12. Text a Running-head or Page-number Rule Matched But Left Visible (6)
+### 11. Text a Running-head or Page-number Rule Matched But Left Visible (4)
 
 A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched the rule but share their line with other text (for example a note number in the first line of body text), so they were left as they are.
 
-- PDF 271 (printed 258): rule "index running head" matched "9" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 271 (printed 258): rule "index running head" matched "42" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 271 (printed 258): rule "index running head" matched "174" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 271 (printed 258): rule "index running head" matched "190" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 272 (printed 259): rule "index running head" matched "202" on the line "Kindai shūka (Superior poems of our and kokugaku scholars, 202, 204; and"
-- PDF 272 (printed 259): rule "index running head" matched "204" on the line "Kindai shūka (Superior poems of our and kokugaku scholars, 202, 204; and"
+- PDF 271 (printed 258): rule "running head Index" matched "Index" on the line "258 Index"
+- PDF 272 (printed 259): rule "running head Index" matched "Index" on the line "Index 259"
+- PDF 277 (printed 264): rule "running head Index of Poems Cited" matched "Index of Poems Cited" on the line "264 Index of Poems Cited"
+- PDF 278 (printed 265): rule "running head Index of Poems Cited" matched "Index of Poems Cited" on the line "Index of Poems Cited 265"
 
-### 13. Empty Tags (1 removed, 0 kept)
+### 12. Empty Tags (1 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 1 TPCIT
 
-### 14. veraPDF (WCAG 2.2 machine profile), Before and After
+### 13. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 9 rules failing (the AI can act on 5, the pipeline on 4, only a person on 0). After: 1.
 
@@ -247,7 +226,7 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 | ISO 14289-1 7.1-10 | 2.4.2 | The document catalog dictionary shall include a ViewerPreferences dictionary containing a DisplayDocTitle key, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.3-1 | 1.1.1 | Figure tags shall include an alternative representation or replacement text that represents the contents marked with the Figure tag as noted in ISO 32000-1:2008, 14.7.2, Table 323 | the AI (`alt`) | 1 | 0 | fixed | PDF 4 (printed iii) |
 
-### 15. WCAG Checks veraPDF Does Not Make
+### 14. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
@@ -258,79 +237,74 @@ Each item is something to look at, not a proven failure.
   - PDF 16 (printed 3): Story "Introduction", read between PDF 12 (printed xi) and PDF 14 (printed 1)
   - PDF 23 (printed 10): Story "Chapter One", read between PDF 12 (printed xi) and PDF 14 (printed 1)
   - PDF 24 (printed 11): Story "A Documentary Biography", read between PDF 12 (printed xi) and PDF 14 (printed 1)
-  - PDF 271 (printed 258): Story "Index", read between PDF 256 (printed 243) and PDF 270 (printed 257)
-  - PDF 272 (printed 259): Story "Index", read between PDF 256 (printed 243) and PDF 270 (printed 257)
-  - PDF 277 (printed 264): Story "Index of Poems Cited", read between PDF 256 (printed 243) and PDF 270 (printed 257)
-  - PDF 278 (printed 265): Story "Index of Poems Cited", read between PDF 256 (printed 243) and PDF 270 (printed 257)
+  - PDF 271 (printed 258): Story "258 Index", read between PDF 256 (printed 243) and PDF 270 (printed 257)
+  - PDF 272 (printed 259): Story "Index 259", read between PDF 256 (printed 243) and PDF 270 (printed 257)
+  - PDF 277 (printed 264): Story "264 Index of Poems Cited", read between PDF 256 (printed 243) and PDF 270 (printed 257)
+  - PDF 278 (printed 265): Story "Index of Poems Cited 265", read between PDF 256 (printed 243) and PDF 270 (printed 257)
 
-### 16. Deferred by the AI
+### 15. Deferred by the AI
 
-- **Untagged real content: the copyright and CIP page (PDF 5, printed iv) and the full text of PDF 85 (printed 72), PDF 157 (printed 144) and PDF 158 (printed 145), including their running heads. veraPDF 7.1-3 (372 failures) is not fully cleared.**: Body text and catalog data in no tag cannot be artifacted. A person must tag it in reading order. [PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145)]
-- **Chapter-opening paragraphs (style CO) lack their drop-cap first letter in the text layer (e.g. 't is the middle of the night', 'his chapter consists…', 'hat did Japa nese poetry mean…').**: The first letter is missing from the extracted text, so a screen reader reads it wrongly. The full paragraph text is not in the digest, so I can't supply ActualText safely. [PDF 14 (printed 1), PDF 22 (printed 9), PDF 56 (printed 43), PDF 101 (printed 88), PDF 137 (printed 124), PDF 177 (printed 164), PDF 223 (printed 210)]
-- **Index text layer is damaged: page numbers are stripped from entries and reappear detached or run together (e.g. 'calligraphy, , , –, , –, 38164196972012069 242').**: Locators are missing or out of order in the text layer. A person must check and repair the index entries. [PDF 270 (printed 257), PDF 271 (printed 258), PDF 272 (printed 259), PDF 273 (printed 260), PDF 274 (printed 261), PDF 276 (printed 263), PDF 277 (printed 264), PDF 278 (printed 265)]
-- **Title page (PDF 4, printed iii) has ornament elements TPTORNF and TPTORNL whose text reads 'P' around the title.**: A screen reader would speak a stray 'P'. I can't confirm from the digest whether these are decorative glyphs or tagged runs that can be artifacted. [PDF 4 (printed iii)]
-- **Words are split by stray spaces in the text layer throughout the book (e.g. 'Japa nese', 'Acknowl edgments', 'vari ous', 'impor tant'). I fixed some headings with ActualText.**: Body text can't be corrected here without the full text, and the book text must not be changed. [PDF 10 (printed ix), PDF 11 (printed x), PDF 14 (printed 1), PDF 269 (printed 256)]
-- **Reading order: the three table stories (PDF 94, 95 and 96, printed 81–83) sit after the main body story (PDF 14–269) in the tree, so the tables are read after the book. Several running-head and folio Story containers also sit out of place.**: The tables are in three separate containers, so move_section can't relocate them safely. A person should move them to their pages. [PDF 94 (printed 81), PDF 95 (printed 82), PDF 96 (printed 83)]
-- **Numbered/lettered lists tagged as plain paragraphs (styles NLF, NL, NLL): the outline of aims on PDF 20–21 (printed 7–8) and the nested lists of Teika's texts (I./II./III., A./B., 1./2.) on PDF 102–106 and PDF 188 (printed 89–93 and 175).**: The numbering is mixed and nested, with labels typed into the text. A wrong list structure would be worse than none. [PDF 20 (printed 7), PDF 21 (printed 8), PDF 102 (printed 89), PDF 103 (printed 90), PDF 104 (printed 91), PDF 105 (printed 92), PDF 106 (printed 93), PDF 188 (printed 175)]
+- **Untagged real content: the copyright and CIP block, and body text with its running heads, on PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144) and PDF 158 (printed 145). veraPDF 7.1-3 (372 failed checks) comes mostly from this.**: The text is neither tagged nor marked as an artifact. It is real content mixed with running heads, so it cannot be artifacted. A person must tag it and place it in reading order. [PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145)]
+- **Tables 1–3 (PDF 94–96, printed 81–83) sit in separate Story containers that the tree reads after the main text (pp14–269), not at their place in the chapter.**: I cannot tell from the digest where the surrounding body text of those pages sits in the tree, so a section move is unsafe. A person should check the reading order. [PDF 94 (printed 81), PDF 95 (printed 82), PDF 96 (printed 83)]
+- **Text layer: words are split by stray spaces ("Japa nese", "pos si ble", "Acknowl edgments", "Amer i ca"). The first letter of each chapter's opening paragraph is missing from the tagged text ("t is the middle of the night"), likely a drop cap.**: The text cannot be changed here. This will affect screen-reader pronunciation and search, and needs a fix in the source or the font/Unicode mapping. [PDF 14 (printed 1), PDF 22 (printed 9), PDF 56 (printed 43), PDF 101 (printed 88), PDF 137 (printed 124), PDF 177 (printed 164), PDF 223 (printed 210)]
+- **The index text lacks most page locators (e.g. "Ariwara no Narihira, , , ;"). The numbers appear detached or garbled ("38164196972012069").**: The numbers are not reliably in the tagged text, so the index entries are incomplete for a screen reader. A person must repair them. [PDF 270 (printed 257), PDF 271 (printed 258), PDF 272 (printed 259), PDF 273 (printed 260), PDF 274 (printed 261), PDF 276 (printed 263)]
+- **Numbered or lettered outline lists (styles NLF/NL/NLL) on PDF 20–21, 102–104 and 188–189, plus the paragraph series on PDF 77.**: They use mixed numbering (1., A., I.) with the labels typed into the text. I did not want to guess at the list structure. A person should decide whether they become lists. [PDF 20 (printed 7), PDF 21 (printed 8), PDF 102 (printed 89), PDF 104 (printed 91), PDF 188 (printed 175), PDF 189 (printed 176)]
+- **Heading levels inside chapters. All 58 section headings were set to H3. Some small-caps headings (size 8) may be subsections of the heading before them, e.g. PDF 58–60, 89–91 and 105.**: The digest has no reliable size or weight signal to separate levels, so I chose a uniform level that never skips. A person may want H4 for subsections. [PDF 58 (printed 45), PDF 60 (printed 47), PDF 89 (printed 76), PDF 91 (printed 78), PDF 105 (printed 92)]
 
-Reviewer note from the AI: Heading plan: H1 is the title-page 'Teika'. H2 covers chapter titles (CT, with the 'Chapter N' label merged in, and the subtitle of Chapter Five), front matter (Contents, Acknowledgments), Notes, Works Cited, Index, Index of Poems Cited and About the Author. H3 covers the in-chapter section heads (publisher style 'H1' remapped to H3) and the BMH1 headings in the Notes. I made the three numbered subheads on PDF 102 and 104 H4, since they sit under 'Limits of Teika’s Theoretical Oeuvre'. The small-caps (8 pt) section heads are all left at H3; some may be subsections of the heads before them, so check the outline. ActualText on merged headings joins the label and title with a space, and the Chapter Five entry also takes in the subtitle. Running heads and folios on the pages with tagged ones are artifacted by regex; the body-page running heads were not tagged. CJK and romanized Japanese passages are left for the language step. Cover alt text written from the page image.
+Reviewer note from the AI: Chapter number labels (CN) are merged into chapter titles (CT), and the Chapter Five subtitle (CST) is folded into its title. The H1 style was remapped to H3, so TPT (the title-page title) is the only H1. Running-head rules assume page numbers sit in the top band, and the folio rules use band 'any'; any run that does not match will be reported. Index running heads may leave bare page numbers if they are separate runs. Japanese and other foreign-language passages are left for the language step.
 
-### 17. Deferred by the Executor
+### 16. Deferred by the Executor
 
 - **68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
+- text rule "running head Index" matched no text on PDF 271–272 (printed 258–259): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- text rule "running head Index of Poems Cited" matched no text on PDF 277–278 (printed 264–265): nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 
-### 18. Decisions Not Applied (37)
+### 17. Decisions Not Applied (33)
 
 Rejected by validation or by the executor; nothing was half-applied.
 
 | What | Why | Count |
 |---|---|---:|
-| artifact notes running head | element is not a single marked-content run | 28 |
-| artifact introduction running head | element is not a single marked-content run | 2 |
-| artifact chapter one running head | element is not a single marked-content run | 2 |
-| artifact index running head | element is not a single marked-content run | 2 |
-| artifact index of poems running head | element is not a single marked-content run | 2 |
-| artifact acknowledgments running head | element is not a single marked-content run | 1 |
+| artifact running head Notes | element is not a single marked-content run | 28 |
+| artifact running head Introduction | element is not a single marked-content run | 2 |
+| artifact running head Chapter One | element is not a single marked-content run | 2 |
+| artifact running head p.x | element is not a single marked-content run | 1 |
 
 Each one:
 
-- {"op": "artifact notes running head (5344, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5342, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5340, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5338, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5336, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5334, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5332, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5330, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5328, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5326, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5324, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5322, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5320, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5318, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5316, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5314, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5312, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5310, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5308, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5306, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5304, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5302, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5300, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5298, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5296, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5294, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5292, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact notes running head (5290, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact acknowledgments running head (10916, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact introduction running head (10863, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact introduction running head (10861, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact chapter one running head (10859, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact chapter one running head (10857, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact index running head (5288, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact index running head (5286, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact index of poems running head (5284, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact index of poems running head (5282, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head p.x (10916, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Introduction (10863, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Introduction (10861, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Chapter One (10859, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Chapter One (10857, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5344, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5342, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5340, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5338, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5336, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5334, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5332, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5330, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5328, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5326, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5324, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5322, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5320, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5318, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5316, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5314, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5312, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5310, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5308, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5306, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5304, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5302, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5300, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5298, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5296, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5294, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5292, 0)", "why": "element is not a single marked-content run"}
+- {"op": "artifact running head Notes (5290, 0)", "why": "element is not a single marked-content run"}
 
 ## What Was Changed
 
@@ -340,22 +314,23 @@ Each one:
 | document: DisplayDocTitle | 2 |
 | leftover text: untagged text on a page with no tags, tagged as paragraphs | 51 |
 | leftover text: running heads and folios made decoration | 3 |
-| artifact: "folio" | 5 |
-| artifact: "acknowledgments running head" | 1 |
-| artifact: "introduction running head" | 2 |
-| artifact: "chapter one running head" | 2 |
-| artifact: "notes page number" | 28 |
-| artifact: "index running head" | 2 |
-| artifact: "index of poems running head" | 2 |
+| artifact: "title page ornament letters" | 2 |
+| artifact: "folio p.vii" | 1 |
+| artifact: "running head p.x" | 1 |
+| artifact: "folio p.1" | 2 |
+| artifact: "running head Introduction" | 2 |
+| artifact: "running head Chapter One" | 2 |
+| artifact: "folio p.88" | 1 |
+| artifact: "folio p.215" | 1 |
+| artifact: "running head Notes" | 28 |
+| artifact: "folio p.257" | 1 |
 | document: title | 1 |
 | document: /Lang | 1 |
-| heading: RoleMap level | 5 |
+| heading: RoleMap level | 6 |
 | heading: merged into next | 7 |
 | heading: merged into prev | 1 |
 | heading: standard tag H1 → H3 (retyped) | 58 |
-| retype → H1 | 1 |
-| retype → H4 | 3 |
-| table: header cells marked (work order) | 8 |
+| table: header cells marked (work order) | 45 |
 | table: caption made from the title rows | 3 |
 | table: note row → paragraph after the table | 1 |
 | figure: alt text | 1 |
@@ -368,7 +343,8 @@ Each one:
 | links: wraps its text | 19 |
 | links: placed after shared text | 5 |
 | links: note reference wrapped | 7 |
-| links: joined existing Link | 1617 |
+| links: already tied to a Link inside the document | 1 |
+| links: joined existing Link | 1616 |
 | heading: ActualText | 1 |
 | contents: entry wrapped in Reference | 10 |
 | order: empty container removed | 5 |
@@ -376,17 +352,17 @@ Each one:
 | figure: alt text from the work order (page figure) | 1 |
 | structure: empty tag removed (proven empty) | 1 |
 | artifact: untagged path with no content (rule, border, line) | 47 |
-| split words: word joined inside a line (spoken text) | 1653 |
-| hyphens: word joined across a line end (spoken text) | 1288 |
-| spoken text: placed on the corrected words | 11 |
+| split words: word joined inside a line (spoken text) | 1650 |
+| hyphens: word joined across a line end (spoken text) | 1286 |
+| spoken text: placed on the corrected words | 5 |
 | back matter: bibliography entry tagged BibEntry | 225 |
 | back matter: index wrapped in Index | 2 |
 | tag tree index: entries repaired | 1 |
 | tab order: /Tabs /S set on pages with annotations | 194 |
 
-Line-end hyphens (checklist 3.3): 1,288 of 1,427 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 139 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 8 sit at a page or column break, or have something between the halves; 6 have a half cut short by a space inside the word; 52 were refused by a check).
+Line-end hyphens (checklist 3.3): 1,286 of 1,427 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 141 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 8 sit at a page or column break, or have something between the halves; 6 have a half cut short by a space inside the word; 54 were refused by a check).
 
-Words split inside a line: 1,653 of 1,668 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (621 are hyphenated compounds such as "thirty- one", read with the hyphen); 15 are left as printed (3 are covered by a line-end pair or a heading's spoken text; 8 have their pieces under different tags or apart in the content; 4 were refused by a check). 2,608 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 1,650 of 1,668 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (620 are hyphenated compounds such as "thirty- one", read with the hyphen); 18 are left as printed (3 are covered by a line-end pair or a heading's spoken text; 8 have their pieces under different tags or apart in the content; 7 were refused by a check). 2,608 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

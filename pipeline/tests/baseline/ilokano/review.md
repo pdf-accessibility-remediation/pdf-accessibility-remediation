@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 13, 2026, at 10:51 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.094 ($0.0019 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 14, 2026, at 1:43 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.094 ($0.0019 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 5.1s · reuse saved reply 1.3s · apply 4.9s · verify 9.1s · total 20.5s
+Time: intake 0.1s · audit 3.5s · reuse saved reply 1.3s · apply 4.1s · verify 7.2s · total 16.2s
 
 ## Overview
 
@@ -34,10 +34,10 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | No link whose only text is a URL: 1: PDF 4 | PDF 4 | [§6](#6-links-whose-description-was-only-a-url-2) |
-| The OCR text layer is poor (about 393 suspect tokens per 1000). Running-head text at page tops is garbled, f… | PDF 10, PDF 49 | [§9](#9-deferred-by-the-ai) |
-| Chapter title blocks look split or out of order. For example, the page_map shows "CHAPTER 3" on PDF 15 (prin… | 14 pages, PDF 15 to PDF 49 | [§9](#9-deferred-by-the-ai) |
-| The tags use L/LI for numbered sections and example sentences. Single-item lists are flattened by the execut… | 27 pages, PDF 14 to PDF 49 | [§9](#9-deferred-by-the-ai) |
-| Page labels in the digest equal the PDF page numbers, but the printed folios differ. For example, the conten… | PDF 6 | [§9](#9-deferred-by-the-ai) |
+| Poor OCR text layer: many garbled tokens (for example 'CHAPTER' read as '#hapter', 'sentences' as 'senten#es… | 8 pages, PDF 18 to PDF 47 | [§9](#9-deferred-by-the-ai) |
+| Chapter title lines appear on different PDF pages than their heading tags, and the first-line list in page_m… | 8 pages, PDF 15 to PDF 49 | [§9](#9-deferred-by-the-ai) |
+| Contents page: entries are an L/LI list with links, and the printed page numbers (Preface vi, 1. Introductio… | PDF 6 | [§9](#9-deferred-by-the-ai) |
+| Example sentence lists such as '(1) Siák ni Pédro. ‘I am Peter.’' were kept as lists. | 24 pages, PDF 22 to PDF 49 | [§9](#9-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -134,10 +134,10 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 | — | Front cover of Ilokano Reference Grammar by Ernesto Constantino. The University of Hawaiʻi Press logo sits at the top of a tan upper half. The author's name is printed below it. The title ILOKANO REFERENCE GRAMMAR appears in white capitals on a black lower half. |
+| PDF 1 | — | Book cover: University of Hawaiʻi Press logo on a tan panel at the top; below it the author's name, Ernesto Constantino, and the title, Ilokano Reference Grammar, in white capitals on a black band. |
 | PDF 4 | — | University of Hawaiʻi Press Open Access logo |
-| PDF 4 | — | Humanities Open Book Program logo, with the National Endowment for the Humanities and Andrew W. Mellon Foundation marks |
-| PDF 4 | — | Creative Commons license icons: Attribution, NonCommercial, ShareAlike (CC BY-NC-SA) |
+| PDF 4 | — | Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation) |
+| PDF 4 | — | Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo |
 
 ### 3. Elements Retyped by the AI (14)
 
@@ -165,7 +165,7 @@ Check each one is (or is not) a heading as decided.
 - Flattened list on PDF 9: "2.0. Introduction. The minimal phonological units of Ilokano described in this chapter consist of…" (numbered section paragraphs (2.0, 2.1), not a list)
 - Flattened list on PDF 14: "2.7. Pitch and intonation. The pitch of a normal Ilokano sen-tence or utterance generally stays on…" (numbered section paragraphs (2.7, 2.8), not a list)
 - Flattened list on PDF 15: "3.0. Introduction. Our principal aim in this grammar of Ilokano is to present a simple and…" (numbered section paragraphs (3.0, 3.1), not a list)
-- Flattened list on PDF 18: "4.0. Introduction. The sentence is the largest grammatical unit treated in this grammar. We may…" (numbered section paragraphs (4.0, 4.1), not a list)
+- Flattened list on PDF 18: "4.0. Introduction. The sentence is the largest grammatical unit treated in this grammar. We may…" (numbered section paragraphs (4.0 to 4.2), not a list)
 - Flattened list on PDF 23: "5.1.5. Direction complement. The direction complement refers to the person or thing toward which the…" (numbered section paragraphs (5.1.5, 5.1.6), not a list)
 - Flattened list on PDF 29: "5.8.2. Temporal sentences. A temporal sentence is an imper-sonal sentence with a temporal verb as…" (numbered section paragraphs (5.8.2, 5.8.3), not a list)
 - Flattened list on PDF 32: "6.4. Topicless adjectival sentences. Some adjectival sen-tences consist of an adjective without a…" (numbered section paragraphs (6.4, 6.5), not a list)
@@ -220,12 +220,12 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 
 ### 9. Deferred by the AI
 
-- **The OCR text layer is poor (about 393 suspect tokens per 1000). Running-head text at page tops is garbled, for example "#hapter", "senten#es.", "#ausat#e". Accented Ilokano vowels may also be misread.**: OCR text cannot be changed here. A person should check or re-OCR the text layer. The "repeated_lines" entries look like ordinary first words of body lines rather than real running heads, so no artifact rules were made. [PDF 10, PDF 49]
-- **Chapter title blocks look split or out of order. For example, the page_map shows "CHAPTER 3" on PDF 15 (printed 15) but "PARTS OF SPEECH" on PDF 17 (printed 17). The same happens for chapters 4 to 11 (PDF 18/19, 31/33, 34/35, 42/43, 44/45, 47/49).**: The digest does not show clearly whether this is a reading-order fault or just the page_map's first-line listing. A person should check the order of the chapter-opening pages. [PDF 15, PDF 17, PDF 18, PDF 19, PDF 31, PDF 33, PDF 34, PDF 35, PDF 42, PDF 43, PDF 44, PDF 45, PDF 47, PDF 49]
-- **The tags use L/LI for numbered sections and example sentences. Single-item lists are flattened by the executor, and the section-paragraph lists listed under flatten were flattened here. The lettered definitions and numbered example lists were kept as lists.**: A person should confirm that the remaining lists are real lists and that the example sentences read well. [PDF 14, PDF 15, PDF 16, PDF 19, PDF 22, PDF 23, PDF 24, PDF 25, PDF 27, PDF 28, PDF 29, PDF 31, PDF 32, PDF 34, PDF 35, PDF 36, PDF 38, PDF 39, PDF 40, PDF 41, PDF 43, PDF 44, PDF 45, PDF 46, PDF 47, PDF 48, PDF 49]
-- **Page labels in the digest equal the PDF page numbers, but the printed folios differ. For example, the contents page says Preface is on page vi and Introduction on page 1. The contents link targets should be checked.**: The printed numbering cannot be verified from the digest. [PDF 6]
+- **Poor OCR text layer: many garbled tokens (for example 'CHAPTER' read as '#hapter', 'sentences' as 'senten#es') and diacritics in Ilokano examples may be misread.**: The text layer comes from OCR and is not reliable (about 393 suspect tokens per 1000). Text cannot be changed here. A person should compare it with the page images, especially the worst pages (PDF 47, 44, 42, 37, 34, 31, 21, 18). [PDF 18, PDF 21, PDF 31, PDF 34, PDF 37, PDF 42, PDF 44, PDF 47]
+- **Chapter title lines appear on different PDF pages than their heading tags, and the first-line list in page_map looks irregular.**: For example, 'CHAPTER 3' is tagged on PDF 15 but 'PARTS OF SPEECH' is the first line on PDF 17, and 'OTHER SYNTACTIC CONSTRUCTIONS' is the first line on PDF 49 while its heading is on PDF 47. The digest shows no reading-order container to move with certainty, so a person should check the reading order of these pages. [PDF 15, PDF 16, PDF 17, PDF 18, PDF 19, PDF 47, PDF 48, PDF 49]
+- **Contents page: entries are an L/LI list with links, and the printed page numbers (Preface vi, 1. Introduction 1 …) do not match the PDF pages.**: The list was left as a list rather than converted to TOC/TOCI, and the link targets should be checked by a person. The printed numbers differ from the PDF page numbers (the preface is on PDF 7, chapter 1 on PDF 8). [PDF 6]
+- **Example sentence lists such as '(1) Siák ni Pédro. ‘I am Peter.’' were kept as lists.**: They are numbered examples. Some lists split across page breaks or contain run-in text, so a person should check that list boundaries are right. [PDF 22, PDF 23, PDF 24, PDF 25, PDF 27, PDF 28, PDF 29, PDF 31, PDF 32, PDF 34, PDF 35, PDF 36, PDF 38, PDF 39, PDF 40, PDF 41, PDF 42, PDF 43, PDF 44, PDF 45, PDF 46, PDF 47, PDF 48, PDF 49]
 
-Reviewer note from the AI: Only the book title (137 0) stays H1. The front-matter and chapter titles are H2, and the copyright line was demoted from H2 to P. The cover (PDF 1) is kept as a figure with alt text because this is not a scanned page image of text. The contents list (153 0) was left as an existing L/LI structure.
+Reviewer note from the AI: The single H1 is the title on PDF 3. The Contents, Preface and every chapter title are H2, and the copyright line on PDF 5 was demoted from H2 to P. The four figures are the cover and three publisher/funder/license logos on PDF 4. Running heads were not artifacted: the repeated_lines entries are garbled first lines of body text, not true running heads. Passages in Ilokano are left for the language step.
 
 ## What Was Changed
 

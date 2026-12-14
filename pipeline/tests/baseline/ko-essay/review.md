@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 13, 2026, at 10:51 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.053 ($0.026 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 14, 2026, at 1:43 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.050 ($0.025 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 1.4s · reuse saved reply 1.3s · language tags: saved decisions 0.3s · apply 0.5s · verify 1.7s · total 5.4s
+Time: intake 0.1s · audit 1.3s · reuse saved reply 1.1s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.1s · total 4.2s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.2s · audit 1.4s · reuse saved reply 1.3s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 2 (1 deferred by the AI · 1 deferred by the executor · 0 CHECK rows)  
+**Needs a person:** 1 (0 deferred by the AI · 1 deferred by the executor · 0 CHECK rows)  
 **AI decisions:** 4 in the work order · 2 word forms under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -34,7 +34,6 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | CJK mixed with Latin in one run | PDF 1 | [§3](#3-deferred-by-the-executor) |
-| The table 종이의 이름 runs across PDF 1–2. Its header cells read with doubled text ("나라 나라", "이름 이름", "주원료 주원료"). | PDF 1, PDF 2 | [§2](#2-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -98,9 +97,8 @@ Tables kept as tables (1): check header cells and reading order.
 
 ### 2. Deferred by the AI
 
-- **The table 종이의 이름 runs across PDF 1–2. Its header cells read with doubled text ("나라 나라", "이름 이름", "주원료 주원료").**: The header row is probably repeated at the top of PDF 2 and merged into the same TH cells, so a screen reader may speak each header twice. A person should check the cell content in Acrobat; I cannot tell from the digest alone how it is tagged. [PDF 1, PDF 2]
 
-Reviewer note from the AI: The tag tree is already sound: one H1, three H2s, a real numbered list (L/LI/Lbl) and a table with a caption. The heading levels were left as they are. The NonStruct elements wrap the same text as the tags around them and were left alone. No figures, links, running heads or orphan content were found. The Korean passages mixing Han characters (文房四友, 朝鮮, 千年, 宣紙), kana (わし) and English (mulberry paper, conservation) are left for the language step.
+Reviewer note from the AI: This is a two-page essay with a clean tag tree: one H1, three H2s, paragraphs, a real numbered list (4 items with labels), and a table that continues from PDF 1 to PDF 2. veraPDF lists no failures a work order can fix. Korean, Han (韓紙, 宣紙) and kana (わし) passages are left for the separate language step. The table's header cells extract as doubled text ('나라 나라', '이름 이름', '주원료 주원료'), probably because the header row repeated at the page break shares the same tags. Please check that a screen reader speaks each header once. The 'NonStruct' elements are standard grouping tags and were left as they are.
 
 ### 3. Deferred by the Executor
 

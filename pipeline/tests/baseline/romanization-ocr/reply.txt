@@ -11,7 +11,7 @@
   },
   "artifacts": {
     "elements": [
-      {"obj": "68 0", "type": "Layout", "label": "page scan (cover)"},
+      {"obj": "68 0", "type": "Layout", "label": "cover page scan (text layer carries the cover text)"},
       {"obj": "75 0", "type": "Layout", "label": "page scan"},
       {"obj": "77 0", "type": "Layout", "label": "page scan"},
       {"obj": "81 0", "type": "Layout", "label": "blank page scan"},
@@ -62,74 +62,70 @@
       {"obj": "564 0", "type": "Layout", "label": "page scan"}
     ],
     "text_rules": [
-      {"label": "running head (Yale/Pinyin part)", "pages": [11, 26], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head (Pinyin/Wade-Giles part)", "pages": [29, 49], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head (odd pages, part 1)", "pages": [11, 26], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
       {"label": "running head (book title)", "pages": [12, 49], "regex": "Chinese Romanization Self-Study Guide", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head on contents continuation", "pages": [8, 8], "regex": "Contents", "band": "any", "type": "Pagination", "subtype": "Header"},
-      {"label": "page number viii", "pages": [9, 9], "regex": "viii", "band": "any", "type": "Pagination", "subtype": "Footer"},
-      {"label": "page number 21", "pages": [30, 30], "regex": "21", "band": "any", "type": "Pagination", "subtype": "Footer"}
+      {"label": "running head (odd pages, part 2)", "pages": [29, 49], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Contents", "pages": [8, 8], "regex": "Contents", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "roman page numbers", "pages": [7, 9], "regex": "vi|vii|viii", "band": "any", "type": "Pagination", "subtype": "Footer"}
     ]
   },
   "retype": [
-    {"obj": "76 0", "type": "P", "why": "half-title line, not a heading"},
+    {"obj": "76 0", "type": "P", "why": "half-title repeat"},
     {"obj": "86 0", "type": "P", "why": "author name on title page"},
-    {"obj": "92 0", "type": "P", "why": "logo wordmark on copyright page"},
-    {"obj": "93 0", "type": "P", "why": "logo wordmark on copyright page"},
+    {"obj": "92 0", "type": "P", "why": "publisher logo text"},
+    {"obj": "93 0", "type": "P", "why": "publisher logo text"},
     {"obj": "105 0", "type": "H2"},
-    {"obj": "110 0", "type": "P", "why": "contents entry"},
-    {"obj": "112 0", "type": "P", "why": "contents entry"},
+    {"obj": "110 0", "type": "P", "why": "contents entry, not a heading"},
+    {"obj": "112 0", "type": "P", "why": "contents entry, not a heading"},
     {"obj": "123 0", "type": "H2"},
-    {"obj": "130 0", "type": "P", "why": "repeat of the part title just above"},
+    {"obj": "130 0", "type": "P", "why": "repeat of the part title"},
     {"obj": "143 0", "type": "H3"},
-    {"obj": "165 0", "type": "P", "why": "running head"},
     {"obj": "179 0", "type": "H4"},
-    {"obj": "181 0", "type": "P", "why": "OCR junk"},
+    {"obj": "181 0", "type": "P", "why": "OCR fragment 'rem rem'"},
     {"obj": "255 0", "type": "H3"},
     {"obj": "262 0", "type": "H3"},
     {"obj": "271 0", "type": "H3"},
     {"obj": "295 0", "type": "H2"},
-    {"obj": "296 0", "type": "P", "why": "repeat of the part title just above"},
+    {"obj": "296 0", "type": "P", "why": "repeat of the part title"},
     {"obj": "298 0", "type": "H3"},
     {"obj": "300 0", "type": "H4"},
     {"obj": "302 0", "type": "H4"},
     {"obj": "313 0", "type": "H3"},
-    {"obj": "335 0", "type": "P", "why": "page number"},
+    {"obj": "335 0", "type": "P", "why": "page number tagged as heading"},
     {"obj": "364 0", "type": "P", "why": "table fragment"},
     {"obj": "367 0", "type": "P", "why": "table fragment"},
-    {"obj": "477 0", "type": "H4", "why": "real heading F. Differences within Wade-Giles System of Romanization"},
-    {"obj": "478 0", "type": "P", "why": "body paragraph tagged as heading"},
+    {"obj": "477 0", "type": "H4"},
+    {"obj": "478 0", "type": "P", "why": "run-on paragraph, not a heading"},
     {"obj": "482 0", "type": "H3"},
     {"obj": "506 0", "type": "H3"},
     {"obj": "523 0", "type": "H3"}
   ],
-  "actual_text": [
-    {"obj": "262 0", "text": "IV. OVERALL REVIEW EXERCISES‡"},
-    {"obj": "568 0", "text": "UNIVERSITY of"}
-  ],
   "flatten": [
-    {"obj": "155 0", "why": "table of syllables, not a list"},
-    {"obj": "160 0", "why": "table of syllables, not a list"},
-    {"obj": "167 0", "why": "table of syllables, not a list"},
-    {"obj": "168 0", "why": "table of syllables, not a list"},
-    {"obj": "177 0", "why": "table of syllables, not a list"},
-    {"obj": "178 0", "why": "table of syllables, not a list"},
-    {"obj": "2104 0", "why": "table of syllables, not a list"},
-    {"obj": "484 0", "why": "word grid, not a list"}
-  ],
-  "tables": [
-    {"obj": "324 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "325 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "326 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "327 0", "header_rows": 1, "header_cols": 1}
+    {"obj": "2069 0", "why": "column of contents page numbers, not a list"},
+    {"obj": "2439 0", "why": "column of contents page numbers, not a list"},
+    {"obj": "2441 0", "why": "column of contents page numbers, not a list"},
+    {"obj": "2443 0", "why": "column of contents page numbers, not a list"},
+    {"obj": "155 0", "why": "syllable table fragment, not a list"},
+    {"obj": "160 0", "why": "syllable table fragment, not a list"},
+    {"obj": "167 0", "why": "syllable table fragment, not a list"},
+    {"obj": "2104 0", "why": "syllable table fragment, not a list"},
+    {"obj": "168 0", "why": "syllable table fragment, not a list"},
+    {"obj": "177 0", "why": "syllable table fragment, not a list"},
+    {"obj": "178 0", "why": "syllable table fragment, not a list"},
+    {"obj": "2448 0", "why": "table header fragment, not a list"},
+    {"obj": "2450 0", "why": "table header fragment, not a list"},
+    {"obj": "2452 0", "why": "table header fragment, not a list"},
+    {"obj": "484 0", "why": "word table, not a list"}
   ],
   "alt": [
     {"obj": "567 0", "alt": "University of Hawaiʻi Press logo"},
     {"obj": "89 0", "alt": "University of Hawaiʻi Press logo"},
-    {"obj": "474 0", "alt": "hao⁴-ma³-erh"},
-    {"obj": "476 0", "alt": "shêng¹-êrh"}
+    {"obj": "474 0", "alt": "hao4-ma3-erh (Wade-Giles romanization, with tone numbers 4 and 3 raised)"},
+    {"obj": "476 0", "alt": "shêng1-êrh (Wade-Giles romanization, with tone number 1 raised)"}
   ],
   "ocr_words": {
     "5": "syūn",
+    "10": "Hawaiʻi",
     "11": "syūng",
     "15": "EXERCISES‡",
     "16": "üan",
@@ -139,44 +135,15 @@
     "24": "mǐ",
     "30": "lǜyèzi"
   },
+  "remove_empty_containers": true,
   "deferrals": [
-    {
-      "what": "Text layer quality of the whole book",
-      "why": "A scan OCR'd by Tesseract (about 52 suspect tokens per 1000). Tone marks, macrons, umlauts and superscript tone numbers in the Yale, Pinyin and Wade-Giles examples are often misread or lost, e.g. 'ü' read as 'u', and exercise blanks read as stray text. Worst pages: PDF 32, 15, 13, 48, 14, 19, 39, 47. A person should proof the text layer, or re-OCR it with a model that handles diacritics.",
-      "topic": "OCR and Text",
-      "pages": [13, 14, 15, 19, 32, 39, 47, 48]
-    },
-    {
-      "what": "Contents pages: nested lists, with headings and page numbers split into separate lists",
-      "why": "PDF 7–8 (printed 7–8) mix real headings, list items and page numbers in separate lists (obj 108 0, 2063 0, 2068 0, 2069 0, 2439 0, 2441 0, 2443 0, 111 0, 113 0, 117 0, 118 0). They need rebuilding as TOC/TOCI by hand. A few contents-entry headings were demoted to P.",
-      "topic": "Headings and Contents",
-      "pages": [7, 8]
-    },
-    {
-      "what": "Exercise and syllable material tagged as many lists",
-      "why": "About 150 lists on PDF 10–48 are exercise rows, answer rows, or grids of syllables. Many are not real lists (one item holding a whole exercise). Only the clearest were flattened. A person should review the rest, because the digest does not show which are real numbered lists.",
-      "topic": "Tables and Lists",
-      "pages": [10, 48]
-    },
-    {
-      "what": "Tables of syllables on PDF 29 (printed 29)",
-      "why": "Each of the four tables has only 2 rows by 2 columns, with all initials in one cell and all syllables in the other. Header rows and columns were declared, but the cells are not split into real rows and columns, so a screen reader cannot link a syllable to its initial and final. Other syllable grids on PDF 12–14 and 38–41 are untagged page-scan text and need the same work.",
-      "topic": "Tables and Lists",
-      "pages": [12, 13, 14, 29, 38, 39, 41]
-    },
-    {
-      "what": "Page numbers and some running heads",
-      "why": "Page numbers sit about 100 pt from the page bottom, outside the 60 pt bottom band. Superscript tone numbers in the same runs make a bare-number rule unsafe, so only PDF 9 and PDF 30 numbers were hidden. A person should hide the remaining page numbers. Running heads on PDF 41 and similar pages were not found as tagged runs.",
-      "topic": "Page Furniture",
-      "pages": [7, 49]
-    },
-    {
-      "what": "Reading order and structure of full-page scans",
-      "why": "Every page is a full-page scan image with the OCR text layer under it. The scan figures were artifacted and the text layer carries the content. A person should check that the text order follows the printed layout on the multi-column exercise pages (PDF 12–26, 29–49).",
-      "topic": "Reading Order",
-      "pages": [12, 49]
-    }
+    {"what": "OCR text layer quality: romanizations with tone marks, ü, tone numbers and the blanks/underlines of the exercises are often misread (e.g. 'Ian' for 'lan', 'b6' for 'bó', 'ou' as 'OU'). Only a few forms could be transcribed from the word sheet.", "why": "Suspect-token rate is about 52 per 1000; a person must proof the text layer, worst on PDF 32, 15, 13, 48, 14, 19, 39, 47.", "topic": "OCR and Text", "pages": [13, 14, 15, 19, 32, 39, 47, 48]},
+    {"what": "Page numbers (arabic, printed 1–40) tagged as text were not artifacted; one stray tagged line on PDF 49 reads '232 32 13 41'.", "why": "A digits-only rule would also hit the superscript tone numbers of the Wade-Giles syllables, and the numbers sit outside the bottom band, so a person should handle them.", "topic": "Page Furniture", "pages": [10, 49]},
+    {"what": "Contents (PDF 7–8, printed 7–8 as vi–vii) is tagged as nested lists whose items run entries together, not as TOC/TOCI.", "why": "The entry styles are generic L/LI, so the toc key cannot target them reliably; a person should rebuild the contents entries.", "topic": "Headings and Contents", "pages": [7, 8]},
+    {"what": "Syllable tables tagged as lists or paragraphs (PDF 12–14, 20–21, 38–39, 41) and the four real tables on PDF 29 (printed 29), whose rows each hold one merged cell for all columns.", "why": "Header and cell structure is unusable as tagged and cannot be fixed by header_rows/header_cols; the tables need retagging by a person. I left the exercise lists with numbered rows (PDF 15–26, 31–48) as lists.", "topic": "Tables and Lists", "pages": [12, 13, 14, 20, 21, 29, 38, 39, 41]},
+    {"what": "Reading order of the exercise pages, which have multi-column answer grids and blanks (PDF 15–26, 31–39, 42–49).", "why": "Rows and columns were tagged as long merged text runs (e.g. 'Exercise 3B. YR: dza tsai sou … Exercise 4A.'), so the order of the cells cannot be confirmed from the digest.", "topic": "Reading Order", "pages": [15, 26, 31, 39, 42, 49]},
+    {"what": "Every page was a full-page scan Figure; I artifacted them since the OCR text layer carries the content. The cover (PDF 1) is artifacted too, and its text is in the tagged text. Two tiny bitmaps on PDF 40 hold Wade-Giles words that OCR did not read; I gave them alt text.", "why": "A person should check that the cover and the two bitmaps (PDF 40) are acceptable this way.", "topic": "Figures and Alt Text", "pages": [1, 40]}
   ],
-  "notes_for_reviewer": "Scanned book: all 49 full-page scan Figures were artifacted (Layout), including the cover on PDF 1, whose text layer carries the title, author and press name. Re-check whether the cover should instead get alt text. Headings were retyped per element. H1 is the cover title (73 0). The two parts are H2, and their I–V sections are H3. Preface and Contents are H2. Duplicate part titles, half-title lines, running heads, and OCR junk tagged as headings were demoted to P. The OCR word list was transcribed only where the scan differs from the OCR text. Forms 3 (k'e) and 4/10 (Hawai'i, okina) were left alone because the crop does not clearly show a difference or the form may occur without the diacritic."
+  "notes_for_reviewer": "Scanned book (OCRmyPDF) with a full-page image on each of the 49 pages, so veraPDF 7.3-1 is addressed by artifacting the scans (type Layout), plus alt text on the two logos and the two small bitmaps. Headings were retyped per element because the automatic tagger gave inconsistent levels: one H1 (cover title), H2 for Contents, Preface and the two part titles, H3 for numbered sections I–V, H4 for lettered subsections. Page numbers are deferred because the running-head band cannot be reached by the executor's top/bottom bands (heads sit about 100 pt from the top), so the running-head rules use band 'any' with exact-text regexes."
 }
 ```

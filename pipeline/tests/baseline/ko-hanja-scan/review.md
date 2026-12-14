@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run December 13, 2026, at 10:51 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.044 ($0.022 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 14, 2026, at 1:42 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.044 ($0.022 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.5s · reuse saved reply 1.3s · apply 0.5s · verify 1.6s · total 5.0s
+Time: intake 0.1s · audit 1.1s · reuse saved reply 1.3s · apply 0.4s · verify 1.1s · total 4.0s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.1s · audit 1.5s · reuse saved reply 1.3s · apply 0.5s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 9 (5 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 10 (6 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
 **AI decisions:** 3 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** marked as tagged 1 · title shown in the window 1 · bookmarks built 1  
 **veraPDF (WCAG 2.2 machine checks):** 2 WCAG rules failing before (2 checks) → 0 after (0 checks) · 0 newly failing
@@ -37,8 +37,8 @@ Automated checks are evidence, not sign-off.
 | CJK page readings: a person who reads the language checked each page read by the AI: 2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
 | OCR text added where pages had none (checklist 3.1): 2 pages (skip mode, Tesseract 5.5.3, kor); cjk ocr: needs a person; ocr text looks like junk (see "Intake") | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
 | 2 CJK pages read by the AI (page readings, #119) | see §7 | [§7](#7-deferred-by-the-executor) |
-| The text layer of both pages is badly misrecognized. Hangul is garbled, and the Hanja (Chinese characters) i… | PDF 1, PDF 2 | [§6](#6-deferred-by-the-ai) |
-| … and 4 more | | §6 |
+| The OCR text layer on both pages is very poor. Hangul is garbled and word spaces are missing. Hanja appear t… | PDF 1, PDF 2 | [§6](#6-deferred-by-the-ai) |
+| … and 5 more | | §6 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -138,13 +138,14 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 
 ### 6. Deferred by the AI
 
-- **The text layer of both pages is badly misrecognized. Hangul is garbled, and the Hanja (Chinese characters) in the running text are read as symbols such as '※', '@', '\#' and digits.**: This is a scan with Tesseract OCR and a high suspect-token rate (about 52 per 1000). The text cannot be corrected here, and ActualText cannot be written without seeing the scan. The page images were not attached to the digest. The pages need re-OCR with a Korean + Hanja model or manual proofreading. [PDF 1, PDF 2]
-- **Document title. The current title is the file-name-like 'ko-hanja-scan'. The only heading text (H1 on PDF 1, printed 1) is OCR garble ('\00( 의 | 룬벗'), and there is no title page or catalog data.**: The real title cannot be determined from the digest. A person should read it from the scan and set it. The H1 text should be checked at the same time. [PDF 1]
-- **Stray fragments at the top of PDF 2 (printed 2): '녀', '도너', '(주', '8' are each tagged as a separate P.**: They are probably a garbled heading or a title with Hanja. Without the scan I cannot tell whether it is a heading or what it says. A person should check it and retype or merge it. [PDF 2]
-- **Each line of body text is tagged as its own P. This includes sentence fragments such as '였다.' and '있었다.' on PDF 1 (printed 1). The two pages are full-page scan images with no Figure tags.**: Merging the fragments into paragraphs and checking the reading order need the scan image. No tag-level merge is available in the work order. [PDF 1, PDF 2]
-- **veraPDF reports 2 failed rules that no work-order key can fix. The file has marked=false and no PDF/UA claim.**: The digest lists no actionable rules. A person should re-run the validator after the OCR is redone.
+- **The OCR text layer on both pages is very poor. Hangul is garbled and word spaces are missing. Hanja appear to have been read as symbols such as ※, @, \# and numerals. Examples: '뿌의쌀은', '구쑤이지나도', '$008', '2068'.**: The text cannot be corrected here, and ActualText or ocr_words cannot be used because the word list is empty and no word sheets were supplied. Someone needs to re-OCR with a Korean model that includes Hanja, or proofread against the scan. [PDF 1, PDF 2]
+- **The H1 on PDF 1 (printed 1) reads '\00( 의 | 룬벗' and is probably a garbled title. The real title cannot be read from the digest.**: Without the scan image I cannot confirm the title or the correct heading text. The H1 is kept as the only top-level heading. Someone should check it against the scan. [PDF 1]
+- **Document title is the file name ('ko-hanja-scan'). The real title cannot be read from the garbled OCR.**: A title taken from garbled text could be wrong. Someone should set the title from the page image. [PDF 1]
+- **veraPDF reports 2 failed rules, but none are listed in pdfua_check.rules with a work-order key. The file also has marked=false and no PDF/UA claim.**: The failures are not visible in the digest, so no decision can target them. Someone should rerun veraPDF and review the result.
+- **Short fragments at the top of PDF 2 (printed 2), '녀', '도너', '(주', '8', look like a vertical or marginal heading read as separate paragraphs. They may be misplaced text or part of a title.**: I cannot tell from the digest what they are or where they belong in the reading order. Someone should check them against the scan. [PDF 2]
+- **The body text is split into one paragraph per printed line, with varying font sizes (11–13 pt). Both pages are full-page scans.**: Merging lines into paragraphs is not available in the work order. Someone should decide whether it is needed after a better OCR pass. [PDF 1, PDF 2]
 
-Reviewer note from the AI: The file is a 2-page Korean scan with a poor OCR layer. The only structural change made is demoting the false H2 mid-sentence (obj 23 0) to P. The language is already 'ko'. I did not artifact the page scans, because the digest lists no Figure elements. The page images were not attached, so I made no decisions about the title, the garbled heading or the Hanja.
+Reviewer note from the AI: Scanned Korean text with a very poor OCR layer. The only structural change is demoting the false H2 on PDF 1 to a paragraph. The heading candidates are ordinary body lines with differing sizes, so none were promoted. Language 'ko' is already set. The document title and the H1 text need checking against the scan.
 
 ### 7. Deferred by the Executor
 

@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 13, 2026, at 10:45 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.180 ($0.0006 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 14, 2026, at 1:38 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.201 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 25.5s · reuse saved reply 1.6s · apply 24.3s · verify 36.9s · total 88.8s
+Time: intake 0.5s · audit 25.9s · reuse saved reply 1.3s · apply 15.6s · verify 27.3s · total 70.6s
 
 ## Overview
 
@@ -25,7 +25,7 @@ Time: intake 0.5s · audit 25.5s · reuse saved reply 1.6s · apply 24.3s · ver
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 24 (3 deferred by the AI · 18 deferred by the executor · 3 CHECK rows)  
-**AI decisions:** 33 in the work order, applied without review by a person  
+**AI decisions:** 25 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 61 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 checks) → 1 after (1 check) · 0 newly failing
 
@@ -64,7 +64,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 9 · H3 65 · H4 112 · H5 8 |
+| Headings: no skipped levels | OK | H1 1 · H2 74 · H3 113 · H4 8 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 11 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 11 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
@@ -95,17 +95,17 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro\x00 | Book cover: a large black teardrop shape filled with a network of glowing red and orange lava-like cracks, set against a green and white textured background. Title: The Value of Hawaiʻi 3, Hulihia, the Turning. Edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. |
-| PDF 5 (printed iv) | CC BY-NC-ND 4.0\x00 | Creative Commons BY-NC-ND 4.0 license logo |
-| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted\x00 | Painting “Makamalunohonaokalani” by Marilyn Kahalewai of an ahupuaʻa from mountains to sea: a stream runs down through forest and lo'i kalo terraces to a shore with thatched houses and a canoe hale, with canoes and swimmers in the bay. |
-| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent\x00 | Word cloud of the speakers' transcripts. The largest words are “Indigenous,” “people,” “system,” “agriculture,” “food,” “family,” “land,” “practices,” “Hawaiian,” and “knowledge.” |
-| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas\x00 | World map made of dots from climate sensors; dense dark clusters over eastern North America, Europe, India, East Asia and other populated regions show the extent of urbanism and higher temperatures. |
-| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head\x00 | Relief map of Oʻahu with military land-defense sites in red: Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy and Diamond Head, linked by lines of direct visibility, the railway gun route and the Diamond Head fire range. |
-| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower\x00 | Computer rendering comparing the underground Red Hill fuel tanks with Aloha Tower: a row of huge red tanks beside a row of small Aloha Tower models, each tank two to three times the size of the tower. |
-| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism\x00 | Two maps of Oʻahu side by side. At left, military land use (territory era) shows training areas and bases. At right, state land use (2020) shows agriculture and urban areas. The military training areas and bases overlap closely with urban areas. |
-| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs \x00 | Aerial map of Waikīkī proposing recovery of its hydrology: Mānoa-Pālolo marsh, Waikīkī kalo fields, Kapahulu linear wetland, Ala Wai wetland park, Makiki stream park, Kālia fens, Kālia dam and an oyster reef. Red arrows show stormwater inputs and blue arrows show clean water outputs. |
-| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030\x00 | Chart titled “Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy,” a vision for health policy that advances equity for Native Hawaiians and eliminates health disparities within one generation. Seven steps run from “millennia ago” to 2020–2030, each shown with a plant drawing from seed to tree to kukui nuts: cultural foundation, community cohesion, equity research and policy analyses, systems advocacy, legislative compliance and enforcement, investment for social determinants of health and disparate populations, and population strengthening. |
-| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features\x00 | Digital illustration by Haley Kailiehu, a vision map for a future Hāmākua. Mountains, a winding stream and waterfall, a large flowering tree, gardens, a meeting house, people, seabirds and whales run from upland to ocean under a rising sun. |
+| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro\x00 | Front cover of The Value of Hawaiʻi 3: Hulihia, the Turning, edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. A painting of a large black teardrop filled with a web of glowing red and orange cracks, like cooling lava, on a green and white swirled background. The title is printed in the upper part of the teardrop and the editors' names at the bottom. |
+| PDF 5 (printed iv) | CC BY-NC-ND 4.0\x00 | Creative Commons license logo: CC BY-NC-ND 4.0 (Attribution, NonCommercial, NoDerivatives). |
+| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted\x00 | Painting of an ahupuaʻa from mountain to sea: a stream runs down forested slopes through taro pondfields and gardens, past thatched houses on the sandy shore, to blue water where people paddle canoes and fish. |
+| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent\x00 | Word cloud made from the speakers' transcripts. The most prominent words are Indigenous, people, system, agriculture, food, land, practices, family, Hawaiian and knowledge, with many smaller words such as community, resources, values, health and relationships. |
+| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas\x00 | Dot-density world map built from climate sensor readings. Dense, dark clusters of dots appear over eastern North America, Europe, India, East Asia, parts of Africa and coastal South America, showing the extent of urbanism around the planet. |
+| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head\x00 | Relief map of Oʻahu with military land highlighted in red: Schofield Barracks in the central plain, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy and Diamond Head, with dotted lines marking the Railway Gun range, direct visibility and the Diamond Head fire range. |
+| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower\x00 | Computer rendering of a row of huge red underground fuel tanks next to a row of Aloha Tower models for scale. Each tank is two to three times as large as the tower. |
+| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism\x00 | Two maps of Oʻahu side by side. Left, military land use (Territory): training areas in gray and bases in black, covering much of the interior and the south shore. Right, state land use (2020): agriculture in gray and urban areas in black, concentrated along the south shore. The two patterns closely overlap, showing the link between the military and urbanism. |
+| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs \x00 | Aerial map of Waikīkī proposing recovery of its hydrology. Labeled features: Mānoa-Pālolo Marsh, Waikīkī Kalo Fields, Kapahulu Linear Wetland, Ala Wai Wetland Park, Makiki Stream Park, Kālia Fens, Kālia Dam and an oyster reef. Red arrows show stormwater inputs flowing in and cyan arrows show clean water outputs flowing to the sea. |
+| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030\x00 | Chart titled Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians and eliminate health disparities within one generation. Long description: seven columns run from past to 2030, each with a plant drawing that grows from a seed and roots to a sprout, leaves, a tree and fruit. 1. Millennia ago, Cultural foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. 2. 2010–2014, Community cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. 3. 2014, Equity research and policy analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. 4. 2015, Systems advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. 5. 2015–2019, Legislative compliance and enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. 6. 2019, Investment for SDOH and disparate populations: meaningful long-term investment by federal, state and local government is needed to uplift Native Hawaiians. 7. 2020–2030, Population strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing. |
+| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features\x00 | Colorful digital illustration of a vision for a future Hāmākua ahupuaʻa from mountain to sea: seabirds fly over a hillside with a flowering ʻōhiʻa tree, a stream and waterfall run down to the shore, terraced gardens and plants surround a gathering house where people sit, and whales and fish swim in the ocean. |
 
 ### 2. Headings
 
@@ -113,29 +113,18 @@ Heading levels by style (as applied):
 
 | Style | Level | How | Elements |
 |---|---|---|---:|
-| H3 | H5 | retype (standard tag) | 8 |
-| H2 | H4 | retype (standard tag) | 113 |
-| H1 | H3 | retype (standard tag) | 76 |
+| H1 | H2 | retype (standard tag) | 76 |
+| H2 | H3 | retype (standard tag) | 113 |
+| H3 | H4 | retype (standard tag) | 8 |
 
-### 3. Elements Retyped by the AI (13)
+### 3. Elements Retyped by the AI (2)
 
 Check each one is (or is not) a heading as decided.
 
 | Page | Text | Before | After |
 |---|---|---|---|
-| PDF 2 (printed i) | The Value of Hawaiʻi 3 | H1 | P |
-| PDF 3 (printed ii) | BIOGRAPHY MONOGRAPHS | H1 | P |
-| PDF 4 (printed iii) | The Value of Hawaiʻi 3 the Turning Hulihia, | H1 | H1 |
-| PDF 6 (printed v) | CONTENTS | H1 | H2 |
-| PDF 12 (printed xi) | ACKNOWLEDGMENTS | H1 | H2 |
-| PDF 14 (printed 1) | A Prayer, Lifting | H1 | H2 |
-| PDF 17 (printed 4) | Independence Kūʻokoʻa | H1 | H2 |
-| PDF 21 (printed 8) | Works Cited | H2 | H3 |
-| PDF 22 (printed 9) | Introduction | H1 | H2 |
-| PDF 26 (printed 13) | I Overlapping Emergencies— (Over)Turnings | H1 | H2 |
-| PDF 86 (printed 73) | II Resources and Values— Turning to Our Strengths | H1 | H2 |
-| PDF 152 (printed 139) | III Community Building— Turning Toward Each Other | H1 | H2 |
-| PDF 232 (printed 219) | IV Emerging Futures— Turning Anew | H1 | H2 |
+| PDF 2 (printed i) | The Value of Hawaiʻi 3 | H1 | H1 |
+| PDF 4 (printed iii) | The Value of Hawaiʻi 3 the Turning Hulihia, | H1 | P |
 
 ### 4. Links Whose Description Was Only a URL (62)
 
@@ -237,11 +226,11 @@ Each item is something to look at, not a proven failure.
 
 ### 9. Deferred by the AI
 
-- **Title-page title text reads out of order (“The Value of Hawaiʻi 3 the Turning Hulihia,”), and the chapter title on PDF 295 (printed 282) starts “of Abundance from a Future Hāmākua 2120 A Moʻolelo”, with part of the title apparently split across elements. Several other chapter titles run title and subtitle together.**: A person should check the heading text and order against the page. I did not use ActualText because the printed order could not be confirmed from the digest. [PDF 4 (printed iii), PDF 295 (printed 282)]
-- **Heading levels were set by style, with a few per-element fixes: Parts H2, chapters H3, subheads H4. Front-matter essays are H2.**: The publisher used the same style for parts and chapters, so only the four part titles and the front essays could be separated safely. A reviewer should confirm the outline.
-- **veraPDF reports 2 failed rules that the digest does not list as fixable by a work-order key.**: No rule details or target objects were given, so a person must run veraPDF and address them.
+- **Title-page heading text is in a scrambled order**: The element on the title page extracts as 'The Value of Hawaiʻi 3 the Turning Hulihia,' although the page prints 'Hulihia, the Turning'. It was demoted to a paragraph, but a person should check how its text reads to a screen reader. [PDF 4 (printed iii)]
+- **Contents section also holds the Acknowledgments page**: The reading-order map shows a single Sect spanning PDF 6–12 (printed v–xi) that starts with CONTENTS, so the ACKNOWLEDGMENTS heading on PDF 12 sits inside the contents container. A person should check whether it needs its own section. [PDF 6 (printed v), PDF 12 (printed xi)]
+- **veraPDF reports 2 failed rules that no work-order key can fix**: The check lists no actionable rules, but two rules still fail. A person should review the full veraPDF report.
 
-Reviewer note from the AI: Existing figure alt texts all contained a stray NUL character; they have been replaced. The rolemap is ordered H3, H2, H1 to avoid cascading retypes; if the executor cascades, check the heading levels. The TOC is already tagged (TOC/TOCI with Lbl/Reference) and was left as is. Hawaiian and other-language passages are left for the language step.
+Reviewer note from the AI: The publisher's InDesign tagging was kept. All 76 H1-styled titles (parts, chapters and front-matter titles) are remapped to H2, the H2 styles (sections, Works Cited and Note) to H3, and the H3 styles to H4. The half-title on PDF 2 (printed i) is the only H1. All 11 figures had alt text ending in a NUL character, so each was rewritten without it; the existing alt text was kept where it was good and expanded where it was thin. The remaining pdfua_check failures are not listed in the digest. Poems and quoted passages in Hawaiian, Marshallese, Chamorro and Pidgin are left for the language step. The six bulleted lists are real lists and were left as they are. Figure captions are plain paragraphs, not styled captions, so they were not retagged.
 
 ### 10. Deferred by the Executor
 
@@ -321,13 +310,11 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| heading: standard tag H3 → H5 (retyped) | 8 |
-| heading: standard tag H2 → H4 (retyped) | 113 |
-| heading: standard tag H1 → H3 (retyped) | 76 |
+| heading: standard tag H1 → H2 (retyped) | 76 |
+| heading: standard tag H2 → H3 (retyped) | 113 |
+| heading: standard tag H3 → H4 (retyped) | 8 |
 | retype → H1 | 1 |
-| retype → P | 2 |
-| retype → H2 | 9 |
-| retype → H3 | 1 |
+| retype → P | 1 |
 | figure: alt text | 11 |
 | links: /Contents set | 186 |
 | links: joined existing Link | 186 |

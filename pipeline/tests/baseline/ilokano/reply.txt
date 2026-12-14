@@ -10,8 +10,8 @@
     "display_doc_title": true
   },
   "retype": [
-    {"obj": "150 0", "type": "P", "why": "copyright notice, not a heading"},
-    {"obj": "151 0", "type": "H2", "why": "front matter title"},
+    {"obj": "150 0", "type": "P", "why": "copyright line, not a heading"},
+    {"obj": "151 0", "type": "H2", "why": "front-matter title under the single H1"},
     {"obj": "155 0", "type": "H2"},
     {"obj": "162 0", "type": "H2"},
     {"obj": "165 0", "type": "H2"},
@@ -29,7 +29,7 @@
     {"obj": "166 0", "why": "numbered section paragraphs (2.0, 2.1), not a list"},
     {"obj": "224 0", "why": "numbered section paragraphs (2.7, 2.8), not a list"},
     {"obj": "231 0", "why": "numbered section paragraphs (3.0, 3.1), not a list"},
-    {"obj": "248 0", "why": "numbered section paragraphs (4.0, 4.1), not a list"},
+    {"obj": "248 0", "why": "numbered section paragraphs (4.0 to 4.2), not a list"},
     {"obj": "290 0", "why": "numbered section paragraphs (5.1.5, 5.1.6), not a list"},
     {"obj": "357 0", "why": "numbered section paragraphs (5.8.2, 5.8.3), not a list"},
     {"obj": "388 0", "why": "numbered section paragraphs (6.4, 6.5), not a list"},
@@ -39,38 +39,38 @@
     {"obj": "493 0", "why": "numbered section paragraphs (10.2.2, 10.3), not a list"}
   ],
   "alt": [
-    {"obj": "135 0", "alt": "Front cover of Ilokano Reference Grammar by Ernesto Constantino. The University of Hawaiʻi Press logo sits at the top of a tan upper half. The author's name is printed below it. The title ILOKANO REFERENCE GRAMMAR appears in white capitals on a black lower half.", "confidence": 0.9},
-    {"obj": "141 0", "alt": "University of Hawaiʻi Press Open Access logo", "confidence": 0.95},
-    {"obj": "142 0", "alt": "Humanities Open Book Program logo, with the National Endowment for the Humanities and Andrew W. Mellon Foundation marks", "confidence": 0.9},
-    {"obj": "145 0", "alt": "Creative Commons license icons: Attribution, NonCommercial, ShareAlike (CC BY-NC-SA)", "confidence": 0.95}
+    {"obj": "135 0", "alt": "Book cover: University of Hawaiʻi Press logo on a tan panel at the top; below it the author's name, Ernesto Constantino, and the title, Ilokano Reference Grammar, in white capitals on a black band."},
+    {"obj": "141 0", "alt": "University of Hawaiʻi Press Open Access logo"},
+    {"obj": "142 0", "alt": "Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation)"},
+    {"obj": "145 0", "alt": "Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo"}
   ],
   "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "The OCR text layer is poor (about 393 suspect tokens per 1000). Running-head text at page tops is garbled, for example \"#hapter\", \"senten#es.\", \"#ausat#e\". Accented Ilokano vowels may also be misread.",
-      "why": "OCR text cannot be changed here. A person should check or re-OCR the text layer. The \"repeated_lines\" entries look like ordinary first words of body lines rather than real running heads, so no artifact rules were made.",
+      "what": "Poor OCR text layer: many garbled tokens (for example 'CHAPTER' read as '#hapter', 'sentences' as 'senten#es') and diacritics in Ilokano examples may be misread.",
+      "why": "The text layer comes from OCR and is not reliable (about 393 suspect tokens per 1000). Text cannot be changed here. A person should compare it with the page images, especially the worst pages (PDF 47, 44, 42, 37, 34, 31, 21, 18).",
       "topic": "OCR and Text",
-      "pages": [10, 49]
+      "pages": [18, 21, 31, 34, 37, 42, 44, 47]
     },
     {
-      "what": "Chapter title blocks look split or out of order. For example, the page_map shows \"CHAPTER 3\" on PDF 15 (printed 15) but \"PARTS OF SPEECH\" on PDF 17 (printed 17). The same happens for chapters 4 to 11 (PDF 18/19, 31/33, 34/35, 42/43, 44/45, 47/49).",
-      "why": "The digest does not show clearly whether this is a reading-order fault or just the page_map's first-line listing. A person should check the order of the chapter-opening pages.",
+      "what": "Chapter title lines appear on different PDF pages than their heading tags, and the first-line list in page_map looks irregular.",
+      "why": "For example, 'CHAPTER 3' is tagged on PDF 15 but 'PARTS OF SPEECH' is the first line on PDF 17, and 'OTHER SYNTACTIC CONSTRUCTIONS' is the first line on PDF 49 while its heading is on PDF 47. The digest shows no reading-order container to move with certainty, so a person should check the reading order of these pages.",
       "topic": "Reading Order",
-      "pages": [15, 17, 18, 19, 31, 33, 34, 35, 42, 43, 44, 45, 47, 49]
+      "pages": [15, 16, 17, 18, 19, 47, 48, 49]
     },
     {
-      "what": "The tags use L/LI for numbered sections and example sentences. Single-item lists are flattened by the executor, and the section-paragraph lists listed under flatten were flattened here. The lettered definitions and numbered example lists were kept as lists.",
-      "why": "A person should confirm that the remaining lists are real lists and that the example sentences read well.",
-      "topic": "Tables and Lists",
-      "pages": [14, 15, 16, 19, 22, 23, 24, 25, 27, 28, 29, 31, 32, 34, 35, 36, 38, 39, 40, 41, 43, 44, 45, 46, 47, 48, 49]
-    },
-    {
-      "what": "Page labels in the digest equal the PDF page numbers, but the printed folios differ. For example, the contents page says Preface is on page vi and Introduction on page 1. The contents link targets should be checked.",
-      "why": "The printed numbering cannot be verified from the digest.",
-      "topic": "Links",
+      "what": "Contents page: entries are an L/LI list with links, and the printed page numbers (Preface vi, 1. Introduction 1 …) do not match the PDF pages.",
+      "why": "The list was left as a list rather than converted to TOC/TOCI, and the link targets should be checked by a person. The printed numbers differ from the PDF page numbers (the preface is on PDF 7, chapter 1 on PDF 8).",
+      "topic": "Headings and Contents",
       "pages": [6]
+    },
+    {
+      "what": "Example sentence lists such as '(1) Siák ni Pédro. ‘I am Peter.’' were kept as lists.",
+      "why": "They are numbered examples. Some lists split across page breaks or contain run-in text, so a person should check that list boundaries are right.",
+      "topic": "Tables and Lists",
+      "pages": [22, 23, 24, 25, 27, 28, 29, 31, 32, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
     }
   ],
-  "notes_for_reviewer": "Only the book title (137 0) stays H1. The front-matter and chapter titles are H2, and the copyright line was demoted from H2 to P. The cover (PDF 1) is kept as a figure with alt text because this is not a scanned page image of text. The contents list (153 0) was left as an existing L/LI structure."
+  "notes_for_reviewer": "The single H1 is the title on PDF 3. The Contents, Preface and every chapter title are H2, and the copyright line on PDF 5 was demoted from H2 to P. The four figures are the cover and three publisher/funder/license logos on PDF 4. Running heads were not artifacted: the repeated_lines entries are garbled first lines of body text, not true running heads. Passages in Ilokano are left for the language step."
 }
 ```

@@ -12,18 +12,10 @@
       "title_rows": 0,
       "header_rows": 1,
       "header_cols": 0,
-      "why": "Row 0 holds the column names (나라, 이름, 주원료). The caption 종이의 이름 is already a Caption inside the table, so there is no title row.",
+      "why": "Row 0 holds the column names (나라, 이름, 주원료) and is already tagged TH. The title '종이의 이름' is already a Caption element inside the table. The header repeats at the top of PDF 2 after a page break.",
       "confidence": 0.85
     }
   ],
-  "deferrals": [
-    {
-      "what": "The table 종이의 이름 runs across PDF 1–2. Its header cells read with doubled text (\"나라 나라\", \"이름 이름\", \"주원료 주원료\").",
-      "why": "The header row is probably repeated at the top of PDF 2 and merged into the same TH cells, so a screen reader may speak each header twice. A person should check the cell content in Acrobat; I cannot tell from the digest alone how it is tagged.",
-      "topic": "Tables and Lists",
-      "pages": [1, 2]
-    }
-  ],
-  "notes_for_reviewer": "The tag tree is already sound: one H1, three H2s, a real numbered list (L/LI/Lbl) and a table with a caption. The heading levels were left as they are. The NonStruct elements wrap the same text as the tags around them and were left alone. No figures, links, running heads or orphan content were found. The Korean passages mixing Han characters (文房四友, 朝鮮, 千年, 宣紙), kana (わし) and English (mulberry paper, conservation) are left for the language step."
+  "notes_for_reviewer": "This is a two-page essay with a clean tag tree: one H1, three H2s, paragraphs, a real numbered list (4 items with labels), and a table that continues from PDF 1 to PDF 2. veraPDF lists no failures a work order can fix. Korean, Han (韓紙, 宣紙) and kana (わし) passages are left for the separate language step. The table's header cells extract as doubled text ('나라 나라', '이름 이름', '주원료 주원료'), probably because the header row repeated at the page break shares the same tags. Please check that a screen reader speaks each header once. The 'NonStruct' elements are standard grouping tags and were left as they are."
 }
 ```

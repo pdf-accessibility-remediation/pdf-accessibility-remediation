@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 13, 2026, at 10:46 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.221 ($0.0008 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 14, 2026, at 1:39 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.229 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 40.9s · reuse saved reply 1.5s · apply 50.8s · verify 45.1s · total 139.4s
+Time: intake 1.1s · audit 26.0s · reuse saved reply 1.4s · apply 39.9s · verify 37.3s · total 105.7s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 1.1s · audit 40.9s · reuse saved reply 1.5s · apply 50.8s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 18 (9 deferred by the AI · 1 deferred by the executor · 8 CHECK rows)  
-**AI decisions:** 94 in the work order, applied without review by a person  
+**Needs a person:** 16 (7 deferred by the AI · 1 deferred by the executor · 8 CHECK rows)  
+**AI decisions:** 117 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 3 WCAG rules failing before (104 checks) → 0 after (0 checks) · 0 newly failing
 
@@ -38,7 +38,7 @@ Automated checks are evidence, not sign-off.
 | No link whose only text is a URL: 1: PDF 5 (printed iv) | PDF 5 (printed iv) | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Every link tied to its text and described: 1 unresolved · 0 without description · 0 pointing to no annotation | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | No link nested inside another: 11 | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| … and 13 more | | §7, §14, §15, §16 |
+| … and 11 more | | §7, §14, §15, §16 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -66,7 +66,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No link nested inside another | **CHECK** | 11 |
 | Headings: no skipped levels | OK | H1 1 · H2 15 · H3 40 · H4 5 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
-| Figures: none with empty or placeholder alt | OK | 38 figures, 0 placeholder |
+| Figures: none with empty or placeholder alt | OK | 15 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 60 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 16 bookmarks |
 | Model reply held one work order | OK | one |
@@ -78,13 +78,13 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 67 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | **CHECK** | 7 read-aloud characters with private-use codes (U+F068: 7) on 7 pages |
-| Title and language set | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" · en-US |
+| Title and language set | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" · en-GB |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 3 WCAG rules failed (104 checks) → after: 0 WCAG rules failed (0 checks) · 1 PDF/UA-only rules not counted (listed under "veraPDF") |
 | veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 1 still failing · 0 newly failing |
-| Alt text: none like a file name or repeated on many figures (1.1.1) | **CHECK** | 13 of 38 figures flagged |
+| Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 15 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
-| Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 279 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 7 sections and blocks |
+| Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 1 of 279 pages flagged |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 6 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
@@ -95,21 +95,21 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed COVER) | Couverture | Book cover of Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam, by Edyta Roszko. A blue wooden fishing boat decorated with flags, balloons, a red banner and a portrait, flying the Vietnamese flag, crosses calm water in front of a green hillside. |
-| PDF 5 (printed iv) | Illustrations | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
-| PDF 20 (printed xix) | Map of the field sites of Sa Huỳnh and Lý Sơn. | Map 1: Field sites of Sa Huỳnh and Lý Sơn. Map of the central Vietnamese coast and the South China Sea, showing Vietnam with neighbouring China, Laos, Thailand and Cambodia, Hanoi, Phnom Penh, Hainan, the Paracel Islands, Lý Sơn Island and Sa Huỳnh (Phổ Thạnh commune). |
-| PDF 21 (printed xx) | Map of the religious sites in Sa Huỳnh in Quảng Ngãi Province in Central Vietnam.\x00 | Map 2: Religious sites in Sa Huỳnh (Phổ Thạnh commune), Quảng Ngãi Province, Central Vietnam. Map of the coastal commune showing the villages by main income source (salt-making, fishing, agriculture, forestry) and twelve numbered sacred places and temples, such as the Quan Âm statue, Whale Spirit temples and Thiên Ya Na temple, clustered along the coast near the railway and road. A legend lists the numbered sites. |
-| PDF 22 (printed xxi) | Map of the religious sites in An Hải Commune on Lý Sơn Island.\x00 | Map 3: Religious sites in An Hải Commune, Lý Sơn Island. Non-scaled sketch map showing An Hải commune with fields, forest, a volcanic mountain with crater, the built-up East and West Villages and the beach, and seventeen numbered sacred places such as temples, pagodas, a cemetery and a palace. A legend lists the sites. |
-| PDF 23 (printed xxii) | Map of the religious sites in An Vĩnh Commune on Lý Sơn Island.\x00 | Map 4: Religious sites in An Vĩnh Commune, Lý Sơn Island. Non-scaled sketch map showing An Vĩnh commune with pasture, fields, beach and built area, the harbour, West Village and East Village, and twenty-three numbered sacred places such as temples, pagodas, the Village Founders shrine and a communal house (đình). A legend lists the sites. |
-| PDF 25 (printed xxiv) | Photo of a wooden statue recovered by fishermen from the South China Sea.  | Black-and-white photo of two men crouching beside a chain-link fence, behind which the wooden statue recovered from the South China Sea sits in a small shrine under an umbrella among potted plants. |
-| PDF 53 (printed 28) | View of Sa Huỳnh in Central Vietnam.\x00 | Black-and-white view from a hillside of Sa Huỳnh: rice fields and houses along a curved beach, a bay and a forested headland. |
-| PDF 79 (printed 54) | Photo of an altar in the yard of a house for the Earth Spirit in Sa Huỳnh.\x00 | Black-and-white photo of an altar in the yard of a house for the Earth Spirit in Sa Huỳnh: a concrete pillar topped by a small box-like shrine with offerings, in front of a fence and palm trees. |
-| PDF 105 (printed 80) | Photo of a procession in honour of the village’s founders in An Hải Village in Lý Sơn.\x00 | Black-and-white photo of a procession in honour of the village's founders in An Hải Village, Lý Sơn: men in traditional dark robes and headdresses carry a ceremonial palanquin in front of a village communal house. |
-| PDF 131 (printed 106) | Photo of the head of the fishing community worshipping Quan Âm in Sa Huỳnh.\x00 | Black-and-white photo of the head of the fishing community worshipping Quan Âm in Sa Huỳnh: a white statue of Quan Âm on a stepped platform beside the water, framed by trees and a stone balustrade. |
-| PDF 151 (printed 126) | Photo of the Paracel Memorial erected by Quảng Ngãi Province on Lý Sơn Island.\x00 | Black-and-white photo of the Paracel (Hoàng Sa) Memorial on Lý Sơn Island: a large stone monument with sculpted figures of soldiers in front of a temple-style building on a paved square. |
-| PDF 154 (printed 129) | Imaginary map of Vietnam’s land and the sea with Lý Sơn in the middle.\x00 | Imaginary map of Vietnam's land and the sea with Lý Sơn in the middle. A circular map with Vietnam as a dark silhouette, a star marking Lý Sơn Island off the central coast, and the Paracel Islands and Spratly Islands shown as small dots out in the sea to the east. |
-| PDF 185 (printed 160) | Photo of women on the way to Thiên Y A Na temple in Sa Huỳnh.\x00 | Black-and-white photo of women on the way to the Thiên Y A Na temple in Sa Huỳnh: several women walk across a sandy beach carrying flowers and bags, with boats and a harbour behind them. |
-| PDF 221 (printed 196) | Photo of monks, cadres and fishers during the ‘Celebration for the Peace of the Paracels and Spratlys’ in Lý Sơn Island.\x00 | Black-and-white photo of monks, cadres and fishers during the 'Celebration for the Peace of the Paracels and Spratlys' on Lý Sơn Island: monks in robes and local officials stand around an altar with offerings, while a crowd looks on and a microphone is held in the foreground. |
+| PDF 1 (printed COVER) | Couverture | Book cover: a colourful blue-hulled fishing boat with a Vietnamese flag, banners and a portrait on its deck sails in a river mouth below green hills. The title 'Fishers, Monks and Cadres', the subtitle 'Navigating State, Religion and the South China Sea in Central Vietnam' and the author's name, Edyta Roszko, appear above and below. |
+| PDF 5 (printed iv) | Illustrations | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) licence logo |
+| PDF 20 (printed xix) | Map of the field sites of Sa Huỳnh and Lý Sơn. | Map of the field sites of Sa Huỳnh and Lý Sơn. It shows the coast of central Vietnam on the South China Sea, with Hanoi in the north, Phnom Penh in the south, Sa Huỳnh (Phổ Thạnh commune) on the coast, Lý Sơn Island just offshore, and Hainan and the Paracel Islands to the east. China, Laos, Thailand and Cambodia are the neighbouring countries. |
+| PDF 21 (printed xx) | Map of the religious sites in Sa Huỳnh in Quảng Ngãi Province in Central Vietnam.\x00 | Map of the religious sites in Sa Huỳnh (Phổ Thạnh commune), Quảng Ngãi Province, Central Vietnam. Villages along the coast are marked by main income source (salt-making, fishing, agriculture, forestry). Long description: twelve numbered sacred places and temples, including Thanh Minh temple, Quan Âm statue, Whale Spirit temples, Thủy Long palace and Thiên Ya Na temple, cluster near the shore around Thạch By and La Vân, with the railway and road running north–south and hills to the west. The South China Sea lies to the east. |
+| PDF 22 (printed xxi) | Map of the religious sites in An Hải Commune on Lý Sơn Island.\x00 | Sketch map of the religious sites in An Hải Commune on Lý Sơn Island. Long description: the map shows fields, forest, a volcanic mountain with crater, built areas in East Village and West Village, and seventeen numbered sacred places, including the Seafaring Deity temple, Hang pagoda, Từ Quang pagoda, Thiên Y A Na temples, a Whale Spirit temple, a cemetery and Tam Toà palace, mostly along the southern and eastern shore. Commune An Vĩnh lies to the west. |
+| PDF 23 (printed xxii) | Map of the religious sites in An Vĩnh Commune on Lý Sơn Island.\x00 | Sketch map of the religious sites in An Vĩnh Commune on Lý Sơn Island. Long description: the map shows pasture, fields, beach and built areas, West Village and East Village along the south-western coast, a harbour, and twenty-three numbered sacred places, including pagodas, Whale Spirit temples, Thiên Y A Na temple, the Village Founders shrine and Lady Roi temple, mostly along the shore. Commune An Hải lies to the east. |
+| PDF 25 (printed xxiv) | Photo of a wooden statue recovered by fishermen from the South China Sea.  | Black-and-white photo of two men squatting beside a small shrine in a garden, looking at a wooden statue recovered by fishermen from the South China Sea. The statue sits behind a wire fence under a checked umbrella. |
+| PDF 53 (printed 28) | View of Sa Huỳnh in Central Vietnam.\x00 | Black-and-white view from a hillside over rice fields and the coastal town of Sa Huỳnh toward a curved sandy bay and a headland on the South China Sea. |
+| PDF 79 (printed 54) | Photo of an altar in the yard of a house for the Earth Spirit in Sa Huỳnh.\x00 | Black-and-white photo of a small roadside altar for the Earth Spirit in Sa Huỳnh: a concrete pillar topped by a platform that holds an old television casing, with an incense holder and a cup inside it, set before a fence, palms and a rice field. |
+| PDF 105 (printed 80) | Photo of a procession in honour of the village’s founders in An Hải Village in Lý Sơn.\x00 | Black-and-white photo of a procession in honour of the village's founders in An Hải Village on Lý Sơn. Men in dark traditional robes and hats carry a small ornate shrine and a table of offerings in front of a tiled-roof communal house. |
+| PDF 131 (printed 106) | Photo of the head of the fishing community worshipping Quan Âm in Sa Huỳnh.\x00 | Black-and-white photo of the white Quan Âm statue on a stepped platform beside the water in Sa Huỳnh, framed by trees and a low balustrade. It is the place where the head of the fishing community worships Quan Âm. |
+| PDF 151 (printed 126) | Photo of the Paracel Memorial erected by Quảng Ngãi Province on Lý Sơn Island.\x00 | Black-and-white photo of the Paracel (Hoàng Sa) Memorial erected by Quảng Ngãi Province on Lý Sơn Island: a large stone monument with a sculpted group of three figures, standing on a paved square in front of a tiled-roof building. |
+| PDF 154 (printed 129) | Imaginary map of Vietnam’s land and the sea with Lý Sơn in the middle.\x00 | Imaginary map of Vietnam's land and sea with Lý Sơn in the middle. A dark silhouette of Vietnam inside a circle shows Lý Sơn Island marked with a star on the central coast, the Paracel Islands to the east and the Spratly Islands to the south-east. |
+| PDF 185 (printed 160) | Photo of women on the way to Thiên Y A Na temple in Sa Huỳnh.\x00 | Black-and-white photo of four women walking along a sandy riverbank toward the camera on their way to the Thiên Y A Na temple in Sa Huỳnh. One carries a bunch of flowers, and boats are moored behind them. |
+| PDF 221 (printed 196) | Photo of monks, cadres and fishers during the ‘Celebration for the Peace of the Paracels and Spratlys’ in Lý Sơn Island.\x00 | Black-and-white photo of the 'Celebration for the Peace of the Paracels and Spratlys' on Lý Sơn Island. Buddhist monks in robes stand around an altar with offerings, a man in a white shirt hands over papers, and a monk holds a microphone while onlookers watch. |
 
 ### 2. Figures That Kept Their Existing Alt Text (23)
 
@@ -147,9 +147,9 @@ Heading levels by style (as applied):
 
 | Style | Level | How | Elements |
 |---|---|---|---:|
-| Artifact | Div | RoleMap (added: the style had no mapping) | 1 |
+| Artifact | Span | RoleMap (added: the style had no mapping) | 1 |
 
-### 4. Elements Retyped by the AI (61)
+### 4. Elements Retyped by the AI (84)
 
 Check each one is (or is not) a heading as decided.
 
@@ -216,6 +216,29 @@ Check each one is (or is not) a heading as decided.
 | PDF 242 (printed 217) | Unpublished Manuscripts | P | H3 |
 | PDF 242 (printed 217) | Published sources cited in Vietnamese | P | H3 |
 | PDF 266 (printed 241) | Index | P | H2 |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
+| page: not on this tag | (no text) | (no style) | Span |
 
 ### 5. Text a Screen Reader Could Not Reach (before this run)
 
@@ -239,16 +262,16 @@ The pipeline changes no other font: it never embeds one, replaces a visible one,
 
 Real content that was marked but in no tag, now read in page order after the last tagged block on its page. Listen through these pages:
 
-- PDF 8 (printed vii) ("contents chapter number label"): 1 runs → 1 paragraphs, starting "1."
+- PDF 8 (printed vii) ("contents list number"): 1 runs → 1 paragraphs, starting "1."
 - PDF 18 (printed xvii) ("glossary terms and definitions"): 30 runs → 16 paragraphs, starting "và Du Lịch"
 - PDF 19 (printed xviii) ("glossary terms and definitions"): 8 runs → 3 paragraphs, starting "Giáo Hội Phật Giáo Việt"
-- PDF 54 (printed 29) ("footnote text, chapter 1"): 2 runs → 1 paragraphs, starting "In 1909, the French scholar M. Vinet identified jar burials, pottery, and other objects with…"
-- PDF 86 (printed 61) ("footnote text, chapter 2"): 4 runs → 1 paragraphs, starting "Scott speaks of any state, not just authoritarian or socialist ones, and his argument thus remains…"
-- PDF 94 (printed 69) ("footnote text, chapter 2"): 2 runs → 1 paragraphs, starting "According to the Ministry of Culture, by 1996 a total of 1,860 ‘historical and cultural monuments’…"
-- PDF 112 (printed 87) ("footnote text, chapter 3"): 2 runs → 1 paragraphs, starting "In many cases, villages founded by northern migrants in central Vietnam were named after their…"
-- PDF 178 (printed 153) ("footnote text, chapter 5"): 2 runs → 1 paragraphs, starting "According to Murray (1987), piracy emerged in the South China Sea only in the late eighteenth…"
-- PDF 198 (printed 173) ("footnote text, chapter 6"): 2 runs → 1 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
-- PDF 209 (printed 184) ("footnote text, chapter 6"): 2 runs → 2 paragraphs, starting "For a good discussion of lộc, see Soucy (2012)."
+- PDF 54 (printed 29) ("chapter note text"): 2 runs → 1 paragraphs, starting "In 1909, the French scholar M. Vinet identified jar burials, pottery, and other objects with…"
+- PDF 86 (printed 61) ("chapter note text"): 4 runs → 1 paragraphs, starting "Scott speaks of any state, not just authoritarian or socialist ones, and his argument thus remains…"
+- PDF 94 (printed 69) ("chapter note text"): 2 runs → 1 paragraphs, starting "According to the Ministry of Culture, by 1996 a total of 1,860 ‘historical and cultural monuments’…"
+- PDF 112 (printed 87) ("chapter note text"): 2 runs → 1 paragraphs, starting "In many cases, villages founded by northern migrants in central Vietnam were named after their…"
+- PDF 178 (printed 153) ("chapter note text"): 2 runs → 1 paragraphs, starting "According to Murray (1987), piracy emerged in the South China Sea only in the late eighteenth…"
+- PDF 198 (printed 173) ("chapter note text"): 2 runs → 1 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
+- PDF 209 (printed 184) ("chapter note text"): 2 runs → 2 paragraphs, starting "For a good discussion of lộc, see Soucy (2012)."
 
 ### 9. Links Whose Description Was Only a URL (12, and 4 addresses that look broken)
 
@@ -316,33 +339,19 @@ PDF/UA-only, not required for WCAG (not counted):
 
 Each item is something to look at, not a proven failure.
 
-- 1.1.1 PDF 4 (printed iii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 8 (printed vii): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 54 (printed 29): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 54 (printed 29): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 86 (printed 61): alt text "Illustrations": the same alt text on 13 figures
-- 1.1.1 PDF 86 (printed 61): alt text "Illustrations": the same alt text on 13 figures
+- 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 8 (printed vii) (2 jumps)
 
 ### 15. Deferred by the AI
 
-- **Chapter 4 title is split over four paragraphs ('Discipline, Purification, / and Indiscipline among / State Agents, Religious / Modernizers, and Fishers'). Only the first line (11762 0) is made H2.**: Styles are all plain P, so the lines cannot be merged by style. A person should join the four lines into one heading. [PDF 132 (printed 107)]
-- **Headings not in heading_candidates were not retyped: the 'List of Illustrations' title, the 'Maps' and 'Figures' sub-heads (PDF 9), 'TERMS FOR ORGANIZATIONS' (PDF 19), the chapter-number labels ('CHAPTER n', 'INTRODUCTION'), 'Published Sources cited in Western languages' (PDF 220), and unlisted sub-headings such as 'Ancestors and ghosts of Lý Sơn' (PDF 145) and 'A local heroine or ghostly spirit?' (PDF 154).**: They are not in the digest as headings or candidates, so their levels cannot be set by obj. The 'CHAPTER n' labels should be folded into their chapter titles. [PDF 9 (printed viii), PDF 19 (printed xviii), PDF 26 (printed 1), PDF 29 (printed 4), PDF 55 (printed 30), PDF 81 (printed 56), PDF 107 (printed 82), PDF 127 (printed 102), PDF 145 (printed 120), PDF 154 (printed 129), PDF 161 (printed 136), PDF 220 (printed 195)]
-- **Contents entries are broken: some titles wrap onto a second line and become separate entries without a page number ('Between Land and Sea: … among', 'Religious sites in Sa Huỳnh …'), one is garbled ('n in the State–Religion–Society Triadic Relationship'), and the chapter numbers sit in separate Figure or orphan elements.**: These need hand repair in the tag tree. [PDF 8 (printed vii), PDF 9 (printed viii)]
-- **Orphan runs (marked but in no tag) were adopted as paragraphs on PDF 8, 18, 19, 54, 86, 94, 112, 178, 198 and 209. They are glossary definitions, footnote text and the contents label '1.'. Several pages also have empty L elements that were meant to hold these notes.**: The executor appends them after the last block on each page, so a person must check the reading order and re-attach them to their notes or glossary rows (veraPDF 7.1-3). [PDF 8 (printed vii), PDF 18 (printed xvii), PDF 19 (printed xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
-- **The index and the end of the bibliography appear to be tagged as run-together text with two columns interleaved ('ladies’) Christianity n2, Chúa Ngu Ma Nương (Cham spirit of 47 14, 59 75, 201–2'). The Index style starts on PDF 269 although the index begins on PDF 266, and the containers hold the index in two parts.**: The column order and entry structure cannot be fixed from the digest and need a person to check. [PDF 266 (printed 241), PDF 285 (printed 260)]
-- **Placeholder Figures with alt 'Illustrations' and no image of their own: one in a Div on PDF 4, several inside contents Link elements on PDF 8, and two inside Note elements on PDF 54 and two on PDF 86.**: The digest shows no content for them (no image, no bounding box), so I cannot tell whether they are decoration, logos or tagging leftovers. A person should check them and remove or describe them. [PDF 4 (printed iii), PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61)]
-- **Chapter-opening drop caps are tagged as Figures with a single letter as alt or ActualText (T, V, I, S, H, O), and six of them have no alt. Their following HyphenSpan elements ('-') look odd.**: They are left untouched because the letter is spoken through ActualText. A person should check that the opening word reads correctly. [PDF 10 (printed ix), PDF 16 (printed xv), PDF 26 (printed 1), PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161), PDF 222 (printed 197)]
-- **Text layer problems with Vietnamese diacritics: missing or misplaced characters such as 'Phổ Th nh', 'Pha. m', 'Viê.t', 'Va.n', 'Lý ˛ Sοn', 'Thích Nhất H nh', 'Th ch By'. Text quality is worst on PDF 240–244, 151, 185 and 18.**: The published text must not be changed here. The fonts or Unicode mapping need review by a person. [PDF 18 (printed xvii), PDF 45 (printed 20), PDF 56 (printed 31), PDF 88 (printed 63), PDF 96 (printed 71), PDF 144 (printed 119), PDF 145 (printed 120), PDF 151 (printed 126), PDF 153 (printed 128), PDF 185 (printed 160), PDF 240 (printed 215), PDF 241 (printed 216), PDF 242 (printed 217), PDF 243 (printed 218), PDF 244 (printed 219)]
-- **Lists on PDF 37 and 144 are footnotes numbered 4–5 and 6–7 and tagged as L/LI. They were kept as lists.**: They are note text, not real lists. A person may prefer to convert them to Note elements. [PDF 37 (printed 12), PDF 144 (printed 119)]
+- **Vietnamese text looks damaged: missing or displaced diacritics and letters (e.g. 'Th nh Đức', 'Pha. m', 'Viê.t', 'va.n', 'Lý ˛ Sοn'), and a high suspect-token rate. Worst pages are the bibliography and index (PDF 240–244) and PDF 18, 151 and 185.**: The text layer or font encoding is faulty. Text must not be changed here, so a person should check the fonts and Unicode mapping and repair or supply ActualText. [PDF 18 (printed xvii), PDF 151 (printed 126), PDF 185 (printed 160), PDF 240 (printed 215), PDF 241 (printed 216), PDF 242 (printed 217), PDF 243 (printed 218), PDF 244 (printed 219)]
+- **The title of chapter 4 ('Discipline, Purification, and Indiscipline among State Agents, Religious Modernizers, and Fishers') is split into four P lines. Only the first line was made H2.**: Lines can't be merged by style, and four H2s would break the outline. A person should merge the lines into one heading. [PDF 132 (printed 107)]
+- **Some headings could not be targeted: the 'CHAPTER n' / 'INTRODUCTION' / 'CONCLUSION' label lines, 'List of Illustrations', 'Maps' and 'Figures' on PDF 9, 'TERMS FOR ORGANIZATIONS' on PDF 19, and sub-headings that were not in heading_candidates (e.g. PDF 145 and 154). Chapter labels are tagged P.**: They have no obj in the digest or are ambiguous in the outline. A person should check heading levels and fold labels into their titles. [PDF 9 (printed viii), PDF 19 (printed xviii), PDF 26 (printed 1), PDF 29 (printed 4), PDF 145 (printed 120), PDF 154 (printed 129), PDF 197 (printed 172)]
+- **Elements tagged Figure that held text (contents entries, drop caps, note text, title-page text) with alt 'Illustrations' or none were retyped to Span.**: They have no image, and their alt text said 'Illustrations'. A person should confirm the text reads correctly in the tag tree and that no real graphic was lost. [PDF 4 (printed iii), PDF 8 (printed vii), PDF 10 (printed ix), PDF 16 (printed xv), PDF 26 (printed 1), PDF 54 (printed 29), PDF 80 (printed 55), PDF 86 (printed 61), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161), PDF 222 (printed 197)]
+- **Orphan text (marked but in no tag) was adopted as paragraphs: the contents number 'n.' on PDF 8, glossary terms and definitions on PDF 18–19, and notes on PDF 54, 86, 94, 112, 178, 198 and 209.**: The adopted text is placed after the last block on each page, so the order may be wrong, especially for the two-column glossary. A person should check reading order and associate notes with their note numbers. Any remaining veraPDF 7.1-3 failures (untagged content) after this step also need a person. [PDF 8 (printed vii), PDF 18 (printed xvii), PDF 19 (printed xviii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
+- **Index pages look read across the two columns (lines from the left and right columns interleaved, e.g. 'ladies’) Christianity n2, Chúa Ngu Ma Nương').**: The columns need separate tagging or reordering, which cannot be fixed by a safe work-order step. [PDF 267 (printed 242), PDF 285 (printed 260)]
+- **Footnotes are tagged inconsistently: on PDF 37 and 144 they are L/LI lists with labels, elsewhere Note elements, and several empty L elements sit on PDF 54, 86, 94, 112, 178, 198 and 209.**: A person should decide whether the footnote lists should be Notes, and whether the empty lists should be removed. [PDF 37 (printed 12), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 144 (printed 119), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
 
-Reviewer note from the AI: The file was tagged as French (fr-FR) but the book is English, so the document language is set to en-US. The title page had two H1s (title and subtitle), so the subtitle was demoted to P. Chapter titles were made H2, sections H3 and subsections H4, using font size and bold. The tag tree wraps the whole book in one Part/Sect nest, which was left as is. The non-standard 'Artifact' structure type (veraPDF 7.1-5) is mapped to Div. CHAPTER n labels on chapter-opening pages are real chapter numbers, not running heads, so they were not artifacted. Vietnamese passages are left to the language step.
+Reviewer note from the AI: The tag tree has few headings. Only the two title-page lines were H1, and chapter and section titles were plain P, so I promoted them by retype: chapter and front/back-matter titles to H2, sections (14 pt bold) to H3, and subsections (11 pt bold) to H4. The subtitle was demoted so only one H1 remains. The document language was fr-FR but the text is English (British spelling), so I set en-GB. Figure alt text was written from the images and replaces the old French 'Couverture' and the entries ending in a NUL character. The 'CHAPTER n' lines repeated at page tops were not artifacted because they are real content labels. The empty 'Artifact' structure element is mapped to Span in the role map and removed as an empty container.
 
 ### 16. Deferred by the Executor
 
@@ -363,18 +372,15 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| orphans: adopted as paragraphs ("contents chapter number label") | 1 |
+| orphans: adopted as paragraphs ("contents list number") | 1 |
 | orphans: adopted as paragraphs ("glossary terms and definitions") | 19 |
-| orphans: adopted as paragraphs ("footnote text, chapter 1") | 1 |
-| orphans: adopted as paragraphs ("footnote text, chapter 2") | 2 |
-| orphans: adopted as paragraphs ("footnote text, chapter 3") | 1 |
-| orphans: adopted as paragraphs ("footnote text, chapter 5") | 1 |
-| orphans: adopted as paragraphs ("footnote text, chapter 6") | 3 |
+| orphans: adopted as paragraphs ("chapter note text") | 8 |
 | role map: style with no mapping mapped | 1 |
 | retype → P | 1 |
 | retype → H2 | 15 |
 | retype → H3 | 40 |
 | retype → H4 | 5 |
+| retype → Span | 23 |
 | figure: alt text | 15 |
 | links: /Contents set | 4277 |
 | links: joined existing Link | 4273 |

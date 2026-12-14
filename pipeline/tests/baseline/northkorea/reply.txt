@@ -4,8 +4,8 @@
   "sections": {"toc_pages": [6], "index_from": 228},
   "document": {"title": "Language and Truth in North Korea", "lang": "en-US", "display_doc_title": true},
   "retype": [
-    {"obj": "2855 0", "type": "P", "why": "half-title repeat of book title, not a heading"},
-    {"obj": "3332 0", "type": "P", "why": "half-title repeat of book title, not a heading"},
+    {"obj": "2855 0", "type": "P", "why": "half-title repeat of the book title, not a heading"},
+    {"obj": "3332 0", "type": "P", "why": "half-title repeat before the Introduction, not a heading"},
     {"obj": "3216 0", "type": "H2"},
     {"obj": "3318 0", "type": "H2"},
     {"obj": "3333 0", "type": "H2"},
@@ -17,6 +17,8 @@
     {"obj": "4046 0", "type": "H2"},
     {"obj": "4304 0", "type": "H2"},
     {"obj": "4594 0", "type": "H2"},
+    {"obj": "3723 0", "type": "Caption", "why": "Table 1 title, not a section heading"},
+    {"obj": "12107 0", "type": "Caption", "why": "Table 2 title, not a section heading"},
     {"obj": "3441 0", "type": "H3"},
     {"obj": "3423 0", "type": "H3"},
     {"obj": "3393 0", "type": "H3"},
@@ -28,8 +30,6 @@
     {"obj": "3265 0", "type": "H3"},
     {"obj": "3749 0", "type": "H3"},
     {"obj": "3706 0", "type": "H3"},
-    {"obj": "3723 0", "type": "Caption", "why": "table title, not a section heading"},
-    {"obj": "12107 0", "type": "Caption", "why": "table title, not a section heading"},
     {"obj": "3650 0", "type": "H3"},
     {"obj": "3560 0", "type": "H3"},
     {"obj": "3489 0", "type": "H3"},
@@ -43,6 +43,7 @@
     {"obj": "3918 0", "type": "H3"},
     {"obj": "3939 0", "type": "H3"},
     {"obj": "3985 0", "type": "H3"},
+    {"obj": "3997 0", "type": "H3"},
     {"obj": "4012 0", "type": "H3"},
     {"obj": "4037 0", "type": "H3"},
     {"obj": "3809 0", "type": "H4"},
@@ -63,23 +64,23 @@
     {"obj": "3979 0", "type": "H4"}
   ],
   "flatten": [
-    {"obj": "4166 0", "why": "bibliography entries split by the tagger into a numbered list; the '1.' and '2.' are not list markers"}
+    {"obj": "4166 0", "why": "bibliography entries (References, PDF 216) tagged as a numbered list; the numbers are page-break artifacts, not list labels"}
   ],
   "tables": [
     {"obj": "12035 0", "title_rows": 0, "header_rows": 1, "header_cols": 0},
     {"obj": "12180 0", "title_rows": 0, "header_rows": 1, "header_cols": 0}
   ],
   "alt": [
-    {"obj": "10770 0", "alt": "Book cover of Language and Truth in North Korea by Sonia Ryang. A bronze statue of a figure with one arm raised stands over a map of the Korean peninsula. The north is colored blue and the red-and-blue North Korean flag is superimposed on it. Faint Korean characters and numerals appear in the background."},
+    {"obj": "10770 0", "alt": "Book cover of Language and Truth in North Korea by Sonia Ryang. A bronze statue of Kim Il Sung stands with one arm raised, in front of a map of North Korea in blue with the red, white and blue national flag with its red star across the middle, over a beige background of faint Korean text."},
     {"obj": "3200 0", "alt": "University of Hawai‘i Press logo"},
-    {"obj": "18134 0", "alt": "Creative Commons logo: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND)"}
+    {"obj": "18134 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"}
   ],
   "move_to_document_start": ["10770 0"],
-  "remove_empty_containers": true,
   "deferrals": [
-    {"what": "Split initial letters in the text layer, e.g. 'W riting books' (Acknowledgments) and 'S onia Ryang' (About the Author), which a screen reader may read as a separate letter", "why": "Text-layer problem; the published text must not be changed here. Check other chapter openings for the same fault. The digest's text-quality signal is also moderately high (about 20 suspect tokens per 1000).", "topic": "OCR and Text", "pages": [8, 238]},
-    {"what": "Reading order and page coverage. In the digest the Index Sect (PDF 228–236 (printed 215–223)) is listed first, ahead of the copyright Article (PDF 5 (printed iv)). The page_map stops at PDF 226 although the file has 239 pages.", "why": "I cannot tell from the digest whether the Index section is really read out of order, or whether the last pages are missing from the digest. A person should check the tree order in Acrobat.", "topic": "Reading Order", "pages": [5, 228, 236]}
+    {"what": "Drop-cap words split by a space in the text layer, e.g. “W riting” (Acknowledgments) and “S onia” (About the Author); the suspect-token rate is also high.", "why": "A screen reader may spell these words out. The correct text is not certain from the digest, so a person should check them.", "topic": "OCR and Text", "pages": [8, 238]},
+    {"what": "Placement of the copyright-page Article/Story containers (PDF 5 (printed iv)) in the reading order. The reading-order summary shows them listed beside the Index Sect (PDF 228–236 (printed 215–223)).", "why": "It is unclear whether they sit in the right place in the tree. The index also runs in several columns, so its reading order should be checked.", "topic": "Reading Order", "pages": [5, 228, 236]},
+    {"what": "The page_map ends at PDF 226 although the file has 239 pages.", "why": "The digest looks cut short for the last pages (the index and About the Author area), so those pages were not reviewed in full.", "topic": "Checks", "pages": [227, 239]}
   ],
-  "notes_for_reviewer": "Heading levels were shifted per element so that only the title page (PDF 4 (printed iii)) is H1. Half-titles, front and back matter, and chapters are H2; sections are H3; subsections are H4. Table titles on PDF 75 (printed 62) were retyped from H2 to Caption. The two tables' column headers are in row 0. The cover and logo alt texts contained stray NUL characters, which the new alt text replaces."
+  "notes_for_reviewer": "Headings were re-levelled per element, because the source tags run H1 for every chapter, H2 for sections and H3 for subsections. Now: H1 is the book title on PDF 4 (printed iii); chapters, front matter and back matter are H2; sections are H3; subsections are H4. The two half-title repeats are demoted to P. The Table 1 and Table 2 titles were tagged H2 and are now Caption. The three numbered lists in the Linguistic Manual (PDF 86–88 (printed 73–75)) are kept as real lists. The cover, logo and CC logo alt texts had NUL characters and are replaced."
 }
 ```

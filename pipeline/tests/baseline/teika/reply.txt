@@ -6,12 +6,29 @@
     "notes_pages": [228, 256],
     "index_from": 270
   },
+  "artifacts": {
+    "text_rules": [
+      {"label": "title page ornament letters", "pages": [4, 4], "regex": "P", "band": "any", "type": "Layout"},
+      {"label": "running head p.x", "pages": [11, 11], "regex": "Acknowl edgments( x)?|x", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Introduction", "pages": [15, 16], "regex": "(\\d+ )?Introduction( \\d+)?|\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Chapter One", "pages": [23, 24], "regex": "(\\d+ )?(Chapter One|A Documentary Biography)( \\d+)?|\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Notes", "pages": [229, 256], "regex": "(\\d+ )?Notes to Pages \\d+[–-]\\d+( \\d+)?|\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Index", "pages": [271, 272], "regex": "(\\d+ )?Index( \\d+)?", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head Index of Poems Cited", "pages": [277, 278], "regex": "(\\d+ )?Index of Poems Cited( \\d+)?", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "folio p.vii", "pages": [8, 8], "regex": "vii", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "folio p.1", "pages": [14, 14], "regex": "1", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "folio p.88", "pages": [101, 101], "regex": "88", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "folio p.215", "pages": [228, 228], "regex": "215", "band": "any", "type": "Pagination", "subtype": "Footer"},
+      {"label": "folio p.257", "pages": [270, 270], "regex": "257", "band": "any", "type": "Pagination", "subtype": "Footer"}
+    ]
+  },
   "document": {
     "title": "Teika: The Life and Works of a Medieval Japanese Poet",
     "lang": "en-US",
     "display_doc_title": true
   },
   "rolemap": {
+    "TPT": "H1",
     "CT": "H2",
     "FMH": "H2",
     "BMH": "H2",
@@ -19,12 +36,6 @@
     "H1": "H3",
     "BMH1": "H3"
   },
-  "retype": [
-    {"obj": "10868 0", "type": "H1", "why": "book title on the title page"},
-    {"obj": "6299 0", "type": "H4", "why": "numbered subsection under 'Limits of Teika's Theoretical Oeuvre'"},
-    {"obj": "6314 0", "type": "H4", "why": "numbered subsection under 'Limits of Teika's Theoretical Oeuvre'"},
-    {"obj": "6317 0", "type": "H4", "why": "numbered subsection under 'Limits of Teika's Theoretical Oeuvre'"}
-  ],
   "merges": [
     {"style": "CN", "direction": "next", "with": ["CT"]},
     {"style": "CST", "direction": "prev", "with": ["CT"]}
@@ -34,56 +45,63 @@
     {"obj": "5903 0", "text": "Chapter Two The Bodhidharma Style and the Poetry Contest in Six Hundred Rounds"},
     {"obj": "6289 0", "text": "Chapter Three Teika’s Poetics"},
     {"obj": "6567 0", "text": "Chapter Four Spirit of Han, Genius of Yamato"},
-    {"obj": "6761 0", "text": "Chapter Five Teika after Teika A History of Reception"},
-    {"obj": "10888 0", "text": "Acknowledgments"},
-    {"obj": "6127 0", "text": "Taste and Judgment in Medieval Japanese Poetry"},
-    {"obj": "6801 0", "text": "Another Contemporary View: Kenreimon-in Ukyō no Daibu"},
-    {"obj": "6380 0", "text": "Revisiting MAIGETSUSHŌ and TEIKA JITTEI"},
-    {"obj": "6433 0", "text": "Teika’s Judgments at SENGOHYAKUBAN UTAAWASE"},
-    {"obj": "6727 0", "text": "China in THE TALE OF MATSURA"}
+    {"obj": "6761 0", "text": "Chapter Five Teika after Teika A History of Reception"}
   ],
-  "artifacts": {
-    "text_rules": [
-      {"label": "notes running head", "pages": [229, 256], "regex": "(\\d+ )?Notes to Pages \\d+[–-]\\d+( \\d+)?", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "notes page number", "pages": [229, 256], "regex": "\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "acknowledgments running head", "pages": [11, 11], "regex": "(x )?Acknowl edgments( x)?|x", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "introduction running head", "pages": [15, 16], "regex": "(\\d+ )?Introduction( \\d+)?|\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "chapter one running head", "pages": [23, 24], "regex": "(\\d+ )?(Chapter One|A Documentary Biography)( \\d+)?|\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "index running head", "pages": [271, 272], "regex": "(\\d+ )?Index( \\d+)?|\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "index of poems running head", "pages": [277, 278], "regex": "(\\d+ )?Index of Poems Cited( \\d+)?|\\d+", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "folio", "pages": [8, 8], "regex": "[ivxl]+", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "folio", "pages": [14, 14], "regex": "\\d+", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "folio", "pages": [101, 101], "regex": "\\d+", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "folio", "pages": [228, 228], "regex": "\\d+", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "folio", "pages": [270, 270], "regex": "\\d+", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
-    ]
-  },
+  "tables": [
+    {"obj": "5636 0", "title_rows": 1, "header_rows": 1, "header_cols": 1, "note_rows": 1},
+    {"obj": "5514 0", "title_rows": 1, "header_rows": 1, "header_cols": 1},
+    {"obj": "5347 0", "title_rows": 1, "header_rows": 1, "header_cols": 1}
+  ],
   "alt": [
-    {"obj": "3759 0", "alt": "University of Hawai‘i Press logo", "confidence": 0.8}
+    {"obj": "3759 0", "alt": "University of Hawaiʻi Press logo"}
   ],
   "page_figures": [
-    {"page": 1, "alt": "Book cover: white title TEIKA over the subtitle 'The Life and Works of a Medieval Japanese Poet' in gold capitals, on a black background. Three maple leaves are shown, two grey and one white in the foreground. The author's name, Paul S. Atkins, is in gold at the bottom."}
+    {"page": 1, "alt": "Front cover of Teika: The Life and Works of a Medieval Japanese Poet by Paul S. Atkins. Three maple leaves, two gray and one white, lie on a black background. The title TEIKA appears in large white capitals, the subtitle in gold, and the author's name in gold script at the bottom."}
   ],
-  "toc": {"item_styles": ["CFMH", "CCT", "CBMH"], "pages": [8, 8]},
-  "notes": {"styles": ["NTX", "NTXI"], "id_prefix": "note-"},
   "lists": [
     {"first_style": "BLF", "item_prefix": "BL", "last_style": "BLL", "numbering": "Disc"}
   ],
-  "tables": [
-    {"obj": "5636 0", "title_rows": 1, "header_rows": 1, "header_cols": 0, "note_rows": 1},
-    {"obj": "5514 0", "title_rows": 1, "header_rows": 1, "header_cols": 0},
-    {"obj": "5347 0", "title_rows": 1, "header_rows": 1, "header_cols": 0}
-  ],
+  "toc": {"item_styles": ["CFMH", "CCT", "CBMH"], "pages": [8, 8]},
+  "notes": {"styles": ["NTX", "NTXI"], "id_prefix": "note-"},
   "remove_empty_containers": true,
   "deferrals": [
-    {"what": "Untagged real content: the copyright and CIP page (PDF 5, printed iv) and the full text of PDF 85 (printed 72), PDF 157 (printed 144) and PDF 158 (printed 145), including their running heads. veraPDF 7.1-3 (372 failures) is not fully cleared.", "why": "Body text and catalog data in no tag cannot be artifacted. A person must tag it in reading order.", "topic": "Tags and Structure", "pages": [5, 85, 157, 158]},
-    {"what": "Chapter-opening paragraphs (style CO) lack their drop-cap first letter in the text layer (e.g. 't is the middle of the night', 'his chapter consists…', 'hat did Japa nese poetry mean…').", "why": "The first letter is missing from the extracted text, so a screen reader reads it wrongly. The full paragraph text is not in the digest, so I can't supply ActualText safely.", "topic": "OCR and Text", "pages": [14, 22, 56, 101, 137, 177, 223]},
-    {"what": "Index text layer is damaged: page numbers are stripped from entries and reappear detached or run together (e.g. 'calligraphy, , , –, , –, 38164196972012069 242').", "why": "Locators are missing or out of order in the text layer. A person must check and repair the index entries.", "topic": "OCR and Text", "pages": [270, 271, 272, 273, 274, 276, 277, 278]},
-    {"what": "Title page (PDF 4, printed iii) has ornament elements TPTORNF and TPTORNL whose text reads 'P' around the title.", "why": "A screen reader would speak a stray 'P'. I can't confirm from the digest whether these are decorative glyphs or tagged runs that can be artifacted.", "topic": "OCR and Text", "pages": [4]},
-    {"what": "Words are split by stray spaces in the text layer throughout the book (e.g. 'Japa nese', 'Acknowl edgments', 'vari ous', 'impor tant'). I fixed some headings with ActualText.", "why": "Body text can't be corrected here without the full text, and the book text must not be changed.", "topic": "OCR and Text", "pages": [10, 11, 14, 269]},
-    {"what": "Reading order: the three table stories (PDF 94, 95 and 96, printed 81–83) sit after the main body story (PDF 14–269) in the tree, so the tables are read after the book. Several running-head and folio Story containers also sit out of place.", "why": "The tables are in three separate containers, so move_section can't relocate them safely. A person should move them to their pages.", "topic": "Reading Order", "pages": [94, 95, 96]},
-    {"what": "Numbered/lettered lists tagged as plain paragraphs (styles NLF, NL, NLL): the outline of aims on PDF 20–21 (printed 7–8) and the nested lists of Teika's texts (I./II./III., A./B., 1./2.) on PDF 102–106 and PDF 188 (printed 89–93 and 175).", "why": "The numbering is mixed and nested, with labels typed into the text. A wrong list structure would be worse than none.", "topic": "Tables and Lists", "pages": [20, 21, 102, 103, 104, 105, 106, 188]}
+    {
+      "what": "Untagged real content: the copyright and CIP block, and body text with its running heads, on PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144) and PDF 158 (printed 145). veraPDF 7.1-3 (372 failed checks) comes mostly from this.",
+      "why": "The text is neither tagged nor marked as an artifact. It is real content mixed with running heads, so it cannot be artifacted. A person must tag it and place it in reading order.",
+      "topic": "Tags and Structure",
+      "pages": [5, 85, 157, 158]
+    },
+    {
+      "what": "Tables 1–3 (PDF 94–96, printed 81–83) sit in separate Story containers that the tree reads after the main text (pp14–269), not at their place in the chapter.",
+      "why": "I cannot tell from the digest where the surrounding body text of those pages sits in the tree, so a section move is unsafe. A person should check the reading order.",
+      "topic": "Reading Order",
+      "pages": [94, 95, 96]
+    },
+    {
+      "what": "Text layer: words are split by stray spaces (\"Japa nese\", \"pos si ble\", \"Acknowl edgments\", \"Amer i ca\"). The first letter of each chapter's opening paragraph is missing from the tagged text (\"t is the middle of the night\"), likely a drop cap.",
+      "why": "The text cannot be changed here. This will affect screen-reader pronunciation and search, and needs a fix in the source or the font/Unicode mapping.",
+      "topic": "OCR and Text",
+      "pages": [14, 22, 56, 101, 137, 177, 223]
+    },
+    {
+      "what": "The index text lacks most page locators (e.g. \"Ariwara no Narihira, , , ;\"). The numbers appear detached or garbled (\"38164196972012069\").",
+      "why": "The numbers are not reliably in the tagged text, so the index entries are incomplete for a screen reader. A person must repair them.",
+      "topic": "Tables and Lists",
+      "pages": [270, 271, 272, 273, 274, 276]
+    },
+    {
+      "what": "Numbered or lettered outline lists (styles NLF/NL/NLL) on PDF 20–21, 102–104 and 188–189, plus the paragraph series on PDF 77.",
+      "why": "They use mixed numbering (1., A., I.) with the labels typed into the text. I did not want to guess at the list structure. A person should decide whether they become lists.",
+      "topic": "Tables and Lists",
+      "pages": [20, 21, 102, 104, 188, 189]
+    },
+    {
+      "what": "Heading levels inside chapters. All 58 section headings were set to H3. Some small-caps headings (size 8) may be subsections of the heading before them, e.g. PDF 58–60, 89–91 and 105.",
+      "why": "The digest has no reliable size or weight signal to separate levels, so I chose a uniform level that never skips. A person may want H4 for subsections.",
+      "topic": "Headings and Contents",
+      "pages": [58, 60, 89, 91, 105]
+    }
   ],
-  "notes_for_reviewer": "Heading plan: H1 is the title-page 'Teika'. H2 covers chapter titles (CT, with the 'Chapter N' label merged in, and the subtitle of Chapter Five), front matter (Contents, Acknowledgments), Notes, Works Cited, Index, Index of Poems Cited and About the Author. H3 covers the in-chapter section heads (publisher style 'H1' remapped to H3) and the BMH1 headings in the Notes. I made the three numbered subheads on PDF 102 and 104 H4, since they sit under 'Limits of Teika’s Theoretical Oeuvre'. The small-caps (8 pt) section heads are all left at H3; some may be subsections of the heads before them, so check the outline. ActualText on merged headings joins the label and title with a space, and the Chapter Five entry also takes in the subtitle. Running heads and folios on the pages with tagged ones are artifacted by regex; the body-page running heads were not tagged. CJK and romanized Japanese passages are left for the language step. Cover alt text written from the page image."
+  "notes_for_reviewer": "Chapter number labels (CN) are merged into chapter titles (CT), and the Chapter Five subtitle (CST) is folded into its title. The H1 style was remapped to H3, so TPT (the title-page title) is the only H1. Running-head rules assume page numbers sit in the top band, and the folio rules use band 'any'; any run that does not match will be reported. Index running heads may leave bare page numbers if they are separate runs. Japanese and other foreign-language passages are left for the language step."
 }
 ```
