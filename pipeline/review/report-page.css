@@ -161,6 +161,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band h3.group+ul>li:first-child {border-top:0}
 #main .band ul.group-issue>li {padding:7px 2px;border-top:1px solid var(--line)}
 #main .band ul.tied>li {padding:0;border:0}
+#main .band ul.tied>li+li {margin-top:10px}
 #main .band p.considered {font-size:15px;margin:4px 0}
 #main .band details.fold>summary {font-size:15px}
 #main .steps details.fold>summary {font-size:15px!important}
@@ -201,7 +202,7 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band .filter .fctrl {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
 #main .band .filter label {font-size:15px}
 #main .band .filter select,#main .band .filter input[type="search"] {font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);min-height:30px;max-width:100%}
-#main .band .filter select {width:17.5em;padding-right:32px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%231d1d1b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 13px center;background-size:10px 6px}
+#main .band .filter select {width:17.5em;padding-right:32px;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%231d1d1b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 8px center;background-size:10px 6px}
 #main .band .filter select::picker-icon {display:none}
 @media(prefers-color-scheme:dark){#main .band .filter select {background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath fill='none' stroke='%23ecece8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round' d='M1 1l4 4 4-4'/%3E%3C/svg%3E")}}
 #main .band .topics {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
