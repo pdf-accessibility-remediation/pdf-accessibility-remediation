@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 14, 2026, at 8:15 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 14, 2026, at 11:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.3s · reuse saved reply 3.8s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.2s · total 7.0s
+Time: intake 0.1s · audit 1.4s · reuse saved reply 1.5s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.2s · total 4.8s
 
 ## Overview
 
@@ -33,7 +33,7 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Work-order decisions not applied: 0 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") | see Automated Checks | [Automated Checks](#automated-checks) |
+| Language tags not placed: 1 language tag not placed (listed under "Language Tags") | see §4 | [§4](#4-language-tags) |
 | Reading order jumps back up a column (4 jumps) | PDF 1 | [§2](#2-wcag-checks-verapdf-does-not-make) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
@@ -66,7 +66,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 4 bookmarks (built from 4 heading tags) |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 0 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") |
+| Executor applied every decision | **CHECK** | 1 language tag not placed (listed under "Language Tags") |
 | Language tags hold their words | OK | 1 tags checked · 0 not matching their words or language |
 | Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |

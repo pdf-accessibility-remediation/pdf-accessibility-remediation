@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 14, 2026, at 8:10 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 14, 2026, at 11:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.3s · audit 11.3s · reuse saved reply 1.6s · apply 4.8s · verify 12.4s · total 30.4s
+Time: intake 0.1s · audit 7.6s · reuse saved reply 1.5s · apply 4.0s · verify 10.6s · total 23.8s
 
 ## Overview
 
@@ -325,9 +325,9 @@ Reviewer note from the AI: Scanned book (OCR text layer over page images). Every
 
 ### 14. Deferred by the Executor
 
-- running head "(Yale/Pinyin part)" was not hidden on PDF 11–26: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "(book title)" was not hidden on PDF 12–48: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- running head "(Pinyin/Wade-Giles part)" was not hidden on PDF 29–49: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- running head "Yale/Pinyin part" was not hidden on PDF 11–26: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- running head "book title" was not hidden on PDF 12–48: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- running head "Pinyin/Wade-Giles part" was not hidden on PDF 29–49: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 
 ## What Was Changed
 
