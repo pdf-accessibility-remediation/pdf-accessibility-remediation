@@ -272,7 +272,7 @@ def test_alt_for_a_figure_the_same_order_hides_is_refused():
 # #223 proposal 12 + review 13 P4: deferral topics
 def test_deferral_topics_checked_on_v14_and_silent_on_older_replies():
     from lib import topics as TP
-    assert TP.expects_topic('workorder_v14.md') is True and TP.expects_topic('workorder_v15.md') is True
+    assert TP.expects_topic('workorder_v14.md') is True and TP.expects_topic('workorder_v15.md') is True and TP.expects_topic('workorder_v16.md') is True
     assert TP.expects_topic('workorder_v13.md') is False and TP.expects_topic('workorder_v8.md') is False and TP.expects_topic(None) is False
     # v14+: missing or unknown -> kept, set to Other, drop note logged; mis-cased/extra-spaced -> normalized
     wo14 = {'deferrals': [
@@ -306,7 +306,7 @@ def test_figpasses_and_decide_deferrals_carry_fixed_topics(tmp_path):
           'figures': [{'obj': '2 0', 'page': 1, 'crop': 'f1.jpg'}], 'headings': [], 'styles': [], 'page_map': ['1|1|hi']}
     (ad / 'digest.json').write_text(json.dumps(dg), encoding='utf-8')
     reply = {'choices': [{'message': {'content': '```json\n{"schema":"workorder/0.2","deferrals":[{"what":"Check this","why":"unsure"}]}\n```'}}]}
-    for tag, pf, expect_drops in (('v8', 'workorder_v8.md', 0), ('v14', 'workorder_v14.md', 1), ('v15', 'workorder_v15.md', 1)):
+    for tag, pf, expect_drops in (('v8', 'workorder_v8.md', 0), ('v14', 'workorder_v14.md', 1), ('v15', 'workorder_v15.md', 1), ('v16', 'workorder_v16.md', 1)):
         rf = tmp_path / f'{tag}_reply.json'; rf.write_text(json.dumps(reply), encoding='utf-8')
         (tmp_path / f'{tag}_reply.json.meta.json').write_text(json.dumps({'model': 'anthropic/claude-sonnet-5.5',
             'original_call': {'cost_usd': 0.01, 'model': 'anthropic/claude-sonnet-5.5', 'prompt_file': pf, 'prompt_sha256': 'abcd', 'date': '2026-10-20'}}), encoding='utf-8')

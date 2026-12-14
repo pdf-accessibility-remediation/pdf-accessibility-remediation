@@ -154,9 +154,11 @@ def test_topics_slugs_and_normalization():
     assert TP.ai_topic('links') == 'Links'
     assert TP.ai_topic('Made Up') == TP.OTHER
     assert TP.ai_topic(None) == TP.OTHER
+    assert TP.display('Page Furniture') == 'Running Heads and Page Numbers'
+    assert TP.display('Links') == 'Links'
 
-def test_workorder_v14_and_v15_list_all_topics_in_order_and_p5_rule():
-    for name in ('workorder_v14.md', 'workorder_v15.md'):
+def test_workorder_v14_v15_and_v16_list_all_topics_in_order_and_p5_rule():
+    for name in ('workorder_v14.md', 'workorder_v15.md', 'workorder_v16.md'):
         assert TP.expects_topic(name) is True
         txt = _read(os.path.join(PROMPTS, name))
         pos = [txt.index(f'"{t}"') for t in TP.TOPICS]
@@ -172,8 +174,18 @@ def test_workorder_v14_and_v15_list_all_topics_in_order_and_p5_rule():
     line = v15[diffs[0]]
     assert 'veraPDF as a whole' in line and 'a deferral about one veraPDF rule takes that rule\'s area' in line
     assert 'a veraPDF rule you could not address' not in line
+    # v16 (#223 round 20 item 8): updated topic hints, plain language, no done actions, no restating checks, no Pass 1 glyph deferral
+    v16 = _read(os.path.join(PROMPTS, 'workorder_v16.md'))
+    assert 'notes and endnotes' in v16 and 'split drop caps' in v16 and 'garbled index text' in v16
+    assert 'pages with no tagged text' in v16 and 'plain words for library staff' in v16
+    assert 'notes_for_reviewer' in v16 and 'put actions already handled' in v16
+    fig_line = next(l for l in v16.splitlines() if l.startswith('3. Figures:'))
+    assert 'defer them together' not in fig_line and 'do not add a deferral for them here' in fig_line
+    fig4 = _read(os.path.join(PROMPTS, 'figures_v4.md'))
+    assert 'defer all such figures together in one plain-language deferral' in fig4
+    assert 'plain words for library staff' in fig4
 
-# ------------------------------------------------------------------ Repeating-template folding (P3, P6)
+# ------------------------------------------------------------------ Repeating-template folding (P3, P6, round 20 item 5)
 def test_fold_text_rules_merges_pages_and_counts_findings():
     iss = [{'kind': 'executor', 'topic': 'Page Furniture', 'pages': [9 + i], 'where': {'anchor': 'deferred-by-the-executor'},
             'text': f'text rule "running head: Ch {i}" matched no text on PDF {9 + i}' + (f' (printed {i})' if i % 2 else '')}
@@ -183,16 +195,17 @@ def test_fold_text_rules_merges_pages_and_counts_findings():
     out = TP.fold_issues(iss)
     assert len(out) == 2
     assert out[0]['folded'] is True and out[0]['count'] == 18
-    assert out[0]['text'] == '18 text rules matched no text'
+    assert out[0]['text'] == '18 running heads were not hidden'
     assert len(out[0]['originals']) == 18 and out[0]['pages'] == list(range(9, 27))
+    assert TP.short_item('text_rule_none', out[0]['originals'][0]) == '"running head: Ch 0" on PDF 9'
     assert out[1]['folded'] is False and out[1]['count'] == 1
     assert sum(r['count'] for r in out) == len(iss)                  # P6: finding count preserved
 
 def test_fold_all_p3_templates():
     iss = [
         # text rule hid nothing (2 -> 1)
-        {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [2], 'text': 'text rule "a" hid nothing on PDF 2'},
-        {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [5], 'text': 'text rule "b" hid nothing on PDF 5'},
+        {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [], 'text': 'running head "a" could not be hidden on PDF 2'},
+        {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [], 'text': 'text rule "b" hid nothing on PDF 5'},
         # orphan runs unmatched (2 -> 1)
         {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [3], 'text': '2 orphan runs in the top band were not matched by rule "rh"'},
         {'kind': 'executor', 'topic': 'Page Furniture', 'pages': [4], 'text': '1 orphan runs in the bottom band were not matched by rule "pn"'},
@@ -216,11 +229,12 @@ def test_fold_all_p3_templates():
     out = TP.fold_issues(iss)
     assert sum(r['count'] for r in out) == len(iss)
     by_txt = {r['text']: r for r in out}
-    assert by_txt['2 text rules hid nothing']['count'] == 2
-    assert by_txt['2 text rules missed orphan runs']['count'] == 2
-    assert by_txt['3 pages with header cells whose direction is unclear']['count'] == 3
-    assert by_txt['7 language names whose words look like another language (2 listed, 5 more)']['count'] == 3
-    assert by_txt['4 /Lang values that are not language tags (1 listed, 3 more)']['count'] == 2
+    assert by_txt['2 running heads could not be hidden']['count'] == 2
+    assert by_txt['2 running heads could not be hidden']['pages'] == [2, 5]     # union extracted from text even if pages=[]
+    assert by_txt['2 running-head rules missed unmarked text']['count'] == 2
+    assert by_txt['3 pages with table header cells whose direction is unclear']['count'] == 3
+    assert by_txt['7 language tags whose words look like another language (2 listed, 5 more)']['count'] == 3
+    assert by_txt['4 invalid language tags (1 listed, 3 more)']['count'] == 2
     assert sum(1 for r in out if r['kind'] == 'check') == 2
     assert sum(1 for r in out if r['kind'] == 'ai') == 2 and all(not r['folded'] for r in out if r['kind'] == 'ai')
 
@@ -229,25 +243,29 @@ def test_single_repeatable_item_does_not_fold():
     out = TP.fold_issues(iss)
     assert len(out) == 1 and out[0]['folded'] is False and out[0]['count'] == 1
 
-# ------------------------------------------------------------------ Glance 0.6 and manual_checks.py (P8)
-def test_glance_schema_06_and_manual_checks_quiet_on_05(tmp_path, capsys):
+# ------------------------------------------------------------------ Glance 0.7 and manual_checks.py (P8)
+def test_glance_schema_07_and_manual_checks_quiet_on_05_and_06(tmp_path, capsys):
     import manual_checks as MC, report_html as H
     from test_evaluation import make_run
-    assert G.SCHEMA == 'glance/0.6' and 'glance/0.5' in G.READY_SCHEMAS and 'glance/0.6' in G.READY_SCHEMAS
+    assert G.SCHEMA == 'glance/0.7' and {'glance/0.5', 'glance/0.6', 'glance/0.7'} <= set(G.READY_SCHEMAS)
     R = make_run(tmp_path, True)
     rec_p = os.path.join(R, 'record.json')
     rec = json.loads(_read(rec_p))
     rec['workorder'] = {'deferrals': [{'what': 'Check table headers', 'topic': 'Tables and Lists'},
                                       {'what': 'Legacy deferral without topic'}]}
-    rec['glance'] = {'schema': 'glance/0.5', 'ship': [], 'safety': [], 'issues': []}
+    rec['glance'] = {'schema': 'glance/0.6', 'ship': [], 'safety': [], 'issues': []}
     with open(rec_p, 'w', encoding='utf-8') as f: json.dump(rec, f)
-    # report_html.glance_of rebuilds 0.5 runs so they get topics with no rerun
+    # report_html.glance_of rebuilds 0.6 runs so they get updated wording/counts with no rerun
     g = H.glance_of(R, rec)
-    assert g['schema'] == 'glance/0.6'
+    assert g['schema'] == 'glance/0.7'
     ai_topics = {x['text']: x['topic'] for x in g['issues'] if x['kind'] == 'ai'}
     assert ai_topics == {'Check table headers': 'Tables and Lists', 'Legacy deferral without topic': TP.OTHER}
     assert all(x.get('topic') in TP.SLUGS for x in g['issues'])
-    # manual_checks.show stays quiet for 0.5, warns for 0.4
+    # manual_checks.show stays quiet for 0.5 and 0.6, warns for 0.4
+    MC.show(R)
+    assert 'stored glance is older' not in capsys.readouterr().out
+    rec['glance']['schema'] = 'glance/0.5'
+    with open(rec_p, 'w', encoding='utf-8') as f: json.dump(rec, f)
     MC.show(R)
     assert 'stored glance is older' not in capsys.readouterr().out
     rec['glance']['schema'] = 'glance/0.4'

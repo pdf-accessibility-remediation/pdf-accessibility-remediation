@@ -63,9 +63,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
 2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
    its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
-   intro counts the findings in "What Needs a Person" and names a place for each count, only the places that have
-   any ("What Needs a Person: 10 findings. 1 under "To-Do", 7 under "Deferred", 2 under "Language Tags"."; "All are
-   listed under "Deferred"." when every one is there). A failed safety step reads "Failed check: …" (the checks'
+   intro states how many steps remain and how many findings need a person, naming each place that has any ("3 steps to
+   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). A failed safety step reads "Failed check: …" (the checks'
    names) and folds "The 5 Safety Checks" under it. Without JavaScript a link lands
    on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
    says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
@@ -75,18 +74,28 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    2 Issues Noted"). The app's run page leaves this section out: its evaluation box at the top shows the same lines
    (see [The run page](app-run-page.md)).
 4. **"Deferred (N)"**: every other finding, in full, with its source and pages. Repeating executor findings (such as
-   running-head text rules that matched no text, unmatched orphan rules, unclear header cells, or flagged `/Lang`
-   values) fold into one row with their originals inside a "Show the N" fold; the section heading, the "All (N)" button,
-   the topic counts, the by-source line and the screen-reader announcement all count listed findings, so they agree with
-   the "To-Do" intro (`review.md`'s total counts an executor finding once per page and each CHECK row separately, so it
-   can be higher than the page's). Above the table are a filter by source (whose options stay enabled with "(0)" when empty for the chosen
-   topic), a "Search Deferred" box (always shown; a match only inside a folded row's hidden originals opens that fold),
-   and a row of topic buttons: "All (N)" plus the ten topics (OCR and Text, Languages, Headings and Contents, Tables and
-   Lists, Reading Order, Figures and Alt Text, Links, Page Furniture, Tags and Structure, Checks), always shown with
-   "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI deferrals from older work
-   orders). All three filters work together (ANDed); one visually hidden polite live region announces the count shown
+   running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
+   into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
+   section heading, the "All (N)" button, the topic counts, the by-source line and the screen-reader announcement all
+   count listed findings, agreeing with `review.md` and `summary.html`. Above the table are a filter by source (whose
+   options stay enabled with "(0)" when empty for the chosen topic), a "Search" box (always shown; searching a grouped
+   row shows its matching items directly and counts only matching items), and a row of topic buttons: "All (N)" plus the
+   ten topics, always shown with "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI
+   deferrals from older work orders):
+   - **OCR and Text:** text layer quality, OCR readings, fonts, character mappings, split drop caps, garbled index text.
+   - **Languages:** language tags, passages in another language, Han-only runs.
+   - **Headings and Contents:** heading levels, split or repeated headings, bookmarks, contents pages and structure.
+   - **Tables and Lists:** tables, lists, bibliography, index structure.
+   - **Reading Order:** reading order, columns, sections out of order, tab order.
+   - **Figures and Alt Text:** figures, alt text, low-resolution images, captions, full-page scans.
+   - **Links:** links, destinations, link descriptions, nested links.
+   - **Running Heads and Page Numbers** (stored topic name: `Page Furniture`): running heads, page numbers, off-page text.
+   - **Tags and Structure:** empty tags, untagged content, pages with no tagged text, notes and endnotes, elements outside the document's main container, Form XObjects, tag nesting.
+   - **Checks:** veraPDF as a whole, document metadata, a digest cut short, and review or check-level items.
+   All three filters work together (ANDed); one visually hidden polite live region announces the count shown
    (debounced while typing). It turns green once this version's evaluation marks "What Needs a Person" as Pass
-   ("Considered during the evaluation"). The last line counts What Needs a Person by source.
+   ("Considered during the evaluation"). The last line counts the deferred findings by source (and notes any findings
+   under "To-Do" or "Language Tags").
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
      anywhere on the page opens this row and pins that page.
@@ -179,13 +188,13 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
 ### What "needs a person" counts
 
 - the AI's deferrals
-- the executor's deferrals, counted by kind and page: 13 captions on 4 pages count 4, and all Han-only runs count 1
+- the executor's deferrals, counted as listed (one per grouped executor finding, and all Han-only runs count 1)
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
-- CHECK rows, leaving out "Nothing deferred by the executor", which only points at that list
+- CHECK rows, leaving out "Nothing deferred by the executor" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
 
-One item can be counted twice when a CHECK row and a deferral describe the same failure, for example veraPDF 7.1-3 and the AI's deferral about it.
+This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
 
 ### When the Overview changes
 

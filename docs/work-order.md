@@ -644,13 +644,24 @@ The executor's own sentences, rejections and deferral reasons use the same form;
   - a `move_section` whose `before_page` is inside its own pages ("it lands inside its own pages");
   - `alt` for a figure the same order marks as decoration in `artifacts.elements` ("the same order marks this figure as decoration").
 
-### Deferral topics (`workorder_v14.md` / `workorder_v15.md`)
+### Deferral topics (`workorder_v14.md`–`workorder_v16.md`)
 
-Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topics.py`): **OCR and Text**, **Languages**, **Headings and Contents**, **Tables and Lists**, **Reading Order**, **Figures and Alt Text**, **Links**, **Page Furniture**, **Tags and Structure**, or **Checks**. The report page uses them for the topic filter buttons under "Deferred". In `workorder_v15.md`, a deferral about one veraPDF rule takes that rule's area (matching `lib/topics.py`'s `VERA_RULES`), and `"Checks"` is reserved for veraPDF as a whole, document metadata, or a digest cut short.
+Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topics.py`). On the report page, `"Page Furniture"` displays as **Running Heads and Page Numbers** (`lib/topics.py::DISPLAY`), while the stored topic string and work order keep `"Page Furniture"`. What each topic holds (under its shown name):
+
+- **OCR and Text:** text layer quality, OCR, fonts, Unicode, split drop caps, garbled index text.
+- **Languages:** language tags, passages in another language, Han-only runs.
+- **Headings and Contents:** heading levels, split or repeated headings, bookmarks, contents pages and contents structure.
+- **Tables and Lists:** tables, lists, bibliography, index structure.
+- **Reading Order:** reading order, columns, sections out of order, tab order.
+- **Figures and Alt Text:** figures, alt text, low-resolution images, captions, full-page scans.
+- **Links:** links, destinations, link descriptions, nested links.
+- **Running Heads and Page Numbers** (`"Page Furniture"`): running heads, page numbers, off-page text.
+- **Tags and Structure:** empty tags, untagged content, pages with no tagged text, notes and endnotes (including note nesting and note links), elements outside the document's main container, Form XObjects, tag nesting.
+- **Checks:** veraPDF as a whole, document metadata, a digest cut short (a deferral about one veraPDF rule takes that rule's area, matching `lib/topics.py`'s `VERA_RULES`).
 
 - `lib/workorder_check.py` normalizes case and extra whitespace to the list's spelling.
 - A missing or unknown `topic` never drops the deferral: its topic is set to `"Other"`. On replies made with `workorder_v14.md` or later, a drop note (`deferrals.topic`: "not one of the topics") is logged under "Decisions not applied"; older replies (such as `FROM=` reruns of `workorder_v8.md` or `workorder_v13.md` replies) land in `"Other"` silently so their `review.md` does not change.
-- Figure requests (`figures_v3.md`) do not ask for `topic`: `lib/figpasses.py` stamps `"Figures and Alt Text"` on their deferrals when merging. `decide.py`'s own deferrals stamp `"OCR and Text"` (unsent OCR word sheets) and `"Figures and Alt Text"` (unsent figures).
+- Figure requests (`figures_v4.md`) do not ask for `topic`: `lib/figpasses.py` stamps `"Figures and Alt Text"` on their deferrals when merging. `decide.py`'s own deferrals stamp `"OCR and Text"` (unsent OCR word sheets) and `"Figures and Alt Text"` (unsent figures).
 - Automated checks, veraPDF rules and executor deferrals are mapped in `lib/topics.py` by identifier (row name, rule ID, or deferral key), never by keyword guessing.
 
 ### Figure requests

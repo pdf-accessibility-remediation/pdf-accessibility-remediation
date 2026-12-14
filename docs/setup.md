@@ -101,7 +101,7 @@ Every run checks veraPDF before any paid request and stops if it is missing. `VE
 
 ## 6. Prompts
 
-Nothing to do. The prompts the AI is given ship in `prompts/` beside `pipeline/`, and `decide.py` finds the current one (`workorder_v15.md`, `PROMPT_NAME` in `decide.py`) there. Older versions are kept only as a record. To try a different prompt for one run, pass `--prompt` to `decide.py`.
+Nothing to do. The prompts the AI is given ship in `prompts/` beside `pipeline/`, and `decide.py` finds the current one (`workorder_v16.md`, `PROMPT_NAME` in `decide.py`) there. Older versions are kept only as a record. To try a different prompt for one run, pass `--prompt` to `decide.py`.
 
 ## 7. PDFs and outputs
 

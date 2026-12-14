@@ -615,10 +615,12 @@ digest = {
     'ocr_words': ocr_words,
     'ocr_word_sheets': ocr_word_sheets,
     'ocr_words_not_sent': ocr_words_not_sent,
-    'pdfua_check_format': 'veraPDF (WCAG 2.2 machine profile, which includes the PDF/UA-1 rules) on this file, one entry per failed rule: '
-                          'what it checks, failed checks, up to 5 examples (obj, tag type, PDF page), key (the work-order key that fixes it) and '
-                          'objs (the tags it failed on, up to 20). Only rules a work-order decision can fix are listed here. A figure in objs with '
-                          'image_is_whole_page has no image of its own: its crop is the whole page; find the drawing on it',
+    'pdfua_check_format': 'veraPDF (WCAG 2.2 machine profile, which includes the PDF/UA-1 rules) on this file: failed_rules counts '
+                          'only the rules in rules (rules a work-order decision can fix); other_failed_rules notes any other failing '
+                          'rules fixed by the pipeline or reported after the run (do not defer them). Each entry in rules gives what it '
+                          'checks, failed checks, up to 5 examples (obj, tag type, PDF page), key (the work-order key that fixes it) '
+                          'and objs (the tags it failed on, up to 20). A figure in objs with image_is_whole_page has no image of its '
+                          'own: its crop is the whole page; find the drawing on it',
     'pdfua_check': pdfua_check,
     'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:25],
     'page_map_format': 'page|printed label|first tagged line',
