@@ -2781,6 +2781,10 @@ def describe_url_links(live):
     In a caption the whole caption is used. If no words are left, the description stays and the link is listed for a
     person. A link address that looks broken (an unmatched closing bracket or trailing punctuation) is listed, not changed."""
     out = log.setdefault('link_descriptions', [])
+    # 07 (the 19-book rerun): one reading per block. Pearl's 20 URL-only links share one 562,052-character Story, read
+    # twice per link (text, then spaces from gaps): +16 s. This loop writes only the annotations' /Contents, which neither
+    # elem_text nor elem_chars reads, so a block's text and gap text stay the same across its links.
+    memo = {}
     for pno, a in live:
         act = a.get('/A'); uri = str(act.get('/URI', '')) if act is not None and str(act.get('/S')) == '/URI' else ''
         if uri and (uri.count(')') > uri.count('(') or uri.count(']') > uri.count('[') or re.search(r'[.,;:]$', uri)):
@@ -2794,10 +2798,13 @@ def describe_url_links(live):
         blk = el if isinstance(el, pikepdf.Dictionary) else None
         while blk is not None and blk.objgen in parent_of and mapped(S(blk)) in INLINE: blk = parent_of[blk.objgen]
         entry = {'page': pno, 'url': uri or cur.strip(), 'description': None}
-        text = elem_text(blk) if blk is not None and blk.objgen in parent_of else ''
-        if text:                                      # #223: a page that draws no spaces (words placed apart): spaces from gaps,
-            gt = elem_gaptext(blk)                    # taken only when they differ from the text in spacing alone (L-e)
-            if len(gt.split()) > 2 * len(text.split()) and re.sub(r'\s+', '', gt) == re.sub(r'\s+', '', text): text = gt
+        if blk is not None and blk.objgen in parent_of and blk.objgen in memo: text = memo[blk.objgen]
+        else:
+            text = elem_text(blk) if blk is not None and blk.objgen in parent_of else ''
+            if text:                                  # #223: a page that draws no spaces (words placed apart): spaces from gaps,
+                gt = elem_gaptext(blk)                # taken only when they differ from the text in spacing alone (L-e)
+                if len(gt.split()) > 2 * len(text.split()) and re.sub(r'\s+', '', gt) == re.sub(r'\s+', '', text): text = gt
+            if blk is not None and blk.objgen in parent_of: memo[blk.objgen] = text
         printed = ''.join(c['text'] for c in rect_chars(pno, a))
         hit = None
         def trim(u):                                  # a closing bracket the URL has no opening for belongs to the sentence

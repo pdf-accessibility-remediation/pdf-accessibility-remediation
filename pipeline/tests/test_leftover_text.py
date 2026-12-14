@@ -477,6 +477,30 @@ def test_a_url_that_ends_a_sentence_of_pointing_words_is_listed(tmp_path, words,
         assert contents == 'www.example.org'
     else: assert contents == desc and 'why' not in d[0]
 
+def test_two_links_in_one_block_each_get_their_own_sentence(tmp_path):
+    """07: describe_url_links reads a block once for all its links (pearl's 20 links in one Story); each link still gets
+    the sentence around its own URL, and the block's text is the same for both."""
+    words = ['Please', 'visit', 'www.one.org', 'for', 'works.', 'Then', 'read', 'www.two.org', 'for', 'more.']
+    x, ops, at = 72, [], {}
+    for w in words:
+        at[w] = x; ops.append(f'BT /F1 11 Tf {x} 700 Td ({w}) Tj ET'); x += len(w) * 6 + 4
+    src = str(tmp_path / 's.pdf')
+    book(src, three('\n'.join(ops)), [(1, 0), (3, 0)])
+    import pdfplumber
+    with pdfplumber.open(src) as pl:
+        boxes = {u: [c for c in pl.pages[1].chars if c['x0'] >= at[u] - 0.5][:len(u)] for u in ('www.one.org', 'www.two.org')}
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        pdf.pages[1].obj.Annots = pikepdf.Array([pdf.make_indirect(pikepdf.Dictionary(
+            Type=pikepdf.Name.Annot, Subtype=pikepdf.Name.Link, Rect=[b[0]['x0'] - 0.5, 695, b[-1]['x1'] + 0.5, 712],
+            Contents=pikepdf.String(u), A=pikepdf.Dictionary(S=pikepdf.Name.URI, URI=pikepdf.String('http://' + u))))
+            for u, b in boxes.items()])
+        pdf.save(src)
+    log, _, out = apply(tmp_path, src)
+    d = sorted((x['url'], x['description']) for x in log['link_descriptions'] if x['page'] == 2)
+    assert d == [('http://www.one.org', 'Please visit for works.'), ('http://www.two.org', 'Then read for more.')]
+    with pikepdf.open(out) as pdf:
+        assert sorted(str(a.get('/Contents')) for a in pdf.pages[1].Annots) == ['Please visit for works.', 'Then read for more.']
+
 def test_a_paragraph_runs_on_across_two_leftover_pages(tmp_path):
     """Page 2 ends on a full line and page 3 starts flush left: one paragraph across the break."""
     src = book(str(tmp_path / 's.pdf'), [tagged(1), body([SHORT, WIDE]), body(['flush left and done.']), tagged(4)],
