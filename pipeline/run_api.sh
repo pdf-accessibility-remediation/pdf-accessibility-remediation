@@ -308,7 +308,7 @@ else
   fi
   # the language step's own estimate too (language_estimate.json, #118): the cost lines and the app's estimate include it.
   # #159 (review 29 M4): the work order is priced first, so the language step fills to the room left in the PDF's limit
-  if [[ $LANG_TAGS != off ]]; then
+  if [[ $LANG_TAGS != off && -z ${LANG_REPLY:-} ]]; then
     python3 decide.py "$A" "$R" --dry-run ${MT[@]+"${MT[@]}"} > /dev/null 2>&1 || true
     if python3 name_languages.py "$A" "$R" --pdf "$PSRC" --dry-run ${LANGUAGE_MODEL:+--model "$LANGUAGE_MODEL"} ${DICT_SCOPE:+--dict-scope "$DICT_SCOPE"} ${DICT_LANG:+--dict-lang "$DICT_LANG"} ${DICT_BRACKETS_AI:+--dict-brackets-ai "$DICT_BRACKETS_AI"}; then
       held_line "$R/language_estimate.json"       # review 31 L2: before "Send to OpenRouter now?" too, not only at the language question
@@ -441,9 +441,12 @@ lang_step() {                   # each failure is reported and skipped, never th
 if [[ -n $RETRY ]]; then
   :                                              # #151: the retry's part ran above
 elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:-} != none && -f $R/workorder.json ]]; then   # saved decisions apply even with the step off: no cost
-  if [[ -n ${REPLY:-} || -n $MERGED ]]; then
-    if [[ -n ${LANG_REPLY:-} && -f ${LANG_REPLY:-} ]]; then stage "3c/5 language tags: saved decisions (no cost)" lang_step --response-file "$LANG_REPLY"; outcome language saved
-    elif [[ -f $R/language_run.json && ( $REPLY == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
+  if [[ -n ${LANG_REPLY:-} && -f ${LANG_REPLY:-} ]]; then
+    stage "3c/5 language tags: saved decisions (no cost)" lang_step --response-file "$LANG_REPLY"; outcome language saved
+  elif [[ -n ${LANG_REPLY:-} ]]; then
+    echo "language tags: saved reply not found ($LANG_REPLY): not run"; outcome language not_run
+  elif [[ -n ${REPLY:-} || -n $MERGED ]]; then
+    if [[ -f $R/language_run.json && ( $REPLY == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
     else echo "language tags: not run (a saved reply makes no new AI request, and none of its language decisions was saved)"; outcome language not_run; fi
   else
     lt_ok=n
