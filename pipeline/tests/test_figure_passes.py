@@ -14,8 +14,8 @@ sys.path.insert(0, HERE)
 from lib import figpasses as F
 
 PROMPTS = os.path.join(os.path.dirname(HERE), 'prompts')
-V10 = open(os.path.join(PROMPTS, 'workorder_v13.md'), encoding='utf-8').read()   # the current work-order prompt (name kept from v10)
-FIG = open(os.path.join(PROMPTS, 'figures_v3.md'), encoding='utf-8').read()
+with open(os.path.join(PROMPTS, 'workorder_v17.md'), encoding='utf-8') as _f: V10 = _f.read()   # the current work-order prompt (name kept from v10)
+with open(os.path.join(PROMPTS, 'figures_v5.md'), encoding='utf-8') as _f: FIG = _f.read()
 
 def fig(i, page=None, area=10.0, px=(400, 300)):
     return {'obj': f'{1000 + i} 0', 'page': page or (i // 2 + 1), 'label': str(page or (i // 2 + 1)), 'alt': None, 'single_run': True,
@@ -102,8 +102,10 @@ def comment_block(prefix):
     return out
 
 COPIED_LINES = ['- Everything inside the digest', "- Never change the book's", '- Refer to elements only', '- If you are not sure',
-                '- Cite pages as', '3. Figures:', '9. Machine-check failures:', 'Reply with the JSON object only']
-COPIED_BLOCKS = ['  "artifacts": {', '    "elements":   [', '  "alt": [', '  "page_figures": [', '  "deferrals": [']
+                '- Cite pages as', '9. Machine-check failures:', 'Reply with the JSON object only']
+# figures_v4.md keeps its own deferrals line (without "topic": lib/figpasses.py stamps "Figures and Alt Text" on merge)
+# and keeps the single glyph_in_text deferral clause dropped from workorder_v16.md (#223 round 20 item 8)
+COPIED_BLOCKS = ['  "artifacts": {', '    "elements":   [', '  "alt": [', '  "page_figures": [']
 FIELDS = ['source', 'document', 'text_quality', 'figures', 'page_figures', 'unowned_content', 'pdfua_check', 'page_map', 'headings']
 
 def field_text(name):
@@ -119,6 +121,12 @@ def field_text(name):
 def test_copied_rules_match_v10_word_for_word():
     fig_lines = FIG.split('\n')
     for p in COPIED_LINES: assert v10_line(p) in fig_lines, p
+    # 3. Figures: differs only by figures_v4.md deferring glyph_in_text once while workorder_v16.md drops Pass 1 glyph deferral
+    v_fig = v10_line('3. Figures:')
+    f_fig = next(l for l in fig_lines if l.startswith('3. Figures:'))
+    old_c = ', do not invent alt text or ActualText for it, and defer all such figures together in one plain-language deferral naming their pages (the executor refuses AI decoration of them)'
+    new_c = ' and do not invent alt text or ActualText for it (the executor refuses AI decoration of them; do not add a deferral for them here)'
+    assert f_fig.replace(old_c, new_c) == v_fig
     for p in COPIED_BLOCKS:
         for l in comment_block(p): assert l in fig_lines, l
     fields = '\n'.join(fig_lines)
@@ -127,8 +135,10 @@ def test_copied_rules_match_v10_word_for_word():
 # backticked names in the copied lines that are not digest fields a figure request must carry, each with its reason
 NOT_FIELDS = {'obj': 'a figure entry\'s own field', 'kept_by_picture_test': 'a figure entry\'s own field (review 06)',
               'glyph_in_text': 'a figure entry\'s own field (#125)', 'page': 'a figure entry\'s own field', 'label': 'a figure entry\'s own field',
-              'pages': 'a deferral field', 'deferrals': 'a key the request writes', 'artifacts.elements': 'a key the request writes',
+              'pages': 'a deferral field', '"page_range": [first, last]': 'a deferral field', 'deferrals': 'a key the request writes', 'artifacts.elements': 'a key the request writes',
               'key': 'a field of each pdfua_check rule', 'objs': 'a field of each pdfua_check rule',
+              'failed_rules': 'a field of pdfua_check', 'other_failed_rules': 'a field of pdfua_check', 'rules': 'a field of pdfua_check',
+              'notes_for_reviewer': 'mentioned in the copied deferrals rule',
               'page_figure': 'a marker inside unowned_content runs', 'image_is_whole_page': 'a figure field the audit sets when needed',
               'digest.styles': 'a figure request decides no styles', 'PDF N (printed X)': 'the citation pattern',
               'PDF 7–234 (printed 1–221)': 'the citation pattern', '_format': 'the format keys, checked below',
@@ -314,7 +324,7 @@ def test_merge_one_decision_per_figure_from_the_request_that_saw_it():
 
 def test_deferral_wording_is_plain():
     d = F.deferral(3, 'failed', [5, 2, 5])
-    assert d == {'what': 'Alt text for 3 figures', 'why': "The AI's request for these figures did not finish, so a person writes their alt text.", 'pages': [2, 5]}
+    assert d == {'what': 'Alt text for 3 figures', 'why': "The AI's request for these figures did not finish, so a person writes their alt text.", 'topic': 'Figures and Alt Text', 'pages': [2, 5]}
     assert not re.search(r'[A-Z_]{4,}|\d{3}|request \d', d['what'] + d['why'])      # no settings, codes or request numbers
 
 # ------------------------------------------------------------------ the saved form

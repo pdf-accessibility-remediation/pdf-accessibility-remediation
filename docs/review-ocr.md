@@ -66,6 +66,10 @@ In the section's grey helper lines, the names of buttons, choices and sections a
 
 ### Correcting a page's text
 
+**In testing, not a fully working feature yet.** Until #224 (Executor: diagnose and fix problems in the OCR text correction
+feature) is fixed, a grey note says so beside **Correct the Text** and **Edit the Correction**, on the review page's "OCR
+Text" section and on the OCR-only page alike; screen readers hear it with the button.
+
 **Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's OCR text one printed line to a line, in the order a screen reader meets it. The reviewer changes the words that differ from the image and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
 
 A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept.

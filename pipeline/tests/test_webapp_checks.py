@@ -10,7 +10,7 @@ import pikepdf
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from webapp import manualpage as MP, server as W  # noqa: E402
+from webapp import manualpage as MP, server as W, home as HM  # noqa: E402
 from review import core, manual as M, sessions as S  # noqa: E402
 from lib import release as REL, runlock, langtag  # noqa: E402
 from test_webapp import setup, wait, free_port, unver  # noqa: E402,F401  (fixtures)
@@ -80,8 +80,8 @@ def test_the_page_is_served_with_the_csp_and_names_no_file(mapp):
     assert 'href="#pac"' not in page and 'href="#screen-reader"' not in page          # the two section links went (2026-10-31)
     assert 'WCAG 1.4.3' in text                                                         # the WCAG numbers stay (Q1)
     nav = page[page.index('<nav class="pp-wrap" aria-label="This page" data-appbar="bar">'):]; nav = nav[:nav.index('</nav>')]
-    assert nav.index('>Back to the Run Page</a>') < nav.index('<a class="pp-btn" href="/">Home Page</a>')   # right after it (Patrick, 2026-11-11)
-    assert page.count('>Home Page</a>') == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page   # none above the title
+    assert nav.index('>Back to the Run Page</a>') < nav.index(HM.home_btn())   # right after it (Patrick, 2026-11-11); a house (#223)
+    assert page.count(HM.home_btn()) == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page   # none above the title
     assert W.SKIP + '<header>' in page                                                  # and no gap there (review 18 R1)
     assert req(mapp['port'], 'GET', '/app/manual.js')[0] == 200
 

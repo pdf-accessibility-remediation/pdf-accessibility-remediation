@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 2, 2026, at 10:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.044 ($0.015 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 14, 2026, at 11:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 1.9s · reuse saved reply 1.4s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.9s · total 6.0s
+Time: intake 0.1s · audit 1.4s · reuse saved reply 1.5s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.2s · total 4.8s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.2s · audit 1.9s · reuse saved reply 1.4s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 2 (0 deferred by the AI · 0 deferred by the executor · 2 CHECK rows)  
+**Needs a person:** 3 (0 deferred by the AI · 0 deferred by the executor · 2 CHECK rows · 1 language tag not placed by the executor)  
 **AI decisions:** 3 in the work order · 1 word form under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -33,8 +33,8 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Executor applied every decision: 0 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") | see Automated Checks | [Automated Checks](#automated-checks) |
-| Reading order jumps back up a column (4 jumps) | PDF 1 | [§1](#1-wcag-checks-verapdf-does-not-make) |
+| Language tags not placed: 1 language tag not placed (listed under "Language Tags") | see §4 | [§4](#4-language-tags) |
+| Reading order jumps back up a column (4 jumps) | PDF 1 | [§2](#2-wcag-checks-verapdf-does-not-make) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -66,12 +66,12 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 4 bookmarks (built from 4 heading tags) |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 0 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") |
+| Executor applied every decision | **CHECK** | 1 language tag not placed (listed under "Language Tags") |
 | Language tags hold their words | OK | 1 tags checked · 0 not matching their words or language |
 | Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
-| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode |
+| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
@@ -88,18 +88,26 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 ## For a Person to Check
 
-### 1. WCAG Checks veraPDF Does Not Make
+### 1. veraPDF (WCAG 2.2 machine profile), Before and After
+
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
+
+PDF/UA-only, not required for WCAG (not counted):
+
+- 7.1-8: XMP metadata stream (WCAG technique PDF18 uses the Info dictionary Title) (1 before → 0 after), fixed by this run
+
+### 2. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 1 (4 jumps)
 
-### 2. Deferred by the AI
+### 3. Deferred by the AI
 
 
-Reviewer note from the AI: The tag tree is already sound: one H1 (庭の四季, PDF 1), three H2 headings (秋と冬 on PDF 1, 庭の手入れ on PDF 2, 付記 on PDF 3), P paragraphs, and Ruby/RT pairs for the furigana. No rolemap, retype, figure, table or list changes are needed. veraPDF reports no fixable failures. I changed nothing except confirming the title and language. The Korean (김치) and English (moss) passages are left to the language step. Pages 1–2 are vertical text (tategaki), so the extracted text in page_map and front_matter looks scrambled. That is a side effect of vertical layout and not a tagging fault. Page 3 is horizontal. A person should check once with a screen reader that the tag order follows the vertical reading order (right to left, top to bottom) on PDF 1–2.
+Reviewer note from the AI: Short three-page Japanese test document: pages 1 and 2 are set vertically and page 3 horizontally. The heading structure is already correct: one H1 (the title) and three H2 headings (秋と冬, 庭の手入れ, 付記). Paragraphs and ruby annotations are tagged with standard types, and there are no figures, tables, lists, links, running heads or unowned content. The automatic checks left nothing for this work order to fix, so only the title, language and title display are set. Korean (김치) and English (moss) passages are left to the language step.
 
-### 3. Language Tags
+### 4. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -107,7 +115,7 @@ Runs of Hangul tagged Korean by the fixed rule: 1
 
 **Not placed by the executor (1):** the page and its text stay as they were; the words are read in the book's language.
 
-- rotated or vertical text: whole pieces of text only: 1
+- In rotated or vertical text: 1
   - "moss" (English) · PDF 2
 
 ## What Was Changed

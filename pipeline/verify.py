@@ -7,8 +7,13 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
 from PIL import ImageChops
-A, B = sys.argv[1], sys.argv[2]
-out = {}
+from lib import inputrole
+# #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
+# recorded with the input's sha256; without one the role is null, and the report never reads that as the original
+ROLE, _args = inputrole.take(sys.argv[1:], 'verify.py')
+if len(_args) != 2: sys.exit('usage: verify.py INPUT.pdf RESULT.pdf [--role=original|intake|handedit]')
+A, B = _args
+out = {'input': {'role': ROLE, 'sha256': inputrole.sha256_file(A)}}
 VERA = vera.start(B)                        # veraPDF on the result runs alongside these checks; collected in 7
 # 1 pixels, every page
 da, db = pdfium.PdfDocument(A), pdfium.PdfDocument(B)
@@ -143,6 +148,9 @@ _BMP = {p_ for r in _BMR for p_ in range(r['pages'][0], r['pages'][1] + 1)}
 _BMC, _BMPG = collections.defaultdict(list), {}             # their pages' characters in the result: per (page, stream, MCID), and per page
 _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, stream, MCID): stream None for the page's content,
                                                    #   else the form's object number (lib/plumb_fix's `mcs`)
+_UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's untagged characters, and those the run added
+                                                   #   (count, opening text); the input's marked (page, MCID)s (review 02 L5)
+def _cpos(c): return (c['text'], round(float(c['x0']), 1), round(float(c['top']), 1))
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
     for i in range(len(pa.pages)):
         PA, PB = pa.pages[i], pb.pages[i]
@@ -151,8 +159,23 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         if ta != tb:
             if (i + 1) in REWRITES and _rewritten(i + 1, ca, cb): rewritten_ok.append(i + 1)
             else: tdiff.append(i + 1)
-        untag += sum(1 for c in cb if c.get('mcid') is None and c.get('tag') != 'Artifact')
+        ub = [j for j, c in enumerate(cb) if c.get('mcid') is None and c.get('tag') != 'Artifact']
+        untag += len(ub)
         art += sum(1 for c in cb if c.get('tag') == 'Artifact')
+        _CMA.update((i + 1, c['mcid']) for c in ca if c.get('mcid') is not None)
+        n_in = sum(1 for c in ca if c.get('mcid') is None and c.get('tag') != 'Artifact')
+        if n_in: _UIN[i + 1] = n_in
+        if ub:                                        # #223: what the run left untagged that its input had tagged or marked
+            if ta == tb and len(ca) == len(cb):       #   the same characters in the same order: each one by its index
+                add = [j for j in ub if ca[j].get('mcid') is not None or ca[j].get('tag') == 'Artifact']
+            else:                                     #   a changed page: by text and place (that page fails "text" anyway)
+                was = collections.Counter(_cpos(c) for c in ca if c.get('mcid') is None and c.get('tag') != 'Artifact')
+                add = []
+                for j in ub:
+                    k_ = _cpos(cb[j])
+                    if was[k_]: was[k_] -= 1
+                    else: add.append(j)
+            if add: _UADD[i + 1] = (len(add), ''.join(cb[j]['text'] for j in add[:60]))
         mb, crop = PB.mediabox, PB.cropbox            # text outside the visible page area that is not an artifact
         vx0, vx1, vt, vb = max(crop[0], mb[0]) - mb[0], min(crop[2], mb[2]) - mb[0], mb[3] - min(crop[3], mb[3]), mb[3] - max(crop[1], mb[1])
         n_off = sum(1 for c in cb if c['text'].strip() and c.get('tag') != 'Artifact'
@@ -252,8 +275,13 @@ content_mcids = _CM                                # collected in the single pas
 # A form XObject with its own /StructParents numbers its marked content itself (OCRmyPDF's text layer once tagged by
 # OpenDataLoader is one). pdfplumber reports those MCIDs as if they were the page's, so they are counted here against
 # the MCRs that point into the form (/Stm) instead. Files without such forms are not affected (no extra pass).
-form_mc = set(); page_mc_seen = set()
-if any(isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Form' and '/StructParents' in o for o in pdf.objects):
+def _form_marks(doc, pages_):
+    """(form_mc, page_mc_seen): the MCIDs inside forms that carry their own /StructParents, as (form objgen, page, MCID),
+    and the page's own MCIDs, as (page, MCID); both empty when doc has no such form (no extra pass). Read for the result,
+    and for the input when the result has marked text no tag owns (#223, review 02 L5)."""
+    form_mc = set(); page_mc_seen = set()
+    if not any(isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Form' and '/StructParents' in o for o in doc.objects):
+        return form_mc, page_mc_seen
     def _mc(owner_, res, pno, form, depth):
         owner_res = owner_.get('/Resources') if isinstance(owner_, pikepdf.Stream) else res
         try: ops = pikepdf.parse_content_stream(owner_, CO.MC_FILTER)      # BDC and Do only (#220, Decision 7a)
@@ -267,15 +295,23 @@ if any(isinstance(o, pikepdf.Stream) and o.get('/Subtype') == '/Form' and '/Stru
                 x = (res.get('/XObject') or {}).get(a[0])
                 if x is not None and x.get('/Subtype') == '/Form':
                     _mc(x, x.get('/Resources', res), pno, x if '/StructParents' in x else form, depth + 1)
-    for i_, p_ in enumerate(pages, 1): _mc(p_, p_.obj.get('/Resources'), i_, None, 0)
+    for i_, p_ in enumerate(pages_, 1): _mc(p_, p_.obj.get('/Resources'), i_, None, 0)
+    return form_mc, page_mc_seen
+def _in_forms_only(cm, form_mc, page_mc_seen):
+    """The page MCIDs pdfplumber reported, without those that are a form's own numbers (and not also the page's)."""
+    if not form_mc: return cm
     in_forms = {(pn, m) for _, pn, m in form_mc}    # built once: inside the comprehension it was rebuilt for every MCID
-    content_mcids = {x for x in content_mcids if x in page_mc_seen or x not in in_forms}
-    for fo, pn, m in form_mc:
-        arr = PT.get(int(pdf.get_object(fo).StructParents)); og = owner_stm.get((fo, m))
-        got = arr[m] if arr is not None and m < len(arr) else None
-        if og is not None and got is None: missing += 1
-        elif og is not None and got.objgen != og: mism += 1
-unowned = len(content_mcids - set(owner)) + len({(fo, m) for fo, _, m in form_mc} - set(owner_stm))
+    return {x for x in cm if x in page_mc_seen or x not in in_forms}
+form_mc, page_mc_seen = _form_marks(pdf, pages)
+content_mcids = _in_forms_only(content_mcids, form_mc, page_mc_seen)
+for fo, pn, m in form_mc:
+    arr = PT.get(int(pdf.get_object(fo).StructParents)); og = owner_stm.get((fo, m))
+    got = arr[m] if arr is not None and m < len(arr) else None
+    if og is not None and got is None: missing += 1
+    elif og is not None and got.objgen != og: mism += 1
+_ORPH = content_mcids - set(owner)                 # #223 L5: marked text no tag owns, page runs by (page, MCID), form runs apart
+_ORPH_F = {(fo, m) for fo, _, m in form_mc} - set(owner_stm)
+unowned = len(_ORPH) + len(_ORPH_F)
 annot_bad = [(live[og], og) for og in live if og not in objr_owner or
              (PT.get(int(pdf.get_object(og).get('/StructParent', -1))) is None) or
              PT[int(pdf.get_object(og).StructParent)].objgen != objr_owner[og]]
@@ -288,7 +324,8 @@ out['tree'] = {'root_children': dict(collections.Counter(root_kids)), 'types': d
 out['tree'].update(strays.counts(pdf))            # #168: kids pointing at no drawn number, and drawn runs two kids name (lib/strays.py)
 lv = [l for l, _ in seq]
 out['headings'] = {'first': seq[0] if seq else None, 'counts': dict(collections.Counter(f'H{l}' for l in lv)),
-                   'skipped_levels': [(a, b) for a, b in zip(lv, lv[1:]) if b > a + 1][:5]}
+                   'skipped_levels': [(a, b) for a, b in zip(lv, lv[1:]) if b > a + 1][:5],
+                   'skipped_level_pages': [p for (a, _), (b, p) in zip(seq, seq[1:]) if b > a + 1][:5]}
 figs = []
 st2 = [st.K]
 while st2:
@@ -341,22 +378,34 @@ with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as m: 
 #   every content stream. A form XObject is counted once, however many pages draw it (as checkers do).
 import io
 PAINT, SHOW, PATH = CO.PAINT, CO.SHOW, CO.PATH          # lib/contentops.py: the one list of operators this loop acts on
-free = collections.Counter(); free_pages = collections.defaultdict(collections.Counter); seen_forms = set()
-font_use = collections.defaultdict(lambda: {'refs': 0, 'ops': 0, 'pages': set(), 'modes': collections.Counter()})
-font_obj = {}
-_BDC_LANG = {}                                     # (page, MCID) -> the /Lang inside that run's own marks (page content only)
-_BDC_LANG_F = {}                                   # (form objgen, MCID) -> the same inside a form XObject's marks (#165)
-def _walk(stream, pno, resources, inherited, tr=0, top=False):
-    stack = []; cur = None; path = False; gs = []
+class _WalkState:
+    """One walk's counts (#223, review 02 M3): the result's walk and the input's never share a counter.
+    free / free_pages: untagged drawing operations by kind; font_use / font_obj: the fonts' use (read for the result only);
+    lang / lang_f: the /Lang inside a run's own marks, (page, MCID) and (form objgen, MCID) (#165);
+    n: (page, where, kind) -> images or paths of that kind seen there so far, tagged or not; loose: page -> the identity of
+    each untagged drawing operation (review 02 M4): text by its font and shown strings, an image or a path by its place among
+    the images or paths drawn in the same stream (where: the page's content (), or the form names from the page down);
+    bad: pages whose content could not be read."""
+    def __init__(self):
+        self.free = collections.Counter(); self.free_pages = collections.defaultdict(collections.Counter); self.seen_forms = set()
+        self.font_use = collections.defaultdict(lambda: {'refs': 0, 'ops': 0, 'pages': set(), 'modes': collections.Counter()})
+        self.font_obj = {}; self.lang = {}; self.lang_f = {}
+        self.n = collections.Counter(); self.loose = collections.defaultdict(list); self.bad = set()
+_RW = _WalkState()                                 # the result's walk: the names below are read further down as before
+free, free_pages, seen_forms, font_use, font_obj = _RW.free, _RW.free_pages, _RW.seen_forms, _RW.font_use, _RW.font_obj
+_BDC_LANG = _RW.lang                               # (page, MCID) -> the /Lang inside that run's own marks (page content only)
+_BDC_LANG_F = _RW.lang_f                           # (form objgen, MCID) -> the same inside a form XObject's marks (#165)
+def _walk(stream, pno, resources, inherited, tr=0, top=False, W=_RW, where=()):
+    stack = []; cur = None; path = False; gs = []; shown = None
     fonts = {str(k): v for k, v in ((resources or {}).get('/Font') or {}).items()}
     xo = (resources or {}).get('/XObject') or {}
     for operands, op in pikepdf.parse_content_stream(stream, CO.FILTER):     # only those operators (#93 C1): the rest never reach Python
         op = str(op)
         if op in ('BDC', 'BMC'):
             props = tagfix.bdc_props(operands, resources) if op == 'BDC' else None     # a named property list too (review 04 H1)
-            if top and isinstance(props, pikepdf.Dictionary) and '/MCID' in props and '/Lang' in props: _BDC_LANG[(pno, int(props.MCID))] = str(props.Lang)
+            if top and isinstance(props, pikepdf.Dictionary) and '/MCID' in props and '/Lang' in props: W.lang[(pno, int(props.MCID))] = str(props.Lang)
             elif not top and isinstance(stream, pikepdf.Stream) and isinstance(props, pikepdf.Dictionary) and '/MCID' in props and '/Lang' in props:
-                _BDC_LANG_F[(stream.objgen, int(props.MCID))] = str(props.Lang)
+                W.lang_f[(stream.objgen, int(props.MCID))] = str(props.Lang)
             stack.append('art' if str(operands[0]) == '/Artifact' else ('mc' if isinstance(props, pikepdf.Dictionary) and '/MCID' in props else 'x'))
             continue
         if op == 'EMC':
@@ -375,23 +424,28 @@ def _walk(stream, pno, resources, inherited, tr=0, top=False):
         if op in PAINT and path: kind = 'path'; path = False
         elif op in SHOW:
             kind = 'text'; f = fonts.get(cur)
+            shown = [operands[-1]] if op != 'TJ' else [y for y in operands[0] if isinstance(y, pikepdf.String)]
             if f is not None:
-                u = font_use[f.objgen]; font_obj[f.objgen] = f; u['ops'] += 1; u['pages'].add(pno); u['modes'][tr] += 1
+                u = W.font_use[f.objgen]; W.font_obj[f.objgen] = f; u['ops'] += 1; u['pages'].add(pno); u['modes'][tr] += 1
                 two = str(f.get('/Subtype')) == '/Type0'
-                for x in ([operands[-1]] if op != 'TJ' else [y for y in operands[0] if isinstance(y, pikepdf.String)]):
+                for x in shown:
                     u['refs'] += len(bytes(x)) // (2 if two else 1)
         elif op == 'Do':
             x = xo.get(operands[0])
             if x is None: continue
             if str(x.get('/Subtype')) == '/Image': kind = 'image'
-            elif x.objgen not in seen_forms:
-                seen_forms.add(x.objgen); _walk(x, pno, x.get('/Resources') or resources, state, tr); continue
+            elif x.objgen not in W.seen_forms:
+                W.seen_forms.add(x.objgen); _walk(x, pno, x.get('/Resources') or resources, state, tr, W=W, where=where + (str(operands[0]),)); continue
             else: continue
         elif op in ('sh', 'INLINE IMAGE'): kind = 'image'          # pikepdf names an inline image INLINE IMAGE, never BI
-        if kind and state is None: free[kind] += 1; free_pages[pno][kind] += 1
+        if kind and kind != 'text':                                  # #223 M4: its place among the images or paths drawn here
+            place = W.n[(pno, where, kind)]; W.n[(pno, where, kind)] += 1
+        if kind and state is None:
+            W.free[kind] += 1; W.free_pages[pno][kind] += 1
+            W.loose[pno].append(('text', where, cur, tuple(bytes(s_) for s_ in shown)) if kind == 'text' else (kind, where, place))
 for i, pg in enumerate(pages, 1):
     try: _walk(pg, i, pg.obj.get('/Resources'), None, top=True)
-    except Exception as e: free['unreadable stream'] += 1
+    except Exception as e: free['unreadable stream'] += 1; _RW.bad.add(i)
 out['untagged_paths'] = free.get('path', 0)          # a vector path drawn outside any tag and any artifact
 # #165: which (page, MCID) is a run drawn inside a form, worked out here from this file alone (never apply.py's log), with
 # apply.py's conditions: the page's own content has no MCID of that number; exactly one source on the page (its content, or a
@@ -577,6 +631,7 @@ def _lang_section():
     return {'spans_written': len(written), 'haw_elements': len(haw_el),
             'not_in_tree': sum(1 for x in mism if x['why'] == 'not in the tag tree'),   # content not tagged: a failed tagging safety check (Patrick, review 10 H1)
             'by_language': dict(by_lang), 'all_match': not mism, 'mismatches': len(mism),
+            'mismatch_pages': sorted({x['page'] for x in mism if isinstance(x.get('page'), int)}),
             'mismatch_examples': mism[:20], 'publisher_conflicts': len(conflicts), 'publisher_conflict_examples': conflicts[:10],
             'marks_with_lang': sum(langs_seen.values()), 'marks_languages': dict(langs_seen.most_common(8)),
             'invalid_values': dict(invalid)}
@@ -999,6 +1054,74 @@ for i, p in enumerate(pages, 1):
     elif free_pages.get(i) and i not in owners_on and b'/Artifact' not in raw:
         uo_pages.append({'page': i, 'untagged': dict(free_pages[i]), 'same_as_source': raw == _raw(src.pages[i - 1])})
 out['page_figures'] = pf; out['untagged_only_pages'] = uo_pages
+# 6b #223 (review 02 H2, M3, M4, L5): what the run itself left untagged, apart from what its input already left. The input's
+#    untagged characters were counted in 2, each matched by its index on a page whose text is the same. Its untagged drawing
+#    operations are read here with a walk of their own (its own counts: the result's stay as they are), on the pages where the
+#    result has some: an image or a path is matched by its place among the images or paths drawn in the same stream (apply.py
+#    never adds or removes one; where the number differs, none there can be matched, and every untagged one counts as added),
+#    text by its font and shown strings. Marked text no tag owns counts as added when the input's same run was owned.
+def _untagged_vs_input():
+    import time
+    t0 = time.time()
+    P = sorted({p_ for p_, c in free_pages.items() if c} | _RW.bad)
+    IW = _WalkState()
+    for i in P:
+        pg = src.pages[i - 1]
+        try: _walk(pg, i, pg.obj.get('/Resources'), None, top=True, W=IW)
+        except Exception: IW.bad.add(i)
+    objs = {}
+    for i in P:
+        c = collections.Counter()
+        if i in _RW.bad and i not in IW.bad: c['unreadable stream'] += 1
+        have = collections.Counter(IW.loose.get(i, ()))
+        for ident in _RW.loose.get(i, ()):
+            kind = ident[0]
+            if kind != 'text' and _RW.n[(i, ident[1], kind)] != IW.n[(i, ident[1], kind)]: c[kind] += 1; continue
+            if have[ident]: have[ident] -= 1
+            else: c[kind] += 1
+        if c: objs[i] = dict(c)
+    orph, orph_f = set(), 0
+    if _ORPH or _ORPH_F:                          # L5: the input's own unowned runs (page content by (page, MCID); forms by count)
+        ipidx = {p.obj.objgen: n_ + 1 for n_, p in enumerate(src.pages)}
+        own_in, own_in_f = set(), set()
+        sr = src.Root.get('/StructTreeRoot')
+        stack_ = [(k, None) for k in (list(sr.K) if isinstance(sr.get('/K'), pikepdf.Array) else [sr.get('/K')])] if sr is not None else []
+        seen_ = set()
+        while stack_:
+            n_, pg_ = stack_.pop()
+            if isinstance(n_, int):
+                if pg_: own_in.add((pg_, n_))
+                continue
+            if not isinstance(n_, pikepdf.Dictionary): continue
+            if n_.objgen != (0, 0):
+                if n_.objgen in seen_: continue
+                seen_.add(n_.objgen)
+            if str(n_.get('/Type')) == '/MCR':
+                if '/Stm' in n_: own_in_f.add((n_.Stm.objgen, int(n_.MCID)))
+                else: own_in.add((ipidx.get(n_.Pg.objgen) if '/Pg' in n_ else pg_, int(n_.MCID)))
+                continue
+            if str(n_.get('/Type')) == '/OBJR': continue
+            pg_ = ipidx.get(n_.Pg.objgen, pg_) if '/Pg' in n_ else pg_
+            k_ = n_.get('/K')
+            stack_ += [(x, pg_) for x in (list(k_) if isinstance(k_, pikepdf.Array) else ([k_] if k_ is not None else []))]
+        fm_in, seen_in = _form_marks(src, list(src.pages))
+        orph = _ORPH - (_in_forms_only(_CMA, fm_in, seen_in) - own_in)
+        orph_f = max(0, len(_ORPH_F) - len({(fo, m) for fo, _, m in fm_in} - own_in_f))
+    print(f'verify: the input read for what the run left untagged ({len(P)} pages): {time.time() - t0:.2f}s', file=sys.stderr, flush=True)
+    by_orph = collections.Counter(p_ for p_, _ in orph)
+    pages_ = sorted(set(_UADD) | set(objs) | set(by_orph))
+    out['untagged_input'] = {'chars': sum(_UIN.values()), 'char_pages': [[p_, n_] for p_, n_ in sorted(_UIN.items())],
+                             # review 04 L-d: objects are counted on the pages read only (pages_read), chars on every page
+                             'objects_on_pages_read': dict(IW.free), 'object_pages': [[p_, dict(IW.free_pages[p_])] for p_ in P if IW.free_pages.get(p_)],
+                             'pages_read': len(P)}
+    out['untagged_added'] = {
+        'chars': sum(n_ for n_, _ in _UADD.values()), 'objects': sum(sum(v.values()) for v in objs.values()),
+        'orphan_runs': len(orph) + orph_f,
+        'pages': [{'page': p_, **({'chars': _UADD[p_][0], 'text': _UADD[p_][1]} if p_ in _UADD else {}),
+                   **({'objects': objs[p_]} if p_ in objs else {}), **({'orphan_runs': by_orph[p_]} if p_ in by_orph else {})}
+                  for p_ in pages_][:200]}
+    if orph_f: out['untagged_added']['orphan_runs_in_forms'] = orph_f
+_untagged_vs_input()
 # 7 WCAG 2.2 AA checks veraPDF does not make. Each finds something for a person to look at, not a proven failure.
 #   veraPDF itself (WCAG 2.2 machine profile, started at the top) is collected after 8.
 def _el_text(n, pg=None, acc=None, d=0):    # a tag's ActualText, else the text of the marked content inside it, in tree order

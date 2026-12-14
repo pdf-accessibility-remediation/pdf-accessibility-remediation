@@ -41,6 +41,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 - what the AI and the executor deferred
 - anything not applied
 - lines for the words joined at a line-end hyphen and the words split inside a line
+- "Text the Original Left Outside the Tags (N pages)": one line per page the executor's first step tagged or left, with
+  why (see [Text the original left outside the tags](work-order.md#text-the-original-left-outside-the-tags))
 - when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).
@@ -53,23 +55,57 @@ It opens with an Overview (see [The Overview](#the-overview)).
 
 A PDF edited by hand and brought back starts with a note above "Ready to Ship?": on the earlier run, its **Edited Copies** and each one's state; on the copy, the run it was made from. Both link to the other's `review.html` (see [Editing the PDF by hand](hand-edits.md#seeing-the-link-in-reviewhtml-and-summaryhtml)).
 
-1. **"Ready to Ship?"**, with the PDF's status and its four requirements (see ["Ready to ship?"](evaluation.md#ready-to-ship)).
-2. **An Accessibility Evaluation section**, once a result is recorded: a summary line per part, its failed items and notes, and "View Full Results" in a pop-up (in place, in print).
-3. **Four status cards** (see [The status cards](#the-status-cards)).
-4. **A folded "Run details":** result file, intake, libraries, time.
-5. **What needs a person:** every description in full, with its source and pages, and a "Details" link that opens the folded section at that very item. Without JavaScript it lands on the section.
-6. **A filter by source**, whose options show how many issues come from each ("All sources (13)", "Ship condition (1)"). It isn't shown when all come from one source.
-7. **The page strip** (see [The page strip](#the-page-strip)), and the same as a plain list.
-8. **Every section of review.md**, collapsible.
+The page has five parts, in this order (#223 (Report page: make the page cleaner and easier to read)):
+
+1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)). It lists only the
+   requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
+   tally reads "All 5 requirements met" and the list stays open under it, with "The 5 Safety Checks" folded after it.
+2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
+   its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
+   requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
+   intro states how many steps remain and how many findings need a person, naming each place that has any ("3 steps to
+   complete before shipping; 10 findings need a person: 1 linked below, 7 under "Deferred", 2 under "Language Tags"."). A failed safety step reads "Failed check: …" (the checks'
+   names) and folds "The 5 Safety Checks" under it. Without JavaScript a link lands
+   on the section. The steps are worked out when the page is built (lib/todo.py), never stored. Opened as a file, a step
+   says where to go ("on this book's run page"); in the app it names the button it shows, and keeps the file's words
+   when that button isn't there.
+3. **"Accessibility Evaluation"**, once a result is recorded: a summary line per part, its failed items and notes, and
+   "View Full Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation:
+   2 Issues Noted"). The app's run page leaves this section out: its evaluation box at the top shows the same lines
+   (see [The run page](app-run-page.md)).
+4. **"Deferred (N)"**: every other finding, in full, with its source and pages. Repeating executor findings (such as
+   running heads that were not hidden, unmatched orphan rules, unclear header cells, or flagged language tags) group
+   into one row that lists up to 5 items directly (with "and N more" linked to the section when there are more); the
+   section heading, the "All (N)" button, the topic counts, the by-source line and the screen-reader announcement all
+   count listed findings, agreeing with `review.md` and `summary.html`. Above the table are a filter by source (whose
+   options stay enabled with "(0)" when empty for the chosen topic), a "Search" box (always shown; searching a grouped
+   row shows its matching items directly and counts only matching items), and a row of topic buttons: "All (N)" plus the
+   ten topics, always shown with "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI
+   deferrals from older work orders):
+   - **OCR and Text:** text layer quality, OCR readings, fonts, character mappings, split drop caps, garbled index text.
+   - **Languages:** language tags, passages in another language, Han-only runs.
+   - **Headings and Contents:** heading levels, split or repeated headings, bookmarks, contents pages and structure.
+   - **Tables and Lists:** tables, lists, bibliography, index structure.
+   - **Reading Order:** reading order, columns, sections out of order, tab order.
+   - **Figures and Alt Text:** figures, alt text, low-resolution images, captions, full-page scans.
+   - **Links:** links, destinations, link descriptions, nested links.
+   - **Running Heads and Page Numbers** (stored topic name: `Page Furniture`): running heads, page numbers, off-page text.
+   - **Tags and Structure:** empty tags, untagged content, pages with no tagged text, notes and endnotes, elements outside the document's main container, Form XObjects, tag nesting.
+   - **Checks:** veraPDF as a whole, document metadata, a digest cut short, and review or check-level items.
+   All three filters work together (ANDed); one visually hidden polite live region announces the count shown
+   (debounced while typing). It turns green once this version's evaluation marks "What Needs a Person" as Pass
+   ("Considered during the evaluation"). The last line counts the deferred findings by source (and notes any findings
+   under "To-Do" or "Language Tags").
+5. **"Record"**, five folded rows, each with a one-line summary:
+   - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
+     anywhere on the page opens this row and pins that page.
+   - **Summary**: veraPDF before → after (with "N newly failing" in orange, or "newly failing: not checked"), the AI
+     decisions, and what was fixed automatically.
+   - **Review of the AI's Decisions**: the sessions and who reviewed them.
+   - **Details by Section**: every section of review.md, collapsible, in two columns on a wide screen.
+   - **Run Record**: run details, costs, and software.
 
 summary.html keeps its bars.
-
-### The status cards
-
-- **Safety**, with its five checks in a fold. When one fails, the fold opens with the failed check first, and "The 5 Safety Checks" stays a link. When all five pass, that toggle is plain grey.
-- **Needs a person**: green once this version's evaluation marks it Pass ("Considered during the evaluation").
-- **AI decisions.**
-- **veraPDF before → after**, with "N newly failing" in orange, or "newly failing: not checked".
 
 ### The page strip
 
@@ -129,7 +165,7 @@ review.md keeps them all as the record.
 
 - **Status:** Not Ready, Pending Evaluation, Ready or Shipped. Each is followed by "· N issues noted" when its version's evaluation has Fails. See [The status](release.md#the-status).
 - **Ready to ship?** Four requirements: **Work Order Approval**, **OCR Text Approval**, **Safety Checks** and **Accessibility Evaluation** (see [The four requirements](#the-four-requirements)).
-- **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone.
+- **Safety checks:** pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. Each reads "OK ✔" or "FAILED ✘", never color alone; "all content tagged or decoration" can also read "NOT MET" (what is untagged is the input's own) or "NOT CHECKED" (a run made before the check compared the result with its input; see [Untagged content](work-order.md#untagged-content)).
 - **Needs a person:** the AI's deferrals, plus the executor's deferrals, plus CHECK rows (see [What "needs a person" counts](#what-needs-a-person-counts)).
 - **AI decisions:** every entry in the work order. Deferrals and the note to the reviewer are not decisions.
   - The language step's word forms are not in this count: they are decided under "Languages" on the review page and counted by the **Language Tags** requirement, and the line adds them after the count ("67 in the work order · 2,190 word forms under "Languages"").
@@ -152,13 +188,13 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
 ### What "needs a person" counts
 
 - the AI's deferrals
-- the executor's deferrals, counted by kind and page: 13 captions on 4 pages count 4, and all Han-only runs count 1
+- the executor's deferrals, counted as listed (one per grouped executor finding, and all Han-only runs count 1)
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
-- CHECK rows, leaving out "Nothing deferred by the executor", which only points at that list
+- CHECK rows, leaving out "Nothing deferred by the executor" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
 
-One item can be counted twice when a CHECK row and a deferral describe the same failure, for example veraPDF 7.1-3 and the AI's deferral about it.
+This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
 
 ### When the Overview changes
 
@@ -317,7 +353,7 @@ The first request's entry carries the note it was given (`note`: version and has
 #### run.figure_passes
 
 - `requests`, and `figures`: how many went to figure requests
-- `prompt_file` and `prompt_sha256` (`figures_v3.md`; `figures_v2.md` in v12 runs, `figures_v1.md` before v12), and `note`
+- `prompt_file` and `prompt_sha256` (`figures_v5.md`; `figures_v4.md` in v16 runs, `figures_v3.md` in v13–v15 runs, `figures_v2.md` in v12 runs, `figures_v1.md` before v12), and `note`
 - `state`: `calling` while they are sent, `merged` when done
 - `fingerprint`: of the saved split
 - `cut_off_retries`: each request sent again with twice the room after a cut-off (`pass`, `max_tokens`, `cost_usd`, `outcome`)

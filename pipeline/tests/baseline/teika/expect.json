@@ -1,12 +1,18 @@
 {
  "apply": {
   "applied": {
-   "artifact: \"folio 1\"": 1,
-   "artifact: \"folio 215\"": 1,
-   "artifact: \"folio 257\"": 1,
-   "artifact: \"folio 88\"": 1,
-   "artifact: \"folio vii\"": 1,
-   "artifact: \"page number in Notes heads\"": 28,
+   "artifact: \"page number 1\"": 1,
+   "artifact: \"page number 215\"": 1,
+   "artifact: \"page number 257\"": 1,
+   "artifact: \"page number 88\"": 1,
+   "artifact: \"page number at top of Notes pages\"": 28,
+   "artifact: \"page number vii\"": 1,
+   "artifact: \"running head, Acknowledgments\"": 1,
+   "artifact: \"running head, Chapter One\"": 2,
+   "artifact: \"running head, Index of Poems Cited\"": 2,
+   "artifact: \"running head, Index\"": 2,
+   "artifact: \"running head, Introduction\"": 2,
+   "artifact: \"title-page ornaments read as the letter P\"": 2,
    "artifact: untagged path with no content (rule, border, line)": 47,
    "back matter: bibliography entry tagged BibEntry": 225,
    "back matter: index wrapped in Index": 2,
@@ -15,43 +21,43 @@
    "contents: entry wrapped in Reference": 10,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 2,
-   "document: empty AcroForm removed": 1,
    "document: marked as tagged": 1,
    "document: title": 1,
    "figure: alt text": 1,
-   "figure: alt text from the work order (page figure)": 2,
-   "figure: whole page wrapped as one Figure": 2,
+   "figure: alt text from the work order (page figure)": 1,
+   "figure: whole page wrapped as one Figure": 1,
    "heading: ActualText": 1,
    "heading: RoleMap level": 5,
    "heading: merged into next": 7,
    "heading: merged into prev": 1,
    "heading: standard tag H1 → H3 (retyped)": 58,
-   "hyphens: word joined across a line end (spoken text)": 1274,
+   "hyphens: word joined across a line end (spoken text)": 1288,
+   "leftover text: running heads and folios made decoration": 3,
+   "leftover text: untagged text on a page with no tags, tagged as paragraphs": 51,
    "links: /Contents set": 1648,
    "links: joined existing Link": 1617,
    "links: new Link element created": 31,
-   "links: note reference wrapped": 1,
+   "links: note reference wrapped": 7,
    "links: placed after shared text": 5,
-   "links: placed beside nearest text": 6,
    "links: wraps its text": 19,
    "list: built": 2,
    "notes: Note with /ID": 411,
    "order: empty container removed": 5,
    "retype → H1": 1,
    "retype → H4": 3,
-   "split words: word joined inside a line (spoken text)": 1648,
-   "spoken text: placed on the corrected words": 12,
+   "split words: word joined inside a line (spoken text)": 1655,
+   "spoken text: placed on the corrected words": 6,
    "structure: empty tag removed (proven empty)": 1,
    "tab order: /Tabs /S set on pages with annotations": 194,
    "table: caption made from the title rows": 3,
    "table: header cells marked (work order)": 8,
    "table: note row → paragraph after the table": 1,
-   "tag tree index: entries repaired": 2
+   "tag tree index: entries repaired": 1
   },
-  "deferred": 12,
+  "deferred": 1,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 28
+  "rejected": 37
  },
  "validation_dropped": [
   "move_section: the audit finds no section read out of place in these pages or where it lands",
@@ -61,13 +67,13 @@
  "verapdf": {
   "after": {
    "failed": {
-    "7.1-3": 251
+    "7.1-3": 1
    },
    "totals": {
     "ua_only_failed_checks": 0,
     "ua_only_failed_rules": 0,
     "unclassified": [],
-    "wcag_failed_checks": 251,
+    "wcag_failed_checks": 1,
     "wcag_failed_rules": 1
    }
   },
@@ -94,9 +100,9 @@
   }
  },
  "verify": {
-  "artifact_chars": 4803,
+  "artifact_chars": 4890,
   "figures": {
-   "count": 3,
+   "count": 2,
    "generic_or_empty": 0,
    "with_nul": 0
   },
@@ -121,7 +127,7 @@
    "BibEntry": 225,
    "Caption": 3,
    "Document": 1,
-   "Figure": 3,
+   "Figure": 2,
    "H1": 1,
    "H2": 14,
    "H3": 61,
@@ -132,10 +138,10 @@
    "LI": 12,
    "Link": 1618,
    "Note": 411,
-   "P": 2014,
-   "Reference": 11,
+   "P": 2063,
+   "Reference": 17,
    "Sect": 45,
-   "Span": 4856,
+   "Span": 4862,
    "TD": 174,
    "TH": 8,
    "TOC": 1,
@@ -143,6 +149,6 @@
    "TR": 40,
    "Table": 3
   },
-  "untagged_chars": 6846
+  "untagged_chars": 0
  }
 }

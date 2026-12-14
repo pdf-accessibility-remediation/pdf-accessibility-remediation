@@ -51,7 +51,7 @@ import sys, os, json, shutil, argparse, subprocess, tempfile, hashlib
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE); ROOT = os.path.dirname(PIPE)
 sys.path.insert(0, PIPE)
 import pikepdf
-from lib import handedit
+from lib import handedit, glance as G
 from review import core
 
 def sha(p): return hashlib.sha256(open(p, 'rb').read()).hexdigest()
@@ -234,8 +234,7 @@ def main():
           'record.json hand_edit holds both sha256s; the edited file is the source')
     ss = (rec.get('glance') or {}).get('safety') or []
     check(not (rec.get('apply') or {}).get('failed'), f'apply.py failed nothing ({len((rec.get("apply") or {}).get("rejected") or [])} rejected)')
-    was_ok = {x['what']: x.get('ok') for x in (prec.get('glance') or {}).get('safety') or []}
-    worse = [x['what'] for x in ss if x.get('ok') is False and was_ok.get(x['what']) is not False]
+    worse = G.safety_worse(rec, prec)       # #223 A4: a "not met" check is not worse than the parent's "not met"; worse than an OK one
     check(bool(ss) and not worse, 'verify.py\'s safety checks pass wherever the parent\'s did'
           + (f': now failing: {", ".join(worse)}' if worse else f' ({sum(1 for x in ss if not x.get("ok"))} already failing in the parent)'))
     def links(p):

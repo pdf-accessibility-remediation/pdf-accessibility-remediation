@@ -284,7 +284,7 @@ def test_a_run_stopped_for_its_first_review_has_its_page(app):
     W, src = waiting_run(t)
     st, b, _ = get(port, '/run/book/rv/'); page = b.decode()
     assert st == 200 and '<div id="pdfrem-panel" data-run="book/rv" data-waiting="1">' in page and '<h1>book</h1>' in page
-    assert 'Source PDF: book.pdf' in page                      # the display name, then the file (#45, Q6)
+    assert '<dt>Source PDF</dt><dd>book.pdf</dd>' in page       # the display name, then the file (#45, Q6; a labeled fact from #223)
     assert 'Nothing has been applied to this book yet' not in page                   # P11
     st, b, _ = get(port, '/api/run/book/rv'); d = json.loads(b)
     assert st == 200 and d['waiting'] == {'reviewed': False, 'reviewer': None, 'date': None, 'prepared': True, 'auto': None} and d['title'] == 'book.pdf'
@@ -1122,7 +1122,9 @@ def test_the_ready_to_ship_card_and_select():
     assert G.SHIP_NAMES == {'Work order approved on the review page': 'Work Order Approval', 'OCR text approved': 'OCR Text Approval',
                             'Safety checks': 'Safety Checks', 'Language tags': 'Language Tags', 'Accessibility evaluation': 'Accessibility Evaluation'}
     rh = src('report_html.py')
-    assert '<ul role="list">' in rh and '<li><span class="mark" aria-hidden="true"><i class="bul"></i></span>' in rh
+    # #223 B2: the card lists the requirements met, each with its check mark; one still missing is a "To-Do" step
+    assert '<ul role="list" class="metline">' in rh and '<li class="met"><span class="mark" aria-hidden="true">✓</span>' in rh
+    assert '<ul class="steps" role="list">' in rh
     for f in ('webapp/panel.js', 'webapp/runs.py', 'report_html.py', 'review/page.html'):
         assert 'press "' not in src(f) and 'and press ' not in src(f), f
     assert 'stays open. Select "Continue Review" to pick up where you left off.' in src('webapp/panel.js')
@@ -1142,10 +1144,11 @@ def test_the_panel_is_replaced_only_when_its_html_changed():
     second render with identical HTML leaves the same elements (open <details> and focus kept as before)."""
     js = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
     body = js.split('function render() {')[1].split('\n}\n')[0]
-    assert "if (body.dataset.h === h) return;\n  body.innerHTML = h; body.dataset.h = h;" in body
-    assert body.rindex('if (body.dataset.h === h) return;') < body.index('opened.forEach') < body.rindex('.focus()')
+    # #223 B5: the result's check also says the report's "To-Do" steps again (the buttons they name may have changed)
+    assert "if (body.dataset.h === h) { appSteps(); return; }\n  body.innerHTML = h; body.dataset.h = h;" in body
+    assert body.rindex('if (body.dataset.h === h) { appSteps(); return; }') < body.index('opened.forEach') < body.rindex('.focus()')
     assert body.count('innerHTML') == 3                                     # one write each (a pending run's, a waiting run's, the result's),
-    assert body.count('if (body.dataset.h === h) return;') == 3             # each after its check
+    assert body.count('if (body.dataset.h === h) return;') == 2 and body.count('if (body.dataset.h === h) {') == 1   # each after its check
     strip = js.split('function renderStrip(s) {')[1].split('\n}\n')[0]
     assert 'if (sb.dataset.h !== h) {' in strip                            # the strip's own check, unchanged
 
@@ -1308,12 +1311,14 @@ def test_the_run_page_groups_its_buttons_and_hides_what_the_server_refuses():
 
 def test_each_state_has_one_main_button():
     """One pp-primary per state: a failure card's first way on; Review Without the Missing Suggestions when the AI can't be
-    asked again; a hand edit's AI buttons are plain beside Open the Review Page; Mark as Shipped once shipping is next."""
+    asked again; a hand edit's AI buttons are plain beside Open the Review Page; in the evaluation box, Complete Evaluation
+    always (11, Patrick: Mark as Shipped is a plain button under the downloads)."""
     js = src('webapp/panel.js')
     assert "(i === 0 && n !== 'dismiss' ? ' class=\"pp-primary\"' : '')" in js
     assert "(r ? '' : ' class=\"pp-primary\"') + ' id=\"pp-without\"" in js
     assert 'class="pp-primary" id="pp-ai-spend"' not in js and 'class="pp-primary" id="pp-ask-spend"' not in js
-    assert "(m.ship && m.ship.ok ? '' : ' pp-primary')" in js and 'class="pp-primary" id="pp-ship"' in js
+    assert "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js and 'class="pp-btn pp-primary" id="pp-mc-open"' in js
+    assert 'class="pp-primary" id="pp-ship"' not in js and '<button type="button" id="pp-ship" data-ship="1">Mark as Shipped</button>' in js
     assert "if (s.open) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js   # only Continue Review stands out
     assert "function askNote(c, l)" in js and 'id="pp-ask-note">\' + esc(askNote(c, l))' in js
 

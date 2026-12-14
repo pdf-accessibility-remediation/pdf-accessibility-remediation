@@ -1,40 +1,31 @@
 ```json
 {
   "schema": "workorder/0.2",
+  "document": {
+    "lang": "ko"
+  },
   "retype": [
     {
       "obj": "23 0",
       "type": "P",
-      "why": "H2 is a body line mid-paragraph on PDF 1 ('성하지 않는다. 그래서…'), split from the sentence before it and followed by 있었다. Not a heading.",
+      "why": "A line from the middle of a body sentence ('성하지 않는다. 그래서…') was tagged as a second-level heading. It is ordinary text, so it is demoted to a paragraph.",
       "confidence": 0.9
     }
   ],
   "deferrals": [
     {
-      "what": "Document title",
-      "why": "The metadata title 'ko-hanja-scan' is a file name. The only title-like text is the H1 on PDF 1, and the OCR has garbled it ('\\00( 의 | 룬벗'), so I can't tell the real title. A person should read it from the scan and set it. The H1 on PDF 1 (16 0) is kept as the single H1.",
+      "what": "The text layer produced by OCR is badly garbled on both pages. Many Korean words are misread and the Chinese characters (hanja) appear as stray symbols such as ※, @ and \\#. Several short fragments at the top of page 2 are also broken.",
+      "why": "A screen reader will speak nonsense. The text layer needs to be re-OCRed with Korean and hanja support, or corrected by someone who reads Korean, with the page images as reference.",
+      "topic": "OCR and Text",
+      "pages": [1, 2]
+    },
+    {
+      "what": "The document title is still the file name 'ko-hanja-scan'. The printed title on page 1 is unreadable in the OCR text, so the correct title could not be set.",
+      "why": "Staff should read the title from the page image and enter it as the document title. The first-level heading on page 1 also holds garbled text and needs the same correction.",
+      "topic": "Checks",
       "pages": [1]
-    },
-    {
-      "what": "Poor OCR text layer in both pages (about 52 suspect tokens per 1000)",
-      "why": "The Korean text is badly misrecognized: wrong syllables, missing word spaces and stray symbols. Hanja appear to have been read as symbols or digits such as '※', '@', '\\#', '5', '19' and '2068'. Text cannot be changed here, and `ocr_words` is empty so no ActualText is available. A person should re-OCR or correct the text layer, with the hanja restored.",
-      "pages": [1, 2]
-    },
-    {
-      "what": "Fragment paragraphs on PDF 2 ('녀', '도너', '(주', '8')",
-      "why": "They look like misread hanja or a heading line broken into pieces, and I can't tell from the digest what they print. A person should check the page image and decide whether they are a heading, a margin note or noise.",
-      "pages": [2]
-    },
-    {
-      "what": "Paragraph split into one tag per printed line",
-      "why": "Almost every line is its own P, so sentences are cut mid-phrase (e.g. '…이이' / '다.'). The reading order is correct, but screen readers will announce each line as a separate paragraph. Merging them needs a person to confirm paragraph boundaries against the scan.",
-      "pages": [1, 2]
-    },
-    {
-      "what": "veraPDF failed_rules_total is 2 but no fixable rules were listed",
-      "why": "pdfua_check.rules is empty, so there is no key or target to address. The remaining failures need a person, possibly the unset 'marked' flag or the document title, which the executor handles itself."
     }
   ],
-  "notes_for_reviewer": "This is a 2-page scanned Korean text about hanji (traditional paper). Text is OCR with a poor text layer, and the hanja glyphs appear lost. The only structural change is demoting the false H2 on PDF 1 to a paragraph. No figures, lists, tables, links or running heads were found. Language 'ko' is already set. Any hanja or other-language runs belong to the later language step."
+  "notes_for_reviewer": "A scanned two-page Korean text with a very poor OCR layer. The only structural change is demoting the false second heading on PDF page 1 to a paragraph. The title was not changed because the OCR text of the printed title is unreadable. Language was kept as ko."
 }
 ```

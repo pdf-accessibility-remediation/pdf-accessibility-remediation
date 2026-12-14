@@ -358,7 +358,9 @@ def merge(wo, results, where):
         if r['outcome'] != 'done': continue
         k = r.get('kept') or {}
         for key in ('alt', 'page_figures', 'deferrals'):
-            if k.get(key): wo.setdefault(key, []); wo[key] = (wo[key] if isinstance(wo[key], list) else []) + k[key]
+            if k.get(key):
+                items_ = [{**d, 'topic': 'Figures and Alt Text'} if isinstance(d, dict) else d for d in k[key]] if key == 'deferrals' else k[key]
+                wo.setdefault(key, []); wo[key] = (wo[key] if isinstance(wo[key], list) else []) + items_
         if (k.get('artifacts') or {}).get('elements'):
             if not isinstance(wo.get('artifacts'), dict): wo['artifacts'] = {}
             wo['artifacts']['elements'] = list(wo['artifacts'].get('elements') or []) + k['artifacts']['elements']
@@ -368,7 +370,7 @@ def deferral(n, kind, pages):
     """The plain-language deferral for figures no figure request answered (shown on the review page: no codes or settings)."""
     whys = {'failed': 'The AI\'s request for these figures did not finish, so a person writes their alt text.',
             'stale': 'The AI\'s saved answers for these figures no longer match the book\'s figures, so a person writes these.'}
-    d = {'what': f'Alt text for {n} figure{"s" if n != 1 else ""}', 'why': whys[kind]}
+    d = {'what': f'Alt text for {n} figure{"s" if n != 1 else ""}', 'why': whys[kind], 'topic': 'Figures and Alt Text'}
     ps = sorted({p for p in pages if isinstance(p, int)})
     if ps: d['pages'] = ps
     return d

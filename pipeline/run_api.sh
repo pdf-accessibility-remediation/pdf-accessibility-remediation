@@ -234,6 +234,7 @@ summary() {
 
 # 0. intake (untagged PDFs only): OCR where needed, then auto-tag. Exit 3 = flagged for a person: the book stops here
 PSRC=$SRC                                      # the file the pipeline works on: the original, or the intake result
+ROLE=original                                  # #223 (review 02 H2): what PSRC is, passed to apply.py and verify.py (lib/inputrole.py)
 if [[ ${INTAKE:-auto} != off ]]; then
   if [[ ( -n $REVIEWED || -n $RETRY ) && -f $R/_intake/intake.json ]]; then   # applying a reviewed order (or asking the AI again, #151): the intake it was decided on, never a new one
     python3 -c "import json,hashlib,sys; o=json.load(open(sys.argv[1])).get('original') or {}; sys.exit(0 if o.get('sha256') == hashlib.sha256(open(sys.argv[2],'rb').read()).hexdigest() else 1)" "$R/_intake/intake.json" "$SRC" \
@@ -248,11 +249,15 @@ if [[ ${INTAKE:-auto} != off ]]; then
     fi
     stage "0/5 intake (local, no model)" python3 intake.py "$SRC" "$R/_intake"
   fi
-  [[ -f $R/_intake/intake.pdf ]] && PSRC=$R/_intake/intake.pdf
+  if [[ -f $R/_intake/intake.pdf ]]; then PSRC=$R/_intake/intake.pdf; ROLE=intake; fi
 fi
-# a PDF edited by hand (handedit.py import): the copy with stale alt text removed, unless intake had to tag it
-# (the same folder however it is written: both sides absolute and with links resolved, #144)
-if [[ $PSRC == "$SRC" && -f $R/_handedit/input.pdf && $(cd "$(dirname "$SRC")" && pwd -P) == "$(cd "$R/_handedit" && pwd -P)" ]]; then PSRC=$R/_handedit/input.pdf; fi
+# a PDF edited by hand (handedit.py import), unless intake had to tag it: its role is handedit whenever the source is the
+# copy in _handedit/ (review 04 N1: most hand edits have no input.pdf), and the copy with stale alt text removed is the
+# input when there is one (the same folder however it is written: both sides absolute and with links resolved, #144)
+if [[ $PSRC == "$SRC" && -d $R/_handedit && $(cd "$(dirname "$SRC")" && pwd -P) == "$(cd "$R/_handedit" && pwd -P)" ]]; then
+  ROLE=handedit
+  if [[ -f $R/_handedit/input.pdf ]]; then PSRC=$R/_handedit/input.pdf; fi
+fi
 same_source() { [[ -f $A/digest.json ]] && python3 -c "import json,hashlib,sys; d=json.load(open('$A/digest.json')); sys.exit(0 if d['source']['sha256'] == hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest() else 1)" "$PSRC"; }
 if same_source; then
   echo "▶ 1/5 audit: reusing the audit already in $A"
@@ -303,7 +308,7 @@ else
   fi
   # the language step's own estimate too (language_estimate.json, #118): the cost lines and the app's estimate include it.
   # #159 (review 29 M4): the work order is priced first, so the language step fills to the room left in the PDF's limit
-  if [[ $LANG_TAGS != off ]]; then
+  if [[ $LANG_TAGS != off && -z ${LANG_REPLY:-} ]]; then
     python3 decide.py "$A" "$R" --dry-run ${MT[@]+"${MT[@]}"} > /dev/null 2>&1 || true
     if python3 name_languages.py "$A" "$R" --pdf "$PSRC" --dry-run ${LANGUAGE_MODEL:+--model "$LANGUAGE_MODEL"} ${DICT_SCOPE:+--dict-scope "$DICT_SCOPE"} ${DICT_LANG:+--dict-lang "$DICT_LANG"} ${DICT_BRACKETS_AI:+--dict-brackets-ai "$DICT_BRACKETS_AI"}; then
       held_line "$R/language_estimate.json"       # review 31 L2: before "Send to OpenRouter now?" too, not only at the language question
@@ -436,9 +441,12 @@ lang_step() {                   # each failure is reported and skipped, never th
 if [[ -n $RETRY ]]; then
   :                                              # #151: the retry's part ran above
 elif [[ ( $LANG_TAGS != off || -n ${LANG_REPLY:-} ) && -z $REVIEWED && ${DECIDE:-} != none && -f $R/workorder.json ]]; then   # saved decisions apply even with the step off: no cost
-  if [[ -n ${REPLY:-} || -n $MERGED ]]; then
-    if [[ -n ${LANG_REPLY:-} && -f ${LANG_REPLY:-} ]]; then stage "3c/5 language tags: saved decisions (no cost)" lang_step --response-file "$LANG_REPLY"; outcome language saved
-    elif [[ -f $R/language_run.json && ( $REPLY == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
+  if [[ -n ${LANG_REPLY:-} && -f ${LANG_REPLY:-} ]]; then
+    stage "3c/5 language tags: saved decisions (no cost)" lang_step --response-file "$LANG_REPLY"; outcome language saved
+  elif [[ -n ${LANG_REPLY:-} ]]; then
+    echo "language tags: saved reply not found ($LANG_REPLY): not run"; outcome language not_run
+  elif [[ -n ${REPLY:-} || -n $MERGED ]]; then
+    if [[ -f $R/language_run.json && ( $REPLY == "$R/response.json" || -n $MERGED ) ]]; then stage "3c/5 language tags: this run's own decisions (no cost)" lang_step --reuse; outcome language saved
     else echo "language tags: not run (a saved reply makes no new AI request, and none of its language decisions was saved)"; outcome language not_run; fi
   else
     lt_ok=n
@@ -508,8 +516,8 @@ except Exception as e: print(f"note: the figure moves of this apply will not be 
     "$PSRC" "$R/workorder.json" "$A/dryrun.key.json" || echo "note: the figure moves of this apply will not be kept for a later review"
 fi
 OCRFIX=; [[ -f $R/_intake/intake.json ]] && OCRFIX=$R/_intake/intake.json   # #210: a person's corrections of the OCR text (review/ocr.py), kept there; none: nothing
-stage "4/5 apply (no model)"            env APPLY_OCR_CORRECTIONS="$OCRFIX" python3 apply.py "$PSRC" "$R/workorder.json" "$R/$OUT"
-stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" > /dev/null' _ "$PSRC" "$R/$OUT"
+stage "4/5 apply (no model)"            env APPLY_OCR_CORRECTIONS="$OCRFIX" python3 apply.py "$PSRC" "$R/workorder.json" "$R/$OUT" "--role=$ROLE"
+stage "4/5 verify (no model)"           bash -c 'python3 verify.py "$1" "$2" "--role=$3" > /dev/null' _ "$PSRC" "$R/$OUT" "$ROLE"
 write_timing
 stage "5/5 report"                      python3 report.py "$R" "$A" "--pdf=$OUT" "--input=$PSRC" "--lang-tags=$LANG_TAGS" ${KEEP:+--keep}
 summary

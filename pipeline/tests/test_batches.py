@@ -122,10 +122,11 @@ def test_again_estimates_only_the_unfinished(two):
 
 def test_the_review_page_links_home():
     p = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
-    assert "link(o + '/', 'Home Page', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page
+    assert "house(o + '/', 'home')" in p and "new URL(RETURN_TO).origin" in p and p.count('homeLink(') == 3     # the review page and the OCR-only page; a house (#223)
+    assert "a.title = 'Home Page';" in p and '<span class="vh">Home Page</span>' in p
     # #203: "Back to the Run Page" then "Home Page" in the header line, as on the evaluation page; a copy of both beside
     # "Show Header" while the header is hidden; the header's foot keeps only the note
-    assert p.index("link(back, 'Back to the Run Page', 'backTop')") < p.index("link(o + '/', 'Home Page', 'home')")
+    assert p.index("link(back, 'Back to the Run Page', 'backTop')") < p.index("house(o + '/', 'home')")
     assert '<div class="hdr-mini" id="hdrMini" hidden><span id="miniLinks"' in p and "document.getElementById('hdrMini').hidden = shown;" in p
     assert '<p id="back" hidden>This review stays open when you go back to the run page; continue it from there.</p>' in p
 

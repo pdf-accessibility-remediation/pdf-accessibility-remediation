@@ -15,10 +15,14 @@ from lib import glance as G  # noqa: E402
 from lib import dates as D  # noqa: E402
 from lib import sections as S  # noqa: E402
 from lib import origin  # noqa: E402
+from lib import todo as TD  # noqa: E402   (#223: the "To-Do" steps)
+from lib import topics as TP  # noqa: E402   (#223: topic filters and repeating-template folds in "Deferred")
 from lib.titles import title_case as TC  # noqa: E402   (headings, toggles, column headers, card titles: Title Case)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PALETTE = open(os.path.join(HERE, 'review', 'palette.css'), encoding='utf-8').read()
+def _css(name):
+    with open(os.path.join(HERE, 'review', name), encoding='utf-8') as f: return f.read()
+PALETTE = _css('palette.css')
 CSS = PALETTE + """
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -127,14 +131,14 @@ button.ftb[aria-expanded="true"] .tri::before { content: "▾"; }               
 .newly { color: var(--change); font-weight: 600; }        /* "N newly failing" on the veraPDF card: the words say it, the colour adds */
 @media print { .js .mcfull { display: block; } button.nopen.mcopen { display: none; } }
 @media (max-width: 600px) { .mcfull td.item { min-width: 6em; width: auto; } }   /* the inline full results at 320 px, script off (J4) */
-"""
+""" + _css('report-page.css')   # #223: the final design's styles
 E = html.escape
 
 PAGE_REF = re.compile(r'(?<![\w/])PDF (\d+)(?!\d|\.\d)(?:–(\d+))?( \(printed [^)<]*\))?')   # whole word; not "veraPDF 1.30.3" or "PDF 2.0"
 def _pg_link(m):
     a, b, printed = m.group(1), m.group(2), m.group(3) or ''
-    if not b: return f'<a class="pg" href="#pg-{a}">{m.group(0)}</a>'
-    return (f'<a class="pg" href="#pg-{a}">PDF {a}</a>–<a class="pg" href="#pg-{b}" aria-label="PDF {b}">{b}</a>{printed}')   # a range: each end
+    if not b: return f'<a class="pg" href="#pg-{a}">PDF&nbsp;{a}{printed}</a>'
+    return (f'<a class="pg" href="#pg-{a}">PDF&nbsp;{a}</a>–<a class="pg" href="#pg-{b}" aria-label="PDF {b}">{b}</a>{printed}')   # a range: each end
 def page_links(h):
     """Every page reference ("PDF 152 (printed 143)", "PDF 381–386") in HTML text becomes a link to that page's cell in the
     page strip; in a range, each end links to its own page. Text already inside a link is left alone."""
@@ -244,6 +248,20 @@ def han_pages(R, rec=None):
     except (OSError, ValueError): return []
     return [p for p in ((rec.get('apply') or {}).get('han_only_pages') or []) if isinstance(p, int)]
 
+UNFINISHED_OCR = 'the existing OCR layer is )'
+def stale_glance(rec):
+    """#223: a stored glance worked out again from record.json `sections` when it is read, in two cases only; every other
+    stored glance is read as it is.
+      - review 02 M7: stored before unplaced word forms needed a person, in a run whose review.md lists some (`sections`
+        keyed lang:refused:…). Its "Needs a person" total leaves them out while the page marks them.
+      - its OCR Text Approval line ends in the unfinished "the existing OCR layer is )" (a layer flagged for reasons the
+        sentence had no words for)."""
+    g = rec.get('glance') or {}
+    if rec.get('sections_version') != S.VERSION: return False
+    if any(UNFINISHED_OCR in (s.get('text') or '') for s in g.get('ship') or []): return True
+    if 'language_unplaced' in (g.get('needs_person') or {}): return False
+    return any((it.get('key') or '').startswith('lang:refused:') for s in rec.get('sections') or [] for it in s.get('items') or [])
+
 def glance_of(R, rec=None, labels=None):
     """The run's glance: from record.json, or computed from record.json and review.md for a run made before it existed
     (or before the current glance schema). Its release/-derived parts (the PAC and screen-reader lines, ready, status) are
@@ -252,7 +270,7 @@ def glance_of(R, rec=None, labels=None):
     from lib import release as REL
     rec = rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
     rel = REL.load(REL.run_dir_of(R), rec)
-    if rec.get('glance', {}).get('schema') == G.SCHEMA: g = G.with_release(rec['glance'], rec, rel)
+    if rec.get('glance', {}).get('schema') == G.SCHEMA and not stale_glance(rec): g = G.with_release(rec['glance'], rec, rel)
     elif rec.get('sections_version') == S.VERSION:
         g = G.glance(rec, None, labels if labels is not None else labels_of(R, rec), han_pages(R, rec), sections=rec['sections'], release=rel)
     else:
@@ -288,7 +306,38 @@ def need_items(secs):
                 marks = [(it['key'], q) for q in it.get('pages') or []] if it['key'] in paged else [(it['key'], None)]
                 new = [m for m in marks if m not in seen]
                 if new: ids.append(it['id']); seen.update(new)
+        elif k == 'language-tags':                      # #223: each place the executor could not tag (lib/glance.py `unplaced`)
+            ids = [it['id'] for it in x['items'] if (it.get('key') or '').startswith('lang:refused:') and it.get('id')]
         if ids: out[x['anchor']] = ids
+    return out
+
+def unplaced_first(items):
+    """#223 B2, the page only (review.md keeps its order): in "Language Tags", "Not placed by the executor (N)" and its
+    list come right after the opening paragraph. The group runs from its paragraph to the next paragraph of the section's
+    own (not an indented line of the list)."""
+    a = next((k for k, it in enumerate(items) if it['kind'] == 'p' and it['text'].startswith('**Not placed by the executor (')), None)
+    first = next((k for k, it in enumerate(items) if it['kind'] == 'p'), None)
+    if a is None or first is None or a <= first + 2: return items
+    b = next((k for k in range(a + 1, len(items)) if items[k]['kind'] in ('p', 'head') and not items[k]['text'][:1].isspace()), len(items))
+    group = items[a:b] + ([] if items[b - 1]['kind'] == 'blank' else [{'kind': 'blank', 'text': ''}])
+    at = first + 1 + (1 if first + 1 < len(items) and items[first + 1]['kind'] == 'blank' else 0)
+    return items[:at] + group + items[at:a] + items[b:]
+
+UNPLACED_WHY = re.compile(r'^- (.+): (\d[\d,]*)$')
+
+def unplaced_words(texts):
+    """#223 (Patrick, 09): "Not placed by the executor" reason lines in the review page's words (langresult.WHY_WORDS), as
+    new runs write them, so an old run's page reads the same. texts: the section's lines in order. Only a top-level
+    "- <apply.py's reason>: N" line inside that group changes, and only when the reason is a WHY_WORDS key exactly (new runs'
+    lines hold its values, which never equal a key). Returns {index: new text}; review.md and record.json keep their words."""
+    from lib import langresult as LR
+    out, on = {}, False
+    for k, t in enumerate(texts):
+        if t.startswith('**Not placed by the executor ('): on = True; continue
+        if not on or not t.strip(): continue
+        if t.startswith('**') or not (t.startswith('- ') or t[:1].isspace()): break   # the group's end: the section's next paragraph
+        m = UNPLACED_WHY.match(t)
+        if m and m.group(1) in LR.WHY_WORDS: out[k] = f'- {LR.WHY_WORDS[m.group(1)]}: {m.group(2)}'
     return out
 
 def items_html(items, need=()):
@@ -387,24 +436,48 @@ def manual_card(R, rec):
     line per part, its failed items with their notes, and "View Full Results", which opens the full results in the page's
     notes box (they sit in the page after the button: shown without the script, and in print). Then the shipments
     (release/, lib/release.py). A person's text is shown as typed."""
+    v = eval_view(R, rec)
+    if not v: return []
+    B = ['<section class="mc" aria-labelledby="mc-h"><h2 id="mc-h">Accessibility Evaluation</h2>']
+    for x in v['parts']:
+        B.append(f'<div class="mcpart"><p><strong>{E(x["name"])}:</strong> {E(x["words"])}</p>')
+        if x['fails']:
+            B.append('<ul class="mcfail">' + ''.join(f'<li><strong>{E(lab)}:</strong> {E(note)}</li>' for lab, note in x['fails']) + '</ul>')
+        if x['full'] is not None:
+            B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{x["sec"]}" data-html="1" data-title="{E(x["name"])}: Full Results" hidden>View Full Results<span class="vh"> {E(x["for"])}</span></button>'
+                     f'<div class="mcfull">{x["full"]}</div>')
+        B[-1] += '</div>'                                    # on the part's last line, as before (the page joins B with newlines)
+    if v['ships']:
+        B.append('<h3>Shipments</h3><ul>' + ''.join(
+            f'<li>Shipment {E(str(x["n"]))}: by {E(x["by"])} on {E(x["day"])}'   # no statement, no `where` (Patrick, 2026-11-01)
+            + (f', withdrawn by {E(x["withdrawn"]["by"])} on {E(x["withdrawn"]["day"])}: {E(x["withdrawn"]["reason"])}' if x['withdrawn'] else '')
+            + '</li>' for x in v['ships']) + '</ul>')
+    B.append('</section>')
+    return B
+
+# review 13 L1: each "View Full Results" names its part for a screen reader's list of buttons (a visually hidden ending)
+FOR_PART = {'pac': 'for PAC 2026', 'screen_reader': 'for the Screen-Reader Test'}
+def eval_view(R, rec):
+    """The evaluation's results as data, once anything is recorded or shipped (else None): per part its name, its line in
+    words, its Fails with their notes ((label, note), not for a previous version's), and its full results as escaped HTML
+    (None while nothing is recorded); then the shipments. manual_card() draws review.html's section from it; the app's
+    evaluation box (webapp/manualpage.py strip(), panel.js) draws the same words in one line per part (11, Patrick)."""
     from lib import release as REL
     rel = REL.load(REL.run_dir_of(R)); cur = (rec.get('document') or {}).get('output_sha256')
-    if not REL.any_recorded(rel) and not rel.get('shipped'): return []
-    B = ['<section class="mc" aria-labelledby="mc-h"><h2 id="mc-h">Accessibility Evaluation</h2>']
+    if not REL.any_recorded(rel) and not rel.get('shipped'): return None
+    parts = []
     for sec in REL.SECTIONS:
         p = REL.part(rel, sec, cur); c = p['check']; name = REL.SECTION_NAMES[sec]
         if p['state'] == 'not recorded':
-            B.append(f'<div class="mcpart"><p><strong>{E(name)}:</strong> Not completed for this version</p></div>'); continue
+            parts.append({'sec': sec, 'name': name, 'for': FOR_PART.get(sec, f'for {name}'), 'state': p['state'], 'words': 'Not completed for this version', 'issues': 0, 'fails': [], 'full': None}); continue
         ses = f'Session {int(c["pdf"]["session"])}' if str((c.get('pdf') or {}).get('session') or '').isdigit() else None
         words = {'completed': f'Completed by {c.get("by")} on {D.day(c.get("recorded"))} · {p["n_items"]} items'
                               + (f' · {REL.noted(len(p["issues"]))}' if p['issues'] else ''),
                  'could not be read': f'Recorded by {c.get("by")} on {D.day(c.get("recorded"))}, but it could not be read in full: record it again',
                  'earlier version': f'Completed on a previous version{" (" + ses + ")" if ses else ""} by {c.get("by")} on {D.day(c.get("recorded"))} · '
                                     'it does not count for this version'}[p['state']]
-        B.append(f'<div class="mcpart"><p><strong>{E(name)}:</strong> {E(words)}</p>')
-        if p['issues'] and p['state'] != 'earlier version':
-            B.append('<ul class="mcfail">' + ''.join(f'<li><strong>{E(REL.label(sec, k))}:</strong> {E(((c.get("items") or {}).get(k) or {}).get("note") or "")}</li>'
-                                                    for k in p['issues']) + '</ul>')
+        fails = ([(REL.label(sec, k), ((c.get('items') or {}).get(k) or {}).get('note') or '') for k in p['issues']]
+                 if p['issues'] and p['state'] != 'earlier version' else [])
         f = c.get('fields') or {}
         fields = [f'Checked By: {E(c.get("by"))}'] + [f'{E(lab)}: {E(f[k])}' for k, (lab, _) in REL.FIELDS[sec].items() if f.get(k)] \
             + [f'{E(lab)} (no longer asked): {E(f[k])}' for k, lab in REL.RETIRED[sec]['fields'].items() if f.get(k)] \
@@ -421,16 +494,12 @@ def manual_card(R, rec):
                         f'<td class="note">{E(it.get("note") or "")}</td></tr>')
         full = (f'<p>{" · ".join(fields)}</p><div class="tw"><table><thead><tr><th scope="col">Item</th><th scope="col">Result</th><th scope="col">Notes</th></tr></thead><tbody>'
                 + ''.join(rows) + '</tbody></table></div>' + (f'<p><strong>Other Notes:</strong></p><p class="pre">{E(c["notes"])}</p>' if c.get('notes') else ''))
-        B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{sec}" data-html="1" data-title="{E(name)}: Full Results" hidden>View Full Results</button>'
-                 f'<div class="mcfull">{full}</div></div>')
-    ships = rel.get('shipped') or []
-    if ships:
-        B.append('<h3>Shipments</h3><ul>' + ''.join(
-            f'<li>Shipment {E(str(x.get("n")))}: by {E(x.get("by"))} on {E(D.day(x.get("shipped")))}'   # no statement, no `where` (Patrick, 2026-11-01)
-            + (f', withdrawn by {E(x["withdrawn"].get("by"))} on {E(D.day(x["withdrawn"].get("date")))}: {E(x["withdrawn"].get("reason"))}' if x.get('withdrawn') else '')
-            + '</li>' for x in ships) + '</ul>')
-    B.append('</section>')
-    return B
+        parts.append({'sec': sec, 'name': name, 'for': FOR_PART.get(sec, f'for {name}'), 'state': p['state'], 'words': words, 'issues': len(p['issues']) if p['state'] == 'completed' else 0,
+                      'fails': fails, 'full': full})
+    ships = [{'n': x.get('n'), 'by': x.get('by'), 'day': D.day(x.get('shipped')),
+              'withdrawn': {'by': x['withdrawn'].get('by'), 'day': D.day(x['withdrawn'].get('date')), 'reason': x['withdrawn'].get('reason')}
+                           if x.get('withdrawn') else None} for x in rel.get('shipped') or []]
+    return {'parts': parts, 'ships': ships}
 
 def review_card(R, rec):
     """The "Review" section: one line for the current session, its row (earlier sessions folded), each decision's review
@@ -523,7 +592,8 @@ def edit_links_html(R, rec, today=None):
                    + '</p>')
     return out
 
-def review_html(R, rec=None, md=None, labels=None, banner=None):
+def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
+    """review.html of run folder R, written to `out` (default R/review.html; the app passes a file of its own: webapp/pages.py)."""
     rec = rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
     md = md if md is not None else open(os.path.join(R, 'review.md'), encoding='utf-8').read()
     labels = labels if labels is not None else labels_of(R, rec)
@@ -540,7 +610,11 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
         for x in secs[start:]:
             if x['level'] == 3 and not any(it['kind'] != 'blank' and it.get('scope') != 'pdfua' for it in x['items']): continue   # only PDF/UA-only lines
             b = {'title': x['title'], 'h2': x['level'] == 2, 'anchor': x['anchor'], 'lines': [it['text'] for it in x['items']]}
-            b['need'] = len(need.get(x['anchor'], [])); b['html'], b['items'] = items_html(x['items'], set(need.get(x['anchor'], [])))
+            its = unplaced_first(x['items']) if x['anchor'].endswith('language-tags') else x['items']   # #223 B2: the page's order
+            if x['anchor'].endswith('language-tags'):   # #223 (09): an old run's reasons in the review page's words
+                new = unplaced_words([it['text'] for it in its])
+                its = [dict(it, text=new[k]) if k in new else it for k, it in enumerate(its)]
+            b['need'] = len(need.get(x['anchor'], [])); b['html'], b['items'] = items_html(its, set(need.get(x['anchor'], [])))
             b['entries'] = sum(it.get('n_entries', 1) for it in x['items']  # a grouped line counts the entries it holds
                                if it['kind'] in ('li', 'row') and it.get('id') and it.get('scope') != 'pdfua' and it.get('entry') is not False)
             blocks.append(b)
@@ -555,7 +629,11 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
                 cur = {'title': l[3:].strip() if not m3 else f'{m3.group(1)}. {m3.group(2)}', 'h2': not m3, 'lines': []}; blocks.append(cur)
             elif cur is not None: cur['lines'].append(l)
         for b in blocks:
-            b['anchor'] = G.slug(b['title']); b['html'], b['items'] = md_html(wcag_only(b['lines']), b['anchor'])
+            b['anchor'] = G.slug(b['title'])
+            ls = b['lines']
+            if b['anchor'].endswith('language-tags'):   # #223 (09): the review page's words, as with `sections`
+                new = unplaced_words(ls); ls = [new.get(k, l) for k, l in enumerate(ls)]
+            b['html'], b['items'] = md_html(wcag_only(ls), b['anchor'])
         head = lines[1:next((k for k, l in enumerate(lines) if l.lower() in ('## overview', '## at a glance', '## automated checks')), len(lines))]
         run_details = [l for l in head if l.strip() and not l.startswith('Automated checks are evidence')]
     from lib import release as REL
@@ -582,13 +660,27 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     # ---- ready to ship
     st = g.get('status') or {}
     green = (st.get('name') or '') in ('Ready', 'Shipped') and not st.get('warning')   # Shipped has Ready's border, never with a warning (N8)
+    # #223 B2: the card lists the requirements met; each one missing is a step under "To-Do". A requirement's details sit on
+    # their own grey line without the outer parentheses (this page only: 03-designer-final.md, decided by silence)
+    met = [s for s in g['ship'] if s.get('ok') is True]; steps = TD.steps(g, rec, labels)
+    saf = sorted(g['safety'], key=lambda x: x['ok']); saf_bad = [x for x in saf if not x['ok']]
+    safety_fold = (f'<details class="fold{"" if saf_bad else " plain"}"{" open" if saf_bad else ""}><summary>The {len(saf)} Safety Checks'
+                   f' <span class="side">· {len(saf) - len(saf_bad)} of {len(saf)} checks OK</span></summary><ul class="checks">'
+                   + ''.join(f'<li>{"OK ✔" if x["ok"] else "<strong>NOT CHECKED</strong>" if x.get("state") == "not checked" else "<strong>NOT MET</strong>" if x.get("state") == "input" else "<strong>FAILED ✘</strong>"} {E(x["what"])}'
+                             + (f' ({E(x["detail"])})' if x.get('detail') else '') + '</li>' for x in saf) + '</ul></details>') if saf else ''
+    def req(s):
+        value, why = TD.split(s['text'])
+        return (f'<li class="met"><span class="mark" aria-hidden="true">✓</span><span class="n">{E(G.ship_name(s))}:</span> <strong>{E(value)}</strong>'
+                + (f'<span class="why">{E(why)}</span>' if why else '') + '</li>')
+    all_met = len(met) == len(g['ship'])
     B.append(f'<section class="ship{" yes" if green else ""}" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2>'
-             + (f'<p class="st">Status: <strong>{E(st["text"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p>' if st else '') + '<ul role="list">'
-             # each requirement's mark in one centred column: a check mark when satisfied, else a bullet; hidden from screen
-             # readers (the words say it). role="list": Safari drops a list's role when its bullets are styled away
-             + ''.join(('<li class="met"><span class="mark" aria-hidden="true">✓</span>' if s.get('ok') is True else
-                        '<li><span class="mark" aria-hidden="true"><i class="bul"></i></span>')
-                       + f'{E(G.ship_name(s))}: <strong>{E(s["text"])}</strong></li>' for s in g['ship']) + '</ul>')
+             + (f'<p class="st">Status: <strong>{E(st["text"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p>' if st else '')
+             # role="list": Safari drops a list's role when its bullets are styled away; the marks are hidden (the words say it)
+             # 11 (Patrick): all met, the list is shown open under a plain summary line (no fold); the five checks keep theirs
+             + (f'<p class="tally allmet"><span aria-hidden="true">✓ </span>All {len(met)} requirements met</p><ul role="list" class="metline">'
+                + ''.join(req(s) for s in met) + '</ul>' + safety_fold if all_met else
+                f'<p class="tally">{len(met)} of {len(g["ship"])} requirements met</p>'
+                + (f'<ul role="list" class="metline">{"".join(req(s) for s in met)}</ul>' if met else '')))
     B.append('</section>')
     if banner: B.insert(1, f'<p class="replaced" role="note">{banner}</p>')
     from lib import release as REL                     # an earlier version whose PDF "Clean Up Space" took: drawn from the
@@ -596,68 +688,150 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
         gone = next((x for x in REL.removed(R) if x.get('version') == os.path.basename(os.path.abspath(R))), None)
         if gone: B.insert(2 if banner else 1, f'<p class="replaced" role="note">Its PDF was removed on {E(D.day(gone.get("removed")))} '
                                                 '("Clean Up Space"), to free space. Its records and decisions are kept.</p>')
-    else: B += review_card(R, rec)
-    B += manual_card(R, rec)
-    # ---- four cards; the safety card holds its checks in a fold (open, failed first, when one fails)
+        rev_card = []
+    else: rev_card = review_card(R, rec)
     np_, ad, vg = g['needs_person'], g['ai_decisions'], g['verapdf']
-    saf = sorted(g['safety'], key=lambda x: x['ok']); saf_bad = [x for x in saf if not x['ok']]
-    safety_fold = (f'<details class="fold{"" if saf_bad else " plain"}"{" open" if saf_bad else ""}><summary>The {len(saf)} Safety Checks</summary><ul class="checks">'
-                   + ''.join(f'<li>{"OK ✔" if x["ok"] else "<strong>NOT CHECKED</strong>" if x.get("state") == "not checked" else "<strong>FAILED ✘</strong>"} {E(x["what"])}'
-                             + (f' ({E(x["detail"])})' if x.get('detail') else '') + '</li>' for x in saf) + '</ul></details>') if saf else ''
-    sst = safety_state(g)
     looked = G.needs_looked_text(g)                         # "What Needs a Person" in this version's evaluation (2026-10-31)
     lk = g.get('needs_looked') or {}
     if looked and lk.get('result') == 'pass':               # a Pass: green, "Considered during the evaluation" (Patrick, 2026-11-01)
         looked = looked[0].upper() + looked[1:]
-    np_cls = 'good' if not np_['total'] or (looked and lk.get('result') == 'pass') else 'warn'
     nf = vg.get('newly_failing')
     vera_sub = ((f'{vg.get("before_checks", 0):,} → {vg["after_checks"]:,} failed checks · ' if vg.get('ran_after') else (E(vg.get('not_run') or '') + ' · '))
                 + (f'<span class="newly">{len(nf)} newly failing</span>' if nf else '0 newly failing' if nf is not None
                    else '<span class="newly">newly failing: not checked</span> (veraPDF did not run on both files)'))
-    n_want = len(G.SAFETY)                                   # a run made before some checks existed: "Not checked", as its line says
-    cards = [('Safety', 'good' if sst == 'ok' else 'bad' if sst == 'failed' else 'warn', {'ok': 'OK', 'failed': 'Failed'}.get(sst, 'Not checked'),
-              E(f'{len(saf) - len(saf_bad)} of {len(saf)} checks OK' if len(saf) == n_want or saf_bad else f'{len(saf)} of the {n_want} checks recorded for this run, all OK'), safety_fold),
-             ('Needs a person', np_cls, str(np_['total']),
-              E(looked if looked else f'{np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} deferred by the executor · {np_["check_rows"]} automated check{"" if np_["check_rows"] == 1 else "s"}'), ''),
+    # ---- #223 B2: the Record's "Summary" row (was the cards): veraPDF, the AI's decisions, the fixes; the safety checks
+    # when not all requirements are met (else they are in the status card's fold)
+    cards = [('veraPDF (WCAG Rules)', ('good' if vg.get('after_rules') == 0 else 'warn') if vg.get('ran_after') else 'warn',
+              (f'{vg.get("before_rules", "–")} → {vg["after_rules"]}' if vg.get('ran_after') else 'Not run'), vera_sub),
              ('Decisions (no AI call)' if ad.get('no_model') else 'AI decisions', 'good' if g['ship'][0]['ok'] else 'warn', f'{ad["count"]:,}',
               E(f'approved by {ad["reviewed"]["reviewer"]} on {D.day(ad["reviewed"]["date"])}' if ad.get('reviewed') and g['ship'][0]['ok']
-               else 'reviewed, not signed off' if ad.get('reviewed') else 'Not reviewed by a person'), ''),
-             ('veraPDF (WCAG Rules)',('good' if vg.get('after_rules') == 0 else 'warn') if vg.get('ran_after') else 'warn',
-              (f'{vg.get("before_rules", "–")} → {vg["after_rules"]}' if vg.get('ran_after') else 'Not run'), vera_sub, '')]
-    def lab(cls, big):
-        t = {"good": "OK", "muted": "", "bad": "Failed", "warn": "Needs attention"}[cls]
-        return '' if not t or t.lower() == big.lower() else f'<p class="lab">{E(t)}</p>'
-    B.append('<section aria-labelledby="st-h"><h2 id="st-h" class="vh">Status</h2><div class="cards">' + ''.join(
-        f'<div class="card {cls}"><h3>{E(TC(t))}</h3><div class="big">{E(big)}</div>{lab(cls, big)}<p>{sub}</p>{extra}</div>'
-        for t, cls, big, sub, extra in cards) + '</div></section>')
-    if g['fixed_automatically']:
-        B.append('<p><strong>Fixed automatically (no AI):</strong> ' + ' · '.join(E(f'{x["what"]} {x["count"]:,}') for x in sorted(g['fixed_automatically'], key=lambda x: -x['count'])) + '</p>')
-    B.append('<p class="note">Automated checks are evidence, not sign-off. The accessibility evaluation (PAC 2026 and a screen-reader test) is the final check by a person.</p>')
-    if run_details:
-        B.append('<details class="sec" id="run-details"><summary><h2 class="inline">Run Details</h2></summary><ul>'
-                 + ''.join(f'<li>{inline(l)}</li>' for l in run_details) + '</ul></details>')
+               else 'reviewed, not signed off' if ad.get('reviewed') else 'Not reviewed by a person'))]
+    summary_in = ('<div class="cards">' + ''.join(f'<div class="card {cls}"><h3>{E(TC(t))}</h3><div class="big">{E(big)}</div><p>{sub}</p></div>'
+                                                   for t, cls, big, sub in cards) + '</div>'
+                  + ('<div class="fixed"><h3>Fixed Automatically (no AI)</h3><p>' + ' · '.join(E(f'{x["what"]} {x["count"]:,}') for x in sorted(g['fixed_automatically'], key=lambda x: -x['count'])) + '</p></div>'
+                     if g['fixed_automatically'] else '')
+                  + ('' if all_met else safety_fold))
+    summary_side = ' · '.join([f'WCAG rules failing {vg.get("before_rules", "–")} → {vg["after_rules"]}' if vg.get('ran_after') else 'veraPDF not run',
+                               f'{ad["count"]:,} {"decisions" if ad.get("no_model") else "AI decisions"}'])
+    run_in = ('<ul>' + ''.join(f'<li>{inline(l)}</li>' for l in run_details) + '</ul>') if run_details else ''
     # ---- issues, in full; "Details" opens the folded section at the very item (without JavaScript: the section)
     iss = g['issues']
-    B.append(f'<section aria-labelledby="iss-h"><h2 id="iss-h">What Needs a Person ({len(iss)})</h2>')
-    if iss:
-        kinds = [k for k in KIND if any(x['kind'] == k for x in iss)]
+    def link_of(x):
+        w = x['where']; iid = item_for(x)
+        hb = next((b for b in blocks if iid and any(i_ == iid for i_, _ in b['items'])), None) or by_anchor.get(w['anchor'])   # where it lands
+        hn = re.match(r'(\d+)\. ', hb['title']) if hb else None
+        return (f'<a href="#{E(hb["anchor"] if hb else w["anchor"])}"' + (f' data-item="{E(iid)}"' if iid else '')
+                + f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">: {E(x["text"])}'
+                + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
+    # #223 B2 + survey 10: a finding tied to a requirement still missing is listed with its step (only safety, ship or check
+    # findings — never AI or executor deferrals, even when an AI deferral starts with "OCR text"); the rest go to "Deferred"
+    _SAFETY_FAIL = tuple(G.FAIL_LABEL[n] + ':' for n, _ in G.SAFETY if n in G.FAIL_LABEL)
+    def tie(x):
+        if x.get('kind') not in ('safety', 'ship', 'check'): return None
+        t = x['text']
+        if x['kind'] == 'safety' or any(t.startswith(n + ':') for n, _ in G.SAFETY) or t.startswith(_SAFETY_FAIL): return 'Safety Checks'
+        if t.startswith('OCR text'): return 'OCR Text Approval'
+        if t.startswith(('Work order reviewed by a person', 'Work order not approved by a person')): return 'Work Order Approval'
+        return None
+    open_reqs = {s_['name'] for s_ in steps}
+    tied = {}
+    for x in iss:
+        if tie(x) in open_reqs: tied.setdefault(tie(x), []).append(x)
+    rest = [x for x in iss if tie(x) not in open_reqs]
+    n_lang = np_.get('language_unplaced') or 0
+    n_tied = sum(len(v) for v in tied.values()); n_all = len(iss) + n_lang
+    if steps:
+        # Survey 4: state remaining steps and findings without contradiction (never "All are listed under Deferred" above steps)
+        parts = [x for x in [f'{n_tied:,} linked below' if n_tied else '', f'{len(rest):,} under "Deferred"' if rest else '',
+                             f'{n_lang:,} under "Language Tags"' if n_lang else ''] if x]
+        step_w = f'{len(steps)} step{"" if len(steps) == 1 else "s"} to complete before shipping.'
+        find_w = f' What Needs a Person: {n_all:,} finding{"" if n_all == 1 else "s"} ({", ".join(parts)}).' if n_all else ''
+        B.append(f'<section aria-labelledby="iss-h" class="steps-sec band blue"><h2 id="iss-h" tabindex="-1">To-Do ({len(steps)})</h2><div class="body">'
+                 f'<p class="intro">{step_w}{find_w}</p>'
+                 + '<ul class="steps" role="list">')
+        for s_ in steps:
+            do = TD.standalone(s_)
+            B.append(f'<li><h3><span class="n">{E(s_["name"])}:</span> {E(s_["value"])}</h3>' + (f'<p class="why">{E(s_["why"])}</p>' if s_['why'] else '')
+                     + (f'<p class="do" data-step="{E(s_["key"])}"' + (f' data-n="{int(s_["session"])}"' if s_.get('session') else '') + f'>{E(do)}</p>' if do else '')
+                     + (safety_fold if s_.get('fold') else '')          # review 06 R1: the five checks under the failed step
+                     + ('<ul role="list" class="group-issue tied">' + ''.join(f'<li data-kind="{x["kind"]}"><div>{E(x["text"])}</div><div class="refs">{link_of(x)}</div></li>'
+                                                                         for x in tied.get(s_['name'], [])) + '</ul>' if tied.get(s_['name']) else '') + '</li>')
+        B.append('</ul></div></section>')
+    mc = manual_card(R, rec)                                  # the evaluation's results, once anything is recorded
+    if mc:
+        n_iss = re.search(r'(\d+) issues? noted', st.get('text') or '')
+        ev = next((s_ for s_ in g['ship'] if s_['what'] == G.SHIP_EVAL), None)
+        name = f'Accessibility Evaluation: {TC(n_iss.group(0))}' if n_iss else f'Accessibility Evaluation: {TD.split(ev["text"])[0]}' if ev else 'Accessibility Evaluation'
+        mc[0] = mc[0].replace('<section class="mc"', '<section class="mc band teal"').replace('>Accessibility Evaluation</h2>', f'>{E(name)}</h2><div class="body">')
+        mc[-1] = '</div>' + mc[-1]
+        B += mc
+    considered = bool(looked and lk.get('result') == 'pass')
+    B.append(f'<section aria-labelledby="other-h" class="band {"green" if considered else "amber"}"><h2 id="other-h">Deferred ({len(rest)})</h2><div class="body">')
+    if considered: B.append(f'<p class="considered">✓ {E(looked)}</p>')
+    elif looked: B.append(f'<p class="considered">{E(looked[0].upper() + looked[1:])}</p>')
+    if rest:                                                  # 11 (Patrick): the findings shown, never folded
+        frows = TP.fold_issues(rest)                          # proposal 12 + P3/P6: repeating executor templates fold, counting findings
+        kinds = [k for k in KIND if any(x['kind'] == k for x in rest)]
+        t_counts = {t: sum(r['count'] for r in frows if r['topic'] == t) for t in TP.TOPICS}
+        other_n = sum(r['count'] for r in frows if r['topic'] == TP.OTHER)
+        # P7: visual order and Tab order match; source + search first (as in My Workspace), then the topic row
+        ctrl = []
         if len(kinds) > 1:
-            B.append(f'<div class="filter" hidden id="filterbox"><label for="kind">Show </label><select id="kind"><option value="">All sources ({len(iss)})</option>'
-                     + ''.join(f'<option value="{k}">{E(KIND[k])} ({sum(1 for x in iss if x["kind"] == k)})</option>' for k in kinds)
-                     + '</select> <span id="shown" aria-live="polite"></span></div>')
-        B.append('<div class="tw"><table id="issues"><tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
-        for x in iss:
-            w = x['where']; iid = item_for(x)
-            hb = next((b for b in blocks if iid and any(i_ == iid for i_, _ in b['items'])), None) or by_anchor.get(w['anchor'])   # where it lands
+            ctrl.append(f'<span class="fctrl"><label for="kind">Show</label> <select id="kind"><option value="" data-label="All sources">All sources ({len(rest)})</option>'
+                        + ''.join(f'<option value="{k}" data-label="{E(KIND[k])}">{E(KIND[k])} ({sum(1 for x in rest if x["kind"] == k)})</option>' for k in kinds)
+                        + '</select></span>')
+        ctrl.append('<span class="fctrl"><label for="defq">Search<span class="vh"> Deferred</span></label> <input type="search" id="defq"></span>')
+        B.append('<div class="filter" hidden id="filterbox">' + ' '.join(ctrl) + ' <span id="shown" class="vh" aria-live="polite"></span></div>')   # Patrick's item 3 (07) + P7: one live region
+        tbtns = [f'<button type="button" aria-pressed="true" data-topic="" data-label="All">All ({len(rest)})</button>']
+        for t_ in TP.TOPICS:
+            c_ = t_counts[t_]
+            lbl = TP.display(t_)
+            tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[t_]}" data-label="{E(lbl)}"'
+                         + (' data-empty="1"' if c_ == 0 else '') + f'>{E(lbl)} ({c_})</button>')
+        if other_n:
+            tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[TP.OTHER]}" data-label="{TP.OTHER}">{TP.OTHER} ({other_n})</button>')
+        B.append('<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' + ''.join(tbtns) + '</div>')
+        def fold_target(r):
+            w = r['where'] or {'anchor': 'deferred-by-the-executor'}
+            hb = by_anchor.get(w['anchor'])
             hn = re.match(r'(\d+)\. ', hb['title']) if hb else None
-            link = (f'<a href="#{E(hb["anchor"] if hb else w["anchor"])}"' + (f' data-item="{E(iid)}"' if iid else '')
-                    + f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">: {E(x["text"])}'
-                    + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
-            B.append(f'<tr data-kind="{x["kind"]}"><td>{E(x["text"])}</td><td><span class="tag {x["kind"]}">{E(KIND[x["kind"]])}</span></td>'
-                     f'<td>{page_links(E(x["pages_text"])) or "see the details"}</td><td class="nw">{link}</td></tr>')
-        B.append('</table></div>')
-    else: B.append('<p>Nothing needs a person.</p>')
-    B.append('</section>')
+            return (hb['anchor'] if hb else w['anchor']), hb, hn
+        def fold_link(r):
+            anc, hb, hn = fold_target(r)
+            return (f'<a href="#{E(anc)}">Details{" in Section " + hn.group(1) if hn else ""}'
+                    f'<span class="vh">: {E(r["text"])}' + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
+        B.append('<div class="tw" id="isswrap"><table id="issues"><colgroup><col class="col-iss"><col class="col-src"><col class="col-pg"><col class="col-det"></colgroup>'
+                 '<tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
+        for r in frows:
+            slug = TP.SLUGS.get(r['topic'], TP.SLUGS[TP.OTHER])
+            ptxt = (G.pages_text(r['pages'], labels) if r['pages'] else '') if r['folded'] else r['first']['pages_text']
+            if r['folded']:
+                origs = r['originals']
+                anc, hb, hn = fold_target(r)
+                lis = ''.join(f'<li{" hidden data-overflow=\"1\"" if i_ >= 5 else ""}>{E(o)}</li>' for i_, o in enumerate(origs))
+                more = (f'<p class="more-link">and {len(origs) - 5} more — <a href="#{E(anc)}">see '
+                        f'{"Section " + hn.group(1) if hn else E(hb["title"]) if hb else "details"}</a></p>') if len(origs) > 5 else ''
+                cell = f'{E(r["text"])}:<ul class="grouped">{lis}</ul>{more}'
+                lnk = fold_link(r)
+            else:
+                cell = E(r['text'])
+                lnk = link_of(r['first'])
+            B.append(f'<tr data-kind="{r["kind"]}" data-topic="{slug}" data-count="{r["count"]}">'
+                     f'<td>{cell}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span></td>'
+                     f'<td>{page_links(E(ptxt)) or "see the details"}</td><td class="nw">{lnk}</td></tr>')
+        B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
+    else: B.append('<p>Nothing is deferred.</p>')
+    # Survey 4: scope the line under the Deferred table to what Deferred shows (so its parts sum to Deferred (N)),
+    # and state any other findings under "To-Do" or "Language Tags" beside it.
+    d_ai = sum(1 for x in rest if x.get('kind') == 'ai')
+    d_exec = sum(1 for x in rest if x.get('kind') == 'executor')
+    d_chk = sum(1 for x in rest if x.get('kind') in ('check', 'safety', 'ship'))
+    by_src = [f'{d_ai:,} deferred by the AI', f'{d_exec:,} deferred by the executor',
+              f'{d_chk:,} automated check{"" if d_chk == 1 else "s"}']
+    also = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else '',
+                        f'{n_lang:,} language tag{"" if n_lang == 1 else "s"} under "Language Tags"' if n_lang else ''] if x]
+    tail = (f' (also {", ".join(also)}; {n_all:,} in all)' if also else '')
+    B.append(f'<p class="bysource">Deferred, by source: {" · ".join(by_src)}{tail}</p></div></section>')
     # ---- page strip (one Tab stop with JavaScript), and the plain list that works without it; descriptions in full
     n_pages = int(g.get('pages') or 0); lv, notes = g['page_level'], g['page_notes']
     mentions = {}                        # page → the sections that name it, with the first such item in each
@@ -665,8 +839,17 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
         for iid, text in b['items']:
             for p in page_refs(text):
                 if not any(x[1] == b['anchor'] for x in mentions.get(p, [])): mentions.setdefault(p, []).append((iid, b['anchor'], b['title']))
+    # ---- #223 B2: "Record", five closed rows, each with a one-line summary: Pages, Summary, Review of the AI's Decisions,
+    # Details by Section, Run Record
+    B.append('<section class="record band slate" aria-labelledby="rec-h"><h2 id="rec-h">Record</h2><div class="body">'
+             '<p class="evidence">Automated checks are evidence, not legal sign-off. The accessibility evaluation (PAC 2026 and a '
+             'screen-reader test) is the final check by a person.</p>')
+    def row(title, side, inner, rid='', hid=''):
+        return (f'<details class="rec"{f" id={chr(34)}{rid}{chr(34)}" if rid else ""}><summary><strong{f" id={chr(34)}{hid}{chr(34)}" if hid else ""}>{E(title)}</strong>'
+                f' <span class="side">{E(side)}</span></summary><div class="in">' + inner + '</div></details>')
     if n_pages:
-        B.append('<section aria-labelledby="pg-h"><h2 id="pg-h">Pages</h2><p class="legend">Each cell is one page, in order.'
+        B.append(f'<details class="rec" id="pages-row"><summary><strong id="pg-h">Pages</strong> <span class="side">{len(lv):,} of {n_pages:,} pages have something listed</span></summary><div class="in">'
+                 '<p class="legend">Each cell is one page, in order.'
                  '<span class="cell safety"></span>safety check failed<span class="cell person"></span>needs a person<span class="cell"></span>nothing listed'
                  '<span class="sw pinned"></span>pinned<span class="sw active"></span>preview</p>')
         B.append('<div class="strip" id="strip" aria-hidden="true">' + ''.join(
@@ -676,13 +859,25 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
             '<script type="application/json" id="mentions">' + json_block({p: [[i, t] for i, _, t in v] for p, v in mentions.items()}) + '</script>')
         listed = sorted(lv, key=int)
         B.append(f'<details id="pagelist"><summary>Pages with Something Listed ({len(listed)})</summary><ul>'
-                 + ''.join(f'<li><a class="pg" href="#pg-{p}">{E(pgl(p))}</a>: {"safety check failed: " if lv[p] == "safety" else ""}{E("; ".join(notes.get(p, [])))}</li>' for p in listed) + '</ul></details></section>')
+                 + ''.join(f'<li><a class="pg" href="#pg-{p}">{E(pgl(p))}</a>: {"safety check failed: " if lv[p] == "safety" else ""}{E("; ".join(notes.get(p, [])))}</li>' for p in listed) + '</ul></details></div></details>')
+    B.append(row('Summary', summary_side, summary_in, rid='summary-row'))
+    if rev_card:                                              # the run itself, not a previous version (#98)
+        rv_html = ''.join(rev_card)
+        rv_html = rv_html.replace('<section class="card-review" aria-labelledby="rev-h"><h2 id="rev-h">Review of the AI\'s Decisions</h2>', '<div class="card-review">', 1)
+        rv_html = rv_html[:rv_html.rfind('</section>')] + '</div>'
+        sl = re.search(r'<p(?: class="sumline")?><strong>(Session[^<]*)</strong>(.*?)</p>', rv_html)
+        side = (re.sub(r'<[^>]+>', '', sl.group(1) + sl.group(2)).replace('&amp;', '&') if sl else
+                'Not reviewed by a person' if not (rec.get('review') or {}).get('sessions') else 'Review recorded')
+        B.append(row("Review of the AI's Decisions", side, rv_html, rid='review-row', hid='rev-h'))
     # ---- review.md's sections, collapsible, in the same order (WCAG only)
-    B.append('<section aria-labelledby="secs-h"><h2 id="secs-h">Details</h2>'
-             '<p class="key"><span class="dot" aria-hidden="true"></span>needs a person</p>')
+    shown_blocks = [b for b in blocks if not (b['h2'] and b['title'].lower() == 'for a person to check')]
+    n_need = sum(1 for b in shown_blocks if b.get('need'))
+    B.append(f'<details class="rec" id="secs-row"><summary><strong id="secs-h">Details by Section</strong> <span class="side">{len(shown_blocks)} sections'
+             f'{f", {n_need} with something for a person" if n_need else ""}</span></summary><div class="in">'
+             '<p class="key"><span class="dot" aria-hidden="true"></span>needs a person</p><div class="index">')
     for b in blocks:
         if b['h2'] and b['title'].lower() == 'for a person to check':   # Title Case from 2026-11
-            if any(x.strip() for x in b['lines']): B.append('<h2>For a Person to Check</h2>')
+            if any(x.strip() for x in b['lines']): B.append('</div><h3 class="group">For a Person to Check</h3><div class="index">')
             continue
         n_items = b['entries'] if 'entries' in b else len(re.findall(r'<(?:li|tr) id=', b['html']))   # real entries: rows and list items, not notes
         cnt = f'{n_items} item{"" if n_items == 1 else "s"}' if n_items else ''
@@ -695,7 +890,9 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
         shown_t = re.sub(r' \((\d+)\)$', '', b['title']) if re.search(r' \((\d+)\)$', b['title']) and int(re.search(r'\((\d+)\)$', b['title']).group(1)) == n_items else b['title']
         B.append(f'<details class="sec" id="{E(b["anchor"])}"{opened}><summary><h3>{E(TC(shown_t))}</h3>' + (f'<span class="count">{E(cnt)}</span>' if cnt else '') + needb + '</summary>'
                  + search + b['html'] + '</details>')
-    B.append('</section></main>')
+    B.append('</div></div></details>')
+    B.append(row('Run Record', 'Run details, costs, and software', run_in or '<p>No run details were recorded.</p>', rid='run-details'))
+    B.append('</div></section></main>')
     script = r"""
 (function () {
   // one highlight at a time: a Details or page link marks where it landed; the next click elsewhere clears it
@@ -718,14 +915,97 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     });
   }
   fitTables(); window.addEventListener('resize', fitTables); document.addEventListener('toggle', fitTables, true);
-  var t = document.getElementById('issues'), box = document.getElementById('filterbox');
-  if (t && box) {
-    box.hidden = false; var sel = document.getElementById('kind'), shown = document.getElementById('shown');
-    sel.addEventListener('change', function () {
-      var n = 0; Array.prototype.forEach.call(t.querySelectorAll('tr[data-kind]'), function (r) {
-        var on = !sel.value || r.getAttribute('data-kind') === sel.value; r.hidden = !on; if (on) n++; });
-      shown.textContent = n + ' shown';
-    });
+  var t = document.getElementById('issues'), box = document.getElementById('filterbox'), tbox = document.getElementById('topicbox');
+  if (t && (box || tbox)) {
+    if (box) box.hidden = false;
+    if (tbox) tbox.hidden = false;
+    var sel = document.getElementById('kind'), q = document.getElementById('defq'), shown = document.getElementById('shown'),
+        empty = document.getElementById('defempty'), wrap = document.getElementById('isswrap');
+    var rows = Array.prototype.slice.call(t.querySelectorAll('tr[data-kind]'));
+    var curTopic = '', curTopicLabel = '', qTimer = null;
+    function rowCount(r) { return parseInt(r.getAttribute('data-count') || '1', 10) || 1; }
+    function matchCount(r, v) {
+      if (!v) return rowCount(r);
+      var grp = r.querySelector('ul.grouped');
+      if (!grp) return rowCount(r);
+      var lis = grp.querySelectorAll('li'), hits = 0;
+      for (var i = 0; i < lis.length; i++) if (lis[i].textContent.toLowerCase().indexOf(v) >= 0) hits++;
+      return hits || rowCount(r);
+    }
+    function rowText(r) {
+      return ((r.cells[0] ? r.cells[0].textContent : '') + ' ' + (r.cells[2] ? r.cells[2].textContent : '')).toLowerCase();
+    }
+    function emptyMsg(tp, src, v) {
+      if (tp && src && v) return 'No findings for this topic and source matching this search.';
+      if (tp && src) return 'No findings for this topic and source.';
+      if (tp && v) return 'No findings for this topic matching this search.';
+      if (src && v) return 'No findings from this source matching this search.';
+      if (tp) return 'No findings for this topic.';
+      if (src) return 'No findings from this source.';
+      return 'No findings match this search.';
+    }
+    function updateSources() {
+      if (!sel) return;
+      Array.prototype.forEach.call(sel.options, function (opt) {
+        var k = opt.value, n = 0;
+        rows.forEach(function (r) {
+          if ((!curTopic || r.getAttribute('data-topic') === curTopic) && (!k || r.getAttribute('data-kind') === k)) n += rowCount(r);
+        });
+        opt.textContent = (opt.getAttribute('data-label') || opt.textContent) + ' (' + n + ')';
+      });
+    }
+    function applyFilter(announce, debounce) {
+      var src = sel ? sel.value : '', v = q ? q.value.trim().toLowerCase() : '', n = 0;
+      rows.forEach(function (r) {
+        var okT = !curTopic || r.getAttribute('data-topic') === curTopic;
+        var okK = !src || r.getAttribute('data-kind') === src;
+        var okQ = !v || rowText(r).indexOf(v) >= 0;
+        var on = okT && okK && okQ;
+        r.hidden = !on;
+        var grp = r.querySelector('ul.grouped');
+        if (grp) {
+          var lis = grp.querySelectorAll('li'), more = r.querySelector('.more-link'), hits = 0;
+          if (on && v) {
+            for (var i = 0; i < lis.length; i++) if (lis[i].textContent.toLowerCase().indexOf(v) >= 0) hits++;
+            for (var i = 0; i < lis.length; i++) {
+              lis[i].hidden = hits ? (lis[i].textContent.toLowerCase().indexOf(v) < 0) : (lis[i].getAttribute('data-overflow') === '1');
+            }
+            if (more) more.hidden = hits > 0;
+          } else {
+            for (var i = 0; i < lis.length; i++) lis[i].hidden = lis[i].getAttribute('data-overflow') === '1';
+            if (more) more.hidden = false;
+          }
+        }
+        if (on) n += matchCount(r, v);
+      });
+      if (empty && wrap) {
+        if (n === 0) { empty.textContent = emptyMsg(curTopic, src, v); empty.hidden = false; wrap.hidden = true; }
+        else { empty.hidden = true; wrap.hidden = false; }
+      }
+      fitTables();
+      if (!announce || !shown) return;
+      var parts = [];
+      if (curTopicLabel) parts.push(curTopicLabel);
+      if (sel && src) parts.push(sel.options[sel.selectedIndex].getAttribute('data-label') || src);
+      if (v) parts.push('search "' + q.value.trim() + '"');
+      var msg = n + (n === 1 ? ' finding' : ' findings') + ' shown' + (parts.length ? ': ' + parts.join(', ') : '');
+      clearTimeout(qTimer);
+      if (debounce) qTimer = setTimeout(function () { shown.textContent = msg; }, 350);
+      else shown.textContent = msg;
+    }
+    if (tbox) {
+      var btns = Array.prototype.slice.call(tbox.querySelectorAll('button[data-topic]'));
+      btns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          btns.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+          curTopic = b.getAttribute('data-topic') || '';
+          curTopicLabel = curTopic ? (b.getAttribute('data-label') || '') : '';
+          updateSources(); applyFilter(true, false);
+        });
+      });
+    }
+    if (sel) sel.addEventListener('change', function () { applyFilter(true, false); });
+    if (q) q.addEventListener('input', function () { applyFilter(true, true); });
   }
   // the page strip: one Tab stop. Hover and the arrow keys preview a page; a click or Enter pins it (its details stay, and
   // while pinned, a preview shows on its own line below); clicking the pinned cell, clicking outside the strip, or Escape unpins
@@ -774,6 +1054,8 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     ann.textContent = label(i) + ' unpinned';
   }
   function goPage(c) {                  // from a page link: that page, pinned, with everything listed for it
+    // #223 B2: the strip sits in the "Pages" row of "Record", closed by default: every fold around it opens first
+    for (var d = s.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) d.open = true;
     pin(Array.prototype.indexOf.call(cells, c)); s.scrollIntoView({block: 'center'}); s.focus({preventScroll: true});
   }
   if (s) {
@@ -901,17 +1183,22 @@ def review_html(R, rec=None, md=None, labels=None, banner=None):
     });
   });
 })();"""
-    out = os.path.join(R, 'review.html')
+    out = out or os.path.join(R, 'review.html')
     tmp = f'{out}.{os.getpid()}.tmp'                 # whole or not at all: a stop mid-write never leaves half a page
     with open(tmp, 'w', encoding='utf-8') as f: f.write(page(f'Review: {book}', '\n'.join(B), script))
     os.replace(tmp, out)
     return out
 
 def safety_state(g):
-    """'ok', 'failed' (a check that is present failed) or 'not checked' (none failed, but the run recorded fewer than the
-    five checks, none at all included): the same rule as glance.safety_line() (review 16 J3)."""
+    """'ok', 'failed' (a check that is present failed), 'not met' (#223 A4: the only failing check is "all content tagged
+    or decoration", and what is untagged is the input's own) or 'not checked' (none failed, but the run recorded fewer than
+    the five checks, none at all included, or was made before verify compared the result with its input): the same rule
+    as glance.safety_line() (review 16 J3; review 04 N3)."""
     if g.get('safety_ok'): return 'ok'
-    return 'failed' if any(not x['ok'] for x in g.get('safety') or []) else 'not checked'
+    bad = [x for x in g.get('safety') or [] if not x['ok']]
+    if any(not x.get('state') for x in bad): return 'failed'
+    if any(x.get('state') == 'not checked' for x in bad): return 'not checked'
+    return 'not met' if bad else 'not checked'
 
 _BATCH_LOCKS, _BATCH_LOCKS_LOCK = {}, threading.Lock()
 def summary_html(Bdir):
@@ -971,6 +1258,7 @@ def _summary_html(Bdir):
          f'<strong>Pending Evaluation:</strong> {sum(1 for r in rows if r.get("st") == "Pending Evaluation")} · of {len(rows)} books · '
          f'<strong>Needs a person:</strong> {sum(r.get("needs") or 0 for r in rows):,} items · '
          f'<strong>Safety checks failed:</strong> {sum(1 for r in rows if r["done"] and r["safety"] == "failed")} books'
+         + (f' · not met: {nm_} books' if (nm_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not met')) else '')
          + (f' · not checked: {nc_} books' if (nc_ := sum(1 for r in rows if r['done'] and r['safety'] == 'not checked')) else '') + '</p>',
          '<p class="note">Sorted by "Needs a person", most work first. Automated checks are evidence, not sign-off.</p>',
          '<div class="tw"><table id="books"><thead><tr>' + ''.join(f'<th scope="col"{" class=\"num\"" if n else ""} data-k="{k}"{" aria-sort=\"descending\"" if k == "needs" else ""}>{E(t)}</th>'
@@ -982,10 +1270,11 @@ def _summary_html(Bdir):
         B.append(f'<tr><td data-v="{E(r["name"])}"><a href="{E(r["name"])}/review.html">{E(r["name"])}</a></td>'
                  f'<td data-v="{E(r["status"])}">{E(r["status"])}{"" if r["reviewed"] else " <span class=note>(not reviewed)</span>"}{edited_mark(r)}</td>'
                  f'<td class="num" data-v="{r["needs"]}">{r["needs"]} <span class="bar" style="display:inline-block;width:80px;vertical-align:middle" aria-hidden="true"><i style="width:{100 * r["needs"] / mx:.0f}%"></i></span>'
-                 f'<br><span class="note">{r["np"]["ai_deferrals"]} AI · {r["np"]["executor_deferrals"]} executor · {r["np"]["check_rows"]} automated check{"" if r["np"]["check_rows"] == 1 else "s"}</span></td>'
+                 f'<br><span class="note">{r["np"]["ai_deferrals"]} AI · {r["np"]["executor_deferrals"]} executor · {r["np"]["check_rows"]} automated check{"" if r["np"]["check_rows"] == 1 else "s"}'
+                 + (f' · {r["np"]["language_unplaced"]} language tag{"" if r["np"]["language_unplaced"] == 1 else "s"} not placed' if r['np'].get('language_unplaced') else '') + '</span></td>'
                  f'<td class="num" data-v="{r["ai"]}">{r["ai"]:,}</td>'
-                 f'<td data-v="{ {"ok": 2, "not checked": 1}.get(r["safety"], 0)}"><span class="tag {"ok" if r["safety"] == "ok" else "safety" if r["safety"] == "failed" else ""}">'
-                 f'{ {"ok": "OK", "failed": "Failed"}.get(r["safety"], "Not checked")}</span></td>'
+                 f'<td data-v="{ {"ok": 3, "not met": 2, "not checked": 1}.get(r["safety"], 0)}"><span class="tag {"ok" if r["safety"] == "ok" else "safety" if r["safety"] == "failed" else ""}">'
+                 f'{ {"ok": "OK", "failed": "Failed", "not met": "Not Met"}.get(r["safety"], "Not Checked")}</span></td>'
                  f'<td class="num" data-v="{r["va"] if r["va"] is not None else -1}">' + (f'{r["vb"] if r["vb"] is not None else "–"} → {r["va"]}' if r['va'] is not None else 'not run')
                  + (f' <strong>({r["new"]} new)</strong>' if r['new'] else '') + '</td>'
                  f'<td class="num" data-v="{r["cost"] or 0}">' + (f'{origin.money(r["cost"])}<br><span class="note">{origin.money(r["cost"] / r["pages"])} per page</span>'

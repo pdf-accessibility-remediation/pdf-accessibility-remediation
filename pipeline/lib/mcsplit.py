@@ -207,38 +207,9 @@ def _scan_state(ins, a, b, st, fonts):
         elif op == 'Q' and st[2]: st[1] = st[2].pop()
     return st
 
-def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=None, span=None, state=None, cross=()):
-    """ins: the page's instructions. fonts: the page's /Font resources. cuts: [(first, last), …], indexes of the run's
-    characters, not overlapping. new_mcid(): the next free MCID on the page. expect_n: how many characters pdfplumber
-    lists for this MCID; any other count of codes here refuses the run (the content changed since, or a code the two
-    count differently).
-    hint: where the run's BDC is expected (find_run). span: a list the run's (start, end) and the new instructions' length
-    change are put in, for a caller that keeps BDC positions up to date.
-    state: a dict a caller keeps per stream (round 21, apply.py's slowdown: every split scanned the stream from its first
-    instruction, two or three times): the text-object depth and font in force just before this run's BDC, kept with the
-    instructions returned, so the next split of the same list scans only from there. Used only when the list given is the
-    one this call returned last time (`is`) and the run starts at or after the kept place; anything else scans from the
-    start. The answer is the same either way: a split changes only what lies inside its run, and keeps every BT, ET, Tf,
-    q and Q there.
-    cross: indexes of cuts that may cross text objects (#180, #177: a word whose pieces and marked spaces the publisher
-    draws in text objects of their own). Such a cut becomes one 'span' piece per text object it touches, each with the
-    same cut index; any other cut across text objects is refused as before.
-    Returns (new instructions, pieces) with pieces [(mcid, kind, cut index or None)], or raises Refuse."""
-    n0 = len(ins)
-    ins_given = ins
-    ins = list(ins)
-    se = find_run(ins, mcid, res, hint)
-    if se is None: raise Refuse('the text is not drawn in the page content')
-    start, end = se
-    p0 = _props(ins[start], res); tag = ins[start].operands[0]
-    if '/ActualText' in p0 or '/Alt' in p0: raise Refuse('the text has its own spoken text')
-    kept = state.get('at') if state is not None and state.get('ins') is ins_given else None
-    if kept is not None and kept[0] <= start: st = _scan_state(ins, kept[0], start, [kept[1], kept[2], list(kept[3])], fonts)
-    else: st = _scan_state(ins, 0, start, [0, None, []], fonts)
-    at_start = (start, st[0], st[1], tuple(st[2]))
-    inside = st[0] > 0
-    # 1. the run's text objects (segments): (open, close) instruction indexes, exclusive of the marks
-    segs, d, k, b0 = [], 0, start + 1, None
+def _run_segs_units(ins, fonts, start, end, st, inside):
+    """(segs, units) for the run ins[start..end]: text-object segments and character-code units with ActualText group ids."""
+    segs, b0 = [], None
     if inside:
         for j in range(start + 1, end):
             if str(ins[j].operator) in ('BT', 'ET'): raise Refuse('the text crosses into another text object')
@@ -255,7 +226,6 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
             elif b0 is None and (op in DRAW or op in SHOW or op in ('BDC', 'BMC', 'EMC')):
                 raise Refuse("the text's marked content draws outside its text objects")
         if b0 is not None or not segs: raise Refuse('the text has no closed text object')
-    # 2. units: character codes in content order (a nested spoken-text span's codes form one group)
     units = []                       # dict(seg, i, e, b0, b1, group)
     fcur = st[1]                     # the font in force before the run's BDC (inside a text object, where its codes start)
     fst, fat = [st[0], st[1], list(st[2])], start   # carried on to each text object's BT (as _font_state(ins, a) reads it)
@@ -286,6 +256,99 @@ def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=No
                     if len(raw) % nb: raise Refuse('odd byte count in a two-byte font')
                     for b in range(0, len(raw), nb):
                         units.append({'seg': s, 'i': i, 'e': e, 'b0': b, 'b1': b + nb, 'group': group})
+    return segs, units
+
+
+def widen_cuts(ins, fonts, mcid, cuts, chars, res=None, hint=None, state=None, skip=(), widen_joined=True):
+    """Widen cuts whose first or last character falls inside a nested /ActualText group out to that group's edge:
+    always when the characters gained are only spaces or punctuation, and (when `widen_joined` is true) also when
+    extra letters or digits are joined to the word with no space break (never across a space into another word).
+    Places must not overlap after widening: any widening that would overlap another cut is reverted. Returns a list of
+    (first, last) pairs of the same length as `cuts`."""
+    cuts = list(cuts)
+    if not cuts or not chars: return cuts
+    se = find_run(ins, mcid, res, hint)
+    if se is None: return cuts
+    start, end = se
+    if not any(str(ins[j].operator) == 'BDC' and (_props(ins[j]) or {}).get('/ActualText') is not None
+               for j in range(start + 1, end)):
+        return cuts
+    kept = state.get('at') if state is not None and state.get('ins') is ins else None
+    if kept is not None and kept[0] <= start: st = _scan_state(ins, kept[0], start, [kept[1], kept[2], list(kept[3])], fonts)
+    else: st = _scan_state(ins, 0, start, [0, None, []], fonts)
+    try: _, units = _run_segs_units(ins, fonts, start, end, st, st[0] > 0)
+    except Refuse: return cuts
+    n = len(units)
+    if n != len(chars): return cuts
+    gspans = {}
+    for idx, un in enumerate(units):
+        g = un['group']
+        if g is not None:
+            if g not in gspans: gspans[g] = [idx, idx]
+            else: gspans[g][1] = idx
+    def can_widen(gained, side):
+        if not any(ch.isalnum() for ch in gained): return True
+        if not widen_joined: return False
+        trimmed = gained.lstrip() if side == 'left' else gained.rstrip()
+        return not any(ch.isspace() for ch in trimmed)
+    cand = []
+    for i, (f, l) in enumerate(cuts):
+        if i in skip or not (0 <= f <= l < n): cand.append((f, l)); continue
+        nf, nl = f, l
+        if f > 0 and units[f]['group'] is not None and units[f]['group'] == units[f - 1]['group']:
+            g0 = gspans[units[f]['group']][0]
+            if can_widen(''.join(chars[g0:f]), 'left'): nf = g0
+        if l + 1 < n and units[l + 1]['group'] is not None and units[l + 1]['group'] == units[l]['group']:
+            g1 = gspans[units[l]['group']][1]
+            if can_widen(''.join(chars[l + 1:g1 + 1]), 'right'): nl = g1
+        cand.append((nf, nl))
+    # Never let a widened cut overlap any other cut's original or widened span
+    for i in range(len(cand)):
+        if cand[i] == cuts[i]: continue
+        if any(not (cand[i][1] < cuts[j][0] or cand[i][0] > cuts[j][1]) for j in range(len(cuts)) if j != i):
+            cand[i] = cuts[i]
+    revert = set()
+    for i in range(len(cand)):
+        for j in range(i + 1, len(cand)):
+            if not (cand[i][1] < cand[j][0] or cand[i][0] > cand[j][1]):
+                if cand[i] != cuts[i]: revert.add(i)
+                if cand[j] != cuts[j]: revert.add(j)
+    for i in revert: cand[i] = cuts[i]
+    return cand
+
+
+def split_run(ins, fonts, mcid, cuts, new_mcid, expect_n=None, res=None, hint=None, span=None, state=None, cross=()):
+    """ins: the page's instructions. fonts: the page's /Font resources. cuts: [(first, last), …], indexes of the run's
+    characters, not overlapping. new_mcid(): the next free MCID on the page. expect_n: how many characters pdfplumber
+    lists for this MCID; any other count of codes here refuses the run (the content changed since, or a code the two
+    count differently).
+    hint: where the run's BDC is expected (find_run). span: a list the run's (start, end) and the new instructions' length
+    change are put in, for a caller that keeps BDC positions up to date.
+    state: a dict a caller keeps per stream (round 21, apply.py's slowdown: every split scanned the stream from its first
+    instruction, two or three times): the text-object depth and font in force just before this run's BDC, kept with the
+    instructions returned, so the next split of the same list scans only from there. Used only when the list given is the
+    one this call returned last time (`is`) and the run starts at or after the kept place; anything else scans from the
+    start. The answer is the same either way: a split changes only what lies inside its run, and keeps every BT, ET, Tf,
+    q and Q there.
+    cross: indexes of cuts that may cross text objects (#180, #177: a word whose pieces and marked spaces the publisher
+    draws in text objects of their own). Such a cut becomes one 'span' piece per text object it touches, each with the
+    same cut index; any other cut across text objects is refused as before.
+    Returns (new instructions, pieces) with pieces [(mcid, kind, cut index or None)], or raises Refuse."""
+    n0 = len(ins)
+    ins_given = ins
+    ins = list(ins)
+    se = find_run(ins, mcid, res, hint)
+    if se is None: raise Refuse('the text is not drawn in the page content')
+    start, end = se
+    p0 = _props(ins[start], res); tag = ins[start].operands[0]
+    if '/ActualText' in p0 or '/Alt' in p0: raise Refuse('the text has its own spoken text')
+    kept = state.get('at') if state is not None and state.get('ins') is ins_given else None
+    if kept is not None and kept[0] <= start: st = _scan_state(ins, kept[0], start, [kept[1], kept[2], list(kept[3])], fonts)
+    else: st = _scan_state(ins, 0, start, [0, None, []], fonts)
+    at_start = (start, st[0], st[1], tuple(st[2]))
+    inside = st[0] > 0
+    # 1–2. text-object segments and character-code units (with nested spoken-text groups)
+    segs, units = _run_segs_units(ins, fonts, start, end, st, inside)
     # 3. pieces: every unit gets a piece number; cuts must sit between units of different groups, in one segment
     n = len(units)
     if expect_n is not None and n != expect_n: raise Refuse('the characters do not line up with the text')

@@ -10,11 +10,11 @@
     "display_doc_title": true
   },
   "retype": [
-    {"obj": "150 0", "type": "P", "why": "Copyright line on PDF 5, not a heading"},
-    {"obj": "151 0", "type": "H2", "why": "Front-matter title: Contents"},
-    {"obj": "155 0", "type": "H2", "why": "Front-matter title: Preface"},
-    {"obj": "162 0", "type": "H2", "why": "Chapter 1 title"},
-    {"obj": "165 0", "type": "H2", "why": "Chapter 2 title"},
+    {"obj": "150 0", "type": "P", "why": "Copyright notice, not a heading"},
+    {"obj": "151 0", "type": "H2", "why": "Contents title"},
+    {"obj": "155 0", "type": "H2", "why": "Preface title"},
+    {"obj": "162 0", "type": "H2", "why": "Introduction title"},
+    {"obj": "165 0", "type": "H2", "why": "Phonology chapter title"},
     {"obj": "230 0", "type": "H2", "why": "Chapter 3 title"},
     {"obj": "247 0", "type": "H2", "why": "Chapter 4 title"},
     {"obj": "268 0", "type": "H2", "why": "Chapter 5 title"},
@@ -26,31 +26,50 @@
     {"obj": "504 0", "type": "H2", "why": "Chapter 11 title"}
   ],
   "flatten": [
-    {"obj": "166 0", "why": "numbered section paragraphs (2.0, 2.1), not a list"},
-    {"obj": "224 0", "why": "numbered section paragraphs (2.7, 2.8), not a list"},
-    {"obj": "231 0", "why": "numbered section paragraphs (3.0, 3.1), not a list"},
-    {"obj": "248 0", "why": "numbered section paragraphs (4.0, 4.1 …), not a list"},
-    {"obj": "290 0", "why": "numbered section paragraphs (5.1.5, 5.1.6), not a list"},
-    {"obj": "357 0", "why": "numbered section paragraphs (5.8.2, 5.8.3), not a list"},
-    {"obj": "388 0", "why": "numbered section paragraphs (6.4, 6.5 …), not a list"},
-    {"obj": "393 0", "why": "numbered section paragraphs (7.0, 7.1), not a list"},
-    {"obj": "404 0", "why": "numbered section paragraphs (7.2, 7.3), not a list"},
-    {"obj": "475 0", "why": "numbered section paragraphs (9.1.3, 9.1.4), not a list"},
-    {"obj": "493 0", "why": "numbered section paragraphs (10.2.2, 10.3), not a list"}
+    {"obj": "166 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "224 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "231 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "248 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "290 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "357 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "388 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "393 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "404 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "475 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "493 0", "why": "numbered section paragraphs, not a list"}
   ],
   "alt": [
-    {"obj": "135 0", "alt": "Book cover: University of Hawaiʻi Press logo at the top on a tan background. Below it the author's name, Ernesto Constantino, and the title Ilokano Reference Grammar in white capitals on a black panel."},
-    {"obj": "141 0", "alt": "University of Hawaiʻi Press Open Access logo"},
-    {"obj": "142 0", "alt": "Humanities Open Book Program logo, with the National Endowment for the Humanities and Andrew W. Mellon Foundation marks"},
-    {"obj": "145 0", "alt": "Creative Commons license icons: Attribution, NonCommercial, ShareAlike (CC BY-NC-SA)"}
+    {"obj": "135 0", "alt": "Book cover: a tan upper panel with the green HAWAI'I logo of University of Hawai'i Press, above the author name Ernesto Constantino and, on a black panel, the title Ilokano Reference Grammar."},
+    {"obj": "141 0", "alt": "University of Hawai'i Press Open Access logo"},
+    {"obj": "142 0", "alt": "Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation)"},
+    {"obj": "145 0", "alt": "Creative Commons logo: Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license icons"}
   ],
   "deferrals": [
-    {"what": "Contents list (PDF 6): the entries are tagged as an L/LI list with links, and the page also holds a stray printed page number \"v\" as P", "why": "A TOC conversion could not be targeted safely from the digest; a person should convert it to TOC/TOCI.", "pages": [6]},
-    {"what": "Running heads at page tops (repeated_lines)", "why": "The OCR garbled them differently on each page (e.g. \"#hapter\", \"senten#es.\", \"The\"), so no regex can match them safely without hitting body text. A person should artifact them.", "pages": [10, 46]},
-    {"what": "Text-layer quality", "why": "The text layer is OCR-generated with a high suspect-token rate (worst pages: PDF 47, 44, 42, 37, 34, 31, 21, 18). The text was left unchanged; a person should review it.", "pages": [18, 21, 31, 34, 37, 42, 44, 47]},
-    {"what": "Reading order and page sequence in the front matter", "why": "front_matter and page_map show PDF 6 (contents) after PDF 12, and the first tagged line of several chapter pages looks out of sequence. I could not confirm a misordered section, so I made no move_section.", "pages": [6, 12, 15, 17, 18, 19]},
-    {"what": "Example-sentence and definition lists, e.g. \"(1) …\", \"(a) …\"", "why": "I kept them as lists; a person should check that a few multi-line items were not split across lists.", "pages": [14, 15, 16, 19, 22, 23, 24, 25, 27, 28, 29, 31, 32, 34, 35, 36]}
+    {
+      "what": "The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread words, for example in chapter openings and sentence examples.",
+      "why": "The text cannot be corrected without changing the printed words. The pages need a fresh OCR pass or a corrected text layer.",
+      "topic": "OCR and Text",
+      "page_range": [9, 49]
+    },
+    {
+      "what": "Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or with the title words, and the title for some chapters (for example PARTS OF SPEECH, NONVERBAL SENTENCES) is read pages after the page where the chapter starts.",
+      "why": "The reading order of chapter openings needs a person to check the pages and correct it.",
+      "topic": "Reading Order",
+      "pages": [15, 17, 18, 19, 31, 32, 33, 34, 35, 42, 43, 44, 45, 47, 49]
+    },
+    {
+      "what": "The contents entries are tagged as an ordinary list rather than a table of contents. The printed page numbers (for example Preface vi, Introduction 1) do not match the PDF page numbers.",
+      "why": "A person should check the contents structure and its links against the actual page positions.",
+      "topic": "Headings and Contents",
+      "pages": [6]
+    },
+    {
+      "what": "Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some numbered examples and section paragraphs are tagged as list items of varying lengths.",
+      "why": "A person should check heading consistency and the structure of the numbered examples.",
+      "topic": "Tables and Lists",
+      "pages": [8, 9, 11, 12, 14]
+    }
   ],
-  "notes_for_reviewer": "The book title (137 0) stays H1; the front-matter and chapter titles are retyped H2 one by one because they share the H1 style with the title. 'by' and 'Ernesto Constantino' on PDF 3 stay P. Numbered section paragraphs wrongly tagged as lists are flattened. Numbered example sentences and the (a)/(b) and 1) lists are kept as lists. The page 1 cover and the three logos on PDF 4 get alt text to fix veraPDF 7.3-1."
+  "notes_for_reviewer": "The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step."
 }
 ```

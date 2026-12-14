@@ -507,7 +507,16 @@ def title_row(h1, extra='', first='', bar=True):
 
 HOME_IN_BAR = 'data-appbar="bar"'      # on the bar of a page whose own bar holds "Home Page" (server.py with_appbar)
 
+HOUSE = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
+         '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+         '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>')
+def home_btn(id_=''):
+    """#223 B3: "Home Page" as an outlined house button (34 px square), its name spoken and shown on hover; the same in
+    every place the app draws it (panel.js and review/page.html draw the same markup)."""
+    return (f'<a class="pp-btn hd-home" href="/" title="Home Page"{f" id={chr(34)}{id_}{chr(34)}" if id_ else ""}>'
+            f'{HOUSE}<span class="vh">Home Page</span></a>')
+
 def appbar(current=False, extra='', first=''):
     """The app bar on every page the app serves except the home page itself (P1), right after the skip link: "Home Page"
-    as a button (P5), and on run and batch pages the book list's own button beside it (`extra`)."""
-    return ('<nav class="pp-appbar" aria-label="App">' + first + '<a class="pp-btn" href="/">Home Page</a>' + extra + '</nav>')
+    as a button (P5; a house from #223), and on run and batch pages the book list's own button beside it (`extra`)."""
+    return ('<nav class="pp-appbar" aria-label="App">' + first + home_btn() + extra + '</nav>')

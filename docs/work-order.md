@@ -47,7 +47,7 @@ These steps are mechanical, so they never wait for the AI.
 - Defers links on text missing from the tag tree to a reviewer.
 - Sets `/Tabs /S` on every page with links or other annotations, so the keyboard and a screen reader move through them in tag order (WCAG 2.4.3, PDF/UA 7.18.3). verify.py counts pages still without it.
 
-**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. A link address that looks broken (an unmatched closing bracket) is listed, not changed.
+**Links whose description is only a URL** get the PDF's own sentence around the link, with the URL (and any other URL in it) removed: no words added, and the visible URL unchanged. In a caption, the whole caption is used. When no words are left, the link is listed for a reviewer. So is a link whose URL ended its sentence when the words left only point to it: the sentence ends on "see", "at", "visit", "from", "via", "here" or a colon, and every word in it only points or fills in ("For details, see …", "More information is available online at …"). Its description stays as it was, with the reason "the sentence around the URL only points to it". A word that says where the link goes keeps the sentence as the description, however it ends: "LC record available at", "To view a copy of this license, visit", a journal's name before "DOI:". A link address that looks broken (an unmatched closing bracket) is listed, not changed.
 
 ### Language of Chinese, Japanese and Korean runs
 
@@ -407,6 +407,46 @@ The Figure gets a bounding box, and goes in reading order after the block holdin
 
 Its alt text comes only from the work order (`page_figures`). Without one, the Figure has none, and `review.md` says "Page N is a figure wrap. Write the alt text." A page that fails the guard is left as it is, and listed with the reason.
 
+**A page of text is never a figure** (#223 A2, `lib/pagefig.py`): a page is a drawing only when its text lies inside its
+images and painted shapes, and no shape larger than half the page counts (a background or a frame around the text is not
+a drawing). A `page_figures` entry for a page of text is rejected ("N of N printed characters lie outside the drawing: a
+page of text, not a figure"). A wrapped page that has printed text gets "N printed characters on this page are read only
+through the alt text." in review.md.
+
+### Text the original left outside the tags
+
+Some publishers' PDFs leave whole pages of text untagged (a preface page, a page added late). The executor's first step
+(#223 A3, `op_leftover_text`, always run) tags that text as paragraphs, without the AI:
+- **Only on the original PDF** (the input's role is `original`); on intake's result, a hand-edited PDF or a run with no
+  role it does nothing and says why. The role comes from run_api.sh, a session's re-apply and the review page's trial
+  run alike.
+- **Which pages:** a page with untagged, visible text and nothing tagged. Pages the work order's untagged-text rules name
+  are left, and listed with that reason; drawings go to whole-page figures.
+- **Left and listed** when part of the page is tagged, its text is in a form or under a hidden OCR layer or a clipping
+  path, its drawing and its characters don't line up, or the publisher's own marked spans can't go whole inside one
+  paragraph. The publisher's spans that carry only spoken text (ActualText) or a language go inside the new paragraph,
+  their spoken text kept byte for byte; nested spans, or spans that cross a text object or fall in two paragraphs, leave
+  the page.
+- **Running heads and page numbers** (lib/bands.py): a line in the top 70 pt or bottom 60 pt of the page is decided in
+  three steps.
+  1. **Match:** its text without the folio is a decoration line two pages away, or it is the folio alone: decoration,
+     whatever its distance from the text.
+  2. **The nearby text block** (the tagged pages around it): a line inside the block is body text. A line wholly above
+     or below the block, standing more than half a line's spacing from a text line inside it, is a band line.
+  3. **The gap**, when no tagged page nearby gives a block, or the page's text doesn't sit in it: a band line when it
+     stands more than a line's spacing (or two type sizes) from the nearest text line.
+
+  A head or folio is always the outermost line of its zone. A band line that isn't matched (steps 2 and 3) stays text,
+  as its own paragraph, never joined. Only a line outside the zones, or one step 2 put inside the block, may join a
+  paragraph across pages.
+- **Its place in the reading order:** where the last tagged page before it meets the first tagged page after it, at a
+  boundary between two blocks. When that place isn't clear, nothing is tagged and the page is listed. A paragraph that
+  runs on from the page before, or into the next tagged page, is joined or noted ("continues on").
+- **Recorded:** `apply.leftover_text = {role, tagged: [...], left: [{page, why}, ...]}` (a page the work order's
+  untagged-text rules name also has `named: true`), and review.md's section "Text
+  the Original Left Outside the Tags (N pages)", one line per page. Larger type is flagged ("heading levels on this page
+  were not decided"): no headings are made.
+
 ### Page scans kept as pictures
 
 In a scanned PDF, intake keeps a whole-page scan as a Figure when its image holds more than text (a plate, a map, a photo page; see [Intake](intake.md)), and the digest marks it `kept_by_picture_test`.
@@ -490,6 +530,22 @@ A missing ToUnicode map is not flagged for a simple, non-symbolic font whose enc
 - Untagged text is marked as decoration only in the two `artifacts.untagged` cases.
 - Untagged paths only by the path rule above.
 - Untagged images never.
+
+**Whose untagged content it is** (#223 A1 and A4): verify also compares the result with its input (`verify.input`: its
+role, `original`, `intake` or `handedit`, and its sha256; run_api.sh passes `--role`) and records:
+- `verify.untagged_input`: the input's own untagged characters by page (`chars`, `char_pages`, every page), and its
+  untagged objects on the pages where the result has any (`objects_on_pages_read`, `object_pages`: only those pages are
+  read, to keep verify fast);
+- `verify.untagged_added`: what the run itself left untagged that the input had tagged (characters, objects, and marked
+  runs no element owns), with its pages.
+
+The safety check "All content tagged or marked as decoration" is then:
+- **OK** when nothing is untagged;
+- **Not Met** when the run added nothing untagged and the rest is the input's own (an original's or a hand-edited
+  PDF's): a person tags it or marks it as decoration in Acrobat and brings the PDF back;
+- **Not Checked** for a run made before this comparison;
+- **Failed** otherwise: the run added untagged content, the count is missing, the input is not the file the record names,
+  a language tag is outside the tree, or intake's own tagged result has anything untagged.
 
 A page with no tags at all that holds a drawing is wrapped as a Figure (above), never hidden.
 
@@ -587,6 +643,27 @@ The executor's own sentences, rejections and deferral reasons use the same form;
   - a page range whose first page is after its last ("the first page is after the last"), in `move_section`, `artifacts.text_rules`, `artifacts.untagged`, `adopt_orphans`, `toc.pages` and `sections.notes_pages`;
   - a `move_section` whose `before_page` is inside its own pages ("it lands inside its own pages");
   - `alt` for a figure the same order marks as decoration in `artifacts.elements` ("the same order marks this figure as decoration").
+
+### Deferral topics (`workorder_v14.md`–`workorder_v17.md`)
+
+Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topics.py`). On the report page, `"Page Furniture"` displays as **Running Heads and Page Numbers** (`lib/topics.py::DISPLAY`), while the stored topic string and work order keep `"Page Furniture"`. What each topic holds (under its shown name):
+
+- **OCR and Text:** text layer quality, OCR, fonts, Unicode, split drop caps, garbled index text.
+- **Languages:** language tags, passages in another language, Han-only runs.
+- **Headings and Contents:** heading levels, split or repeated headings, bookmarks, contents pages and contents structure.
+- **Tables and Lists:** tables, lists, bibliography, index structure.
+- **Reading Order:** reading order, columns, sections out of order, tab order.
+- **Figures and Alt Text:** figures, alt text, low-resolution images, captions, full-page scans.
+- **Links:** links, destinations, link descriptions, nested links.
+- **Running Heads and Page Numbers** (`"Page Furniture"`): running heads, page numbers, off-page text.
+- **Tags and Structure:** empty tags, untagged content, pages with no tagged text, notes and endnotes (including note nesting and note links), elements outside the document's main container, Form XObjects, tag nesting.
+- **Checks:** veraPDF as a whole, document metadata, a digest cut short (a deferral about one veraPDF rule takes that rule's area, matching `lib/topics.py`'s `VERA_RULES`).
+
+- `lib/workorder_check.py` normalizes case and extra whitespace to the list's spelling.
+- A missing or unknown `topic` never drops the deferral: its topic is set to `"Other"`. On replies made with `workorder_v14.md` or later, a drop note (`deferrals.topic`: "not one of the topics") is logged under "Decisions not applied"; older replies (such as `FROM=` reruns of `workorder_v8.md` or `workorder_v13.md` replies) land in `"Other"` silently so their `review.md` does not change.
+- Figure requests (`figures_v5.md`) do not ask for `topic`: `lib/figpasses.py` stamps `"Figures and Alt Text"` on their deferrals when merging. `decide.py`'s own deferrals stamp `"OCR and Text"` (unsent OCR word sheets) and `"Figures and Alt Text"` (unsent figures).
+- From `workorder_v17.md` and `figures_v5.md`, a deferral names its pages either in `"pages"` (every individual PDF page) or, for a continuous stretch, in `"page_range": [first, last]` (checked by `lib/workorder_check.py` and rendered as `PDF first–last`, with printed labels where present). Older work orders with `"pages"` only are read as they are.
+- Automated checks, veraPDF rules and executor deferrals are mapped in `lib/topics.py` by identifier (row name, rule ID, or deferral key), never by keyword guessing.
 
 ### Figure requests
 

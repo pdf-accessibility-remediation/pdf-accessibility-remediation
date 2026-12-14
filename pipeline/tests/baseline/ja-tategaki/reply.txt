@@ -6,6 +6,6 @@
     "lang": "ja",
     "display_doc_title": true
   },
-  "notes_for_reviewer": "The tag tree is already sound: one H1 (庭の四季, PDF 1), three H2 headings (秋と冬 on PDF 1, 庭の手入れ on PDF 2, 付記 on PDF 3), P paragraphs, and Ruby/RT pairs for the furigana. No rolemap, retype, figure, table or list changes are needed. veraPDF reports no fixable failures. I changed nothing except confirming the title and language. The Korean (김치) and English (moss) passages are left to the language step. Pages 1–2 are vertical text (tategaki), so the extracted text in page_map and front_matter looks scrambled. That is a side effect of vertical layout and not a tagging fault. Page 3 is horizontal. A person should check once with a screen reader that the tag order follows the vertical reading order (right to left, top to bottom) on PDF 1–2."
+  "notes_for_reviewer": "Short three-page Japanese test document: pages 1 and 2 are set vertically and page 3 horizontally. The heading structure is already correct: one H1 (the title) and three H2 headings (秋と冬, 庭の手入れ, 付記). Paragraphs and ruby annotations are tagged with standard types, and there are no figures, tables, lists, links, running heads or unowned content. The automatic checks left nothing for this work order to fix, so only the title, language and title display are set. Korean (김치) and English (moss) passages are left to the language step."
 }
 ```

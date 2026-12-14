@@ -162,3 +162,53 @@ def test_review_md_says_a_form_was_tagged_at_the_places_the_reviewer_chose(tmp_p
     (R / 'workorder.json').write_text(json.dumps(wo, ensure_ascii=False), encoding='utf-8')
     md = report()
     assert ' · Approve All Shown · high confidence · tagged at 1 of its 2 places, chosen by the reviewer · ' in md
+
+def _run_api_live(tmp_path, **extra):
+    """Run run_api.sh's LIVE branch (no REPLY=) using a symlinked pipeline dir with a stand-in decide.py, no network."""
+    src = langpdf.build(str(tmp_path / 'book.pdf'), [{'font': 'F3', 'text': 'The temple of Onjōji and mappō.'}])
+    os.symlink(os.path.join(os.path.dirname(HERE), 'prompts'), tmp_path / 'prompts')
+    fp = tmp_path / 'pipe'; fp.mkdir()
+    for name in os.listdir(HERE):
+        if name == 'decide.py': continue
+        os.symlink(os.path.join(HERE, name), fp / name)
+    (fp / 'decide.py').write_text(
+        'import json, os, sys\n'
+        "DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'\n"
+        'if "--credit" in sys.argv: print("10.00"); sys.exit(0)\n'
+        'if "--dry-run" in sys.argv: sys.exit(0)\n'
+        'r = sys.argv[2]; os.makedirs(r, exist_ok=True)\n'
+        'wo = {"schema": "workorder/0.2", "document": {"lang": "en", "title": "Synthetic live test"}}\n'
+        'with open(os.path.join(r, "workorder.json"), "w") as f: json.dump(wo, f)\n'
+        'with open(os.path.join(r, "run.json"), "w") as f: json.dump({"model": "anthropic/claude-sonnet-5.5", "started": "2026-12-14T00:00:00", "usage": {"cost_usd": 0.01}}, f)\n'
+        'with open(os.path.join(r, "response.json"), "w") as f: json.dump({"choices": [{"message": {"content": json.dumps(wo)}}]}, f)\n',
+        encoding='utf-8')
+    env = dict(os.environ, VERAPDF='off', RUN_DIR=str(tmp_path / 'run'), INTAKE='off', AUTO='1', OPENROUTER_API_KEY='test-not-a-key',
+               HTTPS_PROXY='http://127.0.0.1:9', HTTP_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9', http_proxy='http://127.0.0.1:9',
+               RUNS_DIR=str(tmp_path / 'runs'), PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''), **extra)
+    for k in ('REPLY', 'FROM', 'LANG_REPLY', 'LANG_TAGS', 'REVIEW'):
+        if k not in extra: env.pop(k, None)
+    r = subprocess.run(['bash', 'run_api.sh', src, 'book', 'live1'], cwd=str(fp), env=env, capture_output=True, text=True, timeout=600)
+    return r, tmp_path / 'run'
+
+def test_live_call_with_lang_tags_off_uses_lang_reply_at_no_cost(tmp_path):
+    """Review 17 M1: a live call with LANG_TAGS=off and LANG_REPLY= applies the saved decisions and starts no request."""
+    saved = {'schema': 'language-run/1', 'model': 'anthropic/claude-sonnet-5.5', 'cost_usd': 0.05,
+             'decisions': {'marks|Onjōji': {'lang': 'ja-Latn', 'confidence': 'high', 'why': 'language'},
+                           'hawaiian|mappō': {'lang': 'ja-Latn', 'confidence': 'high', 'why': 'language'}}}
+    lp = tmp_path / 'book.language.json'
+    lp.write_text(json.dumps(saved), encoding='utf-8')
+    r, R = _run_api_live(tmp_path, LANG_TAGS='off', LANG_REPLY=str(lp))
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    assert 'language tags: saved decisions (no cost)' in r.stdout
+    assert 'language tags via OpenRouter' not in r.stdout
+    with open(R / 'record.json', encoding='utf-8') as f: rec = json.load(f)
+    assert rec['language_run']['replay']['used'] == 2
+    assert rec['ai_outcome']['language']['why'] == 'saved'
+
+def test_live_call_with_lang_tags_off_and_no_lang_reply_skips_step(tmp_path):
+    """Review 17 M1: a live call with LANG_TAGS=off and no LANG_REPLY does not run the language step."""
+    r, R = _run_api_live(tmp_path, LANG_TAGS='off')
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    assert 'language tags via OpenRouter' not in r.stdout and 'language tags: saved decisions' not in r.stdout
+    with open(R / 'record.json', encoding='utf-8') as f: rec = json.load(f)
+    assert 'language_run' not in rec and rec['language_status']['state'] == 'off'

@@ -162,3 +162,16 @@ def test_8_review_md_names_the_untagged_inline_image(tmp_path):
     assert '| **CHECK** |' in row and '1 untagged object (1 image)' in row and '1 untagged objects' not in row, row
     assert '### 2. Untagged Content (1 object)' in md and ': 1 image' in md and '(1 objects)' not in md
     assert '(content reused on several pages counts once)' in md and 'form XObject' not in md
+
+def test_review_md_names_two_untagged_images_in_the_plural(tmp_path):
+    """#223: the safety check's row reads "2 untagged objects (2 images)", never "(2 image)"."""
+    src = build(tmp_path / 'book.pdf', [b'q 10 0 0 10 50 50 cm ' + INLINE + b' Q\nq 10 0 0 10 90 90 cm ' + INLINE + b' Q\n'], 'inline')
+    R = tmp_path / 'run'
+    env = dict(os.environ, VERAPDF='off', OPENROUTER_API_KEY='test-not-a-key', HTTPS_PROXY='http://127.0.0.1:9', https_proxy='http://127.0.0.1:9',
+               PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''), RUN_DIR=str(R), INTAKE='off', DECIDE='none')
+    for k in ('REPLY', 'REVIEW', 'KEEP', 'AUTO', 'ESTIMATE', 'INTAKE_REUSE'): env.pop(k, None)
+    r = subprocess.run(['bash', 'run_api.sh', str(src), 'book', 'x'], cwd=PIPE, env=env, capture_output=True, text=True, timeout=600)
+    assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+    row = next(l for l in (R / 'review.md').read_text(encoding='utf-8').splitlines() if l.startswith('| All content tagged or marked as decoration |'))
+    assert '2 untagged objects (2 images)' in row and '(2 image)' not in row, row
+    assert 'Not met by the original: 2 untagged objects' in row and '0 untagged characters' not in row, row   # review 06 R6

@@ -15,6 +15,11 @@ try { localStorage.removeItem('checks:by'); } catch (e) {}
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const sn = id => /^\d+$/.test(String(id)) ? 'session ' + Number(id) : id === 'ai' ? 'the result applied without review' : String(id);
 const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+let warnGone = null;                     // #223 B3: the evaluation box's warning dismissed on this visit (its text)
+// #223 B3: "Home Page" as an outlined house (webapp/home.py HOUSE: keep the two in step)
+const HOUSE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
+  '<path d="M3 11.2 12 4l9 7.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+  '<path d="M5.5 9.5V20h5v-5.5h3V20h5V9.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>';
 // Title Case for labels (headings, toggles, column headers, buttons); explanatory text stays in sentence case. The rule of
 // lib/titles.py: a, an, the, and, or, of, to, in, on, for, by, from, with stay lowercase unless first, last, or first after a
 // colon or question mark; a word with a capital inside, a dot, slash, underscore or digit is left as written, and so is
@@ -79,7 +84,9 @@ function confirmDlg(title, text, yes, opener) {
 // the box that has focus). Focus goes into its text on open and back to its own Notes button on close (found by id: the
 // panel may have redrawn it meanwhile). Moving it is never needed to read the notes, which scroll inside it.
 let notesTop = 50;                                              // the z-index of the box in front
-function notesBox(title, text, opener, key) {
+// html: the evaluation's full results (11), escaped by the server (report_html.eval_view): drawn as the page's own table,
+// focus on the box's heading (a read-only table follows it), as the report's "View Full Results" did
+function notesBox(title, text, opener, key, html) {
   const id = 'pp-notes-box-' + key;
   let d = $(id);
   if (!d) {
@@ -106,13 +113,17 @@ function notesBox(title, text, opener, key) {
   }
   d.dataset.opener = opener.id; d.style.zIndex = ++notesTop;
   if (!d.open) {
-    d.querySelector('h2').textContent = title; d.querySelector('.pp-nbody').textContent = text;
+    const nb = d.querySelector('.pp-nbody');
+    d.querySelector('h2').textContent = title;
+    if (html) { nb.innerHTML = text; nb.classList.add('html'); d.querySelector('.pp-nx').setAttribute('aria-label', 'Close the full results'); }
+    else nb.textContent = text;
     const n = document.querySelectorAll('dialog.pp-ndlg[open]').length;   // each new box a little lower and to the right
     d.show();
     d.style.left = Math.max(0, (innerWidth - d.offsetWidth) / 2 + 24 * n) + 'px'; d.style.top = Math.max(0, (innerHeight - d.offsetHeight) / 3 + 24 * n) + 'px';
-    d.querySelector('.pp-nbody').scrollTop = 0;
+    nb.scrollTop = 0;
   }
-  d.querySelector('.pp-nbody').focus();
+  if (html) { const hh = d.querySelector('h2'); hh.tabIndex = -1; hh.focus(); }
+  else d.querySelector('.pp-nbody').focus();
 }
 // a message in the panel or the bar: its text and a "×" button (accessible name "Dismiss message"); an error keeps its red
 // style. An empty text hides it.
@@ -155,7 +166,7 @@ if (vbox) {
   const what = SID === 'ai' ? 'the result applied without review' : 'a previous result (' + sn(SID) + ')';
   vbox.innerHTML = '<nav class="pp pp-bar" aria-label="Previous result"><p><b>You\'re viewing ' + esc(what) + '.</b> ' +
     '<a class="pp-btn" id="pp-vback" href="' + BASE + '">Back to the Current Result</a> <span id="pp-vact"></span> ' +
-    '<a class="pp-btn" id="pp-vhome" href="/">Home Page</a></p>' +   // after them, not above the title (Patrick, 2026-11-11)
+    '<a class="pp-btn hd-home" id="pp-vhome" href="/" title="Home Page">' + HOUSE + '<span class="vh">Home Page</span></a></p>' +   // after them, not above the title (Patrick, 2026-11-11); a house (#223)
     '<div id="pp-msg" class="pp-msg" tabindex="-1" hidden></div></nav><dialog class="pp-dlg" id="pp-dlg" aria-labelledby="pp-dlg-h"></dialog>';
   vbox.addEventListener('click', e => {                          // dismiss: the message goes, focus to the bar's first link
     if (!e.target.closest('button[data-act="dismiss"]')) return;
@@ -490,25 +501,63 @@ function historyBlock(s) {
 // ---------------------------------------------------------------- the evaluation strip, right after "Ready to Ship?"
 // (webapp/server.py with_strip() places its box; a page with no card gets it at the end of this panel). The card above it
 // says each requirement, so the strip has no line per part (Patrick, 2026-11-01); it says the live status when it differs
-// from the report's card on disk, so the page never shows two answers without saying which is current.
+// from the card the page shows (review 13 M1: cardShown), so the page never shows two answers without saying which is current.
 function stripBlock(s, inPanel) {
   const m = s.manual; if (!m) return '';
   const hx = inPanel ? 'h3' : 'h2';                  // inside the panel's own h2 section: one level down (review 12 G2)
-  let h = '<section class="pp pp-checks" aria-labelledby="pp-mc-h"><' + hx + ' id="pp-mc-h">Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</' + hx + '>';
-  const now = (m.status || '') + (m.newer ? ' · ' + m.newer : ''), card = (m.card_status || '') + (m.card_newer ? ' · ' + m.card_newer : '');
-  if (m.status && now !== card) h += '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
-  if (m.refusal) h += '<p class="pp-warn-t">' + esc(m.refusal) + '</p>';
-  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn' + (m.ship && m.ship.ok ? '' : ' pp-primary') + '" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // #203: the main one until shipping is next
-  h += shipBlock(m.ship) + dlForm(m.downloads, inPanel ? 'h4' : 'h3') + '</section>';
+  // 11 (Patrick): the heading takes focus when the box's message is dismissed (tabindex="-1": no outline, report-page.css)
+  let h = '<section class="pp pp-checks" aria-labelledby="pp-mc-h"><' + hx + ' id="pp-mc-h" tabindex="-1">Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</' + hx + '>' +
+    '<div id="pp-mc-msg" class="pp-msg" tabindex="-1" hidden></div>';   // 11: the box's own message (renderStrip fills it from mcMsg)
+  h += statusNowLine(m, cardShown(m));
+  // #223 B3: the warning can be dismissed for this visit ("x", spoken "Dismiss this message"); it returns on reload
+  if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
+    '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
+  h += resultsBlock(m.results);
+  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // 11 (Patrick): always the blue one
+  h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';   // 11 (Patrick): "Mark as Shipped" under the downloads
   return h;
+}
+// review 13 M1: "Status now" compares the live status with the status the page itself shows: the "Status:" line of the
+// "Ready to Ship?" card on screen (drawn from release/ as it is now when webapp/pages.py rebuilt the page; the stored one
+// on a stored review.html; the one from before a "Mark as Shipped" until the page is reloaded). The record's stored
+// status (card_status) only when the page has no card.
+function cardShown(m) {
+  const el = document.querySelector('section.ship p.st');
+  if (el) return el.textContent.replace(/\s+/g, ' ').replace(/^ ?Status: /, '').trim();
+  if (document.readyState === 'loading') return null;   // inline strip() runs before <section class="ship"> is parsed; DOMContentLoaded redraws
+  return (m.card_status || '') + (m.card_newer ? ' · ' + m.card_newer : '');
+}
+function statusNowLine(m, card) {
+  const now = (m.status || '') + (m.newer ? ' · ' + m.newer : '');
+  if (!m.status || card === null || now === card) return '';
+  return '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
+}
+// 11 (Patrick): the report's "Accessibility Evaluation" section, taken in here (the server drops it from the run page): one
+// line per part, as the report words it ("Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", or "Not completed
+// for this version"), with "View Full Results" (each item's result and notes, Fails' notes included) in the notes box; then
+// the shipments, on one line, or a short list when there are more than two
+function resultsBlock(r) {
+  if (!r) return '';
+  let h = '<div class="pp-mc-res">' + r.parts.map(p => '<p><b>' + esc(p.name) + ':</b> ' + esc(p.words) +
+    (p.full != null ? ' <button type="button" class="pp-link" id="pp-mc-full-' + esc(p.key) + '" data-full="' + esc(p.key) + '">View Full Results' +
+      (p.for ? '<span class="vh"> ' + esc(p.for) + '</span>' : '') + '</button>' : '') + '</p>').join('');   // review 13 L1: its part, for a list of buttons
+  const s = r.ships || [];
+  if (s.length && s.length < 3) h += '<p><b>Shipments:</b> ' + s.map(esc).join('; ') + '</p>';
+  else if (s.length) h += '<p><b>Shipments:</b></p><ul>' + s.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+  return h + '</div>';
+}
+let mcMsg = null;                                                 // 11: the box's message, {text, ok}, kept when the box is redrawn
+function boxMsg(text, ok, focus) {
+  mcMsg = text ? { text: text, ok: !!ok } : null;
+  const m = $('pp-mc-msg'); if (m) showMsg(m, text, ok, focus); else if (text) msg(text, ok, focus);   // no box: Run Actions' line
 }
 // "Mark as Shipped" (stage 4): offered only when the gate is open (webapp/manualpage.py ship_gate: current Ready, the file
 // unchanged, this file not already shipped); otherwise the one line that says why
 function shipBlock(sp) {
   if (!sp) return '';
-  if (sp.ok) return '<div class="pp-row"><button type="button" class="pp-primary" id="pp-ship" data-ship="1">Mark as Shipped</button>' +
+  if (sp.ok) return '<div class="pp-row pp-ship-row"><button type="button" id="pp-ship" data-ship="1">Mark as Shipped</button>' +
     '<span class="pp-note">Records that this version was reviewed and shipped.</span></div>';
-  return sp.why ? '<p class="pp-note">' + esc(sp.why) + '</p>' : '';
+  return sp.why ? '<p class="pp-note pp-ship-why">' + esc(sp.why) + '</p>' : '';
 }
 function shipDlg(sp, opener) {                                    // a name (never prefilled) and a note; Escape or Cancel closes it
   return new Promise(res => {
@@ -535,10 +584,10 @@ async function shipNow(b) {
   const v = await shipDlg(sp, b); if (!v) return;
   try {
     const [c, r] = await api(API + '/ship', { by: v.by, note: v.note, shown_sha256: sp.sha });
-    if (c !== 200) return msg(r.error || 'It was not marked as shipped.', false, true);
-    msg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);
+    if (c !== 200) return boxMsg(r.error || 'It was not marked as shipped.', false, true);   // 11 (Patrick): in the box, not Run Actions
+    boxMsg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);
     return poll(true);
-  } catch (e) { return msg('The app is not running. ' + START, false, true); }
+  } catch (e) { return boxMsg('The app is not running. ' + START, false, true); }
 }
 // "Available Downloads" (stage 3), as on the evaluation page (webapp/manualpage.py downloads_form): the heading holding the
 // select's label, the select, the line saying how the chosen version's files are marked (never a file name), then the two
@@ -562,13 +611,29 @@ function renderStrip(s) {
   const h = stripBlock(s, sb.dataset.inPanel === '1'), keep = document.activeElement && sb.contains(document.activeElement) ? document.activeElement.id : null;
   if (sb.dataset.h !== h) {
     sb.innerHTML = h; sb.dataset.h = h;
+    if (mcMsg) showMsg($('pp-mc-msg'), mcMsg.text, mcMsg.ok, false);   // 11: the message stays when the box is redrawn
     const ns = $('pp-dlv');
     if (ns && chosen && [...ns.options].some(o => o.value === chosen)) { ns.value = chosen; dlMarked(ns); }
     if (keep && $(keep)) $(keep).focus();
   }
-  if (!sb.dataset.shipWired) { sb.dataset.shipWired = '1'; sb.addEventListener('click', e => { const b = e.target.closest('button[data-ship]'); if (b) shipNow(b); }); }
+  if (!sb.dataset.shipWired) { sb.dataset.shipWired = '1'; sb.addEventListener('click', e => {
+    const b = e.target.closest('button[data-ship]'); if (b) shipNow(b);
+    if (e.target.closest('#pp-mc-msg button[data-act="dismiss"]')) {   // 11: as Run Actions' message: it goes, focus to the heading
+      e.stopPropagation(); boxMsg(''); $('pp-mc-h').focus(); return;    // (inside the panel, its own handler would take Run Actions')
+    }
+    const fr = e.target.closest('button[data-full]');
+    if (fr) {                                                        // 11: a part's full results, read-only, in the notes box
+      const p = ((st.manual && st.manual.results) || { parts: [] }).parts.find(x => x.key === fr.dataset.full);
+      if (p && p.full != null) notesBox(p.name + ': Full Results', p.full, fr, 'mc-' + p.key, true);
+    }
+    if (e.target.closest('#pp-mc-warn-x')) {                       // #223 B3: hidden for this visit; focus to "Complete Evaluation"
+      const p = $('pp-mc-warn'); warnGone = p.querySelector('.warn-text').textContent; p.hidden = true;
+      ($('pp-mc-open') || $('pp-mc-h')).focus();
+    }
+  }); }
   const dl = $('pp-dlv');
   if (dl && !dl.dataset.wired) { dl.dataset.wired = '1'; dl.addEventListener('change', () => dlMarked(dl)); }
+  appSteps();                                                    // #223 B5: "Complete Evaluation" and the record button live here
 }
 function dlMarked(sel) {                                          // the line under the picker for the chosen version, or none
   const p = $('pp-dl-marked'), m = sel.selectedOptions[0].dataset.marked;
@@ -1021,10 +1086,65 @@ function render() {
   // replaced only when it changed, as the strip is: a poll whose data changed but not what the panel shows (the review
   // page saving a session's draft while a review is open) never swaps the buttons under the mouse or a selection
   const body = $('pp-body');
-  if (body.dataset.h === h) return;
+  if (body.dataset.h === h) { appSteps(); return; }
   body.innerHTML = h; body.dataset.h = h;
   opened.forEach(id => { const d = $(id); if (d) d.open = true; });
   if (keepFocus && $(keepFocus) && box.contains($(keepFocus))) $(keepFocus).focus();
+  appSteps();
+}
+
+// ---------------------------------------------------------------- the report's "To-Do" steps, as the app says them
+// #223 B5 (review 02 M6): report_html.py writes each step's standalone sentence with data-step="<key>"; here it becomes the
+// app's sentence, naming the button by reading the label of the button this panel shows (its id), so the name always
+// matches the screen. Each key accepts only its own labels (pp-apply also reads "Try Again"); when the button is not
+// shown (a job running, a lock, a cleared run), the standalone sentence stays, as written.
+const STEP_LABELS = {
+  apply: /^Apply Session \d+$/, review: /^(Continue Review|Review Again from) /, ocr: /^Review OCR Text$/,
+  bring: /^Bring Back an Edited PDF$/, eval: /^Complete Evaluation$/,
+};
+function shown(id, re) { const b = $(id); const t = b && !b.closest('[hidden]') ? b.textContent.trim() : ''; return re.test(t) ? t : ''; }
+function appSentence(key, orig, all) {
+  const review = shown('pp-review', STEP_LABELS.review), q = t => '"' + t + '"';
+  switch (key) {
+    case 'wo:apply': { const a = shown('pp-apply', STEP_LABELS.apply); return a && 'Select ' + q(a) + ' under "Run Actions".'; }
+    case 'wo:review': return review && 'Select ' + q(review) + ' under "Run Actions", then "Finish Review" on the review page.';
+    case 'ocr:review': case 'ocr:reader': {
+      const o = shown('pp-ocr', STEP_LABELS.ocr) || review;
+      if (!o) return '';
+      const where = o === review ? 'the review page\'s "OCR Text" section' : 'its "OCR Text" section';
+      return key === 'ocr:review' ? 'Select ' + q(o) + ' under "Run Actions", compare the OCR text with the scan, and record a verdict in ' + where + '.'
+        : 'A person who reads the language selects ' + q(o) + ' under "Run Actions" and records the verdict in ' + where + '.';
+    }
+    case 'lang:review': return review && 'Select ' + q(review) + ' under "Run Actions", then decide the word forms in the review page\'s "Languages" section.';
+    case 'safety:untagged': {
+      const m = /^Tag the listed (.+?), or mark (it|them) as decoration/.exec(orig);   // review 06 R3: "them" for more than one
+      if (!m) return '';                                         // review 04: with the button withheld, a sentence naming none
+      return 'Tag the listed ' + m[1] + ', or mark ' + m[2] + ' as decoration, in Acrobat, then ' + (shown('pp-bring', STEP_LABELS.bring)
+        ? 'select "Bring Back an Edited PDF" under "Run Actions".' : 'bring the edited PDF back to this run.');
+    }
+    case 'safety:damage': {
+      const m = /^Do not ship this result\. (.*) Keep the record \(ZIP\): it holds the evidence for a fix\.$/.exec(orig);
+      const zip = [...document.querySelectorAll('#pdfrem-checks button[name="what"][value="record"]')].some(b => b.textContent.trim() === 'Download the Record (ZIP)');
+      return m && zip && 'Do not ship this result. ' + m[1] + ' Keep the record: select "Download the Record (ZIP)" under "Available Downloads"; it holds the evidence for a fix.';
+    }
+    case 'eval:do': {
+      if (!shown('pp-mc-open', STEP_LABELS.eval)) return '';
+      const ap = all.find(p => p.dataset.step === 'wo:apply' && p.dataset.n);
+      return (ap ? 'After Session ' + ap.dataset.n + ' is applied' : 'On the final version') + ', select "Complete Evaluation" at the top of the page ' +
+        'and record PAC 2026 and the screen-reader test. Their results count only for the exact file that was checked.';
+    }
+  }
+  return '';                                                       // 'lang:notdone', 'safety:notchecked': the same words in the app
+}
+// the panel is drawn while the page is still read, before the report's steps: once more when the whole page is read
+document.addEventListener('DOMContentLoaded', () => { appSteps(); if (st && !WAITING) renderStrip(st); });
+function appSteps() {
+  const all = [...document.querySelectorAll('p.do[data-step]')];
+  all.forEach(p => {
+    if (p.dataset.orig === undefined) p.dataset.orig = p.textContent;
+    const t = appSentence(p.dataset.step, p.dataset.orig, all) || p.dataset.orig;
+    if (p.textContent !== t) p.textContent = t;
+  });
 }
 
 // ---------------------------------------------------------------- what the person does
@@ -1286,7 +1406,10 @@ function banner(id, text) {                                     // one banner pe
   const o = $(id);
   if (!text) { if (o) o.remove(); return; }
   if (o) return;
-  const p = document.createElement('p'); p.id = id; p.className = 'pp-offline'; p.textContent = text; box.prepend(p); live(text);
+  const p = document.createElement('p'); p.id = id; p.className = 'pp-offline'; p.textContent = text;
+  const row = box.parentElement && box.parentElement.classList.contains('toprow') ? box.parentElement : null;
+  if (row) row.before(p); else box.prepend(p);                     // Patrick (07): above the whole top row, across both boxes
+  live(text);
 }
 
 // When a Spend's run stops for review (03 §14, Patrick 2026-11-05): focus moves to "Open the Review Page" only when focus is

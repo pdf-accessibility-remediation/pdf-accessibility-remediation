@@ -371,8 +371,8 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 
 | File | Role |
 |---|---|
-| `prompts/workorder_v13.md` | The system prompt: rules and the work-order format. Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
-| `prompts/figures_v3.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v13.md`, copied word for word, and what a figure request may return. Its hash is recorded in `run.figure_passes` |
+| `prompts/workorder_v17.md` | The system prompt: rules and the work-order format (plain-language deferrals, `page_range` for continuous stretches, updated topic hints, no duplicate glyph or stale veraPDF deferrals). Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
+| `prompts/figures_v5.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v17.md`, with plain-language deferrals, `page_range` for stretches, and the single `glyph_in_text` deferral (its deferrals get `"Figures and Alt Text"` in code). Its hash is recorded in `run.figure_passes` |
 | `prompts/page_reading_v1.md` | The page readings' prompt (`read_pages.py`): transcribe the page exactly as printed, with ʻokina and kahakō only where the page prints them. Its hash is recorded in `record.json` under `page_reads` |
 | `prompts/page_reading_cjk_v1.md` | The CJK page readings' prompt (`read_pages.py`, #119) |
 | `prompts/language_v4.md` | The language step's prompt (`name_languages.py`, `lib/langreq.py`) |
@@ -385,6 +385,10 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 
 Older prompt versions are kept as a record; v8 and older are no longer used.
 
+- **v17** (with `figures_v5.md`, #223): clarifies `deferrals` page citations so `"pages"` lists every individual PDF page while a continuous stretch uses `"page_range": [first, last]` (updating the deferral example accordingly), and sharpens the no-first-person `"I"` wording. Older work orders are still read as they are.
+- **v16** (with `figures_v4.md`, #223): requires plain language in `deferrals` (no digest field names, PDF object numbers, internal tag names or first-person "I"), limits `deferrals` to unresolved problems a person must check or fix (actions already taken go in `notes_for_reviewer`), drops Pass 1's duplicate `glyph_in_text` deferral so figure passes defer them once, aligns `pdfua_check` with `failed_rules` counting only model rules plus `other_failed_rules`, and updates the topic hints (notes/endnotes, blank/untagged pages and elements outside the main container → `Tags and Structure`; split drop caps and garbled index text → `OCR and Text`; `Page Furniture` keeps running heads, page numbers and off-page text).
+- **v15** (with `figures_v3.md`, #223): updates the `"Checks"` topic hint so a deferral about one veraPDF rule takes that rule's area (matching `lib/topics.py`'s `VERA_RULES`), keeping `"Checks"` for veraPDF as a whole, document metadata, or a digest cut short.
+- **v14** (with `figures_v3.md`, #223): adds `"topic"` on each deferral (one of the ten report-page topics, without splitting or merging deferrals).
 - **v13** (with `figures_v3.md`, #125): adds the unified `glyph_in_text` rule — tiny images inside running text (printed letters, diacritics or symbols drawn as bitmaps) are never decorative and must be deferred together for a reviewer rather than artifacted or invented. Work orders from v12 are still read.
 - **v12** (with `figures_v2.md`): in a scanned PDF, a whole-page Figure marked `kept_by_picture_test` (a page scan intake kept because its image holds more than text) is described, not artifacted, and its alt text never copies the page's printed text; other page scans are still artifacted. The executor refuses alt text that does (see [Intake](intake.md)). Work orders from v11 are still read.
 - **v11** moves language tags out of the work order into the language step (#118).
@@ -409,7 +413,7 @@ Each figure request sees:
 - the veraPDF failures that name those figures
 - ten alt texts the first request wrote, as style examples, picked evenly through the PDF from the ones that passed the checks
 
-Its instructions are `prompts/figures_v3.md`: the figure rules of `workorder_v13.md`, copied word for word (a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
+Its instructions are `prompts/figures_v5.md`: the figure rules of `workorder_v17.md` (with the single `glyph_in_text` deferral; a test keeps the two in step). A figure request may decide only alt text, decoration and deferrals, and only for its own figures; anything else is dropped.
 
 The first request is told, in a note after the digest, which figures another request will answer. Any decision it still makes about them is dropped: each figure has one decision, from the request that saw it. Then the answers are merged into one work order, which goes through the same checks as always.
 

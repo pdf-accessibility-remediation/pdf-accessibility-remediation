@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 4, 2026, at 1:43 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.189 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 14, 2026, at 8:10 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.198 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 38.2s · reuse saved reply 1.4s · apply 32.8s · verify 29.3s · total 102.2s
+Time: intake 0.7s · audit 32.1s · reuse saved reply 1.6s · apply 18.1s · verify 29.6s · total 82.1s
 
 ## Overview
 
@@ -24,21 +24,21 @@ Time: intake 0.5s · audit 38.2s · reuse saved reply 1.4s · apply 32.8s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 23 (3 deferred by the AI · 18 deferred by the executor · 2 CHECK rows)  
-**AI decisions:** 32 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 62 · tag-tree index entries 6 · title shown in the window 1  
+**Needs a person:** 19 (2 deferred by the AI · 14 deferred by the executor · 3 CHECK rows)  
+**AI decisions:** 27 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 61 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 checks) → 1 after (1 check) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| If the Lang entry is present in the document's Catalog dictionary or i (veraPDF 7.2-29, 1 check) | PDF 224 (printed 211) | [§6](#6-verapdf-wcag-22-machine-profile-before-and-after) |
-| Reading order jumps back up a column (2 jumps) | PDF 71 (printed 58) | [§7](#7-wcag-checks-verapdf-does-not-make) |
-| /Lang "Hawaii" on Span names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§9](#9-deferred-by-the-executor) |
-| /Lang "Hawaii" on Span names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§9](#9-deferred-by-the-executor) |
-| /Lang "Hawaii" on Span names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§9](#9-deferred-by-the-executor) |
-| … and 14 more | | §8, §9 |
+| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§4](#4-links-whose-description-was-only-a-url-62) |
+| If the Lang entry is present in the document's Catalog dictionary or i (veraPDF 7.2-29, 1 check) | PDF 224 (printed 211) | [§7](#7-verapdf-wcag-22-machine-profile-before-and-after) |
+| Reading order jumps back up a column (2 jumps) | PDF 71 (printed 58) | [§8](#8-wcag-checks-verapdf-does-not-make) |
+| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§10](#10-deferred-by-the-executor) |
+| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§10](#10-deferred-by-the-executor) |
+| … and 14 more | | §9, §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -58,13 +58,13 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | OK | none |
+| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 9 · H3 65 · H4 112 · H5 8 |
+| Headings: no skipped levels | OK | H1 1 · H2 73 · H3 113 · H4 8 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 11 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 11 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
@@ -74,7 +74,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Nothing deferred by the executor | **CHECK** | 22 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
-| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode |
+| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 36 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
@@ -95,17 +95,17 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro\x00 | Cover painting: a large black teardrop filled with a network of glowing red and orange cracks, like cooling lava, set against a swirled green and white border. Title: The Value of Hawaiʻi 3: Hulihia, the Turning. Edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. |
-| PDF 5 (printed iv) | CC BY-NC-ND 4.0\x00 | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
-| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted\x00 | Painting "Makamalunohonaokalani" by Marilyn Kahalewai: an aerial view of an ahupuaʻa. A stream runs from forested uplands past irrigated taro terraces and farm plots to a village of thatched houses on a sandy shore, then out to the sea, where canoes and a fishing area are shown. |
-| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent\x00 | Word cloud made from the speakers' transcripts. The largest words are Indigenous, people, system, agriculture and food, followed by land, practices, family, Hawaiian, knowledge, values, work and relationships. |
-| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas\x00 | Dot map of the world in which dense clusters of climate-sensor points trace the extent of urbanism. The clusters are thickest in eastern North America, Europe, South and East Asia, coastal South America and parts of Africa. |
-| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head\x00 | Relief map of Oʻahu showing the original land defense of the island. Red areas mark Schofield Barracks, Pearl Harbor, Ft. Kamehameha, Ft. Armstrong, Ft. DeRussey and Diamond Head. Dotted lines show the railway gun, the Diamond Head fire range and direct lines of visibility. |
-| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower\x00 | Computer rendering of a row of huge red underground fuel tanks with a copy of Aloha Tower standing in front of each. Each tank is two to three times as tall as the tower, showing the scale of the Red Hill fuel tanks. |
-| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism\x00 | Two maps of Oʻahu side by side. At left, Military Land Use (Territory), with training areas in gray and bases in black. At right, State Land Use (2020), with agriculture in gray and urban areas in black. The base areas and urban areas overlap closely along the south shore and central plain, showing the link between the military and urbanism. |
-| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs \x00 | Aerial map of Waikīkī showing a hypothetical plan to restore its hydrology. Labeled features are the Mānoa-Pālolo Marsh, Waikīkī kalo fields, Kapahulu linear wetland, Ala Wai wetland park, Makiki Stream Park, Kālia Dam, Kālia fens and an oyster reef. Red arrows show stormwater inputs and cyan arrows show clean water outputs. |
-| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030\x00 | Chart titled Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians and eliminate health disparities within one generation. Long description: a timeline of seven steps, each shown by a plant drawing that grows from a rooted seedling to a tree and then to seeds. The steps are: Millennia ago, cultural foundation (improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being); 2010–2014, community cohesion (population health goals to eliminate health disparities among Native Hawaiians); 2014, equity research and policy analyses (cross-sectoral research based on community needs); 2015, systems advocacy (harness community cohesion to enact legislation that integrates Native Hawaiian values); 2015–2019, legislative compliance and enforcement (ongoing attention to achieve complex health goals); 2019, investment for social determinants of health and disparate populations (meaningful long-term investment by federal, state and local government); 2020–2030, population strengthening (racial equity and healing at the core of social justice for Kānaka Maoli). |
-| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features\x00 | Digital illustration, a vision map for a future Hāmākua by Haley Kailiehu. A mountain slope with a stream and waterfall runs down to the sea. A large flowering tree, terraced gardens, planted fields and a gathering house with people stand along the way. Seabirds fly overhead, and fish and whales swim in the water below. |
+| PDF 1 (printed Cover) | Cover: The Value of Hawaiʻi 3: Hulihia, the Turning Edited by Noelani Goodyear-Ka‘ōpua, Craig Howes, Jonathan Kay Kamakawiwo‘ole Osorio, and Aiko Yamashiro\x00 | Cover of The Value of Hawaiʻi 3: Hulihia, the Turning. A painted black teardrop shape filled with a network of glowing red and orange cracks, like cooling lava, sits on a swirled green and white background. The title appears at the top, with 'Hulihia, the Turning' along the right edge. Along the bottom are the editors' names: Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. |
+| PDF 5 (printed iv) | CC BY-NC-ND 4.0\x00 | Creative Commons license logo: CC BY-NC-ND 4.0 (Attribution, NonCommercial, NoDerivatives). |
+| PDF 93 (printed 80) | Illustration of different ecosystems from the mountains to the plains, shore, and sea, with human dwellings, agriculture, and aquaculture depicted\x00 | Painting 'Makamalunohonaokalani' by Marilyn Kahalewai showing an ahupuaʻa. A stream runs from forested mountains at the top, past irrigated taro terraces in the middle, to a shoreline village of thatched houses and canoes beside a blue bay. |
+| PDF 121 (printed 108) | Word cloud where the words indigenous, agriculture, people, system, family, practices, and Hawaiian are most prominent\x00 | Word cloud made from the transcripts of the speakers and later discussion. The largest words are 'Indigenous', 'people', 'system', 'agriculture', 'food', 'land', 'practices', 'family' and 'Hawaiian'. Smaller words include 'knowledge', 'values', 'resources', 'community', 'relationships' and 'management'. |
+| PDF 244 (printed 231) | Map of world showing higher temperatures in more urban areas\x00 | World map made of thousands of small dots, each marking a climate sensor. The dots cluster most densely in urban regions such as eastern North America, Europe, India and East Asia, and thin out over oceans and deserts, so the pattern of sensors outlines the extent of urbanism. |
+| PDF 245 (printed 232) | Map of Oahu highlighting areas around Schofield barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussey, and Diamond Head\x00 | Perspective relief map of Oʻahu with military land highlighted in red. Labeled sites are Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy and Diamond Head. Dotted lines show the Railway Gun range, the Diamond Head Fire Range and direct lines of visibility. Shows the original land defense of Oʻahu. |
+| PDF 246 (printed 233) | Graphic image of a row of tanks compared to Aloha Tower, each tank is about two to three times as large as Aloha Tower\x00 | Computer rendering comparing the underground Red Hill fuel tanks to the Aloha Tower. A row of huge red cylindrical tanks stretches into the distance, with a copy of the Aloha Tower in front of each. Each tank is about two to three times as large as the tower. |
+| PDF 247 (printed 234) | Two maps of Oahu showing high correlation between military training areas and bases and urbanism\x00 | Two side-by-side maps of Oʻahu. The left map, 'Military Land Use (Territory)', shows training areas in gray and bases in black. The right map, 'State Land Use (2020)', shows agriculture in gray and urban areas in black. The black base areas on the left line up closely with the urban areas on the right, showing the link between military land and urbanism. |
+| PDF 248 (printed 235) | Map of Waikiki’s wetlands, streams, marshes, fields, dams, reefs, and direction of storm water inputs and clean water outputs \x00 | Aerial map of Waikīkī proposing recovery of its original hydrology. Labeled features are the Mānoa-Pālolo marsh, Waikīkī kalo fields, Kapahulu linear wetland, Ala Wai wetland park, Makiki stream park, Kālia fens, Kālia dam and an oyster reef. Red arrows show stormwater inputs flowing into the wetlands; cyan arrows show clean water outputs flowing to the sea. |
+| PDF 273 (printed 260) | Chart titled Advancing Justice for Kanaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians—and eliminate health disparities—within one generation. Seven steps are described, beginning with “cultural foundation” and ending with “population strengthening,” spanning history through 2030\x00 | Chart titled 'Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy', a vision statement for health policy to advance equity for Native Hawaiians and eliminate health disparities within one generation. Seven steps run left to right along a timeline, each shown with a plant drawing that grows from a seed to a tree to fruit. Long description: (1) Millennia ago, Cultural Foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. (2) 2010–2014, Community Cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. (3) 2014, Equity Research and Policy Analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. (4) 2015, Systems Advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. (5) 2015–2019, Legislative Compliance and Enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. (6) 2019, Investment for SDOH and Disparate Populations: meaningful long-term investment by federal, state and local government is needed to uplift Native Hawaiians. (7) 2020–2030, Population Strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing. |
+| PDF 297 (printed 284) | Illustration of an ahupuaa from the mountains to the sea, with plants, animals, people, and other natural features\x00 | Digital illustration by Haley Kailiehu of a vision map for a future Hāmākua. A stream runs from a ridge with a large flowering tree, past terraced gardens and a meetinghouse, down a cliff to a bay. Seabirds fly overhead, a sun sets at the right, and whales and fish swim in the ocean below. People, plants, animals and other natural features are shown together from mountain to sea. |
 
 ### 2. Headings
 
@@ -113,11 +113,11 @@ Heading levels by style (as applied):
 
 | Style | Level | How | Elements |
 |---|---|---|---:|
-| H1 | H3 | retype (standard tag) | 76 |
-| H2 | H4 | retype (standard tag) | 113 |
-| H3 | H5 | retype (standard tag) | 8 |
+| H1 | H2 | retype (standard tag) | 76 |
+| H2 | H3 | retype (standard tag) | 113 |
+| H3 | H4 | retype (standard tag) | 8 |
 
-### 3. Elements Retyped by the AI (13)
+### 3. Elements Retyped by the AI (3)
 
 Check each one is (or is not) a heading as decided.
 
@@ -126,16 +126,6 @@ Check each one is (or is not) a heading as decided.
 | PDF 2 (printed i) | The Value of Hawaiʻi 3 | H1 | H1 |
 | PDF 3 (printed ii) | BIOGRAPHY MONOGRAPHS | H1 | P |
 | PDF 4 (printed iii) | The Value of Hawaiʻi 3 the Turning Hulihia, | H1 | P |
-| PDF 6 (printed v) | CONTENTS | H1 | H2 |
-| PDF 12 (printed xi) | ACKNOWLEDGMENTS | H1 | H2 |
-| PDF 14 (printed 1) | A Prayer, Lifting | H1 | H2 |
-| PDF 17 (printed 4) | Independence Kūʻokoʻa | H1 | H2 |
-| PDF 21 (printed 8) | Works Cited | H2 | H3 |
-| PDF 22 (printed 9) | Introduction | H1 | H2 |
-| PDF 26 (printed 13) | I Overlapping Emergencies— (Over)Turnings | H1 | H2 |
-| PDF 86 (printed 73) | II Resources and Values— Turning to Our Strengths | H1 | H2 |
-| PDF 152 (printed 139) | III Community Building— Turning Toward Each Other | H1 | H2 |
-| PDF 232 (printed 219) | IV Emerging Futures— Turning Anew | H1 | H2 |
 
 ### 4. Links Whose Description Was Only a URL (62)
 
@@ -144,7 +134,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | Page | URL | Description now |
 |---|---|---|
 | PDF 3 (printed ii) | http://blog.hawaii.edu/cbrhawaii/ | For further information about the Center or its publications, contact the Center for Biographical Research, University of Hawai‘i at Mānoa, Honolulu, Hawai‘i 96822 USA; biograph@hawaii.edu |
-| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | For details, see. |
+| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 31 (printed 18) | https://www.kathyjetnilkijiner.com/a-poem-grounded/ | Originally published on Kathy Jetñil-Kijiner’s website on May 28, 2020, at. |
 | PDF 35 (printed 22) | https://www.wri.org/blog/2019/08/17-countries-home-one-quarter-world-population-face-extremely-high-water-stress | “17 Countries, Home to One-Quarter of the World’s Population, Face Extremely High Water Stress.” World Resources Institute, 6 Aug. 2019, world-population-face-extremely-high-water-stress. |
 | PDF 35 (printed 22) | https://www.worldweatherattribution.org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in-western-europe/ | “Human contribution to the record-breaking July 2019 heatwave in Western Europe.” 2 Aug. 2019, org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in­western-europe/. |
@@ -213,7 +203,11 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, PDF 11 (printed x): MCID 48 (Link), MCID 49 (Link), MCID 50 (Link)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 2 (Link), key 3 (Link), key 6 (Link)
 
-### 6. veraPDF (WCAG 2.2 machine profile), Before and After
+### 6. Structure Left for a Person
+
+- PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/)
+
+### 7. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 1 rule failing (the AI can act on 0, the pipeline on 1, only a person on 0). After: 1.
 
@@ -223,48 +217,47 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 
 PDF/UA-only, not required for WCAG (not counted):
 
-- 7.21.5-1: glyph width consistency (48 checks, PDF 31 (printed 18), PDF 32 (printed 19), PDF 34 (printed 21), PDF 63 (printed 50), PDF 75 (printed 62), PDF 77 (printed 64), PDF 104 (printed 91), PDF 124 (printed 111)), still failing
+- 7.21.5-1: glyph width consistency (48 before → 48 after, PDF 31 (printed 18), PDF 32 (printed 19), PDF 34 (printed 21), PDF 63 (printed 50), PDF 75 (printed 62), PDF 77 (printed 64), PDF 104 (printed 91), PDF 124 (printed 111)), still failing
 
-### 7. WCAG Checks veraPDF Does Not Make
+### 8. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 71 (printed 58) (2 jumps)
 
-### 8. Deferred by the AI
+### 9. Deferred by the AI
 
-- **Heading 4944 0 ("as Home and a Place of Learning Waikīkī")**: The text looks like a garbled or reordered subheading (probably "Waikīkī as Home and a Place of Learning"). A person should check it against the page and fix it or supply ActualText. [PDF 100 (printed 87)]
-- **Pages with no tagged text (part divider pages and blanks)**: The digest shows no unowned or untagged content on them. A person should confirm they are blank or purely decorative: PDF 13, 27, 29, 72, 74, 76, 85, 87, 89, 138, 140, 142, 151, 153, 155, 218, 220, 222 (and 231, 233, 235 if they are the same kind of page). [PDF 13 (printed xii), PDF 27 (printed 14), PDF 29 (printed 16), PDF 72 (printed 59), PDF 74 (printed 61), PDF 76 (printed 63), PDF 85 (printed 72), PDF 87 (printed 74), PDF 89 (printed 76), PDF 138 (printed 125), PDF 140 (printed 127), PDF 142 (printed 129), PDF 151 (printed 138), PDF 153 (printed 140), PDF 155 (printed 142), PDF 218 (printed 205), PDF 220 (printed 207), PDF 222 (printed 209)]
-- **veraPDF reports 2 failed rules that are not listed in pdfua_check**: They are not fixable by a work-order decision, so a person should review them separately.
+- **Some chapter titles have their title and subtitle words extracted in a different order from the printed page (for example 'Independence Kūʻokoʻa', and on p. 295 'of Abundance from a Future Hāmākua 2120 A Moʻolelo'). Screen readers and the bookmarks will use that order.**: The exact printed wording and word order of these stacked or multi-line titles could not be confirmed from the text alone, and the published text must not be changed. A person should compare each with the printed page and the contents page and correct the heading text or its spoken text. [PDF 17 (printed 4), PDF 100 (printed 87), PDF 144 (printed 131), PDF 223 (printed 210), PDF 278 (printed 265), PDF 295 (printed 282)]
+- **Several pages have no tagged text at all. They are probably blank pages, or part-opener pages whose artwork or text is not tagged.**: A person should confirm that these pages are really blank or purely decorative, and that no content is missing from the tag structure. [PDF 13 (printed xii), PDF 27 (printed 14), PDF 29 (printed 16), PDF 85 (printed 72), PDF 87 (printed 74), PDF 89 (printed 76), PDF 151 (printed 138), PDF 153 (printed 140), PDF 155 (printed 142), PDF 231 (printed 218), PDF 233 (printed 220), PDF 235 (printed 222)]
 
-Reviewer note from the AI: The heading outline is H1 (book title), then H2 for front-matter pieces and the four Part titles, H3 for chapters, H4 for in-chapter sections, Works Cited and Note, and H5 for third-level lines. It is built by mapping the H1, H2 and H3 styles down one or two levels and retyping the exceptions per element. If the executor applies the retype before the rolemap, check that 6411 0 is still H1. Chapter titles that include subtitles are already single elements, so no merges are needed. The existing TOC/TOCI tags and the bullet lists are real and left as they are. The existing alt text on all figures contained a stray NUL character, so every figure's alt text has been rewritten. No running heads, orphan text or untagged text were reported.
+Reviewer note from the AI: Heading levels: the book's heading styles are already standard tags, so they are shifted down one level (H1→H2, H2→H3, H3→H4). Chapter titles, part titles and front/back-matter titles therefore become H2, in-chapter sections and 'Works Cited' become H3, and sub-subsections become H4. The book title on the half-title page (PDF 2, printed i) is retyped to H1, and the series heading and repeated title-page lines are demoted to plain paragraphs, so exactly one H1 remains. The existing contents (TOC/TOCI) and the six bulleted lists are real and are kept as they are. All figure alt texts were replaced because the originals ended with stray null characters. The Oʻahu and Waikīkī map descriptions were written from the images plus the captions. The CC license logo is given as a short description rather than being treated as decoration.
 
-### 9. Deferred by the Executor
+### 10. Deferred by the Executor
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
-- /Lang "Hawaii" on Span names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 75 (printed 62)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 78 (printed 65)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (PDF 127 (printed 114)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (PDF 127 (printed 114)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" (PDF 148 (printed 135)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Mī-gusui" is not spelled with Hawaiian letters: "Mī-gusui, mimi-gusui, nuchi-gusui" (PDF 148 (printed 135)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "mimi-gusui" is not spelled with Hawaiian letters: "mimi-gusui." (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "mī-gusui" (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "mimi-gusui" is not spelled with Hawaiian letters: "mimi-gusui" (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "nuchi-gusui" is not spelled with Hawaiian letters: "nuchi-gusui" (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 163 (printed 150)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 164 (printed 151)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 164 (printed 151)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 165 (printed 152)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 165 (printed 152)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Tatiana" is not spelled with Hawaiian letters: "Tatiana Kalaniʻōpua Young" (PDF 187 (printed 174)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Tatiana" is not spelled with Hawaiian letters: "Tatiana Kalaniʻōpua Young" (PDF 190 (printed 177)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but most of its words are English: "Sāmoan," (PDF 207 (printed 194)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "irensia" is not spelled with Hawaiian letters: "I irensia na'lå'la' i espiritu-ta." (PDF 218 (printed 205)): set the right tag (e.g. haw, en), or remove it
-- /Lang "Hawaii" on Span names Hawaiian, but "Famalåo'an" is not spelled with Hawaiian letters: "Famalåo'an:" (PDF 221 (printed 208)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 75 (printed 62)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 78 (printed 65)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (PDF 127 (printed 114)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (PDF 127 (printed 114)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" (PDF 148 (printed 135)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Mī-gusui" is not spelled with Hawaiian letters: "Mī-gusui, mimi-gusui, nuchi-gusui" (PDF 148 (printed 135)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "mimi-gusui" is not spelled with Hawaiian letters: "mimi-gusui." (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "mī-gusui" (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "mimi-gusui" is not spelled with Hawaiian letters: "mimi-gusui" (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "nuchi-gusui" is not spelled with Hawaiian letters: "nuchi-gusui" (PDF 150 (printed 137)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 163 (printed 150)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 164 (printed 151)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 164 (printed 151)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 165 (printed 152)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Sustʻāinable" is not spelled with Hawaiian letters: "Sustʻāinable" (PDF 165 (printed 152)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Tatiana" is not spelled with Hawaiian letters: "Tatiana Kalaniʻōpua Young" (PDF 187 (printed 174)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Tatiana" is not spelled with Hawaiian letters: "Tatiana Kalaniʻōpua Young" (PDF 190 (printed 177)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but most of its words are English: "Sāmoan," (PDF 207 (printed 194)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "irensia" is not spelled with Hawaiian letters: "I irensia na'lå'la' i espiritu-ta." (PDF 218 (printed 205)): set the right tag (e.g. haw, en), or remove it
+- Language tag "Hawaii" names Hawaiian, but "Famalåo'an" is not spelled with Hawaiian letters: "Famalåo'an:" (PDF 221 (printed 208)): set the right tag (e.g. haw, en), or remove it
 - 8 more language names whose words look like another language
 
-### 10. Language Tags
+### 11. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -317,17 +310,15 @@ Words and passages in another language get a language tag, so a screen reader sw
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| heading: standard tag H1 → H3 (retyped) | 76 |
-| heading: standard tag H2 → H4 (retyped) | 113 |
-| heading: standard tag H3 → H5 (retyped) | 8 |
+| heading: standard tag H1 → H2 (retyped) | 76 |
+| heading: standard tag H2 → H3 (retyped) | 113 |
+| heading: standard tag H3 → H4 (retyped) | 8 |
 | retype → H1 | 1 |
 | retype → P | 2 |
-| retype → H2 | 9 |
-| retype → H3 | 1 |
 | figure: alt text | 11 |
 | links: /Contents set | 186 |
 | links: joined existing Link | 186 |
-| links: URL-only description replaced by the sentence around it | 62 |
+| links: URL-only description replaced by the sentence around it | 61 |
 | hyphens: word joined across a line end (spoken text) | 4 |
 | language: a language name written as /Lang replaced by its code | 401 |
 | back matter: bibliography entry tagged BibEntry | 109 |

@@ -24,14 +24,14 @@ Both parts are recorded on the app's **Accessibility Evaluation** page (below), 
 
 ## The Accessibility Evaluation page (in the app)
 
-**Opening it.** The run page has a strip right after "Ready to Ship?", headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). The card above it says each requirement, so the strip has no line per part, and does not repeat "This version is not ready to ship".
+**Opening it.** The run page has a box beside **Run Actions**, at the top of the page (#223 (Report page: make the page cleaner and easier to read)), headed **Accessibility Evaluation (PAC 2026 & Screen-Reader Test)**. It has a **Complete Evaluation** button, "Mark as Shipped" when it is offered, and "Available Downloads". **Complete Evaluation** is the run page's main button until the PDF can ship; then **Mark as Shipped** is (#203). The "Ready to Ship?" card and the report's "To-Do" say each requirement, so the box has no line per part, and does not repeat "This version is not ready to ship".
 
-The strip also says, in plain words:
+The box also says, in plain words (a warning there can be dismissed for the visit with its **×**):
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)
 - that a version was already shipped
 - when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app drops the card's green border on the run page. review.html opened as a file keeps it until it is next rebuilt.
 
-When the run has no "Ready to Ship?" card, the strip goes at the end of the panel.
+When the run has no "Ready to Ship?" card, the box goes at the end of the panel.
 
 ### The page
 
@@ -105,7 +105,7 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 | Title and Language | |
 | Spot-Check of Pages | **Pages Checked** (optional: `5, 9-12`) |
 | Color Alone (1.4.1), Contrast (1.4.3), Images of Text (1.4.5) | |
-| What Needs a Person | every item the report lists was looked at; a Pass turns the dashboard's "Needs a Person" card green ("Considered during the evaluation") |
+| What Needs a Person | every item the report lists was looked at; a Pass turns the report's "Deferred" section green ("Considered during the evaluation") |
 
 | Screen-Reader Test | |
 |---|---|
@@ -142,27 +142,43 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 
 ## "Ready to ship?"
 
-The card in review.html (and the run page that shows it) is headed "Ready to Ship?". Its status line carries the answer, and its four requirements follow, each with a check mark when satisfied. The words say it; the mark is hidden from screen readers.
+The card in review.html (and the run page that shows it) is headed "Ready to Ship?". Its status line carries the answer.
+Since #223 (Report page: make the page cleaner and easier to read) the card lists only the requirements already met,
+each with a check mark, under a tally; each requirement not met is a step under "To-Do", right below, with its value,
+why, and what to do. On a Ready PDF the tally reads "All 5 requirements met" and the list stays open under it (11,
+Patrick: no fold), with "The 5 Safety Checks" folded after it. The words say it; the marks are hidden from screen
+readers.
 
 ```
-Ready to Ship?
-Status: Pending Evaluation
-  ✓ Work Order Approval: Approved (Kim on October 31, 2026)
-  ✓ OCR Text Approval: Not Applicable
-  ✓ Safety Checks: Passed
-  • Accessibility Evaluation: Not Completed
+Ready to Ship?   Status: Pending Evaluation
+4 of 5 requirements met
+  ✓ Work Order Approval: Approved   ✓ OCR Text Approval: Not Applicable   ✓ Safety Checks: Passed
+  ✓ Language Tags: Not Applicable
+
+To-Do (1)
+Accessibility Evaluation: Not Completed
+  On the final version, record PAC 2026 and the screen-reader test on this book's evaluation page. …
 ```
 
-review.md's Overview writes the same lines, under `**Ready to ship?**` and the `**Status:**` line above it. A version is **Ready** when all four are satisfied:
+review.md's Overview writes every requirement, met or not, under `**Ready to ship?**` and the `**Status:**` line above it. A version is **Ready** when all are satisfied:
 
 1. **Work Order Approval:** the work order was approved on the review page. Otherwise "Not Approved", with why: applied without a review, decisions not reviewed, reviewed by hand edit, or a later session finished but not applied.
 2. **OCR Text Approval:** the OCR text was approved, when it needs approval. It reads "Approved", "Not Approved", "Waiting for a Language Reader", "Not Reviewed", or "Not Applicable". Not Applicable means no OCR text was added and the PDF has no flagged OCR layer; a publisher's OCR layer that the test checked and did not flag is "Not Applicable" too.
-3. **Safety Checks:** the five damage checks are OK: pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. It reads "Passed", or "Failed (…)" naming them. A run made before some of these checks existed records fewer: "Not Checked (only 3 of the 5 checks were recorded for this run)", and the Safety card says "Not checked". Such a run is never Ready.
+3. **Safety Checks:** the five damage checks are OK: pages look the same, text unchanged, all content tagged or decoration, the tag-tree index points into the tree, every font readable. It reads "Passed", or "Failed (…)" naming them. A run made before some of these checks existed records fewer: "Not Checked (only 3 of the 5 checks were recorded for this run)". Such a run is never Ready.
+   - **Not Met** (#223 A4): what is left untagged is the input's own (the original, or the edited PDF brought back),
+     and the run added nothing untagged: "Not Met (the original leaves 1 object untagged on PDF 5 (printed iv);
+     nothing was damaged)". A person tags it or marks it as decoration in Acrobat and brings the PDF back; it is never
+     Ready until then. The finding needs a person (its pages are yellow in the page strip), not a safety failure.
+   - **Not Checked:** a run made before verify compared the result with its input ("Not Checked (this run was made
+     before the check compared the result with its input)"); its step under "To-Do" says to run the book again.
+   - **Failed** stays for the rest: the run added untagged content, or the count of what it added is missing, or its
+     input is not the file the record names (role or sha256), or a language tag sits outside the tree, or intake's own
+     result has anything untagged. "Failed" comes first, then "Not Checked", then "Not Met".
 4. **Accessibility Evaluation:** both parts are completed for this version of the PDF. A part is completed when its latest results on that file have, for every item the checklist asks, one of that item's own choices. It reads "Completed", "Completed (2 issues noted)", "Not Completed" when neither part is recorded, or "Not Completed (…)" saying what is missing: "Not Completed (Screen-Reader Test not recorded)", a part recorded on a previous version, or one that could not be read in full.
 
 ### veraPDF is a finding, not a safety check
 
-Since 2026-10-31, a WCAG rule newly failing or failing more often after the run, or veraPDF not run on both files, is listed first among the requirement items in "What Needs a Person". It comes from review.md's row "veraPDF: no rule newly failing or failing more often", counted once, as that CHECK row. The veraPDF card says "N newly failing" in orange, or "newly failing: not checked" when veraPDF did not run on both files.
+Since 2026-10-31, a WCAG rule newly failing or failing more often after the run, or veraPDF not run on both files, is listed first among the requirement items in "What Needs a Person". It comes from review.md's row "veraPDF: no rule newly failing or failing more often", counted once, as that CHECK row. The veraPDF line (under "Record", "Summary") says "N newly failing" in orange, or "newly failing: not checked" when veraPDF did not run on both files.
 
 A newly failing rule is often one that only became checkable after tagging, not damage. One earlier test book went from 9 failing rules to 2, with 7.18.1-1 new. A PDF/UA-only regression stays an ordinary check.
 
@@ -180,9 +196,13 @@ The section is redrawn on every refresh once anything is recorded, and nothing e
 - the failed items with their notes
 - **View Full Results**, which opens the full results in the page's notes box: an accessible pop-up, where Escape and × close it and focus returns to the button. Without the script, and in print, the full results are shown in place.
 
+In the app, the run page leaves this section out: the evaluation box at the top shows the same summary lines, **View
+Full Results** (the Fails' notes are in the full results) and the shipments (see [The run page](app-run-page.md)).
+review.html on disk, and in the record ZIP, keeps the section.
+
 While nothing is recorded, review.md's own section is drawn as a fold at the end (the instructions). Once something is, it is not, so nothing appears twice.
 
-**The "Needs a Person" card** turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result. A Pass recorded on a previous version does not count. A Fail keeps it orange ("marked Fail in the evaluation …"). review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
+**The "Deferred" section** (the "Needs a Person" card before #223) turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold), with topic buttons, source filter and search box above the table. A Pass recorded on a previous version does not count. A Fail keeps it amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
 
 ## The accessibility statement (dropped)
 
@@ -224,7 +244,7 @@ A finished session that a later one replaced (its apply failed, then a new revie
 
 ### Fail closed
 
-The first three requirements can be satisfied only on a stored glance of schema `glance/0.4` or `glance/0.5`, with all three lines and all five damage checks. Both schemas are written under every current rule; `glance/0.3` predates the rules for a flagged OCR layer, a finished but unapplied session, and the sent-to-a-reader verdict. A stored `glance/0.4`'s sixth check (veraPDF) is dropped on read, and its Safety line worked out again from the five.
+The first three requirements can be satisfied only on a stored glance of schema `glance/0.4`, `glance/0.5` or `glance/0.6`, with all three lines and all five damage checks. All three schemas are written under every current rule; `glance/0.3` predates the rules for a flagged OCR layer, a finished but unapplied session, and the sent-to-a-reader verdict. A stored `glance/0.4`'s sixth check (veraPDF) is dropped on read, and its Safety line worked out again from the five. `glance/0.6` adds a `topic` on each finding in `issues`; dashboards rebuild stored `glance/0.5` glances automatically so older runs get topics without a rerun, and `manual_checks.py --show` omits its "stored glance is older" note for `glance/0.5` runs because `--show` does not display topics.
 
 ### The records
 

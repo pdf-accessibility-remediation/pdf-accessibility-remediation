@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 2, 2026, at 10:48 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.283 ($0.0058 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 14, 2026, at 11:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 10.9s · reuse saved reply 1.7s · apply 14.0s · verify 11.2s · total 37.9s
+Time: intake 0.1s · audit 7.6s · reuse saved reply 1.5s · apply 4.0s · verify 10.6s · total 23.8s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 0.1s · audit 10.9s · reuse saved reply 1.7s · apply 14.0s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 16 (7 deferred by the AI · 3 deferred by the executor · 6 CHECK rows)  
-**AI decisions:** 119 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** one-item lists turned into paragraphs 38 · bookmarks built 24 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
+**Needs a person:** 13 (5 deferred by the AI · 3 deferred by the executor · 5 CHECK rows)  
+**AI decisions:** 113 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** one-item lists turned into paragraphs 38 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | OCR text not yet reviewed | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| Fonts: embedded and mapped to Unicode: 8 not embedded · 8 without ToUnicode | see §8 | [§8](#8-fonts) |
-| Text layer agrees with OCR of the page (checklist 1.2): not enough pages scored | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| Existing OCR layer agrees with a fresh OCR reading (checklist 1.2, 3.1): doubtful: median character error 11.7% on 9 sample pages; pages over 5%: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) | 9 pages, PDF 12 to PDF 49 | [§1](#1-intake-ocr-and-auto-tagging) |
+| Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | see §8 | [§8](#8-fonts) |
+| Text layer may not match the scanned page: not enough pages scored | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
+| Existing OCR text layer may not match a fresh OCR reading: doubtful: median character error 11.7% on 9 sample pages; pages over 5%: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) | 9 pages, PDF 12 to PDF 49 | [§1](#1-intake-ocr-and-auto-tagging) |
 | Reading order jumps back up a column (9 jumps) | PDF 12, PDF 29, PDF 31 | [§12](#12-wcag-checks-verapdf-does-not-make) |
-| … and 11 more | | §12, §13, §14 |
+| … and 8 more | | §13, §14 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -51,7 +51,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | All content tagged or marked as decoration | OK | 0 untagged characters · 0 untagged objects |
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | HiddenHorzOCR: blank glyphs added for 12 glyph references on 2 pages (replay: no page changed) |
-| OCR words: every printed spelling attached | OK | 10 misread forms given their printed spelling in 15 places |
+| OCR words: every printed spelling attached | OK | 9 misread forms given their printed spelling in 14 places |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
 | Empty tags removed when proven empty | OK | 9 removed |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
@@ -65,17 +65,17 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 4 · H3 12 · H4 7 |
+| Headings: no skipped levels | OK | H1 1 · H2 4 · H3 10 · H4 7 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
-| Figures: none with empty or placeholder alt | OK | 4 figures, 0 placeholder |
+| Figures: none with empty or placeholder alt | OK | 5 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 0 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
-| Bookmarks present (documents over 9 pages) | OK | 24 bookmarks (built from 24 heading tags) |
+| Bookmarks present (documents over 9 pages) | OK | 22 bookmarks (built from 22 heading tags) |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
 | Nothing deferred by the executor | **CHECK** | 3 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
-| Fonts: embedded and mapped to Unicode | **CHECK** | 8 not embedded · 8 without ToUnicode |
+| Fonts: embedded and mapped to Unicode | **CHECK** | 8 not embedded · 8 without a character-to-text map |
 | Text layer agrees with OCR of the page (checklist 1.2) | **CHECK** | not enough pages scored |
 | Existing OCR layer agrees with a fresh OCR reading (checklist 1.2, 3.1) | **CHECK** | doubtful: median character error 11.7% on 9 sample pages; pages over 5%: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
@@ -88,13 +88,13 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Title and language set | OK | "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations" · en-US |
 | veraPDF WCAG 2.2 (machine): no WCAG failures | OK | before: 4 WCAG rules failed (67 checks) → after: 0 WCAG rules failed (0 checks) (listed under "veraPDF") |
 | veraPDF: no rule newly failing or failing more often | OK | 4 fixed · 0 still failing · 0 newly failing |
-| Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 4 figures flagged |
+| Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 5 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | **CHECK** | 3 of 48 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 53 sections and blocks |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 32 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
-| Headings: none empty, very long or repeated in a row (2.4.6) | **CHECK** | 0 empty · 0 long · 2 repeated |
+| Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
 
 ## For a Person to Check
 
@@ -134,16 +134,17 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 - **Image pages with no text**: image-only pages where OCR found no readable text: left as pictures for the figure step (alt text). Check none is a page of text (PDF 4)
 - **Placeholder alt text removed**: the auto-tagger wrote alt text that says nothing (53 figures "image N", 0 links "Annotation"); it was removed, so those figures count as having no alt text (the AI or a person writes it) and each link is read by its own text
 
-### 2. Alt Text Written or Changed by the AI (4)
+### 2. Alt Text Written or Changed by the AI (5)
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 | — | University of Hawaiʻi Press logo |
-| PDF 6 | — | University of Hawaiʻi Press logo |
-| PDF 40 | — | hao4-ma3-erh (Wade-Giles syllables with tone numbers 4 and 3, with the -erh suffix) |
-| PDF 40 | — | shêng1-êrh (Wade-Giles syllable with tone number 1 and the -êrh suffix) |
+| PDF 1 | — | Front cover: a tan upper panel with the green University of Hawaiʻi Press logo and the author's name, above a black panel carrying the book's title and subtitles in white lettering. |
+| PDF 1 | — | Hawaiʻi Press logo |
+| PDF 6 | — | Hawaiʻi Press logo |
+| PDF 40 | — | hao4-ma3-erh, a Wade-Giles word with superscript tone numbers, shown as a small inline image |
+| PDF 40 | — | shêng1-êrh, a Wade-Giles word with a superscript tone number, shown as a small inline image |
 
-### 3. Elements Retyped by the AI (29)
+### 3. Elements Retyped by the AI (30)
 
 Check each one is (or is not) a heading as decided.
 
@@ -157,6 +158,7 @@ Check each one is (or is not) a heading as decided.
 | PDF 7 | I. Summary of Pinyin Romanization 18 | H2 | P |
 | PDF 7 | II. Comparison of Pinyin and Wade-Giles Romanizations 19 | H2 | P |
 | PDF 9 | Preface | H1 | H2 |
+| PDF 10 | COMPARISON OF YALE AND PINYIN ROMANIZATIONS | H3 | P |
 | PDF 11 | II. COMPARISON OF YR AND PY | H1 | H3 |
 | PDF 13 | Comparison of Yale and Pinyin Romanizations | H2 | P |
 | PDF 14 | B. Comparison of Initials | H3 | H4 |
@@ -165,7 +167,7 @@ Check each one is (or is not) a heading as decided.
 | PDF 22 | IV. OVERALL REVIEW EXERCISES:t: | H2 | H3 |
 | PDF 23 | V. ANSWERS TO EXERCISES | H1 | H3 |
 | PDF 27 | Comparison of Pinyin and Wade-Giles Romanizations | H1 | H2 |
-| PDF 27 | COMPARISON OF PINYIN AND WADE-GILES ROMANIZATIONS | H2 | H3 |
+| PDF 27 | COMPARISON OF PINYIN AND WADE-GILES ROMANIZATIONS | H2 | P |
 | PDF 27 | I. SUMMARY OF PINYIN ROMANIZATION | H2 | H3 |
 | PDF 27 | A. Tones | H3 | H4 |
 | PDF 27 | B. Initials. | H1 | H4 |
@@ -181,20 +183,14 @@ Check each one is (or is not) a heading as decided.
 
 ### 4. Lists and Tables
 
-- Flattened list on PDF 7: "1 1 1 1 2 2 2 / 2 5 7" (page-number column of contents, not a list)
-- Flattened list on PDF 7: "1 1 1 2 2 / 2" (page-number column of contents, not a list)
-- Flattened list on PDF 7: "1 1 2 / 2" (page-number column of contents, not a list)
-- Flattened list on PDF 7: "1 / 2" (page-number column of contents, not a list)
-- Flattened list on PDF 12: "m a ai ba pa ma bai pai mai f fa d t / n" (syllable table fragment, not a list)
-- Flattened list on PDF 12: "g k / h" (syllable table fragment, not a list)
-- Flattened list on PDF 13: "r ran rang / s sa sai san sang e ei en eng b bei ben beng p pei pen peng m me mei men meng f fei fen…" (syllable table fragment, not a list)
-- Flattened list on PDF 13: "f fei fen feng d de dei deng t te teng n ne nei nen neng le lei Ieng / g ge gei gen geng k ke kei…" (syllable table fragment, not a list)
-- Flattened list on PDF 13: "r re ren reng / s se sen seng" (syllable table fragment, not a list)
-- Flattened list on PDF 14: "g gou k kou / h hou sh shou" (syllable table fragment, not a list)
-- Flattened list on PDF 14: "r rou / s sou" (syllable table fragment, not a list)
-- Flattened list on PDF 29: "m / n 1 f h sh" (table cell fragment, not a list)
-- Flattened list on PDF 29: "m / n 1 f h sh" (table cell fragment, not a list)
-- Flattened list on PDF 29: "m / n 1" (table cell fragment, not a list)
+- Flattened list on PDF 12: "m a ai ba pa ma bai pai mai f fa d t / n" (rows of a syllable chart, not a list)
+- Flattened list on PDF 12: "g k / h" (rows of a syllable chart, not a list)
+- Flattened list on PDF 13: "r ran rang / s sa sai san sang e ei en eng b bei ben beng p pei pen peng m me mei men meng f fei fen…" (rows of a syllable chart, not a list)
+- Flattened list on PDF 13: "f fei fen feng d de dei deng t te teng n ne nei nen neng le lei Ieng / g ge gei gen geng k ke kei…" (rows of a syllable chart, not a list)
+- Flattened list on PDF 13: "r re ren reng / s se sen seng" (rows of a syllable chart, not a list)
+- Flattened list on PDF 14: "g gou k kou / h hou sh shou" (rows of a syllable chart, not a list)
+- Flattened list on PDF 14: "r rou / s sou" (rows of a syllable chart, not a list)
+- Flattened list on PDF 41: "pan tan kan chan pang tang kang chang / pao tao kao chao te ke che" (rows of a syllable chart, not a list)
 - Header cells marked by the AI on PDF 29: 1 header row(s), 1 header column(s), 1 cells changed to header cells; 1 false header cell(s) set back to data. Check they are the real headers.
 - Header cells marked by the AI on PDF 29: 1 header row(s), 1 header column(s), 1 cells changed to header cells; 1 false header cell(s) set back to data. Check they are the real headers.
 - Header cells marked by the AI on PDF 29: 1 header row(s), 1 header column(s), 1 cells changed to header cells; 1 false header cell(s) set back to data. Check they are the real headers.
@@ -211,7 +207,7 @@ Tables kept as tables (4): check header cells and reading order.
 
 49 of 49 pages are full-page images. Screen readers read the OCR text, which may contain recognition errors (suspect-token rate 52.5 per 1,000). Spot-check these pages against the scan: PDF 13, PDF 14, PDF 15, PDF 19, PDF 32, PDF 39, PDF 47, PDF 48. Misread words the AI could read from the scan are listed under "OCR words given their printed spelling"; other errors stay. Corrections to the text itself are an editorial decision.
 
-### 6. OCR Words Given Their Printed Spelling (10 forms, 15 places)
+### 6. OCR Words Given Their Printed Spelling (9 forms, 14 places)
 
 The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read each word from a crop of the scan. Screen readers now speak the printed spelling, and copying gives it (ActualText); the OCR text underneath is unchanged, so a text search still finds the OCR spelling. Apps that ignore ActualText (Preview and other PDFKit readers, some checkers) still show the OCR spelling. Check each reading against the scan on its first page.
 
@@ -220,7 +216,6 @@ The OCR misread these words, mostly letters with diacritics (ā or ū read as "i
 | k'e | k'ê | 5 | PDF 39, PDF 40 |
 | syiin | syūn | 2 | PDF 18, PDF 22 |
 | syiing | syūng | 1 | PDF 18 |
-| EXERCISES:t | EXERCISES‡ | 1 | PDF 22 |
 | iian | üan | 1 | PDF 28 |
 | iie | üe | 1 | PDF 28 |
 | iin | ün | 1 | PDF 28 |
@@ -228,14 +223,14 @@ The OCR misread these words, mostly letters with diacritics (ā or ū read as "i
 | m'i | mǐ | 1 | PDF 46 |
 | liiyezi | lǜyèzi | 1 | PDF 48 |
 
-- 30 suspect forms were checked by the AI; 20 were judged correct as the OCR read them, or unreadable (e.g. "Hawaii"), and left alone.
+- 30 suspect forms were checked by the AI; 21 were judged correct as the OCR read them, or unreadable (e.g. "Hawaii"), and left alone.
 
 ### 7. Hidden from Screen Readers (artifacts)
 
-- 49 decorative elements ("blank page scan", "page scan (cover)", "page scan") on PDF 1, PDF 2, PDF 3, PDF 4, PDF 5, PDF 6, PDF 7, PDF 8, PDF 9, PDF 10, PDF 11, PDF 12, PDF 13, PDF 14, PDF 15, PDF 16, PDF 17, PDF 18, PDF 19, PDF 20, PDF 21, PDF 22, PDF 23, PDF 24, PDF 25, PDF 26, PDF 27, PDF 28, PDF 29, PDF 30, PDF 31, PDF 32, PDF 33, PDF 34, PDF 35, PDF 36, PDF 37, PDF 38, PDF 39, PDF 40, PDF 41, PDF 42, PDF 43, PDF 44, PDF 45, PDF 46, PDF 47, PDF 48, PDF 49
+- 48 decorative elements ("blank page scan", "page scan") on PDF 2, PDF 3, PDF 4, PDF 5, PDF 6, PDF 7, PDF 8, PDF 9, PDF 10, PDF 11, PDF 12, PDF 13, PDF 14, PDF 15, PDF 16, PDF 17, PDF 18, PDF 19, PDF 20, PDF 21, PDF 22, PDF 23, PDF 24, PDF 25, PDF 26, PDF 27, PDF 28, PDF 29, PDF 30, PDF 31, PDF 32, PDF 33, PDF 34, PDF 35, PDF 36, PDF 37, PDF 38, PDF 39, PDF 40, PDF 41, PDF 42, PDF 43, PDF 44, PDF 45, PDF 46, PDF 47, PDF 48, PDF 49
 - "running head (Yale/Pinyin part)": text matching `Comparison of Yale and Pinyin Romanizations` on PDF 11–26
-- "running head (Pinyin/Wade-Giles part)": text matching `Comparison of Pinyin and Wade-Giles Romanizations` on PDF 28–49
 - "running head (book title)": text matching `Chinese Romanization Self-Study Guide` on PDF 12–48
+- "running head (Pinyin/Wade-Giles part)": text matching `Comparison of Pinyin and Wade-Giles Romanizations` on PDF 29–49
 
 ### 8. Fonts
 
@@ -297,8 +292,9 @@ A list with one item whose label is not a list marker (the auto-tagger took a pa
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
 
-- Removed: 9 P
-- 9 of them were empty parts of tables or lists the work order flattened (e.g. cells whose content had been hidden as decoration)
+- Removed: 7 LBody, 2 P
+- 2 of them were empty parts of tables or lists the work order flattened (e.g. cells whose content had been hidden as decoration)
+- Empty LBody on PDF 7, LBody on PDF 7, LBody on PDF 7, LBody on PDF 7, LBody on PDF 29, LBody on PDF 29, LBody on PDF 29 removed (no content under them)
 
 ### 11. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -316,26 +312,22 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 3 pages. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 12 (5 jumps), PDF 29 (2 jumps), PDF 31 (2 jumps)
-- 2.4.6 PDF 10: the heading "COMPARISON OF YALE AND PINYIN ROMANIZATIONS" twice in a row
-- 2.4.6 PDF 27: the heading "COMPARISON OF PINYIN AND WADE-GILES ROMANIZATIONS" twice in a row
 
 ### 13. Deferred by the AI
 
-- **Page numbers (printed numbers at the foot of each page) are tagged as text but not artifacted**: They sit about 100 pt above the page bottom, outside the bottom band, and bare numbers cannot be told apart from tone numbers and table cells by a regex. A person should artifact them or check them in Acrobat. [PDF 9, PDF 49]
-- **Contents (table of contents) is tagged as nested lists with the headings I., II. as H2 elements and page-number columns as separate lists**: Structure is irregular. A person should confirm the TOC reading order and, if wanted, rebuild it as TOC/TOCI. [PDF 7, PDF 8]
-- **Exercise and syllable lists on many pages (e.g. numbered rows of exercise syllables, comparison lists)**: Many are tagged as lists but are really table-like columns of syllables. Only the clearest false lists were flattened. A person should review the rest. [PDF 11, PDF 49]
-- **Running head merged into a list item on PDF 16 (printed 16)**: The run 'Chinese Romanization Self-Study Guide 2. ren dzou …' is one run, so the running-head rule does not match it. [PDF 16]
-- **Chinese character shown as a small image inside running text on PDF 40 (printed 40, the character erh)**: It is not listed as a figure in the digest, so it cannot be targeted here. A person should check it. [PDF 40]
-- **Poor OCR text layer (about 52 suspect tokens per 1000): tone numbers, tone marks and diacritics are often misread, and the heading 'IV. OVERALL REVIEW EXERCISES‡' is garbled ('EXERCISES:t:')**: The text itself cannot be changed here. Only the listed word forms were corrected by ocr_words. Remaining errors need a person or re-OCR. [PDF 10, PDF 49]
-- **Document-level reading order of the exercise tables (columns of syllables with blanks) and the alignment tables on PDF 12–14, 19–20, 32 and 37–39**: They are tagged as plain paragraphs or lists, not as tables. A person should decide whether to retag them. [PDF 12, PDF 13, PDF 14, PDF 19, PDF 20, PDF 32, PDF 37, PDF 38, PDF 39]
+- **Contents pages are tagged as nested lists and headings rather than as a table of contents**: Entries, page numbers and indented sub-entries are split across several lists, and the second contents page continues the first. A person should rebuild the contents structure. [PDF 7, PDF 8]
+- **Exercise word lists and answer lists are tagged as numbered lists whose items are rows of syllables, with lettered column headings**: They read more like tables than lists and may be split or merged wrongly. A person should check them and decide whether they should be tables. [PDF 12–48]
+- **Syllable tables on this page are tagged with only two cells per row, so a whole row of syllables sits in one cell**: Header rows and columns are marked, but the cells were not split into individual syllables. A person should check the table structure. [PDF 29]
+- **The text layer comes from OCR and is poor on pages with tone marks, superscript tone numbers, umlauts and exercise blanks**: Romanized syllables are often misread (for example, ü and tone-marked vowels). A person should proof the text, especially the exercise pages. [PDF 13, PDF 14, PDF 15, PDF 19, PDF 32, PDF 39, PDF 47, PDF 48]
+- **Printed page numbers at the foot of each page are tagged as ordinary text**: They could not be hidden safely because many other short number-only text pieces on these pages are real content (tone numbers, exercise numbers). [PDF 9–49]
 
-Reviewer note from the AI: A scanned book in which every page is a full-page image with an OCR text layer. The full-page scan figures were artifacted (Layout) because the text layer carries the content. The cover (PDF 1) and the open-access page (PDF 6) are artifacted as page scans, with the logos given alt text. The heading outline was rebuilt per element: H1 = book title on the cover, H2 = Contents, Preface and the two part titles, H3 = numbered sections (I.–V.), H4 = lettered subsections. The other decision for the reviewer is the running-head artifact rules. They match the exact running-head text with band 'any', because the heads sit about 100 pt below the page top, outside the top band. Check that they matched; if a rule matches nothing it will be reported.
+Reviewer note from the AI: Scanned book (OCR text layer over page images). Every full-page scan Figure is hidden as a layout artifact, since the text layer carries the content; the cover scan on page 1 has alt text instead because it is a designed cover. Headings were retyped one by one: the book title is the only H1, the Contents, Preface and the two main parts are H2, and the roman-numeral sections are H3 with lettered subsections H4. Running heads are hidden by text rules that match the exact running-head wording. OCR word fixes were limited to forms where the scan clearly differs from the OCR text.
 
 ### 14. Deferred by the Executor
 
-- text rule "running head (Yale/Pinyin part)" matched no text on PDF 11–26: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- text rule "running head (Pinyin/Wade-Giles part)" matched no text on PDF 28–49: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
-- text rule "running head (book title)" matched no text on PDF 12–48: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- running head "Yale/Pinyin part" was not hidden on PDF 11–26: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- running head "book title" was not hidden on PDF 12–48: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
+- running head "Pinyin/Wade-Giles part" was not hidden on PDF 29–49: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 
 ## What Was Changed
 
@@ -343,24 +335,23 @@ Reviewer note from the AI: A scanned book in which every page is a full-page ima
 |---|---:|
 | document: marked as tagged | 1 |
 | document: DisplayDocTitle | 2 |
-| artifact: "page scan (cover)" | 1 |
 | artifact: "page scan" | 47 |
 | artifact: "blank page scan" | 1 |
 | document: title | 1 |
 | document: /Lang | 1 |
-| OCR words: printed spelling given as ActualText | 15 |
-| retype → P | 12 |
+| OCR words: printed spelling given as ActualText | 14 |
+| retype → P | 14 |
 | retype → H2 | 3 |
-| retype → H3 | 10 |
+| retype → H3 | 9 |
 | retype → H4 | 4 |
 | one-item list → paragraph (rule) | 38 |
-| flatten: false list → paragraphs | 10 |
-| flatten: nested list/table already flattened with its parent | 4 |
+| flatten: false list → paragraphs | 7 |
+| flatten: nested list/table already flattened with its parent | 1 |
 | table: header cells marked (work order) | 4 |
 | table: cells wrongly tagged as headers set back to data cells | 4 |
-| figure: alt text | 4 |
+| figure: alt text | 5 |
 | structure: empty tag removed (proven empty) | 9 |
-| bookmarks: built from heading tags | 24 |
+| bookmarks: built from heading tags | 22 |
 | fonts: invisible OCR-layer font given defined blank glyphs | 2 |
 
 Line-end hyphens (checklist 3.3): 0 of 6 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 6 are left as printed (6 sit at a page or column break, or have something between the halves).

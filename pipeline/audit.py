@@ -21,7 +21,8 @@ import sys, os, re, json, hashlib, collections
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-import pikepdf, pypdfium2 as pdfium
+from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
+import pikepdf, pdfplumber, pypdfium2 as pdfium
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 RARE = 30            # styles with at most this many elements are listed one by one
@@ -271,6 +272,8 @@ for pno, p in enumerate(PL.pages, 1):
     inv = page_inventory(pages[pno - 1])
     if inv['mcid'] or inv['artifact'] or inv['hidden_text'] or pages[pno - 1].obj.get('/Annots'): continue
     if not (inv['images'] or inv['paths']): continue
+    with pdfplumber.open(SRC, pages=[pno]) as one:     # #223 A2: real text outside the drawing: a page of text, not a figure
+        if pagefig.text_outside(one.pages[0])[0]: continue
     name = f'page_{pno:03d}.png'
     page_figures.append({'page': pno, 'label': labels.get(pno), 'images': inv['images'], 'paths': inv['paths'], 'text_operators': inv['text'],
                          'sample_text': clip(GT(p.chars), 80), 'image': 'figures/' + name,
@@ -612,10 +615,12 @@ digest = {
     'ocr_words': ocr_words,
     'ocr_word_sheets': ocr_word_sheets,
     'ocr_words_not_sent': ocr_words_not_sent,
-    'pdfua_check_format': 'veraPDF (WCAG 2.2 machine profile, which includes the PDF/UA-1 rules) on this file, one entry per failed rule: '
-                          'what it checks, failed checks, up to 5 examples (obj, tag type, PDF page), key (the work-order key that fixes it) and '
-                          'objs (the tags it failed on, up to 20). Only rules a work-order decision can fix are listed here. A figure in objs with '
-                          'image_is_whole_page has no image of its own: its crop is the whole page; find the drawing on it',
+    'pdfua_check_format': 'veraPDF (WCAG 2.2 machine profile, which includes the PDF/UA-1 rules) on this file: failed_rules counts '
+                          'only the rules in rules (rules a work-order decision can fix); other_failed_rules notes any other failing '
+                          'rules fixed by the pipeline or reported after the run (do not defer them). Each entry in rules gives what it '
+                          'checks, failed checks, up to 5 examples (obj, tag type, PDF page), key (the work-order key that fixes it) '
+                          'and objs (the tags it failed on, up to 20). A figure in objs with image_is_whole_page has no image of its '
+                          'own: its crop is the whole page; find the drawing on it',
     'pdfua_check': pdfua_check,
     'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:25],
     'page_map_format': 'page|printed label|first tagged line',

@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 2, 2026, at 10:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.050 ($0.025 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 14, 2026, at 8:15 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.046 ($0.023 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.4s · reuse saved reply 1.7s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.4s · total 5.2s
+Time: intake 0.2s · audit 1.2s · reuse saved reply 1.5s · language tags: saved decisions 0.3s · apply 0.6s · verify 1.3s · total 5.1s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 0.1s · audit 1.4s · reuse saved reply 1.7s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 1 (0 deferred by the AI · 1 deferred by the executor · 0 CHECK rows)  
-**AI decisions:** 4 in the work order · 2 word forms under "Languages", applied without review by a person  
+**Needs a person:** 2 (1 deferred by the AI · 1 deferred by the executor · 0 CHECK rows)  
+**AI decisions:** 5 in the work order · 2 word forms under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
 
@@ -33,7 +33,8 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| CJK mixed with Latin in one run | PDF 1 | [§3](#3-deferred-by-the-executor) |
+| Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§4](#4-deferred-by-the-executor) |
+| The table 종이의 이름 runs from the bottom of PDF 1 onto PDF 2. Each header cell's text appears twice (for exampl… | PDF 1, PDF 2 | [§3](#3-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -70,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
-| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode |
+| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
@@ -95,16 +96,25 @@ Tables kept as tables (1): check header cells and reading order.
 
 - PDF 1: 4 rows × 3 columns, 3 header cells. "나라 나라 | 이름 이름 | 주원료 주원료"
 
-### 2. Deferred by the AI
+### 2. veraPDF (WCAG 2.2 machine profile), Before and After
 
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
 
-Reviewer note from the AI: This is a 2-page Korean essay and its tag tree is already sound: one H1, three H2s, paragraphs, a real numbered list (4 items with labels) and a real table with a Caption. Nothing was retyped, flattened or turned into an artifact, and the file has no figures, links or unowned content. The only change requested is a header_rows=1 declaration for the table that runs from PDF 1 to PDF 2. The NonStruct elements are standard tags and need no rolemap entry. The Han, kana and Latin runs (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The digest shows line-end splits inside words (e.g. '나라 / 에서', '부르 / 고'); these come from line breaks in the source text, and the published text was not changed.
+PDF/UA-only, not required for WCAG (not counted):
 
-### 3. Deferred by the Executor
+- 7.1-8: XMP metadata stream (WCAG technique PDF18 uses the Info dictionary Title) (1 before → 0 after), fixed by this run
+
+### 3. Deferred by the AI
+
+- **The table 종이의 이름 runs from the bottom of PDF 1 onto PDF 2. Each header cell's text appears twice (for example '나라 나라'), and the column names are printed again at the top of PDF 2.**: A person should check in the PDF that the doubled header text is not read aloud twice. They should also check that the header row repeated on the second page is not tagged as an extra row or as extra header cells. [PDF 1, PDF 2]
+
+Reviewer note from the AI: The tag tree is already sound: one H1, H2 section headings, a real numbered list and a real table. Only the table headers are set here. The many elements typed NonStruct are a standard grouping type and were left as they are. Passages in Chinese characters, kana and English are left to the language step.
+
+### 4. Deferred by the Executor
 
 - CJK mixed with Latin in one run (PDF 1)
 
-### 4. Language Tags
+### 5. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 

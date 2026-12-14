@@ -1806,3 +1806,35 @@ def test_the_kept_per_parent_index_answer_is_compared_again_in_check_mode(tmp_pa
             pdf.save(src)
         log, got = _kept_answers(tmp_path, f'direct{n}', src, check=False)
         assert len(log['backmatter'].get('rebuilt') or []) == n and got == {}, (with_index, log['backmatter'])
+
+
+def test_language_span_inside_dissolved_list_wrapped_as_bibentry_has_zero_mismatches(tmp_path):
+    """#223 survey 23 item 1: a multi-run language phrase Span inside an LBody dissolved into P and wrapped in BibEntry
+    by fix_backmatter() refreshes r['parent_type'] so verify.py reports 0 mismatches (and records mismatch_pages=[])."""
+    from lib import plpages
+    bl = list(_ad_list())
+    # Give LI2's LBody two lines in the same entry so a multi-run language phrase Span starts with parent_type='LBody'
+    bl[bl.index({'S': 'LBody', 'in': 'LI2', 'lines': [(36, 'Second edition, revised.')], 'page': 4})] = {
+        'S': 'LBody', 'in': 'LI2', 'lines': [(36, 'Second edition,'), (36, 'revised.')], 'page': 4
+    }
+    src = book(str(tmp_path / 'bm_lang.pdf'), 4, bl)
+    with pikepdf.open(src) as pdf:
+        lbs = [e for e in pdf.objects if isinstance(e, pikepdf.Dictionary) and e.get('/S') == pikepdf.Name.LBody]
+        lb2 = lbs[-1]
+        m0, m1 = int(lb2.K[0]), int(lb2.K[1])
+    chars = plpages.Pages(src).pages[3].chars
+    n0 = sum(1 for c in chars if c.get('mcid') == m0)
+    n1 = sum(1 for c in chars if c.get('mcid') == m1)
+    wo = {'language_parts': {
+        'version': 3,
+        'forms': [{'key': 'passage|Second edition revised', 'form': 'Second edition, revised.', 'lang': 'fr', 'tag': True}],
+        'parts': [[4, [[m0, 0, n0 - 1], [m1, 0, n1 - 1]], 0]],
+    }}
+    out, log, ver = go(tmp_path, src, wo)
+    bm = log['backmatter']
+    assert bm['bib_entries'] == 5 and bm['rebuilt'][0]['lists_dissolved'] == 1
+    assert log['language_parts']['phrases'] == 1
+    assert log['language_parts']['spans'][0]['parent_type'] == 'BibEntry'
+    assert ver['language']['all_match'] is True
+    assert ver['language']['mismatches'] == 0
+    assert ver['language']['mismatch_pages'] == []

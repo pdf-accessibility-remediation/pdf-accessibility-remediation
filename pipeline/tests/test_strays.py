@@ -245,7 +245,7 @@ def test_runs_named_twice_lead_what_needs_a_person_without_blocking():
     assert g['safety_ok'] and lead and lead[0]['rank'] == 1 and lead[0]['pages'] == [4, 9] and 'named by two tags' in lead[0]['text']
     g = G.glance({'verify': {'tree': {'runs_named_twice': 0, 'kids_not_drawn': 3}}}, md('0 missing · 0 mismatched · 3 references to text not drawn there'))
     assert g['safety_ok'] and not [x for x in g['issues'] if 'named by two tags' in x['text'] and x['rank'] == 1]
-    assert [x['rank'] for x in g['issues'] if 'Tag tree consistent' in x['text']] == [2]
+    assert [x['rank'] for x in g['issues'] if 'Tag tree inconsistency' in x['text']] == [2]
 
 
 def test_a_named_bdc_is_tagged_content_everywhere(tmp_path):

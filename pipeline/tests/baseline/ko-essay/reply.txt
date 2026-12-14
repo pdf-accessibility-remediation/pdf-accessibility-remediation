@@ -12,10 +12,19 @@
       "title_rows": 0,
       "header_rows": 1,
       "header_cols": 0,
-      "why": "Row 0 (나라 | 이름 | 주원료) names the three columns. The caption '종이의 이름' is already a Caption element outside the table. The header row is repeated at the top of PDF 2, which is the same TH cells continuing across the page break.",
-      "confidence": 0.9
+      "why": "Row 0 holds the column names (나라, 이름, 주원료). The table's title is already its Caption, and the other rows are data.",
+      "confidence": 0.8
     }
   ],
-  "notes_for_reviewer": "This is a 2-page Korean essay and its tag tree is already sound: one H1, three H2s, paragraphs, a real numbered list (4 items with labels) and a real table with a Caption. Nothing was retyped, flattened or turned into an artifact, and the file has no figures, links or unowned content. The only change requested is a header_rows=1 declaration for the table that runs from PDF 1 to PDF 2. The NonStruct elements are standard tags and need no rolemap entry. The Han, kana and Latin runs (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The digest shows line-end splits inside words (e.g. '나라 / 에서', '부르 / 고'); these come from line breaks in the source text, and the published text was not changed."
+  "language": {"kana_runs": "ja"},
+  "deferrals": [
+    {
+      "what": "The table 종이의 이름 runs from the bottom of PDF 1 onto PDF 2. Each header cell's text appears twice (for example '나라 나라'), and the column names are printed again at the top of PDF 2.",
+      "why": "A person should check in the PDF that the doubled header text is not read aloud twice. They should also check that the header row repeated on the second page is not tagged as an extra row or as extra header cells.",
+      "topic": "Tables and Lists",
+      "pages": [1, 2]
+    }
+  ],
+  "notes_for_reviewer": "The tag tree is already sound: one H1, H2 section headings, a real numbered list and a real table. Only the table headers are set here. The many elements typed NonStruct are a standard grouping type and were left as they are. Passages in Chinese characters, kana and English are left to the language step."
 }
 ```
