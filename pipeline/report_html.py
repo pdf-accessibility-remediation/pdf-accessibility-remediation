@@ -445,7 +445,7 @@ def manual_card(R, rec):
         if x['full'] is not None:
             B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{x["sec"]}" data-html="1" data-title="{E(x["name"])}: Full Results" hidden>View Full Results</button>'
                      f'<div class="mcfull">{x["full"]}</div>')
-        B.append('</div>')
+        B[-1] += '</div>'                                    # on the part's last line, as before (the page joins B with newlines)
     if v['ships']:
         B.append('<h3>Shipments</h3><ul>' + ''.join(
             f'<li>Shipment {E(str(x["n"]))}: by {E(x["by"])} on {E(x["day"])}'   # no statement, no `where` (Patrick, 2026-11-01)
