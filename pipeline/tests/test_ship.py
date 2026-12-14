@@ -183,6 +183,25 @@ def test_shipped_copies_in_the_downloads_and_the_file_check(tmp_path):
     assert sv['label'].endswith('(withdrawn)') and DL.marked_line(sv['state']) == 'The downloaded files are marked "withdrawn."'
     assert DL.prepare(R, 'r', 'shipment-1', 'pdf')['name'] == 'b_remediated_shipment-1_withdrawn.pdf'   # N3
 
+def test_a_newer_version_after_a_shipment_is_labelled_with_its_own_state(tmp_path):
+    """11 (Patrick, from #188 (line-end hyphens)): after a shipment the book's status is "Shipped", while the newer current
+    version is Ready: its download label, its marked line and its READ-ME say Ready, never Shipped."""
+    import io, zipfile
+    R, rec, sha = ready_run(tmp_path)
+    core.save(os.path.join(R, 'release', 'shipped.json'), [ship_entry('b' * 64)])            # an older file shipped; this one Ready
+    st = MP.app_glance(R, rec, rec['glance'])['status']
+    assert st['text'] == 'Shipped' and st['newer'] == 'Newer version: Ready'
+    cur = DL.versions(R, rec)[0]
+    assert cur['label'] == 'Current version (applied without a review): Ready' and cur['state'] == REL.READY
+    assert MP.downloads_data(R, rec)['versions'][0]['marked'] == 'The downloaded files are marked "not shipped."'
+    d = DL.prepare(R, 'r', 'current', 'record'); buf = io.BytesIO(); DL.stream_zip(buf, d)
+    z = zipfile.ZipFile(buf); rd = z.read(next(n for n in z.namelist() if n.endswith('READ-ME.txt'))).decode()
+    assert 'Status: Ready' in rd and 'Status: Shipped' not in rd
+    chk2 = core.load(os.path.join(R, 'release', 'checks.json'))                               # with Fails: the version's own count
+    chk2['pac'][0]['items'] = {**PAC_OK, REL.CHECKLIST['pac'][0]['key']: {'result': 'fail', 'note': 'n'}}
+    core.save(os.path.join(R, 'release', 'checks.json'), chk2)
+    assert DL.versions(R, rec)[0]['label'] == 'Current version (applied without a review): Ready · 1 issue noted'
+
 def test_a_shipped_version_has_no_line_under_the_downloads(tmp_path):
     """The line above the downloads and the version's label already say it was shipped: the line is hidden and the select is
     not described by it; every other state keeps its line (Patrick, 2026-11-01)."""

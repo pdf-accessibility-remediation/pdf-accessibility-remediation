@@ -59,11 +59,16 @@ def versions(R, rec, glance=None):
     rel = REL.load(R)
     shipped = {REL.sha_of(s) for s in REL.live_shipments(rel)}
     cur_sha = MP.app_sha(R, rec)
-    state = REL.SHIPPED if st.get('name') == REL.SHIPPED and cur_sha in shipped else (st.get('current') or {}).get('name') or st.get('name') or REL.NOT_READY
+    cs = st.get('current') or {}
+    state = REL.SHIPPED if st.get('name') == REL.SHIPPED and cur_sha in shipped else cs.get('name') or st.get('name') or REL.NOT_READY
+    # 11 (Patrick, from #188 (line-end hyphens)): the version's own state, never the book's status: after a shipment the
+    # status is the shipped copy's ("Shipped"), while a newer current version is Ready, Pending Evaluation or Not Ready
+    own = (REL.with_issues(REL.SHIPPED, REL.evaluation(rel, cur_sha)['issues']) if state == REL.SHIPPED
+           else REL.with_issues(state, cs.get('issues') or 0) if cs.get('name') == state else st.get('text') or state)
     out = [{'id': 'current', 'session': sid if str(sid).isdigit() else None, 'dir': R, 'pdf': os.path.join(R, doc.get('output') or ''),
-            'sha': cur_sha, 'state': state, 'status_text': st.get('text') if state != REL.SHIPPED else REL.SHIPPED,
-            'label': f'Current version ({_version_label(sid)}): {st.get("text") or state}' if str(sid).isdigit()
-                     else f'Current version (applied without a review): {st.get("text") or state}'}]
+            'sha': cur_sha, 'state': state, 'status_text': REL.SHIPPED if state == REL.SHIPPED else own,   # READ-ME.txt: as before when shipped
+            'label': f'Current version ({_version_label(sid)}): {own}' if str(sid).isdigit()
+                     else f'Current version (applied without a review): {own}'}]
     V = os.path.join(R, 'reviews', 'versions')
     try: names = sorted((e.name for e in os.scandir(V) if e.is_dir() and not e.name.startswith('.')), key=lambda n: (-S.sid_n(n), n))
     except OSError: names = []
