@@ -284,10 +284,14 @@ def leftover_lines(lft, pg):
     """review.md's lines for apply.py's leftover-text step (#223, review 02 M5): one per page it tagged, with where it is
     read, the lines made decoration, the paragraphs joined or split at a page break, and larger type; one per page it left,
     with the reason."""
+    tagged, left = lft.get('tagged') or [], lft.get('left') or []
+    # 07: the step's own sentence only when it tagged a page; pearl's six named pages read "tagged it" over a list of
+    # pages it did not tag
     L = [('Text with no tags at all, on pages where nothing else is tagged (often a page added after the book was tagged). '
-          'The pipeline tagged it as paragraphs, with no AI and no change to the page. Check where each page is read, and '
-          'whether any line should be a heading.'), '']
-    for r in lft.get('tagged') or []:
+          + ('The pipeline tagged it as paragraphs, with no AI and no change to the page. Check where each page is read, and '
+             'whether any line should be a heading.' + (' A page it did not tag gives the reason.' if left else '')
+             if tagged else 'The pipeline tagged none of it: each page gives the reason.')), '']
+    for r in tagged:
         n = r.get('paragraphs') or 0
         s = (f'- {pg(r["page"])}: {r.get("chars", 0):,} characters tagged as {n} {"paragraph" if n == 1 else "paragraphs"}, '
              + ('read first in the document.' if r.get('after') == 'start of the document' else f'read after {r.get("after")}.'))
@@ -299,7 +303,6 @@ def leftover_lines(lft, pg):
                                         'so it is split at the page break.')
         if r.get('larger_type'): s += ' **Some lines are in larger type: heading levels on this page were not decided.**'
         L.append(s)
-    left = lft.get('left') or []
     for r in left[:LEFTOVER_LISTED]:      # a page the work order's rules name is theirs (review 04 N4): not left untagged
         L.append(f'- {pg(r["page"])}: not tagged by this step: the work order\'s rules for untagged text name this page, and decide it.'
                  if r.get('named') else f'- {pg(r["page"])}: **left untagged**: {r["why"]}.')

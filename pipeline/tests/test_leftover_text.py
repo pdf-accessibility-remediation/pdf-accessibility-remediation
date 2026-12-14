@@ -485,3 +485,22 @@ def test_a_paragraph_runs_on_across_two_leftover_pages(tmp_path):
     t = log['leftover_text']['tagged']
     assert [r['page'] for r in t] == [2, 3] and t[1]['joined_previous'] and t[1]['paragraphs'] == 0
     assert doc_order(out) == [1, 2, 2, 4] and v['untagged_chars'] == 0
+
+
+@pytest.mark.parametrize('tagged, left, says', [
+    ([{'page': 5, 'chars': 10, 'paragraphs': 1, 'after': 'start of the document'}], [],
+     'The pipeline tagged it as paragraphs, with no AI and no change to the page. Check where each page is read, and whether any line should be a heading.'),
+    ([{'page': 5, 'chars': 10, 'paragraphs': 1, 'after': 'start of the document'}], [{'page': 9, 'why': 'x'}],
+     'whether any line should be a heading. A page it did not tag gives the reason.'),
+    ([], [{'page': 3, 'why': 'named', 'named': True}], 'The pipeline tagged none of it: each page gives the reason.')])
+def test_the_sections_opening_matches_what_the_step_did(tagged, left, says):
+    """07 (pearl, the 19-book rerun): the section's opening says the step tagged the text only when it tagged a page."""
+    import ast                              # report.py runs as a script: load only the function and its one constant
+    with open(os.path.join(PIPE, 'report.py'), encoding='utf-8') as f: tree = ast.parse(f.read())
+    ns = {}
+    for node in tree.body:
+        if (isinstance(node, ast.FunctionDef) and node.name == 'leftover_lines') or \
+           (isinstance(node, ast.Assign) and getattr(node.targets[0], 'id', '') == 'LEFTOVER_LISTED'):
+            exec(compile(ast.Module([node], []), 'report.py', 'exec'), ns)
+    L = ns['leftover_lines']({'tagged': tagged, 'left': left}, lambda p: f'PDF {p}')
+    assert says in L[0] and (('tagged it as paragraphs' in L[0]) == bool(tagged))
