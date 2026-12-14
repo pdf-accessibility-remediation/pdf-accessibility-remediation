@@ -202,7 +202,7 @@ review.html on disk, and in the record ZIP, keeps the section.
 
 While nothing is recorded, review.md's own section is drawn as a fold at the end (the instructions). Once something is, it is not, so nothing appears twice.
 
-**The "Deferred" section** (the "Needs a Person" card before #223) turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold). A Pass recorded on a previous version does not count. A Fail keeps it amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
+**The "Deferred" section** (the "Needs a Person" card before #223) turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold), with topic buttons, source filter and search box above the table. A Pass recorded on a previous version does not count. A Fail keeps it amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
 
 ## The accessibility statement (dropped)
 
@@ -244,7 +244,7 @@ A finished session that a later one replaced (its apply failed, then a new revie
 
 ### Fail closed
 
-The first three requirements can be satisfied only on a stored glance of schema `glance/0.4` or `glance/0.5`, with all three lines and all five damage checks. Both schemas are written under every current rule; `glance/0.3` predates the rules for a flagged OCR layer, a finished but unapplied session, and the sent-to-a-reader verdict. A stored `glance/0.4`'s sixth check (veraPDF) is dropped on read, and its Safety line worked out again from the five.
+The first three requirements can be satisfied only on a stored glance of schema `glance/0.4`, `glance/0.5` or `glance/0.6`, with all three lines and all five damage checks. All three schemas are written under every current rule; `glance/0.3` predates the rules for a flagged OCR layer, a finished but unapplied session, and the sent-to-a-reader verdict. A stored `glance/0.4`'s sixth check (veraPDF) is dropped on read, and its Safety line worked out again from the five. `glance/0.6` adds a `topic` on each finding in `issues`; dashboards rebuild stored `glance/0.5` glances automatically so older runs get topics without a rerun, and `manual_checks.py --show` omits its "stored glance is older" note for `glance/0.5` runs because `--show` does not display topics.
 
 ### The records
 

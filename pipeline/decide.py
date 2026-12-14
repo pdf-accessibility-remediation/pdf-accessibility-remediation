@@ -28,7 +28,7 @@ DEFAULT_MODEL = 'anthropic/claude-sonnet-5.5'
 API_TIMEOUT = 1800        # seconds to wait for the reply: 48,000 output tokens at ~40 tokens/s is ~20 minutes
 
 from lib.models import TEMPERATURE, OMIT_TEMPERATURE   # shared with the language step's requests (lib/langreq.py)
-from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import peak, topics  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -98,7 +98,7 @@ sys.path.insert(0, HERE); from lib import costs, costhistory       # the dollar 
 ap = argparse.ArgumentParser()
 ap.add_argument('audit_dir'); ap.add_argument('run_dir')
 ap.add_argument('--model', default=DEFAULT_MODEL, help=f'OpenRouter model id (default {DEFAULT_MODEL}); auto:sonnet / auto:opus / auto:haiku pick the newest Claude of that family')
-PROMPT_NAME = 'workorder_v13.md'
+PROMPT_NAME = 'workorder_v14.md'
 DEFAULT_PROMPT = next((p for p in (os.path.join(HERE, 'prompts', PROMPT_NAME),                    # pipeline/prompts/
                                    os.path.join(os.path.dirname(HERE), 'prompts', PROMPT_NAME))   # prompts/ next to pipeline
                        if os.path.isfile(p)), os.path.join(HERE, 'prompts', PROMPT_NAME))
@@ -833,14 +833,18 @@ if fig_results:
             pages_ = [int(o.split(' ')[1]) if str(o).startswith('page ') else (orig.get(o) or {}).get('page') for o in objs_]
             wo.setdefault('deferrals', []).append(figpasses.deferral(len(objs_), kind, pages_))
 glyphtext.strip_ai_provenance(wo)                  # #125 (H1): strip provenance from merged figure-pass replies too
-dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order, layouts)      # the same checks run on a work order a person reviewed
+reply_prompt = (run.get('original_call') or {}).get('prompt_file') if args.response_file else run.get('prompt_file')
+dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order, layouts,
+                                                      check_topics=topics.expects_topic(reply_prompt))   # P4: topic drop notes on v14+ only
 if words_unsent:
     wo.setdefault('deferrals', []).append({'what': f'{len(words_unsent)} suspect OCR word forms were not read by the AI (over the image limit or budget)',
                                            'why': 'their word sheets were not sent; a person checks them against the scan. First: '
-                                                  + ', '.join(words[i]['text'] for i in words_unsent[:15])})
+                                                  + ', '.join(words[i]['text'] for i in words_unsent[:15]),
+                                           'topic': 'OCR and Text'})
 if not_sent and not fig_where:
     wo.setdefault('deferrals', []).append({'what': f'Alt text for {len(not_sent)} figures whose images were not sent (over the {args.max_images}-image limit)',
-                                           'why': 'Claude could not see them; a person writes these alts. Objects: ' + ', '.join(sorted(not_sent))})
+                                           'why': 'Claude could not see them; a person writes these alts. Objects: ' + ', '.join(sorted(not_sent)),
+                                           'topic': 'Figures and Alt Text'})
 wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
 oc_ = run.get('original_call') or {}              # a reused reply names the call that wrote it, not today's prompt
 wo['decided_by'] = (f'{oc_.get("model") or model} via OpenRouter · prompt {oc_["prompt_file"]} ({oc_.get("prompt_sha256") or "hash not recorded"})'

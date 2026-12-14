@@ -129,7 +129,7 @@ def test_the_app_box_takes_in_the_evaluation_section(tmp_path):
     assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
     assert "boxMsg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);" in js and "msg('Marked as shipped" not in js
 
-def status_now(tmp_path, m, page):
+def status_now(tmp_path, m, page, ready_state='complete'):
     """panel.js's own cardShown and statusNowLine, run in node or jsc, with the served page's "Ready to Ship?" card (its
     "Status:" line as the browser's textContent reads it) standing in for the document; None for a page with no card."""
     import html as _h, subprocess
@@ -138,7 +138,7 @@ def status_now(tmp_path, m, page):
     a = t.index('function cardShown(m) {'); b = t.index('\n// 11 (Patrick): the report', a)
     c = re.search(r'<section class="ship[^"]*" aria-labelledby="ship-h">.*?(<p class="st">(.*?)</p>)', page or '', re.S)
     el = json.dumps({'textContent': _h.unescape(re.sub(r'<[^>]+>', '', c.group(2)))}) if c and c.group(1) else 'null'
-    code = (f'const document = {{querySelector: () => ({el})}}, esc = s => String(s);\n' + t[a:b] +
+    code = (f'const document = {{readyState: {json.dumps(ready_state)}, querySelector: () => ({el})}}, esc = s => String(s);\n' + t[a:b] +
             f'\n(typeof print === "function" ? print : console.log)(statusNowLine({json.dumps(m)}, cardShown({json.dumps(m)})));')
     return subprocess.run(js_file_cmd(code, tmp_path), capture_output=True, text=True, timeout=60, check=True).stdout.strip()
 
@@ -164,7 +164,8 @@ def test_status_now_compares_with_the_card_on_the_page(tmp_path):
     assert line.startswith('<p><b>Status now:</b> Not Ready · 1 issue noted ') and 'written before this' in line
     shipped = dict(m, status='Shipped')                                             # 3. after "Mark as Shipped", no reload
     assert status_now(tmp_path, shipped, built).startswith('<p><b>Status now:</b> Shipped ')
-    assert status_now(tmp_path, m, None).startswith('<p><b>Status now:</b>')        # no card: the record's stored status
+    assert status_now(tmp_path, m, None).startswith('<p><b>Status now:</b>')        # no card after load: the record's stored status
+    assert status_now(tmp_path, m, None, ready_state='loading') == ''              # inline strip() before card is parsed: wait for DOMContentLoaded
 
 def test_with_strip_finds_the_card_after_the_section_is_gone():
     """review 13 N1: with_strip removes the evaluation section before it looks for the card."""

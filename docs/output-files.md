@@ -74,10 +74,18 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    "View Full Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation:
    2 Issues Noted"). The app's run page leaves this section out: its evaluation box at the top shows the same lines
    (see [The run page](app-run-page.md)).
-4. **"Deferred (N)"**: every other finding, in full, with its source and pages, and a filter by source whose options
-   show how many come from each ("All sources (13)"). When the filter changes, a screen reader hears how many findings
-   are shown; the count is not on screen. It turns green once this version's evaluation marks "What Needs a
-   Person" as Pass ("Considered during the evaluation"). The last line counts What Needs a Person by source.
+4. **"Deferred (N)"**: every other finding, in full, with its source and pages. Repeating executor findings (such as
+   running-head text rules that matched no text, unmatched orphan rules, unclear header cells, or flagged `/Lang`
+   values) fold into one row with their originals inside a "Show the N" fold; the section heading, the "All (N)" button,
+   the topic counts and the screen-reader announcement all count findings, so they agree with the "To-Do" intro and
+   review.md. Above the table are a filter by source (whose options stay enabled with "(0)" when empty for the chosen
+   topic), a "Search Deferred" box (always shown; a match only inside a folded row's hidden originals opens that fold),
+   and a row of topic buttons: "All (N)" plus the ten topics (OCR and Text, Languages, Headings and Contents, Tables and
+   Lists, Reading Order, Figures and Alt Text, Links, Page Furniture, Tags and Structure, Checks), always shown with
+   "(0)" when empty, and "Other (N)" shown only when findings land there (for example AI deferrals from older work
+   orders). All three filters work together (ANDed); one visually hidden polite live region announces the count shown
+   (debounced while typing). It turns green once this version's evaluation marks "What Needs a Person" as Pass
+   ("Considered during the evaluation"). The last line counts What Needs a Person by source.
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
      anywhere on the page opens this row and pins that page.

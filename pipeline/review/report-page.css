@@ -195,12 +195,25 @@ body:has(#pdfrem-panel) .filebit {display:none}
  #pdfrem-panel .pp,#main #pdfrem-checks .pp {padding-left:12px;padding-right:12px}
  #pdfrem-panel .pp>h2,#main #pdfrem-checks .pp>h2 {margin-left:-12px;margin-right:-12px;padding:6px 12px}
 }
-/* added after option-c-revised.css: the original table and "Show" list inside "Deferred (N)" */
-#main .band .filter {margin:0 0 8px}
+/* added after option-c-revised.css: the original table, topic buttons, "Show" list and search inside "Deferred (N)" */
+#main .band .filter {display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 8px;font-size:14px}
+#main .band .filter[hidden],#main .band .topics[hidden],#main .band .defempty[hidden],#main .band .tw[hidden] {display:none}
+#main .band .filter .fctrl {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
+#main .band .filter select,#main .band .filter input[type="search"] {font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);min-height:30px;max-width:100%}
+#main .band .topics {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+#main .band .topics button {font:inherit;font-size:13px;line-height:1.3;padding:4px 10px;min-height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;text-align:left}
+#main .band .topics button:hover {background:color-mix(in srgb,var(--ink) 6%,var(--panel))}
+#main .band .topics button[data-empty="1"]:not([aria-pressed="true"]) {color:var(--muted)}
+#main .band .topics button[aria-pressed="true"] {background:var(--accent);border-color:var(--accent);color:var(--panel);font-weight:600}
+#main .band details.folded {margin-top:4px;font-size:13px;color:var(--muted)}
+#main .band details.folded summary {cursor:pointer;font-size:13px;min-height:24px;color:var(--accent)}
+#main .band details.folded ul {margin:4px 0 0;padding-left:18px;color:var(--ink)}
+#main .band .defempty {margin:6px 0 4px;font-size:14px;color:var(--muted)}
+@media(forced-colors:active){#main .band .topics button[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:Highlight}}
 #main .band .tw {margin:0}
 #main .band .bysource {border:0;margin:8px 0 0;padding:0}
 #main .band details.fold .tw {margin-top:8px}
-@media(max-width:650px){#main #issues {min-width:660px}}
+@media(max-width:650px){#main #issues {min-width:660px}#main .band .topics {gap:5px}#main .band .topics button {padding:4px 8px}}
 /* "Run Actions" and "Accessibility Evaluation" side by side at the top of #main; each box tighter. Font sizes unchanged. */
 #main .toprow {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:stretch;margin:0 0 14px}
 #main .toprow>#pdfrem-panel {max-width:none;margin:0;padding:0;display:flex;flex-direction:column}

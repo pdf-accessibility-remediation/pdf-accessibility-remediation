@@ -18,7 +18,7 @@ with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's se
 beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
 import re, unicodedata
-from lib import readorder, langtag, langreq, tablegrid
+from lib import readorder, langtag, langreq, tablegrid, topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
 KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'actual_text', 'retype', 'flatten', 'alt',
@@ -39,7 +39,7 @@ def distance(ocr, reading):
         row = new
     return row[-1]
 
-def check(wo, digest, not_sent, words_sent, order=None, tables=None):
+def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False):
     N = digest['source']['pages']
     objs = ({e['obj'] for e in digest['elements']} | {f['obj'] for f in digest['figures']} | {h['obj'] for h in digest.get('headings', [])}
             | {c['obj'] for c in digest.get('heading_candidates', [])})
@@ -99,14 +99,24 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None):
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'its image was not sent (over --max-images), so the alt was written unseen' if it.get('obj') in not_sent else None)
         deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}   # #59
         wo['alt'] = keep('alt', wo['alt'], lambda it: 'the same order marks this figure as decoration' if it.get('obj') in deco else None)
-    if 'deferrals' in wo:                       # optional "pages": PDF page integers; anything else is dropped, the deferral kept
+    if 'deferrals' in wo:                       # optional "pages": PDF page integers; "topic" (v14+): one of topics.TOPICS; deferral always kept
         for d_ in wo['deferrals'] if isinstance(wo['deferrals'], list) else []:
-            if isinstance(d_, dict) and 'pages' in d_:
+            if not isinstance(d_, dict): continue
+            if 'pages' in d_:
                 ps_ = d_['pages'] if isinstance(d_['pages'], list) else [d_['pages']]
                 good = [p for p in ps_ if page_ok(p)]
                 if len(good) != len(ps_): drop('deferrals.pages', {'what': d_.get('what'), 'pages': ps_}, 'not PDF page numbers in range')
                 if good: d_['pages'] = good
                 else: del d_['pages']
+            if check_topics:                    # review 13 P4: drop note only on v14+ replies; older replies go to "Other" silently
+                norm = topics.normalize(d_.get('topic'))
+                if norm: d_['topic'] = norm
+                else:
+                    drop('deferrals.topic', {'what': d_.get('what'), 'topic': d_.get('topic')}, 'not one of the topics')
+                    d_['topic'] = topics.OTHER
+            elif 'topic' in d_:
+                norm = topics.normalize(d_.get('topic'))
+                d_['topic'] = norm if norm else topics.OTHER
     if 'page_figures' in wo:
         pfs = {pf['page']: pf for pf in digest.get('page_figures') or []}
         wo['page_figures'] = keep('page_figures', wo['page_figures'], lambda it: 'not a page listed in page_figures' if not isinstance(it, dict) or it.get('page') not in pfs

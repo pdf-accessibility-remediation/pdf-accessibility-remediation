@@ -524,11 +524,12 @@ function stripBlock(s, inPanel) {
 function cardShown(m) {
   const el = document.querySelector('section.ship p.st');
   if (el) return el.textContent.replace(/\s+/g, ' ').replace(/^ ?Status: /, '').trim();
+  if (document.readyState === 'loading') return null;   // inline strip() runs before <section class="ship"> is parsed; DOMContentLoaded redraws
   return (m.card_status || '') + (m.card_newer ? ' · ' + m.card_newer : '');
 }
 function statusNowLine(m, card) {
   const now = (m.status || '') + (m.newer ? ' · ' + m.newer : '');
-  if (!m.status || now === card) return '';
+  if (!m.status || card === null || now === card) return '';
   return '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
 }
 // 11 (Patrick): the report's "Accessibility Evaluation" section, taken in here (the server drops it from the run page): one
@@ -1136,7 +1137,7 @@ function appSentence(key, orig, all) {
   return '';                                                       // 'lang:notdone', 'safety:notchecked': the same words in the app
 }
 // the panel is drawn while the page is still read, before the report's steps: once more when the whole page is read
-document.addEventListener('DOMContentLoaded', () => appSteps());
+document.addEventListener('DOMContentLoaded', () => { appSteps(); if (st && !WAITING) renderStrip(st); });
 function appSteps() {
   const all = [...document.querySelectorAll('p.do[data-step]')];
   all.forEach(p => {

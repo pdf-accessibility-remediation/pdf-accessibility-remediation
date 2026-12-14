@@ -644,6 +644,15 @@ The executor's own sentences, rejections and deferral reasons use the same form;
   - a `move_section` whose `before_page` is inside its own pages ("it lands inside its own pages");
   - `alt` for a figure the same order marks as decoration in `artifacts.elements` ("the same order marks this figure as decoration").
 
+### Deferral topics (`workorder_v14.md`)
+
+Each entry in `deferrals` carries a `"topic"`, one of ten fixed names (`lib/topics.py`): **OCR and Text**, **Languages**, **Headings and Contents**, **Tables and Lists**, **Reading Order**, **Figures and Alt Text**, **Links**, **Page Furniture**, **Tags and Structure**, or **Checks**. The report page uses them for the topic filter buttons under "Deferred".
+
+- `lib/workorder_check.py` normalizes case and extra whitespace to the list's spelling.
+- A missing or unknown `topic` never drops the deferral: its topic is set to `"Other"`. On replies made with `workorder_v14.md` or later, a drop note (`deferrals.topic`: "not one of the topics") is logged under "Decisions not applied"; older replies (such as `FROM=` reruns of `workorder_v8.md` or `workorder_v13.md` replies) land in `"Other"` silently so their `review.md` does not change.
+- Figure requests (`figures_v3.md`) do not ask for `topic`: `lib/figpasses.py` stamps `"Figures and Alt Text"` on their deferrals when merging. `decide.py`'s own deferrals stamp `"OCR and Text"` (unsent OCR word sheets) and `"Figures and Alt Text"` (unsent figures).
+- Automated checks, veraPDF rules and executor deferrals are mapped in `lib/topics.py` by identifier (row name, rule ID, or deferral key), never by keyword guessing.
+
 ### Figure requests
 
 A figure request's answer (a PDF with more than 100 images, see [Files](files.md)) may hold only `alt`, `page_figures`, `artifacts.elements` and `deferrals`, each for the figures that request was sent. Anything else is dropped: "a figure request may only decide alt text, decoration and deferrals for its figures", or "not one of the figures sent in figure request K".

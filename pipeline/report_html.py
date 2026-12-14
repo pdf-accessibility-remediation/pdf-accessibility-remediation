@@ -16,6 +16,7 @@ from lib import dates as D  # noqa: E402
 from lib import sections as S  # noqa: E402
 from lib import origin  # noqa: E402
 from lib import todo as TD  # noqa: E402   (#223: the "To-Do" steps)
+from lib import topics as TP  # noqa: E402   (#223: topic filters and repeating-template folds in "Deferred")
 from lib.titles import title_case as TC  # noqa: E402   (headings, toggles, column headers, card titles: Title Case)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -766,16 +767,43 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     if considered: B.append(f'<p class="considered">✓ {E(looked)}</p>')
     elif looked: B.append(f'<p class="considered">{E(looked[0].upper() + looked[1:])}</p>')
     if rest:                                                  # 11 (Patrick): the findings shown, never folded
+        frows = TP.fold_issues(rest)                          # proposal 12 + P3/P6: repeating executor templates fold, counting findings
         kinds = [k for k in KIND if any(x['kind'] == k for x in rest)]
+        t_counts = {t: sum(r['count'] for r in frows if r['topic'] == t) for t in TP.TOPICS}
+        other_n = sum(r['count'] for r in frows if r['topic'] == TP.OTHER)
+        # P7: visual order and Tab order match; source + search first (as in My Workspace), then the topic row
+        ctrl = []
         if len(kinds) > 1:
-            B.append(f'<div class="filter" hidden id="filterbox"><label for="kind">Show </label><select id="kind"><option value="">All sources ({len(rest)})</option>'
-                     + ''.join(f'<option value="{k}">{E(KIND[k])} ({sum(1 for x in rest if x["kind"] == k)})</option>' for k in kinds)
-                     + '</select> <span id="shown" class="vh" aria-live="polite"></span></div>')   # Patrick's item 3 (07): heard, not shown
-        B.append('<div class="tw"><table id="issues"><tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
-        for x in rest:
-            B.append(f'<tr data-kind="{x["kind"]}"><td>{E(x["text"])}</td><td><span class="tag {x["kind"]}">{E(KIND[x["kind"]])}</span></td>'
-                     f'<td>{page_links(E(x["pages_text"])) or "see the details"}</td><td class="nw">{link_of(x)}</td></tr>')
-        B.append('</table></div>')
+            ctrl.append(f'<span class="fctrl"><label for="kind">Show</label> <select id="kind"><option value="" data-label="All sources">All sources ({len(rest)})</option>'
+                        + ''.join(f'<option value="{k}" data-label="{E(KIND[k])}">{E(KIND[k])} ({sum(1 for x in rest if x["kind"] == k)})</option>' for k in kinds)
+                        + '</select></span>')
+        ctrl.append('<span class="fctrl"><label for="defq">Search Deferred</label> <input type="search" id="defq"></span>')
+        B.append('<div class="filter" hidden id="filterbox">' + ' '.join(ctrl) + ' <span id="shown" class="vh" aria-live="polite"></span></div>')   # Patrick's item 3 (07) + P7: one live region
+        tbtns = [f'<button type="button" aria-pressed="true" data-topic="" data-label="All">All ({len(rest)})</button>']
+        for t_ in TP.TOPICS:
+            c_ = t_counts[t_]
+            tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[t_]}" data-label="{E(t_)}"'
+                         + (' data-empty="1"' if c_ == 0 else '') + f'>{E(t_)} ({c_})</button>')
+        if other_n:
+            tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[TP.OTHER]}" data-label="{TP.OTHER}">{TP.OTHER} ({other_n})</button>')
+        B.append('<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' + ''.join(tbtns) + '</div>')
+        def fold_link(r):
+            w = r['where'] or {'anchor': 'deferred-by-the-executor'}
+            hb = by_anchor.get(w['anchor'])
+            hn = re.match(r'(\d+)\. ', hb['title']) if hb else None
+            return (f'<a href="#{E(hb["anchor"] if hb else w["anchor"])}">Details{" in Section " + hn.group(1) if hn else ""}'
+                    f'<span class="vh">: {E(r["text"])}' + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
+        B.append('<div class="tw" id="isswrap"><table id="issues"><tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
+        for r in frows:
+            slug = TP.SLUGS.get(r['topic'], TP.SLUGS[TP.OTHER])
+            ptxt = (G.pages_text(r['pages'], labels) if r['pages'] else '') if r['folded'] else r['first']['pages_text']
+            fold_h = (f'<details class="folded"><summary>Show the {len(r["originals"])}</summary><ul>'
+                      + ''.join(f'<li>{E(o)}</li>' for o in r['originals']) + '</ul></details>') if r['folded'] else ''
+            lnk = fold_link(r) if r['folded'] else link_of(r['first'])
+            B.append(f'<tr data-kind="{r["kind"]}" data-topic="{slug}" data-count="{r["count"]}">'
+                     f'<td>{E(r["text"])}{fold_h}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span></td>'
+                     f'<td>{page_links(E(ptxt)) or "see the details"}</td><td class="nw">{lnk}</td></tr>')
+        B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')
     by_src = [f'{np_["ai_deferrals"]:,} deferred by the AI', f'{np_["executor_deferrals"]:,} deferred by the executor',
               f'{np_["check_rows"]:,} automated check{"" if np_["check_rows"] == 1 else "s"} (including safety failures and shipment conditions)']
@@ -864,14 +892,94 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     });
   }
   fitTables(); window.addEventListener('resize', fitTables); document.addEventListener('toggle', fitTables, true);
-  var t = document.getElementById('issues'), box = document.getElementById('filterbox');
-  if (t && box) {
-    box.hidden = false; var sel = document.getElementById('kind'), shown = document.getElementById('shown');
-    sel.addEventListener('change', function () {
-      var n = 0; Array.prototype.forEach.call(t.querySelectorAll('tr[data-kind]'), function (r) {
-        var on = !sel.value || r.getAttribute('data-kind') === sel.value; r.hidden = !on; if (on) n++; });
-      shown.textContent = n + (n === 1 ? ' finding' : ' findings') + ' shown';
+  var t = document.getElementById('issues'), box = document.getElementById('filterbox'), tbox = document.getElementById('topicbox');
+  if (t && (box || tbox)) {
+    if (box) box.hidden = false;
+    if (tbox) tbox.hidden = false;
+    var sel = document.getElementById('kind'), q = document.getElementById('defq'), shown = document.getElementById('shown'),
+        empty = document.getElementById('defempty'), wrap = document.getElementById('isswrap');
+    var rows = Array.prototype.slice.call(t.querySelectorAll('tr[data-kind]'));
+    var curTopic = '', curTopicLabel = '', qTimer = null;
+    function rowCount(r) { return parseInt(r.getAttribute('data-count') || '1', 10) || 1; }
+    function rowText(r) {
+      return ((r.cells[0] ? r.cells[0].textContent : '') + ' ' + (r.cells[2] ? r.cells[2].textContent : '')).toLowerCase();
+    }
+    function visibleText(r) {
+      var c = r.cells[0] ? r.cells[0].cloneNode(true) : null;
+      if (c) Array.prototype.forEach.call(c.querySelectorAll('details.folded ul'), function (u) { u.remove(); });
+      return ((c ? c.textContent : '') + ' ' + (r.cells[2] ? r.cells[2].textContent : '')).toLowerCase();
+    }
+    function emptyMsg(tp, src, v) {
+      if (tp && src && v) return 'No findings for this topic and source matching this search.';
+      if (tp && src) return 'No findings for this topic and source.';
+      if (tp && v) return 'No findings for this topic matching this search.';
+      if (src && v) return 'No findings from this source matching this search.';
+      if (tp) return 'No findings for this topic.';
+      if (src) return 'No findings from this source.';
+      return 'No findings match this search.';
+    }
+    function updateSources() {
+      if (!sel) return;
+      Array.prototype.forEach.call(sel.options, function (opt) {
+        var k = opt.value, n = 0;
+        rows.forEach(function (r) {
+          if ((!curTopic || r.getAttribute('data-topic') === curTopic) && (!k || r.getAttribute('data-kind') === k)) n += rowCount(r);
+        });
+        opt.textContent = (opt.getAttribute('data-label') || opt.textContent) + ' (' + n + ')';
+      });
+    }
+    function applyFilter(announce, debounce) {
+      var src = sel ? sel.value : '', v = q ? q.value.trim().toLowerCase() : '', n = 0;
+      rows.forEach(function (r) {
+        var okT = !curTopic || r.getAttribute('data-topic') === curTopic;
+        var okK = !src || r.getAttribute('data-kind') === src;
+        var okQ = !v || rowText(r).indexOf(v) >= 0;
+        var on = okT && okK && okQ;
+        r.hidden = !on;
+        var fold = r.querySelector('details.folded');
+        if (fold) {
+          if (on && v && visibleText(r).indexOf(v) < 0) {
+            var ul = fold.querySelector('ul');
+            if (ul && ul.textContent.toLowerCase().indexOf(v) >= 0 && !fold.open) {
+              fold.open = true; fold.setAttribute('data-auto', '1');
+            }
+          } else if (!v && fold.getAttribute('data-auto') === '1') {
+            fold.open = false; fold.removeAttribute('data-auto');
+          }
+        }
+        if (on) n += rowCount(r);
+      });
+      if (empty && wrap) {
+        if (n === 0) { empty.textContent = emptyMsg(curTopic, src, v); empty.hidden = false; wrap.hidden = true; }
+        else { empty.hidden = true; wrap.hidden = false; }
+      }
+      fitTables();
+      if (!announce || !shown) return;
+      var parts = [];
+      if (curTopicLabel) parts.push(curTopicLabel);
+      if (sel && src) parts.push(sel.options[sel.selectedIndex].getAttribute('data-label') || src);
+      if (v) parts.push('search "' + q.value.trim() + '"');
+      var msg = n + (n === 1 ? ' finding' : ' findings') + ' shown' + (parts.length ? ': ' + parts.join(', ') : '');
+      clearTimeout(qTimer);
+      if (debounce) qTimer = setTimeout(function () { shown.textContent = msg; }, 350);
+      else shown.textContent = msg;
+    }
+    Array.prototype.forEach.call(t.querySelectorAll('details.folded > summary'), function (sm) {
+      sm.addEventListener('click', function () { sm.parentNode.removeAttribute('data-auto'); });
     });
+    if (tbox) {
+      var btns = Array.prototype.slice.call(tbox.querySelectorAll('button[data-topic]'));
+      btns.forEach(function (b) {
+        b.addEventListener('click', function () {
+          btns.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+          curTopic = b.getAttribute('data-topic') || '';
+          curTopicLabel = curTopic ? (b.getAttribute('data-label') || '') : '';
+          updateSources(); applyFilter(true, false);
+        });
+      });
+    }
+    if (sel) sel.addEventListener('change', function () { applyFilter(true, false); });
+    if (q) q.addEventListener('input', function () { applyFilter(true, true); });
   }
   // the page strip: one Tab stop. Hover and the arrow keys preview a page; a click or Enter pins it (its details stay, and
   // while pinned, a preview shows on its own line below); clicking the pinned cell, clicking outside the strip, or Escape unpins

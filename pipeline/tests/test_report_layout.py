@@ -55,7 +55,7 @@ def test_the_intro_says_all_are_deferred_and_deferred_has_no_extra_sentence(tmp_
     assert 'These are not tied to one requirement' not in h
     src = read(HERE, '..', 'report_html.py')
     assert '<span id="shown" class="vh" aria-live="polite"></span>' in src
-    assert "shown.textContent = n + (n === 1 ? ' finding' : ' findings') + ' shown';" in src
+    assert "var msg = n + (n === 1 ? ' finding' : ' findings') + ' shown' + (parts.length ? ': ' + parts.join(', ') : '');" in src
 
 def test_the_failed_step_has_its_line_and_the_five_checks_under_it(tmp_path):
     """review 06 R1: "Failed check: …" on the grey line, then the step, then "The 5 Safety Checks" folded open under it."""
@@ -266,6 +266,177 @@ def test_the_app_names_only_the_buttons_it_shows():
     assert 'select "Download the Record (ZIP)" under "Available Downloads"' in js
     assert "? 'select \"Bring Back an Edited PDF\" under \"Run Actions\".' : 'bring the edited PDF back to this run.');" in js
     assert "appSentence(p.dataset.step, p.dataset.orig, all) || p.dataset.orig" in js
-    assert "document.addEventListener('DOMContentLoaded', () => appSteps());" in js
+    assert "document.addEventListener('DOMContentLoaded', () => { appSteps(); if (st && !WAITING) renderStrip(st); });" in js
     for k in TD.STANDALONE:                                          # every key the page writes has a case or a same-words note
         assert f"'{k}'" in js
+
+# ---------------------------------------------------------------- Deferred topic buttons, search and folds (#223 proposal 12 + review 13 P3/P6/P7/P8)
+def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
+    from lib import topics as TP, sections as S
+    R = tmp_path / 'run'; R.mkdir()
+    rec_ = {'document': {'file': 'b.pdf', 'pages': 10},
+            'workorder': {'deferrals': [{'what': 'Check the heading levels', 'topic': 'Headings and Contents', 'pages': [2]},
+                                        {'what': 'Legacy deferral without topic', 'pages': [3]}]},
+            'apply': {'deferred': [{'what': f'text rule "rh {i}" matched no text on PDF {i + 1}', 'page': i + 1} for i in range(3)]},
+            'sections': [{'title': 'Automated Checks', 'level': 2, 'anchor': 'automated-checks', 'key': 'automated-checks', 'items': []},
+                         {'title': '1. Deferred by the executor', 'level': 3, 'anchor': '1-deferred-by-the-executor', 'key': 'deferred-by-the-executor', 'items': []},
+                         {'title': '2. Deferred by the AI', 'level': 3, 'anchor': '2-deferred-by-the-ai', 'key': 'deferred-by-the-ai', 'items': []}],
+            'sections_version': S.VERSION}
+    (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
+    (R / 'review.md').write_text('# b\n\n## Automated Checks\n', encoding='utf-8')
+    out = tmp_path / 'page.html'
+    H.review_html(str(R), out=str(out))
+    h = out.read_text(encoding='utf-8')
+    assert '<h2 id="other-h">Deferred (5)</h2>' in h                 # P6: 3 folded text rules + 2 AI = 5 findings
+    assert '<label for="defq">Search Deferred</label> <input type="search" id="defq">' in h
+    assert '<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' in h
+    assert 'aria-pressed="true" data-topic="" data-label="All">All (5)</button>' in h
+    for t_ in TP.TOPICS:                                             # all 10 always shown, with (0) when empty
+        assert f'data-topic="{TP.SLUGS[t_]}"' in h and f'>{t_} (' in h
+    assert '>Page Furniture (3)</button>' in h and '>Headings and Contents (1)</button>' in h and '>Links (0)</button>' in h
+    assert '>Other (1)</button>' in h                                # shown because 1 legacy deferral landed there
+    assert '3 text rules matched no text<details class="folded"><summary>Show the 3</summary><ul>' in h
+    assert 'data-count="3"' in h and 'disabled' not in h.split('<select id="kind">')[1].split('</select>')[0]
+    assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only
+    # Without any "Other" findings, the Other button is not drawn
+    rec_['workorder']['deferrals'].pop()
+    (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
+    H.review_html(str(R), out=str(out))
+    h2 = out.read_text(encoding='utf-8')
+    assert 'data-topic="other"' not in h2 and 'All (4)</button>' in h2
+
+def test_deferred_filter_js_buttons_dropdown_search_and_auto_open(tmp_path):
+    """Run report_html.py's own Deferred filter JS in node/jsc: empty topic, ANDing, counts, debounced search, auto-open fold."""
+    import subprocess
+    from test_dates import js_runner, js_file_cmd
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    src = read(HERE, '..', 'report_html.py')
+    a = src.index("  var t = document.getElementById('issues')"); b = src.index("  // the page strip:", a)
+    snippet = src[a:b]
+    harness = r"""
+var timers = [], nextId = 1;
+function setTimeout(fn, ms) { var id = nextId++; timers.push({id: id, fn: fn, ms: ms}); return id; }
+function clearTimeout(id) { timers = timers.filter(function (x) { return x.id !== id; }); }
+function flushTimers() { var t = timers.slice(); timers = []; t.forEach(function (x) { x.fn(); }); }
+function fitTables() {}
+function makeEl(tag, attrs, text) {
+  var listeners = {};
+  var el = {
+    tagName: tag.toUpperCase(), attrs: Object.assign({}, attrs || {}), hidden: false, open: false, value: '', textContent: text || '',
+    children: [], cells: [], options: [], selectedIndex: 0, parentNode: null,
+    getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
+    setAttribute: function (k, v) { this.attrs[k] = String(v); },
+    removeAttribute: function (k) { delete this.attrs[k]; },
+    addEventListener: function (ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    fire: function (ev) { (listeners[ev] || []).forEach(function (fn) { fn(); }); },
+    querySelector: function (sel) { return this.querySelectorAll(sel)[0] || null; },
+    querySelectorAll: function (sel) {
+      var out = [];
+      function walk(n) {
+        (n.children || []).forEach(function (c) {
+          if ((sel === 'tr[data-kind]' && c.tagName === 'TR' && c.getAttribute('data-kind')) ||
+              (sel === 'button[data-topic]' && c.tagName === 'BUTTON' && c.getAttribute('data-topic') !== null) ||
+              (sel === 'details.folded' && c.tagName === 'DETAILS') ||
+              (sel === 'details.folded > summary' && c.tagName === 'SUMMARY') ||
+              (sel === 'details.folded ul' && c.tagName === 'UL') ||
+              (sel === 'ul' && c.tagName === 'UL')) out.push(c);
+          walk(c);
+        });
+      }
+      walk(this); return out;
+    },
+    cloneNode: function () {
+      var cp = makeEl(this.tagName, this.attrs, this._txt);
+      cp.children = this.children.map(function (c) { var cc = c.cloneNode(true); cc.parentNode = cp; return cc; });
+      return cp;
+    },
+    remove: function () {
+      if (this.parentNode) {
+        var i = this.parentNode.children.indexOf(this);
+        if (i >= 0) this.parentNode.children.splice(i, 1);
+      }
+    }
+  };
+  Object.defineProperty(el, 'textContent', {
+    get: function () {
+      if (!this.children.length) return this._txt || '';
+      return (this._txt || '') + this.children.map(function (c) { return c.textContent; }).join('');
+    },
+    set: function (v) { this._txt = String(v); }
+  });
+  el._txt = text || '';
+  return el;
+}
+function mkRow(kind, topic, count, summary, originals, pages) {
+  var tr = makeEl('tr', {'data-kind': kind, 'data-topic': topic, 'data-count': String(count)});
+  var td0 = makeEl('td', {}, summary);
+  if (originals) {
+    var det = makeEl('details', {'class': 'folded'});
+    var sm = makeEl('summary', {}, 'Show the ' + originals.length); sm.parentNode = det;
+    var ul = makeEl('ul', {}, ''); ul.parentNode = det;
+    originals.forEach(function (o) { var li = makeEl('li', {}, o); li.parentNode = ul; ul.children.push(li); });
+    det.children.push(sm, ul); det.parentNode = td0; td0.children.push(det);
+  }
+  var td1 = makeEl('td', {}, kind), td2 = makeEl('td', {}, pages), td3 = makeEl('td', {}, 'Details');
+  tr.cells = [td0, td1, td2, td3]; tr.children = [td0, td1, td2, td3];
+  return tr;
+}
+var issues = makeEl('table', {id: 'issues'});
+var r1 = mkRow('executor', 'furniture', 3, '3 text rules matched no text', ['text rule "rh: UniqueWord" matched no text on PDF 2', 'text rule "rh: B" matched no text on PDF 3', 'text rule "rh: C" matched no text on PDF 4'], 'PDF 2–4');
+var r2 = mkRow('ai', 'headings', 1, 'Check heading levels', null, 'PDF 5');
+issues.children = [r1, r2];
+var filterbox = makeEl('div', {id: 'filterbox'}); filterbox.hidden = true;
+var topicbox = makeEl('div', {id: 'topicbox'}); topicbox.hidden = true;
+var bAll = makeEl('button', {'data-topic': '', 'data-label': 'All', 'aria-pressed': 'true'}, 'All (4)');
+var bFurn = makeEl('button', {'data-topic': 'furniture', 'data-label': 'Page Furniture', 'aria-pressed': 'false'}, 'Page Furniture (3)');
+var bLinks = makeEl('button', {'data-topic': 'links', 'data-label': 'Links', 'aria-pressed': 'false'}, 'Links (0)');
+topicbox.children = [bAll, bFurn, bLinks];
+var sel = makeEl('select', {id: 'kind'});
+var oAll = makeEl('option', {'data-label': 'All sources'}, 'All sources (4)'); oAll.value = '';
+var oEx = makeEl('option', {'data-label': 'Deferred by the executor'}, 'Deferred by the executor (3)'); oEx.value = 'executor';
+var oAi = makeEl('option', {'data-label': 'Deferred by the AI'}, 'Deferred by the AI (1)'); oAi.value = 'ai';
+sel.options = [oAll, oEx, oAi]; sel.value = ''; sel.selectedIndex = 0;
+var q = makeEl('input', {id: 'defq'}); q.value = '';
+var shown = makeEl('span', {id: 'shown'});
+var empty = makeEl('p', {id: 'defempty'}); empty.hidden = true;
+var wrap = makeEl('div', {id: 'isswrap'});
+var byId = {issues: issues, filterbox: filterbox, topicbox: topicbox, kind: sel, defq: q, shown: shown, defempty: empty, isswrap: wrap};
+var document = {getElementById: function (id) { return byId[id] || null; }};
+""" + snippet + r"""
+var res = {};
+// 1. Press empty topic "Links (0)"
+bLinks.fire('click');
+res.emptyTopic = {pressed: bLinks.getAttribute('aria-pressed'), allPressed: bAll.getAttribute('aria-pressed'),
+  emptyHidden: empty.hidden, emptyText: empty.textContent, wrapHidden: wrap.hidden,
+  optAll: oAll.textContent, optEx: oEx.textContent, optAi: oAi.textContent, shown: shown.textContent};
+// 2. Press "Page Furniture (3)" -> counts findings (3), AI option enabled with (0)
+bFurn.fire('click');
+res.furn = {shown: shown.textContent, optEx: oEx.textContent, optAi: oAi.textContent, r1Hidden: r1.hidden, r2Hidden: r2.hidden};
+// 3. AND with source "Deferred by the AI" -> 0 findings
+sel.value = 'ai'; sel.selectedIndex = 2; sel.fire('change');
+res.furnAi = {emptyText: empty.textContent, wrapHidden: wrap.hidden, shown: shown.textContent};
+// 4. Reset to All + All sources, search for word only in hidden original -> fold opens, announcement debounced
+sel.value = ''; sel.selectedIndex = 0; bAll.fire('click');
+q.value = 'UniqueWord'; q.fire('input');
+res.searchBeforeTimer = {r1Hidden: r1.hidden, r2Hidden: r2.hidden, foldOpen: r1.querySelector('details.folded').open, shownBefore: shown.textContent, pendingTimers: timers.length};
+flushTimers();
+res.searchAfterTimer = {shownAfter: shown.textContent};
+// 5. Clear search -> auto-opened fold closes
+q.value = ''; q.fire('input'); flushTimers();
+res.cleared = {foldOpen: r1.querySelector('details.folded').open, r2Hidden: r2.hidden, shown: shown.textContent};
+(typeof print === 'function' ? print : console.log)(JSON.stringify(res));
+"""
+    out = subprocess.run(js_file_cmd(harness, tmp_path), capture_output=True, text=True, timeout=60, check=True).stdout
+    r = json.loads(out)
+    assert r['emptyTopic'] == {'pressed': 'true', 'allPressed': 'false', 'emptyHidden': False, 'emptyText': 'No findings for this topic.',
+                               'wrapHidden': True, 'optAll': 'All sources (0)', 'optEx': 'Deferred by the executor (0)',
+                               'optAi': 'Deferred by the AI (0)', 'shown': '0 findings shown: Links'}
+    assert r['furn'] == {'shown': '3 findings shown: Page Furniture', 'optEx': 'Deferred by the executor (3)',
+                         'optAi': 'Deferred by the AI (0)', 'r1Hidden': False, 'r2Hidden': True}
+    assert r['furnAi'] == {'emptyText': 'No findings for this topic and source.', 'wrapHidden': True,
+                           'shown': '0 findings shown: Page Furniture, Deferred by the AI'}
+    assert r['searchBeforeTimer']['r1Hidden'] is False and r['searchBeforeTimer']['r2Hidden'] is True
+    assert r['searchBeforeTimer']['foldOpen'] is True and r['searchBeforeTimer']['pendingTimers'] == 1
+    assert r['searchBeforeTimer']['shownBefore'] == '4 findings shown'   # debounced: not overwritten yet
+    assert r['searchAfterTimer']['shownAfter'] == '3 findings shown: search "UniqueWord"'
+    assert r['cleared'] == {'foldOpen': False, 'r2Hidden': False, 'shown': '4 findings shown'}

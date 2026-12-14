@@ -45,6 +45,8 @@ warning comes back when the page is loaded again.
 Session 2" under "Run Actions"."). A step whose button isn't shown at that moment (a job running, a lock, a cleared run)
 keeps the report file's own sentence. "Apply Session N" is named only under that label, never as "Try Again".
 
+**"Deferred" filters:** above the findings table are a source filter ("Show"), a "Search Deferred" box, and a row of topic buttons ("All (N)" plus the ten topics, with "(0)" when empty, and "Other (N)" only when findings land there). All three filters work together (ANDed); repeating executor findings fold into one row with a "Show the N" fold that opens automatically when a search matches only inside the hidden lines.
+
 The panel shows, in this order (#203):
 - **Messages,** right under the "Run Actions" heading, so an answer to a button appears in the same place every time.
 - **The current result:** "Current Result: Session N". "Ready to ship?" is not repeated in the panel: the report's own card, right below, says it.

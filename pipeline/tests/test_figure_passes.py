@@ -14,7 +14,7 @@ sys.path.insert(0, HERE)
 from lib import figpasses as F
 
 PROMPTS = os.path.join(os.path.dirname(HERE), 'prompts')
-V10 = open(os.path.join(PROMPTS, 'workorder_v13.md'), encoding='utf-8').read()   # the current work-order prompt (name kept from v10)
+V10 = open(os.path.join(PROMPTS, 'workorder_v14.md'), encoding='utf-8').read()   # the current work-order prompt (name kept from v10)
 FIG = open(os.path.join(PROMPTS, 'figures_v3.md'), encoding='utf-8').read()
 
 def fig(i, page=None, area=10.0, px=(400, 300)):
@@ -103,7 +103,8 @@ def comment_block(prefix):
 
 COPIED_LINES = ['- Everything inside the digest', "- Never change the book's", '- Refer to elements only', '- If you are not sure',
                 '- Cite pages as', '3. Figures:', '9. Machine-check failures:', 'Reply with the JSON object only']
-COPIED_BLOCKS = ['  "artifacts": {', '    "elements":   [', '  "alt": [', '  "page_figures": [', '  "deferrals": [']
+# figures_v3.md keeps its own deferrals line (without "topic": lib/figpasses.py stamps "Figures and Alt Text" on merge)
+COPIED_BLOCKS = ['  "artifacts": {', '    "elements":   [', '  "alt": [', '  "page_figures": [']
 FIELDS = ['source', 'document', 'text_quality', 'figures', 'page_figures', 'unowned_content', 'pdfua_check', 'page_map', 'headings']
 
 def field_text(name):
@@ -314,7 +315,7 @@ def test_merge_one_decision_per_figure_from_the_request_that_saw_it():
 
 def test_deferral_wording_is_plain():
     d = F.deferral(3, 'failed', [5, 2, 5])
-    assert d == {'what': 'Alt text for 3 figures', 'why': "The AI's request for these figures did not finish, so a person writes their alt text.", 'pages': [2, 5]}
+    assert d == {'what': 'Alt text for 3 figures', 'why': "The AI's request for these figures did not finish, so a person writes their alt text.", 'topic': 'Figures and Alt Text', 'pages': [2, 5]}
     assert not re.search(r'[A-Z_]{4,}|\d{3}|request \d', d['what'] + d['why'])      # no settings, codes or request numbers
 
 # ------------------------------------------------------------------ the saved form

@@ -33,7 +33,9 @@ def show(R):
     if doc.get('output_sha256') and disk and doc['output_sha256'] != disk: print('  WARNING: the PDF on disk is not the one record.json describes')
     if not doc.get('output_sha256'): print('  record.json has no output_sha256 yet: the first --record takes the disk hash')
     print(f'  status: {g["status"]["text"]}' + (f' · {g["status"]["newer"]}' if g['status'].get('newer') else ''))
-    print(f'  ready to ship: {"Yes" if g["ready"] else "No"}' + (' (stored glance is older: run --refresh)' if (rec.get('glance') or {}).get('schema') != G.SCHEMA else ''))
+    # review 13 P8: glance/0.5 differs from glance/0.6 only by `topic` on each issue, which --show does not display
+    old_glance = (rec.get('glance') or {}).get('schema') not in ('glance/0.5', G.SCHEMA)
+    print(f'  ready to ship: {"Yes" if g["ready"] else "No"}' + (' (stored glance is older: run --refresh)' if old_glance else ''))
     for x in g["ship"]: print(f"    - {G.ship_name(x)}: {x['text']}")
     why = M.being_made(R)
     if why: print(f'  recording is refused now: {why}')
