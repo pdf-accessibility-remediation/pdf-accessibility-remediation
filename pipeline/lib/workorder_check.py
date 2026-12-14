@@ -18,7 +18,8 @@ with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's se
 beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
 import re, unicodedata
-from lib import readorder, langtag, langreq, tablegrid, topics
+from lib import readorder, langtag, langreq, tablegrid
+from lib import topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
 KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'actual_text', 'retype', 'flatten', 'alt',

@@ -317,5 +317,5 @@ def test_figpasses_and_decide_deferrals_carry_fixed_topics(tmp_path):
         topic_drops = [d for d in val['dropped'] if d['where'] == 'deferrals.topic']
         assert len(topic_drops) == expect_drops
     # decide.py's own deferrals carry fixed topics
-    src = open(os.path.join(here, 'decide.py'), encoding='utf-8').read()
+    with open(os.path.join(here, 'decide.py'), encoding='utf-8') as f: src = f.read()
     assert "'topic': 'OCR and Text'" in src and "'topic': 'Figures and Alt Text'" in src

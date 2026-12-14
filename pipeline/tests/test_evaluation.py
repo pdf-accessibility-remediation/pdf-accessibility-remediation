@@ -97,16 +97,19 @@ def test_review_html_folds_review_md_section_only_while_nothing_is_recorded(tmp_
     assert "if (b.hasAttribute('data-html')) { var h = d.querySelector('h2'); h.tabIndex = -1; h.focus(); }" in h   # focus: the heading
     assert '<textarea' not in h.split('id="mc-h"')[1].split('</section>')[0] and '<div class="mcfull"><p>Checked By: Kim</p><div class="tw"><table>' in h   # a read-only table
 
+def _read(path):
+    with open(path, encoding='utf-8') as f: return f.read()
+
 def test_the_app_box_takes_in_the_evaluation_section(tmp_path):
     """11 (Patrick): the run page's evaluation box draws the report's section, one line per part with "View Full Results"
     (Fails' notes in it), then the shipments; the app drops the section from the run page, review.html keeps it."""
     from webapp import manualpage as MP, server as W
     R = make_run(tmp_path, True)
-    rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    rec = json.loads(_read(os.path.join(R, 'record.json')))
     assert MP.results_data(R, rec) is None                                         # nothing recorded: the box as before
     fail_key = REL.CHECKLIST['pac'][0]['key']
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], **{fail_key: {'result': 'fail', 'note': 'two <b> left'}})), say=lambda *a: None, batch=False)
-    rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    rec = json.loads(_read(os.path.join(R, 'record.json')))
     r = MP.results_data(R, rec)
     pac, sr = r['parts']
     assert pac['name'] == 'PAC 2026' and pac['words'].startswith('Completed by Kim on ') and pac['words'].endswith(' items · 1 issue noted')
@@ -119,12 +122,12 @@ def test_the_app_box_takes_in_the_evaluation_section(tmp_path):
     core.save(os.path.join(R, 'release', 'shipped.json'), shipped)
     assert MP.results_data(R, rec)['ships'] == ['Shipment 1 by Lee on November 2, 2026',
                                                  'Shipment 2 by Kim on November 3, 2026, withdrawn by Ann on November 4, 2026: wrong file']
-    h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
+    h = _read(os.path.join(R, 'review.html'))
     assert W.RESULTS in h                                                          # review.html (and the record ZIP) keep it
     out = W.without_results(h)
     assert 'id="mc-h"' not in out and 'aria-labelledby="other-h"' in out and 'aria-labelledby="ship-h"' in out
     assert out == h[:h.find(W.RESULTS)] + h[h.find('</section>', h.find(W.RESULTS)) + len('</section>'):] and W.without_results(out) == out
-    js = open(os.path.join(os.path.dirname(MP.__file__), 'panel.js'), encoding='utf-8').read()
+    js = _read(os.path.join(os.path.dirname(MP.__file__), 'panel.js'))
     assert "h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';" in js   # "Mark as Shipped" under the downloads
     assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
     assert "boxMsg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);" in js and "msg('Marked as shipped" not in js
@@ -134,7 +137,7 @@ def status_now(tmp_path, m, page, ready_state='complete'):
     "Status:" line as the browser's textContent reads it) standing in for the document; None for a page with no card."""
     import html as _h, subprocess
     from test_dates import js_file_cmd
-    t = open(os.path.join(os.path.dirname(H.__file__), 'webapp', 'panel.js'), encoding='utf-8').read()
+    t = _read(os.path.join(os.path.dirname(H.__file__), 'webapp', 'panel.js'))
     a = t.index('function cardShown(m) {'); b = t.index('\n// 11 (Patrick): the report', a)
     c = re.search(r'<section class="ship[^"]*" aria-labelledby="ship-h">.*?(<p class="st">(.*?)</p>)', page or '', re.S)
     el = json.dumps({'textContent': _h.unescape(re.sub(r'<[^>]+>', '', c.group(2)))}) if c and c.group(1) else 'null'
@@ -149,10 +152,10 @@ def test_status_now_compares_with_the_card_on_the_page(tmp_path):
     from webapp import manualpage as MP, pages as PG
     R = make_run(tmp_path, True)
     M.record(R, 'pac', PAC, say=lambda *a: None, batch=False)
-    stored = open(os.path.join(R, 'review.html'), encoding='utf-8').read()          # the page as written before the next record
+    stored = _read(os.path.join(R, 'review.html'))                                  # the page as written before the next record
     fk = REL.CHECKLIST['screen_reader'][0]['key']
     M.record(R, 'screen_reader', dict(SR, items=dict(SR['items'], **{fk: {'result': 'fail', 'note': 'x'}})), say=lambda *a: None, batch=False)
-    rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    rec = json.loads(_read(os.path.join(R, 'record.json')))
     rec['glance']['status'] = dict(rec['glance']['status'], text='Not Ready')      # the record's stored status, from before
     core.save(os.path.join(R, 'record.json'), rec)
     m = MP.strip(R, rec)
@@ -170,7 +173,7 @@ def test_status_now_compares_with_the_card_on_the_page(tmp_path):
 def test_with_strip_finds_the_card_after_the_section_is_gone():
     """review 13 N1: with_strip removes the evaluation section before it looks for the card."""
     from webapp import server as W
-    src = open(W.__file__, encoding='utf-8').read()
+    src = _read(W.__file__)
     body = src[src.index('def with_strip('):src.index('PANEL_HEAD =')]
     assert body.index('served = without_results(page)') < body.index('i = served.find(SHIP_CARD)')
     card = '<section class="ship" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2></section>'
@@ -181,7 +184,7 @@ def test_with_strip_finds_the_card_after_the_section_is_gone():
 def test_ready_to_ship_and_deferred_show_their_lists_open():
     """11 (Patrick): "All N requirements met" is a plain line above the list (no fold; the five checks keep theirs), and
     "Deferred" never folds its findings."""
-    src = open(H.__file__, encoding='utf-8').read()
+    src = _read(H.__file__)
     assert 'details class="fold allmet"' not in src and '<p class="tally allmet"><span aria-hidden="true">✓ </span>All {len(met)} requirements met</p>' in src
     assert 'Finding{"" if len(rest) == 1 else "s"}</summary>' not in src
 

@@ -14,8 +14,8 @@ sys.path.insert(0, HERE)
 from lib import figpasses as F
 
 PROMPTS = os.path.join(os.path.dirname(HERE), 'prompts')
-V10 = open(os.path.join(PROMPTS, 'workorder_v14.md'), encoding='utf-8').read()   # the current work-order prompt (name kept from v10)
-FIG = open(os.path.join(PROMPTS, 'figures_v3.md'), encoding='utf-8').read()
+with open(os.path.join(PROMPTS, 'workorder_v14.md'), encoding='utf-8') as _f: V10 = _f.read()   # the current work-order prompt (name kept from v10)
+with open(os.path.join(PROMPTS, 'figures_v3.md'), encoding='utf-8') as _f: FIG = _f.read()
 
 def fig(i, page=None, area=10.0, px=(400, 300)):
     return {'obj': f'{1000 + i} 0', 'page': page or (i // 2 + 1), 'label': str(page or (i // 2 + 1)), 'alt': None, 'single_run': True,

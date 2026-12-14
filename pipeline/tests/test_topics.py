@@ -47,9 +47,12 @@ def _row_tuples(expr):
     elif isinstance(expr, ast.IfExp):
         yield from _row_tuples(expr.body); yield from _row_tuples(expr.orelse)
 
+def _read(path):
+    with open(path, encoding='utf-8') as f: return f.read()
+
 def test_every_report_check_row_has_a_named_topic():
     """Every check row name in report.py's intake_rows() and checks list resolves in strict mode (no catch-all)."""
-    src = open(os.path.join(HERE, 'report.py'), encoding='utf-8').read()
+    src = _read(os.path.join(HERE, 'report.py'))
     tree = ast.parse(src)
     names = []
     def take(t):
@@ -76,7 +79,7 @@ def test_every_report_check_row_has_a_named_topic():
 def test_every_apply_deferred_append_has_a_named_topic():
     """Every log['deferred'].append({'what': ...}) call site in apply.py resolves in strict mode (plain and grouped)."""
     from lib import scripts
-    src = open(os.path.join(HERE, 'apply.py'), encoding='utf-8').read()
+    src = _read(os.path.join(HERE, 'apply.py'))
     tree = ast.parse(src)
     sites = []
     for node in ast.walk(tree):
@@ -104,7 +107,7 @@ def test_every_apply_deferred_append_has_a_named_topic():
 
 def test_every_verapdf_wcag_rule_has_a_named_topic():
     """Every scope=wcag rule in verapdf/rules.json resolves in strict mode."""
-    rules = json.load(open(os.path.join(HERE, 'verapdf', 'rules.json'), encoding='utf-8'))['rules']
+    rules = json.loads(_read(os.path.join(HERE, 'verapdf', 'rules.json')))['rules']
     wcag = sorted(k for k, v in rules.items() if v.get('scope') == 'wcag')
     assert len(wcag) >= 75
     missing = [r for r in wcag if TP.for_vera(r, strict=True) not in TP.TOPICS]
@@ -112,7 +115,7 @@ def test_every_verapdf_wcag_rule_has_a_named_topic():
 
 def test_every_glance_add_call_sets_topic_and_glance_sentences_resolve():
     """Every add() call in lib/glance.py passes topic= explicitly, and glance's own sentences resolve in strict mode."""
-    src = open(os.path.join(HERE, 'lib', 'glance.py'), encoding='utf-8').read()
+    src = _read(os.path.join(HERE, 'lib', 'glance.py'))
     tree = ast.parse(src)
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == 'add']
     assert len(calls) >= 15
@@ -153,7 +156,7 @@ def test_topics_slugs_and_normalization():
     assert TP.ai_topic(None) == TP.OTHER
 
 def test_workorder_v14_lists_all_topics_in_order_and_p5_rule():
-    txt = open(os.path.join(PROMPTS, 'workorder_v14.md'), encoding='utf-8').read()
+    txt = _read(os.path.join(PROMPTS, 'workorder_v14.md'))
     pos = [txt.index(f'"{t}"') for t in TP.TOPICS]
     assert pos == sorted(pos)                                        # exact TOPICS order
     assert 'do not split or merge deferrals to fit the topics' in txt
@@ -222,11 +225,12 @@ def test_glance_schema_06_and_manual_checks_quiet_on_05(tmp_path, capsys):
     from test_evaluation import make_run
     assert G.SCHEMA == 'glance/0.6' and 'glance/0.5' in G.READY_SCHEMAS and 'glance/0.6' in G.READY_SCHEMAS
     R = make_run(tmp_path, True)
-    rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    rec_p = os.path.join(R, 'record.json')
+    rec = json.loads(_read(rec_p))
     rec['workorder'] = {'deferrals': [{'what': 'Check table headers', 'topic': 'Tables and Lists'},
                                       {'what': 'Legacy deferral without topic'}]}
     rec['glance'] = {'schema': 'glance/0.5', 'ship': [], 'safety': [], 'issues': []}
-    open(os.path.join(R, 'record.json'), 'w', encoding='utf-8').write(json.dumps(rec))
+    with open(rec_p, 'w', encoding='utf-8') as f: json.dump(rec, f)
     # report_html.glance_of rebuilds 0.5 runs so they get topics with no rerun
     g = H.glance_of(R, rec)
     assert g['schema'] == 'glance/0.6'
@@ -237,6 +241,6 @@ def test_glance_schema_06_and_manual_checks_quiet_on_05(tmp_path, capsys):
     MC.show(R)
     assert 'stored glance is older' not in capsys.readouterr().out
     rec['glance']['schema'] = 'glance/0.4'
-    open(os.path.join(R, 'record.json'), 'w', encoding='utf-8').write(json.dumps(rec))
+    with open(rec_p, 'w', encoding='utf-8') as f: json.dump(rec, f)
     MC.show(R)
     assert 'stored glance is older' in capsys.readouterr().out
