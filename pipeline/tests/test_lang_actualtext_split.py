@@ -12,14 +12,19 @@ Synthetic PDFs only (tests/langpdf.py), veraPDF off. Covers:
     another word ("wor foo", "(wor) foo").
 """
 import json, os, subprocess, sys
-import pikepdf, pytest
+import pikepdf
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import langpdf  # noqa: E402
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
-from lib import plumb_fix, plpages, mcsplit  # noqa: F401,E402
+from lib import plpages, mcsplit  # noqa: E402
+
+
+def _read_json(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
 
 
 def _run(script, *args):
@@ -38,7 +43,7 @@ def _apply_verify(tmp_path, runs, parts, name='case', extra_wo=None):
     out = str(tmp_path / f'{name}_out.pdf')
     _run('apply.py', src, wo, out)
     _run('verify.py', src, out)
-    return src, out, json.load(open(out + '.log.json')), json.load(open(out + '.verify.json'))
+    return src, out, _read_json(out + '.log.json'), _read_json(out + '.verify.json')
 
 
 def _locate(src, mcid, needle, nth=0):
@@ -289,7 +294,7 @@ def test_part2_phrase_in_run_with_uncuttable_single_place(tmp_path):
     wo = tmp_path / 'ph_wo.json'; wo.write_text(json.dumps(wo_data), encoding='utf-8')
     out = str(tmp_path / 'ph_out.pdf')
     _run('apply.py', src, wo, out); _run('verify.py', src, out)
-    log = json.load(open(out + '.log.json')); v = json.load(open(out + '.verify.json'))
+    log = _read_json(out + '.log.json'); v = _read_json(out + '.verify.json')
     lp = log['language_parts']
     assert lp.get('phrases') == 1, lp
     assert lp['refused'] == {'a boundary falls inside a spoken-text span': 1}, lp

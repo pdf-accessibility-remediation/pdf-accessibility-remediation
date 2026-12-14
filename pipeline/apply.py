@@ -664,7 +664,7 @@ def op_artifacts(spec):
         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
         if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
         for pno in range(rule['pages'][0], rule['pages'][1] + 1):
-            H = float(PL.pages[pno - 1].height); by = runs_by_cached(pno); hit_on_page = set()
+            by = runs_by_cached(pno); hit_on_page = set()
             if band == 'any':                       # decoration drawn by a shared Form XObject (e.g. a junk text grid)
                 for form in page_forms(pno, forms_done):
                     if form.objgen in forms_done:
