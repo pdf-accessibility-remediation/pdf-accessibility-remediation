@@ -15,7 +15,7 @@ body:not(:has(#pdfrem-panel,#pdfrem-version)) #main {max-width:1152px}
 #main .ship.ship h2:not(#pdfrem-checks h2) {display:inline;font-size:20px;margin:0}
 .ship .st {display:inline;margin-left:12px!important;font-size:16px}
 .ship .st strong {color:var(--reject)}
-.ship.yes .st strong,.met>.mark,.considered,.allmet summary {color:var(--ok)}
+.ship.yes .st strong,.met>.mark,.considered,.allmet>span {color:var(--ok)}
 .ship.pending .st strong,.flagged {color:var(--change)}
 .bigmark {display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;background:var(--ok);color:var(--panel);font-size:14px;font-weight:700;margin:0 8px 0 4px}
 .is-done .ship .st strong {font-size:18px}
@@ -23,9 +23,7 @@ body:not(:has(#pdfrem-panel,#pdfrem-version)) #main {max-width:1152px}
 .why {display:block;margin:1px 0}
 .mcfail .why {display:inline;margin-left:6px}
 .ship details.fold {margin:1px 0}
-.ship details.fold summary,.allmet summary {font-size:14px}
-.allmet {margin-top:8px}
-.allmet summary {font-weight:600}
+.ship details.fold summary {font-size:14px}
 .ship p.evidence {margin-top:10px;padding-top:9px;border-top:1px solid var(--line)}
 .notice {background:var(--flag);border-left:4px solid var(--change);padding:6px 12px;margin:4px 0!important}
 /* the app's panel already offers "Apply Session N" just above: the report does not repeat the instruction there */
@@ -84,7 +82,8 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .metline {list-style:none;display:flex;flex-wrap:wrap;gap:2px 26px;padding:0;margin:3px 0 0}
 #main .metline li {display:flex;gap:5px;align-items:baseline;flex-wrap:wrap}
 #main .metline .mark {position:static;width:auto}
-#main .metline .why {display:inline}
+/* 11 (Patrick): the grey detail at the line's own size, no margin: at 14 px with a 1 px margin it pushed its item down */
+#main .metline .why {display:inline;margin:0;font-size:inherit}
 #main .metline strong {font-weight:500}
 #main .steps-sec h2:not(#pdfrem-checks h2) {margin-bottom:2px}
 .intro {margin:2px 0 10px}
@@ -105,7 +104,6 @@ body:has(#pdfrem-panel) .filebit {display:none}
 .steps-sec>ul.group-issue>li,.steps-sec details ul.group-issue>li {padding:7px 2px;border-top:1px solid var(--line)}
 .bysource {margin:8px 0 0;padding-top:8px;border-top:1px solid var(--line)}
 #main .steps-sec>details.fold summary {font-size:15px;font-weight:600}
-#main .allmet ul[role=list] {padding:4px 0 0 22px;margin:0}
 #main .noted {background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:2px 20px 8px;margin-top:14px}
 #main .noted h2:not(#pdfrem-checks h2) {margin-top:12px}
 /* the record */
@@ -235,6 +233,13 @@ body:has(#pdfrem-panel) .filebit {display:none}
 /* Patrick's nudges: "Complete Evaluation" 2 px down, the download buttons 2 px up */
 #main .toprow #pdfrem-checks .pp>.pp-row:has(#pp-mc-open) {padding-top:4px;margin-bottom:6px}   /* padding: a margin here merges with the one above and moves nothing */
 #main .toprow #pdfrem-checks .pp-dl .pp-note {margin-bottom:6px}
+/* 11 (Patrick): the results taken in from the report's section, one line each; with no grey line under the downloads
+   (a shipped version), the buttons keep the gap they have under that line; "Mark as Shipped" or its line under them */
+#main .toprow #pdfrem-checks .pp-mc-res {margin:0 0 6px}
+#main .toprow #pdfrem-checks .pp-mc-res p {margin:0 0 4px}
+#main .toprow #pdfrem-checks .pp-mc-res ul {margin:0 0 4px;padding-left:20px}
+#main .toprow #pdfrem-checks .pp-dl p[hidden]+.pp-row {margin-top:6px}
+#main .toprow #pdfrem-checks .pp>:is(.pp-ship-row,.pp-ship-why) {margin:12px 0 0}
 /* proposal, nested folds in the Record: an open row is shaded, its contents hang from a rail in the section's color,
    and a fold inside it has a +/− box instead of a triangle, so the two levels never look alike */
 #main .band details.rec[open]>summary {position:relative;background:var(--t);margin:-1px -22px 0;padding:10px 22px}   /* 22: the row's own 2 px side padding too, so the shading meets the edge */

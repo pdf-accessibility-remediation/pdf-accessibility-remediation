@@ -97,6 +97,44 @@ def test_review_html_folds_review_md_section_only_while_nothing_is_recorded(tmp_
     assert "if (b.hasAttribute('data-html')) { var h = d.querySelector('h2'); h.tabIndex = -1; h.focus(); }" in h   # focus: the heading
     assert '<textarea' not in h.split('id="mc-h"')[1].split('</section>')[0] and '<div class="mcfull"><p>Checked By: Kim</p><div class="tw"><table>' in h   # a read-only table
 
+def test_the_app_box_takes_in_the_evaluation_section(tmp_path):
+    """11 (Patrick): the run page's evaluation box draws the report's section, one line per part with "View Full Results"
+    (Fails' notes in it), then the shipments; the app drops the section from the run page, review.html keeps it."""
+    from webapp import manualpage as MP, server as W
+    R = make_run(tmp_path, True)
+    rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    assert MP.results_data(R, rec) is None                                         # nothing recorded: the box as before
+    fail_key = REL.CHECKLIST['pac'][0]['key']
+    M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], **{fail_key: {'result': 'fail', 'note': 'two <b> left'}})), say=lambda *a: None, batch=False)
+    rec = json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    r = MP.results_data(R, rec)
+    pac, sr = r['parts']
+    assert pac['name'] == 'PAC 2026' and pac['words'].startswith('Completed by Kim on ') and pac['words'].endswith(' items · 1 issue noted')
+    assert 'two &lt;b&gt; left' in pac['full'] and '<b> left' not in pac['full'] and '<table>' in pac['full']   # the note, escaped
+    assert sr == {'key': 'screen_reader', 'name': 'Screen-Reader Test', 'words': 'Not completed for this version', 'full': None}
+    assert r['ships'] == []
+    shipped = [{'n': 1, 'shipped': '2026-11-02T09:00:00', 'by': 'Lee', 'pdf': {'sha256': 'a' * 64}},
+               {'n': 2, 'shipped': '2026-11-03T09:00:00', 'by': 'Kim', 'pdf': {'sha256': 'b' * 64}, 'withdrawn': {'by': 'Ann', 'date': '2026-11-04T09:00:00', 'reason': 'wrong file'}}]
+    core.save(os.path.join(R, 'release', 'shipped.json'), shipped)
+    assert MP.results_data(R, rec)['ships'] == ['Shipment 1 by Lee on November 2, 2026',
+                                                 'Shipment 2 by Kim on November 3, 2026, withdrawn by Ann on November 4, 2026: wrong file']
+    h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
+    assert W.RESULTS in h                                                          # review.html (and the record ZIP) keep it
+    out = W.without_results(h)
+    assert 'id="mc-h"' not in out and 'aria-labelledby="other-h"' in out and 'aria-labelledby="ship-h"' in out
+    assert out == h[:h.find(W.RESULTS)] + h[h.find('</section>', h.find(W.RESULTS)) + len('</section>'):] and W.without_results(out) == out
+    js = open(os.path.join(os.path.dirname(MP.__file__), 'panel.js'), encoding='utf-8').read()
+    assert "h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';" in js   # "Mark as Shipped" under the downloads
+    assert '<a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a>' in js and "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js   # always the blue one
+    assert "boxMsg('Marked as shipped: Shipment ' + r.shipped.n + '.', true, true);" in js and "msg('Marked as shipped" not in js
+
+def test_ready_to_ship_and_deferred_show_their_lists_open():
+    """11 (Patrick): "All N requirements met" is a plain line above the list (no fold; the five checks keep theirs), and
+    "Deferred" never folds its findings."""
+    src = open(H.__file__, encoding='utf-8').read()
+    assert 'details class="fold allmet"' not in src and '<p class="tally allmet"><span aria-hidden="true">✓ </span>All {len(met)} requirements met</p>' in src
+    assert 'Finding{"" if len(rest) == 1 else "s"}</summary>' not in src
+
 def test_the_card_the_needs_box_and_the_vera_card(tmp_path):
     R = make_run(tmp_path, True)
     M.record(R, 'pac', PAC, say=lambda *a: None, batch=False)

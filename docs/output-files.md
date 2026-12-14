@@ -58,8 +58,8 @@ A PDF edited by hand and brought back starts with a note above "Ready to Ship?":
 The page has five parts, in this order (#223 (Report page: make the page cleaner and easier to read)):
 
 1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)). It lists only the
-   requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the list
-   folds into "All 5 Requirements Met", which also holds the five safety checks.
+   requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
+   tally reads "All 5 requirements met" and the list stays open under it, with "The 5 Safety Checks" folded after it.
 2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
    its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
    requirement are listed under it, each with a "Details" link that opens the folded section at that very item. The
@@ -72,7 +72,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    when that button isn't there.
 3. **"Accessibility Evaluation"**, once a result is recorded: a summary line per part, its failed items and notes, and
    "View Full Results" in a pop-up (in place, in print). Its heading carries the result ("Accessibility Evaluation:
-   2 Issues Noted").
+   2 Issues Noted"). The app's run page leaves this section out: its evaluation box at the top shows the same lines
+   (see [The run page](app-run-page.md)).
 4. **"Deferred (N)"**: every other finding, in full, with its source and pages, and a filter by source whose options
    show how many come from each ("All sources (13)"). When the filter changes, a screen reader hears how many findings
    are shown; the count is not on screen. It turns green once this version's evaluation marks "What Needs a

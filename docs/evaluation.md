@@ -145,8 +145,9 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 The card in review.html (and the run page that shows it) is headed "Ready to Ship?". Its status line carries the answer.
 Since #223 (Report page: make the page cleaner and easier to read) the card lists only the requirements already met,
 each with a check mark, under a tally; each requirement not met is a step under "To-Do", right below, with its value,
-why, and what to do. On a Ready PDF the list folds into "All 5 Requirements Met". The words say it; the mark is hidden
-from screen readers.
+why, and what to do. On a Ready PDF the tally reads "All 5 requirements met" and the list stays open under it (11,
+Patrick: no fold), with "The 5 Safety Checks" folded after it. The words say it; the marks are hidden from screen
+readers.
 
 ```
 Ready to Ship?   Status: Pending Evaluation
@@ -195,9 +196,13 @@ The section is redrawn on every refresh once anything is recorded, and nothing e
 - the failed items with their notes
 - **View Full Results**, which opens the full results in the page's notes box: an accessible pop-up, where Escape and × close it and focus returns to the button. Without the script, and in print, the full results are shown in place.
 
+In the app, the run page leaves this section out: the evaluation box at the top shows the same summary lines, **View
+Full Results** (the Fails' notes are in the full results) and the shipments (see [The run page](app-run-page.md)).
+review.html on disk, and in the record ZIP, keeps the section.
+
 While nothing is recorded, review.md's own section is drawn as a fold at the end (the instructions). Once something is, it is not, so nothing appears twice.
 
-**The "Deferred" section** (the "Needs a Person" card before #223) turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result, and its findings fold under "The N Findings". A Pass recorded on a previous version does not count. A Fail keeps it amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
+**The "Deferred" section** (the "Needs a Person" card before #223) turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold). A Pass recorded on a previous version does not count. A Fail keeps it amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
 
 ## The accessibility statement (dropped)
 

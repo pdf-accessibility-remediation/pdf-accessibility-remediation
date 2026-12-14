@@ -219,6 +219,14 @@ def in_head(page, head):
     return page[:i] + head + page[i:]
 
 SHIP_CARD = 'aria-labelledby="ship-h"'
+RESULTS = '<section class="mc band teal" aria-labelledby="mc-h">'
+def without_results(page):
+    """11 (Patrick): the report's "Accessibility Evaluation" section dropped from a run page that has the evaluation box:
+    the box shows the same lines, "View Full Results" and the shipments (panel.js, manualpage.results_data). review.html on
+    disk, and in the record ZIP, keeps it. str.find: the section holds no nested section, and a person's notes are escaped."""
+    i = page.find(RESULTS)
+    j = page.find('</section>', i) if i >= 0 else -1
+    return page if j < 0 else page[:i] + page[j + len('</section>'):]
 def with_strip(page, run, panel=None):
     """The evaluation box's place on a page with a "Ready to Ship?" card. #223 B3: "Run Actions" (`panel`, the box
     with_panel placed after the header) and the evaluation box side by side, in one row at the top of <main>, before the
@@ -228,7 +236,8 @@ def with_strip(page, run, panel=None):
     i = page.find(SHIP_CARD)
     j = page.find('</section>', i) if i >= 0 else -1
     if j < 0: return page
-    box = f'\n<div id="pdfrem-checks" data-run="{html.escape(run)}"></div>\n' + HM.call('strip') + '\n'   # 15: drawn right here
+    page = without_results(page)
+    box =f'\n<div id="pdfrem-checks" data-run="{html.escape(run)}"></div>\n' + HM.call('strip') + '\n'   # 15: drawn right here
     mark = lambda p: p.replace('<div id="pdfrem-panel" ', '<div id="pdfrem-panel" data-strip="card" ', 1)   # the panel leaves it to that call
     m = re.search(r'<main\b[^>]*>', page)
     if panel and panel in page and m and m.end() <= i:

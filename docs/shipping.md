@@ -17,9 +17,9 @@ Any version of the PDF can be downloaded at any time, ready or not, from **Avail
 - the line saying how the chosen version's files are marked (the list's description)
 - **Download the Remediated PDF** and **Download the Record (ZIP)**, in a row
 
-**The list** holds the current version and each previous result whose PDF still exists. It decides which version the two buttons give. It never changes what the evaluation records: the evaluation is always for the current version.
+**The list** holds the current version and each previous result whose PDF still exists. The current version is labelled with its own state, never the book's: after a shipment, a newer Session 4 reads "Current version (Session 4): Ready" while the status says "Shipped · Newer version (Session 4): Ready" (11, from #188 (line-end hyphens); the record ZIP's READ-ME.txt says the same). It decides which version the two buttons give. It never changes what the evaluation records: the evaluation is always for the current version.
 
-The line under it says how the files are marked ('The downloaded files are marked "not ready."'), never their names. A shipped version has no line, because the line above the downloads and its own label already say it was shipped. On the evaluation page, a version that is not the current one adds "Results on this page are recorded for the current version only." to that line.
+The line under it says how the files are marked ('The downloaded files are marked "not ready."'), never their names. A shipped version has no line, because its own label already says it was shipped; the two buttons then keep the gap they have under the line. On the evaluation page, a version that is not the current one adds "Results on this page are recorded for the current version only." to that line.
 
 ### File names
 
@@ -83,7 +83,7 @@ A download is refused while a new version is being put in place and did not fini
 
 ## Mark as Shipped
 
-"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it is the run page's main button.
+"Mark as Shipped" records that a person published this version elsewhere, for example in ScholarSpace. The app publishes nothing. When it is offered, it sits under "Available Downloads" in the run page's evaluation box (a plain button: "Complete Evaluation" stays the blue one), and its message ("Marked as shipped: Shipment 2.") shows in that box.
 
 **It is offered only when:**
 - the current version is Ready

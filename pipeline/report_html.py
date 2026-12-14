@@ -435,24 +435,46 @@ def manual_card(R, rec):
     line per part, its failed items with their notes, and "View Full Results", which opens the full results in the page's
     notes box (they sit in the page after the button: shown without the script, and in print). Then the shipments
     (release/, lib/release.py). A person's text is shown as typed."""
+    v = eval_view(R, rec)
+    if not v: return []
+    B = ['<section class="mc" aria-labelledby="mc-h"><h2 id="mc-h">Accessibility Evaluation</h2>']
+    for x in v['parts']:
+        B.append(f'<div class="mcpart"><p><strong>{E(x["name"])}:</strong> {E(x["words"])}</p>')
+        if x['fails']:
+            B.append('<ul class="mcfail">' + ''.join(f'<li><strong>{E(lab)}:</strong> {E(note)}</li>' for lab, note in x['fails']) + '</ul>')
+        if x['full'] is not None:
+            B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{x["sec"]}" data-html="1" data-title="{E(x["name"])}: Full Results" hidden>View Full Results</button>'
+                     f'<div class="mcfull">{x["full"]}</div>')
+        B.append('</div>')
+    if v['ships']:
+        B.append('<h3>Shipments</h3><ul>' + ''.join(
+            f'<li>Shipment {E(str(x["n"]))}: by {E(x["by"])} on {E(x["day"])}'   # no statement, no `where` (Patrick, 2026-11-01)
+            + (f', withdrawn by {E(x["withdrawn"]["by"])} on {E(x["withdrawn"]["day"])}: {E(x["withdrawn"]["reason"])}' if x['withdrawn'] else '')
+            + '</li>' for x in v['ships']) + '</ul>')
+    B.append('</section>')
+    return B
+
+def eval_view(R, rec):
+    """The evaluation's results as data, once anything is recorded or shipped (else None): per part its name, its line in
+    words, its Fails with their notes ((label, note), not for a previous version's), and its full results as escaped HTML
+    (None while nothing is recorded); then the shipments. manual_card() draws review.html's section from it; the app's
+    evaluation box (webapp/manualpage.py strip(), panel.js) draws the same words in one line per part (11, Patrick)."""
     from lib import release as REL
     rel = REL.load(REL.run_dir_of(R)); cur = (rec.get('document') or {}).get('output_sha256')
-    if not REL.any_recorded(rel) and not rel.get('shipped'): return []
-    B = ['<section class="mc" aria-labelledby="mc-h"><h2 id="mc-h">Accessibility Evaluation</h2>']
+    if not REL.any_recorded(rel) and not rel.get('shipped'): return None
+    parts = []
     for sec in REL.SECTIONS:
         p = REL.part(rel, sec, cur); c = p['check']; name = REL.SECTION_NAMES[sec]
         if p['state'] == 'not recorded':
-            B.append(f'<div class="mcpart"><p><strong>{E(name)}:</strong> Not completed for this version</p></div>'); continue
+            parts.append({'sec': sec, 'name': name, 'state': p['state'], 'words': 'Not completed for this version', 'issues': 0, 'fails': [], 'full': None}); continue
         ses = f'Session {int(c["pdf"]["session"])}' if str((c.get('pdf') or {}).get('session') or '').isdigit() else None
         words = {'completed': f'Completed by {c.get("by")} on {D.day(c.get("recorded"))} · {p["n_items"]} items'
                               + (f' · {REL.noted(len(p["issues"]))}' if p['issues'] else ''),
                  'could not be read': f'Recorded by {c.get("by")} on {D.day(c.get("recorded"))}, but it could not be read in full: record it again',
                  'earlier version': f'Completed on a previous version{" (" + ses + ")" if ses else ""} by {c.get("by")} on {D.day(c.get("recorded"))} · '
                                     'it does not count for this version'}[p['state']]
-        B.append(f'<div class="mcpart"><p><strong>{E(name)}:</strong> {E(words)}</p>')
-        if p['issues'] and p['state'] != 'earlier version':
-            B.append('<ul class="mcfail">' + ''.join(f'<li><strong>{E(REL.label(sec, k))}:</strong> {E(((c.get("items") or {}).get(k) or {}).get("note") or "")}</li>'
-                                                    for k in p['issues']) + '</ul>')
+        fails = ([(REL.label(sec, k), ((c.get('items') or {}).get(k) or {}).get('note') or '') for k in p['issues']]
+                 if p['issues'] and p['state'] != 'earlier version' else [])
         f = c.get('fields') or {}
         fields = [f'Checked By: {E(c.get("by"))}'] + [f'{E(lab)}: {E(f[k])}' for k, (lab, _) in REL.FIELDS[sec].items() if f.get(k)] \
             + [f'{E(lab)} (no longer asked): {E(f[k])}' for k, lab in REL.RETIRED[sec]['fields'].items() if f.get(k)] \
@@ -469,16 +491,12 @@ def manual_card(R, rec):
                         f'<td class="note">{E(it.get("note") or "")}</td></tr>')
         full = (f'<p>{" · ".join(fields)}</p><div class="tw"><table><thead><tr><th scope="col">Item</th><th scope="col">Result</th><th scope="col">Notes</th></tr></thead><tbody>'
                 + ''.join(rows) + '</tbody></table></div>' + (f'<p><strong>Other Notes:</strong></p><p class="pre">{E(c["notes"])}</p>' if c.get('notes') else ''))
-        B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{sec}" data-html="1" data-title="{E(name)}: Full Results" hidden>View Full Results</button>'
-                 f'<div class="mcfull">{full}</div></div>')
-    ships = rel.get('shipped') or []
-    if ships:
-        B.append('<h3>Shipments</h3><ul>' + ''.join(
-            f'<li>Shipment {E(str(x.get("n")))}: by {E(x.get("by"))} on {E(D.day(x.get("shipped")))}'   # no statement, no `where` (Patrick, 2026-11-01)
-            + (f', withdrawn by {E(x["withdrawn"].get("by"))} on {E(D.day(x["withdrawn"].get("date")))}: {E(x["withdrawn"].get("reason"))}' if x.get('withdrawn') else '')
-            + '</li>' for x in ships) + '</ul>')
-    B.append('</section>')
-    return B
+        parts.append({'sec': sec, 'name': name, 'state': p['state'], 'words': words, 'issues': len(p['issues']) if p['state'] == 'completed' else 0,
+                      'fails': fails, 'full': full})
+    ships = [{'n': x.get('n'), 'by': x.get('by'), 'day': D.day(x.get('shipped')),
+              'withdrawn': {'by': x['withdrawn'].get('by'), 'day': D.day(x['withdrawn'].get('date')), 'reason': x['withdrawn'].get('reason')}
+                           if x.get('withdrawn') else None} for x in rel.get('shipped') or []]
+    return {'parts': parts, 'ships': ships}
 
 def review_card(R, rec):
     """The "Review" section: one line for the current session, its row (earlier sessions folded), each decision's review
@@ -655,8 +673,9 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     B.append(f'<section class="ship{" yes" if green else ""}" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2>'
              + (f'<p class="st">Status: <strong>{E(st["text"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p>' if st else '')
              # role="list": Safari drops a list's role when its bullets are styled away; the marks are hidden (the words say it)
-             + (f'<details class="fold allmet"><summary>✓ All {len(met)} Requirements Met</summary><ul role="list" class="metline">'
-                + ''.join(req(s) for s in met) + '</ul>' + safety_fold + '</details>' if all_met else
+             # 11 (Patrick): all met, the list is shown open under a plain summary line (no fold); the five checks keep theirs
+             + (f'<p class="tally allmet"><span aria-hidden="true">✓ </span>All {len(met)} requirements met</p><ul role="list" class="metline">'
+                + ''.join(req(s) for s in met) + '</ul>' + safety_fold if all_met else
                 f'<p class="tally">{len(met)} of {len(g["ship"])} requirements met</p>'
                 + (f'<ul role="list" class="metline">{"".join(req(s) for s in met)}</ul>' if met else '')))
     B.append('</section>')
@@ -744,8 +763,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     B.append(f'<section aria-labelledby="other-h" class="band {"green" if considered else "amber"}"><h2 id="other-h">Deferred ({len(rest)})</h2><div class="body">')
     if considered: B.append(f'<p class="considered">✓ {E(looked)}</p>')
     elif looked: B.append(f'<p class="considered">{E(looked[0].upper() + looked[1:])}</p>')
-    if rest:
-        if considered: B.append(f'<details class="fold"><summary>The {len(rest)} Finding{"" if len(rest) == 1 else "s"}</summary>')
+    if rest:                                                  # 11 (Patrick): the findings shown, never folded
         kinds = [k for k in KIND if any(x['kind'] == k for x in rest)]
         if len(kinds) > 1:
             B.append(f'<div class="filter" hidden id="filterbox"><label for="kind">Show </label><select id="kind"><option value="">All sources ({len(rest)})</option>'
@@ -755,7 +773,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         for x in rest:
             B.append(f'<tr data-kind="{x["kind"]}"><td>{E(x["text"])}</td><td><span class="tag {x["kind"]}">{E(KIND[x["kind"]])}</span></td>'
                      f'<td>{page_links(E(x["pages_text"])) or "see the details"}</td><td class="nw">{link_of(x)}</td></tr>')
-        B.append('</table></div>' + ('</details>' if considered else ''))
+        B.append('</table></div>')
     else: B.append('<p>Nothing is deferred.</p>')
     by_src = [f'{np_["ai_deferrals"]:,} deferred by the AI', f'{np_["executor_deferrals"]:,} deferred by the executor',
               f'{np_["check_rows"]:,} automated check{"" if np_["check_rows"] == 1 else "s"} (including safety failures and shipment conditions)']

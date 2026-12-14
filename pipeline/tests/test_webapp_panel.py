@@ -1311,12 +1311,14 @@ def test_the_run_page_groups_its_buttons_and_hides_what_the_server_refuses():
 
 def test_each_state_has_one_main_button():
     """One pp-primary per state: a failure card's first way on; Review Without the Missing Suggestions when the AI can't be
-    asked again; a hand edit's AI buttons are plain beside Open the Review Page; Mark as Shipped once shipping is next."""
+    asked again; a hand edit's AI buttons are plain beside Open the Review Page; in the evaluation box, Complete Evaluation
+    always (11, Patrick: Mark as Shipped is a plain button under the downloads)."""
     js = src('webapp/panel.js')
     assert "(i === 0 && n !== 'dismiss' ? ' class=\"pp-primary\"' : '')" in js
     assert "(r ? '' : ' class=\"pp-primary\"') + ' id=\"pp-without\"" in js
     assert 'class="pp-primary" id="pp-ai-spend"' not in js and 'class="pp-primary" id="pp-ask-spend"' not in js
-    assert "(m.ship && m.ship.ok ? '' : ' pp-primary')" in js and 'class="pp-primary" id="pp-ship"' in js
+    assert "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js and 'class="pp-btn pp-primary" id="pp-mc-open"' in js
+    assert 'class="pp-primary" id="pp-ship"' not in js and '<button type="button" id="pp-ship" data-ship="1">Mark as Shipped</button>' in js
     assert "if (s.open) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js   # only Continue Review stands out
     assert "function askNote(c, l)" in js and 'id="pp-ask-note">\' + esc(askNote(c, l))' in js
 

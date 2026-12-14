@@ -199,6 +199,15 @@ def test_dialog_headings_keep_the_panels_spacing():
     assert h2 == ['#main h2:not(#pdfrem-checks h2):not(dialog h2)'] * 2
     assert '.pp-dlg h2 { font-size: 18px; margin: 0 0 8px; }' in read(WEB, 'panel.css')
 
+def test_requirements_share_one_line_height_and_the_downloads_keep_their_gap():
+    """11 (Patrick): a requirement's grey detail is drawn at its line's own size, without the 1 px margin that put "Work
+    Order Approval" about 3 px lower; with no grey line under the downloads, the buttons keep the gap they have under it."""
+    R = dict(_rules(read(HERE, '..', 'review', 'report-page.css')))
+    assert R['#main .metline .why'].strip() == 'display:inline;margin:0;font-size:inherit'
+    assert R['#main .toprow #pdfrem-checks .pp-dl p[hidden]+.pp-row'].strip() == 'margin-top:6px'
+    assert R['#main .toprow #pdfrem-checks .pp-dl .pp-note'].strip() == 'margin-bottom:6px'   # the gap under the line
+    assert not any('allmet summary' in s for s in R)
+
 def test_the_finish_reviews_accepted_check_is_green():
     """Patrick (10): "The check accepts every choice." has a green edge (var(--ok), as approved cards); "left out" and
     gaps stay yellow, "needs fixing" and "could not run" red."""

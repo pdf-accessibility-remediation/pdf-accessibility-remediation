@@ -26,6 +26,21 @@ there too.
 named "Dismiss this message": it hides the warning for this visit and moves focus to **Complete Evaluation**; the
 warning comes back when the page is loaded again.
 
+**The evaluation box** (11, Patrick) holds, in this order:
+- its own message line, under the heading, with the same look, **×** and focus as **Run Actions**' (the **×** moves
+  focus to the box's heading). "Mark as Shipped" sends its messages here ("Marked as shipped: Shipment 2.");
+- once anything is recorded or shipped, the evaluation's results, which the report's "Accessibility Evaluation"
+  section used to show (the run page leaves that section out; `review.html` on disk and in the record ZIP keep it):
+  - one line per part, "PAC 2026: Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", then
+    **View Full Results**, which opens every item's result and notes (the Fails' notes too) in the notes box. Escape
+    and **×** close it, and focus returns to the button;
+  - a part not recorded keeps its words ("Screen-Reader Test: Not completed for this version");
+  - "Shipments: Shipment 1 by Lee on November 2, 2026; Shipment 2 by …", on one line (a short list from three up);
+- **Complete Evaluation**, always the blue (main) button;
+- **Available Downloads**;
+- **Mark as Shipped** and "Records that this version was reviewed and shipped.", or the line saying why it isn't
+  offered ("This version was shipped on …").
+
 **"To-Do" in the app:** each step of the report's "To-Do" names the button the page shows for it ("Select "Apply
 Session 2" under "Run Actions"."). A step whose button isn't shown at that moment (a job running, a lock, a cleared run)
 keeps the report file's own sentence. "Apply Session N" is named only under that label, never as "Try Again".
@@ -39,7 +54,7 @@ The panel shows, in this order (#203):
 - **Session History,** newest first (see [Session History](#session-history)).
 - **Space Used:** **Clean Up Space** and **Clear This PDF's Files**, when they apply (see [Downloads, shipping and clearing](shipping.md#clean-up-space)).
 
-A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** under the evaluation, and **Mark as Shipped** once the PDF can ship. The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
+A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** in the evaluation box (11, Patrick: always blue there; **Mark as Shipped** is a plain button under the downloads). The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
 
 **The report page is always the current one** (#223): the run page, and a previous result's page, are built by the app from that run's own `record.json` and `review.md` with the current code, not read from the `review.html` stored in the run. So an older run shows the page as it is now (its "Safety Checks" may then read "Not Checked": it was made before that check compared the result with its input). Nothing is written into the run folder: the built page is kept in the app's own folder (`runs/.app/pages/`) and built again only when the record, `review.md`, the stored `review.html`, the evaluation's or the review sessions' files, or the report code change. It takes the run's record lock when the run already has one, as the other rebuilds do; when the run is busy, or when the current code can't draw it (a record without `sections`, from before that format), the stored `review.html` is shown, with a note in the app's log (`runs/.app/server.log`), never an error on the page. A run with neither (no `review.html`, and a record the current code can't draw) gets a page with the panel, the `review.md` link, and a line saying it has no dashboard.
 
