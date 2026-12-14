@@ -155,13 +155,23 @@ def test_topics_slugs_and_normalization():
     assert TP.ai_topic('Made Up') == TP.OTHER
     assert TP.ai_topic(None) == TP.OTHER
 
-def test_workorder_v14_lists_all_topics_in_order_and_p5_rule():
-    txt = _read(os.path.join(PROMPTS, 'workorder_v14.md'))
-    pos = [txt.index(f'"{t}"') for t in TP.TOPICS]
-    assert pos == sorted(pos)                                        # exact TOPICS order
-    assert 'do not split or merge deferrals to fit the topics' in txt
-    assert 'if it spans two topics, write two' not in txt            # P5: removed
-    assert '"deferrals": [{"what": "…", "why": "…", "topic": "…", "pages": [16, 18]}]' in txt
+def test_workorder_v14_and_v15_list_all_topics_in_order_and_p5_rule():
+    for name in ('workorder_v14.md', 'workorder_v15.md'):
+        assert TP.expects_topic(name) is True
+        txt = _read(os.path.join(PROMPTS, name))
+        pos = [txt.index(f'"{t}"') for t in TP.TOPICS]
+        assert pos == sorted(pos)                                    # exact TOPICS order
+        assert 'do not split or merge deferrals to fit the topics' in txt
+        assert 'if it spans two topics, write two' not in txt        # P5: removed
+        assert '"deferrals": [{"what": "…", "why": "…", "topic": "…", "pages": [16, 18]}]' in txt
+    # v15 (review 15 L2): single veraPDF rule takes its area; "Checks" is for veraPDF as a whole, metadata or cut-short digest
+    v14 = _read(os.path.join(PROMPTS, 'workorder_v14.md')).splitlines()
+    v15 = _read(os.path.join(PROMPTS, 'workorder_v15.md')).splitlines()
+    diffs = [i for i, (a, b) in enumerate(zip(v14, v15)) if a != b]
+    assert len(v14) == len(v15) and len(diffs) == 1                  # differs only in the topic rule line
+    line = v15[diffs[0]]
+    assert 'veraPDF as a whole' in line and 'a deferral about one veraPDF rule takes that rule\'s area' in line
+    assert 'a veraPDF rule you could not address' not in line
 
 # ------------------------------------------------------------------ Repeating-template folding (P3, P6)
 def test_fold_text_rules_merges_pages_and_counts_findings():

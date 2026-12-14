@@ -305,6 +305,50 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     h2 = out.read_text(encoding='utf-8')
     assert 'data-topic="other"' not in h2 and 'All (4)</button>' in h2
 
+def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(tmp_path):
+    """Review 15 M1: executor group across 4 pages (counts 4 in review.md, 1 on the page) + 7.3-1 dedupe (2 checks in
+    review.md, 1 on the page) -> intro, by-source line, Deferred (N), All (N) and topic buttons all agree."""
+    from lib import sections as S
+    R = tmp_path / 'run'; R.mkdir()
+    rec_ = {
+        'document': {'file': 'b.pdf', 'pages': 50},
+        'workorder': {'deferrals': [{'what': 'Check the heading levels', 'topic': 'Headings and Contents', 'pages': [2]}]},
+        'apply': {'deferred': [
+            {'what': 'caption', 'page': p} for p in (10, 20, 30, 40)
+        ]},
+        'verapdf': {'before': {'ok': True, 'totals': {'wcag_failed_rules': 1, 'wcag_failed_checks': 3},
+                               'rules': [{'id': '7.3-1', 'failed': 3, 'scope': 'wcag', 'description': 'Figures without alt text'}]},
+                    'after': {'ok': True, 'totals': {'wcag_failed_rules': 1, 'wcag_failed_checks': 3},
+                              'rules': [{'id': '7.3-1', 'failed': 3, 'scope': 'wcag', 'description': 'Figures without alt text'}]}},
+        'sections': [
+            {'title': 'Automated Checks', 'level': 2, 'anchor': 'automated-checks', 'key': 'automated-checks', 'items': [
+                {'id': 'chk-0', 'kind': 'row', 'text': '| veraPDF WCAG 2.2 (machine): no WCAG failures | CHECK | 1 rule (3 checks) |'},
+                {'id': 'chk-1', 'kind': 'row', 'text': '| Figures: none with empty or placeholder alt | CHECK | 3 figures have no alt text |'},
+                {'id': 'chk-2', 'kind': 'row', 'text': '| Work order reviewed by a person before it was applied | CHECK | not reviewed |'},
+            ]},
+            {'title': '1. Deferred by the executor', 'level': 3, 'anchor': '1-deferred-by-the-executor', 'key': 'deferred-by-the-executor', 'items': []},
+            {'title': '2. Deferred by the AI', 'level': 3, 'anchor': '2-deferred-by-the-ai', 'key': 'deferred-by-the-ai', 'items': []},
+        ],
+        'sections_version': S.VERSION,
+    }
+    (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
+    (R / 'review.md').write_text('# b\n\n## Automated Checks\n', encoding='utf-8')
+    out = tmp_path / 'page.html'
+    H.review_html(str(R), out=str(out))
+    h = out.read_text(encoding='utf-8')
+    g = H.glance_of(str(R), rec_)
+    # review.md's glance.needs_person keeps per-page executor count (4) and raw check_rows (3 -> total 8)
+    assert g['needs_person'] == {'total': 8, 'ai_deferrals': 1, 'executor_deferrals': 4, 'check_rows': 3}
+    # Page lists: 1 AI + 1 executor + 1 veraPDF 7.3-1 (deduped from Figures row) + 1 tied Work Order check = 4 total (1 To-Do, 3 Deferred)
+    assert 'What Needs a Person: 4 findings. 1 under "To-Do", 3 under "Deferred".' in h
+    assert '<h2 id="other-h">Deferred (3)</h2>' in h
+    assert '>All (3)</button>' in h
+    assert ('What Needs a Person, by source: 1 deferred by the AI · 1 deferred by the executor · '
+            '2 automated checks (including safety failures and shipment conditions)') in h
+    # Topic buttons sum to Deferred (3)
+    btn_counts = [int(n) for n in re.findall(r'data-topic="[a-z]+"[^>]*>[^<]+\((\d+)\)</button>', h)]
+    assert sum(btn_counts) == 3
+
 def test_deferred_filter_js_buttons_dropdown_search_and_auto_open(tmp_path):
     """Run report_html.py's own Deferred filter JS in node/jsc: empty topic, ANDing, counts, debounced search, auto-open fold."""
     import subprocess
@@ -339,7 +383,8 @@ function makeEl(tag, attrs, text) {
               (sel === 'details.folded' && c.tagName === 'DETAILS') ||
               (sel === 'details.folded > summary' && c.tagName === 'SUMMARY') ||
               (sel === 'details.folded ul' && c.tagName === 'UL') ||
-              (sel === 'ul' && c.tagName === 'UL')) out.push(c);
+              (sel === 'ul' && c.tagName === 'UL') ||
+              (sel === 'li' && c.tagName === 'LI')) out.push(c);
           walk(c);
         });
       }
@@ -382,8 +427,8 @@ function mkRow(kind, topic, count, summary, originals, pages) {
   return tr;
 }
 var issues = makeEl('table', {id: 'issues'});
-var r1 = mkRow('executor', 'furniture', 3, '3 text rules matched no text', ['text rule "rh: UniqueWord" matched no text on PDF 2', 'text rule "rh: B" matched no text on PDF 3', 'text rule "rh: C" matched no text on PDF 4'], 'PDF 2–4');
-var r2 = mkRow('ai', 'headings', 1, 'Check heading levels', null, 'PDF 5');
+var r1 = mkRow('executor', 'furniture', 3, '3 text rules matched no text', ['text rule "rh: Conclusion" matched no text on PDF 2', 'text rule "rh: B" matched no text on PDF 3', 'text rule "rh: C" matched no text on PDF 4'], 'PDF 2–4');
+var r2 = mkRow('ai', 'headings', 1, 'Check Conclusion heading levels', null, 'PDF 5');
 issues.children = [r1, r2];
 var filterbox = makeEl('div', {id: 'filterbox'}); filterbox.hidden = true;
 var topicbox = makeEl('div', {id: 'topicbox'}); topicbox.hidden = true;
@@ -415,13 +460,16 @@ res.furn = {shown: shown.textContent, optEx: oEx.textContent, optAi: oAi.textCon
 // 3. AND with source "Deferred by the AI" -> 0 findings
 sel.value = 'ai'; sel.selectedIndex = 2; sel.fire('change');
 res.furnAi = {emptyText: empty.textContent, wrapHidden: wrap.hidden, shown: shown.textContent};
-// 4. Reset to All + All sources, search for word only in hidden original -> fold opens, announcement debounced
+// 4. Reset to All + All sources, search "conclusion" (dakine case: 1 of 3 folded originals + 1 other finding -> 2 findings shown)
 sel.value = ''; sel.selectedIndex = 0; bAll.fire('click');
-q.value = 'UniqueWord'; q.fire('input');
+q.value = 'conclusion'; q.fire('input');
 res.searchBeforeTimer = {r1Hidden: r1.hidden, r2Hidden: r2.hidden, foldOpen: r1.querySelector('details.folded').open, shownBefore: shown.textContent, pendingTimers: timers.length};
 flushTimers();
 res.searchAfterTimer = {shownAfter: shown.textContent};
-// 5. Clear search -> auto-opened fold closes
+// 4b. Search matching only one original in the folded row -> 1 finding shown
+q.value = 'rh: B'; q.fire('input'); flushTimers();
+res.searchOneOrig = {r1Hidden: r1.hidden, r2Hidden: r2.hidden, shown: shown.textContent};
+// 5. Clear search -> auto-opened fold closes, full count restored
 q.value = ''; q.fire('input'); flushTimers();
 res.cleared = {foldOpen: r1.querySelector('details.folded').open, r2Hidden: r2.hidden, shown: shown.textContent};
 (typeof print === 'function' ? print : console.log)(JSON.stringify(res));
@@ -435,8 +483,9 @@ res.cleared = {foldOpen: r1.querySelector('details.folded').open, r2Hidden: r2.h
                          'optAi': 'Deferred by the AI (0)', 'r1Hidden': False, 'r2Hidden': True}
     assert r['furnAi'] == {'emptyText': 'No findings for this topic and source.', 'wrapHidden': True,
                            'shown': '0 findings shown: Page Furniture, Deferred by the AI'}
-    assert r['searchBeforeTimer']['r1Hidden'] is False and r['searchBeforeTimer']['r2Hidden'] is True
+    assert r['searchBeforeTimer']['r1Hidden'] is False and r['searchBeforeTimer']['r2Hidden'] is False
     assert r['searchBeforeTimer']['foldOpen'] is True and r['searchBeforeTimer']['pendingTimers'] == 1
     assert r['searchBeforeTimer']['shownBefore'] == '4 findings shown'   # debounced: not overwritten yet
-    assert r['searchAfterTimer']['shownAfter'] == '3 findings shown: search "UniqueWord"'
+    assert r['searchAfterTimer']['shownAfter'] == '2 findings shown: search "conclusion"'
+    assert r['searchOneOrig'] == {'r1Hidden': False, 'r2Hidden': True, 'shown': '1 finding shown: search "rh: B"'}
     assert r['cleared'] == {'foldOpen': False, 'r2Hidden': False, 'shown': '4 findings shown'}

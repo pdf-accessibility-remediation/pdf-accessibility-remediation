@@ -77,8 +77,9 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
 4. **"Deferred (N)"**: every other finding, in full, with its source and pages. Repeating executor findings (such as
    running-head text rules that matched no text, unmatched orphan rules, unclear header cells, or flagged `/Lang`
    values) fold into one row with their originals inside a "Show the N" fold; the section heading, the "All (N)" button,
-   the topic counts and the screen-reader announcement all count findings, so they agree with the "To-Do" intro and
-   review.md. Above the table are a filter by source (whose options stay enabled with "(0)" when empty for the chosen
+   the topic counts, the by-source line and the screen-reader announcement all count listed findings, so they agree with
+   the "To-Do" intro (`review.md`'s total counts an executor finding once per page and each CHECK row separately, so it
+   can be higher than the page's). Above the table are a filter by source (whose options stay enabled with "(0)" when empty for the chosen
    topic), a "Search Deferred" box (always shown; a match only inside a folded row's hidden originals opens that fold),
    and a row of topic buttons: "All (N)" plus the ten topics (OCR and Text, Languages, Headings and Contents, Tables and
    Lists, Reading Order, Figures and Alt Text, Links, Page Furniture, Tags and Structure, Checks), always shown with

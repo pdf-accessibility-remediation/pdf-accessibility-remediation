@@ -805,8 +805,11 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                      f'<td>{page_links(E(ptxt)) or "see the details"}</td><td class="nw">{lnk}</td></tr>')
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')
-    by_src = [f'{np_["ai_deferrals"]:,} deferred by the AI', f'{np_["executor_deferrals"]:,} deferred by the executor',
-              f'{np_["check_rows"]:,} automated check{"" if np_["check_rows"] == 1 else "s"} (including safety failures and shipment conditions)']
+    n_ai = sum(1 for x in iss if x.get('kind') == 'ai')
+    n_exec = sum(1 for x in iss if x.get('kind') == 'executor')
+    n_chk = sum(1 for x in iss if x.get('kind') in ('check', 'safety', 'ship'))
+    by_src = [f'{n_ai:,} deferred by the AI', f'{n_exec:,} deferred by the executor',
+              f'{n_chk:,} automated check{"" if n_chk == 1 else "s"} (including safety failures and shipment conditions)']
     if n_lang: by_src.append(f'{n_lang:,} language tag{"" if n_lang == 1 else "s"} not placed by the executor')
     B.append(f'<p class="bysource">What Needs a Person, by source: {" · ".join(by_src)}</p></div></section>')
     # ---- page strip (one Tab stop with JavaScript), and the plain list that works without it; descriptions in full
@@ -901,6 +904,14 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     var rows = Array.prototype.slice.call(t.querySelectorAll('tr[data-kind]'));
     var curTopic = '', curTopicLabel = '', qTimer = null;
     function rowCount(r) { return parseInt(r.getAttribute('data-count') || '1', 10) || 1; }
+    function matchCount(r, v) {
+      if (!v) return rowCount(r);
+      var fold = r.querySelector('details.folded');
+      if (!fold) return rowCount(r);
+      var lis = fold.querySelectorAll('li'), hits = 0;
+      for (var i = 0; i < lis.length; i++) if (lis[i].textContent.toLowerCase().indexOf(v) >= 0) hits++;
+      return hits || rowCount(r);
+    }
     function rowText(r) {
       return ((r.cells[0] ? r.cells[0].textContent : '') + ' ' + (r.cells[2] ? r.cells[2].textContent : '')).toLowerCase();
     }
@@ -947,7 +958,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
             fold.open = false; fold.removeAttribute('data-auto');
           }
         }
-        if (on) n += rowCount(r);
+        if (on) n += matchCount(r, v);
       });
       if (empty && wrap) {
         if (n === 0) { empty.textContent = emptyMsg(curTopic, src, v); empty.hidden = false; wrap.hidden = true; }
