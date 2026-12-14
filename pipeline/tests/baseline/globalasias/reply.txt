@@ -8,96 +8,67 @@
   "document": {
     "title": "Global Asias: Tactics & Theories",
     "lang": "en-US",
-    "display_doc_title": true
+    "display_doc_title": true,
+    "remove_empty_acroform": true
   },
-  "retype": [
-    {"obj": "18577 0", "type": "H4", "why": "Concept 1 sits under the H3 section 'Fluid Relation' (PDF 36 (printed 21)); the H3 style is shared with section titles"},
-    {"obj": "18582 0", "type": "H4", "why": "Concept 2, same reason"},
-    {"obj": "18586 0", "type": "H4", "why": "Concept 3, same reason"},
-    {"obj": "15959 0", "type": "H3", "why": "chapter-end notes are a sibling of the Research and Pedagogy Forums, not a subsection of Works Cited"},
-    {"obj": "17896 0", "type": "H3", "why": "chapter-end notes, Convergence 2"},
-    {"obj": "15220 0", "type": "H3", "why": "chapter-end notes, Convergence 4"},
-    {"obj": "2125 0", "type": "H3", "why": "chapter-end notes, Convergence 5"}
+  "merges": [
+    {"style": "TPST", "direction": "prev", "with": ["TPT"]}
   ],
   "actual_text": [
-    {"obj": "16345 0", "text": "Ecology"},
-    {"obj": "17754 0", "text": "Indigenous, Everyone? Jenny Chio"},
-    {"obj": "15838 0", "text": "Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific Alexander Murphy"},
-    {"obj": "16479 0", "text": "Offshoring Disciplinarity: Asia–Latin America as Method Junyoung Verónica Kim"},
-    {"obj": "16848 0", "text": "Module 6: Asia–Latin America as Method Junyoung Verónica Kim"}
+    {"obj": "20082 0", "text": "Global Asias Tactics & Theories"},
+    {"obj": "18548 0", "text": "Editors’ Introduction Acts of Suspension"},
+    {"obj": "16322 0", "text": "Interleaf—Oceanic Transits"},
+    {"obj": "18516 0", "text": "Interleaf–“Naturales tagalos”"},
+    {"obj": "14996 0", "text": "Interleaf—New Roots/New Routes"},
+    {"obj": "16459 0", "text": "Interleaf—“Beyond English”"}
+  ],
+  "retype": [
+    {"obj": "18577 0", "type": "H4"},
+    {"obj": "18582 0", "type": "H4"},
+    {"obj": "18586 0", "type": "H4"}
   ],
   "alt": [
     {"obj": "1746 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"},
-    {"obj": "16353 0", "alt": "Timeline titled Waymarks for a Collaborative Journey, running from summer 2021 to fall 2022. Time zones GMT+8, GMT+1, GMT, GMT-5, GMT-6 and GMT-8 sit above wavy lines, and a looping path links colored stages: Make Craft, Embarking, Waypoint: Sounding, Waypoint: Bearing, Waypoint: Deviation, Drifting/Drafting, Parallax and Voyaging. Each stage has a short note on the team's tasks, from assembling teams and holding keyword meetings to drafting research forums and submitting final drafts to the press."},
-    {"obj": "18590 0", "alt": "Three horizontal strips of a mixed-media artwork on pale paper, with a purple band running through each. They hold maze-like spirals, red and black grid and labyrinth patterns, map-like line drawings and small black and red marks."},
-    {"obj": "16324 0", "alt": "Spilhaus World Ocean Map: the world's oceans drawn as one continuous blue body of water, with the continents split apart around its edges. Labels include the Atlantic, Pacific, Southern and Arctic Oceans, Asia, Africa, Europe, the Americas, Australia, Antarctica, and places discussed in the chapter such as Kochi, Tokyo, Hawai‘i, Guåhan, Tulare County, Alaska and British Columbia."},
-    {"obj": "15730 0", "alt": "Notes from Team TRANSITS Meeting 2 (February 22), as light text on a dark background. Headings ask what questions and conversations the team has about building pedagogical resources, what it hopes to disrupt (linearity, singularity, rigid structure), and what a transits-based syllabus might look like. Bullet points cover student choice, syllabus-as-map, mapping exercises, podcasts and program design."},
-    {"obj": "15741 0", "alt": "Etymology of 'transit' as a diagram of text. Latin trans (across, beyond) plus ire (to go) gives transire and transitus, then the noun transit, 'the act of passing across or through'. For the verb, it lists words for being in motion (transplant, translate, transfuse, transmigrate) and for being motionless (transfix)."},
-    {"obj": "15771 0", "alt": "Scaffolding at the US Capitol on January 6, 2021, draped with a giant American flag. Confederate, South Vietnamese and other flags fly from it, and a crowd gathers below."},
-    {"obj": "15797 0", "alt": "Sheets of white and purple printed paper hang on wires inside a wooden-beamed room. They carry fragments of words, including 'We are still here' and Vietnamese phrases."},
-    {"obj": "17730 0", "alt": "A woman in a gray jacket and an Indigenous man in a headband and striped shirt stand at separate podiums at the 2016 apology ceremony. Behind them is a backdrop of Indigenous group names with large Chinese characters and the year 2016."},
-    {"obj": "17687 0", "alt": "Page image of a poem by Lee Chonghwa, 'Murmurs as Political Thought', set in two columns: the English text on the left, the Japanese text on the right. The poem is titled 'Bē/Boat' and ends with the words Nation-state, Ethnos/Race, Man, Woman."},
-    {"obj": "17688 0", "alt": "Page image with two poems. At the top, 'The Passport' by Mahmoud Darwish appears in English on the left and Arabic on the right. Below it is a prose poem in English, 'Mirror Words' by Don Mee Choi, about translation and disobedient words."},
-    {"obj": "16461 0", "alt": "Two-page spread, divided by a dotted vertical line, with couplets from Agha Shahid Ali's 'Beyond English' set in sparse lines. Each couplet ends with the words 'beyond English'. Small vertical dots mark the gaps between couplets, and the poem's title and the poet's name appear at the lower right."},
-    {"obj": "14998 0", "alt": "Abstract collage painting: a blue circular shape with yellow flecks and an orange circle sit against a dark blue-grey field, crossed by thin red vertical lines and edged in yellow and purple brushwork."},
-    {"obj": "1847 0", "alt": "Map of the Kashmir region from a Chinese perspective. China is shaded in brown, including Aksai Chin and the Shaksgam Valley. The Pakistan- and India-administered parts of Kashmir are shown unshaded, divided by the Line of Control and the Siachen Glacier. Afghanistan, Pakistan and India are labeled."},
-    {"obj": "1848 0", "alt": "Map of the Kashmir region from a Pakistani perspective. Pakistan and the Pakistan-administered areas (Gilgit-Baltistan, Azad Jammu and Kashmir, Khyber Pakhtunkhwa, Punjab) are shaded brown. Indian-administered Kashmir is hatched and labeled as illegally occupied, with the Line of Control and an undefined frontier with China."},
-    {"obj": "1849 0", "alt": "Map of the Kashmir region from an Indian perspective. The Indian Union is shaded brown and includes the Union territories of Ladakh and Jammu and Kashmir, plus Himachal Pradesh and Punjab. The Line of Actual Control, Siachen Glacier, Daulat Beg Oldie and Aksai Chin are marked, with China, Pakistan and Afghanistan around it."},
-    {"obj": "1861 0", "alt": "World map turned sideways, with green, yellow and red lines converging on black dots that mark Afro-Asian conferences: the Asian Women's, Afro-Asian Writers', Asian Socialist, Asian-African, Afro-Asian People's Solidarity Organisation, Second AAPSO and All-Africa People's conferences. The lines trace the journeys of individuals who traveled to attend them."},
-    {"obj": "1923 0", "alt": "A brick building in a Beijing hutong at night, lit by red lanterns and a lit sign with Chinese characters above the doorway. Beside the entrance a neon sign reads 'Pizza Hut'."},
-    {"obj": "1927 0", "alt": "A busy street intersection in Flushing seen from above. Many pedestrians cross at a crosswalk in the foreground, with cars waiting and storefronts with signs in the background."},
-    {"obj": "1929 0", "alt": "A beige brick storefront in Clarksdale, Mississippi, with a sign for Goon's Package Store and a pole sign reading 'Goon's 1 Stop', 'Grocery and Sundries' and 'Thank You Come Again'. Power lines run overhead."},
-    {"obj": "21024 0", "alt": "Cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart of interwoven sticks, in a grid with curved lines, sits on a black background above a blue band that carries the title and editors' names. Blue concentric curves and green stripes fill the right edge."}
+    {"obj": "16353 0", "alt": "Timeline of the project schedule. Time zones GMT+8, GMT+1, GMT, GMT-5, GMT-6 and GMT-8 appear above a wavy line. Below them, a sequence of circles runs from summer 2021 to fall 2022, labeled Make Craft, Embarking, Waypoint: Sounding, Waypoint: Bearing, Waypoint: Deviation, Drifting/Drafting, Parallax and Voyaging. Each has a short description of that stage's tasks, from conceptualizing the project to submitting final drafts to the press."},
+    {"obj": "16324 0", "alt": "Spilhaus World Ocean Map, which shows the world's oceans as one contiguous, connected body of water. Continents appear as separate land masses around it, with labels for places discussed in the chapter such as Kochi, Tokyo, Hawai‘i, Guåhan and Tulare County."},
+    {"obj": "15730 0", "alt": "Notes from the Team TRANSITS meeting on February 22, in white and green text on a dark gray background. Under the headings 'Questions and Conversations', 'What are we hoping to disrupt?' and 'What does it look like?', they list ideas for designing syllabi that use transits to disrupt linearity and fixed structure."},
+    {"obj": "17730 0", "alt": "A woman in a gray suit and an Indigenous man in a headband and loincloth speak at separate podiums at an apology ceremony. Behind them is a backdrop of Indigenous group names and large Chinese characters reading 'truth' and 'reconciliation' around the year 2016."},
+    {"obj": "17687 0", "alt": "Page of text in two columns: an English version of Lee Chonghwa's 'Murmurs as Political Thought', a prose poem on 'Bē/Boat' and what can be said and preserved, beside its Japanese version."},
+    {"obj": "17688 0", "alt": "Page with Mahmoud Darwish's poem 'The Passport' in English beside its Arabic version. Below it is Don Mee Choi's short text 'Mirror Words' about translation as an anti-neocolonial mode."},
+    {"obj": "16461 0", "alt": "Two facing pages of short couplets from Agha Shahid Ali's 'Beyond English', each ending in the words 'beyond English'. A dotted vertical line separates the pages, and stacked dots mark gaps between the couplets."},
+    {"obj": "1847 0", "alt": "Map of the Kashmir region from a Chinese perspective. Kashmir is left white, with a dotted outline and the Line of Control, while Aksai Chin and the Shaksgam Valley are shaded as part of China."},
+    {"obj": "1848 0", "alt": "Map of the Kashmir region from a Pakistani perspective. Gilgit-Baltistan and Azad Jammu and Kashmir are shaded as part of Pakistan. Indian-administered Jammu and Kashmir is hatched and labeled as illegally occupied, with the Line of Control marked."},
+    {"obj": "1849 0", "alt": "Map of the Kashmir region from an Indian perspective. Ladakh and Jammu and Kashmir are shown as Union territories shaded as part of the Indian Union, with the Line of Actual Control, Aksai Chin and Siachen Glacier marked."},
+    {"obj": "1861 0", "alt": "Rotated world map with green, yellow and red lines converging on black dots for Afro-Asian conferences: the Asian-African, Asian Socialist, Asian Women's, Afro-Asian Writers', Afro-Asian People's Solidarity Organisation and All-Africa People's conferences. The lines show the routes of individuals who traveled to attend them."},
+    {"obj": "1929 0", "alt": "Beige brick building with three stacked signs reading 'Goon's 1 Stop', 'Grocery and Sundries' and 'Thank You Come Again', and a 'Goon's Package Store' sign on the facade."},
+    {"obj": "18518 0", "alt": "Watercolor from the 'Sino-Spanish Codex' (Boxer Codex) of a Tagalog man in a red tunic and short pants with gold chains, beside a woman in a purple gown. They stand inside a floral border, under the heading 'Naturales Tagalos'."},
+    {"obj": "21024 0", "alt": "Cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart of interwoven straight and curved sticks forms a rectangle above the title on a black background, with blue curved-line and green striped panels at the edges."}
   ],
-  "captions": {"style": "Caption"},
   "notes": {"styles": ["NTX"], "id_prefix": "note-"},
   "move_section": [
-    {"pages": [1, 1], "before_page": 2, "why": "The cover container is last in the reading order; it belongs first"}
+    {"pages": [1, 1], "before_page": 2, "why": "The cover figure is read last, after the index; it should come first."}
   ],
   "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "The text layer drops ligatures and splits words in justified text. Examples: 'Identifers', 'Classifcation', 'sufered', 'dif er ent', 'proj ect', 'pub lished', 'Lit er a ture'.",
-      "why": "The fi/ff ligature glyphs have no Unicode mapping and word spacing is broken, so screen readers and search read wrong text. Fixing it means changing the text layer or fonts, which a person must do. ActualText was only added to a few headings.",
+      "what": "Index page numbers are garbled and column order is mixed",
+      "why": "Many index entries show page numbers out of order, split into fragments or missing (for example 'Aboriginal Australians, , , –, , 148 151 155156 300 301'), and some pages run the two columns together. A person should check the index text and reading order against the printed pages.",
       "topic": "OCR and Text",
-      "pages": [5, 121, 278]
+      "pages": [368, 386]
     },
     {
-      "what": "The index (PDF 368–386, printed 353–371) extracts badly: page numbers separate from their entries ('Aboriginal Australians, , , –, , 148 151 155156 300 301'), and the two columns appear to run together in the reading order.",
-      "why": "Entries and number ranges cannot be rebuilt from this digest without changing the text. A person should check the index structure and reading order.",
-      "topic": "Tables and Lists",
-      "pages": [368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386]
-    },
-    {
-      "what": "Pages with no tagged text: PDF 7 (printed vi), 15 (xiv), 103 (88), 367 (352), and PDF 387–393 (printed 372–378).",
-      "why": "They are probably blank pages or unrelated end matter. A person should confirm they hold no real content or images that need tagging.",
-      "topic": "Page Furniture",
-      "pages": [7, 15, 103, 367, 387, 388, 389, 390, 391, 392, 393]
-    },
-    {
-      "what": "Figures that are images of text: team meeting notes (PDF 72 (printed 57)), the etymology graphic (PDF 74 (printed 59)), poems and prose in English, Japanese and Arabic (PDF 177–178 (printed 162–163)), and the 'Beyond English' poem spread (PDF 241 (printed 226)).",
-      "why": "The alt text summarizes them but cannot carry the full text. A person should decide whether each needs a transcription as a long description.",
+      "what": "Caption of the world map on PDF 318 (printed 303) reads backwards",
+      "why": "The caption is printed rotated, and its text extracts reversed and scrambled. A person should check or correct what a screen reader will say.",
       "topic": "Figures and Alt Text",
-      "pages": [72, 74, 177, 178, 241]
+      "pages": [318, 319]
     },
     {
-      "what": "The caption of the map on PDF 318 (printed 303) extracts as reversed text ('y la p ia dem . n ia as ro f a//:spt …'), and its page label reads 'y'.",
-      "why": "The caption is rotated and its text layer is reversed. It needs a person to fix it or to give ActualText from the printed caption.",
-      "topic": "OCR and Text",
-      "pages": [318]
-    },
-    {
-      "what": "The 'Vortex: Global Asias, Where to Begin' interleaf on PDF 27 (printed 12) is a graphic of several text columns, tagged as consecutive paragraphs.",
-      "why": "The intended reading order of the columns and repeated phrases cannot be judged from the digest.",
-      "topic": "Reading Order",
-      "pages": [27]
-    },
-    {
-      "what": "veraPDF reports one failed rule that no work-order key can fix.",
-      "why": "The digest lists no rule for it. A person should read the full veraPDF report.",
-      "topic": "Checks"
+      "what": "Pages with no tagged text: PDF 7 (printed vi), 15 (printed xiv), 118 (printed 103), 367 (printed 352) and 387–393 (printed 372–378)",
+      "why": "These pages have no tagged text. They are probably blank, but a person should confirm that no content (such as series or advertising pages) is missing from the tags.",
+      "topic": "Tags and Structure",
+      "pages": [7, 15, 118, 367, 387, 388, 389, 390, 391, 392, 393]
     }
   ],
-  "notes_for_reviewer": "The book is a UH Press InDesign export with well-formed headings. The H2/H3/H4/H5 outline is kept as published. Three 'Concept' headings and four 'Notes to Convergence' headings are retyped so the levels follow the structure. Two Document elements sit at the root, and the cover Article is last in the reading order; move_section puts it first. The existing TOC/TOCI tags are kept. NTX endnote paragraphs become Notes; the notes are scattered across chapters, so no notes_pages range is given. Eight single-item bullet lists (e.g. 'Topic 1' on PDF 347 (printed 332)) are left as lists. The publisher alt text for the cover and the CC logo ended in a stray NUL character and is replaced. Several publisher alt texts that were vague or inaccurate (the timeline on PDF 25, the Kashmir maps, the poem pages) are rewritten from the page images."
+  "notes_for_reviewer": "The subtitle 'Tactics & Theories' is merged into the book title so the outline has one H1. The three 'Concept' headings in the editors' introduction (PDF 37–41) were demoted from H3 to H4 because they sit under 'Fluid Relation'. Alt text was replaced for figures with a placeholder, a stray null character or duplicate wording; the other publisher alt text was kept. ActualText was added to five chapter and interleaf titles where soft hyphens could run words together. The cover figure is moved to the start of the reading order. Endnotes are given Note tags by their paragraph style only. The list structures look genuine and were left in place."
 }
 ```

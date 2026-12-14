@@ -12,10 +12,10 @@
       "title_rows": 0,
       "header_rows": 1,
       "header_cols": 0,
-      "why": "Row 0 holds the column names (나라, 이름, 주원료) and is already tagged TH. The title '종이의 이름' is already a Caption element inside the table. The header repeats at the top of PDF 2 after a page break.",
+      "why": "Row 0 holds the column headers (나라, 이름, 주원료). The table title is already a separate Caption element, and the table continues onto PDF 2 (printed 2), where the header row repeats.",
       "confidence": 0.85
     }
   ],
-  "notes_for_reviewer": "This is a two-page essay with a clean tag tree: one H1, three H2s, paragraphs, a real numbered list (4 items with labels), and a table that continues from PDF 1 to PDF 2. veraPDF lists no failures a work order can fix. Korean, Han (韓紙, 宣紙) and kana (わし) passages are left for the separate language step. The table's header cells extract as doubled text ('나라 나라', '이름 이름', '주원료 주원료'), probably because the header row repeated at the page break shares the same tags. Please check that a screen reader speaks each header once. The 'NonStruct' elements are standard grouping tags and were left as they are."
+  "notes_for_reviewer": "This two-page Korean essay is already well tagged: one H1, three H2 headings, a real numbered list with labels, and a table with a Caption. No headings, figures, artifacts or running heads need changes. The CJK, kana and Latin passages are left for the language step. veraPDF reports no failures that a work order can fix."
 }
 ```

@@ -1,46 +1,39 @@
 ```json
 {
   "schema": "workorder/0.2",
+  "document": {
+    "lang": "ko",
+    "display_doc_title": true
+  },
   "retype": [
-    {"obj": "23 0", "type": "P", "why": "A mid-sentence body line (it continues '…쉽게' and ends '…수 / 있었다.'), wrongly tagged H2. It is set only slightly larger than body text.", "confidence": 0.85}
+    {"obj": "23 0", "type": "P", "why": "This line is a mid-sentence fragment of body text, not a heading."}
   ],
   "deferrals": [
     {
-      "what": "The OCR text layer on both pages is very poor. Hangul is garbled and word spaces are missing. Hanja appear to have been read as symbols such as ※, @, \\# and numerals. Examples: '뿌의쌀은', '구쑤이지나도', '$008', '2068'.",
-      "why": "The text cannot be corrected here, and ActualText or ocr_words cannot be used because the word list is empty and no word sheets were supplied. Someone needs to re-OCR with a Korean model that includes Hanja, or proofread against the scan.",
+      "what": "The text layer on both pages is badly garbled. Many Hangul syllables are misread, and the Hanja (Chinese characters) in the text appear as stray symbols such as @, #, ※ and numerals.",
+      "why": "The book text cannot be changed here, and the scan's word sheets are not available for Korean text. A person needs to re-run OCR with Korean and Hanja support, or correct the text layer, for PDF 1–2.",
       "topic": "OCR and Text",
       "pages": [1, 2]
     },
     {
-      "what": "The H1 on PDF 1 (printed 1) reads '\\00( 의 | 룬벗' and is probably a garbled title. The real title cannot be read from the digest.",
-      "why": "Without the scan image I cannot confirm the title or the correct heading text. The H1 is kept as the only top-level heading. Someone should check it against the scan.",
-      "topic": "Headings and Contents",
-      "pages": [1]
-    },
-    {
-      "what": "Document title is the file name ('ko-hanja-scan'). The real title cannot be read from the garbled OCR.",
-      "why": "A title taken from garbled text could be wrong. Someone should set the title from the page image.",
+      "what": "The title line on the first page is garbled, so the document title could not be read reliably. The title is currently the file name. There is no title page or catalog data to check it against.",
+      "why": "A person should read the title from the scan on PDF 1 and enter the correct one in the document properties.",
       "topic": "Checks",
       "pages": [1]
     },
     {
-      "what": "veraPDF reports 2 failed rules, but none are listed in pdfua_check.rules with a work-order key. The file also has marked=false and no PDF/UA claim.",
-      "why": "The failures are not visible in the digest, so no decision can target them. Someone should rerun veraPDF and review the result.",
-      "topic": "Checks"
-    },
-    {
-      "what": "Short fragments at the top of PDF 2 (printed 2), '녀', '도너', '(주', '8', look like a vertical or marginal heading read as separate paragraphs. They may be misplaced text or part of a title.",
-      "why": "I cannot tell from the digest what they are or where they belong in the reading order. Someone should check them against the scan.",
+      "what": "Lines are split into separate paragraphs in the middle of sentences. For example, short fragments such as single syllables and numerals appear at the top of PDF 2 (printed 2). The line fragments on PDF 1 and PDF 2 may also be out of reading order.",
+      "why": "A person should check the reading order against the scan and merge the fragments into whole paragraphs.",
       "topic": "Reading Order",
-      "pages": [2]
+      "pages": [1, 2]
     },
     {
-      "what": "The body text is split into one paragraph per printed line, with varying font sizes (11–13 pt). Both pages are full-page scans.",
-      "why": "Merging lines into paragraphs is not available in the work order. Someone should decide whether it is needed after a better OCR pass.",
-      "topic": "Tags and Structure",
+      "what": "The heading structure could not be confirmed. The first-page title is tagged as the main heading, but its text is garbled. I could not tell whether PDF 2 (printed 2) has any real headings.",
+      "why": "A person should check the scan and set the correct heading levels.",
+      "topic": "Headings and Contents",
       "pages": [1, 2]
     }
   ],
-  "notes_for_reviewer": "Scanned Korean text with a very poor OCR layer. The only structural change is demoting the false H2 on PDF 1 to a paragraph. The heading candidates are ordinary body lines with differing sizes, so none were promoted. Language 'ko' is already set. The document title and the H1 text need checking against the scan."
+  "notes_for_reviewer": "Both pages are full-page scans with OCR text. No figures, tables, lists, links or running heads were found. I demoted the second-level heading on PDF 1 to a paragraph because its text is a sentence fragment. Hanja appear to be rendered as stray symbols in the text layer."
 }
 ```

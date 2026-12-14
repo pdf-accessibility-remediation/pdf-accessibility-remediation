@@ -10,46 +10,38 @@
     "display_doc_title": true
   },
   "rolemap": {
-    "H1": "H2",
-    "H2": "H3",
-    "H3": "H4"
+    "H3": "H5",
+    "H2": "H4",
+    "H1": "H3"
   },
   "retype": [
-    {"obj": "6411 0", "type": "H1", "why": "Half-title page 'The Value of Hawaiʻi 3' is the single book-title H1; every other H1-styled chapter, part and front-matter title becomes H2 through the rolemap."},
-    {"obj": "6375 0", "type": "P", "why": "The title-page lines duplicate the book title, so the page is demoted to a paragraph so only one H1 remains. The element's text is also in a garbled order ('the Turning Hulihia,')."}
+    {"obj": "6411 0", "type": "H1", "why": "Half-title page carries the book title: the single H1"},
+    {"obj": "6385 0", "type": "P", "why": "Series note page, not a heading"},
+    {"obj": "6375 0", "type": "P", "why": "Title-page lines repeat the book title; demoted so only one H1 remains"},
+    {"obj": "6121 0", "type": "H2", "why": "Front-matter title: Contents"},
+    {"obj": "6123 0", "type": "H2", "why": "Front-matter title: Acknowledgments"},
+    {"obj": "6002 0", "type": "H2", "why": "Front-matter piece: A Prayer, Lifting"},
+    {"obj": "5900 0", "type": "H2", "why": "Front-matter piece: Independence"},
+    {"obj": "2947 0", "type": "H2", "why": "Introduction"},
+    {"obj": "5166 0", "type": "H2", "why": "Part I title"},
+    {"obj": "4440 0", "type": "H2", "why": "Part II title"},
+    {"obj": "3580 0", "type": "H2", "why": "Part III title"},
+    {"obj": "2962 0", "type": "H2", "why": "Part IV title"},
+    {"obj": "5942 0", "type": "H3", "why": "Works Cited under the Independence piece, which is H2, so it sits at H3 with no skipped level"}
   ],
   "alt": [
-    {"obj": "2950 0", "alt": "Front cover of The Value of Hawaiʻi 3: Hulihia, the Turning, edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro. A painting of a large black teardrop filled with a web of glowing red and orange cracks, like cooling lava, on a green and white swirled background. The title is printed in the upper part of the teardrop and the editors' names at the bottom."},
-    {"obj": "6358 0", "alt": "Creative Commons license logo: CC BY-NC-ND 4.0 (Attribution, NonCommercial, NoDerivatives)."},
-    {"obj": "5031 0", "alt": "Painting of an ahupuaʻa from mountain to sea: a stream runs down forested slopes through taro pondfields and gardens, past thatched houses on the sandy shore, to blue water where people paddle canoes and fish."},
-    {"obj": "4755 0", "alt": "Word cloud made from the speakers' transcripts. The most prominent words are Indigenous, people, system, agriculture, food, land, practices, family, Hawaiian and knowledge, with many smaller words such as community, resources, values, health and relationships."},
-    {"obj": "3468 0", "alt": "Dot-density world map built from climate sensor readings. Dense, dark clusters of dots appear over eastern North America, Europe, India, East Asia, parts of Africa and coastal South America, showing the extent of urbanism around the planet."},
-    {"obj": "3475 0", "alt": "Relief map of Oʻahu with military land highlighted in red: Schofield Barracks in the central plain, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy and Diamond Head, with dotted lines marking the Railway Gun range, direct visibility and the Diamond Head fire range."},
-    {"obj": "3479 0", "alt": "Computer rendering of a row of huge red underground fuel tanks next to a row of Aloha Tower models for scale. Each tank is two to three times as large as the tower."},
-    {"obj": "3481 0", "alt": "Two maps of Oʻahu side by side. Left, military land use (Territory): training areas in gray and bases in black, covering much of the interior and the south shore. Right, state land use (2020): agriculture in gray and urban areas in black, concentrated along the south shore. The two patterns closely overlap, showing the link between the military and urbanism."},
-    {"obj": "3490 0", "alt": "Aerial map of Waikīkī proposing recovery of its hydrology. Labeled features: Mānoa-Pālolo Marsh, Waikīkī Kalo Fields, Kapahulu Linear Wetland, Ala Wai Wetland Park, Makiki Stream Park, Kālia Fens, Kālia Dam and an oyster reef. Red arrows show stormwater inputs flowing in and cyan arrows show clean water outputs flowing to the sea."},
-    {"obj": "3279 0", "alt": "Chart titled Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians and eliminate health disparities within one generation. Long description: seven columns run from past to 2030, each with a plant drawing that grows from a seed and roots to a sprout, leaves, a tree and fruit. 1. Millennia ago, Cultural foundation: improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being. 2. 2010–2014, Community cohesion: population health goals to eliminate health disparities and inequalities among Native Hawaiians. 3. 2014, Equity research and policy analyses: cross-sectoral research based on community needs shapes appropriate health policy solutions. 4. 2015, Systems advocacy: harness community cohesion to enact legislation that integrates Native Hawaiian values. 5. 2015–2019, Legislative compliance and enforcement: substantive policy change requires ongoing attention for complex health goals to be achieved. 6. 2019, Investment for SDOH and disparate populations: meaningful long-term investment by federal, state and local government is needed to uplift Native Hawaiians. 7. 2020–2030, Population strengthening: at the core of social justice for Kānaka Maoli is racial equity and healing."},
-    {"obj": "3022 0", "alt": "Colorful digital illustration of a vision for a future Hāmākua ahupuaʻa from mountain to sea: seabirds fly over a hillside with a flowering ʻōhiʻa tree, a stream and waterfall run down to the shore, terraced gardens and plants surround a gathering house where people sit, and whales and fish swim in the ocean."}
+    {"obj": "2950 0", "alt": "Book cover: a teardrop-shaped painting of black lava rock cracked by glowing red and orange lines, set against a swirling green and white border. The title, The Value of Hawaiʻi 3: Hulihia, the Turning, is printed at the top. The editors, Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro, are named at the bottom."},
+    {"obj": "6358 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND 4.0) license logo"},
+    {"obj": "5031 0", "alt": "Painting by Marilyn Kahalewai of an ahupuaʻa seen from above: a stream runs from forested mountains through terraced taro fields and village houses to a beach and the sea. Canoes and a sailing vessel are in the water, and fishponds and gardens appear along the shore."},
+    {"obj": "4755 0", "alt": "Word cloud made from speakers' transcripts. The most prominent words are Indigenous, people, system, agriculture, food, family, practices, land, Hawaiian, knowledge, and values."},
+    {"obj": "3468 0", "alt": "World map drawn from climate-sensor points. The points cluster most densely, showing the extent of urbanism, in eastern North America, Europe, India, China, coastal South America, and parts of Africa."},
+    {"obj": "3475 0", "alt": "Three-dimensional relief map of Oʻahu with military areas in red: Schofield Barracks, Pearl Harbor, Ft. Kamehameha, Ft. Armstrong, Ft. DeRussy, and Diamond Head. Dotted lines mark the railway gun, the Diamond Head fire range, and direct visibility to Diamond Head."},
+    {"obj": "3479 0", "alt": "Computer rendering of a row of huge red underground fuel tanks (the Red Hill tanks) with copies of Aloha Tower standing in front of them. Each tank is two to three times as large as Aloha Tower."},
+    {"obj": "3481 0", "alt": "Two maps of Oʻahu side by side. The left map, Military Land Use (Territory), shows large training areas and bases. The right map, State Land Use (2020), shows agriculture and urban areas. The urban areas and the bases fall in the same places, showing how closely military land use and urbanism are linked."},
+    {"obj": "3490 0", "alt": "Aerial map of Waikīkī showing a proposal to recover its natural hydrology. Labeled features are Mānoa-Pālolo Marsh, Waikīkī Kalo Fields, Kapahulu Linear Wetland, Ala Wai Wetland Park, Makiki Stream Park, Kālia Fens, Kālia Dam, and an oyster reef. Red arrows show stormwater inputs flowing in from the mountains. Blue arrows show clean water outputs flowing to the sea."},
+    {"obj": "3279 0", "alt": "Chart titled Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy, a vision for health policy that advances equity for Native Hawaiians within one generation. Seven steps run left to right, each with a plant drawing that grows from seed to tree to fruit. Long description: (1) Cultural foundation, millennia ago: improving health from an authentic Mauli Ola and Kānaka Maoli worldview. (2) Community cohesion, 2010–2014: population health goals to eliminate health disparities among Native Hawaiians. (3) Equity research and policy analyses, 2014: community-based research shapes appropriate policy solutions. (4) Systems advocacy, 2015: harness community cohesion to enact legislation that integrates Native Hawaiian values. (5) Legislative compliance and enforcement, 2015–2019: substantive policy change needs ongoing attention. (6) Investment for social determinants of health and disparate populations, 2019: long-term investment by federal, state, and local government. (7) Population strengthening, 2020–2030: racial equity and healing at the core of social justice for Kānaka Maoli."},
+    {"obj": "3022 0", "alt": "Digital illustration, a vision map for a future Hāmākua by Haley Kailiehu. Seabirds fly over a mountain slope with a large flowering tree and a stream that falls to the sea. Below are terraced gardens, a thatched gathering house with people, and plants. Whales and fish swim in the ocean, and the sun is low on the horizon."}
   ],
-  "deferrals": [
-    {
-      "what": "Title-page heading text is in a scrambled order",
-      "why": "The element on the title page extracts as 'The Value of Hawaiʻi 3 the Turning Hulihia,' although the page prints 'Hulihia, the Turning'. It was demoted to a paragraph, but a person should check how its text reads to a screen reader.",
-      "topic": "Headings and Contents",
-      "pages": [4]
-    },
-    {
-      "what": "Contents section also holds the Acknowledgments page",
-      "why": "The reading-order map shows a single Sect spanning PDF 6–12 (printed v–xi) that starts with CONTENTS, so the ACKNOWLEDGMENTS heading on PDF 12 sits inside the contents container. A person should check whether it needs its own section.",
-      "topic": "Reading Order",
-      "pages": [6, 12]
-    },
-    {
-      "what": "veraPDF reports 2 failed rules that no work-order key can fix",
-      "why": "The check lists no actionable rules, but two rules still fail. A person should review the full veraPDF report.",
-      "topic": "Checks"
-    }
-  ],
-  "notes_for_reviewer": "The publisher's InDesign tagging was kept. All 76 H1-styled titles (parts, chapters and front-matter titles) are remapped to H2, the H2 styles (sections, Works Cited and Note) to H3, and the H3 styles to H4. The half-title on PDF 2 (printed i) is the only H1. All 11 figures had alt text ending in a NUL character, so each was rewritten without it; the existing alt text was kept where it was good and expanded where it was thin. The remaining pdfua_check failures are not listed in the digest. Poems and quoted passages in Hawaiian, Marshallese, Chamorro and Pidgin are left for the language step. The six bulleted lists are real lists and were left as they are. Figure captions are plain paragraphs, not styled captions, so they were not retagged."
+  "notes_for_reviewer": "Headings: the file's H1 style was used for every chapter and front-matter title, H2 for sections and Works Cited, and H3 for sub-subsections. These styles are shifted down two levels, so chapters become H3, sections H4, and sub-subsections H5. The book title (page 2) is the only H1. Contents, Acknowledgments, A Prayer Lifting, Independence, Introduction, and the four part titles are set to H2. The title-page lines and the series-list heading are demoted to plain paragraphs. The existing alt text had stray null characters, so every figure has fresh alt text. The six bullet lists, the contents entries, and the notes were already tagged correctly and are left as is. The digest shows no running heads, untagged text, tables, or machine-check failures to fix."
 }
 ```

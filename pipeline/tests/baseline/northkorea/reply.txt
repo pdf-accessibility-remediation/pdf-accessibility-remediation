@@ -1,11 +1,18 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {"toc_pages": [6], "index_from": 228},
-  "document": {"title": "Language and Truth in North Korea", "lang": "en-US", "display_doc_title": true},
+  "sections": {
+    "toc_pages": [6],
+    "index_from": 228
+  },
+  "document": {
+    "title": "Language and Truth in North Korea",
+    "lang": "en-US",
+    "display_doc_title": true
+  },
   "retype": [
-    {"obj": "2855 0", "type": "P", "why": "half-title repeat of the book title, not a heading"},
-    {"obj": "3332 0", "type": "P", "why": "half-title repeat before the Introduction, not a heading"},
+    {"obj": "2855 0", "type": "P", "why": "half-title page repeating the book title"},
+    {"obj": "3332 0", "type": "P", "why": "half-title page before the introduction repeating the book title"},
     {"obj": "3216 0", "type": "H2"},
     {"obj": "3318 0", "type": "H2"},
     {"obj": "3333 0", "type": "H2"},
@@ -17,8 +24,6 @@
     {"obj": "4046 0", "type": "H2"},
     {"obj": "4304 0", "type": "H2"},
     {"obj": "4594 0", "type": "H2"},
-    {"obj": "3723 0", "type": "Caption", "why": "Table 1 title, not a section heading"},
-    {"obj": "12107 0", "type": "Caption", "why": "Table 2 title, not a section heading"},
     {"obj": "3441 0", "type": "H3"},
     {"obj": "3423 0", "type": "H3"},
     {"obj": "3393 0", "type": "H3"},
@@ -46,6 +51,8 @@
     {"obj": "3997 0", "type": "H3"},
     {"obj": "4012 0", "type": "H3"},
     {"obj": "4037 0", "type": "H3"},
+    {"obj": "3723 0", "type": "Caption", "why": "table title wrongly tagged as a heading"},
+    {"obj": "12107 0", "type": "Caption", "why": "table title wrongly tagged as a heading"},
     {"obj": "3809 0", "type": "H4"},
     {"obj": "3816 0", "type": "H4"},
     {"obj": "3828 0", "type": "H4"},
@@ -64,23 +71,32 @@
     {"obj": "3979 0", "type": "H4"}
   ],
   "flatten": [
-    {"obj": "4166 0", "why": "bibliography entries (References, PDF 216) tagged as a numbered list; the numbers are page-break artifacts, not list labels"}
+    {"obj": "4166 0", "why": "bibliography entries from the References, not a numbered list"}
   ],
   "tables": [
     {"obj": "12035 0", "title_rows": 0, "header_rows": 1, "header_cols": 0},
     {"obj": "12180 0", "title_rows": 0, "header_rows": 1, "header_cols": 0}
   ],
   "alt": [
-    {"obj": "10770 0", "alt": "Book cover of Language and Truth in North Korea by Sonia Ryang. A bronze statue of Kim Il Sung stands with one arm raised, in front of a map of North Korea in blue with the red, white and blue national flag with its red star across the middle, over a beige background of faint Korean text."},
+    {"obj": "10770 0", "alt": "Book cover: a bronze-coloured statue of a man with one arm raised stands over a map of the Korean peninsula in blue, with a red band and white star in the middle, on a beige background of faint Korean characters. Title: Language and Truth in North Korea. Author: Sonia Ryang."},
     {"obj": "3200 0", "alt": "University of Hawai‘i Press logo"},
     {"obj": "18134 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"}
   ],
   "move_to_document_start": ["10770 0"],
   "deferrals": [
-    {"what": "Drop-cap words split by a space in the text layer, e.g. “W riting” (Acknowledgments) and “S onia” (About the Author); the suspect-token rate is also high.", "why": "A screen reader may spell these words out. The correct text is not certain from the digest, so a person should check them.", "topic": "OCR and Text", "pages": [8, 238]},
-    {"what": "Placement of the copyright-page Article/Story containers (PDF 5 (printed iv)) in the reading order. The reading-order summary shows them listed beside the Index Sect (PDF 228–236 (printed 215–223)).", "why": "It is unclear whether they sit in the right place in the tree. The index also runs in several columns, so its reading order should be checked.", "topic": "Reading Order", "pages": [5, 228, 236]},
-    {"what": "The page_map ends at PDF 226 although the file has 239 pages.", "why": "The digest looks cut short for the last pages (the index and About the Author area), so those pages were not reviewed in full.", "topic": "Checks", "pages": [227, 239]}
+    {
+      "what": "The first letter of some opening paragraphs is split from the rest of the word (\"W riting\", \"S onia\").",
+      "why": "The split drop capitals make a screen reader pronounce these words wrongly. A person should check the other chapter openings as well.",
+      "topic": "OCR and Text",
+      "pages": [8, 238]
+    },
+    {
+      "what": "The index sits at the top level of the tag tree, apart from the main body, and may be read in the wrong place relative to the copyright page and other front matter.",
+      "why": "A person should check the final reading order of the front matter, the main text and the index.",
+      "topic": "Reading Order",
+      "pages": [5, 228, 236]
+    }
   ],
-  "notes_for_reviewer": "Headings were re-levelled per element, because the source tags run H1 for every chapter, H2 for sections and H3 for subsections. Now: H1 is the book title on PDF 4 (printed iii); chapters, front matter and back matter are H2; sections are H3; subsections are H4. The two half-title repeats are demoted to P. The Table 1 and Table 2 titles were tagged H2 and are now Caption. The three numbered lists in the Linguistic Manual (PDF 86–88 (printed 73–75)) are kept as real lists. The cover, logo and CC logo alt texts had NUL characters and are replaced."
+  "notes_for_reviewer": "Headings were retyped one by one: the book title (PDF 4, printed iii) is the only H1, front matter, chapter and back-matter titles are H2, sections H3, subsections H4. The repeated half-title lines on PDF 2 (printed i) and PDF 12 (printed xi) were demoted to ordinary paragraphs. The two table titles that were tagged as headings became captions. The list on PDF 216 (printed 203) is a run of reference entries and was flattened. The cover and logos had alt text with stray NUL characters, now replaced. Korean romanization is left to the language step."
 }
 ```

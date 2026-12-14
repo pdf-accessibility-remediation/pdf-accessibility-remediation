@@ -2,10 +2,10 @@
  "model": "anthropic/claude-sonnet-5.5",
  "temperature": "omitted: OpenRouter lists this model as not accepting a temperature setting",
  "original_call": {
-  "cost_usd": 0.094354,
+  "cost_usd": 0.083082,
   "model": "anthropic/claude-sonnet-5.5",
-  "prompt_file": "workorder_v15.md",
-  "prompt_sha256": "2c6e84762aa863a6",
-  "date": "2026-12-14T01:36:18"
+  "prompt_file": "workorder_v16.md",
+  "prompt_sha256": "ce77f5e441d919e4",
+  "date": "2026-12-14T04:45:56"
  }
 }

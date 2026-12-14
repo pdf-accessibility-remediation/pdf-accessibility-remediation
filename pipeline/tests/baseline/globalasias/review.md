@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 14, 2026, at 1:40 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.278 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 14, 2026, at 4:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.254 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 34.9s · reuse saved reply 1.3s · apply 69.7s · verify 68.1s · total 175.4s
+Time: intake 2.9s · audit 100.5s · reuse saved reply 1.8s · apply 198.8s · verify 190.6s · total 494.6s
 
 ## Overview
 
@@ -24,21 +24,21 @@ Time: intake 1.4s · audit 34.9s · reuse saved reply 1.3s · apply 69.7s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 11 (7 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
-**AI decisions:** 44 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 57 · link descriptions that were only a URL 18 · figures moved to their page 12 · Document root 1 · title shown in the window 1 · empty tags removed 1  
+**Needs a person:** 7 (3 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
+**AI decisions:** 36 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 57 · link descriptions that were only a URL 18 · Document root 1 · title shown in the window 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Figures: none below 150 ppi: 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 96 ppi on PDF 336 (printed 321); 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| No link whose only text is a URL: 1: PDF 5 (printed iv) | PDF 5 (printed iv) | [§7](#7-links-whose-description-was-only-a-url-19) |
-| Executor applied every decision: 1 rejected · 0 failed (listed under "Decisions not applied") | see §16 | [§16](#16-decisions-not-applied-1) |
-| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§15](#15-deferred-by-the-executor) |
-| The text layer drops ligatures and splits words in justified text. Examples: 'Identifers', 'Classifcation',… | PDF 5 (printed iv), PDF 121 (printed 106), PDF 278 (printed 263) | [§14](#14-deferred-by-the-ai) |
-| … and 6 more | | §14 |
+| 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321)· a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
+| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§6](#6-links-whose-description-was-only-a-url-19) |
+| Work-order decisions not applied: 6 rejected · 0 failed (listed under "Decisions not applied") | see §14 | [§14](#14-decisions-not-applied-6) |
+| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§13](#13-deferred-by-the-executor) |
+| Index page numbers are garbled and column order is mixed | PDF 368 (printed 353), PDF 386 (printed 371) | [§12](#12-deferred-by-the-ai) |
+| … and 2 more | | §12 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -52,7 +52,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Untagged paths: none left | OK | 0 untagged paths |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
 | Page-level figure wrap | OK | no page with only an untagged drawing |
-| Figures: none below 150 ppi | **CHECK** | 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 96 ppi on PDF 336 (printed 321); 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists |
+| Figures: none below 150 ppi | **CHECK** | 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists |
 | Empty tags removed when proven empty | OK | 1 removed |
 | Tag-tree index points only into the tree | OK | 0 dangling entries · 0 stale entries (marked content no longer drawn) |
 | No empty tables | OK | none |
@@ -65,18 +65,18 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 18 · H3 27 · H4 56 · H5 47 |
+| Headings: no skipped levels | OK | H1 1 · H2 17 · H3 23 · H4 56 · H5 51 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 22 figures, 0 placeholder |
 | Every Note has a unique ID | OK | 57 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 84 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 1 rejected · 0 failed (listed under "Decisions not applied") |
+| Executor applied every decision | **CHECK** | 6 rejected · 0 failed (listed under "Decisions not applied") |
 | Language tags hold their words | OK | 12 tags checked · 0 not matching their words or language · 32 of the PDF's own tags say another language in their text |
 | Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
-| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode |
+| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 187 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
@@ -86,60 +86,63 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 22 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
 | Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 372 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 1 already in the original, of 39 sections and blocks |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 1 already in the original, of 22 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Global Asias: Tactics & Theories" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
 
 ## For a Person to Check
 
-### 1. Alt Text Written or Changed by the AI (21)
+### 1. Alt Text Written or Changed by the AI (15)
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. Cover image shows a Mattang navigation chart, a stick chart made by a Marshallese creator. The chart is in the shape of a square, with interwoven sticks in both straight and curved lines.\x00 | Cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart of interwoven sticks, in a grid with curved lines, sits on a black background above a blue band that carries the title and editors' names. Blue concentric curves and green stripes fill the right edge. |
+| PDF 1 (printed Cover) | Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. Cover image shows a Mattang navigation chart, a stick chart made by a Marshallese creator. The chart is in the shape of a square, with interwoven sticks in both straight and curved lines.\x00 | Cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart of interwoven straight and curved sticks forms a rectangle above the title on a black background, with blue curved-line and green striped panels at the edges. |
 | PDF 5 (printed iv) | Logo\x00 | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
-| PDF 25 (printed 10) | black text on white background, detailing time zones, and daily shedule for conference | Timeline titled Waymarks for a Collaborative Journey, running from summer 2021 to fall 2022. Time zones GMT+8, GMT+1, GMT, GMT-5, GMT-6 and GMT-8 sit above wavy lines, and a looping path links colored stages: Make Craft, Embarking, Waypoint: Sounding, Waypoint: Bearing, Waypoint: Deviation, Drifting/Drafting, Parallax and Voyaging. Each stage has a short note on the team's tasks, from assembling teams and holding keyword meetings to drafting research forums and submitting final drafts to the press. |
-| PDF 42 (printed 27) | long banner with white background and random patches of black, purple, brown, and red runnning its length | Three horizontal strips of a mixed-media artwork on pale paper, with a purple band running through each. They hold maze-like spirals, red and black grid and labyrinth patterns, map-like line drawings and small black and red marks. |
-| PDF 67 (printed 52) | Spilhaus World Ocean Map based on the Spilhause projection world oceans form a singular, contiguous and connected body of water | Spilhaus World Ocean Map: the world's oceans drawn as one continuous blue body of water, with the continents split apart around its edges. Labels include the Atlantic, Pacific, Southern and Arctic Oceans, Asia, Africa, Europe, the Americas, Australia, Antarctica, and places discussed in the chapter such as Kochi, Tokyo, Hawai‘i, Guåhan, Tulare County, Alaska and British Columbia. |
-| PDF 72 (printed 57) | flyer format for meeting notes, green, blue, and white text on grey background | Notes from Team TRANSITS Meeting 2 (February 22), as light text on a dark background. Headings ask what questions and conversations the team has about building pedagogical resources, what it hopes to disrupt (linearity, singularity, rigid structure), and what a transits-based syllabus might look like. Bullet points cover student choice, syllabus-as-map, mapping exercises, podcasts and program design. |
-| PDF 74 (printed 59) | definition of transire in black and white text | Etymology of 'transit' as a diagram of text. Latin trans (across, beyond) plus ire (to go) gives transire and transitus, then the noun transit, 'the act of passing across or through'. For the verb, it lists words for being in motion (transplant, translate, transfuse, transmigrate) and for being motionless (transfix). |
-| PDF 86 (printed 71) | Confederate flags juxtaposed with South Vietnamese flags at the January 6 insurrection. | Scaffolding at the US Capitol on January 6, 2021, draped with a giant American flag. Confederate, South Vietnamese and other flags fly from it, and a crowd gathers below. |
-| PDF 88 (printed 73) | white and purple sheets of paper with text hanging on wires in wooden room | Sheets of white and purple printed paper hang on wires inside a wooden-beamed room. They carry fragments of words, including 'We are still here' and Vietnamese phrases. |
-| PDF 138 (printed 123) | Middle aged woman in blue suit stands behind next to middle aged man behind a second podium against a background of text  | A woman in a gray jacket and an Indigenous man in a headband and striped shirt stand at separate podiums at the 2016 apology ceremony. Behind them is a backdrop of Indigenous group names with large Chinese characters and the year 2016. |
-| PDF 177 (printed 162) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page image of a poem by Lee Chonghwa, 'Murmurs as Political Thought', set in two columns: the English text on the left, the Japanese text on the right. The poem is titled 'Bē/Boat' and ends with the words Nation-state, Ethnos/Race, Man, Woman. |
-| PDF 178 (printed 163) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page image with two poems. At the top, 'The Passport' by Mahmoud Darwish appears in English on the left and Arabic on the right. Below it is a prose poem in English, 'Mirror Words' by Don Mee Choi, about translation and disobedient words. |
-| PDF 241 (printed 226) | Black text on white background split into columns on left and right side of page. Divided by dotted black line running down the middle of the page. | Two-page spread, divided by a dotted vertical line, with couplets from Agha Shahid Ali's 'Beyond English' set in sparse lines. Each couplet ends with the words 'beyond English'. Small vertical dots mark the gaps between couplets, and the poem's title and the poet's name appear at the lower right. |
-| PDF 297 (printed 282) | A blue orb with yellow flecks and an orange orb rest against a grey background, bordered in yellow. | Abstract collage painting: a blue circular shape with yellow flecks and an orange circle sit against a dark blue-grey field, crossed by thin red vertical lines and edged in yellow and purple brushwork. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Chinese perspective. China is shaded in brown, including Aksai Chin and the Shaksgam Valley. The Pakistan- and India-administered parts of Kashmir are shown unshaded, divided by the Line of Control and the Siachen Glacier. Afghanistan, Pakistan and India are labeled. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Pakistani perspective. Pakistan and the Pakistan-administered areas (Gilgit-Baltistan, Azad Jammu and Kashmir, Khyber Pakhtunkhwa, Punjab) are shaded brown. Indian-administered Kashmir is hatched and labeled as illegally occupied, with the Line of Control and an undefined frontier with China. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from an Indian perspective. The Indian Union is shaded brown and includes the Union territories of Ladakh and Jammu and Kashmir, plus Himachal Pradesh and Punjab. The Line of Actual Control, Siachen Glacier, Daulat Beg Oldie and Aksai Chin are marked, with China, Pakistan and Afghanistan around it. |
-| PDF 318 (printed 303) | Map of the world showing Afro-Asian connections, with multiple lines indicating individuals who traveled to attend conferences.  | World map turned sideways, with green, yellow and red lines converging on black dots that mark Afro-Asian conferences: the Asian Women's, Afro-Asian Writers', Asian Socialist, Asian-African, Afro-Asian People's Solidarity Organisation, Second AAPSO and All-Africa People's conferences. The lines trace the journeys of individuals who traveled to attend them. |
-| PDF 334 (printed 319) | A brick building at night illuminated by neon lights. Beside the entrace a neon sign reads "Pizza Hut." | A brick building in a Beijing hutong at night, lit by red lanterns and a lit sign with Chinese characters above the doorway. Beside the entrance a neon sign reads 'Pizza Hut'. |
-| PDF 336 (printed 321) | A busy intesection with numerous cars and pedestrians crossing at a crosswalk in the foreground, a city scape in the background. | A busy street intersection in Flushing seen from above. Many pedestrians cross at a crosswalk in the foreground, with cars waiting and storefronts with signs in the background. |
-| PDF 336 (printed 321) | Beige brick building with three signs, one on top of the other, reading "Goon's 1 Stop", "Grocery and Sunderies", "Thank You Come Again." | A beige brick storefront in Clarksdale, Mississippi, with a sign for Goon's Package Store and a pole sign reading 'Goon's 1 Stop', 'Grocery and Sundries' and 'Thank You Come Again'. Power lines run overhead. |
+| PDF 25 (printed 10) | black text on white background, detailing time zones, and daily shedule for conference | Timeline of the project schedule. Time zones GMT+8, GMT+1, GMT, GMT-5, GMT-6 and GMT-8 appear above a wavy line. Below them, a sequence of circles runs from summer 2021 to fall 2022, labeled Make Craft, Embarking, Waypoint: Sounding, Waypoint: Bearing, Waypoint: Deviation, Drifting/Drafting, Parallax and Voyaging. Each has a short description of that stage's tasks, from conceptualizing the project to submitting final drafts to the press. |
+| PDF 67 (printed 52) | Spilhaus World Ocean Map based on the Spilhause projection world oceans form a singular, contiguous and connected body of water | Spilhaus World Ocean Map, which shows the world's oceans as one contiguous, connected body of water. Continents appear as separate land masses around it, with labels for places discussed in the chapter such as Kochi, Tokyo, Hawai‘i, Guåhan and Tulare County. |
+| PDF 72 (printed 57) | flyer format for meeting notes, green, blue, and white text on grey background | Notes from the Team TRANSITS meeting on February 22, in white and green text on a dark gray background. Under the headings 'Questions and Conversations', 'What are we hoping to disrupt?' and 'What does it look like?', they list ideas for designing syllabi that use transits to disrupt linearity and fixed structure. |
+| PDF 119 (printed 104) | Illustration of adult man in red shirt and short pants smiling at woman in purple gown on a white background with floral design border. | Watercolor from the 'Sino-Spanish Codex' (Boxer Codex) of a Tagalog man in a red tunic and short pants with gold chains, beside a woman in a purple gown. They stand inside a floral border, under the heading 'Naturales Tagalos'. |
+| PDF 138 (printed 123) | Middle aged woman in blue suit stands behind next to middle aged man behind a second podium against a background of text  | A woman in a gray suit and an Indigenous man in a headband and loincloth speak at separate podiums at an apology ceremony. Behind them is a backdrop of Indigenous group names and large Chinese characters reading 'truth' and 'reconciliation' around the year 2016. |
+| PDF 177 (printed 162) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page of text in two columns: an English version of Lee Chonghwa's 'Murmurs as Political Thought', a prose poem on 'Bē/Boat' and what can be said and preserved, beside its Japanese version. |
+| PDF 178 (printed 163) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page with Mahmoud Darwish's poem 'The Passport' in English beside its Arabic version. Below it is Don Mee Choi's short text 'Mirror Words' about translation as an anti-neocolonial mode. |
+| PDF 241 (printed 226) | Black text on white background split into columns on left and right side of page. Divided by dotted black line running down the middle of the page. | Two facing pages of short couplets from Agha Shahid Ali's 'Beyond English', each ending in the words 'beyond English'. A dotted vertical line separates the pages, and stacked dots mark gaps between the couplets. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Chinese perspective. Kashmir is left white, with a dotted outline and the Line of Control, while Aksai Chin and the Shaksgam Valley are shaded as part of China. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Pakistani perspective. Gilgit-Baltistan and Azad Jammu and Kashmir are shaded as part of Pakistan. Indian-administered Jammu and Kashmir is hatched and labeled as illegally occupied, with the Line of Control marked. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from an Indian perspective. Ladakh and Jammu and Kashmir are shown as Union territories shaded as part of the Indian Union, with the Line of Actual Control, Aksai Chin and Siachen Glacier marked. |
+| PDF 318 (printed 303) | Map of the world showing Afro-Asian connections, with multiple lines indicating individuals who traveled to attend conferences.  | Rotated world map with green, yellow and red lines converging on black dots for Afro-Asian conferences: the Asian-African, Asian Socialist, Asian Women's, Afro-Asian Writers', Afro-Asian People's Solidarity Organisation and All-Africa People's conferences. The lines show the routes of individuals who traveled to attend them. |
+| PDF 336 (printed 321) | Beige brick building with three signs, one on top of the other, reading "Goon's 1 Stop", "Grocery and Sunderies", "Thank You Come Again." | Beige brick building with three stacked signs reading 'Goon's 1 Stop', 'Grocery and Sundries' and 'Thank You Come Again', and a 'Goon's Package Store' sign on the facade. |
 
-### 2. Figures That Kept Their Existing Alt Text (1)
+### 2. Figures That Kept Their Existing Alt Text (7)
 
 Not changed by the AI. Check they are adequate.
 
 | Page | Alt text |
 |---|---|
-| PDF 119 (printed 104) | Illustration of adult man in red shirt and short pants smiling at woman in purple gown on a white background with floral design border. |
+| PDF 42 (printed 27) | long banner with white background and random patches of black, purple, brown, and red runnning its length |
+| PDF 74 (printed 59) | definition of transire in black and white text |
+| PDF 86 (printed 71) | Confederate flags juxtaposed with South Vietnamese flags at the January 6 insurrection. |
+| PDF 88 (printed 73) | white and purple sheets of paper with text hanging on wires in wooden room |
+| PDF 297 (printed 282) | A blue orb with yellow flecks and an orange orb rest against a grey background, bordered in yellow. |
+| PDF 334 (printed 319) | A brick building at night illuminated by neon lights. Beside the entrace a neon sign reads "Pizza Hut." |
+| PDF 336 (printed 321) | A busy intesection with numerous cars and pedestrians crossing at a crosswalk in the foreground, a city scape in the background. |
 
 ### 3. Headings
+
+Merged: `TPST` into the prev `TPT`
 
 Spoken text set by the AI (should match what is printed):
 
 | Page | Text |
 |---|---|
-| PDF 22 (printed 7) | Ecology |
-| PDF 96 (printed 81) | Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific Alexander Murphy |
-| PDF 147 (printed 132) | Indigenous, Everyone? Jenny Chio |
-| PDF 183 (printed 168) | Offshoring Disciplinarity: Asia–Latin America as Method Junyoung Verónica Kim |
-| PDF 233 (printed 218) | Module 6: Asia–Latin America as Method Junyoung Verónica Kim |
+| PDF 4 (printed iii) | Global Asias Tactics & Theories |
+| PDF 28 (printed 13) | Editors’ Introduction Acts of Suspension |
+| PDF 67 (printed 52) | Interleaf—Oceanic Transits |
+| PDF 119 (printed 104) | Interleaf–“Naturales tagalos” |
+| PDF 241 (printed 226) | Interleaf—“Beyond English” |
+| PDF 297 (printed 282) | Interleaf—New Roots/New Routes |
 
-### 4. Elements Retyped by the AI (7)
+### 4. Elements Retyped by the AI (3)
 
 Check each one is (or is not) a heading as decided.
 
@@ -148,39 +151,19 @@ Check each one is (or is not) a heading as decided.
 | PDF 37 (printed 22) | Concept 1: Relational Nonalignment | H3 | H4 |
 | PDF 39 (printed 24) | Concept 2: Structural Dissonance | H3 | H4 |
 | PDF 40 (printed 25) | Concept 3: Imaginable Ageography | H3 | H4 |
-| PDF 117 (printed 102) | Notes to Convergence 1 | H5 | H3 |
-| PDF 175 (printed 160) | Notes to Convergence 2 | H5 | H3 |
-| PDF 295 (printed 280) | Notes to Convergence 4 | H5 | H3 |
-| PDF 360 (printed 345) | Notes to Convergence 5 | H5 | H3 |
 
-### 5. Reading Order Changes
-
-Listen through these spots with a screen reader.
-
-- Figure on PDF 25 (printed 10) moved to read with its page (it read after PDF 27 (printed 12); now after PDF 26 (printed 11))
-- Figure on PDF 42 (printed 27) moved to read with its page (it read after PDF 66 (printed 51); now after PDF 42 (printed 27))
-- Figure on PDF 72 (printed 57) moved to read with its page (it read after PDF 117 (printed 102); now after PDF 71 (printed 56))
-- Figure on PDF 74 (printed 59) moved to read with its page (it read after PDF 117 (printed 102); now after PDF 74 (printed 59))
-- Figure on PDF 86 (printed 71) moved to read with its page (it read after PDF 117 (printed 102); now after PDF 86 (printed 71))
-- Figure on PDF 88 (printed 73) moved to read with its page (it read after PDF 117 (printed 102); now after PDF 88 (printed 73))
-- Figure on PDF 138 (printed 123) moved to read with its page (it read after PDF 176 (printed 161); now after PDF 138 (printed 123))
-- Figure on PDF 313 (printed 298) moved to read with its page (it read after PDF 361 (printed 346); now after PDF 313 (printed 298))
-- Figure on PDF 318 (printed 303) moved to read with its page (it read after PDF 361 (printed 346); now after PDF 317 (printed 302))
-- Figure on PDF 334 (printed 319) moved to read with its page (it read after PDF 361 (printed 346); now after PDF 334 (printed 319))
-- Figure on PDF 336 (printed 321) moved to read with its page (it read after PDF 361 (printed 346); now after PDF 335 (printed 320))
-- Figure on PDF 336 (printed 321) moved to read with its page (it read after PDF 361 (printed 346); now after PDF 335 (printed 320))
-
-### 6. Spoken Text (ActualText) Checked Against the Print (5 accepted with differences, 0 rejected)
+### 5. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 5 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
-- Accepted, PDF 22 (printed 7): printed "Ecol ogy" → spoken "Ecology". Applied to “Ecol ogy” only.
-- Accepted, PDF 96 (printed 81): printed "Tokyo by Way of Tulare County: Jazz P erformance in the Transwar Pacific Alexander Murphy" → spoken "Tokyo by Way of Tulare County: Jazz Performance in the Transwar Pacific Alexander Murphy". Applied to the whole heading: the words sit inside a link.
-- Accepted, PDF 147 (printed 132): printed "Indigenous, Every one? Jenny Chio" → spoken "Indigenous, Everyone? Jenny Chio". Applied to the whole heading: the words sit inside a link.
-- Accepted, PDF 183 (printed 168): printed "Offshoring Disciplinarity: Asia– Latin Amer i ca as Method Junyoung Verónica Kim" → spoken "Offshoring Disciplinarity: Asia–Latin America as Method Junyoung Verónica Kim". Applied to the whole heading: the words sit inside a link.
-- Accepted, PDF 233 (printed 218): printed "Module 6: Asia– Latin Amer i ca as Method Junyoung Verónica Kim" → spoken "Module 6: Asia–Latin America as Method Junyoung Verónica Kim". Applied to the whole heading: the words sit inside a link.
+- Accepted, PDF 4 (printed iii): printed "Global Asias Tactics & Theories" → spoken "Global Asias Tactics & Theories". A space is added after “Global Asias”.
+- **Rejected**, PDF 28 (printed 13): printed "Editors’­Introduction Acts of Suspension" → spoken "Editors’ Introduction Acts of Suspension"
+- **Rejected**, PDF 67 (printed 52): printed "Interleaf—O­ceanic­Transits" → spoken "Interleaf—Oceanic Transits"
+- **Rejected**, PDF 119 (printed 104): printed "Interleaf–­“Naturales­tagalos”" → spoken "Interleaf–“Naturales tagalos”"
+- **Rejected**, PDF 241 (printed 226): printed "Interleaf—­“Beyond­­English”" → spoken "Interleaf—“Beyond English”"
+- **Rejected**, PDF 297 (printed 282): printed "Interleaf—New ­ ­Roots/New­Routes" → spoken "Interleaf—New Roots/New Routes"
 
-### 7. Links Whose Description Was Only a URL (19)
+### 6. Links Whose Description Was Only a URL (19)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -206,13 +189,13 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 359 (printed 344) | https://digital.library.cornell.edu/catalog/ss:3293857 | Cornell University Library. |
 | PDF 359 (printed 344) | https://fordschool.umich.edu/news/2021/anti-asian-hate-poverty-solutions-supports-u-m-chronicle-location-nature-more-1000 | Map of anti- Asian racism incidents since the COVID-19 pandemic. |
 
-### 8. Empty Tags (1 removed, 0 kept)
+### 7. Empty Tags (1 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 1 IX
 
-### 9. Tag-tree Index Entries Cleared (242)
+### 8. Tag-tree Index Entries Cleared (242)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
@@ -294,57 +277,50 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, PDF 359 (printed 344): MCID 19383 (Span)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 152 MCID 5805 (Span), key 152 MCID 5806 (CT), key 152 MCID 5808 (CST), key 152 MCID 5810 (Span), key 434 MCID 12892 (Span), key 434 MCID 12893 (CT), key 434 MCID 12894 (CST), key 434 MCID 12896 (Span), key 514 MCID 16132 (Span), key 514 MCID 16133 (CT), key 514 MCID 16135 (CST)
 
-### 10. Structure Left for a Person
+### 9. Structure Left for a Person
 
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/.)
 
-### 11. Captions Paired by Position (3)
-
-Pages with several figures: each caption was tied to the figure right next to it. Check the pairs.
-
-- PDF 313 (printed 298): "Figure 5.1. Redrawing the Maps in Kashmir. Imperial Cartographies of Kashmir. © Stiftung…"
-- PDF 336 (printed 321): "Figure 5.4. Shaolu Yu, Intersection at Main and Roo se velt Ave nues in Flushing, Queens, New York…"
-- PDF 336 (printed 321): "Figure 5.5. Shaolu Yu, Goon’s Grocery Store, Clarksdale, Mississippi, 2022. Digital photo graph."
-
-### 12. veraPDF (WCAG 2.2 machine profile), Before and After
+### 10. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
 
 PDF/UA-only, not required for WCAG (not counted):
 
-- 7.21.5-1: glyph width consistency (2 checks, PDF 25 (printed 10), PDF 74 (printed 59)), still failing
+- 7.21.5-1: glyph width consistency (2 before → 2 after, PDF 25 (printed 10), PDF 74 (printed 59)), still failing
 
-### 13. WCAG Checks veraPDF Does Not Make
+### 11. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 1 section read away from its printed place, as in the original (this run did not move it). Listen through each where it is read, or move it with move_section:
   - PDF 1 (printed Cover): Article, read after PDF 386 (printed 371)
 
-### 14. Deferred by the AI
+### 12. Deferred by the AI
 
-- **The text layer drops ligatures and splits words in justified text. Examples: 'Identifers', 'Classifcation', 'sufered', 'dif er ent', 'proj ect', 'pub lished', 'Lit er a ture'.**: The fi/ff ligature glyphs have no Unicode mapping and word spacing is broken, so screen readers and search read wrong text. Fixing it means changing the text layer or fonts, which a person must do. ActualText was only added to a few headings. [PDF 5 (printed iv), PDF 121 (printed 106), PDF 278 (printed 263)]
-- **The index (PDF 368–386, printed 353–371) extracts badly: page numbers separate from their entries ('Aboriginal Australians, , , –, , 148 151 155156 300 301'), and the two columns appear to run together in the reading order.**: Entries and number ranges cannot be rebuilt from this digest without changing the text. A person should check the index structure and reading order. [PDF 368 (printed 353), PDF 369 (printed 354), PDF 370 (printed 355), PDF 371 (printed 356), PDF 372 (printed 357), PDF 373 (printed 358), PDF 374 (printed 359), PDF 375 (printed 360), PDF 376 (printed 361), PDF 377 (printed 362), PDF 378 (printed 363), PDF 379 (printed 364), PDF 380 (printed 365), PDF 381 (printed 366), PDF 382 (printed 367), PDF 383 (printed 368), PDF 384 (printed 369), PDF 385 (printed 370), PDF 386 (printed 371)]
-- **Pages with no tagged text: PDF 7 (printed vi), 15 (xiv), 103 (88), 367 (352), and PDF 387–393 (printed 372–378).**: They are probably blank pages or unrelated end matter. A person should confirm they hold no real content or images that need tagging. [PDF 7 (printed vi), PDF 15 (printed xiv), PDF 103 (printed 88), PDF 367 (printed 352), PDF 387 (printed 372), PDF 388 (printed 373), PDF 389 (printed 374), PDF 390 (printed 375), PDF 391 (printed 376), PDF 392 (printed 377), PDF 393 (printed 378)]
-- **Figures that are images of text: team meeting notes (PDF 72 (printed 57)), the etymology graphic (PDF 74 (printed 59)), poems and prose in English, Japanese and Arabic (PDF 177–178 (printed 162–163)), and the 'Beyond English' poem spread (PDF 241 (printed 226)).**: The alt text summarizes them but cannot carry the full text. A person should decide whether each needs a transcription as a long description. [PDF 72 (printed 57), PDF 74 (printed 59), PDF 177 (printed 162), PDF 178 (printed 163), PDF 241 (printed 226)]
-- **The caption of the map on PDF 318 (printed 303) extracts as reversed text ('y la p ia dem . n ia as ro f a//:spt …'), and its page label reads 'y'.**: The caption is rotated and its text layer is reversed. It needs a person to fix it or to give ActualText from the printed caption. [PDF 318 (printed 303)]
-- **The 'Vortex: Global Asias, Where to Begin' interleaf on PDF 27 (printed 12) is a graphic of several text columns, tagged as consecutive paragraphs.**: The intended reading order of the columns and repeated phrases cannot be judged from the digest. [PDF 27 (printed 12)]
-- **veraPDF reports one failed rule that no work-order key can fix.**: The digest lists no rule for it. A person should read the full veraPDF report.
+- **Index page numbers are garbled and column order is mixed**: Many index entries show page numbers out of order, split into fragments or missing (for example 'Aboriginal Australians, , , –, , 148 151 155156 300 301'), and some pages run the two columns together. A person should check the index text and reading order against the printed pages. [PDF 368 (printed 353), PDF 386 (printed 371)]
+- **Caption of the world map on PDF 318 (printed 303) reads backwards**: The caption is printed rotated, and its text extracts reversed and scrambled. A person should check or correct what a screen reader will say. [PDF 318 (printed 303), PDF 319 (printed 304)]
+- **Pages with no tagged text: PDF 7 (printed vi), 15 (printed xiv), 118 (printed 103), 367 (printed 352) and 387–393 (printed 372–378)**: These pages have no tagged text. They are probably blank, but a person should confirm that no content (such as series or advertising pages) is missing from the tags. [PDF 7 (printed vi), PDF 15 (printed xiv), PDF 118 (printed 103), PDF 367 (printed 352), PDF 387 (printed 372), PDF 388 (printed 373), PDF 389 (printed 374), PDF 390 (printed 375), PDF 391 (printed 376), PDF 392 (printed 377), PDF 393 (printed 378)]
 
-Reviewer note from the AI: The book is a UH Press InDesign export with well-formed headings. The H2/H3/H4/H5 outline is kept as published. Three 'Concept' headings and four 'Notes to Convergence' headings are retyped so the levels follow the structure. Two Document elements sit at the root, and the cover Article is last in the reading order; move_section puts it first. The existing TOC/TOCI tags are kept. NTX endnote paragraphs become Notes; the notes are scattered across chapters, so no notes_pages range is given. Eight single-item bullet lists (e.g. 'Topic 1' on PDF 347 (printed 332)) are left as lists. The publisher alt text for the cover and the CC logo ended in a stray NUL character and is replaced. Several publisher alt texts that were vague or inaccurate (the timeline on PDF 25, the Kashmir maps, the poem pages) are rewritten from the page images.
+Reviewer note from the AI: The subtitle 'Tactics & Theories' is merged into the book title so the outline has one H1. The three 'Concept' headings in the editors' introduction (PDF 37–41) were demoted from H3 to H4 because they sit under 'Fluid Relation'. Alt text was replaced for figures with a placeholder, a stray null character or duplicate wording; the other publisher alt text was kept. ActualText was added to five chapter and interleaf titles where soft hyphens could run words together. The cover figure is moved to the start of the reading order. Endnotes are given Note tags by their paragraph style only. The list structures look genuine and were left in place.
 
-### 15. Deferred by the Executor
+### 13. Deferred by the Executor
 
 - **35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 
-### 16. Decisions Not Applied (1)
+### 14. Decisions Not Applied (6)
 
 Rejected by validation or by the executor; nothing was half-applied.
 
+- {"op": "actual_text 18548 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Editors’­Introduction Acts of Suspension\", spoken \"Editors’ Introduction Acts of Suspension\""}
+- {"op": "actual_text 16322 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf—O­ceanic­Transits\", spoken \"Interleaf—Oceanic Transits\""}
+- {"op": "actual_text 18516 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf–­“Naturales­tagalos”\", spoken \"Interleaf–“Naturales tagalos”\""}
+- {"op": "actual_text 14996 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf—New ­ ­Roots/New­Routes\", spoken \"Interleaf—New Roots/New Routes\""}
+- {"op": "actual_text 16459 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf—­“Beyond­­English”\", spoken \"Interleaf—“Beyond English”\""}
 - {"op": "move_section", "why": "1 candidate sections, host found: False"}
 
-### 17. Language Tags
+### 15. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -362,12 +338,10 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| heading: ActualText | 4 |
+| document: empty AcroForm removed | 1 |
+| heading: merged into prev | 1 |
 | retype → H4 | 3 |
-| retype → H3 | 4 |
-| figure: alt text | 21 |
-| figure: caption tied (figure moved out of its paragraph) | 17 |
-| figure: caption paired by position (several figures on the page) | 3 |
+| figure: alt text | 15 |
 | notes: Note with /ID | 57 |
 | language: ja on existing Span | 10 |
 | language: ko on existing Span | 2 |
@@ -375,11 +349,10 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: already tied to a Link inside the document | 218 |
 | links: joined existing Link | 4029 |
 | links: URL-only description replaced by the sentence around it | 18 |
-| order: figure moved to its page | 12 |
 | structure: empty tag removed (proven empty) | 1 |
-| split words: word joined inside a line (spoken text) | 2402 |
-| hyphens: word joined across a line end (spoken text) | 1791 |
 | spoken text: placed on the corrected words | 1 |
+| split words: word joined inside a line (spoken text) | 2403 |
+| hyphens: word joined across a line end (spoken text) | 1791 |
 | language: /Lang spelling tidied | 32 |
 | back matter: bibliography entry tagged BibEntry | 671 |
 | back matter: index wrapped in Index | 1 |
@@ -387,7 +360,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 
 Line-end hyphens (checklist 3.3): 1,791 of 2,017 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 226 are left as printed (73 keep their hyphen; 56 can't be told by the word list or the book; 4 sit at a page or column break, or have something between the halves; 18 have a half cut short by a space inside the word; 75 were refused by a check).
 
-Words split inside a line: 2,402 of 2,430 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (879 are hyphenated compounds such as "thirty- one", read with the hyphen); 28 are left as printed (20 are covered by a line-end pair or a heading's spoken text; 2 have their pieces under different tags or apart in the content; 2 are untagged or rotated text; 4 were refused by a check). 4,535 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 2,403 of 2,430 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (879 are hyphenated compounds such as "thirty- one", read with the hyphen); 27 are left as printed (20 are covered by a line-end pair or a heading's spoken text; 2 have their pieces under different tags or apart in the content; 2 are untagged or rotated text; 3 were refused by a check). 4,535 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 

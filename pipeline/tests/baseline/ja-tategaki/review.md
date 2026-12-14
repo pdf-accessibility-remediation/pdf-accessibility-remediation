@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 14, 2026, at 1:43 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.046 ($0.015 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 14, 2026, at 5:04 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.036 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.0s · reuse saved reply 1.2s · language tags: saved decisions 0.2s · apply 0.3s · verify 1.1s · total 3.9s
+Time: intake 0.2s · audit 2.5s · reuse saved reply 1.3s · language tags: saved decisions 0.2s · apply 0.4s · verify 2.3s · total 6.9s
 
 ## Overview
 
@@ -33,8 +33,8 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Executor applied every decision: 0 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") | see Automated Checks | [Automated Checks](#automated-checks) |
-| Reading order jumps back up a column (4 jumps) | PDF 1 | [§1](#1-wcag-checks-verapdf-does-not-make) |
+| Work-order decisions not applied: 0 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") | see Automated Checks | [Automated Checks](#automated-checks) |
+| Reading order jumps back up a column (4 jumps) | PDF 1 | [§2](#2-wcag-checks-verapdf-does-not-make) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
-| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode |
+| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
@@ -88,18 +88,26 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 ## For a Person to Check
 
-### 1. WCAG Checks veraPDF Does Not Make
+### 1. veraPDF (WCAG 2.2 machine profile), Before and After
+
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
+
+PDF/UA-only, not required for WCAG (not counted):
+
+- 7.1-8: XMP metadata stream (WCAG technique PDF18 uses the Info dictionary Title) (1 before → 0 after), fixed by this run
+
+### 2. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 1 (4 jumps)
 
-### 2. Deferred by the AI
+### 3. Deferred by the AI
 
 
-Reviewer note from the AI: No changes to the tag tree are needed. The outline is already H1 (庭の四季) followed by three H2s (秋と冬, 庭の手入れ, 付記). The body text is tagged P, and the ruby elements already use the standard Ruby and RT tags. The NonStruct elements are standard grouping tags nested inside the headings and paragraphs, so they need no mapping. The digest shows no tables, lists, figures, links, running heads, unowned content or veraPDF failures. Pages 1 and 2 are vertical (tategaki) and page 3 is horizontal. The tag order follows the logical text, so I left the reading order alone. The page_map lines look scrambled only because the vertical text is extracted by position, not in reading order. A person may want to listen to PDF 1–2 once with a screen reader to confirm that order. The Korean (김치) and English (moss) passages are left for the separate language step.
+Reviewer note from the AI: No changes were needed to the tag tree. It has one H1 (the title) and three H2 section headings (秋と冬, 庭の手入れ, 付記). Ruby readings are already tagged with standard Ruby and RT tags. Pages 1–2 are vertical text and page 3 is horizontal, so the plain text extraction looks scrambled even though the tag order is correct. Please listen to the reading order with a screen reader. The Korean (김치) and English (moss) words are left to the language step.
 
-### 3. Language Tags
+### 4. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 

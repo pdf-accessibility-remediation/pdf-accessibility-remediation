@@ -1,16 +1,13 @@
 {
  "apply": {
   "applied": {
-   "artifact: \"folio p.1\"": 2,
-   "artifact: \"folio p.215\"": 1,
-   "artifact: \"folio p.257\"": 1,
-   "artifact: \"folio p.88\"": 1,
-   "artifact: \"folio p.vii\"": 1,
-   "artifact: \"running head Chapter One\"": 2,
-   "artifact: \"running head Introduction\"": 2,
-   "artifact: \"running head Notes\"": 28,
-   "artifact: \"running head p.x\"": 1,
-   "artifact: \"title page ornament letters\"": 2,
+   "artifact: \"page number\"": 5,
+   "artifact: \"running head, acknowledgments\"": 1,
+   "artifact: \"running head, chapter one\"": 2,
+   "artifact: \"running head, index of poems\"": 2,
+   "artifact: \"running head, index\"": 2,
+   "artifact: \"running head, introduction\"": 2,
+   "artifact: \"running head, notes\"": 28,
    "artifact: untagged path with no content (rule, border, line)": 47,
    "back matter: bibliography entry tagged BibEntry": 225,
    "back matter: index wrapped in Index": 2,
@@ -29,12 +26,11 @@
    "heading: merged into next": 7,
    "heading: merged into prev": 1,
    "heading: standard tag H1 → H3 (retyped)": 58,
-   "hyphens: word joined across a line end (spoken text)": 1286,
+   "hyphens: word joined across a line end (spoken text)": 1288,
    "leftover text: running heads and folios made decoration": 3,
    "leftover text: untagged text on a page with no tags, tagged as paragraphs": 51,
    "links: /Contents set": 1648,
-   "links: already tied to a Link inside the document": 1,
-   "links: joined existing Link": 1616,
+   "links: joined existing Link": 1617,
    "links: new Link element created": 31,
    "links: note reference wrapped": 7,
    "links: placed after shared text": 5,
@@ -42,21 +38,25 @@
    "list: built": 2,
    "notes: Note with /ID": 411,
    "order: empty container removed": 5,
-   "split words: word joined inside a line (spoken text)": 1650,
-   "spoken text: placed on the corrected words": 5,
+   "retype → H4": 3,
+   "split words: word joined inside a line (spoken text)": 1655,
+   "spoken text: placed on the corrected words": 10,
    "structure: empty tag removed (proven empty)": 1,
    "tab order: /Tabs /S set on pages with annotations": 194,
    "table: caption made from the title rows": 3,
-   "table: header cells marked (work order)": 45,
+   "table: header cells marked (work order)": 8,
    "table: note row → paragraph after the table": 1,
    "tag tree index: entries repaired": 1
   },
-  "deferred": 3,
+  "deferred": 1,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 33
+  "rejected": 37
  },
- "validation_dropped": [],
+ "validation_dropped": [
+  "artifacts.elements: not a single-run figure listed in the digest",
+  "artifacts.elements: not a single-run figure listed in the digest"
+ ],
  "verapdf": {
   "after": {
    "failed": {
@@ -93,7 +93,7 @@
   }
  },
  "verify": {
-  "artifact_chars": 4879,
+  "artifact_chars": 4888,
   "figures": {
    "count": 2,
    "generic_or_empty": 0,
@@ -102,7 +102,8 @@
   "headings": {
    "H1": 1,
    "H2": 14,
-   "H3": 64
+   "H3": 61,
+   "H4": 3
   },
   "pixel_pages_differing": [],
   "skipped_levels": [],
@@ -122,19 +123,20 @@
    "Figure": 2,
    "H1": 1,
    "H2": 14,
-   "H3": 64,
+   "H3": 61,
+   "H4": 3,
    "Index": 2,
    "L": 2,
    "LBody": 12,
    "LI": 12,
    "Link": 1618,
    "Note": 411,
-   "P": 2063,
+   "P": 2065,
    "Reference": 17,
    "Sect": 45,
-   "Span": 4857,
-   "TD": 137,
-   "TH": 45,
+   "Span": 4866,
+   "TD": 174,
+   "TH": 8,
    "TOC": 1,
    "TOCI": 11,
    "TR": 40,

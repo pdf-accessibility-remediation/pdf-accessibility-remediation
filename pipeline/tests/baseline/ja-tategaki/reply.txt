@@ -6,6 +6,6 @@
     "lang": "ja",
     "display_doc_title": true
   },
-  "notes_for_reviewer": "No changes to the tag tree are needed. The outline is already H1 (庭の四季) followed by three H2s (秋と冬, 庭の手入れ, 付記). The body text is tagged P, and the ruby elements already use the standard Ruby and RT tags. The NonStruct elements are standard grouping tags nested inside the headings and paragraphs, so they need no mapping. The digest shows no tables, lists, figures, links, running heads, unowned content or veraPDF failures. Pages 1 and 2 are vertical (tategaki) and page 3 is horizontal. The tag order follows the logical text, so I left the reading order alone. The page_map lines look scrambled only because the vertical text is extracted by position, not in reading order. A person may want to listen to PDF 1–2 once with a screen reader to confirm that order. The Korean (김치) and English (moss) passages are left for the separate language step."
+  "notes_for_reviewer": "No changes were needed to the tag tree. It has one H1 (the title) and three H2 section headings (秋と冬, 庭の手入れ, 付記). Ruby readings are already tagged with standard Ruby and RT tags. Pages 1–2 are vertical text and page 3 is horizontal, so the plain text extraction looks scrambled even though the tag order is correct. Please listen to the reading order with a screen reader. The Korean (김치) and English (moss) words are left to the language step."
 }
 ```

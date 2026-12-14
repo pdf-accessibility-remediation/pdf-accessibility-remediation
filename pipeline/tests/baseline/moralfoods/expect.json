@@ -2,9 +2,9 @@
  "apply": {
   "applied": {
    "artifact: \"folio\"": 4,
-   "artifact: \"running head, contents\"": 5,
-   "artifact: \"running head, index\"": 4,
-   "artifact: \"running head, introduction\"": 5,
+   "artifact: \"running head Contents\"": 5,
+   "artifact: \"running head Index\"": 4,
+   "artifact: \"running head Introduction\"": 5,
    "artifact: untagged path with no content (rule, border, line)": 12,
    "back matter: bibliography entry tagged BibEntry": 664,
    "back matter: index wrapped in Index": 1,
@@ -20,8 +20,8 @@
    "figure: caption tied (figure moved out of its paragraph)": 7,
    "figure: whole page wrapped as one Figure": 1,
    "heading: RoleMap level": 10,
-   "heading: merged into next": 16,
-   "heading: spoken text not needed": 4,
+   "heading: merged into next": 3,
+   "heading: merged into prev": 13,
    "heading: standard tag H2 → H4 (retyped)": 8,
    "hyphens: word joined across a line end (spoken text)": 1556,
    "language: ja Span": 166,
@@ -38,7 +38,7 @@
    "order: empty container removed": 10,
    "order: figure moved to its page": 7,
    "split words: word joined inside a line (spoken text)": 1,
-   "spoken text: placed on the corrected words": 17,
+   "spoken text: placed on the corrected words": 16,
    "structure: empty tag removed (proven empty)": 7,
    "tab order: /Tabs /S set on pages with annotations": 1,
    "tag tree index: entries repaired": 1
@@ -118,7 +118,7 @@
    "P": 1877,
    "Reference": 34,
    "Sect": 6,
-   "Span": 4420,
+   "Span": 4419,
    "TOC": 1,
    "TOCI": 34
   },

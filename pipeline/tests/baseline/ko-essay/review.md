@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 14, 2026, at 1:43 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v15 (2c6e84762aa863a6) · AI cost $0.050 ($0.025 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 14, 2026, at 5:04 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.041 ($0.021 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.3s · reuse saved reply 1.1s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.1s · total 4.2s
+Time: intake 0.2s · audit 2.5s · reuse saved reply 1.4s · language tags: saved decisions 0.5s · apply 0.9s · verify 2.9s · total 8.4s
 
 ## Overview
 
@@ -33,7 +33,7 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| CJK mixed with Latin in one run | PDF 1 | [§3](#3-deferred-by-the-executor) |
+| Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§4](#4-deferred-by-the-executor) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -70,7 +70,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
-| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without ToUnicode |
+| Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
@@ -95,16 +95,24 @@ Tables kept as tables (1): check header cells and reading order.
 
 - PDF 1: 4 rows × 3 columns, 3 header cells. "나라 나라 | 이름 이름 | 주원료 주원료"
 
-### 2. Deferred by the AI
+### 2. veraPDF (WCAG 2.2 machine profile), Before and After
+
+veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
+
+PDF/UA-only, not required for WCAG (not counted):
+
+- 7.1-8: XMP metadata stream (WCAG technique PDF18 uses the Info dictionary Title) (1 before → 0 after), fixed by this run
+
+### 3. Deferred by the AI
 
 
-Reviewer note from the AI: This is a two-page essay with a clean tag tree: one H1, three H2s, paragraphs, a real numbered list (4 items with labels), and a table that continues from PDF 1 to PDF 2. veraPDF lists no failures a work order can fix. Korean, Han (韓紙, 宣紙) and kana (わし) passages are left for the separate language step. The table's header cells extract as doubled text ('나라 나라', '이름 이름', '주원료 주원료'), probably because the header row repeated at the page break shares the same tags. Please check that a screen reader speaks each header once. The 'NonStruct' elements are standard grouping tags and were left as they are.
+Reviewer note from the AI: This two-page Korean essay is already well tagged: one H1, three H2 headings, a real numbered list with labels, and a table with a Caption. No headings, figures, artifacts or running heads need changes. The CJK, kana and Latin passages are left for the language step. veraPDF reports no failures that a work order can fix.
 
-### 3. Deferred by the Executor
+### 4. Deferred by the Executor
 
 - CJK mixed with Latin in one run (PDF 1)
 
-### 4. Language Tags
+### 5. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 

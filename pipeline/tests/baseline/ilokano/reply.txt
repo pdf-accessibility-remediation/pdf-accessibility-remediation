@@ -1,17 +1,11 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {
-    "toc_pages": [6]
-  },
-  "document": {
-    "title": "Ilokano Reference Grammar",
-    "lang": "en-US",
-    "display_doc_title": true
-  },
+  "sections": {"toc_pages": [6]},
+  "document": {"title": "Ilokano Reference Grammar", "lang": "en-US", "display_doc_title": true},
   "retype": [
-    {"obj": "150 0", "type": "P", "why": "copyright line, not a heading"},
-    {"obj": "151 0", "type": "H2", "why": "front-matter title under the single H1"},
+    {"obj": "150 0", "type": "P", "why": "copyright notice, not a heading"},
+    {"obj": "151 0", "type": "H2"},
     {"obj": "155 0", "type": "H2"},
     {"obj": "162 0", "type": "H2"},
     {"obj": "165 0", "type": "H2"},
@@ -26,51 +20,27 @@
     {"obj": "504 0", "type": "H2"}
   ],
   "flatten": [
-    {"obj": "166 0", "why": "numbered section paragraphs (2.0, 2.1), not a list"},
-    {"obj": "224 0", "why": "numbered section paragraphs (2.7, 2.8), not a list"},
-    {"obj": "231 0", "why": "numbered section paragraphs (3.0, 3.1), not a list"},
-    {"obj": "248 0", "why": "numbered section paragraphs (4.0 to 4.2), not a list"},
-    {"obj": "290 0", "why": "numbered section paragraphs (5.1.5, 5.1.6), not a list"},
-    {"obj": "357 0", "why": "numbered section paragraphs (5.8.2, 5.8.3), not a list"},
-    {"obj": "388 0", "why": "numbered section paragraphs (6.4, 6.5), not a list"},
-    {"obj": "393 0", "why": "numbered section paragraphs (7.0, 7.1), not a list"},
-    {"obj": "404 0", "why": "numbered section paragraphs (7.2, 7.3), not a list"},
-    {"obj": "475 0", "why": "numbered section paragraphs (9.1.3, 9.1.4), not a list"},
-    {"obj": "493 0", "why": "numbered section paragraphs (10.2.2, 10.3), not a list"}
+    {"obj": "166 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "224 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "231 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "248 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "290 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "357 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "388 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "393 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "404 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "475 0", "why": "numbered section paragraphs, not a list"},
+    {"obj": "493 0", "why": "numbered section paragraphs, not a list"}
   ],
   "alt": [
-    {"obj": "135 0", "alt": "Book cover: University of Hawaiʻi Press logo on a tan panel at the top; below it the author's name, Ernesto Constantino, and the title, Ilokano Reference Grammar, in white capitals on a black band."},
+    {"obj": "135 0", "alt": "Book cover: a tan upper panel with the University of Hawaiʻi Press logo, then the author's name, Ernesto Constantino, and the title Ilokano Reference Grammar in white capitals on a black panel."},
     {"obj": "141 0", "alt": "University of Hawaiʻi Press Open Access logo"},
-    {"obj": "142 0", "alt": "Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation)"},
-    {"obj": "145 0", "alt": "Creative Commons Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license logo"}
+    {"obj": "142 0", "alt": "Humanities Open Book program logo"},
+    {"obj": "145 0", "alt": "Creative Commons BY-NC-SA license logo"}
   ],
-  "remove_empty_containers": true,
   "deferrals": [
-    {
-      "what": "Poor OCR text layer: many garbled tokens (for example 'CHAPTER' read as '#hapter', 'sentences' as 'senten#es') and diacritics in Ilokano examples may be misread.",
-      "why": "The text layer comes from OCR and is not reliable (about 393 suspect tokens per 1000). Text cannot be changed here. A person should compare it with the page images, especially the worst pages (PDF 47, 44, 42, 37, 34, 31, 21, 18).",
-      "topic": "OCR and Text",
-      "pages": [18, 21, 31, 34, 37, 42, 44, 47]
-    },
-    {
-      "what": "Chapter title lines appear on different PDF pages than their heading tags, and the first-line list in page_map looks irregular.",
-      "why": "For example, 'CHAPTER 3' is tagged on PDF 15 but 'PARTS OF SPEECH' is the first line on PDF 17, and 'OTHER SYNTACTIC CONSTRUCTIONS' is the first line on PDF 49 while its heading is on PDF 47. The digest shows no reading-order container to move with certainty, so a person should check the reading order of these pages.",
-      "topic": "Reading Order",
-      "pages": [15, 16, 17, 18, 19, 47, 48, 49]
-    },
-    {
-      "what": "Contents page: entries are an L/LI list with links, and the printed page numbers (Preface vi, 1. Introduction 1 …) do not match the PDF pages.",
-      "why": "The list was left as a list rather than converted to TOC/TOCI, and the link targets should be checked by a person. The printed numbers differ from the PDF page numbers (the preface is on PDF 7, chapter 1 on PDF 8).",
-      "topic": "Headings and Contents",
-      "pages": [6]
-    },
-    {
-      "what": "Example sentence lists such as '(1) Siák ni Pédro. ‘I am Peter.’' were kept as lists.",
-      "why": "They are numbered examples. Some lists split across page breaks or contain run-in text, so a person should check that list boundaries are right.",
-      "topic": "Tables and Lists",
-      "pages": [22, 23, 24, 25, 27, 28, 29, 31, 32, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49]
-    }
+    {"what": "The text layer produced by OCR is poor in places, with many garbled words. The worst pages are PDF 47 (printed 47), 44, 42, 37, 34, 31, 21 and 18. Words at the top of many pages are also garbled, such as \"#hapter\" and \"senten#es\".", "why": "A person must check the text against the page images and correct or re-run OCR; the text itself is not changed here.", "topic": "OCR and Text", "pages": [18, 21, 31, 34, 37, 42, 44, 47]}
   ],
-  "notes_for_reviewer": "The single H1 is the title on PDF 3. The Contents, Preface and every chapter title are H2, and the copyright line on PDF 5 was demoted from H2 to P. The four figures are the cover and three publisher/funder/license logos on PDF 4. Running heads were not artifacted: the repeated_lines entries are garbled first lines of body text, not true running heads. Passages in Ilokano are left for the language step."
+  "notes_for_reviewer": "The book title on PDF 3 is the only H1; the contents, preface, introduction and chapter titles were lowered to H2. The copyright line on PDF 5 was lowered from a heading to a paragraph. Lists made of numbered section paragraphs were flattened; lists of numbered example sentences and lettered items were kept. The contents page (PDF 6) stays a list with page numbers. Its printed page numbers do not match the PDF pages. The repeated lines at page tops look like ordinary body text, not running heads, so they were not hidden."
 }
 ```
