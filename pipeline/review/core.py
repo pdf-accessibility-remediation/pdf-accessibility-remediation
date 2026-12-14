@@ -2463,6 +2463,7 @@ FIX = {
     'not a figure or empty alt': 'Write alt text that says what the figure shows. If it needs none, reject this choice instead.',
     'its image was not sent (over --max-images), so the alt was written unseen': 'The AI wrote this without seeing the figure. Look at it and write the alt text.',
     'not PDF page numbers in range': 'Use page numbers from 1 to {pages}.',
+    'not one of the topics': 'The AI did not choose one of the ten topics, so this deferral is listed under "Other".',
     'not a page listed in page_figures': 'The audit did not find this page as a whole-page figure. Reject this choice.',
     'empty alt': 'Write alt text that says what the page shows. If it needs none, reject this choice instead.',
     'its page image was not sent (over --max-images), so the alt was written unseen': 'The AI wrote this without seeing the page. Look at it and write the alt text.',
