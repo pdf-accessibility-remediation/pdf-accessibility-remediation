@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 13, 2026, at 9:08 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.266 ($0.0007 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 13, 2026, at 3:41 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.266 ($0.0007 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 35.4s · reuse saved reply 1.6s · apply 73.5s · verify 67.9s · total 179.8s
+Time: intake 1.5s · audit 39.6s · reuse saved reply 2.2s · apply 89.7s · verify 74.7s · total 207.7s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 1.4s · audit 35.4s · reuse saved reply 1.6s · apply 73.5s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (4 deferred by the AI · 1 deferred by the executor · 2 CHECK rows)  
+**Needs a person:** 8 (4 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
 **AI decisions:** 39 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 57 · link descriptions that were only a URL 19 · Document root 1 · title shown in the window 1 · empty tags removed 1  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 57 · link descriptions that were only a URL 18 · Document root 1 · title shown in the window 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Figures: none below 150 ppi: 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 96 ppi on PDF 336 (printed 321); 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| Executor applied every decision: 5 rejected · 0 failed (listed under "Decisions not applied") | see §11 | [§11](#11-decisions-not-applied-5) |
-| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§10](#10-deferred-by-the-executor) |
-| Index entries: page numbers and ranges are missing or garbled in the text layer (e.g. 'Aboriginal Australian… | PDF 368 (printed 353), PDF 386 (printed 371) | [§9](#9-deferred-by-the-ai) |
-| The figure caption on PDF 318 (printed 303) extracts as reversed, scrambled text because the figure and capt… | PDF 318 (printed 303) | [§9](#9-deferred-by-the-ai) |
-| … and 2 more | | §9 |
+| No link whose only text is a URL: 1: PDF 5 (printed iv) | PDF 5 (printed iv) | [§4](#4-links-whose-description-was-only-a-url-19) |
+| Executor applied every decision: 5 rejected · 0 failed (listed under "Decisions not applied") | see §12 | [§12](#12-decisions-not-applied-5) |
+| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-deferred-by-the-executor) |
+| Index entries: page numbers and ranges are missing or garbled in the text layer (e.g. 'Aboriginal Australian… | PDF 368 (printed 353), PDF 386 (printed 371) | [§10](#10-deferred-by-the-ai) |
+| … and 3 more | | §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -59,7 +59,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | OK | none |
+| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -154,7 +154,7 @@ The description (what a screen reader announces) was set to the book's own sente
 |---|---|---|
 | PDF 5 (printed iv) | https://lccn.loc.gov/2024017605 | LC record available at |
 | PDF 5 (printed iv) | https://lccn.loc.gov/2024017606 | LC ebook record available at |
-| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | For details, see. |
+| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 166 (printed 151) | https://ngaitahu.iwi.nz/ngai-tahu/the-settlement/settlement-offer/the-crowns-apology/ | Accessed September 11, 2023. |
 | PDF 166 (printed 151) | https://www.indigenous.gov.au/reconciliation/apology-australias-indigenous-peoples | Accessed September 12, 2023. |
 | PDF 166 (printed 151) | https://english.president.gov.tw/NEWS/4950 | “President Tsai Apologizes to Indigenous Peoples on Behalf of Government.” Accessed September 12, 2023. |
@@ -260,7 +260,11 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, PDF 359 (printed 344): MCID 19383 (Span)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 152 MCID 5805 (Span), key 152 MCID 5806 (CT), key 152 MCID 5808 (CST), key 152 MCID 5810 (Span), key 434 MCID 12892 (Span), key 434 MCID 12893 (CT), key 434 MCID 12894 (CST), key 434 MCID 12896 (Span), key 514 MCID 16132 (Span), key 514 MCID 16133 (CT), key 514 MCID 16135 (CST)
 
-### 7. veraPDF (WCAG 2.2 machine profile), Before and After
+### 7. Structure Left for a Person
+
+- PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/.)
+
+### 8. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
 
@@ -268,14 +272,14 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.5-1: glyph width consistency (2 checks, PDF 25 (printed 10), PDF 74 (printed 59)), still failing
 
-### 8. WCAG Checks veraPDF Does Not Make
+### 9. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 1 section read away from its printed place, as in the original (this run did not move it). Listen through each where it is read, or move it with move_section:
   - PDF 1 (printed Cover): Article, read after PDF 386 (printed 371)
 
-### 9. Deferred by the AI
+### 10. Deferred by the AI
 
 - **Index entries: page numbers and ranges are missing or garbled in the text layer (e.g. 'Aboriginal Australians, , , –, , 148 151 155156 300 301'). Entries and sub-entries are also run together in columns.**: A person must check the text layer against the printed index. A work order cannot rebuild the numbers without risking wrong ActualText. [PDF 368 (printed 353), PDF 386 (printed 371)]
 - **The figure caption on PDF 318 (printed 303) extracts as reversed, scrambled text because the figure and caption are rotated.**: The caption's reading text needs a person to check it against the printed page. [PDF 318 (printed 303)]
@@ -284,12 +288,12 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: The tag tree from InDesign is largely sound: one H1 (PDF 4), chapters H2, forums H3, essays H4, sub-sections H5, with no level skips found. TOC and TOCI tags already exist. Changes: the document title; alt text for every figure (replacing the NUL-corrupted logo and cover alts, the duplicated alts on the three Kashmir maps and the two poem pages, and typos in the Pizza Hut, Flushing and Goon's Grocery alts); ActualText for seven headings whose extraction breaks words; Note tags on the NTX endnote style; and moving the cover figure (PDF 1) to read first. The three Kashmir figures, the two poem pages and the 'Beyond English' page are images of text. The alt text summarizes them, so a person should check that it is enough. Single-item lists on PDF 345–359 (bibliographies tagged as one-bullet lists) were left as they are. Foreign-language runs were left for the language step.
 
-### 10. Deferred by the Executor
+### 11. Deferred by the Executor
 
 - **35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 
-### 11. Decisions Not Applied (5)
+### 12. Decisions Not Applied (5)
 
 Rejected by validation or by the executor; nothing was half-applied.
 
@@ -299,7 +303,7 @@ Rejected by validation or by the executor; nothing was half-applied.
 - {"op": "actual_text 16459 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf—­“Beyond­­English”\", spoken \"Interleaf—“Beyond English”\""}
 - {"op": "move_section", "why": "1 candidate sections, host found: False"}
 
-### 12. Language Tags
+### 13. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -325,7 +329,7 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: /Contents set | 4247 |
 | links: already tied to a Link inside the document | 218 |
 | links: joined existing Link | 4029 |
-| links: URL-only description replaced by the sentence around it | 19 |
+| links: URL-only description replaced by the sentence around it | 18 |
 | structure: empty tag removed (proven empty) | 1 |
 | split words: word joined inside a line (spoken text) | 2402 |
 | hyphens: word joined across a line end (spoken text) | 1791 |

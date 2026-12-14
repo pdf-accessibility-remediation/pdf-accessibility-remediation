@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 13, 2026, at 9:11 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 13, 2026, at 3:44 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.236 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.7s · audit 28.5s · reuse saved reply 1.7s · apply 45.6s · verify 48.0s · total 124.5s
+Time: intake 0.9s · audit 27.3s · reuse saved reply 1.5s · apply 45.3s · verify 51.5s · total 126.5s
 
 ## Overview
 
@@ -33,7 +33,7 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| All content tagged or marked as decoration: Not met by the original: 0 untagged characters · 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
+| All content tagged or marked as decoration: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
 | Executor applied every decision: 28 rejected · 0 failed (listed under "Decisions not applied") | see §18 | [§18](#18-decisions-not-applied-32) |
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
 | 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-executor) |
@@ -48,7 +48,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | Every page looks the same as the original | OK | 0 pages differ |
 | Published text unchanged | OK | 0 pages changed |
-| All content tagged or marked as decoration | **CHECK** | Not met by the original: 0 untagged characters · 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. |
+| All content tagged or marked as decoration | **CHECK** | Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. |
 | Untagged paths: none left | OK | 0 untagged paths · 47 rules, borders and lines marked as decoration by this run |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
 | Page-level figure wrap | OK | PDF 1 (printed Cover) wrapped as one Figure |

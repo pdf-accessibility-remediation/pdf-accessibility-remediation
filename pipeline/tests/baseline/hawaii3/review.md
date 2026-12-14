@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 13, 2026, at 9:07 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.189 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 13, 2026, at 3:39 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.189 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.6s · audit 35.9s · reuse saved reply 1.5s · apply 16.4s · verify 27.9s · total 82.3s
+Time: intake 0.5s · audit 28.5s · reuse saved reply 1.8s · apply 17.8s · verify 29.3s · total 77.9s
 
 ## Overview
 
@@ -24,21 +24,21 @@ Time: intake 0.6s · audit 35.9s · reuse saved reply 1.5s · apply 16.4s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 23 (3 deferred by the AI · 18 deferred by the executor · 2 CHECK rows)  
+**Needs a person:** 24 (3 deferred by the AI · 18 deferred by the executor · 3 CHECK rows)  
 **AI decisions:** 32 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 62 · tag-tree index entries 6 · title shown in the window 1  
+**Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 61 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 checks) → 1 after (1 check) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| If the Lang entry is present in the document's Catalog dictionary or i (veraPDF 7.2-29, 1 check) | PDF 224 (printed 211) | [§6](#6-verapdf-wcag-22-machine-profile-before-and-after) |
-| Reading order jumps back up a column (2 jumps) | PDF 71 (printed 58) | [§7](#7-wcag-checks-verapdf-does-not-make) |
-| /Lang "Hawaii" on Span names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§9](#9-deferred-by-the-executor) |
-| /Lang "Hawaii" on Span names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§9](#9-deferred-by-the-executor) |
-| /Lang "Hawaii" on Span names Hawaiian, but "mī-gusui" is not spelled with Hawaiian letters: "“mī-gusui, mimi-gusui, nuchi-gusui.”" | PDF 148 (printed 135) | [§9](#9-deferred-by-the-executor) |
-| … and 14 more | | §8, §9 |
+| No link whose only text is a URL: 1: PDF 5 (printed iv) | PDF 5 (printed iv) | [§4](#4-links-whose-description-was-only-a-url-62) |
+| If the Lang entry is present in the document's Catalog dictionary or i (veraPDF 7.2-29, 1 check) | PDF 224 (printed 211) | [§7](#7-verapdf-wcag-22-machine-profile-before-and-after) |
+| Reading order jumps back up a column (2 jumps) | PDF 71 (printed 58) | [§8](#8-wcag-checks-verapdf-does-not-make) |
+| /Lang "Hawaii" on Span names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§10](#10-deferred-by-the-executor) |
+| /Lang "Hawaii" on Span names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§10](#10-deferred-by-the-executor) |
+| … and 15 more | | §9, §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -58,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | OK | none |
+| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -144,7 +144,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | Page | URL | Description now |
 |---|---|---|
 | PDF 3 (printed ii) | http://blog.hawaii.edu/cbrhawaii/ | For further information about the Center or its publications, contact the Center for Biographical Research, University of Hawai‘i at Mānoa, Honolulu, Hawai‘i 96822 USA; biograph@hawaii.edu |
-| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | For details, see. |
+| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 31 (printed 18) | https://www.kathyjetnilkijiner.com/a-poem-grounded/ | Originally published on Kathy Jetñil-Kijiner’s website on May 28, 2020, at. |
 | PDF 35 (printed 22) | https://www.wri.org/blog/2019/08/17-countries-home-one-quarter-world-population-face-extremely-high-water-stress | “17 Countries, Home to One-Quarter of the World’s Population, Face Extremely High Water Stress.” World Resources Institute, 6 Aug. 2019, world-population-face-extremely-high-water-stress. |
 | PDF 35 (printed 22) | https://www.worldweatherattribution.org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in-western-europe/ | “Human contribution to the record-breaking July 2019 heatwave in Western Europe.” 2 Aug. 2019, org/human-contribution-to-the-record-breaking-july-2019-heat-wave-in­western-europe/. |
@@ -213,7 +213,11 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, PDF 11 (printed x): MCID 48 (Link), MCID 49 (Link), MCID 50 (Link)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 2 (Link), key 3 (Link), key 6 (Link)
 
-### 6. veraPDF (WCAG 2.2 machine profile), Before and After
+### 6. Structure Left for a Person
+
+- PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/)
+
+### 7. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 1 rule failing (the AI can act on 0, the pipeline on 1, only a person on 0). After: 1.
 
@@ -225,13 +229,13 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.5-1: glyph width consistency (48 checks, PDF 31 (printed 18), PDF 32 (printed 19), PDF 34 (printed 21), PDF 63 (printed 50), PDF 75 (printed 62), PDF 77 (printed 64), PDF 104 (printed 91), PDF 124 (printed 111)), still failing
 
-### 7. WCAG Checks veraPDF Does Not Make
+### 8. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 71 (printed 58) (2 jumps)
 
-### 8. Deferred by the AI
+### 9. Deferred by the AI
 
 - **Heading 4944 0 ("as Home and a Place of Learning Waikīkī")**: The text looks like a garbled or reordered subheading (probably "Waikīkī as Home and a Place of Learning"). A person should check it against the page and fix it or supply ActualText. [PDF 100 (printed 87)]
 - **Pages with no tagged text (part divider pages and blanks)**: The digest shows no unowned or untagged content on them. A person should confirm they are blank or purely decorative: PDF 13, 27, 29, 72, 74, 76, 85, 87, 89, 138, 140, 142, 151, 153, 155, 218, 220, 222 (and 231, 233, 235 if they are the same kind of page). [PDF 13 (printed xii), PDF 27 (printed 14), PDF 29 (printed 16), PDF 72 (printed 59), PDF 74 (printed 61), PDF 76 (printed 63), PDF 85 (printed 72), PDF 87 (printed 74), PDF 89 (printed 76), PDF 138 (printed 125), PDF 140 (printed 127), PDF 142 (printed 129), PDF 151 (printed 138), PDF 153 (printed 140), PDF 155 (printed 142), PDF 218 (printed 205), PDF 220 (printed 207), PDF 222 (printed 209)]
@@ -239,7 +243,7 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: The heading outline is H1 (book title), then H2 for front-matter pieces and the four Part titles, H3 for chapters, H4 for in-chapter sections, Works Cited and Note, and H5 for third-level lines. It is built by mapping the H1, H2 and H3 styles down one or two levels and retyping the exceptions per element. If the executor applies the retype before the rolemap, check that 6411 0 is still H1. Chapter titles that include subtitles are already single elements, so no merges are needed. The existing TOC/TOCI tags and the bullet lists are real and left as they are. The existing alt text on all figures contained a stray NUL character, so every figure's alt text has been rewritten. No running heads, orphan text or untagged text were reported.
 
-### 9. Deferred by the Executor
+### 10. Deferred by the Executor
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - /Lang "Hawaii" on Span names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 75 (printed 62)): set the right tag (e.g. haw, en), or remove it
@@ -264,7 +268,7 @@ Reviewer note from the AI: The heading outline is H1 (book title), then H2 for f
 - /Lang "Hawaii" on Span names Hawaiian, but "Famalåo'an" is not spelled with Hawaiian letters: "Famalåo'an:" (PDF 221 (printed 208)): set the right tag (e.g. haw, en), or remove it
 - 8 more language names whose words look like another language
 
-### 10. Language Tags
+### 11. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -327,7 +331,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | figure: alt text | 11 |
 | links: /Contents set | 186 |
 | links: joined existing Link | 186 |
-| links: URL-only description replaced by the sentence around it | 62 |
+| links: URL-only description replaced by the sentence around it | 61 |
 | hyphens: word joined across a line end (spoken text) | 4 |
 | language: a language name written as /Lang replaced by its code | 401 |
 | back matter: bibliography entry tagged BibEntry | 109 |

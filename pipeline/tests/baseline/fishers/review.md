@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 13, 2026, at 9:07 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.222 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 13, 2026, at 3:40 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.222 ($0.0008 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.1s · audit 26.8s · reuse saved reply 1.6s · apply 40.6s · verify 38.6s · total 108.7s
+Time: intake 1.2s · audit 29.6s · reuse saved reply 1.5s · apply 44.5s · verify 45.6s · total 122.4s
 
 ## Overview
 
@@ -24,9 +24,9 @@ Time: intake 1.1s · audit 26.8s · reuse saved reply 1.6s · apply 40.6s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 15 (7 deferred by the AI · 1 deferred by the executor · 7 CHECK rows)  
+**Needs a person:** 16 (7 deferred by the AI · 1 deferred by the executor · 8 CHECK rows)  
 **AI decisions:** 120 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 60 · link descriptions that were only a URL 12 · Document root 1 · title shown in the window 1  
+**Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 3 WCAG rules failing before (104 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
@@ -35,10 +35,10 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | Empty tags removed when proven empty: 163 removed · 3 kept: something refers to them or they carry an attribute (listed) | see §10 | [§10](#10-empty-tags-163-removed-3-kept) |
 | No empty tags: 3 empty tags (page: not on this tag) | see §10 | [§10](#10-empty-tags-163-removed-3-kept) |
+| No link whose only text is a URL: 1: PDF 5 (printed iv) | PDF 5 (printed iv) | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Every link tied to its text and described: 1 unresolved · 0 without description · 0 pointing to no annotation | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | No link nested inside another: 11 | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| Fonts: embedded and mapped to Unicode: 1 not embedded · 0 without ToUnicode | see §7 | [§7](#7-fonts) |
-| … and 10 more | | §7, §14, §15, §16 |
+| … and 11 more | | §7, §14, §15, §16 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -58,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | **CHECK** | 3 empty tags (page: not on this tag) |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | OK | none |
+| No link whose only text is a URL | **CHECK** | 1: PDF 5 (printed iv) |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -282,7 +282,7 @@ The description (what a screen reader announces) was set to the book's own sente
 
 | Page | URL | Description now |
 |---|---|---|
-| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0 | For details, see /. |
+| PDF 5 (printed iv) | https://creativecommons.org/licenses/by-nc-nd/4.0 | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 31 (printed 6) | https://en.vietnamplus.vn/ly-son-island-harmed-by-unplanned-building/100317.vnp | See ‘Ly Son Island harmed by unplanned building’, available at, accessed 27 April 2020. |
 | PDF 37 (printed 12) | https://www.bbc.com/news/world-asia-17343596 | See ‘Vietnam to send Buddhist monks to Spratly Islands’, available at, accessed 29 April 2020. |
 | PDF 37 (printed 12) | https://www.theguardian.com/world/2014/may/23/vietnamese-woman-dies-self-immolation-protest-china | See ‘Vietnamese woman dies in self-immolation protest against China’, available at, accessed 29 April 2020. |
@@ -321,6 +321,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 ### 12. Structure Left for a Person
 
 - 3 empty tags: P (page: not on this tag), P (page: not on this tag), P (page: not on this tag)
+- PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0)
 
 ### 13. veraPDF (WCAG 2.2 machine profile), Before and After
 
@@ -392,7 +393,7 @@ Words and passages in another language get a language tag, so a screen reader sw
 | links: placed beside nearest text | 1 |
 | links: already tied to a Link inside the document | 1 |
 | links: references to off-page annotations removed | 3 |
-| links: URL-only description replaced by the sentence around it | 12 |
+| links: URL-only description replaced by the sentence around it | 11 |
 | notes: unique /ID added | 60 |
 | structure: empty tag removed (proven empty) | 163 |
 | hyphens: word joined across a line end (spoken text) | 699 |

@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 13, 2026, at 9:09 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 13, 2026, at 3:42 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.225 ($0.0006 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 39.0s · reuse saved reply 1.8s · apply 93.7s · verify 56.5s · total 191.8s
+Time: intake 1.1s · audit 47.7s · reuse saved reply 1.4s · apply 76.3s · verify 59.5s · total 186.0s
 
 ## Overview
 
@@ -33,7 +33,7 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| All content tagged or marked as decoration: Not met by the original: 0 untagged characters · 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
+| All content tagged or marked as decoration: Not met by the original: 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
 | Empty tags removed when proven empty: 7 removed · 1 kept: something refers to them or they carry an attribute (listed) | see §12 | [§12](#12-empty-tags-7-removed-1-kept) |
 | No empty tags: 1 empty tag (page: not on this tag) | see §12 | [§12](#12-empty-tags-7-removed-1-kept) |
 | No link whose only text is a URL: 1: PDF 5 (printed iv) | PDF 5 (printed iv) | [§11](#11-links-whose-description-was-only-a-url-9-and-1-address-that-looks-broken) |
@@ -48,7 +48,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | Every page looks the same as the original | OK | 0 pages differ |
 | Published text unchanged | OK | 0 pages changed |
-| All content tagged or marked as decoration | **CHECK** | Not met by the original: 0 untagged characters · 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. |
+| All content tagged or marked as decoration | **CHECK** | Not met by the original: 2 untagged objects (2 images) on PDF 5 (printed iv). Nothing was damaged. |
 | Untagged paths: none left | OK | 0 untagged paths · 12 rules, borders and lines marked as decoration by this run |
 | Invisible OCR text: every glyph defined | OK | no undefined glyphs in invisible text |
 | Page-level figure wrap | OK | PDF 1 (printed COVER) wrapped as one Figure |

@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 13, 2026, at 9:11 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.090 ($0.0018 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 13, 2026, at 3:45 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.090 ($0.0018 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 3.4s · reuse saved reply 1.5s · apply 4.2s · verify 7.5s · total 16.7s
+Time: intake 0.1s · audit 3.5s · reuse saved reply 2.3s · apply 4.3s · verify 7.8s · total 18.0s
 
 ## Overview
 
@@ -24,20 +24,21 @@ Time: intake 0.1s · audit 3.4s · reuse saved reply 1.5s · apply 4.2s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 5 (5 deferred by the AI · 0 deferred by the executor · 0 CHECK rows)  
+**Needs a person:** 6 (5 deferred by the AI · 0 deferred by the executor · 1 CHECK row)  
 **AI decisions:** 33 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · link descriptions that were only a URL 2 · marked as tagged 1  
+**Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Contents list (PDF 6): the entries are tagged as an L/LI list with links, and the page also holds a stray pr… | PDF 6 | [§8](#8-deferred-by-the-ai) |
-| Running heads at page tops (repeated_lines) | PDF 10, PDF 46 | [§8](#8-deferred-by-the-ai) |
-| Text-layer quality | 8 pages, PDF 18 to PDF 47 | [§8](#8-deferred-by-the-ai) |
-| Reading order and page sequence in the front matter | 6 pages, PDF 6 to PDF 19 | [§8](#8-deferred-by-the-ai) |
-| Example-sentence and definition lists, e.g. "(1) …", "(a) …" | 16 pages, PDF 14 to PDF 36 | [§8](#8-deferred-by-the-ai) |
+| No link whose only text is a URL: 1: PDF 4 | PDF 4 | [§6](#6-links-whose-description-was-only-a-url-2) |
+| Contents list (PDF 6): the entries are tagged as an L/LI list with links, and the page also holds a stray pr… | PDF 6 | [§9](#9-deferred-by-the-ai) |
+| Running heads at page tops (repeated_lines) | PDF 10, PDF 46 | [§9](#9-deferred-by-the-ai) |
+| Text-layer quality | 8 pages, PDF 18 to PDF 47 | [§9](#9-deferred-by-the-ai) |
+| Reading order and page sequence in the front matter | 6 pages, PDF 6 to PDF 19 | [§9](#9-deferred-by-the-ai) |
+| … and 1 more | | §9 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -57,7 +58,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | No empty tags | OK | 0 empty tags |
 | No paragraph holding only figures | OK | none |
 | Every caption grouped with its figure | OK | all grouped |
-| No link whose only text is a URL | OK | none |
+| No link whose only text is a URL | **CHECK** | 1: PDF 4 |
 | Tag tree consistent | OK | 0 missing · 0 mismatched |
 | All marked text reachable from the tag tree | OK | 0 orphan runs |
 | One Document root | OK | Document 1 |
@@ -200,10 +201,14 @@ The description (what a screen reader announces) was set to the book's own sente
 
 | Page | URL | Description now |
 |---|---|---|
-| PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | For details, see. |
+| PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 4 | http://www.hawaiiopen.org | Please visit for more Open Access works from University of Hawai‘i Press. |
 
-### 7. veraPDF (WCAG 2.2 machine profile), Before and After
+### 7. Structure Left for a Person
+
+- PDF 4: a link's description is only its URL (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+### 8. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 0.
 
@@ -214,7 +219,7 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 | ISO 14289-1 6.2-1 | 1.3.1 | The document catalog dictionary shall include a MarkInfo dictionary containing an entry, Marked, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.1-10 | 2.4.2 | The document catalog dictionary shall include a ViewerPreferences dictionary containing a DisplayDocTitle key, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 
-### 8. Deferred by the AI
+### 9. Deferred by the AI
 
 - **Contents list (PDF 6): the entries are tagged as an L/LI list with links, and the page also holds a stray printed page number "v" as P**: A TOC conversion could not be targeted safely from the digest; a person should convert it to TOC/TOCI. [PDF 6]
 - **Running heads at page tops (repeated_lines)**: The OCR garbled them differently on each page (e.g. "#hapter", "senten#es.", "The"), so no regex can match them safely without hitting body text. A person should artifact them. [PDF 10, PDF 46]
@@ -239,7 +244,7 @@ Reviewer note from the AI: The book title (137 0) stays H1; the front-matter and
 | figure: alt text | 4 |
 | links: /Contents set | 17 |
 | links: joined existing Link | 17 |
-| links: URL-only description replaced by the sentence around it | 2 |
+| links: URL-only description replaced by the sentence around it | 1 |
 | hyphens: word joined across a line end (spoken text) | 147 |
 | tab order: /Tabs /S set on pages with annotations | 3 |
 
