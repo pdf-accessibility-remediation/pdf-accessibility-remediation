@@ -1,12 +1,13 @@
 {
  "apply": {
   "applied": {
-   "artifact: \"folio 1\"": 1,
-   "artifact: \"folio 215\"": 1,
-   "artifact: \"folio 257\"": 1,
-   "artifact: \"folio 88\"": 1,
-   "artifact: \"folio vii\"": 1,
-   "artifact: \"page number in Notes heads\"": 28,
+   "artifact: \"acknowledgments running head\"": 1,
+   "artifact: \"chapter one running head\"": 2,
+   "artifact: \"folio\"": 5,
+   "artifact: \"index of poems running head\"": 2,
+   "artifact: \"index running head\"": 2,
+   "artifact: \"introduction running head\"": 2,
+   "artifact: \"notes page number\"": 28,
    "artifact: untagged path with no content (rule, border, line)": 47,
    "back matter: bibliography entry tagged BibEntry": 225,
    "back matter: index wrapped in Index": 2,
@@ -15,7 +16,6 @@
    "contents: entry wrapped in Reference": 10,
    "document: /Lang": 1,
    "document: DisplayDocTitle": 2,
-   "document: empty AcroForm removed": 1,
    "document: marked as tagged": 1,
    "document: title": 1,
    "figure: alt text": 1,
@@ -41,7 +41,7 @@
    "retype → H1": 1,
    "retype → H4": 3,
    "split words: word joined inside a line (spoken text)": 1653,
-   "spoken text: placed on the corrected words": 12,
+   "spoken text: placed on the corrected words": 11,
    "structure: empty tag removed (proven empty)": 1,
    "tab order: /Tabs /S set on pages with annotations": 194,
    "table: caption made from the title rows": 3,
@@ -49,17 +49,12 @@
    "table: note row → paragraph after the table": 1,
    "tag tree index: entries repaired": 1
   },
-  "deferred": 6,
+  "deferred": 1,
   "empty_notes_removed": 0,
   "failed": 0,
-  "rejected": 28
+  "rejected": 37
  },
- "validation_dropped": [
-  "move_section: the audit finds no section read out of place in these pages or where it lands",
-  "move_section: the audit finds no section read out of place in these pages or where it lands",
-  "move_section: the audit finds no section read out of place in these pages or where it lands",
-  "page_figures: not a page listed in page_figures"
- ],
+ "validation_dropped": [],
  "verapdf": {
   "after": {
    "failed": {
@@ -96,7 +91,7 @@
   }
  },
  "verify": {
-  "artifact_chars": 4869,
+  "artifact_chars": 4888,
   "figures": {
    "count": 2,
    "generic_or_empty": 0,
@@ -137,7 +132,7 @@
    "P": 2065,
    "Reference": 17,
    "Sect": 45,
-   "Span": 4875,
+   "Span": 4865,
    "TD": 174,
    "TH": 8,
    "TOC": 1,

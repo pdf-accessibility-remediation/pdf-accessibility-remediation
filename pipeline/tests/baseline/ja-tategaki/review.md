@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 13, 2026, at 9:12 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v13 (98a77acfd96e478e) · AI cost $0.044 ($0.015 per page), from the original AI request on December 2, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 13, 2026, at 10:51 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v14 (01a37e05a0666753) · AI cost $0.046 ($0.015 per page), from the original AI request on December 13, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.1s · reuse saved reply 1.4s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.5s · total 4.7s
+Time: intake 0.1s · audit 1.5s · reuse saved reply 1.3s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.4s · total 4.9s
 
 ## Overview
 
@@ -97,7 +97,7 @@ Each item is something to look at, not a proven failure.
 ### 2. Deferred by the AI
 
 
-Reviewer note from the AI: The tag tree is already sound: one H1 (庭の四季, PDF 1), three H2 headings (秋と冬 on PDF 1, 庭の手入れ on PDF 2, 付記 on PDF 3), P paragraphs, and Ruby/RT pairs for the furigana. No rolemap, retype, figure, table or list changes are needed. veraPDF reports no fixable failures. I changed nothing except confirming the title and language. The Korean (김치) and English (moss) passages are left to the language step. Pages 1–2 are vertical text (tategaki), so the extracted text in page_map and front_matter looks scrambled. That is a side effect of vertical layout and not a tagging fault. Page 3 is horizontal. A person should check once with a screen reader that the tag order follows the vertical reading order (right to left, top to bottom) on PDF 1–2.
+Reviewer note from the AI: The tag tree is already sound. H1 "庭の四季" (PDF 1) is followed by three H2 headings: 秋と冬 (PDF 1), 庭の手入れ (PDF 2) and 付記 (PDF 3), so the outline has no skipped levels and I made no heading changes. The Ruby and RT tags are standard and their content matches the printed readings. NonStruct is a standard grouping tag, so no rolemap entry is needed. There are no figures, tables, lists, links, running heads or unowned content. The 縦書き (vertical text) on PDF 1–2 gives a scrambled first-line text in page_map. The tagged element order itself reads correctly (title, paragraphs and headings in sequence), so I did not move anything. PDF 3 is set horizontally, as the text says. The Korean (김치) and English (moss) passages are left for the separate language step. The pdfua_check lists no rules that a work-order key can fix.
 
 ### 3. Language Tags
 

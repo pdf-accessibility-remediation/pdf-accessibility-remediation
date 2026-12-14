@@ -12,10 +12,18 @@
       "title_rows": 0,
       "header_rows": 1,
       "header_cols": 0,
-      "why": "Row 0 (나라 | 이름 | 주원료) names the three columns. The caption '종이의 이름' is already a Caption element outside the table. The header row is repeated at the top of PDF 2, which is the same TH cells continuing across the page break.",
-      "confidence": 0.9
+      "why": "Row 0 holds the column names (나라, 이름, 주원료). The caption 종이의 이름 is already a Caption inside the table, so there is no title row.",
+      "confidence": 0.85
     }
   ],
-  "notes_for_reviewer": "This is a 2-page Korean essay and its tag tree is already sound: one H1, three H2s, paragraphs, a real numbered list (4 items with labels) and a real table with a Caption. Nothing was retyped, flattened or turned into an artifact, and the file has no figures, links or unowned content. The only change requested is a header_rows=1 declaration for the table that runs from PDF 1 to PDF 2. The NonStruct elements are standard tags and need no rolemap entry. The Han, kana and Latin runs (文房四友, 朝鮮, わし, 宣紙, 千年, mulberry paper, conservation) are left to the language step. The digest shows line-end splits inside words (e.g. '나라 / 에서', '부르 / 고'); these come from line breaks in the source text, and the published text was not changed."
+  "deferrals": [
+    {
+      "what": "The table 종이의 이름 runs across PDF 1–2. Its header cells read with doubled text (\"나라 나라\", \"이름 이름\", \"주원료 주원료\").",
+      "why": "The header row is probably repeated at the top of PDF 2 and merged into the same TH cells, so a screen reader may speak each header twice. A person should check the cell content in Acrobat; I cannot tell from the digest alone how it is tagged.",
+      "topic": "Tables and Lists",
+      "pages": [1, 2]
+    }
+  ],
+  "notes_for_reviewer": "The tag tree is already sound: one H1, three H2s, a real numbered list (L/LI/Lbl) and a table with a caption. The heading levels were left as they are. The NonStruct elements wrap the same text as the tags around them and were left alone. No figures, links, running heads or orphan content were found. The Korean passages mixing Han characters (文房四友, 朝鮮, 千年, 宣紙), kana (わし) and English (mulberry paper, conservation) are left for the language step."
 }
 ```

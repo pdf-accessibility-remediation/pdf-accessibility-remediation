@@ -36,10 +36,10 @@
   "30": "liiyezi"
  },
  "original_call": {
-  "cost_usd": 0.283356,
+  "cost_usd": 0.28634,
   "model": "anthropic/claude-sonnet-5.5",
-  "prompt_file": "workorder_v13.md",
-  "prompt_sha256": "98a77acfd96e478e",
-  "date": "2026-12-02T10:40:16"
+  "prompt_file": "workorder_v14.md",
+  "prompt_sha256": "01a37e05a0666753",
+  "date": "2026-12-13T21:36:28"
  }
 }

@@ -10,43 +10,57 @@
     "display_doc_title": true
   },
   "rolemap": {
-    "H1": "H3",
+    "H3": "H5",
     "H2": "H4",
-    "H3": "H5"
+    "H1": "H3"
   },
   "retype": [
-    {"obj": "6411 0", "type": "H1", "why": "Book title on PDF 2 (printed i); the only H1"},
-    {"obj": "6385 0", "type": "P", "why": "Series heading 'BIOGRAPHY MONOGRAPHS' on PDF 3 (printed ii) is not a structural heading"},
-    {"obj": "6375 0", "type": "P", "why": "Title-page line repeating the book title on PDF 4 (printed iii)"},
-    {"obj": "6121 0", "type": "H2", "why": "Contents"},
-    {"obj": "6123 0", "type": "H2", "why": "Acknowledgments"},
-    {"obj": "6002 0", "type": "H2", "why": "Front-matter piece: A Prayer, Lifting"},
-    {"obj": "5900 0", "type": "H2", "why": "Front-matter piece: Independence Kūʻokoʻa"},
-    {"obj": "2947 0", "type": "H2", "why": "Introduction"},
+    {"obj": "6375 0", "type": "H1", "why": "title page title is the book's single H1"},
+    {"obj": "6411 0", "type": "P", "why": "half-title page repeats the book title; demoted so only one H1 remains"},
+    {"obj": "6385 0", "type": "P", "why": "series blurb heading, not a document section"},
+    {"obj": "6121 0", "type": "H2", "why": "Contents title"},
+    {"obj": "6123 0", "type": "H2", "why": "Acknowledgments title"},
+    {"obj": "6002 0", "type": "H2", "why": "front essay title"},
+    {"obj": "5900 0", "type": "H2", "why": "front essay title"},
+    {"obj": "2947 0", "type": "H2", "why": "Introduction title"},
+    {"obj": "5942 0", "type": "H3", "why": "Works Cited under the Kūʻokoʻa essay (H2), so it sits one level below it"},
     {"obj": "5166 0", "type": "H2", "why": "Part I title"},
     {"obj": "4440 0", "type": "H2", "why": "Part II title"},
     {"obj": "3580 0", "type": "H2", "why": "Part III title"},
-    {"obj": "2962 0", "type": "H2", "why": "Part IV title"},
-    {"obj": "5942 0", "type": "H3", "why": "Works Cited under the H2 essay Independence; avoids skipping a level"}
+    {"obj": "2962 0", "type": "H2", "why": "Part IV title"}
   ],
   "alt": [
-    {"obj": "2950 0", "alt": "Cover painting: a large black teardrop filled with a network of glowing red and orange cracks, like cooling lava, set against a swirled green and white border. Title: The Value of Hawaiʻi 3: Hulihia, the Turning. Edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro."},
-    {"obj": "6358 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"},
-    {"obj": "5031 0", "alt": "Painting \"Makamalunohonaokalani\" by Marilyn Kahalewai: an aerial view of an ahupuaʻa. A stream runs from forested uplands past irrigated taro terraces and farm plots to a village of thatched houses on a sandy shore, then out to the sea, where canoes and a fishing area are shown."},
-    {"obj": "4755 0", "alt": "Word cloud made from the speakers' transcripts. The largest words are Indigenous, people, system, agriculture and food, followed by land, practices, family, Hawaiian, knowledge, values, work and relationships."},
-    {"obj": "3468 0", "alt": "Dot map of the world in which dense clusters of climate-sensor points trace the extent of urbanism. The clusters are thickest in eastern North America, Europe, South and East Asia, coastal South America and parts of Africa."},
-    {"obj": "3475 0", "alt": "Relief map of Oʻahu showing the original land defense of the island. Red areas mark Schofield Barracks, Pearl Harbor, Ft. Kamehameha, Ft. Armstrong, Ft. DeRussey and Diamond Head. Dotted lines show the railway gun, the Diamond Head fire range and direct lines of visibility."},
-    {"obj": "3479 0", "alt": "Computer rendering of a row of huge red underground fuel tanks with a copy of Aloha Tower standing in front of each. Each tank is two to three times as tall as the tower, showing the scale of the Red Hill fuel tanks."},
-    {"obj": "3481 0", "alt": "Two maps of Oʻahu side by side. At left, Military Land Use (Territory), with training areas in gray and bases in black. At right, State Land Use (2020), with agriculture in gray and urban areas in black. The base areas and urban areas overlap closely along the south shore and central plain, showing the link between the military and urbanism."},
-    {"obj": "3490 0", "alt": "Aerial map of Waikīkī showing a hypothetical plan to restore its hydrology. Labeled features are the Mānoa-Pālolo Marsh, Waikīkī kalo fields, Kapahulu linear wetland, Ala Wai wetland park, Makiki Stream Park, Kālia Dam, Kālia fens and an oyster reef. Red arrows show stormwater inputs and cyan arrows show clean water outputs."},
-    {"obj": "3279 0", "alt": "Chart titled Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy, a vision statement for health policy to advance equity for Native Hawaiians and eliminate health disparities within one generation. Long description: a timeline of seven steps, each shown by a plant drawing that grows from a rooted seedling to a tree and then to seeds. The steps are: Millennia ago, cultural foundation (improving health from an authentic worldview of Mauli Ola and Kānaka Maoli well-being); 2010–2014, community cohesion (population health goals to eliminate health disparities among Native Hawaiians); 2014, equity research and policy analyses (cross-sectoral research based on community needs); 2015, systems advocacy (harness community cohesion to enact legislation that integrates Native Hawaiian values); 2015–2019, legislative compliance and enforcement (ongoing attention to achieve complex health goals); 2019, investment for social determinants of health and disparate populations (meaningful long-term investment by federal, state and local government); 2020–2030, population strengthening (racial equity and healing at the core of social justice for Kānaka Maoli)."},
-    {"obj": "3022 0", "alt": "Digital illustration, a vision map for a future Hāmākua by Haley Kailiehu. A mountain slope with a stream and waterfall runs down to the sea. A large flowering tree, terraced gardens, planted fields and a gathering house with people stand along the way. Seabirds fly overhead, and fish and whales swim in the water below."}
+    {"obj": "2950 0", "alt": "Book cover: a large black teardrop shape filled with a network of glowing red and orange lava-like cracks, set against a green and white textured background. Title: The Value of Hawaiʻi 3, Hulihia, the Turning. Edited by Noelani Goodyear-Kaʻōpua, Craig Howes, Jonathan Kay Kamakawiwoʻole Osorio, and Aiko Yamashiro."},
+    {"obj": "6358 0", "alt": "Creative Commons BY-NC-ND 4.0 license logo"},
+    {"obj": "5031 0", "alt": "Painting “Makamalunohonaokalani” by Marilyn Kahalewai of an ahupuaʻa from mountains to sea: a stream runs down through forest and lo'i kalo terraces to a shore with thatched houses and a canoe hale, with canoes and swimmers in the bay."},
+    {"obj": "4755 0", "alt": "Word cloud of the speakers' transcripts. The largest words are “Indigenous,” “people,” “system,” “agriculture,” “food,” “family,” “land,” “practices,” “Hawaiian,” and “knowledge.”"},
+    {"obj": "3468 0", "alt": "World map made of dots from climate sensors; dense dark clusters over eastern North America, Europe, India, East Asia and other populated regions show the extent of urbanism and higher temperatures."},
+    {"obj": "3475 0", "alt": "Relief map of Oʻahu with military land-defense sites in red: Schofield Barracks, Pearl Harbor, Fort Kamehameha, Fort Armstrong, Fort DeRussy and Diamond Head, linked by lines of direct visibility, the railway gun route and the Diamond Head fire range."},
+    {"obj": "3479 0", "alt": "Computer rendering comparing the underground Red Hill fuel tanks with Aloha Tower: a row of huge red tanks beside a row of small Aloha Tower models, each tank two to three times the size of the tower."},
+    {"obj": "3481 0", "alt": "Two maps of Oʻahu side by side. At left, military land use (territory era) shows training areas and bases. At right, state land use (2020) shows agriculture and urban areas. The military training areas and bases overlap closely with urban areas."},
+    {"obj": "3490 0", "alt": "Aerial map of Waikīkī proposing recovery of its hydrology: Mānoa-Pālolo marsh, Waikīkī kalo fields, Kapahulu linear wetland, Ala Wai wetland park, Makiki stream park, Kālia fens, Kālia dam and an oyster reef. Red arrows show stormwater inputs and blue arrows show clean water outputs."},
+    {"obj": "3279 0", "alt": "Chart titled “Ulu Kukui o Kaulike: Advancing Justice for Kānaka Maoli in One Generation Through Health Policy,” a vision for health policy that advances equity for Native Hawaiians and eliminates health disparities within one generation. Seven steps run from “millennia ago” to 2020–2030, each shown with a plant drawing from seed to tree to kukui nuts: cultural foundation, community cohesion, equity research and policy analyses, systems advocacy, legislative compliance and enforcement, investment for social determinants of health and disparate populations, and population strengthening."},
+    {"obj": "3022 0", "alt": "Digital illustration by Haley Kailiehu, a vision map for a future Hāmākua. Mountains, a winding stream and waterfall, a large flowering tree, gardens, a meeting house, people, seabirds and whales run from upland to ocean under a rising sun."}
   ],
+  "remove_empty_containers": true,
   "deferrals": [
-    {"what": "Heading 4944 0 (\"as Home and a Place of Learning Waikīkī\")", "why": "The text looks like a garbled or reordered subheading (probably \"Waikīkī as Home and a Place of Learning\"). A person should check it against the page and fix it or supply ActualText.", "pages": [100]},
-    {"what": "Pages with no tagged text (part divider pages and blanks)", "why": "The digest shows no unowned or untagged content on them. A person should confirm they are blank or purely decorative: PDF 13, 27, 29, 72, 74, 76, 85, 87, 89, 138, 140, 142, 151, 153, 155, 218, 220, 222 (and 231, 233, 235 if they are the same kind of page).", "pages": [13, 27, 29, 72, 74, 76, 85, 87, 89, 138, 140, 142, 151, 153, 155, 218, 220, 222]},
-    {"what": "veraPDF reports 2 failed rules that are not listed in pdfua_check", "why": "They are not fixable by a work-order decision, so a person should review them separately."}
+    {
+      "what": "Title-page title text reads out of order (“The Value of Hawaiʻi 3 the Turning Hulihia,”), and the chapter title on PDF 295 (printed 282) starts “of Abundance from a Future Hāmākua 2120 A Moʻolelo”, with part of the title apparently split across elements. Several other chapter titles run title and subtitle together.",
+      "why": "A person should check the heading text and order against the page. I did not use ActualText because the printed order could not be confirmed from the digest.",
+      "topic": "Headings and Contents",
+      "pages": [4, 295]
+    },
+    {
+      "what": "Heading levels were set by style, with a few per-element fixes: Parts H2, chapters H3, subheads H4. Front-matter essays are H2.",
+      "why": "The publisher used the same style for parts and chapters, so only the four part titles and the front essays could be separated safely. A reviewer should confirm the outline.",
+      "topic": "Headings and Contents"
+    },
+    {
+      "what": "veraPDF reports 2 failed rules that the digest does not list as fixable by a work-order key.",
+      "why": "No rule details or target objects were given, so a person must run veraPDF and address them.",
+      "topic": "Checks"
+    }
   ],
-  "notes_for_reviewer": "The heading outline is H1 (book title), then H2 for front-matter pieces and the four Part titles, H3 for chapters, H4 for in-chapter sections, Works Cited and Note, and H5 for third-level lines. It is built by mapping the H1, H2 and H3 styles down one or two levels and retyping the exceptions per element. If the executor applies the retype before the rolemap, check that 6411 0 is still H1. Chapter titles that include subtitles are already single elements, so no merges are needed. The existing TOC/TOCI tags and the bullet lists are real and left as they are. The existing alt text on all figures contained a stray NUL character, so every figure's alt text has been rewritten. No running heads, orphan text or untagged text were reported."
+  "notes_for_reviewer": "Existing figure alt texts all contained a stray NUL character; they have been replaced. The rolemap is ordered H3, H2, H1 to avoid cascading retypes; if the executor cascades, check the heading levels. The TOC is already tagged (TOC/TOCI with Lbl/Reference) and was left as is. Hawaiian and other-language passages are left for the language step."
 }
 ```

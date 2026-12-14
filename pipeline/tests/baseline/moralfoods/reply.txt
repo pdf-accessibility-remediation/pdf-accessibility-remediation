@@ -2,18 +2,17 @@
 {
   "schema": "workorder/0.2",
   "sections": {
-    "toc_pages": [6, 8],
+    "toc_pages": [6, 7, 8],
     "index_from": 348
   },
   "artifacts": {
     "text_rules": [
-      {"label": "running head, contents pages", "pages": [7, 8], "regex": "(vi Contents|Contents vii|vi|vii|Contents)", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, introduction", "pages": [15, 16], "regex": "(\\d+ ?Introduction|Caldwell and Leung ?\\d+|\\d+|Introduction|Caldwell and Leung)", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head, index", "pages": [349, 350], "regex": "(\\d+ ?Index|Index ?\\d+|\\d+|Index)", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "folio, contents", "pages": [6, 6], "regex": "[ivxlc]+", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "folio, introduction opener", "pages": [14, 14], "regex": "\\d+", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "folio, chapter 3 opener", "pages": [79, 79], "regex": "\\d+", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
-      {"label": "folio, index opener", "pages": [348, 348], "regex": "\\d+", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
+      {"label": "running heads (front matter and introduction)", "pages": [7, 16], "regex": "(vi Contents|Contents vii|2 Introduction|Caldwell and Leung 3)", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "running heads (index)", "pages": [349, 350], "regex": "(336 Index|Index 337)", "band": "top", "type": "Pagination", "subtype": "Header"},
+      {"label": "folio PDF 6 (printed v)", "pages": [6, 6], "regex": "v", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
+      {"label": "folio PDF 14 (printed 1)", "pages": [14, 14], "regex": "1", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
+      {"label": "folio PDF 79 (printed 66)", "pages": [79, 79], "regex": "66", "band": "bottom", "type": "Pagination", "subtype": "Footer"},
+      {"label": "folio PDF 348 (printed 335)", "pages": [348, 348], "regex": "335", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
     ]
   },
   "document": {
@@ -23,7 +22,6 @@
   },
   "rolemap": {
     "TPHT": "P",
-    "TPT": "H1",
     "TPST": "P",
     "FMH": "H2",
     "CT": "H2",
@@ -37,9 +35,14 @@
   },
   "merges": [
     {"style": "CST", "direction": "prev", "with": ["CT"]},
-    {"style": "PN", "direction": "next", "with": ["PT"]}
+    {"style": "PN", "direction": "next", "with": ["PT"]},
+    {"style": "TPST", "direction": "prev", "with": ["TPT"]}
   ],
   "actual_text": [
+    {"obj": "12407 0", "text": "Moral Foods THE CONSTRUCTION OF NUTRITION AND HEALTH IN MODERN ASIA"},
+    {"obj": "7601 0", "text": "Part I GOOD FOODS"},
+    {"obj": "8061 0", "text": "Part II BAD FOODS"},
+    {"obj": "8574 0", "text": "Part III MORAL FOODS"},
     {"obj": "7509 0", "text": "Introduction Food and Health: Fortification and Modern Asian State Making"},
     {"obj": "7603 0", "text": "1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia"},
     {"obj": "7739 0", "text": "2 Confronting the Cow Soybean Milk and the Fashioning of a Chinese Dairy Alternative"},
@@ -52,33 +55,30 @@
     {"obj": "8575 0", "text": "9 Becoming Healthy Changing Perception of Tea’s Effects on the Body"},
     {"obj": "8674 0", "text": "10 To Build or to Transform Vegetarian China Two Republican Projects"},
     {"obj": "8791 0", "text": "11 From Civilizing Foods for Nourishing Life to a Global Traditional Chinese Medicine Dietetics Changing Perceptions of Foods in Chinese Medicine"},
-    {"obj": "8899 0", "text": "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China"},
-    {"obj": "7601 0", "text": "Part I GOOD FOODS"},
-    {"obj": "8061 0", "text": "Part II BAD FOODS"},
-    {"obj": "8574 0", "text": "Part III MORAL FOODS"},
-    {"obj": "12431 0", "text": "Acknowledgments ix"}
+    {"obj": "8899 0", "text": "12 Good Food, Bad Bodies Lactose Intolerance and the Rise of Milk Culture in China"}
   ],
   "alt": [
-    {"obj": "7439 0", "alt": "Map of China in the 1940s showing the areas occupied by Japan. Japanese-occupied areas are shaded gray across the northeast, the north China plain and the eastern coast down to Zhejiang, including Shanghai. The wartime capital Chongqing lies in the southwest in territory under Chinese rule. Korea and Taiwan (Formosa) are marked as Japanese colonies, while India, Burma, Indochina and Outer Mongolia appear as territories under other powers. Railroads, the Great Wall, lakes and rivers and a scale bar are shown, with a legend below."},
-    {"obj": "7441 0", "alt": "Line chart of annual per capita consumption of rice, wheat and barley in South Korea, 1970–2016. Rice falls steadily from 136.4 to 71.2. Wheat stays roughly level, from about 26 at the start to 35.0 at the end, with a value of 30.5 in the middle. Barley starts near 37.3, drops sharply to under 10 by the late 1970s and ends at 1.3. A footnote gives 13.8 in 1965."},
-    {"obj": "7443 0", "alt": "Archival photograph of the upper floor of Central Market, Hong Kong, 1895: a long, empty hall under an iron-trussed roof, with rows of wooden stall partitions and benches along both sides of a central aisle. The mount is labelled “City of Victoria Hong Kong, Central Market 1895, Shops, Upper Floor.”"},
-    {"obj": "7445 0", "alt": "Archival photograph of the interior of the cattle slaughterhouse, Hong Kong, 1894: a bare, wet concrete floor under timber roof trusses, with iron columns, winch machinery and dark stall enclosures along the walls. The mount is labelled “City of Victoria Hong Kong, Slaughter Houses & Pig & Sheep Depots 1894, Cattle Slaughter House (Interior).”"},
-    {"obj": "7447 0", "alt": "The Chinese Food Pagoda (2016), the Chinese government’s dietary guide, titled in Chinese. It is drawn as a five-tier pagoda with pictures of foods on each tier. Grains and starchy foods are at the broad base, then vegetables and fruit, then meat and fish, then a tier with dairy products on the left, and a small top tier with a measuring cup and spoon. A runner and a glass of water sit beside the pagoda, with the note to walk 6,000 steps a day. Two QR codes appear at the bottom right."},
-    {"obj": "7449 0", "alt": "The USDA Food Guide Pyramid, 1992, “A Guide to Daily Food Choices.” A pyramid has five levels. The base is the Bread, Cereal, Rice and Pasta group, 6–11 servings. Above it are the Vegetable group (3–5 servings) and the Fruit group (2–4 servings). Above those are the Milk, Yogurt and Cheese group (2–3 servings) on the left and the Meat, Poultry, Fish, Dry Beans, Eggs and Nuts group (2–3 servings) on the right. The tip holds fats, oils and sweets, to be used sparingly. A key explains the symbols for naturally occurring and added fat and sugars."},
-    {"obj": "7451 0", "alt": "The 2016 Balanced Diet Plate for Chinese, titled in Chinese. A round plate is divided into four sections: grains and tubers (largest), vegetables, fish, meat, eggs and beans, and fruit. A cup labelled “milk” sits at the upper right, with chopsticks and a spoon at the right. Two QR codes appear at the lower left."}
+    {"obj": "7439 0", "alt": "Map of China in the 1940s showing which territories were under Chinese rule, Japanese-occupied (a large shaded area across the northeast and east coast, including Shandong, Hebei and Jiangsu), Japanese colonies (Korea and Taiwan) and territories under western powers (such as French Indochina and Burma). Railroads, the Great Walls, lakes and rivers are marked; Chongqing and Shanghai are labelled. Source: GIS Center, Academia Sinica, Taipei, Taiwan."},
+    {"obj": "7441 0", "alt": "Line chart of annual per-capita consumption of rice, wheat and barley in South Korea, 1970–2016. Rice falls steadily from 136.4 to 71.2. Wheat stays roughly level between about 30 and 37, ending at 35.0. Barley drops sharply from 37.3 to under 3 in the 1980s and ends at 1.3."},
+    {"obj": "7443 0", "alt": "Historic photograph of the upper floor of the Central Market in Hong Kong, 1895: a long, empty hall under an iron-trussed roof, with rows of wooden shop stalls and benches along both sides of a central aisle."},
+    {"obj": "7445 0", "alt": "Historic photograph of the interior of the Cattle Slaughter House, Hong Kong, 1894: a wet concrete floor under timber roof beams, with iron columns and winch wheels along the back wall."},
+    {"obj": "7447 0", "alt": "The Chinese Food Pagoda, 2016 (Chinese Nutrition Society): a pagoda-shaped diagram of five tiers of food groups, from staples at the base through vegetables and fruit, fish and meat, to dairy products on the left of the second-highest tier and a small top tier. A jogger and a glass of water appear beside it with the note to walk 6,000 steps a day."},
+    {"obj": "7449 0", "alt": "The US Department of Agriculture Food Guide Pyramid, 1992, titled “A Guide to Daily Food Choices”: fats, oils and sweets in the tip (use sparingly); the milk, yogurt and cheese group (2–3 servings) and the meat, poultry, fish, beans, eggs and nuts group (2–3 servings) on the next tier; vegetables (3–5 servings) and fruit (2–4 servings) below; and bread, cereal, rice and pasta (6–11 servings) at the base."},
+    {"obj": "7451 0", "alt": "The 2016 Balanced Diet Plate for Chinese: a round plate divided into four sections for grains and tubers, fish, meat, eggs and beans, vegetables, and fruit, with a cup labelled milk, chopsticks and a spoon beside it."}
   ],
   "page_figures": [
-    {"page": 1, "alt": "Book cover of Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. Two photographs on a dark background show a green rice stalk on the left and a bowl of cooked white rice sprinkled with seeds on the right. The title is in large yellow-green capitals, with the subtitle and editors’ names in light type."}
+    {"page": 1, "alt": "Book cover of Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. Two photographs on a dark background show green rice stalks and a bowl of cooked white rice sprinkled with seeds. The title is in large yellow-green capitals."}
   ],
   "captions": {"style": "CAP"},
-  "toc": {"item_styles": ["CFMHF", "CPT", "CCT", "CCT1", "CCA", "CBMH"], "pages": [6, 8]},
+  "toc": {"item_styles": ["CFMHF", "CCT", "CCT1", "CBMH", "CPT", "CCA"], "pages": [6, 8]},
   "notes": {"styles": ["NTX", "NTX_Single"], "id_prefix": "note-"},
   "remove_empty_containers": true,
   "deferrals": [
-    {"what": "Copyright notice, Library of Congress CIP data and other untagged text on the copyright page (26 untagged runs, veraPDF 7.1-3)", "why": "This is real content with no tags. A person must tag it; it cannot be hidden as an artifact.", "pages": [5]},
-    {"what": "Chapter-opening paragraphs (style CO) start without their first letter (e.g. “n today’s world…”). The initial drop cap seems to be separate or missing in the text layer.", "why": "I can't see where the initial letters are tagged. A person should check that a screen reader hears the full first word.", "pages": [14, 36, 60, 79, 102, 124, 143, 163, 186, 214, 234, 254, 275]},
-    {"what": "Hyphenation and spacing breaks inside words in the text layer (e.g. “under standing”, “sta ple”, “Acknowl edgments”)", "why": "ActualText was set only for the contents entry for Acknowledgments. Fixing every break would need a person to check the paragraphs.", "pages": [6, 10, 16]}
+    {"what": "Copyright page text and Library of Congress CIP data are untagged real content (26 runs)", "why": "veraPDF 7.1-3: content neither tagged nor artifact. This is real content, so it cannot be hidden as an artifact; a person must tag it.", "topic": "Tags and Structure", "pages": [5]},
+    {"what": "Chapter openers appear to lack their first letter in the tagged text (e.g. “n today’s world…”, “apan and Malaysia…”), probably drop caps tagged elsewhere or left out", "why": "Cannot tell from the digest where the drop-cap letters are; a person should check the opener paragraph of each chapter.", "topic": "OCR and Text", "pages": [14, 36, 60, 79, 102, 124, 143, 163, 186, 214, 234, 254, 275]},
+    {"what": "Index pages may be read with their two columns interleaved (page_map first lines run across columns)", "why": "The digest cannot show whether this is the tag order or only line extraction; a person should check the reading order.", "topic": "Reading Order", "pages": [351, 352, 353, 354, 355, 356]},
+    {"what": "Pages with no tagged text at the end of the file (PDF 357–361) and PDF 9 and 13", "why": "Probably blank pages or advertisements; a person should confirm none holds content needing tags.", "topic": "Page Furniture", "pages": [9, 13, 357, 358, 359, 360, 361]}
   ],
-  "notes_for_reviewer": "Heading plan: the book title on PDF 4 (printed iii) is the only H1. The half-title lines on PDF 2 and 12 and the series subtitle are demoted to P. Part titles, chapter titles, front and back matter titles are H2. Chapter subtitles (CST) are folded into the chapter title and Part labels into the Part title, with ActualText set for each merged heading. Sections (_H1_) are H3 and sub-sections (style H2) are H4. The chapter “Notes” headings are H3. Running heads and folios that are tagged as text are hidden as pagination artifacts. Endnotes are not one contiguous section, so sections.notes_pages is omitted. The cover (PDF 1) is handled through page_figures. CJK and other-language runs are left to the language step."
+  "notes_for_reviewer": "Heading plan: the title (TPT, merged with its subtitle) is the only H1. Part titles, chapter titles, front/back-matter titles and the per-chapter 'Notes' labels are H2 or H3; the _H1_ section style is H3 and the bold 'H2' style is H4. Chapter subtitles are merged into their chapter titles, and 'Part N' labels into their part titles. Running heads and folios are tagged as P on only a few pages, and are artifacted by rule. Captions are separate Story containers read after the body text; the executor's figure-order handling should bring them back to their pages, so please check the reading order around PDF 106, 155, 202, 204, 276, 286 and 293. Chinese, Japanese and Korean passages (glossary, bibliography, Figure 12.1 and 12.3 labels) are left to the language step."
 }
 ```

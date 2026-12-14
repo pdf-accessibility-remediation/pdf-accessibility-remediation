@@ -3,12 +3,14 @@
  "model": "anthropic/claude-sonnet-5.5",
  "prompt_file": "language_v4.md",
  "prompt_sha256": "62046b46f9dc8291",
- "started": "2026-12-02T10:40:58",
+ "started": "2026-12-13T21:38:40",
  "estimate": {
   "forms": 2,
-  "local": 0,
   "sent": 2,
   "held_back": 0,
+  "local": 0,
+  "local_reading": 0,
+  "local_dictionary": 0,
   "requests": 1,
   "to_send": 1,
   "reused": 0,
@@ -24,10 +26,13 @@
   ],
   "words_sent": 40,
   "expected": {
-   "none": "too_few",
-   "kind": "language",
-   "calls": 465,
-   "books": 41
+   "usd": 0.0205,
+   "low": 0.0147,
+   "high": 0.0206,
+   "basis": {
+    "calls": 80,
+    "books": 7
+   }
   }
  },
  "fingerprint": "bb02ed109986cca6",
@@ -52,16 +57,16 @@
    "lang": "en",
    "confidence": "high",
    "why": "language",
-   "evidence": "English phrase in Korean text; Latin letters"
+   "evidence": "English phrase inside Korean text; 영어로는 precedes it"
   },
   "latin|conservation": {
    "lang": "en",
    "confidence": "high",
    "why": "language",
-   "evidence": "English word in Korean text; Latin letters"
+   "evidence": "English word in Korean text, Latin letters"
   }
  },
- "cost_usd": 0.008434,
+ "cost_usd": 0.008494,
  "dropped": [],
  "dropped_count": 0,
  "not_decided": 0,
@@ -82,11 +87,11 @@
    },
    "finish": "stop",
    "input_tokens": 3617,
-   "output_tokens": 120,
-   "cost_usd": 0.008434,
+   "output_tokens": 126,
+   "cost_usd": 0.008494,
    "seconds": 1.5,
-   "sent_at": 1796244059.2,
-   "finished_at": 1796244060.721
+   "sent_at": 1797233920.471,
+   "finished_at": 1797233921.952
   }
  ]
 }

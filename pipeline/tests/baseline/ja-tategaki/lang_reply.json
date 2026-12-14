@@ -3,12 +3,14 @@
  "model": "anthropic/claude-sonnet-5.5",
  "prompt_file": "language_v4.md",
  "prompt_sha256": "62046b46f9dc8291",
- "started": "2026-12-02T10:41:21",
+ "started": "2026-12-13T21:38:59",
  "estimate": {
   "forms": 1,
-  "local": 0,
   "sent": 1,
   "held_back": 0,
+  "local": 0,
+  "local_reading": 0,
+  "local_dictionary": 0,
   "requests": 1,
   "to_send": 1,
   "reused": 0,
@@ -24,10 +26,13 @@
   ],
   "words_sent": 7,
   "expected": {
-   "none": "too_few",
-   "kind": "language",
-   "calls": 466,
-   "books": 42
+   "usd": 0.0126,
+   "low": 0.009,
+   "high": 0.0186,
+   "basis": {
+    "calls": 80,
+    "books": 8
+   }
   }
  },
  "fingerprint": "3b190b11e486205c",
@@ -77,9 +82,9 @@
    "input_tokens": 3554,
    "output_tokens": 78,
    "cost_usd": 0.007888,
-   "seconds": 1.3,
-   "sent_at": 1796244081.339,
-   "finished_at": 1796244082.647
+   "seconds": 1.4,
+   "sent_at": 1797233940.019,
+   "finished_at": 1797233941.397
   }
  ]
 }
