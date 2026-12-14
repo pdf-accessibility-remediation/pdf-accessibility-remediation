@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 14, 2026, at 5:01 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.107 ($0.0004 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 14, 2026, at 8:14 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.109 ($0.0005 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.3s · audit 59.5s · reuse saved reply 2.4s · apply 60.7s · verify 74.8s · total 198.7s
+Time: intake 0.5s · audit 21.2s · reuse saved reply 1.4s · apply 19.1s · verify 32.3s · total 74.5s
 
 ## Overview
 
@@ -25,7 +25,7 @@ Time: intake 1.3s · audit 59.5s · reuse saved reply 2.4s · apply 60.7s · ver
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
 **Needs a person:** 6 (2 deferred by the AI · 0 deferred by the executor · 4 CHECK rows)  
-**AI decisions:** 70 in the work order, applied without review by a person  
+**AI decisions:** 71 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · link descriptions that were only a URL 14 · empty tags removed 13 · title shown in the window 1 · Document root 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
 
@@ -37,7 +37,7 @@ Automated checks are evidence, not sign-off.
 | Captions not grouped with their figure: PDF 75 (printed 62): 2 captions | PDF 75 (printed 62) | [§9](#9-structure-left-for-a-person) |
 | Elements outside the document's main container: 772 elements sitting at the top level | see Automated Checks | [Automated Checks](#automated-checks) |
 | Fonts not embedded or missing character maps: 1 not embedded · 0 without a character-to-text map | see §5 | [§5](#5-fonts) |
-| The first letter of some opening paragraphs is split from the rest of the word ("W riting", "S onia"). | PDF 8 (printed vii), PDF 238 (printed 225) | [§12](#12-deferred-by-the-ai) |
+| Opening letters of paragraphs appear split from the rest of the word (for example "W riting", "S onia"). | PDF 8 (printed vii), PDF 238 (printed 225) | [§12](#12-deferred-by-the-ai) |
 | … and 1 more | | §12 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
@@ -97,9 +97,9 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 |---|---|---|
 | PDF 1 (printed Cover) | Cover Page of Language and Truth in North Korea
 
-Author: Sonia Ryang\x00 | Book cover: a bronze-coloured statue of a man with one arm raised stands over a map of the Korean peninsula in blue, with a red band and white star in the middle, on a beige background of faint Korean characters. Title: Language and Truth in North Korea. Author: Sonia Ryang. |
-| PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawai‘i Press logo |
-| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
+Author: Sonia Ryang\x00 | Book cover: a bronze statue of a standing figure with one arm raised, set against a map of the Korean peninsula in blue with the North Korean flag across it, over faint Korean text. Title: Language and Truth in North Korea. Author: Sonia Ryang. |
+| PDF 4 (printed iii) | Logo of University of Hawai‘i Press\x00 | University of Hawaiʻi Press logo |
+| PDF 5 (printed iv) | Creative Commons logo\x00 | Creative Commons logo: BY NC ND (Attribution-NonCommercial-NoDerivatives) |
 
 ### 2. Elements Retyped by the AI (58)
 
@@ -168,7 +168,7 @@ Check each one is (or is not) a heading as decided.
 
 ### 3. Lists and Tables
 
-- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (bibliography entries from the References, not a numbered list)
+- Flattened list on PDF 216 (printed 203): "1. Pyongyang: Joseon rodongdang chulpansa. ———. 1992b. Hoegorok: Segiwa deobureo (With the Century…" (bibliography fragments numbered by note marks, not a real list)
 - Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
 - Header cells marked by the AI on PDF 75 (printed 62): 1 header row(s), 0 header column(s), 0 cells changed to header cells. Check they are the real headers.
 
@@ -245,10 +245,10 @@ Each item is something to look at, not a proven failure.
 
 ### 12. Deferred by the AI
 
-- **The first letter of some opening paragraphs is split from the rest of the word ("W riting", "S onia").**: The split drop capitals make a screen reader pronounce these words wrongly. A person should check the other chapter openings as well. [PDF 8 (printed vii), PDF 238 (printed 225)]
-- **The index sits at the top level of the tag tree, apart from the main body, and may be read in the wrong place relative to the copyright page and other front matter.**: A person should check the final reading order of the front matter, the main text and the index. [PDF 5 (printed iv), PDF 228 (printed 215), PDF 236 (printed 223)]
+- **Opening letters of paragraphs appear split from the rest of the word (for example "W riting", "S onia").**: Split drop caps can make a screen reader pronounce the first word incorrectly; a person should check them. [PDF 8 (printed vii), PDF 238 (printed 225)]
+- **These pages have no tagged text.**: They are probably blank pages, but a person should confirm nothing printed is missing from the tags. [PDF 3 (printed ii), PDF 7 (printed vi), PDF 13 (printed xii), PDF 207 (printed 194), PDF 227 (printed 214), PDF 237 (printed 224), PDF 239 (printed 226)]
 
-Reviewer note from the AI: Headings were retyped one by one: the book title (PDF 4, printed iii) is the only H1, front matter, chapter and back-matter titles are H2, sections H3, subsections H4. The repeated half-title lines on PDF 2 (printed i) and PDF 12 (printed xi) were demoted to ordinary paragraphs. The two table titles that were tagged as headings became captions. The list on PDF 216 (printed 203) is a run of reference entries and was flattened. The cover and logos had alt text with stray NUL characters, now replaced. Korean romanization is left to the language step.
+Reviewer note from the AI: Book title (title page, PDF 4) is the only H1; the half-title repeats on PDF 2 and 12 were demoted to paragraphs. Chapters, front and back matter are H2, sections H3, subsections H4. The two table titles on PDF 75 were changed from headings to captions. The numbered lists on PDF 86-88 are kept as real lists; the bibliography fragment list on PDF 216 was flattened.
 
 ### 13. Deferred by the Executor
 

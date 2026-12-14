@@ -1,102 +1,86 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {
-    "toc_pages": [6],
-    "index_from": 228
-  },
-  "document": {
-    "title": "Language and Truth in North Korea",
-    "lang": "en-US",
-    "display_doc_title": true
-  },
+  "sections": {"toc_pages": [6], "index_from": 228},
+  "document": {"title": "Language and Truth in North Korea", "lang": "en-US", "display_doc_title": true},
   "retype": [
-    {"obj": "2855 0", "type": "P", "why": "half-title page repeating the book title"},
-    {"obj": "3332 0", "type": "P", "why": "half-title page before the introduction repeating the book title"},
+    {"obj": "2855 0", "type": "P", "why": "half-title repeat of the book title"},
+    {"obj": "3332 0", "type": "P", "why": "half-title repeat of the book title"},
     {"obj": "3216 0", "type": "H2"},
     {"obj": "3318 0", "type": "H2"},
     {"obj": "3333 0", "type": "H2"},
-    {"obj": "3349 0", "type": "H2"},
-    {"obj": "3277 0", "type": "H2"},
-    {"obj": "3782 0", "type": "H2"},
-    {"obj": "3901 0", "type": "H2"},
-    {"obj": "3995 0", "type": "H2"},
-    {"obj": "4046 0", "type": "H2"},
-    {"obj": "4304 0", "type": "H2"},
-    {"obj": "4594 0", "type": "H2"},
     {"obj": "3441 0", "type": "H3"},
     {"obj": "3423 0", "type": "H3"},
     {"obj": "3393 0", "type": "H3"},
     {"obj": "3356 0", "type": "H3"},
     {"obj": "3341 0", "type": "H3"},
+    {"obj": "3349 0", "type": "H2"},
     {"obj": "3221 0", "type": "H3"},
     {"obj": "3232 0", "type": "H3"},
     {"obj": "3254 0", "type": "H3"},
     {"obj": "3265 0", "type": "H3"},
+    {"obj": "3277 0", "type": "H2"},
     {"obj": "3749 0", "type": "H3"},
     {"obj": "3706 0", "type": "H3"},
+    {"obj": "3723 0", "type": "Caption", "why": "table title, not a heading"},
+    {"obj": "12107 0", "type": "Caption", "why": "table title, not a heading"},
     {"obj": "3650 0", "type": "H3"},
     {"obj": "3560 0", "type": "H3"},
     {"obj": "3489 0", "type": "H3"},
     {"obj": "3772 0", "type": "H3"},
+    {"obj": "3782 0", "type": "H2"},
     {"obj": "3784 0", "type": "H3"},
     {"obj": "3808 0", "type": "H3"},
-    {"obj": "3827 0", "type": "H3"},
-    {"obj": "3859 0", "type": "H3"},
-    {"obj": "3882 0", "type": "H3"},
-    {"obj": "3903 0", "type": "H3"},
-    {"obj": "3918 0", "type": "H3"},
-    {"obj": "3939 0", "type": "H3"},
-    {"obj": "3985 0", "type": "H3"},
-    {"obj": "3997 0", "type": "H3"},
-    {"obj": "4012 0", "type": "H3"},
-    {"obj": "4037 0", "type": "H3"},
-    {"obj": "3723 0", "type": "Caption", "why": "table title wrongly tagged as a heading"},
-    {"obj": "12107 0", "type": "Caption", "why": "table title wrongly tagged as a heading"},
     {"obj": "3809 0", "type": "H4"},
     {"obj": "3816 0", "type": "H4"},
+    {"obj": "3827 0", "type": "H3"},
     {"obj": "3828 0", "type": "H4"},
     {"obj": "3836 0", "type": "H4"},
     {"obj": "3843 0", "type": "H4"},
+    {"obj": "3859 0", "type": "H3"},
     {"obj": "3860 0", "type": "H4"},
     {"obj": "3866 0", "type": "H4"},
+    {"obj": "3882 0", "type": "H3"},
+    {"obj": "3901 0", "type": "H2"},
+    {"obj": "3903 0", "type": "H3"},
+    {"obj": "3918 0", "type": "H3"},
     {"obj": "3919 0", "type": "H4"},
     {"obj": "3930 0", "type": "H4"},
+    {"obj": "3939 0", "type": "H3"},
     {"obj": "3940 0", "type": "H4"},
     {"obj": "3946 0", "type": "H4"},
     {"obj": "3954 0", "type": "H4"},
     {"obj": "3965 0", "type": "H4"},
     {"obj": "3972 0", "type": "H4"},
     {"obj": "3975 0", "type": "H4"},
-    {"obj": "3979 0", "type": "H4"}
+    {"obj": "3979 0", "type": "H4"},
+    {"obj": "3985 0", "type": "H3"},
+    {"obj": "3995 0", "type": "H2"},
+    {"obj": "3997 0", "type": "H3"},
+    {"obj": "4012 0", "type": "H3"},
+    {"obj": "4037 0", "type": "H3"},
+    {"obj": "4046 0", "type": "H2"},
+    {"obj": "4304 0", "type": "H2"},
+    {"obj": "4594 0", "type": "H2"}
   ],
   "flatten": [
-    {"obj": "4166 0", "why": "bibliography entries from the References, not a numbered list"}
+    {"obj": "4166 0", "why": "bibliography fragments numbered by note marks, not a real list"}
   ],
   "tables": [
-    {"obj": "12035 0", "title_rows": 0, "header_rows": 1, "header_cols": 0},
-    {"obj": "12180 0", "title_rows": 0, "header_rows": 1, "header_cols": 0}
+    {"obj": "12035 0", "header_rows": 1},
+    {"obj": "12180 0", "header_rows": 1}
   ],
   "alt": [
-    {"obj": "10770 0", "alt": "Book cover: a bronze-coloured statue of a man with one arm raised stands over a map of the Korean peninsula in blue, with a red band and white star in the middle, on a beige background of faint Korean characters. Title: Language and Truth in North Korea. Author: Sonia Ryang."},
-    {"obj": "3200 0", "alt": "University of Hawai‘i Press logo"},
-    {"obj": "18134 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo"}
+    {"obj": "10770 0", "alt": "Book cover: a bronze statue of a standing figure with one arm raised, set against a map of the Korean peninsula in blue with the North Korean flag across it, over faint Korean text. Title: Language and Truth in North Korea. Author: Sonia Ryang."},
+    {"obj": "3200 0", "alt": "University of Hawaiʻi Press logo"},
+    {"obj": "18134 0", "alt": "Creative Commons logo: BY NC ND (Attribution-NonCommercial-NoDerivatives)"}
   ],
   "move_to_document_start": ["10770 0"],
+  "remove_empty_containers": true,
   "deferrals": [
-    {
-      "what": "The first letter of some opening paragraphs is split from the rest of the word (\"W riting\", \"S onia\").",
-      "why": "The split drop capitals make a screen reader pronounce these words wrongly. A person should check the other chapter openings as well.",
-      "topic": "OCR and Text",
-      "pages": [8, 238]
-    },
-    {
-      "what": "The index sits at the top level of the tag tree, apart from the main body, and may be read in the wrong place relative to the copyright page and other front matter.",
-      "why": "A person should check the final reading order of the front matter, the main text and the index.",
-      "topic": "Reading Order",
-      "pages": [5, 228, 236]
-    }
+    {"what": "Opening letters of paragraphs appear split from the rest of the word (for example \"W riting\", \"S onia\").", "why": "Split drop caps can make a screen reader pronounce the first word incorrectly; a person should check them.", "topic": "OCR and Text", "pages": [8, 238]},
+    {"what": "These pages have no tagged text.", "why": "They are probably blank pages, but a person should confirm nothing printed is missing from the tags.", "topic": "Tags and Structure", "pages": [3, 7, 13, 207, 227, 237, 239]}
   ],
-  "notes_for_reviewer": "Headings were retyped one by one: the book title (PDF 4, printed iii) is the only H1, front matter, chapter and back-matter titles are H2, sections H3, subsections H4. The repeated half-title lines on PDF 2 (printed i) and PDF 12 (printed xi) were demoted to ordinary paragraphs. The two table titles that were tagged as headings became captions. The list on PDF 216 (printed 203) is a run of reference entries and was flattened. The cover and logos had alt text with stray NUL characters, now replaced. Korean romanization is left to the language step."
+  "notes_for_reviewer": "Book title (title page, PDF 4) is the only H1; the half-title repeats on PDF 2 and 12 were demoted to paragraphs. Chapters, front and back matter are H2, sections H3, subsections H4. The two table titles on PDF 75 were changed from headings to captions. The numbered lists on PDF 86-88 are kept as real lists; the bibliography fragment list on PDF 216 was flattened."
 }
 ```

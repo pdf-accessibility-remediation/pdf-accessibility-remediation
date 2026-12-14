@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 14, 2026, at 4:55 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.254 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 14, 2026, at 8:12 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.9s · audit 100.5s · reuse saved reply 1.8s · apply 198.8s · verify 190.6s · total 494.6s
+Time: intake 1.4s · audit 38.9s · reuse saved reply 1.5s · apply 74.3s · verify 71.3s · total 187.4s
 
 ## Overview
 
@@ -24,21 +24,21 @@ Time: intake 2.9s · audit 100.5s · reuse saved reply 1.8s · apply 198.8s · v
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (3 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
-**AI decisions:** 36 in the work order, applied without review by a person  
-**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 57 · link descriptions that were only a URL 18 · Document root 1 · title shown in the window 1 · empty tags removed 1  
+**Needs a person:** 8 (5 deferred by the AI · 1 deferred by the executor · 2 CHECK rows)  
+**AI decisions:** 33 in the work order, applied without review by a person  
+**Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 58 · link descriptions that were only a URL 18 · Document root 1 · title shown in the window 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
 
 Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321)· a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
-| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§6](#6-links-whose-description-was-only-a-url-19) |
-| Work-order decisions not applied: 6 rejected · 0 failed (listed under "Decisions not applied") | see §14 | [§14](#14-decisions-not-applied-6) |
-| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§13](#13-deferred-by-the-executor) |
-| Index page numbers are garbled and column order is mixed | PDF 368 (printed 353), PDF 386 (printed 371) | [§12](#12-deferred-by-the-ai) |
-| … and 2 more | | §12 |
+| 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
+| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§4](#4-links-whose-description-was-only-a-url-19) |
+| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-deferred-by-the-executor) |
+| Index entries have page numbers separated from their terms or missing, and columns that appear to run together | PDF 368–386 (printed 353–371) | [§10](#10-deferred-by-the-ai) |
+| Caption of the world map of Afro-Asian conferences is extracted as reversed, scrambled text | PDF 318 (printed 303) | [§10](#10-deferred-by-the-ai) |
+| … and 3 more | | §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -65,13 +65,13 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | One Document root | OK | Document 1 |
 | Every link tied to its text and described | OK | 0 unresolved · 0 without description · 0 pointing to no annotation |
 | No link nested inside another | OK | 0 |
-| Headings: no skipped levels | OK | H1 1 · H2 17 · H3 23 · H4 56 · H5 51 |
+| Headings: no skipped levels | OK | H1 1 · H2 17 · H3 27 · H4 56 · H5 47 |
 | Headings: exactly one H1 (the title) | OK | 1 H1 (several H1s usually mean parts or chapters were not demoted) |
 | Figures: none with empty or placeholder alt | OK | 22 figures, 0 placeholder |
-| Every Note has a unique ID | OK | 57 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
+| Every Note has a unique ID | OK | 58 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 84 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 6 rejected · 0 failed (listed under "Decisions not applied") |
+| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
 | Language tags hold their words | OK | 12 tags checked · 0 not matching their words or language · 32 of the PDF's own tags say another language in their text |
 | Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
@@ -93,77 +93,56 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 ## For a Person to Check
 
-### 1. Alt Text Written or Changed by the AI (15)
+### 1. Alt Text Written or Changed by the AI (13)
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 (printed Cover) | Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. Cover image shows a Mattang navigation chart, a stick chart made by a Marshallese creator. The chart is in the shape of a square, with interwoven sticks in both straight and curved lines.\x00 | Cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart of interwoven straight and curved sticks forms a rectangle above the title on a black background, with blue curved-line and green striped panels at the edges. |
+| PDF 1 (printed Cover) | Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. Cover image shows a Mattang navigation chart, a stick chart made by a Marshallese creator. The chart is in the shape of a square, with interwoven sticks in both straight and curved lines.\x00 | Book cover of Global Asias: Tactics & Theories, edited by Tina Chen and Charlotte Eubanks. A Marshallese mattang navigation chart of interwoven straight and curved sticks forms a rectangular lattice on a black ground, with blue and green concentric-line patterns at the right. The title and editors' names appear on a blue band. |
 | PDF 5 (printed iv) | Logo\x00 | Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) license logo |
-| PDF 25 (printed 10) | black text on white background, detailing time zones, and daily shedule for conference | Timeline of the project schedule. Time zones GMT+8, GMT+1, GMT, GMT-5, GMT-6 and GMT-8 appear above a wavy line. Below them, a sequence of circles runs from summer 2021 to fall 2022, labeled Make Craft, Embarking, Waypoint: Sounding, Waypoint: Bearing, Waypoint: Deviation, Drifting/Drafting, Parallax and Voyaging. Each has a short description of that stage's tasks, from conceptualizing the project to submitting final drafts to the press. |
-| PDF 67 (printed 52) | Spilhaus World Ocean Map based on the Spilhause projection world oceans form a singular, contiguous and connected body of water | Spilhaus World Ocean Map, which shows the world's oceans as one contiguous, connected body of water. Continents appear as separate land masses around it, with labels for places discussed in the chapter such as Kochi, Tokyo, Hawai‘i, Guåhan and Tulare County. |
-| PDF 72 (printed 57) | flyer format for meeting notes, green, blue, and white text on grey background | Notes from the Team TRANSITS meeting on February 22, in white and green text on a dark gray background. Under the headings 'Questions and Conversations', 'What are we hoping to disrupt?' and 'What does it look like?', they list ideas for designing syllabi that use transits to disrupt linearity and fixed structure. |
-| PDF 119 (printed 104) | Illustration of adult man in red shirt and short pants smiling at woman in purple gown on a white background with floral design border. | Watercolor from the 'Sino-Spanish Codex' (Boxer Codex) of a Tagalog man in a red tunic and short pants with gold chains, beside a woman in a purple gown. They stand inside a floral border, under the heading 'Naturales Tagalos'. |
-| PDF 138 (printed 123) | Middle aged woman in blue suit stands behind next to middle aged man behind a second podium against a background of text  | A woman in a gray suit and an Indigenous man in a headband and loincloth speak at separate podiums at an apology ceremony. Behind them is a backdrop of Indigenous group names and large Chinese characters reading 'truth' and 'reconciliation' around the year 2016. |
-| PDF 177 (printed 162) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page of text in two columns: an English version of Lee Chonghwa's 'Murmurs as Political Thought', a prose poem on 'Bē/Boat' and what can be said and preserved, beside its Japanese version. |
-| PDF 178 (printed 163) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page with Mahmoud Darwish's poem 'The Passport' in English beside its Arabic version. Below it is Don Mee Choi's short text 'Mirror Words' about translation as an anti-neocolonial mode. |
-| PDF 241 (printed 226) | Black text on white background split into columns on left and right side of page. Divided by dotted black line running down the middle of the page. | Two facing pages of short couplets from Agha Shahid Ali's 'Beyond English', each ending in the words 'beyond English'. A dotted vertical line separates the pages, and stacked dots mark gaps between the couplets. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Chinese perspective. Kashmir is left white, with a dotted outline and the Line of Control, while Aksai Chin and the Shaksgam Valley are shaded as part of China. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Pakistani perspective. Gilgit-Baltistan and Azad Jammu and Kashmir are shaded as part of Pakistan. Indian-administered Jammu and Kashmir is hatched and labeled as illegally occupied, with the Line of Control marked. |
-| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from an Indian perspective. Ladakh and Jammu and Kashmir are shown as Union territories shaded as part of the Indian Union, with the Line of Actual Control, Aksai Chin and Siachen Glacier marked. |
-| PDF 318 (printed 303) | Map of the world showing Afro-Asian connections, with multiple lines indicating individuals who traveled to attend conferences.  | Rotated world map with green, yellow and red lines converging on black dots for Afro-Asian conferences: the Asian-African, Asian Socialist, Asian Women's, Afro-Asian Writers', Afro-Asian People's Solidarity Organisation and All-Africa People's conferences. The lines show the routes of individuals who traveled to attend them. |
-| PDF 336 (printed 321) | Beige brick building with three signs, one on top of the other, reading "Goon's 1 Stop", "Grocery and Sunderies", "Thank You Come Again." | Beige brick building with three stacked signs reading 'Goon's 1 Stop', 'Grocery and Sundries' and 'Thank You Come Again', and a 'Goon's Package Store' sign on the facade. |
+| PDF 25 (printed 10) | black text on white background, detailing time zones, and daily shedule for conference | Timeline graphic of the volume's collaborative schedule, 'Waymarks for a Collaborative Journey'. Time zones (GMT+8, GMT+1, GMT, GMT-5, GMT-6, GMT-8) run above wavy lines. Below, stages from summer 2021 to fall 2022 follow in order: Make Craft, Embarking, Waypoint: Sounding, Waypoint: Bearing, Waypoint: Deviation, Drifting/Drafting, Parallax and Voyaging. Each stage has a short note on the team's work, from conceptualizing the project to submitting final drafts to the press. |
+| PDF 42 (printed 27) | long banner with white background and random patches of black, purple, brown, and red runnning its length | Mixed-media work on three horizontal paper strips. Black ink map-like drawings, a spiral labyrinth, red grid patterns and concentric contour shapes are crossed by a purple band running along each strip. |
+| PDF 72 (printed 57) | flyer format for meeting notes, green, blue, and white text on grey background | Screenshot of notes from a team meeting on what pedagogical resources to develop. Bright green and blue headings on a dark grey background read 'Questions and Conversations', 'What Are We Hoping to Disrupt?' and 'What Does It Look Like?'. Bullet points beneath discuss using transits to understand syllabi and courses, and to disrupt existing conventions. |
+| PDF 74 (printed 59) | definition of transire in black and white text | Etymology of 'transit' set out as a text diagram. The Latin roots trans (across, beyond) and ire (to go) give transire (cross over, pass away) and transitus (going over, a passage), then English 'transit' (n), the act of passing across or through. The verb 'transit' is listed under 'To be in motion' (transplant, translate, transfuse, transmigrate) and 'To be motionless' (transfix). |
+| PDF 177 (printed 162) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page of a bilingual poem with English on the left and Japanese on the right: 'Murmurs as Political Thought (or, A Political Theory of Murmurs)' by Lee Chonghwa. The poem plays on the Korean word 'bē', meaning stomach, and the Japanese word for 'boat', reflecting on things that cannot be consumed and on the stories carried by the boat. It ends with the line 'Nation-state, Ethnos/Race, Man, Woman'. |
+| PDF 178 (printed 163) | Black text on white background in two columns. One column in Japanese script, one in English. On second page same design, one column in English the other in Arabic. Final column beneath these in English. | Page with two texts. At top, Mahmoud Darwish's poem 'The Passport' in English with the Arabic original on the right, about not being recognized in a passport photo and about birds, fields, prisons and eyes. Below, Don Mee Choi's short prose piece 'Mirror Words', on translation as an anti-neocolonial mode that creates words which compel disobedience. |
+| PDF 241 (printed 226) | Black text on white background split into columns on left and right side of page. Divided by dotted black line running down the middle of the page. | Two-page poem layout divided by a dotted vertical line. Couplets from Agha Shahid Ali's 'Beyond English' sit in the left and right columns, each ending 'beyond English'. Short vertical dots separate the stanzas. The attribution 'Beyond English, Agha Shahid Ali (1949-2001)' is at lower right. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Chinese perspective. China's territory, including Aksai Chin and the Shaksgam Valley, is shaded brown. Pakistan-administered and Indian-administered Kashmir are divided by the Line of Control, with Siachen Glacier marked. An inset locates the area within China. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from a Pakistani perspective. Pakistan, Gilgit-Baltistan and Azad Jammu and Kashmir are shaded brown. Indian-administered Kashmir is hatched and labeled 'Indian illegally occupied Jammu and Kashmir'. The Line of Control and Siachen Glacier are marked, with an inset locating the area in Pakistan. |
+| PDF 313 (printed 298) | Three maps depict the territory of Kashmir, each showing Kashmir as an extension of either China, Pakistan, or India. | Map of the Kashmir region from an Indian perspective. The Indian Union, including the union territories of Ladakh and Jammu and Kashmir, is shaded brown. Himachal Pradesh, Punjab, Daulat Beg Oldie, Siachen Glacier, Aksai Chin and the Line of Actual Control are labeled, with an inset locating the area in India. |
+| PDF 318 (printed 303) | Map of the world showing Afro-Asian connections, with multiple lines indicating individuals who traveled to attend conferences.  | World map turned on its side showing Afro-Asian connections. Green, yellow and red lines of varying thickness converge on black dots marking conferences: the Asian-African Conference, Asian Socialist Conference, Asian Women's Conference, Afro-Asian Writers' Conference, Afro-Asian People's Solidarity Organisation Conference, Second Afro-Asian People's Solidarity Organisation Conference and All-Africa People's Conference. The lines trace the routes of individuals who traveled to attend them. |
 
-### 2. Figures That Kept Their Existing Alt Text (7)
+### 2. Figures That Kept Their Existing Alt Text (9)
 
 Not changed by the AI. Check they are adequate.
 
 | Page | Alt text |
 |---|---|
-| PDF 42 (printed 27) | long banner with white background and random patches of black, purple, brown, and red runnning its length |
-| PDF 74 (printed 59) | definition of transire in black and white text |
+| PDF 67 (printed 52) | Spilhaus World Ocean Map based on the Spilhause projection world oceans form a singular, contiguous and connected body of water |
 | PDF 86 (printed 71) | Confederate flags juxtaposed with South Vietnamese flags at the January 6 insurrection. |
 | PDF 88 (printed 73) | white and purple sheets of paper with text hanging on wires in wooden room |
+| PDF 119 (printed 104) | Illustration of adult man in red shirt and short pants smiling at woman in purple gown on a white background with floral design border. |
+| PDF 138 (printed 123) | Middle aged woman in blue suit stands behind next to middle aged man behind a second podium against a background of text  |
 | PDF 297 (printed 282) | A blue orb with yellow flecks and an orange orb rest against a grey background, bordered in yellow. |
 | PDF 334 (printed 319) | A brick building at night illuminated by neon lights. Beside the entrace a neon sign reads "Pizza Hut." |
 | PDF 336 (printed 321) | A busy intesection with numerous cars and pedestrians crossing at a crosswalk in the foreground, a city scape in the background. |
+| PDF 336 (printed 321) | Beige brick building with three signs, one on top of the other, reading "Goon's 1 Stop", "Grocery and Sunderies", "Thank You Come Again." |
 
-### 3. Headings
-
-Merged: `TPST` into the prev `TPT`
-
-Spoken text set by the AI (should match what is printed):
-
-| Page | Text |
-|---|---|
-| PDF 4 (printed iii) | Global Asias Tactics & Theories |
-| PDF 28 (printed 13) | Editors’ Introduction Acts of Suspension |
-| PDF 67 (printed 52) | Interleaf—Oceanic Transits |
-| PDF 119 (printed 104) | Interleaf–“Naturales tagalos” |
-| PDF 241 (printed 226) | Interleaf—“Beyond English” |
-| PDF 297 (printed 282) | Interleaf—New Roots/New Routes |
-
-### 4. Elements Retyped by the AI (3)
+### 3. Elements Retyped by the AI (8)
 
 Check each one is (or is not) a heading as decided.
 
 | Page | Text | Before | After |
 |---|---|---|---|
+| PDF 4 (printed iii) | Tactics & Theories | H2 | P |
 | PDF 37 (printed 22) | Concept 1: Relational Nonalignment | H3 | H4 |
 | PDF 39 (printed 24) | Concept 2: Structural Dissonance | H3 | H4 |
 | PDF 40 (printed 25) | Concept 3: Imaginable Ageography | H3 | H4 |
+| PDF 117 (printed 102) | Notes to Convergence 1 | H5 | H3 |
+| PDF 175 (printed 160) | Notes to Convergence 2 | H5 | H3 |
+| PDF 295 (printed 280) | Notes to Convergence 4 | H5 | H3 |
+| PDF 360 (printed 345) | Notes to Convergence 5 | H5 | H3 |
 
-### 5. Spoken Text (ActualText) Checked Against the Print (1 accepted with differences, 5 rejected)
-
-A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
-
-- Accepted, PDF 4 (printed iii): printed "Global Asias Tactics & Theories" → spoken "Global Asias Tactics & Theories". A space is added after “Global Asias”.
-- **Rejected**, PDF 28 (printed 13): printed "Editors’­Introduction Acts of Suspension" → spoken "Editors’ Introduction Acts of Suspension"
-- **Rejected**, PDF 67 (printed 52): printed "Interleaf—O­ceanic­Transits" → spoken "Interleaf—Oceanic Transits"
-- **Rejected**, PDF 119 (printed 104): printed "Interleaf–­“Naturales­tagalos”" → spoken "Interleaf–“Naturales tagalos”"
-- **Rejected**, PDF 241 (printed 226): printed "Interleaf—­“Beyond­­English”" → spoken "Interleaf—“Beyond English”"
-- **Rejected**, PDF 297 (printed 282): printed "Interleaf—New ­ ­Roots/New­Routes" → spoken "Interleaf—New Roots/New Routes"
-
-### 6. Links Whose Description Was Only a URL (19)
+### 4. Links Whose Description Was Only a URL (19)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -189,13 +168,13 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 359 (printed 344) | https://digital.library.cornell.edu/catalog/ss:3293857 | Cornell University Library. |
 | PDF 359 (printed 344) | https://fordschool.umich.edu/news/2021/anti-asian-hate-poverty-solutions-supports-u-m-chronicle-location-nature-more-1000 | Map of anti- Asian racism incidents since the COVID-19 pandemic. |
 
-### 7. Empty Tags (1 removed, 0 kept)
+### 5. Empty Tags (1 removed, 0 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
 
 - Removed: 1 IX
 
-### 8. Tag-tree Index Entries Cleared (242)
+### 6. Tag-tree Index Entries Cleared (242)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
@@ -277,11 +256,11 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, PDF 359 (printed 344): MCID 19383 (Span)
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 152 MCID 5805 (Span), key 152 MCID 5806 (CT), key 152 MCID 5808 (CST), key 152 MCID 5810 (Span), key 434 MCID 12892 (Span), key 434 MCID 12893 (CT), key 434 MCID 12894 (CST), key 434 MCID 12896 (Span), key 514 MCID 16132 (Span), key 514 MCID 16133 (CT), key 514 MCID 16135 (CST)
 
-### 9. Structure Left for a Person
+### 7. Structure Left for a Person
 
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0/.)
 
-### 10. veraPDF (WCAG 2.2 machine profile), Before and After
+### 8. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 0 rules failing (the AI can act on 0, the pipeline on 0, only a person on 0). After: 0.
 
@@ -289,38 +268,29 @@ PDF/UA-only, not required for WCAG (not counted):
 
 - 7.21.5-1: glyph width consistency (2 before → 2 after, PDF 25 (printed 10), PDF 74 (printed 59)), still failing
 
-### 11. WCAG Checks veraPDF Does Not Make
+### 9. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 1 section read away from its printed place, as in the original (this run did not move it). Listen through each where it is read, or move it with move_section:
   - PDF 1 (printed Cover): Article, read after PDF 386 (printed 371)
 
-### 12. Deferred by the AI
+### 10. Deferred by the AI
 
-- **Index page numbers are garbled and column order is mixed**: Many index entries show page numbers out of order, split into fragments or missing (for example 'Aboriginal Australians, , , –, , 148 151 155156 300 301'), and some pages run the two columns together. A person should check the index text and reading order against the printed pages. [PDF 368 (printed 353), PDF 386 (printed 371)]
-- **Caption of the world map on PDF 318 (printed 303) reads backwards**: The caption is printed rotated, and its text extracts reversed and scrambled. A person should check or correct what a screen reader will say. [PDF 318 (printed 303), PDF 319 (printed 304)]
-- **Pages with no tagged text: PDF 7 (printed vi), 15 (printed xiv), 118 (printed 103), 367 (printed 352) and 387–393 (printed 372–378)**: These pages have no tagged text. They are probably blank, but a person should confirm that no content (such as series or advertising pages) is missing from the tags. [PDF 7 (printed vi), PDF 15 (printed xiv), PDF 118 (printed 103), PDF 367 (printed 352), PDF 387 (printed 372), PDF 388 (printed 373), PDF 389 (printed 374), PDF 390 (printed 375), PDF 391 (printed 376), PDF 392 (printed 377), PDF 393 (printed 378)]
+- **Index entries have page numbers separated from their terms or missing, and columns that appear to run together**: The text layer of the index separates many entries from their page numbers (for example 'Aboriginal Australians' followed by stray commas and loose numbers). A screen reader will not read the entries correctly, and a person must check or rebuild the index text. [PDF 368–386 (printed 353–371)]
+- **Caption of the world map of Afro-Asian conferences is extracted as reversed, scrambled text**: The caption is printed sideways and its text layer reads backward (the caption text is garbled). A person must correct it so that it reads properly. [PDF 318 (printed 303)]
+- **The cover figure sits in a separate second top-level container that is read after the whole book**: The cover image on PDF 1 (printed Cover) belongs to a second document container after the main one. It should come first in reading order, and a person should check the tag tree. [PDF 1 (printed Cover)]
+- **Words broken by stray spaces, such as 'sup port', 'proj ect', 'lit er a ture' and 'Ecol ogy'**: Many words in running text and headings are split into pieces in the text layer. A screen reader may read them as separate words. A person should check whether this comes from the layout and fix the text layer. [PDF 12–366 (printed xi–351)]
+- **Poems and bilingual texts are set as page images, so their words are available only through the alt text**: The alt text summarizes these poems and texts but does not reproduce them. A person should decide whether full text transcriptions are needed. [PDF 177 (printed 162), PDF 178 (printed 163), PDF 241 (printed 226)]
 
-Reviewer note from the AI: The subtitle 'Tactics & Theories' is merged into the book title so the outline has one H1. The three 'Concept' headings in the editors' introduction (PDF 37–41) were demoted from H3 to H4 because they sit under 'Fluid Relation'. Alt text was replaced for figures with a placeholder, a stray null character or duplicate wording; the other publisher alt text was kept. ActualText was added to five chapter and interleaf titles where soft hyphens could run words together. The cover figure is moved to the start of the reading order. Endnotes are given Note tags by their paragraph style only. The list structures look genuine and were left in place.
+Reviewer note from the AI: Headings: the title is H1, chapters, front and back matter H2, forums H3, essays H4, sub-sections H5. The three 'Concept' headings in the introduction were lowered to H4 so they sit under 'Fluid Relation'. The 'Notes to Convergence' headings were raised to H3. The title-page subtitle was demoted to a paragraph. Alt text with embedded NUL characters (the Creative Commons logo and the cover) was replaced, and generic alt text was rewritten for several figures, including the three Kashmir maps and the conference map. End notes in styles NTX and NUL are tagged as Notes.
 
-### 13. Deferred by the Executor
+### 11. Deferred by the Executor
 
 - **35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 
-### 14. Decisions Not Applied (6)
-
-Rejected by validation or by the executor; nothing was half-applied.
-
-- {"op": "actual_text 18548 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Editors’­Introduction Acts of Suspension\", spoken \"Editors’ Introduction Acts of Suspension\""}
-- {"op": "actual_text 16322 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf—O­ceanic­Transits\", spoken \"Interleaf—Oceanic Transits\""}
-- {"op": "actual_text 18516 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf–­“Naturales­tagalos”\", spoken \"Interleaf–“Naturales tagalos”\""}
-- {"op": "actual_text 14996 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf—New ­ ­Roots/New­Routes\", spoken \"Interleaf—New Roots/New Routes\""}
-- {"op": "actual_text 16459 0", "why": "the spoken text adds or changes words or punctuation (sponsor rule 1): printed \"Interleaf—­“Beyond­­English”\", spoken \"Interleaf—“Beyond English”\""}
-- {"op": "move_section", "why": "1 candidate sections, host found: False"}
-
-### 15. Language Tags
+### 12. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -338,11 +308,11 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
-| document: empty AcroForm removed | 1 |
-| heading: merged into prev | 1 |
+| retype → P | 1 |
 | retype → H4 | 3 |
-| figure: alt text | 15 |
-| notes: Note with /ID | 57 |
+| retype → H3 | 4 |
+| figure: alt text | 13 |
+| notes: Note with /ID | 58 |
 | language: ja on existing Span | 10 |
 | language: ko on existing Span | 2 |
 | links: /Contents set | 4247 |
@@ -350,7 +320,6 @@ Runs of Hangul tagged Korean by the fixed rule: 2
 | links: joined existing Link | 4029 |
 | links: URL-only description replaced by the sentence around it | 18 |
 | structure: empty tag removed (proven empty) | 1 |
-| spoken text: placed on the corrected words | 1 |
 | split words: word joined inside a line (spoken text) | 2403 |
 | hyphens: word joined across a line end (spoken text) | 1791 |
 | language: /Lang spelling tidied | 32 |

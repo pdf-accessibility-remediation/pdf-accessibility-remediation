@@ -1,104 +1,79 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {
-    "toc_pages": [8, 9],
-    "index_from": 266
-  },
+  "sections": {"toc_pages": [8, 9], "index_from": 266},
   "document": {
     "title": "Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam",
     "lang": "en-GB",
     "display_doc_title": true
   },
-  "rolemap": {
-    "Artifact": "Div"
-  },
+  "rolemap": {"Artifact": "Div"},
+  "move_to_document_start": ["9963 0"],
   "retype": [
-    {"obj": "9979 0", "type": "P", "why": "subtitle on the title page; the book title is the only H1"},
-    {"obj": "11384 0", "type": "H2"},
-    {"obj": "11386 0", "type": "H2"},
-    {"obj": "11400 0", "type": "H2"},
-    {"obj": "11403 0", "type": "H2"},
-    {"obj": "11404 0", "type": "H3"},
-    {"obj": "11407 0", "type": "H3"},
-    {"obj": "11422 0", "type": "H2"},
-    {"obj": "11434 0", "type": "H2", "why": "Introduction title"},
-    {"obj": "11450 0", "type": "H3"},
-    {"obj": "11462 0", "type": "H3"},
-    {"obj": "11471 0", "type": "H3"},
-    {"obj": "11485 0", "type": "H3"},
-    {"obj": "11493 0", "type": "H3"},
-    {"obj": "11507 0", "type": "H2"},
-    {"obj": "11514 0", "type": "H3"},
-    {"obj": "11530 0", "type": "H3"},
-    {"obj": "11540 0", "type": "H3"},
+    {"obj": "9979 0", "type": "P", "why": "subtitle on the title page; only the book title stays H1"},
+
+    {"obj": "11384 0", "type": "H2"}, {"obj": "11386 0", "type": "H2"}, {"obj": "11400 0", "type": "H2"},
+    {"obj": "11403 0", "type": "H2"}, {"obj": "11422 0", "type": "H2"}, {"obj": "11434 0", "type": "H2"},
+    {"obj": "11507 0", "type": "H2"}, {"obj": "11586 0", "type": "H2"}, {"obj": "11675 0", "type": "H2"},
+    {"obj": "11762 0", "type": "H2"}, {"obj": "11763 0", "type": "H2"}, {"obj": "11764 0", "type": "H2"},
+    {"obj": "11765 0", "type": "H2"}, {"obj": "11836 0", "type": "H2"}, {"obj": "9990 0", "type": "H2"},
+    {"obj": "10107 0", "type": "H2"}, {"obj": "10150 0", "type": "H2"}, {"obj": "10485 0", "type": "H2"},
+
+    {"obj": "11404 0", "type": "H3"}, {"obj": "11407 0", "type": "H3"},
+    {"obj": "11450 0", "type": "H3"}, {"obj": "11462 0", "type": "H3"}, {"obj": "11471 0", "type": "H3"},
+    {"obj": "11485 0", "type": "H3"}, {"obj": "11493 0", "type": "H3"},
+    {"obj": "11514 0", "type": "H3"}, {"obj": "11530 0", "type": "H3"}, {"obj": "11540 0", "type": "H3"},
     {"obj": "11554 0", "type": "H3"},
-    {"obj": "11556 0", "type": "H4"},
-    {"obj": "11568 0", "type": "H4"},
-    {"obj": "11586 0", "type": "H2"},
-    {"obj": "11590 0", "type": "H3"},
-    {"obj": "11601 0", "type": "H3"},
-    {"obj": "11614 0", "type": "H3"},
+    {"obj": "11590 0", "type": "H3"}, {"obj": "11601 0", "type": "H3"}, {"obj": "11614 0", "type": "H3"},
     {"obj": "11637 0", "type": "H3"},
-    {"obj": "11675 0", "type": "H2"},
-    {"obj": "11691 0", "type": "H3"},
-    {"obj": "11692 0", "type": "H4"},
-    {"obj": "11698 0", "type": "H4"},
-    {"obj": "11705 0", "type": "H4"},
-    {"obj": "11712 0", "type": "H3"},
-    {"obj": "11731 0", "type": "H3"},
+    {"obj": "11691 0", "type": "H3"}, {"obj": "11712 0", "type": "H3"}, {"obj": "11731 0", "type": "H3"},
     {"obj": "11748 0", "type": "H3"},
-    {"obj": "11762 0", "type": "H2", "why": "first line of a four-line chapter title; the other lines are deferred"},
-    {"obj": "11769 0", "type": "H3"},
-    {"obj": "11792 0", "type": "H3"},
-    {"obj": "11830 0", "type": "H3"},
-    {"obj": "11836 0", "type": "H2"},
-    {"obj": "11846 0", "type": "H3"},
-    {"obj": "11856 0", "type": "H3"},
-    {"obj": "11860 0", "type": "H3"},
-    {"obj": "11872 0", "type": "H3"},
-    {"obj": "11896 0", "type": "H3"},
-    {"obj": "9990 0", "type": "H2"},
-    {"obj": "10007 0", "type": "H3"},
-    {"obj": "10021 0", "type": "H3"},
-    {"obj": "10042 0", "type": "H3"},
-    {"obj": "10052 0", "type": "H3"},
-    {"obj": "10075 0", "type": "H3"},
-    {"obj": "10090 0", "type": "H3"},
+    {"obj": "11769 0", "type": "H3"}, {"obj": "11792 0", "type": "H3"}, {"obj": "11830 0", "type": "H3"},
+    {"obj": "11846 0", "type": "H3"}, {"obj": "11856 0", "type": "H3"}, {"obj": "11860 0", "type": "H3"},
+    {"obj": "11872 0", "type": "H3"}, {"obj": "11896 0", "type": "H3"},
+    {"obj": "10007 0", "type": "H3"}, {"obj": "10021 0", "type": "H3"}, {"obj": "10042 0", "type": "H3"},
+    {"obj": "10052 0", "type": "H3"}, {"obj": "10075 0", "type": "H3"}, {"obj": "10090 0", "type": "H3"},
     {"obj": "10101 0", "type": "H3"},
-    {"obj": "10107 0", "type": "H2", "why": "title of the concluding chapter"},
-    {"obj": "10120 0", "type": "H3"},
-    {"obj": "10129 0", "type": "H3"},
-    {"obj": "10135 0", "type": "H3"},
-    {"obj": "10150 0", "type": "H2"},
-    {"obj": "10151 0", "type": "H3"},
-    {"obj": "10169 0", "type": "H3"},
-    {"obj": "10177 0", "type": "H3"},
-    {"obj": "10485 0", "type": "H2"}
+    {"obj": "10120 0", "type": "H3"}, {"obj": "10129 0", "type": "H3"}, {"obj": "10135 0", "type": "H3"},
+    {"obj": "10151 0", "type": "H3"}, {"obj": "10169 0", "type": "H3"}, {"obj": "10177 0", "type": "H3"},
+
+    {"obj": "11556 0", "type": "H4"}, {"obj": "11568 0", "type": "H4"}, {"obj": "11692 0", "type": "H4"},
+    {"obj": "11698 0", "type": "H4"}, {"obj": "11705 0", "type": "H4"},
+
+    {"obj": "11372 0", "type": "Span", "why": "text tagged as a figure with a placeholder description"},
+    {"obj": "12957 0", "type": "Span", "why": "contents entry text tagged as a figure"},
+    {"obj": "12948 0", "type": "Span", "why": "contents entry text tagged as a figure"},
+    {"obj": "12949 0", "type": "Span", "why": "contents entry text tagged as a figure"},
+    {"obj": "12938 0", "type": "Span", "why": "contents entry numbers tagged as a figure"},
+    {"obj": "12939 0", "type": "Span", "why": "contents entry text tagged as a figure"},
+    {"obj": "12925 0", "type": "Span", "why": "contents entry number tagged as a figure"},
+    {"obj": "12926 0", "type": "Span", "why": "contents entry text tagged as a figure"},
+    {"obj": "12919 0", "type": "Span", "why": "contents entry text tagged as a figure"},
+    {"obj": "12630 0", "type": "Span", "why": "note text tagged as a figure"},
+    {"obj": "12626 0", "type": "Span", "why": "note text tagged as a figure"},
+    {"obj": "12473 0", "type": "Span", "why": "note text tagged as a figure"},
+    {"obj": "12469 0", "type": "Span", "why": "note text tagged as a figure"}
   ],
   "alt": [
-    {"obj": "9963 0", "alt": "Front cover: photograph of a blue fishing boat decked with colourful pennants and the red Vietnamese flag with a yellow star, a portrait and a red banner on its deck, people aboard, with a green hill behind. The title, Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam, and the author's name, Edyta Roszko, are printed over the sky and water."},
-    {"obj": "11372 0", "alt": "University of Hawai‘i Press"},
+    {"obj": "9963 0", "alt": "Cover: photograph of a blue fishing boat in a harbour in central Vietnam, decorated with flags, balloons and a red banner, with a framed portrait on its bow and a hill behind. The title reads Fishers, Monks and Cadres: Navigating State, Religion and the South China Sea in Central Vietnam, by Edyta Roszko."},
     {"obj": "12981 0", "alt": "Creative Commons Attribution-NonCommercial-NoDerivatives (CC BY-NC-ND) licence logo"},
-    {"obj": "11423 0", "alt": "Map 1: Field sites of Sa Huỳnh and Lý Sơn. Map of the central Vietnamese coast and the South China Sea, with China and Hainan to the north and Laos, Thailand and Cambodia to the west. Sa Huỳnh (Phổ Thạnh commune) is marked on the coast, Lý Sơn Island just offshore, and the Paracel Islands further east in the South China Sea."},
-    {"obj": "11425 0", "alt": "Map 2: Religious sites in Sa Huỳnh, Quảng Ngãi Province, Central Vietnam. Map of Sa Huỳnh (Phổ Thạnh commune) showing the coast, a railway and a road, with villages such as Long Thạnh, Thạnh Đức, Thạch By, La Vân, Tân Diêm and Đồng Vân marked by main income source (salt-making, fishing, agriculture, forestry). Twelve numbered sacred places and temples, listed in the key, are clustered mostly near the coast."},
-    {"obj": "11426 0", "alt": "Map 3: Religious sites in An Hải Commune, Lý Sơn Island. Non-scaled sketch map of the commune showing a volcanic mountain with a crater, fields, forest, beach with garlic and onion fields, and built areas in West Village and East Village along the south coast. Seventeen numbered sacred places, listed in the key, are spread around the island."},
-    {"obj": "11429 0", "alt": "Map 4: Religious sites in An Vĩnh Commune, Lý Sơn Island. Non-scaled sketch map of the commune showing pasture, fields, beach, garlic and onion fields and built areas, with a harbour on the west coast and West Village and East Village along the shore. Twenty-three numbered sacred places, listed in the key, lie mostly along the coastal street."},
-    {"obj": "11431 0", "alt": "Black-and-white photograph of two men crouching beside a small shrine and looking through a wire-mesh fence at a wooden statue of a seated figure, sheltered by a checked umbrella and surrounded by potted plants. This is the wooden statue recovered by fishermen from the South China Sea."},
-    {"obj": "11504 0", "alt": "Black-and-white view from a hillside over Sa Huỳnh: rice fields and houses along a long beach curving toward a forested headland, with the sea and sky beyond."},
-    {"obj": "11583 0", "alt": "Black-and-white photograph of a small altar for the Earth Spirit in the yard of a house in Sa Huỳnh: an old television casing stands on a concrete pillar by the roadside, with offerings of incense and cups inside, and palms, plants and a fence behind."},
-    {"obj": "11672 0", "alt": "Black-and-white photograph of a procession in honour of the village's founders in An Hải Village, Lý Sơn: men in dark traditional robes and hats walk across a courtyard, one carrying a small ornate palanquin shrine, in front of a tiled-roof communal house."},
-    {"obj": "11759 0", "alt": "Black-and-white photograph of a white statue of the bodhisattva Quan Âm on a stepped pedestal beside the water in Sa Huỳnh, framed by trees and a stone balustrade; the head of the fishing community stands in worship at the left, in silhouette."},
-    {"obj": "11833 0", "alt": "Black-and-white photograph of the Paracel (Hoàng Sa) Memorial on Lý Sơn Island: a large stone monument with a sculpted group of three figures on a tall plinth, in front of a tiled-roof building on a paved plaza."},
-    {"obj": "11844 0", "alt": "Figure 7: Imaginary map of Vietnam's land and the sea with Lý Sơn in the middle. Circular map in which Vietnam appears as a dark grey shape, with Lý Sơn Island marked by a star on the central coast, the Paracel Islands to the east and the Spratly Islands to the south-east, so that the island sits at the centre of the sea and land."},
-    {"obj": "9987 0", "alt": "Black-and-white photograph of women walking along a sandy beach toward the camera on the way to the Thiên Y A Na temple, some carrying flowers and bags, with fishing boats and a harbour behind them."},
-    {"obj": "10104 0", "alt": "Black-and-white photograph of a ceremony on Lý Sơn Island: monks in robes, local officials (cadres) and fishers stand together before a rock-like backdrop, and a monk hands a paper to a man in a white shirt over an offerings table in the foreground."}
+    {"obj": "11423 0", "alt": "Map of the field sites of Sa Huỳnh and Lý Sơn. The central Vietnamese coast is shown with Sa Huỳnh (Phổ Thạnh commune) on the mainland and Lý Sơn Island just offshore, the Paracel Islands further east in the South China Sea, Hainan and China to the north, and Laos, Thailand, Cambodia, Hanoi and Phnom Penh to the west and south."},
+    {"obj": "11425 0", "alt": "Map of the religious sites in Sa Huỳnh (Phổ Thạnh commune), Quảng Ngãi Province, Central Vietnam. Villages are shaded by main income source (salt-making, fishing, agriculture, forestry), with the railway, road and province border. Long description: twelve numbered sacred places are listed in a legend, including Thanh Minh temple, Thổ Kỳ shrine, Whale Spirit temples, the Quan Âm statue, Thiên Ya Na temple and Từ Phước pagoda. Most lie close to the coast around Thạch By and La Vân, with the South China Sea to the east."},
+    {"obj": "11426 0", "alt": "Non-scaled sketch map of religious sites in An Hải Commune on Lý Sơn Island. The map shows fields, forest, a volcanic mountain with crater, beaches, built-up areas, and the East and West Villages along the southern shore, next to An Vĩnh Commune. Long description: seventeen numbered sacred places are listed in a legend, including the Seafaring Deity temple, Hang pagoda, Thiên Y A Na temple, Whale Spirit temple, the cemetery, the đình and Tam Toà palace."},
+    {"obj": "11429 0", "alt": "Non-scaled sketch map of religious sites in An Vĩnh Commune on Lý Sơn Island. The map shows pasture, fields, beaches, built-up areas, a street, the harbour and the West and East Villages, next to An Hải Commune. Long description: twenty-three numbered sacred places are listed in a legend, including Đùn pagoda, Ông Bà temple, Âm Linh Tự temple, Whale Spirit temples, Thiên Y Na temple, the Village Founders shrine, Lady Roi temple and the đình."},
+    {"obj": "11431 0", "alt": "Black-and-white photograph of a small wooden statue standing behind a chain-link fence under a plaid umbrella among potted plants, with two men crouching nearby. The statue was recovered by fishermen from the South China Sea."},
+    {"obj": "11504 0", "alt": "Black-and-white view from a hillside over Sa Huỳnh: farmland and the coastal village beside a curving beach, with a headland and the sea beyond."},
+    {"obj": "11583 0", "alt": "Black-and-white photograph of a concrete pillar by a roadside topped with a small altar made from an old television casing, holding incense and offerings, with a garden and trees behind. It is an altar in the yard of a house for the Earth Spirit in Sa Huỳnh."},
+    {"obj": "11672 0", "alt": "Black-and-white photograph of men in dark traditional robes and headdresses carrying a small shrine in a procession in front of a temple building during a ceremony honouring the village's founders, An Hải Village, Lý Sơn."},
+    {"obj": "11759 0", "alt": "Black-and-white photograph of a white statue of the bodhisattva Quan Âm on a stepped platform beside the water in Sa Huỳnh, framed by trees and a stone balustrade. The head of the fishing community worships here."},
+    {"obj": "11833 0", "alt": "Black-and-white photograph of the Paracel (Hoàng Sa) Memorial on Lý Sơn Island: a large stone monument with sculpted figures of soldiers and fishers, standing in a paved courtyard in front of a temple-style building."},
+    {"obj": "11844 0", "alt": "Imaginary map in a circle showing Vietnam's land mass as a dark silhouette on the left, with Lý Sơn Island marked by a star on the coast in the middle and the Paracel Islands and Spratly Islands as small dots in the sea to the east and south-east."},
+    {"obj": "9987 0", "alt": "Black-and-white photograph of four women walking across a sandy beach, one carrying flowers and another a bag, with fishing boats moored behind them. They are on the way to the Thiên Y A Na temple in Sa Huỳnh."},
+    {"obj": "10104 0", "alt": "Black-and-white photograph of monks in robes and local officials and fishers gathered around an altar with offerings during the Celebration for the Peace of the Paracels and Spratlys on Lý Sơn Island. One man hands a paper to a monk while others look on."}
   ],
-  "move_to_document_start": ["9963 0"],
   "adopt_orphans": [
-    {"label": "contents page entry label", "pages": [8, 8]},
-    {"label": "glossary entries", "pages": [18, 18]},
-    {"label": "glossary entries", "pages": [19, 19]},
+    {"label": "contents entry number", "pages": [8, 8]},
+    {"label": "glossary terms and definitions", "pages": [18, 19]},
     {"label": "footnotes", "pages": [54, 54]},
     {"label": "footnotes", "pages": [86, 86]},
     {"label": "footnotes", "pages": [94, 94]},
@@ -110,54 +85,60 @@
   "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "The contents pages are not cleanly tagged.",
-      "why": "Several entries are tagged as figures with the wrong description \"Illustrations\". Some entries that wrap onto a second line are split, and a chapter number (\"1.\") sits outside the tags. A person should check the contents tagging and links.",
+      "what": "Glossary entries (terms and their English meanings) were untagged and have been added as plain paragraphs in drawing order.",
+      "why": "Terms and definitions come from several columns and may not pair up correctly; the reading order needs a check.",
+      "topic": "Reading Order",
+      "pages": [18, 19]
+    },
+    {
+      "what": "Footnote text and one contents number that were outside the tags were added as plain paragraphs after the last block on each page.",
+      "why": "Their position among the notes and entries, and the empty note lists on these pages, need checking.",
+      "topic": "Tags and Structure",
+      "pages": [8, 54, 86, 94, 112, 178, 198, 209]
+    },
+    {
+      "what": "Items tagged as figures that actually hold text (publisher name, contents entries, note text) were changed to ordinary text tags.",
+      "why": "They carried a placeholder description ('Illustrations'). Confirm they now read as their own printed text.",
+      "topic": "Tags and Structure",
+      "pages": [4, 8, 54, 86]
+    },
+    {
+      "what": "Chapter 4's title is split over four separate lines, and each chapter's 'CHAPTER n' label is a separate paragraph from its title.",
+      "why": "The split lines should be joined into one heading and each chapter label combined with its title.",
+      "topic": "Headings and Contents",
+      "pages": [54, 80, 106, 132, 152, 186]
+    },
+    {
+      "what": "Some sub-headings may still be ordinary paragraphs, not headings: List of Illustrations, Maps and Figures in it, Terms for Organizations, 'Fishers' retribution during the antisuperstition campaigns', 'Ancestors and ghosts of Lý Sơn', 'A local heroine or ghostly spirit?', Conclusion, 'The centrality of the maritime periphery' and 'Published Sources cited in Western languages'.",
+      "why": "These lines were not flagged as heading candidates and need a person to confirm heading level.",
+      "topic": "Headings and Contents",
+      "pages": [9, 19, 125, 170, 179, 182, 223, 245]
+    },
+    {
+      "what": "Contents entries with long titles are split into pieces (for example the entries for Chapter 3, the Conclusion and several illustrations) and their numbers are separate pieces.",
+      "why": "A person should check each contents entry reads as one item with its page number.",
       "topic": "Headings and Contents",
       "pages": [8, 9]
     },
     {
-      "what": "Some headings could not be identified or are split. They are the chapter 4 title on PDF 132 (printed 107), which is spread over four lines, and the following headings, which were not flagged as headings: \"List of Illustrations\" on PDF 9 (printed viii), \"Terms for Organizations\" on PDF 19 (printed xviii), and the headings on PDF 125 (printed 100), PDF 170 (printed 145), PDF 179 (printed 154), PDF 182 (printed 157), PDF 223 (printed 198) and PDF 245 (printed 220).",
-      "why": "Only the first line of the chapter 4 title was made a heading, and the other three lines are still ordinary paragraphs. The other headings were not set because their size and style could not be checked. A person should join the title lines and set the heading levels.",
-      "topic": "Headings and Contents",
-      "pages": [9, 19, 125, 132, 170, 179, 182, 223, 245]
-    },
-    {
-      "what": "Figure-tagged text with a wrong description on the footnote areas of PDF 54 (printed 29) and PDF 86 (printed 61).",
-      "why": "Some footnote text there is wrapped in figure tags described as \"Illustrations\", so a screen reader may announce a picture instead of the note. A person should retag them as text.",
-      "topic": "Figures and Alt Text",
-      "pages": [54, 86]
-    },
-    {
-      "what": "Footnotes on PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173) and PDF 209 (printed 184) were not tagged.",
-      "why": "Their text has been added as plain paragraphs after the page's other text. A person should check that the notes are in the right order and linked to their note numbers.",
-      "topic": "Tags and Structure",
-      "pages": [54, 86, 94, 112, 178, 198, 209]
-    },
-    {
-      "what": "The two-column glossary on PDF 18–19 (printed xvii–xviii) was untagged.",
-      "why": "Its terms and English definitions have been added as loose paragraphs in drawing order. A person should check the pairing and, ideally, rebuild it as a table or list.",
-      "topic": "Tables and Lists",
-      "pages": [18, 19]
-    },
-    {
-      "what": "Large initial letters starting chapters and sections are tagged separately from their words, on PDF 10 (printed ix), PDF 16 (printed xv), PDF 26 (printed 1), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161) and PDF 222 (printed 197).",
-      "why": "A screen reader may read the first letter apart from the rest of the first word (for example \"T\" then \"his\"). A person should check these.",
+      "what": "Large initial letters at chapter and section openings are tagged as separate figures from the rest of the first word.",
+      "why": "The first word is read as two pieces, such as 'T' and 'his'.",
       "topic": "OCR and Text",
-      "pages": [10, 16, 26, 80, 106, 132, 152, 186, 222]
+      "pages": [10, 16, 26, 54, 80, 106, 132, 152, 186, 222]
     },
     {
-      "what": "The text layer drops or garbles some letters in Vietnamese names and words (for example \"Th nh\" for Thạnh and \"Ph m\" for Phạm).",
-      "why": "Characters are missing in many places, and the worst pages are PDF 18 (printed xvii), PDF 151 (printed 126), PDF 185 (printed 160) and PDF 240–244 (printed 215–219). The text was not changed, and a person should review it.",
+      "what": "Vietnamese words have lost diacritics or letters in the text layer (for example 'Th nh', 'Ph m', 'Đ i Nam', 'Lý ˛ Sοn', 'Hương ưóc').",
+      "why": "The text extraction is poor on these pages and cannot be corrected here; a person should review and correct the text layer or fonts.",
       "topic": "OCR and Text",
-      "pages": [18, 151, 185, 240, 241, 242, 243, 244]
+      "pages": [18, 45, 88, 144, 151, 153, 170, 185, 218, 219, 240, 241, 242, 243, 244, 257]
     },
     {
-      "what": "The two-column index on PDF 267–285 (printed 242–260) reads with its columns mixed together.",
-      "why": "Entries from the left and right columns are interleaved, so a person should check the index reading order.",
+      "what": "Index entries from two columns are merged into single text lines, so entries from the left and right columns are interleaved.",
+      "why": "The index reads in the wrong order for a screen reader and needs restructuring by a person.",
       "topic": "Reading Order",
-      "pages": [267, 285]
+      "page_range": [267, 285]
     }
   ],
-  "notes_for_reviewer": "Only one H1 is kept (the book title); the subtitle was demoted to a paragraph. Chapter titles are H2, section headings H3 and sub-sections H4. The \"CHAPTER n\" labels at the top of the chapter-opening pages are real chapter labels, not running heads, so they are left as paragraphs. The empty Artifact structure element on the title page is mapped to a standard type and removed. The footnote lists on PDF 37 (printed 12) and PDF 144 (printed 119) are valid numbered lists and were kept. The alt text for the press name on the title page was written without an image, so please confirm it. The document language was changed from fr-FR to en-GB, since the text is English with British spelling; Vietnamese passages are left to the language step."
+  "notes_for_reviewer": "The tagger gave almost all headings as plain paragraphs. Headings were set per element from size and weight: book title H1; front matter, chapter, bibliography and index titles H2; bold 14 pt subheads H3; bold 11 pt run-in subheads H4. The title-page subtitle was demoted to a paragraph so only one H1 remains. Document language was changed from fr-FR to en-GB (British spelling in the text), and Vietnamese passages are left to the language step. Placeholder or null-character alt text on figures was replaced from the images. The cover figure is moved to the start of the Document. The empty Artifact tag on the title page is mapped to Div and any empty containers are removed."
 }
 ```

@@ -2,38 +2,30 @@
 {
   "schema": "workorder/0.2",
   "document": {
-    "lang": "ko",
-    "display_doc_title": true
+    "lang": "ko"
   },
   "retype": [
-    {"obj": "23 0", "type": "P", "why": "This line is a mid-sentence fragment of body text, not a heading."}
+    {
+      "obj": "23 0",
+      "type": "P",
+      "why": "A line from the middle of a body sentence ('성하지 않는다. 그래서…') was tagged as a second-level heading. It is ordinary text, so it is demoted to a paragraph.",
+      "confidence": 0.9
+    }
   ],
   "deferrals": [
     {
-      "what": "The text layer on both pages is badly garbled. Many Hangul syllables are misread, and the Hanja (Chinese characters) in the text appear as stray symbols such as @, #, ※ and numerals.",
-      "why": "The book text cannot be changed here, and the scan's word sheets are not available for Korean text. A person needs to re-run OCR with Korean and Hanja support, or correct the text layer, for PDF 1–2.",
+      "what": "The text layer produced by OCR is badly garbled on both pages. Many Korean words are misread and the Chinese characters (hanja) appear as stray symbols such as ※, @ and \\#. Several short fragments at the top of page 2 are also broken.",
+      "why": "A screen reader will speak nonsense. The text layer needs to be re-OCRed with Korean and hanja support, or corrected by someone who reads Korean, with the page images as reference.",
       "topic": "OCR and Text",
       "pages": [1, 2]
     },
     {
-      "what": "The title line on the first page is garbled, so the document title could not be read reliably. The title is currently the file name. There is no title page or catalog data to check it against.",
-      "why": "A person should read the title from the scan on PDF 1 and enter the correct one in the document properties.",
+      "what": "The document title is still the file name 'ko-hanja-scan'. The printed title on page 1 is unreadable in the OCR text, so the correct title could not be set.",
+      "why": "Staff should read the title from the page image and enter it as the document title. The first-level heading on page 1 also holds garbled text and needs the same correction.",
       "topic": "Checks",
       "pages": [1]
-    },
-    {
-      "what": "Lines are split into separate paragraphs in the middle of sentences. For example, short fragments such as single syllables and numerals appear at the top of PDF 2 (printed 2). The line fragments on PDF 1 and PDF 2 may also be out of reading order.",
-      "why": "A person should check the reading order against the scan and merge the fragments into whole paragraphs.",
-      "topic": "Reading Order",
-      "pages": [1, 2]
-    },
-    {
-      "what": "The heading structure could not be confirmed. The first-page title is tagged as the main heading, but its text is garbled. I could not tell whether PDF 2 (printed 2) has any real headings.",
-      "why": "A person should check the scan and set the correct heading levels.",
-      "topic": "Headings and Contents",
-      "pages": [1, 2]
     }
   ],
-  "notes_for_reviewer": "Both pages are full-page scans with OCR text. No figures, tables, lists, links or running heads were found. I demoted the second-level heading on PDF 1 to a paragraph because its text is a sentence fragment. Hanja appear to be rendered as stray symbols in the text layer."
+  "notes_for_reviewer": "A scanned two-page Korean text with a very poor OCR layer. The only structural change is demoting the false second heading on PDF page 1 to a paragraph. The title was not changed because the OCR text of the printed title is unreadable. Language was kept as ko."
 }
 ```

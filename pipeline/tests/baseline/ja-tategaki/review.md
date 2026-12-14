@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 14, 2026, at 5:04 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.036 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 14, 2026, at 8:15 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 2.5s · reuse saved reply 1.3s · language tags: saved decisions 0.2s · apply 0.4s · verify 2.3s · total 6.9s
+Time: intake 0.1s · audit 1.3s · reuse saved reply 3.8s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.2s · total 7.0s
 
 ## Overview
 
@@ -105,7 +105,7 @@ Each item is something to look at, not a proven failure.
 ### 3. Deferred by the AI
 
 
-Reviewer note from the AI: No changes were needed to the tag tree. It has one H1 (the title) and three H2 section headings (秋と冬, 庭の手入れ, 付記). Ruby readings are already tagged with standard Ruby and RT tags. Pages 1–2 are vertical text and page 3 is horizontal, so the plain text extraction looks scrambled even though the tag order is correct. Please listen to the reading order with a screen reader. The Korean (김치) and English (moss) words are left to the language step.
+Reviewer note from the AI: Short three-page Japanese test document: pages 1 and 2 are set vertically and page 3 horizontally. The heading structure is already correct: one H1 (the title) and three H2 headings (秋と冬, 庭の手入れ, 付記). Paragraphs and ruby annotations are tagged with standard types, and there are no figures, tables, lists, links, running heads or unowned content. The automatic checks left nothing for this work order to fix, so only the title, language and title display are set. Korean (김치) and English (moss) passages are left to the language step.
 
 ### 4. Language Tags
 

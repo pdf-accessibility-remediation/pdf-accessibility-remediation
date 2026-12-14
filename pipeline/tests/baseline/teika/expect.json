@@ -1,13 +1,18 @@
 {
  "apply": {
   "applied": {
-   "artifact: \"page number\"": 5,
-   "artifact: \"running head, acknowledgments\"": 1,
-   "artifact: \"running head, chapter one\"": 2,
-   "artifact: \"running head, index of poems\"": 2,
-   "artifact: \"running head, index\"": 2,
-   "artifact: \"running head, introduction\"": 2,
-   "artifact: \"running head, notes\"": 28,
+   "artifact: \"page number 1\"": 1,
+   "artifact: \"page number 215\"": 1,
+   "artifact: \"page number 257\"": 1,
+   "artifact: \"page number 88\"": 1,
+   "artifact: \"page number at top of Notes pages\"": 28,
+   "artifact: \"page number vii\"": 1,
+   "artifact: \"running head, Acknowledgments\"": 1,
+   "artifact: \"running head, Chapter One\"": 2,
+   "artifact: \"running head, Index of Poems Cited\"": 2,
+   "artifact: \"running head, Index\"": 2,
+   "artifact: \"running head, Introduction\"": 2,
+   "artifact: \"title-page ornaments read as the letter P\"": 2,
    "artifact: untagged path with no content (rule, border, line)": 47,
    "back matter: bibliography entry tagged BibEntry": 225,
    "back matter: index wrapped in Index": 2,
@@ -22,7 +27,7 @@
    "figure: alt text from the work order (page figure)": 1,
    "figure: whole page wrapped as one Figure": 1,
    "heading: ActualText": 1,
-   "heading: RoleMap level": 6,
+   "heading: RoleMap level": 5,
    "heading: merged into next": 7,
    "heading: merged into prev": 1,
    "heading: standard tag H1 → H3 (retyped)": 58,
@@ -38,9 +43,10 @@
    "list: built": 2,
    "notes: Note with /ID": 411,
    "order: empty container removed": 5,
+   "retype → H1": 1,
    "retype → H4": 3,
    "split words: word joined inside a line (spoken text)": 1655,
-   "spoken text: placed on the corrected words": 10,
+   "spoken text: placed on the corrected words": 6,
    "structure: empty tag removed (proven empty)": 1,
    "tab order: /Tabs /S set on pages with annotations": 194,
    "table: caption made from the title rows": 3,
@@ -54,8 +60,9 @@
   "rejected": 37
  },
  "validation_dropped": [
-  "artifacts.elements: not a single-run figure listed in the digest",
-  "artifacts.elements: not a single-run figure listed in the digest"
+  "move_section: the audit finds no section read out of place in these pages or where it lands",
+  "move_section: the audit finds no section read out of place in these pages or where it lands",
+  "move_section: the audit finds no section read out of place in these pages or where it lands"
  ],
  "verapdf": {
   "after": {
@@ -93,7 +100,7 @@
   }
  },
  "verify": {
-  "artifact_chars": 4888,
+  "artifact_chars": 4890,
   "figures": {
    "count": 2,
    "generic_or_empty": 0,
@@ -131,10 +138,10 @@
    "LI": 12,
    "Link": 1618,
    "Note": 411,
-   "P": 2065,
+   "P": 2063,
    "Reference": 17,
    "Sect": 45,
-   "Span": 4866,
+   "Span": 4862,
    "TD": 174,
    "TH": 8,
    "TOC": 1,

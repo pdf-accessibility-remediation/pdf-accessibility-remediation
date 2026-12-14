@@ -14,7 +14,7 @@
   "not_decided": 0,
   "local": 0,
   "local_over_saved": 0,
-  "saved_fingerprint": "bb02ed109986cca6",
+  "saved_fingerprint": null,
   "fingerprint": "bb02ed109986cca6"
  },
  "decisions": {
@@ -32,7 +32,7 @@
   }
  },
  "cost_usd": 0,
- "original_cost_usd": 0.008434,
+ "original_cost_usd": 0,
  "candidates": "the audit's",
  "reading_rule": {
   "rule": "reading",

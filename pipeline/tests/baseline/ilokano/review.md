@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 14, 2026, at 5:04 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.083 ($0.0017 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 14, 2026, at 8:15 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 12.0s · reuse saved reply 1.4s · apply 13.1s · verify 22.6s · total 49.3s
+Time: intake 0.2s · audit 4.1s · reuse saved reply 1.4s · apply 4.7s · verify 8.4s · total 18.8s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.2s · audit 12.0s · reuse saved reply 1.4s · apply 13.1s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 2 (1 deferred by the AI · 0 deferred by the executor · 1 CHECK row)  
+**Needs a person:** 5 (4 deferred by the AI · 0 deferred by the executor · 1 CHECK row)  
 **AI decisions:** 33 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 checks) → 0 after (0 checks) · 0 newly failing
@@ -34,7 +34,10 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 1 link whose only text is a web address (PDF 4) | PDF 4 | [§6](#6-links-whose-description-was-only-a-url-2) |
-| The text layer produced by OCR is poor in places, with many garbled words. The worst pages are PDF 47 (print… | 8 pages, PDF 18 to PDF 47 | [§9](#9-deferred-by-the-ai) |
+| The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§9](#9-deferred-by-the-ai) |
+| Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§9](#9-deferred-by-the-ai) |
+| The contents entries are tagged as an ordinary list rather than a table of contents. The printed page number… | PDF 6 | [§9](#9-deferred-by-the-ai) |
+| Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some n… | 5 pages, PDF 8 to PDF 14 | [§9](#9-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -131,10 +134,10 @@ Text-layer test (checklist 1.2): each sample page was OCR'd at 300 dpi and compa
 
 | Page | Before | After |
 |---|---|---|
-| PDF 1 | — | Book cover: a tan upper panel with the University of Hawaiʻi Press logo, then the author's name, Ernesto Constantino, and the title Ilokano Reference Grammar in white capitals on a black panel. |
-| PDF 4 | — | University of Hawaiʻi Press Open Access logo |
-| PDF 4 | — | Humanities Open Book program logo |
-| PDF 4 | — | Creative Commons BY-NC-SA license logo |
+| PDF 1 | — | Book cover: a tan upper panel with the green HAWAI'I logo of University of Hawai'i Press, above the author name Ernesto Constantino and, on a black panel, the title Ilokano Reference Grammar. |
+| PDF 4 | — | University of Hawai'i Press Open Access logo |
+| PDF 4 | — | Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation) |
+| PDF 4 | — | Creative Commons logo: Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license icons |
 
 ### 3. Elements Retyped by the AI (14)
 
@@ -217,9 +220,12 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 
 ### 9. Deferred by the AI
 
-- **The text layer produced by OCR is poor in places, with many garbled words. The worst pages are PDF 47 (printed 47), 44, 42, 37, 34, 31, 21 and 18. Words at the top of many pages are also garbled, such as "#hapter" and "senten#es".**: A person must check the text against the page images and correct or re-run OCR; the text itself is not changed here. [PDF 18, PDF 21, PDF 31, PDF 34, PDF 37, PDF 42, PDF 44, PDF 47]
+- **The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread words, for example in chapter openings and sentence examples.**: The text cannot be corrected without changing the printed words. The pages need a fresh OCR pass or a corrected text layer. [PDF 9–49]
+- **Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or with the title words, and the title for some chapters (for example PARTS OF SPEECH, NONVERBAL SENTENCES) is read pages after the page where the chapter starts.**: The reading order of chapter openings needs a person to check the pages and correct it. [PDF 15, PDF 17, PDF 18, PDF 19, PDF 31, PDF 32, PDF 33, PDF 34, PDF 35, PDF 42, PDF 43, PDF 44, PDF 45, PDF 47, PDF 49]
+- **The contents entries are tagged as an ordinary list rather than a table of contents. The printed page numbers (for example Preface vi, Introduction 1) do not match the PDF page numbers.**: A person should check the contents structure and its links against the actual page positions. [PDF 6]
+- **Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some numbered examples and section paragraphs are tagged as list items of varying lengths.**: A person should check heading consistency and the structure of the numbered examples. [PDF 8, PDF 9, PDF 11, PDF 12, PDF 14]
 
-Reviewer note from the AI: The book title on PDF 3 is the only H1; the contents, preface, introduction and chapter titles were lowered to H2. The copyright line on PDF 5 was lowered from a heading to a paragraph. Lists made of numbered section paragraphs were flattened; lists of numbered example sentences and lettered items were kept. The contents page (PDF 6) stays a list with page numbers. Its printed page numbers do not match the PDF pages. The repeated lines at page tops look like ordinary body text, not running heads, so they were not hidden.
+Reviewer note from the AI: The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step.
 
 ## What Was Changed
 

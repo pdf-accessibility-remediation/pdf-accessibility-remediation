@@ -8,97 +8,96 @@
   "document": {
     "title": "Migrant Ecologies: Environmental Histories of the Pacific World",
     "lang": "en-US",
-    "display_doc_title": true,
-    "remove_empty_acroform": true
+    "display_doc_title": true
   },
   "rolemap": {
     "H1": "H2",
-    "FMH": "H2",
     "ENH": "H2"
   },
   "retype": [
-    {"obj": "25654 0", "type": "H1", "why": "Book title on the title page", "confidence": 0.9},
-    {"obj": "1732 0", "type": "P", "why": "Series-list title on the back page, not a section heading", "confidence": 0.8}
+    {"obj": "25654 0", "type": "H1", "why": "book title on the title page"},
+    {"obj": "25205 0", "type": "H2", "why": "Contents heading"}
   ],
   "actual_text": [
-    {"obj": "25654 0", "text": "Migrant Ecologies", "why": "The extracted title has a stray space ('Mi grant')"},
-    {"obj": "25649 0", "text": "Migrant Ecologies", "why": "The half-title is split into pieces in extraction"}
-  ],
-  "alt": [
-    {"obj": "25650 0", "alt": "Perspectives on the Global Past series logo"},
-    {"obj": "1692 0", "alt": "Open access logo"},
-    {"obj": "1696 0", "alt": "Creative Commons logo: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND)"},
-    {"obj": "25206 0", "alt": "Left half of a map of the Pacific World, centered on the western and central Pacific. It shows Russia, Mongolia, China, Japan, the Philippines, Indonesia, Australia, New Zealand and island groups such as Micronesia, Fiji, Samoa and Tonga. A key lists country abbreviations used on the map."},
-    {"obj": "25207 0", "alt": "Right half of a map of the Pacific World, covering the eastern Pacific and the Americas. It shows Alaska, Canada, the United States, Mexico, Central America, the Caribbean and South America, plus Hawai‘i, French Polynesia, the Galápagos Islands and Easter Island. A small inset shows the map projection. Cartography by Geoffrey Wallace."},
-    {"obj": "24612 0", "alt": "Infographic map of the North Pacific, printed sideways, titled 'Fukushima radioisotopes can track the routes and rates of migratory species.' Arrows show juvenile bluefin tuna born in 2011 in Japanese waters contaminated with cesium-134 from the Dai-ichi nuclear plant, then migrating across the Pacific to feed off the California coast. Bluefin born before the disaster had no elevated cesium-134, and yellowfin tuna, which do not migrate from Japan, did not contain it. Silhouettes of a seabird, a turtle and a shark are also shown."},
-    {"obj": "24616 0", "alt": "Map of the Pacific Ocean, printed sideways, showing maximum wave amplitudes from the Tohoku (Japan) tsunami of March 11, 2011, from a NOAA forecast. Energy radiates from Japan across the ocean in beams toward the Americas, Hawai‘i and the South Pacific. Triangles mark measuring stations."},
-    {"obj": "24623 0", "alt": "Map of the Pacific Ocean with many white tracks showing the migrations of three twenty-first-century sooty shearwaters. The tracks loop between New Zealand in the south and the North Pacific near Japan, Alaska and California."},
-    {"obj": "1771 0", "alt": "Map of the Pacific Ocean showing diasporas. Triangles mark Polynesian outposts around Hawai‘i, Rapa Nui and Aotearoa (New Zealand). A dotted line shows sweet potato dispersal from South America. Breadfruit encounters are marked, and arrows show the spread of salmon, furs, sugar and labor from the Northwest Coast, Hawai‘i, San Francisco and Guangzhou. Fisheries, canneries and consumers of tuna appear in places such as Pago Pago, Samoa, Fiji, Niue and Tonga."},
-    {"obj": "24100 0", "alt": "Photograph of stacked shipping containers, some marked Maersk and Cronos, on a paved yard at Pago Pago Harbor, American Samoa, with a green hill behind."},
-    {"obj": "1774 0", "alt": "Illustration titled 'Across the Continent', showing a train on the Central Pacific Railroad in the snowy Sierra Nevada mountains, with a snow shed at left and workers cheering beside the track."},
-    {"obj": "23694 0", "alt": "Historic photograph of a wooden dairy factory in a cleared landscape, with horse-drawn carts loaded with milk cans in front and several people near a cottage at right."},
-    {"obj": "23705 0", "alt": "Studio portrait of Chew Chong, an elderly man seated in the center, surrounded by his wife, children and grandchildren, c. 1903."},
-    {"obj": "1777 0", "alt": "Drawing of the Spanish presidio at Monterey, California, in 1791–1792: a walled fort with low buildings on a plain, with people working in the foreground and ships in the bay behind."},
-    {"obj": "23051 0", "alt": "Map of California, with parts of Oregon, Nevada, Arizona and Mexico, showing Spanish missions, forts (presidios) and towns (pueblos) between 1769 and 1844. Native tribal territories are labeled, such as Chumash, Miwok, Pomo, Yokuts and Shasta."},
-    {"obj": "23062 0", "alt": "Pen-and-ink drawing of a rodeo in front of a long mission building with a bell gable. A mounted man rounds up a herd of cattle and sheep in the foreground."},
-    {"obj": "1780 0", "alt": "Painting by Charles Sidney Raleigh (1877) of a whale's tail striking two whaleboats, throwing the oars and crew into the air. A sailing ship is in the distance."},
-    {"obj": "22980 0", "alt": "Mid-nineteenth-century daguerreotype portrait of Captain Amos Haskins, a Wampanoag man, in a dark jacket and white cravat, shown half-length in an ornate frame."},
-    {"obj": "1783 0", "alt": "Japanese scroll painting by Usui Shozo of three American whalemen in hats and coats standing side by side, with a ship at left and columns of Japanese writing around them."},
-    {"obj": "25491 0", "alt": "Black-and-white photograph looking up at a coconut palm with a cluster of nuts below its crown, from 1900."},
-    {"obj": "25324 0", "alt": "Historic photograph of a fruit-bearing coconut palm in Samoa, with a man climbing the trunk and fallen fronds at its base."},
-    {"obj": "1785 0", "alt": "Historic map of the German trading company's plantation at Mulifanua, Samoa (1900). It shows long rectangular plots in two sections, 'Le Utu Sao Vaa' and 'Fagalepolu & Fatuosofia', with a legend of land categories."},
-    {"obj": "21451 0", "alt": "Photograph of a carved stone head with spiral eyes and a mouth, representing Rongo, the Māori god of kumara and cultivated plants."},
-    {"obj": "21464 0", "alt": "Engraving of a ceremony in front of a mission house among palm trees and mountains. Islanders and missionaries gather around idol gods laid out on the ground, with a caption quoting Isaiah 2:18."},
-    {"obj": "21609 0", "alt": "Photograph of Edwin Dun in riding clothes holding a saddled dark horse imported from the United States, in a field with farm buildings behind, Hokkaido, 1878."},
-    {"obj": "21617 0", "alt": "Photograph of the Ōji paper manufacturing company at Tomakomai in the 1900s: factory buildings with tall smokestacks behind large stacks of cut logs."},
-    {"obj": "21621 0", "alt": "Early modern ink painting of three Ainu men paddling a wooden canoe on a river, with a column of Japanese text at the right."},
-    {"obj": "1788 0", "alt": "Masthead of the Hawaiian-language newspaper Ka Nupepa Kuokoa, Honolulu, January 7, 1871, with ornate lettering and the subtitle 'Ke Kilohana Pookela no ka Lahui Hawaii'."},
-    {"obj": "18294 0", "alt": "Photograph of a woman's hands holding a small handful of red Kona coffee cherries over a bucket filled with more cherries."},
-    {"obj": "18356 0", "alt": "Photograph taken in 1915 from the hill Kohelepelepe, looking over the Maunalua area of O‘ahu: a broad bay with tall poles in the dry foreground."},
-    {"obj": "18389 0", "alt": "Map of Maunalua, O‘ahu, printed sideways, showing Hawaiian place names (endonyms) over shaded terrain. It marks valleys, fishing shrines, springs, fishing ponds, heiau, topographical and cultural features and wetlands. An inset locates the mapped area on O‘ahu."},
-    {"obj": "18425 0", "alt": "Map of Hawai‘i Kai, O‘ahu, printed sideways, showing English-language place names (exonyms) such as Koko Head, Koko Marina, Sandy Beach, Toilet Bowl, Witches Brew, Spitting Caves and China Walls. An inset locates the mapped area on O‘ahu."},
-    {"obj": "18633 0", "alt": "Hand-colored illustration of two birds standing by water and reeds: a Latham's snipe at left and an Australian painted snipe at right."},
-    {"obj": "1706 0", "alt": "Perspectives on the Global Past series logo"},
-    {"obj": "26594 0", "alt": "Book cover of Migrant Ecologies: Environmental Histories of the Pacific World, edited by James Beattie, Ryan Tucker Jones and Edward Dallam Melillo. The title appears on a teal band across an abstract image of pale panels with small dark curved marks and a landscape panel at the right."}
+    {"obj": "25654 0", "text": "Migrant Ecologies", "why": "the extracted text has a stray space inside 'Migrant'"}
   ],
   "tables": [
-    {"obj": "20909 0", "title_rows": 0, "header_rows": 1, "header_cols": 0, "why": "Row 0 holds the column names; the table caption is a separate paragraph above it"}
+    {"obj": "20909 0", "title_rows": 0, "header_rows": 1, "header_cols": 0, "why": "Table 11.1: row 0 names the columns; the table title and the source notes are separate paragraphs outside the table"}
   ],
-  "captions": {"style": "Caption"},
+  "lists": [
+    {"first_style": "NLF", "item_prefix": "NL", "last_style": "NLL", "numbering": "Decimal"}
+  ],
   "notes": {"styles": ["NTX", "NUL"], "id_prefix": "note-"},
+  "alt": [
+    {"obj": "25650 0", "alt": "Perspectives on the Global Past series logo."},
+    {"obj": "1692 0", "alt": "Knowledge Unlatched logo.", "confidence": 0.6},
+    {"obj": "1696 0", "alt": "Creative Commons license icons: Attribution, NonCommercial, NoDerivatives (CC BY-NC-ND)."},
+    {"obj": "25206 0", "alt": "Map of the Pacific World, western half: East and Southeast Asia, Russia, Japan, the Philippines, Indonesia, Papua New Guinea, Australia, New Zealand and the island groups of Micronesia, Melanesia and Polynesia, with a latitude and longitude grid and a key of country abbreviations."},
+    {"obj": "25207 0", "alt": "Map of the Pacific World, eastern half: Alaska, Canada, the United States, Mexico, Central and South America down to Chile, with Hawai‘i, French Polynesia, the Galápagos and Easter Island, a latitude and longitude grid, and a small inset showing the map projection."},
+    {"obj": "24612 0", "alt": "Map of the North Pacific titled 'Fukushima radioisotopes can track the routes and rates of migratory species.' Arrows show juvenile bluefin tuna born in 2011 in Japanese waters contaminated with cesium-134 from the Dai-ichi nuclear plant migrating across the Pacific to the California coast. Bluefin tuna born before the disaster lacked elevated cesium-134, and yellowfin tuna, which do not migrate, did not contain it."},
+    {"obj": "24616 0", "alt": "Map of the Pacific showing the maximum wave amplitudes of the Tohoku tsunami of March 11, 2011. Wave energy radiates from Japan across the whole ocean toward the Americas, Hawai‘i and the South Pacific islands, shaded by height in centimeters, with numbered buoy locations. NOAA Center for Tsunami Research."},
+    {"obj": "24623 0", "alt": "Map of the Pacific Ocean with white lines tracing the migrations of three sooty shearwaters. The tracks form a huge loop between breeding grounds around New Zealand in the south and feeding areas off Japan, Alaska and California in the north."},
+    {"obj": "1771 0", "alt": "Map of the Pacific Ocean showing diasporas of people, sweet potatoes, breadfruit, salmon and tuna. Triangles mark Polynesian outposts linking Hawai‘i, Rapa Nui and Aotearoa; arrows show the spread of sweet potato, of salmon, furs, sugar and labor around the Northwest Coast, Hawai‘i and China, and breadfruit encounters; symbols mark tuna fisheries, canneries and consumers."},
+    {"obj": "24100 0", "alt": "Photograph of shipping containers stacked on the dock at Pago Pago Harbor, American Samoa, with a hill behind."},
+    {"obj": "1774 0", "alt": "Engraving titled 'Across the Continent' of a Central Pacific Railroad train emerging from snow sheds in the Sierra Nevada mountains, with workers cheering by the track."},
+    {"obj": "23694 0", "alt": "Historic photograph of a dairy factory building in a cleared rural landscape, with horse-drawn carts carrying milk cans and a few people standing nearby."},
+    {"obj": "23705 0", "alt": "Studio photograph of Chew Chong, seated at the center, with his wife, children and grandchildren, c. 1903."},
+    {"obj": "1777 0", "alt": "Drawing of the Presidio of Monterey, a walled Spanish fort on open farmland with people at work in the foreground and ships in the bay, 1791–1792."},
+    {"obj": "23051 0", "alt": "Relief map of California showing Spanish missions, forts (presidios) and towns (pueblos) from 1769 to 1844, with the territories of Native peoples such as the Chumash, Miwok, Yokuts and Pomo labeled."},
+    {"obj": "23062 0", "alt": "Pen and ink drawing of a cattle and sheep roundup in front of a California mission, with a mounted vaquero driving the herd."},
+    {"obj": "1780 0", "alt": "Painting of a whale's tail smashing a whaleboat, throwing the whalemen and their oars into the air above a rough sea, with a ship in the distance."},
+    {"obj": "22980 0", "alt": "Daguerreotype portrait of Captain Amos Haskins, a Wampanoag man, in a jacket and high collar, from the 1850s."},
+    {"obj": "1783 0", "alt": "Japanese scroll painting of three American whalemen, one raising his hat and another holding a spyglass, beside a ship, with columns of Japanese text."},
+    {"obj": "25491 0", "alt": "Black-and-white photograph looking up at a coconut palm heavy with nuts, its fronds spreading across the frame, 1900."},
+    {"obj": "25324 0", "alt": "Photograph of a fruit-bearing coconut palm with a man climbing its trunk, on open ground with other palms behind, c. 1900."},
+    {"obj": "1785 0", "alt": "Map of the German plantation company's holdings at Mulifanua, Samoa, in 1900, showing long narrow plots divided into blocks, with panels labeled Le Utu Sao Vaa and Fagalepolu & Fatuosofia."},
+    {"obj": "21451 0", "alt": "Photograph of a carved stone with a face, identified as Rongo, the Māori god of kumara and cultivated plants."},
+    {"obj": "21464 0", "alt": "Engraving of missionaries seated before a house while islanders bring idols and lay them on the ground to be destroyed, with palms and mountains behind. The caption below quotes Isaiah 2:18."},
+    {"obj": "21609 0", "alt": "Photograph of Edwin Dun in riding clothes standing beside an imported saddled horse in a field in Hokkaido, 1878."},
+    {"obj": "21617 0", "alt": "Photograph of stacked logs in the foreground and the smokestacks and buildings of the Ōji paper factory in Tomakomai behind, 1900s."},
+    {"obj": "21621 0", "alt": "Early modern ink painting of three Ainu men paddling a wooden canoe on a river, with a fish catch in the boat and Japanese text at the right."},
+    {"obj": "1788 0", "alt": "Masthead of the Hawaiian-language newspaper Ka Nupepa Kuokoa, Honolulu, January 7, 1871, in ornate lettering with a decorative border."},
+    {"obj": "18294 0", "alt": "Close photograph of a woman's hands holding ripe red Kona coffee cherries over a bucket full of harvested cherries."},
+    {"obj": "18356 0", "alt": "Photograph from 1915 looking down from a hilltop over Maunalua, O‘ahu, to a wide shallow bay, with dry scrub land and tall poles in the foreground."},
+    {"obj": "18389 0", "alt": "Map of the Maunalua coast of O‘ahu showing Hawaiian place names (endonyms): valleys, fishing shrines, springs, fishing ponds, heiau, topographical features and other cultural sites, with a scale and an inset of O‘ahu."},
+    {"obj": "18425 0", "alt": "Map of the same Maunalua coast showing the later English-language place names (exonyms) of Hawai‘i Kai, such as Koko Head, Koko Marina, Toilet Bowl, Spitting Caves and Hawaii Kai Golf Course, with a scale and an inset of O‘ahu."},
+    {"obj": "18633 0", "alt": "Lithograph of two shorebirds standing on a muddy shore with reeds behind: a Latham's snipe at left and an Australian painted snipe at right."},
+    {"obj": "1706 0", "alt": "Perspectives on the Global Past series logo."},
+    {"obj": "26594 0", "alt": "Book cover: Migrant Ecologies, Environmental Histories of the Pacific World, edited by James Beattie, Ryan Tucker Jones, and Edward Dallam Melillo. Title and editors appear on a teal band across the middle of a cover of pale panels with small dark boat-like shapes and a landscape painting strip at the right."}
+  ],
   "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "Chapter and part titles do not appear as headings in the tag structure. Only the section headings inside chapters, the 'Notes' headings and 'Contents' are tagged as headings.",
-      "why": "A person should tag each chapter title (introduction, chapters 1–15, preface, about the contributors, index) as a second-level heading. The in-chapter section headings are currently second level and would then drop to third level.",
+      "what": "Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose first letter, and no chapter title heading was found.",
+      "why": "The outline currently goes from the book title straight to section headings. A person should check the chapter opening pages and add chapter-title headings. The section headings can then be moved down one level.",
       "topic": "Headings and Contents",
-      "pages": [14, 18, 28, 47, 64, 85, 103, 117, 134, 152, 171, 185, 202, 226, 246, 258, 274, 296, 302]
+      "pages": [18, 28, 47, 64, 85, 103, 117, 134, 152, 171, 185, 202, 226, 246, 258, 275]
     },
     {
-      "what": "Contents entries on the contents pages are tagged as links, not as a contents list.",
-      "why": "The entry structure was not clear enough to convert safely. A person should check the contents structure and its page links.",
+      "what": "The contents pages are not marked up as a contents list; the entries are plain links and paragraphs.",
+      "why": "A person should check the contents structure and make each entry a contents item.",
       "topic": "Headings and Contents",
       "pages": [8, 9]
     },
     {
-      "what": "Chapter openings use large initial capitals that are split from the first word, so the text reads 'ompared', 'n 1994', 'he above' and similar.",
-      "why": "The first letter is a separate piece of text, so screen readers will say the first words wrongly.",
+      "what": "The first letter of each chapter's opening paragraph is separate from the rest of the word (a split drop cap, e.g. 'n 1994' for 'In 1994'). Extra spaces also appear inside many words in the running text (e.g. 'Eu ro pean', 'Rus sia').",
+      "why": "A screen reader will read the broken words. A person should repair the drop caps and word spacing in the source file.",
       "topic": "OCR and Text",
-      "pages": [14, 18, 28, 47, 64, 85, 103, 117, 134, 152, 171, 185, 202, 226, 246, 258, 274]
+      "pages": [14, 18, 28, 47, 64, 85, 103, 117, 134, 152, 171, 185, 202, 226, 246, 258, 275]
     },
     {
-      "what": "Index entries are garbled: page numbers have separated from their terms, leaving stray commas and dashes ('activism, anti-war, , – 245249252').",
-      "why": "The index text layer needs to be repaired by a person so each term is read with its page numbers.",
+      "what": "Index text is garbled: page numbers are separated from their entries and appear in the wrong order, and some entries run together.",
+      "why": "The index cannot be read reliably in the current text layer. A person should rebuild it from the source file.",
       "topic": "OCR and Text",
-      "pages": [302, 315]
+      "page_range": [302, 315]
     },
     {
-      "what": "Table 11.1 runs over two pages. The '(Continued)' heading, the repeated column heads and some cells are tagged as separate pieces that the reading order places after the index.",
-      "why": "A person must check that the continuation on the second page is read as part of the same table, and that the empty spacer columns do not confuse the cell structure.",
+      "what": "Table 11.1 continues on the next page, but its repeated column headings ('(Continued)', 'First', 'Current Use') sit in separate elements outside the table. These elements are read after the index.",
+      "why": "A person should check the table continuation and reading order for these two pages.",
       "topic": "Tables and Lists",
       "pages": [210, 211]
     }
   ],
-  "notes_for_reviewer": "The publisher's H1 style is used for in-chapter section headings, so it is mapped to level 2 to avoid skipping levels. The book title on the title page is the only H1. If chapter titles are later tagged as level 2, change this style to level 3. The repeated-lines hits (THE, AND, ariki) are words in headings, not running heads, so nothing was made an artifact. There are no unowned-content or machine-check findings to act on. Alt text containing stray NUL characters was replaced. The pages with the series logo and the open-access logos have their alt text written from the surrounding text. The text of the first logo on the copyright page could not be checked, since no image was supplied. The language was changed from en-GB to en-US because the book uses American spelling."
+  "notes_for_reviewer": "Section headings (previously H1) are now H2 under a single H1 book title; chapter titles are untagged (see deferral). 'NOTES' headings are H2. The title-page subtitle stays a plain paragraph. Alt text for the page 5 logo (no image attached) is a best guess (Knowledge Unlatched). No running heads or page numbers were identified as separate tagged lines, so no artifact rules were added. Notes styles (numbered endnotes and unnumbered chapter notes) are mapped to Note elements."
 }
 ```

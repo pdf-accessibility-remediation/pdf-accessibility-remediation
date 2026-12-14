@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 14, 2026, at 4:58 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v16 (ce77f5e441d919e4) · AI cost $0.230 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 14, 2026, at 8:13 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.3s · audit 111.6s · reuse saved reply 1.7s · apply 211.9s · verify 170.5s · total 497.0s
+Time: intake 1.0s · audit 41.9s · reuse saved reply 1.5s · apply 76.6s · verify 66.2s · total 187.2s
 
 ## Overview
 
@@ -24,8 +24,8 @@ Time: intake 1.3s · audit 111.6s · reuse saved reply 1.7s · apply 211.9s · v
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 9 (3 deferred by the AI · 1 deferred by the executor · 5 CHECK rows)  
-**AI decisions:** 65 in the work order, applied without review by a person  
+**Needs a person:** 8 (2 deferred by the AI · 1 deferred by the executor · 5 CHECK rows)  
+**AI decisions:** 63 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 8 · figures moved to their page 7 · empty tags removed 7 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · tag-tree index entries 1 · pages given tab order 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (3,172 checks) → 1 after (2 checks) · 0 newly failing
 
@@ -38,7 +38,7 @@ Automated checks are evidence, not sign-off.
 | Empty tags left in the tag tree: 1 empty tag (page: not on this tag) | see §12 | [§12](#12-empty-tags-7-removed-1-kept) |
 | 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§11](#11-links-whose-description-was-only-a-url-9-and-1-address-that-looks-broken) |
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 2 checks) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
-| … and 4 more | | §16, §17 |
+| … and 3 more | | §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -96,7 +96,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 
 Pages with nothing tagged and nothing marked as decoration that hold a drawing (a full-page map, plate or cover). Each page was wrapped whole in one Figure; nothing on it was changed or removed.
 
-- PDF 1 (printed COVER): read first in the document. Alt text from the AI: "Front cover of Moral Foods: The Construction of Nutrition and Health in Modern Asia, edited by Angela Ki Che Leung and Melissa L. Caldwell. On a dark background, one photograph shows green rice stalks with grains and another shows a bowl of white cooked rice sprinkled with seeds. The title appears in large yellow-green capitals."
+- PDF 1 (printed COVER): read first in the document. Alt text from the AI: "Book cover. Photographs of a green rice plant in a field and a bowl of cooked white rice sprinkled with seeds, on a dark background. Title: Moral Foods: The Construction of Nutrition and Health in Modern Asia. Edited by Angela Ki Che Leung and Melissa L. Caldwell."
 
 ### 2. Text the Original Left Outside the Tags (1 page)
 
@@ -108,13 +108,13 @@ Text with no tags at all, on pages where nothing else is tagged (often a page ad
 
 | Page | Before | After |
 |---|---|---|
-| PDF 106 (printed 93) | Map of China in the 1940s showing Japanese-occupied areas. Source: GIS Center, Academia Sinica, Taipei, Taiwan. | Map of China in the 1940s. Japanese-occupied areas are shaded gray across the northeast and the east coast, including the area around Shanghai. Korea and Taiwan are marked as Japanese colonies, and territories under western powers are marked along the southern borders. Chongqing, the wartime capital, is boxed in the southwest. The legend marks railroads, Great Walls, and lakes and rivers. |
-| PDF 155 (printed 142) | Annual consumption (per capita) of rice, wheat, and barley in South Korea, 1970–2016. Drawn by the author, based on the statistics from “Grain Consumption, per Capita, per Year, 1963–2016,” Korean Statistical Information Service, http://kosis.kr. | Line chart of annual per capita consumption of rice, wheat, and barley in South Korea, 1970–2016. Rice falls steadily from 136.4 to 71.2. Wheat stays roughly level, between about 26 and 35, ending at 35.0. Barley drops from 37.3 to nearly nothing, 1.3 by the end. |
-| PDF 202 (printed 189) | “Central Market, Hong Kong; Retail Stores, Ground Floor,” 1895. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (28). | Historical photograph of the upper floor of Central Market, Hong Kong, 1895. A long, empty hall under a timber-trussed roof has rows of wooden stall partitions and benches on both sides of a central aisle. |
-| PDF 204 (printed 191) | “Cattle Slaughter House Interior, Hong Kong,” 1894. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (23). | Historical photograph of the interior of the cattle slaughterhouse in Hong Kong, 1894. A large, empty hall has a wet concrete floor, timber roof beams, iron columns, and winch machinery along the walls. |
-| PDF 276 (printed 263) | The Chinese Food Pagoda, 2016. The left side of the pagoda’s second-highest tier represents dairy products. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | The Chinese Food Pagoda (2016), an illustrated five-tier pagoda of recommended foods. From the base up: grains and tubers; vegetables and fruit; fish, meat and eggs; dairy and soy products, with dairy on the left of the second-highest tier; and oil and salt at the top. A jogger and a glass of water at the side are labeled 6,000 steps a day. |
-| PDF 286 (printed 273) | The Food Guide Pyramid of the United States Department of Agriculture, 1992. Dairy products are located on the left-hand side of the second-highest tier, just as in the later Chinese food pagoda. Courtesy of the U.S. Department of Agriculture. | The US Department of Agriculture Food Guide Pyramid, 1992, titled A Guide to Daily Food Choices. The base is the bread, cereal, rice and pasta group (6–11 servings). Above it are vegetables (3–5) and fruit (2–4), then milk, yogurt and cheese (2–3) beside meat, poultry, fish, beans, eggs and nuts (2–3). The tip is fats, oils and sweets, to be used sparingly. Dairy sits on the left of the second-highest tier. |
-| PDF 293 (printed 280) | 2016 Balanced Diet Plate for Chinese. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | The 2016 Balanced Diet Plate for Chinese, with Chinese labels. A round plate is divided into four sections for grains and tubers, fish, meat, eggs and beans, vegetables, and fruit. A cup of milk, chopsticks and a spoon sit beside the plate. |
+| PDF 106 (printed 93) | Map of China in the 1940s showing Japanese-occupied areas. Source: GIS Center, Academia Sinica, Taipei, Taiwan. | Map of China in the 1940s showing the areas occupied by Japan. The Japanese-occupied areas are shaded gray along the northeast and the east coast, including the region around Shanghai. The rest of the country is under Chinese rule, with Chongqing marked in the southwest. Korea and Taiwan (Formosa) are shown as Japanese colonies. The map also marks railroads, Great Walls, lakes and rivers. |
+| PDF 155 (printed 142) | Annual consumption (per capita) of rice, wheat, and barley in South Korea, 1970–2016. Drawn by the author, based on the statistics from “Grain Consumption, per Capita, per Year, 1963–2016,” Korean Statistical Information Service, http://kosis.kr. | Line chart of annual per capita consumption of rice, wheat and barley in South Korea, 1970–2016. Rice falls steadily from 136.4 to 71.2. Wheat stays almost level, between about 26 and 35. Barley drops from 37.3 to under 3 by the late 1980s and ends at 1.3. |
+| PDF 202 (printed 189) | “Central Market, Hong Kong; Retail Stores, Ground Floor,” 1895. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (28). | Photograph from 1895 of the upper floor of the Central Market in Hong Kong: a long, empty hall under a high timber-trussed roof, with rows of wooden stalls and benches along both sides. |
+| PDF 204 (printed 191) | “Cattle Slaughter House Interior, Hong Kong,” 1894. The National Archives of the UK (TNA): Public Record Office (PRO), Kew, Colonial Office Records (CO), Series 1069/446 (23). | Photograph from 1894 of the interior of the cattle slaughterhouse in Hong Kong: an empty hall with a wet concrete floor, iron columns, roof trusses, winching machinery and stalls along the walls. |
+| PDF 276 (printed 263) | The Chinese Food Pagoda, 2016. The left side of the pagoda’s second-highest tier represents dairy products. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | The Chinese Food Pagoda, 2016: a five-tier pagoda-shaped food guide. Foods are shown in tiers, with dairy products on the left of the second-highest tier, then meat, fish and eggs, then vegetables and fruit, and grains at the base. A runner and a glass of water are shown beside it, with a note to take 6,000 steps a day. |
+| PDF 286 (printed 273) | The Food Guide Pyramid of the United States Department of Agriculture, 1992. Dairy products are located on the left-hand side of the second-highest tier, just as in the later Chinese food pagoda. Courtesy of the U.S. Department of Agriculture. | The 1992 Food Guide Pyramid of the US Department of Agriculture, titled 'A Guide to Daily Food Choices'. Fats, oils and sweets form the tip, to be used sparingly. Below are the milk, yogurt and cheese group (2–3 servings) beside the meat, poultry, fish, beans, eggs and nuts group (2–3 servings). Then come vegetables (3–5 servings) beside fruit (2–4 servings). The bread, cereal, rice and pasta group (6–11 servings) forms the base. |
+| PDF 293 (printed 280) | 2016 Balanced Diet Plate for Chinese. Used with permission from Chinese Nutrition Society, 2016 Dietary Guideline for Chinese (Zhongguo jumin shanshi zhinan 2016) (Beijing: People’s Medical Publishing House, 2016). | The 2016 Balanced Diet Plate for Chinese: a round plate divided into four sections for grains and tubers (largest), vegetables, fish, meat, eggs and beans, and fruit. A cup of milk, chopsticks and a spoon sit beside the plate. |
 
 ### 4. Headings
 
@@ -122,25 +122,25 @@ Heading levels by style (as applied):
 
 | Style | Level | How | Elements |
 |---|---|---|---:|
-| TPT | H1 | RoleMap | 1 |
 | TPHT | P | RoleMap | 2 |
 | TPST | P | RoleMap | 1 |
 | FMH | H2 | RoleMap | 2 |
-| CT | H2 | RoleMap | 13 |
-| CST | H2 | RoleMap | 13 |
+| BMH | H2 | RoleMap | 4 |
 | PN | H2 | RoleMap | 3 |
 | PT | H2 | RoleMap | 3 |
-| BMH | H2 | RoleMap | 4 |
+| CT | H2 | RoleMap | 13 |
+| CST | H2 | RoleMap | 13 |
 | _H1_ | H3 | RoleMap | 63 |
 | ENH | H3 | RoleMap | 13 |
 | H2 | H4 | retype (standard tag) | 8 |
 
-Merged: `PN` into the next `PT`; `CST` into the prev `CT`
+Merged: `PN` into the next `PT`; `CT` into the next `CST`
 
 Spoken text set by the AI (should match what is printed):
 
 | Page | Text |
 |---|---|
+| PDF 6 (printed v) | Acknowledgments ix |
 | PDF 14 (printed 1) | Introduction Food and Health: Fortification and Modern Asian State Making |
 | PDF 34 (printed 21) | Part I GOOD FOODS |
 | PDF 36 (printed 23) | 1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia |
@@ -166,13 +166,10 @@ Pages: PDF 5 (printed iv)
 
 ### 6. Hidden from Screen Readers (artifacts)
 
-- "running head Contents": text matching `(?:vi{1,2} )?Contents(?: vi{1,2})?|vi{1,2}` on PDF 7–8 (printed vi–vii)
-- "running head Introduction": text matching `2 Introduction|Caldwell and Leung 3|Introduction|Caldwell and Leung|2|3` on PDF 15–16 (printed 2–3)
-- "running head Index": text matching `336 Index|Index 337|Index|336|337` on PDF 349–350 (printed 336–337)
-- "folio": text matching `v` on PDF 6 (printed v)
-- "folio": text matching `1` on PDF 14 (printed 1)
-- "folio": text matching `66` on PDF 79 (printed 66)
-- "folio": text matching `335` on PDF 348 (printed 335)
+- "running head, contents pages": text matching `(?:vi|vii) ?Contents|Contents ?(?:vi|vii)|Contents|vii|vi` on PDF 7–8 (printed vi–vii)
+- "running head, introduction pages": text matching `2 ?Introduction|Caldwell and Leung ?3|Introduction|Caldwell and Leung|2|3` on PDF 15–16 (printed 2–3)
+- "running head, index pages": text matching `336 ?Index|Index ?337|Index|336|337` on PDF 349–350 (printed 336–337)
+- "page numbers at foot of opening pages": text matching `v|1|66|335` on PDF 6–348 (printed v–335)
 
 ### 7. Reading Order Changes
 
@@ -196,10 +193,11 @@ Drawn content that is neither tagged nor marked as decoration (content reused on
 
 - PDF 5 (printed iv): 2 image
 
-### 10. Spoken Text (ActualText) Checked Against the Print (16 accepted with differences, 0 rejected)
+### 10. Spoken Text (ActualText) Checked Against the Print (17 accepted with differences, 0 rejected)
 
 A spoken text may differ from the printed characters only in spacing, letter case and line-end hyphens (sponsor rule 1). Accepted ones that differ are listed so a person can listen to them; rejected ones added or changed words or punctuation.
 
+- Accepted, PDF 6 (printed v): printed "Acknowl edgments ix" → spoken "Acknowledgments ix". Applied to “Acknowl edgments” only.
 - Accepted, PDF 14 (printed 1): printed "Introduction Food and Health: Fortification and Modern Asian State Making" → spoken "Introduction Food and Health: Fortification and Modern Asian State Making". A space is added after “Introduction”.
 - Accepted, PDF 34 (printed 21): printed "Part I GOOD FOODS" → spoken "Part I GOOD FOODS". A space is added after “Part I”.
 - Accepted, PDF 36 (printed 23): printed "1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia" → spoken "1 Health, Wealth, and Solidarity Rice as Self in Japan and Malaysia". A space is added after “and Solidarity”.
@@ -268,11 +266,10 @@ Each item is something to look at, not a proven failure.
 
 ### 16. Deferred by the AI
 
-- **The copyright and cataloging-in-publication text on this page is not tagged and no tag is attached to it.**: It is real content (copyright notice, Library of Congress data), so it must be tagged as text by a person and not hidden. [PDF 5 (printed iv)]
-- **Pages with no tagged text, which look blank (PDF 9, 13, 33, 35, 123, 213 and 357–361).**: Confirm they are blank pages (or part-title versos) and not missing content. [PDF 9 (printed viii), PDF 13 (printed xii), PDF 33 (printed 20), PDF 35 (printed 22), PDF 123 (printed 110), PDF 213 (printed 200), PDF 357 (printed 344), PDF 358 (printed 345), PDF 359 (printed 346), PDF 360 (printed 347), PDF 361 (printed 348)]
-- **The first letter of each chapter's opening paragraph is missing from the text (e.g. "n today’s world" for "In today’s world"), probably a drop capital separated from its paragraph.**: A screen reader will read the paragraph without its first letter. A person must check how the drop capitals are tagged. [PDF 14 (printed 1), PDF 36 (printed 23), PDF 60 (printed 47), PDF 79 (printed 66), PDF 102 (printed 89), PDF 124 (printed 111), PDF 143 (printed 130), PDF 163 (printed 150), PDF 186 (printed 173), PDF 214 (printed 201), PDF 234 (printed 221), PDF 254 (printed 241), PDF 275 (printed 262)]
+- **The copyright and cataloguing-in-publication page has no tagging, so its text is not available to screen readers. Pages 357–361 also show no tagged text and should be confirmed blank.**: Real text cannot be tagged by this work order; a person must tag the copyright page (or check the trailing pages). [PDF 5 (printed iv), PDF 357 (printed 344), PDF 358 (printed 345), PDF 359 (printed 346), PDF 360 (printed 347), PDF 361 (printed 348)]
+- **The two-column index appears to be read straight across the columns instead of down each column.**: The first lines of these pages run entries from both columns together. A person should check the reading order in Acrobat. [PDF 351–356 (printed 338–343)]
 
-Reviewer note from the AI: Heading outline: the book title (title page) is H1. Part titles, chapter titles, and front and back matter titles are H2. Section headings are H3 and the smaller bold subsections are H4. The chapter-end Notes headings are H3. The half-title and series-title lines are demoted to paragraphs. Part labels are merged into their part titles, and chapter subtitles into their chapter titles. Running heads and folios appear only on a few pages in the digest and are marked as artifacts. Endnote paragraphs become Notes, and the contents entries are tagged as a TOC. Endnotes are spread per chapter, so no single notes page range is given in the sections list.
+Reviewer note from the AI: Heading plan: the book title is the only H1. Parts, chapters and front/back-matter titles are H2 (Part numbers are merged into part names, and chapter numbers and titles into their subtitles). Sections are H3, subsections H4, and 'Notes' headings H3. The half-title and subtitle lines are demoted to paragraphs. The running heads and folios still tagged on a few pages are made artifacts; the other pages' running heads were not tagged. Endnote paragraphs are typed as notes. The Chinese-language figure labels and the CJK glossary and bibliography text are left to the language step.
 
 ### 17. Deferred by the Executor
 
@@ -291,16 +288,15 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 |---|---:|
 | document: marked as tagged | 1 |
 | leftover text: untagged text on a page with no tags, tagged as paragraphs | 20 |
-| artifact: "folio" | 4 |
-| artifact: "running head Contents" | 5 |
-| artifact: "running head Introduction" | 5 |
-| artifact: "running head Index" | 4 |
+| artifact: "page numbers at foot of opening pages" | 4 |
+| artifact: "running head, contents pages" | 5 |
+| artifact: "running head, introduction pages" | 5 |
+| artifact: "running head, index pages" | 4 |
 | document: title | 1 |
 | document: DisplayDocTitle | 1 |
 | document: /Lang | 1 |
 | heading: RoleMap level | 10 |
-| heading: merged into next | 3 |
-| heading: merged into prev | 13 |
+| heading: merged into next | 16 |
 | heading: standard tag H2 → H4 (retyped) | 8 |
 | figure: alt text | 7 |
 | figure: caption tied (figure moved out of its paragraph) | 7 |
@@ -323,8 +319,8 @@ Runs of Hangul tagged Korean by the fixed rule: 150
 | figure: alt text from the work order (page figure) | 1 |
 | structure: empty tag removed (proven empty) | 7 |
 | artifact: untagged path with no content (rule, border, line) | 12 |
+| spoken text: placed on the corrected words | 17 |
 | hyphens: word joined across a line end (spoken text) | 1556 |
-| spoken text: placed on the corrected words | 16 |
 | split words: word joined inside a line (spoken text) | 1 |
 | back matter: bibliography entry tagged BibEntry | 664 |
 | back matter: index wrapped in Index | 1 |

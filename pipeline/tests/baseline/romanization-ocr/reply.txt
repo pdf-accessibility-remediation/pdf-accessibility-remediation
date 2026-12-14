@@ -4,104 +4,8 @@
   "sections": {
     "toc_pages": [7, 8]
   },
-  "document": {
-    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations",
-    "lang": "en-US",
-    "display_doc_title": true
-  },
-  "retype": [
-    {"obj": "76 0", "type": "P", "why": "half-title page repeats the book title"},
-    {"obj": "86 0", "type": "P", "why": "author name on title page"},
-    {"obj": "92 0", "type": "P", "why": "publisher name on the copyright page"},
-    {"obj": "93 0", "type": "P", "why": "open access notice, not a section heading"},
-    {"obj": "105 0", "type": "H2", "why": "front matter title"},
-    {"obj": "110 0", "type": "P", "why": "contents entry, not a heading"},
-    {"obj": "112 0", "type": "P", "why": "contents entry, not a heading"},
-    {"obj": "123 0", "type": "H2", "why": "front matter title"},
-    {"obj": "129 0", "type": "H2", "why": "part title"},
-    {"obj": "130 0", "type": "P", "why": "repeat of the part title in capitals"},
-    {"obj": "143 0", "type": "H3"},
-    {"obj": "165 0", "type": "P", "why": "running head tagged as a heading"},
-    {"obj": "179 0", "type": "H4"},
-    {"obj": "181 0", "type": "P", "why": "stray OCR text"},
-    {"obj": "255 0", "type": "H3"},
-    {"obj": "262 0", "type": "H3"},
-    {"obj": "271 0", "type": "H3"},
-    {"obj": "295 0", "type": "H2", "why": "part title"},
-    {"obj": "296 0", "type": "P", "why": "repeat of the part title in capitals"},
-    {"obj": "298 0", "type": "H3"},
-    {"obj": "300 0", "type": "H4"},
-    {"obj": "302 0", "type": "H4"},
-    {"obj": "313 0", "type": "H3"},
-    {"obj": "335 0", "type": "P", "why": "page number tagged as a heading"},
-    {"obj": "364 0", "type": "P", "why": "table letters, not a heading"},
-    {"obj": "367 0", "type": "P", "why": "table letter, not a heading"},
-    {"obj": "477 0", "type": "H4", "why": "subsection heading"},
-    {"obj": "478 0", "type": "P", "why": "body paragraph tagged as a heading"},
-    {"obj": "482 0", "type": "H3"},
-    {"obj": "506 0", "type": "H3"},
-    {"obj": "523 0", "type": "H3"}
-  ],
-  "flatten": [
-    {"obj": "2069 0", "why": "page-number column of the contents, not a list"},
-    {"obj": "2439 0", "why": "page-number column of the contents, not a list"},
-    {"obj": "2441 0", "why": "page-number column of the contents, not a list"},
-    {"obj": "2443 0", "why": "page-number column of the contents, not a list"},
-    {"obj": "155 0", "why": "syllable table rows, not a list"},
-    {"obj": "160 0", "why": "syllable table rows, not a list"},
-    {"obj": "167 0", "why": "syllable table rows, not a list"},
-    {"obj": "2104 0", "why": "syllable table rows, not a list"},
-    {"obj": "168 0", "why": "syllable table rows, not a list"},
-    {"obj": "177 0", "why": "syllable table rows, not a list"},
-    {"obj": "178 0", "why": "syllable table rows, not a list"},
-    {"obj": "484 0", "why": "syllable word list, not a list"},
-    {"obj": "2448 0", "why": "table column text, not a list"},
-    {"obj": "2450 0", "why": "table column text, not a list"},
-    {"obj": "2452 0", "why": "table column text, not a list"},
-    {"obj": "192 0", "why": "exercise row, not a list"},
-    {"obj": "194 0", "why": "exercise rows, not a list"},
-    {"obj": "2111 0", "why": "exercise rows, not a list"},
-    {"obj": "249 0", "why": "exercise grid, not a list"},
-    {"obj": "251 0", "why": "exercise grid, not a list"},
-    {"obj": "254 0", "why": "exercise grid, not a list"},
-    {"obj": "264 0", "why": "exercise grid, not a list"},
-    {"obj": "269 0", "why": "exercise grid, not a list"},
-    {"obj": "2125 0", "why": "exercise grid, not a list"},
-    {"obj": "2131 0", "why": "exercise grid, not a list"},
-    {"obj": "2137 0", "why": "exercise grid, not a list"},
-    {"obj": "289 0", "why": "exercise grid, not a list"},
-    {"obj": "2149 0", "why": "exercise grid, not a list"},
-    {"obj": "292 0", "why": "exercise grid, not a list"},
-    {"obj": "373 0", "why": "exercise rows, not a list"},
-    {"obj": "380 0", "why": "exercise rows, not a list"},
-    {"obj": "384 0", "why": "exercise rows, not a list"},
-    {"obj": "463 0", "why": "exercise rows, not a list"},
-    {"obj": "466 0", "why": "exercise rows, not a list"},
-    {"obj": "468 0", "why": "exercise rows, not a list"},
-    {"obj": "501 0", "why": "exercise rows, not a list"},
-    {"obj": "504 0", "why": "exercise rows, not a list"},
-    {"obj": "509 0", "why": "exercise rows, not a list"},
-    {"obj": "515 0", "why": "exercise rows, not a list"},
-    {"obj": "518 0", "why": "exercise rows, not a list"},
-    {"obj": "529 0", "why": "answer rows, not a list"},
-    {"obj": "2221 0", "why": "answer rows, not a list"},
-    {"obj": "2222 0", "why": "answer rows, not a list"},
-    {"obj": "2231 0", "why": "answer rows, not a list"},
-    {"obj": "2232 0", "why": "answer rows, not a list"},
-    {"obj": "549 0", "why": "answer rows, not a list"},
-    {"obj": "2239 0", "why": "answer rows, not a list"},
-    {"obj": "556 0", "why": "answer rows, not a list"},
-    {"obj": "560 0", "why": "answer rows, not a list"}
-  ],
-  "tables": [
-    {"obj": "324 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "325 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "326 0", "header_rows": 1, "header_cols": 1},
-    {"obj": "327 0", "header_rows": 1, "header_cols": 1}
-  ],
   "artifacts": {
     "elements": [
-      {"obj": "68 0", "type": "Layout", "label": "cover page scan"},
       {"obj": "75 0", "type": "Layout", "label": "page scan"},
       {"obj": "77 0", "type": "Layout", "label": "page scan"},
       {"obj": "81 0", "type": "Layout", "label": "blank page scan"},
@@ -152,63 +56,115 @@
       {"obj": "564 0", "type": "Layout", "label": "page scan"}
     ],
     "text_rules": [
-      {"label": "running head (Yale/Pinyin)", "pages": [11, 26], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head (Pinyin/Wade-Giles)", "pages": [29, 49], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head (book title)", "pages": [12, 48], "regex": "Chinese Romanization Self-Study Guide", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "running head (Contents)", "pages": [8, 8], "regex": "Contents", "band": "top", "type": "Pagination", "subtype": "Header"},
-      {"label": "page number", "pages": [7, 49], "regex": "(\\d+|[ivx]+)", "band": "bottom", "type": "Pagination", "subtype": "Footer"}
+      {"label": "running head (Yale/Pinyin part)", "pages": [11, 26], "regex": "Comparison of Yale and Pinyin Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head (book title)", "pages": [12, 48], "regex": "Chinese Romanization Self-Study Guide", "band": "any", "type": "Pagination", "subtype": "Header"},
+      {"label": "running head (Pinyin/Wade-Giles part)", "pages": [29, 49], "regex": "Comparison of Pinyin and Wade-Giles Romanizations", "band": "any", "type": "Pagination", "subtype": "Header"}
     ]
   },
+  "document": {
+    "title": "Chinese Romanization Self-Study Guide: Comparison of Yale and Pinyin Romanizations; Comparison of Pinyin and Wade-Giles Romanizations",
+    "lang": "en-US",
+    "display_doc_title": true
+  },
+  "retype": [
+    {"obj": "76 0", "type": "P", "why": "half-title repeat of book title"},
+    {"obj": "86 0", "type": "P", "why": "author name on title page"},
+    {"obj": "92 0", "type": "P", "why": "publisher name on copyright page"},
+    {"obj": "93 0", "type": "P", "why": "open access label"},
+    {"obj": "105 0", "type": "H2"},
+    {"obj": "110 0", "type": "P", "why": "contents entry"},
+    {"obj": "112 0", "type": "P", "why": "contents entry"},
+    {"obj": "123 0", "type": "H2"},
+    {"obj": "130 0", "type": "P", "why": "repeat of the part title just above"},
+    {"obj": "143 0", "type": "H3"},
+    {"obj": "165 0", "type": "P", "why": "running head"},
+    {"obj": "179 0", "type": "H4"},
+    {"obj": "181 0", "type": "P", "why": "OCR fragment"},
+    {"obj": "255 0", "type": "H3"},
+    {"obj": "262 0", "type": "H3"},
+    {"obj": "271 0", "type": "H3"},
+    {"obj": "295 0", "type": "H2"},
+    {"obj": "296 0", "type": "P", "why": "repeat of the part title just above"},
+    {"obj": "298 0", "type": "H3"},
+    {"obj": "300 0", "type": "H4"},
+    {"obj": "302 0", "type": "H4"},
+    {"obj": "313 0", "type": "H3"},
+    {"obj": "335 0", "type": "P", "why": "page number"},
+    {"obj": "364 0", "type": "P", "why": "table letters, not a heading"},
+    {"obj": "367 0", "type": "P", "why": "table letter, not a heading"},
+    {"obj": "477 0", "type": "H4"},
+    {"obj": "478 0", "type": "P", "why": "body paragraph"},
+    {"obj": "482 0", "type": "H3"},
+    {"obj": "506 0", "type": "H3"},
+    {"obj": "523 0", "type": "H3"}
+  ],
+  "flatten": [
+    {"obj": "155 0", "why": "rows of a syllable chart, not a list"},
+    {"obj": "160 0", "why": "rows of a syllable chart, not a list"},
+    {"obj": "167 0", "why": "rows of a syllable chart, not a list"},
+    {"obj": "2104 0", "why": "rows of a syllable chart, not a list"},
+    {"obj": "168 0", "why": "rows of a syllable chart, not a list"},
+    {"obj": "177 0", "why": "rows of a syllable chart, not a list"},
+    {"obj": "178 0", "why": "rows of a syllable chart, not a list"},
+    {"obj": "484 0", "why": "rows of a syllable chart, not a list"}
+  ],
+  "tables": [
+    {"obj": "324 0", "header_rows": 1, "header_cols": 1},
+    {"obj": "325 0", "header_rows": 1, "header_cols": 1},
+    {"obj": "326 0", "header_rows": 1, "header_cols": 1},
+    {"obj": "327 0", "header_rows": 1, "header_cols": 1}
+  ],
   "alt": [
-    {"obj": "567 0", "alt": "University of Hawai\u02bbi Press logo"},
-    {"obj": "89 0", "alt": "University of Hawai\u02bbi Press logo"},
-    {"obj": "474 0", "alt": "Wade-Giles example hao4-ma3-erh, with raised tone numbers after each syllable"},
-    {"obj": "476 0", "alt": "Wade-Giles example sh\u00eang1-\u00earh, with a raised tone number after sh\u00eang"}
+    {"obj": "68 0", "alt": "Front cover: a tan upper panel with the green University of Hawaiʻi Press logo and the author's name, above a black panel carrying the book's title and subtitles in white lettering."},
+    {"obj": "567 0", "alt": "Hawaiʻi Press logo"},
+    {"obj": "89 0", "alt": "Hawaiʻi Press logo"},
+    {"obj": "474 0", "alt": "hao4-ma3-erh, a Wade-Giles word with superscript tone numbers, shown as a small inline image"},
+    {"obj": "476 0", "alt": "shêng1-êrh, a Wade-Giles word with a superscript tone number, shown as a small inline image"}
   ],
   "ocr_words": {
-    "3": "k\u2019\u00ea",
-    "5": "sy\u016bn",
-    "11": "sy\u016bng",
-    "15": "EXERCISES\u2021",
-    "16": "\u00fcan",
-    "17": "\u00fce",
-    "18": "\u00fcn",
-    "23": "b\u01d0",
-    "24": "m\u01d0",
-    "30": "l\u01dcy\u00e8zi"
+    "3": "k'ê",
+    "5": "syūn",
+    "11": "syūng",
+    "16": "üan",
+    "17": "üe",
+    "18": "ün",
+    "23": "bǐ",
+    "24": "mǐ",
+    "30": "lǜyèzi"
   },
+  "remove_empty_containers": true,
   "deferrals": [
     {
-      "what": "Poor text layer throughout the book",
-      "why": "The book is page scans with an automatic text layer. Tone marks, diacritics, overlines and exercise blanks in the romanization examples are often misread or lost, and the cover text is split into fragments. Pages 13, 14, 15, 19, 32, 39, 47 and 48 are worst. The text needs proofreading against the scans.",
-      "topic": "OCR and Text",
-      "pages": [1, 13, 14, 15, 19, 32, 39, 47, 48]
-    },
-    {
-      "what": "Syllable tables and exercise grids are not real tables or lists",
-      "why": "The syllable charts on PDF 12\u201314 (printed 12\u201314) are not tagged as tables. The four tables on PDF 29 (printed 29) have each column's text collapsed into one cell. Many exercise and answer grids are tagged as lists, and not all could be corrected automatically. A person should rebuild these tables and check the remaining lists.",
-      "topic": "Tables and Lists",
-      "pages": [12, 13, 14, 29, 15, 16, 21, 22, 23, 24, 25, 26]
-    },
-    {
-      "what": "Contents pages are not marked up as a table of contents",
-      "why": "The contents on PDF 7\u20138 (printed 7\u20138) is tagged as nested lists with page numbers split into separate lists, so entries and page numbers are not paired. It needs rebuilding as a contents list.",
+      "what": "Contents pages are tagged as nested lists and headings rather than as a table of contents",
+      "why": "Entries, page numbers and indented sub-entries are split across several lists, and the second contents page continues the first. A person should rebuild the contents structure.",
       "topic": "Headings and Contents",
       "pages": [7, 8]
     },
     {
-      "what": "Sub-section headings are not tagged as headings",
-      "why": "Several sub-section titles such as \"C. Finals\", \"D. Terminal r-suffix\" and \"A. Identical Features\" sit inside list items or plain paragraphs rather than heading tags, for example on PDF 11, 28 and 30. Check the heading outline against the printed book.",
-      "topic": "Headings and Contents",
-      "pages": [10, 11, 14, 16, 27, 28, 30, 33, 40]
+      "what": "Exercise word lists and answer lists are tagged as numbered lists whose items are rows of syllables, with lettered column headings",
+      "why": "They read more like tables than lists and may be split or merged wrongly. A person should check them and decide whether they should be tables.",
+      "topic": "Tables and Lists",
+      "page_range": [12, 48]
     },
     {
-      "what": "Images and symbols inside running text on PDF 40",
-      "why": "PDF 40 (printed 31) has a Chinese character printed as an untagged image in the sentence about \"-erh\", and the two small word images were given short descriptions. A person should check them against the page.",
-      "topic": "Figures and Alt Text",
-      "pages": [40]
+      "what": "Syllable tables on this page are tagged with only two cells per row, so a whole row of syllables sits in one cell",
+      "why": "Header rows and columns are marked, but the cells were not split into individual syllables. A person should check the table structure.",
+      "topic": "Tables and Lists",
+      "pages": [29]
+    },
+    {
+      "what": "The text layer comes from OCR and is poor on pages with tone marks, superscript tone numbers, umlauts and exercise blanks",
+      "why": "Romanized syllables are often misread (for example, ü and tone-marked vowels). A person should proof the text, especially the exercise pages.",
+      "topic": "OCR and Text",
+      "pages": [13, 14, 15, 19, 32, 39, 47, 48]
+    },
+    {
+      "what": "Printed page numbers at the foot of each page are tagged as ordinary text",
+      "why": "They could not be hidden safely because many other short number-only text pieces on these pages are real content (tone numbers, exercise numbers).",
+      "topic": "Page Furniture",
+      "page_range": [9, 49]
     }
   ],
-  "notes_for_reviewer": "All 49 pages are full-page scans, so each page scan is hidden as a layout artifact and the text layer carries the content. Only the two Hawai\u02bbi Press logos and the two small word images on PDF 40 received alt text. Generic heading tags were reset to H1 (book title), H2 (part and front-matter titles), H3 (sections I\u2013V) and H4 (lettered subsections). Running heads and page numbers were artifacted by rule. The OCR word readings cover only forms whose crop clearly differed from the OCR text; okina and apostrophe differences in Hawai\u02bbi were not changed."
+  "notes_for_reviewer": "Scanned book (OCR text layer over page images). Every full-page scan Figure is hidden as a layout artifact, since the text layer carries the content; the cover scan on page 1 has alt text instead because it is a designed cover. Headings were retyped one by one: the book title is the only H1, the Contents, Preface and the two main parts are H2, and the roman-numeral sections are H3 with lettered subsections H4. Running heads are hidden by text rules that match the exact running-head wording. OCR word fixes were limited to forms where the scan clearly differs from the OCR text."
 }
 ```

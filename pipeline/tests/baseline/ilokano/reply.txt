@@ -1,23 +1,29 @@
 ```json
 {
   "schema": "workorder/0.2",
-  "sections": {"toc_pages": [6]},
-  "document": {"title": "Ilokano Reference Grammar", "lang": "en-US", "display_doc_title": true},
+  "sections": {
+    "toc_pages": [6]
+  },
+  "document": {
+    "title": "Ilokano Reference Grammar",
+    "lang": "en-US",
+    "display_doc_title": true
+  },
   "retype": [
-    {"obj": "150 0", "type": "P", "why": "copyright notice, not a heading"},
-    {"obj": "151 0", "type": "H2"},
-    {"obj": "155 0", "type": "H2"},
-    {"obj": "162 0", "type": "H2"},
-    {"obj": "165 0", "type": "H2"},
-    {"obj": "230 0", "type": "H2"},
-    {"obj": "247 0", "type": "H2"},
-    {"obj": "268 0", "type": "H2"},
-    {"obj": "369 0", "type": "H2"},
-    {"obj": "392 0", "type": "H2"},
-    {"obj": "421 0", "type": "H2"},
-    {"obj": "463 0", "type": "H2"},
-    {"obj": "480 0", "type": "H2"},
-    {"obj": "504 0", "type": "H2"}
+    {"obj": "150 0", "type": "P", "why": "Copyright notice, not a heading"},
+    {"obj": "151 0", "type": "H2", "why": "Contents title"},
+    {"obj": "155 0", "type": "H2", "why": "Preface title"},
+    {"obj": "162 0", "type": "H2", "why": "Introduction title"},
+    {"obj": "165 0", "type": "H2", "why": "Phonology chapter title"},
+    {"obj": "230 0", "type": "H2", "why": "Chapter 3 title"},
+    {"obj": "247 0", "type": "H2", "why": "Chapter 4 title"},
+    {"obj": "268 0", "type": "H2", "why": "Chapter 5 title"},
+    {"obj": "369 0", "type": "H2", "why": "Chapter 6 title"},
+    {"obj": "392 0", "type": "H2", "why": "Chapter 7 title"},
+    {"obj": "421 0", "type": "H2", "why": "Chapter 8 title"},
+    {"obj": "463 0", "type": "H2", "why": "Chapter 9 title"},
+    {"obj": "480 0", "type": "H2", "why": "Chapter 10 title"},
+    {"obj": "504 0", "type": "H2", "why": "Chapter 11 title"}
   ],
   "flatten": [
     {"obj": "166 0", "why": "numbered section paragraphs, not a list"},
@@ -33,14 +39,37 @@
     {"obj": "493 0", "why": "numbered section paragraphs, not a list"}
   ],
   "alt": [
-    {"obj": "135 0", "alt": "Book cover: a tan upper panel with the University of Hawaiʻi Press logo, then the author's name, Ernesto Constantino, and the title Ilokano Reference Grammar in white capitals on a black panel."},
-    {"obj": "141 0", "alt": "University of Hawaiʻi Press Open Access logo"},
-    {"obj": "142 0", "alt": "Humanities Open Book program logo"},
-    {"obj": "145 0", "alt": "Creative Commons BY-NC-SA license logo"}
+    {"obj": "135 0", "alt": "Book cover: a tan upper panel with the green HAWAI'I logo of University of Hawai'i Press, above the author name Ernesto Constantino and, on a black panel, the title Ilokano Reference Grammar."},
+    {"obj": "141 0", "alt": "University of Hawai'i Press Open Access logo"},
+    {"obj": "142 0", "alt": "Humanities Open Book Program logo (National Endowment for the Humanities and Andrew W. Mellon Foundation)"},
+    {"obj": "145 0", "alt": "Creative Commons logo: Attribution-NonCommercial-ShareAlike (CC BY-NC-SA) license icons"}
   ],
   "deferrals": [
-    {"what": "The text layer produced by OCR is poor in places, with many garbled words. The worst pages are PDF 47 (printed 47), 44, 42, 37, 34, 31, 21 and 18. Words at the top of many pages are also garbled, such as \"#hapter\" and \"senten#es\".", "why": "A person must check the text against the page images and correct or re-run OCR; the text itself is not changed here.", "topic": "OCR and Text", "pages": [18, 21, 31, 34, 37, 42, 44, 47]}
+    {
+      "what": "The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread words, for example in chapter openings and sentence examples.",
+      "why": "The text cannot be corrected without changing the printed words. The pages need a fresh OCR pass or a corrected text layer.",
+      "topic": "OCR and Text",
+      "page_range": [9, 49]
+    },
+    {
+      "what": "Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or with the title words, and the title for some chapters (for example PARTS OF SPEECH, NONVERBAL SENTENCES) is read pages after the page where the chapter starts.",
+      "why": "The reading order of chapter openings needs a person to check the pages and correct it.",
+      "topic": "Reading Order",
+      "pages": [15, 17, 18, 19, 31, 32, 33, 34, 35, 42, 43, 44, 45, 47, 49]
+    },
+    {
+      "what": "The contents entries are tagged as an ordinary list rather than a table of contents. The printed page numbers (for example Preface vi, Introduction 1) do not match the PDF page numbers.",
+      "why": "A person should check the contents structure and its links against the actual page positions.",
+      "topic": "Headings and Contents",
+      "pages": [6]
+    },
+    {
+      "what": "Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some numbered examples and section paragraphs are tagged as list items of varying lengths.",
+      "why": "A person should check heading consistency and the structure of the numbered examples.",
+      "topic": "Tables and Lists",
+      "pages": [8, 9, 11, 12, 14]
+    }
   ],
-  "notes_for_reviewer": "The book title on PDF 3 is the only H1; the contents, preface, introduction and chapter titles were lowered to H2. The copyright line on PDF 5 was lowered from a heading to a paragraph. Lists made of numbered section paragraphs were flattened; lists of numbered example sentences and lettered items were kept. The contents page (PDF 6) stays a list with page numbers. Its printed page numbers do not match the PDF pages. The repeated lines at page tops look like ordinary body text, not running heads, so they were not hidden."
+  "notes_for_reviewer": "The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step."
 }
 ```
