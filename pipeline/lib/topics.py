@@ -279,6 +279,8 @@ EXEC_PATTERNS = (
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),
     (re.compile(r'^running head ".+" was not hidden on '), 'Page Furniture'),
     (re.compile(r'^running head ".+" could not be hidden on '), 'Page Furniture'),
+    (re.compile(r'^running heads were not hidden on '), 'Page Furniture'),
+    (re.compile(r'^running heads could not be hidden on '), 'Page Furniture'),
     (re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "'), 'Page Furniture'),
     (re.compile(r'^\d+ captions not grouped: several figures on the page'), 'Figures and Alt Text'),
     (re.compile(r'^\d+ runs? of text only in Han characters '), 'Languages'),
@@ -359,16 +361,32 @@ def topic_of(issue, strict=False):
     return None if strict else 'Checks'
 
 # ------------------------------------------------------------------ Folding repeating executor templates (P3, P6, round 20 item 5)
+_RH_PREFIX = re.compile(r'^(?:running\s+heads?)\s*[:,\-–—]?\s*', re.IGNORECASE)
+
+def clean_rh_label(label):
+    """Strip a leading 'running head' (and ':', ',' or '-') from a text-rule label before quoting it (#223 L2)."""
+    return _RH_PREFIX.sub('', str(label or '').strip()).strip()
+
+def rh_deferred_what(label, verb, where):
+    """Plain-language executor deferral wording for a running-head rule that hid nothing (verb: 'was not hidden' or 'could not be hidden')."""
+    clean = clean_rh_label(label)
+    if not clean:
+        plural = 'were not hidden' if verb == 'was not hidden' else 'could not be hidden'
+        return f'running heads {plural} on {where}'
+    return f'running head "{clean}" {verb} on {where}'
+
 _MORE_LANG_MISFIT = re.compile(r'^(\d+) more language (?:names|tags) whose words look like another language(?: \(\d+\))?$')
 _MORE_LANG_BAD = re.compile(r'^(\d+) more (?:/Lang values|language tags) that are not (?:valid )?language tags(?: \(\d+\))?$')
 _TEXT_RULE_NONE = re.compile(r'^(?:text rule|running head) "(.+)" (?:matched no text|was not hidden) on (.+)$')
+_TEXT_RULE_NONE_EMPTY = re.compile(r'^running heads were not hidden on (.+)$')
 _TEXT_RULE_HID = re.compile(r'^(?:text rule|running head) "(.+)" (?:hid nothing|could not be hidden) on (.+)$')
+_TEXT_RULE_HID_EMPTY = re.compile(r'^running heads could not be hidden on (.+)$')
 _ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs in the (.+) band were not matched by rule "(.+)"(.*)$')
 _PDF_REF = re.compile(r'\bPDF (\d+)(?:[–-](\d+))?')
 
 FOLD_TEMPLATES = (
-    ('text_rule_none', re.compile(r'^(?:text rule|running head) ".+" (?:matched no text|was not hidden) on ')),
-    ('text_rule_hid', re.compile(r'^(?:text rule|running head) ".+" (?:hid nothing|could not be hidden) on ')),
+    ('text_rule_none', re.compile(r'^(?:(?:text rule|running head) ".+" (?:matched no text|was not hidden)|running heads were not hidden) on ')),
+    ('text_rule_hid', re.compile(r'^(?:(?:text rule|running head) ".+" (?:hid nothing|could not be hidden)|running heads could not be hidden) on ')),
     ('orphan_unmatched', re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "')),
     ('th_unclear', re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear')),
     ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*" on .+ names .+, but ')),
@@ -399,10 +417,18 @@ def short_item(tid, text):
     s = str(text or '')
     if tid == 'text_rule_none':
         m = _TEXT_RULE_NONE.match(s)
-        if m: return f'"{m.group(1)}" on {m.group(2)}'
+        if m:
+            lbl = clean_rh_label(m.group(1))
+            return f'"{lbl}" on {m.group(2)}' if lbl else f'running heads on {m.group(2)}'
+        m = _TEXT_RULE_NONE_EMPTY.match(s)
+        if m: return f'running heads on {m.group(1)}'
     elif tid == 'text_rule_hid':
         m = _TEXT_RULE_HID.match(s)
-        if m: return f'"{m.group(1)}" on {m.group(2)}'
+        if m:
+            lbl = clean_rh_label(m.group(1))
+            return f'"{lbl}" on {m.group(2)}' if lbl else f'running heads on {m.group(2)}'
+        m = _TEXT_RULE_HID_EMPTY.match(s)
+        if m: return f'running heads on {m.group(1)}'
     elif tid == 'orphan_unmatched':
         m = _ORPHAN_UNMATCHED.match(s)
         if m: return f'"{m.group(3)}" ({m.group(1)} unmarked runs in the {m.group(2)} margin)'

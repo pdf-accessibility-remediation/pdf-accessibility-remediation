@@ -119,6 +119,43 @@ def test_split_line_with_extra_text_on_same_line_hides_nothing_and_records_pages
     assert defs[0].get('pages') == [1]
 
 
+def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch):
+    """L3: all-or-nothing tag guard — when a tag owning a split running head also owns a body run, nothing is hidden."""
+    src = _make_split_rh_pdf(str(tmp_path / 'shared_tag.pdf'), multi_tag=False, extra_on_line=False)
+    # Put body run (MCID 2) into the SAME /P tag as the running head (MCIDs 0 and 1)
+    with pikepdf.open(src, allow_overwriting_input=True) as pdf:
+        st = pdf.Root.StructTreeRoot; doc = st.K[0]
+        p01 = doc.K[0]
+        p01.K = pikepdf.Array([0, 1, 2])
+        doc.K = pikepdf.Array([p01])
+        st.ParentTree.Nums[1] = pdf.make_indirect(pikepdf.Array([p01, p01, p01]))
+        pdf.save(src)
+    wo = {'schema': 'workorder/0.2', 'artifacts': {'text_rules': [
+        {'label': 'In Conclusion', 'regex': r'In Conclusion \d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'}
+    ]}}
+    out = tmp_path / 'out_shared.pdf'
+    log = _run_apply(src, wo, out, monkeypatch)
+    assert _artifact_count(out) == 0
+    with pikepdf.open(out) as p:
+        assert len(p.Root.StructTreeRoot.K[0].K) == 1
+    defs = [d for d in log.get('deferred') or [] if 'In Conclusion' in (d.get('what') or '')]
+    assert len(defs) == 1 and defs[0].get('pages') == [1]
+
+
+def test_running_head_label_strips_redundant_prefix(tmp_path, monkeypatch):
+    """L2: strip a leading 'running head' (and ':', ',' or '-') before quoting; drop quotes when nothing is left."""
+    src = _make_split_rh_pdf(str(tmp_path / 'rh_lbl.pdf'), multi_tag=True, extra_on_line=True)
+    wo = {'schema': 'workorder/0.2', 'artifacts': {'text_rules': [
+        {'label': 'running head, acknowledgments', 'regex': r'Acknowledgments \d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'},
+        {'label': 'running head', 'regex': r'No Match \d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'},
+    ]}}
+    out = tmp_path / 'out_rh_lbl.pdf'
+    log = _run_apply(src, wo, out, monkeypatch)
+    whats = [d['what'] for d in log.get('deferred') or []]
+    assert any(w.startswith('running head "acknowledgments" was not hidden on ') for w in whats), whats
+    assert any(w.startswith('running heads were not hidden on ') for w in whats), whats
+
+
 def test_decide_pdfua_check_counts_only_model_rules_and_notes_others(tmp_path):
     """Item 7: pdfua_check sent to the model has failed_rules=len(model_rules) + other_failed_rules for executor/person rules."""
     ad = tmp_path / 'audit'; ad.mkdir()

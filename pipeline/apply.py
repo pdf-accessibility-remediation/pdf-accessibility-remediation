@@ -20,7 +20,7 @@ import sys, os, json, re, collections, hashlib, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import pagefig, inputrole, bands  # #223: the one page-figure test; the input's role and the band rule (the leftover-text step)
+from lib import pagefig, inputrole, bands, topics  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib.sections import excerpt
 import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
@@ -735,14 +735,25 @@ def op_artifacts(spec):
                     for n_, par_, ms_ in uniq_tags.values():
                         for pm in ms_: targets[pm] = (n_, par_, props, label); hit_on_page.add(pm)
                     matched += 1
+        rh_lbl = topics.clean_rh_label(label)
         if matched == 0 and any(x['rule'] == label for x in log.get('text_rules_refused') or []):   # review 04 M4: it did match
-            log['deferred'].append({'what': f'running head "{label}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
-                                    'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
-                                    'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+            if rh_lbl:
+                log['deferred'].append({'what': f'running head "{rh_lbl}" could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                        'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+            else:
+                log['deferred'].append({'what': f'running heads could not be hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                        'why': 'matched text drawn inside a form that can\'t be changed (listed with each reason)',
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
         elif matched == 0:
-            log['deferred'].append({'what': f'running head "{label}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
-                                    'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                    'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+            if rh_lbl:
+                log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                        'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+            else:
+                log['deferred'].append({'what': f'running heads were not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
+                                        'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):
@@ -6090,13 +6101,14 @@ def _fix_language_pass():
             for p in job['split'].get(u[1], []):
                 if 'phrase' not in p and _on(p): lang_refuse(pno, u[1], why, p)
     def edit(pno, active=None):
-        """(new contents or None, plans, marks edits, {unit: why refused}) for page pno: the marks edits, and the splits
-        and phrase groups of the `active` units (all when None). new: {'page': a content stream or None, 'forms': {form
-        objgen: content bytes}}: a run is edited in the stream that draws it (#165), each parsed from its original content."""
+        """(new contents or None, plans, marks edits, {unit: why refused}, {unit: [(mcid, orig_part, why), ...]}) for page pno:
+        the marks edits, and the splits and phrase groups of the `active` units (all when None). new: {'page': a content stream
+        or None, 'forms': {form objgen: content bytes}}: a run is edited in the stream that draws it (#165), each parsed from its
+        original content. `skipped` holds single-run places dropped from a run whose remaining places still split cleanly."""
         page, job = pages[pno - 1], jobs[pno]
         act = units(pno) if active is None else set(active)
         try: pins = list(pikepdf.parse_content_stream(page))
-        except Exception: return None, [], 0, {u: 'page content not readable' for u in act}
+        except Exception: return None, [], 0, {u: 'page content not readable' for u in act}, {}
         res = _inherited(page, '/Resources') or {}
         streams, fobj, changed = {None: pins}, {}, set()
         def key_of(m):                             # the stream drawing run m; 'unknown' never defaults to the page (review 09)
@@ -6121,7 +6133,7 @@ def _fix_language_pass():
         for k, ms in by_stream.items():            # one pass per stream (a form's runs number in the thousands)
             streams[k], ch = mcsplit.drop_lang_many(streams[k], ms, res=sres(k)); dropped += ch
             if ch: changed.add(k)
-        plans, refused = [], {}
+        plans, refused, skipped = [], {}, {}
         todo = {}
         for m, ps in job['split'].items():
             if unit(job, m) not in act: continue
@@ -6153,40 +6165,63 @@ def _fix_language_pass():
                     assert m_ >= len(arr) or arr[m_] is None, 'a new MCID would land on a used index entry'
                     return m_
                 fonts = res.get('/Font') if k is None else (fobj[k].get('/Resources') or res).get('/Font')
-                try:
-                    sp_ = []
-                    ins2, pieces = mcsplit.split_run(streams[k], fonts, m, [(p['first'], p['last']) for p in parts], new_mcid, expect_n=len(run_chars(pno, m)), res=sres(k),
-                                                     hint=hint(k, m), span=sp_, state=sstate.setdefault(k, {}),
-                                                     cross={i for i, p in enumerate(parts) if p.get('cross')})   # #180: a spoken word across text objects
-                    if sp_: shifted(k, sp_[1], sp_[2])
-                except mcsplit.Refuse as e:
-                    refused[unit(job, m)] = str(e)
-                    if e.cut is not None and e.cut < len(parts) and parts[e.cut].get('hyphen') is not None:
-                        blame[unit(job, m)] = parts[e.cut]['hyphen']   # review 04 M5: the spoken phrase whose own cut failed
-                    continue
+                rc_texts = [c['text'] for c in run_chars(pno, m)]
+                skip_w = {i for i, p in enumerate(parts) if 'phrase' in p or p.get('hyphen') is not None}
+                wid_cuts = mcsplit.widen_cuts(streams[k], fonts, m, [(p['first'], p['last']) for p in parts],
+                                              rc_texts, res=sres(k), hint=hint(k, m), state=sstate.setdefault(k, {}),
+                                              skip=skip_w)
+                cur_parts = [dict(p, first=nf, last=nl, text=''.join(rc_texts[nf:nl + 1]))
+                             if (nf, nl) != (p['first'], p['last']) else p
+                             for p, (nf, nl) in zip(parts, wid_cuts)]
+                orig_parts = list(parts)
+                dropped_here = []
+                ins2 = pieces = None
+                while cur_parts:
+                    try:
+                        sp_ = []
+                        ins2, pieces = mcsplit.split_run(streams[k], fonts, m, [(p['first'], p['last']) for p in cur_parts], new_mcid, expect_n=len(rc_texts), res=sres(k),
+                                                         hint=hint(k, m), span=sp_, state=sstate.setdefault(k, {}),
+                                                         cross={i for i, p in enumerate(cur_parts) if p.get('cross')})   # #180: a spoken word across text objects
+                        if sp_: shifted(k, sp_[1], sp_[2])
+                        break
+                    except mcsplit.Refuse as e:
+                        # #223 M1 part 2: when one single-run place can't be cut, drop just that place and retry the run
+                        if (e.cut is not None and 0 <= e.cut < len(cur_parts)
+                                and 'phrase' not in cur_parts[e.cut] and cur_parts[e.cut].get('hyphen') is None
+                                and len(cur_parts) > 1):
+                            dropped_here.append((m, orig_parts.pop(e.cut), str(e)))
+                            cur_parts.pop(e.cut)
+                            continue
+                        refused[unit(job, m)] = str(e)
+                        if e.cut is not None and e.cut < len(cur_parts) and cur_parts[e.cut].get('hyphen') is not None:
+                            blame[unit(job, m)] = cur_parts[e.cut]['hyphen']   # review 04 M5: the spoken phrase whose own cut failed
+                        ins2 = None
+                        break
+                if ins2 is None: continue
+                if dropped_here: skipped.setdefault(unit(job, m), []).extend(dropped_here)
                 # the blank pieces a phrase's split leaves inside it (after its first segment, before its last) lose their /Lang too
                 for k_, (mc, kind, ci) in enumerate(pieces):
-                    if kind != 'span' or 'phrase' not in parts[ci]: continue
-                    ph = PHR(parts[ci]['phrase'])
+                    if kind != 'span' or 'phrase' not in cur_parts[ci]: continue
+                    ph = PHR(cur_parts[ci]['phrase'])
                     if 'hyphen' in ph and not ph.get('lang') and ph.get('case') != 'B': continue   # #176 M2: a pair with no language keeps the book's marks
                     pos_ = [sm for sm, _, _, _ in ph['segs']].index(m)
                     inner = pieces[k_ + 1:] if pos_ < len(ph['segs']) - 1 else []
                     inner += pieces[:k_] if pos_ > 0 else []
                     for mc2, kind2, _ in inner:
                         if kind2 == 'run': ins2, ch = mcsplit.drop_lang(ins2, mc2, res=sres(k)); dropped += ch
-                streams[k] = ins2; changed.add(k); plans.append((m, pieces, parts))
-        if not changed: return None, plans, dropped, refused
+                streams[k] = ins2; changed.add(k); plans.append((m, pieces, cur_parts))
+        if not changed: return None, plans, dropped, refused, skipped
         new = {'page': pdf.make_stream(pikepdf.unparse_content_stream(streams[None])) if None in changed else None,
                'forms': {og: pikepdf.unparse_content_stream(streams[og]) for og in changed if og is not None}}
-        return new, plans, dropped, refused
+        return new, plans, dropped, refused, skipped
     def settle(pno, active=None):
         """edit(), with every group a split refused taken out whole and the page edited again without it. A group that holds
         a pair is first tried again with its pairs taken out (#176, review 03 H1.1)."""
         act = units(pno) if active is None else set(active)
         while True:
-            new, plans, dropped, refused = edit(pno, act)
+            new, plans, dropped, refused, skipped = edit(pno, act)
             bad = {u for u in refused if u[0] == 'g' and u in act}
-            if not bad: return new, plans, dropped, refused, act
+            if not bad: return new, plans, dropped, refused, act, skipped
             for u in bad:
                 ons = on_pairs(pno, u)
                 h_ = blame.pop(u, None)
@@ -6232,14 +6267,14 @@ def _fix_language_pass():
             lang_refuse(pno, m, why, {'text': mc_text(pno, m), 'lang': val}, source='removal'); _LANG_UNSET.remove(t)
     edited = {}
     for pno in sorted(jobs):
-        new, plans, dropped, refused, act = settle(pno)
+        new, plans, dropped, refused, act, skipped = settle(pno)
         for u, why in refused.items():
             if u[0] == 'r': refuse_unit(pno, u, why)
         act = {u for u in act if u not in refused}
         groups_on = {u[1] for u in act if u[0] == 'g'}
         if new is not None or groups_on:
             old = pages[pno - 1].obj.get('/Contents')
-            edited[pno] = (old, new, plans, dropped, act)
+            edited[pno] = (old, new, plans, dropped, act, skipped)
     if not edited: return False
     order = sorted(edited)
     changed = [p for p in order if edited[p][1] is not None]
@@ -6290,7 +6325,7 @@ def _fix_language_pass():
         fe = formed(edited[pno][1])
         why0 = check(pno, after[pno], edited[pno][2], after_text[pno], fe)
         if why0 is None: note_spacing(pno, after_text[pno], fe); continue
-        old, _, plans, _, act = edited[pno]
+        old, _, plans, _, act, _ = edited[pno]
         (LANG if lang_in(pno, act) else HYR)['retried_pages'].append(pno)   # tried again unit by unit (#176 M2: pairs only, in its record)
         us = sorted(act, key=unit_order)
         why_of = alone(pno, old, us)
@@ -6317,17 +6352,17 @@ def _fix_language_pass():
                 if not ons: continue
                 for ph in ons: hy_off(ph['hyphen'], WHY[last])
                 keep = good
-            new, plans2, dropped, refused2, act2 = settle(pno, keep)
+            new, plans2, dropped, refused2, act2, skipped2 = settle(pno, keep)
             act2 = {u for u in act2 if u not in refused2}
             tx = []
             img = _render_pages([item(pno, new, old)], texts=tx)[0] if new is not None else before[pno]
             w = check(pno, img, plans2, tx[0] if tx else before_text[pno], formed(new))
             if w is None:
                 note_spacing(pno, tx[0] if tx else None, formed(new))
-                edited[pno] = (old, new, plans2, dropped, act2); break
+                edited[pno] = (old, new, plans2, dropped, act2, skipped2); break
             last = w
         else:
-            edited[pno] = (old, None, [], 0, set())
+            edited[pno] = (old, None, [], 0, set(), {})
             (LANG if lang_in(pno, act) else HYR)['restored_pages'].append(pno)
             take_back(pno, WHY[last])                  # even the marks-only page differs: no tag on it may rely on its marks
         for u in act - edited[pno][4]: refuse_unit(pno, u, WHY[why_of.get(u) or last])
@@ -6371,10 +6406,10 @@ def _fix_language_pass():
         return True
     def without_pairs(pno, act, old, why):
         """review 03 H1.1 at the last checks: every pair on the page taken out, the page edited again and drawn again.
-        (new, plans, dropped, act) when it still draws the same, else None."""
+        (new, plans, dropped, act, skipped) when it still draws the same, else None."""
         for u in act:
             for ph in on_pairs(pno, u): hy_off(ph['hyphen'], why)
-        new2, plans2, dropped2, refused2, act2 = settle(pno, act)
+        new2, plans2, dropped2, refused2, act2, skipped2 = settle(pno, act)
         for u, w in refused2.items():
             if u[0] == 'r': refuse_unit(pno, u, w)
         act2 = {u for u in act2 if u not in refused2}
@@ -6383,10 +6418,10 @@ def _fix_language_pass():
                 bt2 = []; before[pno] = _render_pages([(pages[pno - 1], old)], texts=bt2)[0]; before_text[pno] = bt2[0]
             tx = []; img = _render_pages([item(pno, new2, old)], texts=tx)[0]
             if check(pno, img, plans2, tx[0], formed(new2)) is not None: return None
-        return new2, plans2, dropped2, act2
+        return new2, plans2, dropped2, act2, skipped2
     def page_has_pairs(pno, act): return any(on_pairs(pno, u) for u in act)
     for pno in order:
-        old, new, plans, dropped, act = edited[pno]
+        old, new, plans, dropped, act, skipped = edited[pno]
         job = jobs[pno]
         for attempt in (0, 1):
             groups_on = sorted((u[1] for u in act if u[0] == 'g'), key=gid_order)
@@ -6401,10 +6436,10 @@ def _fix_language_pass():
                 else 'the text\'s tag entry moved before the split was written'   # review 04 §5.2 D: a link refusal says so
             if (lost or lost_g) and attempt == 0 and page_has_pairs(pno, act):
                 r_ = without_pairs(pno, act, old, moved_why)
-                if r_ is not None: new, plans, dropped, act = r_; continue
+                if r_ is not None: new, plans, dropped, act, skipped = r_; continue
             if lost or lost_g:
                 for u in act: refuse_unit(pno, u, moved_why)
-                new, plans, dropped, _ = edit(pno, set()); groups_on = []; act = set()
+                new, plans, dropped, _, skipped = edit(pno, set()); groups_on = []; act = set()
                 if new is None: break
             try:                                               # first the page's whole plan, with nothing in the tree changed yet (review 08, L1)
                 built = []                                     # (owner, entry index, its new kids, [(mcid, element)], [Span records], run, pieces)
@@ -6455,11 +6490,12 @@ def _fix_language_pass():
                     def end(seg, first_end):
                         m, _a, _b, w = seg
                         if m in tok_of: return tok_of[m]
-                        if not w and m in phrase_mc[gid]: return phrase_mc[gid][m][0 if first_end else -1]
                         if w and m not in split_of: return m
                         ps = {x for x, _, _ in split_of.get(m, [])} or {m}
-                        # a whole run a case B pair cut: any of its pieces; a part the pair took whole: the pair's token only
-                        cand = [t for t in toks if (w and t in ps) or (isinstance(t, tuple) and t[0] == 'pair' and set(pair_inside[t[1]]) & ps)]
+                        own_mc = set(phrase_mc[gid].get(m, ()))
+                        # a whole run a case B pair cut, or a part split into this phrase's own pieces plus a case B pair inside it
+                        cand = [t for t in toks if (w and t in ps) or (not w and t in own_mc)
+                                or (isinstance(t, tuple) and t[0] == 'pair' and set(pair_inside[t[1]]) & ps)]
                         return (cand[0] if first_end else cand[-1]) if cand else None
                     first, last = end(ph['segs'][0], True), end(ph['segs'][-1], False)
                     if first is None or last is None or first not in toks or last not in toks: raise ValueError(f'phrase on page {pno}: a piece is missing')
@@ -6487,15 +6523,17 @@ def _fix_language_pass():
             except Exception as e:                             # one page's failure stays on that page (review 06, M6; review 09 §2): every split and
                 if attempt == 0 and page_has_pairs(pno, act):  # review 03 H1.1: first the page again with its pairs taken out
                     r_ = without_pairs(pno, act, old, 'the page could not be planned')
-                    if r_ is not None: new, plans, dropped, act = r_; continue
+                    if r_ is not None: new, plans, dropped, act, skipped = r_; continue
                 (LANG if lang_in(pno, act) else HYR)['restored_pages'].append(pno)   # phrase on it refused, and only its marks edits written, as on the lost-entry path,
                 for u in act: refuse_unit(pno, u, 'the page could not be planned')   # so tag_run's and remove_existing's tags hold
                 log['failed'].append({'op': f'fix_language_parts page {pno}', 'error': f'{type(e).__name__}: {e}'[:300]})
-                new, _p, dropped, _r = edit(pno, set())
+                new, _p, dropped, _r, _sk = edit(pno, set())
                 if new is not None: write_new(pno, new); LANG['marks_lang_removed'] += dropped
                 break
             write_new(pno, new)                                # then all of it: the content (page and form), each owner's /K, the index, the records
             LANG['marks_lang_removed'] += dropped
+            for u_ in sorted(act, key=unit_order):
+                for m_, p_, why_ in skipped.get(u_, ()): lang_refuse(pno, m_, why_, p_)
             kc = {}                                            # review 05 M2: each owner's /K edited as a list, written once at the page's end
             def kl(o):
                 if o.objgen not in kc: kc[o.objgen] = (o, kids(o))
