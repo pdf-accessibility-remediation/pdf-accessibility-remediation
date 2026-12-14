@@ -6,6 +6,8 @@ exact name, the veraPDF rule id, or the executor deferral's `what`), never by ke
 
     TOPICS                 the ten topics, in display order
     OTHER                  "Other", shown on the page only when it has findings
+    DISPLAY                canonical topic name -> display label shown on the report page
+    display(topic)         display label for a topic (canonical name unless mapped in DISPLAY)
     SLUGS                  topic name -> short HTML data-topic slug
     normalize(raw)         canonical topic name from TOPICS (case/space insensitive), or None
     ai_topic(raw)          normalize(raw) or OTHER
@@ -31,6 +33,14 @@ TOPICS = (
     'Checks',
 )
 OTHER = 'Other'
+
+DISPLAY = {
+    'Page Furniture': 'Running Heads and Page Numbers',
+}
+
+def display(topic):
+    """Label shown on the report page; stored topic strings, prompts and TOPICS keep the canonical name."""
+    return DISPLAY.get(topic, topic)
 
 SLUGS = {
     'OCR and Text': 'ocr',
@@ -255,6 +265,7 @@ EXEC_EXACT = {
     'caption': 'Figures and Alt Text',
     'Han-only runs (ja vs zh)': 'Languages',
     'CJK mixed with Latin in one run': 'Languages',
+    'Chinese, Japanese or Korean text mixed with Latin letters in one passage': 'Languages',
     'link on text that is missing from the tag tree': 'Links',
     'link on a page with no tagged text': 'Links',
     'the source file already claims PDF/UA conformance': 'Checks',
@@ -266,19 +277,24 @@ EXEC_EXACT = {
 EXEC_PATTERNS = (
     (re.compile(r'^text rule ".+" matched no text on '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),
+    (re.compile(r'^running head ".+" was not hidden on '), 'Page Furniture'),
+    (re.compile(r'^running head ".+" could not be hidden on '), 'Page Furniture'),
     (re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "'), 'Page Furniture'),
     (re.compile(r'^\d+ captions not grouped: several figures on the page'), 'Figures and Alt Text'),
     (re.compile(r'^\d+ runs? of text only in Han characters '), 'Languages'),
     (re.compile(r'^/Lang ".*" on .+ names .+, but '), 'Languages'),
-    (re.compile(r'^\d+ more language names whose words look like another language'), 'Languages'),
+    (re.compile(r'^Language tag ".*".* names .+, but '), 'Languages'),
+    (re.compile(r'^\d+ more language (?:names|tags) whose words look like another language'), 'Languages'),
     (re.compile(r'^/Lang ".*" on .+ is not a language tag'), 'Languages'),
-    (re.compile(r'^\d+ more /Lang values that are not language tags'), 'Languages'),
-    (re.compile(r'^\d+ header cell\(s\) \(TH\) whose direction is unclear'), 'Tables and Lists'),
+    (re.compile(r'^Language tag ".*".* is not a (?:valid )?language (?:tag|code)'), 'Languages'),
+    (re.compile(r'^\d+ more (?:/Lang values|language tags) that are not (?:valid )?language tags'), 'Languages'),
+    (re.compile(r'^\d+ more invalid language tags'), 'Languages'),
+    (re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear'), 'Tables and Lists'),
     (re.compile(r'^the role map looped \('), 'Tags and Structure'),
     (re.compile(r'^\d+ OCR word forms with a reading were not found in the page text'), 'OCR and Text'),
     (re.compile(r'^\d+ corrections? of the OCR text by a person not attached'), 'OCR and Text'),
-    (re.compile(r'^\d+ pages read by the AI \(page readings\)'), 'OCR and Text'),
-    (re.compile(r'^\d+ CJK pages read by the AI \(page readings'), 'OCR and Text'),
+    (re.compile(r'^\d+ (?:Hawaiian )?pages read by the AI'), 'OCR and Text'),
+    (re.compile(r'^\d+ CJK pages read by the AI'), 'OCR and Text'),
     (re.compile(r'^CJK OCR: needs a person \(\d+ pages\)'), 'OCR and Text'),
 )
 
@@ -342,18 +358,22 @@ def topic_of(issue, strict=False):
     if got: return got
     return None if strict else 'Checks'
 
-# ------------------------------------------------------------------ Folding repeating executor templates (P3, P6)
-_MORE_LANG_MISFIT = re.compile(r'^(\d+) more language names whose words look like another language(?: \(\d+\))?$')
-_MORE_LANG_BAD = re.compile(r'^(\d+) more /Lang values that are not language tags(?: \(\d+\))?$')
+# ------------------------------------------------------------------ Folding repeating executor templates (P3, P6, round 20 item 5)
+_MORE_LANG_MISFIT = re.compile(r'^(\d+) more language (?:names|tags) whose words look like another language(?: \(\d+\))?$')
+_MORE_LANG_BAD = re.compile(r'^(\d+) more (?:/Lang values|language tags) that are not (?:valid )?language tags(?: \(\d+\))?$')
+_TEXT_RULE_NONE = re.compile(r'^(?:text rule|running head) "(.+)" (?:matched no text|was not hidden) on (.+)$')
+_TEXT_RULE_HID = re.compile(r'^(?:text rule|running head) "(.+)" (?:hid nothing|could not be hidden) on (.+)$')
+_ORPHAN_UNMATCHED = re.compile(r'^(\d+) orphan runs in the (.+) band were not matched by rule "(.+)"(.*)$')
+_PDF_REF = re.compile(r'\bPDF (\d+)(?:[–-](\d+))?')
 
 FOLD_TEMPLATES = (
-    ('text_rule_none', re.compile(r'^text rule ".+" matched no text on ')),
-    ('text_rule_hid', re.compile(r'^text rule ".+" hid nothing on ')),
+    ('text_rule_none', re.compile(r'^(?:text rule|running head) ".+" (?:matched no text|was not hidden) on ')),
+    ('text_rule_hid', re.compile(r'^(?:text rule|running head) ".+" (?:hid nothing|could not be hidden) on ')),
     ('orphan_unmatched', re.compile(r'^\d+ orphan runs in the .+ band were not matched by rule "')),
-    ('th_unclear', re.compile(r'^\d+ header cell\(s\) \(TH\) whose direction is unclear')),
-    ('lang_misfit', re.compile(r'^/Lang ".*" on .+ names .+, but ')),
+    ('th_unclear', re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear')),
+    ('lang_misfit', re.compile(r'^(?:/Lang|Language tag) ".*" on .+ names .+, but ')),
     ('lang_misfit', _MORE_LANG_MISFIT),
-    ('lang_bad', re.compile(r'^/Lang ".*" on .+ is not a language tag')),
+    ('lang_bad', re.compile(r'^(?:/Lang|Language tag) ".*" on .+ is not a (?:valid )?language tag')),
     ('lang_bad', _MORE_LANG_BAD),
 )
 
@@ -365,25 +385,53 @@ def fold_key(issue):
         if pat.match(text): return tid
     return None
 
+def _pages_in_text(text):
+    out = []
+    for m in _PDF_REF.finditer(str(text or '')):
+        a = int(m.group(1))
+        b = int(m.group(2)) if m.group(2) else a
+        if 0 < a <= b and b - a <= 2000: out.extend(range(a, b + 1))
+        elif a > 0: out.append(a)
+    return out
+
+def short_item(tid, text):
+    """Plain-language item label inside a grouped executor row (no technical "text rule ... matched no text" or "/Lang")."""
+    s = str(text or '')
+    if tid == 'text_rule_none':
+        m = _TEXT_RULE_NONE.match(s)
+        if m: return f'"{m.group(1)}" on {m.group(2)}'
+    elif tid == 'text_rule_hid':
+        m = _TEXT_RULE_HID.match(s)
+        if m: return f'"{m.group(1)}" on {m.group(2)}'
+    elif tid == 'orphan_unmatched':
+        m = _ORPHAN_UNMATCHED.match(s)
+        if m: return f'"{m.group(3)}" ({m.group(1)} unmarked runs in the {m.group(2)} margin)'
+    elif tid in ('lang_misfit', 'lang_bad'):
+        s = re.sub(r'^/Lang ("[^"]*") on \S+ on ', r'Language tag \1 on ', s)
+        s = re.sub(r'^/Lang ("[^"]*") on ', r'Language tag \1 on ', s)
+        s = s.replace('is not a language tag', 'is not a valid language tag')
+        s = s.replace('more /Lang values that are not language tags', 'more invalid language tags')
+    return s
+
 def fold_sentence(tid, items, pages):
-    """The one-line summary for a folded group of repeating executor findings."""
+    """The plain-language heading for a grouped row of repeating executor findings."""
     n = len(items)
-    if tid == 'text_rule_none': return f'{n} text rules matched no text'
-    if tid == 'text_rule_hid': return f'{n} text rules hid nothing'
-    if tid == 'orphan_unmatched': return f'{n} text rules missed orphan runs'
+    if tid == 'text_rule_none': return f'{n} running heads were not hidden'
+    if tid == 'text_rule_hid': return f'{n} running heads could not be hidden'
+    if tid == 'orphan_unmatched': return f'{n} running-head rules missed unmarked text'
     if tid == 'th_unclear':
         np = len(pages) if pages else n
-        return f'{np} page{"" if np == 1 else "s"} with header cells whose direction is unclear'
+        return f'{np} page{"" if np == 1 else "s"} with table header cells whose direction is unclear'
     if tid == 'lang_misfit':
         more = sum(int(m.group(1)) for it in items if (m := _MORE_LANG_MISFIT.match(str(it.get('text') or ''))))
         named = sum(1 for it in items if not _MORE_LANG_MISFIT.match(str(it.get('text') or '')))
-        return (f'{named + more} language names whose words look like another language ({named} listed, {more} more)' if more
-                else f'{named} language names whose words look like another language')
+        return (f'{named + more} language tags whose words look like another language ({named} listed, {more} more)' if more
+                else f'{named} language tags whose words look like another language')
     if tid == 'lang_bad':
         more = sum(int(m.group(1)) for it in items if (m := _MORE_LANG_BAD.match(str(it.get('text') or ''))))
         named = sum(1 for it in items if not _MORE_LANG_BAD.match(str(it.get('text') or '')))
-        return (f'{named + more} /Lang values that are not language tags ({named} listed, {more} more)' if more
-                else f'{named} /Lang values that are not language tags')
+        return (f'{named + more} invalid language tags ({named} listed, {more} more)' if more
+                else f'{named} invalid language tags')
     return f'{n} findings'
 
 def fold_issues(issues):
@@ -401,12 +449,12 @@ def fold_issues(issues):
             if gk in done: continue
             done.add(gk)
             items = groups[gk]
-            pages = sorted({p for it in items for p in it.get('pages') or [] if isinstance(p, int)})
+            pages = sorted({p for it in items for p in (it.get('pages') or _pages_in_text(it.get('text'))) if isinstance(p, int)})
             out.append({'kind': x['kind'], 'topic': x.get('topic') or topic_of(x), 'text': fold_sentence(k, items, pages),
-                        'pages': pages, 'count': len(items), 'originals': [it['text'] for it in items],
+                        'pages': pages, 'count': len(items), 'originals': [short_item(k, it['text']) for it in items],
                         'where': x.get('where'), 'first': items[0], 'folded': True})
         else:
             out.append({'kind': x['kind'], 'topic': x.get('topic') or topic_of(x), 'text': x['text'],
-                        'pages': list(x.get('pages') or []), 'count': 1, 'originals': None,
+                        'pages': list(x.get('pages') or _pages_in_text(x.get('text'))), 'count': 1, 'originals': None,
                         'where': x.get('where'), 'first': x, 'folded': False})
     return out

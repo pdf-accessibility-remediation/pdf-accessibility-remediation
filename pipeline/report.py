@@ -587,7 +587,7 @@ def intake_rows():
                         if c_.get('cjk_characters') is not None else pgs([p_]))
             who = (f'{str(ck["by"]).replace("|", "/")}, {DT.day(ck.get("at"))}' if ck.get('by')
                    else DT.day(ck.get('at')) if ck.get('at')
-                   else 'set with KEEP_CJK_PAGES, no name recorded')
+                   else 'kept from the command line, no name recorded')
             rows.append(('CJK text not in the layer (checklist 3.7)', 'CHECK',
                          f'kept by a person on {pgs(ck["pages"])} ({who}): ' + '; '.join(cnt_(p_) for p_ in ck['pages']) + '. These pages go to the AI as pictures; any Chinese, Japanese or Korean text '
                          'on them is not in the text layer'))
@@ -687,14 +687,14 @@ checks = [
         (f'{len(prd)} of {len(pr_listed)} mostly Hawaiian pages read by the AI, {sum(x.get("changed") or 0 for x in prd)} words given their printed spelling: '
          f'check {pgs([x["page"] for x in prd])} against the scan' if prd else
          f'{len(pr_read)} of {len(pr_listed)} mostly Hawaiian pages were read and paid for, but their readings were not applied: see the run log' if pr_read else
-         f'{len(pr_listed)} scanned pages look mostly Hawaiian and their OCR has no ʻokina or kahakō; they were not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)')
+         f'{len(pr_listed)} scanned pages look mostly Hawaiian ({pgs([x["page"] for x in pr_listed if isinstance(x, dict) and isinstance(x.get("page"), int)])}) and their OCR has no ʻokina or kahakō; they were not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)')
         + (f' · read and paid for but not applied: {pgs(sorted(pr_read - {x["page"] for x in prd}))} (see the run log)' if prd and pr_read - {x['page'] for x in prd} else '')
         + (f' · not read by the AI: {pgs(pr_unread)}; a person checks them against the scan' if (prd or pr_read) and pr_unread else ''))]
       if pr_listed or prd else []),
     *([('CJK page readings: a person who reads the language checked each page read by the AI', ok(False),       # #119
         (f'{len(cjk_applied)} of {len(pr_listed_cjk)} scanned CJK pages read by the AI, {sum(x.get("changed") or 0 for x in cjk_applied)} OCR words given the '
          f'printed text: check {pgs([x["page"] for x in cjk_applied])} against the scan' if cjk_applied else
-         f'{len(pr_listed_cjk)} scanned pages hold Chinese, Japanese or Korean text; ' + ('none was attached' if prd_cjk else
+         f'{len(pr_listed_cjk)} scanned pages hold Chinese, Japanese or Korean text ({pgs([x["page"] for x in pr_listed_cjk if isinstance(x, dict) and isinstance(x.get("page"), int)])}); ' + ('none was attached' if prd_cjk else
          'they were not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)'))
         + (f' · CJK OCR: needs a person: {pgs(cjk_drafts)} (the reading did not match the OCR\'s lines, so it was not attached: '
            f'a draft for a person who reads the language)' if cjk_drafts else '')
@@ -730,12 +730,16 @@ checks = [
      + (f' · check failed on {pgs(pfw_bad)}' if pfw_bad else '')),
     *([(f'Figures: none below {LOW_PPI} ppi', ok(False),
         f'{len(low_res)} figure{"s" if len(low_res) != 1 else ""} below {LOW_PPI} ppi, likely to look blurry: '
-        + '; '.join(f'{x["ppi"]} ppi on {pg(x["page"])}' for x in low_res[:LOW_RES_LISTED])
+        + (lambda items_: '; '.join(
+            f'{cnt_} figures at {ppi_} ppi on {pg(p_)}' if cnt_ > 1 else f'{ppi_} ppi on {pg(p_)}'
+            for (ppi_, p_), cnt_ in collections.Counter((x['ppi'], x['page']) for x in items_).items()
+        ))(low_res[:LOW_RES_LISTED])
         + (f'; and {len(low_res) - LOW_RES_LISTED} more' if len(low_res) > LOW_RES_LISTED else '')
         + ' · a person puts in a sharper copy by hand, where one exists')] if low_res else []),
     ('Empty tags removed when proven empty', ok(not et.get('kept') and not et_lost),
      f'{len(et.get("removed") or [])} removed' + (f' ({len(et["tables_removed"])} whole empty tables)' if et.get('tables_removed') else '')
-     + (f' · {len(et["kept"])} kept: something refers to them or they carry an attribute (listed)' if et.get('kept') else '')
+     + (f' · {len(et["kept"])} kept: something refers to them or they carry an attribute'
+        + (f' ({pgs([x["page"] for x in et["kept"] if isinstance(x.get("page"), int)])})' if any(isinstance(x.get('page'), int) for x in et['kept']) else ' (listed)') if et.get('kept') else '')
      + (f' · {len(et_lost)} empty heading(s) with no heading text on their page' if et_lost else '') if et else 'not run'),
     ('Tag-tree index points only into the tree', ok(idx is not None and idx['dangling'] == 0),
      (f'{idx["dangling"]} dangling entries' + (' (' + ', '.join(f'{d["index"]} ' + (f'key {d["key"]}' if 'key' in d else f'"{d.get("id")}"') for d in idx['dangling_examples']) + ')' if idx['dangling'] else '')
@@ -745,9 +749,10 @@ checks = [
     ('No empty tags', ok(stc is not None and stc['empty_tags'] == 0),
      f'{stc["empty_tags"]} empty tag' + ('s' if stc['empty_tags'] != 1 else '') + (' (' + pgs([e['page'] for e in stc['empty_tag_examples']]) + (' …' if stc['empty_tags'] > len(stc['empty_tag_examples']) else '') + ')' if stc['empty_tags'] else '') if stc else 'not checked'),
     ('No paragraph holding only figures', ok(stc is not None and not stc['paragraphs_holding_only_figures']),
-     (', '.join(f'{pg(x["page"])} ({x["figures"]} figures in {x["tag"]})' for x in by_page(stc['paragraphs_holding_only_figures'])) or 'none') if stc else 'not checked'),
+     (', '.join(f'{pg(x["page"])} ({x["figures"]} figure{"" if x["figures"] == 1 else "s"} in {x["tag"]})' for x in by_page(stc['paragraphs_holding_only_figures'])) or 'none') if stc else 'not checked'),
     ('Every caption grouped with its figure', ok(stc is not None and not stc['captions_not_grouped']),
-     (', '.join(f'{pg(x["page"])} (caption inside {x["parent"]})' for x in by_page(stc['captions_not_grouped'])) or 'all grouped') if stc else 'not checked'),
+     (', '.join(f'{pg(p_)}: {cnt_} captions' if cnt_ > 1 else f'{pg(p_)}'
+                for p_, cnt_ in collections.Counter(x['page'] for x in by_page(stc['captions_not_grouped'])).items()) or 'all grouped') if stc else 'not checked'),
     ('No link whose only text is a URL', ok(stc is not None and not stc['links_url_only']),
      (f'{len(stc["links_url_only"])}: ' + pgs([x['page'] for x in stc['links_url_only']]) if stc['links_url_only'] else 'none') if stc else 'not checked'),
     ('Tag tree consistent', ok(t.get('parenttree_missing') == 0 and t.get('parenttree_mismatched') == 0
@@ -762,7 +767,12 @@ checks = [
     ('Every link tied to its text and described', ok(t.get('annotations_unresolved') == 0 and t.get('annotations_without_Contents') == 0 and t.get('stale_OBJRs') == 0),
      f'{nc(t.get("annotations_unresolved"))} unresolved · {nc(t.get("annotations_without_Contents"))} without description · {nc(t.get("stale_OBJRs"))} pointing to no annotation'),
     ('No link nested inside another', ok(t.get('nested_Link_in_Link') == 0), str(t.get('nested_Link_in_Link'))),
-    ('Headings: no skipped levels', ok(not hd.get('skipped_levels')), ' · '.join(f'{k} {v}' for k, v in sorted((hd.get('counts') or {}).items()))),
+    ('Headings: no skipped levels', ok(not hd.get('skipped_levels')),
+     ' · '.join(f'{k} {v}' for k, v in sorted((hd.get('counts') or {}).items()))
+     + (' · skipped: ' + ', '.join(
+         f'H{a} to H{b}' + (f' on {pg(p)}' if isinstance(p, int) else '')
+         for (a, b), p in zip(hd['skipped_levels'], (hd.get('skipped_level_pages') or []) + [None] * len(hd['skipped_levels']))
+     ) if hd.get('skipped_levels') else '')),
     ('Headings: exactly one H1 (the title)', ok((hd.get('counts') or {}).get('H1') == 1),
      f'{(hd.get("counts") or {}).get("H1", 0)} H1 (several H1s usually mean parts or chapters were not demoted)'),
     ('Figures: none with empty or placeholder alt', ok(fg.get('generic_or_empty') == 0), f'{nc(fg.get("count"))} figures, {nc(fg.get("generic_or_empty"))} placeholder'),
@@ -802,7 +812,7 @@ checks = [
     ('Fonts: every embedded font program could be read', ok(not fo.get('unreadable')),
      ('; '.join(f'{x["font"]} ({x["pages"]} pages)' for x in fo.get('unreadable')) + ': not checked, so their glyphs may be undefined') if fo.get('unreadable') else 'all read'),
     ('Fonts: embedded and mapped to Unicode', ok(not fo.get('not_embedded') and not fo.get('no_ToUnicode')),
-     f'{len(fo.get("not_embedded") or [])} not embedded · {len(fo.get("no_ToUnicode") or [])} without ToUnicode'
+     f'{len(fo.get("not_embedded") or [])} not embedded · {len(fo.get("no_ToUnicode") or [])} without a character-to-text map'
      + (f' ({len(fo["no_ToUnicode_not_needed"])} more have none and need none: standard encoding, non-symbolic)' if fo.get('no_ToUnicode_not_needed') else '')),
     *(intake_rows() if intake and intake.get('status') == 'done' else []),
     *([('Text outside the visible page area marked as decoration', ok(not ofp.get('left') and not ofp.get('rejected') and not ver.get('offpage_chars_read_aloud')),
@@ -1470,7 +1480,9 @@ if cp:
     L += [xl(lambda X: f'- {pg(c["page"])}: "{X(c["caption"])}"') for c in by_page(cp)] + ['']
 vw_afterefore, vw_after = v_wcag(v_before), v_wcag(v_after)
 v_ua = [r for r in v_after['rules'] if r['scope'] != 'wcag'] if v_ran(v_after) else []
-if vw_afterefore or vw_after or v_ua or (v_after and not v_ran(v_after)):
+v_ua_before = {r['id']: r for r in v_before['rules'] if r['scope'] != 'wcag'} if v_ran(v_before) else {}
+v_ua_fixed = [r for rid, r in v_ua_before.items() if v_both and rid not in {x['id'] for x in v_ua}]
+if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_after)):
     WHO = {'executor': 'the pipeline', 'model': 'the AI', 'person': 'a person'}
     RF = log.get('rule_fixes') or {}
     def who_split():                       # one sentence from the "Who fixes" column: WCAG rules failing before, by who can act; after
@@ -1512,12 +1524,15 @@ if vw_afterefore or vw_after or v_ua or (v_after and not v_ran(v_after)):
     if nokey: L += [f'The AI was told about these rules but had no way to fix them in its work order: {", ".join(nokey)}.', '']
     if v_ran(v_after) and v_after['totals']['unclassified']:
         L += [line('Not yet classified as WCAG', pdfua(' or PDF/UA-only'), f' (counted as WCAG until they are classified): {", ".join(v_after["totals"]["unclassified"])}.'), '']
-    if v_ua:
+    if v_ua or v_ua_fixed:
         L += [line('PDF/UA-only, not required for WCAG (not counted):', scope='pdfua'), line('', scope='pdfua')]
-        L += [line(f'- {r["id"]}: {r["why"]} ({r["failed"]} checks' + (f', {pgs(r["pages"])}' if r['pages'] else '') + ')'
-              + (f', {v_status(r["id"])}' if v_status(r['id']) else ''), scope='pdfua') for r in v_ua]
-        if v_both and [k for k in v_fixed if VB[k]['scope'] != 'wcag']:
-            L.append(line('- fixed by this run: ' + ', '.join(k for k in v_fixed if VB[k]['scope'] != 'wcag'), scope='pdfua'))
+        for r in v_ua:
+            bef_u = v_ua_before.get(r['id'])
+            cnt_u = f'{bef_u["failed"]} before → {r["failed"]} after' if v_both and bef_u else f'0 before → {r["failed"]} after' if v_both else f'{r["failed"]} checks'
+            L.append(line(f'- {r["id"]}: {r["why"]} ({cnt_u}' + (f', {pgs(r["pages"])}' if r['pages'] else '') + ')'
+                          + (f', {v_status(r["id"])}' if v_status(r['id']) else ''), scope='pdfua'))
+        for r in v_ua_fixed:
+            L.append(line(f'- {r["id"]}: {r["why"]} ({r["failed"]} before → 0 after' + (f', {pgs(r["pages"])}' if r['pages'] else '') + '), fixed by this run', scope='pdfua'))
         L.append('')
 if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['reading_order']['flagged_count'] or (so and (so['flagged'] or so.get('late'))) or wc['title_generic']
            or wc['links_generic'] or any(wc['headings'][k] for k in ('empty', 'long', 'repeated'))):

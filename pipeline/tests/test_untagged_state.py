@@ -137,7 +137,7 @@ def test_not_met_is_for_a_person_not_damage(tmp_path):
     g = H.glance_of(R)
     line = [s for s in g['ship'] if s['what'] == 'Safety checks'][0]
     assert line['ok'] is False and line['text'].startswith('Not Met (the original leaves 1,560 characters and 73 objects untagged on PDF 5')
-    it = [x for x in g['issues'] if x['text'].startswith(SAFE[2])][0]
+    it = [x for x in g['issues'] if x['text'].startswith('Untagged content')][0]
     assert it['rank'] == 1 and it['kind'] == 'check'                 # needs a person, not a safety failure
     assert g['page_level'].get('5') == 'person' or g['page_level'].get(5) == 'person'
     assert g['ready'] is False                                       # Not Met still blocks Ready

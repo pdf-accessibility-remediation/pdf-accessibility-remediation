@@ -200,14 +200,23 @@ body:has(#pdfrem-panel) .filebit {display:none}
 #main .band .filter[hidden],#main .band .topics[hidden],#main .band .defempty[hidden],#main .band .tw[hidden] {display:none}
 #main .band .filter .fctrl {display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;max-width:100%}
 #main .band .filter select,#main .band .filter input[type="search"] {font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);min-height:30px;max-width:100%}
+#main .band .filter select {width:16.8em}
 #main .band .topics {display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-#main .band .topics button {font:inherit;font-size:13px;line-height:1.3;padding:4px 10px;min-height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;text-align:left}
+#main .band .topics button {font:inherit;font-size:13px;font-weight:500;line-height:1.3;padding:4px 10px;min-height:28px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);cursor:pointer;text-align:left}
 #main .band .topics button:hover {background:color-mix(in srgb,var(--ink) 6%,var(--panel))}
 #main .band .topics button[data-empty="1"]:not([aria-pressed="true"]) {color:var(--muted)}
-#main .band .topics button[aria-pressed="true"] {background:var(--accent);border-color:var(--accent);color:var(--panel);font-weight:600}
-#main .band details.folded {margin-top:4px;font-size:13px;color:var(--muted)}
-#main .band details.folded summary {cursor:pointer;font-size:13px;min-height:24px;color:var(--accent)}
-#main .band details.folded ul {margin:4px 0 0;padding-left:18px;color:var(--ink)}
+#main .band .topics button[aria-pressed="true"] {background:var(--accent);border-color:var(--accent);color:var(--panel)}
+#main #issues {table-layout:fixed}
+#main #issues col.col-iss {width:52%}
+#main #issues col.col-src {width:18%}
+#main #issues col.col-pg {width:16%}
+#main #issues col.col-det {width:14%}
+#main #issues td:first-child {overflow-wrap:break-word}
+#main #issues .tag {white-space:normal;line-height:1.3;padding:1px 6px}
+#main #issues td.nw,#main #issues a.pg {white-space:normal}
+#main .band ul.grouped {margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--ink)}
+#main .band ul.grouped li[hidden],#main .band .more-link[hidden] {display:none}
+#main .band .more-link {margin:4px 0 0;font-size:13px;color:var(--muted)}
 #main .band .defempty {margin:6px 0 4px;font-size:14px;color:var(--muted)}
 @media(forced-colors:active){#main .band .topics button[aria-pressed="true"]{background:Highlight;color:HighlightText;border-color:Highlight}}
 #main .band .tw {margin:0}

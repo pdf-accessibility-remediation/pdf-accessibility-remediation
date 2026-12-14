@@ -30,16 +30,16 @@ def test_to_do_starts_with_the_safety_step_and_holds_its_finding(tmp_path):
     sec = h[h.find('id="iss-h"'):h.find('id="other-h"')]
     heads = [re.sub(r'<[^>]+>', '', x) for x in re.findall(r'<h3[^>]*>(.*?)</h3>', sec)]
     assert heads == ['Safety Checks: Not Met', 'Work Order Approval: Not Approved', 'Accessibility Evaluation: Not Completed']
-    assert 'What Needs a Person: 1 finding. 1 under "To-Do".' in sec            # Patrick's item 4 (07)
+    assert '3 steps to complete before shipping. What Needs a Person: 1 finding (1 linked below).' in sec
     tied = sec[sec.find('class="group-issue tied"'):]
-    assert 'All content tagged or marked as decoration' in tied.split('</ul>')[0]
+    assert 'Untagged content:' in tied.split('</ul>')[0]
     assert '<p class="do" data-step="safety:untagged">' in sec and '<p class="do" data-step="eval:do">' in sec
     rest = h[h.find('id="other-h"'):h.find('id="rec-h"')]
-    assert 'Nothing is deferred.' in rest and 'All content tagged' not in rest.split('What Needs a Person, by source')[0]
+    assert 'Nothing is deferred.' in rest and 'Untagged content' not in rest.split('Deferred, by source')[0]
 
 def test_the_intro_says_all_are_deferred_and_deferred_has_no_extra_sentence(tmp_path):
-    """Patrick's items 3 and 4 (07; review 06 R4): every finding under "Deferred" reads as one sentence; "Deferred" drops
-    "These are not tied …"; the filter's count is a live region, visually hidden."""
+    """Patrick's items 3 and 4 (07; review 06 R4; survey 4): intro names steps and findings without contradiction;
+    "Deferred" drops "These are not tied …"; the filter's count is a live region, visually hidden."""
     from test_untagged_state import SAFE
     from lib import sections as SEC
     from review import core
@@ -51,7 +51,7 @@ def test_the_intro_says_all_are_deferred_and_deferred_has_no_extra_sentence(tmp_
     with open(os.path.join(R, 'review.md'), 'w', encoding='utf-8') as f: f.write('\n'.join(L))
     H.review_html(R); h = read(R, 'review.html')
     sec = h[h.find('id="iss-h"'):h.find('id="other-h"')]
-    assert 'What Needs a Person: 1 finding. It is listed under "Deferred".' in sec and 'under "To-Do"' not in sec
+    assert '2 steps to complete before shipping. What Needs a Person: 1 finding (1 under "Deferred").' in sec and 'under "To-Do"' not in sec
     assert 'These are not tied to one requirement' not in h
     src = read(HERE, '..', 'report_html.py')
     assert '<span id="shown" class="vh" aria-live="polite"></span>' in src
@@ -287,15 +287,16 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     out = tmp_path / 'page.html'
     H.review_html(str(R), out=str(out))
     h = out.read_text(encoding='utf-8')
-    assert '<h2 id="other-h">Deferred (5)</h2>' in h                 # P6: 3 folded text rules + 2 AI = 5 findings
-    assert '<label for="defq">Search Deferred</label> <input type="search" id="defq">' in h
+    assert '<h2 id="other-h">Deferred (5)</h2>' in h                 # P6: 3 grouped text rules + 2 AI = 5 findings
+    assert '<label for="defq">Search<span class="vh"> Deferred</span></label> <input type="search" id="defq">' in h
     assert '<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' in h
     assert 'aria-pressed="true" data-topic="" data-label="All">All (5)</button>' in h
     for t_ in TP.TOPICS:                                             # all 10 always shown, with (0) when empty
-        assert f'data-topic="{TP.SLUGS[t_]}"' in h and f'>{t_} (' in h
-    assert '>Page Furniture (3)</button>' in h and '>Headings and Contents (1)</button>' in h and '>Links (0)</button>' in h
+        assert f'data-topic="{TP.SLUGS[t_]}"' in h and f'>{TP.display(t_)} (' in h
+    assert '>Running Heads and Page Numbers (3)</button>' in h and '>Headings and Contents (1)</button>' in h and '>Links (0)</button>' in h
     assert '>Other (1)</button>' in h                                # shown because 1 legacy deferral landed there
-    assert '3 text rules matched no text<details class="folded"><summary>Show the 3</summary><ul>' in h
+    assert '3 running heads were not hidden:<ul class="grouped">' in h
+    assert 'details class="folded"' not in h                         # round 20 item 5: no fold-out
     assert 'data-count="3"' in h and 'disabled' not in h.split('<select id="kind">')[1].split('</select>')[0]
     assert 'class="found' not in h.split('id="other-h"')[1].split('id="rec-h"')[0]   # P7: one live region (#shown) only
     # Without any "Other" findings, the Other button is not drawn
@@ -306,8 +307,8 @@ def test_deferred_topic_buttons_search_and_folds_markup(tmp_path):
     assert 'data-topic="other"' not in h2 and 'All (4)</button>' in h2
 
 def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(tmp_path):
-    """Review 15 M1: executor group across 4 pages (counts 4 in review.md, 1 on the page) + 7.3-1 dedupe (2 checks in
-    review.md, 1 on the page) -> intro, by-source line, Deferred (N), All (N) and topic buttons all agree."""
+    """Review 15 M1 + round 20 item 3 (survey 4): glance.needs_person, summary.html, review.html intro, by-source line,
+    Deferred (N), All (N) and topic buttons all report the exact same total."""
     from lib import sections as S
     R = tmp_path / 'run'; R.mkdir()
     rec_ = {
@@ -337,20 +338,20 @@ def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(
     H.review_html(str(R), out=str(out))
     h = out.read_text(encoding='utf-8')
     g = H.glance_of(str(R), rec_)
-    # review.md's glance.needs_person keeps per-page executor count (4) and raw check_rows (3 -> total 8)
-    assert g['needs_person'] == {'total': 8, 'ai_deferrals': 1, 'executor_deferrals': 4, 'check_rows': 3}
-    # Page lists: 1 AI + 1 executor + 1 veraPDF 7.3-1 (deduped from Figures row) + 1 tied Work Order check = 4 total (1 To-Do, 3 Deferred)
-    assert 'What Needs a Person: 4 findings. 1 under "To-Do", 3 under "Deferred".' in h
+    # Reconciled total: 1 AI + 1 executor (caption x4 grouped) + 2 checks (7.3-1 deduped from Figures + Work order) = 4
+    assert g['needs_person'] == {'total': 4, 'ai_deferrals': 1, 'executor_deferrals': 1, 'check_rows': 2}
+    # Page lists: 1 under To-Do (linked below), 3 under Deferred -> 4 total
+    assert 'What Needs a Person: 4 findings (1 linked below, 3 under "Deferred").' in h
     assert '<h2 id="other-h">Deferred (3)</h2>' in h
     assert '>All (3)</button>' in h
-    assert ('What Needs a Person, by source: 1 deferred by the AI · 1 deferred by the executor · '
-            '2 automated checks (including safety failures and shipment conditions)') in h
+    assert ('Deferred, by source: 1 deferred by the AI · 1 deferred by the executor · '
+            '1 automated check (also 1 under "To-Do"; 4 in all)') in h
     # Topic buttons sum to Deferred (3)
     btn_counts = [int(n) for n in re.findall(r'data-topic="[a-z]+"[^>]*>[^<]+\((\d+)\)</button>', h)]
     assert sum(btn_counts) == 3
 
-def test_deferred_filter_js_buttons_dropdown_search_and_auto_open(tmp_path):
-    """Run report_html.py's own Deferred filter JS in node/jsc: empty topic, ANDing, counts, debounced search, auto-open fold."""
+def test_deferred_filter_js_buttons_dropdown_search_and_inline_groups(tmp_path):
+    """Run report_html.py's own Deferred filter JS in node/jsc: empty topic, ANDing, counts, debounced search, inline groups (>5 overflow)."""
     import subprocess
     from test_dates import js_runner, js_file_cmd
     if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
@@ -366,7 +367,7 @@ function fitTables() {}
 function makeEl(tag, attrs, text) {
   var listeners = {};
   var el = {
-    tagName: tag.toUpperCase(), attrs: Object.assign({}, attrs || {}), hidden: false, open: false, value: '', textContent: text || '',
+    tagName: tag.toUpperCase(), attrs: Object.assign({}, attrs || {}), hidden: false, value: '', textContent: text || '',
     children: [], cells: [], options: [], selectedIndex: 0, parentNode: null,
     getAttribute: function (k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; },
     setAttribute: function (k, v) { this.attrs[k] = String(v); },
@@ -378,12 +379,12 @@ function makeEl(tag, attrs, text) {
       var out = [];
       function walk(n) {
         (n.children || []).forEach(function (c) {
+          var cls = c.getAttribute('class') || '';
           if ((sel === 'tr[data-kind]' && c.tagName === 'TR' && c.getAttribute('data-kind')) ||
               (sel === 'button[data-topic]' && c.tagName === 'BUTTON' && c.getAttribute('data-topic') !== null) ||
-              (sel === 'details.folded' && c.tagName === 'DETAILS') ||
-              (sel === 'details.folded > summary' && c.tagName === 'SUMMARY') ||
-              (sel === 'details.folded ul' && c.tagName === 'UL') ||
-              (sel === 'ul' && c.tagName === 'UL') ||
+              (sel === 'ul.grouped' && c.tagName === 'UL' && cls === 'grouped') ||
+              (sel === 'ul.grouped > li' && c.tagName === 'LI' && c.parentNode && c.parentNode.getAttribute('class') === 'grouped') ||
+              (sel === '.more-link' && cls === 'more-link') ||
               (sel === 'li' && c.tagName === 'LI')) out.push(c);
           walk(c);
         });
@@ -412,33 +413,40 @@ function makeEl(tag, attrs, text) {
   el._txt = text || '';
   return el;
 }
-function mkRow(kind, topic, count, summary, originals, pages) {
+function mkRow(kind, topic, count, summary, items, pages) {
   var tr = makeEl('tr', {'data-kind': kind, 'data-topic': topic, 'data-count': String(count)});
   var td0 = makeEl('td', {}, summary);
-  if (originals) {
-    var det = makeEl('details', {'class': 'folded'});
-    var sm = makeEl('summary', {}, 'Show the ' + originals.length); sm.parentNode = det;
-    var ul = makeEl('ul', {}, ''); ul.parentNode = det;
-    originals.forEach(function (o) { var li = makeEl('li', {}, o); li.parentNode = ul; ul.children.push(li); });
-    det.children.push(sm, ul); det.parentNode = td0; td0.children.push(det);
+  if (items) {
+    var ul = makeEl('ul', {'class': 'grouped'}, ''); ul.parentNode = td0;
+    items.forEach(function (o, idx) {
+      var li = makeEl('li', idx >= 5 ? {'data-overflow': '1'} : {}, o);
+      if (idx >= 5) li.hidden = true;
+      li.parentNode = ul; ul.children.push(li);
+    });
+    td0.children.push(ul);
+    if (items.length > 5) {
+      var ml = makeEl('p', {'class': 'more-link'}, 'and ' + (items.length - 5) + ' more');
+      ml.parentNode = td0; td0.children.push(ml);
+    }
   }
   var td1 = makeEl('td', {}, kind), td2 = makeEl('td', {}, pages), td3 = makeEl('td', {}, 'Details');
   tr.cells = [td0, td1, td2, td3]; tr.children = [td0, td1, td2, td3];
   return tr;
 }
 var issues = makeEl('table', {id: 'issues'});
-var r1 = mkRow('executor', 'furniture', 3, '3 text rules matched no text', ['text rule "rh: Conclusion" matched no text on PDF 2', 'text rule "rh: B" matched no text on PDF 3', 'text rule "rh: C" matched no text on PDF 4'], 'PDF 2–4');
+var items7 = ['"rh: Conclusion" on PDF 2', '"rh: B" on PDF 3', '"rh: C" on PDF 4', '"rh: D" on PDF 5', '"rh: E" on PDF 6', '"rh: F" on PDF 7', '"rh: DeepItem" on PDF 8'];
+var r1 = mkRow('executor', 'furniture', 7, '7 running heads were not hidden:', items7, 'PDF 2–8');
 var r2 = mkRow('ai', 'headings', 1, 'Check Conclusion heading levels', null, 'PDF 5');
 issues.children = [r1, r2];
 var filterbox = makeEl('div', {id: 'filterbox'}); filterbox.hidden = true;
 var topicbox = makeEl('div', {id: 'topicbox'}); topicbox.hidden = true;
-var bAll = makeEl('button', {'data-topic': '', 'data-label': 'All', 'aria-pressed': 'true'}, 'All (4)');
-var bFurn = makeEl('button', {'data-topic': 'furniture', 'data-label': 'Page Furniture', 'aria-pressed': 'false'}, 'Page Furniture (3)');
+var bAll = makeEl('button', {'data-topic': '', 'data-label': 'All', 'aria-pressed': 'true'}, 'All (8)');
+var bFurn = makeEl('button', {'data-topic': 'furniture', 'data-label': 'Running Heads and Page Numbers', 'aria-pressed': 'false'}, 'Running Heads and Page Numbers (7)');
 var bLinks = makeEl('button', {'data-topic': 'links', 'data-label': 'Links', 'aria-pressed': 'false'}, 'Links (0)');
 topicbox.children = [bAll, bFurn, bLinks];
 var sel = makeEl('select', {id: 'kind'});
-var oAll = makeEl('option', {'data-label': 'All sources'}, 'All sources (4)'); oAll.value = '';
-var oEx = makeEl('option', {'data-label': 'Deferred by the executor'}, 'Deferred by the executor (3)'); oEx.value = 'executor';
+var oAll = makeEl('option', {'data-label': 'All sources'}, 'All sources (8)'); oAll.value = '';
+var oEx = makeEl('option', {'data-label': 'Deferred by the executor'}, 'Deferred by the executor (7)'); oEx.value = 'executor';
 var oAi = makeEl('option', {'data-label': 'Deferred by the AI'}, 'Deferred by the AI (1)'); oAi.value = 'ai';
 sel.options = [oAll, oEx, oAi]; sel.value = ''; sel.selectedIndex = 0;
 var q = makeEl('input', {id: 'defq'}); q.value = '';
@@ -454,24 +462,28 @@ bLinks.fire('click');
 res.emptyTopic = {pressed: bLinks.getAttribute('aria-pressed'), allPressed: bAll.getAttribute('aria-pressed'),
   emptyHidden: empty.hidden, emptyText: empty.textContent, wrapHidden: wrap.hidden,
   optAll: oAll.textContent, optEx: oEx.textContent, optAi: oAi.textContent, shown: shown.textContent};
-// 2. Press "Page Furniture (3)" -> counts findings (3), AI option enabled with (0)
+// 2. Press "Running Heads and Page Numbers (7)" -> counts findings (7), AI option enabled with (0)
 bFurn.fire('click');
 res.furn = {shown: shown.textContent, optEx: oEx.textContent, optAi: oAi.textContent, r1Hidden: r1.hidden, r2Hidden: r2.hidden};
 // 3. AND with source "Deferred by the AI" -> 0 findings
 sel.value = 'ai'; sel.selectedIndex = 2; sel.fire('change');
 res.furnAi = {emptyText: empty.textContent, wrapHidden: wrap.hidden, shown: shown.textContent};
-// 4. Reset to All + All sources, search "conclusion" (dakine case: 1 of 3 folded originals + 1 other finding -> 2 findings shown)
+// 4. Reset to All + All sources, search "conclusion" (dakine case: 1 of 7 items + 1 other finding -> 2 findings shown)
 sel.value = ''; sel.selectedIndex = 0; bAll.fire('click');
 q.value = 'conclusion'; q.fire('input');
-res.searchBeforeTimer = {r1Hidden: r1.hidden, r2Hidden: r2.hidden, foldOpen: r1.querySelector('details.folded').open, shownBefore: shown.textContent, pendingTimers: timers.length};
+var lis = r1.querySelectorAll('ul.grouped > li');
+res.searchBeforeTimer = {r1Hidden: r1.hidden, r2Hidden: r2.hidden, li0Hidden: lis[0].hidden, li1Hidden: lis[1].hidden,
+  moreHidden: r1.querySelector('.more-link').hidden, shownBefore: shown.textContent, pendingTimers: timers.length};
 flushTimers();
 res.searchAfterTimer = {shownAfter: shown.textContent};
-// 4b. Search matching only one original in the folded row -> 1 finding shown
-q.value = 'rh: B'; q.fire('input'); flushTimers();
-res.searchOneOrig = {r1Hidden: r1.hidden, r2Hidden: r2.hidden, shown: shown.textContent};
-// 5. Clear search -> auto-opened fold closes, full count restored
+// 4b. Search matching item #7 (past the first 5 overflow cutoff!) -> shown directly, count=1
+q.value = 'DeepItem'; q.fire('input'); flushTimers();
+res.searchOverflow = {r1Hidden: r1.hidden, r2Hidden: r2.hidden, li6Hidden: lis[6].hidden, li0Hidden: lis[0].hidden,
+  moreHidden: r1.querySelector('.more-link').hidden, shown: shown.textContent};
+// 5. Clear search -> first 5 visible, overflow hidden again, .more-link restored, full count restored
 q.value = ''; q.fire('input'); flushTimers();
-res.cleared = {foldOpen: r1.querySelector('details.folded').open, r2Hidden: r2.hidden, shown: shown.textContent};
+res.cleared = {li0Hidden: lis[0].hidden, li5Hidden: lis[5].hidden, li6Hidden: lis[6].hidden,
+  moreHidden: r1.querySelector('.more-link').hidden, r2Hidden: r2.hidden, shown: shown.textContent};
 (typeof print === 'function' ? print : console.log)(JSON.stringify(res));
 """
     out = subprocess.run(js_file_cmd(harness, tmp_path), capture_output=True, text=True, timeout=60, check=True).stdout
@@ -479,13 +491,138 @@ res.cleared = {foldOpen: r1.querySelector('details.folded').open, r2Hidden: r2.h
     assert r['emptyTopic'] == {'pressed': 'true', 'allPressed': 'false', 'emptyHidden': False, 'emptyText': 'No findings for this topic.',
                                'wrapHidden': True, 'optAll': 'All sources (0)', 'optEx': 'Deferred by the executor (0)',
                                'optAi': 'Deferred by the AI (0)', 'shown': '0 findings shown: Links'}
-    assert r['furn'] == {'shown': '3 findings shown: Page Furniture', 'optEx': 'Deferred by the executor (3)',
+    assert r['furn'] == {'shown': '7 findings shown: Running Heads and Page Numbers', 'optEx': 'Deferred by the executor (7)',
                          'optAi': 'Deferred by the AI (0)', 'r1Hidden': False, 'r2Hidden': True}
     assert r['furnAi'] == {'emptyText': 'No findings for this topic and source.', 'wrapHidden': True,
-                           'shown': '0 findings shown: Page Furniture, Deferred by the AI'}
-    assert r['searchBeforeTimer']['r1Hidden'] is False and r['searchBeforeTimer']['r2Hidden'] is False
-    assert r['searchBeforeTimer']['foldOpen'] is True and r['searchBeforeTimer']['pendingTimers'] == 1
-    assert r['searchBeforeTimer']['shownBefore'] == '4 findings shown'   # debounced: not overwritten yet
+                           'shown': '0 findings shown: Running Heads and Page Numbers, Deferred by the AI'}
+    assert r['searchBeforeTimer'] == {'r1Hidden': False, 'r2Hidden': False, 'li0Hidden': False, 'li1Hidden': True,
+                                      'moreHidden': True, 'shownBefore': '8 findings shown', 'pendingTimers': 1}
     assert r['searchAfterTimer']['shownAfter'] == '2 findings shown: search "conclusion"'
-    assert r['searchOneOrig'] == {'r1Hidden': False, 'r2Hidden': True, 'shown': '1 finding shown: search "rh: B"'}
-    assert r['cleared'] == {'foldOpen': False, 'r2Hidden': False, 'shown': '4 findings shown'}
+    assert r['searchOverflow'] == {'r1Hidden': False, 'r2Hidden': True, 'li6Hidden': False, 'li0Hidden': True,
+                                   'moreHidden': True, 'shown': '1 finding shown: search "DeepItem"'}
+    assert r['cleared'] == {'li0Hidden': False, 'li5Hidden': True, 'li6Hidden': True,
+                            'moreHidden': False, 'r2Hidden': False, 'shown': '8 findings shown'}
+
+# ---------------------------------------------------------------- Round 20: survey 1, 2, 3, 4, 7, 10
+def test_tie_never_pulls_ai_or_executor_ocr_findings_into_to_do(tmp_path):
+    """Survey 10: tie() accepts only safety/ship/check findings, never ai or executor deferrals starting with 'OCR text'."""
+    from lib import sections as S
+    R = tmp_path / 'run'; R.mkdir()
+    rec_ = {
+        'document': {'file': 'b.pdf', 'pages': 10},
+        'workorder': {'deferrals': [
+            {'what': 'OCR text layer quality: romanizations with tone marks are dropped', 'topic': 'OCR and Text', 'pages': [1, 2]},
+        ]},
+        'apply': {'deferred': [
+            {'what': 'OCR text note from executor', 'pages': [3]},
+        ]},
+        'sections': [
+            {'title': 'Automated Checks', 'level': 2, 'anchor': 'automated-checks', 'key': 'automated-checks', 'items': []},
+            {'title': '1. Deferred by the executor', 'level': 3, 'anchor': '1-deferred-by-the-executor', 'key': 'deferred-by-the-executor', 'items': []},
+            {'title': '2. Deferred by the AI', 'level': 3, 'anchor': '2-deferred-by-the-ai', 'key': 'deferred-by-the-ai', 'items': []},
+        ],
+        'sections_version': S.VERSION,
+    }
+    (R / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
+    (R / 'review.md').write_text('# b\n\n## Automated Checks\n', encoding='utf-8')
+    H.review_html(str(R))
+    h = read(R, 'review.html')
+    todo_sec = h[h.find('id="iss-h"'):h.find('id="other-h"')]
+    def_sec = h[h.find('id="other-h"'):h.find('id="rec-h"')]
+    assert 'OCR text layer quality' not in todo_sec
+    assert 'OCR text layer quality' in def_sec
+    assert '<h2 id="other-h">Deferred (2)</h2>' in h
+
+def test_failing_checks_use_failure_wording_pages_grouping_and_dedupe(tmp_path):
+    """Survey 1, 2, 3, 6, 7: failure wording, known pages, grouped repeats, singular '1 figure', plain words, doc-root dedupe."""
+    from lib import glance as G, sections as S
+    # Every check name in survey 1 has a failure wording distinct from passing assertions
+    for nm in (
+        'No link whose only text is a URL',
+        'Headings: none empty, very long or repeated in a row (2.4.6)', 'Headings: no skipped levels',
+        'One Document root', 'Fonts: embedded and mapped to Unicode', 'Every caption grouped with its figure',
+        'No paragraph holding only figures', 'CJK text not in the layer (checklist 3.7)',
+        'OCR text added where pages had none (checklist 3.1)',
+        'CJK page readings: a person who reads the language checked each page read by the AI',
+        'Page readings: a person who reads Hawaiian checked each page read by the AI',
+        'Text outside the visible page area marked as decoration',
+        'Alt text: none like a file name or repeated on many figures (1.1.1)',
+        'Private-use characters (checklist 3.6)', 'Characters with no Unicode value (checklist 3.6)',
+        'Link text: none like "click here" (2.4.4)', 'Tables: every table has header cells (1.3.1)',
+    ):
+        assert nm in G.FAIL_LABEL
+    assert '7.20-2' in G.SHORT
+    rec_ = {
+        'document': {'file': 'b.pdf', 'pages': 80},
+        'apply': {'deferred': [{'what': 'elements still outside the Document', 'why': 'root has extra tags'}],
+                  'page_readings': [{'page': 1, 'kind': 'cjk'}, {'page': 2, 'kind': 'cjk'}],
+                  'offpage': {'left': [{'page': 14}]}},
+        'verify': {
+            'tree': {'root_children': {'Document': 1, 'Index': 42, 'Link': 5}},
+            'headings': {'counts': {'H2': 2, 'H4': 1}, 'skipped_levels': [[2, 4]], 'skipped_level_pages': [12]},
+            'structure': {'captions_not_grouped': [{'page': 75}, {'page': 75}],
+                          'paragraphs_holding_only_figures': [{'page': 38, 'figures': 1, 'tag': 'CAP'}],
+                          'links_url_only': [{'page': 4}]},
+            'private_use_chars': {'count': 3, 'pages': [9, 10]},
+            'wcag': {'headings': {'empty': [], 'long': [], 'repeated': [{'page': 65, 'text': 'CONVERSATION'}]},
+                     'alt_text': {'flagged': 1, 'examples': [{'page': 22, 'alt': 'img.jpg', 'why': 'file name'}]},
+                     'links_generic': [{'page': 31}], 'tables_without_header': [{'page': 44}]},
+        },
+        'sections': [{'title': 'Automated Checks', 'level': 2, 'anchor': 'automated-checks', 'key': 'automated-checks', 'items': [
+            {'id': 'c1', 'kind': 'row', 'text': '| Figures: none below 150 ppi | CHECK | 2 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 71; 96 ppi on PDF 71 |'},
+            {'id': 'c2', 'kind': 'row', 'text': '| No link whose only text is a URL | CHECK | 1: PDF 4 |'},
+            {'id': 'c3', 'kind': 'row', 'text': '| Headings: none empty, very long or repeated in a row (2.4.6) | CHECK | 1 repeated |'},
+            {'id': 'c4', 'kind': 'row', 'text': '| Headings: no skipped levels | CHECK | H2 2 · H4 1 |'},
+            {'id': 'c5', 'kind': 'row', 'text': '| One Document root | CHECK | Document 1, Index 42, Link 5 |'},
+            {'id': 'c6', 'kind': 'row', 'text': '| Fonts: embedded and mapped to Unicode | CHECK | 0 not embedded · 1 without ToUnicode |'},
+            {'id': 'c7', 'kind': 'row', 'text': '| Every caption grouped with its figure | CHECK | PDF 75 (printed 62) (caption inside root), PDF 75 (printed 62) (caption inside root) |'},
+            {'id': 'c8', 'kind': 'row', 'text': '| No paragraph holding only figures | CHECK | PDF 38 (printed 15) (1 figures in CAP) |'},
+            {'id': 'c9', 'kind': 'row', 'text': '| CJK page readings: a person who reads the language checked each page read by the AI | CHECK | 2 of 2 read |'},
+            {'id': 'c10', 'kind': 'row', 'text': '| Text outside the visible page area marked as decoration | CHECK | 1 left as they are |'},
+            {'id': 'c11', 'kind': 'row', 'text': '| Private-use characters (checklist 3.6) | CHECK | 3 read-aloud characters on 2 pages |'},
+            {'id': 'c12', 'kind': 'row', 'text': '| Alt text: none like a file name or repeated on many figures (1.1.1) | CHECK | 1 flagged |'},
+        ]}],
+        'sections_version': S.VERSION,
+    }
+    g = G.glance(rec_, '# b\n\n## Automated Checks\n', sections=rec_['sections'])
+    def find_iss(sub):
+        hits = [x for x in g['issues'] if sub in x['text']]
+        assert hits, f'{sub!r} not found in {[x["text"] for x in g["issues"]]}'
+        return hits[0]
+    assert '2 figures at 96 ppi on PDF 71' in find_iss('below 150 ppi')['text']
+    assert find_iss('web address')['text'] == '1 link whose only text is a web address (PDF 4)'
+    assert find_iss('1 heading repeated in a row')['pages'] == [65]
+    assert find_iss('H2 to H4 on PDF 12')['pages'] == [12]
+    assert "Elements outside the document's main container: 47 elements" in find_iss('main container')['text']
+    assert not any(x['kind'] == 'executor' and 'outside the Document' in x['text'] for x in g['issues'])   # deduped
+    fnt = find_iss('without a character-to-text map')
+    assert 'ToUnicode' not in fnt['text']
+    cap = find_iss('PDF 75 (printed 62): 2 captions')
+    assert 'caption inside' not in cap['text']
+    assert '1 figure in CAP' in find_iss('Paragraphs holding only figures')['text']
+    cjk = find_iss('CJK page readings: not yet checked')
+    assert cjk['pages'] == [1, 2]
+    assert find_iss('Text outside the visible page area')['pages'] == [14]
+    assert find_iss('Private-use characters')['pages'] == [9, 10]
+    assert find_iss('Alt text looks like a file name')['pages'] == [22]
+
+def test_totals_match_between_glance_summary_and_review_html_including_real_runs(tmp_path):
+    """Survey 4: review.md (glance.needs_person), summary.html and review.html all report the exact same total."""
+    from lib import glance as G
+    # Real runs if present on disk (sands, hawaii3, dakine)
+    root = os.path.dirname(os.path.dirname(HERE))
+    for rel in ('runs/batches/r223v15-g3/sands', 'runs/223-report-page/seed15/hawaii3', 'runs/223-report-page/dakine_v15_paid'):
+        rp = os.path.join(root, rel)
+        if not os.path.isfile(os.path.join(rp, 'record.json')): continue
+        with open(os.path.join(rp, 'record.json'), encoding='utf-8') as f: rec_ = json.load(f)
+        md = read(rp, 'review.md')
+        g = G.glance(rec_, md, sections=rec_.get('sections'))
+        out_p = tmp_path / (os.path.basename(rel) + '.html')
+        tmp_run = tmp_path / os.path.basename(rel); tmp_run.mkdir()
+        (tmp_run / 'record.json').write_text(json.dumps(rec_), encoding='utf-8')
+        (tmp_run / 'review.md').write_text(md, encoding='utf-8')
+        H.review_html(str(tmp_run), out=str(out_p))
+        h = out_p.read_text(encoding='utf-8')
+        n = g['needs_person']['total']
+        assert f'What Needs a Person: {n} finding' in h, (rel, n)
+        assert len(g['issues']) + len(g.get('unplaced') or []) == n, (rel, n)

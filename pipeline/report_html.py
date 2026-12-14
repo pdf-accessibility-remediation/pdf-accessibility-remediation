@@ -723,13 +723,15 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         return (f'<a href="#{E(hb["anchor"] if hb else w["anchor"])}"' + (f' data-item="{E(iid)}"' if iid else '')
                 + f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">: {E(x["text"])}'
                 + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
-    # #223 B2: a finding tied to a requirement still missing is listed with its step (01 B4: a failed safety check with
-    # Safety Checks, the OCR row with OCR Text Approval, the work order row with Work Order Approval); the rest "Deferred"
+    # #223 B2 + survey 10: a finding tied to a requirement still missing is listed with its step (only safety, ship or check
+    # findings — never AI or executor deferrals, even when an AI deferral starts with "OCR text"); the rest go to "Deferred"
+    _SAFETY_FAIL = tuple(G.FAIL_LABEL[n] + ':' for n, _ in G.SAFETY if n in G.FAIL_LABEL)
     def tie(x):
+        if x.get('kind') not in ('safety', 'ship', 'check'): return None
         t = x['text']
-        if x['kind'] == 'safety' or any(t.startswith(n + ':') for n, _ in G.SAFETY): return 'Safety Checks'
+        if x['kind'] == 'safety' or any(t.startswith(n + ':') for n, _ in G.SAFETY) or t.startswith(_SAFETY_FAIL): return 'Safety Checks'
         if t.startswith('OCR text'): return 'OCR Text Approval'
-        if t.startswith('Work order reviewed by a person'): return 'Work Order Approval'
+        if t.startswith(('Work order reviewed by a person', 'Work order not approved by a person')): return 'Work Order Approval'
         return None
     open_reqs = {s_['name'] for s_ in steps}
     tied = {}
@@ -739,12 +741,13 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     n_lang = np_.get('language_unplaced') or 0
     n_tied = sum(len(v) for v in tied.values()); n_all = len(iss) + n_lang
     if steps:
-        # Patrick's item 4 (07): a place for each count, only the places that have any (also review 06 R4)
-        parts = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else '', f'{len(rest):,} under "Deferred"' if rest else '',
+        # Survey 4: state remaining steps and findings without contradiction (never "All are listed under Deferred" above steps)
+        parts = [x for x in [f'{n_tied:,} linked below' if n_tied else '', f'{len(rest):,} under "Deferred"' if rest else '',
                              f'{n_lang:,} under "Language Tags"' if n_lang else ''] if x]
-        where = (('It is' if n_all == 1 else 'All are') + ' listed under "Deferred".' if len(rest) == n_all else ', '.join(parts) + '.')
+        step_w = f'{len(steps)} step{"" if len(steps) == 1 else "s"} to complete before shipping.'
+        find_w = f' What Needs a Person: {n_all:,} finding{"" if n_all == 1 else "s"} ({", ".join(parts)}).' if n_all else ''
         B.append(f'<section aria-labelledby="iss-h" class="steps-sec band blue"><h2 id="iss-h" tabindex="-1">To-Do ({len(steps)})</h2><div class="body">'
-                 + (f'<p class="intro">What Needs a Person: {n_all:,} finding{"" if n_all == 1 else "s"}. {where}</p>' if n_all else '')
+                 f'<p class="intro">{step_w}{find_w}</p>'
                  + '<ul class="steps" role="list">')
         for s_ in steps:
             do = TD.standalone(s_)
@@ -777,41 +780,58 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
             ctrl.append(f'<span class="fctrl"><label for="kind">Show</label> <select id="kind"><option value="" data-label="All sources">All sources ({len(rest)})</option>'
                         + ''.join(f'<option value="{k}" data-label="{E(KIND[k])}">{E(KIND[k])} ({sum(1 for x in rest if x["kind"] == k)})</option>' for k in kinds)
                         + '</select></span>')
-        ctrl.append('<span class="fctrl"><label for="defq">Search Deferred</label> <input type="search" id="defq"></span>')
+        ctrl.append('<span class="fctrl"><label for="defq">Search<span class="vh"> Deferred</span></label> <input type="search" id="defq"></span>')
         B.append('<div class="filter" hidden id="filterbox">' + ' '.join(ctrl) + ' <span id="shown" class="vh" aria-live="polite"></span></div>')   # Patrick's item 3 (07) + P7: one live region
         tbtns = [f'<button type="button" aria-pressed="true" data-topic="" data-label="All">All ({len(rest)})</button>']
         for t_ in TP.TOPICS:
             c_ = t_counts[t_]
-            tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[t_]}" data-label="{E(t_)}"'
-                         + (' data-empty="1"' if c_ == 0 else '') + f'>{E(t_)} ({c_})</button>')
+            lbl = TP.display(t_)
+            tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[t_]}" data-label="{E(lbl)}"'
+                         + (' data-empty="1"' if c_ == 0 else '') + f'>{E(lbl)} ({c_})</button>')
         if other_n:
             tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[TP.OTHER]}" data-label="{TP.OTHER}">{TP.OTHER} ({other_n})</button>')
         B.append('<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' + ''.join(tbtns) + '</div>')
-        def fold_link(r):
+        def fold_target(r):
             w = r['where'] or {'anchor': 'deferred-by-the-executor'}
             hb = by_anchor.get(w['anchor'])
             hn = re.match(r'(\d+)\. ', hb['title']) if hb else None
-            return (f'<a href="#{E(hb["anchor"] if hb else w["anchor"])}">Details{" in Section " + hn.group(1) if hn else ""}'
+            return (hb['anchor'] if hb else w['anchor']), hb, hn
+        def fold_link(r):
+            anc, hb, hn = fold_target(r)
+            return (f'<a href="#{E(anc)}">Details{" in Section " + hn.group(1) if hn else ""}'
                     f'<span class="vh">: {E(r["text"])}' + (f' (in {E(hb["title"])})' if hb and not hn else '') + '</span></a>')
-        B.append('<div class="tw" id="isswrap"><table id="issues"><tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
+        B.append('<div class="tw" id="isswrap"><table id="issues"><colgroup><col class="col-iss"><col class="col-src"><col class="col-pg"><col class="col-det"></colgroup>'
+                 '<tr><th scope="col">Issue</th><th scope="col">Source</th><th scope="col">Pages</th><th scope="col">Details</th></tr>')
         for r in frows:
             slug = TP.SLUGS.get(r['topic'], TP.SLUGS[TP.OTHER])
             ptxt = (G.pages_text(r['pages'], labels) if r['pages'] else '') if r['folded'] else r['first']['pages_text']
-            fold_h = (f'<details class="folded"><summary>Show the {len(r["originals"])}</summary><ul>'
-                      + ''.join(f'<li>{E(o)}</li>' for o in r['originals']) + '</ul></details>') if r['folded'] else ''
-            lnk = fold_link(r) if r['folded'] else link_of(r['first'])
+            if r['folded']:
+                origs = r['originals']
+                anc, hb, hn = fold_target(r)
+                lis = ''.join(f'<li{" hidden data-overflow=\"1\"" if i_ >= 5 else ""}>{E(o)}</li>' for i_, o in enumerate(origs))
+                more = (f'<p class="more-link">and {len(origs) - 5} more — <a href="#{E(anc)}">see '
+                        f'{"Section " + hn.group(1) if hn else E(hb["title"]) if hb else "details"}</a></p>') if len(origs) > 5 else ''
+                cell = f'{E(r["text"])}:<ul class="grouped">{lis}</ul>{more}'
+                lnk = fold_link(r)
+            else:
+                cell = E(r['text'])
+                lnk = link_of(r['first'])
             B.append(f'<tr data-kind="{r["kind"]}" data-topic="{slug}" data-count="{r["count"]}">'
-                     f'<td>{E(r["text"])}{fold_h}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span></td>'
+                     f'<td>{cell}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span></td>'
                      f'<td>{page_links(E(ptxt)) or "see the details"}</td><td class="nw">{lnk}</td></tr>')
         B.append('</table></div><p id="defempty" class="defempty" hidden></p>')
     else: B.append('<p>Nothing is deferred.</p>')
-    n_ai = sum(1 for x in iss if x.get('kind') == 'ai')
-    n_exec = sum(1 for x in iss if x.get('kind') == 'executor')
-    n_chk = sum(1 for x in iss if x.get('kind') in ('check', 'safety', 'ship'))
-    by_src = [f'{n_ai:,} deferred by the AI', f'{n_exec:,} deferred by the executor',
-              f'{n_chk:,} automated check{"" if n_chk == 1 else "s"} (including safety failures and shipment conditions)']
-    if n_lang: by_src.append(f'{n_lang:,} language tag{"" if n_lang == 1 else "s"} not placed by the executor')
-    B.append(f'<p class="bysource">What Needs a Person, by source: {" · ".join(by_src)}</p></div></section>')
+    # Survey 4: scope the line under the Deferred table to what Deferred shows (so its parts sum to Deferred (N)),
+    # and state any other findings under "To-Do" or "Language Tags" beside it.
+    d_ai = sum(1 for x in rest if x.get('kind') == 'ai')
+    d_exec = sum(1 for x in rest if x.get('kind') == 'executor')
+    d_chk = sum(1 for x in rest if x.get('kind') in ('check', 'safety', 'ship'))
+    by_src = [f'{d_ai:,} deferred by the AI', f'{d_exec:,} deferred by the executor',
+              f'{d_chk:,} automated check{"" if d_chk == 1 else "s"}']
+    also = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else '',
+                        f'{n_lang:,} language tag{"" if n_lang == 1 else "s"} under "Language Tags"' if n_lang else ''] if x]
+    tail = (f' (also {", ".join(also)}; {n_all:,} in all)' if also else '')
+    B.append(f'<p class="bysource">Deferred, by source: {" · ".join(by_src)}{tail}</p></div></section>')
     # ---- page strip (one Tab stop with JavaScript), and the plain list that works without it; descriptions in full
     n_pages = int(g.get('pages') or 0); lv, notes = g['page_level'], g['page_notes']
     mentions = {}                        # page → the sections that name it, with the first such item in each
@@ -906,19 +926,14 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     function rowCount(r) { return parseInt(r.getAttribute('data-count') || '1', 10) || 1; }
     function matchCount(r, v) {
       if (!v) return rowCount(r);
-      var fold = r.querySelector('details.folded');
-      if (!fold) return rowCount(r);
-      var lis = fold.querySelectorAll('li'), hits = 0;
+      var grp = r.querySelector('ul.grouped');
+      if (!grp) return rowCount(r);
+      var lis = grp.querySelectorAll('li'), hits = 0;
       for (var i = 0; i < lis.length; i++) if (lis[i].textContent.toLowerCase().indexOf(v) >= 0) hits++;
       return hits || rowCount(r);
     }
     function rowText(r) {
       return ((r.cells[0] ? r.cells[0].textContent : '') + ' ' + (r.cells[2] ? r.cells[2].textContent : '')).toLowerCase();
-    }
-    function visibleText(r) {
-      var c = r.cells[0] ? r.cells[0].cloneNode(true) : null;
-      if (c) Array.prototype.forEach.call(c.querySelectorAll('details.folded ul'), function (u) { u.remove(); });
-      return ((c ? c.textContent : '') + ' ' + (r.cells[2] ? r.cells[2].textContent : '')).toLowerCase();
     }
     function emptyMsg(tp, src, v) {
       if (tp && src && v) return 'No findings for this topic and source matching this search.';
@@ -947,15 +962,18 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         var okQ = !v || rowText(r).indexOf(v) >= 0;
         var on = okT && okK && okQ;
         r.hidden = !on;
-        var fold = r.querySelector('details.folded');
-        if (fold) {
-          if (on && v && visibleText(r).indexOf(v) < 0) {
-            var ul = fold.querySelector('ul');
-            if (ul && ul.textContent.toLowerCase().indexOf(v) >= 0 && !fold.open) {
-              fold.open = true; fold.setAttribute('data-auto', '1');
+        var grp = r.querySelector('ul.grouped');
+        if (grp) {
+          var lis = grp.querySelectorAll('li'), more = r.querySelector('.more-link'), hits = 0;
+          if (on && v) {
+            for (var i = 0; i < lis.length; i++) if (lis[i].textContent.toLowerCase().indexOf(v) >= 0) hits++;
+            for (var i = 0; i < lis.length; i++) {
+              lis[i].hidden = hits ? (lis[i].textContent.toLowerCase().indexOf(v) < 0) : (lis[i].getAttribute('data-overflow') === '1');
             }
-          } else if (!v && fold.getAttribute('data-auto') === '1') {
-            fold.open = false; fold.removeAttribute('data-auto');
+            if (more) more.hidden = hits > 0;
+          } else {
+            for (var i = 0; i < lis.length; i++) lis[i].hidden = lis[i].getAttribute('data-overflow') === '1';
+            if (more) more.hidden = false;
           }
         }
         if (on) n += matchCount(r, v);
@@ -975,9 +993,6 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
       if (debounce) qTimer = setTimeout(function () { shown.textContent = msg; }, 350);
       else shown.textContent = msg;
     }
-    Array.prototype.forEach.call(t.querySelectorAll('details.folded > summary'), function (sm) {
-      sm.addEventListener('click', function () { sm.parentNode.removeAttribute('data-auto'); });
-    });
     if (tbox) {
       var btns = Array.prototype.slice.call(tbox.querySelectorAll('button[data-topic]'));
       btns.forEach(function (b) {
