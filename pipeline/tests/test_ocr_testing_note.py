@@ -2,7 +2,7 @@
 "Correct the Text" and "Edit the Correction" carry a grey "(In testing, not a fully working feature yet)" beside them, outside
 the button, named in the button's aria-describedby after its heading, on the review page's "OCR Text" section and on the
 OCR-only page (review/page.html's fixBlock draws both, the mode read from OCR_ONLY)."""
-import os, re, json, subprocess
+import os, re, subprocess
 import pytest
 from test_dates import js_file_cmd, js_runner
 
