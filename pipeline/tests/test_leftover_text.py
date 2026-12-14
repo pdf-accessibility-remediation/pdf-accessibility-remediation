@@ -466,6 +466,11 @@ def _link_on(tmp_path, words, url):
     (['For', 'details,', 'see', 'www.example.org.'], True, None),      # ilokano's CC link: the words only point to it
     (['More', 'at:', 'www.example.org'], True, None),
     (['Please', 'visit', 'www.example.org', 'for', 'more', 'works.'], False, 'Please visit for more works.'),   # mid-sentence
+    (['More', 'information', 'is', 'available', 'online', 'at', 'www.example.org.'], True, None),
+    # 07: words that say where the link goes keep the sentence, however it ends (the 19 books and the baseline)
+    (['LC', 'record', 'available', 'at', 'www.example.org.'], False, 'LC record available at.'),
+    (['the', 'journal', 'of', 'studies,', 'online:', 'www.example.org.'], False, 'the journal of studies, online'),   # fishers' "DOI:"
+    (['To', 'view', 'a', 'copy', 'of', 'this', 'license,', 'visit', 'www.example.org.'], False, 'To view a copy of this license, visit.'),
 ])
 def test_a_url_that_ends_a_sentence_of_pointing_words_is_listed(tmp_path, words, listed, desc):
     """Review 06 R2: when the URL ended its sentence and the words left only point to it ("see", "at", "visit", "from",

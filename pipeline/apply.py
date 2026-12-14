@@ -2776,6 +2776,12 @@ def op_links(spec):
 
 URL_ONLY = re.compile(r'\s*(?:https?://|www\.)\S+\s*')
 INLINE = {'Link', 'Span', 'Reference', 'Quote', 'Note', 'Code', 'Lbl', 'Em', 'Strong', 'Sub', 'BibEntry'}
+# Review 06 R2 as Patrick settled it (07): a URL that ended its sentence "where the remaining words only point to it" is
+# listed for a person. The words that only point or fill in such a sentence; any other word (a name, "record", "license",
+# a title) says where the link goes, and the sentence stays the description.
+POINTING_ONLY = {'see', 'at', 'visit', 'from', 'via', 'here', 'for', 'details', 'detail', 'more', 'further', 'information',
+                 'info', 'please', 'go', 'to', 'available', 'online', 'can', 'be', 'found', 'is', 'are', 'also', 'click',
+                 'and', 'or', 'the', 'a', 'an', 'this', 'link', 'links', 'website', 'web', 'site', 'page', 'on'}
 def describe_url_links(live):
     """A link whose description is only a URL gets the book's own sentence around it, with the URL removed: no new words.
     In a caption the whole caption is used. If no words are left, the description stays and the link is listed for a
@@ -2823,7 +2829,9 @@ def describe_url_links(live):
             t = next(p for p in parts if '\x00' in p)
         pre, post = t.split('\x00', 1)                # review 06 R2: the URL ended its sentence, and the words left only
         pre = re.sub(r'(?:https?://|www\.)\S+', '', pre).strip()   # point to it ("For details, see <url>."): no words
-        if not re.search(r'[^\W_]', post) and re.search(r'(?:\b(?:see|at|visit|from|via|here)|:)$', pre.rstrip(' ([<'), re.I):
+        if (not re.search(r'[^\W_]', post) and re.search(r'(?:\b(?:see|at|visit|from|via|here)|:)$', pre.rstrip(' ([<'), re.I)
+                and all(w.lower() in POINTING_ONLY for w in re.findall(r'[^\W\d_]+', pre))):   # 07: every word only points;
+                                                      # "LC record available at", "TRaNS: … DOI:" name where the link goes
             entry['why'] = 'the sentence around the URL only points to it; a person must write the description'
             out.append(entry); continue
         t = t.replace('\x00', '')
