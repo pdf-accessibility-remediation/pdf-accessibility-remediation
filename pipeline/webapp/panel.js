@@ -501,15 +501,14 @@ function historyBlock(s) {
 // ---------------------------------------------------------------- the evaluation strip, right after "Ready to Ship?"
 // (webapp/server.py with_strip() places its box; a page with no card gets it at the end of this panel). The card above it
 // says each requirement, so the strip has no line per part (Patrick, 2026-11-01); it says the live status when it differs
-// from the report's card on disk, so the page never shows two answers without saying which is current.
+// from the card the page shows (review 13 M1: cardShown), so the page never shows two answers without saying which is current.
 function stripBlock(s, inPanel) {
   const m = s.manual; if (!m) return '';
   const hx = inPanel ? 'h3' : 'h2';                  // inside the panel's own h2 section: one level down (review 12 G2)
   // 11 (Patrick): the heading takes focus when the box's message is dismissed (tabindex="-1": no outline, report-page.css)
   let h = '<section class="pp pp-checks" aria-labelledby="pp-mc-h"><' + hx + ' id="pp-mc-h" tabindex="-1">Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</' + hx + '>' +
     '<div id="pp-mc-msg" class="pp-msg" tabindex="-1" hidden></div>';   // 11: the box's own message (renderStrip fills it from mcMsg)
-  const now = (m.status || '') + (m.newer ? ' · ' + m.newer : ''), card = (m.card_status || '') + (m.card_newer ? ' · ' + m.card_newer : '');
-  if (m.status && now !== card) h += '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
+  h += statusNowLine(m, cardShown(m));
   // #223 B3: the warning can be dismissed for this visit ("x", spoken "Dismiss this message"); it returns on reload
   if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
     '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
@@ -518,6 +517,20 @@ function stripBlock(s, inPanel) {
   h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';   // 11 (Patrick): "Mark as Shipped" under the downloads
   return h;
 }
+// review 13 M1: "Status now" compares the live status with the status the page itself shows: the "Status:" line of the
+// "Ready to Ship?" card on screen (drawn from release/ as it is now when webapp/pages.py rebuilt the page; the stored one
+// on a stored review.html; the one from before a "Mark as Shipped" until the page is reloaded). The record's stored
+// status (card_status) only when the page has no card.
+function cardShown(m) {
+  const el = document.querySelector('section.ship p.st');
+  if (el) return el.textContent.replace(/\s+/g, ' ').replace(/^ ?Status: /, '').trim();
+  return (m.card_status || '') + (m.card_newer ? ' · ' + m.card_newer : '');
+}
+function statusNowLine(m, card) {
+  const now = (m.status || '') + (m.newer ? ' · ' + m.newer : '');
+  if (!m.status || now === card) return '';
+  return '<p><b>Status now:</b> ' + esc(now) + ' <span class="pp-note">(the report on this page was written before this)</span></p>';
+}
 // 11 (Patrick): the report's "Accessibility Evaluation" section, taken in here (the server drops it from the run page): one
 // line per part, as the report words it ("Completed by Kim on November 1, 2026 · 7 items · 1 issue noted", or "Not completed
 // for this version"), with "View Full Results" (each item's result and notes, Fails' notes included) in the notes box; then
@@ -525,7 +538,8 @@ function stripBlock(s, inPanel) {
 function resultsBlock(r) {
   if (!r) return '';
   let h = '<div class="pp-mc-res">' + r.parts.map(p => '<p><b>' + esc(p.name) + ':</b> ' + esc(p.words) +
-    (p.full != null ? ' <button type="button" class="pp-link" id="pp-mc-full-' + esc(p.key) + '" data-full="' + esc(p.key) + '">View Full Results</button>' : '') + '</p>').join('');
+    (p.full != null ? ' <button type="button" class="pp-link" id="pp-mc-full-' + esc(p.key) + '" data-full="' + esc(p.key) + '">View Full Results' +
+      (p.for ? '<span class="vh"> ' + esc(p.for) + '</span>' : '') + '</button>' : '') + '</p>').join('');   // review 13 L1: its part, for a list of buttons
   const s = r.ships || [];
   if (s.length && s.length < 3) h += '<p><b>Shipments:</b> ' + s.map(esc).join('; ') + '</p>';
   else if (s.length) h += '<p><b>Shipments:</b></p><ul>' + s.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';

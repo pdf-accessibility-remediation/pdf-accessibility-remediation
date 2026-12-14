@@ -233,10 +233,11 @@ def with_strip(page, run, panel=None):
     card (panel.css stacks them under 900 px, "Run Actions" first). Without `panel` in the page, or with no <main> before
     the card: right after the card's own section, as before (str.find: the card holds no nested section, and book text in
     it is escaped). A page with no card gets none here, and panel.js puts the box at the end of the Run Actions panel."""
-    i = page.find(SHIP_CARD)
-    j = page.find('</section>', i) if i >= 0 else -1
+    served = without_results(page)   # first, so i and j are found in the page as it is served (review 13 N1)
+    i = served.find(SHIP_CARD)
+    j = served.find('</section>', i) if i >= 0 else -1
     if j < 0: return page
-    page = without_results(page)
+    page = served
     box =f'\n<div id="pdfrem-checks" data-run="{html.escape(run)}"></div>\n' + HM.call('strip') + '\n'   # 15: drawn right here
     mark = lambda p: p.replace('<div id="pdfrem-panel" ', '<div id="pdfrem-panel" data-strip="card" ', 1)   # the panel leaves it to that call
     m = re.search(r'<main\b[^>]*>', page)

@@ -443,7 +443,7 @@ def manual_card(R, rec):
         if x['fails']:
             B.append('<ul class="mcfail">' + ''.join(f'<li><strong>{E(lab)}:</strong> {E(note)}</li>' for lab, note in x['fails']) + '</ul>')
         if x['full'] is not None:
-            B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{x["sec"]}" data-html="1" data-title="{E(x["name"])}: Full Results" hidden>View Full Results</button>'
+            B.append(f'<button type="button" class="nopen mcopen" data-session="mc-{x["sec"]}" data-html="1" data-title="{E(x["name"])}: Full Results" hidden>View Full Results<span class="vh"> {E(x["for"])}</span></button>'
                      f'<div class="mcfull">{x["full"]}</div>')
         B[-1] += '</div>'                                    # on the part's last line, as before (the page joins B with newlines)
     if v['ships']:
@@ -454,6 +454,8 @@ def manual_card(R, rec):
     B.append('</section>')
     return B
 
+# review 13 L1: each "View Full Results" names its part for a screen reader's list of buttons (a visually hidden ending)
+FOR_PART = {'pac': 'for PAC 2026', 'screen_reader': 'for the Screen-Reader Test'}
 def eval_view(R, rec):
     """The evaluation's results as data, once anything is recorded or shipped (else None): per part its name, its line in
     words, its Fails with their notes ((label, note), not for a previous version's), and its full results as escaped HTML
@@ -466,7 +468,7 @@ def eval_view(R, rec):
     for sec in REL.SECTIONS:
         p = REL.part(rel, sec, cur); c = p['check']; name = REL.SECTION_NAMES[sec]
         if p['state'] == 'not recorded':
-            parts.append({'sec': sec, 'name': name, 'state': p['state'], 'words': 'Not completed for this version', 'issues': 0, 'fails': [], 'full': None}); continue
+            parts.append({'sec': sec, 'name': name, 'for': FOR_PART.get(sec, f'for {name}'), 'state': p['state'], 'words': 'Not completed for this version', 'issues': 0, 'fails': [], 'full': None}); continue
         ses = f'Session {int(c["pdf"]["session"])}' if str((c.get('pdf') or {}).get('session') or '').isdigit() else None
         words = {'completed': f'Completed by {c.get("by")} on {D.day(c.get("recorded"))} · {p["n_items"]} items'
                               + (f' · {REL.noted(len(p["issues"]))}' if p['issues'] else ''),
@@ -491,7 +493,7 @@ def eval_view(R, rec):
                         f'<td class="note">{E(it.get("note") or "")}</td></tr>')
         full = (f'<p>{" · ".join(fields)}</p><div class="tw"><table><thead><tr><th scope="col">Item</th><th scope="col">Result</th><th scope="col">Notes</th></tr></thead><tbody>'
                 + ''.join(rows) + '</tbody></table></div>' + (f'<p><strong>Other Notes:</strong></p><p class="pre">{E(c["notes"])}</p>' if c.get('notes') else ''))
-        parts.append({'sec': sec, 'name': name, 'state': p['state'], 'words': words, 'issues': len(p['issues']) if p['state'] == 'completed' else 0,
+        parts.append({'sec': sec, 'name': name, 'for': FOR_PART.get(sec, f'for {name}'), 'state': p['state'], 'words': words, 'issues': len(p['issues']) if p['state'] == 'completed' else 0,
                       'fails': fails, 'full': full})
     ships = [{'n': x.get('n'), 'by': x.get('by'), 'day': D.day(x.get('shipped')),
               'withdrawn': {'by': x['withdrawn'].get('by'), 'day': D.day(x['withdrawn'].get('date')), 'reason': x['withdrawn'].get('reason')}

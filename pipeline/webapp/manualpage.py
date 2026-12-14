@@ -292,7 +292,7 @@ def results_data(R, rec):
     try: v = H.eval_view(R, rec)
     except (OSError, ValueError, KeyError, TypeError): return None
     if not v: return None
-    return {'parts': [{'key': x['sec'], 'name': x['name'], 'words': x['words'], 'full': x['full']} for x in v['parts']],
+    return {'parts': [{'key': x['sec'], 'name': x['name'], 'for': x['for'], 'words': x['words'], 'full': x['full']} for x in v['parts']],
             'ships': [f'Shipment {x["n"]} by {x["by"]} on {x["day"]}'
                       + (f', withdrawn by {x["withdrawn"]["by"]} on {x["withdrawn"]["day"]}: {x["withdrawn"]["reason"]}' if x['withdrawn'] else '')
                       for x in v['ships']]}
