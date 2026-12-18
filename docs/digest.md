@@ -54,7 +54,7 @@ Rows, columns and headers are read from positions alone, so the pipeline never b
 
 ### Tables offered for approval
 
-For some of these tables `lib/tablereview.py` reads the cells too, and the audit writes them to `_audit/table_offers.json` with a picture of each. This file is local: the AI never sees it. An offer is a reading to compare with the page, not a decision. Passing its checks doesn't make it right, and nothing is tagged until a person approves that one table.
+For some of these tables `lib/tablereview.py` reads the cells too, and the audit writes them to `_audit/table_offers.json` with a picture of each. The picture shows the full width of the page, so that a column the OCR missed can be seen. This file is local: the AI never sees it. An offer is a reading to compare with the page, not a decision. Passing its checks doesn't make it right, and nothing is tagged until a person approves that one table.
 
 A table is offered only when:
 

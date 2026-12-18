@@ -17,7 +17,7 @@ import pikepdf
 from lib import scantables, tablegrid
 
 VERSION, FILE = 1, 'table_offers.json'
-DPI, CROP_MAX, AROUND = 130, 1500, 26              # the rendering the rules are read from; the picture's longest side; the page shown around a table, in points
+DPI, CROP_MAX, AROUND = 130, 1500, 26              # the rendering the rules are read from; the picture's longest side; the page shown above and below a table, in points
 HEAD_MAX = 5                                       # header rows a person may choose at most
 N = pikepdf.Name
 isnum = scantables.isnum
@@ -231,7 +231,7 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
                     ruled = [(y + vt, a + vx, b + vx) for y, a, b in rules(im, DPI / 72, box)]; got = read(R[k], W, ruled, pg.height)
                 except _Not as why: out['not_offered'].append({'page': p, 'why': str(why)}); continue
                 n = 1 + sum(o['page'] == p for o in out['offers']); name = f'table_p{p:03d}_{n}.png'
-                cb = [max(pg.vis[0], x0 - AROUND), max(pg.vis[1], y0 - 2.4 * AROUND), min(pg.vis[2], x1 + AROUND), min(pg.vis[3], y1 + 1.6 * AROUND)]; s = min(2.6, CROP_MAX / max(cb[2] - cb[0], cb[3] - cb[1]))
+                cb = [pg.vis[0], max(pg.vis[1], y0 - 2.4 * AROUND), pg.vis[2], min(pg.vis[3], y1 + 1.6 * AROUND)]; s = min(2.6, CROP_MAX / max(cb[2] - cb[0], cb[3] - cb[1]))      # the page's full width: a column the OCR missed must show
                 pic = doc[p - 1].render(scale=s).to_pil().convert('L').crop(tuple(round(v * s) for v in (cb[0] - vx, cb[1] - vt, cb[2] - vx, cb[3] - vt)))
                 os.makedirs(os.path.join(out_dir, 'figures'), exist_ok=True); f = os.path.join(out_dir, 'figures', name); pic.save(f, optimize=True)
                 o = {'id': f't-{p}-{n}', 'page': p, 'source': sha_, 'bbox': R[k]['bbox'], 'crop': 'figures/' + name, 'crop_sha256': hashlib.sha256(open(f, 'rb').read()).hexdigest(), 'crop_box': [round(v, 1) for v in cb],

@@ -68,6 +68,8 @@ def test_a_plain_table_is_offered_whole(tmp_path):
     got = offer_of(sp.plain(str(tmp_path / 'a.pdf'))); (o,) = got['offers']
     assert texts(o) == [list(sp.HEAD), *map(list, sp.ROWS)] and (o['header_rows'], o['header_cols'], o['caption']) == (1, 1, 'Table 3. Houses and wells')
     assert got['not_offered'] == [] and o['left_out'] == [] and o['id'] == 't-1-1' and os.path.exists(tmp_path / o['crop']) and tr.check(o, 1, 1) == ''
+    with pikepdf.open(tmp_path / 'a.pdf') as p: x0, _, x1, _ = map(float, p.pages[0].mediabox)
+    assert (o['crop_box'][0], o['crop_box'][2]) == (x0, x1)        # the picture shows the page's full width, so a column the OCR missed can be seen
     assert (got['source_sha256'], o['source']) == ('a' * 64, got['intake_sha256']) and len(o['lines']) == len(o['rows']) and len(o['cols']) == 4
 
 def test_every_row_of_a_long_table_is_kept(tmp_path):
