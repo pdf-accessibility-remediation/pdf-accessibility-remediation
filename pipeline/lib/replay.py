@@ -556,14 +556,14 @@ def restore_pages(src, run):
     result['pages'] = []
     for x in data['pages']:
         row = {k: v for k, v in x.items() if k in
-               ('page', 'kind', 'finish', 'text', 'model', 'prompt_sha256', 'image_sha256', 'error')}
+               ('page', 'kind', 'finish', 'text', 'model', 'prompt_sha256', 'image_sha256', 'error', 'passages')}
         unit = units.get(str(x['page'])) or {}
         if unit.get('status') in UNUSED and row.get('finish') == 'stop':
             row.update(finish='not_used', unused_text=row.pop('text'), error=unit['why'])
         result['pages'].append(row)
     path = Path(run) / 'workorder.json'
     wo = read(path)
-    pages = [{k: x[k] for k in ('page', 'text', 'kind') if k in x} for x in result['pages'] if x.get('finish') == 'stop']
+    pages = [{k: x[k] for k in ('page', 'text', 'kind', 'passages') if k in x} for x in result['pages'] if x.get('finish') == 'stop']
     if pages:
         wo['page_readings'] = pages
     else:

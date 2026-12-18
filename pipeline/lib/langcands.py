@@ -339,10 +339,8 @@ def page_places(pno, chars, page_chars=None, italic=None, doc_lang=None, spoken=
             if w['text'] in forms_: w['spoken'] = unicodedata.normalize('NFC', forms_[w['text']])
         if spoken.get('reading'):
             from lib import pagereads
-            text, _ = pagereads.okina_slip(spoken['reading'])
-            ai = [c for c in (re.match(r'^\W*(.*?)\W*$', t, re.S).group(1) for t in text.split()) if c]
             idx_ = [k for k, w in enumerate(words) if w['text']]
-            changes, _ = pagereads.align([words[k]['text'] for k in idx_], ai)
+            changes, _, _ = pagereads.word_changes([words[k]['text'] for k in idx_], spoken['reading'])      # as apply.py pairs them
             for i_, r in changes.items(): words[idx_[i_]]['spoken'] = r
         if spoken.get('correction'): corrected_words(words, runs, spoken['correction'])
         for w in words:

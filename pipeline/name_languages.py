@@ -126,7 +126,7 @@ def spoken_of(wo, digest, corrected=None):
     """What a screen reader speaks on a scanned book: {'forms': {OCR form: reading}, 'pages': {page: reading},
     'corrected': {page: {text, base}}}, or None. corrected: a person's corrections of the OCR text (corrections_of)."""
     forms = {it['text']: it['reads'] for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('text') and it.get('reads')}
-    pages = {it['page']: it['text'] for it in wo.get('page_readings') or [] if isinstance(it, dict) and isinstance(it.get('page'), int) and it.get('text')}
+    pages = {it['page']: {k: it[k] for k in ('text', 'passages') if k in it} for it in wo.get('page_readings') or [] if isinstance(it, dict) and isinstance(it.get('page'), int) and it.get('text')}
     return {'forms': forms, 'pages': pages, 'corrected': corrected or {}} if (forms or pages or corrected) else None
 
 def corrections_of(R):

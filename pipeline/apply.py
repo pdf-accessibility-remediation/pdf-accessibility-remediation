@@ -4548,30 +4548,37 @@ def op_page_readings(spec):
         page = pages[it['page'] - 1]
         if it.get('kind') == 'cjk': res.append(cjk_page_reading(it, page)); continue
         st = {}; cand, conts = _page_text_ops(page, state=st)
-        words = []                                       # (candidate index, token match, core) for every word of the page's OCR text
-        for ci, (_, _, text) in enumerate(cand):
-            for m in re.finditer(r'\S+', text):
-                core = re.match(r'^\W*(.*?)\W*$', m.group(0), re.S).group(1)
-                if core: words.append((ci, m, core))
-        text, slip = pagereads.okina_slip(it['text'])
-        ai = [c for c in (re.match(r'^\W*(.*?)\W*$', t, re.S).group(1) for t in text.split()) if c]
-        changes, n = pagereads.align([w[2] for w in words], ai)
+        # every word of the page's OCR text: (core, [(candidate index, start, end)]). Words as the audit has them, so one that
+        # several operators write is one word (#227); where the two don't hold the same characters, operator by operator
+        chars_ = lambda pg: PL.pages[pg - 1].chars
+        words = pagereads.op_words([t for _, _, t in cand], (''.join(c['text'] for c in w) for w in pagereads.ocrwords.words(chars_(it['page']), chars_)))
+        by_op = words is None
+        if by_op:
+            words = []
+            for ci, (_, _, text) in enumerate(cand):
+                for m in re.finditer(r'\S+', text):
+                    core = re.match(r'^\W*(.*?)\W*$', m.group(0), re.S); a, b = core.span(1)
+                    if b > a: words.append((core.group(1), [(ci, m.start() + a, m.start() + b)]))
+        changes, n, slip = pagereads.word_changes([w[0] for w in words], it)          # #227: on a page read for a passage, that passage's words only
         by_cand = collections.defaultdict(list)
-        for wi, reading in changes.items():
-            ci, m, core = words[wi]; by_cand[ci].append((m, core, reading))
+        for wi, reading in list(changes.items()):
+            parts = pagereads.split_reading([cand[ci][2][a:b] for ci, a, b in words[wi][1]], reading)
+            if parts is None: del changes[wi]; n['changed'] -= 1; n['split_left'] = n.get('split_left', 0) + 1; continue     # its letters don't fit the operators
+            for (ci, a, b), part in zip(words[wi][1], parts):
+                if part != cand[ci][2][a:b]: by_cand[ci].append((a, b, part))
         wrap = collections.defaultdict(dict)             # container key -> {instruction index: ActualText}
         for ci, subs in by_cand.items():
             ckey, idx, text = cand[ci]
-            for m, core, reading in sorted(subs, key=lambda x: -x[0].start()):          # from the end, so earlier offsets hold
-                tok = m.group(0); at = tok.find(core); lead, rest = tok[:at], tok[at + len(core):]
+            for a, b, reading in sorted(subs, reverse=True):          # from the end, so earlier offsets hold
+                lead = text[:a]
                 if reading.startswith(pagereads.ocrwords.OKINA) and lead and lead[-1] in pagereads.OKINA_LIKE:
                     lead = lead[:-1]                     # the OCR's quote mark was the ʻokina the reading now has: ‘o → ʻo, never ‘ʻo
-                text = text[:m.start()] + lead + reading + rest + text[m.end():]
+                text = lead + reading + text[b:]
             wrap[ckey][idx] = text
         n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand})
-        examples = [[words[wi][2], r] for wi, r in sorted(changes.items())][:200]
-        res.append({'page': it['page'], **n, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, 'changes': examples, **({'okina_slip': slip} if slip else {})})
-        read_as[it['page']] = {words[wi][2]: r for wi, r in changes.items()}
+        examples = [[words[wi][0], r] for wi, r in sorted(changes.items())][:200]
+        res.append({'page': it['page'], **n, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, 'changes': examples, **({'okina_slip': slip} if slip else {}), **({'by_operator': True} if by_op else {})})
+        read_as[it['page']] = {words[wi][0]: r for wi, r in changes.items()}
         if n['changed']: ok('page readings: printed spelling written into the OCR text', n['changed'])
     log['page_readings'] = res
     haw_elements({r['page'] for r in res if r.get('kind') != 'cjk'}, read_as)
