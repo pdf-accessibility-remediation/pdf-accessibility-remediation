@@ -21,32 +21,33 @@ def test_one_long_line_is_enough_and_one_short_one_is_not():
 
 
 @pytest.mark.parametrize('lines', [
-    ['Ka Leo o ka Aina, 1120', 'Ke Ola o ka Moana, 1121', 'Ka Hoku o ka Lani, 133, 140'],       # an index of titles
-    ['1312 Ka Leo o ka Aina o ka Moana', '1313 Ke Ola o ka Moana i ka La'],                      # numbered catalog entries
-    ['Ka-ne-o-he (Ka-ne-o-he) home o ka makani'],                                               # a word respelled for its sound
-    ['Ka makani (ka ma«ka ni) ke kai', 'Ke aloha (a lo.ha) o ka la'],                           # each word respelled for its sound
-    ['ke ku nai lao', 'ke ku nai lao'],                                                         # two lines of another language, the same words
-    ['ma.ka.ni ka.i mo.a.na o ka la', 'ha.le ka.i lu.na o ke ao'],                              # a syllable drill
-    ['Ka Lae o ka Moana, Ka 5 E5', 'Ke Awa o ka Manu, Ha 21 E3'],                               # place names with map references
-    ['Ka Olelo a ke Alii i ke Keiki 96', 'He Mele no ka Moana a me ka La 103'],                 # a contents page
-    ['ahi aka hale ka ke lani ma moana', 'ana e hoku i ka lei mele na'],                        # words in alphabetical order
-    ['Kane-i-ke-ao, Kane-i-ka-la', 'Kane-o-ka-makani, Ku-ka-moana, Lono'],                      # names joined by hyphens
-    ['Kauai, Maui, Molokai, Lanai', 'Hilo, Kona, Puna, Kau'],                                   # place names: no particle
+    ['Ka Pua o ka Lanai, 2207', 'Ke Kai o ka Mahina, 2208', 'Ka Nani o ka Ua, 315, 318'],       # an index of titles
+    ['4071 Ka Pua o ka Lanai o ka Mahina', '4072 Ke Kai o ka Ua i ka Po'],                       # numbered catalog entries
+    ['He hale no Ma-ku-lo-a (Ma-ku-lo-a) i ke kai o ka la'],                                    # a word respelled for its sound
+    ['Ka mahina (ka ma«hi na) o ke kai', 'He pua (he pu.a) i ka ua nui'],                       # each word respelled for its sound
+    ['ke lu nei mao', 'ke lu nei mao'],                                                         # two lines of another language, the same words
+    ['mahi.na kapu.a moku.a o ka lani', 'hale.a lani.o ke kula i ka po'],                       # a syllable drill
+    ['Ka Lua o ka Mahina, Ka 7 C4', 'Ke Kula o ka Manu, Wa 30 B2'],                             # place names with map references
+    ['Ka Moolelo a ke Keiki i ke Kula 58', 'He Pule no ka Ua a me ka Makani 204'],              # a contents page
+    ['ao hana i ka ke kino la manu', 'e hale i ke keiki lani ma nui'],                          # words in alphabetical order
+    ['Lani-i-ke-kai, Lani-o-ka-ua', 'Moku-o-ka-la, Pua-i-ka-ao, Kalo'],                         # names joined by hyphens
+    ['Lanai, Kauai, Maui, Oahu', 'Puna, Kau, Hilo, Kona'],                                      # place names: no particle
     ['Kalani Keola Makana Leilani Nohea', 'Kaimana Kalea Malia Pualani'],                       # people
-    ['OOi HOi Oi Hi O O i O', 'OOOi IOOO iOOO i O O'],                                          # a table's zeros and ones
+    ['IOi iOO OiO O i IO OO', 'iOOi OIi O i OOi Oi iO'],                                        # a table's zeros and ones
     ['o o o o o o o o', 'i i i i i i i i']])                                                    # a page read sideways
 def test_lists_drills_names_and_noise_are_not_passages(lines):
     assert G.passages(ENGLISH + lines + ENGLISH) == []
 
 
 def test_a_tahitian_song_is_not_hawaiian_even_where_two_of_its_lines_look_it():
-    song = ['te vahine roa e poroi', 'aita vau e faaroo', 'noa mai iau e', 'e mahana hana e ia nei aau', 'te tau e haere mai', 'aita roa ra oe']
+    alike = ['mai ia noa ana e', 'e pua hina e ia nei iho']
+    song = ['te fare rahi e tiare', 'aita vau e rere', *alike, 'te pape e tahe i te ru', 'aita ra i para']
     assert G.passages(song) == []
-    assert G.passages(ENGLISH + ['noa mai iau e', 'e mahana hana e ia nei aau'] + ENGLISH) != []     # the lines around it are what tell
+    assert G.passages(ENGLISH + alike + ENGLISH) != []            # the lines around it are what tell
 
 
 def test_an_english_line_that_names_a_maori_place_does_not_hide_the_hawaiian_below_it():
-    assert G.passages(['The women of Aotearoa and Te Wai Pounamu, of Te Arawa and Ngati Toa, sang it with us', *CHANT]) == [(1, 3)]
+    assert G.passages(['The singers of Te Roto and Tiramoa, of Te Ara and Ngatiroa, stood beside us at the door', *CHANT]) == [(1, 3)]
 
 
 def test_a_translation_printed_under_each_line_is_not_in_the_passage():
@@ -55,7 +56,7 @@ def test_a_translation_printed_under_each_line_is_not_in_the_passage():
 
 
 def test_early_hawaiian_printed_with_t_and_r_is_still_hawaiian():
-    assert G.passages(['Tamehameha ke alii', 'no ka aina o Hawaii nei', 'Riho ke keiki a ke alii', 'ua make i ka la 14', 'Tamahamalu']) != []   # names with t and r around it
+    assert G.passages(['Taroa ke keiki', 'no ka moku o Mahina nei', 'Rutama ke kane a ke kahuna', 'ua hele i ka la 22', 'Tirahai']) != []   # names with t and r around it
 
 
 # ------------------------------------------------------------------ words to lines, as the audit has them
@@ -161,11 +162,12 @@ def test_read_pages_keeps_the_passages_with_the_reading_and_takes_todays_on_a_re
 
 # ------------------------------------------------------------------ a word written by several text operators (an Acrobat OCR layer)
 def test_words_are_put_together_across_operators():
-    texts = ['Rambl', 'e', ' Roun', 'd', " Hawai'", 'i ', '“A', 'i', 'na.” ', 'ka', 'la']
-    words = ['Ramble', 'Round', "Hawai'i", '“Aina.”', 'ka', 'la']              # the audit splits ka and la at the gap between them
-    got = G.op_words(texts, iter(words)); assert [w for w, _ in got] == ['Ramble', 'Round', "Hawai'i", 'Aina', 'ka', 'la']
-    assert got[2][1] == [(4, 1, 7), (5, 0, 1)] and got[3][1] == [(6, 1, 2), (7, 0, 1), (8, 0, 2)]
+    texts = ['Lanter', 'n', ' oi', 'l', " pu'", 'u ', '“O', 'l', 'elo.” ', 'ke', 'ao']
+    words = ['Lantern', 'oil', "pu'u", '“Olelo.”', 'ke', 'ao']                  # the audit splits ke and ao at the gap between them
+    got = G.op_words(texts, iter(words)); assert [w for w, _ in got] == ['Lantern', 'oil', "pu'u", 'Olelo', 'ke', 'ao']
+    assert got[2][1] == [(4, 1, 4), (5, 0, 1)] and got[3][1] == [(6, 1, 2), (7, 0, 1), (8, 0, 3)]
     assert all(''.join(texts[k][a:b] for k, a, b in p) == w for w, p in got)
+    assert G.op_words(['a la nui'], ['a', 'lanui']) == [('a', [(0, 0, 1)]), ('lanui', [(0, 2, 4), (0, 5, 8)])]        # a space the audit doesn't see stays outside the pieces
 
 
 def test_different_characters_or_order_give_none():
@@ -173,7 +175,7 @@ def test_different_characters_or_order_give_none():
 
 
 @pytest.mark.parametrize('parts, reading, out', [
-    (["Hawai'", 'i'], 'Hawaiʻi', ['Hawaiʻ', 'i']), (['Hawai', "'i"], 'Hawaiʻi', ['Hawai', 'ʻi']), (['ain', 'a'], 'ʻāina', ['ʻāin', 'a']),
-    (['n', 'a'], 'nā', ['n', 'ā']), (['Roun', 'd'], 'Rounds', None), (['aina'], 'ʻāina', ['ʻāina']), (['pa', 'a'], 'paʻa', ['pa', 'ʻa'])])
+    (["pu'", 'u'], 'puʻu', ['puʻ', 'u']), (['pu', "'u"], 'puʻu', ['pu', 'ʻu']), (['oh', 'a'], 'ʻohā', ['ʻoh', 'ā']),
+    (['n', 'a'], 'nā', ['n', 'ā']), (['Lanter', 'n'], 'Lanterns', None), (['aina'], 'ʻāina', ['ʻāina']), (['mo', 'o'], 'moʻo', ['mo', 'ʻo'])])
 def test_a_reading_is_shared_out_letter_by_letter(parts, reading, out):
     assert G.split_reading(parts, reading) == out

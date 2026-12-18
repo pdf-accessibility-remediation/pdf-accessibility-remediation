@@ -51,11 +51,11 @@ ENGLISH_LIKE = frozenset('a i me he no one more some make like home name time he
 _FOLD = str.maketrans('āēīōūÂÄÀÁàáâäåêëèéïîìíôöòóûüùú', 'aeiouAAAAaaaaaeeeeiiiioooouuuu')   # kahakō, and what the OCR makes of it
 _SHAPE = re.compile(r'^(?:[hklmnpw]?[aeiou])+$'); _PACIFIC = re.compile(r'^(?:(?:ng|[bdfghklmnprstvw])?[aeiou])+$')
 _LIST = re.compile(r',\s*\d[\d,;\s]*$|^\s*\d{3,}\s|\([^)]*\w[-.«»]\s?\w[^)]*\)|\[[^\]]*\w\.\w[^\]]*\]')    # an index entry (name, page), a numbered catalog entry,
-                                                                                    #   a word respelled for its sound: (Ko-o-ia-u), [i.ne.hi]
-_ENDS = re.compile(r'(?:\b\d{1,3}|\b[A-Z][a-z]{0,2}\s?\d{1,2}(?:\s\d)?)\W*$')     # a line that ends in a page number or a map reference (E5, Ha 21 E3): contents, place names
+                                                                                    #   a word respelled for its sound: (Ma-ku-lo-a), [mo.ku]
+_ENDS = re.compile(r'(?:\b\d{1,3}|\b[A-Z][a-z]{0,2}\s?\d{1,2}(?:\s\d)?)\W*$')     # a line that ends in a page number or a map reference (C4, Wa 30 B2): contents, place names
 def _words(line):
-    """The line's words without ʻokina and kahakō. A name joined by hyphens (Kau-i-ke-ao-uli) is one word, so its parts are no particles, and
-    a 1 inside a word is an ʻokina the OCR misread (pu1u)."""
+    """The line's words without ʻokina and kahakō. A name joined by hyphens (Lani-i-ke-kai) is one word, so its parts are no particles, and
+    a 1 inside a word is an ʻokina the OCR misread (mo1o)."""
     line = re.sub(r'(?<=[^\W\d_])1(?=[^\W\d_])', '', line.translate(_FOLD)); q = re.escape(OKINA_LIKE) + '´'
     return [w for w in (re.sub(f'[{q}-]', '', w).lower() for w in re.findall(rf"[^\W\d_]+(?:[{q}-]+[^\W\d_]+)*", line)) if w]
 def _running(line):
@@ -70,10 +70,10 @@ PASSAGE_GAP, PASSAGE_WORDS, ONE_LINE_WORDS, PASSAGE_PARTICLES, PASSAGE_DIFFERENT
 PASSAGE_FOREIGN, LINE_FOREIGN, NEAR_LINES, NEAR_FOREIGN, NEAR_MARKERS = 0.12, 0.34, 8, 3, 2
 OTHER_PACIFIC = frozenset('te ta tau tei vau aita raa le ki kia mo fua tatou matou ratou latou'.split())   # small words of Tahitian, Māori, Samoan, Tongan
 def _other_pacific(lines):
-    """True when the lines read as another Pacific language: NEAR_FOREIGN different words of Pacific shape with a letter Hawaiian lacks
-    (roatu, poroi), English left out, and NEAR_MARKERS of its small words (te, vau, aita). Letters alone can't tell: Hawaiian was printed
-    with t and r until about 1826 (Tamehameha, Riho). Only lines mostly of Pacific shape count: an English line naming Te Wai Pounamu
-    says nothing about the Hawaiian beside it."""
+    """True when the lines read as another Pacific language: NEAR_FOREIGN different words of Pacific shape with a letter Hawaiian lacks,
+    English left out, and NEAR_MARKERS of its small words (OTHER_PACIFIC). Letters alone can't tell: Hawaiian was printed with t and r
+    until about 1826. Only lines mostly of Pacific shape count: an English line naming a Māori place says nothing about the Hawaiian
+    beside it."""
     from lib import langcands
     lines = [x for x in lines if sum(bool(_PACIFIC.match(w)) and (len(w) < 3 or not langcands.in_english(w)) for w in _words(x)) >= 0.6 * max(1, len(_words(x)))]
     odd = {w for x in lines for w in _words(x) if len(w) >= 2 and re.search('[bdfgrstv]', w) and _PACIFIC.match(w) and not langcands.in_english(w)}
@@ -97,7 +97,7 @@ def passages(lines):
         if len(set(ws := [w for k in f['in'] for w in _words(lines[k])])) < PASSAGE_DIFFERENT: continue
         if f['ends'] > 0.5 * f['lines'] or f['up'] >= SORTED_SHARE * f['pairs']: continue
         if _foreign(ws) > PASSAGE_FOREIGN * len(ws): continue
-        if len(set(''.join(ws)) & set('aeiou')) < 3: continue                # a table's zeros and ones read as letters: ooi hoi io
+        if len(set(''.join(ws)) & set('aeiou')) < 3: continue                # a table's zeros and ones read as the letters o and i
         if _other_pacific(lines[max(0, f['a'] - NEAR_LINES):f['b'] + 1 + NEAR_LINES]): continue
         a = f['a']                           # a line between two running ones stays in the passage, unless it is English (a translation under each line)
         for k in range(f['a'], f['b'] + 1):
@@ -252,7 +252,7 @@ def word_changes(ocr_words, item):
     if 'passages' not in item: return (*align(ocr_words, ai), slip)
     ps = item['passages']; return (*align_passages(ocr_words, ai, [p for p in ps if isinstance(p, dict)] if isinstance(ps, list) else []), slip)
 
-# ---- #227: an old OCR layer often writes one word with several text operators (Acrobat sets a word's last letter on its own: "Roun", "d").
+# ---- #227: an old OCR layer often writes one word with several text operators (Acrobat sets a word's last letter on its own: "Lanter", "n").
 #      Read operator by operator, such a page has no whole words, and a reading finds next to nothing to pair with.
 def op_words(texts, words):
     """texts: the page's text operators' strings, in order; words: its words as the audit has them (ocrwords.words, as strings). ->

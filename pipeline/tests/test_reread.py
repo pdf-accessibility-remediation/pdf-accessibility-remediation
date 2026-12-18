@@ -4,10 +4,10 @@ from lib import reread as R
 
 
 @pytest.mark.parametrize('old, new, kept, lost', [
-    ('the old control.1 was', 'the old control.! was', 0, ['control.1']), ('said “leadership.”20 The', 'said “leadership.”” The', 0, ['leadership.”20']),
-    ('near Tianjin.32 Soon', 'near Tianjin.32 Soon', 1, []), ('near Tianjin.32 Soon', 'near Tianjin. 32 Soon', 1, []), ('near Tianjin.32 Soon', 'near Tianjin.82 Soon', 0, ['Tianjin.32']),
-    ('see Chapter 12 and page 3', 'see Chapter and page', 0, []),                       # a plain number is no note
-    ('near Tianjin.32 Soon', 'near something else', 0, []), ('Tianjin.32 so', 'Tianjin.? and Tianjin.* so', 0, [])])   # word gone, or there twice
+    ('a torn sail.4 Nobody', 'a torn sail.! Nobody', 0, ['sail.4']), ('called it “seaworthy.”47 Two', 'called it “seaworthy.”” Two', 0, ['seaworthy.”47']),
+    ('past Osterwick.63 Gulls', 'past Osterwick.63 Gulls', 1, []), ('past Osterwick.63 Gulls', 'past Osterwick. 63 Gulls', 1, []), ('past Osterwick.63 Gulls', 'past Osterwick.68 Gulls', 0, ['Osterwick.63']),
+    ('open Drawer 15 and shelf 6', 'open Drawer and shelf', 0, []),                     # a plain number is no note
+    ('past Osterwick.63 Gulls', 'past another buoy', 0, []), ('Osterwick.63 Gulls', 'Osterwick.? and Osterwick.* Gulls', 0, [])])   # word gone, or there twice
 def test_note_numbers_are_compared_after_the_same_word(old, new, kept, lost): assert R.note_numbers(old, new) == (kept, lost)
 
 

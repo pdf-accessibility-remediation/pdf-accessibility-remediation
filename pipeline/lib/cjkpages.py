@@ -23,8 +23,8 @@ RUNS_MAX = 60000                    # a page this busy is a halftone or a photo,
 HEAD_LINES, HEAD_CHARS = 3, 60      # a heading: one of the first three lines or the last line, shorter than 60 characters
 HEAD = re.compile(r'glossar|characterlist|listof[a-z]{0,12}characters|chinesecharacters|japanesecharacters|koreancharacters|sinograph|kanji|hanzi|hanja'
                   r'|ideograph|romaniz|romanis|transliterat|chineseterms|japaneseterms|koreanterms|chinesenames|japanesenames|koreannames|namesandterms'
-                  r'|termsandnames|listofnames|listofterms|termlist|wordlist')   # matched on the line's letters alone: the OCR splits and
-                                    #   re-cases headings ("GlosSARY", "GLOSSAR Y")
+                  r'|termsandnames|listofnames|listofterms|termlist|wordlist')   # matched on the line's letters alone: the OCR puts
+                                    #   spaces and capitals anywhere in a heading
 
 def headed(text):
     """True when a page's text opens or closes with a line that names a glossary or a list of characters, names or terms."""

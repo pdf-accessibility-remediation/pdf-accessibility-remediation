@@ -20,7 +20,7 @@ def hits(values, pick=(1, 2, 3), pictures=(5,), keep=(), glossary=(), marks=(), 
 
 
 # ------------------------------------------------------------------ choosing the pages
-@pytest.mark.parametrize('line', ['Glossary', 'GlosSARY OF TERMS', 'G L O S S A R Y', 'Character List', 'List of Chinese Characters',
+@pytest.mark.parametrize('line', ['Glossary', 'gLOSsary oF tERms','G L O S S A R Y', 'Character List', 'List of Chinese Characters',
                                   'A Note on Romanization', 'Chinese Names', 'List of Terms', 'KANJI INDEX'])
 def test_a_heading_names_a_glossary_or_a_list_of_characters(line):
     assert C.headed(f'{line}\nabc  def')
