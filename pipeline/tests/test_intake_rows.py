@@ -30,7 +30,8 @@ def mixed():
     it['reread'] = {'scope': 'pages', 'read': [30, 31], 'kept': [], 'left': 60, 'proposed': {'30': 'named by the check', '32': 'next to a named page'},
                     'notes': {'30': {'lost': ['12', '13'], 'changed': []}, '31': {'lost': [], 'changed': ['8 → 3'], 'not_compared': 2}},
                     'notes_total': {'lost': 2, 'changed': 1, 'kept': 37, 'not_compared': 2}, 'not_repaired': {'30': {'seen': 46, 'written': 7}}, 'unclear': {'31': {'seen': 0, 'written': 12}}}
-    it['flags'] = [flag('OCR layer: pages printed sideways', 'x', [17, 18]), flag('New OCR text: text in pieces', 'x', [30]), flag('OCR text read again: note numbers lost', 'x', [30]),
+    it['hawaiian_beside_english'] = [22, 24]
+    it['flags'] = [flag('Hawaiian beside English', 'x', [22, 24]), flag('OCR layer: pages printed sideways', 'x', [17, 18]), flag('New OCR text: text in pieces', 'x', [30]), flag('OCR text read again: note numbers lost', 'x', [30]),
                    flag('OCR text read again: not repaired', 'x', [30]), flag('OCR language', 'no CJK pack named'), flag('Something else', 'kept')]
     return it
 
@@ -46,6 +47,7 @@ def test_each_finding_has_its_own_row_with_pages_counts_and_reasons():
     assert f[I.NOTES]['detail'] == '3 of 40 compared (PDF 30, PDF 31)'
     assert [t for t, _ in f[I.NOTES]['lines']] == ['PDF 30: 12 and 13 may be lost', 'PDF 31: 8 → 3 may be misread; 2 could not be compared']
     assert f[I.MISSING]['lines'][0][0] == 'PDF 30: the new text holds 7 of about 46 characters seen on the page' and 'saw none' in f[I.MISSING]['lines'][1][0]
+    assert f[I.HAWAIIAN]['detail'] == '2 pages (PDF 22, PDF 24)' and [ps for _, ps in f[I.HAWAIIAN]['lines']] == [[22], [24]] and 'kahakō' in I.page_notes(mixed())[24][0]
     assert [ps for _, ps in f[I.COVER]['lines']] == [[32], []] and '60 scanned pages' in f[I.COVER]['lines'][1][0]
 
 def test_a_page_is_never_in_two_kinds_of_the_same_text():
@@ -140,7 +142,7 @@ def test_a_report_with_nothing_found_has_no_section_and_the_same_readiness(finis
 def test_the_section_shows_findings_before_approval_without_changing_what_approval_asks(tmp_path):
     R = tmp_path / 'run'; (R / '_intake').mkdir(parents=True); it = mixed(); it['settings'] = {'OCR_LANG': 'eng'}
     core.save(str(R / '_intake/intake.json'), it); s = O.section(str(R))
-    assert {p['page'] for p in s['pages']} == {17, 18, 30, 31, 40, 41, 70} and O.listed_pages(it) == [30, 31]
+    assert {p['page'] for p in s['pages']} == {17, 18, 22, 24, 30, 31, 40, 41, 70} and O.listed_pages(it) == [30, 31]
     by = {p['page']: p['findings'] for p in s['pages']}
     assert any('printed sideways' in x for x in by[17]) and any('12 and 13 may be lost' in x for x in by[30])
     assert [r['title'] for r in s['check']][:2] == ['Pages Printed Sideways', 'Pages Whose Text Is in Pieces'] and set(by) <= set(O.showable_pages(it))

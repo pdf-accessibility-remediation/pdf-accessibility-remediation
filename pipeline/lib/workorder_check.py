@@ -27,6 +27,7 @@ KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'ac
          'fix_figure_order', 'remove_empty_containers', 'deferrals', 'notes_for_reviewer', 'adopt_orphans', 'page_figures',
          'keep_lists', 'ocr_words', 'tables', 'page_readings', 'language_parts'}
 META = {'source', 'decided_by', 'reviewed_by'}       # written by the pipeline, not by the model: never checked or dropped
+PERSON = {'tables_from_scans', 'text_pages'}         # #227: only a person decides these, on the review page (review/approvals.py). In the AI's order they are unknown keys
 
 JUNK = set("il1jtfrz;:'./|_~()¢£")           # what OCR turns unknown letters into: ñ → "ii", ṇ → "l;l" / "lJ" / "t:J."
 def skeleton(t): return ''.join(c for c in unicodedata.normalize('NFKD', t.lower()) if not unicodedata.combining(c))
@@ -40,7 +41,7 @@ def distance(ocr, reading):
         row = new
     return row[-1]
 
-def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False):
+def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topics=False, person=None):
     N = digest['source']['pages']
     objs = ({e['obj'] for e in digest['elements']} | {f['obj'] for f in digest['figures']} | {h['obj'] for h in digest.get('headings', [])}
             | {c['obj'] for c in digest.get('heading_candidates', [])})
@@ -60,7 +61,8 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         if not (isinstance(ps, list) and len(ps) == 2 and all(page_ok(p) for p in ps)): return bad
         return BACKWARDS if ps[0] > ps[1] else None
     for k in list(wo):
-        if k not in KNOWN and k not in META: drop(k, wo.pop(k), 'unknown key')
+        if k not in KNOWN and k not in META and not (person and k in PERSON): drop(k, wo.pop(k), 'unknown key')
+    if person: person(wo, drop)                         # #227: the review page checks what a person approved; decide.py passes nothing here
     def keep(key, items, test):
         out = []
         for it in items or []:

@@ -357,6 +357,7 @@ FAIL_LABEL = {
     'OCR text: no page in single letters and digits': 'Pages whose OCR text is in pieces',
     'OCR text read again: note numbers kept': 'Note numbers that may be lost in the new OCR text',
     'OCR text read again: missing characters found': 'Characters that may still be missing from the new OCR text',
+    'OCR text: Hawaiian marks checked beside the English': 'Pages with Hawaiian beside its English, not read by the AI',
     'OCR text: the checks covered every page': 'OCR checks that did not cover everything',
     'OCR words sent for a reading were read': 'OCR words with no reading, not checked for a language',   # #227
     'Fonts: every glyph defined (no .notdef)': 'Fonts with undefined glyphs',

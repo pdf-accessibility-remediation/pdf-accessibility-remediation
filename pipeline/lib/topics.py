@@ -96,6 +96,7 @@ CHECK_ROWS = {
     'OCR text: no page in single letters and digits': 'OCR and Text',
     'OCR text read again: note numbers kept': 'OCR and Text',
     'OCR text read again: missing characters found': 'OCR and Text',
+    'OCR text: Hawaiian marks checked beside the English': 'OCR and Text',
     'OCR text: the checks covered every page': 'OCR and Text',
     # Languages
     'Language tags hold their words': 'Languages',

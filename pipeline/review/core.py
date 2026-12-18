@@ -27,6 +27,8 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
 
+from review import approvals  # noqa: E402  #227
+
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
 GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Rules that can hide text',
@@ -39,7 +41,8 @@ PAGE_REF = re.compile(r'PDF (\d+)(?:\s*[–-]\s*(\d+))?')
 PAGE_PNG = re.compile(r'(\d+)\.png$')
 ADD_KINDS = {'retype': 'Heading or tag change', 'alt': 'Alt text', 'actual_text': 'Spoken text (glyph in text)',
              'decoration': 'Mark as decoration', 'page_figures': 'Alt text', 'tables': 'Table rows and headers',
-             'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move'}
+             'rolemap': 'Style mapping', 'document': 'Document', 'ocr_words': 'OCR words', 'move_section': 'Section move',
+             'scan_table': 'Table on a scan', 'text_page': 'Page treated as text'}   # #227: the last two have sections of their own (review/approvals.py)
 MAPPABLE = workorder_check.ALLOWED - {'Figure'} | {'H'}  # a style mapped to one of these can be given a new level
 
 def save(path, obj):
@@ -1298,9 +1301,11 @@ def prepare(R, pdf):
     pages_to_render(items, digest['source']['pages'])
     first = sorted({int(PAGE_PNG.search(x).group(1)) for it in items if it['priority'] == 1 for x in it['images']})
     render_pages(pdf, first, os.path.join(R, 'review_pages'))
+    found = approvals.load(R)                         # #227: tables on scans and text pages a person may approve
     data = {'book': digest['source'].get('file'), 'run': os.path.basename(os.path.normpath(R)), 'pages': digest['source']['pages'],
             'pdf': os.path.abspath(pdf), 'groups': GROUPS, 'levels': LEVELS, 'add_kinds': ADD_KINDS, 'items': items,
-            'addable': addable(ai, digest, ro), 'reading_order': ro}
+            'addable': {**addable(ai, digest, ro), **approvals.addable(found)}, 'reading_order': ro,
+            'not_offered': {'tables': found['by_hand'], 'text_pages': found['kept']}}   # #227
     raw = hand_edit_raw(R); he = hand_edit(R, raw)
     if he:                                           # a PDF edited by hand: one-click alt text for what the edit touched
         he['targets'] = hand_edit_targets(he, data['addable'])
@@ -1464,6 +1469,10 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
         seen.add(aid)
         k, target = t['kind'], t['target']
         tag = {'_card': aid} if mark else {}
+        if k in approvals.KINDS:                          # #227: for what was shown, under the server's own name for the reviewer
+            w_ = approvals.add(wo, t, v, reviewer, tag)
+            if w_: no(w_)
+            continue
         if k == 'retype':
             if any(it.get('obj') == target for it in wo.get('retype') or []): no('already decided: change it on its card'); continue
             wo.setdefault('retype', []).append({'obj': target, 'type': v, 'why': why, **tag})
@@ -1496,6 +1505,7 @@ def add_entries(wo, additions, adds, reviewer='', mark=False, forms=None):
             if len(have) >= readorder.MAX_MOVES: no(f'a work order holds at most {readorder.MAX_MOVES} section moves: change or reject one on its card first'); continue
             v = v if isinstance(v, dict) else {}
             wo['move_section'] = have + [{'pages': [_int(p) for p in (v.get('pages') or [])], 'before_page': _int(v.get('before_page')), 'why': why, **tag}]
+    approvals.settle(wo, additions, refused)
     return refused
 
 def add_form(wo, a, search, reviewer, tag, taken):
@@ -2338,7 +2348,7 @@ def gaps(wo, digest):
     # figures that end up with no alt or ActualText and are not marked as decoration (#125 M3)
     alt = {it.get('obj') for it in wo.get('alt') or [] if str(it.get('alt') or '').strip()}
     at_objs = {it.get('obj') for it in wo.get('actual_text') or [] if str(it.get('text') or '').strip()}
-    deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or []}
+    deco = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or []} | {it.get('obj') for it in wo.get('text_pages') or []}   # #227: no picture left to describe
     bare_all = [o for o, f in figs.items()
                 if not str(f.get('alt') or '').strip() and not str(f.get('actual_text') or '').strip()
                 and o not in alt and o not in at_objs and o not in deco]
@@ -2455,6 +2465,7 @@ def diff(ai, final, where=''):
         for k in list(ai) + [k for k in final if k not in ai]:
             if not where and (k in workorder_check.META or k == 'language_parts'): continue
             w = f'{where}.{k}' if where else k
+            if not where and k in approvals.KEYS: out += [{'where': k, 'change': 'added', 'person': approvals.short(k, x)} for x in final.get(k) or [] if x not in (ai.get(k) or [])]; continue   # #227: without the book's words
             if k not in final: out.append({'where': w, 'change': 'removed', 'ai': ai[k]})
             elif k not in ai: out.append({'where': w, 'change': 'added', 'person': final[k]})
             elif ai[k] != final[k]:
@@ -2484,7 +2495,8 @@ def check(R, wo):
     digest = load(os.path.join(R, '_audit', 'digest.json'))
     ft = load(os.path.join(R, '_audit', 'fulltext.json')) or {}
     return workorder_check.check(wo, digest, set(), {w['id'] for w in digest.get('ocr_words') or []},
-                                 ft.get('reading_order'), ft.get('table_layout'))     # the order the page's findings use; each table's cells (#82)
+                                 ft.get('reading_order'), ft.get('table_layout'),     # the order the page's findings use; each table's cells (#82)
+                                 person=lambda w, drop: approvals.check_orders(w, approvals.load(R), drop) if w.keys() & approvals.KEYS.keys() else None)   # #227
 
 def card_of(items, entry):
     """The id of the card a dropped entry ({where, item, why}) came from, or None: the items under the same key (and field),
@@ -2517,6 +2529,10 @@ ALT_CJK_FIX = ('This alt text holds Chinese, Japanese or Korean characters that 
                'when the image is only printed text.')
 FIX = {
     'unknown key': 'The pipeline does not know this decision, so it cannot be applied. Reject it.',
+    approvals.AGAIN: 'What is shown has changed since this was approved. Compare it with the page again, then decide.',
+    approvals.NOBODY: 'Enter your name as the reviewer at the top of the page: the record says who approved this.',
+    approvals.ALT_TOO: 'You added a description for this page. Remove it under "Added by You", or keep the page as a picture.',
+    approvals.ALT_CARD: 'This page is treated as text, so it has no picture left to describe. Reject the other card, or keep the page as a picture.',
     'unknown obj': 'This points at something the audit did not find in the book. Reject it.',
     'not a single-run figure listed in the digest': 'Only a figure drawn as one image can be hidden as decoration. Reject this choice.',
     'bad regex': 'The text pattern is not valid, so the rule cannot be applied. Reject it.',
@@ -2716,6 +2732,8 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
             out['fields'].append({'card': c, 'origin': origin(c), 'tail': False,
                                   'fix': 'Reject this card, then add spoken text or mark it as decoration under "Add a Decision".',
                                   'why': 'this is a tiny glyph image inside running text; the executor refuses AI decoration of it'})
+    for c, aid in approvals.clashes(items, decisions, additions):
+        out['conflicts'].append({'cards': [c, aid], 'why': approvals.ALT_CARD, 'fix': fix(approvals.ALT_CARD, N), 'origin': 'review'})
     for r in refused:
         aid, why = r['id'], r['why']
         kind, _, target = aid[4:].partition(':')
@@ -2834,6 +2852,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     notes = {k: d['note'] for k, d in decisions.items() if (d or {}).get('note')}
     notes.update({f'add:{a["kind"]}:{a["target"]}': a['note'] for a in additions or [] if a.get('note')})
     changes = diff(ai_wo, wo)
+    appr = approvals.record(wo, approvals.load(R))     # #227: the tables and pages offered, approved and left alone
     lang = language_review(items, decisions) if items else None
     added_forms = sum(1 for a in additions or [] if isinstance(a, dict) and a.get('kind') == 'language_form')
     if added_forms:                                    # "Add a Word Form" (#176 round 08, item 13): decided by the person who added it
@@ -2853,6 +2872,7 @@ def finish(R, ai_wo, wo, reviewer, date, method, decisions=None, items=None, not
     v = {'reviewer': reviewer.strip(), 'date': date, 'recorded': datetime.datetime.now().isoformat(timespec='seconds'), 'method': method,
          **({'language': {**lang, 'reviewer': reviewer.strip(), 'date': date}} if lang else {}),
          'changes': changes, 'dropped_on_check': dropped,
+         **({'approvals': appr} if appr else {}),
          **({'counts': counts} if counts else {}),
          **({'gaps': open_gaps} if open_gaps else {}),
          **({'notes': notes} if notes else {}),

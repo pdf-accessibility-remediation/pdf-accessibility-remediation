@@ -22,7 +22,8 @@ sha256 must all be the ones the run was made with (handoff/fix-ocr-word-replay: 
 they were written for). A choice is carried into a new session only onto the item with the same id and the same AI value.
 """
 import os, re, sys, copy, json, uuid, shutil, hashlib, datetime, subprocess, tempfile, time
-from . import core
+from . import core, approvals
+from lib import tablereview, textpages
 
 HERE = core.HERE                                           # pipeline/
 SINCE = '2026-10-27'                                       # per-decision choices are recorded from this date (branch review-loop)
@@ -231,6 +232,13 @@ def keep_audit(R, A, ai, inp=None, made_by='report'):
     if os.path.isdir(os.path.join(A, 'ocr_words')):
         shutil.rmtree(os.path.join(p['audit'], 'ocr_words'), ignore_errors=True)
         shutil.copytree(os.path.join(A, 'ocr_words'), os.path.join(p['audit'], 'ocr_words'))
+    for n in (tablereview.FILE, textpages.FILE):          # #227: what a person may approve, each with the very picture its approval covers (never redrawn: its hash is part of it)
+        d = load(os.path.join(A, n))
+        if d is None: continue
+        shutil.copy2(os.path.join(A, n), os.path.join(p['audit'], n))
+        for o in d.get('offers') or []:
+            f = os.path.join(A, o['crop'])
+            if os.path.isfile(f): os.makedirs(os.path.dirname(os.path.join(p['audit'], o['crop'])), exist_ok=True); shutil.copy2(f, os.path.join(p['audit'], o['crop']))
     b = basis(R)
     if b is None:
         digest = load(os.path.join(A, 'digest.json')) or {}
@@ -573,6 +581,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
             start, missed = carry(items, sv.get('decisions'))
             additions = copy.deepcopy(sv.get('additions') or [])
             gaps_ack = {g['id']: g['reason'] for g in (sv.get('review') or {}).get('gaps') or [] if g.get('reason')}
+            s['approved_before'] = approvals.before(load(os.path.join(p['sessions'], f'{src}.workorder.json')))   # #227: an approval carried over keeps its own approver and date
             dict_rule_draft = copy.deepcopy(sv.get('dictionary_rule')) if isinstance(sv.get('dictionary_rule'), dict) else None
             if dict_rule_draft is None:                # M4: infer from prior session's reviewed work order if not on session record
                 prev_wo = load(os.path.join(p['sessions'], f'{src}.workorder.json')) or {}
@@ -597,6 +606,8 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     render_figures(inp, digest, p['audit'])
     src_s = session(R, s['from']) if s['from'] not in ('ai', None) else None
     data['run'] = os.path.relpath(R, os.path.dirname(HERE))
+    for it in (x for k in approvals.KINDS for x in (data.get('addable') or {}).get(k) or []):
+        if it['id'] in (s.get('approved_before') or {}): it['earlier'] = s['approved_before'][it['id']]
     data['session'] = {'key': f'{b["run_id"]}:{s["id"]}', 'id': s['id'], 'from': s['from'], 'name_default': f'Session {int(s["id"])}',
                        'from_name': (src_s or {}).get('name'), 'from_notes': (src_s or {}).get('notes'),   # shown read-only
                        'from_text': (from_label('ai', no_model(R)) if s['from'] == 'ai' else

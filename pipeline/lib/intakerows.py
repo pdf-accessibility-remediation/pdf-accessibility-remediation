@@ -13,7 +13,8 @@ import re
 SIDEWAYS, PIECES, NOTES, MISSING, COVER = (
     'OCR text: every page read in the direction it is printed', 'OCR text: no page in single letters and digits', 'OCR text read again: note numbers kept',
     'OCR text read again: missing characters found', 'OCR text: the checks covered every page')
-NAMES = (SIDEWAYS, PIECES, NOTES, MISSING, COVER)
+HAWAIIAN = 'OCR text: Hawaiian marks checked beside the English'
+NAMES = (SIDEWAYS, PIECES, NOTES, MISSING, HAWAIIAN, COVER)
 SECTION = 'OCR Text to Check'
 LEAD = 'These are likely findings from comparing the text with the page images. No page was changed because of them, and a page that isn\'t listed may still hold errors.'
 PACKS = {'chi_tra': 'Chinese (Traditional)', 'chi_sim': 'Chinese (Simplified)', 'jpn': 'Japanese', 'kor': 'Korean'}
@@ -114,6 +115,10 @@ def findings(intake, pages):
             [(f'{pages([int(p)])}: the new text holds {v.get("written") or 0} of about {v.get("seen") or 0} characters seen on the page', [int(p)]) for p, v in sorted(nr.items(), key=lambda x: int(x[0]))]
             + [(f'{pages([int(p)])}: the new text holds {v.get("written") or 0} characters, and the check saw {v.get("seen") or "none"} on the page. They may be misread print', [int(p)])
                for p, v in sorted(un.items(), key=lambda x: int(x[0]))])
+    haw = _ints(intake.get('hawaiian_beside_english'))
+    if haw: add(HAWAIIAN, 'hawaiian', f'{n_of(len(haw), "page")} ({pages(haw)})', 'Hawaiian Printed beside Its English',
+                'these pages seem to print Hawaiian and its English side by side on each line. The AI does not read such pages, so an ʻokina or a kahakō that the OCR missed stays missing. '
+                'A person who reads Hawaiian compares the Hawaiian words with the page.', [(pages([p]), [p]) for p in haw])
     cover = _cover(intake)
     if cover: add(COVER, 'cover', cover[0][0].format(pages=pages(cover[0][1])) + (f' (and {len(cover) - 1} more)' if len(cover) > 1 else ''), 'What the Checks Did Not Cover', 'nothing is known to be wrong here, but errors of this kind may not have been found.',
                   [(s.format(pages=pages(ps)) if ps else s, ps) for s, ps in cover])
@@ -131,6 +136,7 @@ def page_notes(intake):
     r = _dict(intake.get('reread'))
     for p, v in _dict(r.get('not_repaired')).items(): say([int(p)], f'characters may still be missing: {v.get("written") or 0} of about {v.get("seen") or 0} seen on the page')
     for p, v in _dict(r.get('unclear')).items(): say([int(p)], f'{v.get("written") or 0} characters may be misread print: the check saw {v.get("seen") or "none"} on the page')
+    say(_ints(intake.get('hawaiian_beside_english')), 'Hawaiian beside its English: compare the ʻokina and kahakō with the page')
     return out
 
 def said(intake):
@@ -138,6 +144,6 @@ def said(intake):
     names = {f['name'] for f in findings(intake, lambda ps: '')}
     rows = {'OCR layer: pages printed sideways': SIDEWAYS, 'New OCR text: pages printed sideways': SIDEWAYS, 'OCR layer: text in pieces': PIECES, 'New OCR text: text in pieces': PIECES,
             'OCR text read again: note numbers lost': NOTES, 'OCR text read again: not repaired': MISSING, 'OCR text read again: characters to compare': MISSING,
-            'OCR layer: CJK not checked': COVER, 'CJK check not run': COVER}
+            'OCR layer: CJK not checked': COVER, 'CJK check not run': COVER, 'Hawaiian beside English': HAWAIIAN}
     return [f for f in intake.get('flags') or [] if isinstance(f, dict)                  # "OCR language" also says that no pack was chosen, which no row says
             and (rows.get(f.get('what')) in names or f.get('what') == 'OCR language' and NO_PACK.search(str(f.get('why') or '')))]

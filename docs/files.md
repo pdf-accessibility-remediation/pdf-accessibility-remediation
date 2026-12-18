@@ -301,6 +301,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/glyphtext.py` | Detects tiny glyph images inside running text (#125) and provides H1 human-review provenance helpers (`strip_ai_provenance`, `is_person_decision`) |
 | `lib/langtag_registry.json` | The IANA Language Subtag Registry's language, script, region and variant subtags (File-Date 2026-11-18, downloaded from iana.org and converted by `tools/langtag_registry.py`: each variant with its Prefix, each deprecated region with its Preferred-Value, each language's Scope): what `langtag.custom` checks a reviewer's "Custom Tag" against |
 | `tools/langtag_registry.py` | Converts the IANA registry's text file into `lib/langtag_registry.json`; `--changes-since DATE` lists the subtags added or deprecated after a date |
+| `review/approvals.py` | The two decisions only a person can make beside the page (#227): building a table from a scan's words, and treating a page picture as text. Loads the offers, records who approved what, and refuses an approval once anything shown has changed |
 | `review/addform.py` | "Add a Word Form" on the review page (#176): the search for a typed word or phrase in the PDF's text, the places that can take a tag, and the check of an addition's places |
 | `lib/sections.py` | `review.md`'s content as data (see [lib/sections.py](#libsectionspy)) |
 | `lib/origin.py` | The AI request behind a run's work order, for the cost per page (see [lib/origin.py](#liboriginpy)) |

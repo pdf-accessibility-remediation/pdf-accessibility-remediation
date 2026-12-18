@@ -685,6 +685,36 @@ picture, and every place with its page and the words around it.
 - Two drawings are grouped only when their picture data is identical, so one letter can have more than one row.
 - A symbol left without text stays in `review.md` and in "What Needs a Person". Runs whose audit came before this list don't show the section.
 
+### Tables on scanned pages
+
+On a scan, a printed table is read as ordinary text, with no rows or columns. "Tables on Scanned Pages" (#227) offers some of them
+to a person, one at a time. A table is built only when the person selects "Build This Table" on it. Until then nothing changes, and
+no button approves more than one.
+
+- **The Printed Page** is on the left, **What Was Read** on the right. Selecting a cell lights its row, its column and its place on the page. The arrow keys move between cells. "Show the Page Larger" gives the picture the whole width.
+- Compare every word, column name and value with the page. A dashed cell marked "(check)" is doubtful, and the sentences above the table say why.
+- **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back.
+- **Leave as It Is** takes an approval back too.
+- A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
+- "Suspected Tables That Can't Be Built Here" lists the others with each reason. They are still work for a person in a PDF editor.
+
+The rows and columns are worked out from where the words stand, so they can be wrong in ways that look right. Nobody outside the
+project has tested yet how often a person misses such an error in this view. Listen to each built table with a screen reader.
+
+### Scanned pages that look like plain text
+
+Some page scans are tagged as one picture although only text is printed on them. "Scanned Pages That Look Like Plain Text" (#227)
+shows these pages small, none selected. The person selects the pages that hold only text, then "Treat Selected Pages as Text", and
+confirms once for the pages named there. Each page can be taken back with "Keep as a Picture".
+
+The page looks the same afterwards. Its picture tag is taken out, so it requires no description, and a screen reader reads only its
+words. Keep a page as a picture when it holds a drawing, a map, a formula or handwriting: nothing on it but the text will be read.
+A description of such a page that the person approved or wrote themself has to be removed first; the AI's goes with the picture.
+
+Both kinds of approval are for exactly what was shown. If the PDF, the picture or the reading changes, the approval no longer counts
+and the page asks for a new one. The name is the reviewer's at "Finish Review". Reviewing again keeps the earlier name and date on an
+approval that stays the same. `review.md` lists what was built or treated as text, by whom, and what was left.
+
 ### Marked for a person
 
 "Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its

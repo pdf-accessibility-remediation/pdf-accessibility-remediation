@@ -64,7 +64,10 @@ def findings(digest, wo, log, pages, full=None):
             lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {v["total"] - v["shown"]:,}' + (f', on {pages(ps)}' if ps else ''), ps))
         add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
             'the book has more of these than one request shows, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
-    st = digest.get('scan_tables') or []
+    st = list(digest.get('scan_tables') or [])
+    for b in (log.get('tables_from_scans') or {}).get('built') or []:        # built by a person's approval: no longer missing
+        here = [x for x in st if x.get('page') == b.get('page')]; mine = [x for x in here if x.get('caption') == b.get('caption') and x.get('cols') == b.get('cols')] or (here if len(here) == 1 else [])
+        if mine: st.remove(mine[0])
     if st:
         sure, unsure = [x for x in st if x.get('kind') == 'table'], [x for x in st if x.get('kind') != 'table']
         def one(x):
@@ -100,7 +103,8 @@ def findings(digest, wo, log, pages, full=None):
                       'the page. Left as data: make them headers by hand if they are column names', [x.get('page')]))
     if lines: add(COLUMNS, 'columns', f'{n_of(len(lines), "table")} to check on {pages([p for _, ps in lines for p in ps])}', 'Tables whose column names need a look',
                   'a cell with no header is read out without its column name.', lines)
-    figs = digest.get('figures') or []; ph = [f for f in figs if f.get('photographs')]; tx = [f for f in figs if f.get('looks_like_text')]
+    figs = digest.get('figures') or []; ph = [f for f in figs if f.get('photographs')]; as_text = {x.get('obj') for x in (log.get('text_pages') or {}).get('as_text') or []}
+    tx = [f for f in figs if f.get('looks_like_text') and f.get('obj') not in as_text]
     if ph: add(PHOTOS, 'photographs', f'{n_of(len(ph), "page scan holds", "page scans hold")} several photographs under one description ({pages([f.get("page") for f in ph])})', 'Several photographs under one description',
                'the page is one picture in the PDF, so one description must cover all of them.', [(f'{pages([f.get("page")])}: {photo_words(f["photographs"])}', [f.get('page')]) for f in ph])
     if tx: add(TEXT_PAGES, 'text-pages', f'{n_of(len(tx), "page")} ({pages([f.get("page") for f in tx])})', 'Pictures that look like pages of plain text',

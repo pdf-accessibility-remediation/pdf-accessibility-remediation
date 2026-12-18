@@ -20,6 +20,7 @@ import sys, os, json, re, collections, hashlib, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
+from lib import tablereview, textpages, scantables  # #227: what a person approved beside the page
 from lib import pagefig, inputrole, bands, topics  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib.sections import excerpt
 import pikepdf, pdfplumber
@@ -1529,6 +1530,66 @@ def op_document(spec):
     if spec.get('remove_empty_acroform') and '/AcroForm' in pdf.Root and len(pdf.Root.AcroForm.get('/Fields') or []) == 0:
         del pdf.Root['/AcroForm']; ok('document: empty AcroForm removed')
 
+# ================================================================== 2b. what a person approved beside the page (#227)
+IN_TABLE = set()                               # elements whose text a person's table took whole: a later step may still name them
+def approval_why(it, offer_sha):
+    """Why this approval can't be used, or None. Checked here too, whatever checked the work order before: the offer was read from this very file, it is
+    the one that was approved, and a person is named."""
+    o = it.get('offer') if isinstance(it, dict) else None
+    if not isinstance(o, dict): return 'it doesn\'t say what was approved'
+    if not str((it.get('approved') or {}).get('by') or '').strip(): return 'no person approved it'
+    if it.get('sha') != offer_sha(o): return 'what it shows has changed since it was approved'
+    if o.get('source') != SRC_SHA(): return 'it was approved for another version of this PDF'
+    return None
+_src_sha = []
+def SRC_SHA():
+    if not _src_sha:
+        with open(SRC, 'rb') as f: _src_sha.append(hashlib.sha256(f.read()).hexdigest())
+    return _src_sha[0]
+
+def op_tables_from_scans(spec):
+    """Tables a person approved, one by one, beside the scan (lib/tablereview.py). Runs after every step that hides text or gives a word its spoken text
+    and before the steps that read paragraphs, lists and headings. build() refuses before its first change, so a table is built whole or left as it was."""
+    global TREE_V
+    res = log['tables_from_scans'] = {'built': [], 'refused': []}
+    for it in spec:
+        o = it.get('offer') if isinstance(it, dict) else None
+        pno = o.get('page') if isinstance(o, dict) else None; what = f'table approved on {PG(pno)}'
+        def no(why): reject(what, why); res['refused'].append({'page': pno, 'why': why})
+        why = approval_why(it, tablereview.sha)
+        if why: no(why); continue
+        reindex(); had = {g for g, p in eff_pg.items() if p == pno}; words = {(m[0] or 0, m[1]) for row in o['rows'] for c in row for m in c['runs']}
+        if any(p == pno and (sk or 0, m) in words for og, P in _SP_PENDING.items() for p, sk, m in desc_runs(P['el'], eff_pg.get(og))):   # its spoken text is placed later (op_spoken_words): build() can't see it
+            no('a line of this table was given its own spoken text, which would be lost in the table'); continue
+        TREE_V += 1                                # build() writes the tag tree itself: the kept index is stale from here,
+        try: r = tablereview.build(pdf, pno, o, it.get('header_rows'), it.get('header_cols'))
+        except tablereview.Refused as e: no(str(e).rstrip('.')); continue
+        except Exception as e:                     # not a refusal: part of the tags may be written, so no PDF is
+            sys.exit(f'apply.py stopped: the table approved on {PG(pno)} could not be built ({type(e).__name__}: {e}). Nothing was written. Take that approval back on the review page and run again.')
+        finally: TREE_V += 1                       #   and after it, however it ended
+        reindex(); IN_TABLE.update(had - eff_pg.keys())
+        res['built'].append({'page': pno, 'id': o['id'], 'caption': o.get('caption'), 'header_rows': it['header_rows'], 'header_cols': it['header_cols'], **r, **it['approved']})
+        ok('table built from a scan, approved by a person')
+
+def op_text_pages(spec):
+    """Page pictures a person treats as the text they show (lib/textpages.py): the Figure becomes decoration, and the page's own text is what is read.
+    Its words are counted again here, after the steps that hide text: too few left, and the picture stays."""
+    res = log['text_pages'] = {'as_text': [], 'refused': []}
+    for it in spec:
+        o = it.get('offer') if isinstance(it, dict) else None
+        pno = o.get('page') if isinstance(o, dict) else None; what = f'page treated as text, {PG(pno)}'
+        def no(why): reject(what, why); res['refused'].append({'page': pno, 'why': why})
+        why = approval_why(it, textpages.sha)
+        if why: no(why); continue
+        reindex(); n = obj(o['obj'])
+        if it.get('obj') != o['obj'] or not is_elem(n) or mapped(S(n)) != 'Figure' or eff_pg.get(n.objgen) != pno: no('its picture is no longer in the tag tree'); continue
+        told = {(sk or 0, m) for e, _ in all_elems() if mapped(S(e)) != 'Figure' for p, sk, m in own_runs(e, eff_pg.get(e.objgen)) if p == pno}
+        why = textpages.still_text(textpages.reached(scantables.page_words(PL.pages[pno - 1].chars, PL.pages[pno - 1].vis), told)[0], o)
+        if why: no(why.rstrip('.')); continue
+        op_artifacts({'elements': [{'obj': o['obj'], 'type': 'Layout', 'label': 'page picture treated as text by a person', 'why': 'approved in review'}]})
+        if n.objgen in parent_of: no('its picture could not be taken out'); continue
+        res['as_text'].append({'page': pno, 'obj': o['obj'], **it['approved']})
+
 # ================================================================== 3. headings
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
 # Standard structure types (PDF 1.7 / PDF 2.0). A RoleMap entry may not remap one of these, so a decision like
@@ -1797,6 +1858,7 @@ def op_actual_text(spec):
             res['accepted_different'].append({'obj': it['obj'], 'page': page, 'printed': shown, 'raw': printed, 'spoken': spoken})
 def op_retype(spec):
     for it in spec:
+        if IN_TABLE and obj(it['obj']).objgen in IN_TABLE: reject(f'retype {it["obj"]}', 'its text is now in a table a person approved'); continue   # #227
         if it['type'] not in STD_HEADINGS | {'Figure'}: reject(f'retype {it["obj"]}', 'type not allowed'); continue
         set_attr(it, '/S', pikepdf.Name('/' + it['type'])); ok(f'retype → {it["type"]}')
 
@@ -7292,7 +7354,8 @@ def fix_backmatter():
 
 # ================================================================== run, in a fixed order
 STEPS = [('leftover_text', op_leftover_text), ('artifacts', op_artifacts), ('offpage', fix_offpage_text), ('document', op_document), ('adopt_orphans', op_adopt_orphans), ('rolemap', op_rolemap), ('merges', op_merges),
-         ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
+         ('ocr_corrections', op_ocr_corrections), ('actual_text', op_actual_text), ('page_readings', op_page_readings), ('ocr_words', op_ocr_words),
+         ('tables_from_scans', op_tables_from_scans), ('text_pages', op_text_pages), ('rolemap', op_rolemap_standard), ('retype', op_retype), ('list_rule', op_list_rule), ('flatten', op_flatten), ('tables', op_tables), ('alt', op_alt),
          ('move_to_document_start', op_move_to_document_start), ('captions', op_captions), ('lists', op_lists),
          ('toc', op_toc), ('notes', op_notes), ('language', op_language), ('hyphens', op_hyphens), ('split_words', op_split_words), ('links', op_links), ('spoken_words', op_spoken_words),
          ('move_section', op_move_section), ('fix_figure_order', op_fix_figure_order),
