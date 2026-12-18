@@ -127,7 +127,7 @@ def _titled(L, C, H, found, h):
         if c: half[k] = (c['x1'] + c['x0']) / 2 < mid, mid
     inside = lambda k, x: [c for c in C[x] if k not in half or ((c['x0'] + c['x1']) / 2 < half[k][1]) == half[k][0]]
     pitch = statistics.median([b['m'] - a['m'] for a, b in zip(L, L[1:])] or [0])
-    def runs_on(k):                                                        # "... are cited in / Table 48.": the sentence before goes on into it, at the text's own spacing
+    def runs_on(k):                                                        # the sentence on the line before goes on into it ("... as shown in / Table 9."), at the text's own spacing
         top = next((c for c in C[k] if CAP.match(c['t'])), C[k][0])           # only a line that stands over the title counts, not prose beside it
         x = next((x for x in range(k - 1, -1, -1) if any(c['x0'] < top['x1'] and c['x1'] > top['x0'] for c in inside(k, x))), None)
         t = ' '.join(c['t'] for c in inside(k, x)) if x is not None else ''

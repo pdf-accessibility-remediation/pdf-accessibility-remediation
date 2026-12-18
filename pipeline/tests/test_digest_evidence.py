@@ -43,17 +43,17 @@ def test_contents_numbered_examples_and_keys_are_no_tables():
     assert 'table' not in kinds(prose(30, 6) + grid(key))
     pages = [('Item', 'Count', 'Place')] + [(n, str(12 + i), f'p. {160 + i}') for i, n in enumerate(('Boats', 'Nets', 'Mats', 'Bowls', 'Poles', 'Ropes'))]
     assert 'table' in kinds(prose(30, 6) + grid(pages))                      # a column of page numbers is still a table's
-    cited = [('Place', 'Yield', 'Source')] + [x for i, n in enumerate(('Hana', 'Kula', 'Paia', 'Puna')) for x in ((n, str(12 + i), 'Moerman, 1968,'), ('', '', f'p. {160 + i}'))]
+    cited = [('Place', 'Yield', 'Source')] + [x for i, n in enumerate(('Hana', 'Kula', 'Paia', 'Puna')) for x in ((n, str(12 + i), 'the well book,'), ('', '', f'p. {70 + i}'))]
     assert 'key' not in kinds(prose(30, 6) + grid(cited))                    # a source that goes on to a second line; no step numbers
 
-def test_a_sentence_that_wraps_onto_the_words_table_48_is_no_title():
-    def page(gap, before='the findings were disputed by some and are cited in'):
+def test_a_sentence_that_wraps_onto_a_table_number_is_no_title():
+    def page(gap, before='the wells of the hill and of the shore are counted in'):
         rows = [w for i in range(5) for w in line(70 + 11 * i, (40, 'men of the valley'), (200, 'went up the hill'))]
-        return line(20, (40, 'the people of the valley moved to the hill')) + line(31, (40, before)) + line(31 + gap, (40, 'Table 48.')) + [[*w[:1], w[1] + gap - 11, w[2], w[3] + gap - 11, *w[4:]] for w in rows] + prose(160, 10)
+        return line(20, (40, 'the people of the valley moved to the hill')) + line(31, (40, before)) + line(31 + gap, (40, 'Table 9.')) + [[*w[:1], w[1] + gap - 11, w[2], w[3] + gap - 11, *w[4:]] for w in rows] + prose(160, 10)
     listed = lambda p: [r['caption'] for r in st.find(p, W, H) if r['kind'] in ('table', 'unclear')]
-    note = lambda t: line(60, (40, 'vol'), (80, '3,'), (240, t)) + [w for i in range(5) for w in line(82 + 11 * i, (215, 'Wells dug'), (330, str(310 + i)))] + prose(160, 10)
-    assert listed(note('table 25.')) == [] and listed(note('Table 25.')) == ['Table 25.']      # a note that cites "vol. 3, table 25."
-    assert listed(page(11)) == [] and listed(page(30)) == ['Table 48.'] and listed(page(11, 'the findings were disputed by some of the people.')) == ['Table 48.']
+    note = lambda t: line(60, (40, 'book'), (80, '2,'), (240, t)) + [w for i in range(5) for w in line(82 + 11 * i, (215, 'Wells dug'), (330, str(310 + i)))] + prose(160, 10)
+    assert listed(note('table 7.')) == [] and listed(note('Table 7.')) == ['Table 7.']      # a note that cites a table of another book
+    assert listed(page(11)) == [] and listed(page(30)) == ['Table 9.'] and listed(page(11, 'the wells of the hill and of the shore are counted.')) == ['Table 9.']
 
 def test_a_title_over_too_few_rows_is_listed_as_unclear():
     (r,) = st.find(prose(30, 6) + table(160, ROWS[:2], caption='Table 4. Wells') + prose(300, 10), W, H)

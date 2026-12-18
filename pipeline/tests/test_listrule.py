@@ -26,9 +26,9 @@ def test_kept_lists():
 
 # ---- what a list's items are (#227)
 @pytest.mark.parametrize('texts, what', [
-    (['1852 293 1876 1,283', '1853 64 1877 557'], listrule.ROWS), (['1.2 8.2 17.1', '2.5 (2.2) 1.8%'], listrule.ROWS),
-    (['1981 “A House.” Journal 12:38–47.', '1982 “A Roof.” Journal 4.'], listrule.YEARS), (['1992a A Hill', '1992b A Well', '1994 A Road'], listrule.YEARS),
-    (['1917–', '1918'], listrule.YEARS), (['Figure 2.28 (left). A house', 'Figure 2.29 (below). A roof'], listrule.CAPTIONS),
+    (['1901 111 1902 2,222', '1903 33 1904 444'], listrule.ROWS), (['1.1 2.2 3.3', '4.4 (5.5) 6.6%'], listrule.ROWS),
+    (['1981 “A House.” Journal 1:10–20.', '1982 “A Roof.” Journal 4.'], listrule.YEARS), (['1992a A Hill', '1992b A Well', '1994 A Road'], listrule.YEARS),
+    (['1917–', '1918'], listrule.YEARS), (['Figure 1.1 (left). A house', 'Figure 1.2 (below). A roof'], listrule.CAPTIONS),
     (['1994 A Road', '1990 A Hill'], None), (['Tables and chairs', 'Maps of the coast'], None), (['Hill', 'Well'], None),
     (['1. 12 houses were built', '2. 14 houses were built'], None), (['1981 “A House.”'], None), ([], None)])
 def test_what_the_items_are(texts, what):
