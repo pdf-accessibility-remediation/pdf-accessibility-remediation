@@ -137,6 +137,15 @@ OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when o
 
 `lib/pagereads.py` lists the pages, in `_audit/page_reads.json`, with a page image (long side 1,568 px) in `page_reads/`. The listing is not in the digest. `read_pages.py` uses `prompts/page_reading_v1.md`, and adds the readings to the work order as `page_readings` (`[{page, text, kind}]`, kind `cjk` for a [CJK](cjk-ocr.md) page).
 
+**A passage of Hawaiian on a page of another language (#227).** A chant, a song or a letter quoted on an English page never makes up half of the page's words, so the rule above passes over it. Such a page is listed too, with its `passages`, when its lines read as running Hawaiian:
+
+- two lines or more that follow each other, or one line of 7 words or more
+- at least 80% of the words have Hawaiian shape, and the small words that hold sentences together are there (*ka*, *ke*, *o*, *i*, *ua*), three of them at least
+- not a list: an index, numbered catalog entries, place names with map references, words in alphabetical order, or words respelled for their sound
+- not another Pacific language: the lines around it are read for letters Hawaiian lacks and for the small words of Tahitian, Māori, Samoan and Tongan
+
+The 50% limit for a whole page stays as it was. Single Hawaiian words and names inside English are still not read.
+
 ### Pairing a page with its reading
 
 `apply.py` pairs the page's OCR words with the reading's words in order, by their letters without marks.
@@ -147,6 +156,12 @@ OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when o
 - **A word-initial ʻokina read as a quote mark** (`‘o`, `‘aina`): the reading's ʻ takes the quote mark's place, so a screen reader hears *ʻo*, never `‘ʻo` (`ocr_words` does the same). A real quotation mark before the word stays.
 
 The AI sometimes writes every ʻokina on a page as a quote mark (once in 9 pages, all 169 on that page). A reading with no ʻokina at all and 5 or more quote marks inside Hawaiian-shaped words has them made ʻ (`okina_slip` in the log). A page that prints an apostrophe once or twice keeps it.
+
+**On a page listed for a passage, only the passage can change.** The whole page is sent and read, since the AI reads a line better with its page around it. `apply.py` finds the passage again by its own words and the 8 words on each side, and then:
+
+- a change the reading proposes outside the passage is refused and counted (`outside_kept`)
+- a passage that isn't on the page, stands there twice with the same neighbors, or is mostly missing from the reading is refused whole (`passages_refused`)
+- a word that could be paired with two places in the reading (a repeated line) keeps its OCR text (`ties`)
 
 An `ocr_words` form met only on pages read whole counts as handled there, not as "not found".
 

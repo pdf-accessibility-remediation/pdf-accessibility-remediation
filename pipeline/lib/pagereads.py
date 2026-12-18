@@ -3,6 +3,9 @@
     pagereads.hawaiian_share(words)        -> share of a page's longer words that have Hawaiian shape, or None (too few)
     pagereads.align(ocr_words, ai_words)   -> {ocr index: reading} for the words to respell, and counts
     pagereads.okina_slip(text)             -> (text, n): a reading that wrote every ʻokina as a quote mark, corrected
+    pagereads.page_choice(words)           -> is a page read whole, or for its passages of running Hawaiian (#227)
+    pagereads.word_changes(ocr_words, it)  -> (changes, counts, slip) for one reading of the work order: everything that applies a
+                                              Hawaiian reading calls this, so a page read for a passage is limited everywhere
 
 The audit picks pages where most words look Hawaiian (Tesseract has no Hawaiian model, so the OCR lost the ʻokina and
 kahakō). read_pages.py sends each page image to the model, which transcribes it exactly as printed. The executor then
@@ -39,6 +42,68 @@ def hawaiian_page(words):
     """(share, foreign): the page's Hawaiian share (hawaiian_share) and its foreign share; a page is read as Hawaiian when
     share >= SHARE_MIN and foreign < FOREIGN_MAX."""
     return hawaiian_share(words), foreign_share(words)
+
+# ---- #227: a passage of running Hawaiian on a page of another language. The share rule above never reaches a ten-line chant on an
+#      English page. Running Hawaiian is full of short particles (ka, ke, o, i, me, ua); lists of names, places and species aren't.
+PARTICLES = frozenset('ka ke o i a me ma na no ua e he la ia mai aku ana ai oe au kou ko ku kuu nei hoi i ole aole ae iho kela keia lakou kakou makou oukou'.split())
+ENGLISH_LIKE = frozenset('a i me he no one more some make like home name time here are were have we line life wine mine pine nine ole uke woke hope hole pole role '
+                         'lake male pale wake mile while alike alone ape ai'.split())   # English words that have Hawaiian shape
+_FOLD = str.maketrans('āēīōūÂÄÀÁàáâäåêëèéïîìíôöòóûüùú', 'aeiouAAAAaaaaaeeeeiiiioooouuuu')   # kahakō, and what the OCR makes of it
+_SHAPE = re.compile(r'^(?:[hklmnpw]?[aeiou])+$'); _PACIFIC = re.compile(r'^(?:(?:ng|[bdfghklmnprstvw])?[aeiou])+$')
+_LIST = re.compile(r',\s*\d[\d,;\s]*$|^\s*\d{3,}\s|\([^)]*\w[-.«»]\s?\w[^)]*\)|\[[^\]]*\w\.\w[^\]]*\]')    # an index entry (name, page), a numbered catalog entry,
+                                                                                    #   a word respelled for its sound: (Ko-o-ia-u), [i.ne.hi]
+_ENDS = re.compile(r'(?:\b\d{1,3}|\b[A-Z][a-z]{0,2}\s?\d{1,2}(?:\s\d)?)\W*$')     # a line that ends in a page number or a map reference (E5, Ha 21 E3): contents, place names
+def _words(line):
+    """The line's words without ʻokina and kahakō. A name joined by hyphens (Kau-i-ke-ao-uli) is one word, so its parts are no particles, and
+    a 1 inside a word is an ʻokina the OCR misread (pu1u)."""
+    line = re.sub(r'(?<=[^\W\d_])1(?=[^\W\d_])', '', line.translate(_FOLD)); q = re.escape(OKINA_LIKE) + '´'
+    return [w for w in (re.sub(f'[{q}-]', '', w).lower() for w in re.findall(rf"[^\W\d_]+(?:[{q}-]+[^\W\d_]+)*", line)) if w]
+def _running(line):
+    """(particles, words) when a line reads as running Hawaiian, else None: three words or more, 80% of Hawaiian shape, half of them no
+    English word, one a particle; never a repeated syllable (a page read sideways: o o o o) or a list entry (_LIST)."""
+    ws = _words(line)
+    if len(ws) < 3 or _LIST.search(line) or sum(bool(re.search(r'(.)\1\1', w)) for w in ws) >= 2 or len(re.findall(r'[^\W\d_]\.[^\W\d_]', line)) >= 2: return None
+    good = [w for w in ws if _SHAPE.match(w)]; part = [w for w in ws if w in PARTICLES]
+    if sum(len(w) >= 3 for w in ws) < 0.3 * len(ws) or len(set(ws)) < 0.5 * len(ws): return None
+    return (part, ws) if part and len(good) >= 0.8 * len(ws) and sum(w not in ENGLISH_LIKE for w in good) >= 0.5 * len(ws) else None
+PASSAGE_GAP, PASSAGE_WORDS, ONE_LINE_WORDS, PASSAGE_PARTICLES, PASSAGE_DIFFERENT, SORTED_SHARE = 2, 8, 7, 3, 5, 0.85
+PASSAGE_FOREIGN, LINE_FOREIGN, NEAR_LINES, NEAR_FOREIGN, NEAR_MARKERS = 0.12, 0.34, 8, 3, 2
+OTHER_PACIFIC = frozenset('te ta tau tei vau aita raa le ki kia mo fua tatou matou ratou latou'.split())   # small words of Tahitian, Māori, Samoan, Tongan
+def _other_pacific(lines):
+    """True when the lines read as another Pacific language: NEAR_FOREIGN different words of Pacific shape with a letter Hawaiian lacks
+    (roatu, poroi), English left out, and NEAR_MARKERS of its small words (te, vau, aita). Letters alone can't tell: Hawaiian was printed
+    with t and r until about 1826 (Tamehameha, Riho). Only lines mostly of Pacific shape count: an English line naming Te Wai Pounamu
+    says nothing about the Hawaiian beside it."""
+    from lib import langcands
+    lines = [x for x in lines if sum(bool(_PACIFIC.match(w)) and (len(w) < 3 or not langcands.in_english(w)) for w in _words(x)) >= 0.6 * max(1, len(_words(x)))]
+    odd = {w for x in lines for w in _words(x) if len(w) >= 2 and re.search('[bdfgrstv]', w) and _PACIFIC.match(w) and not langcands.in_english(w)}
+    return len(odd) >= NEAR_FOREIGN and sum(w in OTHER_PACIFIC for x in lines for w in _words(x)) >= NEAR_MARKERS
+def _foreign(ws): return sum(bool(re.search('[bcdfgjqrstvxyz]', w)) for w in ws)       # words with a letter Hawaiian doesn't have
+def passages(lines):
+    """lines: a page's lines of OCR text, in order. [(first line, last line)] of running Hawaiian: two running lines or more (at most
+    PASSAGE_GAP - 1 other lines between them) with PASSAGE_WORDS words, or one line of ONE_LINE_WORDS; three particles, two of them
+    different, a fifth of the words, and PASSAGE_DIFFERENT different words. Not when most of its lines end in a page number or map reference, nor when its words stand in
+    alphabetical order (a word list), nor when its own words or the lines around it look like another Pacific language."""
+    found = []
+    for i, x in enumerate(lines):
+        r = _running(x)
+        if r is None: continue
+        if found and i - found[-1]['b'] <= PASSAGE_GAP: f = found[-1]; f['b'] = i; f['n'] += len(r[1]); f['part'] += r[0]; f['lines'] += 1
+        else: found.append({'a': i, 'b': i, 'n': len(r[1]), 'part': list(r[0]), 'lines': 1, 'in': [], 'ends': 0, 'up': 0, 'pairs': 0}); f = found[-1]
+        f['in'].append(i); f['ends'] += bool(_ENDS.search(x)); f['pairs'] += len(r[1]) - 1; f['up'] += sum(a <= b for a, b in zip(r[1], r[1][1:]))
+    out = []
+    for f in found:
+        if f['n'] < (PASSAGE_WORDS if f['lines'] >= 2 else ONE_LINE_WORDS) or len(f['part']) < max(PASSAGE_PARTICLES, 0.2 * f['n']) or len(set(f['part'])) < 2: continue
+        if len(set(ws := [w for k in f['in'] for w in _words(lines[k])])) < PASSAGE_DIFFERENT: continue
+        if f['ends'] > 0.5 * f['lines'] or f['up'] >= SORTED_SHARE * f['pairs']: continue
+        if _foreign(ws) > PASSAGE_FOREIGN * len(ws): continue
+        if len(set(''.join(ws)) & set('aeiou')) < 3: continue                # a table's zeros and ones read as letters: ooi hoi io
+        if _other_pacific(lines[max(0, f['a'] - NEAR_LINES):f['b'] + 1 + NEAR_LINES]): continue
+        a = f['a']                           # a line between two running ones stays in the passage, unless it is English (a translation under each line)
+        for k in range(f['a'], f['b'] + 1):
+            if k not in f['in'] and _foreign(_words(lines[k])) > LINE_FOREIGN * len(_words(lines[k])): out.append((a, k - 1)); a = k + 1
+        out.append((a, f['b']))
+    return out
 
 SLIP_MIN = 5               # quote marks inside Hawaiian-shaped words, with no ʻokina at all, before a reading counts as a slip
 def okina_slip(text):
@@ -104,3 +169,85 @@ def align(ocr_words, ai_words):
                 elif why == 'too different': n['too_different'] += 1
         else: n['unpaired'] += i2 - i1
     return changes, n
+
+# ---- #227: a page chosen for a passage. The whole page is sent and read, but only the passage's own words may change.
+CONTEXT = 8                # words before and after a passage, kept to tell two printings of the same lines apart
+PASSAGE_PAIRED = 0.6       # of the passage's words must be found in the reading, or nothing on the page changes
+def page_lines(words):
+    """words: a page's words as ocrwords.words gives them (lists of characters), in content order. -> [[word numbers]], one list per
+    printed line: a word starts a new line when it lies higher or lower than the one before by more than half its height, or left of it."""
+    out = []; last = None
+    for i, w in enumerate(words):
+        top, bottom, x = min(c['top'] for c in w), max(c['bottom'] for c in w), w[0]['x0']
+        if last is None or abs((top + bottom) / 2 - last[0]) > 0.5 * max(bottom - top, last[1]) or x < last[2]: out.append([])
+        out[-1].append(i); last = ((top + bottom) / 2, bottom - top, x)
+    return out
+def page_choice(words):
+    """What the audit asks about one scanned page (words as above): {'share', 'foreign', 'whole': True when most of it is Hawaiian (the rule
+    of #49, unchanged), 'passages': when it isn't whole, its passages of running Hawaiian as passage_record gives them}."""
+    words = list(words); texts = [''.join(c['text'] for c in w) for w in words]; share, foreign = hawaiian_page(texts)
+    whole = share is not None and share >= SHARE_MIN and (foreign or 0) < FOREIGN_MAX; got = []
+    if not whole:
+        L = page_lines(words)
+        for a, b in passages([' '.join(texts[i] for i in line) for line in L]): got.append(passage_record(texts, L[a][0], L[b][-1]))
+    return {'share': share, 'foreign': foreign, 'whole': whole, 'passages': got}
+def passage_record(texts, first, last):
+    """The passage by its own OCR words and the CONTEXT words on each side, never by position: the executor splits words its own way."""
+    return {'text': ' '.join(texts[first:last + 1]), 'before': ' '.join(texts[max(0, first - CONTEXT):first]), 'after': ' '.join(texts[last + 1:last + 1 + CONTEXT])}
+
+def locate(ocr_words, passage):
+    """(first, last + 1) of the passage among a page's word cores, or None: not there, not on word edges, or there twice and the words
+    around it don't tell which."""
+    ks = [key(w) for w in ocr_words]; at, pos = {}, 0
+    for i, k in enumerate(ks):
+        if k: at[pos] = i; pos += len(k)
+    ends = {p + len(ks[i]): i + 1 for p, i in at.items()}; page = ''.join(ks); want = key(passage.get('text') or '')
+    hits = []; k = page.find(want) if want else -1
+    while k >= 0:
+        if k in at and k + len(want) in ends: hits.append((k, k + len(want)))
+        k = page.find(want, k + 1)
+    if len(hits) > 1:
+        b, a = key(passage.get('before') or ''), key(passage.get('after') or '')
+        hits = [(s, e) for s, e in hits if page[:s].endswith(b) and page[e:].startswith(a) and (b or s == 0) and (a or e == len(page))]
+    return (at[hits[0][0]], ends[hits[0][1]]) if len(hits) == 1 else None
+
+def _pairs(a, b):
+    """{index in a: index in b} of align's one-to-one pairs: equal words, and runs of the same length between them."""
+    out = {}
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if op == 'equal' or (op == 'replace' and i2 - i1 == j2 - j1): out.update(zip(range(i1, i2), range(j1, j2)))
+    return out
+
+def align_passages(ocr_words, ai_words, passages_):
+    """align() for a page chosen for its passages: (changes, counts) with changes on the passages' own words only. A word changes only
+    when reading the page forward and backward pairs it with the same word of the AI's reading: on a repeated line the two can differ,
+    and then the OCR word stays. counts adds 'in_passages' (words), 'outside_kept' (changes refused outside), 'ties', 'passages_refused'."""
+    a, b = [key(w) for w in ocr_words], [key(w) for w in ai_words]; fw = _pairs(a, b); na, nb = len(a) - 1, len(b) - 1
+    bw = {na - i: nb - j for i, j in _pairs(a[::-1], b[::-1]).items()}
+    n = {'ocr_words': len(a), 'ai_words': len(b), 'paired': 0, 'changed': 0, 'too_different': 0, 'unpaired': 0, 'in_passages': 0, 'outside_kept': 0, 'ties': 0, 'passages_refused': 0}
+    inside, changes = set(), {}
+    for p in passages_ or []:
+        span = locate(ocr_words, p)
+        if span is None or sum(i in fw and a[i] == b[fw[i]] for i in range(*span)) < PASSAGE_PAIRED * (span[1] - span[0]): n['passages_refused'] += 1; continue
+        inside |= set(range(*span))
+    n['in_passages'] = len(inside)
+    for i, o in enumerate(ocr_words):
+        j = fw.get(i)
+        if j is None: n['unpaired'] += i in inside; continue
+        r = unicodedata.normalize('NFC', ai_words[j]); why = accept(o, r)
+        if i not in inside: n['outside_kept'] += why is None; continue
+        n['paired'] += 1
+        if why is None:
+            if bw.get(i) != j: n['ties'] += 1
+            else: changes[i] = r; n['changed'] += 1
+        elif why == 'too different': n['too_different'] += 1
+    return changes, n
+
+def word_changes(ocr_words, item):
+    """(changes {OCR word number: reading}, counts, ʻokina slips) for one Hawaiian page reading {'text', 'passages'?} of the work order
+    (or the reading's text alone). With passages, only their own words can change; a reading whose passages aren't a list of records changes nothing."""
+    if isinstance(item, str): item = {'text': item}
+    text, slip = okina_slip(item['text'])
+    ai = [c for c in (re.match(r'^\W*(.*?)\W*$', t, re.S).group(1) for t in text.split()) if c]
+    if 'passages' not in item: return (*align(ocr_words, ai), slip)
+    ps = item['passages']; return (*align_passages(ocr_words, ai, [p for p in ps if isinstance(p, dict)] if isinstance(ps, list) else []), slip)

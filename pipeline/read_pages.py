@@ -9,6 +9,9 @@ model in its own request, with prompts/page_reading_v1.md: it transcribes the pa
 added to RUN_DIR/workorder.json as `page_readings` [{page, text}]; apply.py gives each OCR word its reading at its own
 place (ActualText), and the report asks a person who reads Hawaiian to check every page.
 
+A page chosen only for a passage of running Hawaiian (#227; the listing's `passages`) is sent and read whole, as any other, and its
+reading carries the `passages`: apply.py may then change the words of those passages and no others (lib/pagereads.align_passages).
+
 CJK pages (#119; the audit's kind cjk: scanned pages whose OCR text holds CJK) are read with their own prompt
 (prompts/page_reading_cjk_v1.md) and their own model, PAGE_READS_CJK_MODEL or --cjk-model (default Gemini 3.8 Flash:
 measured on 27 CJK test pages, 98.5% of the characters read and 0.6% invented, the same on three runs, about $0.004 a
@@ -127,7 +130,7 @@ for p in pages:
     img = os.path.join(args.audit_dir, p['image']); raw = open(img, 'rb').read(); sha = hashlib.sha256(raw).hexdigest()[:16]
     prev = next((x for x in done.get('pages') or [] if x.get('page') == p['page']), None)
     if prev and prev.get('text') and prev.get('finish') == 'stop' and (prev.get('model'), prev.get('prompt_sha256'), prev.get('image_sha256')) == (K['model'], K['prompt_sha'], sha):
-        reused.append(prev); continue
+        reused.append({**{k: v for k, v in prev.items() if k != 'passages'}, **({'passages': p['passages']} if p.get('passages') else {})}); continue   # #227: today's passages, never an earlier audit's
     w, h = Image.open(img).size
     t_in = (len(K['prompt']) / CHARS_PER_TOKEN + w * h / 750) * INPUT_MARGIN
     todo.append({**p, 'kind': kind_of(p), 'raw': raw, 'image_sha256': sha, 'input_est': round(t_in / INPUT_MARGIN), 'worst': t_in * K['pin'] + args.max_tokens * K['pout']})
@@ -238,6 +241,7 @@ else:
              'model': K['model'], 'prompt_sha256': K['prompt_sha'], 'image_sha256': t['image_sha256'], 'input_tokens': f_.get('input_tokens'),
              'output_tokens': f_.get('output_tokens'), 'cost_usd': known, 'seconds': round(sum(c.get('seconds') or 0 for c in calls), 1),
              'sent_at': calls[0].get('sent_at'), 'finished_at': calls[-1].get('finished_at')}
+        if t.get('passages'): x['passages'] = t['passages']       # #227: the only words this reading may change
         if unknown: x['worst_usd'] = unknown                       # a call with no reply in time: its charge is not known
         if len(calls) > 1 or calls[0].get('why') or f_.get('why'):
             x['calls'] = [{k: c.get(k) for k in ('attempt', 'seconds', 'sent_at', 'finished_at', 'cost', 'finish', 'error', 'why', 'worst_usd', 'doubled') if c.get(k) is not None} for c in calls]
@@ -272,7 +276,8 @@ json.dump(rec, open(out_path, 'w', encoding='utf-8'), ensure_ascii=False, indent
 wo_path = os.path.join(args.run_dir, 'workorder.json')
 if os.path.exists(wo_path):
     wo = json.load(open(wo_path, encoding='utf-8'))
-    wo['page_readings'] = [{'page': x['page'], 'text': x['text'], **({'kind': 'cjk'} if x.get('kind') == 'cjk' else {})}
+    wo['page_readings'] = [{'page': x['page'], 'text': x['text'], **({'kind': 'cjk'} if x.get('kind') == 'cjk' else {}),
+                            **({'passages': x['passages']} if x.get('passages') else {})}
                            for x in rec['pages'] if x.get('finish') == 'stop' and (x.get('text') or '').strip()]
     if not wo['page_readings']: del wo['page_readings']
     json.dump(wo, open(wo_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
