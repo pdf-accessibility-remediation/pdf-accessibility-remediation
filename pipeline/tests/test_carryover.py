@@ -271,3 +271,11 @@ def test_of_two_pages_the_edit_swapped_one_is_followed_and_the_other_is_listed(t
     wo, c = carryover.carry({'toc': {'item_styles': ['P'], 'pages': [2, 2]}, 'page_figures': [{'page': 3, 'alt': 'chapter one plate'}]}, b, e)
     assert wo['toc']['pages'] == [3, 3] and 'page_figures' not in wo
     assert [(n['key'], n['why']) for n in c['not_carried']] == [('page_figures', 'the edit removed its page')]
+
+def test_an_approval_on_a_scan_is_listed_and_never_carried(tmp_path):
+    """#227: it was given for one PDF, so on an edited one a person is told, page by page, and decides again."""
+    b, e = sides(tmp_path)
+    wo, c = carryover.carry({'tables_from_scans': [{'id': 't-3-1', 'page': 3, 'approved': {'by': 'Ana Reyes'}}], 'text_pages': [{'obj': '9 0', 'page': 5}]}, b, e)
+    assert wo == {} and [(x['key'], x['page'], x['label']) for x in c['not_carried']] == [
+        ('tables_from_scans', 3, 'a table approved on a scanned page'), ('text_pages', 5, 'a scanned page treated as text')]
+    assert all('earlier version of this PDF only' in x['why'] for x in c['not_carried'])

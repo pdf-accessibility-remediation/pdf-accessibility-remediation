@@ -252,6 +252,7 @@ What matches nothing, for example a figure whose image you replaced, is listed i
 - **The app brings an edited PDF back for review only.** A new AI call (`--to pipeline`) and `--label` are terminal options. The app can start from the result or from the original, and it finds the original itself.
 - **Pages are matched by what they hold.** Two identical pages (blank ones, say) cannot be told apart when one of them was removed, and a page whose text was rewritten is paired only when it still reads about the same. A large block of pages that all changed is not guessed. These come back as cards or in the list, never applied quietly.
 - **Carrying by content is a best guess.** A decision follows a text or picture, so an edit that changes that text, or a decision about the same words in two places, is left to you. The OCR word readings, page readings and language parts of the earlier run are never carried.
+- **Tables on scans and text pages a person approved are never carried** (#227). Each approval holds for the PDF it was given on. They are listed under "Not carried from the earlier run", with their pages: check whether the edited PDF still has them, and approve them again if they are offered.
 - **PDF 2.0.** An edited file saved as PDF 2.0 is refused (exit 3; see [Not supported yet: PDF 2.0](troubleshooting.md#not-supported-yet-pdf-20)).
 
 ## For developers

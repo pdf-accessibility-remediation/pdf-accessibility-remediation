@@ -134,6 +134,19 @@ def test_a_table_another_decision_changed_first_is_left_as_that_decision_left_it
     with pikepdf.open(out) as p: assert flat(p) == before and any('/ActualText' in x for x in p.objects if isinstance(x, pikepdf.Dictionary))      # placed on its word by a later step, not lost
     same_page(path, out)
 
+def test_a_language_tag_lands_on_its_word_inside_the_table(table, tmp_path):
+    R, path = table; wo = approved(R); cell = wo['tables_from_scans'][0]['offer']['rows'][2][0]; run = cell['runs'][0][1]
+    form = {'form': cell['text'], 'key': 'k0', 'group': 'unknown', 'class': ['unknown'], 'lang': 'haw', 'confidence': 'high', 'evidence': 'a place name', 'tag': True}
+    wo['language_parts'] = {'version': 2, 'forms': [form], 'parts': [[1, run, 0, len(cell['text']) - 1, 0]]}
+    r, out, log = execute(R, path, tmp_path, wo); assert r.returncode == 0, r.stderr
+    assert len(log['tables_from_scans']['built']) == 1 and not log['language_parts'].get('refused') and tags(out, 'Table') == 1
+    with pikepdf.open(out) as p:
+        e = p.Root.StructTreeRoot.ParentTree.Nums[1][run]; assert str(e.Lang) == 'haw'
+        up = e
+        while str(up.S) not in ('/TH', '/TD'): up = up.P
+        assert str(up.P.S) == '/TR'
+    same_page(path, out)
+
 def test_a_heading_taken_into_the_table_is_not_retyped_afterwards(table, tmp_path):
     R, path = table; digest = core.load(str(R / '_audit' / 'digest.json')); wo = approved(R); runs = {tuple(m) for row in wo['tables_from_scans'][0]['offer']['rows'] for c in row for m in c['runs']}
     with pikepdf.open(path) as p: inside = next(x[3][1].objgen for x in state(p)[0] if x[1:3] in runs)

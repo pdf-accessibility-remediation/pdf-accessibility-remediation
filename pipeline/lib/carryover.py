@@ -16,7 +16,8 @@ decides it on the review page. Page-based keys (contents pages, running-head rul
 (#195): carried when the page map is sure, carried as a card to check (`how` `page_place`, and `sections`/`links` in `unsure_keys`,
 so decide.py does not apply them quietly) when a page is paired only by its place, listed when the edit removed the page;
 style-based keys (`rolemap`, `merges`, …) and the document's title and language as they are. Never carried: the OCR
-word readings, page readings and language parts (tied to the earlier OCR), deferrals and the reviewer's notes.
+word readings, page readings and language parts (tied to the earlier OCR), deferrals and the reviewer's notes. A table on a scan or a
+text page a person approved (#227) is listed, never carried: the approval holds for the PDF it was given on and no other.
 `carry` returns the part of a work order that goes through lib/workorder_check.check() like any other, and a dict
 {'items': {item id: {'how', 'page_before', 'page'}}, 'keys': [...], 'unsure_keys': [...], 'pages': pagemap.summary,
 'not_carried': [{'key', 'obj', 'page', 'label', 'why'}]}.
@@ -276,6 +277,9 @@ def carry(parent_wo, base, child, pm=None):
                 if sstate == 'place' or (sstate is None and (pm['added'] or pm['removed'])): unsure.add(k)   # no map of the contents pages to lean on
     for k in STYLE_KEYS:
         if k in parent_wo and parent_wo[k] not in (None, {}, []): wo[k] = copy.deepcopy(parent_wo[k]); keys.append(k)
+    for k, what in (('tables_from_scans', 'a table approved on a scanned page'), ('text_pages', 'a scanned page treated as text')):
+        for it in parent_wo.get(k) or []:
+            skip(k, None, 'a person approved it for the earlier version of this PDF only: check whether the edited PDF still has it, and approve it again if it is offered', page=it.get('page') if isinstance(it, dict) else None, label=what)
     for k in unsure: items[f'key:{k}'] = {'how': 'page_place', 'page_before': None, 'page': None}     # their cards say why they are to check
     return wo, {'items': items, 'keys': sorted(set(keys)), 'unsure_keys': sorted(unsure), 'pages': pagemap.summary(pm), 'not_carried': not_carried}
 
