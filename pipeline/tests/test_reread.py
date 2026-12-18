@@ -61,6 +61,20 @@ def test_a_page_with_far_fewer_characters_than_the_check_read_is_not_repaired():
     assert R.repaired({'cn': 0}, han)[0] == 'unclear' and R.repaired({'cn': 0}, han[:3]) is None
 
 
+def test_a_page_the_check_reads_mostly_unclearly_is_measured_against_all_it_read():
+    """Small glossary print: 10 characters read clearly, 30 with fair confidence. 12 in the new text are more than the clear ones and still far too few."""
+    kind, v = R.repaired({'cn': 10, 'n60': 30}, '漢' * 12); assert kind == 'not_repaired' and (v['seen'], v['written']) == (30, 12) and 'about 30' in v['why']
+    assert R.repaired({'cn': 10, 'n60': 30}, '漢' * 18) is None and R.repaired({'cn': 10, 'n60': 8}, '漢' * 6) is None          # enough; and never measured against less than the clear ones
+    assert R.repaired({'cn': R.SEEN - 1, 'n60': 30}, '') is None                                                             # too few clear ones: the page may print none
+
+
+def test_a_page_of_dashes_read_as_a_few_characters_is_not_called_a_page_that_lacks_them():
+    """Long dashes come back as the same two or three characters. The page prints none, so nothing is missing; the new text is only worth a look when it holds many."""
+    seen = {'cn': 12, 'cd': 5, 'n60': 35}; kind, v = R.repaired(seen, '一' * 16)
+    assert kind == 'unclear' and (v['seen'], v['different'], v['written']) == (12, 5, 16) and 'only 5 of them different' in v['why'] and R.repaired(seen, '一一') is None
+    assert R.repaired({'cn': 12, 'cd': 6, 'n60': 35}, '一一')[0] == 'not_repaired'                                              # six different ones: a page that prints some
+
+
 def test_the_record_and_the_words_for_the_report():
     base = {'offer': 'pages', 'proposed': {'19': R.NEXT, '20': R.NAMED, '21': R.NEXT}, 'asked': [19, 20, 30], 'kept': [21]}
     old = {19: 'the harbor.7 slept', 20: 'a list', 30: 'the pier.8 stood'}; new = {19: 'the harbor.? slept', 20: 'a list 漢字', 30: 'the pier.3 stood'}

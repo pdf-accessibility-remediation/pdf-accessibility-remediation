@@ -95,19 +95,23 @@ def notes_of(old, new):
 
 # ------------------------------------------------------------------ the characters the check saw
 CHARS = re.compile(r'[\u3041-\u3096\u30a1-\u30fa\u3400-\u9fff\uac00-\ud7af\uf900-\ufaff]')
-# compared from 6 clear characters on · fewer than 60% of them written = not repaired (115 pages of 13 test books: half of all pages reach 79%; on the 7 looked at between
-# 50% and 67%, 10 to 60 clearly seen characters were missing from the new text, a glossary page with 46 printed and 11 written among them) · 10 written where few were seen
+# compared from 6 clear characters on, 6 of them different (on all 5 test pages with fewer different ones, long dashes and accents had been read as の or 一, and the
+# pages print no such character) · fewer than 60% of all the check read there written = not repaired (170 pages of 22 test books: 83 listed, against 46 when only the
+# clear characters counted; 15 of the 16 added pages looked at lacked characters, and the sixteenth is one of those 5) · 10 written where few were seen
 SEEN, SHARE, FALSE = 6, 0.6, 10
 
 def repaired(seen, text):
-    """seen: what intake's check read on the page image (clear characters: cn). text: the new reading. Counting only: as many characters as the
-    check saw is no proof that they are the right ones, so a page that passes isn't reported as correct anywhere."""
+    """seen: what intake's check read on the page image (cn: clear characters; cd: different ones among them; n60: all it read with fair confidence).
+    text: the new reading. Clear characters decide whether the page prints any. The new text is then measured against the wider count, because on
+    small glossary print the clear ones are a fraction of the page. Counting only: as many characters as the check saw is no proof that they are the
+    right ones, so a page that passes isn't reported as correct anywhere."""
     if not seen: return None
-    n, w = seen.get('cn') or 0, len(CHARS.findall(text or ''))
-    if n >= SEEN and w < SHARE * n:
-        return 'not_repaired', {'seen': n, 'written': w, 'why': f'the check read about {n} characters on the page image, and the new text holds {w or "none"}'}
-    if n < SEEN and w >= FALSE:
-        return 'unclear', {'seen': n, 'written': w, 'why': f'the new text holds {w} characters, and the check read {n or "none"} on the page image: they may be misread print'}
+    n, w = seen.get('cn') or 0, len(CHARS.findall(text or '')); d = seen.get('cd', n) or 0; m = max(n, seen.get('n60') or 0)
+    if min(n, d) >= SEEN and w < SHARE * m:
+        return 'not_repaired', {'seen': m, 'written': w, 'why': f'the check read about {m} characters on the page image, and the new text holds {w or "none"}'}
+    if min(n, d) < SEEN and w >= FALSE:
+        few = f', only {d} of them different,' if n >= SEEN else ''
+        return 'unclear', {'seen': n, 'different': d, 'written': w, 'why': f'the new text holds {w} characters, and the check read {n or "none"}{few} on the page image: they may be misread print'}
     return None
 
 def result(base, old, new, seen, scanned, images, language):
