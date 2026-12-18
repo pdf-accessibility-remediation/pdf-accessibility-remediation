@@ -44,7 +44,11 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     N = digest['source']['pages']
     objs = ({e['obj'] for e in digest['elements']} | {f['obj'] for f in digest['figures']} | {h['obj'] for h in digest.get('headings', [])}
             | {c['obj'] for c in digest.get('heading_candidates', [])})
-    flat_objs = {x['obj'] for x in digest.get('lists', [])} | {x['obj'] for x in digest.get('tables', [])}
+    # #227: what the audit found but the digest doesn't show (past a limit, or settled by the one-item rule): an answer saved from an
+    # earlier digest, or a person, may still name it
+    hid = digest.get('not_shown_objects') or {}
+    objs |= {*hid.get('headings', ()), *hid.get('heading_candidates', ())}
+    flat_objs = {x['obj'] for x in digest.get('lists', [])} | {x['obj'] for x in digest.get('tables', [])} | {*hid.get('lists', ()), *hid.get('settled_lists', ())}
     single = {f['obj'] for f in digest['figures'] if f.get('single_run')}
     styles = {s['style'] for s in digest['styles']}
     words = {w['id']: w for w in digest.get('ocr_words') or []}
@@ -170,7 +174,9 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
                             else 'header_rows and header_cols must be whole numbers 0-3' if not (count_ok(it.get('header_rows', 0)) and count_ok(it.get('header_cols', 0)))
                             else 'title_rows and note_rows must be whole numbers 0-3' if not (count_ok(it.get('title_rows', 0)) and count_ok(it.get('note_rows', 0)))
                             else 'group_rows and repeat_rows must list row numbers in the table' if not (rows_ok(it, 'group_rows') and rows_ok(it, 'repeat_rows'))
-                            else 'no header rows or columns' if not (it.get('header_rows', 0) or it.get('header_cols', 0)) else None)
+                            # #227 (Virtual): a table that prints no column names (it carries on the one before) is said so outright,
+                            # so its first data row stops being read as headers; a reading that only forgets them is still refused
+                            else 'no header rows or columns' if not (it.get('header_rows', 0) or it.get('header_cols', 0) or it.get('no_headers') is True) else None)
         seen_t = set()
         wo['tables'] = keep('tables', wo['tables'], lambda it: 'the same table twice' if it['obj'] in seen_t else seen_t.add(it['obj']))
         fitting = []
@@ -194,7 +200,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
         t = wo['document']['title']
         if not isinstance(t, str) or not t.strip(): drop('document.title', wo['document'].pop('title'), 'empty title')
     if 'keep_lists' in wo:
-        rule_objs = {l['obj'] for l in digest.get('lists') or [] if l.get('flattened_by_rule')}
+        rule_objs = {l['obj'] for l in digest.get('lists') or [] if l.get('flattened_by_rule')} | {*hid.get('settled_lists', ())}
         wo['keep_lists'] = keep('keep_lists', wo['keep_lists'], lambda it: None if isinstance(it, dict) and it.get('obj') in rule_objs
                                 else 'not a list the one-item rule would flatten')
     if 'merges' in wo:

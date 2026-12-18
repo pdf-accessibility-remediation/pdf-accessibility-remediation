@@ -4,6 +4,9 @@
     tablegrid.plan(rows, **reading) -> what apply.py's op_tables does to each row and cell, or raises Refused(why, code, row)
     tablegrid.check_leaving(plan, caption, other, link, nopage) -> raises Refused when a title or note row can't leave the table
     tablegrid.shape_rows(n, lone, cap) -> the rows audit.py shows the model (row_shapes)
+    tablegrid.breaks(rows)          -> what stands at each page break of a table: repeated column names, continued titles (#227)
+    tablegrid.kept_headers(rows, **reading) -> rows a reading would turn into data although they repeat its column names
+    tablegrid.continues(before, after)      -> whether a table carries on the one before it, and if its column names are printed again
 
 rows: one list per table row, one Cell(colspan, rowspan, empty) per cell, in tag order.
 reading: title_rows, note_rows (counts at the top and bottom), header_rows, header_cols (counts, after the title rows),
@@ -14,9 +17,11 @@ table is a plain grid. It isn't when a column has two levels of header (a spanni
 a header column cell spans rows, or when section rows ("Moiety 1") head the rows below them: then each data cell lists its
 headers by ID (WCAG 1.3.1, PDF 14.8.5.7).
 """
+import re, unicodedata
 from collections import namedtuple
 
 Cell = namedtuple('Cell', 'colspan rowspan empty', defaults=(1, 1, False))
+Text = namedtuple('Text', 'text colspan th page', defaults=('', 1, False, None))    # a cell as breaks() and kept_headers() read it
 Placed = namedtuple('Placed', 'row index col0 col1 row1')     # row, index in the row; columns col0..col1-1; rows row..row1-1
 
 class Refused(Exception):
@@ -92,6 +97,10 @@ def plan(rows, title_rows=0, note_rows=0, header_rows=0, header_cols=0, group_ro
     rowhead_spans = header_cols and any(p.col0 < header_cols and p.row1 - p.row > 1 for r in range(body_first, body_end) for p in placed[r])
     is_complex = bool(group) or (header_rows > 1 and colhead_spans) or bool(rowhead_spans)
     cells = {}
+    # #227 (Pearl): a repeated row that holds one label over the columns is the title printed again ("Table 4, continued"), not the
+    # name of any column, unless the reading's own header rows hold such a label too (a spanning "1990s", repeated with the rest)
+    span_label = lambda r: one_label(rows[r]) and any(p.col1 - p.col0 > 1 and not c.empty for p, c in zip(placed[r], rows[r]))
+    titles = {r for r in repeat if span_label(r) and not any(span_label(x) for x in head)}
     def is_row_head(p, r): return r >= body_first and p.col0 < header_cols
     cur_group = None
     for r in range(n):
@@ -99,12 +108,13 @@ def plan(rows, title_rows=0, note_rows=0, header_rows=0, header_cols=0, group_ro
         if r in group: cur_group = next(p for p, c in zip(placed[r], rows[r]) if not c.empty)
         for p, c in zip(placed[r], rows[r]):
             key = (r, p.index)
-            if r in repeat or r in head: th = not c.empty; scope = 'Column' if not (header_cols and p.col0 < header_cols) else 'Both'
+            if r in titles: th, scope = False, None
+            elif r in repeat or r in head: th = not c.empty; scope = 'Column' if not (header_cols and p.col0 < header_cols) else 'Both'
             elif r in group: th = p is cur_group or (p.row, p.index) == (cur_group.row, cur_group.index); scope = 'Column'
             elif is_row_head(p, r): th = not c.empty; scope = 'Row'
             else: th, scope = False, None
             info = {'th': th, 'scope': scope if th else None, 'headers': []}
-            if is_complex and not c.empty and not th:
+            if is_complex and not c.empty and not th and r not in titles:
                 hs = [(q.row, q.index) for hr_ in head for q, qc in zip(placed[hr_], rows[hr_])
                       if not qc.empty and q.col0 < p.col1 and p.col0 < q.col1]          # the column headers above it
                 if header_cols:
@@ -114,7 +124,7 @@ def plan(rows, title_rows=0, note_rows=0, header_rows=0, header_cols=0, group_ro
                 if cur_group is not None: hs.append((cur_group.row, cur_group.index))
                 info['headers'] = hs
             cells[key] = info
-    return {'title': title, 'note': note, 'cells': cells, 'complex': is_complex}
+    return {'title': title, 'note': note, 'cells': cells, 'complex': is_complex, 'continued_titles': sorted(titles)}
 
 def check_leaving(plan, caption=False, other=(), link=(), nopage=()):
     """The refusals about what a title or note row holds, which plan() can't see because they come from the tags, not the
@@ -136,3 +146,75 @@ def shape_rows(n, lone, cap):
     edge = {i for i in range(n) if i < 4 or i >= n - 2}
     middle = sorted(i for i in set(lone) if i not in edge and 0 <= i < n)
     return sorted(edge | set(middle[:max(0, cap - len(edge))]))
+
+# ---- page breaks (#227): what a table says again at the top of a page, read from its cells' text
+OPENING = 4                                            # the rows at the top that can hold a title and column names
+_norm = lambda t: re.sub(r'\s+', ' ', unicodedata.normalize('NFKC', t or '')).strip().casefold()
+CONTINUED = re.compile(r'\bcontin(ued|uation)\b|\bcont[’\'.]?d\b|\(cont\.?\)', re.I)
+_plain = lambda t: re.sub(r'[\W_]+', ' ', CONTINUED.sub(' ', _norm(t))).strip()
+
+def signature(row):
+    """The filled cells of a row with their columns: two rows with the same one say the same thing in the same columns."""
+    out, col = [], 0
+    for c in row:
+        if _norm(c.text): out.append((col, max(1, c.colspan), _norm(c.text)))
+        col += max(1, c.colspan)
+    return tuple(out)
+
+def page_of(row): return next((c.page for c in row if c.page), None)
+
+def break_rows(rows):
+    """The first row of every page after the table's first, in order. A row with no page of its own belongs to the page before it."""
+    out, at = [], None
+    for r, row in enumerate(rows):
+        p = page_of(row)
+        if p is not None and at is not None and p != at: out.append(r)
+        at = p if p is not None else at
+    return out
+
+def breaks(rows):
+    """rows: one list of Text per row. -> {'opens': {row: page}, 'repeats': {row: the opening row it repeats}, 'titles': [rows]}.
+    repeats: a row with two or more filled cells, equal column by column to one of the first rows, that stands at the top of a page (only
+    such rows and continued titles above it there) or is tagged as headers throughout. The same words anywhere else may be ordinary data,
+    so they are not listed. titles: a row holding one label at the top of a page that says "continued", or that repeats the table's own
+    title row, or that stands right above the repeated column names."""
+    sig = [signature(r) for r in rows]; opens = {r: page_of(rows[r]) for r in break_rows(rows)}; repeats, titles = {}, []
+    first, top = {}, range(min(OPENING, next(iter(opens), len(rows)), len(rows)))       # the opening rows, all on the table's first page
+    for r in top:
+        if len(sig[r]) > 1: first.setdefault(sig[r], r)
+    top_titles = {_plain(sig[r][0][2]) for r in top if len(sig[r]) == 1} - {''}
+    for b in opens:
+        r, above = b, []
+        while r < len(rows) and (r == b or r not in opens):
+            if len(sig[r]) > 1 and sig[r] in first: repeats[r] = first[sig[r]]
+            elif len(sig[r]) == 1 and not (r in repeats) and len(above) < 3: above.append(r)
+            elif sig[r]: break
+            r += 1
+        names = [x for x in repeats if b <= x < r]
+        titles += [x for x in above if CONTINUED.search(sig[x][0][2]) or _plain(sig[x][0][2]) in top_titles or (names and x < min(names))]
+    for r in range(len(rows)):
+        if r in repeats or len(sig[r]) < 2 or sig[r] not in first or r <= first[sig[r]]: continue
+        if all(c.th for c in rows[r] if _norm(c.text)): repeats[r] = first[sig[r]]
+    return {'opens': opens, 'repeats': dict(sorted(repeats.items())), 'titles': sorted(titles)}
+
+def kept_headers(rows, title_rows=0, header_rows=0, note_rows=0, group_rows=(), repeat_rows=(), **_):
+    """(keep, ask): body rows a reading doesn't name that say the same as one of its own header rows. keep: at the top of a page, or tagged
+    as headers in the file: they stay headers. ask: the same words in the middle of a page, not tagged: data or names, a person decides.
+    A reading with no header rows keeps none (a table may begin with data)."""
+    sig = [signature(r) for r in rows]; head = {sig[r] for r in range(title_rows, min(len(rows), title_rows + header_rows)) if len(sig[r]) > 1}
+    named = set(group_rows or ()) | set(repeat_rows or ()); again = breaks(rows)['repeats']; keep, ask = [], []
+    for r in range(title_rows + header_rows, len(rows) - note_rows):
+        if r not in named and sig[r] in head: (keep if r in again else ask).append(r)
+    return keep, ask
+
+def continues(before, after):
+    """Does the table `after` carry on `before`? Both are lists of Text rows in reading order. -> None, or {'names': 'repeated' | 'none'}:
+    it starts on the page after the other's last one, with as many columns, so it MAY carry on; only the page can settle it. names: whether
+    one of its first rows repeats the other's column names. With 'none', its first row may be data, whatever it is tagged as."""
+    if not before or not after: return None
+    width = lambda rows: max((sum(max(1, c.colspan) for c in r) for r in rows), default=0)
+    last = next((p for p in (page_of(r) for r in reversed(before)) if p), None); first = next((p for p in (page_of(r) for r in after) if p), None)
+    if last is None or first is None or first != last + 1 or width(before) != width(after) or width(after) < 2: return None
+    old = {signature(r) for r in before[:OPENING]} - {()}; new = [signature(r) for r in after[:OPENING]]
+    if any(len(s) > 1 and s in old for s in new): return {'names': 'repeated'}
+    return {'names': 'none'}
