@@ -14,7 +14,7 @@ import re, statistics
 
 NUM = re.compile(r'^[\[($£¥€]*[-+–—]?[\dOolI]*\d[\d,.\'’:/%\-–—]*[\])%*†‡a-e]?$|^[-–—.…·•*]{1,6}$|^n\.?a\.?$|^nil$', re.I)
 CAP = re.compile(r'^\W{0,3}(table|tab\.|appendix table)\s*([0-9]+|[ivxl]+)\b', re.I)
-PROSE = re.compile(r'^\W{0,3}table\s+(?:[0-9]+|[ivxl]+)(?:[.\-–][0-9]+)*[a-z]?[,)]?\s+(shows?|showed|gives?|gave|lists?|listed|presents?|summari[sz]es|indicates?|and|or|is|are|was|were|in|for|of|to|that|which|also|below|above|\)|,)(\s|$)', re.I)
+PROSE = re.compile(r'^\W{0,3}table\s+(?:[0-9]+|[ivxl]+)(?:[.\-–][0-9]+)*[a-z]?[,)]?\s+(shows?|showed|gives?|gave|lists?|listed|presents?|summari[sz]es|indicates?|reports?|compares?|traces?|contains?|provides?|illustrates?|and|or|is|are|was|were|in|for|of|to|that|which|also|below|above|\)|,)(\s|$)', re.I)
 CONT = re.compile(r'\bcontin(ued|uation)\b|\bcont[’\'.]?d\b|\(cont\.?\)', re.I)
 LEAD = re.compile(r'[.…·_]{3,}|(?:\. ){3,}')
 NOTE = re.compile(r'^\W{0,3}(sources?|notes?|based on|adapted from)\b|^[*†‡]|^[a-e1-9]?\s?[A-Z][a-z]+ .{60,}', re.I)
@@ -22,6 +22,7 @@ LISTS = re.compile(r'contents|illustrations|figures|tables|plates|maps', re.I)
 CONTENTS = re.compile(r'\W*(?:table of |list of )?(?:contents|illustrations|figures|tables|plates|maps)\W*', re.I)      # a line that is only this
 ENTRY = re.compile(r'\(\d{1,3}[a-z]?\)\.?')                                # "(12)" alone in the first cell: a numbered example
 GOES = re.compile(r'p{1,2}\.\s*\d+')                                      # "p. 169": where a step of an identification key goes
+STEP = re.compile(r'\d{1,3}[a-z]?[.)]?')                                   # "6." in the first column: the number of a key's step
 WORDS_MIN = 12                                                           # a page with fewer words holds no table this can see
 
 isnum = lambda t: bool(t.split()) and sum(bool(NUM.match(q)) for q in t.split()) >= .6 * len(t.split())
@@ -84,7 +85,7 @@ def columns(rows, x0, x1, H):
             a = None
     return [(x0 + a, x0 + b) for a, b in cols if b - a > 2]
 
-def is_title(L, k): t = text_of(L[k]); return bool(CAP.match(t)) and not PROSE.match(t) and not re.match(r'\s*;', t[CAP.match(t).end():])
+def is_title(L, k): t = text_of(L[k]); return bool(CAP.match(t)) and not PROSE.match(t) and not re.match(r'\)?\s*;|\)\s*,', t[CAP.match(t).end():])
 
 def find(W, w, h):
     """The regions of a page of width w and height h (top-left origin) where words stand in rows and columns."""
@@ -119,12 +120,19 @@ def find(W, w, h):
 def _titled(L, C, H, found, h):
     """A printed table title with two or more rows under it and no region of its own: too few or too uneven rows to say more, so it is "unclear" for a
     person, never left out in silence. A contents page or a list of tables (three titles or more) is neither."""
-    half = {}                                                              # a title alone in one column of a two-column page: only that column's words count
+    half = {}; mid = (min(z['x0'] for y in C for z in y) + max(z['x1'] for y in C for z in y)) / 2      # a title in one column of a two-column page: only that column's words count
     for k, r in enumerate(C):
-        c = next((c for c in r if len(r) > 1 and CAP.match(c['t']) and not re.search(r'\w', c['t'][CAP.match(c['t']).end():])), None)
-        if c: mid = (min(z['x0'] for y in C for z in y) + max(z['x1'] for y in C for z in y)) / 2; half[k] = (c['x1'] + c['x0']) / 2 < mid, mid
+        c = next((c for i, c in enumerate(r) if len(r) > 1 and CAP.match(c['t']) and not (i and c['t'].startswith('table')) and (not re.search(r'\w', c['t'][CAP.match(c['t']).end():])
+                  or i and c['x0'] > mid - 2 * H and re.match(r'\s*[.:]\s*[A-Z]', c['t'][CAP.match(c['t']).end():]))), None)
+        if c: half[k] = (c['x1'] + c['x0']) / 2 < mid, mid
     inside = lambda k, x: [c for c in C[x] if k not in half or ((c['x0'] + c['x1']) / 2 < half[k][1]) == half[k][0]]
-    ks = sorted({k for k in range(len(L)) if is_title(L, k)} | set(half))
+    pitch = statistics.median([b['m'] - a['m'] for a, b in zip(L, L[1:])] or [0])
+    def runs_on(k):                                                        # "... are cited in / Table 48.": the sentence before goes on into it, at the text's own spacing
+        top = next((c for c in C[k] if CAP.match(c['t'])), C[k][0])           # only a line that stands over the title counts, not prose beside it
+        x = next((x for x in range(k - 1, -1, -1) if any(c['x0'] < top['x1'] and c['x1'] > top['x0'] for c in inside(k, x))), None)
+        t = ' '.join(c['t'] for c in inside(k, x)) if x is not None else ''
+        return len(t) > 25 and not re.search(r'[.:!?]\W*$', t) and L[k]['m'] - L[x]['m'] < 1.3 * pitch
+    ks = sorted(k for k in {k for k in range(len(L)) if is_title(L, k)} | set(half) if not runs_on(k))
     if not ks or len(ks) > 2 or any(LISTS.search(text_of(q)) and CONTENTS.fullmatch(text_of(q)) for q in L[:3]): return []
     out = []; told = [r for r in found if r['kind'] in ('table', 'unclear')]
     for k in ks:
@@ -196,7 +204,8 @@ def _kind(L, start, grid, full, cells, cols, numc, words, share, fill, cross, M,
     if cap is None and any(CONTENTS.fullmatch(text_of(q)) for q in L[:3]): return 'contents', why      # two-column contents, or entries over several lines
     first, ends = [g[0].strip() for g in full if g[0].strip()], [g[-1].strip() for g in grid if g[-1].strip()]
     if cap is None and len(first) == 1 and full[0][0].strip() == first[0] and ENTRY.fullmatch(first[0]): return 'numbered example', why
-    if cap is None and 2 <= sum(GOES.fullmatch(t) is not None for t in ends) <= .6 * len(ends): return 'key', why      # names and pages in turn, not a column of pages
+    steps = sum(STEP.fullmatch(g[0].strip()) is not None for g in grid)
+    if cap is None and steps > 1 and 2 <= sum(GOES.fullmatch(t) is not None for t in ends) <= .6 * len(ends): return 'key', why      # names and pages in turn, not a column of pages
     if cross > .35 * len(M) and not (cap is not None and numc): return 'scattered', why
     s = 0
     if cap is not None: s += 2; why.append('a table title')

@@ -43,6 +43,17 @@ def test_contents_numbered_examples_and_keys_are_no_tables():
     assert 'table' not in kinds(prose(30, 6) + grid(key))
     pages = [('Item', 'Count', 'Place')] + [(n, str(12 + i), f'p. {160 + i}') for i, n in enumerate(('Boats', 'Nets', 'Mats', 'Bowls', 'Poles', 'Ropes'))]
     assert 'table' in kinds(prose(30, 6) + grid(pages))                      # a column of page numbers is still a table's
+    cited = [('Place', 'Yield', 'Source')] + [x for i, n in enumerate(('Hana', 'Kula', 'Paia', 'Puna')) for x in ((n, str(12 + i), 'Moerman, 1968,'), ('', '', f'p. {160 + i}'))]
+    assert 'key' not in kinds(prose(30, 6) + grid(cited))                    # a source that goes on to a second line; no step numbers
+
+def test_a_sentence_that_wraps_onto_the_words_table_48_is_no_title():
+    def page(gap, before='the findings were disputed by some and are cited in'):
+        rows = [w for i in range(5) for w in line(70 + 11 * i, (40, 'men of the valley'), (200, 'went up the hill'))]
+        return line(20, (40, 'the people of the valley moved to the hill')) + line(31, (40, before)) + line(31 + gap, (40, 'Table 48.')) + [[*w[:1], w[1] + gap - 11, w[2], w[3] + gap - 11, *w[4:]] for w in rows] + prose(160, 10)
+    listed = lambda p: [r['caption'] for r in st.find(p, W, H) if r['kind'] in ('table', 'unclear')]
+    note = lambda t: line(60, (40, 'vol'), (80, '3,'), (240, t)) + [w for i in range(5) for w in line(82 + 11 * i, (215, 'Wells dug'), (330, str(310 + i)))] + prose(160, 10)
+    assert listed(note('table 25.')) == [] and listed(note('Table 25.')) == ['Table 25.']      # a note that cites "vol. 3, table 25."
+    assert listed(page(11)) == [] and listed(page(30)) == ['Table 48.'] and listed(page(11, 'the findings were disputed by some of the people.')) == ['Table 48.']
 
 def test_a_title_over_too_few_rows_is_listed_as_unclear():
     (r,) = st.find(prose(30, 6) + table(160, ROWS[:2], caption='Table 4. Wells') + prose(300, 10), W, H)
@@ -54,6 +65,8 @@ def test_a_title_over_too_few_rows_is_listed_as_unclear():
     long = lambda y, *cells: line(y, *cells, (215, 'and then they came down the hill to look for the well again'))   # prose beside a row isn't the table's note
     two = [w for q in ([long(40 + 11 * i, (30, 'men went up the hill to')) for i in range(6)] + [long(110, (70, 'Table 1'))] + [long(130 + 11 * i, (30, 'Wells dug'), (150, str(310 + i))) for i in range(3)]) for w in q]
     assert [(r['kind'], r['caption'], r['rows']) for r in st.find(two, W, H) if r['kind'] in ('table', 'unclear')] == [('unclear', 'Table 1', 3)]
+    side = [w for i in range(30) for w in line(40 + 11 * i, (30, 'men went up the hill to'))] + [w for q in ([line(84, (215, 'Table 2: Wells'))] + [line(117 + 11 * i, (215, 'Wells dug'), (330, str(310 + i))) for i in range(3)]) for w in q]
+    assert 'Table 2: Wells' in [r['caption'] for r in st.find(side, W, H) if r['kind'] in ('table', 'unclear')]      # a full title that opens the right-hand column
     listed = line(40, (40, 'Tables')) + [w for i in range(6) for w in line(70 + 14 * i, (40, f'Table {i + 1}. Wells of the hill'), (330, str(9 + 4 * i)))]
     assert [x for x in kinds(listed) if x in ('table', 'unclear')] == []
 
@@ -67,7 +80,7 @@ def test_the_printed_contents_are_found_however_they_open():
 
 def test_prose_about_a_table_is_no_title():
     title = lambda t: st.is_title([{'w': line(10, (40, t))}], 0)
-    assert title('Table 3. Houses') and title('Table 27.—NUMBER OF WELLS') and title('Table IV Wells') and not title('Table 3 shows the wells') and not title('Table 3, and the next') and not title('Table 2; the wells')
+    assert title('Table 3. Houses') and title('Table 27.—NUMBER OF WELLS') and title('Table IV Wells') and not title('Table 3 shows the wells') and not title('Table 3, and the next') and not title('Table 2; the wells') and not title('(Table 1); dug in Hana') and not title('Table 1), and wells') and not title('Table 54 compares the wells')
 
 def test_continuations_are_only_likely():
     p1 = st.find(prose(30, 25) + table(380, caption='Table 3. Houses'), W, H); p2 = st.find(table(70), W, H); p4 = st.find(table(70), W, H)
