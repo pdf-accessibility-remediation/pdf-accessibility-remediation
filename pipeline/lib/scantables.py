@@ -84,7 +84,7 @@ def columns(rows, x0, x1, H):
             a = None
     return [(x0 + a, x0 + b) for a, b in cols if b - a > 2]
 
-def is_title(L, k): t = text_of(L[k]); return bool(CAP.match(t)) and not PROSE.match(t)
+def is_title(L, k): t = text_of(L[k]); return bool(CAP.match(t)) and not PROSE.match(t) and not re.match(r'\s*;', t[CAP.match(t).end():])
 
 def find(W, w, h):
     """The regions of a page of width w and height h (top-left origin) where words stand in rows and columns."""
@@ -114,6 +114,32 @@ def find(W, w, h):
         if len(cols) < 2: continue
         reg = _region(L, C, H, cols, a, b, start, last, R, M, title, wide, h)
         if reg: out.append(reg)
+    return out + _titled(L, C, H, out, h)
+
+def _titled(L, C, H, found, h):
+    """A printed table title with two or more rows under it and no region of its own: too few or too uneven rows to say more, so it is "unclear" for a
+    person, never left out in silence. A contents page or a list of tables (three titles or more) is neither."""
+    half = {}                                                              # a title alone in one column of a two-column page: only that column's words count
+    for k, r in enumerate(C):
+        c = next((c for c in r if len(r) > 1 and CAP.match(c['t']) and not re.search(r'\w', c['t'][CAP.match(c['t']).end():])), None)
+        if c: mid = (min(z['x0'] for y in C for z in y) + max(z['x1'] for y in C for z in y)) / 2; half[k] = (c['x1'] + c['x0']) / 2 < mid, mid
+    inside = lambda k, x: [c for c in C[x] if k not in half or ((c['x0'] + c['x1']) / 2 < half[k][1]) == half[k][0]]
+    ks = sorted({k for k in range(len(L)) if is_title(L, k)} | set(half))
+    if not ks or len(ks) > 2 or any(LISTS.search(text_of(q)) and CONTENTS.fullmatch(text_of(q)) for q in L[:3]): return []
+    out = []; told = [r for r in found if r['kind'] in ('table', 'unclear')]
+    for k in ks:
+        end = next((x for x in ks if x > k), len(L)); y = L[k]['m']
+        if any(r['bbox'][3] > y and (r['top_line'] < end) for r in told): continue
+        rows = []; last = k
+        for x in range(k + 1, min(end, k + 30)):
+            if NOTE.match(text_of(L[x])) and rows or L[x]['m'] - L[last]['m'] > 6 * H: break
+            if len(inside(k, x)) >= 2: rows.append(x)
+            last = x
+        if len(rows) < 2: continue
+        cells = [c for x in rows for c in inside(k, x)]; n = max(len(inside(k, x)) for x in rows); a, b = min(c['x0'] for c in cells), max(c['x1'] for c in cells)
+        out.append({'bbox': [round(a, 1), round(L[rows[0]]['m'] - H, 1), round(b, 1), round(L[rows[-1]]['m'] + H, 1)], 'cols': [(round(a, 1), round(b, 1))] * n, 'rows': len(rows),
+                    'kind': 'unclear', 'why': ['a table title', 'too few or uneven rows to read'], 'caption': next(c['t'] for c in inside(k, k) if CAP.match(c['t'])) if k in half else text_of(L[k]), 'continued': bool(CONT.search(text_of(L[k]))),
+                    'num': 0, 'words': 0, 'fill': 0, 'grid': [], 'ids': [], 'ys': [], 'spans': [], 'H': round(H, 1), 'top_line': k})
     return out
 
 def _region(L, C, H, cols, a, b, start, last, R, M, title, wide, h):
@@ -189,7 +215,7 @@ NUMBER = re.compile(r'^\W{0,3}(?:table|tab\.|appendix table)\s*([0-9]+(?:[.\-–
 
 def _columns_match(a, b):
     """The same number of columns in the same places, each page's own width and left edge allowed for (facing pages are shifted)."""
-    if len(a['cols']) != len(b['cols']): return False
+    if len(a['cols']) != len(b['cols']) or not a['grid'] or not b['grid']: return False
     def rel(r): x0, x1 = r['bbox'][0], r['bbox'][2]; return [((p + q) / 2 - x0) / max(x1 - x0, 1) for p, q in r['cols']]
     return all(abs(x - y) < .06 for x, y in zip(rel(a), rel(b)))
 

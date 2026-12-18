@@ -45,7 +45,7 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 
 The auto-tagger makes no tables on a scan. `lib/scantables.py` finds the pages where the OCR words stand in rows and columns, and `scan_tables` lists them: page, kind, number of rows and columns, what was seen, and the printed title when there is one.
 
-- `table` is likely a printed table. `unclear` is tabular in part.
+- `table` is likely a printed table. `unclear` is tabular in part. A page with a printed table title over rows that are too few or too uneven to read is `unclear` too, so it isn't left out in silence.
 - Contents pages, lists of illustrations, indexes, numbered examples, identification keys, columns of prose and pages where the words line up with nothing are left out.
 - `continues` names the page before when the page says "continued", repeats the table's number, or opens with the same columns and no title of its own. It is a likelihood, not a link.
 

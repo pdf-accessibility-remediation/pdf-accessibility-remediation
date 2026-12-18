@@ -44,6 +44,16 @@ def test_contents_numbered_examples_and_keys_are_no_tables():
     pages = [('Item', 'Count', 'Place')] + [(n, str(12 + i), f'p. {160 + i}') for i, n in enumerate(('Boats', 'Nets', 'Mats', 'Bowls', 'Poles', 'Ropes'))]
     assert 'table' in kinds(prose(30, 6) + grid(pages))                      # a column of page numbers is still a table's
 
+def test_a_title_over_too_few_rows_is_listed_as_unclear():
+    (r,) = st.find(prose(30, 6) + table(160, ROWS[:2], caption='Table 4. Wells') + prose(300, 10), W, H)
+    assert r['kind'] == 'unclear' and r['caption'] == 'Table 4. Wells' and 'too few or uneven rows to read' in r['why']
+    assert st.find(prose(30, 6) + line(140, (40, 'Table 4. Wells')) + prose(160, 20), W, H) == []                    # nothing under it stands in columns
+    left = lambda y, *cells: line(y, *cells, (215, 'and then they came down the hill'))                             # beside a column of prose
+    two = [w for q in ([left(40 + 11 * i, (30, 'men went up the hill to')) for i in range(6)] + [left(110, (70, 'Table 1'))] + [left(130 + 11 * i, (30, 'Wells dug'), (150, str(310 + i))) for i in range(3)]) for w in q]
+    assert [(r['kind'], r['caption'], r['rows']) for r in st.find(two, W, H) if r['kind'] in ('table', 'unclear')] == [('unclear', 'Table 1', 3)]
+    listed = line(40, (40, 'Tables')) + [w for i in range(6) for w in line(70 + 14 * i, (40, f'Table {i + 1}. Wells of the hill'), (330, str(9 + 4 * i)))]
+    assert [x for x in kinds(listed) if x in ('table', 'unclear')] == []
+
 def test_the_printed_contents_are_found_however_they_open():
     entries = ['The Hill 5', 'The Well 14', 'PART II', 'The River 31', 'The Shore 40', 'The Road 52', 'Notes 70']; prose_ = ['men went up the hill to look for', 'the well that had been dug in 1890', 'and they came down again'] * 3
     pages = {6: entries, 7: entries, 8: prose_, 60: entries}; of = lambda first: digestcover.contents(first, lambda p: pages.get(p, prose_))
@@ -54,7 +64,7 @@ def test_the_printed_contents_are_found_however_they_open():
 
 def test_prose_about_a_table_is_no_title():
     title = lambda t: st.is_title([{'w': line(10, (40, t))}], 0)
-    assert title('Table 3. Houses') and title('Table 27.—NUMBER OF WELLS') and title('Table IV Wells') and not title('Table 3 shows the wells') and not title('Table 3, and the next')
+    assert title('Table 3. Houses') and title('Table 27.—NUMBER OF WELLS') and title('Table IV Wells') and not title('Table 3 shows the wells') and not title('Table 3, and the next') and not title('Table 2; the wells')
 
 def test_continuations_are_only_likely():
     p1 = st.find(prose(30, 25) + table(380, caption='Table 3. Houses'), W, H); p2 = st.find(table(70), W, H); p4 = st.find(table(70), W, H)
