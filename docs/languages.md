@@ -140,7 +140,7 @@ approved.
      - A passage (a run most of whose words are candidates) writes a word joined across a line end once in its form
        ("kalémània", never "kalémània kalémània"; #220). Passages written before that fix kept the second half twice:
        the finder keeps that older form beside the new one (`form_was`, on such passages only), so a `FROM=` rerun, or
-       a person's "Found in Corrections" decision carried from a reviewed run, still finds its saved answer.
+       a person's "Found in Corrections" decision kept when the same run goes on, still finds its saved answer.
      - Otherwise the hyphen is inside a line ("homes-abroad", "non- Western", whose second part some PDFs draw after
        the next line's first word): the word that follows in the text keeps no tag of the first part's, as before.
    - **Known misses of the hyphen check:** a non-English word broken at a line end whose two halves are both English
@@ -242,7 +242,9 @@ approved.
    - It names the class `italic_english`. A new language request on v4 never reuses an answer given on v3, since the
      request's fingerprint includes the prompt. A `FROM=` rerun still applies saved answers by word form, and a form
      that is new or changed has no saved answer: the step's line counts it as "not decided", and the review page
-     shows it as a row with no AI answer.
+     shows it as a row with no AI answer. When the saved run recorded the places each form was asked at, a rerun also
+     checks them: an answer for a form that now stands at other places stops an exact rerun, and is left out of a
+     comparison ([Exact replays and comparisons](batch-runs.md#exact-replays-and-comparisons)).
 3. **The decisions go into the work order** as `language_parts` (version 2: one row per word form, with its places;
    version 3 when a place spans several runs: such a row is `[page, [[mcid, first, last], …], form]`, every other row as
    in version 2. Only `lib/langreq.py` reads rows by their shape: `rows()` and `has_forms()`).
@@ -639,6 +641,8 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
     forms, through the estimate and limits; `--reuse` or a saved reply sends nothing and lists the new forms as not
     decided. Either way the new forms appear under "Languages" as not decided, and "Language Tags" reads Not
     Reviewed.
+  - `--reuse` goes on with the same run, so a person's decisions stay. A saved reply starts another run: it holds the AI's
+    decisions only, and the forms a person had decided are listed there as not decided.
   - On the review page, the forms only a correction holds are found as soon as the correction is saved, with no
     request: they are listed under "Found in Corrections" ("No AI suggestion") for a person to decide, and "Add a Word
     Form" finds them too ([OCR text review](review-ocr.md#correcting-a-pages-text)).

@@ -206,6 +206,18 @@ Every run's `apply.py` runs in its check mode (`APPLY_TREE_CHECK=1`, [above](#ap
 
 A reply whose OCR-word list does not match today's audit, or has no fingerprint, has its OCR-word readings dropped on replay ([OCR words](ocr-words.md)). Re-seed such a book with a new reply.
 
+### After a change to the audit
+
+A baseline seeded from 2026-12-17 on records what the AI was shown. When `audit.py` changes that on purpose, the normal test stops those books ("what the AI was shown has changed") rather than apply old answers to new questions. To go on testing without paying for a re-seed:
+
+```bash
+python3 tools/regression.py --compare --jobs 3
+```
+
+Each saved answer that still fits is used, and each book prints what changed, what was left out and what has no answer. A book with anything left out or missing prints `NOT A FULL CHECK` and never counts as identical, even when nothing else differs, so the test exits with 1. When everything was used, the book reads "identical result, with the saved answers used as a comparison". `--update --seed` refuses a comparison as a baseline. Re-seed when the changed evidence is final.
+
+The baselines seeded earlier have no such record (`legacy: true` in `reply.txt.meta.json`, or no `saved_steps`). They run without `--compare`, as before.
+
 ### How it compares
 
 Each run is compared with the baseline in three ways:
@@ -304,6 +316,23 @@ Make one update per PR, with its own reason. Don't fold several unrelated change
 2. Run `python3 tools/regression.py --update --seed ../runs/batches/<label> --reason "prompt vN"` for the tagged books, and `--update --books ilokano --seed ../runs/ilokano/<label>` for ilokano (a single run folder; its `_intake/` is copied too), and the same for romanization-ocr.
 
 `--seed` copies each book's `raw_reply` from its `record.json`.
+
+## Keeping a paid run so it can be restored
+
+`report.py` deletes the working files, and a run folder can be lost. To be able to restore a paid run with no new request, keep these, privately, outside `runs/`:
+
+| Keep | Why |
+|---|---|
+| `record.json` | The AI's raw answers for every step, the AI's decisions and the reviewed ones apart (`workorder_ai`, `workorder`), the seal, the prompts' hashes, model, settings, versions, and every charge with its attempts |
+| `_intake/intake.json` and `intake.pdf`, when there is one | The exact file the answers name objects in. OCR and auto-tagging made again can differ |
+| The sha256 of the original PDF | The original itself stays where it is, unchanged, and is checked against this |
+| The commit ID of the code, and the prompt files' names | Both are in the repository. The commit brings back the code that built the request |
+| The exact request, for an experiment whose requests must be repeated word for word | The seal proves that a request is the same but can't rebuild it |
+| What the result must hold: counts of tags, languages, alt texts, and pages of unchanged text | A restored PDF is judged on what it holds, not on being the same file: dates inside it differ |
+
+Leave out page pictures, the digest and other files that the original, the intake result and the commit can make again. A reviewer's approval and the release records are kept as history. They are never restored onto a new run.
+
+To restore: export the bundle from `record.json` (`--replay-to`, or `FROM=` with the record in a batch folder), and run it in a new folder with the original PDF.
 
 ## Reorder case
 

@@ -245,6 +245,18 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 - `ai_outcome`, `ai_override`: whether the AI steps finished (#151)
 - `timing_seconds`, `timing_peak_gb`, `environment`: time, memory and the versions used
 
+**`saved_steps`** is the seal on the AI's answers (`lib/replay.py`, `lib/evidence.py`): the sha256 of the original and of the pipeline input, the settings the AI steps ran with, and short hashes of everything the AI was shown: each entry of the digest, each picture (the file and its pixels), the pages chosen for reading, the language candidates and the full text. It holds hashes only, no text from the PDF. `evidence` is the hash of the answers themselves; a record whose answers were edited afterward is refused as a source. A replay passes on the first run's seal, never one of its own. `legacy: true` means the answers were saved without a record of what the AI was shown.
+
+**`replay`** is there for a run made from a saved reply (`REPLY=`, `FROM=`):
+- `mode`: `exact` or `compare` ([what they mean](batch-runs.md#exact-replays-and-comparisons))
+- `lineage`: `sealed`, `legacy` (saved before seals existed) or `manual` (a reply written by hand)
+- `changes`: the parts of the audit that differ, each with what `changed`, is `gone` or is `new`
+- `images`, `figures`, `pages`, `language.forms`: every item that isn't the same, with its `status` and `why`
+- `workorder`: whether the work order's answer is `same`, `frozen` or `unbound`, with `not_used`: the decisions accepted then and refused now
+- `complete`: `false` when an answer was left out, or something has no answer
+
+A page reading that a comparison left out stays in `page_reads` with `finish: not_used` and its text in `unused_text`, so a later rerun still has it.
+
 **`sections`** holds every line of every section as an item: its id, its kind (paragraph, list item, table row), its pages where known, and the parts that only PDF/UA requires. `review.md` and `review.html` are both drawn from it. The whole texts that review.html's "show full text" opens are kept in `sections`, `full`.
 
 `apply.py` accepts `record.json` in place of a work order, to re-apply a run.

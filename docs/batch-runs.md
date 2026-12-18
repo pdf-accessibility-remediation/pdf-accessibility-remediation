@@ -140,6 +140,40 @@ Copy the printed command rather than retyping it: a `RETRY=1` without the origin
 
 It looks for each PDF in the batch `runs/batches/<label>/<name>/` first, then in the single run `runs/<name>/<label>/`, so the folder names must match the earlier run.
 
+Each PDF's saved answers travel together: the work order, the answers of its figure requests, its page readings and its language decisions. The rerun also takes over the settings those answers were asked with (`LANG_TAGS`, `PAGE_READS` and the language options), so a setting left in your terminal can't change what is replayed. A reviewer's changes, approvals and release records are never carried over: a rerun of a reviewed PDF starts from the AI's own decisions, and needs its own review.
+
+### Exact replays and comparisons
+
+`REPLAY_MODE` decides what happens when the PDF's audit is no longer the one the AI answered, usually because the code changed:
+
+| | `exact` (the default) | `REPLAY_MODE=compare` |
+|---|---|---|
+| Use it for | Restoring a run, or showing that a change left the decisions alone | Seeing what changed code does, without paying for new answers |
+| Anything the AI was shown has changed | Stops, and names what differs | Goes on, and lists it |
+| A saved answer that no longer fits | Stops | Is left out, with the reason |
+| Something new that the AI was never asked about | Stops | Is listed as having no answer |
+| Another original, another intake result, or an altered or missing file | Stops | Stops |
+| AI requests | None | None |
+
+A comparison judges each saved answer separately:
+
+- **Same:** the AI was shown the same thing, so the answer is used.
+- **Frozen:** the picture or the word's places are the same, but the text around them has changed. The earlier answer is used, and listed, because the AI did not see today's wording. The work order's answer to the document as a whole is frozen in this way whenever any part of the digest changed.
+- **Skipped:** the picture, page or places themselves have changed. The answer is not used.
+- **Unmatched:** what the AI answered about is no longer there.
+- **Uncovered:** it is there now, but the AI was never asked about it.
+- **Unbound:** the saved run kept no record of what the AI was shown, so it can't be compared.
+
+The same picture is not enough to call an answer the same: the caption, the heading above it and, for a later figure request, the style examples taken from the first answer are part of the question.
+
+`review.md` says "Comparison of changed code, not an exact replay", and `record.json` holds the full list under [`replay`](output-files.md#recordjson). A comparison with anything skipped, unmatched or uncovered is marked incomplete. It can't be used to seed the regression test. Its own saved reply still holds the original answers and what the AI was first shown, so rerunning a rerun never makes an old answer look newer.
+
+```bash
+FROM=<earlier-label> REPLAY_MODE=compare AUTO=1 bash batch_api.sh <new-label> <same folders>
+```
+
+Saved replies from before 2026-12-17, and replies written by hand, have no record of what the AI was shown. They are used as before, and the run says which kind it was: `legacy` or `manual`.
+
 ## Settings the app uses
 
 These are set by the app's batches (#45). With none of them set, `batch_api.sh` behaves as described above.

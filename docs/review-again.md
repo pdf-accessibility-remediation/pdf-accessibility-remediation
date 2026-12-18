@@ -114,6 +114,8 @@ When a run can't be reviewed again:
 2. That command is `INTAKE_REUSE=1 REPLY=<folder>.reply.txt REVIEW=1 RUN_DIR=<folder> bash run_api.sh <original.pdf> <name> <label>`: no AI request. `INTAKE_REUSE=1` with the copied `_intake/` keeps the intake result the reply was written for. `REPLY=` alone would redo OCR and auto-tagging, and the reply's ids could then name other elements.
 3. After the review, apply with the command run_api.sh prints (`RUN_DIR=<folder> bash run_api.sh …`). The apply step does not run intake again (step 4 above), so the copied intake result is the one applied to.
 
-The reply is checked against today's audit as any reused reply is: what no longer fits is dropped and listed. OCR-word readings are used only when the OCR-word list is the same. A reply that predates the fingerprint loses them, and the OCR-words row is a CHECK.
+The new folder must be empty or not exist yet. The page readings and the language decisions the run had are written beside the reply, and are used with it. The reply holds the AI's own decisions only: the earlier review's changes and its approval stay with the earlier run.
+
+The reply is checked against today's audit as any reused reply is. When the run recorded what the AI was shown and today's audit differs, the command stops and names the difference. `REPLAY_MODE=compare` in front of it goes on with the answers that still fit and lists the others (see [Exact replays and comparisons](batch-runs.md#exact-replays-and-comparisons)). For older runs, what no longer fits is dropped and listed. OCR-word readings are used only when the OCR-word list is the same. A reply that predates the fingerprint loses them, and the OCR-words row is a CHECK.
 
 **Summary-only sessions.** When an old review's choices are rebuilt from its recorded changes, each is kept only if the rebuilt order gives exactly the recorded changes and counts.

@@ -15,6 +15,7 @@ These settings change what one run or batch does. Put them before the command, f
 | `AUTO=1` | Sends without the y/N question. The dollar limits and your credit still apply (see [Sending without asking](#sending-without-asking)) |
 | `ESTIMATE=1` | Audit and cost estimate only. A later run with the same label reuses the audit |
 | `REPLY=path/to/reply.txt` | Reuses a saved AI reply instead of making an AI request (no cost). A relative path is taken from the folder you run the command in |
+| `REPLAY_MODE=compare` | With `REPLY=` or `FROM=`: applies saved AI answers to a PDF whose audit has changed, using only the answers that still fit, and lists the rest. The default, `exact`, stops at any change (see [Exact replays and comparisons](batch-runs.md#exact-replays-and-comparisons)) |
 | `REVIEW=1` | Stops after the AI's decisions so a reviewer can approve, change or reject each one before anything is applied. One PDF at a time, not in batches (see [Reviewing the work order](review-step.md)) |
 | `AI_RETRY=1` | A run held at its review stop because AI requests did not finish: asks the AI again for what is missing, then stops for review again (no new work order). The unfinished page readings go first; the language suggestions are estimated again afterward and sent by the next `AI_RETRY=1`. Use the same command as the run, without `REVIEW=1` (see [Missing AI suggestions](review-step.md#missing-ai-suggestions)) |
 | `REVIEW_DRYRUN=off` | With `REVIEW=1`: skips the trial run of the apply step at the review stop (see [The trial run at the review stop](#the-trial-run-at-the-review-stop)) |
@@ -135,7 +136,8 @@ The trial stops once it has what the review page shows (#220): right after the f
 By default (`PAGE_READS=1`), the scanned pages the audit finds mostly Hawaiian, and those whose OCR text holds Chinese, Japanese or Korean (#119, [CJK OCR](cjk-ocr.md)), are read whole by the AI (`read_pages.py`). They have their own estimate and question; `AUTO=1` skips the question. A PDF with no such pages costs nothing. If the readings are refused (over their limit or your credit), the step is skipped and the PDF goes on without them.
 
 No pages are read:
-- with a saved reply from elsewhere (`REPLY=…` of another run, or a batch's `FROM=`)
+- with a saved reply from elsewhere (`REPLY=…` of another run, or a batch's `FROM=`): the readings saved with that reply
+  are applied instead, at no cost; a page the AI never read stays unread and is listed for a reviewer
 - with no AI request (`DECIDE=none`)
 - in command-line batches, unless you turn it on with `PAGE_READS=1 bash batch_api.sh …`. `BATCH_MAX_USD` then counts it.
 
