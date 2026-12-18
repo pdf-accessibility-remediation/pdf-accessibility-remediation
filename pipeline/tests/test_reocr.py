@@ -248,7 +248,7 @@ def test_keep_cjk_pages_takes_only_pages_the_stop_named(tmp_path):
         subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'intake.py'), str(pdf), str(out)],
                        env=env, capture_output=True, text=True)
         return json.loads((out / 'intake.json').read_text())
-    stop_ = {'status': 'stopped', 'ocr_layer_test': {'cjk_on_images': {'pages': [2, 4]}, 'cjk_kept': {'pages': [1]}}}
+    stop_ = {'status': 'stopped', 'original': {'sha256': intake.sha256(str(pdf))}, 'ocr_layer_test': {'cjk_on_images': {'pages': [2, 4]}, 'cjk_kept': {'pages': [1]}}}
     assert 'comma list' in run('2-4', stop_)['summary']
     j = run('3', stop_); assert j['status'] == 'stopped' and 'page 3, which the last CJK stop of this run did not name (it named 1, 2, 4)' in j['summary']
     assert 'pages 9' not in run('9', stop_)['summary'] and 'page 9' in run('9', stop_)['summary']   # outside the book
@@ -365,8 +365,8 @@ def test_the_batch_answer_and_the_spend_start_share_one_lock(setup, monkeypatch)
     stopped_json(setup / 'runs' / 'batches' / 'Spring' / 'a')
     seen = []
     real = LG.record_stop_answer
-    def slow(*a):
-        seen.append('answer in'); time.sleep(0.4); real(*a); seen.append('answer out')
+    def slow(*a, **k):
+        seen.append('answer in'); time.sleep(0.4); real(*a, **k); seen.append('answer out')
     monkeypatch.setattr(LG, 'record_stop_answer', slow)
     monkeypatch.setattr(BT, '_spend', lambda s_, l_, b_: seen.append('spend'))
     t = threading.Thread(target=BT.answer_language, args=(s, 'Spring', 'a', 'jpn+eng', 'Kim', True)); t.start()
@@ -437,7 +437,8 @@ def test_ai_lang_sampled_pages_served_and_part_b_ui_polish(app):
     assert "items.push('<li>' + imgHtml + '<p>' + esc(cap) + '</p></li>');" in panel
     # Visual pass item 4: updated CJK-stop intro, helper wording, and post-AI verdict line
     for js in (panel, batch):
-        assert 'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are.' in js
+        assert 'From the pages below, see if they hold such text and choose its language. ' in js and "? 'The pages chosen' : 'The scanned pages')" in js   # #227
+        assert ' are read again by OCR in that language; the page images stay exactly as they are. ' in js and "(q.weak ? 'may' : 'seem to')" in js
         assert 'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' in js
         assert 'Choosing a language re-runs OCR on ' in js
         assert 'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".' in js

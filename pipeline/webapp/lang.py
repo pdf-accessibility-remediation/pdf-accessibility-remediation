@@ -15,6 +15,7 @@ An answer of English leaves OCR_LANG unset (English is intake's own default), so
 this question existed; any other answer sets OCR_LANG. The catalogue language (part 2 of #37) is not read here.
 """
 import os, re, json, threading
+from lib import reread
 from . import books as BK
 
 _PREVIEW_LOCK = threading.Lock()                     # pypdfium2 is not thread-safe across parallel preview requests
@@ -101,10 +102,10 @@ def question(s, R, js=None, nm=None):
             cj = [c for c in choices if any(x in c[0] for x in CJK)]
             q = {'kind': 'reocr', 'stopped': True, 'pages': n,
                  'choices': [[KEEP, 'Keep the Existing OCR Text']] + cj,   # review 06 H1; review 10 F7: CJK languages only
-                 'suggested': None, 'found': fd,
-                 'evidence': ['The check reads Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.',
-                              'Without that text, those pages would be sent to the AI as pictures of text, so the run stopped before any AI request.']
-                             + script_words(fd) + ([] if cj else [NO_CJK])}
+                 'suggested': None, 'found': fd, 'evidence': stop_evidence(ij, fd) + ([] if cj else [NO_CJK])}
+            if only_weak(fd): q['weak'] = True             # #227: the pages "may show" such text
+            o = reread_offer(ij)
+            if o and cj: q['reread'] = o
             if prev: q['preview'] = prev
             return q
         f = next((f for f in ij.get('flags') or [] if f.get('what') == 'OCR language needed'), None)
@@ -136,10 +137,70 @@ def question(s, R, js=None, nm=None):
         if prev: q['preview'] = prev
     return q
 
-def env_for(lang, reocr=False):
+def env_for(lang, reocr=False, pages=None):
     """The estimate's environment for an answer: English leaves OCR_LANG unset (intake's own default: the run is as before).
-    reocr (#121): the existing OCR text is read again (REOCR=1), in that language."""
-    return {'ESTIMATE': '1', **({} if lang == 'eng' else {'OCR_LANG': lang}), **({'REOCR': '1'} if reocr else {})}
+    reocr (#121): the existing OCR text is read again (REOCR=1), in that language; pages (#227): only on these pages."""
+    return {'ESTIMATE': '1', **({} if lang == 'eng' and not pages else {'OCR_LANG': lang}),
+            **({'REOCR_PAGES': spelled(pages)} if pages else {'REOCR': '1'} if reocr else {})}
+
+def spelled(pages): return reread.spell(pages).replace(' ', '')
+
+# ------------------------------------------------------------------ which pages are read again (#227, lib/reread.py)
+def _ints(x): return sorted({int(p) for p in x or [] if str(p).isdigit()})
+
+def kept_before(ij):
+    """Pages a person kept with their existing text at an earlier stop of this run: no way of reading touches them. From the stop's own record, never from the last
+    job's settings: an answer to this same stop whose estimate was stopped or failed is replaced by the new answer."""
+    return _ints((ij.get('settings') or {}).get('KEEP_CJK_PAGES'))
+
+def reread_offer(ij):
+    """What the stopped question offers besides the language: {'offer': 'pages' | 'book', 'why' (only the whole PDF is offered), 'pages': '34-38', 'whole': scanned pages
+    in all, 'kept', 'lines': why each page is on the list, 'note', 'last': the PDF's last page}. None when the record doesn't say which pages are scans. An older record (stopped before #227) has no `reread`: it is worked out here by the same rule."""
+    tp = (ij.get('triage') or {}).get('pages') or {}; layer = _ints(tp.get('ocr-layer')); last = (ij.get('original') or {}).get('pages')
+    if not layer or not last: return None
+    rr = ij.get('reread') or {}; kept = kept_before(ij); olt = ij.get('ocr_layer_test') or {}
+    image = _ints(tp.get('image-only')) if (ij.get('settings') or {}).get('OCR') != 'off' else []
+    prop = {int(k): v for k, v in rr['proposed'].items()} if rr.get('proposed') else \
+        reread.proposal((olt.get('cjk_on_images') or {}).get('pages') or [], layer, image, kept, [r['page'] for r in olt.get('pages') or [] if r.get('verdict') == 'unusable'])
+    by = lambda why: reread.spell(p for p, w in prop.items() if w == why); why = reread.whole_only(olt)
+    pages = sorted({p for p, w in prop.items() if w != reread.NO_TEXT} | set(_ints(rr.get('asked'))) - set(image))
+    lines = [x for x in (by(reread.NAMED) and f'PDF {by(reread.NAMED)}: found by the check.', by(reread.NEXT) and f'PDF {by(reread.NEXT)}: next to a page found, since a list often runs on.',
+                         by(reread.POOR) and f'PDF {by(reread.POOR)}: the existing OCR text is hard to read.',
+                         image and f'{_n(len(image), "page")} with no text at all {"is" if len(image) == 1 else "are"} read too.',
+                         kept and f'PDF {reread.spell(kept)} {"keeps its" if len(kept) == 1 else "keep their"} existing OCR text, as chosen earlier.') if x]
+    return {'offer': 'book' if why else 'pages', 'why': why, 'pages': reread.spell(pages), 'whole': len(set(layer) - set(kept)), 'kept': reread.spell(kept), 'lines': lines,
+            'note': 'Add any other page that you know holds such text, for example "35-37, 41". A page that isn\'t read again keeps its existing OCR text and may still lack characters. '
+                    'Reading a page again can lose its small note numbers, so the whole PDF is worth it only when such text runs through it.', 'last': last}
+
+def answer(s, R, q, lang, name, body=None, by='', env_set=None):
+    """A person's answer at intake's CJK stop (q['stopped']), on a run's page or a batch PDF's row: {'env': the settings of the next estimate, 'words': what it does}.
+    Choices made at an earlier stop of the run stay: from the stop's record; env_set (the last estimate's settings) only for a record without them. Writes the answer beside intake's record. ValueError, in plain
+    words, for an answer that can't be followed: nothing is written then. The whole PDF is read again only when the request says so (scope 'book')."""
+    ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}; body = body or {}; st = ij.get('settings') or {}; o = q.get('reread')
+    kept = kept_before(ij); found = [f['page'] for f in q.get('found') or []]; ocr = st['OCR_LANG'] if 'OCR_LANG' in st else (env_set or {}).get('OCR_LANG')
+    on = lambda ps: 'PDF ' + reread.spell(ps); words = lambda ps: f'page{"" if len(ps) == 1 else "s"} {reread.spell(ps)}'
+    if lang == KEEP:
+        pages = keep_cjk(R, by); again = _ints(st.get('REOCR_PAGES'))
+        return {'env': {'KEEP_CJK_PAGES': ','.join(map(str, pages)), **({'OCR_LANG': ocr} if ocr else {}), **({'REOCR_PAGES': spelled(again)} if again and ocr else {})},
+                'words': f'existing OCR text kept on {words(pages)}'}
+    scope = body.get('scope') if o else 'book' if body.get('scope') in (None, 'book') else None
+    if scope not in ('pages', 'book'): raise ValueError(NO_SCOPE)
+    if scope == 'book':
+        record_stop_answer(R, lang, name, by, scope='book')
+        return {'env': {'OCR_LANG': lang, 'REOCR': '1', **({'KEEP_CJK_PAGES': ','.join(map(str, kept))} if kept else {})},
+                'words': f'OCR text read again: {name}, the whole PDF' + (f' except {words(kept)}' if kept else '')}
+    if o['offer'] == 'book': raise ValueError(o['why'])
+    tp = (ij.get('triage') or {}).get('pages') or {}; layer, image = set(_ints(tp.get('ocr-layer'))), set(_ints(tp.get('image-only')))
+    pages = reread.parse(body.get('pages'), o['last']); own = [p for p in pages if p not in layer | image]; both = [p for p in pages if p in kept]
+    if own: raise ValueError(f'{on(own)} {"isn" if len(own) == 1 else "aren"}\'t scanned, so OCR can\'t read {"it" if len(own) == 1 else "them"} again. Remove {"it" if len(own) == 1 else "them"} from the list.')
+    if both: raise ValueError(f'{on(both)} {"keeps its" if len(both) == 1 else "keep their"} existing OCR text, as chosen earlier in this run. Remove {"it" if len(both) == 1 else "them"} from the list. '
+                              f'To read {"it" if len(both) == 1 else "them"} again, start a new run of this PDF.')
+    if not set(pages) & layer: raise ValueError('These pages have no OCR text yet and are read anyway. Add a page whose text is to be replaced, or choose "Keep the Existing OCR Text".')
+    out = [p for p in found if p not in pages]                  # named by the check, and taken out of the list: kept, and said so in the dialog
+    keep = keep_cjk(R, by, pages=out) if out else kept
+    record_stop_answer(R, lang, name, by, scope='pages', pages=pages, kept=out)
+    return {'env': {**{k: v for k, v in env_for(lang, pages=pages).items() if k != 'ESTIMATE'}, **({'KEEP_CJK_PAGES': ','.join(map(str, keep))} if keep else {})},
+            'words': f'OCR text read again on {words(pages)}: {name}' + (f'; existing OCR text kept on {words(keep)}' if keep else '')}
 
 def reocr_pending(R, ij):
     """#121: intake suggested reading the existing OCR text again, and nobody has answered: a run started from the home page
@@ -164,7 +225,8 @@ def cjk_found(R, ij):
     """The pages intake's CJK check stopped on, for the stopped question: [{page, characters, different, where, script, image}]
     (where: how intake came to read the page, in plain words, or None for a sample page; image: the page image intake wrote, served at cjk-page-<page>.png on the run page)."""
     c = (ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}
-    return [{'page': p, 'characters': (c.get('cjk_characters') or {}).get(str(p)), 'different': (c.get('cjk_distinct') or {}).get(str(p)),
+    weak = set(c.get('weak_pages') or ((ij.get('ocr_layer_test') or {}).get('cjk_probe') or {}).get('possible_together') or [])    # #227: a record of round 2 has only the second
+    return [{'page': p, **({'weak': True} if p in weak else {}), 'characters': (c.get('cjk_characters') or {}).get(str(p)), 'different': (c.get('cjk_distinct') or {}).get(str(p)),
              'where': FOUND_WHERE.get((c.get('found_by') or {}).get(str(p))),
              'script': (c.get('cjk_script') or {}).get(str(p)),     # review 08 C2: kana, hangul or han (intake.py cjk_script); older records: None
              'image': os.path.isfile(cjk_image(R, p))} for p in c.get('pages') or [] if isinstance(p, int)]
@@ -172,14 +234,31 @@ def cjk_found(R, ij):
 SCRIPT_READ = {'kana': 'Japanese kana were read on {}.', 'hangul': 'Korean Hangul letters were read on {}.',
                'han': 'Only Han characters{} were read on {}, which can be Chinese or Japanese.'}
 
+SCRIPT_WEAK = {'kana': 'Japanese kana', 'hangul': 'Korean Hangul letters', 'han': 'Han characters'}
+
+def only_weak(fd): return bool(fd) and all(f.get('weak') for f in fd)
+
+def stop_evidence(ij, fd):
+    """What the stopped question says it found (#227): strong readings "show" such text; weak ones "may", with why several weak pages stopped the run."""
+    weak = [f['page'] for f in fd if f.get('weak')]; olt = ij.get('ocr_layer_test') or {}
+    n = len((olt.get('cjk_probe') or {}).get('possible_together') or []); sent = 'would be sent to the AI as pictures of text, so the run stopped before any AI request.'
+    if only_weak(fd):
+        return ['The page images below may show Chinese, Japanese or Korean characters that the existing OCR text lacks. The signal is weak on each page, and the check can misread a map, a chart or handwriting.',
+                f'One weak page doesn\'t stop a run, but this PDF has {n or len(weak)}, and 4 or more do.' + (' The pages next to them were checked too.' if n and len(weak) > n else ''),
+                f'If the pages do hold such text, they {sent}'] + script_words(fd)
+    return ['The check reads Chinese, Japanese or Korean characters on the page images below that the existing OCR text lacks. It can misread a map or a chart.'] \
+        + ([f'On {_pages_words(weak)} the signal is weak: {"this page" if len(weak) == 1 else "these pages"} may show such text.'] if weak else []) \
+        + [f'Without that text, those pages {sent}'] + script_words(fd)
+
 def script_words(fd):
-    """Review 08 C2: what intake's check read on the stop pages, by script, in plain words (none for older records)."""
-    by = {}
+    """Review 08 C2: what intake's check read on the stop pages, by script, in plain words (none for older records); a weak reading (#227) only looks like it."""
+    by, weak = {}, {}
     for f in fd:
-        if f.get('script') in SCRIPT_READ: by.setdefault(f['script'], []).append(f['page'])
+        if f.get('script') in SCRIPT_READ: (weak if f.get('weak') else by).setdefault(f['script'], []).append(f['page'])
     out = []
     for k in ('kana', 'hangul', 'han'):
         if k in by: out.append(SCRIPT_READ[k].format(HAN_SAYS, _pages_words(by[k])) if k == 'han' else SCRIPT_READ[k].format(_pages_words(by[k])))
+        if k in weak: out.append(f'The weak signal on {_pages_words(weak[k])} looks like {SCRIPT_WEAK[k]}' + (HAN_SAYS if k == 'han' and k not in by else '') + '.')
     return out
 
 def script_conflict(lang, fd):
@@ -198,14 +277,18 @@ def script_conflict(lang, fd):
 
 STOP_ANSWER_FILE = 'reocr_stop_answer.json'           # review 08 C5: _intake/<this>: the language chosen at the stop, by whom, when
 
-def record_stop_answer(R, lang, name, by=''):
+def record_stop_answer(R, lang, name, by='', scope=None, pages=None, kept=None):
     """Review 08 C5: a language chosen at intake's CJK stop, with optional name and the date, beside intake's record;
-    intake.py copies it into intake.json's reocr_choice when it reads the pages again in that language."""
+    intake.py copies it into intake.json's reocr_choice when it reads the pages again in that language. It belongs to one stop of one PDF (its sha256) and,
+    with scope 'pages' (#227), to the pages chosen; kept: pages the check named that the person took out. Where single pages are offered an answer without
+    a scope is refused here too, whatever calls this: the whole PDF is never read again by silence."""
     import datetime
     ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
+    if scope is None and reread_offer(ij): raise ValueError(NO_SCOPE)
     by = ' '.join(str(by or '').split())[:80]
     p = os.path.join(R, '_intake', STOP_ANSWER_FILE); tmp = p + '.tmp'
-    json.dump({'answer': lang, 'name': name, 'stop_pages': [f['page'] for f in cjk_found(R, ij)], 'by': by,
+    json.dump({'answer': lang, 'name': name, 'stop_pages': [f['page'] for f in cjk_found(R, ij)], 'by': by, 'sha256': (ij.get('original') or {}).get('sha256'),
+               **({'scope': scope} if scope else {}), **({'pages': pages} if pages else {}), **({'kept': kept} if kept else {}),
                'when': datetime.datetime.now().isoformat(timespec='seconds')}, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False)
     os.replace(tmp, p)
 
@@ -377,15 +460,15 @@ def ai_sampled_pages(R, pages, labs=None):
         if len(out) >= 4: break
     return out
 
-def keep_cjk(R, by=''):
+def keep_cjk(R, by='', pages=None):
     """Review 06 H1: "Keep the Existing OCR Text" at intake's CJK stop: the stopped pages (with any kept before) are recorded
     with the date and the check's counts (and optional name) in _intake/cjk_keep.json; the estimate runs again with
-    KEEP_CJK_PAGES naming them, so the CJK check skips those pages. Returns the pages."""
+    KEEP_CJK_PAGES naming them, so the CJK check skips those pages. pages (#227): only these of the stopped pages, when others are read again. Returns the pages."""
     import datetime
     ij = _load(os.path.join(R, '_intake', 'intake.json')) or {}
     by = ' '.join(str(by or '').split())[:80]
     old = _load(os.path.join(R, '_intake', CJK_KEEP_FILE)) or {}
-    pages = sorted({int(p) for p in (ij.get('settings') or {}).get('KEEP_CJK_PAGES') or []} | {f['page'] for f in cjk_found(R, ij)})
+    pages = sorted(set(kept_before(ij)) | (set(pages) if pages is not None else {f['page'] for f in cjk_found(R, ij)}))
     counts = {**(old.get('counts') or {}), **{str(f['page']): {'cjk_characters': f['characters'], 'cjk_distinct': f['different']} for f in cjk_found(R, ij)}}
     p = os.path.join(R, '_intake', CJK_KEEP_FILE); tmp = p + '.tmp'
     json.dump({'answer': KEEP, 'pages': pages, 'by': by, 'at': datetime.datetime.now().isoformat(timespec='seconds'), 'counts': {k: v for k, v in counts.items() if int(k) in pages}},
@@ -407,6 +490,7 @@ def check(s, R, lang):
     return names[lang]
 
 NOT_CONFIRMED = 'Confirm your choice in the dialog to continue.'
+NO_SCOPE = 'Choose which pages are read again: "Only These Pages" or "The Whole PDF".'
 NO_CJK = ('These pages can be read again only in Chinese, Japanese or Korean, and none of these languages is installed on this '
           'computer. Install one to continue, or keep the existing OCR text.')
 

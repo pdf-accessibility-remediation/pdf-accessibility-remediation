@@ -45,6 +45,10 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp p { margin: 4px 0; } .pp ul, .pp ol { margin: 4px 0; padding-left: 22px; }
 .pp a { color: var(--accent); }
 .pp .pp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.pp .pp-reread { border: 1px solid var(--line); border-radius: 6px; padding: 4px 12px 8px; margin: 8px 0; min-width: 0; }   /* #227: the pages read again */
+.pp .pp-reread legend { font-weight: 600; padding: 0 4px; }
+.pp .pp-reread input[type=text] { font: inherit; font-size: 14px; padding: 5px 8px; min-height: 32px; width: min(24em, 100%); border: 1px solid var(--muted); border-radius: 4px; background: var(--panel); color: var(--ink); }
+.pp .pp-reread:disabled { opacity: .6; }
 .pp button, .pp a.pp-btn { font: inherit; font-size: 14px; padding: 6px 12px; min-height: 32px; border: 1px solid var(--muted); border-radius: 4px;
       background: var(--panel); color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; }
 .pp button.pp-primary, .pp a.pp-btn.pp-primary { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }

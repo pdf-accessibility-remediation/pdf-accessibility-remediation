@@ -149,6 +149,10 @@ OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when o
 
 The 50% limit for a whole page stays as it was. Single Hawaiian words and names inside English are still not read.
 
+**Hawaiian and English on the same line.** A song printed beside its translation, or a lesson, has no running lines of Hawaiian, so no passage is found, and a reading would have to change half of each line. Such a page is not read. Intake lists it instead ("Hawaiian beside English", a CHECK; `hawaiian_beside_english` in `intake.json`): a person who reads Hawaiian compares its ʻokina and kahakō with the page. It takes 6 or more lines that open with Hawaiian words and go on in English. On the saved text of 487 scanned books (134,282 pages) it lists 30 pages. A few words quoted in an English sentence, or a refrain of two short lines, are still missed without a notice.
+
+**How well it chooses pages:** on new pages of the same test books, about 39 of 53 passages chosen were running Hawaiian (about 74%). The others were lists and titles, such as Hawaiian titles in a bibliography. A wrong choice costs one page reading and changes nothing that isn't in the reading. Passages mixed line by line with English are missed at times. These numbers are about choosing the pages, not about how accurately the AI then reads them, which hasn't been measured on such pages.
+
 ### Pairing a page with its reading
 
 `apply.py` pairs the page's OCR words with the reading's words in order, by their letters without marks.

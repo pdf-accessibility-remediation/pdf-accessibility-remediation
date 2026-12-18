@@ -4,6 +4,7 @@
     pagereads.align(ocr_words, ai_words)   -> {ocr index: reading} for the words to respell, and counts
     pagereads.okina_slip(text)             -> (text, n): a reading that wrote every ʻokina as a quote mark, corrected
     pagereads.page_choice(words)           -> is a page read whole, or for its passages of running Hawaiian (#227)
+    pagereads.unread_hawaiian(text)        -> a page that prints Hawaiian beside its English and isn't read: listed for a person (#227)
     pagereads.word_changes(ocr_words, it)  -> (changes, counts, slip) for one reading of the work order: everything that applies a
                                               Hawaiian reading calls this, so a page read for a passage is limited everywhere
 
@@ -105,7 +106,38 @@ def passages(lines):
         out.append((a, f['b']))
     return out
 
-SLIP_MIN = 5               # quote marks inside Hawaiian-shaped words, with no ʻokina at all, before a reading counts as a slip
+BESIDE_LINES, BESIDE_PARTICLES, BESIDE_WORDS, BESIDE_ENGLISH = 6, 6, 6, 0.6
+def _beside(line):
+    """The Hawaiian words that open a line which goes on in English ("Ua ala ka manu  The bird is awake"), else None: two words or more on
+    each side, the Hawaiian ones not all English words too, the others mostly English. A speaker's letter or a number before them is left out."""
+    from lib import langcands
+    if _LIST.search(line) or _ENDS.search(line): return None
+    ws = _words(re.sub(r'^\s*(?:[A-Z]|\d{1,2})\.\s+', '', line)); k = 0
+    while k < len(ws) and _SHAPE.match(ws[k]): k += 1
+    while 0 < k < len(ws) and ws[k - 1] in ENGLISH_LIKE: k -= 1
+    haw, eng = ws[:k], ws[k:]
+    if len(haw) < 2 or len(eng) < 2 or all(w in ENGLISH_LIKE for w in haw): return None
+    return haw if sum(langcands.in_english(w) for w in eng) >= BESIDE_ENGLISH * len(eng) else None
+def beside_english(lines):
+    """True for a page that prints Hawaiian and its English side by side (a song beside its translation, a lesson): BESIDE_LINES such lines, at most
+    two others between them, with BESIDE_PARTICLES particles and BESIDE_WORDS different longer words. passages() finds no run there, and a reading
+    would have to change half of each line, so such a page is only listed for a person (intake.py)."""
+    runs = []
+    for i, x in enumerate(lines):
+        h = _beside(x)
+        if h is None: continue
+        if runs and i - runs[-1]['b'] <= 3: runs[-1]['b'] = i; runs[-1]['ws'] += h; runs[-1]['n'] += 1
+        else: runs.append({'a': i, 'b': i, 'ws': list(h), 'n': 1})
+    return any(f['n'] >= BESIDE_LINES and sum(w in PARTICLES for w in f['ws']) >= BESIDE_PARTICLES and len({w for w in f['ws'] if len(w) > 2 and w not in PARTICLES}) >= BESIDE_WORDS
+               and not _other_pacific(lines[max(0, f['a'] - NEAR_LINES):f['b'] + 1 + NEAR_LINES]) for f in runs)
+def unread_hawaiian(text):
+    """True when a page's text prints Hawaiian beside English and no reading is chosen for it (page_choice: whole, or a passage)."""
+    lines = [x.rstrip('\r') for x in (text or '').split('\n')]
+    if not beside_english(lines): return False
+    share, foreign = hawaiian_page((text or '').split())
+    return not (share is not None and share >= SHARE_MIN and (foreign or 0) < FOREIGN_MAX) and not passages(lines)
+
+SLIP_MIN = 5             # quote marks inside Hawaiian-shaped words, with no ʻokina at all, before a reading counts as a slip
 def okina_slip(text):
     """The model sometimes writes every ʻokina on a page as a quote mark (Makalei p. 59: 169 times as ‘ in one run, all
     as ʻ in another, same prompt and image). A reading with no U+02BB at all and SLIP_MIN or more quote marks inside

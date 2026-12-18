@@ -123,6 +123,10 @@ ROWS = [
      'The OCR text seems to lack Chinese, Japanese or Korean text that the pages show.', 'Those pages would have been sent to the AI as pictures of text, so the run stopped. Nothing was sent.',
      'A person looks at the pages named in "Details". If they hold such text, they are read again by OCR in its language; if they don\'t (a map, a chart), the existing OCR text can be kept on those pages. Choose under "Language of the Scanned Pages": on the run page of a PDF started from the home page, or on this PDF\'s row of its batch page.',
      [], None),     # review 08 C6: the batch page asks it too, so no commands
+    ('C5w', 'intake', summ('CJK text the existing OCR text may lack'), ('intake.py', 'CJK text the existing OCR text may lack'),   # #227: weak signals only
+     'The OCR text may lack Chinese, Japanese or Korean text.', 'The signal is weak on each page, but several pages have it. If they do hold such text, they would be sent to the AI as pictures of text, so the run stopped. Nothing was sent.',
+     'A person looks at the pages named in "Details". If they hold such text, they are read again by OCR in its language; if they don\'t, the existing OCR text can be kept on those pages. Choose under "Language of the Scanned Pages": on the run page of a PDF started from the home page, or on this PDF\'s row of its batch page.',
+     [], None),
     ('C6', 'intake', lambda c: summ('the PDF could not be opened')(c) or 'failed: the PDF could not be opened' in c['text'],
      ('lib/support.py', 'the PDF could not be opened'),
      'This PDF couldn\'t be opened.', 'The file may be damaged. Nothing was sent to the AI service.', 'Add another copy of the book from the home page.', [], None),

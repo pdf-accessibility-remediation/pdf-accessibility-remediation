@@ -15,6 +15,22 @@ def test_a_chant_on_an_english_page_is_found_and_the_english_around_it_is_not():
     assert G.passages(ENGLISH * 8) == []
 
 
+BESIDE = ['Ua ala ka manu nui The large bird is awake', 'Ke kani nei ka pahu And the drum is sounding', 'E komo i ka hale nei Come into this house', 'Ua malu ke kula The field is quiet now',
+          'He wai no ka mahina Water for the moon', 'E hele aku kaua i uka Let us walk upland']
+
+
+def test_hawaiian_beside_its_english_is_listed_for_a_person():
+    """The two halves of a line: no running passage, so no reading is chosen, and a person is told. Other lists and an English page with a few Hawaiian words aren't."""
+    assert G.passages(BESIDE) == [] and G.beside_english(ENGLISH + BESIDE + ENGLISH) and G.unread_hawaiian('\r\n'.join(BESIDE + ENGLISH))
+    assert not G.beside_english(BESIDE[:5]) and G.beside_english(BESIDE[:3] + ['Second verse'] + BESIDE[3:])          # six lines at least, with a line or two between them
+    assert not G.beside_english(BESIDE[:3] + ENGLISH * 2 + BESIDE[3:])
+    assert not G.beside_english(ENGLISH * 8) and not G.beside_english(CHANT * 4)                                     # one language only
+    assert not G.beside_english(['Ka Pua o ka Lanai The flower, 22', 'Ke Kai o ka Ua The rainy sea, 23'] * 4)         # an index
+    assert not G.beside_english(['Kalani Keola and his brother', 'Leilani Makana came too late', 'Kona Hilo the two towns'] * 3)     # names in English lines
+    assert not G.beside_english(['Make home time more like work', 'Here are the old red boats'] * 5)                 # English words of Hawaiian shape
+    assert not G.unread_hawaiian('') and not G.unread_hawaiian('\n'.join(BESIDE + CHANT))                            # a passage on the page is read anyway
+
+
 def test_one_long_line_is_enough_and_one_short_one_is_not():
     assert G.passages(ENGLISH + ['O ka makani ke aloha o ka aina nei'] + ENGLISH) == [(2, 2)]
     assert G.passages(ENGLISH + ['Ke aloha nei'] + ENGLISH) == []

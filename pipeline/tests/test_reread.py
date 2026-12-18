@@ -1,19 +1,74 @@
-"""#227: a new OCR reading that turns superscript note numbers into punctuation says so. Made-up sentences."""
+"""#227, lib/reread.py (checklist 3.1, 3.6): which pages are read again by OCR, the note numbers the new reading lost or changed, and the pages
+where characters are still missing. Made-up sentences and counts, no OCR."""
 import pytest
 from lib import reread as R
 
 
-@pytest.mark.parametrize('old, new, kept, lost', [
-    ('a torn sail.4 Nobody', 'a torn sail.! Nobody', 0, ['sail.4']), ('called it “seaworthy.”47 Two', 'called it “seaworthy.”” Two', 0, ['seaworthy.”47']),
-    ('past Osterwick.63 Gulls', 'past Osterwick.63 Gulls', 1, []), ('past Osterwick.63 Gulls', 'past Osterwick. 63 Gulls', 1, []), ('past Osterwick.63 Gulls', 'past Osterwick.68 Gulls', 0, ['Osterwick.63']),
-    ('open Drawer 15 and shelf 6', 'open Drawer and shelf', 0, []),                     # a plain number is no note
-    ('past Osterwick.63 Gulls', 'past another buoy', 0, []), ('Osterwick.63 Gulls', 'Osterwick.? and Osterwick.* Gulls', 0, [])])   # word gone, or there twice
-def test_note_numbers_are_compared_after_the_same_word(old, new, kept, lost): assert R.note_numbers(old, new) == (kept, lost)
+# ------------------------------------------------------------------ which pages
+def test_one_page_on_each_side_is_offered_and_never_a_page_with_its_own_text_or_a_kept_one():
+    layer = range(3, 41)                                                         # pages 1 and 2 are born-digital
+    assert R.proposal([20], layer) == {19: R.NEXT, 20: R.NAMED, 21: R.NEXT}
+    assert R.proposal([3, 40], layer) == {3: R.NAMED, 4: R.NEXT, 39: R.NEXT, 40: R.NAMED}
+    assert R.proposal([20, 21], layer, kept=[19, 21]) == {20: R.NAMED}             # kept: neither offered again nor as a neighbor
+    assert R.proposal([20], layer, image=[50], poor=[21, 30, 2]) == {19: R.NEXT, 20: R.NAMED, 21: R.NEXT, 30: R.POOR, 50: R.NO_TEXT}
+    assert R.proposal([], layer) == {} and R.proposal([2], layer) == {}
 
 
-def test_only_a_real_loss_is_reported():
-    words = ['temple', 'village', 'harvest', 'teacher', 'mountain', 'festival', 'province', 'household']
-    old = {p: f'{words[p]}.{p + 1} end' for p in range(8)}; new = lambda bad: {p: f'{words[p]}.{"?" if p < bad else p + 1} end' for p in range(8)}
-    assert R.notes_lost(old, new(8)) == {'pages': {str(p): 1 for p in range(8)}, 'lost': 8, 'compared': 8}
-    assert R.notes_lost(old, new(4)) is None and R.notes_lost(old, old) is None and R.notes_lost({}, {}) is None and R.notes_lost({1: None}, {}) is None
-    assert R.notes_lost({**old, **{p: ' '.join(f'{a}{b}.7' for a in words for b in words) for p in range(20, 22)}}, {**new(5), **{p: ' '.join(f'{a}{b}.7' for a in words for b in words) for p in range(20, 22)}}) is None
+def test_a_text_that_is_doubtful_throughout_offers_the_whole_pdf_only():
+    assert 'all scanned pages' in R.whole_only({'verdict': 'doubtful', 'scored': 5}) and '5 sample pages' in R.whole_only({'verdict': 'unusable', 'scored': 5})
+    assert '1 sample page it' in R.whole_only({'verdict': 'doubtful', 'scored': 1})
+    for t in (None, {}, {'verdict': 'usable', 'scored': 5}, {'verdict': None}): assert R.whole_only(t) == ''
+
+
+def test_pages_are_typed_as_ranges():
+    assert R.parse('35-37, 41', 50) == [35, 36, 37, 41] == R.parse(' 41;35 – 37 36', 50) and R.spell([41, 35, 36, 37, 36]) == '35-37, 41' and R.spell([]) == ''
+    for bad, why in (('', 'at least one'), ('  ', 'at least one'), ('x', "isn't a page number"), ('9-7', 'runs backward'), ('49-51', 'pages 1 to 50'), ('0', 'pages 1 to 50'), ('3.5', "isn't a page number")):
+        with pytest.raises(ValueError, match=why): R.parse(bad, 50)
+
+
+# ------------------------------------------------------------------ note numbers
+@pytest.mark.parametrize('old, new, want', [
+    ('a torn sail.4 Nobody', 'a torn sail.! Nobody', (0, ['4'], [], 0)), ('called it “seaworthy.”47 Two', 'called it “seaworthy.”” Two', (0, ['47'], [], 0)),
+    ('past Osterwick.63 Gulls', 'past Osterwick.63 Gulls', (1, [], [], 0)), ('past Osterwick.63 Gulls', 'past Osterwick. 63 Gulls', (1, [], [], 0)),
+    ('past Osterwick.63 Gulls', 'past Osterwick.68 Gulls', (0, [], ['63 → 68'], 0)), ('past Osterwick. 63 Gulls', 'past Osterwick. Gulls', (0, ['63'], [], 0)),
+    ('past Osterwick.63 Gulls', 'past another buoy', (0, [], [], 1)),                                       # the word came back differently: nothing can be said
+    ('the harbor12 was shut', 'the harbor was shut', (0, ['12'], [], 0))])
+def test_a_note_number_is_compared_after_its_own_word(old, new, want):
+    r = R.notes_of(old, new); assert (r['kept'], r['lost'], r['changed'], r['not_compared']) == want
+
+
+@pytest.mark.parametrize('text', ['open Drawer 15 and shelf 6', 'in March 12 boats came', 'See No. 12 and p. 3', 'the year 1893, and 4.5 fathoms', 'about 40% of them',
+                                  'boats, 12; nets, 9', 'Osterwick, 63-65', 'ratio:3.14 held', 'Harbor 2000 was built'])
+def test_an_ordinary_number_is_no_note(text): assert R.note_marks(text)[1] == [] and R.notes_of(text, '') == {'kept': 0, 'lost': [], 'changed': [], 'not_compared': 0}
+
+
+def test_the_same_word_twice_is_compared_at_its_own_place():
+    r = R.notes_of('The harbor.3 closed. Later the harbor.4 opened again', 'The harbor.? closed. Later the harbor.4 opened again'); assert (r['kept'], r['lost']) == (1, ['3'])
+
+
+def test_one_lost_number_lists_its_page():
+    old = {p: f'the village slept in the harbor.{p} and woke' for p in range(1, 9)}; new = {**old, 5: 'the village slept in the harbor.* and woke'}
+    pages, tot = R.notes(old, new); assert pages == {'5': {'lost': ['5'], 'changed': []}} and (tot['lost'], tot['kept']) == (1, 7)
+    assert R.notes(old, old)[0] == {} and R.notes({}, {}) == ({}, {'lost': 0, 'changed': 0, 'kept': 0, 'not_compared': 0}) and R.notes({1: None}, {})[0] == {}
+
+
+# ------------------------------------------------------------------ pages that are still missing characters
+def test_a_page_with_far_fewer_characters_than_the_check_read_is_not_repaired():
+    han = '漢字表記例文山川草木花鳥風月'
+    w, r = R.repaired({'cn': 46}, 'x' + han[:7]); assert w == 'not_repaired' and (r['seen'], r['written']) == (46, 7)
+    assert R.repaired({'cn': 20}, han[:11])[0] == 'not_repaired' and R.repaired({'cn': 20}, han[:12]) is None and R.repaired({'cn': 14}, han) is None and R.repaired({'cn': 46}, '')[1]['written'] == 0 and 'none' in R.repaired({'cn': 46}, '')[1]['why']
+    assert R.repaired({'cn': R.SEEN - 1}, '') is None and R.repaired(None, '') is None                      # too little seen to say anything
+    assert R.repaired({'cn': 0}, han)[0] == 'unclear' and R.repaired({'cn': 0}, han[:3]) is None
+
+
+def test_the_record_and_the_words_for_the_report():
+    base = {'offer': 'pages', 'proposed': {'19': R.NEXT, '20': R.NAMED, '21': R.NEXT}, 'asked': [19, 20, 30], 'kept': [21]}
+    old = {19: 'the harbor.7 slept', 20: 'a list', 30: 'the pier.8 stood'}; new = {19: 'the harbor.? slept', 20: 'a list 漢字', 30: 'the pier.3 stood'}
+    r = R.result(base, old, new, {20: {'cn': 40}}, range(3, 41), [50], 'chi_tra+eng')
+    assert (r['scope'], r['read'], r['added_by_person'], r['left'], r['read_first_time']) == ('pages', [19, 20, 30], [30], 35, [50])
+    assert list(r['not_repaired']) == ['20'] and r['notes'] == {'19': {'lost': ['7'], 'changed': []}, '30': {'lost': [], 'changed': ['8 → 3']}}
+    assert 'other 35 scanned pages keep their existing OCR text' in r['unchecked'] and 'may still lack characters' in r['unchecked'] and 'PDF 21' in r['unchecked']
+    said = {w: (y, p) for w, y, p in R.say(r)}
+    assert said['OCR text read again: note numbers lost'][1] == [19, 30] and 'not a verified error' in said['OCR text read again: note numbers lost'][0]
+    assert said['OCR text read again: not repaired'][1] == [20] and 'PDF 20: 2 of about 40' in said['OCR text read again: not repaired'][0]
+    w = R.result({'offer': 'book', 'proposed': {}, 'asked': [], 'kept': []}, {3: 'a'}, {3: 'a'}, {}, [3], [], 'jpn+eng'); assert w['scope'] == 'book' and 'unchecked' not in w and R.say(w) == []

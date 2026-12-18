@@ -145,18 +145,21 @@ function body(s) {
         q.choices.map(c => '<option value="' + esc(c[0]) + '"' + (c[0] === q.suggested ? ' selected' : '') + '>' + esc(c[1]) + '</option>').join('');
       const stop = q.kind === 'reocr' && q.stopped;                    // review 08 C6: intake's CJK stop, asked here too
       h += '<div class="pp-job"><p><b>' + esc(b.book) + '</b><br><span class="hm-file">Source PDF: ' + esc(b.file) + '</span></p>' +
-        (stop ? '<p>This PDF already has OCR text, but the page images seem to show Chinese, Japanese or Korean text that it lacks. ' +
-          'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are. ' +
+        (stop ? '<p>This PDF already has OCR text, but the page images ' + (q.weak ? 'may' : 'seem to') + ' show Chinese, Japanese or Korean text that it lacks. ' +
+          'From the pages below, see if they hold such text and choose its language. ' + (q.reread && q.reread.offer === 'pages' ? 'The pages chosen' : 'The scanned pages') +
+          ' are read again by OCR in that language; the page images stay exactly as they are. ' +
           'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.</p>' : '') +
         (q.evidence && q.evidence.length ? '<ul class="pp-note">' + q.evidence.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
         (stop && q.found && q.found.length ? '<ul class="pp-found">' + q.found.slice(0, 4).map(f => {
           const p = String(f.page), l = f.label != null ? String(f.label).trim() : '';
           const cite = l && l !== p ? 'PDF ' + p + ' (printed page ' + l + ')' : 'PDF ' + p;
-          const cap = cite + ': ' + (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' : 'Chinese, Japanese or Korean characters read') + '.';
+          const cap = f.weak ? cite + ': a weak signal' + (f.characters != null ? ', ' + f.characters + ' possible character' + (f.characters === 1 ? '' : 's') : '') + '.'   // #227
+            : cite + ': ' + (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' : 'Chinese, Japanese or Korean characters read') + '.';
           const src = f.image ? '/run/batches/' + encodeURIComponent(LABEL) + '/' + encodeURIComponent(b.name) + '/cjk-page-' + encodeURIComponent(p) + '.png' : '';
           return '<li>' + (src ? '<img src="' + src + '" alt="' + esc(cite) + ' of the PDF, as scanned" loading="lazy">' : '') + '<p>' + esc(cap) + '</p></li>';
         }).join('') + '</ul>' : '') +
         '<div class="pp-row"><label for="' + esc(id) + '">Language of the Scanned Pages</label><select id="' + esc(id) + '" data-book="' + esc(b.name) + '">' + opts + '</select>' +
+        (q.reread ? '</div>' + rereadPart(q.reread, id) + '<div class="pp-row">' : '') +
         '<button type="button" class="pp-primary" data-act="language" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Continue</button>' +
         (asking.length > 1 && !stop ? '<button type="button" data-act="language-all" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Use for All Waiting PDFs</button>' : '') +
         '</div>' + (stop ? stopNotes(q) : '') + '</div>';
@@ -172,12 +175,63 @@ function body(s) {
 }
 // Review 08 C4 (the run page's words, webapp/panel.js stopNotes): what each answer at intake's CJK stop does
 function stopNotes(q) {
-  return '<p class="pp-note">Choosing a language re-runs OCR on ' + (q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages') + ' with OCR text. ' +
+  return '<p class="pp-note">Choosing a language re-runs OCR on ' + (q.reread && q.reread.offer === 'pages' ? 'the pages chosen above. ' :
+    (q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages') + ' with OCR text. ') +
     'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
     '<p class="pp-note">"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
 }
+// #227: which pages are read again (webapp/lang.py reread_offer: its pages and its sentences), the same as on a run's page (webapp/panel.js): keep the two in step
+const rereadDraft = {};                                        // by the language list's id: what was typed or chosen, kept over a redraw
+function rereadPart(r, id) {
+  if (r.offer === 'book') return '<p class="pp-note">' + esc(r.why) + '</p>';
+  const radio = (v, t) => '<label><input type="radio" name="' + esc(id) + '-scope" value="' + v + '"' + (v === 'pages' ? ' checked' : '') + '> ' + t + '</label>';
+  return '<fieldset class="pp-reread" id="' + esc(id) + '-reread" data-for="' + esc(id) + '"><legend>Pages to Read Again</legend>' +
+    (r.lines.length ? '<ul class="pp-note">' + r.lines.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+    '<div class="pp-row">' + radio('pages', 'Only These Pages') + '<input type="text" id="' + esc(id) + '-pages" value="' + esc(r.pages) +
+    '" aria-label="Page numbers to read again" aria-describedby="' + esc(id) + '-note" autocomplete="off" spellcheck="false"></div>' +
+    '<div class="pp-row">' + radio('book', 'The Whole PDF (' + r.whole + ' scanned page' + (r.whole === 1 ? '' : 's') + ')') + '</div>' +
+    '<p class="pp-note" id="' + esc(id) + '-note">' + esc(r.note) + '</p></fieldset>';
+}
+function rereadChoice(r, id) {                                 // what the request says: the pages, or the whole PDF; never neither
+  if (!r) return {};
+  if (r.offer === 'book') return { scope: 'book' };
+  const on = document.querySelector('input[name="' + id + '-scope"]:checked'), t = $(id + '-pages');
+  return on && on.value === 'book' ? { scope: 'book' } : { scope: 'pages', pages: t ? t.value.trim() : '' };
+}
+function rereadKeep(e) {                                       // an answer being made is never undone by a redraw
+  const f = e.target.closest && e.target.closest('fieldset.pp-reread');
+  if (f) { const id = f.dataset.for; if (e.target.type === 'text') $(id + '-reread').querySelector('input[value="pages"]').checked = true; rereadDraft[id] = rereadChoice({}, id); }
+  else if (e.target.tagName === 'SELECT' && $(e.target.id + '-reread')) $(e.target.id + '-reread').disabled = e.target.value === 'keep';
+}
+function rereadRestore(root) {
+  root.querySelectorAll('fieldset.pp-reread').forEach(f => {
+    const id = f.dataset.for, d = rereadDraft[id]; if ($(id)) f.disabled = $(id).value === 'keep';
+    if (!d) return;
+    const on = f.querySelector('input[value="' + d.scope + '"]'); if (on) on.checked = true;
+    if (d.pages !== undefined && $(id + '-pages')) $(id + '-pages').value = d.pages;
+  });
+}
+function pageSet(t) {                                          // "35-37, 41" as numbers; null when it can't be read (the app then says why)
+  const out = new Set();
+  for (const x of String(t || '').replace(/\s*[-\u2010-\u2014]\s*/g, '-').split(/[\s,;]+/).filter(Boolean)) {
+    const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(x); if (!m || (m[2] && +m[2] < +m[1])) return null;
+    for (let p = +m[1]; p <= +(m[2] || m[1]); p++) out.add(p);
+  }
+  return out;
+}
+function rereadConfirm(q, c, name) {                           // the dialog's sentence for this choice
+  const r = q.reread || {}, n = q.reread ? r.whole : q.pages;
+  if (c.scope === 'pages') {
+    const s = pageSet(c.pages), out = s ? (q.found || []).map(f => f.page).filter(p => !s.has(p)) : [];
+    return 'Read PDF ' + (c.pages || '(no page)') + ' again in ' + name + '? The existing OCR text on these pages is replaced.' +
+      (out.length ? ' You took PDF ' + out.join(', ') + ' out of the list, where the check found characters: the existing text is kept there.' : '') +
+      ' The other pages are not read again and may still lack characters.';
+  }
+  return 'Replace the existing OCR text on ' + (n ? (n === 1 ? 'the 1 scanned page' : 'all ' + n + ' scanned pages') : 'every page that has it') + ' with a new reading in ' + name + '?' +
+    (r.kept ? ' PDF ' + r.kept + ' keeps its existing text, as chosen earlier.' : '') + ' Small note numbers can be lost on any page read again.';
+}
 // Review 08 C5/C6: the confirm after "Continue" at a PDF's CJK stop; resolves true or false
-function stopConfirm(q, v, name, opener) {
+function stopConfirm(q, v, name, opener, choice) {
   return new Promise(res => {
     let d = $('bt-dlg');
     if (!d) { d = document.createElement('dialog'); d.id = 'bt-dlg'; d.className = 'pp-dlg'; d.setAttribute('aria-labelledby', 'bt-dlg-h'); document.body.appendChild(d); }
@@ -185,7 +239,7 @@ function stopConfirm(q, v, name, opener) {
     const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
     const title = keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?';
     const text = keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
-                      : 'Replace the existing OCR text on ' + (q.pages ? q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'every page that has it') + ' with a new reading in ' + name + '?';
+                      : rereadConfirm(q, choice || {}, name);
     d.innerHTML = '<h2 id="bt-dlg-h">' + esc(title) + '</h2><p>' + esc(text) + '</p><div><button type="button" class="pp-primary" value="yes">' +
       esc(keep ? 'Keep the Existing OCR Text' : 'Re-run OCR') + '</button><button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = x => { d.close(); ($(id) || opener).focus(); res(x); };
@@ -254,7 +308,7 @@ async function poll() {
       // a language list has focus (an open list would close under the person); the next poll draws it.
       const ae = document.activeElement;
       const busy_ = bb && (bb.querySelector('.hm-rename') || bb.querySelector('.hm-more[aria-expanded="true"]'));   // T2: never under an open menu or name box
-      if (bb && !busy_ && !(ae && ae.tagName === 'SELECT' && bb.contains(ae))) {
+      if (bb && !busy_ && !(ae && (ae.tagName === 'SELECT' || (ae.closest && ae.closest('.pp-reread'))) && bb.contains(ae))) {   // #227: nor while the pages are typed
         const h = body(s), keep = ae && ae.id;
         if (bb.dataset.h !== h) {
           const chosen = {}; bb.querySelectorAll('select[data-book][data-chosen]').forEach(x => { chosen[x.dataset.book] = x.value; });
@@ -263,6 +317,7 @@ async function poll() {
             const v = chosen[x.dataset.book];
             if (v && [...x.options].some(o => o.value === v)) { x.value = v; x.dataset.chosen = '1'; }
           });
+          rereadRestore(bb);
           if (keep && $(keep)) $(keep).focus();
         }
       }
@@ -275,6 +330,7 @@ function startPage() {
 first = readBlock('bt-first');
 const panel = $('bt-panel');
 if (panel) panel.addEventListener('change', e => { if (e.target.matches('select[data-book]')) e.target.dataset.chosen = '1'; });   // the person's choice
+if (panel) { panel.addEventListener('change', rereadKeep); panel.addEventListener('input', rereadKeep); }   // #227
 if (panel) panel.addEventListener('click', async e => {
   const b = e.target.closest('button[data-act]'); if (!b) return;
   const act = b.dataset.act;
@@ -295,10 +351,12 @@ if (panel) panel.addEventListener('click', async e => {
       if (!v) { msg('Choose a language first.', false, true); return; }
       const bk = st && st.books.find(x => x.name === b.dataset.book), q = bk && bk.language;
       const stop = !!(act === 'language' && q && q.kind === 'reocr' && q.stopped);
+      const choice = stop && v !== 'keep' ? rereadChoice(q.reread, b.dataset.sel) : {};   // #227
       if (stop) {   // review 08 C6: confirm dialog, as on a run's page
-        if (!await stopConfirm(q, v, sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v, b)) return;
+        if (choice.scope === 'pages' && !choice.pages) { msg('Enter at least one page to read again, or choose "The Whole PDF".', false, true); $(b.dataset.sel + '-pages').focus(); return; }
+        if (!await stopConfirm(q, v, sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v, b, choice)) return;
       }
-      [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v, ...(stop ? { confirmed: true } : {}) } : { all: true, lang: v });   // R10
+      [c, r] = await api(API + '/language', act === 'language' ? { book: b.dataset.book, lang: v, ...(stop ? { confirmed: true, ...choice } : {}) } : { all: true, lang: v });   // R10
     } else [c, r] = await api(API + '/' + act, {});
     if (c !== 202 && c !== 200) return msg(r.error || 'The app refused this.', false, true);
     // R11: no notice that only repeats the status (the heading that takes focus says it); one that adds something stays

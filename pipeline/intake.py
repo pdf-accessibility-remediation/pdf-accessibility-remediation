@@ -43,6 +43,8 @@ Environment: FORCE_OCR=1 · OCR=off (no OCR: image-only pages are only listed) �
 languages for OCR; by default eng. CJK text on pages to be OCR'd stops the book unless OCR_LANG names a CJK pack, for
 Chinese, Japanese and Korean alike; a trial on up to 3 of those pages suggests a _vert pack when the text looks
 vertical. The scripts found (kana jpn, hangul kor, Vietnamese vie) choose extra packs only for the 1.2 sample pages).
+With OCR_LANG, on scanned pages that already have an OCR layer: REOCR=1 (reads all of them again) · REOCR_PAGES=35-37,41 (only
+these, #227). KEEP_CJK_PAGES=35,41 keeps the existing text on pages the CJK stop named.
 Needs, only when used: Tesseract and OCRmyPDF 17 (brew install ocrmypdf tesseract-lang) for untagged books; Java 11+
 and the opendataloader-pdf package for auto-tagging. Exit codes: 0 done or nothing to do · 3 flagged (stopped, see
 intake.json) · 1 error.
@@ -51,7 +53,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads
 from lib.glance import ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -1056,6 +1058,8 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
             for _ in many(todo[:CJK_NEAR_MAX - checked]): checked += 1
             todo = near()
         rec_.update({'near_checked': checked, 'near_seconds': round(time.time() - t6, 1), **({'near_not_checked': todo} if todo else {})})
+    weak_hits = sorted(i for i in hit if classify_probe(vals[i])[0] != 'strong')                # #227: what a person is told: "may show", not "show"
+    if weak_hits: rec_['weak_pages'] = weak_hits
     if poss:
         rec_['possible'] = {'pages': sorted(poss), 'cjk_characters': {str(k): v[0] for k, v in sorted(poss.items())},
                             'cjk_distinct': {str(k): v[1] for k, v in sorted(poss.items())},
@@ -1276,11 +1280,30 @@ def spoken_values(values):
         else: out.append(f'{n} × "{v[:20]}"')
     more = sum(values.values()) - sum(n for _, n in values.most_common(6))
     return ', '.join(out) + (f', {more} more' if more else '')
-def reocr_pages(kinds, scan_pages, ocr_setting):
-    """#121: the pages REOCR reads again, from triage only: the pages with an existing OCR layer ('ocr-layer'), and the
-    image-only pages that OCR would read anyway. A page with visible text (born-digital, such as the generated cover) is
-    never on the list: redo would add OCR text over it."""
-    return {'reocr': sorted(kinds.get('ocr-layer') or []), 'image': sorted(scan_pages) if ocr_setting != 'off' else []}
+def chosen_pages(v):
+    """REOCR_PAGES as a list ([] when not set). None for a value that isn't a list of pages: it equals no saved setting, and main stops on it."""
+    if not (v or '').strip(): return []
+    try: return reread.parse(v, 99999)
+    except ValueError: return None
+def cjk_stop_words(hit, probe, can_choose):
+    """(the flag's reason, the stop's one-line summary) when the check reads characters that the existing OCR text lacks. Weak readings alone (#227:
+    CJK_POSSIBLE_STOP pages or more) say "may show", and why so many weak pages count. can_choose: some pages can be read again without the others."""
+    hit = sorted(hit); weak = probe.get('weak_pages') or []; n = len(probe.get('possible_together') or []); only_weak = len(weak) == len(hit); ps = ', '.join(map(str, hit))
+    why = ('The page images may show Chinese, Japanese or Korean text that the existing OCR text lacks. The signal is weak on each page, and one weak page doesn\'t stop a PDF, '
+           f'but this PDF has {n} of them ({CJK_POSSIBLE_STOP} or more stop it). If the pages do hold such text, they would reach the AI as pictures of text' if only_weak else
+           'The page images show Chinese, Japanese or Korean text that the existing OCR text lacks, so these pages would reach the AI as pictures of text'
+           + (f' (the signal is weak on PDF {reread.spell(weak)}: {"this page" if len(weak) == 1 else "these pages"} may show such text)' if weak else ''))
+    near = probe.get('near_not_checked') or []
+    return (why + ': the run stopped. Run it again with ' + ('REOCR_PAGES naming the pages to read again (or REOCR=1 for the whole PDF)' if can_choose else 'REOCR=1')
+            + ' and OCR_LANG naming the language (e.g. chi_tra+eng, jpn+eng, kor+eng), or, where a page holds no such text (a map, a chart), with KEEP_CJK_PAGES naming the pages; '
+            'in the app, choose under "Language of the Scanned Pages"' + (f'. The pages around PDF {near[0]} were not checked: look at them too' if near else ''),
+            f'{"CJK text the existing OCR text may lack" if only_weak else "CJK text the existing OCR text lacks"} (page {ps}{"; a weak signal" if only_weak else ""})')
+def reocr_pages(kinds, scan_pages, ocr_setting, only=None, keep=()):
+    """#121: the pages read again, from triage only: the pages with an existing OCR layer ('ocr-layer'; REOCR=1: all of them, REOCR_PAGES:
+    only those named, #227), and the image-only pages that OCR would read anyway. A page with visible text (born-digital, such as the
+    generated cover) is never on the list: redo would add OCR text over it. Nor is a page whose text a person kept (keep), either way."""
+    return {'reocr': [p for p in sorted(kinds.get('ocr-layer') or []) if p not in set(keep) and (only is None or p in set(only))],
+            'image': sorted(scan_pages) if ocr_setting != 'off' else []}
 def keep_old_layer(path, pages, outd, rec, lang):
     """#121 (M9): the existing OCR layer that REOCR replaces, kept on record: each page's text (PDFium) in
     <out_dir>/old_ocr_layer.json.gz and its sha256 in intake.json, with the producer and the layer test's scores."""
@@ -1294,10 +1317,11 @@ def keep_old_layer(path, pages, outd, rec, lang):
     return {'pages': pages, 'language': lang, 'producer': rec['original'].get('producer'),
             'layer_test': {k: ol.get(k) for k in ('verdict', 'median_cer', 'scored', 'diacritics', 'cjk_on_images')},
             'old_text_file': 'old_ocr_layer.json.gz', 'old_text_sha256': {k: hashlib.sha256(v.encode('utf-8')).hexdigest()[:16] for k, v in old.items()}}
-def stop_answer(outd, ocr_lang, stop_pages=None):
+def stop_answer(outd, ocr_lang, stop_pages=None, pages=None, sha=None):
     """Review 08 C5 + review 10 nit: the language a person chose at the CJK stop (webapp/lang.py record_stop_answer,
     _intake/reocr_stop_answer.json), when it is the language these pages are read in now and (when stop_pages is given)
-    its stop_pages match the current stop; else None."""
+    its stop_pages match the current stop; else None. #227: an answer for some pages, for the whole book or for another PDF
+    counts only for exactly that (pages: REOCR_PAGES now, [] = the whole book; an older answer says neither and meant the book)."""
     try: d = json.load(open(os.path.join(outd, 'reocr_stop_answer.json'), encoding='utf-8'))
     except (OSError, ValueError): return None
     if not (isinstance(d, dict) and (d.get('when') or d.get('by')) and ocr_lang and d.get('answer') == ocr_lang): return None
@@ -1305,6 +1329,8 @@ def stop_answer(outd, ocr_lang, stop_pages=None):
         try:
             if sorted(int(x) for x in (d.get('stop_pages') or [])) != sorted(int(x) for x in stop_pages): return None
         except (TypeError, ValueError): return None
+    if sha and d.get('sha256') and d['sha256'] != sha: return None
+    if pages is not None and sorted(pages) != sorted(d.get('pages') or []): return None
     return d
 def keepers(path):
     """What must survive every step: bookmarks, link annotations, page labels, page count."""
@@ -1859,6 +1885,7 @@ def main():
     settings = {'FORCE_OCR': os.environ.get('FORCE_OCR') == '1', 'REOCR': os.environ.get('REOCR') == '1', 'OCR': os.environ.get('OCR', 'auto'),
                 'OCR_LANG': os.environ.get('OCR_LANG') or None, 'plan_only': PLAN_ONLY,
                 'KEEP_CJK_PAGES': sorted({int(x) for x in re.findall(r'\d+', os.environ.get('KEEP_CJK_PAGES') or '')}),   # review 06 H1
+                'REOCR_PAGES': chosen_pages(os.environ.get('REOCR_PAGES')),     # #227: only these pages are read again
                 'thresholds': {'cer_ok': CER_OK, 'cer_bad': CER_BAD, 'ocr_dpi': OCR_DPI, 'sample': SAMPLE, 'extra': EXTRA,
                                'min_scored': MIN_SCORED, 'score_min_chars': SCORE_MIN_CHARS,
                                'score_image_cover': SCORE_IMAGE_COVER, 'cjk_chars': CJK_CHARS, 'cjk_share': CJK_SHARE,
@@ -1870,18 +1897,21 @@ def main():
                                'tile_dpi': TILE_DPI, 'tile_px': TILE_PX, 'tile_max': TILE_MAX}}
     J = os.path.join(OUTD, 'intake.json'); PDF_OUT = os.path.join(OUTD, 'intake.pdf')
     src_sha = sha256(SRC)
-    prior_cjk, prior_kept = {}, []                      # review 06 H1: the stop's counts for pages a person keeps (KEEP_CJK_PAGES)
-    try:
-        ol_ = json.load(open(J)).get('ocr_layer_test') or {}
-        prior_cjk, prior_kept = ol_.get('cjk_on_images') or {}, (ol_.get('cjk_kept') or {}).get('pages') or []
-    except (OSError, ValueError, AttributeError): pass
+    prior_cjk, prior_kept, prior_re = {}, [], {}        # review 06 H1: the stop's counts for pages a person keeps (KEEP_CJK_PAGES), and
+    try:                                                #   the pages offered for reading again (#227); another PDF's record counts for nothing
+        pj_ = json.load(open(J)); ol_ = pj_.get('ocr_layer_test') or {}
+        if pj_['original']['sha256'] == src_sha:
+            prior_cjk, prior_kept, prior_re = ol_.get('cjk_on_images') or {}, (ol_.get('cjk_kept') or {}).get('pages') or [], pj_.get('reread') or {}
+    except (OSError, ValueError, AttributeError, KeyError, TypeError): pass
     # an earlier finished intake for the same file and settings is reused (batch estimate → run, FROM= reruns)
     if os.path.exists(J) and not PLAN_ONLY:
-        old = json.load(open(J))
-        same = old.get('original', {}).get('sha256') == src_sha and {k: old.get('settings', {}).get(k, False if k == 'REOCR' else [] if k == 'KEEP_CJK_PAGES' else None)
-                                                                     for k in ('FORCE_OCR', 'REOCR', 'OCR', 'OCR_LANG', 'KEEP_CJK_PAGES')} \
-               == {k: settings[k] for k in ('FORCE_OCR', 'REOCR', 'OCR', 'OCR_LANG', 'KEEP_CJK_PAGES')}
+        old = json.load(open(J)); was = lambda k: old.get('settings', {}).get(k, {'REOCR': False, 'KEEP_CJK_PAGES': [], 'REOCR_PAGES': []}.get(k))
+        same = old.get('original', {}).get('sha256') == src_sha and all(was(k) == settings[k] for k in ('FORCE_OCR', 'REOCR', 'OCR', 'OCR_LANG', 'KEEP_CJK_PAGES', 'REOCR_PAGES'))
         if os.environ.get('INTAKE_REUSE') == '1' and old.get('original', {}).get('sha256') == src_sha:
+            other = [k for k in ('REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES') if os.environ.get(k) and was(k) != settings[k]]
+            if other:                                    # #227: a choice of pages is never applied to an intake made for another one
+                print(f'intake: stopped: the saved intake was made with another choice of pages ({", ".join(other)}). It is left as it is. Run this PDF again '
+                      'without INTAKE_REUSE=1: its AI decisions are then made anew'); return 3
             same = True                                  # FROM= rerun: the saved reply was written for this intake result
         elif same and old.get('status') == 'skipped':    # skipped by an older intake: still a real tag tree today?
             with pikepdf.open(SRC) as p_: same = tagged(p_)
@@ -1924,6 +1954,15 @@ def main():
         if bad: return stop('stopped', f'KEEP_CJK_PAGES names {"page" if len(bad) == 1 else "pages"} {", ".join(map(str, bad))}, which the last CJK '
                             f'stop of this run did not name' + (f' (it named {", ".join(map(str, sorted(named)))})' if named else ' (no CJK stop is recorded in this run folder: run it in the stopped run\'s folder, with RUN_DIR for a book of a batch)')
                             + ': only pages the check stopped on can be kept', 3)
+    if (os.environ.get('REOCR_PAGES') or '').strip():      # #227: only these pages are read again
+        both = sorted(set(settings['REOCR_PAGES'] or []) & set(settings['KEEP_CJK_PAGES']))
+        try: reread.parse(os.environ['REOCR_PAGES'], len(pdf.pages)); why = ''
+        except ValueError as e: why = f'REOCR_PAGES: {e}'
+        why = why or ('REOCR=1 and REOCR_PAGES are both set: choose one (REOCR=1 reads every scanned page again, REOCR_PAGES only the pages named)' if settings['REOCR']
+                      else 'REOCR_PAGES and FORCE_OCR=1 are both set: choose one' if settings['FORCE_OCR']
+                      else 'REOCR_PAGES requires OCR_LANG: the language of the pages is never guessed (e.g. chi_tra+eng, jpn+eng, kor+eng)' if not settings['OCR_LANG']
+                      else f'PDF {reread.spell(both)} is in both REOCR_PAGES and KEEP_CJK_PAGES: a page is either read again or keeps its existing text' if both else '')
+        if why: return stop('stopped', why, 3)
     if '/PageLabels' in pdf.Root:
         try: page_labels.update({i: str(pg.label) for i, pg in enumerate(pdf.pages, 1)})
         except Exception: pass
@@ -1974,6 +2013,9 @@ def main():
         flag('Text objects with no characters', f'{len(empty)} pages have text operators that draw no character (e.g. an empty '
              'text object over a scan): they are triaged by their images, so a scanned page is OCR\'d', empty[:20], check=False)
     scan_pages = kinds['image-only']; text_pages = kinds['text'] + kinds['ocr-layer']
+    only_ = set(settings['REOCR_PAGES'] or []); own_ = sorted(only_ - set(kinds['ocr-layer']) - set(scan_pages))     # #227
+    if own_: return stop('stopped', f'REOCR_PAGES names PDF {reread.spell(own_)}, which {"is no scanned page" if len(own_) == 1 else "are no scanned pages"}: '
+                         'only scanned pages can be read again by OCR. A page with its own text keeps it', 3)
     low = sorted(i for i in scan_pages if (inv[i - 1]['scan_dpi'] or 0) < OCR_DPI)
     if low: rec['triage']['low_dpi_pages'] = {str(i): inv[i - 1]['scan_dpi'] for i in low}
     if not text_pages and not scan_pages: return stop('stopped', 'no page has text or a page image: nothing to tag', 3)
@@ -2231,7 +2273,7 @@ def main():
                 def marks_of(i):
                     if i not in unread: unread[i] = cjkpages.unread_marks(doc[i - 1])
                     return unread[i]
-                hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics if not settings['REOCR'] else None, keep_, None,
+                hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics if not settings['REOCR'] else None, keep_ | only_, None,   # REOCR_PAGES: the rest keeps its text, so it gets the full check
                                                            lambda pages: probe_each(pages, olc_img, '+'.join(have), tesseract_jobs()),
                                                            glossary=lambda: cjkpages.glossary_pages(visible_text, kinds['ocr-layer'], marks_of),
                                                            marks=lambda: cjkpages.marks_pages({i: marks_of(i) for i in kinds['ocr-layer'] if is_text[i]}, len(inv)),
@@ -2242,19 +2284,16 @@ def main():
                     ol['cjk_on_images'] = {'pages': sorted(hit), 'cjk_characters': {str(k): v[0] for k, v in sorted(hit.items())},
                                            'cjk_distinct': {str(k): v[1] for k, v in sorted(hit.items())},
                                            'found_by': {str(k): by_[k] for k in sorted(hit)},
-                                           **({'cjk_script': ol['cjk_probe'].pop('scripts')} if ol['cjk_probe'].get('scripts') else {})}
+                                           **({'cjk_script': ol['cjk_probe'].pop('scripts')} if ol['cjk_probe'].get('scripts') else {}),
+                                           **({'weak_pages': ol['cjk_probe']['weak_pages'], 'signal': 'weak' if len(ol['cjk_probe']['weak_pages']) == len(hit) else 'strong'}
+                                              if ol['cjk_probe'].get('weak_pages') else {'signal': 'strong'}),
+                                           **({'weak_together': len(ol['cjk_probe']['possible_together'])} if ol['cjk_probe'].get('possible_together') else {})}
                     if not settings['REOCR']:           # the page images, for the run page's question (webapp/lang.py)
                         for k in sorted(hit)[:CJK_STOP_IMAGES]:
                             try: render(doc, k - 1, 60, os.path.join(OUTD, f'cjk_page_{k}.png'))
                             except Exception: pass
-                    weak_n = len(ol['cjk_probe'].get('possible_together') or [])
-                    flag('OCR layer: CJK missing', 'The page images show Chinese, Japanese or Korean text that the existing OCR text lacks, '
-                         + (f'(the signal is weak on each page, but {weak_n} pages of this PDF have it) ' if weak_n else '') +
-                         'so these pages would reach the AI as pictures of text' + ('. The text was read again (REOCR=1)' if settings['REOCR'] else
-                         ': the run stopped. Run it again with REOCR=1 and OCR_LANG naming the language (e.g. chi_tra+eng, jpn+eng, kor+eng), '
-                         'or, where a page holds no such text (a map, a chart), with KEEP_CJK_PAGES naming the pages; in the app, choose under '
-                         '"Language of the Scanned Pages"') + (f'. The pages around PDF {ol["cjk_probe"]["near_not_checked"][0]} were not checked: look at them too'
-                         if ol['cjk_probe'].get('near_not_checked') else ''), sorted(hit))
+                    flag('OCR layer: CJK missing', 'The page images show Chinese, Japanese or Korean text that the existing OCR text lacks, so these pages would reach the AI as '
+                         'pictures of text. The text was read again (REOCR=1)' if settings['REOCR'] else cjk_stop_words(hit, ol['cjk_probe'], not reread.whole_only(ol))[0], sorted(hit))
                 elif poss and not settings['REOCR']:     # #154 Tier 2: borderline probe (charts, maps, rotated CJK tables): CHECK only, never stops
                     ol['cjk_possible'] = poss
                     flag('OCR layer: possible CJK', 'The CJK check read a weak CJK signal on these pages (often charts, maps, dense diacritics '
@@ -2280,8 +2319,9 @@ def main():
                 rec['reocr_suggested'] = {'why': (['diacritics'] if ol.get('diacritics') else []) + (['cjk'] if ol.get('cjk_on_images') else []),
                                           'pages': (ol.get('diacritics') or {}).get('pages') or (ol.get('cjk_on_images') or {}).get('pages')}
             if not settings['REOCR'] and 'eng' in tv['tesseract_langs']:      # #227: pages read as if upright; reported, never changed
-                side = sideways.find({i: doc[i - 1].get_textpage().get_text_bounded(*doc[i - 1].get_cropbox()) for i in ocrl}, ocrl,
+                side = sideways.find({i: doc[i - 1].get_textpage().get_text_bounded(*doc[i - 1].get_cropbox()) for i in ocrl}, [i for i in ocrl if i not in only_],
                                      lambda p_: four_ways(doc, p_, tmp, tesseract_jobs()))
+                ol['sideways_checked'] = True            # nothing found is not the same as nobody looked (audit.py's tables need to know)
                 if side: ol['sideways'] = side
                 for w_, y_, pp_ in sideways.say(side): flag(w_, y_, pp_)
             rec['ocr_layer_test'] = ol
@@ -2326,19 +2366,29 @@ def main():
             if settings['OCR'] == 'off':
                 flag('OCR off', 'OCR=off: these image-only pages have no text for a screen reader', scan_pages)
             else: plan['ocr_mode'] = 'skip'; plan['ocr_pages'] = scan_pages
-        if settings['REOCR'] and not force:              # #121: read the existing OCR layer's pages again (redo mode)
-            rp = reocr_pages(kinds, scan_pages, settings['OCR'])
+        olt = rec.get('ocr_layer_test') or {}; kept_ = settings['KEEP_CJK_PAGES']; redo = settings['REOCR'] or bool(only_); seen_chars = {}
+        if redo and not force:                           # #121: read the existing OCR layer's pages again (redo mode)
+            rp = reocr_pages(kinds, scan_pages, settings['OCR'], only=None if settings['REOCR'] else only_, keep=kept_)
             if not rp['reocr']:
-                flag('Re-OCR', 'REOCR=1, but no page has an existing OCR layer: nothing was read again', check=False)
+                flag('Re-OCR', 'REOCR=1, but no page has an existing OCR layer' + (' that isn\'t kept by a person' if kept_ else '') + ': nothing was read again' if settings['REOCR'] else
+                     'REOCR_PAGES names only pages with no text at all, which OCR reads anyway: no existing text was replaced', check=False)
                 if rp['image']: plan['ocr_mode'] = 'skip'; plan['ocr_pages'] = rp['image']
             else:
                 plan['ocr_mode'] = 'redo'; plan['ocr_pages'] = rp['reocr'] + rp['image']; plan['ocr_pages'].sort()
                 plan['reocr_pages'] = rp['reocr']
         rec['plan'] = plan
-        if (rec.get('ocr_layer_test') or {}).get('cjk_on_images') and not settings['REOCR']:   # review 04 H2 (interim, until #119)
-            pg_ = rec['ocr_layer_test']['cjk_on_images']['pages']
-            return stop('stopped', f'CJK text the existing OCR text lacks (page {", ".join(map(str, pg_))}): run again with REOCR=1 and '
-                        f'OCR_LANG naming the language, or with KEEP_CJK_PAGES={",".join(map(str, sorted(set(pg_) | set(settings["KEEP_CJK_PAGES"]))))} '
+        hit_ = (olt.get('cjk_on_images') or {}).get('pages') or []           # #227: every page a check named for this PDF, by an earlier run here too
+        named0 = {int(p_) for p_ in prior_cjk.get('pages') or []} | {int(p_) for p_, y_ in (prior_re.get('proposed') or {}).items() if y_ == reread.NAMED}; named = sorted(named0 | set(hit_))
+        if hit_ or redo and not force:                   # which pages can be read again without the rest, and what was asked (webapp/lang.py shows it)
+            why = reread.whole_only(olt); poor = [r['page'] for r in olt.get('pages') or [] if r.get('verdict') == 'unusable']
+            prop = reread.proposal(named, kinds['ocr-layer'], scan_pages if settings['OCR'] != 'off' else [], kept_, poor)
+            rec['reread'] = {'offer': 'book' if why else 'pages', **({'offer_why': why} if why else {}), 'proposed': {str(k): v for k, v in prop.items()},
+                             'asked': sorted(only_), 'kept': kept_}
+            if only_ and why: return stop('stopped', f'REOCR_PAGES names some pages, but only the whole PDF can be read again. {why} Run it with REOCR=1 instead', 3)
+        if hit_ and not settings['REOCR']:               # review 04 H2 (interim, until #119)
+            again = reread.spell(p_ for p_ in set(prop) | only_ if prop.get(p_) != reread.NO_TEXT).replace(' ', '')
+            return stop('stopped', cjk_stop_words(hit_, olt['cjk_probe'], not why)[1] + ': run again with ' + ('REOCR=1' if why else f'REOCR_PAGES={again}') +
+                        f' and OCR_LANG naming the language, or with KEEP_CJK_PAGES={",".join(map(str, sorted(set(hit_) | set(kept_))))} '
                         'to keep the existing OCR text on those pages', 3)
         # ---- CJK text on the pages to be OCR'd (3.7): never guessed; OCR_LANG must name the language
         if plan['ocr_mode'] in ('skip', 'redo') and plan['ocr_pages']:
@@ -2349,7 +2399,7 @@ def main():
             else:
                 found, details, strong_h = {}, {}, set()
                 cjk_lang = any(l in ocr_lang for l in ('chi', 'jpn', 'kor')); ps = plan['ocr_pages']
-                if len(ps) <= PROBE_ALL_MAX: mode = 'all'
+                if len(ps) <= PROBE_ALL_MAX or only_: mode = 'all'   # #227: chosen pages are few, and each is compared with its new text
                 elif cjk_lang or plan['ocr_mode'] == 'redo': mode = 'sample'           # redo: hundreds of pages, a sample
                 else: mode = 'until the first CJK page'
                 todo = ocrlang.cjk_probe_todo(ps, mode, PROBE_SAMPLE)   # a sample spread through the book first (one order, read back
@@ -2365,6 +2415,9 @@ def main():
                         if cjk_page_strong(pr_):
                             strong_h.add(p)
                             if mode == 'until the first CJK page': break
+                if plan['ocr_mode'] == 'redo' and not PLAN_ONLY:   # #227: the pages a check named, whatever the sample was: what they show, to compare
+                    details.update(probe_each([p for p in named if p in plan['reocr_pages'] and p not in details], cjk_img, '+'.join(have), tesseract_jobs()))
+                    seen_chars = dict(details)
                 vhave = [l for l in VERT_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
                 vt, vt_det = {}, {}                      # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
                 weak = [p for p in plan['ocr_pages'] if p not in strong_h and p in details
@@ -2448,15 +2501,15 @@ def main():
                    '-l', ocr_lang] + (['--pages', ','.join(map(str, plan['ocr_pages']))] if plan['ocr_mode'] in ('skip', 'redo') else []) + [cur, out]
             if plan['ocr_mode'] == 'redo':               # #121 (M9): the layer being replaced, kept on record (text and hash)
                 rec['reocr'] = keep_old_layer(cur, plan['reocr_pages'], OUTD, rec, ocr_lang)
-                if prior_cjk.get('pages') and any(l in ocr_lang for l in ('jpn', 'chi', 'kor')):   # the pages the CJK stop named, and
+                if named0 and any(l in ocr_lang for l in ('jpn', 'chi', 'kor')):   # the pages the CJK stop named, and
                     try:                             #   those the AI check's page search found (#211, same PDF): read by the AI even
                         sr = json.load(open(os.path.join(OUTD, 'ai_lang_cjk_search.json'), encoding='utf-8'))   # when Tesseract's
                         found_ = [int(x) for x in sr.get('found') or []] if sr.get('pdf_sha256') == src_sha else []   # new text holds
                     except (OSError, ValueError, AttributeError, TypeError): found_ = []      #   few CJK characters (Sample T12:
-                    rec['reocr']['cjk_stop_pages'] = sorted({int(x) for x in prior_cjk['pages']} | set(found_))   # handwriting, 9-11)
-                sa = stop_answer(OUTD, settings.get('OCR_LANG'), prior_cjk.get('pages'))   # review 08 C5 + review 10 nit
+                    rec['reocr']['cjk_stop_pages'] = sorted((named0 | set(found_)) & set(plan['reocr_pages']))   # handwriting, 9-11)
+                sa = stop_answer(OUTD, settings.get('OCR_LANG'), prior_cjk.get('pages'), sorted(only_), src_sha)   # review 08 C5 + review 10 nit; #227
                 if sa: rec['reocr_choice'] = {'answer': sa['answer'], 'pages': plan['reocr_pages'], 'by': sa['by'], 'when': sa['when'],
-                                              'stop_pages': sa.get('stop_pages') or []}
+                                              'stop_pages': sa.get('stop_pages') or [], **({'scope': 'pages'} if only_ else {})}
             t1 = time.time(); r = run(cmd)
             rec['steps'].append({'step': 'ocr', 'tool': f'OCRmyPDF {tv["ocrmypdf"]} / Tesseract {tv["tesseract"]}',
                                  'command': ' '.join(cmd[:-2]) + ' <in> <out>', 'seconds': round(time.time() - t1, 1),
@@ -2482,22 +2535,19 @@ def main():
                         o_ = ns_(old_.get(str(p_), ''))
                         return o_ > 0 and ns_(od[p_ - 1].get_textpage().get_text_range()) < 0.5 * o_
                     thin = [p_ for p_ in plan['reocr_pages'] if thin_(p_)]
-                    gone = reread.notes_lost({p_: old_.get(str(p_), '') for p_ in plan['reocr_pages']},
-                                             {p_: od[p_ - 1].get_textpage().get_text_range() for p_ in plan['reocr_pages']}); od.close()
-                    if gone:                                 # #227: superscript note numbers the old text had
-                        rec['ocr']['reocr_notes_lost'] = gone
-                        flag('OCR text read again: note numbers lost', f'the new OCR reading lost or changed {gone["lost"]} of {gone["compared"]} note numbers that the old text '
-                             'had after a word ("word.32"), usually leaving a stray mark. The printed pages show them, and the old text is kept in old_ocr_layer.json.gz. '
-                             'Compare the note numbers with the printed pages, or run the book again without REOCR', sorted(map(int, gone['pages'])))
+                    new_ = {p_: od[p_ - 1].get_textpage().get_text_range() for p_ in plan['reocr_pages']}; od.close()
+                    rr = rec['reread'] = reread.result(rec['reread'], old={p_: old_.get(str(p_), '') for p_ in new_}, new=new_, seen=seen_chars, scanned=kinds['ocr-layer'],
+                                                       images=[p_ for p_ in plan['ocr_pages'] if p_ not in new_], language=ocr_lang)     # #227: compared page by page
+                    for w_, y_, pp_ in reread.say(rr): flag(w_, y_, pp_)
                     if thin:
                         rec['ocr']['reocr_little_text'] = thin
                         flag('OCR text read again: little or no text', 'on these pages the new OCR reading found less than half the text the '
                              'old layer had (the old text is kept in old_ocr_layer.json.gz): a person compares each with its page image, or the '
-                             'book is run again without REOCR', thin[:20])
-                    flag('OCR text read again', f'REOCR=1: the existing OCR text on {len(plan["reocr_pages"])} page{"s" if len(plan["reocr_pages"]) != 1 else ""} '
+                             'book is run again with its existing text', thin[:20])
+                    flag('OCR text read again', f'{"REOCR_PAGES" if only_ else "REOCR=1"}: the existing OCR text on {len(plan["reocr_pages"])} page{"s" if len(plan["reocr_pages"]) != 1 else ""} '
                          f'was replaced by a new OCR reading ({ocr_lang}); the page images are unchanged (checked pixel for pixel). The old '
                          'text is kept in old_ocr_layer.json.gz. The new text is machine output: a person compares it with the page images '
-                         'and approves it before the book ships', plan['reocr_pages'][:20])
+                         'and approves it before the book ships' + (f'. {rr["unchecked"]}' if rr.get('unchecked') else ''), plan['reocr_pages'] if only_ else plan['reocr_pages'][:20])
                 if dropped:
                     flag('Image pages with no text', 'image-only pages where OCR found no readable text: left as pictures '
                          'for the figure step (alt text). Check none is a page of text', [d['page'] for d in dropped], check=False)
@@ -2508,6 +2558,7 @@ def main():
                 od = pdfium.PdfDocument(out)
                 side = sideways.find({i: od[i - 1].get_textpage().get_text_range() for i in range(1, len(od) + 1)}, ocr_pages,
                                      lambda p_: four_ways(od, p_, tmp, tesseract_jobs())); od.close()
+                rec['ocr']['sideways_checked'] = True
                 if side: rec['ocr']['sideways'] = side
                 for w_, y_, pp_ in sideways.say(side, new=True): flag(w_, y_, pp_)
             if plan['ocr_mode'] == 'force': lang_flag(ocr_pages)
@@ -2550,6 +2601,13 @@ def main():
             if bad: flag('OCR characters not mapped', f'{sum(bad.values())} OCR characters have no Unicode value in the text '
                          'layer (checklist 3.6)', sorted(bad))
             cur = out
+        scanned_ = sorted(set(kinds['ocr-layer']) | set((rec.get('ocr') or {}).get('pages_with_ocr_text') or []))
+        if scanned_:                                     # #227: Hawaiian beside its English on each line: not read by the AI (lib/pagereads.py), so a person is told
+            od = pdfium.PdfDocument(cur); haw_ = [p_ for p_ in scanned_ if pagereads.unread_hawaiian(od[p_ - 1].get_textpage().get_text_range())]; od.close()
+            if haw_:
+                rec['hawaiian_beside_english'] = haw_
+                flag('Hawaiian beside English', 'these pages seem to print Hawaiian and its English side by side on each line (a song with its translation, a lesson). The AI doesn\'t read such '
+                     'pages, so ʻokina and kahakō that the OCR text lacks stay missing: a person who reads Hawaiian compares the Hawaiian words with the page', haw_)
         # ---- 4. auto-tag
         import opendataloader_pdf
         odl_dir = os.path.join(tmp, 'odl'); os.makedirs(odl_dir, exist_ok=True)

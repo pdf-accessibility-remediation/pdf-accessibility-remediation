@@ -73,6 +73,7 @@ To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 | `OCR=off` | No OCR; image-only pages are listed as having no text |
 | `INTAKE=off` | No intake step at all: an untagged PDF goes to the audit as it is |
 | `REOCR=1` | With `OCR_LANG`: reads pages that already have an OCR layer again, in that language (see [Reading an existing OCR layer again](intake.md#reading-an-existing-ocr-layer-again-re-ocr)) |
+| `REOCR_PAGES=35-37,41` | With `OCR_LANG`: reads only these scanned pages again; every other page keeps its existing OCR text. Not together with `REOCR=1`, and not for a whole batch (see [Which pages are read again](intake.md#which-pages-are-read-again)) |
 | `KEEP_CJK_PAGES=35,41` | Keeps the existing OCR text on pages a CJK stop listed, so the run goes on (see [An existing OCR layer on scanned pages](intake.md#an-existing-ocr-layer-on-scanned-pages)) |
 | `ASK_LANG=1` | With no `OCR_LANG`: a PDF whose pages need OCR in an unknown language stops before intake (exit 4) so the language can be asked; the app sets it (see [Asking for the OCR language](intake.md#asking-for-the-ocr-language)) |
 | `TESSERACT_JOBS=1` | Pages intake's CJK check reads at once (default 3, each Tesseract on one thread; #220). A batch with `JOBS` above 1 sets 1; the app sets 3 for a single run it starts while no other job runs, else 1 (a batch's estimates always 1). See [Chinese, Japanese or Korean on pages to be OCR'd](intake.md#chinese-japanese-or-korean-on-pages-to-be-ocrd) |

@@ -932,7 +932,9 @@ function cjkPreviewList(q) {
       : (aiS && aiS.image) ? 'ai-lang-page-' + pg + '.jpg'
       : (f && f.image) ? 'cjk-page-' + pg + '.png' : '';
     if (!f && !src) continue;
-    const cap = f
+    const cap = f && f.weak ? cite + ': a weak signal' + (f.characters != null ? ', ' + f.characters + ' possible character' + (f.characters === 1 ? '' : 's') : '') +   // #227
+          (f.where ? ' (' + f.where + ')' : '') + '.'
+      : f
       ? cite + ': ' + (f.characters != null ? f.characters + ' Chinese, Japanese or Korean character' + (f.characters === 1 ? '' : 's') + ' read' +
           (f.different != null ? ', ' + f.different + ' of them different' : '') : 'Chinese, Japanese or Korean characters read') +
           (f.where ? ' (' + f.where + ')' : '') + '.'
@@ -971,8 +973,9 @@ function langCard(q, id) {
   if (!q) return '';
   const opts = (q.suggested ? '' : '<option value="" selected disabled>Choose a language</option>') +
     q.choices.map(c => '<option value="' + esc(c[0]) + '"' + (c[0] === q.suggested ? ' selected' : '') + '>' + esc(c[1]) + '</option>').join('');
-  return '<p>' + (q.kind === 'reocr' && q.stopped ? 'This PDF already has OCR text, but the page images seem to show Chinese, Japanese or Korean text that it lacks. ' +
-      'From the pages below, see if they hold such text and choose its language. The scanned pages are read again by OCR in that language; the page images stay exactly as they are. ' +
+  return '<p>' + (q.kind === 'reocr' && q.stopped ? 'This PDF already has OCR text, but the page images ' + (q.weak ? 'may' : 'seem to') + ' show Chinese, Japanese or Korean text that it lacks. ' +
+      'From the pages below, see if they hold such text and choose its language. ' + (q.reread && q.reread.offer === 'pages' ? 'The pages chosen' : 'The scanned pages') +
+      ' are read again by OCR in that language; the page images stay exactly as they are. ' +
       'The new OCR text requires approval through "OCR Text Approval" before the PDF is ready to ship.' :
       q.kind === 'reocr' ? 'This PDF already has OCR text, but it seems to have lost characters that the page images show. ' +
       'The scanned pages can be read again by OCR in their language; the page images stay exactly as they are. ' +
@@ -987,24 +990,75 @@ function langCard(q, id) {
      q.suggested ? '<p class="pp-note">The suggestion below comes from these findings; check it before you continue.</p>' : '') +
     aiLangBlock(q.ai) +
     '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '">' + opts + '</select>' +
+    (q.reread ? '</div>' + rereadPart(q.reread, id) + '<div class="pp-row">' : '') +
     '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>' +
     (q.kind === 'reocr' && q.stopped ? stopNotes(q) : '');
+}
+// #227: which pages are read again (webapp/lang.py reread_offer: its pages and its sentences). webapp/batch.js draws the same on a PDF's row.
+const rereadDraft = {};                                        // by the language list's id: what was typed or chosen, kept over a redraw
+function rereadPart(r, id) {
+  if (r.offer === 'book') return '<p class="pp-note">' + esc(r.why) + '</p>';
+  const radio = (v, t) => '<label><input type="radio" name="' + esc(id) + '-scope" value="' + v + '"' + (v === 'pages' ? ' checked' : '') + '> ' + t + '</label>';
+  return '<fieldset class="pp-reread" id="' + esc(id) + '-reread" data-for="' + esc(id) + '"><legend>Pages to Read Again</legend>' +
+    (r.lines.length ? '<ul class="pp-note">' + r.lines.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+    '<div class="pp-row">' + radio('pages', 'Only These Pages') + '<input type="text" id="' + esc(id) + '-pages" value="' + esc(r.pages) +
+    '" aria-label="Page numbers to read again" aria-describedby="' + esc(id) + '-note" autocomplete="off" spellcheck="false"></div>' +
+    '<div class="pp-row">' + radio('book', 'The Whole PDF (' + r.whole + ' scanned page' + (r.whole === 1 ? '' : 's') + ')') + '</div>' +
+    '<p class="pp-note" id="' + esc(id) + '-note">' + esc(r.note) + '</p></fieldset>';
+}
+function rereadChoice(r, id) {                                 // what the request says: the pages, or the whole PDF; never neither
+  if (!r) return {};
+  if (r.offer === 'book') return { scope: 'book' };
+  const on = document.querySelector('input[name="' + id + '-scope"]:checked'), t = $(id + '-pages');
+  return on && on.value === 'book' ? { scope: 'book' } : { scope: 'pages', pages: t ? t.value.trim() : '' };
+}
+function rereadKeep(e) {                                       // an answer being made is never undone by a redraw
+  const f = e.target.closest && e.target.closest('fieldset.pp-reread');
+  if (f) { const id = f.dataset.for; if (e.target.type === 'text') $(id + '-reread').querySelector('input[value="pages"]').checked = true; rereadDraft[id] = rereadChoice({}, id); }
+  else if (e.target.tagName === 'SELECT' && $(e.target.id + '-reread')) $(e.target.id + '-reread').disabled = e.target.value === 'keep';
+}
+function rereadRestore(root) {
+  root.querySelectorAll('fieldset.pp-reread').forEach(f => {
+    const id = f.dataset.for, d = rereadDraft[id]; if ($(id)) f.disabled = $(id).value === 'keep';
+    if (!d) return;
+    const on = f.querySelector('input[value="' + d.scope + '"]'); if (on) on.checked = true;
+    if (d.pages !== undefined && $(id + '-pages')) $(id + '-pages').value = d.pages;
+  });
+}
+function pageSet(t) {                                          // "35-37, 41" as numbers; null when it can't be read (the app then says why)
+  const out = new Set();
+  for (const x of String(t || '').replace(/\s*[-\u2010-\u2014]\s*/g, '-').split(/[\s,;]+/).filter(Boolean)) {
+    const m = /^(\d{1,5})(?:-(\d{1,5}))?$/.exec(x); if (!m || (m[2] && +m[2] < +m[1])) return null;
+    for (let p = +m[1]; p <= +(m[2] || m[1]); p++) out.add(p);
+  }
+  return out;
+}
+function rereadConfirm(q, c, name) {                           // the dialog's sentence for this choice
+  const r = q.reread || {}, n = q.reread ? r.whole : q.pages;
+  if (c.scope === 'pages') {
+    const s = pageSet(c.pages), out = s ? (q.found || []).map(f => f.page).filter(p => !s.has(p)) : [];
+    return 'Read PDF ' + (c.pages || '(no page)') + ' again in ' + name + '? The existing OCR text on these pages is replaced.' +
+      (out.length ? ' You took PDF ' + out.join(', ') + ' out of the list, where the check found characters: the existing text is kept there.' : '') +
+      ' The other pages are not read again and may still lack characters.';
+  }
+  return 'Replace the existing OCR text on ' + (n ? (n === 1 ? 'the 1 scanned page' : 'all ' + n + ' scanned pages') : 'every page that has it') + ' with a new reading in ' + name + '?' +
+    (r.kept ? ' PDF ' + r.kept + ' keeps its existing text, as chosen earlier.' : '') + ' Small note numbers can be lost on any page read again.';
 }
 // Review 08 C4: what each answer at intake's CJK stop does (webapp/lang.py question; intake.py reocr_pages and
 // keep_old_layer; read_pages.py's CJK pages; the OCR Text Approval gate)
 function pagesN(q) { return q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages'; }
 function stopNotes(q) {
-  return '<p class="pp-note">Choosing a language re-runs OCR on ' + pagesN(q) + ' with OCR text. ' +
+  return '<p class="pp-note">Choosing a language re-runs OCR on ' + (q.reread && q.reread.offer === 'pages' ? 'the pages chosen above. ' : pagesN(q) + ' with OCR text. ') +
     'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
     '<p class="pp-note">"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
 }
 // Review 08 C5: the confirm after "Continue" at intake's CJK stop; resolves true or false
-function stopConfirm(q, v, name, opener) {
+function stopConfirm(q, v, name, opener, choice) {
   const keep = v === 'keep', ps = (q.found || []).map(f => String(f.page));
   const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
   return confirmDlg(keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?',
     keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
-         : 'Replace the existing OCR text on ' + (q.pages ? q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'every page that has it') + ' with a new reading in ' + name + '?',
+         : rereadConfirm(q, choice || {}, name),
     keep ? 'Keep the Existing OCR Text' : 'Re-run OCR', opener);
 }
 // "Suggest Language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is
@@ -1047,11 +1101,11 @@ function render() {
     const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(PHASE[st.phase] || 'This Run') + '</h3>' + pendingBlock(st) + jobsBlock(st, true),
           body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
     if (body.dataset.h === h) return;
-    body.innerHTML = h; body.dataset.h = h;
+    body.innerHTML = h; body.dataset.h = h; rereadRestore(body);
     refocus(keepFocus);
     return;
   }
-  if (WAITING) {                                                 // no result, no strip: the review, then the first apply
+  if (WAITING) {                                               // no result, no strip: the review, then the first apply
     const h = setupBlock() + '<h3 id="pp-cur" tabindex="-1">' + esc(tc(!st.waiting ? 'First result' : !st.waiting.reviewed ? (st.held ? 'AI suggestions missing' : 'Waiting for review') :
       st.waiting.auto && st.waiting.auto.state !== 'starting' ? 'Stopped' : 'Applying the reviewed decisions')) + '</h3>' +
       waitingBlock(st) + jobsBlock(st), body = $('pp-body'), keepFocus = document.activeElement && document.activeElement.id;
@@ -1269,11 +1323,13 @@ box.addEventListener('click', async e => {
         const v = $(b.dataset.sel).value;
         if (!v) { msg('Choose a language first.', false, true); $(b.dataset.sel).focus(); return; }
         const q = st.language, stop = !!(q && q.kind === 'reocr' && q.stopped);
+        const choice = stop && v !== 'keep' ? rereadChoice(q.reread, b.dataset.sel) : {};
         if (stop) {
           const sel = $(b.dataset.sel), name = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].text : v;
-          if (!await stopConfirm(q, v, name, b)) return;
+          if (choice.scope === 'pages' && !choice.pages) { msg('Enter at least one page to read again, or choose "The Whole PDF".', false, true); $(b.dataset.sel + '-pages').focus(); return; }
+          if (!await stopConfirm(q, v, name, b, choice)) return;
         }
-        [s, r] = await api(API + '/language', { lang: v, ...(stop ? { confirmed: true } : {}) });   // review 10 F6
+        [s, r] = await api(API + '/language', { lang: v, ...(stop ? { confirmed: true, ...choice } : {}) });   // review 10 F6; #227: the pages
         if (s === 200 && r.kept) { msg('The existing OCR text is kept.', true, true); return poll(true); }   // #121: no job
       } else if (act === 'spend') {
         [s, r] = await api(API + '/spend', { kind: 'workorder', fingerprint: st.estimate.fingerprint });
@@ -1343,6 +1399,7 @@ box.addEventListener('click', async e => {
   } catch (err) { msg('The app is not running. ' + START + ' Then try again.', false, true); }
   finally { if (lockBtn && b.isConnected) b.disabled = false; }
 });
+box.addEventListener('change', rereadKeep); box.addEventListener('input', rereadKeep);   // #227
 box.addEventListener('change', e => {                            // #162: require "Update Estimate" when Dictionary Language Rule settings change
   const fs = $('pp-dict-est'); if (!fs || !fs.contains(e.target)) return;
   const scopeEl = fs.querySelector('input[name=pp-dict-scope]:checked');

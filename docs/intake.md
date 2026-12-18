@@ -136,7 +136,7 @@ Up to 10 of the scanned pages (spread through the PDF, past the front matter) ar
   - **pages with many unread marks:** pages of text with at least 7 character-sized marks outside the layer's text, and at least 3 times the PDF's usual number. Up to 6 in the last third of the PDF, then 4 more anywhere. Only a strong reading counts here. A weak one is recorded (`marks_weak`) and not reported, since on the test books these were sideways tables, maps and English notes.
   - **pages next to a page found:** once a page is confirmed, the two pages before and after it are read too, and so on outward from each new one found, so the stop names the whole glossary or bibliography and "Keep" covers all of it. Here a weaker reading is enough, since the book has stopped already: 7 different characters or 10 clear ones, when they are 60% of those read. A "possible" page next to the run is named too, but the run doesn't continue from it. Up to 60 pages; past that, the message names where to look. A PDF with nothing found reads no page more.
   - Each page read costs 1–20 seconds (a dense Chinese page about 17), so this is still a sample: a PDF with a few characters on a page that none of the groups includes is missed. The glossary and unread-marks groups are in `lib/cjkpages.py`.
-  - **several weak pages together:** 4 or more "possible" pages (below) and no strong one stop the book too, and the stop says that the signal is weak on each page. A book that prints handwritten characters a few at a time has only such pages.
+  - **several weak pages together:** 4 or more "possible" pages (below) and no strong one stop the book too. A book that prints handwritten characters a few at a time has only such pages. The stop and the app then say that the pages *may* show such text, that the signal is weak on each page, and why this many count (`cjk_on_images` `signal`: `weak`, `weak_pages`, `weak_together`). Several hits on one page count once, and weak readings from the unread-marks group don't count. **The limit of 4 was set on one book,** so treat it as provisional.
   - With no Chinese, Japanese or Korean pack installed, nothing can be read: a CHECK "OCR layer: CJK not checked" says so. When only some are installed, it names the missing ones.
 - **What counts as a CJK page (#154, #120):** on charts, word grids, halftones, accented Latin scans and handwriting, the CJK packs can misread small specks, rules or lone characters as CJK. One unified TSV rule (`cjk_probe_tsv()` and `cjk_page_strong()`, at 300 dpi) separates real CJK from noise for both pre-OCR scans and existing OCR layers.
   - A token counts as **clean CJK** only when it is pure CJK (no mixed ASCII letters/digits, excluding repetitive punctuation/marks such as `・` and `ー`), at least 14 px tall, not a thin rule (aspect ratio at most 2.5), and confidence 80% or higher.
@@ -147,15 +147,13 @@ Up to 10 of the scanned pages (spread through the PDF, past the front matter) ar
 
 With diacritics missing, the run continues: the layer is never replaced unless a reviewer asks for it (next section), since it may be the library's record; intake suggests reading the pages again (`reocr_suggested` in `intake.json`), and the app asks.
 
-With **CJK missing, the run stops** ("OCR layer: CJK missing", a CHECK; status stopped): otherwise those pages would reach the AI as pictures of text. All the groups are read in full, so every page the check finds is listed in one stop and one "Keep" covers them all. With `REOCR=1`, only the 3 sample pages are read, stopping at the first hit.
+With **CJK missing, the run stops** ("OCR layer: CJK missing", a CHECK; status stopped): otherwise those pages would reach the AI as pictures of text. All the groups are read in full, so every page the check finds is listed in one stop and one "Keep" covers them all. With `REOCR=1`, only the 3 sample pages are read, stopping at the first hit. With `REOCR_PAGES`, the pages that keep their text get the full check again, so a page it finds there stops the run with a new question.
 
 Each page found is recorded with its counts (`cjk_on_images`: characters read, different ones, which sample found it, and the script read: `cjk_script`, kana or hangul when it is at least 20% of the page's clean CJK letters and at least 10 of them, else han; `SCRIPT_SHARE`, `SCRIPT_MIN`), and its image is written beside intake.json (`cjk_page_N.png`, 60 dpi, up to 8 pages) for the run page.
 
 The run page (or a batch PDF's row on the batch page) asks "Language of the Scanned Pages", showing each page found with its image, counts, and detected script. The AI's suggestion is preselected only when that script doesn't contradict it, and either answer needs a name and a confirm ([The home page](home-runs.md#language-of-the-scanned-pages)); the app's server refuses an answer whose request doesn't say the person confirmed, and with no Chinese, Japanese or Korean language installed only "Keep the Existing OCR Text" is offered (any other language is refused). On the batch page a PDF's answer and the batch's Spend never run at once. The choices are:
-- the Chinese, Japanese and Korean languages, which read the pages again in that language
+- the Chinese, Japanese and Korean languages, which read pages again in that language: "Only These Pages" or "The Whole PDF" ([Which pages are read again](#which-pages-are-read-again))
 - **"Keep the Existing OCR Text"**, for pages that hold no such text: the check misreads maps and charts (2 of 35 PDFs in a rerun stopped on a map and on a chart with rotated English labels, and no count separates those from real short CJK pages).
-
-**Reading again can lose note numbers (#227).** It replaces the text of every scanned page, not only of the pages found, and superscript note numbers often come back as stray punctuation ("word.32" as "word.?*": 220 of 233 on one test book). Intake compares the two texts. From 5 lost numbers on, when they are at least 20% of those it can compare, it is a CHECK "OCR text read again: note numbers lost" with the pages (`ocr.reocr_notes_lost`; `lib/reread.py`).
 
 Keep needs the reviewer's name, as a language does (recorded as `reocr_choice` in intake.json: answer, pages, by, when). Keep writes `_intake/cjk_keep.json` (the pages, the name, the date and the check's counts) and gets the estimate again with `KEEP_CJK_PAGES` naming the pages. Intake then leaves those pages out of the check (both samples are drawn as before, then the kept pages skipped, so no other page is read in their place). It records them as `ocr_layer_test.cjk_kept` with a note ("OCR layer: CJK kept", not a CHECK). review.md shows a "CJK text not in the layer" row (CHECK): "kept by a person on PDF N (name, date): N CJK characters read, N different".
 
@@ -166,17 +164,44 @@ A kept page always keeps its whole-page scan as a Figure, whatever its ink, mark
 Every later job of the run carries `KEEP_CJK_PAGES` (the next estimate, "Try Again", "Start Remediation"), so the intake it was estimated on is reused. From the terminal: `KEEP_CJK_PAGES=35,41 bash run_api.sh …` (no name is recorded then; review.md says so). It takes a comma list of pages that the last CJK stop recorded in the same run folder named, or that were kept before. Any other value (a range such as 35-41, a page outside the PDF or one the stop never named) stops the PDF with a message saying which pages it named.
 
 In a batch:
-- A batch's PDF is asked on its row of the batch page: the answer goes into the batch's `ocr_langs.tsv` (a language with `REOCR=1`, or the kept pages), which `batch_api.sh` reads per PDF.
+- A batch's PDF is asked on its row of the batch page: the answer goes into the batch's `ocr_langs.tsv` (a language with `REOCR=1` or the pages to read again, and the kept pages), which `batch_api.sh` reads per PDF.
 - The PDF's folder in the batch (`runs/batches/<label>/<name>`) holds the stop, so the check reads it there. From the terminal, one PDF of a batch runs again with `RUN_DIR` naming its folder (the same command in a new run folder stops with "no CJK stop is recorded in this run folder").
-- Set for the whole batch, `batch_api.sh` refuses `KEEP_CJK_PAGES`, since it would apply to every PDF.
+- Set for the whole batch, `batch_api.sh` refuses `KEEP_CJK_PAGES` and `REOCR_PAGES`, since they would apply to every PDF.
 
 **This stop is unchanged by CJK OCR:** #119 is built, and its AI readings come after intake (see [CJK OCR](cjk-ocr.md)).
 
 ### Reading an existing OCR layer again (re-OCR)
 
-`REOCR=1` with `OCR_LANG` (in the app: a language chosen under "Language of the Scanned Pages") reads the pages that have an existing OCR layer again, with OCRmyPDF's redo mode: the old invisible text is removed and a new reading takes its place. The page images stay exactly as they are. It differs from `FORCE_OCR=1`, which redraws every page as a new image and replaces any text; the two can't be combined.
+`REOCR=1` with `OCR_LANG` (in the app: a language chosen under "Language of the Scanned Pages") reads the pages that have an existing OCR layer again, with OCRmyPDF's redo mode: the old invisible text is removed and a new reading takes its place. The page images stay exactly as they are. It differs from `FORCE_OCR=1`, which redraws every page as a new image and replaces any text; the two can't be combined. `REOCR_PAGES=35-37,41` with `OCR_LANG` does the same for only those pages.
 
-- **Which pages:** only those triage found with an existing OCR layer, plus image-only pages that would be OCR'd anyway. A page with visible text, such as a generated cover, is never read again: redo would add OCR text over it.
+#### Which pages are read again
+
+Reading again can repair a glossary and damage the rest: a reading for Chinese, Japanese or Korean often turns a small note number into punctuation ("word.32" into "word.?*"). So the question at the CJK stop offers two ways (#227):
+
+| In the app | Setting | Pages read again |
+|---|---|---|
+| "Only These Pages" | `REOCR_PAGES=35-37,41` | The pages the check found, one page on each side of each, and any sample page whose text is unusable. The person can add or remove pages |
+| "The Whole PDF" | `REOCR=1` | Every page with an existing OCR layer |
+
+- **Only scanned pages.** Both ways also read image-only pages, which OCR reads anyway. A page with visible text, such as a generated cover, is never read again: redo would add OCR text over it. Naming one in `REOCR_PAGES` stops the PDF.
+- **One page on each side,** since a list often runs on: on 22 test books that took in 6 of 17 pages the check had missed. The other 11 weren't next to a page found, so the list is no promise that the rest is complete.
+- **Only the whole PDF is offered** when the layer test finds the existing text doubtful or unusable throughout. The question says so.
+- **Kept pages keep their text** either way (`KEEP_CJK_PAGES`). A page the check found that the person takes out of the list is recorded as kept, and the confirmation says so. A page in both settings stops the PDF.
+- **Never by silence.** `REOCR_PAGES` together with `REOCR=1` or `FORCE_OCR=1`, or without `OCR_LANG`, stops the PDF. The app refuses an answer that doesn't say which of the two ways it means.
+- **A saved intake is used again only for the same choice of pages.** With `INTAKE_REUSE=1`, another choice stops the run and leaves the saved intake as it is.
+
+#### What the new reading is checked for
+
+Both ways compare each page read again with its old text and with what the check read on the page image. The result is `reread` in `intake.json` (`lib/reread.py`), and every page listed is a CHECK:
+
+- **"OCR text read again: note numbers lost"**: from a single lost or changed number on, with the page and the number ("12", "8 → 3"). Both texts are lined up word by word. A number after a space inside a sentence ("Drawer 15", "in March, 12 boats") is not taken for a note. A number whose word came back differently can't be compared, and is counted as such.
+- **"OCR text read again: not repaired"**: the new text holds fewer than 60% of the characters that the check clearly read there (at least 6). The text is still missing, and the page needs a person.
+- **"OCR text read again: characters to compare"**: the new text holds 10 or more such characters where the check read few. They may be misread print.
+
+These are suspicions from a comparison, not verified errors, and the printed page is never changed. A page that isn't listed is not thereby correct: enough characters are no proof of the right ones. `reread.unchecked` says how many scanned pages were not read again and may still lack characters.
+
+#### How it is done
+
 - **The check:** every page must look exactly as before, pixel for pixel at 40 dpi (the same check as for added OCR text), and text may change only on the pages read again. Anything else stops the PDF.
 - **On record:** the old layer's text, page by page, in `_intake/old_ocr_layer.json.gz`, its sha256 per page in `intake.json` (`reocr`), with the producer and the layer test's scores, so a reviewer can compare what was replaced.
 - **Approval:** the new text is OCR text intake added, so "OCR Text Approval" is required before the PDF can be ready to ship.

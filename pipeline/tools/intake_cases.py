@@ -223,6 +223,12 @@ def build(out):
     side = Image.new('L', (H_IN * DPI, W_IN * DPI), 255); d_ = ImageDraw.Draw(side); f_ = ImageFont.truetype(FONT, 40) if FONT else ImageFont.load_default()
     for k in range(12): d_.text((150, 150 + 80 * k), f'{words[k % 4]}   {1910 + k}   {431 + 37 * k}   {12 + k}.5', fill=0, font=f_)
     new_page(pdf, FULL_IMAGE + each(['a b c 1 d e f 2 g h i jk 3 l m n o'] * 12), [side.transpose(Image.ROTATE_90)], font=True); save('sideways-table', pdf)
+    # #227: a song printed beside its English in a scanned book (made-up lines)
+    song = ['Ua ala ka manu nui The large bird is awake', 'Ke kani nei ka pahu And the drum is sounding', 'E komo i ka hale nei Come into this house',
+            'Ua malu ke kula The field is quiet now', 'He wai no ka mahina Water for the moon', 'E hele aku kaua i uka Let us walk upland']
+    pdf = pikepdf.new()
+    for t in (words, song, words): new_page(pdf, FULL_IMAGE + each(t * (12 // len(t))), [text_image(t)], font=True)
+    save('song-beside-english', pdf)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + noise[:noise.index('ET') + 3], [text_image([ZH_SHORT], lines=1, size=64)], font=True)
     save('cjk-short-under-latin-layer', pdf)         # review 04 M3: a short page counts by its share of different characters
     pdf = pikepdf.new()                              # review 04 H2: one Chinese page among English ones whose layer matches:
@@ -353,12 +359,19 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
 
 
 def run_intake(pdf, out, lang, plan=True, extra=None):
-    env = dict(os.environ); env.pop('OCR_LANG', None); env.pop('REOCR', None); env.pop('KEEP_CJK_PAGES', None)
+    env = dict(os.environ); env.pop('OCR_LANG', None); env.pop('REOCR', None); env.pop('KEEP_CJK_PAGES', None); env.pop('REOCR_PAGES', None)
     if lang: env['OCR_LANG'] = lang
     env.update(extra or {})
     subprocess.run([sys.executable, os.path.join(PIPE, 'intake.py'), pdf, out] + (['--plan-only'] if plan else []), env=env,
                    capture_output=True, text=True)
     return json.load(open(os.path.join(out, 'intake.json')))
+
+
+def page_texts(path):
+    import pypdfium2 as pdfium
+    d = pdfium.PdfDocument(path)
+    try: return [d[i].get_textpage().get_text_range() for i in range(len(d))]
+    finally: d.close()
 
 
 def main():
@@ -444,6 +457,8 @@ def main():
              lambda j: j['status'] == 'done' and (j.get('page_scans') or {}).get('marked_decoration') == [1]),
             ('wrapped plate with a one-line caption: its scan stays a figure (#128)', 'wrapped-plate', None, {},
              lambda j: j['status'] == 'done' and list(((j.get('page_scans') or {}).get('kept_as_figure') or {}).keys()) == ['1']),
+            ('a song printed beside its English in a scanned book: its page is listed for a person, the others are not (#227)', 'song-beside-english', None, {},
+             lambda j: j['status'] == 'done' and j.get('hawaiian_beside_english') == [2] and [f['pages'] for f in j['flags'] if f['what'] == 'Hawaiian beside English'] == [[2]]),
             ('Chinese print under a Latin layer, REOCR=1 OCR_LANG=chi_tra+eng: layer replaced, page pixel-identical, old layer kept (#121)',
              'cjk-under-latin-layer', 'chi_tra+eng', {'REOCR': '1'},
              lambda j: j['status'] == 'done' and (j.get('ocr') or {}).get('reocr_pages') == [1] and not (j['checks'].get('after_ocr') or {}).get('pixels_differ')
@@ -462,6 +477,21 @@ def main():
             j = run_intake(made[case], os.path.join(out, 'full', case + ('-' + '-'.join(f'{k}' for k in extra) if extra else '')), lang, plan=False, extra=extra)
             ok = test(j); bad += not ok; good += ok
             print(f'{"PASS" if ok else "FAIL"}  full intake: {what}  (got: {j["status"]}: {j.get("summary")})', flush=True)
+        # #227: the stop, then the person's answer in the same folder: only the chosen pages, or the whole book without a kept page
+        case = 'cjk-page-among-english-layer'
+        for what, n, extra, read in (('a chosen selection: pages 7 to 9 only', 'pages', {'REOCR_PAGES': '7-9'}, [7, 8, 9]),
+                                     ('the whole book except page 8, which a person kept', 'kept', {'REOCR': '1', 'KEEP_CJK_PAGES': '8'}, None)):
+            if not shutil.which('ocrmypdf') or not FONT:
+                skipped += 1; print(f'SKIP  full intake after the CJK stop: {what}  (OCRmyPDF or a font for its text is missing)', flush=True); continue
+            o = os.path.join(out, 'full', f'{case}-{n}'); run_intake(made[case], o, None)
+            j = run_intake(made[case], o, 'chi_tra+eng', plan=False, extra=extra); got = (j.get('ocr') or {}).get('reocr_pages') or []; rr = j.get('reread') or {}
+            ok = j['status'] == 'done' and bool(got) and (got == read if read else 8 not in got and rr.get('kept') == [8] and rr.get('scope') == 'book') \
+                and not (j['checks'].get('after_ocr') or {}).get('pixels_differ')
+            if ok:
+                a, b = page_texts(made[case]), page_texts(os.path.join(o, 'intake.pdf')); ok = len(a) == len(b) and all(a[i] == b[i] for i in range(len(a)) if i + 1 not in got)
+                if read: ok = ok and rr.get('left') == len(a) - 3 and not rr.get('not_repaired') and sum('\u4e00' <= c <= '\u9fff' for c in b[7]) > 10
+            bad += not ok; good += ok
+            print(f'{"PASS" if ok else "FAIL"}  full intake after the CJK stop: {what}; every other page keeps its text  (got: {j["status"]}: {j.get("summary")}; read again: {got})', flush=True)
     print(f'{good} passed, {bad} failed, {skipped} skipped' + (' (see the SKIP lines for what is missing)' if skipped else '')
           + (' (--strict: skips count as failures)' if strict and skipped else ''))
     sys.exit(1 if bad or (strict and skipped) else 0)
