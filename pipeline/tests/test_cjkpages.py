@@ -156,3 +156,32 @@ def test_kept_pages_digital_pages_and_a_re_read_are_left_out():
 def test_a_run_past_the_limit_names_the_next_pages():
     h, _, rec, _ = hits({p: STRONG for p in range(100, 300)}, glossary=(100,), layer=range(1, 301))
     assert rec['near_checked'] == intake.CJK_NEAR_MAX and rec['near_not_checked'] and min(rec['near_not_checked']) > max(h)
+
+
+# ------------------------------------------------------------------ language packs that are not installed
+def scanned_with_a_layer(path, pages=6):
+    """Full-page scans with invisible English text over them, as an earlier OCR leaves them."""
+    pdf = pikepdf.new(); font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica)
+    for _ in range(pages):
+        im = pdf.make_stream(zlib.compress(b'\xff' * 30000), Type=pikepdf.Name.XObject, Subtype=pikepdf.Name.Image, Width=100, Height=100,
+                             ColorSpace=pikepdf.Name.DeviceRGB, BitsPerComponent=8, Filter=pikepdf.Name.FlateDecode)
+        pg = pdf.add_blank_page(page_size=(612, 792)); pg.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Im0=im), Font=pikepdf.Dictionary(F1=font))
+        lines = b''.join(b'1 0 0 1 72 %d Tm (the harbor report lists every ship and its cargo for the year) Tj ' % (720 - 16 * k) for k in range(30))
+        pg.Contents = pdf.make_stream(b'q 612 0 0 792 0 0 cm /Im0 Do Q BT 3 Tr /F1 11 Tf ' + lines + b'ET')
+    pdf.save(path)
+
+
+@pytest.mark.parametrize('packs, says', [((), 'none of the Tesseract packs'), (('jpn', 'kor'), 'the Tesseract packs chi_tra+chi_sim are not installed'),
+                                         (('chi_tra', 'chi_sim', 'jpn', 'kor'), None)])
+def test_packs_that_are_not_installed_are_named(tmp_path, monkeypatch, packs, says):
+    scanned_with_a_layer(tmp_path / 's.pdf'); asked = []
+    def probe_each(pages, img_of, langs, n): asked.append(langs); return iter([(i, NOTHING) for i in pages])
+    monkeypatch.setattr(intake, 'tool_versions', lambda: {'tesseract': '5.5.3', 'tesseract_langs': sorted(('eng',) + packs)})
+    monkeypatch.setattr(intake, 'run', lambda cmd, **kw: type('R', (), {'returncode': 0, 'stdout': '', 'stderr': ''})())
+    monkeypatch.setattr(intake, 'probe_each', probe_each)
+    monkeypatch.setattr(sys, 'argv', ['intake.py', str(tmp_path / 's.pdf'), str(tmp_path / 'out'), '--plan-only'])
+    assert intake.main() == 0
+    rec = json.loads((tmp_path / 'out' / 'intake.json').read_text(encoding='utf-8')); assert len(rec['triage']['pages']['ocr-layer']) == 6
+    said = [f for f in rec['flags'] if 'CJK not checked' in json.dumps(f)]
+    assert (len(said) == 1 and says in json.dumps(said[0])) if says else not said
+    assert bool(asked) == bool(packs) and all(set(a.split('+')) == set(packs) for a in asked)        # what is installed is still used
