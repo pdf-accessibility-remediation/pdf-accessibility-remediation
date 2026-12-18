@@ -28,9 +28,9 @@
 #                    lists it as waiting for review, and RETRY=1 never runs it again ("Finish Review" in the app applies it)
 #   SUMMARY_ONLY=1   no run, no cost: summary.md and summary.html written again from the batch's book folders (the app,
 #                    after a book is applied or moved to the Trash); <run-label> only
-#   ocr_langs.tsv    in the batch folder, <short name> <TAB> <OCR_LANG> [<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES>] per line ("-" for
+#   ocr_langs.tsv    in the batch folder, <short name> <TAB> <OCR_LANG> [<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> [<TAB> <REOCR_PAGES>]] per line ("-" for
 #                    none): that book's own OCR language (the app's answers to "Language of the Scanned Pages", #45 D4), and
-#                    at intake's CJK stop REOCR=1 or the pages kept (review 08 C6); a book not listed uses OCR_LANG
+#                    at intake's CJK stop REOCR=1, the pages read again (#227) or the pages kept (review 08 C6); a book not listed uses OCR_LANG
 #   ASK_LANG=1       passed to run_api.sh: a book with pages to OCR and no OCR language stops before intake, and is
 #                    listed as needing a language (run_api.sh exit 4)
 #   FROM=<label>     no AI requests: reuse each book's Claude reply saved in an earlier record.json, from the batch
@@ -53,6 +53,7 @@ unset CDPATH REPLY LANG_REPLY PAGES_REPLY AI_RETRY REPLAY_REQUIRED  # no caller'
 if [[ -n ${FROM:-} ]]; then unset DECIDE ESTIMATE; fi
 [[ -n ${AUTO:-} || -n ${SUMMARY_ONLY:-} ]] || { echo "batch runs call the API without asking: start with  AUTO=1 bash batch_api.sh <run-label> [folder | books.txt] …"; exit 1; }
 [[ -z ${KEEP_CJK_PAGES:-} ]] || { echo "KEEP_CJK_PAGES names pages of one book: run that book alone (KEEP_CJK_PAGES=… bash run_api.sh <the book> <name> <run name>), not a batch"; exit 1; }
+[[ -z ${REOCR_PAGES:-} ]] || { echo "REOCR_PAGES names pages of one book: run that book alone (REOCR_PAGES=… OCR_LANG=… bash run_api.sh <the book> <name> <run name>), or list it in ocr_langs.tsv"; exit 1; }
 LABEL=${1:?run label used for every book, e.g. batch1}; shift
 SOURCES=("$@")
 START_DIR=$(pwd)
@@ -296,9 +297,10 @@ each() {   # each <step: estimate|run>
   tr '\t' '\0' < "$B/todo.tsv" | tr '\n' '\0' | xargs -0 -n 3 -P "$JOBS" bash -c '
     name=$1; pdf=$2; s=$(date +%s)
     if [[ $3 == - ]]; then unset OUT; else export OUT=$3; fi
-    if [[ -f $B/ocr_langs.tsv ]]; then while IFS=$'"'"'\t'"'"' read -r n l r k; do     # its own OCR language; review 08 C6: REOCR, kept pages
+    if [[ -f $B/ocr_langs.tsv ]]; then while IFS=$'"'"'\t'"'"' read -r n l r k p; do     # its own OCR language; review 08 C6: REOCR, kept pages; #227: the pages read again
       [[ $n == "$name" ]] || continue
       [[ -n $l && $l != - ]] && export OCR_LANG=$l; [[ $r == 1 ]] && export REOCR=1; [[ -n $k && $k != - ]] && export KEEP_CJK_PAGES=$k
+      [[ -n $p && $p != - ]] && export REOCR_PAGES=$p
     done < "$B/ocr_langs.tsv"; fi
     if [[ $STEP == estimate ]]; then
       log=$B/$name.estimate.log

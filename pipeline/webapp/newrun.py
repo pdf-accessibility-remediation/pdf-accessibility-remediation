@@ -150,10 +150,10 @@ def start_estimate(s, setup, key, plain, from_run=None):
         except OSError: pass
         raise
 
-def answer_language(s, run, R, lang, by='', confirmed=False):
+def answer_language(s, run, R, lang, by='', confirmed=False, body=None):
     """"Language of the Scanned Pages" answered (D4): the estimate again, with that OCR language (English: unset).
     by: optional person name recorded with the choice at intake's CJK stop; confirmed: the request says the person
-    confirmed in the dialog, required at intake's CJK stop (review 10 F6)."""
+    confirmed in the dialog, required at intake's CJK stop (review 10 F6); body: the request, with the pages to read again there (#227)."""
     from . import lang as LG
     q = LG.question(s, R) or {}
     name = LG.check(s, R, lang)
@@ -163,14 +163,11 @@ def answer_language(s, run, R, lang, by='', confirmed=False):
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] == 'estimate']
     if not ej: raise ValueError('This run wasn\'t started from the home page, so its settings aren\'t known here. Start a new run from the home page.')
     e = ej[-1]
-    if lang == LG.KEEP:                                  # review 06 H1: intake's CJK stop, kept: intake again, skipping those pages
-        pages = LG.keep_cjk(R, by)
-        env = {'ESTIMATE': '1', 'KEEP_CJK_PAGES': ','.join(map(str, pages)),
-               **{k: v for k, v in (e.get('env_set') or {}).items() if k == 'OCR_LANG'}}
+    if q.get('stopped'):                                 # intake's CJK stop: some pages read again, the whole PDF, or the text kept (lang.py answer)
+        a = LG.answer(s, R, q, lang, name, body, by, e.get('env_set') or {}); env = {'ESTIMATE': '1', **a['env']}
         keep = {k: e.get(k) for k in ('book_sha', 'book_file')}
         return jobs.create(s['jobs'], 'estimate', run, e['argv'], config.child_env(s, env), env_set=env, R=R, supersede_waiting=True,
-                           what=f'Get the estimate (existing OCR text kept on {"page" if len(pages) == 1 else "pages"} {", ".join(map(str, pages))})', **keep)
-    if q.get('stopped'): LG.record_stop_answer(R, lang, name, by)        # review 08 C5: a name for a language too, recorded
+                           what=f'Get the estimate ({a["words"]})', **({} if lang == LG.KEEP else {'ocr_name': name}), **keep)
     env = {**LG.env_for(lang, reocr=q.get('kind') == 'reocr'),            # review 08 M1: pages kept before stay kept
            **{k: v for k, v in (e.get('env_set') or {}).items() if k == 'KEEP_CJK_PAGES'}}
     keep = {k: e.get(k) for k in ('book_sha', 'book_file')}
@@ -191,7 +188,7 @@ def again_estimate(s, run, R):
         else:
             from . import runs as RN
             if RN.moved_words(s, e.get('book_sha')): raise ValueError(SP.MOVED)
-    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('ESTIMATE', 'OCR_LANG', 'ASK_LANG', 'REOCR', 'KEEP_CJK_PAGES', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI')}
+    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('ESTIMATE', 'OCR_LANG', 'ASK_LANG', 'REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES', 'DICT_SCOPE', 'DICT_LANG', 'DICT_BRACKETS_AI')}
     le = _load(os.path.join(R, 'language_estimate.json')) or {}
     ds = le.get('dictionary_settings') if isinstance(le, dict) and isinstance(le.get('dictionary_settings'), dict) else None
     if ds:
@@ -272,7 +269,7 @@ def start_rerun(s, run, R):
     ej = [j for j in jobs.all_jobs(s['jobs']) if j['run'] == run and j['kind'] in ('estimate', 'spend', 'rerun')]
     if not ej: raise ValueError('This run wasn\'t started from the home page, so its settings aren\'t known here.')
     e = ej[-1]
-    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('OCR_LANG', 'REOCR', 'KEEP_CJK_PAGES')}   # #121, review 06: the intake it was estimated on
+    env = {k: v for k, v in (e.get('env_set') or {}).items() if k in ('OCR_LANG', 'REOCR', 'REOCR_PAGES', 'KEEP_CJK_PAGES')}   # #121, review 06: the intake it was estimated on
     env['REVIEW'] = '1'                                  # every app run stops for review (D2), whatever an older job file says
     keep = {k: e.get(k) for k in ('book_sha', 'book_name', 'book_file', 'run_name', 'ocr_name')}
     return jobs.create(s['jobs'], 'rerun', run, e['argv'], config.child_env(s, env), env_set=env, R=R, what='Try again (the saved reply is reused)', **keep)

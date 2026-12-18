@@ -210,7 +210,7 @@ def estimate_job(s, label, b):
     meta = _load(meta_path(s, label)) or {}
     lang = (meta.get('langs') or {}).get(b['name'])
     keep = (meta.get('keep') or {}).get(b['name'])
-    env = {**(LG.env_for(lang, reocr=bool((meta.get('reocr') or {}).get(b['name']))) if lang
+    env = {**(LG.env_for(lang, reocr=bool((meta.get('reocr') or {}).get(b['name'])), pages=(meta.get('reocr_pages') or {}).get(b['name'])) if lang   # #227
               else {'ESTIMATE': '1', 'OCR_LANG': meta['ocr_lang']} if meta.get('ocr_lang')   # a batch made before D4
               else {'ESTIMATE': '1', 'ASK_LANG': '1'}), 'RUN_DIR': R,
            **({'KEEP_CJK_PAGES': ','.join(map(str, keep))} if keep else {})}    # review 08 C6: pages kept at intake's CJK stop
@@ -414,7 +414,7 @@ def forget_books(s, label, names, moved):
             meta = _load(mp) or {}
             meta['books'] = [b for b in meta.get('books') or [] if b.get('name') not in gone]
             meta['langs'] = {k: v for k, v in (meta.get('langs') or {}).items() if k not in gone}
-            for f_ in ('reocr', 'keep'):                    # review 08 C6: answers at intake's CJK stop
+            for f_ in STOP_ANSWERS:
                 if f_ in meta: meta[f_] = {k: v for k, v in meta[f_].items() if k not in gone}
             tmp = mp + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, mp)
     B = folder(s, label)
@@ -440,9 +440,11 @@ def summary_again(s, label):
             pass                                            # wait for the next batch run, book apply or move (the batch page
                                                             # reads the folders live); everything above is already right
 
+STOP_ANSWERS = ('reocr', 'reocr_pages', 'keep')                 # answers at intake's CJK stop in the batch's record (review 08 C6, #227): the whole PDF, some pages, pages kept
+
 def book_lines(s, label, names):
     """What forget_books takes out of the batch for each of these PDFs, read before it does, so Put Back (#96) can return
-    it: {name: {list, list_at, meta, index, lang, has_lang, ocr, ocr_at}}. list (list_at): its line in the book list (and
+    it: {name: {list, list_at, meta, index, lang, has_lang, stop, ocr, ocr_at}}. stop: its answers at intake's CJK stop; list (list_at): its line in the book list (and
     the line's place); meta and index: its entry in the batch's record and its place there; lang (has_lang): its answered
     OCR language; ocr (ocr_at): its line in the batch folder's ocr_langs.tsv. A part the batch doesn't have is None."""
     want = list(dict.fromkeys(names))
@@ -457,6 +459,7 @@ def book_lines(s, label, names):
         if isinstance(b, dict) and b.get('name') in out and out[b['name']]['meta'] is None: out[b['name']].update(meta=b, index=i)
     for k, v in (meta.get('langs') or {}).items():
         if k in out: out[k].update(lang=v, has_lang=True)
+    for n in out: out[n]['stop'] = {f_: meta[f_][n] for f_ in STOP_ANSWERS if n in (meta.get(f_) or {})}
     ol = os.path.join(folder(s, label), 'ocr_langs.tsv')
     if os.path.isfile(ol):
         for i, l in enumerate(open(ol, encoding='utf-8')):
@@ -499,6 +502,8 @@ def restore_books(s, label, saved):
             for n in saved:
                 if saved[n].get('has_lang') and n not in langs: langs[n] = saved[n].get('lang')
             meta['langs'] = langs
+            for n in saved:
+                for f_, v in (saved[n].get('stop') or {}).items(): meta.setdefault(f_, {}).setdefault(n, v)
             tmp = mp + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, mp)
     B = folder(s, label)
     ol = os.path.join(B, 'ocr_langs.tsv')
@@ -515,18 +520,18 @@ def trashed(s, label):
     """[{name, cost_usd, moved}]: PDFs of this batch still in the Trash (the batch folder's trashed.json, without any put back)."""
     return costs.still_trashed(folder(s, label))
 
-OCR_LANGS_HEAD = ('# <short name> <TAB> <OCR_LANG> <TAB> <REOCR: 1> <TAB> <KEEP_CJK_PAGES>, "-" for none: written by the app '
+OCR_LANGS_HEAD = ('# <short name> <TAB> <OCR_LANG> <TAB> <REOCR: 1> <TAB> <KEEP_CJK_PAGES> <TAB> <REOCR_PAGES>, "-" for none: written by the app '
                   '(Language of the Scanned Pages)\n')
 
 def ocr_langs_rows(meta):
     """ocr_langs.tsv's rows from the batch's record: a PDF's own OCR language (not English), REOCR=1 when it was chosen at
-    intake's CJK stop, and the pages kept there (review 08 C6); "-" for an empty field (a tab-separated read collapses
-    empty ones)."""
-    langs, reocr, keep = meta.get('langs') or {}, meta.get('reocr') or {}, meta.get('keep') or {}
-    names = sorted({n for n, l in langs.items() if l != 'eng'} | {n for n, v in reocr.items() if v} | {n for n, v in keep.items() if v})
+    intake's CJK stop, the pages kept there (review 08 C6) and the pages chosen there to be read again (#227); "-" for an
+    empty field (a tab-separated read collapses empty ones)."""
+    langs, reocr, keep, some = (meta.get(k) or {} for k in ('langs', 'reocr', 'keep', 'reocr_pages'))
+    names = sorted({n for n, l in langs.items() if l != 'eng'} | {n for d in (reocr, keep, some) for n, v in d.items() if v})
     def row(n):
-        l = langs.get(n) if langs.get(n) and langs.get(n) != 'eng' else '-'
-        more = f'\t{"1" if reocr.get(n) else "-"}\t{",".join(map(str, keep.get(n) or [])) or "-"}' if reocr.get(n) or keep.get(n) else ''
+        l = langs.get(n) if langs.get(n) and langs.get(n) != 'eng' else '-'; nums = lambda d: ','.join(map(str, d.get(n) or [])) or '-'
+        more = f'\t{"1" if reocr.get(n) else "-"}\t{nums(keep)}' + (f'\t{nums(some)}' if some.get(n) else '') if reocr.get(n) or keep.get(n) or some.get(n) else ''
         return f'{n}\t{l}{more}\n'                        # a language alone: the two columns as before
     return ''.join(row(n) for n in names)
 
@@ -543,11 +548,11 @@ def meta_lock(s, label):
         fcntl.flock(lk, fcntl.LOCK_EX)
         yield
 
-def answer_language(s, label, name, lang, by='', confirmed=False):
+def answer_language(s, label, name, lang, by='', confirmed=False, body=None):
     """A PDF's "Language of the Scanned Pages" answered on the batch page (D4): kept in the batch's record and, when it is
     not English, in the batch folder's ocr_langs.tsv (batch_api.sh gives that PDF its own OCR_LANG); then its estimate again.
     At intake's CJK stop (review 08 C6) either answer requires dialog confirmation (by is optional): a language is read again
-    (REOCR=1 for that PDF), "Keep the Existing OCR Text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
+    (REOCR=1 for that PDF, or REOCR_PAGES with the pages in the request's body, #227), "Keep the Existing OCR Text" keeps the stop's pages (KEEP_CJK_PAGES for that PDF); both recorded in its folder."""
     from . import lang as LG
     with meta_lock(s, label):                            # review 10 F8: the whole answer under the batch's lock
         meta = _load(meta_path(s, label))
@@ -560,14 +565,14 @@ def answer_language(s, label, name, lang, by='', confirmed=False):
         lname = LG.check(s, R, lang)
         if lang == LG.KEEP and not q.get('stopped'): raise ValueError('Choose a language from the list.')
         LG.check_stop(q, lang, confirmed)                # review 10 F6, F7
-        pages = None
         if q.get('stopped'):
-            if lang == LG.KEEP: pages = LG.keep_cjk(R, by)
-            else: LG.record_stop_answer(R, lang, lname, by)
-        if pages is not None: meta.setdefault('keep', {})[name] = pages
-        else:
-            meta.setdefault('langs', {})[name] = lang
-            if q.get('stopped'): meta.setdefault('reocr', {})[name] = True
+            had = {k: (meta.get(f_) or {}).get(name) for k, f_ in (('OCR_LANG', 'langs'), ('REOCR_PAGES', 'reocr_pages'), ('KEEP_CJK_PAGES', 'keep'))}
+            env = LG.answer(s, R, q, lang, lname, body, by, {k: v if isinstance(v, str) else ','.join(map(str, v)) for k, v in had.items() if v})['env']
+            nums = lambda k: LG.reread.parse(env[k], 99999) if env.get(k) else None
+            for f_, v in (('keep', nums('KEEP_CJK_PAGES')), ('reocr', env.get('REOCR') == '1' or None), ('reocr_pages', nums('REOCR_PAGES'))):
+                if v: meta.setdefault(f_, {})[name] = v   # the whole PDF, some pages, pages kept: exactly what this answer says
+                elif f_ in meta: meta[f_].pop(name, None)
+        if lang != LG.KEEP: meta.setdefault('langs', {})[name] = lang
         tmp = meta_path(s, label) + '.tmp'; json.dump(meta, open(tmp, 'w', encoding='utf-8'), indent=1, ensure_ascii=False); os.replace(tmp, meta_path(s, label))
         p = os.path.join(folder(s, label), 'ocr_langs.tsv'); tmp = p + '.tmp'
         open(tmp, 'w', encoding='utf-8').write(OCR_LANGS_HEAD + ocr_langs_rows(meta)); os.replace(tmp, p)

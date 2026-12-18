@@ -26,6 +26,8 @@
 # result (_intake/intake.pdf) is what the rest of the run works on; the original is never written to.
 # FORCE_OCR=1 bash run_api.sh …   if the text layer fails the OCR comparison, OCR every page anyway (else the book stops)
 # OCR_LANG=jpn+eng bash run_api.sh …   Tesseract languages for OCR (default eng; a scan with CJK text stops until this names a CJK pack; vertical Japanese: jpn_vert+jpn+eng)
+# REOCR_PAGES=35-37,41 OCR_LANG=chi_tra+eng bash run_api.sh …   read the existing OCR text again on these pages only (the page
+#                                          images stay); the others keep theirs. REOCR=1 instead: every scanned page
 # KEEP_CJK_PAGES=35,41 bash run_api.sh …   intake's CJK stop answered "keep": the existing OCR text is kept on those pages
 #                                          (their images hold no Chinese, Japanese or Korean text: a map, a chart)
 # OCR=off / INTAKE=off bash run_api.sh …   no OCR (image-only pages are only listed) / no intake step at all
