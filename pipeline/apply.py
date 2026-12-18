@@ -560,6 +560,11 @@ def form_run_why(r):
     if f is None: return 'the text is drawn inside a nested form'
     if '/BBox' not in f: return 'text inside a form that was not read'      # pdfminer skips a form with no /BBox (review 02, stage A)
     return _form_check(pno, m, f)
+_HIDDEN = set()                    # (page, MCID): text this run hid from screen readers (a running head, text off the page)
+def misfit(pno, m):
+    """Why a language place has fewer characters than it was found with (#227): the run was hidden earlier in this run, so
+    there is nothing left to tag, or its characters really don't line up."""
+    return langreq.HIDDEN_WHY if (pno, m) in _HIDDEN and not run_chars(pno, m) else 'the characters do not line up with the text'
 def op_artifacts(spec):
     elems = []
     stack = [(k, st, None) for k in kids(st)]
@@ -820,6 +825,7 @@ def op_artifacts(spec):
             ok(f'artifact: "{label}"' if sk is None else f'artifact: "{label}" (inside a form)'); done.append((pg, sk, m))
     for pg, sk, m in done:                     # the reader now sees these as artifacts too
         for c in RI.chars_at(pg, sk, m): c['mcid'] = None; c['tag'] = 'Artifact'
+        if sk is None or not any(c['mcid'] == m for c in RI.chars_at(pg, None, m)): _HIDDEN.add((pg, m))
         RI.touch(pg)
     reindex()
     for rule in spec.get('untagged', []): untagged_rule(rule)
@@ -1011,6 +1017,7 @@ def fix_offpage_text(_spec=None):
                 j = mc_entry_index(el, pno, m)
                 if j is not None: set_kids(el, [k for n_, k in enumerate(kids(el)) if n_ != j])
             if arr is not None and m < len(arr): arr[m] = None
+        _HIDDEN.update((pno, chars[i]['mcid']) for i in done)
         for i in done: chars[i]['mcid'] = None; chars[i]['tag'] = 'Artifact'
         RI.touch(pno)
         n = sum(1 for i in done if chars[i]['text'].strip())
@@ -2378,7 +2385,15 @@ def language_parts(parts):
         pno, m, f, l, lang = p['page'], p['mcid'], p['first'], p['last'], p['lang']
         if not (1 <= pno <= len(pages)): lang_refuse(pno, m, 'page not in the book', p); continue
         cs = run_chars(pno, m)
-        if l >= len(cs): lang_refuse(pno, m, 'the characters do not line up with the text', p); continue
+        if l >= len(cs): lang_refuse(pno, m, misfit(pno, m), p); continue
+        keep_ = langtag.english_month_end(''.join(c['text'] for c in cs[f:l + 1]), lang)   # #227: an English date after a title is no part of it
+        if keep_ is not None:
+            n_ = 0
+            for k in range(f, l + 1):
+                n_ += len(cs[k]['text'])
+                if n_ >= keep_: break
+            LANG.setdefault('month_ends', []).append({'page': pno, 'mcid': m, 'key': p.get('key'), 'pid': p.get('pid'), 'left_out': ''.join(c['text'] for c in cs[k + 1:l + 1])})
+            l = k; p = {**p, 'last': l}
         rest = ''.join(c['text'] for k, c in enumerate(cs) if k < f or k > l)
         text = ''.join(c['text'] for c in cs[f:l + 1])
         done.add((pno, m))
@@ -2390,8 +2405,17 @@ def language_parts(parts):
         if (pno, m) in _RUN_REWRITTEN: lang_refuse(pno, m, 'text rewritten from OCR: whole pieces of text only', p); continue   # #215: that run only
         if any(c.get('upright') is False for c in cs):        # rotated or vertical text: not covered yet (#118 stress run, sands)
             lang_refuse(pno, m, 'rotated or vertical text: whole pieces of text only', p); continue
-        _LANG_SPLITS[(pno, m)].append({**p, 'text': text})
+        _LANG_SPLITS[(pno, m)].append({**p, 'text': text, **crossing(p)})
     return done
+_CODE_ASKED = {}
+def crossing(p):
+    """Whether a place may be cut where the PDF draws it in two text objects (#227): yes ('cross'), unless its language
+    code is one its own explanations contradict and no person has decided it. Such a place was never tagged before, so it
+    waits ('ask') rather than gain a tag in question; places that need no such cut keep the tag, flagged for a person."""
+    if 'of' not in _CODE_ASKED:
+        fs_ = (wo.get('language_parts') or {}).get('forms') if langreq.has_forms(wo.get('language_parts')) else None
+        _CODE_ASKED['of'] = {(fs_[i].get('key') or f'form{i}') for x in langtag.code_conflicts(fs_) for i in x['forms']}
+    return {'ask': True} if p.get('key') in _CODE_ASKED['of'] else {'cross': True}
 _REWRITTEN_PAGES = {}
 def rewritten_pages():
     """The pages whose text was rewritten from OCR (#49 page readings, #173 CJK readings, #215 a person's corrections),
@@ -2481,7 +2505,7 @@ def plan_phrase(p, explicit, doc_lang, spec):
     os_, texts, fs_ = [], [], {}
     for n_, (m, a, b) in enumerate(segs):
         cs = run_chars(pno, m)
-        if b >= len(cs): return no('the characters do not line up with the text')
+        if b >= len(cs): return no(misfit(pno, m))
         if (pno, m) in _RUN_REWRITTEN and ((n_ == 0 and re.search(r'[^\W_]', ''.join(c['text'] for c in cs[:a])))
                                           or (n_ == len(segs) - 1 and re.search(r'[^\W_]', ''.join(c['text'] for c in cs[b + 1:])))):
             return no('text rewritten from OCR: whole pieces of text only')        # #215: only a part of a rewritten run
@@ -2550,7 +2574,7 @@ def plan_phrase(p, explicit, doc_lang, spec):
           'text': ''.join(texts), 'stream': sk, 'fx': fx, 'place': p,
           'children': {og_: ms_ for og_, (_e, ms_) in children.items()}}
     for m, a, b, whole in plan:
-        if not whole: _LANG_SPLITS[(pno, m)].append({**{k: v for k, v in p.items() if k != 'segments'}, 'mcid': m, 'first': a, 'last': b,
+        if not whole: _LANG_SPLITS[(pno, m)].append({**{k: v for k, v in p.items() if k != 'segments'}, 'mcid': m, 'first': a, 'last': b, **crossing(p),
                                                      'text': ''.join(c['text'] for c in run_chars(pno, m)[a:b + 1]), 'phrase': ph['gid']})
     _LANG_PHRASES.append(ph)
     return ph
@@ -5949,7 +5973,7 @@ def _on(x):
     """Whether a planned part or phrase takes part in this pass: a pair's own, while the pair is on; a language place a
     case A pair stands in for (withdrawn_by), or a phrase part a case B pair cut (cut_for), while it is off; the cut pieces
     (cut_by) while it is on. #180: a place refused for a heading's spoken text (spoken_refused) never does."""
-    if x.get('spoken_refused'): return False
+    if x.get('spoken_refused') or x.get('cut_off'): return False      # cut_off (#227): left out while its unit is tried cut by cut
     h = x.get('hyphen')
     if h is not None: return bool(HY_ON.get(h))
     for k, want in (('withdrawn_by', False), ('cut_for', False), ('cut_by', True)):
@@ -6093,6 +6117,13 @@ def _fix_language_pass():
             if any(('hyphen' not in ph or ph.get('kind')) and _on(ph) for ph in grp['phrases']): return True
             if any('phrase' not in p and _on(p) for m in grp['runs'] for p in job['split'].get(m, [])): return True
         return False
+    def refuse_phrase(pno, ph, why):
+        """One language place across runs not placed; True when #172 tries it again as its groups, after this pass."""
+        if not FB['second'] and fallback_groups(ph['place']) is not None: FB['late'].append((ph['place'], why)); return True
+        pl_ = ph['place'] or {}
+        lang_refuse(pno, ph['segs'][0][0], why, {'text': ph['form'], 'lang': ph['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid'),
+                                                 **({'piece': pl_['piece'], 'pieces': pl_['pieces']} if pl_.get('pieces') else {})}); LANG['phrases_refused'] = LANG.get('phrases_refused', 0) + 1
+        return False
     def refuse_unit(pno, u, why):
         job = jobs[pno]
         if u[0] == 'g':
@@ -6102,11 +6133,7 @@ def _fix_language_pass():
             late = False
             for ph in grp['phrases']:
                 if 'hyphen' in ph or not _on(ph): continue
-                if not FB['second'] and fallback_groups(ph['place']) is not None:   # #172: tried again as its groups, after this pass
-                    FB['late'].append((ph['place'], why)); late = True; continue
-                pl_ = ph['place'] or {}
-                lang_refuse(pno, ph['segs'][0][0], why, {'text': ph['form'], 'lang': ph['lang'], 'key': pl_.get('key'), 'pid': pl_.get('pid'),
-                                                         **({'piece': pl_['piece'], 'pieces': pl_['pieces']} if pl_.get('pieces') else {})}); LANG['phrases_refused'] = LANG.get('phrases_refused', 0) + 1
+                late = refuse_phrase(pno, ph, why) or late
             if late and not FB['second']:              # review 03 H1.3: a pair refused beside a place #172 retries waits for that pass
                 for ph in grp['phrases']:
                     if 'hyphen' in ph and not ph.get('kind') and ph['hyphen'] not in HY_DONE: HY_WAIT.append(ph['hyphen'])
@@ -6201,6 +6228,8 @@ def _fix_language_pass():
                         if sp_: shifted(k, sp_[1], sp_[2])
                         break
                     except mcsplit.Refuse as e:
+                        if e.cut is not None and 0 <= e.cut < len(cur_parts) and cur_parts[e.cut].get('ask') and 'two text objects' in str(e):
+                            e = mcsplit.Refuse(langreq.CODE_WHY, e.cut)   # #227: it could be cut, once a person settles its language
                         # #223 M1 part 2: when one single-run place can't be cut, drop just that place and retry the run
                         if (e.cut is not None and 0 <= e.cut < len(cur_parts)
                                 and 'phrase' not in cur_parts[e.cut] and cur_parts[e.cut].get('hyphen') is None
@@ -6309,6 +6338,7 @@ def _fix_language_pass():
     thook = os.environ.get('APPLY_TEST_TEXT_FAIL_RUN', '')          # tests only: 'page:mcid', a split of that run "reads differently" (R7)
     thook = tuple(int(x) for x in thook.split(':')) if re.fullmatch(r'\d+:\d+', thook) else None
     bhook = os.environ.get('APPLY_TEST_PAIR_WITH_LANG', '')          # tests only: the page whose pair and language splits differ together
+    chook = [set(x.split('+')) for x in os.environ.get('APPLY_TEST_CUT_FAIL', '').split('|') if x]   # tests only: places that "look different" when all are cut ('a+b|c')
     phook = os.environ.get('APPLY_TEST_PAIR_FAIL', '')               # tests only: the joined spelling of a pair whose split "looks different"
     WHY = {'look': 'the page would look different', 'read': 'the page would read differently'}
     def squash(t): return re.sub(r'\s+', '', t or '')
@@ -6324,6 +6354,9 @@ def _fix_language_pass():
         if not _same_image(before[pno], img) or (hook and hook[0] == pno and any(m == hook[1] for m, _, _ in plans)): return 'look'
         if phook and any(p_.get('hyphen') is not None and _HY_BY[p_['hyphen']]['spoken'] == phook for _m, _pcs, parts_ in plans for p_ in parts_):
             return 'look'                               # tests only: a pair's split "looks different" (review 03 H1)
+        if chook:
+            cut_ = {PHR(p_['phrase']).get('form') if 'phrase' in p_ else p_.get('text') for _m, _pcs, parts_ in plans for p_ in parts_}
+            if any(x <= cut_ for x in chook): return 'look'
         if bhook == str(pno) and any(p_.get('hyphen') is not None for _m, _pcs, ps_ in plans for p_ in ps_) \
                 and any(p_.get('hyphen') is None for _m, _pcs, ps_ in plans for p_ in ps_):
             return 'look'                               # tests only: a pair and a language place, each fine alone, differ together (review 05 M1)
@@ -6337,6 +6370,48 @@ def _fix_language_pass():
         trial = [edit(pno, {u}) for u in us]
         ims = _render_pages([item(pno, t[0], old) for t in trial], texts=tt)
         return {u: check(pno, im, t[1], tx, formed(t[0])) for u, im, tx, t in zip(us, ims, tt, trial)}
+    def cuts_of(pno, u):
+        """A unit's language places, in reading order: a place across runs is one cut, with every part it has in the unit's
+        runs, so it is kept or left out whole. [(where, the place or phrase, every record of it)]"""
+        job = jobs[pno]; ms = job['groups'][u[1]]['runs'] if u[0] == 'g' else [u[1]]
+        out = [((m, p['first'], p['last']), p, [p]) for m in ms for p in job['split'].get(m, []) if 'phrase' not in p and p.get('hyphen') is None and _on(p)]
+        for ph in (job['groups'][u[1]]['phrases'] if u[0] == 'g' else []):
+            if 'hyphen' not in ph and _on(ph): out.append((tuple(ph['segs'][0][:3]), ph, [ph] + [p for m in ms for p in job['split'].get(m, []) if p.get('phrase') == ph['gid']]))
+        return sorted(out, key=lambda c: c[0])
+    def keep_passing(pno, old, u):
+        """#227: a unit that looks different is tried again with fewer of its cuts, each time built from the page's original
+        content: every cut alone, then those that pass together, or one by one in reading order when together they differ.
+        The others are left out (cut_off) and returned with their reasons; None when nothing passes, or when leaving a place
+        out would stop #172 trying its words in a run that is now cut."""
+        cs = cuts_of(pno, u)
+        if len(cs) < 2: return None
+        def off(keep):
+            for i, c in enumerate(cs):
+                for x in c[2]:
+                    if i in keep: x.pop('cut_off', None)
+                    else: x['cut_off'] = True
+        def tried(sets):
+            got = []
+            for s in sets: off(s); got.append(edit(pno, {u}))
+            tt = []; ims = _render_pages([item(pno, t[0], old) for t in got], texts=tt)
+            LANG['cut_trials'] = LANG.get('cut_trials', 0) + len(got)
+            return [t[3].get(u) or check(pno, im, t[1], tx, formed(t[0])) for t, im, tx in zip(got, ims, tt)]
+        why = dict(enumerate(tried([{i} for i in range(len(cs))]))); ok_ = [i for i, w in why.items() if w is None]; kept = set(ok_)
+        if ok_ and (len(ok_) == len(cs) or tried([kept])[0] is not None):
+            kept = {ok_[0]}
+            for i in ok_[1:]:
+                w = tried([kept | {i}])[0]
+                if w is None: kept.add(i)
+                else: why[i] = w
+        out = [(i, c) for i, c in enumerate(cs) if i not in kept]
+        runs = {m for i in kept for m in ([m for m, *_ in cs[i][1]['segs']] + list(cs[i][1]['blank']) if 'segs' in cs[i][1] else [cs[i][0][0]])}
+        again_ = [c[1] for _, c in out if 'segs' in c[1] and not FB['second'] and fallback_groups(c[1]['place']) is not None]
+        if not kept or any(runs & ({m for m, *_ in ph['segs']} | set(ph['blank'])) for ph in again_) \
+                or (again_ and any('hyphen' in ph for ph in jobs[pno]['groups'][u[1]]['phrases'])):
+            off(set(range(len(cs)))); return None
+        off(kept)
+        LANG.setdefault('kept_cuts', []).append({'page': pno, 'kept': len(kept), 'of': len(cs)})
+        return [(c, WHY.get(why[i], why[i])) for i, c in out]
     for pno in changed:
         fe = formed(edited[pno][1])
         why0 = check(pno, after[pno], edited[pno][2], after_text[pno], fe)
@@ -6360,6 +6435,11 @@ def _fix_language_pass():
         for u in again3:
             for ph in on_pairs(pno, u): hy_off(ph['hyphen'], WHY[why_of[u]])
         if again3: why_of.update(alone(pno, old, again3))
+        left = []                                  # #227: the cuts left out of a unit that keeps its others
+        for u in us:
+            if why_of[u] is None: continue
+            out = keep_passing(pno, old, u)
+            if out is not None: why_of[u] = None; left += out
         good = {u for u, w in why_of.items() if w is None}
         last = why0
         for keep in (good, 'no pairs', set()):         # review 05 M1: the units that drew the same alone, then the same with every
@@ -6382,6 +6462,9 @@ def _fix_language_pass():
             (LANG if lang_in(pno, act) else HYR)['restored_pages'].append(pno)
             take_back(pno, WHY[last])                  # even the marks-only page differs: no tag on it may rely on its marks
         for u in act - edited[pno][4]: refuse_unit(pno, u, WHY[why_of.get(u) or last])
+        for (where, x, _), why in left:
+            if 'segs' in x: refuse_phrase(pno, x, why)
+            else: lang_refuse(pno, where[0], why, x)
     lose = {int(x) for x in os.environ.get('APPLY_TEST_LOSE_ENTRY', '').split(',') if x.strip().isdigit()}   # tests only (review 06, M6)
     hy_fail = {int(x) for x in os.environ.get('APPLY_TEST_HYPHEN_FAIL_PAGE', '').split(',') if x.strip().isdigit()}   # tests only: a pair's tree plan fails
     def group_order_ok(job, g, pno):
@@ -6467,16 +6550,21 @@ def _fix_language_pass():
                     if i is None: raise ValueError(f'run {m}: its tag entry is gone')
                     tmpl = kids(o)[i]                          # the kid the pieces replace: int, page MCR, or /MCR … /Stm (#165)
                     new_k, maps, recs = [], [], []
+                    part_span = {}                             # #227: a place cut across text objects is one Span over its pieces, in order
                     for mc, kind, ci in pieces:
                         if kind == 'run' or 'phrase' in parts[ci]:         # a phrase's piece, or a pair's (#176 M2: 'phrase' names either)
                             new_k.append(kid_for(pno, mc, f, tmpl)); maps.append((mc, o))
                             if kind != 'run': phrase_mc[parts[ci]['phrase']].setdefault(m, []).append(mc)
                         else:
                             part = parts[ci]
+                            if ci in part_span:
+                                sp, r_ = part_span[ci]; set_kids(sp, kids(sp) + [mc if f is None else kid_for(pno, mc, f, tmpl)]); maps.append((mc, sp))
+                                r_.setdefault('mcids', [r_['mcid']]).append(mc); continue
                             sp = new_elem('Span', o, [mc if f is None else kid_for(pno, mc, f, tmpl)], pg=pno, Lang=pikepdf.String(part['lang']))   # not in any /K until written below
                             new_k.append(sp); maps.append((mc, sp))
                             recs.append({'page': pno, 'mcid': mc, 'lang': part['lang'], 'text': part['text'], 'whole': False,
                                          **({'key': part['key'], 'pid': part.get('pid')} if part.get('key') else {})})   # review 25 C
+                            part_span[ci] = (sp, recs[-1])
                             if _SP_PENDING: WROTE[sp.objgen] = ('lang', [recs[-1]], f)   # #180: what a late fallback may take back
                     built.append((o, i, new_k, maps, recs, m, pieces, f))
                 pair_plans, phrase_plans = [], []          # (phrase, its tokens from first to last, as they will stand in the owner's /K)

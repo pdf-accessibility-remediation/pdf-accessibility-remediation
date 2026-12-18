@@ -276,6 +276,31 @@ def code_conflicts(forms):
     return sorted(out, key=lambda x: (-x['of'], x['lang']))
 
 
+# The English month names, and the languages that spell one of them the same way with a capital (German "November", Malay
+# "September"), where the word may belong to the passage. "May" and "March" are ordinary words and are left out.
+MONTHS_EN = ('January', 'February', 'April', 'June', 'July', 'August', 'September', 'October', 'November', 'December')
+MONTHS_SHARED = {'de': {'April', 'August', 'September', 'November'}, 'nds': {'April', 'August', 'September', 'November'},
+                 'lb': {'August', 'September', 'November'}, 'af': {'April', 'September', 'November'}, 'nl': {'April', 'September', 'November', 'December'},
+                 'da': {'April', 'August', 'September', 'November', 'December'}, 'no': {'April', 'August', 'September', 'November'},
+                 'nb': {'April', 'August', 'September', 'November'}, 'nn': {'April', 'August', 'September', 'November'},
+                 'sv': {'April', 'September', 'November', 'December'}, 'id': {'April', 'September', 'November'},
+                 'ms': {'April', 'September', 'November'}, 'jv': {'April', 'September', 'November'}, 'su': {'April', 'September', 'November'},
+                 'la': {'September', 'October', 'November', 'December'}, 'sk': {'September', 'November', 'December'},
+                 'sl': {'April', 'September', 'November', 'December'}, 'et': {'August', 'September', 'November'}}
+_MONTH_END = re.compile(r'[”"’»」』,]\s*[”"’»」』,]*\s+(' + '|'.join(MONTHS_EN) + r')\W*$')
+
+
+def english_month_end(text, lang):
+    """Where a passage in another language ends when an English month name was taken in after it (#227: a note's "…negai,”
+    October 3"): the length of the text to keep, or None. Only when the month has its exact English spelling, a closing
+    quotation mark or a comma comes right before it, and the passage's own language doesn't spell that month the same."""
+    p = re.split(r'[-_]', str(lang or ''))[0].lower()
+    m = _MONTH_END.search(text or '')
+    if not m or p in ('', 'en') or m.group(1) in MONTHS_SHARED.get(p, ()): return None
+    keep = re.sub(r'[\W_]+$', '', text[:m.start()])
+    return len(keep) if keep else None
+
+
 def kept_value(raw, text=''):
     """The /Lang a publisher's value carried by a tag-tree element leaves after apply.py's fix_lang_values (#118, review 12,
     C): a language tag in its shortest form; a language's name as its code when its words fit (name_misfit); anything else

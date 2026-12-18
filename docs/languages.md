@@ -581,6 +581,27 @@ switches once, not mid-title. `LANG_GROW=off` turns it off.
         rotated text, or spoken text of its own), and a word that crosses runs all or nothing. A run a fixed rule tags
         (kana, hangul) is left to that rule.
       - The record lists each fallback (`language_parts.fallback`: the reason, when, and the pieces).
+    - **A place drawn in two text objects** (#227) is tagged whole: the PDF may draw one line of a title in several text
+      objects, so the place is cut once in each and one Span holds the pieces in reading order. The one exception is a
+      place whose language code is in question (see [Language codes in question](#language-codes-in-question)): it was never
+      tagged before, so it waits for a person ("Not placed by the executor").
+    - **A cut that changes the page is left out alone** (#227). Every place cut out of a run is checked by drawing the page
+      before and after. When a run, or a linked group of runs, looks different, its places are tried again from the page's
+      original content: each alone, then those that pass together, or one at a time in reading order when together they
+      differ. The others are listed as "the page would look different". The check itself is unchanged.
+      - A place across several runs is tagged whole or not at all.
+      - The order in which the places arrive doesn't change the result.
+      - When the place left out could still be tagged word by word (#172) in a run another place would cut, the whole group is
+        refused as before, so that second try is never lost.
+      - The log counts them (`language_parts.kept_cuts`, `cut_trials`).
+    - **A word in a running head or page number the pipeline hid needs no tag** (#227). Its reason says so ("Hidden from screen
+      readers …"), apart from a place whose characters really don't line up with the text.
+    - **An English month after a title in another language stays out of its tag** (#227). A note such as "…negai,” October 3,
+      1932" can reach the language step as one place. Its tag ends before the closing quotation mark or comma when the last
+      word is an English month name in its exact English spelling.
+      - "May" and "March" are ordinary words and are left out of the rule.
+      - A language that spells that month the same way with a capital (German "November") keeps the whole place.
+      - The rule covers a place inside one run. The record lists each one (`language_parts.month_ends` in apply.py's log).
     - **A piece whose run holds only punctuation besides it** ("isshu." in its own run) covers that whole run, period and
       all, as a single run's place does, so no split is needed there.
 - **What is ours, and what is the reader's:**

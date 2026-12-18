@@ -465,6 +465,12 @@ def rows(lp):
 
 SPOKEN_WHY = 'under an element with its own spoken or alt text'   # apply.py's refusal (unspoken_owner): a tag there is never heard
 
+CODE_WHY = 'the language code is in question'                     # apply.py (#227): a place only a crossing cut could tag, whose code
+                                                                  # its explanations contradict (langtag.code_conflicts), waits for a person
+
+HIDDEN_WHY = 'the text is hidden from screen readers'              # apply.py (#227): a running head or other decoration, hidden before the
+                                                                  # language step's tags were written: nothing is lost
+
 def to_rows(fs, decisions, tag_conf=('high', 'medium'), readings=None, reasons=None, dict_rule=None):
     """Decisions → language_parts, version 2 (review 06, record size): one entry per form, with the AI's answer and whether
     it is tagged (`tag`: high or medium confidence with a language), and the places as rows [page, mcid, first, last,
