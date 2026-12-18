@@ -50,7 +50,23 @@ The auto-tagger makes no tables on a scan. `lib/scantables.py` finds the pages w
 - Contents pages, lists of illustrations, indexes, numbered examples, identification keys, columns of prose and pages where the words line up with nothing are left out.
 - `continues` names the page before when the page says "continued", repeats the table's number, or opens with the same columns and no title of its own. It is a likelihood, not a link.
 
-Rows, columns and headers are read from positions alone, so the pipeline doesn't build a table from them. A person checks each page.
+Rows, columns and headers are read from positions alone, so the pipeline never builds a table from them by itself. A person checks each page.
+
+### Tables offered for approval
+
+For some of these tables `lib/tablereview.py` reads the cells too, and the audit writes them to `_audit/table_offers.json` with a picture of each. This file is local: the AI never sees it. An offer is a reading to compare with the page, not a decision. Passing its checks doesn't make it right, and nothing is tagged until a person approves that one table.
+
+A table is offered only when:
+
+- intake recorded that the direction of the page's print was checked, and found nothing wrong with it;
+- it stands whole on one page, and isn't likely to be half of a table over two facing pages;
+- every word in it belongs to exactly one cell, and no word beside or under it is left over;
+- no value or heading stands over several columns, except a heading whose reach is shown by a printed line under it;
+- every column has a name and values, and every row has a name.
+
+All other tables stay in `not_offered` with the page and the reason, for a person to make by hand. An offer keeps every row, whatever its length, and says what is unsure: lines that were joined, letters in a column of numbers, empty cells, a header read from spacing only.
+
+An approval holds for one version. `tablereview.sha()` covers the file, page, picture, words, rows, columns, headers and every caution, so any change in them needs a new look. Building moves the words' tags from their paragraphs into cells. The text, the page and the reading order of everything else stay as they are. When one check fails, that table is left exactly as it was.
 
 ## Page breaks in tagged tables
 
@@ -92,7 +108,7 @@ The text after a figure used to be cut at 80 characters, often before the fact t
 On a scanned book, intake keeps a page's scan as a Figure when the page holds more than text. Two marks from `lib/scanpics.py` say more about such a page:
 
 - `photographs`: the page holds two or more separate photographs. It gives how many, where each stands ("top left"), and whether anything else is printed there (`other_areas`). The page is still one Figure with one description, so that description has to cover every photograph. Which caption belongs to which photograph is not said, because it can't be told reliably from positions.
-- `looks_like_text`: the page has almost no ink outside its lines of text, so it is probably not a picture. Nothing is hidden because of it. The mark is strict: many text pages don't get it, so a page without it may still be text. In its only blind test an earlier version found 3 of 14 text pages and marked none of 45 pictures. The limit used now was set on those same pages, so the mark is advice for a person and never a reason to hide a page without one.
+- `looks_like_text`: the page has almost no ink outside its lines of text, so it is probably not a picture. Nothing is hidden because of it. The mark is strict: many text pages don't get it, so a page without it may still be text. In its only blind test an earlier version found 3 of 14 text pages and marked none of 45 pictures. The limit used now was set on those same pages, so the mark is advice for a person and never a reason to hide a page without one. The audit also writes the marked pages to `_audit/text_pages.json` (`lib/textpages.py`), so a person can treat them as text together. A page is in that group only when at least 90% of its words can be read by a screen reader already and the direction of its print was checked. The others are named there with the reason.
 
 ## Symbols inside running text
 

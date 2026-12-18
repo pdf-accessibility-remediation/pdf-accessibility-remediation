@@ -1,0 +1,44 @@
+"""textpages.py: scanned pages kept as pictures that look like plain text, offered to a person as one group (#227; checklist 8.1, WCAG 1.1.1).
+
+Intake keeps a page's scan as a Figure when its image holds more than the OCR text explains. Some of those pages are only text. A person may say so
+for the pages they ticked; the page's picture then stops being a Figure, and its text, which is in the tag tree already, is what a reader hears.
+Nothing is hidden without that decision, and a page is offered only when its text can be read.
+
+    offers(figures, text, intake, out_dir, source)   writes text_pages.json; called by audit.py
+    reached(words, tagged)                           (words a screen reader reaches, all words) of one page
+    sha(offer)                                       one hash over what the person saw; the decision holds for it and no other
+    still_text(reached_now, offer)                   '' or one sentence: the executor's second look, just before the picture is taken out
+"""
+import hashlib, json, os
+from lib import tablereview
+
+VERSION, FILE = 1, 'text_pages.json'
+WORDS_MIN, SHARE = 12, .9                          # fewer words than this are no page of text; the share of its words that must be in the tag tree
+
+def reached(words, tagged):
+    """words: scantables.page_words() of the page. tagged: the (stream, MCID) runs that belong to an element other than a Figure."""
+    return sum(bool(w[5]) and w[5] <= tagged for w in words), len(words)
+
+def offers(figures, text, intake, out_dir, source):
+    """figures: the digest's. text: {page: (words reached, all words)}. Every page scan marked looks_like_text is offered or named with a reason."""
+    side = tablereview.directions(intake); out = {'version': VERSION, 'source_sha256': source, 'offers': [], 'not_offered': []}
+    for f in figures:
+        if not f.get('looks_like_text'): continue
+        p = f['page']; got, whole = text.get(p, (0, 0))
+        why = ('the direction of its print was not checked' if side is None else side[p] if p in side
+               else 'a person kept it as a picture' if (f.get('kept_by_picture_test') or {}).get('reason') else 'it already has a description' if f.get('alt') or f.get('actual_text')
+               else 'it holds more than one picture' if f.get('photographs') or not f.get('single_run') else 'none of its text can be read by a screen reader' if not got
+               else 'too few of its words can be read by a screen reader' if got < WORDS_MIN or got < SHARE * whole else 'its picture could not be drawn' if not f.get('image') else '')
+        if why: out['not_offered'].append({'obj': f['obj'], 'page': p, 'why': why}); continue
+        crop = os.path.join(out_dir, f['image'])
+        out['offers'].append({'obj': f['obj'], 'page': p, 'label': f.get('label'), 'crop': f['image'], 'crop_sha256': hashlib.sha256(open(crop, 'rb').read()).hexdigest(), 'text_words': got,
+                              'source': source, 'why': 'almost nothing but lines of text is printed on it'})
+    if out['offers'] or out['not_offered']: json.dump(out, open(os.path.join(out_dir, FILE), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return out
+
+def sha(offer): return hashlib.sha256(json.dumps(offer, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+def still_text(reached_now, offer):
+    """reached_now: the first number of reached() on the page as it is now."""
+    if reached_now >= max(WORDS_MIN, SHARE * offer['text_words']): return ''
+    return f'Only {reached_now} of the {offer["text_words"]} words on this page can still be read by a screen reader, so its picture was kept.'

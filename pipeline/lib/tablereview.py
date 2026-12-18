@@ -1,0 +1,446 @@
+"""tablereview.py: a printed table on a scan, read into rows and columns and offered to a person (#227; checklist 5.9, WCAG 1.3.1).
+
+The auto-tagger builds no table on a scan. lib/scantables.py finds where one stands. This reads its cells from where the OCR words stand, and
+offers the reading beside the page. It never approves one: nothing is tagged until a person has compared the cells with the page and said so.
+
+    offers(pdf_path, digest, intake, out_dir, pl)     writes table_offers.json and a picture of each offered table; called by audit.py
+    check(offer, header_rows, header_cols)            '' or one sentence on why this choice of headers can't be used
+    sha(offer)                                        one hash over everything the person saw: an approval is for this hash and no other
+    build(pdf, page, offer, header_rows, header_cols) tags the table in an open pikepdf PDF, all or nothing; raises Refused before the first change
+
+A table is offered only when nothing in the reading speaks against it. Everything else stays on the manual list (not_offered) with its reason.
+No word, position or drawing changes in build(): the marked runs the page already has move from their paragraphs into cells.
+Doesn't import the report, the review page or the executor. Rows and columns are counted from 0 here, from 1 in every sentence for a person.
+"""
+import collections, hashlib, json, os, re, statistics
+import pikepdf
+from lib import scantables, tablegrid
+
+VERSION, FILE = 1, 'table_offers.json'
+DPI, CROP_MAX, AROUND = 130, 1500, 26              # the rendering the rules are read from; the picture's longest side; the page shown around a table, in points
+HEAD_MAX = 5                                       # header rows a person may choose at most
+N = pikepdf.Name
+isnum = scantables.isnum
+letters = lambda t: collections.Counter(re.sub(r'[\W_]+', '', t).casefold())
+mid = lambda w: ((w[0] + w[2]) / 2, (w[1] + w[3]) / 2)
+
+class Refused(Exception):
+    """This table can't be built: str(e) is the sentence for a person. Nothing was changed."""
+
+class _Not(Exception):
+    """Not offered: the reason, for the manual list."""
+
+# ---- rules printed on the page
+def rules(im, scale, box):
+    """[(y, x0, x1)] of the straight printed lines across a box, in points: dark runs at least a fourteenth of its width, at most 4 points thick; small
+    breaks and a slight slope allowed. im: the page, gray. A printed line shows where a header ends and how far a heading reaches."""
+    from PIL import ImageChops
+    x0, y0, x1, y1 = box; X0, X1 = max(0, int(x0 * scale) - 25), min(im.width, int(x1 * scale) + 25); Y0, Y1 = max(0, int(y0 * scale)), min(im.height, int(y1 * scale))
+    if X1 - X0 < 20 or Y1 - Y0 < 3: return []
+    h, total, seen, half = im.histogram(), im.width * im.height, 0, 255
+    for v in range(256):
+        seen += h[v]
+        if seen >= .5 * total: half = v; break
+    t = max(90, half * .62); a = im.crop((X0, Y0, X1, Y1)); a = ImageChops.darker(a, ImageChops.offset(a, 0, -1)).point(lambda v: 49 if v < t else 48).tobytes(); w = X1 - X0; n = max(8, w // 14); out = []
+    for y in range(Y1 - Y0 - 1):
+        for m in re.finditer(rb'1(?:1|0{1,5}(?=1))+', a[y * w:(y + 1) * w]):
+            k = m.end() - m.start()
+            if k < n or m.group().count(b'1') < .9 * k: continue
+            yy, p0, p1 = (y + Y0) / scale, (m.start() + X0) / scale, (m.end() + X0) / scale
+            q = next((r for r in out if yy - r['last'] < 2.6 and (p0 < r['x1'] + 6 and p1 > r['x0'] - 6 or yy - r['y'] < 1.5 and r['x1'] - r['x0'] > 60 and p1 - p0 > 60 and min(abs(p0 - r['x1']), abs(r['x0'] - p1)) < 6)), None)
+            if q: q['x0'] = min(q['x0'], p0); q['x1'] = max(q['x1'], p1); q['last'] = yy
+            else: out.append({'y': yy, 'x0': p0, 'x1': p1, 'last': yy})
+    return [(round(r['y'], 1), round(r['x0'], 1), round(r['x1'], 1)) for r in out if r['last'] - r['y'] <= 4]      # thicker: a band, a picture, a line of bold type
+
+# ---- the reading: printed lines -> rows of cells
+def _pieces(words, H):
+    """Words of one printed line -> the separate pieces of text they make: [x0, x1, text, words]."""
+    out = []
+    for w in sorted(words, key=lambda w: w[0]):
+        if out and w[0] - out[-1][1] < 1.1 * H: p = out[-1]; p[1] = max(p[1], w[2]); p[2] += ' ' + w[4]; p[3].append(w)
+        else: out.append([w[0], w[2], w[4], [w]])
+    return out
+
+def read(r, W, ruled, page_h):
+    """One region of scantables.find() as {'rows', 'header_rows', 'header_cols', 'lines', 'notes'}. ruled: rules() around it, or None when the page could
+    not be drawn. Raises _Not with the reason when the region can't be offered."""
+    if r['kind'] != 'table' or not r['grid']: raise _Not('too little to tell its rows and columns')
+    H, Y, C, n = r['H'], r['ys'], r['cols'], len(r['cols']); x0, y0, x1, y1 = r['bbox']; tw = max(x1 - x0, 1); notes = []
+    pitch = statistics.median([b - a for a, b in zip(Y, Y[1:])] or [1.4 * H]); of = {id(w[5]): w for w in W}
+    lines = [[[of[id(s)] for s in ids if id(s) in of] for ids in row] for row in r['ids']]; G = r['grid']
+    if any(w[3] - w[1] > 1.6 * (w[2] - w[0]) and sum(c.isalnum() for c in w[4]) > 2 for w in W if y0 < mid(w)[1] < y1): raise _Not('some of its words do not run from left to right')
+    # ---- the frame: what the table's own rules say, and whether words were left out
+    full = sorted(a for a in (ruled or []) if min(a[2], x1) - max(a[1], x0) > .8 * tw); part = [a for a in (ruled or []) if a not in full and a[2] - a[1] > .05 * tw]
+    end = next((a[0] for a in full if a[0] > Y[-1]), None); top = next((a[0] for a in reversed(full) if a[0] < Y[0]), None)
+    if end is not None and end - Y[-1] > 6 * H: end = None
+    if end is None: notes.append('No printed line closes the table. Check that its last row is the last one on the page.')
+    used = {id(w) for row in lines for c in row for w in c}
+    in_band = lambda w: Y[0] - .7 * H < mid(w)[1] < (end if end is not None else Y[-1] + .7 * H)
+    beside = [w for w in W if id(w) not in used and in_band(w) and x0 - .25 * tw < mid(w)[0] < x1 + .25 * tw]
+    if beside: raise _Not('words beside or between its rows could not be given to a cell')
+    under = [w for w in W if id(w) not in used and end is None and Y[-1] + .5 * H < mid(w)[1] < Y[-1] + 1.7 * pitch and w[2] > x0 and w[0] < x1]
+    if len(_pieces(under, H)) > 1: raise _Not('more rows may follow the last one that could be read')
+    caption = letters(r.get('caption') or '')
+    above = collections.defaultdict(list)
+    for w in W:
+        if id(w) not in used and Y[0] - 2.6 * pitch < mid(w)[1] < Y[0] - .5 * H and w[2] > x0 and w[0] < x1 and (top is None or mid(w)[1] > top): above[round(mid(w)[1] / (.5 * pitch))].append(w)
+    for v in above.values():                       # a line that starts past the first column names columns; a title or prose starts over it
+        t = ' '.join(w[4] for w in v)
+        if min(w[0] for w in v) > C[0][1] and letters(t) - caption and re.search(r'[^\W\d]', t): raise _Not('words above its first line may be a heading over some columns')
+    # ---- one piece of text, one column
+    own = lambda a, b: min(range(n), key=lambda c: max(0, C[c][0] - b, a - C[c][1]) + .001 * abs((a + b) / 2 - sum(C[c]) / 2))
+    num = [k for k in range(n) if sum(bool(g[k]) for g in G) >= 3 and sum(isnum(g[k]) for g in G if g[k]) >= .5 * sum(bool(g[k]) for g in G)]
+    year = lambda t: re.fullmatch(r'\(?(1[5-9]|20)\d\d\)?', t.strip()) is not None
+    data = lambda g: any(g[k] for k in num) and sum(isnum(g[k]) and not year(g[k]) for k in num) >= max(1, .5 * sum(bool(g[k]) for k in num))
+    head = next((i for i, g in enumerate(G) if data(g)), None) if num else None
+    if head is None:                               # no column of numbers: the first lines set apart by a wider space, or by a printed line
+        head = next((i for i in range(1, min(HEAD_MAX, len(G))) if any(Y[i - 1] < a[0] < Y[i] for a in full) or Y[i] - Y[i - 1] > 1.45 * pitch), 1)
+        notes.append('The header was read from the spacing only. Check where it ends.')
+    while head > 1 and sum(map(bool, G[head - 1])) == 1 and G[head - 1][0]: head -= 1          # a label alone just above the data is no header line
+    if head == 0: raise _Not('no line with column names was found')
+    if head > 6: raise _Not('too many lines stand above its first row of values')
+    cells = []                                     # per printed line: {column: (words, columns it reaches over)}
+    for i, row in enumerate(lines):
+        P = _pieces([w for c in row for w in c], H); at = {}
+        for a, b, t, ws in P:
+            over = [k for k, (p, q) in enumerate(C) if min(b, q) - max(a, p) > 1]; k = own(a, b); m = (a + b) / 2; reach = None
+            if i < head:
+                line = next((s for s in part if Y[i] < s[0] < (Y[i + 1] if i + 1 < len(Y) else y1) and s[1] - 3 < m < s[2] + 3), None)      # the printed line under a heading says how far it reaches
+                cov = [j for j, c in enumerate(C) if line and line[1] - 3 < sum(c) / 2 < line[2] + 3]
+                if len(cov) > 1: k, reach = cov[0], len(cov)
+                elif len(over) > 1: raise _Not('a heading stands over several columns, and no printed line shows how far it reaches')
+                elif i + 1 < head and abs(m - sum(C[k]) / 2) > .5 * (C[k][1] - C[k][0]) + .6 * H and k: raise _Not('a heading may stand over several columns')
+            elif len(over) > 1: raise _Not(f'a value stands across two columns in printed line {i + 1}')
+            if k in at: raise _Not(f'two separate pieces of text share a column in printed line {i + 1}')
+            at[k] = (ws, reach or 1)
+        taken = [j for k, (_, c) in at.items() for j in range(k, k + c)]
+        if len(taken) != len(set(taken)): raise _Not('two headings reach over the same column')
+        cells.append(at)
+    # ---- printed lines -> rows
+    level = []                                     # a header line with a heading over several columns is a row of its own; the others join
+    for i in range(head):
+        spans = any(c > 1 for _, c in cells[i].values())
+        if level and not spans and not level[-1][1]: level[-1][0].append(i)
+        else: level.append(([i], spans))
+    groups = [g for g, _ in level]; nh = len(groups); joined = set()
+    for i in range(head, len(G)):
+        g = G[i]; prev = groups[-1] if len(groups) > nh else None; last = G[prev[-1]] if prev else None; near = prev and Y[i] - Y[i - 1] <= 1.35 * pitch
+        on = lambda k: g[k][:1].islower() or g[k][:1] in '(&' or (last[k] or '').rstrip()[-1:] in ('-', ',')       # the words themselves carry on
+        filled = [k for k in range(n) if g[k]]
+        if near and filled and not g[0] and not any(isnum(g[k]) for k in filled) and all(any(G[x][k] for x in prev) and on(k) for k in filled): prev.append(i); joined.add(len(groups) - 1)
+        elif near and g[0] and on(0) and (filled == [0] or last[0] and not any(any(G[x][1:]) for x in prev)): prev.append(i); joined.add(len(groups) - 1)      # a row name over two lines
+        else: groups.append([i])
+    rows = []
+    for j, gr in enumerate(groups):
+        row, k = [], 0
+        while k < n:
+            ws = [w for i in gr for w in (cells[i].get(k) or ([], 1))[0]]; span = max((cells[i][k][1] for i in gr if k in cells[i]), default=1)
+            c = {'text': ' '.join(w[4] for w in ws), 'runs': [list(m) for m in dict.fromkeys(m for w in ws for m in sorted(w[5]))], 'col': k, 'colspan': span, 'rowspan': 1,
+                 'bbox': [round(min(w[0] for w in ws), 1), round(min(w[1] for w in ws), 1), round(max(w[2] for w in ws), 1), round(max(w[3] for w in ws), 1)] if ws else None}
+            if j >= nh and len({round(mid(w)[1] / (.6 * H)) for w in ws}) > 1 and sum(k in cells[i] for i in gr) > 1: c['uncertain'] = 'Two printed lines were joined in this cell.'
+            elif j >= nh and k in num and ws and not isnum(c['text']): c['uncertain'] = 'Letters stand here in a column of numbers.'
+            row.append(c); k += span
+        rows.append(row)
+    text = [[c['text'] for c in row] for row in rows]; body = text[nh:]
+    if len(body) < 2: raise _Not('fewer than two rows of values were found')
+    for j, row in enumerate(text[nh:], nh):
+        filled = [k for k, t in enumerate(row) if t]
+        if len(filled) == 1 and filled[0]: raise _Not(f'a value stands alone in row {j + 1}, so it may belong to several rows')
+        if filled == [0]: rows[j][0]['uncertain'] = 'This row has a name and no values. It may be a heading for the rows under it.'
+    # ---- what a right reading never shows
+    if any(not t[0] and sum(map(bool, t)) > 1 for t in body): raise _Not('some rows have no name in the first column, so it can\'t be told which rows a name belongs to')
+    for k in range(1, n):                          # a text printed beside several rows, cut into one piece a row
+        if k not in num and sum(bool(b[k]) and bool(a[k]) and (b[k][:1].islower() or a[k].rstrip()[-1:] in ',;-') for a, b in zip(body, body[1:])) >= 2: raise _Not(f'a text in column {k + 1} seems to run on over several rows')
+    cols = [[t[k] for t in body if t[k]] for k in range(n)]
+    for k, c in enumerate(cols):
+        if len(c) >= 2 and sum(re.fullmatch(r'[-+]?\$?\d[\d,.]*\S*\s+[-+(]?\$?\d{1,}[\d,.]*', t.strip()) is not None and len(t.split()[0].strip('$*.,')) > 1 for t in c) >= .4 * len(c): raise _Not(f'column {k + 1} seems to hold two columns')
+        if c and sum(t.strip() in ('$', '%', '£') for t in c) >= .6 * len(c): raise _Not(f'column {k + 1} holds only signs')
+        if c and k and statistics.mean(len(t.split()) for t in c) > 9: raise _Not(f'column {k + 1} holds sentences')
+        if c and sum(len(set(t.split())) == 1 and len(t.split()) > 2 for t in c) >= .3 * len(c): raise _Not(f'column {k + 1} seems to hold several columns')
+        if not c: raise _Not(f'column {k + 1} has no values')
+    names = [' '.join(c['text'] for row in rows[:nh] for c in row if c['col'] <= k < c['col'] + c['colspan'] and c['text']) for k in range(n)]
+    if any(re.search(r'\$ ?\d|\b\d{2,3}(,\d{3})+\b', t) for t in names): raise _Not('its header line holds values')
+    missing = [k for k in range(1, n) if not names[k]]
+    if missing: raise _Not(f'column {missing[0] + 1} has no name in the header')
+    if any(sum(bool(t) and letters(t) == letters(names[k]) for k, t in enumerate(row)) >= 2 for row in body): raise _Not('its column names stand again among the rows')
+    if sum(len(re.findall(r'\b(\w+) \1\b', t)) for row in text for t in row) >= 3: raise _Not('its words were read twice')
+    if top is not None:                            # the rules printed above and below the header are a second witness for where it ends
+        under_head = next((a[0] for a in full if a[0] > Y[0] and a[0] < Y[-1]), None); first = Y[groups[nh][0]]; last_h = Y[groups[nh - 1][-1]]
+        if under_head is not None and not last_h < under_head < first: raise _Not('the line printed under its header stands at another place than the header that was read')
+    if r.get('caption') is None: notes.append('No printed table title was found.')
+    empty = sum(not t for row in body for t in row)
+    if empty: notes.append(f'{empty} cell{"s have" if empty != 1 else " has"} no text. Check that nothing is printed there.')
+    own_ = collections.Counter(tuple(m) for row in rows for c in row for m in c['runs'])
+    if any(v > 1 for v in own_.values()): raise _Not('a piece of its text reaches over two cells')
+    if any(not c['runs'] for row in rows for c in row if c['text']): raise _Not('some of its words have no tag')
+    other = {m for w in W if id(w) not in used for m in w[5]} & set(own_)
+    if other: raise _Not('a piece of its text also holds words outside the table')
+    lines_ = [[round(min(Y[i] for i in gr) - .7 * H, 1), round(max(Y[i] for i in gr) + .7 * H, 1)] for gr in groups]
+    return {'rows': rows, 'header_rows': nh, 'header_cols': 0 if 0 in num and not all(year(t) for t in cols[0]) else 1, 'lines': lines_, 'notes': notes}
+
+# ---- which tables are offered
+def intake_record(src, sha256):
+    """The intake.json beside src when its result is this very file, else None (a tagged book, INTAKE=off, a file edited since)."""
+    try: j = json.load(open(os.path.join(os.path.dirname(os.path.abspath(src)), 'intake.json'), encoding='utf-8'))
+    except (OSError, ValueError): return None
+    return j if isinstance(j, dict) and (j.get('result') or {}).get('sha256') == sha256 else None
+
+def directions(intake):
+    """{page: reason} of the pages whose print isn't known to run upright, or None when intake never looked (an older record, or no intake)."""
+    out, looked = {}, False
+    for part in ('ocr_layer_test', 'ocr'):
+        rec = (intake or {}).get(part) or {}; s = rec.get('sideways') or {}; looked |= bool(rec.get('sideways_checked'))
+        for key, why in (('not_looked_at', 'the direction of its print was not checked'), ('unclear', 'the direction of its print is not clear'), ('upright', 'its words were read in pieces')):
+            out.update({int(p): why for p in s.get(key) or []})
+        out.update({int(p): 'printed sideways' for p in s.get('pages') or {}})
+    return out if looked else None
+
+def _half(r, near):
+    """The region and one on the facing page look like two halves of one table: as many rows at the same heights, with no title or row names on one of them."""
+    for q in near:
+        if not q.get('grid') or not r.get('grid') or abs(len(q['ys']) - len(r['ys'])) > 1: continue
+        same = sum(any(abs(y - z) < .8 * r['H'] for z in q['ys']) for y in r['ys'])
+        if same >= .8 * len(r['ys']) and (not q['caption'] or not r['caption']): return True
+    return False
+
+def offers(pdf_path, digest, intake, out_dir, pl=None):
+    """Writes <out_dir>/table_offers.json and figures/table_p<page>_<n>.png, and returns the same data. Every entry of the digest's scan_tables is either
+    offered or named in not_offered. pl: the audit's open pages (lib/plpages.py), so the file isn't read twice."""
+    import pypdfium2 as pdfium
+    from lib import plpages
+    pl = pl or plpages.Pages(pdf_path); entries = digest.get('scan_tables') or []; out = {'version': VERSION, 'source_sha256': None, 'intake_sha256': None, 'offers': [], 'not_offered': []}
+    sha_ = (digest.get('source') or {}).get('sha256') or hashlib.sha256(open(pdf_path, 'rb').read()).hexdigest()
+    out['source_sha256'] = ((intake or {}).get('source') or {}).get('sha256') or sha_; out['intake_sha256'] = sha_ if intake else None
+    if entries:
+        side = directions(intake); by = collections.defaultdict(list); doc = pdfium.PdfDocument(pdf_path); found = {}
+        for e in entries: by[e['page']].append(e)
+        for p in by:
+            pg = pl.pages[p - 1]; W = scantables.page_words(pg.chars, pg.vis); found[p] = (pg, W, [r for r in scantables.find(W, pg.width, pg.height) if r['kind'] in ('table', 'unclear')])
+        for p, es in by.items():
+            pg, W, R = found[p]; im = None
+            for k, e in enumerate(es):
+                try:
+                    if side is None: raise _Not('the direction of its print was not checked')
+                    if p in side: raise _Not(side[p])
+                    if len(R) != len(es) or R[k]['kind'] != e['kind']: raise _Not('too little to tell its rows and columns')
+                    if e.get('continues'): raise _Not('it may go on from the page before')
+                    if any(x.get('continues', {}).get('page') == p for x in by.get(p + 1, [])) and k == len(es) - 1 or R[k]['continued']: raise _Not('it may go on over another page')
+                    if _half(R[k], [q for z in (p - 1, p + 1) if z in found for q in found[z][2]]): raise _Not('it may be one half of a table over two facing pages')
+                    if im is None: im = doc[p - 1].render(scale=DPI / 72).to_pil().convert('L')
+                    vx, vt = pg.vis[0], pg.vis[1]; x0, y0, x1, y1 = R[k]['bbox']; H = R[k]['H']; box = (x0 - vx, max(0, y0 - 5 * H - vt), x1 - vx, y1 + 6 * H - vt)
+                    ruled = [(y + vt, a + vx, b + vx) for y, a, b in rules(im, DPI / 72, box)]; got = read(R[k], W, ruled, pg.height)
+                except _Not as why: out['not_offered'].append({'page': p, 'why': str(why)}); continue
+                n = 1 + sum(o['page'] == p for o in out['offers']); name = f'table_p{p:03d}_{n}.png'
+                cb = [max(pg.vis[0], x0 - AROUND), max(pg.vis[1], y0 - 2.4 * AROUND), min(pg.vis[2], x1 + AROUND), min(pg.vis[3], y1 + 1.6 * AROUND)]; s = min(2.6, CROP_MAX / max(cb[2] - cb[0], cb[3] - cb[1]))
+                pic = doc[p - 1].render(scale=s).to_pil().convert('L').crop(tuple(round(v * s) for v in (cb[0] - vx, cb[1] - vt, cb[2] - vx, cb[3] - vt)))
+                os.makedirs(os.path.join(out_dir, 'figures'), exist_ok=True); f = os.path.join(out_dir, 'figures', name); pic.save(f, optimize=True)
+                o = {'id': f't-{p}-{n}', 'page': p, 'source': sha_, 'bbox': R[k]['bbox'], 'crop': 'figures/' + name, 'crop_sha256': hashlib.sha256(open(f, 'rb').read()).hexdigest(), 'crop_box': [round(v, 1) for v in cb],
+                     'caption': e.get('caption'), 'cols': [list(c) for c in R[k]['cols']], 'lines': got['lines'], 'rows': got['rows'], 'header_rows': got['header_rows'], 'header_cols': got['header_cols'],
+                     'uncertain': got['notes'], 'confidence': 'passed the checks', 'left_out': []}
+                why = check(o, o['header_rows'], o['header_cols'])
+                if why: out['not_offered'].append({'page': p, 'why': 'its headers could not be tied to its values'}); os.remove(f)
+                else: out['offers'].append(o)
+        doc.close()
+    json.dump(out, open(os.path.join(out_dir, FILE), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+    return out
+
+# ---- the person's choice
+def sha(offer):
+    """sha256 over the whole offer: the file it was read from, page, boxes, picture, words, rows, columns, spans, proposed headers and every caution shown."""
+    return hashlib.sha256(json.dumps(offer, ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+def _plan(offer, header_rows, header_cols):
+    rows = offer['rows']; whole = lambda v: isinstance(v, int) and not isinstance(v, bool)
+    if offer.get('left_out'): raise Refused('Some words of this table are in no cell, so it can\'t be built.')
+    if not whole(header_rows) or not whole(header_cols): raise Refused('The number of header rows and header columns must be whole numbers.')
+    if not 0 <= header_rows <= min(HEAD_MAX, len(rows) - 1): raise Refused(f'This table can have from 0 to {min(HEAD_MAX, len(rows) - 1)} header rows.')
+    if not 0 <= header_cols < len(offer['cols']): raise Refused(f'This table can have from 0 to {len(offer["cols"]) - 1} header columns.')
+    if not header_rows and not header_cols: raise Refused('A table requires at least one header row or header column.')
+    low = [j for j, row in enumerate(rows) if any(c['colspan'] > 1 for c in row) and j >= header_rows]
+    if low: raise Refused(f'Row {low[0] + 1} holds a heading over several columns, so it must be one of the header rows.')
+    if header_rows and not any(c['text'] for c in rows[header_rows - 1]): raise Refused(f'Row {header_rows} is empty, so it can\'t be a header row.')
+    seen = collections.Counter(tuple(m) for row in rows for c in row for m in c['runs'])
+    if any(v > 1 for v in seen.values()): raise Refused('A piece of text belongs to two cells, so this table can\'t be built.')
+    for row in rows:
+        if [j for c in row for j in range(c['col'], c['col'] + c['colspan'])] != list(range(len(offer['cols']))): raise Refused('The cells of a row don\'t fill its columns once each, so this table can\'t be built.')
+    try: return tablegrid.plan([[tablegrid.Cell(c['colspan'], c['rowspan'], not c['text'].strip()) for c in row] for row in rows], header_rows=header_rows, header_cols=header_cols)
+    except tablegrid.Refused as e: t = str(e); raise Refused(t[:1].upper() + t[1:] + '.')
+
+def check(offer, header_rows, header_cols):
+    """'' when the table can be built with this many header rows and columns, else one sentence for the person."""
+    try: _plan(offer, header_rows, header_cols); return ''
+    except Refused as e: return str(e)
+
+# ---- building an approved table
+INLINE = {'Span', 'Link', 'Quote', 'Code', 'Reference', 'Em', 'Strong', 'Sub', 'Annot', 'BibEntry'}
+HOSTS = {'Document', 'DocumentFragment', 'Part', 'Art', 'Sect', 'Div', 'StructTreeRoot'}
+
+def _ids(node, out):
+    """{ID: element} of an ID tree, /Kids included."""
+    a = node.get('/Names')
+    for i in range(0, len(a) if a is not None else 0, 2): out[bytes(a[i])] = a[i + 1]
+    for k in node.get('/Kids') or []: _ids(k, out)
+    return out
+
+def _slots(node, out):
+    """{key: its /Nums array and position} of the tag-tree index, /Kids included."""
+    a = node.get('/Nums')
+    for i in range(0, len(a) if a is not None else 0, 2): out[int(a[i])] = (a, i + 1)
+    for k in node.get('/Kids') or []: _slots(k, out)
+    return out
+
+def build(pdf, page, offer, header_rows, header_cols):
+    """Tags the table of an approved offer on page (from 1) of an open pikepdf PDF. Every check comes first: Refused means nothing was changed.
+    -> {'obj', 'rows', 'cols', 'cells_to_TH', 'cells_with_headers', 'moved_runs'}. The caller checks the approval and its sha."""
+    plan = _plan(offer, header_rows, header_cols); st = pdf.Root.get('/StructTreeRoot')
+    if st is None or '/ParentTree' not in st: raise Refused('The PDF has no tags to build a table from.')
+    if not 1 <= page <= len(pdf.pages) or page != offer['page']: raise Refused('The table belongs to another page.')
+    pg = pdf.pages[page - 1].obj; slots = _slots(st.ParentTree, {}); RM = {str(k).lstrip('/'): str(v).lstrip('/') for k, v in (st.get('/RoleMap') or {}).items()}
+    def kind(e):
+        t, seen = str(e.get('/S', '')).lstrip('/'), set()
+        while t in RM and t not in seen: seen.add(t); t = RM[t]
+        return t
+    forms = {}
+    def entry(m):                                  # run -> (the index array, its place)
+        s, i = m
+        if s and s not in forms:
+            f = pdf.get_object((s, 0))
+            if not isinstance(f, pikepdf.Stream): raise Refused('The page changed since the table was read. Start the review again.')
+            forms[s] = f
+        key = (forms[s] if s else pg).get('/StructParents'); slot = slots.get(int(key)) if key is not None else None; arr = slot[0][slot[1]] if slot else None
+        if not isinstance(arr, pikepdf.Array) or i >= len(arr): raise Refused('A word of this table is not in the tag tree.')
+        return arr, i
+    def kids(e):
+        k = e.get('/K')
+        return [] if k is None else [k[i] for i in range(len(k))] if isinstance(k, pikepdf.Array) else [k]
+    is_el = lambda k: isinstance(k, pikepdf.Dictionary) and str(k.get('/Type', '')) not in ('/MCR', '/OBJR')
+    def run(k, at):                                # a kid that is a marked run of this page -> (stream, MCID); another page's -> ('other', …); else None
+        if isinstance(k, int): return (0, k) if at == pg.objgen else ('other', k)
+        if isinstance(k, pikepdf.Dictionary) and str(k.get('/Type', '')) == '/MCR':
+            own = k.Pg.objgen if '/Pg' in k else at; s = k.Stm.objgen[0] if isinstance(k.get('/Stm'), pikepdf.Stream) else 0
+            return (s, int(k.MCID)) if own == pg.objgen else ('other', int(k.MCID))
+        return None
+    cell_of = {tuple(m): (j, i) for j, row in enumerate(offer['rows']) for i, c in enumerate(row) for m in c['runs']}
+    if not cell_of: raise Refused('This table holds no tagged words.')
+    owner = {}
+    for m in cell_of:
+        arr, i = entry(m); e = arr[i]
+        if not isinstance(e, pikepdf.Dictionary) or e.objgen == (0, 0): raise Refused('A word of this table is no longer in the tag tree: another step took it out. The table was left as it is.')
+        owner[m] = e
+    # ---- the chain above each run, up to the part of the document that holds the paragraphs
+    def chain(e):
+        out = [e]
+        while kind(out[-1]) not in HOSTS:
+            up = out[-1].get('/P')
+            if not isinstance(up, pikepdf.Dictionary) or len(out) > 60: raise Refused('The tags around this table could not be read.')
+            if kind(up) in ('Table', 'TR', 'TH', 'TD', 'Figure', 'Formula', 'Caption', 'TOC', 'TOCI', 'Note', 'Form'): raise Refused('Some of this table\'s words already belong to another table, picture, note or list of contents.')
+            out.append(up)
+        return out
+    chains = {}
+    for e in owner.values():
+        if e.objgen not in chains: chains[e.objgen] = chain(e)
+    host = {c[-1].objgen: c[-1] for c in chains.values()}
+    if len(host) != 1: raise Refused('This table\'s words belong to different parts of the document.')
+    host = next(iter(host.values())); blocks = {c[-2].objgen: c[-2] for c in chains.values() if len(c) > 1}
+    if any(len(c) < 2 for c in chains.values()): raise Refused('Some of this table\'s words stand outside any paragraph.')
+    at_host = host.Pg.objgen if '/Pg' in host else None; hk = kids(host); place_ = {k.objgen: i for i, k in enumerate(hk) if is_el(k)}
+    if any(g not in place_ for g in blocks): raise Refused('The tags around this table could not be read.')
+    # ---- every run under those blocks, in reading order
+    order, parent = [], {}
+    def walk(e, at, depth=0):
+        if depth > 60: raise Refused('The tags around this table could not be read.')
+        at = e.Pg.objgen if '/Pg' in e else at
+        for k in kids(e):
+            m = run(k, at)
+            if m is not None: order.append((m, e)); parent[m] = e
+            elif is_el(k): walk(k, at, depth + 1)
+            elif isinstance(k, pikepdf.Dictionary): order.append((('object', k.Obj.objgen if '/Obj' in k else 0), e))
+    lo, hi = min(place_[g] for g in blocks), max(place_[g] for g in blocks)
+    for i in range(lo, hi + 1):
+        if not is_el(hk[i]): raise Refused('Other content stands between this table\'s words in the tag tree.')
+        walk(hk[i], at_host)
+    seq = [m for m, _ in order]; first, last = min(seq.index(m) if m in seq else -1 for m in cell_of), max((len(seq) - 1 - seq[::-1].index(m) for m in cell_of if m in seq), default=-1)
+    if first < 0 or any(parent[m].objgen != owner[m].objgen for m in cell_of): raise Refused('The tag tree and its index don\'t agree about this table\'s words.')
+    if any(m not in cell_of for m in seq[first:last + 1]): raise Refused('Other text of the page is read between this table\'s words, so building the table would change the reading order.')
+    for g, b in blocks.items():                    # text before the table in one block and after it in the same block: the table can't stand on one side of both
+        here = [m for m, e in order if any(x.objgen == g for x in (chains.get(e.objgen) or _up(e, g)))]
+        if here and here[0] not in cell_of and here[-1] not in cell_of: raise Refused('This table stands in the middle of one paragraph or list, so it can\'t be taken out without changing the reading order.')
+    # ---- what moves: a run, or the whole inline element around it (a corrected spelling, a language, a link)
+    def under(e, at):
+        at = e.Pg.objgen if '/Pg' in e else at; out = []
+        for k in kids(e):
+            m = run(k, at); out += [m] if m is not None else under(k, at) if is_el(k) else []
+        return out
+    move, langs = collections.defaultdict(list), collections.defaultdict(set); done = {}
+    for m in (m for row in offer['rows'] for c in row for m in map(tuple, c['runs'])):
+        c = chains[owner[m].objgen]; top = None; at = next((x.Pg.objgen for x in c if '/Pg' in x), at_host)
+        for e in c[:-1]:
+            if kind(e) not in INLINE: break
+            top = e
+        where = cell_of[m]; rest = c[c.index(top) + 1:-1] if top is not None else c[:-1]
+        if top is not None and {cell_of.get(x) for x in under(top, at)} != {where}: raise Refused('A link or a corrected word of this table reaches over two cells.')
+        for e in rest:
+            if any(a in e for a in ('/ActualText', '/Alt', '/E')): raise Refused('A paragraph of this table has its own spoken text, which would be lost in the table.')
+        langs[where].add(next((str(e.Lang) for e in rest if '/Lang' in e), None))
+        item = ('el', top) if top is not None else ('run', m)
+        key = top.objgen if top is not None else m
+        if key not in done: done[key] = where; move[where].append(item)
+    if any(len(v) > 1 for v in langs.values()): raise Refused('A cell of this table holds words in two languages that are marked on whole paragraphs.')
+    ids = _ids(st.IDTree, {}) if '/IDTree' in st else {}
+    # ==== from here on everything is written
+    new = lambda s, par, **k: pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N('/' + s), P=par, Pg=pg, **k))
+    table = new('Table', host); made, cells, n_h = [], {}, 0; trs = []
+    stem = f'table-{page}-{table.objgen[0]}'
+    while any(i.startswith(stem.encode()) for i in ids): stem += 'x'
+    for j, row in enumerate(offer['rows']):
+        tr = new('TR', table); tds = []
+        for i, c in enumerate(row):
+            info = plan['cells'][(j, i)]; e = new('TH' if info['th'] else 'TD', tr); cells[j, i] = e; attr = pikepdf.Dictionary(O=N.Table)
+            if info['th']: attr.Scope = N('/' + info['scope'])
+            if c['colspan'] > 1: attr.ColSpan = c['colspan']
+            if len(attr) > 1: e.A = attr
+            e.K = pikepdf.Array([])
+            if langs[j, i] and None not in langs[j, i]: e.Lang = pikepdf.String(next(iter(langs[j, i])))
+            made.append(((j, i), e, info)); tds.append(e)
+        tr.K = pikepdf.Array(tds); trs.append(tr)
+    table.K = pikepdf.Array(trs)
+    for at, e, info in made:                       # header links, where a Scope alone can't say which headers a value has
+        if not info['headers']: continue
+        for h in info['headers']:
+            if '/ID' not in cells[h]: name = f'{stem}-r{h[0] + 1}c{h[1] + 1}'.encode(); cells[h].ID = pikepdf.String(name); ids[name] = cells[h]
+        d = e.get('/A') or pikepdf.Dictionary(O=N.Table); d.Headers = pikepdf.Array([cells[h].ID for h in info['headers']]); e.A = d; n_h += 1
+    gone = set(cell_of); taken = {top.objgen for v in move.values() for what, top in v if what == 'el'}
+    def strip(e, at):                              # takes the moved runs out; True when nothing is left in e
+        at = e.Pg.objgen if '/Pg' in e else at; keep = []
+        for k in kids(e):
+            if is_el(k):
+                if k.objgen in taken: continue
+                if kids(k) and strip(k, at):       # (an element that was empty before stays: it isn't this step's)
+                    if '/ID' in k: ids.pop(bytes(k.ID), None)
+                    continue
+            elif run(k, at) in gone: continue
+            keep.append(k)
+        if len(keep) != len(kids(e)): e.K = pikepdf.Array(keep)
+        return not keep
+    emptied = set()
+    for i in range(lo, hi + 1):
+        had = bool(kids(hk[i]))
+        if strip(hk[i], at_host) and had:
+            emptied.add(i)
+            if '/ID' in hk[i]: ids.pop(bytes(hk[i].ID), None)
+    before = next((i for i in range(lo, hi + 1) if i not in emptied and i == place_[next(g for g in blocks if place_[g] == lo)] and seq[0] not in cell_of), None)      # the first block keeps text printed before the table
+    put = before + 1 if before is not None else lo
+    host.K = pikepdf.Array([k for i, k in enumerate(hk[:put]) if i not in emptied] + [table] + [k for i, k in enumerate(hk[put:], put) if i not in emptied])
+    for where, items in move.items():
+        e = cells[where]; ks = []
+        for what, x in items:
+            if what == 'el': x.P = e; ks.append(x); continue
+            ks.append(x[1] if not x[0] else pikepdf.Dictionary(Type=N.MCR, Pg=pg, Stm=forms[x[0]], MCID=x[1])); arr, i = entry(x); arr[i] = e
+        e.K = pikepdf.Array(ks)
+    if ids: st.IDTree = pikepdf.Dictionary(Names=pikepdf.Array([v for k in sorted(ids) for v in (pikepdf.String(k), ids[k])]))
+    return {'obj': f'{table.objgen[0]} {table.objgen[1]}', 'rows': len(offer['rows']), 'cols': len(offer['cols']), 'cells_to_TH': sum(i['th'] for _, _, i in made), 'cells_with_headers': n_h, 'moved_runs': len(cell_of)}
+
+def _up(e, g):
+    out = [e]
+    while out[-1].objgen != g and isinstance(out[-1].get('/P'), pikepdf.Dictionary) and len(out) < 60: out.append(out[-1].P)
+    return out

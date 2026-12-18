@@ -6,6 +6,9 @@ Reads the original PDF and writes the compact view Claude decides from:
 
     OUT_DIR/digest.json         document facts, tag styles, rare elements, figures, page map
     OUT_DIR/figures/*.png       one crop per figure, long side at most 800 px
+    OUT_DIR/table_offers.json   tables read from a scan's words, for a person to approve beside the page (lib/tablereview.py), with a picture
+                                of each in figures/; OUT_DIR/text_pages.json: page pictures that look like plain text (lib/textpages.py).
+                                Local only, never in the digest
     OUT_DIR/verapdf.json        veraPDF (WCAG 2.2 machine profile) on the original: the "before" for review.md.
                                 digest.json carries only its pdfua_check view (failed rules and who fixes them).
     OUT_DIR/page_reads.json     scanned pages that are mostly Hawaiian (kind haw), or hold CJK text (kind cjk, #119), for
@@ -23,6 +26,7 @@ from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scrip
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
 from lib import captions, digestcover, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, back matter; on scans: running heads, tables, photographs
+from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
 
@@ -747,9 +751,23 @@ json.dump(digest, open(os.path.join(OUT, 'digest.json'), 'w', encoding='utf-8'),
 kp_ = sorted({f['page'] for f in figures if f.get('kept_by_picture_test')})   # review 09 M-B: the kept page scans' OCR text, for the
 if kp_: FULL['kept_page_text'] = {str(p_): ''.join(c['text'] for c in page_chars(p_)) for p_ in kp_}   #   review page's alt-text check
 json.dump(FULL, open(os.path.join(OUT, 'fulltext.json'), 'w', encoding='utf-8'), ensure_ascii=False)   # local only, never sent
+# what a person may decide beside the page (#227): tables read from where a scan's words stand, page scans that look like plain text. Local files of
+# their own, never in the digest: the AI doesn't see them, and nothing is tagged or hidden without that person's decision
+ask_text = [f for f in figures if f.get('looks_like_text')]; offered, offered_text = {}, {}
+if scan_tables or ask_text: intake_ = tablereview.intake_record(SRC, digest['source']['sha256'])
+if scan_tables: offered = tablereview.offers(SRC, digest, intake_, OUT, PL)
+if ask_text:
+    told_ = collections.defaultdict(set)
+    for e in elems:
+        if mapped(e['style']) != 'Figure':
+            for p_, sk_, m_ in e['mcids']: told_[p_].add((sk_ or 0, m_))
+    offered_text = textpages.offers(figures, {f['page']: textpages.reached(scantables.page_words(PL.pages[f['page'] - 1].chars, PL.pages[f['page'] - 1].vis), told_[f['page']]) for f in ask_text},
+                                    intake_, OUT, digest['source']['sha256'])
 print(f'digest: {len(styles)} styles · {len(headings)} headings + {len(candidates)} candidates · {len(lists)} lists · {len(tables)} tables · '
       f'unowned {dict(unowned_tot)} · {len(rare)} other listed · {len(figures)} figures ({sum(1 for f in figures if f["image"])} crops) · '
       f'{len(page_figures)} page figures · '
+      + (f'{len(offered["offers"])} of {len(scan_tables)} scanned tables offered for approval · ' if offered else '')
+      + (f'{len(offered_text["offers"])} page pictures offered as text · ' if offered_text else '')
       + (f'{len(low_resolution)} figures below {lowres.LOW_PPI} ppi · ' if low_resolution else '')
       + (f'{len(ocr_words)} suspect OCR words on {len(ocr_word_sheets)} sheets · ' if ocr_words else '')
       + f'{len(repeated)} repeated lines · {len(page_map)} pages · {os.path.getsize(os.path.join(OUT, "digest.json")) // 1024} KB')

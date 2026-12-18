@@ -280,6 +280,8 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/digestcover.py` | What a long book's digest shows when a list is longer than its limit: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
 | `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
 | `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |
+| `lib/tablereview.py` | Reads the cells of a printed table on a scan and offers them to a person beside the page (#227). `check()` and `sha()` guard the approval, and `build()` tags an approved table, all or nothing (see [Tables offered for approval](digest.md#tables-offered-for-approval)) |
+| `lib/textpages.py` | Page scans that look like plain text, offered to a person as one group (#227): which pages can be offered, why the others can't, and the second look before a picture is taken out |
 | `lib/workorder_check.py` | The checks every work order goes through before `apply.py`: used by `decide.py` on the AI's reply, and by `review_workorder.py` on a reviewed order |
 | `lib/support.py` | Says whether the pipeline supports a PDF: PDF 2.0 and namespaced tags are not supported yet. `intake.py` stops such a PDF for a reviewer; `audit.py` and `apply.py` check again; `scan.py` reports it |
 | `lib/gaptext.py` | Text as a reader hears it: a space where the PDF has a gap but no space character (over 0.10 em and 2.5 × the line's typical gap; not where another tag's glyph fills the gap). Used for the digest and review.md, and for matching text rules; never changes the PDF |
