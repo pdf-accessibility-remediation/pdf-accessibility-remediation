@@ -558,6 +558,8 @@ prd_cjk = [x for x in prd if _is_cjk(x)]; prd = [x for x in prd if not _is_cjk(x
 pr_listed_cjk = [p for p in pr_listed if _is_cjk(p)]; pr_listed = [p for p in pr_listed if not _is_cjk(p)]
 _pr_pages = (pr_run or {}).get('pages') or []
 pr_read = {x.get('page') for x in _pr_pages if not _is_cjk(x) and x.get('finish') == 'stop' and ((x.get('text') or '').strip() if 'text' in x else True)}
+def for_passage(x): return 'in_passages' in x or 'passages_refused' in x      # #227: read for a passage, the rest of the page left alone
+pr_pass = [x for x in prd if for_passage(x)]
 pr_unread = sorted({p.get('page') for p in pr_listed if isinstance(p, dict)} - pr_read - {x.get('page') for x in prd})
 cjk_read = {x.get('page') for x in _pr_pages if _is_cjk(x) and x.get('finish') == 'stop'}
 cjk_refused = sorted(x.get('page') for x in _pr_pages if _is_cjk(x) and x.get('finish') == 'refused')
@@ -574,6 +576,7 @@ ow_stale = bool(run.get('response_from')) and ow_run.get('reply_check') not in (
 ow_stale_why = ow_run.get('reply_check_why') or 'the word list it was written for could not be checked'
 def intake_rows():
     tt = intake.get('text_test') or {}; o = intake.get('ocr') or {}; fl = intake.get('flags') or []
+    sc, ol_v = tt.get('scope') or {}, (intake.get('ocr_layer_test') or {}).get('verdict')       # #227: which pages hold the book's text
     ns = len([r for r in tt.get('pages', []) if 'cer' in r])
     v, med = tt.get('verdict'), tt.get('median_cer')
     def fpages(what): return sorted({p for f in fl if f['what'] == what for p in f.get('pages') or []})
@@ -584,12 +587,18 @@ def intake_rows():
               'doubtful': f'doubtful: median character error {med:.1%} (5–15%): compare a few pages by eye' if med is not None else 'doubtful',
               'unusable': f'unusable (median character error {med:.1%}): FORCE_OCR=1 replaced it with OCR text over page images' if med is not None else 'unusable',
               'not scored': 'not scored (too little text, or mostly CJK, on the sample pages)'}.get(v, v or 'not tested'))]
+    if sc.get('body') == 'scanned' and v == 'not enough pages scored':      # #227: the digital-text test saw at most a cover; the next row answers for the book
+        front = f'. The digital page{"s" if len(sc["front"]) > 1 else ""} in front ({pgs(sc["front"])}) {"were" if len(sc["front"]) > 1 else "was"} not tested' if sc.get('front') and not tt.get('scored') else ''
+        few = ol_v == 'usable' and (sc.get('body_scored') or 0) < 5
+        rows = [('Text layer agrees with OCR of the page (checklist 1.2)', ok(not few), (f'only {sc.get("body_scored") or 0} scanned sample page{"" if sc.get("body_scored") == 1 else "s"} could be compared: a person should compare a few pages by eye' if few
+                                          else 'not tested on its own: the PDF\'s text is on scanned pages (next row)') + front)]
     ol = intake.get('ocr_layer_test')
     if ol:                                             # an existing OCR layer on scanned pages, read again by a different model
         d, med_o = ol.get('diacritics'), ol.get('median_cer')
         bad = sorted(r['page'] for r in ol.get('pages') or [] if r.get('cer') is not None and r['cer'] > 0.05)
-        txt = ({'usable': 'usable', 'doubtful': 'doubtful', 'unusable': 'unusable'}.get(ol.get('verdict'), 'not checked: no sample page could be scored')
+        txt = ({'usable': 'closely matches a second machine reading' if sc else 'usable', 'doubtful': 'doubtful', 'unusable': 'unusable'}.get(ol.get('verdict'), 'not checked: no sample page could be scored')
                + (f': median character error {med_o:.1%} on {ol.get("scored")} sample pages' if med_o is not None else '')
+               + ('. No person has read it' if sc and ol.get('verdict') == 'usable' else '')
                + (f'; pages over 5%: {pgs(bad)}' if bad and ol.get('verdict') != 'usable' else '')
                + (f'; diacritics missing from the layer ({d["marked_vowels_ocr"]} marked vowels read, {d["marked_vowels_layer"]} in the layer: '
                   f'{pgs(d.get("pages") or [])})' if d else ''))
@@ -675,6 +684,8 @@ def untagged_detail(counts):
     if UST == 'not checked': return f'Not checked: {counts}. {UWHY[0].upper() + UWHY[1:]}.'
     if UST == 'failed': return f'Failed: {counts}' + (f' on {where}' if where else '') + f' ({UWHY}).'
     return counts
+from lib import auditrows
+audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext)         # #227: what the audit marked for a person
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver.get("pixel_pages_differing") or [])} pages differ'),
     ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver.get("text_pages_changed") or [])} pages changed'),
@@ -699,8 +710,9 @@ checks = [
         + (f' · {ow_run["not_sent"] + digest.get("ocr_words_not_sent", 0)} suspect forms not read by the AI' if ow_run.get('not_sent') or digest.get('ocr_words_not_sent') else ''))]
       if ow_forms or digest.get('ocr_words') else []),
     *([('Page readings: a person who reads Hawaiian checked each page read by the AI', ok(False),
-        (f'{len(prd)} of {len(pr_listed)} mostly Hawaiian pages read by the AI, {sum(x.get("changed") or 0 for x in prd)} words given their printed spelling: '
-         f'check {pgs([x["page"] for x in prd])} against the scan' if prd else
+        (f'{len(prd)} of {len(pr_listed)} {"pages with Hawaiian text" if pr_pass else "mostly Hawaiian pages"} read by the AI, {sum(x.get("changed") or 0 for x in prd)} words given their printed spelling: '
+         f'check {pgs([x["page"] for x in prd])} against the scan'
+         + (f' · {len(pr_pass)} of them read for a passage in Hawaiian: only the passage\'s words were changed ({pgs([x["page"] for x in pr_pass])})' if pr_pass else '') if prd else
          f'{len(pr_read)} of {len(pr_listed)} mostly Hawaiian pages were read and paid for, but their readings were not applied: see the run log' if pr_read else
          f'{len(pr_listed)} scanned pages look mostly Hawaiian ({pgs([x["page"] for x in pr_listed if isinstance(x, dict) and isinstance(x.get("page"), int)])}) and their OCR has no ʻokina or kahakō; they were not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)')
         + (f' · read and paid for but not applied: {pgs(sorted(pr_read - {x["page"] for x in prd}))} (see the run log)' if prd and pr_read - {x['page'] for x in prd} else '')
@@ -823,6 +835,7 @@ checks = [
     *([('OCR words sent for a reading were read', ok(False),                                  # #227
         f'{no_reading_()["count"]:,} word form{"" if no_reading_()["count"] == 1 else "s"} left out of the language check: the AI gave no usable reading '
         f'for {no_reading_()["no_reading"]:,} of the {no_reading_()["asked"]:,} words sent (see "Language Tags")')] if no_reading_() else []),
+    *[(f_['name'], ok(False), f_['detail']) for f_ in audit_rows],                              # #227: lib/auditrows.py
     ('Nothing deferred by the executor',
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
@@ -1158,6 +1171,7 @@ if fl or kept_tables:
     for x in log.get('tables') or []:
         more = [f'{x[k]} {name}' for k, name in (('title_rows', 'title row(s) made the caption'), ('note_rows', 'note row(s) moved after the table'),
                                                  ('cells_to_TD', 'false header cell(s) set back to data'), ('cells_with_headers', 'data cell(s) tied to their headers by ID')) if x.get(k)]
+        if x.get('kept_header_rows'): more.append(f'{len(x["kept_header_rows"])} of them kept by rule: column names printed again at the top of a page')
         more += [f'{len(x[k])} {name}' for k, name in (('group_rows', 'group row(s)'), ('repeat_rows', 'repeated header row(s)')) if x.get(k)]
         L.append(f'- Header cells marked by the AI {on_pg(x.get("page"))}: {x["header_rows"]} header row(s), {x["header_cols"]} header column(s), '
                  f'{x["cells_to_TH"]} cells changed to header cells' + (f'; {", ".join(more)}' if more else '') + '. Check they are the real headers.')
@@ -1166,6 +1180,11 @@ if fl or kept_tables:
         L += [xl(lambda X: f'- {pg(t.get("page"))}: {t["rows"]} rows × {t["cols"]} columns, {t["header_cells"]} header cells. '
                  f'"{X(((fulltext.get("tables") or {}).get(t["obj"]) or t.get("first_rows") or [""])[0])}"') for t in by_page(kept_tables)]
     L.append('')
+if audit_rows:                                        # #227: likelihoods from positions and words, every page listed
+    n += 1; L += [f'### {n}. {auditrows.SECTION}', '', 'These are likely findings from where words and pictures stand on the page. Nothing was changed because of them.', '']
+    for f_ in audit_rows:
+        L += [f'**{f_["title"]}:** {f_["intro"]}', '']
+        L += [line(f'- {t_}', key=f'audit:{auditrows.NAMES.index(f_["name"])}:{i}', pages=sorted({p for p in ps_ if p})) for i, (t_, ps_) in enumerate(f_['lines'])] + ['']
 tq = digest.get('text_quality', {})
 if tq.get('producer_says_ocr') or (tq.get('pages_with_full_page_image', 0) > 0.5 * (src.get('pages') or 1)):
     n += 1; L += [f'### {n}. Scanned book: the text layer comes from OCR', '',
@@ -1218,6 +1237,9 @@ if prd:
              'and each OCR word was given its reading at its own place (ActualText): na and nā are each right where the page prints them. '
              'The OCR text underneath and the page are unchanged. ') + 'Readings too different from the OCR word to be a misreading of it, and words '
           'the OCR split or joined, were left as the OCR read them. **AI text is a draft: a person who reads Hawaiian checks each page against the scan.**', '',
+          *([f'{len(pr_pass)} page{"s were" if len(pr_pass) != 1 else " was"} read for a passage in Hawaiian. Only the passage\'s words were changed: '
+             + '; '.join(f'{pg(x["page"])}' + (f' ({x["outside_kept"]} other words left as the OCR read them)' if x.get('outside_kept') else '')
+                         + (' (the passage was not found again, so nothing was changed)' if x.get('passages_refused') and not x.get('changed') else '') for x in pr_pass) + '.', ''] if pr_pass else []),
           '| Page | Words changed | Left as OCR read them | Examples (OCR → reading) |', '|---|---:|---:|---|']
     L += [f'| {pg(x["page"])} | {x.get("changed", 0)} | {(x.get("too_different") or 0) + (x.get("unpaired") or 0)} | '
           + ', '.join(f'{a} → {b}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in prd]

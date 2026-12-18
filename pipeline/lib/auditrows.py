@@ -1,0 +1,118 @@
+"""auditrows.py (#227): what the audit marked for a person, as checks rows and review.md lines (report.py draws both, lib/glance.py reads
+the names). Each finding is a likelihood from positions and words, never a decision: nothing was changed because of it.
+
+    findings(digest, wo, log, pages)   [{name, slug, detail, title, intro, lines: [(text, [pages])]}], only for what was found
+    symbols(full, digest)              the symbols drawn inside words that have no text, grouped by drawing
+    still_heading(h, wo, log)          whether a heading the audit marked is still tagged as one after the work order
+    photo_words(photographs)           the sentence about a scan that holds several photographs (report and figure card)
+"""
+import re
+from lib import glyphtext
+
+LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS = (
+    'Long lists shown to the AI in full', 'Printed tables have table tags', 'Headings: none that looks like a running head', 'Notes: no empty Note tags',
+    'Tables: column names settled', 'Figures: one picture in each page scan', 'Figures: no page of plain text kept as a picture',
+    'Symbols inside words have text')
+NAMES = (LISTS, TABLES, HEADS, NOTES, COLUMNS, PHOTOS, TEXT_PAGES, SYMBOLS)
+SECTION = 'Pages the Audit Marked for a Person'
+TEXT_PAGE = 'This page looks like plain text, not a picture. Nothing was hidden because of it.'
+KINDS = {'lists': ('list', 'lists'), 'headings': ('heading', 'headings'), 'heading_candidates': ('line that looks like a heading', 'lines that look like headings'),
+         'tables': ('table', 'tables')}
+
+def n_of(n, one, many=None): return f'{n:,} {one if n == 1 else many or one + "s"}'
+def _and(xs): return ', '.join(xs[:-1]) + ' and ' + xs[-1] if len(xs) > 1 else ''.join(xs)
+
+def photo_words(p):
+    """{'count', 'at', 'other_areas'?} -> the sentence for a person."""
+    more = p.get('other_areas') or 0
+    return (f'This page holds {p["count"]} photographs ({", ".join(p.get("at") or [])})' + (f' and {n_of(more, "other printed area")}' if more else '')
+            + '. They share one description: check that it covers each one, in this order.')
+
+def symbols(full, digest):
+    """Symbols drawn as tiny pictures inside words, with no alt or spoken text in the file: [{'image', 'places': [{obj, page, label, image, before,
+    after}]}], one group per drawing (the same picture data, byte for byte; a symbol without that stands alone), most places first."""
+    has = {f['obj'] for f in digest.get('figures') or [] if str(f.get('alt') or '').strip() or str(f.get('actual_text') or '').strip()}; by = {}
+    for g in full.get('glyphs_in_text') or []:
+        if g.get('obj') not in has: by.setdefault(g.get('same_drawing') or ('alone', g.get('obj')), []).append({k: g.get(k) for k in ('obj', 'page', 'label', 'image', 'before', 'after')})
+    return [{'image': next((x['image'] for x in ps if x['image']), None), 'places': ps} for ps in sorted(by.values(), key=lambda ps: (-len(ps), ps[0]['page'] or 0))]
+
+def still_heading(h, wo, log):
+    o, text = h.get('obj'), str(h.get('text') or '').strip()
+    for it in wo.get('retype') or []:
+        if it.get('obj') == o: return str(it.get('type') or '').startswith('H')
+    if any(it.get('obj') == o for it in (wo.get('artifacts') or {}).get('elements') or []): return False
+    to = (wo.get('rolemap') or {}).get(h.get('style'))
+    if to and not str(to).startswith('H'): return False
+    kept = {(x.get('page'), ' '.join(str(x.get('text') or '').split())) for x in log.get('text_rules_refused') or []}
+    for r in (wo.get('artifacts') or {}).get('text_rules') or []:            # a running-head rule whose words are the whole heading
+        a, b = (list(r.get('pages') or []) + [None, None])[:2]
+        try: hit = r.get('regex') and text and re.search(r['regex'], text)
+        except re.error: hit = None
+        if hit and hit.group(0).strip() == text and (a is None or b is None or a <= (h.get('page') or 0) <= b) and (h.get('page'), ' '.join(text.split())) not in kept: return False
+    return True
+
+def findings(digest, wo, log, pages, full=None):
+    """pages(list of page numbers) -> their words ("PDF 9 (printed 3), PDF 12")."""
+    out = []
+    def add(name, slug, detail, title, intro, lines): out.append({'name': name, 'slug': slug, 'detail': detail, 'title': title, 'intro': intro, 'lines': lines})
+    span = lambda r: list(range(r[0], r[1] + 1))
+    left = {k: v for k, v in (digest.get('left_out') or {}).items() if isinstance(v, dict)}
+    if left:
+        lines = []
+        for k, v in left.items():
+            ps = sorted({p for r in v.get('pages_not_shown') or [] for p in span(r)}); one, many = KINDS.get(k, (k, k))
+            lines.append((f'{n_of(v["total"], one, many)}, {v["shown"]:,} shown to the AI. The AI was not shown the other {v["total"] - v["shown"]:,}' + (f', on {pages(ps)}' if ps else ''), ps))
+        add(LISTS, 'lists', '; '.join(t.split('. The AI')[0] for t, _ in lines), 'Not shown to the AI',
+            'the book has more of these than one request shows, so nothing was decided about the rest. They keep the tags they had; check them on these pages.', lines)
+    st = digest.get('scan_tables') or []
+    if st:
+        sure, unsure = [x for x in st if x.get('kind') == 'table'], [x for x in st if x.get('kind') != 'table']
+        def one(x):
+            c = x.get('continues') or {}
+            return (f'{pages([x["page"]])}: {"likely a table" if x.get("kind") == "table" else "tabular in part, unclear"}, about {x.get("rows")} rows × {x.get("cols")} columns'
+                    + (f', "{x["caption"]}"' if x.get('caption') else '') + (f' ({", ".join(x.get("why") or [])})' if x.get('why') else '')
+                    + (f'; may carry on from {pages([c["page"]])} ({c.get("why")})' if c.get('page') else ''), [x['page']])
+        add(TABLES, 'tables', ' · '.join(([f'{n_of(len(sure), "likely printed table")} with no table tag ({pages([x["page"] for x in sure])})'] if sure else [])
+                                          + ([f'{n_of(len(unsure), "area")} tabular in part, unclear ({pages([x["page"] for x in unsure])})'] if unsure else [])),
+            'Printed tables with no table tag', 'their words stand in rows and columns on the scan, but a screen reader reads them as ordinary text. '
+            'Read from positions only: look at each page and tag the real tables by hand.', [one(x) for x in st])
+    hs = [h for h in digest.get('headings') or [] if h.get('running_head') and still_heading(h, wo, log)]
+    if hs:
+        likely = [h for h in hs if h['running_head'] == 'likely']; unclear = len(hs) - len(likely)
+        add(HEADS, 'heads', _and(([f'{len(likely):,} likely'] if likely else []) + ([f'{unclear:,} unclear'] if unclear else [])) + f' on {pages([h.get("page") for h in hs])}',
+            'Headings that look like running heads', 'the same line comes back at the top of nearby pages. "Unclear" may be the real heading that the running head repeats. Check each one.',
+            [(f'"{" ".join(str(h.get("text") or "").split())}" · {pages([h.get("page")])} · {h["running_head"]}', [h.get('page')]) for h in hs])
+    en = digest.get('empty_notes') or {}
+    if en.get('count'):
+        tags = 'all of the book\'s Note tags' if en.get('note_tags') == en['count'] else f'of {en.get("note_tags"):,}' if en.get('note_tags') else ''
+        add(NOTES, 'notes', f'{n_of(en["count"], "Note tag")} with nothing inside' + (f' ({tags})' if tags else ''), 'Note tags with nothing inside',
+            'a screen reader gets nothing from them. Check how the printed notes are tagged.',
+            [(f'{n_of(en["count"], "empty Note tag")}' + (f', on pages including {pages(en["pages"])}' if en.get('pages') else ''), en.get('pages') or [])])
+    flat = {x.get('obj') for x in wo.get('flatten') or []}; read = {x.get('obj'): x for x in wo.get('tables') or []}; by = {t['obj']: t for t in digest.get('tables') or []}; lines = []
+    for t in digest.get('tables') or []:
+        if t['obj'] in flat: continue
+        m = t.get('may_continue') or {}; none = (read.get(t['obj']) or {}).get('no_headers') is True; before = by.get(m.get('obj'))
+        if m or none:
+            lines.append((f'{pages([t.get("page")])}: prints no column names' + (f' and may carry on the table on {pages([before.get("page")])}' if before else '')
+                          + '. If it does, link its cells to that table\'s headers by hand', [t.get('page')]))
+    for x in log.get('table_rows_to_check') or []:
+        lines.append((f'{pages([x.get("page")])}: row{"s" if len(x["rows"]) > 1 else ""} {_and([str(r + 1) for r in x["rows"]])} repeat{"" if len(x["rows"]) > 1 else "s"} the column names in the middle of '
+                      'the page. Left as data: make them headers by hand if they are column names', [x.get('page')]))
+    if lines: add(COLUMNS, 'columns', f'{n_of(len(lines), "table")} to check on {pages([p for _, ps in lines for p in ps])}', 'Tables whose column names need a look',
+                  'a cell with no header is read out without its column name.', lines)
+    figs = digest.get('figures') or []; ph = [f for f in figs if f.get('photographs')]; tx = [f for f in figs if f.get('looks_like_text')]
+    if ph: add(PHOTOS, 'photographs', f'{n_of(len(ph), "page scan holds", "page scans hold")} several photographs under one description ({pages([f.get("page") for f in ph])})', 'Several photographs under one description',
+               'the page is one picture in the PDF, so one description must cover all of them.', [(f'{pages([f.get("page")])}: {photo_words(f["photographs"])}', [f.get('page')]) for f in ph])
+    if tx: add(TEXT_PAGES, 'text-pages', f'{n_of(len(tx), "page")} ({pages([f.get("page") for f in tx])})', 'Pictures that look like pages of plain text',
+               'almost nothing is printed on them besides lines of text. Nothing was hidden because of it. A page without this mark can still be plain text.',
+               [(pages([f.get('page')]), [f.get('page')]) for f in tx])
+    done = {x.get('obj') for x in wo.get('actual_text') or [] if str(x.get('text') or '').strip()} | {x.get('obj') for x in wo.get('alt') or [] if str(x.get('alt') or '').strip()} \
+        | {x.get('obj') for x in (wo.get('artifacts') or {}).get('elements') or [] if glyphtext.is_person_decision(wo, x)}
+    gs = [(i, [p for p in g['places'] if p['obj'] not in done]) for i, g in enumerate(symbols(full or {}, digest), 1)]; gs = [(i, ps) for i, ps in gs if ps]
+    if gs:
+        ps = [p for _, g in gs for p in g]
+        add(SYMBOLS, 'symbols', f'{n_of(len(ps), "symbol")} inside words on {n_of(len({p["page"] for p in ps}), "page")}, {n_of(len(gs), "different drawing")}: {pages([p["page"] for p in ps])}',
+            'Symbols inside words with no text', 'each is a letter or sound mark drawn as a tiny picture, so a screen reader skips it in the middle of the word. No text is suggested, because no AI may '
+            'write the document\'s text. On the review page, "Symbols Inside Words" shows each drawing: a person enters what it stands for. ▯ marks its place.',
+            [(f'Drawing {i}, {n_of(len(g), "place")}: ' + ' · '.join(f'{pages([p["page"]])} "{p["before"] or ""}▯{p["after"] or ""}"' for p in g), sorted({p['page'] for p in g if p['page']})) for i, g in gs])
+    return out

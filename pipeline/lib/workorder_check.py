@@ -154,7 +154,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
             if it['page'] in seen_p: return 'the same page twice'
             if it.get('kind', 'haw') not in ('haw', 'cjk'): return 'kind is haw (Hawaiian) or cjk (Chinese, Japanese, Korean: #119)'
             if 'passages' in it and not (isinstance(it['passages'], list) and it['passages'] and all(isinstance(p, dict) and isinstance(p.get('text'), str) and p['text'].strip()
-                                         and all(isinstance(p.get(k, ''), str) for k in ('before', 'after')) for p in it['passages'])): return 'passages must be a list of {text, before, after}'
+                                         and all(isinstance(p.get(k, ''), str) for k in ('before', 'after')) for p in it['passages'])): return 'passages must be a list, each with its text'
             seen_p.add(it['page']); it['text'] = unicodedata.normalize('NFC', it['text'])
         wo['page_readings'] = keep('page_readings', wo['page_readings'] if isinstance(wo['page_readings'], list) else [], page_reading)
         if not wo['page_readings']: del wo['page_readings']

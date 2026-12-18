@@ -26,7 +26,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import re
-from lib import dates as D, langreq, ocrfix, topics
+from lib import auditrows, dates as D, langreq, ocrfix, topics
 
 SCHEMA = 'glance/0.7'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
 READY_SCHEMAS = ('glance/0.4', 'glance/0.5', 'glance/0.6', 'glance/0.7')   # written under every current base rule; 0.3 predates three of them (review 14 H1)
@@ -344,6 +344,14 @@ FAIL_LABEL = {
     'Executor applied every decision': 'Work-order decisions not applied',
     'Language tags hold their words': 'Language tags do not match their words',
     'Language codes agree with the AI\'s explanations': 'Language codes the AI\'s explanations contradict',   # #227
+    'Printed tables have table tags': 'Printed tables with no table tag',           # #227: lib/auditrows.py
+    'Tables: column names settled': 'Tables whose column names need a look',
+    'Long lists shown to the AI in full': 'Not all shown to the AI',
+    'Headings: none that looks like a running head': 'Headings that look like running heads',
+    'Notes: no empty Note tags': 'Note tags with nothing inside',
+    'Figures: one picture in each page scan': 'Several photographs under one description',
+    'Figures: no page of plain text kept as a picture': 'Pictures that look like pages of plain text',
+    'Symbols inside words have text': 'Symbols inside words with no text',
     'OCR words sent for a reading were read': 'OCR words with no reading, not checked for a language',   # #227
     'Fonts: every glyph defined (no .notdef)': 'Fonts with undefined glyphs',
     'Fonts: every embedded font program could be read': 'Embedded font programs that could not be read',
@@ -777,6 +785,10 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if not mp_: mp_ = [x['page'] for x in vl_.get('mismatch_examples') or [] if isinstance(x.get('page'), int)]
             ftxt, fpgs = _fail_text_and_pages(name, det, mp_)
             add(1, 'check', ftxt, fpgs, sec('Language Tags'), key='check:language', topic=topics.for_check(name))
+        elif name in auditrows.NAMES:                                      # #227: what the audit marked for a person
+            slug = {it['key'].split(':')[2]: it['key'] for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith(f'audit:{auditrows.NAMES.index(name)}:')}
+            ap_ = sorted({p for s_ in sections or [] for it in s_['items'] if it.get('key') in slug.values() for p in it.get('pages') or [] if isinstance(p, int)})
+            add(2, 'check', _fail_text_and_pages(name, det, ap_)[0], ap_, sec(auditrows.SECTION), key=next(iter(slug.values()), None), topic=topics.for_check(name))
         elif name == 'OCR words sent for a reading were read':             # #227
             rp_ = sorted({p for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:no-reading:') for p in it.get('pages') or [] if isinstance(p, int)})
             add(1, 'check', _fail_text_and_pages(name, det, rp_)[0], rp_, sec('Language Tags'), find='**OCR words with no reading', key='check:no-reading', topic=topics.for_check(name))

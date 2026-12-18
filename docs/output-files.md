@@ -43,6 +43,11 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 - lines for the words joined at a line-end hyphen and the words split inside a line
 - "Text the Original Left Outside the Tags (N pages)": one line per page the executor's first step tagged or left, with
   why (see [Text the original left outside the tags](work-order.md#text-the-original-left-outside-the-tags))
+- "Pages the Audit Marked for a Person" (#227), when the audit marked something: likely printed tables with no table tag,
+  headings that look like running heads, empty Note tags, tables whose column names need a look, page scans that hold
+  several photographs under one description, pages of plain text kept as pictures, symbols drawn inside words with no text, and what a long list left out of the AI's
+  request. Each is one check row and one item in "What Needs a Person", with every page and reason listed. They are likely
+  findings from where words and pictures stand, and nothing is changed because of them (`lib/auditrows.py`)
 - when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).

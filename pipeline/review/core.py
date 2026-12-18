@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
+from lib import auditrows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -98,6 +98,26 @@ def low_ppi(digest):
     cards show it, so the reviewer knows which images a person should replace by hand."""
     return {x['obj']: x['ppi'] for x in digest.get('low_resolution') or [] if isinstance(x, dict) and x.get('obj')}
 
+def figure_notes(f):
+    """#227: what the audit noticed about a figure, as sentences for its card (lib/auditrows.py has the report's lines)."""
+    out = [auditrows.photo_words(f['photographs'])] if f.get('photographs') else []
+    if f.get('looks_like_text'): out.append(auditrows.TEXT_PAGE)
+    c = f.get('later_caption') or {}
+    if c.get('text'):
+        n = c.get('figures_between') or 0
+        out.append(f'A caption follows {n} figure{"" if n == 1 else "s"} further on and may belong to any of them: "{c["text"]}"')
+    return out
+
+def table_notes(x, it, by_obj, labels):
+    """#227: a table that may carry on the one before it, or that the AI read as printing no column names."""
+    m = x.get('may_continue') or {}; b = by_obj.get(m.get('obj')) or {}; out = []
+    if it.get('no_headers') is True: out.append('The AI found no column names in this table, so every cell is read as data.')
+    if m:
+        lab = labels.get(b.get('page')); where = f' on PDF {b["page"]}' + (f' (printed {lab})' if lab and str(lab) != str(b['page']) else '') if b.get('page') else ''
+        out.append(f'It starts where the table{where} ends, with as many columns, and does not print the column names again. If it carries on that table, '
+                   'its cells have to be linked to those headers by hand.')
+    return out
+
 def build_items(wo, digest, order=None, ro=None):
     """order: the reading order's entries, for the move preview. ro: the whole reading order (reading_order()); with it,
     each finding no decision answers becomes a card (seen only), and each text rule's card lists what it hides."""
@@ -144,7 +164,7 @@ def build_items(wo, digest, order=None, ro=None):
         f = figs.get(it.get('obj')) or {}
         add(f'alt:{it.get("obj")}', 'alt', 'Alt text', ['alt', i], it.get('alt'), f'Figure {it.get("obj")}', page=f.get('page'),
             before=f.get('alt'), edit='text', field='alt', figure=f.get('image'), area_pct=f.get('area_pct'), why=it.get('why'),
-            confidence=it.get('confidence'), obj=it.get('obj'), low_ppi=low.get(it.get('obj')))
+            confidence=it.get('confidence'), obj=it.get('obj'), low_ppi=low.get(it.get('obj')), notes=figure_notes(f))
     for i, it in enumerate(wo.get('page_figures') or []):
         pf = pfigs.get(it.get('page')) or {}
         add(f'page_figures:{it.get("page")}', 'page_figures', 'Alt text', ['page_figures', i], it.get('alt'), f'Whole page {it.get("page")} as one figure',
@@ -154,7 +174,7 @@ def build_items(wo, digest, order=None, ro=None):
         add(f'tables:{it.get("obj")}', 'tables', 'Table rows and headers', ['tables', i],
             table_value(it), f'Table {it.get("obj")}', page=x.get('page'),
             before={'header_cells': x.get('header_cells')}, edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
-            row_shapes=x.get('row_shapes'),
+            row_shapes=x.get('row_shapes'), notes=table_notes(x, it, by_obj, labels),
             row_reading={k: it[k] for k in ('title_rows', 'note_rows', 'group_rows', 'repeat_rows') if it.get(k)},
             why=it.get('why'), obj=it.get('obj'))
     for key in ('flatten', 'keep_lists'):
@@ -167,7 +187,7 @@ def build_items(wo, digest, order=None, ro=None):
     for i, it in enumerate(a.get('elements') or []):
         f = figs.get(it.get('obj')) or {}
         add(f'artifacts.elements:{it.get("obj")}', 'artifacts', 'Decoration', ['artifacts', 'elements', i], it,
-            f'Figure {it.get("obj")} as decoration' + (f' ({it["label"]})' if it.get('label') else ''), page=f.get('page'), figure=f.get('image'))
+            f'Figure {it.get("obj")} as decoration' + (f' ({it["label"]})' if it.get('label') else ''), page=f.get('page'), figure=f.get('image'), notes=figure_notes(f))
     for sub in ('text_rules', 'untagged'):
         for i, it in enumerate(a.get(sub) or []):
             pr = it.get('pages') or [None, None]
@@ -366,7 +386,7 @@ def run_apply(pdf, wo, out, timeout=1800, env=None, low=False, on_start=None, tr
         raise TreeIndexStale(next(l for l in ((so or '') + '\n' + (se or '')).splitlines() if TREE_STALE_MARK in l))
     return p.returncode, load(out + '.log.json')
 
-TREE_CHECK_ENV = ('APPLY_TREE_CHECK', 'APPLY_TREE_STALE_LOG', 'APPLY_TEST_LOSE_ENTRY', 'APPLY_FAIL_LANG_PAGE', 'APPLY_TEST_PIXEL_FAIL_RUN', 'APPLY_TEST_PIXEL_FAIL_PAGE', 'APPLY_TEST_TEXT_FAIL_RUN', 'APPLY_TEST_PAIR_FAIL', 'APPLY_TEST_HYPHEN_FAIL_PAGE', 'APPLY_TEST_PAIR_WITH_LANG')   # set by the tests only, never in production (#93 C2; #118 review 06 M6, review 08 L1; #150 H3)
+TREE_CHECK_ENV = ('APPLY_TREE_CHECK', 'APPLY_TREE_STALE_LOG', 'APPLY_TEST_LOSE_ENTRY', 'APPLY_FAIL_LANG_PAGE', 'APPLY_TEST_PIXEL_FAIL_RUN', 'APPLY_TEST_PIXEL_FAIL_PAGE', 'APPLY_TEST_CUT_FAIL', 'APPLY_TEST_TEXT_FAIL_RUN', 'APPLY_TEST_PAIR_FAIL', 'APPLY_TEST_HYPHEN_FAIL_PAGE', 'APPLY_TEST_PAIR_WITH_LANG')   # set by the tests only, never in production (#93 C2; #118 review 06 M6, review 08 L1; #150 H3)
 DRYRUN_ENV = ('APPLY_DRAFT', 'APPLY_CJK_CHECKED', 'APPLY_OCR_CORRECTIONS', 'ALLOW_PDF20', 'LANG_FINDER_RULES', 'APPLY_HYPHENS', 'APPLY_SPLITWORDS', 'APPLY_BACKMATTER', 'APPLY_BACKMATTER_REBUILD') + TREE_CHECK_ENV   # every variable apply.py and lib/ read (a test keeps this list whole)
 DRYRUN_PKGS = ('pikepdf', 'pdfplumber', 'pypdfium2', 'pillow', 'fonttools')   # as apply.py's _versions()
 
@@ -808,7 +828,7 @@ def addable(wo, digest, ro=None):
         if o in has_alt: continue
         add('alt', o, f'Figure {o}', page=f.get('page'), before=f.get('alt'), default='', edit='text',
             figure=f.get('image'), area_pct=f.get('area_pct'), next=(f.get('next') or {}).get('text'),
-            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o),
+            decoration=f'artifacts.elements:{o}' if o in decoration else None, low_ppi=low.get(o), notes=figure_notes(f),
             glyph_in_text=True if f.get('glyph_in_text') else None)       # the AI hid it: reject that first
     done = {it.get('page') for it in wo.get('page_figures') or [] if isinstance(it, dict)}
     for p, pf in pfigs.items():
@@ -818,7 +838,7 @@ def addable(wo, digest, ro=None):
         if x['obj'] not in done:
             add('tables', x['obj'], f'Table {x["obj"]}', page=x.get('page'), before={'header_cells': x.get('header_cells')},
                 default=table_value({'header_rows': 1}), edit='table', first_rows=x.get('first_rows'), rows=x.get('rows'), cols=x.get('cols'),
-                row_shapes=x.get('row_shapes'))
+                row_shapes=x.get('row_shapes'), notes=table_notes(x, {}, by_obj, labels))
     rm = wo.get('rolemap') or {}
     for s, st in styles.items():
         if s in rm or (st.get('maps_to') or s) not in MAPPABLE: continue
@@ -1349,6 +1369,7 @@ def apply_decisions(ai_wo, items, decisions):
                     except (TypeError, ValueError): n = v.get(f)
                     if n == 0 and f not in cur and f not in ('header_rows', 'header_cols'): continue
                     cur[f] = n
+                if cur.get('no_headers') is True and (cur.get('header_rows') or cur.get('header_cols')): del cur['no_headers']   # #227: the person named some
                 for f in ('group_rows', 'repeat_rows'):
                     if f in v and (v[f] or f in cur): cur[f] = _rows(v[f])
             elif it['edit'] == 'move':                  # {pages: [a, b], before_page}: whole numbers, else left for the check to refuse
@@ -2508,6 +2529,7 @@ FIX = {
     'group_rows and repeat_rows must list row numbers in the table': 'Group Rows and Repeated Header Rows must list row numbers that are in the table, as shown in the row list, separated by commas.',
     'no header rows or columns': 'Choose at least one header row or column. If the table has no headers, reject this choice.',
     'the same table twice': 'This table is decided twice. Keep one choice and reject or remove the other.',
+    'passages must be a list, each with its text': 'The reading does not say which passage of the page it is for, so it cannot be applied. Reject it: the page keeps its OCR text.',   # #227
     'the same page twice': 'This page has two readings. Keep one and reject the other.',
     'kind is haw (Hawaiian) or cjk (Chinese, Japanese, Korean: #119)': 'Reject this reading: its page kind is not one the pipeline reads.',
     'not a BCP 47 language tag': 'Choose a language from the list, or choose Other and type a language tag such as en-US or haw.',
@@ -2729,6 +2751,14 @@ def unplaced_info(R, run_dir=None):
             up = {'count': len(rows), 'forms': [{'form': f, 'pages': sorted(p for p in ps if isinstance(p, int))} for f, ps in list(by.items())[:200]]}
     if not up or not up.get('count'): return None
     return {'count': up['count'], 'forms': [[u['form'], u.get('pages') or []] for u in up.get('forms') or []]}
+
+def symbols_info(R, run_dir=None):
+    """#227: the symbols drawn inside words with no text in the file, grouped by drawing (lib/auditrows.py), for the page's "Symbols Inside
+    Words"; None when there are none, or when the run was audited before the audit kept them."""
+    for d in (os.path.join(R, '_audit'), os.path.join(R, 'reviews', '_audit'), os.path.join(run_dir or R, 'reviews', '_audit')):
+        dg, full = load(os.path.join(d, 'digest.json')), load(os.path.join(d, 'fulltext.json'))
+        if dg and full: return auditrows.symbols(full, dg) or None
+    return None
 
 def no_reading_info(R, run_dir=None):
     """#227: the word forms lost because the AI gave no usable reading of an OCR word (language_run.json while the run waits

@@ -201,6 +201,9 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .dict-rule-sample, .dict-ov-list, .misread-list, .unplaced-list { margin: 6px 0; padding: 0; list-style: none; }
 .dict-ov-list li { padding: 4px 0; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .dict-rule-sample li, .misread-list li { padding: 6px 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.sym-list { list-style: none; padding: 0; } .sym-list > li { display: flex; align-items: flex-start; gap: 14px; padding: 10px 0; border-top: 1px solid var(--border); }   /* #227 */
+.sym-list > li > img { width: 48px; height: 48px; object-fit: contain; background: #fff; border: 1px solid var(--border); } .sym-list ul { margin: 4px 0; padding-left: 18px; }
+.sym-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; } .sym-acts input { width: 8em; }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
 .dict-rule-sample li:first-child, .dict-ov-list li:first-child, .misread-list li:first-child, .unplaced-list li:first-child { border-top: 0; }
 .dict-badge { display: inline-block; margin-left: -2px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 3px; font-size: .88em; color: var(--muted); }
@@ -1410,6 +1413,7 @@ function targetRows(t, row) {
   if (c.style && t.kind === 'retype') row('Style', esc(c.style) + (c.size ? ' · ' + esc(c.size) + ' pt' : ''));
   if (c.next) row('Text after it', '“' + esc(String(c.next).slice(0, 120)) + '”');
   if (c.low_ppi != null) row('Image resolution', lowPpiWords(c.low_ppi));
+  if (c.notes) row('To check', c.notes.map(esc).join('<br>'));
   if (c.count != null) row(t.kind === 'ocr_words' ? 'Occurs' : 'Elements', esc(c.count) + (t.kind === 'ocr_words' ? ' times in the book' : ' in this style'));
   if (c.samples) row('Samples', c.samples.map(x => '“' + esc(String(x).slice(0, 120)) + '”').join(' · '));
   if (c.row_shapes) row('Rows', tableRowList(c));
@@ -1718,6 +1722,7 @@ function card(it) {
   else if (c.first || c.first_rows) row('First rows', (c.first || c.first_rows).map(x => '“' + esc(String(x).slice(0, 100)) + '”').join(' · '));
   if (c.page_refs) row('Pages named', esc(c.page_refs.join(', ')));
   if (c.low_ppi != null) row('Image resolution', lowPpiWords(c.low_ppi));
+  if (c.notes) row('To check', c.notes.map(esc).join('<br>'));
   const was = SESSION && SESSION.set_in && SESSION.set_in[it.id];
   if (was) row('Previous review', 'preloaded from session ' + Number(was) + (SESSION.inferred && SESSION.inferred[it.id] ? ': ' + esc(SESSION.inferred[it.id]) + ' (inferred from that session\'s recorded changes and counts)' : ''));
   h += '<dl class="fields">' + rows.join('') + '</dl>';
@@ -1743,7 +1748,43 @@ function render() {
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
                  : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll();
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols();
+}
+// #227: symbols drawn as tiny pictures inside words (DATA.symbols), one row per drawing: a person enters its text once for every place.
+// Each place becomes an ordinary addition ("Added by You"), where one place can be changed or removed on its own. No text is suggested.
+const symPlaces = g => g.places.filter(p => addById['add:actual_text:' + p.obj]);
+const symAdd = p => state.additions.find(a => a.kind === 'actual_text' && a.target === p.obj);
+const symLeft = () => (DATA.symbols || []).reduce((n, g) => n + symPlaces(g).filter(p => !symAdd(p)).length, 0);
+function renderSymbols() {
+  const box = document.getElementById('symbols'), gs = (OCR_ONLY ? [] : DATA.symbols || []).map((g, i) => [g, i]).filter(([g]) => symPlaces(g).length);
+  box.hidden = !gs.length; if (!gs.length) return;
+  const all = gs.reduce((n, [g]) => n + symPlaces(g).length, 0);
+  box.innerHTML = '<h2 id="symTitle" tabindex="-1">Symbols Inside Words (' + fmtN(all) + ')</h2>' +
+    '<p>Each of these is a letter or sound mark that the PDF draws as a tiny picture, so a screen reader skips it in the middle of the word. Compare each drawing with the page, look at ' +
+    'every place, and enter the character or characters it stands for. No text is suggested: the AI may not write the document\'s text. ' + plural(symLeft(), 'place has', 'places have') + ' no text yet.</p>' +
+    '<ul class="sym-list">' + gs.map(([g, i]) => {
+      const ps = symPlaces(g), left = ps.filter(p => !symAdd(p)), n = i + 1;
+      const what = left.length < ps.length ? 'the ' + plural(left.length, 'place', 'places') + ' without text' : ps.length === 1 ? 'this place' : 'all ' + ps.length + ' places';
+      return '<li data-sym="' + i + '">' + (g.image ? '<img loading="lazy" src="_audit/' + esc(g.image) + '" alt="Drawing ' + n + '">' : '') +
+        '<div><strong>Drawing ' + n + '</strong> · ' + plural(ps.length, 'place', 'places') + '<ul>' + ps.map(p => { const a = symAdd(p);
+          return '<li>PDF ' + esc(p.page) + (p.label && String(p.label) !== String(p.page) ? ' (printed ' + esc(p.label) + ')' : '') + ': “' + esc(p.before || '') + '<mark>' + (a ? esc(a.value) : '▯') + '</mark>' + esc(p.after || '') + '”' +
+            (a ? ' <a href="#card-' + esc(aid(a)) + '" data-sym-card="' + esc(aid(a)) + '">Change This Place</a>' : '') + '</li>'; }).join('') + '</ul>' +
+        (finished ? '' : '<div class="sym-acts">' + (left.length ? '<label>Text for ' + what + ': <input type="text" maxlength="20" data-sym-text aria-label="Drawing ' + n + ': text for ' + what + '"></label> ' +
+          '<button type="button" data-sym-use aria-label="Use This Text: Drawing ' + n + '">Use This Text</button>' : '') +
+          (left.length < ps.length ? ' <button type="button" data-sym-clear aria-label="Clear the Text of Drawing ' + n + '">Clear</button>' : '') + '</div>') + '</div></li>'; }).join('') + '</ul>';
+}
+function symClick(e) {
+  const go = e.target.closest('a[data-sym-card]');
+  if (go) { e.preventDefault(); if (isFilter(view) && view !== 'added') { setView('priority'); render(); } goTo(document.getElementById('card-' + go.dataset.symCard)); return; }
+  const li = e.target.closest('li[data-sym]'); if (!li || finished) return;
+  const k = li.dataset.sym, ps = symPlaces(DATA.symbols[+k]);
+  if (e.target.closest('[data-sym-use]')) {
+    const v = li.querySelector('[data-sym-text]').value.trim(); if (!v) return msg('Enter the text first.', true);
+    ps.filter(p => !symAdd(p)).forEach(p => state.additions.push({ kind: 'actual_text', target: p.obj, value: v }));
+  } else if (e.target.closest('[data-sym-clear]')) { const t = new Set(ps.map(p => p.obj)); state.additions = state.additions.filter(a => !(a.kind === 'actual_text' && t.has(a.target))); }
+  else return;
+  persist(); render();
+  const h = document.querySelector('li[data-sym="' + k + '"]'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); h.scrollIntoView({ block: 'nearest' }); }
 }
 // the reading-order panel opens its group (Check First) or the reading-order decisions (All); Not reviewed lists cards only.
 // It is one element, parked while render replaces #cards and moved here after, so it keeps its listeners and its fold.
@@ -1784,6 +1825,7 @@ function nav() {
     '</span><span>' + (s.hand ? todo : s.count) + '</span></a>').join('');
   h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.map(([n, c]) => '<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span><span>' + c + '</span></a>').join('');
+  if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + fmtN(symLeft()) + '</span></a>';   // #227
   if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
     h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeftNav()) + '</span></a>';   // review 08, L4; #162
   }
@@ -1828,7 +1870,7 @@ function onAddEdit(el, art) {
   const a = state.additions.find(x => aid(x) === art.dataset.aid); if (!a) return;
   if (el.dataset.act === 'note') a.note = el.value;
   else if (el.dataset.act === 'value') a.value = readValue(art.querySelector('.edit'), addById[aid(a)].default);
-  persist(); refreshH1();
+  persist(); refreshH1(); if (a.kind === 'actual_text') renderSymbols();      // #227: the place shown there has the new text
 }
 // the language list: a language sets the tag box (hidden); Other shows the box, keeping what it holds. Returns the box
 function langPick(sel) {
@@ -2206,6 +2248,7 @@ renderOcr();
 const LANG_BULK = true;                                   // group approval: on (#124)
 const LANGS = DATA.languages || { groups: [], total: 0, names: [] };
 const langBox = document.getElementById('languages');
+document.getElementById('symbols').addEventListener('click', symClick);      // #227
 const langRows = {};                                     // group -> the rows of the page shown (only that page)
 const langPage = {};                                     // group -> the page shown, from 1
 const langSeq = {};                                      // group -> the latest page asked for: an older answer is ignored
@@ -3771,6 +3814,7 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
     </section>
     <section id="ocr-text" aria-labelledby="ocrTitle" hidden></section>
     <div id="addPanel" hidden></div><div id="roPark" hidden><div id="readingOrder"></div></div><div id="cards"></div>
+    <section id="symbols" aria-labelledby="symTitle" hidden></section>
     <section id="languages" aria-labelledby="langTitle" hidden></section>
     <p id="langLive" class="sr-only" aria-live="polite"></p></div>
 </main>

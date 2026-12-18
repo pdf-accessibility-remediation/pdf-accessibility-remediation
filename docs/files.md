@@ -334,6 +334,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/latinlist.py` | Latin dictionary marks on the review page's Languages rows (#141); they decide nothing |
 | `lib/mcsplit.py` | Tags part of a marked-content run by splitting it into new runs (#118) |
 | `lib/keptscans.py` | Page scans intake kept as figures (#128), and the guard on their alt text |
+| `lib/auditrows.py` | What the audit marked for a person, as check rows and `review.md` lines (#227) |
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
 | `lib/tagfix.py` | Two checks around intake's auto-tagger (#127) |

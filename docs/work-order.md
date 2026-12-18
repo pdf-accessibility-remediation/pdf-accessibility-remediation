@@ -493,6 +493,8 @@ The work order (`tables`, worked out in `lib/tablegrid.py`) reads a table's rows
 
 **Header cells:**
 - Header cells become TH with a Scope. A TH the reading doesn't name goes back to TD, and an empty cell never heads anything.
+- **Column names printed again** at the top of a later page stay headers even when the reading doesn't name that row (#227). The same words in the middle of a page stay data, and the report lists the row for a person.
+- **A table that prints no column names** (`no_headers: true`, with no header rows or columns) has every cell read as data, so a first row the tagger took for headers is set back (#227). The report lists it, since it may carry on the table before it. A reading with neither headers nor that mark is still refused.
 - A cell that names a header which leaves the table, or which the reading turns into a data cell, stops naming it.
 - Where a Scope can't say it (section rows, two levels of column header, a row header spanning rows), each data cell lists its headers by ID.
 

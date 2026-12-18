@@ -3283,9 +3283,17 @@ def op_tables(spec):
         if not is_elem(t) or mapped(S(t)) != 'Table': reject(what, 'not a table (or it was flattened)'); continue
         rows = table_rows(t); grid = [row_cells(r) for r in rows]
         reading = {k: int(it.get(k, 0)) for k in ('title_rows', 'note_rows', 'header_rows', 'header_cols')}
-        try: plan = tablegrid.plan([[tablegrid.Cell(span(c, '/ColSpan'), span(c, '/RowSpan'), cell_empty(c)) for c in cells] for cells in grid],
-                                   group_rows=it.get('group_rows') or (), repeat_rows=it.get('repeat_rows') or (), **reading)
+        # #227 (Pearl): column names the file prints again on a later page, which the reading doesn't name, stay headers; the same words
+        # in the middle of a page are left as data and listed for a person
+        told = [[tablegrid.Text(elem_gaptext(c), span(c, '/ColSpan'), mapped(S(c)) == 'TH', cell_page(c)) for c in cells] for cells in grid]
+        again, ask = tablegrid.kept_headers(told, **reading, group_rows=it.get('group_rows') or (), repeat_rows=it.get('repeat_rows') or ())
+        cells_ = [[tablegrid.Cell(span(c, '/ColSpan'), span(c, '/RowSpan'), cell_empty(c)) for c in cells] for cells in grid]
+        def planned(repeat): return tablegrid.plan(cells_, group_rows=it.get('group_rows') or (), repeat_rows=repeat, **reading)
+        try: plan = planned(it.get('repeat_rows') or ())
         except tablegrid.Refused as e: reject(what, str(e)); continue
+        if again:
+            try: plan = planned(sorted({*(it.get('repeat_rows') or ()), *again})); it = {**it, 'repeat_rows': sorted({*(it.get('repeat_rows') or ()), *again})}
+            except tablegrid.Refused: ask, again = sorted({*ask, *again}), []          # the reading stands as it was given; a person looks at the rows
         leaving = plan['title'] + plan['note']
         facts = {r: tablecells.row_facts(rows[r], grid[r], kids, lambda c: eff_pg.get(c.objgen)) for r in leaving}
         try: tablegrid.check_leaving(plan, any(is_elem(k) and mapped(S(k)) == 'Caption' for k in kids(t)),
@@ -3369,8 +3377,11 @@ def op_tables(spec):
         if unlinked: ok('table: cells no longer naming a header that left the table or became a data cell', unlinked)
         if plan['title']: ok('table: caption made from the title rows')     # one per table: several title rows make one Caption
         if plan['note']: ok('table: note row → paragraph after the table', len(plan['note']))
+        if again: ok('table: column names printed again on a later page kept as headers', len(again))
+        if ask: log.setdefault('table_rows_to_check', []).append({'obj': it['obj'], 'page': page0, 'rows': ask})
         log.setdefault('tables', []).append({'obj': it['obj'], 'page': page0, **reading, 'group_rows': sorted(set(it.get('group_rows') or [])),
-                                             'repeat_rows': sorted(set(it.get('repeat_rows') or [])), 'cells_to_TH': n, 'cells_to_TD': demoted, 'cells_with_headers': linked})
+                                             'repeat_rows': sorted(set(it.get('repeat_rows') or [])), **({'kept_header_rows': again} if again else {}),
+                                             **({'no_headers': True} if it.get('no_headers') is True else {}), 'cells_to_TH': n, 'cells_to_TD': demoted, 'cells_with_headers': linked})
     if relinked or ids_gone: rebuild_idtree(); reindex()
 def cell_page(c): return min(pages_of(c, eff_pg.get(c.objgen)) - {None}, default=None)
 def fix_th_scope():

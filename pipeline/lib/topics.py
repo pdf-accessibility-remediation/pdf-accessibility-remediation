@@ -104,6 +104,14 @@ CHECK_ROWS = {
     'Bookmarks present (documents over 9 pages)': 'Headings and Contents',
     # Tables and Lists
     'No empty tables': 'Tables and Lists',
+    'Printed tables have table tags': 'Tables and Lists',                      # #227: lib/auditrows.py
+    'Tables: column names settled': 'Tables and Lists',
+    'Long lists shown to the AI in full': 'Tags and Structure',
+    'Headings: none that looks like a running head': 'Headings and Contents',
+    'Notes: no empty Note tags': 'Tags and Structure',
+    'Figures: one picture in each page scan': 'Figures and Alt Text',
+    'Figures: no page of plain text kept as a picture': 'Figures and Alt Text',
+    'Symbols inside words have text': 'OCR and Text',
     'Every Note has a unique ID': 'Tables and Lists',
     'Tables: every table has header cells (1.3.1)': 'Tables and Lists',
     # Reading Order

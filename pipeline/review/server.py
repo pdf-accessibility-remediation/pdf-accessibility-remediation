@@ -570,6 +570,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     lang_ctx['excl_all'] = {} if ocr_only else core.excluded_forms_all(R, run_dir, flt_info=lang_ctx['flt_info'])   #   search's note is quick
                 flt_info = lang_ctx['flt_info']
                 light = {**data, 'items': [it for it in data['items'] if it.get('kind') != core.LANG_KIND],   # #118: the language rows come
+                         'symbols': None if ocr_only else core.symbols_info(R, run_dir),                             # #227
                          'languages': {**core.language_summary(data['items']),
                                        'added_untag': untag.get('added') or {},                                    # review 25 C9
                                        'added_more': added_more,                                                   # review 29 N1; UI Fix 3

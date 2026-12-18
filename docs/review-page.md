@@ -673,6 +673,23 @@ The line is in the past tense here ("… were not sent to the AI …
 They are not tagged"), since the run is over. When every word form was held back, the heading reads "Languages" with no
 count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
+### Symbols inside words
+
+Some PDFs draw a letter or a sound mark as a tiny picture inside a word, and a screen reader skips it (#227). The section
+"Symbols Inside Words", above "Languages", lists every such symbol that has no text in the PDF, one row for each drawing: its
+picture, and every place with its page and the words around it.
+
+- **Use This Text** gives what the person enters to every place of that drawing that has no text yet. No text is suggested.
+- Each place is then an ordinary card under "Added by You". "Change This Place" opens it, for a place that differs.
+- **Clear** takes the text of that drawing back.
+- Two drawings are grouped only when their picture data is identical, so one letter can have more than one row.
+- A symbol left without text stays in `review.md` and in "What Needs a Person". Runs whose audit came before this list don't show the section.
+
+### Notes on a figure or table card
+
+"To Check" on a card says what the audit noticed there (#227): a page scan that holds several photographs under one description,
+a page that looks like plain text, a caption that stands after several figures, or a table that may carry on the one before it.
+
 ### OCR words with no reading
 
 On a scanned PDF, the AI is asked to read the words the OCR misread. When no usable reading comes back and the language step then
