@@ -174,6 +174,9 @@ LAYER_CJK_SAMPLE = 3                       # #121: existing Latin OCR layer: up 
 LAYER_FIGURE_CJK_SAMPLE = 8                # #121 with #128 (review 04 H2): and up to 8 spread pages whose scan looks like a picture
                                            #   (more than SCAN_TEXT_INK ink outside the layer's text); both samples read in full (review 08 M2)
 CJK_NEAR_MAX = 60                          # #227: pages read around the pages found, outward, per book; past it the next pages are named
+CJK_NEAR_DISTINCT, CJK_NEAR_SHARE = 7, 0.60  #   next to a page found, a weaker page continues the run: 7+ different characters that are 60%+ of those
+                                           #   read, or 10+ clear ones (CJK_PROBE_MIN) that are. On 22 books: 125 pages named, 5 of them wrong. Without
+                                           #   the share, handwritten English carried one run over 33 pages
 CJK_STOP_IMAGES = 8                        # review 06 H1: page images written for the run page's question (60 dpi, _intake/cjk_page_N.png)
 SCAN_TEXT_INK = 0.01                       # #128: a whole-page scan under OCR text becomes decoration only when ink outside the
 SCAN_INK_DPI, SCAN_INK_GRAY, SCAN_INK_PAD = 100, 200, 3   # text boxes is 1% of the page or less (100 dpi, gray < 200, boxes
@@ -977,7 +980,8 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
     recorded (marks_weak) and never reported (on the test books the weak ones were sideways tables, maps and English notes).
     layer: every page with an OCR layer. When a page is found, the pages up to two before and after it are read too, and so on from
     each new one found (up to CJK_NEAR_MAX): a glossary runs on past its heading, and a person asked to keep or read again should
-    be shown all of it. A book with nothing found reads no page more, so this can't cause a stop.
+    be shown all of it. Next to a page found, a weaker reading is enough (goes_on): a handwritten glossary had two such pages, and
+    eight more behind them. A book with nothing found reads no page more, so this can't cause a stop.
     Each loop's pages are listed before it starts: keep, and the earlier loops' hits, don't change while a loop runs.
     Returns ({page: (n, nd)}, {page: 'sample page' | 'picture-like page' | 'glossary page' | 'page with unread marks'}, record)."""
     scr = {}                                     # page -> the script read (review 08 §3 C), for the stop's pages
@@ -990,7 +994,14 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
         n, nd = val
         return ('strong', (n, nd)) if cjk_page(n, nd) else (None, None)
     many_ = probe_many or (lambda pages: ((i, probe(i)) for i in pages)); read = set()     # read: every page read so far
-    def many(pages): read.update(pages); return many_(pages)
+    vals = {}                                                                                  # and what each of them showed
+    def many(pages):
+        read.update(pages)
+        for i, val in many_(pages): vals[i] = val; yield i, val
+    def goes_on(val):                            # enough to continue a run from this page (#227): the book stops already
+        if classify_probe(val)[0] == 'strong': return True
+        least = CJK_NEAR_SHARE * val['n60'] if isinstance(val, dict) else 0
+        return isinstance(val, dict) and (val['d60'] >= max(CJK_NEAR_DISTINCT, least) or val['cn'] >= max(CJK_PROBE_MIN, least))
     t2 = time.time(); hit, by_, poss, poss_by = {}, {}, {}, {}; checked = 0
     with contextlib.closing(many([i for i in pick[:: max(1, len(pick) // LAYER_CJK_SAMPLE)][:LAYER_CJK_SAMPLE] if i not in keep])) as each:
         for i, val in each:
@@ -1026,12 +1037,18 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
             elif tier == 'possible': weak_.append(i)
         rec_.update({'marks_pages': len(mk), 'marks_checked': checked, 'marks_seconds': round(time.time() - t5, 1), **({'marks_weak': weak_} if weak_ else {})})
     if pictures is not None and hit:
-        t6 = time.time(); near = lambda: sorted({p + d for p in hit for d in (-2, -1, 1, 2)} & set(layer) - read - set(keep)); todo = near(); checked = 0
+        t6 = time.time(); checked = 0
+        go = set(hit)                            # the pages a run goes on from; a 'possible' page beside it is named, and the run ends there
+        def near():                              # the pages next to the run still to read, after taking in those already read that belong to it
+            while True:
+                by_run = sorted({p + d for p in hit if p in go for d in (-2, -1, 1, 2)} & set(layer) - set(keep) - set(hit))
+                add = [i for i in by_run if i in vals and (goes_on(vals[i]) or classify_probe(vals[i])[0])]; go.update(i for i in add if goes_on(vals[i]))
+                if not add: return [i for i in by_run if i not in read]
+                for i in add:
+                    val = vals[i]; hit[i] = classify_probe(val, i)[1] or (val['cn'], val['cd']); by_[i] = 'next to a page found'; poss.pop(i, None); poss_by.pop(i, None)
+        todo = near()
         while todo and checked < CJK_NEAR_MAX:
-            for i, val in many(todo[:CJK_NEAR_MAX - checked]):
-                tier, pair = classify_probe(val, i); checked += 1
-                if tier == 'strong': hit[i] = pair; by_[i] = 'next to a page found'
-                elif tier == 'possible': poss[i] = pair; poss_by[i] = 'next to a page found'
+            for _ in many(todo[:CJK_NEAR_MAX - checked]): checked += 1
             todo = near()
         rec_.update({'near_checked': checked, 'near_seconds': round(time.time() - t6, 1), **({'near_not_checked': todo} if todo else {})})
     if poss:

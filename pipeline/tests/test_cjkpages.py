@@ -109,9 +109,27 @@ def test_reocr_reads_the_sample_pages_only_as_before():
 def test_the_run_is_followed_both_ways_past_one_gap_and_stops_at_its_ends():
     book = range(1, 101); v = {p: STRONG for p in (38, 39, 40, 42, 43, 44, 45)}; v[47] = WEAK      # 41 is a picture between two pages of characters
     h, by, rec, seen = hits(v, glossary=(40,), layer=book)
-    assert sorted(h) == [38, 39, 40, 42, 43, 44, 45] and by[40] == 'glossary page' and {by[p] for p in h if p != 40} == {'next to a page found'}
-    assert sorted(p for p in seen if p > 5) == list(range(36, 48)) and len(seen) == len(set(seen))          # each page once, two past each end
-    assert rec['possible']['pages'] == [47] and 'near_not_checked' not in rec
+    assert sorted(h) == [38, 39, 40, 42, 43, 44, 45, 47] and by[40] == 'glossary page' and {by[p] for p in h if p != 40} == {'next to a page found'}
+    assert sorted(p for p in seen if p > 5) == list(range(36, 50)) and len(seen) == len(set(seen))          # each page once, two past each end
+    assert 'possible' not in rec and 'near_not_checked' not in rec
+
+
+def test_two_weaker_pages_do_not_end_the_run_whichever_search_read_them():
+    few = dict(STRONG, cn=34, cd=16, med60=60, n60=37, d60=16)                     # many clear characters, too few different ones for a stop
+    assert not intake.cjk_page_strong(few)
+    v = {40: STRONG, 41: WEAK, 42: few, 43: STRONG, 44: dict(NOTHING, cn=4)}
+    for glossary, marks in (((40,), ()), ((40, 41, 42), ()), ((40,), (41, 42))):
+        h, by, rec, seen = hits(v, glossary=glossary, marks=marks, layer=range(1, 101))
+        assert sorted(h) == [40, 41, 42, 43] and by[41] == by[42] == 'next to a page found' and len(seen) == len(set(seen)) and 'possible' not in rec
+    assert not hits({41: WEAK, 42: few}, glossary=(41, 42), layer=range(1, 101))[0]              # no confirmed page: no stop
+
+
+def test_handwritten_english_does_not_carry_the_run_away():
+    noise = dict(NOTHING, cn=28, cd=15, n60=82, d60=17); maybe = dict(noise, cn=34, n60=131, d60=34)           # many uncertain characters, few different ones
+    assert intake.cjk_page(maybe['n60'], maybe['d60']) and not intake.cjk_page_strong(maybe)
+    h, _, rec, seen = hits({40: STRONG, **{p: noise for p in range(41, 80)}}, glossary=(40,), layer=range(1, 101)); assert sorted(h) == [40] and max(seen) == 42
+    h, _, _, seen = hits({40: STRONG, **{p: maybe for p in range(41, 80)}}, glossary=(40,), layer=range(1, 101))
+    assert sorted(h) == [40, 41, 42] and max(seen) == 42                    # "possible" pages beside it are named, and the run ends there
 
 
 def test_a_book_with_nothing_found_reads_no_page_more():
