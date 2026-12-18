@@ -1,0 +1,88 @@
+---
+title: What the audit tells the AI
+parent: How it works
+nav_order: 8
+---
+
+# What the audit tells the AI
+
+This page explains the evidence `audit.py` adds to the digest about tables, headings, lists, notes and captions (#227), and what it does when a book has more of them than the digest can show.
+
+The digest is the only thing the AI reads about a book, apart from the images. Anything missing from it can't be decided. Every field below is written only when there is something to say, so a book without it keeps the digest it had.
+
+None of these fields changes the PDF. They are evidence for the AI and for a person.
+
+## Lists that are too long to show
+
+The digest shows at most 400 headings, 200 heading candidates, 200 lists and 100 tables. It used to show the first ones, so nothing in the second half of a long book reached the AI, and nothing said so. Now (`lib/digestcover.py`):
+
+- A list within its limit is shown whole, in the same order as before.
+- A longer list shows its first fifth, its last third (notes, bibliography, index) and groups of five neighbors spread over the pages between. Heading candidates keep the 100 largest as well.
+- `left_out` gives, for each shortened list, the total, the number shown, and the PDF pages whose items are not shown.
+- A one-item list that the executor's rule settles by itself (`flattened_by_rule`) is counted in `lists_format`, not shown. It doesn't use up the limit.
+
+The object numbers of everything not shown are in `not_shown_objects`. That key stays on the machine: it lets `lib/workorder_check.py` accept an answer saved from an earlier digest. Their texts are in `fulltext.json` (`lists_not_shown`, `headings_not_shown`).
+
+## Running heads on scanned books
+
+On a scan, every OCR word is tagged separately, and the auto-tagger often tags the line at the top of each page as a heading. `lib/runheads.py` puts the words back into printed lines and compares the top lines of nearby pages.
+
+- A page number is taken off a line only when at least two nearby pages are numbered in step with it. "Chapter 7" keeps its 7, and so does "Part II".
+- A heading marked `running_head: "likely"` is a line that comes back on at least two other pages within 16 pages, at the same height and in the same size.
+- `"unclear"` means the first page that shows the line, a word that names a section ("Notes", "Index") with no page number beside it, a title that says "continued", a page with almost nothing else on it, or a line with few repeats and no page number.
+- Not marked at all: a label alone ("Chapter 7"), a line printed larger or lower than the running heads around it, a line larger than the book's text, and the same words on pages far apart ("Notes" at the end of each chapter).
+
+A marked heading stays in `headings`. Nothing is hidden or retyped because of a mark.
+
+## Printed tables on scanned books
+
+The auto-tagger makes no tables on a scan. `lib/scantables.py` finds the pages where the OCR words stand in rows and columns, and `scan_tables` lists them: page, kind, number of rows and columns, what was seen, and the printed title when there is one.
+
+- `table` is likely a printed table. `unclear` is tabular in part.
+- Contents pages, lists of illustrations, indexes, columns of prose and pages where the words line up with nothing are left out.
+- `continues` names the page before when the page says "continued", repeats the table's number, or opens with the same columns and no title of its own. It is a likelihood, not a link.
+
+Rows, columns and headers are read from positions alone, so the pipeline doesn't build a table from them. A person checks each page.
+
+## Page breaks in tagged tables
+
+For a table that runs over a page break, `row_shapes` adds the rows around each break (`lib/tablegrid.py`):
+
+- `opens_page`: the first row on a page.
+- `repeats_row`: the row says the same, column by column, as one of the table's first rows. These are the column names printed again.
+- `continued_title`: one label over the columns, such as the title followed by "continued". It is never a column header.
+- `spans`: how many columns each cell covers, in those rows.
+
+The same words in the middle of a page, not tagged as headers, can be ordinary data, so they are not listed.
+
+`may_continue` on a table means that it starts on the page after the table before it, has as many columns, and prints no column names. For such a table a work order can say `"no_headers": true` with no header rows or columns. Cells wrongly tagged as headers then become data cells, and the link to the earlier table's headers is left to a person.
+
+## The PDF's own bookmarks
+
+When the bookmarks nest (parts with chapters under them, chapters with sections), `bookmarks` lists them as level, title and page, at most 120. A book whose parts and chapters look alike in print often tells them apart only there and in its contents. The deepest levels are left out first when there are too many.
+
+Bookmarks made by a tool can be wrong, so they are evidence to check against the printed contents, not an answer. Flat bookmarks say nothing about nesting, so they are not sent.
+
+## Empty Note tags
+
+`empty_notes` counts Note tags that hold nothing. A book can carry them while its printed notes are plain paragraphs, so the presence of Note tags doesn't show that the notes are done.
+
+## Captions
+
+The text after a figure used to be cut at 80 characters, often before the fact that names the picture. `lib/captions.py` now gives a caption whole, up to 600 characters. A longer one is marked `cut`.
+
+- A caption is text tagged as one, or text that starts as a printed caption does ("Figure 3.9", "Plate IV", "Map 2").
+- It runs on into the next element only when it stops in the middle of a sentence and the next one, on the same page, goes on in lowercase.
+- Any other text after a figure stays at 80 characters. It only shows where the figure stands.
+- When up to four figures stand in a row before one caption, each gets it as `later_caption`, with the number of figures between. It may belong to any of them, so it is never given as the figure's own.
+
+## Page scans kept as pictures
+
+On a scanned book, intake keeps a page's scan as a Figure when the page holds more than text. Two marks from `lib/scanpics.py` say more about such a page:
+
+- `photographs`: the page holds two or more separate photographs. It gives how many, where each stands ("top left"), and whether anything else is printed there (`other_areas`). The page is still one Figure with one description, so that description has to cover every photograph. Which caption belongs to which photograph is not said, because it can't be told reliably from positions.
+- `looks_like_text`: the page has almost no ink outside its lines of text, so it is probably not a picture. Nothing is hidden because of it. The mark is strict: many text pages don't get it, so a page without it may still be text.
+
+## Symbols inside running text
+
+Some books draw a letter or a sound symbol as a tiny picture inside a word. A screen reader skips it, and the AI may not supply the text. `glyphs_in_text` in `fulltext.json` gives a person what is needed to do it: each symbol's page, its crop, the text before and after it, and `same_drawing`, which is the same for symbols that are the same picture. It is never sent to the AI.

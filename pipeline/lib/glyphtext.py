@@ -84,3 +84,22 @@ def strip_ai_provenance(wo):
     for v in wo.values():
         _clean(v)
     return wo
+
+
+def around(box, page_chars, n=30):
+    """(text before, text after) the picture on its printed line, at most n characters each: what a person needs to tell which word
+    the symbol belongs to. A gap wider than GLYPH_LINE_GAP_PT ends the line (the next column)."""
+    x0, top, x1, bot = (float(v) for v in box)
+    line = sorted((c for c in page_chars or () if (c.get('text') or '').strip() and min(float(c['bottom']), bot) - max(float(c['top']), top) > .3 * min(float(c['bottom']) - float(c['top']), bot - top)),
+                  key=lambda c: float(c['x0']))
+    def read(chars, edge, step):
+        out = ''
+        for c in chars:
+            gap = (edge - float(c['x1'])) if step < 0 else (float(c['x0']) - edge)
+            if gap > GLYPH_LINE_GAP_PT or len(out) >= n: break
+            space = ' ' if gap > .22 * (float(c['bottom']) - float(c['top'])) else ''
+            out = c['text'] + space + out if step < 0 else out + space + c['text']
+            edge = float(c['x0']) if step < 0 else float(c['x1'])
+        return out
+    mid = (x0 + x1) / 2; at = lambda c: (float(c['x0']) + float(c['x1'])) / 2
+    return read([c for c in reversed(line) if at(c) < mid], x0, -1), read([c for c in line if at(c) >= mid], x1, 1)

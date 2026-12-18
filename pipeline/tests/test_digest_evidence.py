@@ -1,0 +1,132 @@
+"""#227: the evidence the digest adds for the AI and for a person: printed tables and running heads on scans (lib/scantables.py, lib/runheads.py), what
+a long list leaves out (lib/digestcover.py), whole captions (lib/captions.py). Synthetic words only: no book text, no PDF."""
+import pytest
+from lib import captions, digestcover, runheads, scantables as st
+
+W, H = 400.0, 600.0
+
+def line(y, *cells, h=8):
+    """Words of one printed line: each cell (x, text), about 4 points a letter."""
+    out = []
+    for x, text in cells:
+        for word in text.split(): out.append([x, y, x + 4 * len(word), y + h, word, set()]); x += 4 * len(word) + 3
+    return out
+
+def prose(y, n, step=11): return [w for i in range(n) for w in line(y + i * step, (40, 'the people of the valley moved their houses to the hill after the flood'))]
+ROWS = [('Hana', '120', '14', '3.2'), ('Kula', '98', '11', '2.9'), ('Lahaina', '240', '31', '4.0'), ('Paia', '77', '8', '1.6'), ('Wailuku', '310', '42', '4.4'), ('Total', '845', '106', '3.2')]
+
+def table(y, rows=ROWS, caption=None, head=True):
+    out = line(y - 30, (40, caption)) if caption else []
+    if head: out += line(y - 13, (40, 'Town'), (160, 'Houses'), (230, 'Wells'), (300, 'Share'))
+    return out + [w for i, r in enumerate(rows) for w in line(y + i * 12, *zip((40, 160, 230, 300), r))]
+
+kinds = lambda words: [r['kind'] for r in st.find(words, W, H)]
+
+# ---- tables on a scan
+@pytest.mark.parametrize('caption', ['Table 3. Houses and Wells', None])
+def test_a_table_is_found_with_and_without_a_title(caption):
+    (r,) = st.find(prose(30, 6) + table(160, caption=caption), W, H)
+    assert r['kind'] == 'table' and len(r['cols']) == 4 and r['caption'] == caption and 'columns of numbers' in ' '.join(r['why'])
+
+def test_what_is_not_a_table():
+    contents = line(40, (40, 'Contents')) + [w for i in range(8) for w in line(70 + i * 14, (40, f'Chapter about the {"abcdefgh"[i]} valley people'), (330, str(5 + 11 * i)))]
+    columns = [w for i in range(20) for w in line(60 + i * 11, (30, 'men went up the hill to'), (215, 'and then they came down'))]
+    for page in (prose(40, 30), contents, columns): assert 'table' not in kinds(page)
+
+def test_prose_about_a_table_is_no_title():
+    title = lambda t: st.is_title([{'w': line(10, (40, t))}], 0)
+    assert title('Table 3. Houses') and title('Table 27.—NUMBER OF WELLS') and title('Table IV Wells') and not title('Table 3 shows the wells') and not title('Table 3, and the next')
+
+def test_continuations_are_only_likely():
+    p1 = st.find(prose(30, 25) + table(380, caption='Table 3. Houses'), W, H); p2 = st.find(table(70), W, H); p4 = st.find(table(70), W, H)
+    p3 = st.find(table(90, caption='Table 4. Wells'), W, H)
+    out = st.book([(10, '2', p1, H), (11, '3', p2, H), (12, '4', p3, H), (20, '12', p4, H)])
+    assert [x.get('continues') for x in out] == [None, {'page': 10, 'why': 'the same columns, no title of its own'}, None, None]
+    again = st.find(table(90, caption='Table 3 (continued)'), W, H)
+    assert st.book([(10, '2', p1, H), (11, '3', again, H)])[1]['continues'] == {'page': 10, 'why': 'the same table number'}
+
+# ---- running heads on a scan
+def book_tops(tops):
+    """tops: {page: (words of the top line, height, y)}"""
+    pages = {p: (line(y, (40, t), h=h) + prose(90, 20), H) for p, (t, h, y) in tops.items()}
+    return runheads.without_numbers(runheads.top_lines(pages))
+def marks(tops, *pages): return runheads.mark([{'obj': f'{p} 0', 'page': p, 'text': tops[p][0]} for p in (pages or tops)], book_tops(tops))
+
+def chapter(first, n, title, start=30): return {first + i: (f'{title} {first + i - start}' if i else title, 8, 30) for i in range(n)}
+
+def test_running_heads_are_marked_and_the_first_one_is_unclear():
+    m = marks(chapter(40, 8, 'The Valley People'))
+    assert m['40 0'] == 'unclear' and {m[f'{p} 0'] for p in range(41, 48)} == {'likely'}
+
+def test_an_opening_title_stays_a_heading():
+    tops = chapter(40, 8, 'The Valley People')
+    assert '40 0' not in marks({**tops, 40: ('The Valley People', 13, 30)}) and '40 0' not in marks({**tops, 40: ('The Valley People', 8, 75)})      # larger; lower
+
+def test_numbers_that_belong_to_the_text_stay():
+    tops = {40 + i: (f'Chapter {i + 1}', 8, 30) for i in range(10)}                    # one chapter label a page: not page numbers, not repeats
+    assert marks(tops) == {} and book_tops(tops)[43]['key'] == 'chapter 4'
+    same = {40 + i: ('Part II', 8, 30) for i in range(6)}; assert marks(same) == {}    # a label alone is never marked
+    both = {40 + i: (f'Chapter 7 Wells {10 + i}', 8, 30) for i in range(6)}
+    assert book_tops(both)[43]['text'] == 'Chapter 7 Wells' and marks(both)['43 0'] == 'likely'
+    roman = {10 + i: (f'Preface {n}', 8, 30) for i, n in enumerate(('viii', 'ix', 'x', 'xi', 'xii'))}
+    assert {t['key'] for t in book_tops(roman).values()} == {'preface'}
+
+def test_repeats_far_apart_and_large_titles_are_headings():
+    assert marks({p: ('Notes', 8, 30) for p in (40, 70, 100, 130)}) == {}
+    assert marks({p: ('The Well', 14, 30) for p in (1, 3, 5, 7)}) == {}                # a half title and a title page
+    assert set(marks({p: ('Notes', 8, 30) for p in range(40, 48)}).values()) == {'unclear'}      # words that name a section, no page number beside them
+
+def test_heads_lists_whole_lines_and_ocr_slips_join():
+    tops = {**chapter(40, 6, 'The Valley People'), 43: ('The Vallcy People 13', 8, 30)}
+    assert runheads.heads(book_tops(tops)) == [{'text': 'The Valley People', 'count': 6, 'pages': [40, 45]}]
+    assert not runheads.same('the va1ley people', 'the valley people')                 # a digit read into a word: left unmarked, the safe side
+    assert not runheads.same('chapter 7 wells', 'chapter 8 wells')
+
+# ---- what a long list leaves out
+def test_a_list_within_its_limit_is_untouched():
+    items = [{'page': p} for p in range(1, 201)]; assert digestcover.cover(items, 200) == items and digestcover.note(items, digestcover.cover(items, 200)) is None
+
+@pytest.mark.parametrize('n', [201, 260, 446, 3000])
+def test_a_long_list_is_spread_and_counted(n):
+    items = [{'obj': i, 'page': 1 + i // 2} for i in range(n)]; shown = digestcover.cover(items, 200); at = [x['obj'] for x in shown]
+    assert len(shown) == 200 and at == sorted(set(at)) and at[:40] == list(range(40)) and at[-60:] == list(range(n - 60, n))
+    if n > 400:
+        middle = at[40:-60]; assert max(b - a for a, b in zip(middle, middle[1:])) < n / 10 and sum(b - a == 1 for a, b in zip(middle, middle[1:])) >= 60     # neighbors stay together
+    note = digestcover.note(items, shown); assert note['total'] == n and note['shown'] == 200 and len(note['pages_not_shown']) <= digestcover.RANGES_MAX
+    left = {x['page'] for x in items if x['obj'] not in set(at)}; assert all(any(a <= p <= b for a, b in note['pages_not_shown']) for p in left)
+
+# ---- captions
+def sib(text, tag='P', page=9): return {'tag': tag, 'style': tag, 'text': text, 'page': page}
+LONG = 'Figure 3.9. Two workers use a rope to scrape the earth off a pole before it is set in the ground beside the house'
+
+def test_a_caption_is_whole_and_other_text_is_short():
+    for tag in ('P', 'L', 'Caption'): assert captions.after(9, [sib(LONG, tag)])['next'] == {'style': tag, 'text': LONG}
+    body = captions.after(9, [sib(LONG[12:])])['next']; assert len(body['text']) == 80 and body['text'].endswith('…')
+    assert captions.after(9, []) == {'next': None}
+    cut = captions.after(9, [sib('Figure 1. ' + 'word ' * 200)])['next']; assert cut['cut'] and len(cut['text']) == captions.CAPTION_MAX
+
+def test_a_caption_runs_on_only_in_the_middle_of_a_sentence():
+    both = captions.after(9, [sib('Figure 2. The wall of the'), sib('old house.'), sib('next words of the text')])['next']
+    assert both == {'style': 'P', 'text': 'Figure 2. The wall of the old house.', 'parts': 2}
+    assert 'parts' not in captions.after(9, [sib('Figure 2. The wall of the'), sib('old house.', page=10)])['next']
+    assert 'parts' not in captions.after(9, [sib('Figure 2. The wall of the'), sib('Figure 3. A door.')])['next']
+
+def test_a_caption_after_several_figures_is_not_given_to_one():
+    out = captions.after(9, [sib('', 'Figure'), sib('', 'Figure'), sib(LONG)])
+    assert out['next'] == {'style': 'Figure', 'text': ''} and out['later_caption'] == {'style': 'P', 'text': LONG, 'figures_between': 2}
+    assert 'later_caption' not in captions.after(9, [sib('', 'Figure'), sib(LONG, page=10)]) and 'later_caption' not in captions.after(9, [sib('', 'Figure')] * 5 + [sib(LONG)])
+
+# ---- the PDF's own bookmarks
+def test_bookmarks_are_shown_only_when_they_nest():
+    flat = [(1, f'Chapter {i}', i) for i in range(1, 20)]
+    nested = [b for p in range(3) for b in [(1, f'Part {p}', 10 * p + 1)] + [(2, f'Chapter {p}{c}', 10 * p + c + 2) for c in range(3)]]
+    assert digestcover.bookmarks(flat) == ([], 19) and digestcover.bookmarks([]) == ([], 0)
+    assert digestcover.bookmarks(nested) == (nested, 12)
+
+def test_the_deepest_bookmarks_give_way_first():
+    deep = [b for p in range(8) for b in [(1, f'Part {p}', p), (2, f'Chapter {p}', p)] + [(3, f'Section {p}.{s}', p) for s in range(30)]]
+    shown, total = digestcover.bookmarks(deep)
+    assert total == 256 and len(shown) == 16 and {b[0] for b in shown} == {1, 2}
+    many = [b for p in range(60) for b in [(1, f'Letter {p}', p)] + [(2, f'Entry {p}.{s}', p) for s in range(9)]]
+    shown, total = digestcover.bookmarks(many)
+    assert total == 600 and len(shown) == digestcover.BOOKMARKS_MAX and {b[0] for b in shown} == {1, 2}

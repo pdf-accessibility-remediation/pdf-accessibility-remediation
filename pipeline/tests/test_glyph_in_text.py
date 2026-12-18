@@ -93,6 +93,10 @@ def test_audit_flags_glyph_in_text_and_records_existing_actual_text(tmp_path):
     assert by_obj[g_ref].get('actual_text') == 'ʻ'
     assert not by_obj[r_ref].get('glyph_in_text')
     assert 'glyph_in_text_format' in dg
+    full = json.load(open(out / 'fulltext.json'))                                    # #227: what a person needs to decide the symbol, never in the digest
+    (g,) = full['glyphs_in_text']
+    assert g['obj'] == g_ref and g['page'] == 1 and g['before'].endswith('Hawaiian word') and g['after'].startswith(' okina') and len(g['same_drawing']) == 10
+    assert 'same_drawing' not in json.dumps(dg)
 
 
 def test_workorder_check_rejects_actual_text_on_artifacted_figure():

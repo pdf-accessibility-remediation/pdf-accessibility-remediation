@@ -22,7 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
+from lib import captions, digestcover, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out; on scans: running heads, tables, photographs
 import pikepdf, pdfplumber, pypdfium2 as pdfium
+from PIL import Image
 
 SRC, OUT = sys.argv[1], sys.argv[2]
 RARE = 30            # styles with at most this many elements are listed one by one
@@ -112,7 +114,12 @@ def siblings(e):
     sib = info[par.objgen]['kids'] if par is not None else _ROOT['root']
     i = next(i for i, x in enumerate(sib) if x is e)
     return (sib[i - 1] if i > 0 else None), (sib[i + 1] if i + 1 < len(sib) else None)
-def brief(e): return None if e is None else {'style': e['style'], 'text': clip(text_of(e), 80)}
+def following(e, n):
+    """The next n elements under the same parent, as lib/captions.py reads them."""
+    nxt = siblings(e)[1]                                      # (siblings() also reads the root's children once)
+    if nxt is None: return []
+    sib = info[e['par'].objgen]['kids'] if e['par'] is not None else _ROOT['root']; i = next(i for i, x in enumerate(sib) if x is nxt)
+    return [{'tag': mapped(x['style']), 'style': x['style'], 'text': text_of(x), 'page': first_page(x)} for x in sib[i:i + n]]
 
 # ---- styles
 by_style = collections.OrderedDict()
@@ -216,11 +223,12 @@ for e in elems:
         ids = {(r[1], r[2]) for r in e['mcids'] if r[0] == pg}
         ims = [i for i in PL.pages[pg - 1].images if (i.get('mcs'), i.get('mcid')) in ids]
         if ims: box = [min(i['x0'] for i in ims), min(i['top'] for i in ims), max(i['x1'] for i in ims), max(i['bottom'] for i in ims)]
-    prv, nxt = siblings(e)
+    said = captions.after(pg, following(e, captions.FIGURES_MAX + 1 + captions.PARTS_MAX))       # #227: the caption whole, other text short
     f = {'obj': ref(e['el']), 'page': pg, 'label': labels.get(pg), 'alt': str(e['el'].get('/Alt', '')) if '/Alt' in e['el'] else None,
          'at_root': e['par'] is None, 'parent_style': info[e['par'].objgen]['style'] if e['par'] is not None else None,
          'single_run': len(e['mcids']) == 1 and not e['kids'],
-         'bbox_pt': [round(v) for v in box] if box else None, 'next': brief(nxt), 'image': None}
+         'bbox_pt': [round(v) for v in box] if box else None, 'next': said['next'], 'image': None,
+         **({'later_caption': said['later_caption']} if 'later_caption' in said else {})}
     if box and pg:
         f['area_pct'] = round(100 * vis_part(pg, *box) / max(vis_area(pg), 1), 1)        # share of the visible page
         name = f'p{pg:03d}_{e["el"].objgen[0]}.png'; px = crop(pg, box, name)
@@ -234,8 +242,19 @@ for e in elems:
         f['actual_text'] = at_val
     if box and pg and glyphtext.is_glyph_in_text(box, PL.pages[pg - 1].chars):   # #125: tiny glyph image inside running text
         f['glyph_in_text'] = True
+        before_, after_ = glyphtext.around(box, PL.pages[pg - 1].chars)         # #227: for a person, never sent: the word around it; same_drawing = the same picture, byte for byte
+        FULL.setdefault('glyphs_in_text', []).append({'obj': f['obj'], 'page': pg, 'label': f['label'], 'image': f['image'], 'before': before_, 'after': after_,
+                                                      'same_drawing': ims[0].get('print') if len(ims) == 1 else None})
     if pg in KEPT and (f.get('area_pct') or 0) >= 100 * keptscans.PAGE_SCAN_AREA:   # review 06: the page scan intake's picture test kept (a plate, a map, a photo page)
         f['kept_by_picture_test'] = dict(KEPT[pg])
+        if f['image']:                                     # #227: how many photographs the one scan holds, or that it looks like a page of text
+            pl_ = PL.pages[pg - 1]; cx_, ct_, cr_, cb_ = max(box[0], pl_.vis[0]), max(box[1], pl_.vis[1]), min(box[2], pl_.vis[2]), min(box[3], pl_.vis[3])
+            size_ = (cr_ - cx_, cb_ - ct_)                 # the crop's own corner and size (crop() above)
+            ws_ = [[w[0] - cx_, w[1] - ct_, w[2] - cx_, w[3] - ct_, *w[4:]] for w in scantables.page_words(pl_.chars, (cx_, ct_, cr_, cb_))]
+            with Image.open(os.path.join(OUT, f['image'])) as im_: seen_ = scanpics.photos(im_, ws_, *size_); left_ = scanpics.leftover(im_, ws_, *size_)
+            if len(seen_['boxes']) > 1:
+                f['photographs'] = {'count': len(seen_['boxes']), 'at': scanpics.where(seen_['boxes'], *size_), **({'other_areas': seen_['others']} if seen_['others'] else {})}
+            elif not seen_['boxes'] and left_ < scanpics.TEXT_PAGE and len(ws_) >= scantables.WORDS_MIN: f['looks_like_text'] = True
     figures.append(f)
 
 # ---- pages with no tags at all that hold a drawing (a full-page map, plate or cover): the executor wraps each
@@ -355,8 +374,12 @@ for e in elems:
             FULL['elements'][ref(e['el'])] = full(t)
             candidates.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)),
                                'text': clip(t, 90), 'size': size, 'bold': bold})
-candidates = sorted(candidates, key=lambda c: (-c['size'], c['page'] or 0))[:200]
-candidates.sort(key=lambda c: c['page'] or 0)
+all_candidates = sorted(candidates, key=lambda c: c['page'] or 0)
+if len(candidates) > 200:                       # #227: the 100 largest, then 100 of the others from the whole document
+    largest = {c['obj'] for c in sorted(candidates, key=lambda c: (-c['size'], c['page'] or 0))[:100]}
+    largest |= {c['obj'] for c in digestcover.cover([c for c in all_candidates if c['obj'] not in largest], 100)}
+    candidates = [c for c in all_candidates if c['obj'] in largest]
+else: candidates = all_candidates
 
 # ---- lists and tables, one by one, so false ones can be flattened
 def kids_mapped(e, t): return [k for k in e['kids'] if mapped(k['style']) == t]
@@ -371,7 +394,8 @@ for e in elems:
     lists.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'items': len(items),
                   'has_labels': any(kids_mapped(i, 'Lbl') for i in items),
                   'first_items': [clip(text_of(i), 70) for i in items[:2]], **({'flattened_by_rule': True} if rule else {})})
-tables = []; SHAPE_ROWS = 14
+settled = [l for l in lists if l.get('flattened_by_rule')]; open_lists = [l for l in lists if not l.get('flattened_by_rule')]   # #227
+tables = []; SHAPE_ROWS = 14; BREAK_ROWS = 24; text_rows = {}
 def rows_of(e):
     out = []
     for k in e['kids']:
@@ -394,11 +418,24 @@ for e in elems:
     # the rows that tell a table's shape: top, bottom, and any holding one thing (a title, a group label, a source note)
     def lone(r): return sum(1 for c in r['kids'] if text_of(c).strip()) <= 1
     shape = tablegrid.shape_rows(len(rows), {i for i, r in enumerate(rows) if lone(r)}, SHAPE_ROWS)   # the bottom rows always kept
+    # #227: what stands at each page break (column names printed again, a title "continued"), with the rows beside it
+    tr_ = text_rows[ref(e['el'])] = [[tablegrid.Text(text_of(c), max(1, tablecells.span(c['el'], '/ColSpan')), mapped(c['style']) == 'TH', first_page(c))
+                                      for c in r['kids'] if mapped(c['style']) in ('TD', 'TH')] for r in rows]
+    br_ = tablegrid.breaks(tr_); told = sorted({*br_['repeats'], *br_['titles']}); at_break = {x for i in (*br_['opens'], *told) for x in (i - 1, i, i + 1) if 0 <= x < len(rows)}
+    first_ = [i for i in told] + [i for i in sorted(at_break) if i not in told]; shape = sorted({*shape, *first_[:BREAK_ROWS]})
+    def told_of(i):
+        spans = [c.colspan for c in tr_[i]] if i in at_break and any(c.colspan > 1 for c in tr_[i]) else None
+        return {**({'opens_page': br_['opens'][i]} if i in br_['opens'] else {}), **({'repeats_row': br_['repeats'][i]} if i in br_['repeats'] else {}),
+                **({'continued_title': True} if i in br_['titles'] else {}), **({'spans': spans} if spans else {})}
     tables.append({'obj': ref(e['el']), 'page': first_page(e), 'label': labels.get(first_page(e)), 'pages': [ps[0], ps[-1]] if ps else None,
                    'rows': len(rows), 'cols': cols, 'header_cells': sum(1 for r in rows for c in r['kids'] if mapped(c['style']) == 'TH'),
                    'first_rows': [clip(' | '.join(text_of(c) for c in r['kids']), 100) for r in rows[:2]],
                    'row_shapes': [{'row': i, 'th': sum(1 for c in rows[i]['kids'] if mapped(c['style']) == 'TH'),
-                                   'text': clip(' | '.join(text_of(c) for c in rows[i]['kids']), 70)} for i in shape]})
+                                   'text': clip(' | '.join(text_of(c) for c in rows[i]['kids']), 70), **told_of(i)} for i in shape]})
+for t_, u_ in zip(tables, tables[1:]):                     # #227 (Virtual): a table that may carry on the one before it
+    own_title = next((x for x in u_['first_rows'][:1] if scantables.CAP.match(x) and not scantables.CONT.search(x)), None)
+    may = None if own_title else tablegrid.continues(text_rows[t_['obj']], text_rows[u_['obj']])
+    if may and may['names'] == 'none': u_['may_continue'] = {'obj': t_['obj'], 'column_names': 'not printed again'}   # printed again: it stands on its own
 
 # ---- content a screen reader never reaches: marked but not in the tree, or not marked at all
 owned = {pm for e in elems for pm in e['mcids']}
@@ -452,6 +489,20 @@ CJK_READ_SIDE = 2000            # a CJK page's (#119): dense characters need the
 CJK_READ_MIN = 20               # CJK characters a scanned page's OCR text needs before the page is read whole (#119)
 ocr_words, ocr_word_sheets, ocr_words_not_sent = [], [], 0
 is_scan = text_quality['producer_says_ocr'] or full_page_imgs > 0.5 * len(pages)
+
+# ---- printed tables and running heads on a scan, read from where its OCR words sit (#227; lib/scantables.py, lib/runheads.py).
+#      They only tell: nothing is tagged, retyped or hidden because of them. A page whose table is already tagged is left out.
+scan_tables, running_heads = [], []
+if is_scan:
+    page_words = {n: (scantables.page_words(p.chars, p.vis), p.height) for n, p in enumerate(PL.pages, 1)}
+    has_table = {n for t in tables if t['pages'] for n in range(t['pages'][0], t['pages'][1] + 1)}
+    scan_tables = scantables.book([(n, labels.get(n), scantables.find(ws, PL.pages[n - 1].width, h), h) for n, (ws, h) in page_words.items() if n not in has_table])
+    tops_ = runheads.without_numbers(runheads.top_lines(page_words)); running_heads = runheads.heads(tops_)
+    marks_ = runheads.mark(headings, tops_)
+    for h in headings:
+        if h['obj'] in marks_: h['running_head'] = marks_[h['obj']]
+# Note tags that hold nothing (#227): a book can carry a Note tag a reader hears nothing from, while its notes are plain paragraphs
+notes_ = [e for e in elems if mapped(e['style']) == 'Note']; empty_notes = [e for e in notes_ if not page_span(e) and not raw_text(e).strip()]
 if is_scan:
     forms = collections.OrderedDict()
     for pno, p in enumerate(PL.pages, 1):
@@ -513,12 +564,13 @@ try:                                             # #173: the pages intake's CJK 
 except (OSError, ValueError, AttributeError, TypeError): _stop = set()
 if is_scan:
     for pno, p in enumerate(PL.pages, 1):
-        share, foreign = pagereads.hawaiian_page([''.join(c['text'] for c in w) for w in ocrwords.words(p.chars, page_chars)])
-        hawaiian = share is not None and share >= pagereads.SHARE_MIN and (foreign or 0) < pagereads.FOREIGN_MAX   # the letter guard (review 08, H2): not Māori, Tongan …
+        choice = pagereads.page_choice(ocrwords.words(p.chars, page_chars)); share, foreign, hawaiian = choice['share'], choice['foreign'], choice['whole']   # the letter guard (review 08, H2): not Māori, Tongan …
         cjk_n = sum(1 for c in p.chars if c.get('mcid') is not None and cjkocr.CJK.match(c['text']))   # #119: CJK in the OCR text
         if cjk_n >= CJK_READ_MIN or (pno in _stop and cjk_n):
             page_reads.append({'page': pno, 'label': labels.get(pno), 'kind': 'cjk', 'cjk': cjk_n, **({'cjk_stop': True} if pno in _stop else {})})
         elif share is not None and (read_all or hawaiian): page_reads.append({'page': pno, 'label': labels.get(pno), 'kind': 'haw', 'share': round(share, 2), 'foreign': round(foreign or 0, 3)})
+        elif choice['passages']:                 # #227: a chant or a few lines of Hawaiian on a page of English: only those words may change (lib/pagereads.py)
+            page_reads.append({'page': pno, 'label': labels.get(pno), 'kind': 'haw', 'share': round(share or 0, 2), 'foreign': round(foreign or 0, 3), 'passages': choice['passages']})
     if page_reads:
         os.makedirs(os.path.join(OUT, 'page_reads'), exist_ok=True)
         for r in page_reads:
@@ -527,7 +579,7 @@ if is_scan:
             r['image'] = f'page_reads/page_{r["page"]:04d}.png'; im.save(os.path.join(OUT, r['image']), optimize=True); im.close()
 json.dump({'rule': f'every scanned page with {pagereads.WORDS_MIN}+ words of {pagereads.LONG}+ letters (PAGE_READS=all)' if read_all else
            f'scanned pages where at least {pagereads.SHARE_MIN:.0%} of the words of {pagereads.LONG}+ letters have Hawaiian shape, '
-           f'and under {pagereads.FOREIGN_MAX:.0%} of the words use a letter Hawaiian lacks; and scanned pages whose OCR text holds '
+           f'and under {pagereads.FOREIGN_MAX:.0%} of the words use a letter Hawaiian lacks; scanned pages with a passage of running Hawaiian (#227); and scanned pages whose OCR text holds '
            f'{CJK_READ_MIN}+ Chinese, Japanese or Korean characters, or any on a page intake\'s CJK stop named before a re-OCR in a CJK '
            f'language (kind cjk, #119, #173)',
            'pages': page_reads}, open(os.path.join(OUT, 'page_reads.json'), 'w'), ensure_ascii=False, indent=1)
@@ -571,6 +623,24 @@ for t in tables:                       # veraPDF names cells (TD, TH): tell the 
 low_resolution = [] if is_scan else lowres.flag(figures, fig_images)
 tables_sent = tables[:100] + [t for t in tables[100:] if t.get('pdfua_rules')]
 
+# what each long list shows and leaves out (#227; lib/digestcover.py): its limit is unchanged, the rest is counted, never silent
+headings_sent, lists_sent = digestcover.cover(headings, 400), digestcover.cover(open_lists, 200)
+def own_bookmarks():                                           # #227: the PDF's own nesting of parts, chapters and sections
+    out = []
+    for b in docs.get_toc(max_depth=6):
+        title = re.sub(r'\s+', ' ', (b.get_title() or '').replace('\x00', '')).strip(); to = b.get_dest(); pg = to.get_index() if to else None
+        if title: out.append((b.level + 1, title, None if pg is None else pg + 1))
+    return out
+bookmarks_sent, bookmarks_all = digestcover.bookmarks(own_bookmarks())
+left_out = {k: n for k, n in (('headings', digestcover.note(headings, headings_sent)), ('heading_candidates', digestcover.note(all_candidates, candidates)),
+                              ('lists', digestcover.note(open_lists, lists_sent)), ('tables', digestcover.note(tables, tables_sent))) if n}
+unseen = lambda items, sent: [x['obj'] for x in items if x['obj'] not in {y['obj'] for y in sent}]
+not_shown = {'settled_lists': [l['obj'] for l in settled], 'lists': unseen(open_lists, lists_sent), 'headings': unseen(headings, headings_sent),
+             'heading_candidates': unseen(all_candidates, candidates)}      # so lib/workorder_check.py knows an older answer's objects
+not_shown = {k: v for k, v in not_shown.items() if v}
+FULL['lists_not_shown'] = [{k: l[k] for k in ('obj', 'page', 'label', 'items', 'first_items')} for l in open_lists if l['obj'] not in {x['obj'] for x in lists_sent}]
+FULL['headings_not_shown'] = [{k: h[k] for k in ('obj', 'page', 'label', 'level', 'text')} for h in headings if h['obj'] not in {x['obj'] for x in headings_sent}]
+
 af = pdf.Root.get('/AcroForm')
 with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as meta: xmp_title = meta.get('dc:title')
 digest = {
@@ -591,18 +661,47 @@ digest = {
     'styles': styles,
     'elements': rare,
     'body_font_size': BODY,
-    'headings': headings[:400],
+    **({'left_out_format': 'the digest shows at most 400 headings, 200 heading candidates, 200 lists and 100 tables. For each list that is longer: how '
+                           'many there are, how many are shown (the first, the last, and groups spread over the pages between) and the PDF pages whose '
+                           'items are not shown. Decide only about what is shown; the report names these pages for a person by itself, so do not defer them',
+        'left_out': left_out} if left_out else {}),
+    **({'bookmarks_format': f'the PDF\'s own bookmarks as [level, title, PDF page], {len(bookmarks_sent)} of {bookmarks_all}. They show which chapters belong to which part '
+                            'and which sections to which chapter. A publisher or a tool made them, so check them against the printed contents: where the two '
+                            'agree that chapters stand under parts, the headings must nest the same way',
+        'bookmarks': [[v, clip(t, 80), p] for v, t, p in bookmarks_sent]} if bookmarks_sent else {}),
+    'headings': headings_sent,
+    **({'running_heads_format': 'scanned book: whole lines that come back at the top of nearby pages, their own page numbers left out. A heading marked '
+                                'running_head "likely" is such a line, not a heading of the text; "unclear" may be the real heading that the running '
+                                'head repeats. Nothing was changed because of the marks: decide each one from its page, its size and its neighbors',
+        'running_heads': running_heads} if running_heads else {}),
     'heading_candidates_format': 'body-tagged lines whose size or weight looks like a heading',
     'heading_candidates': candidates,
-    'lists_format': 'a list marked flattened_by_rule has one item whose label is not a list marker (a paragraph\'s first word or a year '
+    'lists_format': (f'the lists that need a decision. {len(settled)} more lists of one item whose label is not a list marker (a paragraph\'s first '
+                     'word or a year taken for a label) are not shown: the executor turns each into one paragraph by itself' if settled else
+                     'a list marked flattened_by_rule has one item whose label is not a list marker (a paragraph\'s first word or a year '
                     'taken for a label): the executor turns it into one paragraph by itself, so do not list it under flatten. To keep one '
-                    'as a real list, add {"obj": "…", "why": "…"} to "keep_lists"',
-    'lists': lists[:200],
+                    'as a real list, add {"obj": "…", "why": "…"} to "keep_lists"'),
+    'lists': lists_sent,
+    **({'not_shown_objects': not_shown} if any(not_shown.values()) else {}),    # local only, like low_resolution: never sent (decide.py)
+    **({'empty_notes_format': 'Note tags that hold no text and no content: a screen reader gets nothing from them. The printed notes, if any, are '
+                              'tagged some other way, so the book\'s notes are not done because Note tags exist',
+        'empty_notes': {'count': len(empty_notes), 'note_tags': len(notes_), 'styles': sorted({e['style'] for e in empty_notes}),
+                        'pages': sorted({p for e in empty_notes if (p := first_page(e))})[:20]}} if empty_notes else {}),
     'tables': tables_sent,
+    **({'scan_tables_format': 'scanned book: pages whose OCR words stand in rows and columns, and that have no Table tag. kind table = likely a printed '
+                              'table, unclear = tabular in part; why = what was seen; continues = what it may carry on. Read from positions only: rows, '
+                              'columns and headers are not known. The report lists every one for a person by itself, so do not defer them one by one',
+        'scan_tables': scan_tables} if scan_tables else {}),
     'figures': figures,
     **({'kept_page_scans_format': 'figures marked kept_by_picture_test are whole-page scans that intake kept because the image holds more than '
                                   'text (a plate, a map, a photo page): ink_outside_text is the share of the page inked outside the OCR text. '
                                   'Describe the picture; never copy the page\'s printed text into the alt text'} if any(f.get('kept_by_picture_test') for f in figures) else {}),
+    **({'photographs_format': 'a page scan that holds separate photographs: how many were found, where each stands, in reading order, and other_areas = '
+                              'printed areas that are not photographs or could not be told. The page is one Figure, so its one alt text must describe every '
+                              'photograph, in that order. Name a photograph from a caption only when the page shows which one the caption belongs to'}
+       if any(f.get('photographs') for f in figures) else {}),
+    **({'looks_like_text_format': 'a page scan marked looks_like_text has almost no ink outside its lines of text, so it is probably a page of text and not '
+                                  'a picture. Look at it and decide; nothing was hidden because of the mark'} if any(f.get('looks_like_text') for f in figures) else {}),
     **({'glyph_in_text_format': glyphtext.FORMAT_NOTE} if any(f.get('glyph_in_text') for f in figures) else {}),
     'page_figures_format': 'pages with no tags at all that hold a drawing (map, plate, cover); the executor wraps each whole page in one Figure. Its letters are labels, not body text. Write page_figures alt text from the page image.',
     'page_figures': page_figures,

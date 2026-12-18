@@ -6,16 +6,22 @@ Keeps the characters (only KEEP_KEYS), image boxes (with each image's stored pix
 page is released after reading, so a long book does not hold its full layout in memory. Import plumb_fix first, so
 each character carries the nearest enclosing MCID.
 """
+import hashlib
 import pdfplumber
 
 KEEP_KEYS = ('text', 'x0', 'x1', 'top', 'bottom', 'size', 'fontname', 'mcid', 'tag', 'upright', 'mcs')   # mcs: the run's stream (#166)
+def _print_of(i, small=18.0):
+    """A fingerprint of a tiny picture's own data (#227: the same symbol drawn in many places), None for a larger one: page scans are never read for it."""
+    if i['x1'] - i['x0'] > small or i['bottom'] - i['top'] > small: return None
+    try: return hashlib.sha1(i['stream'].get_data()).hexdigest()[:10]
+    except Exception: return None                      # a picture that can't be read: it stands alone
 class Page:
     def __init__(self, p):
         self.width, self.height = float(p.width), float(p.height)
         mb, cb = p.mediabox, p.cropbox                 # the visible area (CropBox), in the reader's top-left coordinates
         self.vis = (max(cb[0], mb[0]) - mb[0], mb[3] - min(cb[3], mb[3]), min(cb[2], mb[2]) - mb[0], mb[3] - max(cb[1], mb[1]))
         self.chars = [{k: c.get(k) for k in KEEP_KEYS} for c in p.chars]
-        self.images = [{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')} for i in p.images]
+        self.images = [{**{k: i.get(k) for k in ('x0', 'x1', 'top', 'bottom', 'mcid', 'tag', 'srcsize', 'mcs')}, 'print': _print_of(i)} for i in p.images]
 class Pages:
     def __init__(self, path):
         self.pages = []

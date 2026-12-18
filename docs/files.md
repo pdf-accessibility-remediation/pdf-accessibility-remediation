@@ -275,6 +275,11 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 |---|---|
 | `lib/tablegrid.py` | Who heads what in a table, from its cells' spans and the work order's reading of its rows; refuses a reading that doesn't fit, with a short code and the row (`Refused`, `CODES`, `check_leaving`). Used by `apply.py` and `lib/workorder_check.py`. No PDF here |
 | `lib/tablecells.py` | What a table cell is made of: its spans, whether it is empty, and what keeps a title or note row from leaving its table. One rule, used by `apply.py` and `audit.py` (#82) |
+| `lib/scantables.py` | Likely printed tables on a scanned page, from where its words stand, with the reasons (#227). `audit.py` lists them; nothing is tagged. See [What the audit tells the AI](digest.md) |
+| `lib/runheads.py` | Which tagged headings look like running heads, by the whole printed line and its repeats on nearby pages (#227). A mark only: no heading is changed by it |
+| `lib/digestcover.py` | What a long book's digest shows when a list is longer than its limit: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
+| `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
+| `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |
 | `lib/workorder_check.py` | The checks every work order goes through before `apply.py`: used by `decide.py` on the AI's reply, and by `review_workorder.py` on a reviewed order |
 | `lib/support.py` | Says whether the pipeline supports a PDF: PDF 2.0 and namespaced tags are not supported yet. `intake.py` stops such a PDF for a reviewer; `audit.py` and `apply.py` check again; `scan.py` reports it |
 | `lib/gaptext.py` | Text as a reader hears it: a space where the PDF has a gap but no space character (over 0.10 em and 2.5 × the line's typical gap; not where another tag's glyph fills the gap). Used for the digest and review.md, and for matching text rules; never changes the PDF |
