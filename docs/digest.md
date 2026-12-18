@@ -59,9 +59,11 @@ For some of these tables `lib/tablereview.py` reads the cells too, and the audit
 A table is offered only when:
 
 - intake recorded that the direction of the page's print was checked, and found nothing wrong with it;
-- it stands whole on one page, and isn't likely to be half of a table over two facing pages;
+- it stands whole on one page, isn't likely to be half of a table over two facing pages, and no more rows seem to follow below it;
 - every word in it belongs to exactly one cell, and no word beside or under it is left over;
-- no value or heading stands over several columns, except a heading whose reach is shown by a printed line under it;
+- no line is drawn between the words of a row, as in a diagram;
+- no value or heading stands over several columns or between two of them, except a heading whose reach is shown by a printed line under it;
+- the page shows where the title ends and the column names begin, and where the column names end: by a printed line, a wider space or the first row of numbers;
 - every column has a name and values, and every row has a name;
 - its words can be moved into a table without changing the reading order of the text around them.
 

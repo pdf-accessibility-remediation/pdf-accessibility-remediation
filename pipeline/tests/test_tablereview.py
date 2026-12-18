@@ -155,6 +155,18 @@ def test_half_of_a_table_over_facing_pages_is_not_offered(tmp_path):
     got = offer_of(sp.facing(str(tmp_path / 'a.pdf'))); assert got['offers'] == [] and {n['page'] for n in got['not_offered'] if 'facing pages' in n['why']} == {1, 2}      # two lines more on one side, and the scan a little higher
     got = offer_of(sp.facing(str(tmp_path / 'b.pdf'), step=15)); assert not any('facing pages' in n['why'] for n in got['not_offered'])                                      # rows that don't stand beside the other page's
 
+@pytest.mark.parametrize('case, head, row', [
+    ('title on the line', [['Town', 'Houses', 'Wells', 'Share']], None), ('name over two lines', [['Town', 'Houses', 'Wells', 'Share']], ['Puna and Makena', '55', '6', '1.1']),
+    ('name set in', [['Town', 'Houses', 'Wells', 'Share']], ['Puna Old Quarter', '55', '6', '1.1']), ('heading on two lines', [['', 'old 1990s', '2000s'], ['Town', 'Men', 'Women', 'Men', 'Women']], None)])
+def test_names_and_headings_broken_over_lines_are_read_as_one(tmp_path, case, head, row):
+    o, = offer_of(sp.odd(str(tmp_path / 'a.pdf'), case))['offers']; n = len(head); t = texts(o)
+    assert t[:n] == head and o['header_rows'] == n and len(t) == n + len(sp.ROWS) + bool(row) and (row is None or t[n + 2] == row)
+
+@pytest.mark.parametrize('case, why', [('value between two', 'stands between two columns'), ('two values in one', 'may belong to two columns'), ('rows after a gap', 'more rows may follow'), ('lines between words', 'may be a diagram'),
+    ('heading left above', 'stands above its first line'), ('title beside', 'words beside the table'), ('title without a line', 'title could not be told')])
+def test_what_stands_close_to_a_table_keeps_it_on_the_manual_list(tmp_path, case, why):
+    got = offer_of(sp.odd(str(tmp_path / 'a.pdf'), case)); assert not got['offers'] and why in got['not_offered'][0]['why'], got['not_offered']
+
 def test_looking_whether_a_table_can_be_built_changes_nothing(tmp_path):
     path = sp.plain(str(tmp_path / 'a.pdf')); (o,) = offer_of(path)['offers']
     with pikepdf.open(path) as pdf:

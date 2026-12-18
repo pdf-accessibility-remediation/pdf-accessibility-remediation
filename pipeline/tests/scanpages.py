@@ -3,7 +3,7 @@ auto-tagger leaves a scan. Invented words only. One small function per case; eac
 
     plain(path) · levels(path) · wrapped(path) · spanning(path) · missing_column(path) · cut_off(path) · repeated(path) · in_form(path) ·
     corrected(path) · in_list(path) · beside_prose(path) · long(path) · two_pages(path) ·
-    facing(path, step)
+    facing(path, step) · odd(path, case)
 """
 import hashlib, json, os
 import pikepdf
@@ -91,6 +91,25 @@ def facing(path, step=12):
     rows = [('Men', '', '', ''), *ROWS, ('Women', '', '', ''), *ROWS]; right = [r[1:] for r in rows if r[1]]; ys = [12 * i for i, r in enumerate(rows) if r[1]] if step == 12 else [step * i for i in range(12)]
     left = [words(110, (40, 'Table 3. Houses and wells'))] + [words(134, *zip(XS, HEAD))] + grid(152, rows)
     return pdf(path, [(left, frame(134, 14)), ([words(131, *zip(XS[1:], ('1990', '2000', '2010')))] + [words(149 + y, *zip(XS[1:], r)) for y, r in zip(ys, right)], [(127, 150, 325), (144, 150, 325), (152 + ys[-1] + 12, 150, 325)])])
+
+def odd(path, case):
+    """One page for each thing a first reading got wrong on real scans: what stands close to a table, or how its names and headings are broken."""
+    rows, head, over, xs, top, rules, extra = list(ROWS), [HEAD], [], XS, 134, None, []
+    if case == 'title on the line': over = [words(110, (40, 'Table 3. Houses and wells')), words(122, (160, 'in summer'))]; rules = [(130, 36, 325), (147, 36, 325), (227, 36, 325)]
+    if case == 'name over two lines': rows[2:2] = [('Puna and', '', '', ''), ('Makena', '55', '6', '1.1')]
+    if case == 'name set in': rows[2:2] = [('Puna', '55', '6', '1.1'), ('', '', '', '')]; extra = [words(top + 18 + 36, (52, 'Old Quarter'))]
+    if case == 'value between two': rows[2:2] = [('Puna', '', '', '1.1')]; extra = [words(top + 18 + 24, (199, '58'))]
+    if case == 'two values in one': rows[2:2] = [('Puna', '', '6-', '1.1')]
+    if case == 'rows after a gap': rules = [(130, 36, 325), (147, 36, 325), (352, 36, 325)]; extra = [words(240 + 12 * i, (40, t)) for i, t in enumerate(('Above', 'Below', 'Beside', 'Under', 'Over'))] + grid(310, [('Puna', '55', '6', '1.1'), ('Makena', '31', '4', '0.8')])
+    if case == 'lines between words': rules = frame(top, 6) + [(top + 22 + 12 * i, 70, 155) for i in range(5)]
+    if case == 'heading left above': over = [words(112, (170, 'Counted by the school'))]; rules = [(108, 36, 325), (125, 150, 325), (147, 36, 325), (227, 36, 325)]
+    if case == 'title beside': over = [words(122, (4, 'THE'))]; head = [HEAD]; extra = [words(top, (8, 'TOWNS'))]
+    if case == 'title without a line': over = [[(220, 122, 'Exhibit'), (247, 122, '4')]]; rules = [(147, 36, 325), (227, 36, 325)]
+    if case == 'heading on two lines':
+        xs = (40, 150, 200, 260, 310); rows = [(a, b, c, b, d) for a, b, c, d in ROWS]; head = [('Town', 'Men', 'Women', 'Men', 'Women')]
+        over = [words(108, (150, 'old')), words(120, (165, '1990s'), (275, '2000s'))]; rules = [(104, 36, 345), (130.5, 148, 226), (130.5, 258, 336), (147, 36, 345), (228, 36, 345)]
+    lines = over + [words(top + 12 * i, *zip(xs, h)) for i, h in enumerate(head)] + [l for l in grid(152, rows, xs) if l] + extra
+    return pdf(path, [(prose(20, 4) + [words(84, (40, 'Table 3. Houses and wells'))] + sorted(lines, key=lambda l: l[0][1]) + prose(380, 3), rules or frame(top, len(rows)))])
 
 def intake(path, checked=True, **sideways):
     """The record intake writes beside its result. checked: its look at the print's direction ran. sideways: what it found (pages={'1': {…}}, unclear=[1], …)."""

@@ -71,16 +71,31 @@ def read(r, W, ruled, page_h):
     lines = [[[of[id(s)] for s in ids if id(s) in of] for ids in row] for row in r['ids']]; G = r['grid']
     if any(w[3] - w[1] > 1.6 * (w[2] - w[0]) and sum(c.isalnum() for c in w[4]) > 2 for w in W if y0 < mid(w)[1] < y1): raise _Not('some of its words do not run from left to right')
     # ---- the frame: what the table's own rules say, and whether words were left out
-    full = sorted(a for a in (ruled or []) if min(a[2], x1) - max(a[1], x0) > .8 * tw); part = [a for a in (ruled or []) if a not in full and a[2] - a[1] > .05 * tw]
+    full = sorted(a for a in (ruled or []) if min(a[2], x1) - max(a[1], x0) > .8 * tw and a[1] < C[0][1]); part = [a for a in (ruled or []) if a not in full and a[2] - a[1] > .05 * tw]
     end = next((a[0] for a in full if a[0] > Y[-1]), None); top = next((a[0] for a in reversed(full) if a[0] < Y[0]), None)
     if end is not None and end - Y[-1] > 6 * H: end = None
     if end is None: notes.append('No printed line closes the table. Check that its last row is the last one on the page.')
+    cut = next((i for i in range(1, min(HEAD_MAX, len(Y) - 1)) if any(Y[i - 1] < a[0] < Y[i] for a in full)), 0)      # a full printed line among its first lines, with another one under it: what stands over the first is the title
+    if cut and not any(Y[0] - 2 * pitch < a[0] < Y[0] for a in full) and any(Y[cut] < a[0] < Y[min(cut + HEAD_MAX, len(Y) - 1)] for a in full):
+        if any(len(_pieces([w for c in row for w in c], H)) != 1 for row in lines[:cut]): raise _Not('it can\'t be told whether the words over its first printed line name columns')
+        lines, Y, G = lines[cut:], Y[cut:], G[cut:]; top = next(a[0] for a in reversed(full) if a[0] < Y[0])
+        if len(G) < 3: raise _Not('fewer than two rows of values were found')
+    bare = lambda a: a[2] - a[1] - sum(max(0, min(a[2], w[2]) - max(a[1], w[0])) for w in W if w[1] - 1 < a[0] < w[3] + 1)       # how much of a printed line runs over empty paper (a stroke of bold type lies on its word)
+    if any(abs(a[0] - y) < .35 * H and bare(a) > 3 * H for a in ruled or [] for y in Y): raise _Not('lines are drawn between its words, so it may be a diagram')
+    over_ = [a[0] for a in full if a[0] < Y[0]]; roof = max((y for y in over_ if top - y > 1.2 * H), default=None)       # a printed line above the one that stands over the first line
+    if any((top if top is not None else Y[0] - 5 * pitch) + 2 < a[0] < Y[0] - .5 * H and sum(a[1] - 3 < sum(c) / 2 < a[2] + 3 for c in C) > 1 for a in part) or (
+            roof is not None and Y[0] - roof < 6 * pitch and min((w[0] for w in W if roof < mid(w)[1] < top and w[2] > x0 and w[0] < x1), default=x0) > C[0][1]): raise _Not('a heading over some columns stands above its first line')
     used = {id(w) for row in lines for c in row for w in c}
     in_band = lambda w: Y[0] - .7 * H < mid(w)[1] < (end if end is not None else Y[-1] + .7 * H)
     beside = [w for w in W if id(w) not in used and in_band(w) and x0 - .25 * tw < mid(w)[0] < x1 + .25 * tw]
     if beside: raise _Not('words beside or between its rows could not be given to a cell')
     under = [w for w in W if id(w) not in used and end is None and Y[-1] + .5 * H < mid(w)[1] < Y[-1] + 1.7 * pitch and w[2] > x0 and w[0] < x1]
     if len(_pieces(under, H)) > 1: raise _Not('more rows may follow the last one that could be read')
+    after = next((a[0] for a in full if a[0] > Y[-1]), None)                  # the next full printed line below, however far: rows before it belong to the table
+    low = collections.defaultdict(list)
+    for w in W:
+        if id(w) not in used and after is not None and Y[-1] + .5 * H < mid(w)[1] < after and w[2] > x0 and w[0] < x1: low[round(mid(w)[1] / (.5 * pitch))].append(w)
+    if end is None and any(min(w[0] for w in v) > C[0][1] for v in low.values()) or any(isnum(p[2]) and any(a < (p[0] + p[1]) / 2 < b for a, b in C[1:]) for v in low.values() for p in _pieces(v, H)[1:]): raise _Not('more rows may follow the last one that could be read')
     caption = letters(r.get('caption') or '')
     above = collections.defaultdict(list)
     for w in W:
@@ -95,11 +110,13 @@ def read(r, W, ruled, page_h):
     data = lambda g: any(g[k] for k in num) and sum(isnum(g[k]) and not year(g[k]) for k in num) >= max(1, .5 * sum(bool(g[k]) for k in num))
     head = next((i for i, g in enumerate(G) if data(g)), None) if num else None
     if head is None:                               # no column of numbers: the first lines set apart by a wider space, or by a printed line
-        head = next((i for i in range(1, min(HEAD_MAX, len(G))) if any(Y[i - 1] < a[0] < Y[i] for a in full) or Y[i] - Y[i - 1] > 1.45 * pitch), 1)
+        head = next((i for i in range(1, min(HEAD_MAX, len(G))) if any(Y[i - 1] < a[0] < Y[i] for a in full) or Y[i] - Y[i - 1] > 1.45 * pitch), None)
+        if head is None: raise _Not('it can\'t be told whether its first line names the columns')
         notes.append('The header was read from the spacing only. Check where it ends.')
     while head > 1 and sum(map(bool, G[head - 1])) == 1 and G[head - 1][0]: head -= 1          # a label alone just above the data is no header line
     if head == 0: raise _Not('no line with column names was found')
     if head > 6: raise _Not('too many lines stand above its first row of values')
+    if any(mid(w)[0] < min((v[0] for row in lines[head:] for v in row[0]), default=-1) - .5 * H for row in lines[:head] for w in row[0]): raise _Not('words beside the table stand among its column names')
     cells = []                                     # per printed line: {column: (words, columns it reaches over)}
     for i, row in enumerate(lines):
         P = _pieces([w for c in row for w in c], H); at = {}
@@ -107,28 +124,37 @@ def read(r, W, ruled, page_h):
             over = [k for k, (p, q) in enumerate(C) if min(b, q) - max(a, p) > 1]; k = own(a, b); m = (a + b) / 2; reach = None
             if i < head:
                 line = next((s for s in part if Y[i] < s[0] < (Y[i + 1] if i + 1 < len(Y) else y1) and s[1] - 3 < m < s[2] + 3), None)      # the printed line under a heading says how far it reaches
-                cov = [j for j, c in enumerate(C) if line and line[1] - 3 < sum(c) / 2 < line[2] + 3]
+                cov = [j for j, c in enumerate(C) if line and i + 1 < head and line[1] - 3 < sum(c) / 2 < line[2] + 3]
                 if len(cov) > 1: k, reach = cov[0], len(cov)
                 elif len(over) > 1: raise _Not('a heading stands over several columns, and no printed line shows how far it reaches')
                 elif i + 1 < head and abs(m - sum(C[k]) / 2) > .5 * (C[k][1] - C[k][0]) + .6 * H and k: raise _Not('a heading may stand over several columns')
             elif len(over) > 1: raise _Not(f'a value stands across two columns in printed line {i + 1}')
             if k in at: raise _Not(f'two separate pieces of text share a column in printed line {i + 1}')
             at[k] = (ws, reach or 1)
+        if i < head and any(abs(mid(a)[1] - mid(b)[1]) > .6 * H for ws, _ in at.values() for a in ws for b in ws if sum(map(str.isalpha, a[4])) > 1 < sum(map(str.isalpha, b[4]))): raise _Not('the words of a column name may be in the wrong order')
         taken = [j for k, (_, c) in at.items() for j in range(k, k + c)]
         if len(taken) != len(set(taken)): raise _Not('two headings reach over the same column')
         cells.append(at)
+    for i, at in enumerate(cells[head:], head):    # a value set between two columns, with nothing in the other one, may belong to both
+        for k, (ws, _) in at.items():
+            m = (min(w[0] for w in ws) + max(w[2] for w in ws)) / 2; other = [c for j, c in enumerate(cells[head:], head) if j != i and k in c]
+            if k and len(other) > 1 and (k - 1 not in at and k > 1 and m < min(min(w[0] for w in c[k][0]) for c in other) or k + 1 < n and k + 1 not in at and m > max(max(w[2] for w in c[k][0]) for c in other)): raise _Not(f'a value stands between two columns in printed line {i + 1}')
     # ---- printed lines -> rows
     level = []                                     # a header line with a heading over several columns is a row of its own; the others join
     for i in range(head):
         spans = any(c > 1 for _, c in cells[i].values())
         if level and not spans and not level[-1][1]: level[-1][0].append(i)
         else: level.append(([i], spans))
-    groups = [g for g, _ in level]; nh = len(groups); joined = set()
+    open_ = lambda a, b: re.search(r'(^|\s)(and|or|of|the|in|by|for|to|with|from|per|at|on|a|an)$', a.rstrip(), re.I) is not None or b.rstrip()[-1:] == ':' != a.rstrip()[-1:]       # a name that can't end there
+    groups = [g for g, _ in level]; nh = len(groups); joined = set(); left = lambda i: min((w[0] for w in lines[i][0]), default=None)
     for i in range(head, len(G)):
         g = G[i]; prev = groups[-1] if len(groups) > nh else None; last = G[prev[-1]] if prev else None; near = prev and Y[i] - Y[i - 1] <= 1.35 * pitch
         on = lambda k: g[k][:1].islower() or g[k][:1] in '(&' or (last[k] or '').rstrip()[-1:] in ('-', ',')       # the words themselves carry on
         filled = [k for k in range(n) if g[k]]
         if near and filled and not g[0] and not any(isnum(g[k]) for k in filled) and all(any(G[x][k] for x in prev) and on(k) for k in filled): prev.append(i); joined.add(len(groups) - 1)
+        elif (near and filled == [0] and last[0] and any(last[1:]) and len(prev) == 1 and left(i) - left(prev[0]) > .6 * H and g[0].rstrip()[-1:] != ':'
+              and (i + 1 == len(G) or not G[i + 1][0] or left(i + 1) < left(i) - .4 * H)): prev.append(i); joined.add(len(groups) - 1)      # the rest of a name, set in under its first line, with nothing else set in below it
+        elif prev and Y[i] - Y[i - 1] <= 1.6 * pitch and g[0] and last[0] and not any(any(G[x][1:]) for x in prev) and open_(last[0], g[0] if filled == [0] else ''): prev.append(i); joined.add(len(groups) - 1)
         elif near and g[0] and on(0) and (filled == [0] or last[0] and not any(any(G[x][1:]) for x in prev)): prev.append(i); joined.add(len(groups) - 1)      # a row name over two lines
         else: groups.append([i])
     rows = []
@@ -142,6 +168,22 @@ def read(r, W, ruled, page_h):
             elif j >= nh and k in num and ws and not isnum(c['text']): c['uncertain'] = 'Letters stand here in a column of numbers.'
             row.append(c); k += span
         rows.append(row)
+    # ---- one name printed on several lines of the header is one cell, unless a printed line parts it
+    parted = lambda a, b, k: any(a[3] - 2 < s[0] < b[1] + 2 and s[1] - 3 < sum(C[k]) / 2 < s[2] + 3 for s in ruled or [])
+    for k in range(n):
+        low = None
+        for j in range(nh - 1, -1, -1):
+            c = next(c for c in rows[j] if c['col'] <= k < c['col'] + c['colspan'])
+            if not c['text'] or c is low: continue
+            if c['colspan'] > 1: low = c; continue           # a heading over several columns may itself stand on two lines
+            if low is not None and not parted(c['bbox'], low['bbox'], k):
+                a, b = c['bbox'], low['bbox']; low.update(text=c['text'] + ' ' + low['text'], runs=c['runs'] + [m for m in low['runs'] if m not in c['runs']], bbox=[min(a[0], b[0]), min(a[1], b[1]), max(a[2], b[2]), max(a[3], b[3])])
+                c.update(text='', runs=[], bbox=None)
+            else: low = c
+    for j in range(nh - 2, -1, -1):
+        if not any(c['text'] for c in rows[j]): del rows[j]; groups[j:j + 2] = [groups[j] + groups[j + 1]]; nh -= 1; joined = {x - 1 for x in joined}
+    if any(not any(x['text'] for row in rows[j + 1:nh] for x in row if x['col'] <= k < x['col'] + x['colspan']) for j in range(nh) for c in rows[j] if c['colspan'] > 1 for k in range(c['col'], c['col'] + c['colspan'])):
+        raise _Not('a heading stands over several columns, and some of them have no name under it')
     text = [[c['text'] for c in row] for row in rows]; body = text[nh:]
     if len(body) < 2: raise _Not('fewer than two rows of values were found')
     for j, row in enumerate(text[nh:], nh):
@@ -149,6 +191,7 @@ def read(r, W, ruled, page_h):
         if len(filled) == 1 and filled[0]: raise _Not(f'a value stands alone in row {j + 1}, so it may belong to several rows')
         if filled == [0]: rows[j][0]['uncertain'] = 'This row has a name and no values. It may be a heading for the rows under it.'
     # ---- what a right reading never shows
+    if any(k in num and re.fullmatch(r'\d[\d,.]*\s*[-–—]', t[k].strip()) and not all(t[1:]) for t in body for k in range(1, n)): raise _Not('a value may belong to two columns')
     if any(not t[0] and sum(map(bool, t)) > 1 for t in body): raise _Not('some rows have no name in the first column, so it can\'t be told which rows a name belongs to')
     for k in range(1, n):                          # a text printed beside several rows, cut into one piece a row
         if k not in num and sum(bool(b[k]) and bool(a[k]) and (b[k][:1].islower() or a[k].rstrip()[-1:] in ',;-') for a, b in zip(body, body[1:])) >= 2: raise _Not(f'a text in column {k + 1} seems to run on over several rows')
@@ -161,6 +204,7 @@ def read(r, W, ruled, page_h):
         if not c: raise _Not(f'column {k + 1} has no values')
     names = [' '.join(c['text'] for row in rows[:nh] for c in row if c['col'] <= k < c['col'] + c['colspan'] and c['text']) for k in range(n)]
     if any(re.search(r'\$ ?\d|\b\d{2,3}(,\d{3})+\b', t) for t in names): raise _Not('its header line holds values')
+    if any(re.search(r'\b(table|exhibit|figure|chart)\s+[\dIVX]+', t, re.I) for t in names): raise _Not('its title could not be told from its column names')
     missing = [k for k in range(1, n) if not names[k]]
     if missing: raise _Not(f'column {missing[0] + 1} has no name in the header')
     if any(sum(bool(t) and letters(t) == letters(names[k]) for k, t in enumerate(row)) >= 2 for row in body): raise _Not('its column names stand again among the rows')
@@ -231,7 +275,7 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
                     if any(x.get('continues', {}).get('page') == p for x in by.get(p + 1, [])) and k == len(es) - 1 or R[k]['continued']: raise _Not('it may go on over another page')
                     if _half(R[k], [q for z in (p - 1, p + 1) if z in found for q in found[z][2]]): raise _Not('it may be one half of a table over two facing pages')
                     if im is None: im = doc[p - 1].render(scale=DPI / 72).to_pil().convert('L')
-                    vx, vt = pg.vis[0], pg.vis[1]; x0, y0, x1, y1 = R[k]['bbox']; H = R[k]['H']; box = (x0 - vx, max(0, y0 - 5 * H - vt), x1 - vx, y1 + 6 * H - vt)
+                    vx, vt = pg.vis[0], pg.vis[1]; x0, y0, x1, y1 = R[k]['bbox']; H = R[k]['H']; box = (x0 - vx, max(0, y0 - 5 * H - vt), x1 - vx, y1 + 40 * H - vt)
                     ruled = [(y + vt, a + vx, b + vx) for y, a, b in rules(im, DPI / 72, box)]; got = read(R[k], W, ruled, pg.height)
                 except _Not as why: out['not_offered'].append({'page': p, 'why': str(why)}); continue
                 n = 1 + sum(o['page'] == p for o in out['offers']); name = f'table_p{p:03d}_{n}.png'
