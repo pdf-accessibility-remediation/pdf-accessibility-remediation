@@ -124,6 +124,17 @@ def test_two_weaker_pages_do_not_end_the_run_whichever_search_read_them():
     assert not hits({41: WEAK, 42: few}, glossary=(41, 42), layer=range(1, 101))[0]              # no confirmed page: no stop
 
 
+def test_several_weak_pages_stop_the_book_together_and_three_do_not():
+    h, by, rec, _ = hits({p: WEAK for p in (20, 40, 60)}, glossary=(20, 40, 60), layer=range(1, 101)); assert not h and rec['possible']['pages'] == [20, 40, 60] and 'possible_together' not in rec
+    few = dict(WEAK, n60=12, d60=11)
+    h, by, rec, _ = hits({**{p: WEAK for p in (20, 40, 60, 80)}, 21: few}, glossary=(20, 40, 60, 80), layer=range(1, 101))
+    assert sorted(h) == [20, 21, 40, 60, 80] and rec['possible_together'] == [20, 40, 60, 80] and 'possible' not in rec       # and the pages beside them are read
+    assert by[20] == 'glossary page' and by[21] == 'next to a page found'
+    h, _, rec, _ = hits({20: STRONG, **{p: WEAK for p in (40, 60, 80, 90)}}, glossary=(20, 40, 60, 80, 90), layer=range(1, 101))
+    assert sorted(h) == [20] and rec['possible']['pages'] == [40, 60, 80, 90]                # a strong page stops it already: the weak ones stay a notice
+    h, _, rec, _ = hits({p: WEAK for p in (20, 40, 60, 80)}, glossary=(20, 40, 60, 80), keep=(20,), layer=range(1, 101)); assert not h                  # a person's Keep is not asked again
+
+
 def test_handwritten_english_does_not_carry_the_run_away():
     noise = dict(NOTHING, cn=28, cd=15, n60=82, d60=17); maybe = dict(noise, cn=34, n60=131, d60=34)           # many uncertain characters, few different ones
     assert intake.cjk_page(maybe['n60'], maybe['d60']) and not intake.cjk_page_strong(maybe)

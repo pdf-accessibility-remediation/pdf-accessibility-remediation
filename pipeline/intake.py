@@ -177,6 +177,8 @@ CJK_NEAR_MAX = 60                          # #227: pages read around the pages f
 CJK_NEAR_DISTINCT, CJK_NEAR_SHARE = 7, 0.60  #   next to a page found, a weaker page continues the run: 7+ different characters that are 60%+ of those
                                            #   read, or 10+ clear ones (CJK_PROBE_MIN) that are. On 22 books: 125 pages named, 5 of them wrong. Without
                                            #   the share, handwritten English carried one run over 33 pages
+CJK_POSSIBLE_STOP = 4                      # #227: this many 'possible' pages in one book stop it as a strong one does. A book that prints handwritten
+                                           #   characters through its chapters had 7 and no strong one; none of 84 other books had more than 2
 CJK_STOP_IMAGES = 8                        # review 06 H1: page images written for the run page's question (60 dpi, _intake/cjk_page_N.png)
 SCAN_TEXT_INK = 0.01                       # #128: a whole-page scan under OCR text becomes decoration only when ink outside the
 SCAN_INK_DPI, SCAN_INK_GRAY, SCAN_INK_PAD = 100, 200, 3   # text boxes is 1% of the page or less (100 dpi, gray < 200, boxes
@@ -982,6 +984,7 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
     each new one found (up to CJK_NEAR_MAX): a glossary runs on past its heading, and a person asked to keep or read again should
     be shown all of it. Next to a page found, a weaker reading is enough (goes_on): a handwritten glossary had two such pages, and
     eight more behind them. A book with nothing found reads no page more, so this can't cause a stop.
+    CJK_POSSIBLE_STOP or more 'possible' pages and no strong one: all of them are hits too (possible_together names them).
     Each loop's pages are listed before it starts: keep, and the earlier loops' hits, don't change while a loop runs.
     Returns ({page: (n, nd)}, {page: 'sample page' | 'picture-like page' | 'glossary page' | 'page with unread marks'}, record)."""
     scr = {}                                     # page -> the script read (review 08 §3 C), for the stop's pages
@@ -1036,9 +1039,11 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
             if tier == 'strong': hit[i] = pair; by_[i] = 'page with unread marks'
             elif tier == 'possible': weak_.append(i)
         rec_.update({'marks_pages': len(mk), 'marks_checked': checked, 'marks_seconds': round(time.time() - t5, 1), **({'marks_weak': weak_} if weak_ else {})})
+    if pictures is not None and not hit and len(poss) >= CJK_POSSIBLE_STOP:                   # #227: weak on each page, but on too many to be chance
+        rec_['possible_together'] = sorted(poss); hit.update(poss); by_.update(poss_by); poss.clear(); poss_by.clear()
     if pictures is not None and hit:
         t6 = time.time(); checked = 0
-        go = set(hit)                            # the pages a run goes on from; a 'possible' page beside it is named, and the run ends there
+        go = {i for i in hit if goes_on(vals[i])}                           # the pages a run goes on from; a 'possible' page beside it is named, and the run ends there
         def near():                              # the pages next to the run still to read, after taking in those already read that belong to it
             while True:
                 by_run = sorted({p + d for p in hit if p in go for d in (-2, -1, 1, 2)} & set(layer) - set(keep) - set(hit))
@@ -2214,6 +2219,9 @@ def main():
             if latin_ and not have and not settings['REOCR']:   # #227: nothing was looked at, which is never a pass
                 flag('OCR layer: CJK not checked', f'none of the Tesseract packs {CJK_PROBE_LANGS} is installed: Chinese, Japanese or Korean '
                      'text that the existing OCR text lacks cannot be detected (brew install tesseract-lang)')
+            elif latin_ and not settings['REOCR'] and len(have) < len(CJK_PROBE_LANGS.split('+')):   # some packs: the others' text can be missed
+                flag('OCR layer: CJK not checked', f'the Tesseract packs {"+".join(l for l in CJK_PROBE_LANGS.split("+") if l not in have)} are not installed: '
+                     'text in those languages that the existing OCR text lacks may not be detected (brew install tesseract-lang)')
             if have and latin_:
                 def olc_img(i):
                     img = os.path.join(tmp, f'olc{i}.png'); render(doc, i - 1, OCR_DPI, img); return img
@@ -2239,7 +2247,9 @@ def main():
                         for k in sorted(hit)[:CJK_STOP_IMAGES]:
                             try: render(doc, k - 1, 60, os.path.join(OUTD, f'cjk_page_{k}.png'))
                             except Exception: pass
+                    weak_n = len(ol['cjk_probe'].get('possible_together') or [])
                     flag('OCR layer: CJK missing', 'The page images show Chinese, Japanese or Korean text that the existing OCR text lacks, '
+                         + (f'(the signal is weak on each page, but {weak_n} pages of this PDF have it) ' if weak_n else '') +
                          'so these pages would reach the AI as pictures of text' + ('. The text was read again (REOCR=1)' if settings['REOCR'] else
                          ': the run stopped. Run it again with REOCR=1 and OCR_LANG naming the language (e.g. chi_tra+eng, jpn+eng, kor+eng), '
                          'or, where a page holds no such text (a map, a chart), with KEEP_CJK_PAGES naming the pages; in the app, choose under '
