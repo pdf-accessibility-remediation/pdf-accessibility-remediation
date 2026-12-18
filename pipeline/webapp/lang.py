@@ -158,7 +158,7 @@ def reocr_stopped(R, ij):
     return any(f.get('what') == 'OCR layer: CJK missing' for f in ij.get('flags') or [])   # review 08 C6: a batch's PDF too, on its row
 
 FOUND_WHERE = {'picture-like page': 'on a page that looks like a picture', 'glossary page': 'in or next to a glossary or a list of names',
-               'page with unread marks': 'on a page whose existing text leaves out many printed marks'}   # intake's found_by, in plain words (#227)
+               'next to a page found': 'next to another page found', 'page with unread marks': 'on a page whose existing text leaves out many printed marks'}   # intake's found_by, in plain words (#227)
 
 def cjk_found(R, ij):
     """The pages intake's CJK check stopped on, for the stopped question: [{page, characters, different, where, script, image}]

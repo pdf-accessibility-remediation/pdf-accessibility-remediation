@@ -10,12 +10,12 @@ WEAK = dict(STRONG, cn=0, cd=0, ln2=0, n60=12, d60=11)
 NOTHING = dict(WEAK, n60=0, d60=0)
 
 
-def hits(values, pick=(1, 2, 3), pictures=(5,), keep=(), glossary=(), marks=(), reocr=False):
+def hits(values, pick=(1, 2, 3), pictures=(5,), keep=(), glossary=(), marks=(), reocr=False, layer=()):
     seen = []
     def probe(pages):
         for i in pages: seen.append(i); yield i, values.get(i, NOTHING)
     h, by, rec = intake.layer_cjk_hits(list(pick), None if reocr else lambda: list(pictures), set(keep), None, probe,
-                                       glossary=lambda: list(glossary), marks=lambda: list(marks))
+                                       glossary=lambda: list(glossary), marks=lambda: list(marks), layer=layer)
     return h, by, rec, seen
 
 
@@ -103,3 +103,27 @@ def test_every_page_of_both_signals_is_read_so_one_keep_covers_them_all():
 def test_reocr_reads_the_sample_pages_only_as_before():
     h, _, rec, seen = hits({31: STRONG, 41: STRONG}, glossary=(31,), marks=(41,), reocr=True)
     assert not h and seen == [1, 2, 3] and not any(k.startswith(('glossary', 'marks', 'picture')) for k in rec)
+
+
+# ------------------------------------------------------------------ a page found leads to the rest of its run
+def test_the_run_is_followed_both_ways_past_one_gap_and_stops_at_its_ends():
+    book = range(1, 101); v = {p: STRONG for p in (38, 39, 40, 42, 43, 44, 45)}; v[47] = WEAK      # 41 is a picture between two pages of characters
+    h, by, rec, seen = hits(v, glossary=(40,), layer=book)
+    assert sorted(h) == [38, 39, 40, 42, 43, 44, 45] and by[40] == 'glossary page' and {by[p] for p in h if p != 40} == {'next to a page found'}
+    assert sorted(p for p in seen if p > 5) == list(range(36, 48)) and len(seen) == len(set(seen))          # each page once, two past each end
+    assert rec['possible']['pages'] == [47] and 'near_not_checked' not in rec
+
+
+def test_a_book_with_nothing_found_reads_no_page_more():
+    h, _, rec, seen = hits({32: WEAK}, glossary=(31, 32), marks=(41,), layer=range(1, 101)); assert not h and sorted(seen) == [1, 2, 3, 5, 31, 32, 41] and 'near_checked' not in rec
+
+
+def test_kept_pages_digital_pages_and_a_re_read_are_left_out():
+    v = {p: STRONG for p in range(40, 46)}
+    h, _, _, seen = hits(v, glossary=(41,), layer=[40, 41, 42, 44, 45], keep=(44,)); assert sorted(h) == [40, 41, 42] and 43 not in seen and 44 not in seen
+    _, _, rec, seen = hits({2: STRONG}, reocr=True, layer=range(1, 101)); assert seen == [1, 2] and 'near_checked' not in rec
+
+
+def test_a_run_past_the_limit_names_the_next_pages():
+    h, _, rec, _ = hits({p: STRONG for p in range(100, 300)}, glossary=(100,), layer=range(1, 301))
+    assert rec['near_checked'] == intake.CJK_NEAR_MAX and rec['near_not_checked'] and min(rec['near_not_checked']) > max(h)
