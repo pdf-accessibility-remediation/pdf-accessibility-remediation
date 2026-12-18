@@ -6,6 +6,7 @@ offers the reading beside the page. It never approves one: nothing is tagged unt
     offers(pdf_path, digest, intake, out_dir, pl)     writes table_offers.json and a picture of each offered table; called by audit.py
     check(offer, header_rows, header_cols)            '' or one sentence on why this choice of headers can't be used
     sha(offer)                                        one hash over everything the person saw: an approval is for this hash and no other
+    buildable(pdf, offer)                             whether build() could tag it in this PDF; a table it could not is never offered
     build(pdf, page, offer, header_rows, header_cols) tags the table in an open pikepdf PDF, all or nothing; raises Refused before the first change
 
 A table is offered only when nothing in the reading speaks against it. Everything else stays on the manual list (not_offered) with its reason.
@@ -212,7 +213,7 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
     sha_ = (digest.get('source') or {}).get('sha256') or hashlib.sha256(open(pdf_path, 'rb').read()).hexdigest()
     out['source_sha256'] = ((intake or {}).get('source') or {}).get('sha256') or sha_; out['intake_sha256'] = sha_ if intake else None
     if entries:
-        side = directions(intake); by = collections.defaultdict(list); doc = pdfium.PdfDocument(pdf_path); found = {}
+        side = directions(intake); by = collections.defaultdict(list); doc = pdfium.PdfDocument(pdf_path); found, tags = {}, None
         for e in entries: by[e['page']].append(e)
         for p in by:
             pg = pl.pages[p - 1]; W = scantables.page_words(pg.chars, pg.vis); found[p] = (pg, W, [r for r in scantables.find(W, pg.width, pg.height) if r['kind'] in ('table', 'unclear')])
@@ -237,10 +238,12 @@ def offers(pdf_path, digest, intake, out_dir, pl=None):
                 o = {'id': f't-{p}-{n}', 'page': p, 'source': sha_, 'bbox': R[k]['bbox'], 'crop': 'figures/' + name, 'crop_sha256': hashlib.sha256(open(f, 'rb').read()).hexdigest(), 'crop_box': [round(v, 1) for v in cb],
                      'caption': e.get('caption'), 'cols': [list(c) for c in R[k]['cols']], 'lines': got['lines'], 'rows': got['rows'], 'header_rows': got['header_rows'], 'header_cols': got['header_cols'],
                      'uncertain': got['notes'], 'confidence': 'passed the checks', 'left_out': []}
-                why = check(o, o['header_rows'], o['header_cols'])
-                if why: out['not_offered'].append({'page': p, 'why': 'its headers could not be tied to its values'}); os.remove(f)
+                if tags is None: tags = pikepdf.open(pdf_path)
+                why = 'its headers could not be tied to its values' if check(o, o['header_rows'], o['header_cols']) else '' if buildable(tags, o) else 'its words can\'t be taken out of the text around them without changing the reading order'
+                if why: out['not_offered'].append({'page': p, 'why': why}); os.remove(f)
                 else: out['offers'].append(o)
         doc.close()
+        if tags is not None: tags.close()
     json.dump(out, open(os.path.join(out_dir, FILE), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     return out
 
@@ -289,8 +292,9 @@ def _slots(node, out):
     for k in node.get('/Kids') or []: _slots(k, out)
     return out
 
-def build(pdf, page, offer, header_rows, header_cols):
+def build(pdf, page, offer, header_rows, header_cols, only_check=False):
     """Tags the table of an approved offer on page (from 1) of an open pikepdf PDF. Every check comes first: Refused means nothing was changed.
+    only_check: stops after the checks and returns None (buildable()).
     -> {'obj', 'rows', 'cols', 'cells_to_TH', 'cells_with_headers', 'moved_runs'}. The caller checks the approval and its sha."""
     plan = _plan(offer, header_rows, header_cols); st = pdf.Root.get('/StructTreeRoot')
     if st is None or '/ParentTree' not in st: raise Refused('The PDF has no tags to build a table from.')
@@ -387,6 +391,7 @@ def build(pdf, page, offer, header_rows, header_cols):
         if key not in done: done[key] = where; move[where].append(item)
     if any(len(v) > 1 for v in langs.values()): raise Refused('A cell of this table holds words in two languages that are marked on whole paragraphs.')
     ids = _ids(st.IDTree, {}) if '/IDTree' in st else {}
+    if only_check: return None
     # ==== from here on everything is written
     new = lambda s, par, **k: pdf.make_indirect(pikepdf.Dictionary(Type=N.StructElem, S=N('/' + s), P=par, Pg=pg, **k))
     table = new('Table', host); made, cells, n_h = [], {}, 0; trs = []
@@ -439,6 +444,11 @@ def build(pdf, page, offer, header_rows, header_cols):
         e.K = pikepdf.Array(ks)
     if ids: st.IDTree = pikepdf.Dictionary(Names=pikepdf.Array([v for k in sorted(ids) for v in (pikepdf.String(k), ids[k])]))
     return {'obj': f'{table.objgen[0]} {table.objgen[1]}', 'rows': len(offer['rows']), 'cols': len(offer['cols']), 'cells_to_TH': sum(i['th'] for _, _, i in made), 'cells_with_headers': n_h, 'moved_runs': len(cell_of)}
+
+def buildable(pdf, offer):
+    """Whether the table can be built in this PDF as it stands, so that nobody is asked to approve one that can't be. The executor looks again: an earlier step may have changed the tags."""
+    try: build(pdf, offer['page'], offer, offer['header_rows'], offer['header_cols'], only_check=True); return True
+    except Refused: return False
 
 def _up(e, g):
     out = [e]

@@ -62,7 +62,8 @@ A table is offered only when:
 - it stands whole on one page, and isn't likely to be half of a table over two facing pages;
 - every word in it belongs to exactly one cell, and no word beside or under it is left over;
 - no value or heading stands over several columns, except a heading whose reach is shown by a printed line under it;
-- every column has a name and values, and every row has a name.
+- every column has a name and values, and every row has a name;
+- its words can be moved into a table without changing the reading order of the text around them.
 
 All other tables stay in `not_offered` with the page and the reason, for a person to make by hand. An offer keeps every row, whatever its length, and says what is unsure: lines that were joined, letters in a column of numbers, empty cells, a header read from spacing only.
 

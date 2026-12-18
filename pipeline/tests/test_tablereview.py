@@ -146,8 +146,16 @@ def refused(path, o, change=None, rows=1, cols=1):
         assert save() == was; return str(e.value)
 
 @pytest.mark.parametrize('case, why', [('in_list', 'middle of one paragraph or list'), ('beside_prose', 'change the reading order')])
-def test_a_table_that_would_move_other_text_is_refused_whole(tmp_path, case, why):
-    path = getattr(sp, case)(str(tmp_path / 'a.pdf')); (o,) = offer_of(path)['offers']; assert why in refused(path, o)
+def test_a_table_that_would_move_other_text_is_not_offered_and_refused_whole(tmp_path, monkeypatch, case, why):
+    path = getattr(sp, case)(str(tmp_path / 'a.pdf')); got = offer_of(path); assert got['offers'] == [] and 'out of the text around them' in got['not_offered'][0]['why']      # nobody is asked about a table that can't be built
+    with monkeypatch.context() as m: m.setattr(tr, 'buildable', lambda pdf, o: True); (o,) = offer_of(path)['offers']
+    assert why in refused(path, o)                                                                    # and the executor still looks for itself
+
+def test_looking_whether_a_table_can_be_built_changes_nothing(tmp_path):
+    path = sp.plain(str(tmp_path / 'a.pdf')); (o,) = offer_of(path)['offers']
+    with pikepdf.open(path) as pdf:
+        def save(): b = io.BytesIO(); pdf.save(b, static_id=True); return b.getvalue()
+        was, n = save(), len(pdf.objects); assert tr.buildable(pdf, o) and not tr.buildable(pdf, {**o, 'page': 2}) and save() == was and len(pdf.objects) == n
 
 def test_a_page_that_changed_since_is_refused_whole(tmp_path):
     path = sp.plain(str(tmp_path / 'a.pdf')); (o,) = offer_of(path)['offers']; st = lambda p: p.Root.StructTreeRoot
