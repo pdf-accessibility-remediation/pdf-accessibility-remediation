@@ -74,6 +74,7 @@ The text after a figure used to be cut at 80 characters, often before the fact t
 - A caption is text tagged as one, or text that starts as a printed caption does ("Figure 3.9", "Plate IV", "Map 2").
 - It runs on into the next element only when it stops in the middle of a sentence and the next one, on the same page, goes on in lowercase.
 - Any other text after a figure stays at 80 characters. It only shows where the figure stands.
+- When one tag holds several captions ("Figure 2 (left). … Figure 3 (right). …"), each one keeps up to 600 characters, and `captions` says how many there are. The AI picks the one that fits the picture.
 - When up to four figures stand in a row before one caption, each gets it as `later_caption`, with the number of figures between. It may belong to any of them, so it is never given as the figure's own.
 
 ## Page scans kept as pictures

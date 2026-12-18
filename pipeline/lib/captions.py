@@ -11,12 +11,17 @@ siblings: [{'tag', 'style', 'text', 'page'}], the elements after the figure unde
 """
 import re
 
-CAPTION_MAX = 600                 # characters: the longest caption in the 19 reference books fits; a cut one says so ("cut": true)
+CAPTION_MAX = 600                 # characters for each caption; a longer one is cut and says so ("cut": true)
 TEXT_MAX = 80                     # text that is no caption, as before
 PARTS_MAX = 2                     # further elements a caption may run on into
 FIGURES_MAX = 4                   # figures in a row that one caption may follow
 START = re.compile(r'^\W{0,3}(?:fig(?:ure|ures|s)?|plates?|pl|maps?|photo(?:graph)?s?|illus(?:tration)?s?|charts?|diagrams?|graphs?)\b\.?\s*'
                    r'(?:[A-Z]?\d|[IVXLC]+\b)', re.I)
+MORE = re.compile(r'(?<=[.!?\]”"’)])\s+(?=(?:Fig(?:ure)?s?|Plates?|Maps?)\b\.?\s+(?:\d+(?:[.–-]\d+)?[a-z]?|[IVXLC]+)(?:\s*\([^)]{1,24}\))?\s*(?:[.:](?!\d)|$))')
+FORMAT = ('next: the text after the figure, a whole caption when it is one. captions: that many captions stand there together, for figures near each other: use the one '
+          'whose number, words or place ("left", "above") fit this picture. later_caption: the next thing is another picture, and this caption stands after '
+          'figures_between more of them; it may belong to any of these figures. cut: a caption was longer than shown here. If you can\'t tell which caption is this '
+          'figure\'s, describe what the picture shows and don\'t name it from a caption')
 _one = lambda t: re.sub(r'\s+', ' ', t or '').strip()
 
 
@@ -34,9 +39,16 @@ def _whole(sibs):
     return text, parts
 
 
+def several(text):
+    """The captions one element holds ("Figure 2 (left). … Figure 3 (right). …"): a new one starts after the end of a sentence, with its number
+    and a period or colon, so a caption that only mentions another figure stays one."""
+    return MORE.split(text)
+
+
 def _entry(sibs):
-    text, parts = _whole(sibs); long = len(text) > CAPTION_MAX
-    return {'style': sibs[0]['style'], 'text': text[:CAPTION_MAX - 1] + '…' if long else text, **({'cut': True} if long else {}), **({'parts': parts} if parts > 1 else {})}
+    text, parts = _whole(sibs); each = several(text); long = any(len(t) > CAPTION_MAX for t in each)
+    return {'style': sibs[0]['style'], 'text': ' '.join(t[:CAPTION_MAX - 1] + '…' if len(t) > CAPTION_MAX else t for t in each), **({'cut': True} if long else {}),
+            **({'captions': len(each)} if len(each) > 1 else {}), **({'parts': parts} if parts > 1 else {})}
 
 
 def after(page, siblings):

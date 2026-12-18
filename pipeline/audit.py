@@ -693,6 +693,7 @@ digest = {
                               'columns and headers are not known. The report lists every one for a person by itself, so do not defer them one by one',
         'scan_tables': scan_tables} if scan_tables else {}),
     'figures': figures,
+    **({'captions_format': captions.FORMAT} if any('later_caption' in f or (f.get('next') or {}).get('cut') or (f.get('next') or {}).get('captions') for f in figures) else {}),
     **({'kept_page_scans_format': 'figures marked kept_by_picture_test are whole-page scans that intake kept because the image holds more than '
                                   'text (a plate, a map, a photo page): ink_outside_text is the share of the page inked outside the OCR text. '
                                   'Describe the picture; never copy the page\'s printed text into the alt text'} if any(f.get('kept_by_picture_test') for f in figures) else {}),

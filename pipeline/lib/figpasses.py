@@ -111,6 +111,9 @@ def context(digest, pc, items, wo1, examples):
             'figures': figs}
     if any(f.get('glyph_in_text') for f in figs) and digest.get('glyph_in_text_format'):
         data['glyph_in_text_format'] = digest['glyph_in_text_format']
+    for k, marked in (('captions_format', lambda f: 'later_caption' in f or (f.get('next') or {}).get('cut') or (f.get('next') or {}).get('captions')),     # #227: a digest without these marks sends what it always did
+                      ('photographs_format', lambda f: f.get('photographs')), ('looks_like_text_format', lambda f: f.get('looks_like_text'))):
+        if digest.get(k) and any(marked(f) for f in figs): data[k] = digest[k]
     if pfs: data.update(page_figures_format=digest.get('page_figures_format'), page_figures=pfs)
     un = [u for u in digest.get('unowned_content') or [] if u.get('page') in pages]
     if un: data.update(unowned_content_format=digest.get('unowned_content_format'), unowned_content=un)

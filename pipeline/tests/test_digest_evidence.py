@@ -105,6 +105,23 @@ def test_a_caption_is_whole_and_other_text_is_short():
     assert captions.after(9, []) == {'next': None}
     cut = captions.after(9, [sib('Figure 1. ' + 'word ' * 200)])['next']; assert cut['cut'] and len(cut['text']) == captions.CAPTION_MAX
 
+def test_two_captions_in_one_element_both_stay():
+    a, b = 'Figure 2.1 (left). ' + 'A wall. ' * 100, 'Figure 2.2. A door.'
+    e = captions.after(9, [sib(a + b, 'L')])['next']
+    assert e['captions'] == 2 and e['cut'] and e['text'].endswith('… ' + b) and len(e['text']) == captions.CAPTION_MAX + 1 + len(b)
+    one = captions.after(9, [sib('Figure 2.1. A wall. Figure 2.2 shows its door, and so does Figure 3.')])['next']
+    assert 'captions' not in one and 'cut' not in one
+
+
+def test_a_figure_request_explains_only_the_marks_its_figures_carry():
+    from lib import figpasses
+    fig = lambda o, **k: {'obj': o, 'page': 1, 'next': None, 'image': 'x.png', **k}
+    d = {'source': {'pages': 1}, 'captions_format': 'c', 'photographs_format': 'p', 'looks_like_text_format': 't'}
+    keys = lambda *f: {k for k in figpasses.context(d, None, list(f), {}, []) if k in d and k.endswith('_format')}
+    assert keys(fig('1 0')) == set() and keys(fig('1 0', photographs={'count': 2})) == {'photographs_format'}
+    assert keys(fig('1 0', later_caption={'text': 'x'}), fig('2 0', looks_like_text=True)) == {'captions_format', 'looks_like_text_format'}
+
+
 def test_a_caption_runs_on_only_in_the_middle_of_a_sentence():
     both = captions.after(9, [sib('Figure 2. The wall of the'), sib('old house.'), sib('next words of the text')])['next']
     assert both == {'style': 'P', 'text': 'Figure 2. The wall of the old house.', 'parts': 2}
