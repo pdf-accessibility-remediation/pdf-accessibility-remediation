@@ -101,6 +101,7 @@ def odd(path, case):
     if case == 'value between two': rows[2:2] = [('Puna', '', '', '1.1')]; extra = [words(top + 18 + 24, (199, '58'))]
     if case == 'two values in one': rows[2:2] = [('Puna', '', '6-', '1.1')]
     if case == 'rows after a gap': rules = [(130, 36, 325), (147, 36, 325), (352, 36, 325)]; extra = [words(240 + 12 * i, (40, t)) for i, t in enumerate(('Above', 'Below', 'Beside', 'Under', 'Over'))] + grid(310, [('Puna', '55', '6', '1.1'), ('Makena', '31', '4', '0.8')])
+    if case == 'names again': rows = [('Hana', '120'), ('Kula', '98'), ('Villages', 'N'), ('Lahaina', '240'), ('Paia', '77')]; head = [('Towns', 'N')]; rules = [(y, 36, 190) for y in (130, 147, 175, 187.5, 212)]
     if case == 'lines between words': rules = frame(top, 6) + [(top + 22 + 12 * i, 70, 155) for i in range(5)]
     if case == 'heading left above': over = [words(112, (170, 'Counted by the school'))]; rules = [(108, 36, 325), (125, 150, 325), (147, 36, 325), (227, 36, 325)]
     if case == 'title beside': over = [words(122, (4, 'THE'))]; head = [HEAD]; extra = [words(top, (8, 'TOWNS'))]

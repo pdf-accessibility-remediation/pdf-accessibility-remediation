@@ -163,7 +163,7 @@ def test_names_and_headings_broken_over_lines_are_read_as_one(tmp_path, case, he
     assert t[:n] == head and o['header_rows'] == n and len(t) == n + len(sp.ROWS) + bool(row) and (row is None or t[n + 2] == row)
 
 @pytest.mark.parametrize('case, why', [('value between two', 'stands between two columns'), ('two values in one', 'may belong to two columns'), ('rows after a gap', 'more rows may follow'), ('lines between words', 'may be a diagram'),
-    ('heading left above', 'stands above its first line'), ('title beside', 'words beside the table'), ('title without a line', 'title could not be told')])
+    ('heading left above', 'stands above its first line'), ('title beside', 'words beside the table'), ('title without a line', 'title could not be told'), ('names again', 'a second line of column names')])
 def test_what_stands_close_to_a_table_keeps_it_on_the_manual_list(tmp_path, case, why):
     got = offer_of(sp.odd(str(tmp_path / 'a.pdf'), case)); assert not got['offers'] and why in got['not_offered'][0]['why'], got['not_offered']
 

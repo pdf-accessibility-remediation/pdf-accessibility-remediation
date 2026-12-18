@@ -208,6 +208,10 @@ def read(r, W, ruled, page_h):
     missing = [k for k in range(1, n) if not names[k]]
     if missing: raise _Not(f'column {missing[0] + 1} has no name in the header')
     if any(sum(bool(t) and letters(t) == letters(names[k]) for k, t in enumerate(row)) >= 2 for row in body): raise _Not('its column names stand again among the rows')
+    for g in groups[nh:]:                          # a second line of column names, set between two printed lines as the first one is
+        i, later = g[0], [k for k in num if any(G[x][k] for x in g)]
+        if later and not any(isnum(G[x][k]) for x in g for k in later) and any(c.isalpha() for x in g for k in later for c in G[x][k]) and any(Y[i - 1] < a[0] < Y[i] for a in full) and any(Y[g[-1]] < a[0] < (Y[g[-1] + 1] if g[-1] + 1 < len(Y) else 0) for a in full):
+            raise _Not('a second line of column names may stand among its rows')
     if sum(len(re.findall(r'\b(\w+) \1\b', t)) for row in text for t in row) >= 3: raise _Not('its words were read twice')
     if top is not None:                            # the rules printed above and below the header are a second witness for where it ends
         under_head = next((a[0] for a in full if a[0] > Y[0] and a[0] < Y[-1]), None); first = Y[groups[nh][0]]; last_h = Y[groups[nh - 1][-1]]
