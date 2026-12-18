@@ -132,7 +132,7 @@ def _titled(L, C, H, found, h):
         if any(r['bbox'][3] > y and (r['top_line'] < end) for r in told): continue
         rows = []; last = k
         for x in range(k + 1, min(end, k + 30)):
-            if NOTE.match(text_of(L[x])) and rows or L[x]['m'] - L[last]['m'] > 6 * H: break
+            if NOTE.match(' '.join(c['t'] for c in inside(k, x))) and rows or L[x]['m'] - L[last]['m'] > 6 * H: break
             if len(inside(k, x)) >= 2: rows.append(x)
             last = x
         if len(rows) < 2: continue

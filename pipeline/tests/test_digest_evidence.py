@@ -51,6 +51,9 @@ def test_a_title_over_too_few_rows_is_listed_as_unclear():
     left = lambda y, *cells: line(y, *cells, (215, 'and then they came down the hill'))                             # beside a column of prose
     two = [w for q in ([left(40 + 11 * i, (30, 'men went up the hill to')) for i in range(6)] + [left(110, (70, 'Table 1'))] + [left(130 + 11 * i, (30, 'Wells dug'), (150, str(310 + i))) for i in range(3)]) for w in q]
     assert [(r['kind'], r['caption'], r['rows']) for r in st.find(two, W, H) if r['kind'] in ('table', 'unclear')] == [('unclear', 'Table 1', 3)]
+    long = lambda y, *cells: line(y, *cells, (215, 'and then they came down the hill to look for the well again'))   # prose beside a row isn't the table's note
+    two = [w for q in ([long(40 + 11 * i, (30, 'men went up the hill to')) for i in range(6)] + [long(110, (70, 'Table 1'))] + [long(130 + 11 * i, (30, 'Wells dug'), (150, str(310 + i))) for i in range(3)]) for w in q]
+    assert [(r['kind'], r['caption'], r['rows']) for r in st.find(two, W, H) if r['kind'] in ('table', 'unclear')] == [('unclear', 'Table 1', 3)]
     listed = line(40, (40, 'Tables')) + [w for i in range(6) for w in line(70 + 14 * i, (40, f'Table {i + 1}. Wells of the hill'), (330, str(9 + 4 * i)))]
     assert [x for x in kinds(listed) if x in ('table', 'unclear')] == []
 
