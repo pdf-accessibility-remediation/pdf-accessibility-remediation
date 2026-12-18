@@ -80,6 +80,10 @@ def _cover(intake):
         left = [p for p in _ints(by) if p not in read and p not in kept]
         if left: out.append(('Next to a page with missing characters, and not read again: {pages}. The same text may go on there', left))
         if kept: out.append(('Kept by a person although the check found characters missing: {pages}', sorted(kept)))
+        c = r.get('compared')                                  # a record without the count (made before it was kept) says nothing here: it isn't 0
+        if isinstance(c, int) and c < len(read):
+            out.append((f'Only {c:,} of the {len(read):,} pages read again were compared with the page image for missing characters' if c else
+                        'The pages read again were not compared with the page image for missing characters', []))
         n = r.get('left') or 0
         if r.get('scope') == 'pages' and n > len(left) + len(kept):
             out.append((f'{n_of(n, "scanned page")} in all kept {"its" if n == 1 else "their"} earlier OCR text and {"was" if n == 1 else "were"} not read again. Missing characters there may not have been found', []))

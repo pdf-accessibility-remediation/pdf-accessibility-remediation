@@ -179,3 +179,11 @@ def test_the_live_page_lists_untagged_tables_and_omitted_lists_and_old_runs_list
     with urllib.request.urlopen(f'http://127.0.0.1:{port}/') as r: html = r.read().decode()
     data = json.JSONDecoder().raw_decode(html, html.index('{"', html.index('const DATA')))[0]
     assert len(data['to_check']) == len(got) and data['ocr'] is None and data['ocr_check'][0]['title'] == 'Pages Printed Sideways'
+
+@pytest.mark.parametrize('scope', ['book', 'pages'])
+@pytest.mark.parametrize('compared, said', [(11, ['Only 11 of the 40 pages read again were compared with the page image for missing characters']),
+                                            (0, ['The pages read again were not compared with the page image for missing characters']), (40, []), (None, [])])
+def test_pages_read_again_but_not_compared_are_said_before_approval(scope, compared, said):
+    """A count that equals the total, or an older record without one, adds no line: not known is not none."""
+    it = {'reread': {'scope': scope, 'read': list(range(1, 41)), 'kept': [], 'left': 0, 'proposed': {}, **({} if compared is None else {'compared': compared})}}
+    f = rows(it).get(I.COVER); assert [t for t, _ in (f or {'lines': []})['lines']] == said
