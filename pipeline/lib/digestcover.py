@@ -6,7 +6,9 @@ nothing after the first half reached the AI, and nothing said so. A list within 
     cover(items, cap)         the items to show, in their order: the first ones, the last ones (notes, bibliography, index) and groups of
                               neighbors spread evenly between them, so a wrong level can still be seen beside the right one
     note(items, shown, ...)   {'total', 'shown', 'pages_not_shown'}, or None when nothing is left out
+    contents(first, lines)    the printed contents pages, whose whole text the digest shows: the outline's nesting is read from them
 """
+import re
 GROUP = 5                      # neighbors kept together in the middle of the document
 RANGES_MAX = 40                # page ranges written in a note
 
@@ -22,6 +24,25 @@ def cover(items, cap):
     i = first
     while len(keep) < cap and i < n - last: keep.add(i); i += 1          # groups that met leave room: filled from the front
     return [items[i] for i in sorted(keep)[:cap]]
+
+
+_PAGENO = r'(?:[ivxlcdm]{1,7}|\d{1,4})'
+CONTENTS = re.compile(rf'\W*(?:{_PAGENO}\W+)?(?:table\s+of\s+)?contents\b(?!\s+(?:of|is|are|was|were|and)\b)(.*)', re.I)
+_ENDS = re.compile(rf'.*[^\W\d_].*?[\s.…·]{_PAGENO}\W*|{_PAGENO}', re.I)
+CONTENTS_PAGES, CONTENTS_FRONT = 6, 40          # pages of one contents, and how far into the book one that doesn't open with the bare word may start
+
+
+def contents(first, lines):
+    """first: {page: its first line}; lines(page): its lines. -> the contents pages, in order: each page that opens with "Contents" (a page number
+    beside it, "Table of Contents", or the first entry on the same line are fine), and the pages after it while most lines end with a page number."""
+    out = []
+    for p in sorted(first):
+        m = CONTENTS.fullmatch(' '.join((first[p] or '').split()))
+        if m and (not re.search(r'\w', m[1]) or p <= CONTENTS_FRONT and re.search(rf'(?:\d|^\W*{_PAGENO})\W*$', m[1], re.I)): out.append(p); continue
+        if out and p == out[-1] + 1 and p - CONTENTS_PAGES not in out:
+            t = [x for x in lines(p) if x.strip()]
+            if len(t) >= 6 and sum(_ENDS.fullmatch(x.strip()) is not None for x in t) >= .5 * len(t): out.append(p)
+    return out
 
 
 BOOKMARKS_MAX = 120

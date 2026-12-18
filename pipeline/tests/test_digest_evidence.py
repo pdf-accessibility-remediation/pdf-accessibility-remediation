@@ -44,6 +44,14 @@ def test_contents_numbered_examples_and_keys_are_no_tables():
     pages = [('Item', 'Count', 'Place')] + [(n, str(12 + i), f'p. {160 + i}') for i, n in enumerate(('Boats', 'Nets', 'Mats', 'Bowls', 'Poles', 'Ropes'))]
     assert 'table' in kinds(prose(30, 6) + grid(pages))                      # a column of page numbers is still a table's
 
+def test_the_printed_contents_are_found_however_they_open():
+    entries = ['The Hill 5', 'The Well 14', 'PART II', 'The River 31', 'The Shore 40', 'The Road 52', 'Notes 70']; prose_ = ['men went up the hill to look for', 'the well that had been dug in 1890', 'and they came down again'] * 3
+    pages = {6: entries, 7: entries, 8: prose_, 60: entries}; of = lambda first: digestcover.contents(first, lambda p: pages.get(p, prose_))
+    for opening in ('Contents', 'CONTENTS', 'Table of Contents', 'viii Contents', 'CONTENTS ix', '• CONTENTS', 'Contents The Hill 5'):
+        assert of({5: 'Preface', 6: opening, 7: 'The Field 80', 8: 'Preface', 9: 'men went'}) == [6, 7], opening
+    assert of({6: 'The contents of the box', 7: 'Contents of the Box 4', 8: 'What is the content and purpose', 60: 'Contents The Hill 5'}) == []
+    assert of({60: 'Contents'}) == [60]                                     # the bare word counts anywhere, as before
+
 def test_prose_about_a_table_is_no_title():
     title = lambda t: st.is_title([{'w': line(10, (40, t))}], 0)
     assert title('Table 3. Houses') and title('Table 27.—NUMBER OF WELLS') and title('Table IV Wells') and not title('Table 3 shows the wells') and not title('Table 3, and the next')

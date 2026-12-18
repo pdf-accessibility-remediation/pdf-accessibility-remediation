@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, digestcover, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out; on scans: running heads, tables, photographs
+from lib import captions, digestcover, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, back matter; on scans: running heads, tables, photographs
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
 
@@ -320,7 +320,7 @@ for pno in range(1, len(pages) + 1):
 repeated = [{'pattern': k[0], 'position': k[1], 'count': len(v), 'pages': [v[0][0], v[-1][0]], 'example': v[0][1], 'runs': [x[2] for x in v]}
             for k, v in rep.items() if len(v) >= 3 and len(re.sub(r'[^a-z]', '', k[0])) >= 3]
 front = [{'page': p, 'label': labels[p], 'text': clip(' / '.join(t for _, t in lines(p)), 900)} for p in range(1, min(12, len(pages)) + 1)]
-contents_pages = [int(x.split('|')[0]) for x in page_map if re.fullmatch(r'contents', x.split('|', 2)[2].strip().lower())]
+contents_pages = digestcover.contents({int(x.split('|')[0]): x.split('|', 2)[2] for x in page_map}, lambda p: [t for _, t in lines(p)])   # #227: nesting is read from them
 for p in contents_pages:
     front = [x for x in front if x['page'] != p]
     front.append({'page': p, 'label': labels[p], 'text': clip(' / '.join(t for _, t in lines(p)), 2500), 'why': 'contents page'})
@@ -393,7 +393,11 @@ for e in elems:
     FULL['lists'][ref(e['el'])] = [full(text_of(i)) for i in items[:2]]
     lists.append({'obj': ref(e['el']), 'style': e['style'], 'page': first_page(e), 'label': labels.get(first_page(e)), 'items': len(items),
                   'has_labels': any(kids_mapped(i, 'Lbl') for i in items),
-                  'first_items': [clip(text_of(i), 70) for i in items[:2]], **({'flattened_by_rule': True} if rule else {})})
+                  'first_items': [clip(text_of(i), 70) for i in items[:2]], **({'flattened_by_rule': True} if rule else {}),
+                  **({'items_are': what} if (what := listrule.items_are([text_of(i) for i in items])) else {})})
+back_pages = hanreading.backmatter({'source': {'pages': len(PL.pages)}, 'headings': headings, 'heading_candidates': candidates})[0] or {}    # #227: a glossary's or
+for l in lists:                                                             # index's entries are a real list, however few of them one tag holds
+    if len(back_pages.get(l['page']) or ()) == 1 and not l.get('flattened_by_rule'): l['section'] = next(iter(back_pages[l['page']]))
 settled = [l for l in lists if l.get('flattened_by_rule')]; open_lists = [l for l in lists if not l.get('flattened_by_rule')]   # #227
 tables = []; SHAPE_ROWS = 14; BREAK_ROWS = 24; text_rows = {}
 def rows_of(e):
@@ -681,6 +685,11 @@ digest = {
                      'a list marked flattened_by_rule has one item whose label is not a list marker (a paragraph\'s first word or a year '
                     'taken for a label): the executor turns it into one paragraph by itself, so do not list it under flatten. To keep one '
                     'as a real list, add {"obj": "…", "why": "…"} to "keep_lists"'),
+    **({'lists_facts_format': 'seen in the list\'s own words, nothing was changed because of it. items_are: "rows of numbers" = likely the rows of a printed table; '
+                              '"each opens with a year" = likely one author\'s works in a bibliography, or a chronology, the year taken for a list number; '
+                              '"captions" = captions tagged as a list. section: the glossary, index or bibliography the page belongs to by its heading. '
+                              'Entries of a glossary or an index are a real list, also when one list holds only two of them'}
+       if any(l.get('items_are') or l.get('section') for l in lists_sent) else {}),
     'lists': lists_sent,
     **({'not_shown_objects': not_shown} if any(not_shown.values()) else {}),    # local only, like low_resolution: never sent (decide.py)
     **({'empty_notes_format': 'Note tags that hold no text and no content: a screen reader gets nothing from them. The printed notes, if any, are '

@@ -21,6 +21,13 @@ The digest shows at most 400 headings, 200 heading candidates, 200 lists and 100
 - `left_out` gives, for each shortened list, the total, the number shown, and the PDF pages whose items are not shown.
 - A one-item list that the executor's rule settles by itself (`flattened_by_rule`) is counted in `lists_format`, not shown. It doesn't use up the limit.
 
+A list also says what can be seen in its own words (`lib/listrule.py`), so a real list can be told from rows or entries that only look like one:
+
+- `items_are`: `rows of numbers` (likely a printed table's rows), `each opens with a year` (one author's works in a bibliography, or a chronology), or `captions`.
+- `section`: `glossary`, `index` or `bibliography`, when the page belongs to one by its heading. Entries of a glossary or an index are a real list, also when one tag holds only two of them.
+
+These are facts, not decisions: nothing is changed because of them.
+
 The object numbers of everything not shown are in `not_shown_objects`. That key stays on the machine: it lets `lib/workorder_check.py` accept an answer saved from an earlier digest. Their texts are in `fulltext.json` (`lists_not_shown`, `headings_not_shown`).
 
 ## Running heads on scanned books
@@ -60,6 +67,8 @@ The same words in the middle of a page, not tagged as headers, can be ordinary d
 ## The PDF's own bookmarks
 
 When the bookmarks nest (parts with chapters under them, chapters with sections), `bookmarks` lists them as level, title and page, at most 120. A book whose parts and chapters look alike in print often tells them apart only there and in its contents. The deepest levels are left out first when there are too many.
+
+The printed contents are shown whole, up to 2,500 characters a page (`front_matter`, "contents page"). A page counts when it opens with "Contents" in any usual form ("Table of Contents", "viii Contents"), and so do the pages after it while most of their lines end with a page number.
 
 Bookmarks made by a tool can be wrong, so they are evidence to check against the printed contents, not an answer. Flat bookmarks say nothing about nesting, so they are not sent.
 
