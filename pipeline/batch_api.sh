@@ -36,6 +36,9 @@
 #   FROM=<label>     no AI requests: reuse each book's Claude reply saved in an earlier record.json, from the batch
 #                    runs/batches/<label>/<name>/ or the single run runs/<name>/<label>/ (free re-run after
 #                    pipeline changes); skips the cost step
+#   REPLAY_MODE=compare   with FROM=: the code has changed what the AI would be shown (the audit). Saved answers are used
+#                    only where they still fit, and each book's review.md lists what changed, what was left out and what
+#                    has no answer. Without it a FROM= rerun stops at such a book (exact: docs/batch-runs.md)
 #
 # Everything goes in ../runs/batches/<run-label>/: summary.md and one folder per book.
 # 1. intake (untagged books: OCR where needed, auto-tag; local, no cost), then audits every book and adds up what it
@@ -46,7 +49,8 @@
 # summary.md is also written when the batch stops early or is interrupted, and RETRY=1 on a batch whose books have
 # all finished just rewrites it (no cost). A missing library stops the batch before any paid call.
 set -euo pipefail
-unset CDPATH                                    # a cd below never prints, nor goes elsewhere
+unset CDPATH REPLY LANG_REPLY PAGES_REPLY AI_RETRY REPLAY_REQUIRED  # no caller's saved step belongs to every book
+if [[ -n ${FROM:-} ]]; then unset DECIDE ESTIMATE; fi
 [[ -n ${AUTO:-} || -n ${SUMMARY_ONLY:-} ]] || { echo "batch runs call the API without asking: start with  AUTO=1 bash batch_api.sh <run-label> [folder | books.txt] …"; exit 1; }
 [[ -z ${KEEP_CJK_PAGES:-} ]] || { echo "KEEP_CJK_PAGES names pages of one book: run that book alone (KEEP_CJK_PAGES=… bash run_api.sh <the book> <name> <run name>), not a batch"; exit 1; }
 LABEL=${1:?run label used for every book, e.g. batch1}; shift
@@ -87,7 +91,8 @@ fi
 
 # ---- summary.md: written at the end, when a RETRY finds nothing left to run, and when a batch stops early
 SUMMARY_DONE=; RUNNING=; FAILED_AT=
-AGAIN="${FROM:+FROM=$FROM }${MODEL:+MODEL=$MODEL }AUTO=1 bash batch_api.sh $LABEL"
+case ${REPLAY_MODE:-exact} in exact|compare) ;; *) echo "REPLAY_MODE is exact or compare, not \"$REPLAY_MODE\""; exit 1 ;; esac
+AGAIN="${FROM:+FROM=$FROM }${REPLAY_MODE:+REPLAY_MODE=$REPLAY_MODE }${MODEL:+MODEL=$MODEL }AUTO=1 bash batch_api.sh $LABEL"
 if [[ ${#SOURCES[@]} -gt 0 ]]; then AGAIN="$AGAIN$(printf ' %q' "${SOURCES[@]}")"; fi
 write_summary() {
   local WALL CREDIT
@@ -207,7 +212,7 @@ PY
   SUMMARY_DONE=1
 }
 tidy() {   # the book lists and copied replies were only working files
-  [[ -n ${KEEP:-} ]] || rm -f "$B/books.tsv" "$B/todo.tsv" "$B"/*.reply.txt "$B"/*.reply.txt.meta.json "$B"/*.reply.txt.passes.json "$B"/*.language.json
+  [[ -n ${KEEP:-} ]] || rm -f "$B/books.tsv" "$B/todo.tsv" "$B"/*.reply.txt "$B"/*.reply.txt.meta.json "$B"/*.reply.txt.passes.json "$B"/*.language.json "$B"/*.reply.txt.pages.json
 }
 finish() {
   local rc=$?; trap - EXIT
@@ -301,7 +306,7 @@ each() {   # each <step: estimate|run>
       st="FAILED (see $name.estimate.log)"
     else
       unset LANG_REPLY                                 # never from the caller: only this book own saved decisions (review 06, L2)
-      if [[ -n ${FROM:-} ]]; then export REPLY="$B/$name.reply.txt" INTAKE_REUSE=1; [[ -f $B/$name.language.json ]] && export LANG_REPLY="$B/$name.language.json"; fi
+      if [[ -n ${FROM:-} ]]; then export REPLY="$B/$name.reply.txt" INTAKE_REUSE=1 REPLAY_REQUIRED=1; fi
       log=$B/$name.log
       # review 31 L4: each PDF language step bound to its own estimate shown, never the largest PDF cap: a PDF the room in
       # its own limit held back at the estimate sends no more than the estimate showed
@@ -329,8 +334,7 @@ if [[ -n ${FROM:-} ]]; then
 echo; echo "1/3 reusing the replies saved under run label $FROM (no AI requests, no cost; each record keeps its original model)"
   python3 - "$B/todo.tsv" "$RUNS_DIR" "$FROM" "$B" <<'PY' || exit 1
 import sys, json, os, math
-import shutil
-from lib import ocrwords, origin, replies
+from lib import replay
 books, runs, src, B = sys.argv[1:5]; bad = []
 for line in open(books):
     name = line.split('\t')[0]
@@ -340,19 +344,11 @@ for line in open(books):
     if os.path.exists(os.path.join(os.path.dirname(p), 'release', 'cleared.json')):   # #45: its working files were cleared
         bad.append(f'{name} (cleared after shipping: its saved reply can\'t be reused)'); continue
     r = json.load(open(p))
-    old_in = os.path.join(os.path.dirname(p), '_intake')     # the reply was written for the intake result: reuse it
-    if os.path.exists(os.path.join(old_in, 'intake.json')):
-        new_in = os.path.join(B, name, '_intake'); os.makedirs(new_in, exist_ok=True)
-        for f in ('intake.json', 'intake.pdf'):
-            if os.path.exists(os.path.join(old_in, f)): shutil.copyfile(os.path.join(old_in, f), os.path.join(new_in, f))
-    open(os.path.join(B, f'{name}.reply.txt'), 'w', encoding='utf-8').write(r['raw_reply'])
-    if r.get('language_run', {}).get('decisions'):       # its language decisions (#118), applied by form on the rerun, never a new request
-        json.dump(r['language_run'], open(os.path.join(B, f'{name}.language.json'), 'w', encoding='utf-8'), ensure_ascii=False)
-    json.dump({**{k: r['run'][k] for k in ('model', 'temperature') if k in r['run']},      # the new record keeps the original's
-               **ocrwords.carried(r['run']),       # the OCR-word list the reply was written for (never the one it was replayed against)
-               **origin.carried(r),                # the original call's cost, model, prompt and date (sponsor checklist 11.5)
-               **replies.write(r, os.path.join(B, f'{name}.reply.txt'))},   # its figure requests' answers, beside it (issue #63)
-              open(os.path.join(B, f'{name}.reply.txt.meta.json'), 'w'))
+    try:
+        replay.export(r, os.path.join(B, name + '.reply.txt'))
+        replay.copy_intake(os.path.join(os.path.dirname(p), '_intake'), os.path.join(B, name, '_intake'))
+    except (ValueError, KeyError, OSError, TypeError) as exc:
+        sys.exit(f'stopped: {name}: {exc}')
 if bad: sys.exit(f'stopped: no saved reply under {src} for {", ".join(bad)}')
 print('  saved replies found for every book')
 PY

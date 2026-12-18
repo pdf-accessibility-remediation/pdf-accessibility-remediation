@@ -176,6 +176,9 @@ rec = {'schema': 'page-reads/1', 'model': model, 'prompt_file': os.path.basename
        **({'models': {k: {'model': K['model'], 'prompt_file': os.path.basename(K['file']), 'prompt_sha256': K['prompt_sha']} for k, K in KINDS.items() if 'm' in K}} if 'cjk' in KINDS else {}),
        'pages': sorted(reused, key=lambda x: x['page']), 'cost_usd': round(max(done.get('cost_usd') or 0, sum(x.get('cost_usd') or 0 for x in done.get('pages') or [])), 6),
        **({'stopped_in_flight': _stopped} if _stopped else {})}
+digest_file = os.path.join(args.audit_dir, 'digest.json')
+if os.path.exists(digest_file):
+    rec['input_sha256'] = json.load(open(digest_file))['source']['sha256']
 if args.dry_run: print('dry run: nothing sent'); sys.exit(0)
 out('started'); STATE['started'] = True              # #151: from here a crash, a kill or Ctrl-C leaves the step unfinished
 # the doubled room after a cut-off (L5 of review 02): twice --max-tokens, up to the model's output limit; none when that

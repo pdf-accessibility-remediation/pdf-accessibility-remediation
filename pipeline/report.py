@@ -389,6 +389,14 @@ record = {
 _oc = origin.of_record(record)
 if _oc and run.get('response_from') and not run.get('original_call'): run['original_call'] = _oc
 record['ai_call'] = origin.summary(record)
+from lib import replay
+rp = replay.plan(R) if prev is None else prev.get('replay') or {}          # how the saved answers were used (a replay only)
+if prev is None:
+    record['saved_steps'] = replay.seal(record, A, rp)
+elif prev.get('saved_steps'):
+    record['saved_steps'] = dict(prev['saved_steps'], evidence=replay.evidence(record))
+(run.get('figure_passes') or {}).pop('contexts', None)                     # kept in the seal
+if rp: record['replay'] = {k: v for k, v in rp.items() if k != 'sealed'}
 # the remediated PDF's own sha256 (a re-apply hashes its new file here, never copies the old record's): every manual
 # check and shipment (release/, lib/release.py) counts only for the file with that hash. release/ is the run folder's: the
 # re-apply's own (--from-record's folder), else this one.
@@ -903,6 +911,7 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
      + (f' (total ${cost_this + cost_earlier:.3f})' if attempts else '')
      + (f' · the AI\'s check of the scanned pages\' language (before OCR): ${cost_ocr_lang:.3f}'
         + (' (in the AI cost above)' if not run.get('response_from') and not run.get('no_model') and ai.get('cost_usd') is not None else '') if cost_ocr_lang else ''), '',
+     *([' '.join(replay.words(rp)), ''] if replay.words(rp) else []),     # REPLAY_MODE=compare: never read as an exact replay
      *(fig_block() if fpr else []),
      *([f'Intake: {intake.get("summary")}' + (f' · tagged by OpenDataLoader {intake["tools"].get("opendataloader_pdf")}' if intake.get('status') == 'done' else '')
         + (' · the pipeline worked on `_intake/intake.pdf`; the original was not changed' if (intake.get('result') or {}).get('pdf') else ''), ''] if intake else []),
@@ -1894,7 +1903,7 @@ if not KEEP:
     for name in ('request.json', 'response.json', 'reply.txt', 'run.json', 'validation.json', 'workorder.json', 'passes.json',
                  PDF + '.log.json', PDF + '.verify.json', 'verify.txt', 'error.txt', 'timing.json', 'timing_peak.json', 'attempts.json',
                  'workorder.ai.json', 'review.json', 'review_items.json', 'review_decisions.json', 'review_stop.json', 'trial_lang.json', 'page_reads_run.json',
-                 'language_run.json', 'language_estimate.json', _aistatus.NAME, 'language_retry_estimate.json', 'page_reads_retry_estimate.json',
+                 'language_run.json', 'language_estimate.json', _aistatus.NAME, replay.PLAN, 'language_retry_estimate.json', 'page_reads_retry_estimate.json',
                  os.path.join('_intake', 'reocr_stop_answer.json')):
         p = os.path.join(R, name)
         if os.path.exists(p): os.remove(p)

@@ -159,6 +159,8 @@ def status(R, A=None):
         if left: st = ('unfinished', len(left), True)
     elif why is None and marker and est.get('to_send') and not est.get('refused'):
         st = ('unfinished', int(est['to_send']), True)
+    if (run or {}).get('saved_unfinished'):
+        st = ('unfinished', len(run['saved_unfinished']), False)
     if st: steps['language'] = {'state': st[0], 'why': why or 'done', 'count': st[1], 'retry': st[2],
                                 'words': o.get('words') or (WORDS[why][('language')] if why in ('cap', 'book') else WORDS.get(why, ''))}
     # the page readings
@@ -174,12 +176,17 @@ def status(R, A=None):
         if left: st = ('unfinished', len(left), True)
     elif why is None and marker and pest.get('to_read') and not pest.get('refused'):
         st = ('unfinished', int(pest['to_read']), True)
+    if st and (prun or {}).get('response_from'):
+        st = (st[0], st[1], False)
     if st: steps['pages'] = {'state': st[0], 'why': why or 'done', 'count': st[1], 'retry': st[2],
                              'words': o.get('words') or (WORDS[why]['pages'] if why in ('cap', 'book') else WORDS.get(why, ''))}
     # figure requests: no retry on this branch (#152 (AI call: resend only the figure requests that did not finish))
     rj = _load(os.path.join(R, 'run.json')) or {}
     failed = (rj.get('figure_passes') or {}).get('failed') or []
     figures = {'state': 'unfinished', 'count': len(failed), 'retry': False} if failed else None
+    if (outcomes(R) or {}).get('replayed'):
+        for item in steps.values():
+            item['retry'] = False
     ov = _load(os.path.join(R, OVERRIDE))
     held = bool(steps or figures) and not (isinstance(ov, dict) and ov.get('by'))
     return {'held': held, 'steps': steps, 'figures': figures, 'override': ov if isinstance(ov, dict) else None, 'marker': marker}

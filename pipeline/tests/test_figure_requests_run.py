@@ -210,6 +210,44 @@ def test_a_live_run_sends_the_figure_requests_and_merges_them(book, tmp_path, mo
     assert side['passes'][0]['call']['retry'] is True
 
 
+def test_a_replay_judges_each_later_figure_by_its_picture_its_text_and_the_first_answer(book, tmp_path, monkeypatch):
+    """#227 (AI call: run-to-run variance): a live run's own record, exported and used again. A figure request's text holds
+    parts of the first answer (style examples), so a later figure is the same question only when its picture, the text sent
+    with it and that first answer are the same. In a comparison one changed figure costs only its own answer."""
+    import runpy, time, urllib.request
+    from lib import replay as RP
+    for k in ('REPLAY_MODE', 'LANG_REPLY', 'PAGES_REPLY', *RP.OPTIONS): monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(urllib.request, 'urlopen', fake_openrouter([])); monkeypatch.setattr(time, 'sleep', lambda s: None)
+    for k, v in env().items(): monkeypatch.setenv(k, v)
+    R = tmp_path / 'live'; monkeypatch.setattr(sys, 'argv', ['decide.py', str(book[1]), str(R)]); monkeypatch.chdir(HERE)
+    runpy.run_path(os.path.join(HERE, 'decide.py'), run_name='__main__')
+    L = lambda p: json.load(open(p, encoding='utf-8'))
+    src, A, d = book; run = L(R / 'run.json'); first = L(R / 'workorder.json')
+    rec = {'raw_reply': (R / 'reply.txt').read_text(), 'raw_reply_passes': L(R / 'passes.json'), 'run': run, 'workorder': first,
+           'document': {'file': 'figs.pdf', 'sha256': d['source']['sha256']}, 'validation_dropped': L(R / 'validation.json')['dropped']}
+    rec['saved_steps'] = RP.seal(rec, A); rp = tmp_path / 'saved.txt'; RP.export(rec, rp)
+    later = [f['obj'] for f in d['figures'] if f.get('image')][100:]; assert sorted(rec['saved_steps']['figure_contexts']) == sorted(later)
+    def again(name, audit, mode='exact'):
+        D = tmp_path / name; D.mkdir(); monkeypatch.setenv('REPLAY_MODE', mode); RP.verify(str(rp), src, audit, D)
+        r = decide(audit, D, '--response-file', rp, REPLAY_MODE=mode); return D, r
+    D, r = again('same', A); assert r.returncode == 0, r.stderr + r.stdout
+    assert L(D / 'workorder.json')['alt'] == first['alt'] and RP.plan(D)['figures'] == {}
+    # one later crop redrawn at the same size, another later figure with another caption
+    B = tmp_path / '_audit_changed'; shutil.copytree(A, B); d2 = L(B / 'digest.json'); by = {f['obj']: f for f in d2['figures']}
+    from PIL import Image
+    p = B / by[later[3]]['image']; Image.new('RGB', Image.open(p).size, 'black').save(p)
+    by[later[7]]['next'] = {'style': 'Caption', 'text': 'Another caption.'}; json.dump(d2, open(B / 'digest.json', 'w', encoding='utf-8'))
+    with pytest.raises(ValueError, match='REPLAY_MODE=compare'): again('stop', B)
+    D, r = again('compare', B, 'compare'); assert r.returncode == 0, r.stderr + r.stdout
+    wo = L(D / 'workorder.json'); assert {a['obj'] for a in first['alt']} - {a['obj'] for a in wo['alt']} == {later[3]}
+    f = RP.plan(D)['figures']; assert f[later[3]]['status'] == 'skipped' and f[later[7]]['status'] == 'frozen' and len(f) == 2
+    assert [x['what'] for x in wo['deferrals'] if 'no longer match' in x['why']] == ['Alt text for 1 figure']
+    # a figure the first request showed is gone: the style examples are others, so every later figure was asked in other words
+    C = tmp_path / '_audit_first'; shutil.copytree(A, C); d3 = L(C / 'digest.json'); gone = d3['figures'].pop(0)['obj']; json.dump(d3, open(C / 'digest.json', 'w', encoding='utf-8'))
+    D, r = again('first', C, 'compare'); assert r.returncode == 0, r.stderr + r.stdout
+    pl = RP.plan(D); assert pl['images'][gone]['status'] == 'unmatched' and {k for k, v in pl['figures'].items() if v['status'] == 'frozen'} == set(later)
+    assert len(L(D / 'workorder.json')['alt']) == 129 and not RP.complete(pl)
+
 # ------------------------------------------------------------------ run_api.sh
 def run_api(src, R, **kw):
     return subprocess.run(['bash', 'run_api.sh', str(src), 'book', 'x'], cwd=HERE, env=env(RUN_DIR=R, INTAKE='off', **kw),

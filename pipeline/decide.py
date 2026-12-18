@@ -711,6 +711,13 @@ if args.response_file and words:                   # only a book whose audit lis
         stale.append({'where': 'ocr_words', 'item': f'{n_} readings', 'why': f'{why}; the reply\'s ids could name other words'})
         wo.pop('ocr_words')                        # no deferral: the AI did not defer this, and review.md's OCR-words sentence
                                                    # and CHECK row already say it (one cause, counted once under "Needs a person")
+from lib import replay as saved_steps                # a managed replay's plan: what each saved answer may be used for
+plan = saved_steps.plan(args.run_dir) if args.response_file else {}
+comparing = saved_steps.comparing(plan)
+sheets_off = saved_steps.unused_images(plan, ('ocr_word_sheets',)) if comparing else {}
+if sheets_off and wo.get('ocr_words'):             # the crops the readings were made from are others now
+    stale.append({'where': 'ocr_words', 'item': f'{len(wo["ocr_words"])} readings', 'why': f'{len(sheets_off)} OCR word sheets changed since the AI read them'})
+    wo.pop('ocr_words')
 full = os.path.join(args.audit_dir, 'fulltext.json')    # the full reading order, for the section-move rule (older audits: the digest's lines)
 ft = json.load(open(full, encoding='utf-8')) if os.path.exists(full) else {}
 order = ft.get('reading_order') if ft else None
@@ -720,7 +727,9 @@ layouts = ft.get('table_layout')                        # #82: each table's cell
 # Live: AI_PARALLEL at a time (lib/aisend.py; one retry each where it is safe), every cost recorded in run.json as it comes. A replay: the
 # saved answers, each used only while its figures are still the same in today's digest. Either way each answer is cut
 # to its own figures, the first request's decisions on those figures are dropped, and one work order goes on to the checks.
-fig_dropped, fig_where, fig_results = [], {}, []
+fig_dropped, fig_where, fig_results, fig_contexts = [], {}, [], {}
+# a comparison (REPLAY_MODE=compare): the figures whose saved answer doesn't fit any more, or that never had one
+left_out = saved_steps.unused_images(plan, ('figures', 'page_figures')) if comparing else {}
 note = {'version': figpasses.NOTE_VERSION, 'sha256': hashlib.sha256(figpasses.NOTE.encode()).hexdigest()[:16]}
 if reqs and not args.response_file:
     run['passes'] = [{'pass': '1', 'images': len(send), 'sheets': len(sheets), 'usage': dict(run['usage']), 'seconds': run.get('seconds'),
@@ -739,6 +748,7 @@ if reqs and not args.response_file:
             got = shrink(r['items'], IMAGE_BUDGET)
             if got is None: r['items'] = []; continue
             r['enc'] = got[0]; r['first_alts'] = {o: alts1[o] for o in objs}
+        if r['pass'] != 'probe': fig_contexts.update(figpasses.contexts(digest, to_send.get('pdfua_check'), r['items'], valid, ex))
         r['body'] = dict(body0, messages=figpasses.messages(fig_prompt, figpasses.context(digest, to_send.get('pdfua_check'), r['items'], valid, ex), r['items'], r['enc']))
     def send_fn(body):
         rq = urllib.request.Request('https://openrouter.ai/api/v1/chat/completions', data=json.dumps(body).encode(),
@@ -817,13 +827,22 @@ if reqs and not args.response_file:
         'retry': len(x['calls']) > 1, 'max_tokens': x['calls'][-1].get('max_tokens') if x['calls'] else None,
         **({'doubled': True} if x.get('cut_off_retry') else {})})
     save('passes.json', side_)
-    run['figure_passes'].update(state='merged', fingerprint=figpasses.side_fingerprint(side_))
+    run['figure_passes'].update(state='merged', fingerprint=figpasses.side_fingerprint(side_), contexts=fig_contexts)   # report.py moves them into the record's seal
 elif saved_split:
     today = {f['obj']: orig[f['obj']] for f in with_img}
+    if (plan.get('sealed') or {}).get('figure_contexts'):      # what each later figure would be sent with today, from the saved first answer
+        valid = copy.deepcopy(wo); figpasses.leave_out(valid, left_out)
+        workorder_check.check(valid, digest, {s[0] for p in saved_split['passes'] for s in p['objs']}, words_sent, order, layouts)
+        fig_contexts = figpasses.contexts(digest, to_send.get('pdfua_check'), [orig[s[0]] for p in saved_split['passes'] for s in p['objs'] if s[0] in orig],
+                                          valid, figpasses.examples(valid, digest))
     for p in saved_split['passes']:
         x = {'pass': p['pass'], 'items': [orig[s[0]] for s in p['objs'] if s[0] in orig], 'outcome': p['outcome'], 'sigs': p['objs']}
+        if comparing:                                          # each figure by itself: one that changed doesn't cost the others their answers
+            for s in p['objs']:
+                if not figpasses.matches([s], today): left_out.setdefault(s[0], 'the picture is no longer the one the AI saw')
+            x['items'] = [f for f in x['items'] if f['obj'] not in left_out]
         if p['outcome'] == 'done':
-            if not figpasses.matches(p['objs'], today): x['outcome'] = 'stale'
+            if not (x['items'] if comparing else figpasses.matches(p['objs'], today)): x['outcome'] = 'stale'
             else: x['kept'], d_ = figpasses.scope(figpasses.parse(p.get('reply') or '') or {}, x['items'], p['pass']); fig_dropped += d_
         fig_results.append(x)
     save('passes.json', saved_split)
@@ -845,6 +864,14 @@ if fig_results:
         if objs_:
             pages_ = [int(o.split(' ')[1]) if str(o).startswith('page ') else (orig.get(o) or {}).get('page') for o in objs_]
             wo.setdefault('deferrals', []).append(figpasses.deferral(len(objs_), kind, pages_))
+if left_out:                                       # said once, by why: changed pictures, and pictures the AI never saw
+    fig_dropped += figpasses.leave_out(wo, left_out)
+    never = {o for o in left_out if (plan['images'].get(o) or {}).get('status') == 'uncovered'}
+    told = {o for x in fig_results if x['outcome'] == 'stale' for o in objs_of(x)}
+    for kind, objs_ in (('stale', set(left_out) - never - told), ('new', never)):
+        here = [o for o in objs_ if o in orig]         # a figure the audit no longer lists needs no words from a person
+        if here: wo.setdefault('deferrals', []).append(figpasses.deferral(len(here), kind, [orig[o].get('page') for o in here]))
+    not_sent = not_sent | set(left_out)
 glyphtext.strip_ai_provenance(wo)                  # #125 (H1): strip provenance from merged figure-pass replies too
 reply_prompt = (run.get('original_call') or {}).get('prompt_file') if args.response_file else run.get('prompt_file')
 dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order, layouts,
@@ -854,9 +881,12 @@ if words_unsent:
                                            'why': 'their word sheets were not sent; a person checks them against the scan. First: '
                                                   + ', '.join(words[i]['text'] for i in words_unsent[:15]),
                                            'topic': 'OCR and Text'})
-if not_sent and not fig_where:
-    wo.setdefault('deferrals', []).append({'what': f'Alt text for {len(not_sent)} figures whose images were not sent (over the {args.max_images}-image limit)',
-                                           'why': 'Claude could not see them; a person writes these alts. Objects: ' + ', '.join(sorted(not_sent)),
+try: saved_steps.decided(args.run_dir, dropped, fig_contexts, left_out)
+except ValueError as e: save('run.json', run); sys.exit(f'refusing: {e}')
+over = not_sent - set(left_out)
+if over and not fig_where:
+    wo.setdefault('deferrals', []).append({'what': f'Alt text for {len(over)} figures whose images were not sent (over the {args.max_images}-image limit)',
+                                           'why': 'Claude could not see them; a person writes these alts. Objects: ' + ', '.join(sorted(over)),
                                            'topic': 'Figures and Alt Text'})
 wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
 oc_ = run.get('original_call') or {}              # a reused reply names the call that wrote it, not today's prompt

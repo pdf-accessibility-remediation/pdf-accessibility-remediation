@@ -106,7 +106,13 @@ def test_review_again_reuses_the_copy_report_keeps(book):
 def test_every_variable_apply_reads_is_in_the_key():
     """A variable apply.py or lib/ reads changes what the trial run does, so it must be in DRYRUN_ENV."""
     names = set()
+    used = set(subprocess.run([sys.executable, '-c', "import sys, ast; import lib; t = ast.parse(open('apply.py', encoding='utf-8').read())\n"
+                               "import importlib\nfor n in ast.walk(t):\n"
+                               "    if isinstance(n, ast.ImportFrom) and n.module == 'lib': [importlib.import_module('lib.' + a.name) for a in n.names]\n"
+                               "print(' '.join(m for m in sys.modules if m.startswith('lib.')))"], cwd=core.HERE, capture_output=True, text=True, check=True).stdout.split())
+    assert 'lib.langreq' in used and 'lib.replay' not in used      # #227: the saved AI steps are checked before apply.py, never by it
     for f in core.dryrun_code():
+        if os.path.basename(f) == 'replay.py': continue
         names |= set(re.findall(r'''(?:environ\.get|environ\[|getenv)\(?\s*['"]([A-Z0-9_]+)['"]''', open(f, encoding='utf-8').read()))
     names -= NOT_OUTPUT
     assert names and names <= set(core.DRYRUN_ENV), sorted(names - set(core.DRYRUN_ENV))

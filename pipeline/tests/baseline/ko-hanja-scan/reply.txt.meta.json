@@ -7,5 +7,28 @@
   "prompt_file": "workorder_v17.md",
   "prompt_sha256": "64354f59ddd8a805",
   "date": "2026-12-14T08:08:19"
- }
+ },
+ "saved_steps": {
+  "source": "c112e8577214c3babb3a7663b120861e7f62020db29b5aed2f67a585e64b73b3",
+  "input": "78cb51e03750a907e2a70e93a77d8284c6f11b16b2a3148a3d3d1784a4f07c7d",
+  "schema": "saved-steps/1",
+  "legacy": true,
+  "baseline": true,
+  "outcomes": {
+   "schema": "ai-outcome/1",
+   "pages": {
+    "why": "saved",
+    "at": "2026-12-14T08:08:30"
+   },
+   "language": {
+    "why": "not_run",
+    "at": "2026-12-14T08:08:30"
+   }
+  },
+  "files": {
+   "pages": "1de0c119679eaaa6f058abe29bc311cbb0a92b460fb93414c7ccb7771a2f7aef"
+  },
+  "reply": "15688605d2add8ae4830009e532a78796f796ee2f317858d1f5617ffdb442859"
+ },
+ "checksum": "da30b7e0ba4e7bc525b882ba9a611334b3acc1902493df019f3d4d274975b055"
 }

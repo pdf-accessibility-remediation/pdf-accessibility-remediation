@@ -36,7 +36,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE); ROOT = os.path.dirname(PIPE)
 sys.path.insert(0, HERE); sys.path.insert(1, PIPE)
 import compare_runs
-from lib import ocrwords, origin, replies
+from lib import replay
 
 BASE = os.path.join(PIPE, 'tests', 'baseline')
 BOOKS = ['hawaii3', 'northkorea']
@@ -88,16 +88,26 @@ def diff(a, b, path=''):
 
 STALE_MARK = 'TREE INDEX STALE:'                 # printed by apply.py's check mode (APPLY_TREE_CHECK=1)
 
-def run_book(book, run_dir):
+def run_book(book, run_dir, compare=False):
     """run_api.sh on the sample with the saved reply: None when it finished, else why not (with the end of its log).
+    compare: REPLAY_MODE=compare, for code that changed what the AI would be shown (lib/replay.py).
     Runs in a worker thread with --jobs, so it reports instead of exiting."""
     env = dict(os.environ, REPLY=os.path.join(BASE, book, 'reply.txt'), RUN_DIR=run_dir, AUTO='1',
                APPLY_TREE_CHECK='1')     # always: apply.py checks its kept tag-tree index against a new walk (#93 C2, review 12 M3)
-    for f, var in (('lang_reply.json', 'LANG_REPLY'), ('pages_reply.json', 'PAGES_REPLY')):   # #74: the paid steps after the
-        if os.path.exists(os.path.join(BASE, book, f)): env[var] = os.path.join(BASE, book, f)     # work order, replayed too
+    for k in ('REPLY_OVERRIDE', 'LANG_REPLY', 'PAGES_REPLY', 'AI_RETRY', 'DECIDE', 'ESTIMATE', 'REVIEW',
+              'REPLAY_REQUIRED', 'REPLAY_MODE', 'INTAKE', 'FROM', 'PAGE_READS', 'LANG_TAGS', *replay.OPTIONS):
+        env.pop(k, None)
+    if compare: env['REPLAY_MODE'] = 'compare'
+    if not os.path.isfile(env['REPLY'] + '.meta.json'):
+        return 'missing baseline metadata'
+    if 'saved_steps' in replay.read(env['REPLY'] + '.meta.json'):
+        env['REPLAY_REQUIRED'] = '1'
+    elif any(os.path.exists(os.path.join(BASE, book, f)) for f in ('lang_reply.json', 'pages_reply.json')):
+        return 'optional baseline files require saved step metadata'
     frozen = os.path.join(BASE, book, '_intake')
-    if os.path.exists(os.path.join(frozen, 'intake.json')):    # an untagged book: reuse the intake result the reply was written for
-        shutil.copytree(frozen, os.path.join(run_dir, '_intake')); env['INTAKE_REUSE'] = '1'   # (as batch_api.sh FROM= does)
+    if os.path.exists(os.path.join(frozen, 'intake.json')):
+        replay.copy_intake(frozen, os.path.join(run_dir, '_intake'))
+        env['INTAKE_REUSE'] = '1'
     env['PATH'] = os.path.dirname(sys.executable) + os.pathsep + env.get('PATH', '')   # run_api.sh's python3 is this one
     log = run_dir + '.log'
     with open(log, 'w') as f:
@@ -109,18 +119,6 @@ def run_book(book, run_dir):
         return ''.join(open(log).readlines()[-30:]) + f'run_api.sh failed (exit {rc}); log: {log}'
     return None
 
-def saved_steps(r, d):
-    """#74: the language step's decisions (record.json language_run, replayed with LANG_REPLY=) and the page readings
-    (the work order's page_readings, replayed with PAGES_REPLY=) beside the reply, when the run had them; an older file
-    goes when the new run had none, so a book replays exactly what its record held."""
-    lr = r.get('language_run')
-    pages = (r.get('workorder') or {}).get('page_readings') or []
-    for name, keep, body in (('lang_reply.json', isinstance(lr, dict) and bool(lr.get('decisions')), lr),
-                             ('pages_reply.json', bool(pages), {'schema': 'pages-reply/1',
-                              'pages': [{**x, 'finish': 'stop'} for x in pages if isinstance(x, dict) and (x.get('text') or '').strip()]})):
-        p = os.path.join(d, name)
-        if keep: json.dump(body, open(p, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-        elif os.path.exists(p): os.remove(p)
 
 def seed(src_dir, books):
     for b in books:
@@ -129,20 +127,16 @@ def seed(src_dir, books):
         if not os.path.exists(p): sys.exit(f'--seed: no {p}')
         r = json.load(open(p, encoding='utf-8'))
         if not r.get('raw_reply'): sys.exit(f'--seed: {p} holds no raw_reply')
+        if replay.comparing(r.get('replay') or {}): sys.exit(f'--seed: {p} is a comparison of changed code (REPLAY_MODE=compare), never a baseline: seed from the run it replayed')
         os.makedirs(os.path.join(BASE, b), exist_ok=True)
-        open(os.path.join(BASE, b, 'reply.txt'), 'w', encoding='utf-8').write(r['raw_reply'])
-        json.dump({**{k: r['run'][k] for k in ('model', 'temperature') if k in r['run']},
-                   **ocrwords.carried(r['run']),        # the OCR-word list the reply was written for
-                   **origin.carried(r),                 # the original call's cost, model, prompt and date
-                   **replies.write(r, os.path.join(BASE, b, 'reply.txt'))},   # its figure requests' answers, beside it (issue #63)
-                  open(os.path.join(BASE, b, 'reply.txt.meta.json'), 'w'), indent=1)
-        saved_steps(r, os.path.join(BASE, b))
         prompt = os.path.basename(r['run'].get('prompt_file') or '')
         if prompt and prompt != prompt_name(): sys.exit(f'--seed: {b}\'s reply was made with {prompt}, but decide.py uses {prompt_name()}')
         old_in, new_in = os.path.join(os.path.dirname(p), '_intake'), os.path.join(BASE, b, '_intake')
-        if os.path.exists(os.path.join(old_in, 'intake.pdf')):       # untagged: the reply refers to objects in this intake.pdf
-            os.makedirs(new_in, exist_ok=True)
-            for f in ('intake.json', 'intake.pdf'): shutil.copyfile(os.path.join(old_in, f), os.path.join(new_in, f))
+        replay.export(r, os.path.join(BASE, b, 'reply.txt'), baseline=True)
+        if os.path.exists(os.path.join(old_in, 'intake.pdf')):
+            replay.copy_intake(old_in, new_in)
+        elif os.path.isdir(new_in):
+            sys.exit(f'--seed: {b} has a stale frozen intake')
         print(f'{b:10} reply seeded from {p}' + (' (with its intake result)' if os.path.exists(new_in) else ''))
 
 def intake_drift(book):
@@ -165,10 +159,13 @@ def main():
     ap.add_argument('--seed', metavar='RUNS_BATCH_DIR', help='with --update: copy each book\'s reply from RUNS_BATCH_DIR/<book>/record.json first')
     ap.add_argument('--from-dir', metavar='DIR', help='with --update: take finished runs from DIR/<book>/ (a CI artifact) instead of running')
     ap.add_argument('--show', type=int, default=5, help='differences to show per book (default 5)')
+    ap.add_argument('--compare', action='store_true', help='for a change to the audit: saved answers are used only where they still fit, and what '
+                    'changed, was left out or has no answer is listed; a book with any answer left out or missing never counts as matching')
     ap.add_argument('--jobs', type=int, default=int(os.environ.get('JOBS') or 1), help='books run at once (default $JOBS, else 1)')
     a = ap.parse_args()
     if (a.seed or a.from_dir) and not a.update: sys.exit('--seed and --from-dir go with --update')
     if a.update and not (a.reason or '').strip(): sys.exit('--update needs --reason "why the output changed"')
+    if a.update and a.compare and a.seed: sys.exit('--compare is for saved answers the code has moved on from: a new seed is replayed exactly')
     meta_p = os.path.join(BASE, 'meta.json')
     meta = json.load(open(meta_p)) if os.path.exists(meta_p) else {}
     books = a.books.split(',') if a.books else meta.get('books') or BOOKS
@@ -191,7 +188,7 @@ def main():
         def one(b):
             R = os.path.join(out, b)
             if os.path.exists(R): shutil.rmtree(R)
-            t = time.time(); err = run_book(b, R); return b, err, time.time() - t
+            t = time.time(); err = run_book(b, R, a.compare); return b, err, time.time() - t
         jobs = max(1, min(a.jobs, len(books)))
         print(f'running {len(books)} book{"" if len(books) == 1 else "s"} from saved replies (no AI request), {jobs} at a time …', flush=True)
         with ThreadPoolExecutor(max_workers=jobs) as pool:
@@ -216,8 +213,14 @@ def main():
             continue
         d = diff(json.load(open(exp_p, encoding='utf-8')), fingerprint(r))
         x, y = same_tool(compare_runs.kept(md_p, IGNORE)), same_tool(compare_runs.kept(os.path.join(R, 'review.md'), IGNORE))
+        rp = r.get('replay') or {}; told = ' '.join(replay.words(rp))      # a comparison's own line in review.md is said here, not counted as a difference
+        if told: y = [l for l in y if l.strip() != told]; print(f'{b:10} {told}')
+        whole = rp.get('complete', True) is True
+        x, y = [l for l in x if l.strip()] if told else x, [l for l in y if l.strip()] if told else y
         md = [l for l in difflib.unified_diff(x, y, lineterm='', n=0) if l[:1] in '+-' and not l.startswith(('+++', '---'))]
-        if not d and not md and not broken: same += 1; print(f'{b:10} identical'); continue
+        if not d and not md and not broken and whole:
+            same += 1; print(f'{b:10} identical' + (' result, with the saved answers used as a comparison' if told else '')); continue
+        if not whole: print(f'{b:10} NOT A FULL CHECK: some saved answers were left out or missing (above)')
         print(f'{b:10} {len(d)} record fields differ, review.md: {sum(1 for l in md if l.startswith("-"))} lines removed, '
               f'{sum(1 for l in md if l.startswith("+"))} added (- baseline / + now)')
         for f, old, new in d[:a.show]: print(f'    {f}: {json.dumps(old, ensure_ascii=False)[:150]} → {json.dumps(new, ensure_ascii=False)[:150]}')

@@ -654,6 +654,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                                         [f'model {mp.get("model") or run.get("model") or "not recorded"}', f'prompt {mp.get("prompt_file") or "not recorded"}']),
                                       ('AI cost $0' if run.get('no_model') else f'AI cost {origin.words(ai)[0]} · this run: no new AI request' if run.get('response_from')
                                        else f'AI cost {origin.words(ai)[0]}' if ai.get('cost_usd') is not None else 'cost: AI request did not finish'),
+                                      *(['a comparison of changed code, not an exact replay of the AI\'s answers'] if (rec.get('replay') or {}).get('mode') == 'compare' else []),
                                       f'run {D.when(run.get("started"), "start time not recorded")}'])
          + ' · <a href="review.md">review.md</a> (the record, as text)</div></header>', '<main id="main" tabindex="-1">']   # the skip link's target takes focus
     if REL.run_dir_of(R) == os.path.abspath(R): B += edit_links_html(R, rec)   # the run itself, never a previous version (#98)

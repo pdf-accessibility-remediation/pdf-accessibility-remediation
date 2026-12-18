@@ -122,6 +122,36 @@ def context(digest, pc, items, wo1, examples):
     if examples: data.update(style_examples_format=EXAMPLES_FORMAT, style_examples=examples)
     return data
 
+def contexts(digest, pc, items, wo1, examples):
+    """{obj: short hash} of the text a figure request gives for each figure by itself (its captions, page, heading, untagged
+    text, style examples), so a replay can tell which saved answer was written from other text than today's (lib/replay.py).
+    The picture is hashed apart (lib/evidence.py); the validator's version and the file's name are left out."""
+    from lib.evidence import short
+    out = {}
+    for f in items:
+        d = context(digest, pc, [f], wo1, examples)
+        d.pop('source', None)
+        if isinstance(d.get('pdfua_check'), dict): d['pdfua_check'] = sorted(d['pdfua_check']['rules'], key=lambda r: str(r.get('rule')))
+        out[f['obj']] = short([label(f), d])
+    return out
+
+def leave_out(wo, why):
+    """Drop the work order's decisions about these figures ({obj or "page N": why}); the dropped entries are returned."""
+    dropped = []
+    def keep(key, items, target):
+        out = []
+        for it in items or []:
+            t = target(it) if isinstance(it, dict) else None
+            if t in why: dropped.append({'where': key, 'item': it, 'why': why[t]})
+            else: out.append(it)
+        return out
+    for key in ('alt', 'retype', 'actual_text'):
+        if isinstance(wo.get(key), list): wo[key] = keep(key, wo[key], lambda it: it.get('obj'))
+    if isinstance(wo.get('page_figures'), list): wo['page_figures'] = keep('page_figures', wo['page_figures'], lambda it: f'page {it.get("page")}')
+    a = wo.get('artifacts')
+    if isinstance(a, dict) and isinstance(a.get('elements'), list): a['elements'] = keep('artifacts.elements', a['elements'], lambda it: it.get('obj'))
+    return dropped
+
 def label(f):
     """The text before each image: the same words as the first request's."""
     where = f'PDF {f["page"]}' + (f' (printed {f["label"]})' if f.get('label') and str(f['label']) != str(f['page']) else '')
@@ -336,24 +366,12 @@ def merge(wo, results, where):
     decides them), then each finished request's kept answers are added. where: {obj or "page N": request id}.
     Returns the dropped entries ({where, item, why})."""
     status = {r['pass']: r['outcome'] for r in results}
-    dropped = []
     def why(o):
         k = where[o]
         return (f'decided in figure request {k}, which saw the image' if status.get(k) == 'done'
                 else f'the saved answers of figure request {k} were written for a different figure list' if status.get(k) == 'stale'
                 else f'its image was in figure request {k}, which did not finish')
-    def keep(key, items, target):
-        out = []
-        for it in items or []:
-            t = target(it) if isinstance(it, dict) else None
-            if t in where: dropped.append({'where': key, 'item': it, 'why': why(t)})
-            else: out.append(it)
-        return out
-    for key in ('alt', 'retype', 'actual_text'):
-        if isinstance(wo.get(key), list): wo[key] = keep(key, wo[key], lambda it: it.get('obj'))
-    if isinstance(wo.get('page_figures'), list): wo['page_figures'] = keep('page_figures', wo['page_figures'], lambda it: f'page {it.get("page")}')
-    a = wo.get('artifacts')
-    if isinstance(a, dict) and isinstance(a.get('elements'), list): a['elements'] = keep('artifacts.elements', a['elements'], lambda it: it.get('obj'))
+    dropped = leave_out(wo, {o: why(o) for o in where})
     for r in results:
         if r['outcome'] != 'done': continue
         k = r.get('kept') or {}
@@ -369,7 +387,8 @@ def merge(wo, results, where):
 def deferral(n, kind, pages):
     """The plain-language deferral for figures no figure request answered (shown on the review page: no codes or settings)."""
     whys = {'failed': 'The AI\'s request for these figures did not finish, so a person writes their alt text.',
-            'stale': 'The AI\'s saved answers for these figures no longer match the book\'s figures, so a person writes these.'}
+            'stale': 'The AI\'s saved answers for these figures no longer match the book\'s figures, so a person writes these.',
+            'new': 'These figures were not shown to the AI when its answers were saved, so a person writes their alt text.'}
     d = {'what': f'Alt text for {n} figure{"s" if n != 1 else ""}', 'why': whys[kind], 'topic': 'Figures and Alt Text'}
     ps = sorted({p for p in pages if isinstance(p, int)})
     if ps: d['pages'] = ps

@@ -96,8 +96,9 @@ def test_a_live_run_sends_the_new_form_through_its_estimate_and_pays_once(tmp_pa
 
 def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed_workorder(tmp_path, monkeypatch):
     """#215 review 03 L1: forms decided by a person under "Found in Corrections" (tagged or left untagged) in
-    workorder.json are carried by form key into a later language-step run (live, --reuse, and --response-file on a
-    reused intake), so they are never asked or paid again; undecided or newly corrected forms still go to the AI."""
+    workorder.json are carried by form key into a later language step of the same run (live and --reuse), so they are never
+    asked or paid again; undecided or newly corrected forms still go to the AI. Another run made from the saved reply gets
+    the AI's decisions only (#227): a person's decision isn't an AI answer and is never moved to another run."""
     from review import core
     src, A, R = folders(tmp_path)
     run(src, A, R, monkeypatch)                                                      # initial run: mappo decided
@@ -118,13 +119,13 @@ def test_later_language_run_carries_found_in_corrections_decisions_from_reviewed
     assert run(src, A, R, monkeypatch, '--reuse') == [] and LAST['exit'] is None
     assert load(R / 'language_run.json')['not_decided'] == 0
     assert forms(R) == {'mappo', 'wahine kāne'}
-    # 2. --response-file in a new run folder reusing the intake carries both decisions from R/workorder.json
+    # 2. --response-file in a new run folder: the AI's decision only; the two a person decided are listed, not asked
     R2 = tmp_path / 'run2'; (R2 / '_intake').mkdir(parents=True)
     (R2 / '_intake' / 'intake.json').write_text((R / '_intake' / 'intake.json').read_text(encoding='utf-8'), encoding='utf-8')
     (R2 / 'workorder.json').write_text(json.dumps({'document': {'lang': 'en', 'title': 'T'}}), encoding='utf-8')
     assert run(src, A, R2, monkeypatch, '--response-file', str(R / 'language_run.json')) == [] and LAST['exit'] is None
-    assert load(R2 / 'language_run.json')['not_decided'] == 0
-    assert forms(R2) == {'mappo', 'wahine kāne'}
+    assert load(R2 / 'language_run.json')['not_decided'] == 2
+    assert forms(R2) == {'mappo'}
     # 3. Live run in R after adding a third form ("mālama"): only "mālama" is sent to the AI
     (R / 'workorder.json').write_text(json.dumps(reviewed, ensure_ascii=False, indent=1), encoding='utf-8')
     correct(R, fixed.replace('temple', 'mālama'))

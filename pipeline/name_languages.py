@@ -65,6 +65,18 @@ def get(url, key=None):
 
 def form_key(f): return f'{f["group"]}|{f["form"]}' + (f'|{f["current"]}' if f.get('current') else '')
 
+def bindings(book, fs, words):
+    """{form key: [places, request]}: short hashes of where each form stands and of what a request of its own would hold, so
+    a later replay can tell whether a saved answer was given for the same text (lib/replay.py). Each form is hashed alone:
+    which other forms shared its request doesn't change the answer's scope."""
+    from lib.evidence import short
+    out = {}
+    for f in fs:
+        places = [[p.get(k) for k in ('page', 'mcid', 'first', 'last', 'text', 'segments')] for p in f['places']]
+        out[form_key(f)] = [short([f['class'], f.get('current'), places]),
+                            short(langreq.user_text(langreq.requests(book, [dict(f, id='x')], words)[0]))]
+    return out
+
 def old_key(f):
     """#220 (Decision 2): the key f had before a passage wrote a joined word once (`form_was`, kept by the finder on
     such passages only), or None."""
@@ -403,13 +415,30 @@ def main():
     places, words, doc_lang, how, fp = candidates(args, wo)
     fs = langreq.forms(places, group=args.group)      # LANG_GROUP: adjacent one-character Han places as one form (review 08, M6)
     est_path, run_path = args.estimate_to or os.path.join(R, 'language_estimate.json'), os.path.join(R, 'language_run.json')
+    from lib import replay as saved_steps
+    input_sha = ((wo.get('source') or {}).get('sha256') or saved_steps.sha(args.pdf))
+    if args.response_file:
+        old = saved_steps.read(args.response_file)
+        try:
+            saved_steps.validate_language(old)
+            saved_steps.check(old.get('input_sha256', input_sha) == input_sha, 'wrong language input')
+        except ValueError as exc:
+            sys.exit(str(exc))
     if not fs:
         for p in (est_path,):
             if os.path.exists(p): os.remove(p)
         print('language step: no candidates in this PDF, nothing to send')
         if args.dry_run: return                         # an estimate writes nothing into the work order (#151: the stop's estimates)
         out('done')
-        merge(R, wo_path, fs, {}, None); return
+        empty = None
+        if args.response_file:
+            empty = dict(schema='language-run/1', input_sha256=input_sha, decisions=old['decisions'],
+                         requests=[], cost_usd=0, original_cost_usd=old.get('original_cost_usd', old.get('cost_usd')),
+                         saved_unfinished=old.get('saved_unfinished', aistatus.language_unfinished(old)),
+                         response_from=os.path.abspath(args.response_file), bindings=old.get('bindings'))
+            try: saved_steps.languages(R, {}, old.get('bindings'), {})
+            except ValueError as exc: sys.exit(str(exc))
+        merge(R, wo_path, fs, {}, empty); return
     digest_ = _load(os.path.join(args.audit_dir, 'digest.json'))
     flt = langfilter.filter_forms(
         fs, words, digest=digest_, run_dir=R, pdf_path=args.pdf,
@@ -481,7 +510,8 @@ def main():
     # --- replay: decisions by printed form (M4), never a request
     if args.response_file or args.reuse:
         src = args.response_file or run_path
-        old = json.load(open(src, encoding='utf-8')) if os.path.exists(src) else None
+        if args.reuse:
+            old = _load(run_path)
         # what this folder's own record holds that the replay's record must keep (review 02 M2): a step interrupted here
         # and replayed with --reuse (run_api.sh, after a later step failed), or overwritten by a saved reply from elsewhere
         try: here = json.load(open(run_path, encoding='utf-8')) if os.path.exists(run_path) else {}
@@ -517,13 +547,30 @@ def main():
                         drops.remove(e)
                 why_by_key = {e['key']: e['code'] for e in drops if e.get('key') and e.get('code') in langreq.NO_ANSWER}
             old['decisions'] = found; old['_drops'], old['_why'] = drops, why_by_key
-        if not isinstance(old, dict) or not (old.get('decisions') or ((local_all or excl.get('total') or misreads.get('count')) and not ai_fs)):   # #123/#162: a book decided wholly locally
-            print(f'language step: no saved decisions in {src}: not run')
-            merge(R, wo_path, fs, {}, {'schema': 'language-run/1', 'decisions': {}, 'requests': [], 'cost_usd': 0, 'response_from': os.path.abspath(src), **keep, **flt_meta},
-                  note='not run (the saved reply has no language decisions)'); return
-        src_wo = wo if args.reuse else (_load(os.path.join(os.path.dirname(os.path.abspath(src)), 'workorder.json')) or {})
-        by_key = {**(old.get('decisions') or {}), **reviewed_decisions(src_wo)}
+        if not isinstance(old, dict) or not isinstance(old.get('decisions'), dict):
+            sys.exit('missing or malformed saved language decisions')
+        # Only explicit recovery of this very run may include corrections by a person.
+        by_key = dict(old['decisions'])
+        if args.reuse:
+            by_key.update(reviewed_decisions(wo))
+        if not args.reuse and old.get('held_back_count'):
+            count = old['held_back_count']
+            held = ai_fs[-count:]
+            if len(held) != count or held_summary(held, 'forms')['held_back_sha'] != old.get('held_back_sha'):
+                if not saved_steps.comparing(saved_steps.plan(R)): sys.exit('saved held-back language targets changed')
+                held = []                                # a comparison: listed as forms without a saved answer
+            sent = ai_fs[:-count] if held else ai_fs
+            reqs = langreq.requests({'title': title, 'language': doc_lang}, sent, words)
+            sent_ids = {f['id'] for f in sent}
+            written = [f for f in fs if f['id'] in local_all or f['id'] in sent_ids]
         dec = {f['id']: by_key[k] for f in sent if (k := saved_key(f, by_key)) is not None}
+        if not args.reuse:                               # each answer against the text it was given for (lib/replay.py)
+            asked = {f['id']: saved_key(f, old.get('bindings') or {}) or form_key(f) for f in sent}
+            now_bound = bindings({'title': title, 'language': doc_lang}, sent, words)
+            try: left_out = saved_steps.languages(R, {asked[f['id']]: now_bound[form_key(f)] for f in sent}, old.get('bindings'),
+                                                  {asked[i] for i in dec}, len(held))
+            except ValueError as exc: sys.exit(str(exc))
+            dec = {i: v for i, v in dec.items() if asked[i] not in left_out}
         now_keys = {form_key(f) for f in sent} | {old_key(f) for f in sent if old_key(f)}      # #220: an old key found too
         local_keys = {form_key(f) for f in fs if f['id'] in local_all}      # decided by a local rule now: never the saved answer
         replay = {'from': os.path.abspath(src), 'used': len(dec), 'vanished': sorted(k for k in by_key if k not in now_keys and k not in local_keys)[:200],
@@ -533,12 +580,21 @@ def main():
         rec = {**{k: old.get(k) for k in ('schema', 'model', 'prompt_file', 'prompt_sha256', 'started') + (('estimate',) if args.reuse else ())},
                'response_from': os.path.abspath(src),
                'own_reply': bool(args.reuse) or os.path.abspath(src) == os.path.abspath(run_path), 'replay': replay,
-               'decisions': by_key, 'requests': old.get('requests') if args.reuse else [], 'cost_usd': (old.get('cost_usd') or 0) if args.reuse else 0,
-               'original_cost_usd': old.get('cost_usd'), 'candidates': how, 'reading_rule': rule_rec, **keep, **flt_meta,
+               'decisions': old['decisions'], 'requests': old.get('requests') if args.reuse else [], 'cost_usd': (old.get('cost_usd') or 0) if args.reuse else 0,
+               'original_cost_usd': old.get('original_cost_usd', old.get('cost_usd')),
+               'candidates': how, 'reading_rule': rule_rec, **keep, **flt_meta,
                'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local},
                **({'dropped': old['_drops'][:DROPPED_KEPT], 'dropped_count': len(old['_drops'])} if old.get('_drops') else {})}
         reasons = {f['id']: old['_why'][k] for f in sent if f['id'] not in dec and (k := saved_key(f, old.get('_why') or {})) is not None}
-        if not args.reuse: json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+        if not args.reuse:
+            rec['input_sha256'] = input_sha
+            rec['bindings'] = old.get('bindings')         # the first request's, never today's
+            if left_out: rec['replay']['left_out'] = sorted(left_out)[:200]; rec['replay']['left_out_count'] = len(left_out)
+            rec['saved_unfinished'] = old.get('saved_unfinished', aistatus.language_unfinished(old))
+            rec['replay']['saved_targets_sha256'] = old.get('targets_sha256')
+            if held:
+                rec['estimate'] = {k: v for k, v in old.items() if k.startswith('held_back_')}
+            json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         merge(R, wo_path, written, {**dec, **local_all}, rec, held=held, contexts=_ctx_written(written), readings=readings, reasons=reasons, dict_rule=dict_rule)
         print(f'language step: saved decisions applied by form ({len(dec)} of {len(sent)} forms; {replay["vanished_count"]} no longer found; '
               f'{replay["not_decided"]} not decided) · {len(local)} decided by the reading rule'
@@ -553,7 +609,7 @@ def main():
         rec = {'schema': 'language-run/1', 'model': None, 'prompt_file': os.path.basename(prompt_file), 'prompt_sha256': prompt_sha,
                'started': time.strftime('%Y-%m-%dT%H:%M:%S'), 'fingerprint': fp, 'candidates': how, 'options': {'grow': bool(args.grow), 'group': bool(args.group)},
                'reading_rule': rule_rec, 'local': {form_key(f): local[f['id']] for f in kept_fs if f['id'] in local}, **flt_meta,
-               'requests': [], 'decisions': {}, 'cost_usd': 0, 'not_decided': 0}
+               'requests': [], 'decisions': {}, 'bindings': {}, 'cost_usd': 0, 'not_decided': 0}
         json.dump(rec, open(run_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         merge(R, wo_path, written, dict(local_all), rec, contexts=_ctx_written(written), readings=readings, dict_rule=dict_rule)
         out('done')
@@ -658,6 +714,7 @@ def main():
     reasons = {i: c for i, c in reasons.items() if i not in dec}
     rec['decisions'] = {form_key(by_id[i]): v for i, v in dec.items() if i in by_id}     # the AI's only: the rule's are under `local`
     rec['decisions'].update({form_key(f): carry[f['id']] for f in fs if f['id'] in carry})   # #215: the AI's, from this folder's run before
+    rec['bindings'] = bindings({'title': title, 'language': doc_lang}, [f for f in fs if f['id'] in sent_ids or f['id'] in carry], words)
     if carry: rec['carried'] = len(carry)
     rec['dropped'] = dropped[:DROPPED_KEPT]; rec['dropped_count'] = len(dropped)
     rec['not_decided'] = sum(1 for f in sent if f['id'] not in dec)          # cut off, invalid, or never sent: listed for a person
@@ -697,6 +754,9 @@ def merge(R, wo_path, fs, dec, rec, held=(), note=None, contexts=None, readings=
     lp = wo.get('language_parts') or {}
     json.dump(wo, open(wo_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     if rec is None: return
+    if (wo.get('source') or {}).get('sha256'):
+        rec['input_sha256'] = wo['source']['sha256']
+    rec['targets_sha256'] = hashlib.sha256(json.dumps([form_key(f) for f in fs]).encode()).hexdigest()
     person = []
     for f in fs:
         d = dec.get(f['id'])

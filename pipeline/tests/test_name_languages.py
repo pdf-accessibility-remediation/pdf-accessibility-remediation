@@ -91,7 +91,10 @@ def test_a_saved_reply_without_decisions_runs_nothing(tmp_path, monkeypatch):
     src, A, R = folders(tmp_path)
     (tmp_path / 'empty.json').write_text('{}')
     assert run(src, A, R, monkeypatch, '--response-file', tmp_path / 'empty.json') == []
-    assert 'not run' in load(R / 'language_run.json')['note'] and tagged(R) == []
+    assert 'invalid language decisions' in LAST['exit'] and not (R / 'language_run.json').exists()
+    (tmp_path / 'empty.json').write_text('{"decisions": {}}')
+    assert run(src, A, R, monkeypatch, '--response-file', tmp_path / 'empty.json') == []
+    assert load(R / 'language_run.json')['not_decided'] == 3 and tagged(R) == []
 
 def test_a_cut_off_reply_keeps_what_it_finished(tmp_path, monkeypatch):
     """A reply cut off at max_tokens (finish 'length') keeps every decision object it finished; the rest are counted as
@@ -508,11 +511,17 @@ def test_a_replay_finds_a_passages_decision_by_its_key_from_before_the_joined_wo
     rp = load(R / 'language_run.json')['replay']
     assert rp['used'] == 1 and rp['vanished_count'] == 0 and rp['not_decided'] == 0
     assert {p['lang'] for p in tagged(R)} == {'fr'}
-    # a person's decision on a form found in corrections (#215), carried from the saved run's reviewed work order
+    # A neighbor's human decision cannot enter the AI replay. Own-run recovery can use it.
     (tmp_path / 'b').mkdir(); src2, A2, R2 = folders(tmp_path / 'b', runs=runs)
     sv = tmp_path / 'sv'; sv.mkdir()
     (sv / 'workorder.json').write_text(json.dumps({'language_parts': {'forms': [{'key': old, 'found_in': 'correction', 'decided': 'tag', 'tag': True, 'lang': 'fr'}]}}))
     (sv / 'language_run.json').write_text(json.dumps({'schema': 'language-run/1', 'model': MODEL, 'requests': [{'n': 1, 'sha256': 'x', 'ids': [], 'id_keys': {}}],
                                                        'decisions': {'unknown|other': {'lang': 'de', 'confidence': 'high', 'why': 'language'}}, 'cost_usd': 0}))
     assert run(src2, A2, R2, monkeypatch, '--response-file', sv / 'language_run.json') == []
-    assert {p['lang'] for p in tagged(R2)} == {'fr'} and load(R2 / 'language_run.json')['replay']['not_decided'] == 0
+    assert not tagged(R2) and load(R2 / 'language_run.json')['replay']['not_decided'] == 1
+    wo = load(R2 / 'workorder.json')
+    wo.update(load(sv / 'workorder.json'))
+    (R2 / 'workorder.json').write_text(json.dumps(wo))
+    assert run(src2, A2, R2, monkeypatch, '--reuse') == []
+    assert {p['lang'] for p in tagged(R2)} == {'fr'}
+    assert old not in load(R2 / 'language_run.json')['decisions']
