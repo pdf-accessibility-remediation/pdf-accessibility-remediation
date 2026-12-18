@@ -514,6 +514,12 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
     OCR misreading accents or macrons are held out of the AI request and shown in a separate **Suspected OCR Misreads**
     fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
     jump straight into **Add a Word Form** if a word is actually non-English.
+  - **OCR words with no reading (#227):** the AI is asked to read misread OCR words from the scan ([OCR words](ocr-words.md)),
+    and a reading gives the word its printed spelling. When no usable reading comes back, the word keeps its misread spelling and the rules
+    above can drop it as OCR damage, so a word in another language can lose its tag only because that answer was incomplete.
+    Each such word form is listed, with all its pages and none left out: under "Language Tags" in `review.md`, as one item in
+    "What Needs a Person", and on the review page as **OCR Words with No Reading**, where **Tag This Word Form** opens
+    "Add a Word Form". The record keeps the list (`language_status.no_reading`). When every word sent was read, nothing is listed.
   - **Where the list is (#220):** the review page has no list of these word forms. They are a record: `review.md`'s
     "Excluded before the AI request" gives the count of each kind with up to 20 forms of each, and the full lists are
     kept in `record.json` (`language_run.excluded.forms`) and `reviews/_audit/language_filter.json` (before the report,

@@ -2665,6 +2665,20 @@ function langUnplaced(u) {
     'They may be in another language; the list gives their pages.</p>' + items +
     '</details></div>';
 }
+// #227: OCR words the AI was asked to read and gave no reading for, dropped before the language check: every one is listed
+function langNoReading(r) {
+  if (!r || !r.count) return '';
+  const pages = ps => (ps || []).map(p => 'PDF ' + esc(p)).join(', ');
+  return '<div class="pp-note" id="langNoReading"><details id="langNoReadingFold"' + (DICT_OPEN.noReading ? ' open' : '') + '>' +
+    '<summary>OCR Words with No Reading: ' + plural(r.count, 'word form', 'word forms') + ' (for review)</summary>' +
+    '<p>The OCR misread these words. The AI was asked to read them from the scan, and no usable reading came back for ' + fmtN(r.no_reading) + ' of the ' +
+    fmtN(r.asked) + ' words sent. These word forms keep the OCR spelling and were not checked for a language tag. Compare each with the page. If one is in another ' +
+    'language, select "Tag This Word Form".</p><ul class="misread-list">' + r.forms.map(f =>
+      '<li><span><strong>' + esc(f.form) + '</strong> · ' + plural(f.places || 0, 'place', 'places') + ', ' + pages(f.pages) +
+      (f.context ? ' <span class="lang-ctx">— ' + esc(f.context) + '</span>' : '') + '</span>' +
+      (finished ? '' : '<button type="button" data-misread-tag="' + esc(f.form) + '" aria-label="Tag This Word Form: ' + esc(f.form) + '">Tag This Word Form</button>') + '</li>').join('') +
+    '</ul></details></div>';
+}
 // "Add a Word Form" (#176 round 08, item 13; report 06 §10, review 07 §2): a person types a word or phrase as the PDF prints
 // it; the server lists every place it occurs (any word in the text, not only the AI's), the person selects places and a
 // language, and the word form is added (state.additions, kind language_form), tagged like the others when the review is
@@ -3147,7 +3161,7 @@ async function acroOpen(page, form, all, range, quick) {
 // #162: Dictionary Language Rule and Suspected OCR Misreads (#220: the excluded word forms are listed in the report and the record)
 let DICT_SAMPLE = null, DICT_SEED = 0, DICT_SAMPLE_LOADING = false, DICT_SEARCH = null, DICT_SEARCH_Q = '';
 let MISREAD_PAGE = 1, MISREAD_ROWS = null, MISREAD_LOADING = false;
-const DICT_OPEN = { sample: false, override: false, misreads: false };
+const DICT_OPEN = { sample: false, override: false, misreads: false, noReading: false };
 const DICT_SCOPE_LABEL = { entries: 'All Entries and Examples', headwords: 'Headwords Only' };
 const EXCL_LABELS = { scientific: 'Scientific names', fragments: 'OCR fragments and stray symbols', respellings: 'Pronunciation respellings', web: 'Web addresses and file names' };   // #220: "Add a Word Form"'s note on a form left out before the AI request
 
@@ -3288,14 +3302,14 @@ function langMisreadsBlock(mr) {
 
 function langSectionShown() {                           // #220: whether "Languages" is shown, for the section and its side-menu entry.
   const L = (DATA || {}).languages || {};               //   DATA.languages, the object LANGS is: nav() runs before LANGS is set
-  return !OCR_ONLY && !!(L.total || L.held_back || L.unplaced || L.dictionary_rule || (L.ocr_misreads && (L.ocr_misreads.total || L.ocr_misreads.count)) || (DATA || {}).word_forms_addable);
+  return !OCR_ONLY && !!(L.total || L.held_back || L.unplaced || L.no_reading || L.dictionary_rule || (L.ocr_misreads && (L.ocr_misreads.total || L.ocr_misreads.count)) || (DATA || {}).word_forms_addable);
 }
 function renderLanguages() {
   if (!langSectionShown()) { langBox.hidden = true; return; }
   const open = new Set([...langBox.querySelectorAll('details[open][data-group]')].map(d => d.dataset.group));   // round 24: language folds only
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langDictRuleBlock() + langConflicts() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langDictRuleBlock() + langConflicts() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) + langNoReading(LANGS.no_reading) +
     langMisreadsBlock(LANGS.ocr_misreads) +
     LANGS.groups.map(langFold).join('');
   langAddRestore();
@@ -3553,6 +3567,7 @@ langBox.addEventListener('toggle', e => {
   if (d.id === 'dictSampleFold') DICT_OPEN.sample = d.open;
   else if (d.id === 'dictOverrideFold') DICT_OPEN.override = d.open;
   else if (d.id === 'langMisreadsFold') DICT_OPEN.misreads = d.open;
+  else if (d.id === 'langNoReadingFold') DICT_OPEN.noReading = d.open;
 }, true);
 async function dictSearchDo(q) {
   DICT_SEARCH_Q = String(q || '').trim();

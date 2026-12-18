@@ -94,6 +94,7 @@ CHECK_ROWS = {
     'Private-use characters (checklist 3.6)': 'OCR and Text',
     # Languages
     'Language tags hold their words': 'Languages',
+    'OCR words sent for a reading were read': 'OCR and Text',
     'Language codes agree with the AI\'s explanations': 'Languages',
     "Language chosen at intake's CJK stop (checklist 3.7)": 'Languages',
     # Headings and Contents

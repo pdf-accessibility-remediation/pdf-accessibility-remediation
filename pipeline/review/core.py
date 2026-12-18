@@ -2730,6 +2730,17 @@ def unplaced_info(R, run_dir=None):
     if not up or not up.get('count'): return None
     return {'count': up['count'], 'forms': [[u['form'], u.get('pages') or []] for u in up.get('forms') or []]}
 
+def no_reading_info(R, run_dir=None):
+    """#227: the word forms lost because the AI gave no usable reading of an OCR word (language_run.json while the run waits
+    for its first review, else record.json language_status.no_reading), every one, for the review page's list; or None."""
+    run_dir = run_dir or R
+    lr = load(os.path.join(R, 'language_run.json')) or load(os.path.join(run_dir, 'language_run.json')) or {}
+    nr = lr.get('no_reading')
+    if not nr:
+        st = (load(os.path.join(run_dir, 'record.json')) or {}).get('language_status')
+        nr = st.get('no_reading') if isinstance(st, dict) else None
+    return nr if isinstance(nr, dict) and nr.get('count') else None
+
 def language_review(items, decisions):
     """The Languages section's decisions, counted for the record (record language_review; lib/glance.py's Language Tags
     line reads it): every word form a person had to decide, how many were tagged, left untagged or changed, how many in a

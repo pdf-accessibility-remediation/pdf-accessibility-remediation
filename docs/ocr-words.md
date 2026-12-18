@@ -54,6 +54,9 @@ Tesseract has no Hawaiian model, so intake OCRs a Hawaiian scan with `eng`. On c
 
 A born-digital Hawaiian text layer keeps both marks: one test book had 10,097 ʻokina as U+02BB, and 7,234 kahakō.
 
+**Words with no reading** (#227). When the AI gives no usable reading of a word it was sent, the word keeps its misread spelling.
+If the language step then leaves it out as OCR damage, it is listed for a person: see [OCR words with no reading](languages.md#dictionaries-catalogs-and-floras-162).
+
 ## Pages read whole
 
 Scanned pages with Chinese, Japanese or Korean text are read whole by the same step, with their own prompt and model, and matched to the OCR's lines: see [CJK OCR](cjk-ocr.md).

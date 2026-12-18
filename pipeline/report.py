@@ -67,6 +67,9 @@ log = load(PDF + '.log.json', default={}); ver = load(PDF + '.verify.json', defa
 lang_log = log.get('language_parts') or {}; ver_lang = ver.get('language') or {}            # #118: the language step's tags
 lang_refused = sum((lang_log.get('refused') or {}).values())
 from lib import langtag as _langtag
+def no_reading_():
+    """#227: the word forms lost to a reading that never came (record language_status.no_reading), or {}."""
+    return ((record.get('language_status') or {}).get('no_reading') if isinstance(record.get('language_status'), dict) else None) or {}
 code_conflicts_ = _langtag.code_conflicts(((wo or {}).get('language_parts') or {}).get('forms'))   # #227: codes their explanations contradict
 LANG_REFUSED_SHOWN = 20                       # refused language-tag places listed in review.md under each reason; the rest are in the record
 NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to', 'tag': 'the AI gave a language that cannot be written into the PDF for',   # #137
@@ -180,6 +183,8 @@ def language_status():
     mis_ = (lr_run or {}).get('ocr_misreads') if isinstance(lr_run, dict) else prev_st.get('ocr_misreads')
     if isinstance(mis_, dict) and mis_.get('count'):
         out['ocr_misreads'] = {'count': mis_['count'], 'forms': list(mis_.get('forms') or [])[:50]}
+    nr_ = (lr_run or {}).get('no_reading') if isinstance(lr_run, dict) else prev_st.get('no_reading')
+    if isinstance(nr_, dict) and nr_.get('count'): out['no_reading'] = nr_          # #227: every form, none cut
     return out
 
 def unplaced_of(lc):
@@ -815,6 +820,9 @@ checks = [
     *([('Language codes agree with the AI\'s explanations', ok(False),                        # #227: decided as a group on the review page
         ' · '.join(f'{len(c["forms"])} word forms tagged {c["name"]} whose explanations name {c["says_name"]}' for c in code_conflicts_)
         + ': a person decides the language (see "Language Tags")')] if code_conflicts_ else []),
+    *([('OCR words sent for a reading were read', ok(False),                                  # #227
+        f'{no_reading_()["count"]:,} word form{"" if no_reading_()["count"] == 1 else "s"} left out of the language check: the AI gave no usable reading '
+        f'for {no_reading_()["no_reading"]:,} of the {no_reading_()["asked"]:,} words sent (see "Language Tags")')] if no_reading_() else []),
     ('Nothing deferred by the executor',
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
@@ -1639,7 +1647,7 @@ _rnote = (record.get('language_status') or {}).get('reading_note') if isinstance
 _excl = (record.get('language_status') or {}).get('excluded') if isinstance(record.get('language_status'), dict) else None   # #162
 _mis = (record.get('language_status') or {}).get('ocr_misreads') if isinstance(record.get('language_status'), dict) else None   # #162
 _dr = lp_.get('dictionary_rule') if isinstance(lp_.get('dictionary_rule'), dict) else None   # #162
-if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, dict) and ai_override.get('by')) or _hb or _unp or _rnote or _excl or _mis or _dr:   # #118 (#151, #159, #161, #162)
+if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, dict) and ai_override.get('by')) or _hb or _unp or _rnote or _excl or _mis or _dr or no_reading_():   # #118 (#151, #159, #161, #162)
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); from lib import langtag as LT, hanreading as HR_
     forms_ = lp_.get('forms') or []
     pages_of_ = collections.defaultdict(set)
@@ -1677,6 +1685,14 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
             _ex_txt = ' · '.join(f'"{excerpt(x["form"])}"' for x in _es[:20])
             L += [line(f'- {_ex_names.get(_ek, _ek)} ({_ec:,} word form{"" if _ec == 1 else "s"})'
                        + (f': {_ex_txt}' if _ex_txt else ''), entry=False)]
+        L.append('')
+    _nr = no_reading_()
+    if _nr:                                                               # #227: every form with its pages, none left out
+        L += [f'**OCR words with no reading ({_nr["count"]:,} word form{"" if _nr["count"] == 1 else "s"}):** the OCR misread these words, the AI was asked to read '
+              f'them from the scan, and no usable reading came back ({_nr["no_reading"]:,} of {_nr["asked"]:,} words sent). They keep the OCR spelling and were not '
+              'checked for a language tag. Compare each with the page; "Add a Word Form" on the review page tags one that is in another language.', '']
+        L += [line(f'- "{excerpt(x["form"])}" · {", ".join(pg(p) for p in x.get("pages") or [])}'
+                   + (f' · {x["places"]} places' if x.get('places', 1) > 1 else ''), key=f'lang:no-reading:{x["form"]}', pages=x.get('pages') or []) for x in _nr['forms']]
         L.append('')
     if _mis and _mis.get('count'):                                        # #162 (L1): suspected OCR misreads (listed for a person)
         L += [line(f'**Suspected OCR misreads ({_mis["count"]:,} word form{"" if _mis["count"] == 1 else "s"}, not sent to the AI):** '

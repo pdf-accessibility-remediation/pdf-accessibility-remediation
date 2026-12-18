@@ -673,6 +673,13 @@ The line is in the past tense here ("… were not sent to the AI …
 They are not tagged"), since the run is over. When every word form was held back, the heading reads "Languages" with no
 count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
+### OCR words with no reading
+
+On a scanned PDF, the AI is asked to read the words the OCR misread. When no usable reading comes back and the language step then
+drops the word as OCR damage, the fold "OCR Words with No Reading" lists it (#227): every word form, with its places, its
+pages and the words around it. "Tag This Word Form" opens "Add a Word Form" with that word filled in. The fold doesn't
+change "Ready to Ship?"; the same words are in `review.md`.
+
 ### Group approval
 
 Each language fold has up to three buttons (#124, #132). A language code that its own explanations contradict has a box of its own

@@ -344,6 +344,7 @@ FAIL_LABEL = {
     'Executor applied every decision': 'Work-order decisions not applied',
     'Language tags hold their words': 'Language tags do not match their words',
     'Language codes agree with the AI\'s explanations': 'Language codes the AI\'s explanations contradict',   # #227
+    'OCR words sent for a reading were read': 'OCR words with no reading, not checked for a language',   # #227
     'Fonts: every glyph defined (no .notdef)': 'Fonts with undefined glyphs',
     'Fonts: every embedded font program could be read': 'Embedded font programs that could not be read',
     'Fonts: embedded and mapped to Unicode': 'Fonts not embedded or missing character maps',
@@ -776,6 +777,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if not mp_: mp_ = [x['page'] for x in vl_.get('mismatch_examples') or [] if isinstance(x.get('page'), int)]
             ftxt, fpgs = _fail_text_and_pages(name, det, mp_)
             add(1, 'check', ftxt, fpgs, sec('Language Tags'), key='check:language', topic=topics.for_check(name))
+        elif name == 'OCR words sent for a reading were read':             # #227
+            rp_ = sorted({p for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:no-reading:') for p in it.get('pages') or [] if isinstance(p, int)})
+            add(1, 'check', _fail_text_and_pages(name, det, rp_)[0], rp_, sec('Language Tags'), find='**OCR words with no reading', key='check:no-reading', topic=topics.for_check(name))
         elif name == 'Language codes agree with the AI\'s explanations':   # #227
             cp_ = sorted({p for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:code:') for p in it.get('pages') or [] if isinstance(p, int)})
             add(1, 'check', _fail_text_and_pages(name, det, cp_)[0], cp_, sec('Language Tags'), find='**Check the language of', key='check:language-codes', topic=topics.for_check(name))

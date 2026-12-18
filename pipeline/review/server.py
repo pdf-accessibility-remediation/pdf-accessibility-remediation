@@ -575,6 +575,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                        'added_more': added_more,                                                   # review 29 N1; UI Fix 3
                                        'held_back': None if ocr_only else core.held_back_info(R, run_dir),
                                        'unplaced': None if ocr_only else core.unplaced_info(R, run_dir),
+                                       'no_reading': None if ocr_only else core.no_reading_info(R, run_dir),       # #227
                                        'dictionary_rule': None if ocr_only else core.dictionary_rule_info(ai, R, run_dir, saved=saved),   # #162
                                        'excluded': None if ocr_only else {'total': int(((flt_info.get('excluded') or {}).get('total')) or 0)},   # #162; #220: its count only (the list is in review.md and the record)
                                        'ocr_misreads': None if ocr_only else core.ocr_misreads_page(R, run_dir, 0, flt_info=flt_info)}}   # #162

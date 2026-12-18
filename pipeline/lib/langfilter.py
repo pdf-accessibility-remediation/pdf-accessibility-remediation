@@ -861,6 +861,29 @@ KIND = {'a': 'scientific', 'web': 'web', 'respell': 'respellings', 'c1': 'fragme
         'c4-edgehyphen': 'fragments', 'c4-rawhy': 'fragments'}
 
 
+def without_reading(fs, flt, asked, read, words=None):
+    """The word forms the filter dropped as OCR damage that hold a word the AI was asked to read and gave no usable reading
+    for (#227): {'asked', 'no_reading', 'count', 'forms': [{form, words, pages, places, context}]}, every form and every page,
+    or None. With a reading, such a word would have had its printed spelling and gone to the language step.
+    asked: the OCR spellings sent for a reading; read: those that came back with one; flt: filter_forms' answer for fs."""
+    from lib import ocrwords
+    asked = {str(a) for a in asked or [] if a}; unread = asked - {str(r) for r in read or []}
+    if not unread or not fs: return None
+    stay = {f['id'] for k in ('kept', 'dict_forms') for f in flt.get(k) or []}
+    other = {x['form'] for k, v in ((flt.get('excluded') or {}).get('forms') or {}).items() if k != 'fragments' for x in v}
+    out = []
+    for f in fs:
+        if f['id'] in stay or f['form'] in other: continue
+        toks = [f['form'], *f['form'].split()]
+        hit = list(dict.fromkeys(w for t in toks for w in (t, ocrwords.core(t)) if w in unread))
+        if not hit: continue
+        ps = f.get('places') or []
+        out.append({'form': f['form'], 'words': hit, 'pages': sorted({p['page'] for p in ps}), 'places': len(ps),
+                    'context': _place_context(ps[0], words) if ps else ''})
+    if not out: return None
+    out.sort(key=lambda x: ((x['pages'] or [0])[0], x['form']))
+    return {'asked': len(asked), 'no_reading': len(unread), 'count': len(out), 'forms': out}
+
 def rule(f, words, st):
     """The rule that keeps one Latin-script form from the AI request, or None (sent). st: the book-level values
     filter_forms works out first (afn, runlim, ref, big, ocr_book, dom_delim). 'c5-…' forms are listed as suspected

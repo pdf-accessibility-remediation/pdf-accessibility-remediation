@@ -446,6 +446,13 @@ def main():
         dict_brackets_ai=args.dict_brackets_ai, enabled=not args.no_filter,
     )
     excl, misreads, dict_hint, dict_rule = flt['excluded'], flt['ocr_misreads'], flt['dictionary_hint'], flt['dictionary_rule']
+    run_ow = ((_load(os.path.join(R, 'run.json')) if R else None) or {}).get('ocr_words') or {}      # #227: sent for a reading, none came back, dropped
+    no_reading = langfilter.without_reading(
+        fs, flt, (run_ow.get('list') or {}).values() or [w.get('text') for w in (digest_ or {}).get('ocr_words') or []],
+        [it.get('text') for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('reads')], words)
+    if no_reading:
+        print(f'language step: {no_reading["count"]:,} word form{"" if no_reading["count"] == 1 else "s"} dropped as OCR damage after the AI gave no usable reading '
+              f'({no_reading["no_reading"]:,} of {no_reading["asked"]:,} words sent for one); listed for a person')
     dict_fs, kept_fs = flt['dict_forms'], flt['kept']
     dict_local = {
         f['id']: {'lang': dict_rule.get('lang'), 'confidence': 'high', 'why': 'language', 'rule': langfilter.RULE,
@@ -494,6 +501,7 @@ def main():
         need = [f for f in ws_list if f['id'] not in dict_local or form_key(f) in sample_keys]
         return contexts_of(need, words, reqs)
     flt_meta = {
+        **({'no_reading': no_reading} if no_reading else {}),
         **({'excluded': excl} if excl.get('total') else {}),
         **({'ocr_misreads': misreads} if misreads.get('count') else {}),
         **({'dictionary_hint': dict_hint} if dict_hint else {}),
