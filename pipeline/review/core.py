@@ -217,12 +217,14 @@ def build_items(wo, digest, order=None, ro=None):
     if langreq.has_forms(lp):                                    # #118: one row per word form a person decides (review 06, stage D)
         pages_of = collections.defaultdict(set)
         for pg_, _segs, fi_ in langreq.rows(lp): pages_of[fi_].add(pg_)
+        clash = {i: c for c in langtag.code_conflicts(lp.get('forms')) for i in c['forms']}   # #227: codes their explanations contradict
         rows = set(langreq.to_decide(lp.get('forms')))            # Latin-script names and English words left untagged: listed, not decided,
         for i, f in enumerate(lp.get('forms') or []):              # unless the AI tagged nothing at all (then every form is a row)
             if i not in rows: continue
             ps = sorted(pages_of.get(i) or [])
             han_only = 'cjk:han_only' in (f.get('class') or [])
-            bulk = bool(f.get('tag') and f.get('confidence') == 'high' and not han_only and f.get('group') != 'existing' and f.get('why') != 'varies')
+            bulk = bool(f.get('tag') and f.get('confidence') == 'high' and not han_only and f.get('group') != 'existing' and f.get('why') != 'varies'
+                        and i not in clash)                     # #227: never approved unseen with a page of others
             rd = f.get('reading') if isinstance(f.get('reading'), dict) else None
             reading_bulk = reading_match(f, rd) if han_only else False      # #124: the printed reading names the row's language
             rule_bulk = rule_match(f)                                       # #132: the row the reading rule decided
@@ -235,6 +237,7 @@ def build_items(wo, digest, order=None, ro=None):
                 rule=f.get('rule'), reading=rd, reading_bulk=reading_bulk or None, rule_bulk=rule_bulk or None,   # #123, #124, #132
                 no_answer=f.get('no_answer'),                                           # #137: why there is no AI answer
                 latin_list=f.get('latin_list') or None, latin_phrase=f.get('latin_phrase') or None,   # proposal 14: the dictionary marks
+                code_conflict={k: clash[i][k] for k in ('lang', 'name', 'says', 'says_name', 'named', 'of')} if i in clash else None,   # #227
                 found_in=f.get('found_in'), corrected_pages=f.get('corrected_pages'),   # #215: only a correction holds it,
                 snippet=f.get('snippet') if f.get('found_in') else None)               #   and the corrected words around it
     if wo.get('notes_for_reviewer'):
@@ -1073,8 +1076,10 @@ LANG_PAGE = 25                                     # rows the review page asks f
 #      with no AI answer behind them). The page marks each decision it makes with its button (`bulk`: one of GROUP_BUTTONS;
 #      true in a draft saved before #124 is 'all_shown'); the server counts it only when the row qualifies for that button,
 #      so no group approval reaches a row the rules leave out, and any other value is refused (review 02, L4).
+#      #227: 'code_conflict' decides a group whose code its explanations contradict (langtag.code_conflicts): the language
+#      they name ("changed" to it), or the AI's code kept ("approved"). The only group button that can change a language.
 GROUP_BUTTONS = ('all_shown', 'readings', 'printed_reading')
-GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk'}   # each button's row flag
+GROUP_KEYS = {'all_shown': 'bulk', 'readings': 'reading_bulk', 'printed_reading': 'rule_bulk', 'code_conflict': 'code_conflict'}   # each button's row flag
 
 def reading_match(f, rd):
     """#124: a row written only in Chinese characters qualifies for "Approve Forms with Matching Readings" when its
@@ -1107,7 +1112,9 @@ def group_ok(it, d):
     mapped to its own row flag, review 02 L4; an unknown button qualifies nothing)."""
     b = group_button(d)
     if b is None: return True
-    return b in GROUP_KEYS and bool((it.get('context') or {}).get(GROUP_KEYS[b]))
+    flag = (it.get('context') or {}).get(GROUP_KEYS.get(b))
+    if d.get('status') == 'changed' and (b != 'code_conflict' or not flag or d.get('value') != flag['says']): return False   # #227
+    return b in GROUP_KEYS and bool(flag)
 
 def group_evidence(f, button):
     """What a group approval rested on, as recorded on its form (#124): the reading printed beside the characters, or the
@@ -1158,7 +1165,19 @@ def language_summary(items):
     for k, x in g.items(): x['code'] = next(iter(codes[k])) if len(codes[k]) == 1 and k != LANG_UNTAGGED else None
     order = sorted(g.values(), key=lambda x: (x['group'] in (LANG_UNTAGGED, LANG_EXISTING, LANG_CORRECTED), x['group']))
     names = sorted({(code, name) for code, name in langtag.NAMES.items() if code != 'qaa'}, key=lambda x: x[1])
-    return {'groups': order, 'total': sum(x['count'] for x in order), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE}
+    return {'groups': order, 'total': sum(x['count'] for x in order), 'names': [{'code': c, 'name': n} for c, n in names], 'page': LANG_PAGE,
+            'code_conflicts': code_conflicts(items)}
+
+def code_conflicts(items):
+    """#227: the groups of word forms whose language code their explanations contradict, for the box above the folds: every
+    form with its pages and explanation, none left out."""
+    g = collections.OrderedDict()
+    for it in items:
+        c = it.get('context') or {}
+        if it.get('kind') != LANG_KIND or not c.get('code_conflict'): continue
+        x = g.setdefault(c['code_conflict']['lang'], {**c['code_conflict'], 'rows': []})
+        x['rows'].append({'id': it['id'], 'form': it['label'], 'pages': c.get('page_list') or [], 'places': c.get('places'), 'evidence': c.get('evidence')})
+    return list(g.values())
 
 def language_contexts(R):
     """{form key: the words around its first place}: the language step's own file while the run waits for review, else the
@@ -1209,6 +1228,7 @@ def language_rows(items, group, start=0, n=LANG_PAGE, contexts=None, refused=Non
                     'bulk': bool(c.get('bulk')), 'needs_person': bool(c.get('needs_person')), 'written': lang_written(it), 'guess': c.get('guess'), 'guess_name': langtag.name(c['guess']) if c.get('guess') else None,
                     'rule': c.get('rule'), 'reading_bulk': bool(c.get('reading_bulk')), 'rule_bulk': bool(c.get('rule_bulk')), 'no_answer': c.get('no_answer'),
                     'latin_list': bool(c.get('latin_list')), 'latin_phrase': c.get('latin_phrase'),   # proposal 14: shown, never decided
+                    **({'code_conflict': c['code_conflict']} if c.get('code_conflict') else {}),                      # #227
                     **({'found_in': c['found_in'], 'corrected_pages': c.get('corrected_pages') or []} if c.get('found_in') else {}),   # #215
                     **({'reading': {'text': rd.get('text'), 'lang': rd.get('lang'), 'langs': rd.get('langs') or [],
                                     'names': [langtag.name(x) or x for x in rd.get('langs') or []], 'with': rd.get('with'), 'places': rd.get('places')}} if rd else {}),
@@ -1288,8 +1308,12 @@ def apply_decisions(ai_wo, items, decisions):
         if it['key'] == 'language_parts':                # a form's tag, for all its places at once: never removed from the list
             f = wo['language_parts']['forms'][it['loc'][2]]
             if not group_ok(it, d): continue              # #124: a group approval the row doesn't qualify for decides nothing
-            if st == 'approved' and group_button(d) and f.get('tag'):
+            if st == 'approved' and group_button(d) not in (None, 'code_conflict') and f.get('tag'):
                 f['group_approval'] = {'button': group_button(d), 'lang': f.get('lang'), 'evidence': group_evidence(f, group_button(d))}
+            if group_button(d) == 'code_conflict' and st in ('approved', 'changed'):        # #227: which way the group was decided, and the AI's own code
+                cc = it['context']['code_conflict']
+                f['group_approval'] = {'button': 'code_conflict', 'lang': cc['says'] if st == 'changed' else f.get('lang'), 'from': f.get('lang'),
+                                       'evidence': f'{cc["named"]} of {cc["of"]} explanations name {cc["says_name"]}'}
             if st == 'rejected': f['tag'] = False; f['decided'] = 'remove' if f.get('current') else 'untagged'   # the PDF's own tag: removed
             elif st == 'changed' and d.get('value'):
                 f['lang'] = str(d['value']).strip(); f['tag'] = True; f['decided'] = 'changed'
@@ -2716,7 +2740,9 @@ def language_review(items, decisions):
     c = collections.Counter(_status(it, decisions.get(it['id'])) for it in ls)
     grp = collections.Counter(group_button(decisions.get(it['id'])) for it in ls
                               if group_button(decisions.get(it['id'])) and _status(it, decisions.get(it['id'])) == 'approved')
+    cc = collections.Counter(_status(it, d) for it in ls for d in [decisions.get(it['id'])] if group_button(d) == 'code_conflict')   # #227
     return {'forms': len(ls), 'approved': c['approved'], 'changed': c['changed'], 'rejected': c['rejected'],
+            **({'code_conflict': {'changed': cc['changed'], 'kept': cc['approved']}} if cc['changed'] or cc['approved'] else {}),
             'not_reviewed': c['accepted_unreviewed'] + c['seen'],
             'bulk': sum(grp.values()), 'bulk_by': {b: grp[b] for b in GROUP_BUTTONS},
             'local': sum(1 for it in ls if (it.get('context') or {}).get('rule'))}

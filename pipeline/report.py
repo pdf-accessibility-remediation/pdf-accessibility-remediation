@@ -66,6 +66,8 @@ prev = json.load(open(FROM_RECORD, encoding='utf-8')) if FROM_RECORD else None  
 log = load(PDF + '.log.json', default={}); ver = load(PDF + '.verify.json', default={})
 lang_log = log.get('language_parts') or {}; ver_lang = ver.get('language') or {}            # #118: the language step's tags
 lang_refused = sum((lang_log.get('refused') or {}).values())
+from lib import langtag as _langtag
+code_conflicts_ = _langtag.code_conflicts(((wo or {}).get('language_parts') or {}).get('forms'))   # #227: codes their explanations contradict
 LANG_REFUSED_SHOWN = 20                       # refused language-tag places listed in review.md under each reason; the rest are in the record
 NO_ANSWER_WORDS = {'echo': 'the reply could not be matched to', 'tag': 'the AI gave a language that cannot be written into the PDF for',   # #137
                    'invalid': 'the answer was not in the expected form for', 'not_answered': 'the reply skipped',
@@ -810,6 +812,9 @@ checks = [
         + f' · {ver_lang.get("mismatches", 0)} not matching their words or language'
         + (f' · {ver_lang.get("publisher_conflicts")} of the PDF\'s own tags say another language in their text' if ver_lang.get('publisher_conflicts') else ''))]
       if ver_lang.get('spans_written') or ver_lang.get('haw_elements') else []),
+    *([('Language codes agree with the AI\'s explanations', ok(False),                        # #227: decided as a group on the review page
+        ' · '.join(f'{len(c["forms"])} word forms tagged {c["name"]} whose explanations name {c["says_name"]}' for c in code_conflicts_)
+        + ': a person decides the language (see "Language Tags")')] if code_conflicts_ else []),
     ('Nothing deferred by the executor',
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
@@ -1732,6 +1737,20 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [line(f'- "{excerpt(f.get("form"))}"' + (f' (the PDF tags it "{f["current"]}")' if f.get('current') else '')
                    + f' · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or [])[:6])}', key=f'lang:person:{f.get("key")}', pages=sorted(pages_of_.get(i) or [])[:6]) for i, f in person_]
         L.append('')
+    for c_ in code_conflicts_:                                            # #227: every form with its pages, none left out
+        L += [f'**Check the language of {len(c_["forms"])} word forms tagged {c_["name"]}:** the AI\'s own explanations name {c_["says_name"]} '
+              f'({c_["named"]} of {c_["of"]}) and none names {c_["name"]}. The tags stay as the AI gave them until a person decides. '
+              f'"Languages" on the review page changes the whole group at once.', '']
+        L += [line(f'- "{excerpt(forms_[i].get("form"))}" · {", ".join(pg(p) for p in sorted(pages_of_.get(i) or []))}'
+                   + (f' · evidence: {excerpt(forms_[i]["evidence"])}' if forms_[i].get('evidence') else ''),
+                   key=f'lang:code:{c_["lang"]}:{forms_[i].get("key")}', pages=sorted(pages_of_.get(i) or [])) for i in c_['forms']]
+        L.append('')
+    grp_code_ = [(i, f) for i, f in enumerate(forms_) if isinstance(f.get('group_approval'), dict) and f['group_approval'].get('button') == 'code_conflict']
+    for (a_, b_), c in collections.Counter((f['group_approval'].get('from'), f['group_approval'].get('lang')) for _, f in grp_code_).items():
+        fs_ = [(i, f) for i, f in grp_code_ if (f['group_approval'].get('from'), f['group_approval'].get('lang')) == (a_, b_)]
+        L += [f'**Language decided by a person for {c} word forms together:** '
+              + (f'the AI tagged them {LT.name(a_) or a_}; changed to {LT.name(b_) or b_}.' if a_ != b_ else f'the AI\'s {LT.name(a_) or a_} is kept.')
+              + f' {str(fs_[0][1]["group_approval"].get("evidence") or "").strip()}.', '']
     if lang_refused:
         L += [f'**Not placed by the executor ({lang_refused}):** the page and its text stay as they were; the words are read in the book\'s language.', '']
         places_ = [x for x in lang_log.get('refused_places') or [] if isinstance(x, dict)]
@@ -1781,7 +1800,7 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
         L += [line(f'- "{excerpt(e.get("text"))}" · {pg(e.get("page"))}', key=f'lang:haw:{e.get("page")}:{i}', pages=[e.get('page')]) for i, e in enumerate(haw_el_)]
         L.append('')
     rule_ = [f for _, f in tagged_ if f.get('rule') == HR_.RULE and f.get('decided') != 'changed']      # #123 (H2): reading rule only, never dictionary rule
-    grp_ = [(i, f) for i, f in tagged_ if isinstance(f.get('group_approval'), dict)]   # #124: approved with a group-approval button
+    grp_ = [(i, f) for i, f in tagged_ if isinstance(f.get('group_approval'), dict) and f['group_approval'].get('button') != 'code_conflict']   # #124: approved with a group-approval button
     if rule_:
         L += [line(f'Decided by the reading printed beside the characters at every place, not by the AI: {len(rule_)} word form'
                    f'{"" if len(rule_) == 1 else "s"} in Han characters ('

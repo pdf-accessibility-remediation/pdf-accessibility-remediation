@@ -675,7 +675,9 @@ count. See [Word forms not sent](languages.md#word-forms-not-sent).
 
 ### Group approval
 
-Each language fold has up to three buttons (#124, #132).
+Each language fold has up to three buttons (#124, #132). A language code that its own explanations contradict has a box of its own
+above the folds (#227: [Language codes in question](languages.md#language-codes-in-question)), and the folds' buttons leave its
+word forms out.
 
 - **"Undo (N)"** (one per button, kept across a reload) appears right after each group
   approval once it is used, independent of the others, its screen-reader name saying what it undoes ("Undo Approve All

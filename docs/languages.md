@@ -672,6 +672,27 @@ sent. There is no limit on the number of word forms unless `LANGUAGE_MAX_FORMS` 
 - **To send more,** raise the limit for that PDF: `LANGUAGE_MAX_USD=…` (or `BOOK_MAX_USD=…` when the PDF's limit is what
   held them back) for the run, or the limits in the app's settings, then a new estimate.
 
+### Language codes in question
+
+The AI names a language code for each word form and explains it in words. In one test book it gave 26 word forms the code for
+Alyawarr, while every explanation said Anindilyakwa (#227). A wrong code is read aloud with the wrong voice, and nothing else in
+the book shows it.
+
+- **The check** (`langtag.code_conflicts`, local, no model): a code is in question when at least half of its word forms'
+  explanations name one other language and none names the code's own.
+  - It is judged per code, never per form: one explanation often names a second language for a good reason. English is never
+    counted as the other language, for the same reason.
+  - Only the AI's own undecided tags count. A code a person, a fixed rule or the PDF set is left out.
+  - On the 19 reference books it lists 1 code of 138, the one above.
+- **Nothing is changed silently.** The AI's tags stay in the PDF, as it gave them, until a person decides.
+- **On the review page**, "Languages" opens with "Check the Language of N Word Forms Tagged …": what the code says, what the
+  explanations say, the word forms, and "Change to …", "Keep …" and "Undo (N)" for the whole group. "Approve All" skips these forms.
+  Each form can still be decided on its own row.
+- **In review.md**, the check "Language codes agree with the AI's explanations" needs a person, and "Language Tags" lists every
+  form with its pages. The record keeps the AI's code, the person's choice and the group button that made it
+  (`group_approval`: `code_conflict`).
+- **Ready is unchanged:** undecided word forms already keep "Language Tags" at Not Reviewed.
+
 ### Words not tagged
 
 #161 (find words split at their first or last letter): a word the finder read whole, whose letters the PDF stores in

@@ -1,0 +1,98 @@
+"""test_code_conflicts.py: #227 part 3. A language code that the AI's own explanations contradict, found per code and never
+changed without a person: the check, the review page's group decision, the record and review.md. Synthetic; no network.
+
+    python -m pytest tests/test_code_conflicts.py -q
+"""
+import json, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import langpdf  # noqa: E402
+from test_review_group_approval import DIGEST, run_api  # noqa: E402
+from review import core  # noqa: E402
+from lib import langtag, workorder_check  # noqa: E402
+
+def form(word, lang, evidence, **more):
+    return {'key': f'unknown|{word}', 'form': word, 'group': 'unknown', 'class': ['unknown'], 'lang': lang, 'confidence': 'high', 'why': 'language',
+            'tag': True, 'places': 1, 'evidence': evidence, **more}
+
+WRONG = [form('yiraka', 'aly', "italic Anindilyakwa word glossed 'didjeridu'"), form('emeba', 'aly', 'italic Anindilyakwa word for songs'),
+         form('alawudawarra', 'aly', 'Anindilyakwa term for spiritual power')]
+def wo(forms):
+    return {'language_parts': {'version': 2, 'forms': [dict(f) for f in forms], 'parts': [[1 + i % 3, i, 0, 1, i] for i in range(len(forms))]}}
+
+def test_a_code_is_questioned_only_when_the_group_contradicts_it():
+    c, = langtag.code_conflicts(WRONG)
+    assert (c['lang'], c['name'], c['says'], c['says_name'], c['forms'], c['named'], c['of']) == ('aly', 'Alyawarr', 'aoi', 'Anindilyakwa', [0, 1, 2], 3, 3)
+    assert not langtag.code_conflicts([*WRONG, form('x', 'aly', 'an Alyawarr word')])                        # one explanation names the code's own language
+    assert not langtag.code_conflicts([*WRONG[:1], form('a', 'aly', 'italic word'), form('b', 'aly', 'italic word')])      # under half
+    assert langtag.code_conflicts([*WRONG[:1], form('a', 'aly', 'italic word')])[0]['named'] == 1              # half
+    assert not langtag.code_conflicts([form('道', 'zh', 'English gloss follows')])                              # a gloss is not another language
+    assert not langtag.code_conflicts([form('Maori', 'mi', 'a Maori word')])                                  # an accent is no difference
+    assert not langtag.code_conflicts([form('dila', 'bcl', 'a Bikol word')])                                  # Central Bikol is a Bikol
+    assert not langtag.code_conflicts([form('kami', 'ja-Latn', 'a Japanese word beside its Chinese origin')])  # its own name is there too
+
+def test_forms_a_person_or_a_rule_decided_are_not_questioned():
+    for more in ({'decided': 'tagged'}, {'decided': 'changed'}, {'rule': 'reading'}, {'current': 'aly'}, {'custom': True}, {'tag': False}):
+        assert not langtag.code_conflicts([{**f, **more} for f in WRONG]), more
+    assert langtag.code_conflicts([{**WRONG[0], 'decided': 'tagged'}, *WRONG[1:]])[0]['forms'] == [1, 2]       # the undecided ones still are
+
+def page_items(forms):
+    w = wo(forms); return w, core.build_items(w, DIGEST)
+
+def test_the_review_page_gets_every_form_and_no_other_button_approves_them():
+    w, items = page_items([*WRONG, form('mappō', 'ja-Latn', 'Japanese')])
+    s = core.language_summary(items); c, = s['code_conflicts']
+    assert [r['form'] for r in c['rows']] == ['yiraka', 'emeba', 'alawudawarra'] and c['rows'][0]['pages'] == [1] and c['rows'][0]['evidence'] == WRONG[0]['evidence']
+    assert {g['group']: g['bulk'] for g in s['groups']} == {'Alyawarr': 0, 'Japanese (Romanized)': 1}
+    ids = [r['id'] for r in c['rows']]
+    for d in ({'status': 'approved', 'bulk': 'all_shown'}, {'status': 'changed', 'value': 'ja', 'bulk': 'code_conflict'}, {'status': 'changed', 'value': 'aoi', 'bulk': 'all_shown'}):
+        out = core.apply_decisions(w, items, {i: d for i in ids})['language_parts']['forms']
+        assert not any(f.get('decided') for f in out) and [f['lang'] for f in out[:3]] == ['aly'] * 3, d
+    assert not core.language_summary(core.build_items(wo([form('mappō', 'ja-Latn', 'Japanese')]), DIGEST))['code_conflicts']
+
+def test_the_group_decision_keeps_what_the_ai_proposed_and_what_the_person_chose_apart():
+    w, items = page_items(WRONG); ids = [r['id'] for r in core.code_conflicts(items)[0]['rows']]
+    dec = {i: {'status': 'changed', 'value': 'aoi', 'bulk': 'code_conflict'} for i in ids}
+    out = core.apply_decisions(w, items, dec); f = out['language_parts']['forms']
+    assert {(x['lang'], x['decided']) for x in f} == {('aoi', 'changed')} and [x['lang'] for x in w['language_parts']['forms']] == ['aly'] * 3
+    assert f[0]['group_approval'] == {'button': 'code_conflict', 'lang': 'aoi', 'from': 'aly', 'evidence': '3 of 3 explanations name Anindilyakwa'}
+    assert not workorder_check.check_language_parts(out, 3) and f[0]['group_approval']
+    lr = core.language_review(items, dec)
+    assert lr['changed'] == 3 and lr['code_conflict'] == {'changed': 3, 'kept': 0} and lr['not_reviewed'] == 0 and 'code_conflict' not in lr['bulk_by']
+    keep = {i: {'status': 'approved', 'bulk': 'code_conflict'} for i in ids}
+    f = core.apply_decisions(w, items, keep)['language_parts']['forms']
+    assert {(x['lang'], x['decided'], x['group_approval']['from']) for x in f} == {('aly', 'tagged', 'aly')} and not langtag.code_conflicts(f)
+    one = {ids[0]: {'status': 'changed', 'value': 'ja'}, **{i: dec[i] for i in ids[1:]}}                      # a form decided on its own keeps its own choice
+    f = core.apply_decisions(w, items, one)['language_parts']['forms']
+    assert [x['lang'] for x in f] == ['ja', 'aoi', 'aoi'] and 'group_approval' not in f[0]
+
+def test_the_report_asks_until_a_person_decides(tmp_path):
+    words = [f['form'] for f in WRONG]
+    langpdf.build(str(tmp_path / 'book.pdf'), [{'tag': 'H1', 'text': 'Chapter One'}, {'text': f'They play the {words[0]} and sing {words[1]} with {words[2]} today.'}])
+    (tmp_path / 'reply.txt').write_text(json.dumps({'model': 'm', 'choices': [{'message': {'content': json.dumps({'document': {'lang': 'en', 'title': 'Synthetic language test'}})}, 'finish_reason': 'stop'}],
+                                                    'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}))
+    from lib import plpages, langcands, langreq
+    import pikepdf
+    with pikepdf.open(tmp_path / 'book.pdf') as pdf: found = langreq.forms(langcands.book(plpages.Pages(str(tmp_path / 'book.pdf')), doc_lang='en', pdf=pdf)['places'])
+    keys = {f['form']: f'{f["group"]}|{f["form"]}' for f in found}; have = [x for x in words if x in keys]; assert len(have) >= 2, keys
+    (tmp_path / 'book.language.json').write_text(json.dumps({'schema': 'language-run/1', 'decisions': {
+        keys[x]: {'lang': 'aly', 'confidence': 'high', 'why': 'language', 'evidence': 'italic Anindilyakwa word'} for x in have}}))
+    R = tmp_path / 'run'
+    run_api(tmp_path, R, REVIEW='1', LANG_REPLY=str(tmp_path / 'book.language.json'))
+    ai = json.loads((R / 'workorder.ai.json').read_text()); items = json.loads((R / 'review_items.json').read_text())['items']
+    import shutil; shutil.copytree(R, tmp_path / 'other')
+    ids = [r['id'] for r in core.code_conflicts(items)[0]['rows']]; assert len(ids) == len(have)
+    def finish(folder, dec):
+        core.finish(str(folder), ai, core.apply_decisions(ai, items, dec), 'Kim', '2026-12-18', 'page', decisions=dec, items=items, gap_default='synthetic test book')
+        run_api(tmp_path, folder)
+        return json.loads((folder / 'record.json').read_text()), (folder / 'review.md').read_text()
+    rec, md = finish(R, {})                                              # finished with the group left undecided
+    row = "Language codes agree with the AI's explanations"
+    assert f"| {row} | **CHECK** | {len(have)} word forms tagged Alyawarr whose explanations name Anindilyakwa" in md
+    assert all(f'- "{x}" · PDF 1' in md for x in have)
+    i, = [x for x in rec['glance']['issues'] if x['text'].startswith("Language codes the AI's explanations contradict: ")]
+    assert i['pages'] == [1] and i['topic'] == 'Languages' and i['where']['title'] == 'Language Tags'
+    assert set(rec['apply']['language_parts']['by_language']) == {'aly'}           # today's tags stay
+    rec, md = finish(tmp_path / 'other', {i: {'status': 'changed', 'value': 'aoi', 'bulk': 'code_conflict'} for i in ids})
+    assert row not in md and not any(x['text'].startswith('Language codes') for x in rec['glance']['issues'])
+    assert f'**Language decided by a person for {len(have)} word forms together:** the AI tagged them Alyawarr; changed to Anindilyakwa.' in md
+    assert set(rec['apply']['language_parts']['by_language']) == {'aoi'}

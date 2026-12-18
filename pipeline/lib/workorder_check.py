@@ -296,7 +296,7 @@ DICT_RULE_KEYS = {'scope', 'lang', 'custom', 'confirmed', 'declined', 'brackets_
 DICT_SCOPES = {'entries', 'headwords'}
 from lib.langreq import NO_ANSWER   # why a form has no AI answer (#137); one list, so a new reason is never dropped here (#151, review 22 M3)
 READING_KEYS = {'lang', 'langs', 'text', 'with', 'places', 'back'}
-GROUP_APPROVALS = {'all_shown', 'readings', 'printed_reading'}   # the review page's group-approval buttons (#124; #132 the third)
+GROUP_APPROVALS = {'all_shown', 'readings', 'printed_reading', 'code_conflict'}   # the review page's group-approval buttons (#124; #132 the third; #227 the fourth)
 
 def _check_rows(lp, pages, dropped):
     """language_parts versions 2 and 3 (lib/langreq.to_rows): forms, and rows [page, mcid, first, last, form index] or

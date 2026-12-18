@@ -2233,10 +2233,10 @@ function langStatusHtml(r, d) {
       (d.status === 'changed' ? val(nameOf(d.value), d.value) : val(r.lang_name || nameOf(r.ai), r.written || r.ai));
   }
   if (d.status === 'changed' && Array.isArray(d.places)) return 'Tagged at ' + fmtN(langTickedN(r, d.places)) + ' of ' + fmtN(langPtag(r)) + ' place' + (langPtag(r) === 1 ? '' : 's') + ': ' + val(nameOf(d.value), d.value);   // round 18: a varying form
-  if (d.status === 'changed') return 'Tagged: ' + val(nameOf(d.value), d.value);
+  if (d.status === 'changed') return 'Tagged: ' + val(nameOf(d.value), d.value) + (d.bulk === 'code_conflict' ? ' (changed for the whole group)' : '');   // #227
   if (r.current) return (d.status === 'rejected' ? 'Removed: ' : 'Kept: ') + val(r.current_name, r.written || r.current_written || r.current);
   if (d.status === 'rejected' || !r.ai) return 'Left untagged';
-  return 'Approved: ' + val(r.lang_name || nameOf(r.ai), r.written || r.ai) + (LANG_BULK && d.bulk ? (d.bulk === 'readings' ? ' (in a group approval: matching reading)' : d.bulk === 'printed_reading' ? ' (in a group approval: printed reading)' : ' (in a group approval)') : '');
+  return 'Approved: ' + val(r.lang_name || nameOf(r.ai), r.written || r.ai) + (LANG_BULK && d.bulk ? (d.bulk === 'code_conflict' ? ' (kept for the whole group)' : d.bulk === 'readings' ? ' (in a group approval: matching reading)' : d.bulk === 'printed_reading' ? ' (in a group approval: printed reading)' : ' (in a group approval)') : '');
 }
 // #123, #124: the reading printed beside a form in Chinese characters alone, in staff words
 function langReading(r) {
@@ -2459,6 +2459,7 @@ function langRowHtml(r) {
     '<div class="lang-meta lang-status" role="status">' + langStatusHtml(r, d) + '</div>' + langCantLine(r.untag) + '</div>' +   // round 43
     '<div class="lang-info"><div>' + what + '</div>' + langDict(r) + (r.snippet ?'<div class="lang-ctx">' + boldIn(r.snippet, r.form, r.italic_first) + '</div>' : '') +
     (reading ? '<div class="lang-meta">' + reading + '</div>' : '') +
+    (r.code_conflict && !d.status ? '<div class="lang-meta lang-flag">The AI\'s explanations name ' + esc(r.code_conflict.says_name) + ', not ' + esc(r.code_conflict.name) + '. See "' + esc(langConflictTitle(r.code_conflict)) + '" above.</div>' : '') +   // #227
     '<div class="lang-meta">' + esc(r.places || 0) + ' place' + (r.places === 1 ? '' : 's') + (pagesTxt ? ' · ' + pagesTxt : '') +
     (r.evidence && !(r.rule && reading) ? ' · Evidence: ' + esc(r.evidence) : '') + '</div>' + langVariesHtml(r, d) + langPFoldHtml(r) + langUntagNote(r) + acroFlag(r) + '</div>' +   // #123: a rule row's reading, shown once
     '<div class="lang-btns"><button type="button" data-lang="keep">' + keep + '</button>' + (drop ? '<button type="button" data-lang="drop">' + drop + '</button>' : '') + '</div>' +
@@ -2594,6 +2595,46 @@ function langFold(g) {
     '<div class="lang-list">' + rows.map(langRowHtml).join('') + '</div>' +
     (pages > 1 && rows.length ? langPager(g, 'b') : '') + '</details>';
 }
+// #227: a language the AI gave a group of word forms while its own explanations name another one (lib/langtag.py
+// code_conflicts). One decision settles the group: the language the explanations name, or the AI's language kept. Nothing
+// changes until a person chooses; a word form can still be decided on its own in its row, and those choices stay.
+const CONFLICTS = () => (LANGS.code_conflicts || []);
+const langConflictTitle = c => 'Check the Language of ' + fmtN(c.of) + ' Word Forms Tagged ' + c.name;
+const conflictLeft = c => c.rows.filter(r => !(state.decisions[r.id] || {}).status).map(r => r.id);
+const conflictSet = c => c.rows.filter(r => { const d = state.decisions[r.id] || {}; return d.status && d.bulk === 'code_conflict'; }).map(r => r.id);
+let CONFLICT_OPEN = new Set();
+function langConflictsSync() {                           // a choice made in a row: the boxes count again
+  const t = document.createElement('div'); t.innerHTML = langConflicts();
+  langBox.querySelectorAll('[data-conflict]').forEach((x, i) => { const nu = t.children[0]; if (!nu) return; if (nu.outerHTML !== x.outerHTML) x.replaceWith(nu); else nu.remove(); });
+}
+function langConflicts() {
+  return CONFLICTS().map((c, i) => {
+    const left = conflictLeft(c).length, set = conflictSet(c).length, n = c.rows.length;
+    const all = c.named === c.of ? 'its explanation of every one names ' : 'its explanations of ' + fmtN(c.named) + ' of them name ';
+    return '<div class="pp-note lang-conflict" data-conflict="' + i + '" role="group" aria-labelledby="langConflict' + i + '"><h3 id="langConflict' + i + '" tabindex="-1">' + esc(langConflictTitle(c)) + '</h3>' +
+      '<p>The AI gave ' + fmtN(n) + ' word forms the language ' + esc(c.name) + ', but ' + all + esc(c.says_name) + '. A screen reader would use the wrong language if ' + esc(c.name) + ' is wrong. ' +
+      'The tags stay as the AI gave them until a person decides.</p>' +
+      '<details' + (CONFLICT_OPEN.has(i) ? ' open' : '') + '><summary>Word Forms (' + fmtN(n) + ')</summary><ul class="unplaced-list">' +
+      c.rows.map(r => '<li><strong lang="' + esc(c.says) + '">' + esc(r.form) + '</strong> <span class="lang-meta">(' + (r.pages || []).map(p => 'PDF page ' + esc(p)).join(', ') + ')' +
+        (r.evidence ? ' · Evidence: ' + esc(r.evidence) : '') + '</span></li>').join('') + '</ul></details>' +
+      '<p class="lang-meta" role="status">' + (left ? fmtN(left) + ' of ' + fmtN(n) + ' not reviewed' : 'All ' + fmtN(n) + ' reviewed') + '</p>' +
+      (finished ? '' : '<div class="lang-bar"><button type="button" data-conflict-act="change"' + (left ? '' : ' disabled') + '>Change to ' + esc(c.says_name) + ' (' + fmtN(left) + ')</button>' +
+        '<button type="button" data-conflict-act="keep"' + (left ? '' : ' disabled') + '>Keep ' + esc(c.name) + ' (' + fmtN(left) + ')</button>' +
+        (set ? '<button type="button" class="lang-undo" data-conflict-act="undo" aria-label="Undo the Group Decision, ' + fmtN(set) + ' word forms">Undo (' + fmtN(set) + ')</button>' : '') + '</div>') + '</div>';
+  }).join('');
+}
+langBox.addEventListener('click', e => {
+  const b = e.target.closest('button[data-conflict-act]'); if (!b || finished) return;
+  const i = Number(b.closest('[data-conflict]').dataset.conflict), c = CONFLICTS()[i], act = b.dataset.conflictAct; if (!c) return;
+  if (act === 'undo') for (const id of conflictSet(c)) { delete state.decisions[id]; delete VTICK[id]; }
+  else for (const id of conflictLeft(c)) langSet(id, act === 'change' ? 'changed' : 'approved', act === 'change' ? c.says : undefined, 'code_conflict');
+  persist(); renderLanguages(); progressLang();
+  const h = document.getElementById('langConflict' + i); if (h) h.focus();      // the redraw replaced the button (WCAG 2.4.3)
+});
+langBox.addEventListener('toggle', e => {
+  const box = e.target.closest && e.target.closest('[data-conflict]'); if (!box) return;
+  const i = Number(box.dataset.conflict); if (e.target.open) CONFLICT_OPEN.add(i); else CONFLICT_OPEN.delete(i);
+}, true);
 // #159: word forms the language step held back (they did not fit the limits): read-only, with the list and the acceptance
 // review 31 L3: the choice is kept in the draft (state.held_back_draft, with the count and hash of the forms it was given
 // for), so a reload keeps it; a draft made for other forms is not restored
@@ -3254,7 +3295,7 @@ function renderLanguages() {
   const open = new Set([...langBox.querySelectorAll('details[open][data-group]')].map(d => d.dataset.group));   // round 24: language folds only
   langBox.hidden = false;
   langBox.innerHTML = '<h2 id="langTitle">Languages' + (LANGS.total ? ' (' + fmtN(LANGS.total) + ')' : '') + '</h2>' +   // review 31 L3: no "(0)" when every form was held back
-    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langDictRuleBlock() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
+    '<p class="lang-intro">' + LANG_INTRO + '</p>' + acroBlock() + langDictRuleBlock() + langConflicts() + langAddBlock() + langHeld(LANGS.held_back) + langUnplaced(LANGS.unplaced) +
     langMisreadsBlock(LANGS.ocr_misreads) +
     LANGS.groups.map(langFold).join('');
   langAddRestore();
@@ -3634,6 +3675,7 @@ langBox.addEventListener('keydown', e => {
   if (e.target.id === 'dictRuleCustomTag' && !finished) { e.preventDefault(); const b = langBox.querySelector('button[data-dict=customuse]'); if (b) b.click(); }
 });
 function progressLang() {
+  langConflictsSync();                                  // #227
   const n = langDecided();                             // #215: the rows listed now
   const el = document.getElementById('progress');
   if (el && LANGS.total) el.textContent = el.textContent.replace(/ · [Ll]anguages: .*$/, '') + ' · Languages: ' + fmtN(n) + ' of ' + fmtN(LANGS.total) + ' decided';
