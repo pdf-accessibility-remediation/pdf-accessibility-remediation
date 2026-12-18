@@ -71,4 +71,13 @@ def test_the_record_and_the_words_for_the_report():
     said = {w: (y, p) for w, y, p in R.say(r)}
     assert said['OCR text read again: note numbers lost'][1] == [19, 30] and 'not a verified error' in said['OCR text read again: note numbers lost'][0]
     assert said['OCR text read again: not repaired'][1] == [20] and 'PDF 20: 2 of about 40' in said['OCR text read again: not repaired'][0]
-    w = R.result({'offer': 'book', 'proposed': {}, 'asked': [], 'kept': []}, {3: 'a'}, {3: 'a'}, {}, [3], [], 'jpn+eng'); assert w['scope'] == 'book' and 'unchecked' not in w and R.say(w) == []
+    w = R.result({'offer': 'book', 'proposed': {}, 'asked': [], 'kept': []}, {3: 'a'}, {3: 'a'}, {}, [3], [], 'jpn+eng'); assert w['scope'] == 'book' and R.say(w) == []
+    assert w['compared'] == 0 and w['unchecked'] == 'The pages read again were not compared with the page image for missing characters.'
+
+
+def test_a_whole_pdf_says_how_many_pages_were_compared_with_their_images():
+    base = {'offer': 'pages', 'proposed': {'4': R.NAMED, '5': R.NEXT}, 'asked': [], 'kept': []}; text = {p: 'a list' for p in range(1, 9)}
+    r = R.result(base, text, text, {4: {'cn': 9}, 5: {'cn': 0}}, range(1, 9), [], 'jpn+eng')
+    assert r['compared'] == 2 and r['unchecked'] == 'Only 2 of the 8 pages read again were compared with the page image for missing characters.' and list(r['not_repaired']) == ['4']
+    assert 'unchecked' not in R.result(base, text, text, {p: {'cn': 0} for p in text}, range(1, 9), [], 'jpn+eng')                  # each was compared: nothing to say
+    k = R.result({**base, 'kept': [9]}, text, text, {4: {'cn': 9}}, range(1, 10), [], 'jpn+eng')['unchecked']; assert 'PDF 9' in k and 'Only 1 of the 8 pages read again was compared' in k

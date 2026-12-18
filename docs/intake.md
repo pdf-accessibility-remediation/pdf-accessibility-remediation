@@ -192,7 +192,7 @@ Reading again can repair a glossary and damage the rest: a reading for Chinese, 
 
 #### What the new reading is checked for
 
-Both ways compare each page read again with its old text and with what the check read on the page image. The result is `reread` in `intake.json` (`lib/reread.py`), and every page listed is a CHECK:
+Both ways compare each page read again with its old text. Chosen pages are also each compared with what the check reads on the page image. When a whole PDF is read again and more than 12 pages go to OCR, that second comparison covers the pages the check found, the pages next to them and a sample, and `reread.compared` and `reread.unchecked` say how many. The result is `reread` in `intake.json` (`lib/reread.py`), and every page listed is a CHECK:
 
 - **"OCR text read again: note numbers lost"**: from a single lost or changed number on, with the page and the number ("12", "8 → 3"). Both texts are lined up word by word. A number after a space inside a sentence ("Drawer 15", "in March, 12 boats") is not taken for a note. A number whose word came back differently can't be compared, and is counted as such.
 - **"OCR text read again: not repaired"**: the new text holds fewer than 60% of the characters that the check clearly read there (at least 6). The text is still missing, and the page needs a person.

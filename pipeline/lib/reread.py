@@ -121,9 +121,12 @@ def result(base, old, new, seen, scanned, images, language):
         if x: r[x[0]][str(p)] = x[1]
     r['notes'], r['notes_total'] = notes(old, new)
     k = f'{"On PDF " + spell(kept) + " a person kept the existing OCR text."}' if kept else ''
+    looked = sum(p in seen for p in new); rest = len(new) - looked; r['compared'] = looked                  # a whole PDF: the pages the check named, their neighbors and a sample
     if asked and n: r['unchecked'] = (f'The other {n:,} scanned pages keep their' if n > 1 else 'One other scanned page keeps its') + ' existing OCR text. ' + \
         ('They were not read again and may' if n > 1 else 'It was not read again and may') + ' still lack characters.' + (' ' + k if k else '')
     elif kept: r['unchecked'] = k[:-1] + ', so it was not read again there.'
+    if rest: r['unchecked'] = ' '.join(x for x in (r.get('unchecked'), f'Only {looked:,} of the {len(new):,} pages read again {"was" if looked == 1 else "were"} compared with the page image for missing characters.'
+                                                    if looked else 'The pages read again were not compared with the page image for missing characters.') if x)
     return r
 
 def say(r):

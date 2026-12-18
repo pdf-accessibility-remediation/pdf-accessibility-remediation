@@ -2415,8 +2415,8 @@ def main():
                         if cjk_page_strong(pr_):
                             strong_h.add(p)
                             if mode == 'until the first CJK page': break
-                if plan['ocr_mode'] == 'redo' and not PLAN_ONLY:   # #227: the pages a check named, whatever the sample was: what they show, to compare
-                    details.update(probe_each([p for p in named if p in plan['reocr_pages'] and p not in details], cjk_img, '+'.join(have), tesseract_jobs()))
+                if plan['ocr_mode'] == 'redo' and not PLAN_ONLY:   # #227: the pages a check named and the pages next to them, whatever the sample was: what they show, to compare
+                    details.update(probe_each([p for p in sorted(set(named) | {p_ for p_, y_ in prop.items() if y_ != reread.NO_TEXT}) if p in plan['reocr_pages'] and p not in details], cjk_img, '+'.join(have), tesseract_jobs()))
                     seen_chars = dict(details)
                 vhave = [l for l in VERT_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
                 vt, vt_det = {}, {}                      # vertical packs on a few sample pages only: up to VERT_SAMPLE of the
