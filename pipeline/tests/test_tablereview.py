@@ -151,6 +151,10 @@ def test_a_table_that_would_move_other_text_is_not_offered_and_refused_whole(tmp
     with monkeypatch.context() as m: m.setattr(tr, 'buildable', lambda pdf, o: True); (o,) = offer_of(path)['offers']
     assert why in refused(path, o)                                                                    # and the executor still looks for itself
 
+def test_half_of_a_table_over_facing_pages_is_not_offered(tmp_path):
+    got = offer_of(sp.facing(str(tmp_path / 'a.pdf'))); assert got['offers'] == [] and {n['page'] for n in got['not_offered'] if 'facing pages' in n['why']} == {1, 2}      # two lines more on one side, and the scan a little higher
+    got = offer_of(sp.facing(str(tmp_path / 'b.pdf'), step=15)); assert not any('facing pages' in n['why'] for n in got['not_offered'])                                      # rows that don't stand beside the other page's
+
 def test_looking_whether_a_table_can_be_built_changes_nothing(tmp_path):
     path = sp.plain(str(tmp_path / 'a.pdf')); (o,) = offer_of(path)['offers']
     with pikepdf.open(path) as pdf:

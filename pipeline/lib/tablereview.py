@@ -197,11 +197,14 @@ def directions(intake):
     return out if looked else None
 
 def _half(r, near):
-    """The region and one on the facing page look like two halves of one table: as many rows at the same heights, with no title or row names on one of them."""
+    """The region and one on the facing page look like two halves of one table: the rows of the shorter one stand beside rows of the other, once the two
+    scans are laid level, and at least one of them has no title. The longer half may have more lines (section names printed on one side only)."""
     for q in near:
-        if not q.get('grid') or not r.get('grid') or abs(len(q['ys']) - len(r['ys'])) > 1: continue
-        same = sum(any(abs(y - z) < .8 * r['H'] for z in q['ys']) for y in r['ys'])
-        if same >= .8 * len(r['ys']) and (not q['caption'] or not r['caption']): return True
+        if not q.get('grid') or not r.get('grid') or q['caption'] and r['caption']: continue
+        few, many = sorted((r['ys'], q['ys']), key=len); H = r['H']
+        if len(few) < .7 * len(many): continue
+        for up in {y - z for z in few[:3] for y in many[:5] if abs(y - z) <= 3 * H}:
+            if sum(any(abs(y - z - up) < .3 * H for y in many) for z in few) >= .85 * len(few): return True
     return False
 
 def offers(pdf_path, digest, intake, out_dir, pl=None):

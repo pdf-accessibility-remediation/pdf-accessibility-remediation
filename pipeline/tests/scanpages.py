@@ -2,7 +2,8 @@
 auto-tagger leaves a scan. Invented words only. One small function per case; each writes a PDF and returns its path.
 
     plain(path) · levels(path) · wrapped(path) · spanning(path) · missing_column(path) · cut_off(path) · repeated(path) · in_form(path) ·
-    corrected(path) · in_list(path) · beside_prose(path) · long(path) · two_pages(path)
+    corrected(path) · in_list(path) · beside_prose(path) · long(path) · two_pages(path) ·
+    facing(path, step)
 """
 import hashlib, json, os
 import pikepdf
@@ -83,6 +84,13 @@ def beside_prose(path):
 def two_pages(path):
     half = [words(40, *zip(XS, HEAD))] + grid(58)
     return pdf(path, [([words(20, (40, 'Table 3. Houses and wells'))] + half + prose(200, 3), frame(40, 6)), ([words(20, (40, 'Table 3. Houses and wells, continued'))] + half + prose(200, 3), frame(40, 6))])
+
+def facing(path, step=12):
+    """The left page names the rows and has two lines more (section names); the right page, 3 points higher, only goes on with the columns. step: the right
+    page's line height; another than the left's 12 makes it a table of its own."""
+    rows = [('Men', '', '', ''), *ROWS, ('Women', '', '', ''), *ROWS]; right = [r[1:] for r in rows if r[1]]; ys = [12 * i for i, r in enumerate(rows) if r[1]] if step == 12 else [step * i for i in range(12)]
+    left = [words(110, (40, 'Table 3. Houses and wells'))] + [words(134, *zip(XS, HEAD))] + grid(152, rows)
+    return pdf(path, [(left, frame(134, 14)), ([words(131, *zip(XS[1:], ('1990', '2000', '2010')))] + [words(149 + y, *zip(XS[1:], r)) for y, r in zip(ys, right)], [(127, 150, 325), (144, 150, 325), (152 + ys[-1] + 12, 150, 325)])])
 
 def intake(path, checked=True, **sideways):
     """The record intake writes beside its result. checked: its look at the print's direction ran. sideways: what it found (pages={'1': {…}}, unclear=[1], …)."""
