@@ -106,7 +106,7 @@ def test_the_reocr_stop_question(setup, monkeypatch):
     assert LG.asks(str(R)) == 'reocr' and q['kind'] == 'reocr' and q['stopped'] and q['suggested'] is None
     assert q['choices'][0] == [LG.KEEP, 'Keep the Existing OCR Text'] and 'needs_name' not in q   # Item 13: no name required at CJK stop
     assert len(q['choices']) > 1 and all(any(x in c[0] for x in LG.CJK) for c in q['choices'][1:])
-    assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'picture': True, 'script': None, 'image': False}]
+    assert q['found'] == [{'page': 3, 'characters': 14, 'different': 12, 'where': 'on a page that looks like a picture', 'script': None, 'image': False}]
     assert not any('never guessed' in t for t in q['evidence']) and len(q['evidence']) == 2   # review 08 C2: no stale line, no script recorded
     (R / '_intake' / 'cjk_page_3.png').write_bytes(b'\x89PNG')
     assert LG.question(s, str(R))['found'][0]['image']

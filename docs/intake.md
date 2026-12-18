@@ -122,10 +122,13 @@ Up to 10 of the scanned pages (spread through the PDF, past the front matter) ar
 - **Diacritics:** on pages whose letters agree, when the script model reads many marked vowels and the layer has almost none, it is a CHECK "OCR layer: diacritics". Such a page is judged on its letters.
 - Latin pages with 10 or more math symbols are not scored.
 
-- **Chinese, Japanese or Korean missing (#121):** when the layer is in Latin letters, CJK packs read two samples:
-  - up to 3 of the sample page images, stopping at the first one that holds CJK.
-  - when none holds CJK, up to 8 pages whose scan looks like a picture (more ink outside the layer's text than the line in [Whole-page scans](#5-auto-tag)), spread through the PDF. A CJK page under a Latin layer looks like a picture, since its glyphs lie outside the layer's boxes, and the 3 sample pages may miss a PDF with CJK on only some pages.
-  - Each page read costs 1–20 seconds (a dense Chinese page about 17), so this sample is a trade: a PDF with CJK on a few pages that none of the 11 pages hits is still missed.
+- **Chinese, Japanese or Korean missing (#121, #227):** when the layer is in Latin letters, CJK packs read four groups of pages, and no page twice:
+  - up to 3 of the sample page images.
+  - up to 8 pages whose scan looks like a picture (more ink outside the layer's text than the line in [Whole-page scans](#5-auto-tag)), spread through the PDF. A CJK page under a Latin layer looks like a picture, since its glyphs lie outside the layer's boxes, and the 3 sample pages may miss a PDF with CJK on only some pages.
+  - **glossary pages:** pages that open or close with a heading such as "Glossary", "List of Characters", "Romanization" or "Chinese Names", with the page before and the two after. Characters that the OCR dropped leave a page of plain Latin text, so the two samples above never reach such a glossary. At most 48 pages are read: past that, those with the most printed marks that the layer has no text for (a running head can carry the word on every page).
+  - **pages with many unread marks:** pages of text with at least 7 character-sized marks outside the layer's text, and at least 3 times the PDF's usual number. Up to 6 in the last third of the PDF, then 4 more anywhere. Only a strong reading counts here. A weak one is recorded (`marks_weak`) and not reported, since on the test books these were sideways tables, maps and English notes.
+  - Each page read costs 1–20 seconds (a dense Chinese page about 17), so this is still a sample: a PDF with a few characters on a page that none of the four groups includes is missed. The two new groups are in `lib/cjkpages.py`.
+  - With no Chinese, Japanese or Korean pack installed, nothing can be read: a CHECK "OCR layer: CJK not checked" says so.
 - **What counts as a CJK page (#154, #120):** on charts, word grids, halftones, accented Latin scans and handwriting, the CJK packs can misread small specks, rules or lone characters as CJK. One unified TSV rule (`cjk_probe_tsv()` and `cjk_page_strong()`, at 300 dpi) separates real CJK from noise for both pre-OCR scans and existing OCR layers.
   - A token counts as **clean CJK** only when it is pure CJK (no mixed ASCII letters/digits, excluding repetitive punctuation/marks such as `・` and `ー`), at least 14 px tall, not a thin rule (aspect ratio at most 2.5), and confidence 80% or higher.
   - A page counts as **strong CJK** (stopping the run) when its clean CJK characters have median confidence at least 75% across all CJK tokens (`conf >= 60`), at least 6 clean CJK letters sitting on lines holding 2+ CJK letters, and either:
@@ -135,7 +138,7 @@ Up to 10 of the scanned pages (spread through the PDF, past the front matter) ar
 
 With diacritics missing, the run continues: the layer is never replaced unless a reviewer asks for it (next section), since it may be the library's record; intake suggests reading the pages again (`reocr_suggested` in `intake.json`), and the app asks.
 
-With **CJK missing, the run stops** ("OCR layer: CJK missing", a CHECK; status stopped): otherwise those pages would reach the AI as pictures of text. Both samples are read in full (the 3 sample pages and up to 8 picture-like pages), so every page the check finds is listed in one stop and one "Keep" covers them all (at most 8 more probes on a PDF that stops). With `REOCR=1`, the sample pages alone are read, stopping at the first hit.
+With **CJK missing, the run stops** ("OCR layer: CJK missing", a CHECK; status stopped): otherwise those pages would reach the AI as pictures of text. All four groups are read in full, so every page the check finds is listed in one stop and one "Keep" covers them all. With `REOCR=1`, only the 3 sample pages are read, stopping at the first hit.
 
 Each page found is recorded with its counts (`cjk_on_images`: characters read, different ones, which sample found it, and the script read: `cjk_script`, kana or hangul when it is at least 20% of the page's clean CJK letters and at least 10 of them, else han; `SCRIPT_SHARE`, `SCRIPT_MIN`), and its image is written beside intake.json (`cjk_page_N.png`, 60 dpi, up to 8 pages) for the run page.
 

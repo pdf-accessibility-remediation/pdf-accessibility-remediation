@@ -157,12 +157,15 @@ def reocr_stopped(R, ij):
     if ij.get('status') != 'stopped' or (ij.get('settings') or {}).get('REOCR'): return False
     return any(f.get('what') == 'OCR layer: CJK missing' for f in ij.get('flags') or [])   # review 08 C6: a batch's PDF too, on its row
 
+FOUND_WHERE = {'picture-like page': 'on a page that looks like a picture', 'glossary page': 'in or next to a glossary or a list of names',
+               'page with unread marks': 'on a page whose existing text leaves out many printed marks'}   # intake's found_by, in plain words (#227)
+
 def cjk_found(R, ij):
-    """The pages intake's CJK check stopped on, for the stopped question: [{page, characters, different, picture, image}]
-    (image: the page image intake wrote, served at cjk-page-<page>.png on the run page)."""
+    """The pages intake's CJK check stopped on, for the stopped question: [{page, characters, different, where, script, image}]
+    (where: how intake came to read the page, in plain words, or None for a sample page; image: the page image intake wrote, served at cjk-page-<page>.png on the run page)."""
     c = (ij.get('ocr_layer_test') or {}).get('cjk_on_images') or {}
     return [{'page': p, 'characters': (c.get('cjk_characters') or {}).get(str(p)), 'different': (c.get('cjk_distinct') or {}).get(str(p)),
-             'picture': (c.get('found_by') or {}).get(str(p)) == 'picture-like page',
+             'where': FOUND_WHERE.get((c.get('found_by') or {}).get(str(p))),
              'script': (c.get('cjk_script') or {}).get(str(p)),     # review 08 C2: kana, hangul or han (intake.py cjk_script); older records: None
              'image': os.path.isfile(cjk_image(R, p))} for p in c.get('pages') or [] if isinstance(p, int)]
 

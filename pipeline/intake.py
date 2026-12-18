@@ -51,7 +51,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang
+from lib import tagfix, strays, ocrlang, cjkpages
 from lib.glance import ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -949,7 +949,7 @@ def cjk_page_strong(p):
     if cn < CJK_PROBE_MIN or med < CJK_PROBE_MED_CONF or ln2 < CJK_PROBE_LINE_CHARS: return False
     return (cd >= CJK_PROBE_DISTINCT or (cd >= CJK_PROBE_SHORT and cd / cn >= CJK_PROBE_SHARE)
             or (cd >= CJK_PROBE_REP_DISTINCT and cn >= CJK_PROBE_REP_MIN and med >= CJK_PROBE_REP_CONF and ln2 >= CJK_PROBE_REP_LINE))
-def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None):
+def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, marks=None):
     """#121, #154: pages of an existing OCR layer whose image holds CJK text the layer lacks.
     Up to LAYER_CJK_SAMPLE spread pages of pick (the layer test's sample) and, when pictures (a callable: the layer's pages
     whose scan looks like a picture; None with REOCR) is given, up to LAYER_FIGURE_CJK_SAMPLE spread pages of those: every
@@ -958,8 +958,12 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None):
     probe(page) -> cjk_probe_tsv dict (two-tier: strong -> hit [STOP], weak cjk_page(n60, d60) -> rec['possible'] [CHECK]),
     or legacy (n, nd) tuple (evaluated with cjk_page(n, nd) for existing unit tests).
     probe_many(pages) -> (page, value) for each page in order (probe_each, #220); default: probe(page) one after another.
-    Each loop's pages are listed before it starts: keep, and the first loop's hits, don't change while a loop runs.
-    Returns ({page: (n, nd)}, {page: 'sample page' | 'picture-like page'}, record)."""
+    #227 (characters the layer dropped from pages that look like plain text), never with REOCR (pictures is None):
+    glossary() -> pages headed as a glossary or a list of characters, with their neighbors (lib/cjkpages.py), read like the
+    picture-like pages; marks() -> pages of text with many unread marks: only a strong reading counts there, a weak one is
+    recorded (marks_weak) and never reported (on the test books the weak ones were sideways tables, maps and English notes).
+    Each loop's pages are listed before it starts: keep, and the earlier loops' hits, don't change while a loop runs.
+    Returns ({page: (n, nd)}, {page: 'sample page' | 'picture-like page' | 'glossary page' | 'page with unread marks'}, record)."""
     scr = {}                                     # page -> the script read (review 08 §3 C), for the stop's pages
     def classify_probe(val, i=None):
         if isinstance(val, dict):
@@ -990,6 +994,20 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None):
             elif tier == 'possible' and i not in poss:
                 poss[i] = pair; poss_by[i] = 'picture-like page'
         rec_.update({'picture_like_pages': len(pics), 'picture_like_checked': checked, 'picture_like_seconds': round(time.time() - t3, 1)})
+    if pictures is not None and glossary is not None:
+        t4 = time.time(); gl = glossary(); checked = 0
+        for i, val in many([i for i in gl if i not in keep and i not in hit and i not in poss]):
+            tier, pair = classify_probe(val, i); checked += 1
+            if tier == 'strong': hit[i] = pair; by_[i] = 'glossary page'
+            elif tier == 'possible': poss[i] = pair; poss_by[i] = 'glossary page'
+        rec_.update({'glossary_pages': len(gl), 'glossary_checked': checked, 'glossary_seconds': round(time.time() - t4, 1)})
+    if pictures is not None and marks is not None:
+        t5 = time.time(); mk = marks(); checked = 0; weak_ = []
+        for i, val in many([i for i in mk if i not in keep and i not in hit and i not in poss]):
+            tier, pair = classify_probe(val, i); checked += 1
+            if tier == 'strong': hit[i] = pair; by_[i] = 'page with unread marks'
+            elif tier == 'possible': weak_.append(i)
+        rec_.update({'marks_pages': len(mk), 'marks_checked': checked, 'marks_seconds': round(time.time() - t5, 1), **({'marks_weak': weak_} if weak_ else {})})
     if poss:
         rec_['possible'] = {'pages': sorted(poss), 'cjk_characters': {str(k): v[0] for k, v in sorted(poss.items())},
                             'cjk_distinct': {str(k): v[1] for k, v in sorted(poss.items())},
@@ -2149,12 +2167,23 @@ def main():
             #   probed for CJK, as before OCR (up to LAYER_CJK_SAMPLE pages, stopping at the first that holds CJK)
             have = [l for l in CJK_PROBE_LANGS.split('+') if l in tv['tesseract_langs']]
             keep_ = set(settings['KEEP_CJK_PAGES'])      # review 06 H1: pages a person kept: never probed (the samples are drawn as
-            if have and not any(r.get('script') in ('kana', 'hangul', 'han') for r in ol['pages']):   #   before, then these skipped)
+            latin_ = not any(r.get('script') in ('kana', 'hangul', 'han') for r in ol['pages'])    #   before, then these skipped)
+            if latin_ and not have and not settings['REOCR']:   # #227: nothing was looked at, which is never a pass
+                flag('OCR layer: CJK not checked', f'none of the Tesseract packs {CJK_PROBE_LANGS} is installed: Chinese, Japanese or Korean '
+                     'text that the existing OCR text lacks cannot be detected (brew install tesseract-lang)')
+            if have and latin_:
                 def olc_img(i):
                     img = os.path.join(tmp, f'olc{i}.png'); render(doc, i - 1, OCR_DPI, img); return img
-                pics = (lambda: [i for i in kinds['ocr-layer'] if not scan_page_is_text(doc, i)[0]]) if not settings['REOCR'] else None
-                hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics, keep_, None,
-                                                           lambda pages: probe_each(pages, olc_img, '+'.join(have), tesseract_jobs()))
+                is_text = {}                         # page -> its scan is a page of text (scan_page_is_text), worked out once
+                def pics(): is_text.update((i, scan_page_is_text(doc, i)[0]) for i in kinds['ocr-layer']); return [i for i in kinds['ocr-layer'] if not is_text[i]]
+                unread = {}                          # page -> marks outside the layer's boxes (lib/cjkpages.py), worked out once
+                def marks_of(i):
+                    if i not in unread: unread[i] = cjkpages.unread_marks(doc[i - 1])
+                    return unread[i]
+                hit, by_, ol['cjk_probe'] = layer_cjk_hits(pick, pics if not settings['REOCR'] else None, keep_, None,
+                                                           lambda pages: probe_each(pages, olc_img, '+'.join(have), tesseract_jobs()),
+                                                           glossary=lambda: cjkpages.glossary_pages(visible_text, kinds['ocr-layer'], marks_of),
+                                                           marks=lambda: cjkpages.marks_pages({i: marks_of(i) for i in kinds['ocr-layer'] if is_text[i]}, len(inv)))
                 ol['cjk_probe']['langs'] = '+'.join(have)
                 poss = ol['cjk_probe'].pop('possible', None)
                 if hit:
@@ -2196,6 +2225,10 @@ def main():
                 rec['reocr_suggested'] = {'why': (['diacritics'] if ol.get('diacritics') else []) + (['cjk'] if ol.get('cjk_on_images') else []),
                                           'pages': (ol.get('diacritics') or {}).get('pages') or (ol.get('cjk_on_images') or {}).get('pages')}
             rec['ocr_layer_test'] = ol
+        if text_pages:                                   # #227: what the two tests covered, and what a person is told about it
+            tt['scope'] = text_scope(text_pages, ocrl, rec.get('ocr_layer_test'))
+            note = text_layer_note(tt, rec.get('ocr_layer_test'))
+            if note: flag('Text layer', note[0], check=note[1])
         # ---- the plan
         force = tt['verdict'] == 'unusable'
         plan = {'ocr_mode': None, 'ocr_pages': [], 'autotag': True}
@@ -2225,10 +2258,6 @@ def main():
         elif dpages and tt['verdict'] != 'unusable':
             flag('Text layer', f'OCR and the text layer partly disagree ({CER_OK:.0%}–{CER_BAD:.0%}) on these sample pages: '
                  'compare them by eye', dpages)
-        if text_pages:                                   # #227: what the two tests covered, and what a person is told about it
-            tt['scope'] = text_scope(text_pages, ocrl, rec.get('ocr_layer_test'))
-            note = text_layer_note(tt, rec.get('ocr_layer_test'))
-            if note: flag('Text layer', note[0], check=note[1])
         if force:
             plan['ocr_mode'] = 'force'; plan['ocr_pages'] = list(range(1, len(inv) + 1))
             flag('Force OCR', 'FORCE_OCR=1: every page is now a page image with OCR text over it; the original text layer '
