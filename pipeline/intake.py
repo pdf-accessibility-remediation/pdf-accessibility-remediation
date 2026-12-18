@@ -729,6 +729,29 @@ def word_breaks(tp):
 INVISIBLE = re.compile('\\s|[\x00-\x1f\x7f-\x9f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\ufeff\ufffe\uffff]')
                                            # white space and the invisible marks PDFium adds to page text (U+FFFE at a line-end
                                            #   hyphen, U+200B): only these are left out when text outside the page is counted
+FRONT_DIGITAL = 2                                  # digital text only on the first pages: a cover added in front of a scanned book
+def text_scope(text_pages, ocrl, ol):
+    """Which of the two text tests speaks for the book (#227): {'digital_pages', 'scanned_pages', 'front': the digital pages when they
+    are only a cover or title page before a scanned book, 'body': 'scanned' | 'digital', 'body_scored': sample pages compared}. body is
+    'scanned' only when every digital page is one of the first FRONT_DIGITAL pages: one digital chapter keeps the digital test's word."""
+    sc = set(ocrl); dig = [p for p in text_pages if p not in sc]; scanned = bool(sc) and all(p <= FRONT_DIGITAL for p in dig)
+    return {'digital_pages': len(dig), 'scanned_pages': len(sc), 'front': dig if scanned else [], 'body': 'scanned' if scanned else 'digital',
+            **({'body_scored': (ol or {}).get('scored') or 0} if scanned else {})}
+def text_layer_note(tt, ol):
+    """(words, check) about a digital-text test that scored too few pages, or None. Over a scanned book that test only sees the
+    cover (all 405 surveyed books), so the scanned pages' own test decides: agreement is a note that claims no more than it
+    showed; too few pages compared is a CHECK; a doubtful, unusable or unscored layer already has its own CHECK (OCR layer …)."""
+    if tt.get('verdict') != 'not enough pages scored': return None
+    s = tt.get('scope') or {}; n = tt.get('scored') or 0; m = s.get('body_scored') or 0; few = lambda k: f'only {k} sample page{"s" if k != 1 else ""} could be scored (fewer than {MIN_SCORED})'
+    if s.get('body') != 'scanned':
+        return (f'{few(n)}: the {"digital text" if s.get("scanned_pages") else "text layer"} was not tested enough; a person should compare a few pages by eye', True)
+    if (ol or {}).get('verdict') != 'usable': return None
+    if m < MIN_SCORED:
+        return (f'{few(m)} on the scanned pages: their existing OCR text was not tested enough; a person should compare a few pages by eye', True)
+    front = s.get('front') or []
+    return (f'the existing OCR text of the scanned pages closely matches a second machine reading on {m} sample pages. Two machines can make the '
+            'same mistake, and no person has read it' + (f'. The digital page{"s" if len(front) > 1 else ""} in front (PDF {", ".join(map(str, front))}) '
+            f'{"were" if len(front) > 1 else "was"} not tested' if front and not n else ''), False)
 def layer_scan(doc, text_pages):
     """Every text page: its text, the part inside the visible page area (CropBox), private-use characters (3.6),
     characters outside the visible area, and word breaks (3.4). Local, no OCR."""
@@ -2033,9 +2056,7 @@ def main():
             if scored:
                 med = statistics.median(r['cer'] for r in scored); tt['median_cer'] = round(med, 3)
             if len(scored) < MIN_SCORED:
-                tt['verdict'] = 'not enough pages scored'
-                flag('Text layer', f'only {len(scored)} sample page{"s" if len(scored) != 1 else ""} could be scored (fewer than '
-                     f'{MIN_SCORED}): the text layer was not tested enough; a person should compare a few pages by eye')
+                tt['verdict'] = 'not enough pages scored'   # the flag waits for the scanned pages' own test (text_scope, below)
             else:
                 tt['verdict'] = 'usable' if med <= CER_OK else ('unusable' if med > CER_BAD else 'doubtful')
             if scored:
@@ -2204,6 +2225,10 @@ def main():
         elif dpages and tt['verdict'] != 'unusable':
             flag('Text layer', f'OCR and the text layer partly disagree ({CER_OK:.0%}–{CER_BAD:.0%}) on these sample pages: '
                  'compare them by eye', dpages)
+        if text_pages:                                   # #227: what the two tests covered, and what a person is told about it
+            tt['scope'] = text_scope(text_pages, ocrl, rec.get('ocr_layer_test'))
+            note = text_layer_note(tt, rec.get('ocr_layer_test'))
+            if note: flag('Text layer', note[0], check=note[1])
         if force:
             plan['ocr_mode'] = 'force'; plan['ocr_pages'] = list(range(1, len(inv) + 1))
             flag('Force OCR', 'FORCE_OCR=1: every page is now a page image with OCR text over it; the original text layer '
@@ -2586,7 +2611,10 @@ def describe(rec):
     if off: parts.append(f'OCR off: {len(off.get("pages") or [])} image-only pages without text')
     parts.append('auto-tagged' if rec.get('status') == 'done' else 'auto-tag planned')
     v = (rec.get('text_test') or {}).get('verdict')
-    if v == 'not enough pages scored': parts.append('text layer: not enough pages scored')
+    if v == 'not enough pages scored':                   # #227: not said when the scanned pages' own test answers for the book
+        sc_, ol_ = (rec.get('text_test') or {}).get('scope') or {}, rec.get('ocr_layer_test') or {}
+        if not (sc_.get('body') == 'scanned' and ol_.get('verdict') == 'usable' and (sc_.get('body_scored') or 0) >= MIN_SCORED):
+            parts.append('text layer: not enough pages scored')
     elif v and v not in ('usable', 'not tested'): parts.append(f'text layer {v}')
     ol = rec.get('ocr_layer_test') or {}
     if ol.get('verdict') in ('doubtful', 'unusable'): parts.append(f'OCR layer {ol["verdict"]}')

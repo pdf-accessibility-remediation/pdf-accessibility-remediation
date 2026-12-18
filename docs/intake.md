@@ -105,7 +105,17 @@ The last two are listed, never passed: as a note on born-digital text (the OCR m
 
 ### An existing OCR layer on scanned pages
 
-The test above can't score an existing OCR layer, because its pages are images. Instead, up to 10 such pages (spread through the PDF, past the front matter) are read again by a *different* Tesseract model for the layer's script: a script model, since the PDF's own language pack tends to share the layer's errors (see [Script models](setup.md#script-models)).
+The test above can't score an existing OCR layer, because its pages are images. On a scanned PDF with a digital cover it would have only the cover to look at. So when every digital page is one of the first two pages, the test below speaks for the PDF, and the "Text layer" line in `intake.json` says what it showed (#227; `text_test.scope`):
+
+| The test below found | What is said |
+|---|---|
+| The layer matches a second machine reading on 5 or more sample pages | A note, not a CHECK. It says that no person has read the text, since two machines can make the same mistake |
+| The layer matches, on fewer than 5 pages | A CHECK: compare a few pages by eye |
+| A doubtful or unusable layer, or no page scored | Only that test's own CHECK, with its pages |
+
+A PDF with digital text anywhere else keeps the CHECK "not enough pages scored" for that text. None of this changes "Ready to Ship?", which reads only the test below.
+
+Up to 10 of the scanned pages (spread through the PDF, past the front matter) are read again by a *different* Tesseract model for the layer's script: a script model, since the PDF's own language pack tends to share the layer's errors (see [Script models](setup.md#script-models)).
 
 - **Median error over 15%:** a CHECK "OCR layer". 5–15%: the worse pages are listed.
 - **No page scored at all** (for example, no script model installed): a CHECK "OCR layer not checked".
