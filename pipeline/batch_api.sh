@@ -338,17 +338,19 @@ from lib import replay
 books, runs, src, B = sys.argv[1:5]; bad = []
 for line in open(books):
     name = line.split('\t')[0]
-    p = next((q for q in (os.path.join(runs, 'batches', src, name, 'record.json'), os.path.join(runs, name, src, 'record.json'))
-              if os.path.exists(q) and json.load(open(q)).get('raw_reply')), None)
+    try:
+        p, r = next(((q, rec) for q in (os.path.join(runs, 'batches', src, name, 'record.json'), os.path.join(runs, name, src, 'record.json'))
+                     if os.path.exists(q) for rec in [replay.saved_record(q)] if rec.get('raw_reply')), (None, None))
+    except (ValueError, OSError) as exc:
+        sys.exit(f'stopped: {name}: {exc}. Nothing was made. Put back an undamaged copy of that run, or run the PDF again')
     if not p: bad.append(name); continue
     if os.path.exists(os.path.join(os.path.dirname(p), 'release', 'cleared.json')):   # #45: its working files were cleared
         bad.append(f'{name} (cleared after shipping: its saved reply can\'t be reused)'); continue
-    r = json.load(open(p))
     try:
         replay.export(r, os.path.join(B, name + '.reply.txt'))
         replay.copy_intake(os.path.join(os.path.dirname(p), '_intake'), os.path.join(B, name, '_intake'))
     except (ValueError, KeyError, OSError, TypeError) as exc:
-        sys.exit(f'stopped: {name}: {exc}')
+        sys.exit(f'stopped: {name}: {replay.reason(exc)}')
 if bad: sys.exit(f'stopped: no saved reply under {src} for {", ".join(bad)}')
 print('  saved replies found for every book')
 PY

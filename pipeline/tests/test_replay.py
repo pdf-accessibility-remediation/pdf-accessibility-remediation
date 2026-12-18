@@ -295,6 +295,24 @@ def test_a_record_changed_after_its_run_is_refused(saved):
     reply, src, A, _ = saved; rec = record(A, src); rec['raw_reply'] += ' '
     with pytest.raises(ValueError, match='decision record changed'): RP.export(rec, reply)
 
+@pytest.mark.parametrize('damage, says', [(lambda b: b[:60], 'cut short or is not JSON'), (lambda b: b'', 'cut short or is not JSON'), (lambda b: b'\xff\xfe' + b, 'cut short or is not JSON'),
+    (lambda b: b'[1, 2]', 'not the record of a run'), (lambda b: b.replace(b'"raw_reply"', b'"run": {}, "raw_reply"'), 'duplicate JSON field')])
+def test_a_damaged_record_is_named_and_makes_nothing(tmp_path, damage, says):
+    """Review 08 of #227: a cut record.json stopped the batch with a Python error."""
+    from test_webapp import stub_vera
+    runs = tmp_path / 'runs'; old = runs / 'batches/old/bk'; old.mkdir(parents=True); body = json.dumps({'raw_reply': '{}', 'run': {'model': 'm'}, 'document': {'file': 'bk.pdf'}}).encode(); (old / 'record.json').write_bytes(damage(body))
+    pdf = tmp_path / 'bk.pdf'; pdf.write_bytes(b'%PDF-1.4 x'); lst = tmp_path / 'books.txt'; lst.write_text(f'bk {pdf}\n'); (tmp_path / 'bin').mkdir()
+    e = dict(os.environ, AUTO='1', FROM='old', RUNS_DIR=str(runs), VERAPDF=stub_vera(str(tmp_path / 'bin')), PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
+    r = subprocess.run(['bash', 'batch_api.sh', 'new', str(lst)], cwd=HERE, env=e, capture_output=True, text=True, timeout=300); out = r.stdout + r.stderr
+    assert r.returncode and 'stopped: bk: ' in out and says in out and 'Nothing was made' in out and 'Traceback' not in out, out
+    assert not (runs / 'batches/new/bk.reply.txt').exists() and not (runs / 'batches/new/bk').exists()
+
+def test_damaged_files_of_a_saved_reply_are_named(saved, monkeypatch):
+    meta = Path(str(saved[0]) + '.meta.json'); whole = meta.read_bytes(); meta.write_bytes(whole[:80]); refuses(saved, monkeypatch, 'meta.json is damaged')
+    d = json.loads(whole); d.pop('checksum'); meta.write_text(json.dumps(d))
+    with pytest.raises(KeyError) as e: use(saved, monkeypatch)
+    assert RP.reason(e.value) == 'the saved files are incomplete: "checksum" is missing'
+
 def test_an_intake_is_copied_without_its_approval(tmp_path):
     a, b = tmp_path / 'a', tmp_path / 'b'; a.mkdir(); (a / 'intake.pdf').write_bytes(b'x')
     dump(a / 'intake.json', {'status': 'done', 'review': {'ocr_text_approved': {'by': 'Kim'}, 'ocr_text_corrections': ['x']}}); RP.copy_intake(a, b)

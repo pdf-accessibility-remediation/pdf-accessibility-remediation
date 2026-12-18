@@ -155,6 +155,10 @@ Each PDF's saved answers travel together: the work order, the answers of its fig
 | Another original, another intake result, or an altered or missing file | Stops | Stops |
 | AI requests | None | None |
 
+**A changed intake is refused in both modes.** When a PDF goes through intake (OCR and automatic tagging), the AI answers about the file intake made, and it names every heading, list and picture by that file's own object numbers. Intake made again, or by changed code, gives a file with other numbers: an old answer could then land on the wrong element and still look valid. To see what a change to intake does, compare the new text layer, tags and page images with the pages themselves, which needs no AI. Then run that PDF again for a new answer. A comparison is for a changed audit or changed later steps on the same intake result.
+
+A damaged or cut record stops the batch, names the file, and makes nothing.
+
 A comparison judges each saved answer separately:
 
 - **Same:** the AI was shown the same thing, so the answer is used.

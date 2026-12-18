@@ -40,7 +40,23 @@ def read(path):
         result = dict(items)
         check(len(result) == len(items), 'duplicate JSON field')
         return result
-    return json.loads(Path(path).read_bytes(), object_pairs_hook=unique)
+    data = Path(path).read_bytes()
+    try:
+        return json.loads(data, object_pairs_hook=unique)
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise ValueError(f'{path} is damaged: it is cut short or is not JSON') from None
+
+
+def saved_record(path):
+    """An earlier run's record.json, or a plain refusal when the file can't be what that run wrote."""
+    rec = read(path)
+    check(isinstance(rec, dict) and isinstance(rec.get('run'), dict), f'{path} is damaged: it is not the record of a run')
+    return rec
+
+
+def reason(exc):
+    """An error in words: a missing field is named as one."""
+    return f'the saved files are incomplete: "{exc.args[0]}" is missing' if isinstance(exc, KeyError) else str(exc)
 
 
 def write(path, data):
@@ -588,4 +604,4 @@ if __name__ == '__main__':
         else:
             sys.exit(f'unknown command: {command}')
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        sys.exit(f'refusing {command}: {exc}')
+        sys.exit(f'refusing {command}: {reason(exc)}')
