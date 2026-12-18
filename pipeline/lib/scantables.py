@@ -92,8 +92,18 @@ def find(W, w, h):
     if not W: return []
     L, H = lines_of(W)
     gaps = sorted(b[0] - a[2] for q in L for a, b in zip(q['w'], q['w'][1:]) if b[0] - a[2] > .15 * H); g = gaps[int(.3 * len(gaps))] if gaps else 0
-    gap = max(1.35 * H, min(1.9 * g, 2.8 * H))                            # wider on a typewritten page, whose word gaps are wide
-    C = [cells_of(q, H, gap) for q in L]; out = []; title = [bool(CAP.match(text_of(q))) for q in L]
+    read = lambda gap: _read(L, [cells_of(q, H, gap) for q in L], H, w, h); widest = max(1.35 * H, min(1.9 * g, 2.8 * H))    # wider on a typewritten page, whose word gaps are wide
+    out = read(widest)
+    if g < H: return out
+    # on a page that is nearly all grid g is a gap between columns, wider than a letter is high, and the wide limit joins columns: an area of 10 rows
+    # or more read at the plain limit takes the place of what the wide one made of it, never of a table it only calls unclear
+    on = lambda a, b: a['bbox'][1] < b['bbox'][3] and b['bbox'][1] < a['bbox'][3]
+    near = [r for r in read(1.35 * H) if r['grid'] and r['rows'] >= 10 and (r['kind'] == 'table' or r['kind'] == 'unclear' and not any(q['kind'] == 'table' and on(r, q) for q in out))]
+    return sorted([r for r in out if not any(on(r, q) for q in near)] + near, key=lambda r: r['bbox'][1])
+
+def _read(L, C, H, w, h):
+    """The regions of a page's lines, once each is cut into cells."""
+    out = []; title = [bool(CAP.match(text_of(q))) for q in L]
     tx0 = min((c['x0'] for r in C for c in r), default=0); tx1 = max((c['x1'] for r in C for c in r), default=w); TW = max(tx1 - tx0, 1)
     wide = lambda r: any(c['x1'] - c['x0'] > .62 * TW for c in r)
     i = 0

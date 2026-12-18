@@ -15,7 +15,8 @@ from lib import scantables
 WIDE = 500                      # every page is measured at this width (pixels)
 PALE = 9                        # gray levels below the paper that count as printed: a pale sky belongs to its photograph
 REST = .004                     # more ink than this outside the words and the photographs: something else is printed there
-TEXT_PAGE = .010               # leftover() under this: a page of text. No picture on the development pages was under .013
+TEXT_PAGE = .010               # leftover() under this: a page of text. No picture on the development pages was under .013. The limit was
+                               #   set after the test pages had been seen: advice to a person only, never a reason to hide a page
 
 
 def _small(im, w):

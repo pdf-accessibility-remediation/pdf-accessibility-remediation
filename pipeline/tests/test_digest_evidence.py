@@ -28,6 +28,15 @@ def test_a_table_is_found_with_and_without_a_title(caption):
     (r,) = st.find(prose(30, 6) + table(160, caption=caption), W, H)
     assert r['kind'] == 'table' and len(r['cols']) == 4 and r['caption'] == caption and 'columns of numbers' in ' '.join(r['why'])
 
+def test_a_page_that_is_nearly_all_grid_keeps_its_columns():
+    """The narrow gaps between its columns are most of its gaps, so they aren't taken for wide word gaps. Short areas stay as the wide limit reads them."""
+    syl = [(a, *(c + a for c in 'bdgklm')) for a in ('ana', 'ena', 'ina', 'ona', 'una', 'awa', 'ewa', 'iwa', 'owa', 'uwa', 'aha', 'eha')]; xs = [40 + 32 * k for k in range(7)]
+    grid = lambda rows: [w for i, r in enumerate(rows) for w in line(60 + 14 * i, *((x + 2 * (i * k % 3), t) for k, (x, t) in enumerate(zip(xs, r))))]
+    (r,) = [r for r in st.find(grid(syl), W, H) if r['kind'] in ('table', 'unclear')]
+    assert (r['rows'], len(r['cols'])) == (12, 7) and r['grid'][1][:3] == ['ena', 'bena', 'dena']
+    assert [x for x in kinds(grid(syl[:8])) if x in ('table', 'unclear')] == []
+    assert kinds(table(160)) == ['table']                                    # an ordinary table on a page of few words reads as before
+
 def test_what_is_not_a_table():
     contents = line(40, (40, 'Contents')) + [w for i in range(8) for w in line(70 + i * 14, (40, f'Chapter about the {"abcdefgh"[i]} valley people'), (330, str(5 + 11 * i)))]
     columns = [w for i in range(20) for w in line(60 + i * 11, (30, 'men went up the hill to'), (215, 'and then they came down'))]

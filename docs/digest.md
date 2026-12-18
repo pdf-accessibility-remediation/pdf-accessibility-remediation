@@ -46,6 +46,7 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 The auto-tagger makes no tables on a scan. `lib/scantables.py` finds the pages where the OCR words stand in rows and columns, and `scan_tables` lists them: page, kind, number of rows and columns, what was seen, and the printed title when there is one.
 
 - `table` is likely a printed table. `unclear` is tabular in part. A page with a printed table title over rows that are too few or too uneven to read is `unclear` too, so it isn't left out in silence.
+- An entry points to a place on a page. Two grids with only a heading between them can be one entry, and its numbers of rows and columns are what could be read, not a promise.
 - Contents pages, lists of illustrations, indexes, numbered examples, identification keys, columns of prose and pages where the words line up with nothing are left out.
 - `continues` names the page before when the page says "continued", repeats the table's number, or opens with the same columns and no title of its own. It is a likelihood, not a link.
 
@@ -91,7 +92,7 @@ The text after a figure used to be cut at 80 characters, often before the fact t
 On a scanned book, intake keeps a page's scan as a Figure when the page holds more than text. Two marks from `lib/scanpics.py` say more about such a page:
 
 - `photographs`: the page holds two or more separate photographs. It gives how many, where each stands ("top left"), and whether anything else is printed there (`other_areas`). The page is still one Figure with one description, so that description has to cover every photograph. Which caption belongs to which photograph is not said, because it can't be told reliably from positions.
-- `looks_like_text`: the page has almost no ink outside its lines of text, so it is probably not a picture. Nothing is hidden because of it. The mark is strict: many text pages don't get it, so a page without it may still be text.
+- `looks_like_text`: the page has almost no ink outside its lines of text, so it is probably not a picture. Nothing is hidden because of it. The mark is strict: many text pages don't get it, so a page without it may still be text. In its only blind test an earlier version found 3 of 14 text pages and marked none of 45 pictures. The limit used now was set on those same pages, so the mark is advice for a person and never a reason to hide a page without one.
 
 ## Symbols inside running text
 
