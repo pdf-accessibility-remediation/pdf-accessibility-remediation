@@ -51,7 +51,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages
+from lib import tagfix, strays, ocrlang, cjkpages, sideways
 from lib.glance import ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -902,6 +902,18 @@ def cjk_probe(img, langs, distinct=False, detail=False, env=None):
     p = cjk_probe_tsv(r.stdout)
     if detail: return p
     return (p['n60'], p['d60']) if distinct else p['cn']
+def four_ways(doc, n, tmp, jobs):
+    """{angle: Tesseract's words (TSV)} of a page turned by 0, 90, 180 and 270 degrees, counterclockwise (#227, lib/sideways.py). Layout mode 6
+    never turns the page by itself. English letters only: the words are compared with the book's own, so no language is guessed."""
+    from concurrent.futures import ThreadPoolExecutor
+    im = doc[n - 1].render(scale=sideways.DPI / 72).to_pil().convert('L'); env = dict(os.environ, OMP_THREAD_LIMIT='1')
+    def one(a):
+        png = os.path.join(tmp, f'side{n}_{a}.png'); im.rotate(-a, expand=True).save(png)
+        try: r = run(['tesseract', png, 'stdout', '-l', 'eng', '--dpi', str(sideways.DPI), '--psm', '6', 'tsv'], env=env)
+        finally: os.remove(png)
+        if r.returncode: raise RuntimeError(f'tesseract failed: {r.stderr.strip()[:200]}')
+        return r.stdout
+    with ThreadPoolExecutor(max_workers=min(4, jobs)) as po: return dict(zip((0, 90, 180, 270), po.map(one, (0, 90, 180, 270))))
 def tesseract_jobs(environ=None):
     """TESSERACT_JOBS as a whole number of at least 1 (TESSERACT_JOBS, 3, when it is not set or not a number): how many
     pages intake's CJK probe reads at once (#220)."""
@@ -2224,6 +2236,11 @@ def main():
             if ol.get('diacritics') or ol.get('cjk_on_images'):
                 rec['reocr_suggested'] = {'why': (['diacritics'] if ol.get('diacritics') else []) + (['cjk'] if ol.get('cjk_on_images') else []),
                                           'pages': (ol.get('diacritics') or {}).get('pages') or (ol.get('cjk_on_images') or {}).get('pages')}
+            if not settings['REOCR'] and 'eng' in tv['tesseract_langs']:      # #227: pages read as if upright; reported, never changed
+                side = sideways.find({i: doc[i - 1].get_textpage().get_text_bounded(*doc[i - 1].get_cropbox()) for i in ocrl}, ocrl,
+                                     lambda p_: four_ways(doc, p_, tmp, tesseract_jobs()))
+                if side: ol['sideways'] = side
+                for w_, y_, pp_ in sideways.say(side): flag(w_, y_, pp_)
             rec['ocr_layer_test'] = ol
         if text_pages:                                   # #227: what the two tests covered, and what a person is told about it
             tt['scope'] = text_scope(text_pages, ocrl, rec.get('ocr_layer_test'))
@@ -2437,6 +2454,12 @@ def main():
             else:
                 rec['ocr'] = {'mode': 'force', 'pages_with_ocr_text': plan['ocr_pages']}
             ocr_pages = rec['ocr']['pages_with_ocr_text']
+            if ocr_pages and 'eng' in tv['tesseract_langs']:       # #227: new OCR text can read a sideways page as if upright too
+                od = pdfium.PdfDocument(out)
+                side = sideways.find({i: od[i - 1].get_textpage().get_text_range() for i in range(1, len(od) + 1)}, ocr_pages,
+                                     lambda p_: four_ways(od, p_, tmp, tesseract_jobs())); od.close()
+                if side: rec['ocr']['sideways'] = side
+                for w_, y_, pp_ in sideways.say(side, new=True): flag(w_, y_, pp_)
             if plan['ocr_mode'] == 'force': lang_flag(ocr_pages)
             cmp = compare(cur, out, redrawn=set(plan['ocr_pages']) if plan['ocr_mode'] == 'force' else set())
             text_changed_ok = [p for p in cmp['text'] if p in ocr_pages]

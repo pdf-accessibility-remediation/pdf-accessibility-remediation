@@ -28,7 +28,7 @@ FONT = next((p for p in (os.environ.get('INTAKE_CASES_FONT') or '', '/System/Lib
                           '/Library/Fonts/Arial Unicode.ttf', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
                           '/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc') if p and os.path.exists(p)), None)
 FONT_CASES = {'japanese-scan', 'japanese-vertical-scan', 'korean-scan', 'japanese-scan-14', 'english-scan-cjk-on-13',   # need FONT: the
-              'ocr-layer-missing-marks', 'cjk-under-latin-layer', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
+              'ocr-layer-missing-marks', 'cjk-under-latin-layer', 'sideways-table', 'cjk-short-under-latin-layer', 'cjk-page-among-english-layer',
               'plate-scan', 'english-scan-halftone-noise', 'latin-layer-grid'}   # default font draws no CJK and no breves, and its text is too small to OCR
 LATIN_CASES = {'ocr-layer-missing-marks', 'ocr-layer-matching'}   # scored with Tesseract's script/Latin model
 
@@ -215,6 +215,14 @@ def build(out):
     # (Latin noise with no parentheses or backslashes)
     zh_img = text_image(ZH, lines=16, size=64)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + noise, [zh_img], font=True); save('cjk-under-latin-layer', pdf)
+    # #227: a table printed sideways on one page of a scanned book, whose OCR layer read it as if upright (letters and digits in no order)
+    words = ['Population Births Deaths Marriages', 'Island County Annual Report', 'Number Percent Resident Source', 'Table Year Total District']
+    each = lambda rows: '3 Tr\n' + ''.join(f'BT /F1 10.5 Tf 36 {H_IN * 72 - 46.5 - k * 19:.1f} Td ({t}) Tj ET\n' for k, t in enumerate(rows))
+    pdf = pikepdf.new()
+    for _ in range(3): new_page(pdf, FULL_IMAGE + each(words * 3), [text_image(words)], font=True)
+    side = Image.new('L', (H_IN * DPI, W_IN * DPI), 255); d_ = ImageDraw.Draw(side); f_ = ImageFont.truetype(FONT, 40) if FONT else ImageFont.load_default()
+    for k in range(12): d_.text((150, 150 + 80 * k), f'{words[k % 4]}   {1910 + k}   {431 + 37 * k}   {12 + k}.5', fill=0, font=f_)
+    new_page(pdf, FULL_IMAGE + each(['a b c 1 d e f 2 g h i jk 3 l m n o'] * 12), [side.transpose(Image.ROTATE_90)], font=True); save('sideways-table', pdf)
     pdf = pikepdf.new(); new_page(pdf, FULL_IMAGE + noise[:noise.index('ET') + 3], [text_image([ZH_SHORT], lines=1, size=64)], font=True)
     save('cjk-short-under-latin-layer', pdf)         # review 04 M3: a short page counts by its share of different characters
     pdf = pikepdf.new()                              # review 04 H2: one Chinese page among English ones whose layer matches:
@@ -324,6 +332,10 @@ CASES = [  # (case, pdf, OCR_LANG, what is expected, test on intake.json)
      'stopped: CJK text the existing OCR text lacks; CHECK; reocr_suggested cjk',
      lambda j: j['status'] == 'stopped' and j['summary'].startswith('CJK text the existing OCR text lacks')
      and any(f['what'] == 'OCR layer: CJK missing' and f['check'] for f in j['flags']) and 'cjk' in ((j.get('reocr_suggested') or {}).get('why') or [])),
+    ('a table printed sideways in a scanned book, read as if upright → listed for a person, its text left as it was (#227)', 'sideways-table', None,
+     'planned; CHECK on page 4 only, turned 90',
+     lambda j: j['status'] == 'planned' and [(f['pages'], f['check']) for f in j['flags'] if f['what'] == 'OCR layer: pages printed sideways'] == [([4], True)]
+     and j['ocr_layer_test']['sideways']['pages']['4']['direction'] == 90),
     ('a short Chinese page (12 characters) under a Latin-only OCR layer → stops for a re-OCR (review 04 M3)', 'cjk-short-under-latin-layer', None,
      'stopped: CJK text the existing OCR text lacks',
      lambda j: j['status'] == 'stopped' and j['summary'].startswith('CJK text the existing OCR text lacks')),

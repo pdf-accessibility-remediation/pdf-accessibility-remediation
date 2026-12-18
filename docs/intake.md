@@ -121,6 +121,13 @@ Up to 10 of the scanned pages (spread through the PDF, past the front matter) ar
 - **No page scored at all** (for example, no script model installed): a CHECK "OCR layer not checked".
 - **Diacritics:** on pages whose letters agree, when the script model reads many marked vowels and the layer has almost none, it is a CHECK "OCR layer: diacritics". Such a page is judged on its letters.
 - Latin pages with 10 or more math symbols are not scored.
+- **Pages printed sideways (#227):** a table or figure set sideways on an upright page was often read as if it were upright. Its hidden text is then single letters and digits in no order, and a screen reader speaks it that way (`lib/sideways.py`).
+  - Intake looks at pages with at least 40 pieces of Latin text, more than 60% of them one or two letters long, whose text holds fewer than 20 different words of the PDF's other pages. Up to 60 such pages are looked at; any others are listed.
+  - Each is read four ways (turned by 0, 90, 180 and 270 degrees), in a layout mode that doesn't turn the page by itself. A direction counts only when it gives at least 10 different words of the PDF and 3 times as many as the next one.
+  - A clear sideways direction is a CHECK "OCR layer: pages printed sideways". With no clear direction, or an upright page whose text doesn't read, it is a CHECK "OCR layer: text in pieces".
+  - **The text is left as it is.** Reading such a table again gives text that looks right and can hold a wrong number, so nothing is replaced. A person types or checks the text, or describes the page. Recorded as `ocr_layer_test.sideways`.
+  - Text that intake's own OCR adds or replaces gets the same check afterwards ("New OCR text: …", recorded as `ocr.sideways`).
+  - A sideways page whose hidden text is very short, or that the first OCR turned correctly, is not listed.
 
 - **Chinese, Japanese or Korean missing (#121, #227):** when the layer is in Latin letters, CJK packs read four groups of pages, and no page twice:
   - up to 3 of the sample page images.
