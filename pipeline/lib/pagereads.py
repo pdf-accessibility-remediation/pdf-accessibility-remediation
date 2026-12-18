@@ -251,3 +251,37 @@ def word_changes(ocr_words, item):
     ai = [c for c in (re.match(r'^\W*(.*?)\W*$', t, re.S).group(1) for t in text.split()) if c]
     if 'passages' not in item: return (*align(ocr_words, ai), slip)
     ps = item['passages']; return (*align_passages(ocr_words, ai, [p for p in ps if isinstance(p, dict)] if isinstance(ps, list) else []), slip)
+
+# ---- #227: an old OCR layer often writes one word with several text operators (Acrobat sets a word's last letter on its own: "Roun", "d").
+#      Read operator by operator, such a page has no whole words, and a reading finds next to nothing to pair with.
+def op_words(texts, words):
+    """texts: the page's text operators' strings, in order; words: its words as the audit has them (ocrwords.words, as strings). ->
+    [(core, [(operator, start, end), …])], each word's letters between its outer punctuation and where they stand, or None when the two
+    don't hold the same characters in the same order (then the caller reads operator by operator, as before)."""
+    at = [(k, i) for k, t in enumerate(texts) for i, c in enumerate(t) if not c.isspace()]; words = list(words)
+    if ''.join(texts[k][i] for k, i in at) != ''.join(c for w in words for c in w if not c.isspace()): return None
+    out, n = [], 0
+    for w in words:
+        w = ''.join(c for c in w if not c.isspace()); m = re.match(r'^\W*(.*?)\W*$', w, re.S); a, b = m.span(1); pieces = []
+        for k, i in at[n + a:n + b]:
+            if pieces and pieces[-1][0] == k and pieces[-1][2] == i: pieces[-1][2] = i + 1
+            else: pieces.append([k, i, i + 1])
+        if b > a: out.append((w[a:b], [tuple(p) for p in pieces]))
+        n += len(w)
+    return out
+def split_reading(parts, reading):
+    """A word's reading shared out over the operators that write it: parts are their texts. Each gets as many letters as it had, and an
+    ʻokina stays on the side where the OCR had its quote mark. None when the reading has more or fewer letters than the OCR word."""
+    reading = unicodedata.normalize('NFC', reading)
+    if len(parts) == 1: return [reading]
+    need = [len(key(p)) for p in parts]
+    if sum(need) != len(key(reading)): return None
+    out, i = [], 0
+    for j, p in enumerate(parts):
+        a, n = i, 0
+        while i < len(reading) and n < need[j]: n += len(key(reading[i])); i += 1
+        if j == len(parts) - 1: i = len(reading)
+        elif p and not key(p[-1]):
+            while i < len(reading) and not key(reading[i]): i += 1
+        out.append(reading[a:i])
+    return out

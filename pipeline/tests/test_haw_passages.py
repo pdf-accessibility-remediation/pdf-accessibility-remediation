@@ -157,3 +157,23 @@ def test_read_pages_keeps_the_passages_with_the_reading_and_takes_todays_on_a_re
     assert 'he mele' not in json.dumps(bodies)                    # the passage is never sent: the model reads the page as it is
     listing(q); assert T.read(A, R, monkeypatch, ledger=tmp_path / 'l.jsonl') == [] and got() == {1: q, 2: None}
     listing(None); assert T.read(A, R, monkeypatch, ledger=tmp_path / 'l.jsonl') == [] and got() == {1: None, 2: None}
+
+
+# ------------------------------------------------------------------ a word written by several text operators (an Acrobat OCR layer)
+def test_words_are_put_together_across_operators():
+    texts = ['Rambl', 'e', ' Roun', 'd', " Hawai'", 'i ', '“A', 'i', 'na.” ', 'ka', 'la']
+    words = ['Ramble', 'Round', "Hawai'i", '“Aina.”', 'ka', 'la']              # the audit splits ka and la at the gap between them
+    got = G.op_words(texts, iter(words)); assert [w for w, _ in got] == ['Ramble', 'Round', "Hawai'i", 'Aina', 'ka', 'la']
+    assert got[2][1] == [(4, 1, 7), (5, 0, 1)] and got[3][1] == [(6, 1, 2), (7, 0, 1), (8, 0, 2)]
+    assert all(''.join(texts[k][a:b] for k, a, b in p) == w for w, p in got)
+
+
+def test_different_characters_or_order_give_none():
+    assert G.op_words(['ka', 'la'], ['ka', 'ala']) is None and G.op_words(['ka', 'la'], ['la', 'ka']) is None and G.op_words([], []) == []
+
+
+@pytest.mark.parametrize('parts, reading, out', [
+    (["Hawai'", 'i'], 'Hawaiʻi', ['Hawaiʻ', 'i']), (['Hawai', "'i"], 'Hawaiʻi', ['Hawai', 'ʻi']), (['ain', 'a'], 'ʻāina', ['ʻāin', 'a']),
+    (['n', 'a'], 'nā', ['n', 'ā']), (['Roun', 'd'], 'Rounds', None), (['aina'], 'ʻāina', ['ʻāina']), (['pa', 'a'], 'paʻa', ['pa', 'ʻa'])])
+def test_a_reading_is_shared_out_letter_by_letter(parts, reading, out):
+    assert G.split_reading(parts, reading) == out
