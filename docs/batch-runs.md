@@ -167,6 +167,7 @@ A comparison judges each saved answer separately:
 - **Unmatched:** what the AI answered about is no longer there.
 - **Uncovered:** it is there now, but the AI was never asked about it.
 - **Unbound:** the saved run kept no record of what the AI was shown, so it can't be compared.
+- **Rescoped:** a Hawaiian page reading whose picture is the same, but which is now for another part of the page (the whole page or some of its passages). The AI always reads the whole picture, so the reading is used, for the words today's audit names and no others, and `review.md` names the page. An exact replay stops instead and names the page. A reading made for a passage is left out when the saved run doesn't say which passage it was.
 
 The same picture is not enough to call an answer the same: the caption, the heading above it and, for a later figure request, the style examples taken from the first answer are part of the question.
 

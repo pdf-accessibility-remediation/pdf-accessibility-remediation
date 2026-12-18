@@ -78,12 +78,57 @@ def mode():
     return value
 
 
-def selection(audit):
+def scope(row):
+    """Which words of its page a Hawaiian reading may change (#227): the whole page, or its passages. A passage is its own OCR words and the
+    words around it, the evidence that finds it again (lib/pagereads.locate). None: the row names passages, but not in a form that can be used."""
+    if 'passages' not in row:
+        return {'whole': True}
+    parts = row['passages']
+    good = isinstance(parts, list) and parts and all(isinstance(p, dict) and all(isinstance(p.get(k), str) for k in ('text', 'before', 'after'))
+                                                     and p['text'].strip() for p in parts)
+    return {'passages': [{k: p[k] for k in ('text', 'before', 'after')} for p in parts]} if good else None
+
+
+def mark(scope_):
+    """A scope as the seal holds it, without the book's words: 'whole', one hash for each passage, or None."""
+    return None if scope_ is None else [ev.short(p) for p in scope_['passages']] if 'passages' in scope_ else 'whole'
+
+
+def part(m):
+    return 'a part that isn\'t recorded' if not m else 'the whole page' if m == 'whole' else f'{len(m)} passage' + 's' * (len(m) > 1)
+
+
+def pages_listed(audit):
     path = Path(audit) / 'page_reads.json'
-    listing = read(path) if path.exists() else {}
+    return path, read(path) if path.exists() else {}
+
+
+def scopes(audit):
+    """{page: scope} of today's Hawaiian pages."""
+    return {str(p['page']): scope(p) for p in pages_listed(audit)[1].get('pages', []) if p.get('kind', 'haw') == 'haw'}
+
+
+def selection(audit):
+    path, listing = pages_listed(audit)
     return {'mode': 'all' if 'PAGE_READS=all' in listing.get('rule', '') else 'normal',
             'targets': [[p['page'], p.get('kind', 'haw'), *((sha(image), ev.pixels(image)) if image.is_file() else (None, None))]
-                        for p in listing.get('pages', []) for image in [path.parent / str(p.get('image'))]]}
+                        for p in listing.get('pages', []) for image in [path.parent / str(p.get('image'))]],
+            'scopes': {p: mark(s) for p, s in scopes(audit).items()}}
+
+
+def unscoped(selected):
+    """The selection as seals held it before scopes were recorded."""
+    return {k: selected.get(k) for k in ('mode', 'targets')}
+
+
+def part_now(then, now):
+    return part(now) if part(then) != part(now) else 'other words of the page'
+
+
+def moved(then, now):
+    """One sentence for each page whose reading is asked for another part of it now. then None: an older seal, nothing to compare."""
+    return [f'PDF {p}: the reading was for {part(then[p])} and is now for {part_now(then[p], now[p])}'
+            for p in now if then is not None and p in then and then[p] != now[p]]
 
 
 def ai_order(rec):
@@ -138,8 +183,9 @@ def stop(run, audit, source, src):
     write(path, data)
 
 
-def snapshot(run, audit, source, src):
-    return fingerprint([sha(source), sha(src), selection(audit), ev.audit(audit),
+def snapshot(run, audit, source, src, older=False):
+    """older: as a stop was fingerprinted before scopes were recorded."""
+    return fingerprint([sha(source), sha(src), unscoped(selection(audit)) if older else selection(audit), ev.audit(audit),
                         [sha(p) if p.is_file() else None for name in
                          ('workorder.ai.json', 'page_reads_run.json', 'language_run.json', 'response.json',
                           'passes.json', 'ai_outcome.json', PLAN) for p in [Path(run) / name]]])
@@ -149,7 +195,7 @@ def resume(run, audit, source, src):
     path = Path(run) / 'run.json'
     data = read(path) if path.exists() else {}
     if 'saved_stop' in data:
-        check(data['saved_stop'] == snapshot(run, audit, source, src), 'saved AI evidence changed since review stop')
+        check(data['saved_stop'] in (snapshot(run, audit, source, src), snapshot(run, audit, source, src, older=True)), 'saved AI evidence changed since review stop')
     if data.get('decision_settings'):
         print(data['decision_settings']['language_mode'])
 
@@ -170,8 +216,25 @@ def update(run, **parts):
     write(Path(run) / PLAN, data)
 
 
-def page_units(rows, saved, today):
-    """One reading stands for one page picture of one kind. `saved`: the seal's targets, or None for an older reply."""
+def scope_unit(row, then, now):
+    """A reading whose picture and kind still fit: for which words of the page may it be used? then: the seal's scope of this page, or
+    False when the seal holds none (an older one); now: today's. `scope` in the result is the only part restore_pages may use."""
+    mine = scope(row)
+    if now is None:
+        return {'status': 'skipped', 'why': 'today\'s passages of the page are damaged'}
+    if then is None or mine is None or (then and then != mark(mine)):
+        return {'status': 'skipped', 'why': 'the record of which part of the page was read is missing or damaged'}
+    if mine == now:
+        return {'status': 'same', 'scope': now} if then else \
+            {'status': 'unbound', 'scope': now, 'why': 'which part of the page it was used for is not on record'}
+    if not then and 'passages' in mine:              # nothing proves what it was read for: never wider, never elsewhere
+        return {'status': 'skipped', 'why': 'it was for other passages, and what they were is not on record'}
+    return {'status': 'rescoped', 'scope': now, 'why': f'for {part(mark(mine))} then, {part_now(mark(mine), mark(now))} now'}
+
+
+def page_units(rows, saved, today, then=None, now_for=None):
+    """One reading stands for one page picture of one kind. `saved`: the seal's targets, or None for an older reply.
+    then: {page: mark} in the seal (None: an older one); now_for: {page: scope} today."""
     old = {t[0]: t for t in saved or []}
     new = {t[0]: t for t in today}
     units = {}
@@ -183,7 +246,8 @@ def page_units(rows, saved, today):
         elif now[1] != row.get('kind', 'haw'):
             unit = {'status': 'skipped', 'why': 'the page is now read for another kind of text'}
         elif (was[3] == now[3] and now[3]) if was else (digest and (now[2] or '').startswith(digest)):
-            unit = {'status': 'same'}
+            unit = {'status': 'same'} if now[1] == 'cjk' else \
+                scope_unit(row, False if then is None else then.get(str(page)), (now_for or {}).get(str(page)))
         elif not was and not digest:
             unit = {'status': 'unbound', 'why': 'the reading does not name its page picture'}
         else:
@@ -205,20 +269,25 @@ def verify(reply, src, audit, run):
         check(sha(src) == info['input'], 'wrong pipeline input')
         check(not sealed or 'audit' in info, 'sealed by an earlier test version: export it again from its record')
     today, changes, pictures = selection(audit), {}, {}
+    then = info['selection'].get('scopes') if sealed else None
     if sealed:
         now = ev.audit(audit)
         changes = ev.diff(info['audit'], now)
-        if info['selection'] != today:
+        if unscoped(info['selection']) != unscoped(today):
             changes['page selection'] = {'changed': ['all']}
         pictures = ev.images(info['audit'], now)
-        check(how == 'compare' or not changes, f'what the AI was shown has changed ({ev.brief(changes)}); {USE_COMPARE}')
+        parts = moved(then, today['scopes'])
+        check(how == 'compare' or not (changes or parts),
+              'what the AI was shown has changed (' + '; '.join([*([ev.brief(changes)] if changes else []), *parts]) + f'); {USE_COMPARE}')
     units = {}
     if os.environ.get('PAGES_REPLY'):
         pages = read(os.environ['PAGES_REPLY'])
         check(pages.get('input_sha256', sha(src)) == sha(src), 'wrong page input')
         loose = how == 'compare' and not sealed
         validate_pages(pages, info['selection'] if sealed else None if loose else today, bool(info))
-        units = page_units(page_map(pages['pages']), info['selection']['targets'] if sealed else None, today['targets'])
+        units = page_units(page_map(pages['pages']), info['selection']['targets'] if sealed else None, today['targets'], then, scopes(audit))
+        for page, unit in units.items():             # an older reply has no seal to compare: its own rows say what they were for
+            check(how == 'compare' or unit['status'] in ('same', 'unbound', 'uncovered'), f'PDF {page}: {unit.get("why")}; {USE_COMPARE}')
     elif how == 'compare' and sealed:
         units = page_units({}, info['selection']['targets'], today['targets'])
     if os.environ.get('LANG_REPLY'):
@@ -320,7 +389,7 @@ def counts(p):
 
 def complete(p):
     """Was every saved answer used, and did every item have one?"""
-    return all(s in ('frozen', 'unbound') for row in counts(p).values() for s in row)
+    return all(s in ('frozen', 'unbound', 'rescoped') for row in counts(p).values() for s in row)
 
 
 def words(p):
@@ -329,7 +398,7 @@ def words(p):
         return []
     names = {'skipped': 'left out (the saved answer does not fit)', 'unmatched': 'answers left unused',
              'uncovered': 'without a saved answer', 'frozen': 'decided from other text than today\'s',
-             'unbound': 'used without a record of what the AI was shown'}
+             'unbound': 'used without a record of what the AI was shown', 'rescoped': 'used for today\'s part of the page only'}
     out = ['Comparison of changed code, not an exact replay: saved AI answers were used where they still fit.']
     if p['lineage'] != 'sealed':
         out.append('These answers were saved without a record of what the AI was shown, so changes in it can\'t be listed.')
@@ -339,6 +408,9 @@ def words(p):
         out.append(f'Changed since the AI answered: {ev.brief(p["changes"])}.')
     for what, row in counts(p).items():
         out.append(f'{what.capitalize()}: ' + ', '.join(f'{n} {names[s]}' for s, n in row.items()) + '.')
+    other = [f'PDF {k} ({v["why"]})' for k, v in (p.get('pages') or {}).items() if v['status'] == 'rescoped']
+    if other:
+        out.append(f'Readings used for another part of their page than when they were saved: {", ".join(other)}.')
     return out
 
 
@@ -406,6 +478,10 @@ def saved_pages(rec):
     for p, x in list(rows.items()):              # a comparison left it out: the first run's own reading goes on
         if x.get('finish') == 'not_used':
             rows[p] = {**{k: v for k, v in x.items() if k not in ('unused_text', 'error')}, 'finish': 'stop', 'text': x['unused_text']}
+    for p, x in list(rows.items()):              # a comparison used it for another part of the page: the first run's part goes on
+        if 'saved_scope' in x:
+            rows[p] = {**{k: v for k, v in x.items() if k not in ('saved_scope', 'passages')},
+                       **{k: v for k, v in (x['saved_scope'] or {'passages': None}).items() if k == 'passages'}}
     read_ = sum(x.get('finish') == 'stop' for x in rows.values())
     selected = (rec.get('saved_steps') or {}).get('selection', {}).get('targets', [])
     partial = read_ < max(len(rows), len(selected))
@@ -560,6 +636,8 @@ def restore_pages(src, run):
         unit = units.get(str(x['page'])) or {}
         if unit.get('status') in UNUSED and row.get('finish') == 'stop':
             row.update(finish='not_used', unused_text=row.pop('text'), error=unit['why'])
+        elif 'scope' in unit and unit['scope'] != scope(x):        # today's words only; the first run's part stays beside it
+            row = {**{k: v for k, v in row.items() if k != 'passages'}, **{k: v for k, v in unit['scope'].items() if k == 'passages'}, 'saved_scope': scope(x)}
         result['pages'].append(row)
     path = Path(run) / 'workorder.json'
     wo = read(path)
@@ -571,7 +649,9 @@ def restore_pages(src, run):
     write(path, wo)
     write(path.parent / 'page_reads_run.json', result)
     left = sum(x.get('finish') == 'not_used' for x in result['pages'])
-    print(f'page readings: {len(pages)} saved (no cost, no AI request)' + (f' · {left} left out: they no longer fit' if left else ''))
+    unknown = sum(u['status'] == 'unbound' for u in units.values())
+    print(f'page readings: {len(pages)} saved (no cost, no AI request)' + (f' · {left} left out: they no longer fit' if left else '')
+          + (f' · {unknown} without a record of which part of the page they were for' if unknown else ''))
 
 
 def cached(audit):
