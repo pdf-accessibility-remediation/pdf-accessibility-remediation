@@ -45,6 +45,13 @@ def test_an_upright_page_whose_text_still_reads_is_not_reported(best, want):
     assert [p for _, _, ps in S.say(f) for p in ps] == want
 
 
+@pytest.mark.parametrize('upright, turned, want', [(5, 14, [3]), (8, 14, []), (14, 8, [])])
+def test_a_page_that_leans_sideways_is_listed_though_its_old_text_holds_ten_words(upright, turned, want):
+    words = {0: WORDS[:upright], 90: WORDS[:turned]}                              # not three times the upright reading, so no clear direction
+    f = S.find({1: BODY, 2: BODY, 3: SALAD + ' ' + ' '.join(WORDS[:12])}, [1, 2, 3], lambda p: {a: tsv(words.get(a, [])) for a in TURNS})
+    assert not f['pages'] and f['unclear'] == want
+
+
 @pytest.mark.parametrize('best', [0, None])
 def test_garbled_pages_without_a_sideways_direction_are_still_listed(best):
     f, _ = find(best); assert not f['pages']; (what, _, pages), = S.say(f); assert what == 'OCR layer: text in pieces' and pages == [3]

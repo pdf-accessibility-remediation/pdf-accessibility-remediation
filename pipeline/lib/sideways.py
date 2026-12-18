@@ -11,6 +11,7 @@ import collections, re, time
 LETTERS = re.compile(r'[A-Za-z\u00c0-\u024f\u1e00-\u1eff]+')    # Latin letters only: Korean words are short by nature
 PIECES, SHORT = 40, 0.6             # at least 40 pieces, more than 60% of them one or two letters long
 KNOWN, TIMES = 10, 3                # a clear direction: at least 10 different words of the book, and 3 times the next direction's
+LEANS = 2                           # no clear direction, but a sideways reading finds this many times the upright one's words: listed for a person
 READS, HOLDS = 10, 20               # the old text holds this many different words of the book: it still reads (an upright page is then not
                                     #   reported) · it reads well (not looked at: 1 of 486 sideways pages had 20, 441 of 443 under 10)
 WORD, CONF = 3, 20                  # a word counts from 3 letters and Tesseract confidence 20 on
@@ -52,7 +53,7 @@ def find(texts, pages, read):
     for p in look:
         s = {a: known_words(t, vocab) for a, t in read(p).items()}; d = direction(s)
         if d: out[str(p)] = {'direction': d, 'known_words': s[d]}
-        elif old[p] < READS: (unclear if d is None else upright).append(p)
+        elif old[p] < READS or d is None and max(s.get(90, 0), s.get(270, 0)) >= max(KNOWN, LEANS * s.get(0, 0)): (unclear if d is None else upright).append(p)
     return {'pages': out, 'unclear': unclear, 'upright': upright, 'not_looked_at': sorted(bad[PAGES_MAX:]), 'seconds': round(time.time() - t0, 1)}
 
 def say(found, new=False):
