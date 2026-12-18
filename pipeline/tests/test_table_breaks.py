@@ -71,7 +71,9 @@ def test_a_table_that_carries_on_the_one_before():
     one = [row('Aim', 'Measure', th=True), row('a', 'b')]
     assert tg.continues(one, [row('2. c', 'd', page=2, th=True), row('3. e', 'f', page=2)]) == {'names': 'none'}
     assert tg.continues(one, [row('Aim', 'Measure', page=2), row('c', 'd', page=2)]) == {'names': 'repeated'}
-    assert tg.continues(one, [row('c', 'd', 'e', page=2)]) is None                   # another number of columns
+    assert tg.continues(one, [row('Aims', 'Proof', page=2), row('c', 'd', page=2)]) == {'names': 'repeated'}           # its own names, one of them the same
+    assert tg.continues(one, [row('c', 'Aim', page=2), row('1', '2', page=2)]) == {'names': 'none'}                    # the same word in another column
+    assert tg.continues(one, [row('c', 'd', 'e', page=2)]) is None                 # another number of columns
     assert tg.continues(one, [row('c', 'd', page=4)]) is None and tg.continues(one, [row('c', 'd', page=1)]) is None
 
 def test_a_table_that_prints_no_column_names_can_be_said_so():

@@ -33,6 +33,17 @@ def test_what_is_not_a_table():
     columns = [w for i in range(20) for w in line(60 + i * 11, (30, 'men went up the hill to'), (215, 'and then they came down'))]
     for page in (prose(40, 30), contents, columns): assert 'table' not in kinds(page)
 
+def test_contents_numbered_examples_and_keys_are_no_tables():
+    two = [('Preface', '5', 'The River', '31'), ('The Hill', '9', 'The Shore', '40'), ('The Well', '14', 'The Road', '52'), ('The House', '20', 'The Field', '61'), ('The Tree', '26', 'Notes', '70')]
+    assert 'table' in kinds(table(90, two, head=False)) and 'table' not in kinds(line(40, (40, 'CONTENTS')) + table(90, two, head=False))
+    steps = [('(12)', '93', 'wash clothes')] + [('', str(94 + i), 'wash') for i in range(6)]
+    grid = lambda rows: [w for i, r in enumerate(rows) for w in line(160 + i * 12, *((x, t) for x, t in zip((40, 160, 300), r) if t))]
+    assert 'table' not in kinds(prose(30, 6) + grid(steps))
+    key = [x for i, n in enumerate(('Alpha', 'Beta', 'Gamma', 'Delta')) for x in ((f'{i + 1}.', 'leaves long', n), ('', '', f'p. {160 + i}'))]
+    assert 'table' not in kinds(prose(30, 6) + grid(key))
+    pages = [('Item', 'Count', 'Place')] + [(n, str(12 + i), f'p. {160 + i}') for i, n in enumerate(('Boats', 'Nets', 'Mats', 'Bowls', 'Poles', 'Ropes'))]
+    assert 'table' in kinds(prose(30, 6) + grid(pages))                      # a column of page numbers is still a table's
+
 def test_prose_about_a_table_is_no_title():
     title = lambda t: st.is_title([{'w': line(10, (40, t))}], 0)
     assert title('Table 3. Houses') and title('Table 27.—NUMBER OF WELLS') and title('Table IV Wells') and not title('Table 3 shows the wells') and not title('Table 3, and the next')

@@ -19,7 +19,9 @@ CONT = re.compile(r'\bcontin(ued|uation)\b|\bcont[’\'.]?d\b|\(cont\.?\)', re.I
 LEAD = re.compile(r'[.…·_]{3,}|(?:\. ){3,}')
 NOTE = re.compile(r'^\W{0,3}(sources?|notes?|based on|adapted from)\b|^[*†‡]|^[a-e1-9]?\s?[A-Z][a-z]+ .{60,}', re.I)
 LISTS = re.compile(r'contents|illustrations|figures|tables|plates|maps', re.I)
-ENTRY = re.compile(r'^\W{0,2}\(?\d{1,3}[a-z]?[.)]')                        # "(12) …", "12. …": a numbered example, a key's step, a note
+CONTENTS = re.compile(r'\W*(?:table of |list of )?(?:contents|illustrations|figures|tables|plates|maps)\W*', re.I)      # a line that is only this
+ENTRY = re.compile(r'\(\d{1,3}[a-z]?\)\.?')                                # "(12)" alone in the first cell: a numbered example
+GOES = re.compile(r'p{1,2}\.\s*\d+')                                      # "p. 169": where a step of an identification key goes
 WORDS_MIN = 12                                                           # a page with fewer words holds no table this can see
 
 isnum = lambda t: bool(t.split()) and sum(bool(NUM.match(q)) for q in t.split()) >= .6 * len(t.split())
@@ -165,6 +167,10 @@ def _kind(L, start, grid, full, cells, cols, numc, words, share, fill, cross, M,
     if n == 2 and fill > .75 and words > 3.5 and not numc: return 'prose columns', why
     if idx > .3 and share < .3: return 'index', why
     if contents and cap is None or toc: return 'contents', why
+    if cap is None and any(CONTENTS.fullmatch(text_of(q)) for q in L[:3]): return 'contents', why      # two-column contents, or entries over several lines
+    first, ends = [g[0].strip() for g in full if g[0].strip()], [g[-1].strip() for g in grid if g[-1].strip()]
+    if cap is None and len(first) == 1 and full[0][0].strip() == first[0] and ENTRY.fullmatch(first[0]): return 'numbered example', why
+    if cap is None and 2 <= sum(GOES.fullmatch(t) is not None for t in ends) <= .6 * len(ends): return 'key', why      # names and pages in turn, not a column of pages
     if cross > .35 * len(M) and not (cap is not None and numc): return 'scattered', why
     s = 0
     if cap is not None: s += 2; why.append('a table title')

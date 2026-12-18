@@ -39,7 +39,7 @@ A marked heading stays in `headings`. Nothing is hidden or retyped because of a 
 The auto-tagger makes no tables on a scan. `lib/scantables.py` finds the pages where the OCR words stand in rows and columns, and `scan_tables` lists them: page, kind, number of rows and columns, what was seen, and the printed title when there is one.
 
 - `table` is likely a printed table. `unclear` is tabular in part.
-- Contents pages, lists of illustrations, indexes, columns of prose and pages where the words line up with nothing are left out.
+- Contents pages, lists of illustrations, indexes, numbered examples, identification keys, columns of prose and pages where the words line up with nothing are left out.
 - `continues` names the page before when the page says "continued", repeats the table's number, or opens with the same columns and no title of its own. It is a likelihood, not a link.
 
 Rows, columns and headers are read from positions alone, so the pipeline doesn't build a table from them. A person checks each page.
@@ -55,7 +55,7 @@ For a table that runs over a page break, `row_shapes` adds the rows around each 
 
 The same words in the middle of a page, not tagged as headers, can be ordinary data, so they are not listed.
 
-`may_continue` on a table means that it starts on the page after the table before it, has as many columns, and prints no column names. For such a table a work order can say `"no_headers": true` with no header rows or columns. Cells wrongly tagged as headers then become data cells, and the link to the earlier table's headers is left to a person.
+`may_continue` on a table means that it starts on the page after the table before it, has as many columns, and prints no column names. A table that prints even one of the other's column names in the same column stands on its own, so it isn't marked. For such a table a work order can say `"no_headers": true` with no header rows or columns. Cells wrongly tagged as headers then become data cells, and the link to the earlier table's headers is left to a person.
 
 ## The PDF's own bookmarks
 

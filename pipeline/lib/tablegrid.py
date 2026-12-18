@@ -215,6 +215,7 @@ def continues(before, after):
     width = lambda rows: max((sum(max(1, c.colspan) for c in r) for r in rows), default=0)
     last = next((p for p in (page_of(r) for r in reversed(before)) if p), None); first = next((p for p in (page_of(r) for r in after) if p), None)
     if last is None or first is None or first != last + 1 or width(before) != width(after) or width(after) < 2: return None
-    old = {signature(r) for r in before[:OPENING]} - {()}; new = [signature(r) for r in after[:OPENING]]
-    if any(len(s) > 1 and s in old for s in new): return {'names': 'repeated'}
-    return {'names': 'none'}
+    # one name in its own column is enough: such tables often change a word or two ("Objective" / "Objectives", "Criterion 1" / "Criterion 2")
+    cells = lambda r: {(c, _plain(t).removesuffix('s')) for c, _, t in signature(r) if re.search(r'[^\W\d_]{2}', t)}
+    names = next((cells(r) for r in before[:OPENING] if len(signature(r)) > 1), set())
+    return {'names': 'repeated' if any(names & cells(r) for r in after[:OPENING] if len(signature(r)) > 1) else 'none'}
