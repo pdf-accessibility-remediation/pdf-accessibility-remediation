@@ -46,7 +46,7 @@ def test_each_finding_has_its_own_row_with_pages_counts_and_reasons():
     assert f[I.PIECES]['detail'] == '4 pages (PDF 30, PDF 40, PDF 41, PDF 70)' and 'not checked, because too many' in f[I.PIECES]['lines'][1][0]
     assert f[I.NOTES]['detail'] == '3 of 40 compared (PDF 30, PDF 31)'
     assert [t for t, _ in f[I.NOTES]['lines']] == ['PDF 30: 12 and 13 may be lost', 'PDF 31: 8 → 3 may be misread; 2 could not be compared']
-    assert f[I.MISSING]['lines'][0][0] == 'PDF 30: the new text holds 7 of about 46 characters seen on the page' and 'saw none' in f[I.MISSING]['lines'][1][0]
+    assert f[I.MISSING]['lines'][0][0] == 'PDF 30: the new text holds 7 of about 46 characters the check read on the page' and 'saw none' in f[I.MISSING]['lines'][1][0]
     assert f[I.HAWAIIAN]['detail'] == '2 pages (PDF 22, PDF 24)' and [ps for _, ps in f[I.HAWAIIAN]['lines']] == [[22], [24]] and 'kahakō' in I.page_notes(mixed())[24][0]
     assert [ps for _, ps in f[I.COVER]['lines']] == [[32], []] and '60 scanned pages' in f[I.COVER]['lines'][1][0]
 
@@ -187,3 +187,10 @@ def test_pages_read_again_but_not_compared_are_said_before_approval(scope, compa
     """A count that equals the total, or an older record without one, adds no line: not known is not none."""
     it = {'reread': {'scope': scope, 'read': list(range(1, 41)), 'kept': [], 'left': 0, 'proposed': {}, **({} if compared is None else {'compared': compared})}}
     f = rows(it).get(I.COVER); assert [t for t, _ in (f or {'lines': []})['lines']] == said
+
+@pytest.mark.parametrize('v, words', [({'seen': 12, 'written': 16, 'different': 3}, 'the check saw only 3 different characters on the page'), ({'seen': 12, 'written': 16, 'different': 1}, 'saw only 1 different character on'),
+                                      ({'seen': 4, 'written': 16, 'different': 2}, 'the check saw 4 on the page'), ({'seen': 0, 'written': 16, 'different': 0}, 'saw none on'), ({'seen': 4, 'written': 16}, 'saw 4 on')])
+def test_a_page_of_repeated_characters_says_so_and_an_older_record_still_reads_right(v, words):
+    it = {'reread': {'scope': 'book', 'read': [7], 'unclear': {'7': v}}}
+    (line, ps), = rows(it)[I.MISSING]['lines']; assert words in line and 'holds 16 characters' in line and ps == [7]
+    assert words in I.page_notes(it)[7][0]

@@ -46,6 +46,12 @@ def _turned(intake):
                           'pieces': sorted(set(keep('unclear')) | set(keep('upright'))), 'unread': keep('not_looked_at')}))
     return out
 
+def _saw(v):
+    """What the check saw on a page whose new characters may be misread. `different` (newer records): the same few characters over and over, as long dashes are read."""
+    n, d = v.get('seen') or 0, v.get('different')
+    if isinstance(d, int) and d and n >= 6: return f'only {n_of(d, "different character")}'
+    return n or 'none'
+
 def _notes(intake):
     """({page: words}, {'lost', 'changed', 'kept', 'not_compared'}). An earlier record holds only how many a page lost."""
     r = _dict(intake.get('reread')); old = _dict(_dict(intake.get('ocr')).get('reocr_notes_lost'))
@@ -115,9 +121,9 @@ def findings(intake, pages):
     if nr or un:
         ps = _ints([*nr, *un])
         add(MISSING, 'missing', _and(([f'{n_of(len(nr), "page")} where characters still seem to be missing'] if nr else []) + ([f'{n_of(len(un), "page")} to compare'] if un else [])) + f' ({pages(ps)})',
-            'Characters That May Still Be Missing', 'these pages were read again for Chinese, Japanese or Korean. The counts come from two machine readings. A person who reads the language compares each page.',
-            [(f'{pages([int(p)])}: the new text holds {v.get("written") or 0} of about {v.get("seen") or 0} characters seen on the page', [int(p)]) for p, v in sorted(nr.items(), key=lambda x: int(x[0]))]
-            + [(f'{pages([int(p)])}: the new text holds {v.get("written") or 0} characters, and the check saw {v.get("seen") or "none"} on the page. They may be misread print', [int(p)])
+            'Characters That May Still Be Missing', 'these pages were read again for Chinese, Japanese or Korean. The counts come from two machine readings, and the page may print more than either of them read. A person who reads the language compares each page.',
+            [(f'{pages([int(p)])}: the new text holds {v.get("written") or 0} of about {v.get("seen") or 0} characters the check read on the page', [int(p)]) for p, v in sorted(nr.items(), key=lambda x: int(x[0]))]
+            + [(f'{pages([int(p)])}: the new text holds {v.get("written") or 0} characters, and the check saw {_saw(v)} on the page. They may be misread print', [int(p)])
                for p, v in sorted(un.items(), key=lambda x: int(x[0]))])
     haw = _ints(intake.get('hawaiian_beside_english'))
     if haw: add(HAWAIIAN, 'hawaiian', f'{n_of(len(haw), "page")} ({pages(haw)})', 'Hawaiian Printed beside Its English',
@@ -138,8 +144,8 @@ def page_notes(intake):
         say(t['pieces'] + t['unread'], 'the text is mostly single letters and digits: compare it with the page')
     for p, words in _notes(intake)[0].items(): say([p], f'note numbers compared with the earlier text: {words}')
     r = _dict(intake.get('reread'))
-    for p, v in _dict(r.get('not_repaired')).items(): say([int(p)], f'characters may still be missing: {v.get("written") or 0} of about {v.get("seen") or 0} seen on the page')
-    for p, v in _dict(r.get('unclear')).items(): say([int(p)], f'{v.get("written") or 0} characters may be misread print: the check saw {v.get("seen") or "none"} on the page')
+    for p, v in _dict(r.get('not_repaired')).items(): say([int(p)], f'characters may still be missing: {v.get("written") or 0} of about {v.get("seen") or 0} the check read on the page')
+    for p, v in _dict(r.get('unclear')).items(): say([int(p)], f'{v.get("written") or 0} characters may be misread print: the check saw {_saw(v)} on the page')
     say(_ints(intake.get('hawaiian_beside_english')), 'Hawaiian beside its English: compare the ʻokina and kahakō with the page')
     return out
 
