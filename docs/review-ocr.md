@@ -32,7 +32,12 @@ corrected before it is approved, with **Not Approved** or **Sent to a Language R
 estimate: the new reading finds marks only roughly, and only on the sample pages. review.md's "OCR text reviewed by a
 person" row says the same. How the text can be corrected: [What OCR words fix, and what they only report](ocr-words.md#what-ocr-words-fix-and-what-they-only-report).
 
-**Each page listed** shows the page image next to its text, as it is in the PDF the run worked on. Pages listed are every page intake added OCR text to, or, for a flagged layer, the pages the layer test scored. Under each are intake's findings for that page:
+**Check Before Approving (#227)** stands above the verdict when intake marked pages: printed sideways, text in pieces, note
+numbers or characters that may be missing, and what the checks did not cover. Each page links to its card, which repeats the
+reason. When the OCR text requires no approval, the section shows this list alone, with no verdict to record. The findings
+are likely, not certain, and never change what "Ready to Ship?" asks for.
+
+**Each page listed** shows the page image next to its text, as it is in the PDF the run worked on. Pages listed are every page intake added OCR text to, every page marked as above, and, for a flagged layer, the pages the layer test scored. Under each are intake's findings for that page:
 - words read by OCR
 - words and symbols that look like junk ("33 of 374 words and symbols look like junk (9%), ex. TC# ® * MR & #1")
 - Chinese, Japanese or Korean characters, text set vertically, two printed pages on one PDF page

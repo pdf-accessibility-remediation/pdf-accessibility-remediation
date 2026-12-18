@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
+from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
 
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
@@ -108,6 +108,22 @@ def figure_notes(f):
         out.append(f'A caption follows {n} figure{"" if n == 1 else "s"} further on and may belong to any of them: "{c["text"]}"')
     return out
 
+def heading_notes(x):
+    """#227: a heading that repeats a line printed at the top of nearby pages."""
+    return {'likely': ['The same line comes back at the top of nearby pages, so this is likely a running head and not a heading. Compare it with the page.'],
+            'unclear': ['The same line comes back at the top of nearby pages. This may be the real heading that the running head repeats, or the running head itself. Compare it with the page.']}.get(x.get('running_head')) or []
+
+def to_check_info(R, run_dir=None, wo=None):
+    """#227: what the audit marked about the whole book, for the review page's "Marked for a Person": likely tables with no table tag, long lists the AI
+    was shown in part, and headings that look like running heads, each with every page. [{slug, title, count, intro, lines: [[text, [pages]]]}] or None."""
+    for d in (os.path.join(R, '_audit'), os.path.join(R, 'reviews', '_audit'), os.path.join(run_dir or R, 'reviews', '_audit')):
+        dg = load(os.path.join(d, 'digest.json'))
+        if not dg: continue
+        labels = _index(dg)[0]
+        return [{'slug': f['slug'], 'title': f['title'], 'count': f['detail'], 'intro': f['intro'], 'lines': [[t, sorted({p for p in ps if p})] for t, ps in f['lines']]}
+                for f in auditrows.findings(dg, wo or {}, {}, lambda ps: intakerows.spell(ps, labels)) if f['name'] in (auditrows.TABLES, auditrows.LISTS, auditrows.HEADS)] or None
+    return None
+
 def table_notes(x, it, by_obj, labels):
     """#227: a table that may carry on the one before it, or that the AI read as printing no column names."""
     m = x.get('may_continue') or {}; b = by_obj.get(m.get('obj')) or {}; out = []
@@ -142,13 +158,15 @@ def build_items(wo, digest, order=None, ro=None):
         x = by_obj.get(it.get('obj')) or {}
         add(f'retype:{it.get("obj")}', 'retype', 'Heading or tag change', ['retype', i], it.get('type'), x.get('text') or it.get('obj'),
             page=x.get('page'), before=level_of(it.get('obj')), edit='level', field='type', options=sorted(workorder_check.ALLOWED, key=lambda t: (not t.startswith('H'), t)),
-            why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'))
+            why=it.get('why'), confidence=it.get('confidence'), obj=it.get('obj'), notes=heading_notes(x))
+    heads = collections.Counter(h.get('style') for h in digest.get('headings') or [] if h.get('running_head'))   # #227
     for s, t in (wo.get('rolemap') or {}).items():
         st = styles.get(s) or {}
         pr = st.get('pages') or [None, None]
         add(f'rolemap:{s}', 'rolemap', 'Style mapping', ['rolemap', s], t, f'Every "{s}" element',
             page=pr[0], pages=pr, before=st.get('maps_to'), edit='level', options=LEVELS,
-            count=st.get('count'), samples=(st.get('samples') or [])[:4], style=s)
+            count=st.get('count'), samples=(st.get('samples') or [])[:4], style=s,
+            notes=[f'{heads[s]:,} of these {"looks like a running head" if heads[s] == 1 else "look like running heads"}. They are listed under "Marked for a Person".'] if heads[s] else [])
     for i, it in enumerate(wo.get('actual_text') or []):
         x = by_obj.get(it.get('obj')) or {}
         add(f'actual_text:{it.get("obj")}', 'actual_text', 'Spoken text', ['actual_text', i], it.get('text'), x.get('text') or it.get('obj'),
@@ -810,7 +828,7 @@ def addable(wo, digest, ro=None):
             lv = x.get('level') or (styles.get(x.get('style')) or {}).get('maps_to') or x.get('style')
             add('retype', x['obj'], x.get('text') or x['obj'], page=x.get('page'), before=lv,
                 default=lv if lv in workorder_check.ALLOWED else 'P', edit='level', options=levels,
-                style=x.get('style'), size=x.get('size'), next=x.get('next'))
+                style=x.get('style'), size=x.get('size'), next=x.get('next'), notes=heading_notes(x))
     has_alt = {it.get('obj') for it in wo.get('alt') or [] if isinstance(it, dict)}
     has_at = {it.get('obj') for it in wo.get('actual_text') or [] if isinstance(it, dict)}
     decoration = {it.get('obj') for it in (wo.get('artifacts') or {}).get('elements') or [] if isinstance(it, dict)}

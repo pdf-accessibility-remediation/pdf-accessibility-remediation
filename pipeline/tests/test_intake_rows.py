@@ -1,0 +1,179 @@
+"""test_intake_rows.py (#227): what intake found about the OCR text reaches review.md, the overview and the review page before the OCR text is
+approved, every page counted once; nothing is said when nothing was found, and earlier records say no more than they hold. Synthetic; no network.
+
+    python -m pytest tests/test_intake_rows.py -q
+"""
+import json, os, re, subprocess, sys, threading, urllib.request
+import pytest
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import langpdf  # noqa: E402
+from test_review_group_approval import HERE, run_api  # noqa: E402
+from test_review_sessions import ai_order, digest, free_port, up  # noqa: E402
+from lib import auditrows, glance, intakerows as I, topics  # noqa: E402
+from review import core, ocr as O, sessions as S  # noqa: E402
+
+pages = lambda ps: ', '.join(f'PDF {p}' for p in sorted(set(ps)))
+turn = lambda d: {'direction': d, 'known_words': 20}
+PACKS = ['eng', 'chi_sim', 'chi_tra', 'jpn', 'kor']
+def flag(what, why='', ps=()): return {'what': what, 'why': why, 'pages': list(ps)}
+
+def scan(**more):
+    """A scan whose own OCR text was kept."""
+    return {'status': 'done', 'original': {'file': 'boats.pdf', 'pages': 80}, 'settings': {}, 'tools': {'tesseract_langs': PACKS}, 'flags': [], 'ocr': {},
+            'ocr_layer_test': {'verdict': 'usable', 'pages': [], 'sideways_checked': True}, **more}
+
+def mixed():
+    """Two pages read again, beside pages that kept their own text."""
+    it = scan()
+    it['ocr_layer_test']['sideways'] = {'pages': {'17': turn(90), '18': turn(180), '30': turn(270)}, 'unclear': [40], 'upright': [41], 'not_looked_at': [70]}
+    it['ocr'] = {'pages_with_ocr_text': [30, 31], 'sideways': {'pages': {'31': turn(90)}, 'unclear': [30], 'upright': [], 'not_looked_at': []}}
+    it['reread'] = {'scope': 'pages', 'read': [30, 31], 'kept': [], 'left': 60, 'proposed': {'30': 'named by the check', '32': 'next to a named page'},
+                    'notes': {'30': {'lost': ['12', '13'], 'changed': []}, '31': {'lost': [], 'changed': ['8 → 3'], 'not_compared': 2}},
+                    'notes_total': {'lost': 2, 'changed': 1, 'kept': 37, 'not_compared': 2}, 'not_repaired': {'30': {'seen': 46, 'written': 7}}, 'unclear': {'31': {'seen': 0, 'written': 12}}}
+    it['flags'] = [flag('OCR layer: pages printed sideways', 'x', [17, 18]), flag('New OCR text: text in pieces', 'x', [30]), flag('OCR text read again: note numbers lost', 'x', [30]),
+                   flag('OCR text read again: not repaired', 'x', [30]), flag('OCR language', 'no CJK pack named'), flag('Something else', 'kept')]
+    return it
+
+rows = lambda it: {f['name']: f for f in I.findings(it, pages)}
+
+# ---- the rows
+def test_each_finding_has_its_own_row_with_pages_counts_and_reasons():
+    f = rows(mixed()); assert tuple(f) == I.NAMES
+    assert f[I.SIDEWAYS]['detail'] == '3 pages (PDF 17, PDF 18, PDF 31)'                       # 30's old text is gone
+    assert [ps for _, ps in f[I.SIDEWAYS]['lines']] == [[17], [18], [31]]
+    assert 'upside down' in f[I.SIDEWAYS]['lines'][1][0] and I.NEW in f[I.SIDEWAYS]['lines'][2][0]
+    assert f[I.PIECES]['detail'] == '4 pages (PDF 30, PDF 40, PDF 41, PDF 70)' and 'not checked, because too many' in f[I.PIECES]['lines'][1][0]
+    assert f[I.NOTES]['detail'] == '3 of 40 compared (PDF 30, PDF 31)'
+    assert [t for t, _ in f[I.NOTES]['lines']] == ['PDF 30: 12 and 13 may be lost', 'PDF 31: 8 → 3 may be misread; 2 could not be compared']
+    assert f[I.MISSING]['lines'][0][0] == 'PDF 30: the new text holds 7 of about 46 characters seen on the page' and 'saw none' in f[I.MISSING]['lines'][1][0]
+    assert [ps for _, ps in f[I.COVER]['lines']] == [[32], []] and '60 scanned pages' in f[I.COVER]['lines'][1][0]
+
+def test_a_page_is_never_in_two_kinds_of_the_same_text():
+    for it in (mixed(), scan(ocr={'sideways': {'pages': {'5': turn(90)}, 'unclear': [5, 6], 'upright': [6], 'not_looked_at': []}})):
+        for name in (I.SIDEWAYS, I.PIECES):
+            ps = [p for _, x in rows(it).get(name, {'lines': []})['lines'] for p in x]; assert len(ps) == len(set(ps))
+    assert rows(it)[I.SIDEWAYS]['lines'][0][1] == [5] and rows(it)[I.PIECES]['lines'][0][1] == [6]
+
+def test_every_row_has_its_topic_and_plain_words():
+    for name in I.NAMES: assert topics.for_check(name) == 'OCR and Text' and name in glance.FAIL_LABEL
+    it = mixed(); it['tools']['tesseract_langs'] = ['eng']; it['flags'].append(flag('CJK check not run'))
+    said = json.dumps(list(rows(it).values()), ensure_ascii=False) + json.dumps(I.page_notes(it), ensure_ascii=False)
+    assert not re.search(r'\b(we|We|None|unknown|tesseract|brew|chi_tra|jpn|OCR_LANG)\b', said), said
+
+@pytest.mark.parametrize('it', [scan(), scan(ocr_layer_test={}), {'status': 'done'}, None, {'ocr': None, 'reread': None, 'flags': None, 'tools': None},
+                                scan(ocr={'sideways': {'pages': {}, 'unclear': [], 'upright': [], 'not_looked_at': [], 'seconds': 0}}, reread={'read': [], 'notes': {}})])
+def test_nothing_found_says_nothing(it):
+    assert I.findings(it, pages) == [] and I.page_notes(it) == {}
+
+def test_a_run_from_before_the_note_list_gives_its_counts_and_no_more():
+    f = rows(scan(ocr={'reocr_notes_lost': {'pages': {'16': 6, '17': 1}, 'lost': 7, 'compared': 90}}))
+    assert list(f) == [I.NOTES] and f[I.NOTES]['detail'] == '7 of 90 compared (PDF 16, PDF 17)'
+    assert [t for t, _ in f[I.NOTES]['lines']] == ['PDF 16: 6 note numbers may be lost or misread', 'PDF 17: 1 note number may be lost or misread']
+
+# ---- what the checks could not cover
+def test_missing_language_packs_are_named_as_languages():
+    it = scan(tools={'tesseract_langs': ['eng', 'jpn']}, flags=[flag('OCR layer: CJK not checked'), flag('OCR language', 'Tesseract has no language pack for kor: OCR used what is installed (x)')])
+    a, b = [t for t, _ in rows(it)[I.COVER]['lines']]
+    assert a.startswith('Chinese (Traditional), Chinese (Simplified) and Korean text') and 'pack for Korean is not installed' in b
+    assert I.said(it) == it['flags']                                                          # both are said here in full
+
+def test_missing_packs_that_limited_nothing_are_not_mentioned():
+    assert rows(scan(tools={'tesseract_langs': ['eng']})) == {}
+
+def test_an_old_record_without_the_pack_list_makes_no_claim_about_packs():
+    assert rows(scan(tools={}, ocr_layer_test={'verdict': 'usable'})) == {}
+    assert 'English language pack' in rows(scan(tools={'tesseract_langs': ['jpn']}, ocr_layer_test={'verdict': 'usable'}))[I.COVER]['lines'][0][0]
+
+def test_unread_neighbours_and_kept_pages_are_listed_once():
+    it = mixed(); it['reread'].update(kept=[32, 50], left=2)
+    f, = rows(it)[I.COVER]['lines']; assert f == ('Kept by a person although the check found characters missing: PDF 32, PDF 50', [32, 50])
+
+def test_only_notes_a_row_says_in_full_leave_the_intake_list():
+    it = mixed(); left = [f['what'] for f in it['flags'] if f not in I.said(it)]
+    assert left == ['OCR language', 'Something else']
+    assert I.said(scan(flags=[flag('OCR layer: pages printed sideways', 'x', [3])])) == []      # no page record behind it: the note is all there is
+
+def test_pages_are_spelled_out_with_their_printed_numbers():
+    assert I.spell([35, 36, 37, 41], {35: '29', 36: '30', 37: '31', 41: '35'}) == 'PDF 35 to 37, 41 (printed 29 to 31, 35)'
+    assert I.spell([4, 5]) == 'PDF 4, 5' and I.spell([4], {4: '4'}) == 'PDF 4'
+
+def test_a_weak_signal_is_worded_as_a_possibility():
+    ol = {'cjk_on_images': {'pages': [4], 'signal': 'weak'}}
+    assert 'possibly missing' in glance.ocr_layer_finding({'ocr_layer_test': ol}) and glance.ocr_layer_finding({'ocr_layer_test': {'cjk_on_images': {'pages': [4]}}}).startswith('missing Chinese')
+
+# ---- review.md, the overview and the offline report
+@pytest.fixture(scope='module')
+def finished(tmp_path_factory):
+    t = tmp_path_factory.mktemp('rows')
+    langpdf.build(str(t / 'book.pdf'), [{'tag': 'H1', 'text': 'Chapter One'}, {'text': 'They read the book today.'}])
+    (t / 'reply.txt').write_text(json.dumps({'model': 'm', 'choices': [{'message': {'content': json.dumps({'document': {'lang': 'en', 'title': 'Synthetic test'}})}, 'finish_reason': 'stop'}],
+                                             'usage': {'prompt_tokens': 1000, 'completion_tokens': 100, 'cost': 0.3}}))
+    R = t / 'run'; run_api(t, R, LANG_TAGS='off', KEEP='1')
+    return t, R
+
+def report(finished, it):
+    t, R = finished; (R / '_intake').mkdir(exist_ok=True); core.save(str(R / '_intake/intake.json'), it)
+    dg = next(p for p in (R / '_audit/digest.json', R / 'reviews/_audit/digest.json') if p.exists()); out, = R.glob('*_remediated.pdf')
+    r = subprocess.run([sys.executable, 'report.py', str(R), str(dg.parent), f'--pdf={out}', f'--input={t / "book.pdf"}', '--lang-tags=off', '--keep'], cwd=HERE, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+    return (R / 'review.md').read_text(), json.loads((R / 'record.json').read_text()), (R / 'review.html').read_text()
+
+def small():
+    return {**scan(), 'original': {'file': 'book.pdf', 'sha256': 'f' * 64, 'pages': 1}, 'summary': 'a scan', 'result': {'pdf': 'book.pdf'},
+            'ocr_layer_test': {'verdict': 'usable', 'median_cer': 0.01, 'scored': 5, 'pages': [], 'sideways_checked': True, 'sideways': {'pages': {'1': turn(90)}, 'unclear': [], 'upright': [], 'not_looked_at': []}},
+            'flags': [flag('OCR layer: pages printed sideways', 'the note intake wrote', [1]), flag('Something else', 'kept as it is')]}
+
+def test_the_report_lists_a_finding_once_and_links_to_its_pages(finished):
+    md, rec, page = report(finished, small())
+    assert f'| {I.SIDEWAYS} | **CHECK** | 1 page (PDF 1) |' in md and f'. {I.SECTION}' in md and f'- Printed sideways ({I.OLD}): PDF 1' in md
+    assert 'the note intake wrote' not in md and 'kept as it is' in md
+    mine = [i for i in rec['glance']['issues'] if i['where']['title'] == I.SECTION]; assert len(mine) == 1
+    assert mine[0]['pages'] == [1] and mine[0]['topic'] == 'OCR and Text' and mine[0]['item'] and mine[0]['text'].startswith('Pages printed sideways')
+    assert 'Pages printed sideways, with OCR text in no order' in page
+
+def test_a_report_with_nothing_found_has_no_section_and_the_same_readiness(finished):
+    it = small(); del it['ocr_layer_test']['sideways']; it['flags'] = []
+    md, rec, _ = report(finished, it); assert I.SECTION not in md and not any(n in md for n in I.NAMES)
+    md2, rec2, _ = report(finished, small()); assert rec2['glance']['ready'] == rec['glance']['ready']      # the rows never change what Ready asks for
+
+# ---- the review page
+def test_the_section_shows_findings_before_approval_without_changing_what_approval_asks(tmp_path):
+    R = tmp_path / 'run'; (R / '_intake').mkdir(parents=True); it = mixed(); it['settings'] = {'OCR_LANG': 'eng'}
+    core.save(str(R / '_intake/intake.json'), it); s = O.section(str(R))
+    assert {p['page'] for p in s['pages']} == {17, 18, 30, 31, 40, 41, 70} and O.listed_pages(it) == [30, 31]
+    by = {p['page']: p['findings'] for p in s['pages']}
+    assert any('printed sideways' in x for x in by[17]) and any('12 and 13 may be lost' in x for x in by[30])
+    assert [r['title'] for r in s['check']][:2] == ['Pages Printed Sideways', 'Pages Whose Text Is in Pieces'] and set(by) <= set(O.showable_pages(it))
+    plain = mixed(); plain['ocr_layer_test'].pop('sideways'); plain['ocr'].pop('sideways'); plain['reread'] = {}
+    assert O.languages(it, O.listed_pages(it)) == O.languages(plain, O.listed_pages(plain))
+
+def test_a_book_that_needs_no_approval_still_shows_them_and_asks_for_none(tmp_path):
+    R = tmp_path / 'run'; (R / '_intake').mkdir(parents=True); core.save(str(R / '_intake/intake.json'), small())
+    assert O.section(str(R)) is None and [r['title'] for r in O.to_check(str(R))] == ['Pages Printed Sideways']
+    core.save(str(R / '_intake/intake.json'), scan()); assert O.to_check(str(R)) is None
+    core.save(str(R / '_intake/intake.json'), {**small(), 'status': 'stopped'}); assert O.to_check(str(R)) is None
+
+HEADS = [{'obj': '50 0 R', 'page': 2, 'text': 'Boats', 'style': 'H2', 'level': 'H2', 'running_head': 'likely'}, {'obj': '51 0 R', 'page': 3, 'text': 'The Boats', 'style': 'H2', 'level': 'H2', 'running_head': 'unclear'},
+         {'obj': '52 0 R', 'page': 4, 'text': 'Harbors', 'style': 'H2', 'level': 'H2'}]
+
+def test_heading_cards_say_when_a_heading_looks_like_a_running_head():
+    d = {**digest(), 'headings': HEADS, 'styles': [{'style': 'H2', 'count': 3, 'maps_to': 'H2', 'pages': [2, 4], 'samples': []}]}
+    items = {i['id']: i['context'].get('notes') or [] for i in core.build_items({'retype': [{'obj': '50 0 R', 'type': 'H3'}, {'obj': '52 0 R', 'type': 'H3'}], 'rolemap': {'H2': 'H2'}}, d)}
+    assert 'likely a running head' in items['retype:50 0 R'][0] and not items['retype:52 0 R'] and items['rolemap:H2'][0].startswith('2 of these look like running heads')
+    more = {x['target']: x['context'].get('notes') or [] for x in core.addable({}, d)['retype']}
+    assert 'may be the real heading' in more['51 0 R'][0] and not more['52 0 R']
+
+def test_the_live_page_lists_untagged_tables_and_omitted_lists_and_old_runs_list_none(tmp_path):
+    R = tmp_path / 'run'; (R / '_audit').mkdir(parents=True); (R / '_intake').mkdir(); dg = digest(); ai = ai_order()
+    core.save(str(R / '_audit/digest.json'), dg); assert core.to_check_info(str(R), None, ai) is None
+    dg.update(headings=HEADS, scan_tables=[{'page': 3, 'kind': 'table', 'rows': 4, 'cols': 2, 'why': ['a table title']}], left_out={'lists': {'total': 30, 'shown': 20, 'pages_not_shown': [[4, 5]]}})
+    core.save(str(R / '_audit/digest.json'), dg); core.save(str(R / '_intake/intake.json'), small()); core.save(str(R / 'workorder.ai.json'), ai)
+    got = core.to_check_info(str(R), None, ai); assert [r['title'] for r in got] == [f['title'] for f in auditrows.findings(dg, ai, {}, pages)]
+    assert [p for r in got for _, ps in r['lines'] for p in ps if r['slug'] == got[1]['slug']] and all(r['lines'] for r in got)
+    S.save(str(R / 'review_items.json'), {'book': 'book.pdf', 'run': 'run', 'pages': 5, 'pdf': '', 'groups': core.GROUPS, 'levels': core.LEVELS, 'add_kinds': core.ADD_KINDS,
+                                          'items': core.build_items(ai, dg), 'addable': core.addable(ai, dg)})
+    from review.server import serve
+    port = free_port(); t = threading.Thread(target=lambda: serve(str(R), '2026-12-18', port, open_browser=False), daemon=True); t.start(); up(port)
+    with urllib.request.urlopen(f'http://127.0.0.1:{port}/') as r: html = r.read().decode()
+    data = json.JSONDecoder().raw_decode(html, html.index('{"', html.index('const DATA')))[0]
+    assert len(data['to_check']) == len(got) and data['ocr'] is None and data['ocr_check'][0]['title'] == 'Pages Printed Sideways'

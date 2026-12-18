@@ -323,6 +323,7 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 .from-notes { margin-top: 10px; }
 .from-notes summary { cursor: pointer; }
 .from-notes .pre { background: var(--bg); border-radius: 6px; padding: 6px 8px; margin-top: 4px; }
+.to-check { margin: 10px 0; } .to-check h3 { margin: 0 0 6px; } .to-check details, #to-check details { margin: 6px 0; } .to-check summary, #to-check summary { cursor: pointer; font-weight: 600; }   /* #227 */
 /* OCR Text: the book's OCR text, shown as it is, and a person's verdict on it (never an edit of the text) */
 #ocr-text { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 0 0 16px; }
 #ocr-text > h2 { margin-top: 0; }
@@ -810,7 +811,24 @@ function draftsBlock() {
       '<label><input type="checkbox" class="cjk-draft-ok" value="' + d.page + '"' + ((OCR.current && (OCR.current.cjk_drafts || []).includes(d.page)) ? ' checked' : '') +
       '> This reading matches the page as printed</label></article>').join('') + '</fieldset>';
 }
+// #227: findings for a person, every page listed; a page that has a card in this section is also a link to it
+function checkList(rows, title) {
+  if (!(rows || []).length) return '';
+  const link = n => OCR && OCR.pages.some(p => p.page === n) ? '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>' : '';
+  return '<div class="to-check"><h3>' + esc(title) + '</h3>' + rows.map(r => {
+    const n = r.lines.every(l => l[1].length) ? new Set(r.lines.flatMap(l => l[1])).size : 0;       // a limit without pages of its own: no count
+    return '<details' + (r.lines.length <= 12 ? ' open' : '') + '><summary>' + esc(r.title) + (n ? ' (' + plural(n, 'page', 'pages') + ')' : '') + '</summary><p class="ctx">' + esc(upper(r.intro)) + '</p><ul>' +
+      r.lines.map(l => { const ls = l[1].map(link).filter(Boolean);
+        return '<li>' + esc(l[0]) + (ls.length ? '. <span class="ctx">Show: ' + ls.join(', ') + '</span>' : '') + '</li>'; }).join('') + '</ul></details>'; }).join('') + '</div>';
+}
+const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
 function renderOcr() {
+  if (!OCR && (DATA.ocr_check || []).length) {           // #227: no approval is asked for this OCR text, but intake marked pages for a person
+    ocrBox.hidden = false;
+    ocrBox.innerHTML = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><p class="ctx">The OCR text of this PDF requires no approval. These findings are for a person to check.</p>' +
+      checkList(DATA.ocr_check, 'To Check');
+    return;
+  }
   if (!OCR) { ocrBox.hidden = true; return; }
   const L = OCR.languages || {}, cur = OCR.current, hist = OCR.history || [];
   const hdr = document.getElementById('hdrOcr'); if (hdr) hdr.innerHTML = '<b>' + esc(verdictName(cur)) + '</b>';
@@ -823,6 +841,7 @@ function renderOcr() {
     'A correction saved, changed or removed after <b>Approved</b> sets the verdict back to Not Reviewed, so the corrected text is approved again.</div>' +
     (OCR.marks ? '<p class="ctx" id="ocrMarks">' + esc(OCR.marks.text) + (OCR.marks.pages.length ? ' ' + OCR.marks.pages.map(n =>   // #71
       '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>').join(', ') + '.' : '') + '</p>' : '') +
+    checkList(OCR.check, 'Check Before Approving') +
     '<p class="cur-verdict"><b>Current Verdict:</b> ' + (!cur && OCR.reset ? 'Not Reviewed: ' + esc(OCR.reset) + '.' : esc(verdictText(cur))) + '</p>' +
     (fixes.length ? '<p class="ctx" id="ocrFixed"><b>Corrected Pages:</b> ' + fixes.map(c => '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a> (' +
       (c.attached ? 'in the current result' : c.left_out ? 'not attached: correct it again' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish Review</b>') + ')').join(', ') + '</p>' : '') +
@@ -850,7 +869,7 @@ function renderOcr() {
   ocrFill(ocrBox);
   ocrBox.querySelectorAll('pre.ocrtext[data-page]').forEach(x => { if (OCR_TEXT[x.dataset.page] == null) textSeen.observe(x); });
   document.getElementById('ocrPagesFold').addEventListener('toggle', e => { ocrPagesOpen = e.target.open; });
-  document.querySelectorAll('#ocrMarks .ocr-jump, #ocrFixed .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
+  ocrBox.querySelectorAll('#ocrMarks .ocr-jump, #ocrFixed .ocr-jump, .to-check .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
     e.preventDefault();                                                                                // links: open the pages,
     const f = document.getElementById('ocrPagesFold'); if (!f.open) { f.open = true; ocrPagesOpen = true; }   // then go to the
     goTo(document.getElementById(a.getAttribute('href').slice(1))); history.replaceState(null, '', a.getAttribute('href'));   // page, focused
@@ -1748,7 +1767,15 @@ function render() {
     (secs.length ? secs.map(s => '<section id="' + s.id + '"><h2>' + esc(tc(s.title)) + ' (' + (s.count ?? s.items.length) + ')</h2>' +
       s.items.map(s.adds ? addCard : s.hand ? handCard : s.earlier ? earlierList : card).join('') + '</section>').join('')
                  : '<p>Nothing to show here. ' + esc(EMPTY_WHY[view] || '') + '</p>');
-  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols();
+  placeOrder(); nav(); progress(); refreshH1(); renderOrder(); markAll(); renderSymbols(); renderToCheck();
+}
+// #227: what the audit marked about the whole book, with every page (DATA.to_check): nothing here is a decision
+function renderToCheck() {
+  const box = document.getElementById('to-check'), rows = OCR_ONLY ? [] : DATA.to_check || [];
+  box.hidden = !rows.length; if (!rows.length || box.innerHTML) return;      // it never changes: an open fold stays open
+  box.innerHTML = '<h2 id="toCheckTitle" tabindex="-1">Marked for a Person</h2><p class="ctx">These findings are likely, not certain, and are for a person to check. Nothing was changed because of them.</p>' +
+    rows.map(r => '<details id="check-' + esc(r.slug) + '"><summary>' + esc(tc(r.title)) + ': ' + esc(r.count) + '</summary><p class="ctx">' + esc(upper(r.intro)) + '</p><ul>' +
+      r.lines.map(l => '<li>' + esc(l[0]) + '</li>').join('') + '</ul></details>').join('');
 }
 // #227: symbols drawn as tiny pictures inside words (DATA.symbols), one row per drawing: a person enters its text once for every place.
 // Each place becomes an ordinary addition ("Added by You"), where one place can be changed or removed on its own. No text is suggested.
@@ -1816,7 +1843,7 @@ function nav() {
   const kinds = []; for (const it of items) if (!kinds.includes(it.kind)) kinds.push(it.kind);
   const pages = {};
   for (const it of items) if (it.priority && it.page != null) (pages[it.page] = pages[it.page] || []).push(it.id);
-  const ocrNav = !OCR ? '' : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(OCR.current ? (VERDICT_LABEL[OCR.current.verdict] || '') : 'Not Reviewed') + '</span></a>' +
+  const ocrNav = !OCR ? ((DATA.ocr_check || []).length ? '<h2>OCR Text</h2><a href="#ocr-text"><span>To Check</span><span>' + DATA.ocr_check.length + '</span></a>' : '') : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(OCR.current ? (VERDICT_LABEL[OCR.current.verdict] || '') : 'Not Reviewed') + '</span></a>' +
     ocrCardPages().map(p => '<a href="#ocr-page-' + p.page + '"><span>PDF ' + p.page + '</span><span>' + (fixOf(p.page) ? 'Corrected' : '') + '</span></a>').join('');
   if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav; return; }
   let h = ocrNav;
@@ -1826,6 +1853,7 @@ function nav() {
   h += cardAdds().length ? '<h2>Your Additions</h2><a href="#added" data-view="' + esc(isFilter(view) ? 'priority' : view) + '"><span>Added by You</span><span>' + cardAdds().length + '</span></a>' : '';
   h += '<h2>Check First</h2>' + g.map(([n, c]) => '<a href="#grp-' + n + '" data-view="priority"><span>' + esc(tc(DATA.groups[n])) + '</span><span>' + c + '</span></a>').join('');
   if (!OCR_ONLY && (DATA.symbols || []).some(g => symPlaces(g).length)) h += '<h2>Symbols</h2><a href="#symbols"><span>Symbols Inside Words</span><span>' + fmtN(symLeft()) + '</span></a>';   // #227
+  if ((DATA.to_check || []).length) h += '<h2>Marked for a Person</h2>' + DATA.to_check.map(r => '<a href="#check-' + esc(r.slug) + '"><span>' + esc(tc(r.title)) + '</span><span>' + fmtN(r.lines.length) + '</span></a>').join('');   // #227
   if (langSectionShown()) {                             // #220: on the section's own condition, so the two never disagree
     h += '<h2>Languages</h2><a href="#languages"><span>Word Forms</span><span id="navLangLeft">' + fmtN(langLeftNav()) + '</span></a>';   // review 08, L4; #162
   }
@@ -3814,6 +3842,7 @@ else if (DATA.mode !== 'ocr') saveNow();               // nothing new: one quiet
     </section>
     <section id="ocr-text" aria-labelledby="ocrTitle" hidden></section>
     <div id="addPanel" hidden></div><div id="roPark" hidden><div id="readingOrder"></div></div><div id="cards"></div>
+    <section id="to-check" aria-labelledby="toCheckTitle" hidden></section>
     <section id="symbols" aria-labelledby="symTitle" hidden></section>
     <section id="languages" aria-labelledby="langTitle" hidden></section>
     <p id="langLive" class="sr-only" aria-live="polite"></p></div>

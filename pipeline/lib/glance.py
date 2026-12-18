@@ -26,7 +26,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import re
-from lib import auditrows, dates as D, langreq, ocrfix, topics
+from lib import auditrows, dates as D, intakerows, langreq, ocrfix, topics
 
 SCHEMA = 'glance/0.7'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
 READY_SCHEMAS = ('glance/0.4', 'glance/0.5', 'glance/0.6', 'glance/0.7')   # written under every current base rule; 0.3 predates three of them (review 14 H1)
@@ -98,7 +98,8 @@ def ocr_layer_finding(intake, labels=None):
     words = [x for x in [f'{ol["verdict"]} ({ol["median_cer"]:.0%} character error)' if ol.get('verdict') in ('doubtful', 'unusable') and ol.get('median_cer') is not None else None,
                          'not checked (no sample page could be scored)' if ol.get('verdict') == 'not enough pages scored' else None,
                          'missing diacritics' if ol.get('diacritics') else None,
-                         f'missing Chinese, Japanese or Korean text that the page image{"s" if len(cjk) != 1 else ""} show{"" if len(cjk) != 1 else "s"} on {pages_text(cjk, labels)}' if cjk else None,
+                         (f'possibly missing Chinese, Japanese or Korean text, read only faintly on {pages_text(cjk, labels)}' if (ol.get('cjk_on_images') or {}).get('signal') == 'weak' else   # #227
+                          f'missing Chinese, Japanese or Korean text that the page image{"s" if len(cjk) != 1 else ""} show{"" if len(cjk) != 1 else "s"} on {pages_text(cjk, labels)}') if cjk else None,
                          f'kept as it is at the Chinese, Japanese or Korean check on {pages_text(kept, labels)}' if kept else None] if x]
     return ' and '.join(words) or 'flagged by the intake test'   # reads after "the existing OCR layer is"
 def marks_missing(intake):
@@ -352,6 +353,11 @@ FAIL_LABEL = {
     'Figures: one picture in each page scan': 'Several photographs under one description',
     'Figures: no page of plain text kept as a picture': 'Pictures that look like pages of plain text',
     'Symbols inside words have text': 'Symbols inside words with no text',
+    'OCR text: every page read in the direction it is printed': 'Pages printed sideways, with OCR text in no order',     # #227: lib/intakerows.py
+    'OCR text: no page in single letters and digits': 'Pages whose OCR text is in pieces',
+    'OCR text read again: note numbers kept': 'Note numbers that may be lost in the new OCR text',
+    'OCR text read again: missing characters found': 'Characters that may still be missing from the new OCR text',
+    'OCR text: the checks covered every page': 'OCR checks that did not cover everything',
     'OCR words sent for a reading were read': 'OCR words with no reading, not checked for a language',   # #227
     'Fonts: every glyph defined (no .notdef)': 'Fonts with undefined glyphs',
     'Fonts: every embedded font program could be read': 'Embedded font programs that could not be read',
@@ -785,10 +791,11 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if not mp_: mp_ = [x['page'] for x in vl_.get('mismatch_examples') or [] if isinstance(x.get('page'), int)]
             ftxt, fpgs = _fail_text_and_pages(name, det, mp_)
             add(1, 'check', ftxt, fpgs, sec('Language Tags'), key='check:language', topic=topics.for_check(name))
-        elif name in auditrows.NAMES:                                      # #227: what the audit marked for a person
-            slug = {it['key'].split(':')[2]: it['key'] for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith(f'audit:{auditrows.NAMES.index(name)}:')}
+        elif name in auditrows.NAMES or name in intakerows.NAMES:          # #227: what the audit, and what intake, marked for a person
+            rows_, pre_ = (auditrows, 'audit') if name in auditrows.NAMES else (intakerows, 'intake-text')
+            slug = {it['key'].split(':')[2]: it['key'] for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith(f'{pre_}:{rows_.NAMES.index(name)}:')}
             ap_ = sorted({p for s_ in sections or [] for it in s_['items'] if it.get('key') in slug.values() for p in it.get('pages') or [] if isinstance(p, int)})
-            add(2, 'check', _fail_text_and_pages(name, det, ap_)[0], ap_, sec(auditrows.SECTION), key=next(iter(slug.values()), None), topic=topics.for_check(name))
+            add(2, 'check', _fail_text_and_pages(name, det, ap_)[0], ap_, sec(rows_.SECTION), key=next(iter(slug.values()), None), topic=topics.for_check(name))
         elif name == 'OCR words sent for a reading were read':             # #227
             rp_ = sorted({p for s_ in sections or [] for it in s_['items'] if (it.get('key') or '').startswith('lang:no-reading:') for p in it.get('pages') or [] if isinstance(p, int)})
             add(1, 'check', _fail_text_and_pages(name, det, rp_)[0], rp_, sec('Language Tags'), find='**OCR words with no reading', key='check:no-reading', topic=topics.for_check(name))

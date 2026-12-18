@@ -685,10 +685,18 @@ picture, and every place with its page and the words around it.
 - Two drawings are grouped only when their picture data is identical, so one letter can have more than one row.
 - A symbol left without text stays in `review.md` and in "What Needs a Person". Runs whose audit came before this list don't show the section.
 
-### Notes on a figure or table card
+### Marked for a person
+
+"Marked for a Person", above "Symbols Inside Words", holds what the audit noticed about the whole PDF (#227), each with its
+count and, when opened, every page and reason: likely printed tables with no table tag, long lists the AI was shown only in
+part, and headings that look like running heads. The side list links to each. They are for reading: nothing there is a
+decision, and nothing was changed because of them. `review.md` lists the same pages, less the headings a decision has settled.
+
+### Notes on a card
 
 "To Check" on a card says what the audit noticed there (#227): a page scan that holds several photographs under one description,
-a page that looks like plain text, a caption that stands after several figures, or a table that may carry on the one before it.
+a page that looks like plain text, a caption that stands after several figures, a table that may carry on the one before it, or
+a heading that repeats the line printed at the top of nearby pages.
 
 ### OCR words with no reading
 

@@ -684,8 +684,9 @@ def untagged_detail(counts):
     if UST == 'not checked': return f'Not checked: {counts}. {UWHY[0].upper() + UWHY[1:]}.'
     if UST == 'failed': return f'Failed: {counts}' + (f' on {where}' if where else '') + f' ({UWHY}).'
     return counts
-from lib import auditrows
+from lib import auditrows, intakerows
 audit_rows = auditrows.findings(digest, wo, log, page_ranges, fulltext)         # #227: what the audit marked for a person
+text_rows = intakerows.findings(intake, page_ranges) if intake and intake.get('status') == 'done' else []   # #227: what intake found about the OCR text
 checks = [
     ('Every page looks the same as the original', ok(ver.get('pixel_pages_differing') == []), f'{len(ver.get("pixel_pages_differing") or [])} pages differ'),
     ('Published text unchanged', ok(ver.get('text_pages_changed') == []), f'{len(ver.get("text_pages_changed") or [])} pages changed'),
@@ -835,7 +836,7 @@ checks = [
     *([('OCR words sent for a reading were read', ok(False),                                  # #227
         f'{no_reading_()["count"]:,} word form{"" if no_reading_()["count"] == 1 else "s"} left out of the language check: the AI gave no usable reading '
         f'for {no_reading_()["no_reading"]:,} of the {no_reading_()["asked"]:,} words sent (see "Language Tags")')] if no_reading_() else []),
-    *[(f_['name'], ok(False), f_['detail']) for f_ in audit_rows],                              # #227: lib/auditrows.py
+    *[(f_['name'], ok(False), f_['detail']) for f_ in text_rows + audit_rows],                  # #227: lib/intakerows.py, lib/auditrows.py
     ('Nothing deferred by the executor',
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
@@ -977,7 +978,8 @@ if intake and intake.get('status') == 'done':
         L += ['- On pages with an existing OCR layer, the whole-page scan image on ' + pgs(ps_['marked_decoration']) + ' is marked as decoration: '
               'it is the page itself, not a figure (checklist 5.1).' + (f' {len(ps_.get("kept_as_figure") or {})} such pages kept their figure: their image holds more than text.'
                                                                      if ps_.get('kept_as_figure') else '')]
-    for f in intake.get('flags') or []:
+    said_ = intakerows.said(intake)                    # #227: listed page by page under "OCR Text to Check", so not twice
+    for f in [x for x in intake.get('flags') or [] if x not in said_]:
         L.append(line(f'- **{f["what"]}**: ', nolink(f['why']), f' ({pgs(f["pages"])})' if f.get('pages') else '', pages=f.get('pages')))   # why: general text
     L.append('')
 if he:                                                # handedit.py import: what the person changed, and what it needs now
@@ -1180,11 +1182,13 @@ if fl or kept_tables:
         L += [xl(lambda X: f'- {pg(t.get("page"))}: {t["rows"]} rows × {t["cols"]} columns, {t["header_cells"]} header cells. '
                  f'"{X(((fulltext.get("tables") or {}).get(t["obj"]) or t.get("first_rows") or [""])[0])}"') for t in by_page(kept_tables)]
     L.append('')
-if audit_rows:                                        # #227: likelihoods from positions and words, every page listed
-    n += 1; L += [f'### {n}. {auditrows.SECTION}', '', 'These are likely findings from where words and pictures stand on the page. Nothing was changed because of them.', '']
-    for f_ in audit_rows:
+for rows_, src_, pre_, lead_ in ((text_rows, intakerows, 'intake-text', intakerows.LEAD),
+                                 (audit_rows, auditrows, 'audit', 'These are likely findings from where words and pictures stand on the page. Nothing was changed because of them.')):
+    if not rows_: continue                            # #227: likelihoods, every page listed
+    n += 1; L += [f'### {n}. {src_.SECTION}', '', lead_, '']
+    for f_ in rows_:
         L += [f'**{f_["title"]}:** {f_["intro"]}', '']
-        L += [line(f'- {t_}', key=f'audit:{auditrows.NAMES.index(f_["name"])}:{i}', pages=sorted({p for p in ps_ if p})) for i, (t_, ps_) in enumerate(f_['lines'])] + ['']
+        L += [line(f'- {t_}', key=f'{pre_}:{src_.NAMES.index(f_["name"])}:{i}', pages=sorted({p for p in ps_ if p})) for i, (t_, ps_) in enumerate(f_['lines'])] + ['']
 tq = digest.get('text_quality', {})
 if tq.get('producer_says_ocr') or (tq.get('pages_with_full_page_image', 0) > 0.5 * (src.get('pages') or 1)):
     n += 1; L += [f'### {n}. Scanned book: the text layer comes from OCR', '',

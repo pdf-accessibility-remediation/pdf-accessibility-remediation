@@ -92,6 +92,11 @@ CHECK_ROWS = {
     'OCR text reviewed by a person': 'OCR and Text',
     'Characters with no Unicode value (checklist 3.6)': 'OCR and Text',
     'Private-use characters (checklist 3.6)': 'OCR and Text',
+    'OCR text: every page read in the direction it is printed': 'OCR and Text',       # #227: lib/intakerows.py
+    'OCR text: no page in single letters and digits': 'OCR and Text',
+    'OCR text read again: note numbers kept': 'OCR and Text',
+    'OCR text read again: missing characters found': 'OCR and Text',
+    'OCR text: the checks covered every page': 'OCR and Text',
     # Languages
     'Language tags hold their words': 'Languages',
     'OCR words sent for a reading were read': 'OCR and Text',

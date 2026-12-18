@@ -24,7 +24,7 @@ interleave); and for a finished run the record lock (lib/runlock.py), from the r
 import os, re, sys, json, fcntl, datetime, contextlib, threading
 from . import core
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
-from lib import glance as G, ocrfix
+from lib import glance as G, intakerows, ocrfix
 
 APPROVED, NOT_APPROVED = 'approved', 'not approved'
 VERDICTS = (APPROVED, NOT_APPROVED, SENT)
@@ -173,11 +173,24 @@ def listed_pages(intake):
     kept = [p for p in ((intake.get('ocr_layer_test') or {}).get('cjk_kept') or {}).get('pages') or [] if isinstance(p, int)]   # review 09 M-A
     return sorted(set(added) | set(kept) | (set(tested) if ocr_layer_flagged(intake) else set()))
 
+def shown_pages(intake):
+    """#227: the pages with a card in the section: the listed ones, and every page intake marked for a person. Whether a verdict needs "I read …"
+    is still worked out from the listed ones alone."""
+    return sorted(set(listed_pages(intake)) | set(intakerows.page_notes(intake)))
+
+def to_check(R, intake=None):
+    """#227: what intake marked about the OCR text (lib/intakerows.py), every page spelled out: [{title, intro, lines: [[text, [pages]]]}] or None."""
+    intake = intake or core.load(os.path.join(R, '_intake', 'intake.json'))
+    if not intake or intake.get('status') != 'done': return None
+    labels = core._index(core.load(os.path.join(R, '_audit', 'digest.json')) or core.load(os.path.join(R, 'reviews', '_audit', 'digest.json')) or {})[0]
+    return [{'title': f['title'], 'intro': f['intro'], 'lines': [[t, ps] for t, ps in f['lines']]}
+            for f in intakerows.findings(intake, lambda ps: intakerows.spell(ps, labels))] or None
+
 def showable_pages(intake):
     """Every page Show Another Page can ask for: the listed ones, and with a flagged layer every page intake found an OCR
     layer on. The server serves the text of these pages only."""
     layer = (((intake.get('triage') or {}).get('pages') or {}).get('ocr-layer')) or []
-    return sorted(set(listed_pages(intake)) | (set(layer) if ocr_layer_flagged(intake) else set()))
+    return sorted(set(shown_pages(intake)) | (set(layer) if ocr_layer_flagged(intake) else set()))
 
 # ------------------------------------------------------------------ writing it
 _THREAD = threading.Lock()                               # one writer per process (the review server is threaded)
@@ -465,6 +478,7 @@ def section(R, digest=None, wo=None):
         for p in w.get('pages') or []:
             by_page.setdefault(p, []).append({'id': w['id'], 'text': w.get('text'), 'count': w.get('count'), 'reads': readings.get(w['id'])})
 
+    marked = intakerows.page_notes(intake)                     # #227
     # in plain words for library staff (no file names, codes or tool names); examples after "ex."
     def findings(p):
         f = []
@@ -492,9 +506,9 @@ def section(R, digest=None, wo=None):
                      f'none in the book\'s OCR text' if isinstance(kc, dict) and kc.get('cjk_characters') is not None else ''))
         if p in vertical: f.append('text set vertically')
         if p in spreads: f.append('two printed pages on this PDF page')
-        return f
+        return f + marked.get(p, [])
 
-    pages = listed_pages(intake)
+    pages = shown_pages(intake)
     lang, lang_why = text_lang(intake)
     av = (intake.get('review') or {}).get('ocr_text_approved')
     what = []
@@ -522,7 +536,7 @@ def section(R, digest=None, wo=None):
             'corrections': fixes, 'ai_read': sorted(p for p in read if isinstance(p, int)),
             'showable': showable_pages(intake), 'flagged': flagged,
             'words_by_page': {str(p): ws for p, ws in by_page.items() if p in set(showable_pages(intake)) - set(pages)},   # for Show Another Page
-            'languages': languages(intake, pages), 'lang': lang, 'lang_why': lang_why,
+            'check': to_check(R, intake), 'languages': languages(intake, listed_pages(intake)), 'lang': lang, 'lang_why': lang_why,
             'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
             'cjk_drafts': cjk_drafts(rec),                # #119 4b: shown beside their page images, approved with "I read …"
             'marks': marks,                               # #71: the estimate, and links to its pages
