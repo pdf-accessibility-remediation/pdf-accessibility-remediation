@@ -236,6 +236,7 @@ def read(r, W, ruled, page_h):
 
 # ---- numbers written differently from the others in their column
 SIGNS = re.compile(r'^[\[($£¥€\s]*[-+–—]?\s*[$£¥€]?|[\])%*†‡\s]*$')
+SECOND = re.compile(r'(?<=\d)\s*[(\[]\s*[^()\[\]]*\d[^()\[\]]*[)\]]$')      # a second number in brackets behind the first: a share, a spread, a count
 ENOUGH = 3                                         # the fewest other numbers in a column that can show how its numbers are written
 MOST, NEARLY, FEW = .6, .8, .25                    # shares of them
 Num = collections.namedtuple('Num', 'kind decimals whole core text')       # whole: how many digits stand before the point
@@ -261,7 +262,9 @@ def odd_numbers(columns):
     """columns: {column: [(row, text)]}, the values under the header. Returns ({(row, column): sentence}, [column]): the numbers written differently from most others in their
     column (a lost point or comma, a mark or a letter inside), and the columns where so many have no point that the usual way can't be told. A wrong digit in the usual
     form can't be found this way: a number that isn't named may be wrong all the same. Nothing is corrected."""
-    F = {k: {j: _number(t) for j, t in vals if re.search(r'\d', t) and isnum(t)} for k, vals in columns.items()}; out = {}
+    two = {k for k, vals in columns.items() if sum(bool(SECOND.search(t)) for _, t in vals) > 1}      # 120 (45%) beside 98(37%): only the first number is compared
+    first = {k: [(j, SECOND.sub('', t) if k in two else t) for j, t in vals] for k, vals in columns.items()}
+    F = {k: {j: _number(t) for j, t in vals if re.search(r'\d', t) and isnum(t)} for k, vals in first.items()}; out = {}
     share = lambda xs, f: sum(map(f, xs)) / len(xs) if xs else 0; has_point = lambda x: x.decimals > 0; grouped = lambda x: x.kind == 'comma'
     pointed = {k for k, f in F.items() if len(f) > ENOUGH and share(f.values(), has_point) >= MOST}; long_ = [x for f in F.values() for x in f.values() if x.whole >= 5]
 

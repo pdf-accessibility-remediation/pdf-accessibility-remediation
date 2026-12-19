@@ -694,7 +694,7 @@ no button approves more than one.
 - **The Printed Page** is on the left, **What Was Read** on the right. Selecting a cell lights its row, its column and its place on the page. The arrow keys move between cells. "Show the Page Larger" gives the picture the whole width.
 - "Open the Whole Page" opens the page alone in a new tab, at 200 dots per inch. The browser's zoom enlarges it further.
 - Compare every word, column name and value with the page. A dashed cell marked "(check)" is doubtful. "Cells to Check" lists these cells under each reason, and selecting one goes to it in the table.
-- A number is marked when it is written differently from most others in its column: no decimal point where the others have one, a missing or misplaced comma, a hyphen, colon, gap or letter inside. Columns with fewer than four numbers, year ranges and rows in another unit are left unmarked. The value itself is never changed.
+- A number is marked when it is written differently from most others in its column: no decimal point where the others have one, a missing or misplaced comma, a hyphen, colon, gap or letter inside. Columns with fewer than four numbers, year ranges and rows in another unit are left unmarked. Where a column holds a second number in brackets, as in 120 (45%), only the first one is compared. The value itself is never changed.
 - **A number without a mark can be wrong too.** A misread digit (37 for 31) looks like any other number, and no mark finds it.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back.
 - **Leave as It Is** takes an approval back too.

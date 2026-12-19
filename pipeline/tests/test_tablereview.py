@@ -124,6 +124,10 @@ def test_numbers_that_may_be_written_so_are_not_marked(column):
 def test_a_gap_or_a_point_among_long_numbers():
     assert 'gap inside' in odd(['118', '172', '3 27', '205', '164'])[0]['3 27'] and odd(['25 518', '13 204', '9 377', '41 006'])[0] == {} and odd(['- 21,110', '13,204', '9,377', '41,006'])[0] == {}
 
+def test_a_second_number_in_brackets_is_not_a_mark_inside():
+    assert odd(['1,260 (45%)', '1,120(40%)', '0(0%)', '420(15%)', '2,800 (100%)']) == ({}, []) and odd(['6.2 (1.4)', '5.8(0.9)', '7.1 (2.0)', '6.6(1.1)', '5.9']) == ({}, [])
+    assert list(odd(['6.2 (1.4)', '58(0.9)', '7.1 (2.0)', '6.6(1.1)', '5.9'])[0]) == ['58(0.9)'] and list(odd(['12', '41', '3 (5)', '22', '70'])[0]) == ['3 (5)']      # the first number is still compared; a lone bracket still stands out
+
 def test_too_few_numbers_show_no_usual_way():
     assert odd(['3.5', '41', '2.2']) == ({}, []) and odd(['3.5', '', '', '41']) == ({}, []) and list(odd(['3.5', '4-1', '2.2'])[0]) == ['4-1']      # a mark inside needs less to stand out
 
