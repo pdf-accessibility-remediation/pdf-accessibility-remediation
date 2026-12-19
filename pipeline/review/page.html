@@ -502,9 +502,9 @@ async function saveNow() {
   if (saving || finished) return;                      // the save in flight looks at `dirty` when it ends
   saving = true; dirty = false; let ok = false;
   try {
-    const at = state.saved_at, [s, b] = await post('/keep');
+    const at = state.saved_at, was = OCR, [s, b] = await post('/keep');
     if (s === 200) {                                   // kept, or skipped as older than the draft on disk
-      ok = true; saveAlert(''); gotCheck(b, at); refreshMoves(b.move_previews); draftsNew(b.cjk_drafts);
+      ok = true; saveAlert(''); gotCheck(b, at); refreshMoves(b.move_previews); ocrLive(b.ocr_live, was);
       if (!OCR_ONLY && LANGS.total) boxesLoad('choice');   // round 16: a saved choice may change the boxes' basis; the whole-book buttons grey while they are prepared again
     }
     else if (s === 409) ok = true;                     // Finish has started: it records the draft itself
@@ -516,6 +516,10 @@ async function saveNow() {
     if (dirty && !finished) { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 300); }   // edits made meanwhile: saved next (one timer)
     else if (ok) saveState('All changes saved');
   }
+}
+// #227: a verdict goes after this page's own last change has been saved and answered, so it is given with the list and the mark that belong to it
+async function settled() {
+  while (unsaved()) { if (saving) await new Promise(go => setTimeout(go, 40)); else await saveNow(); }
 }
 // Leaving the page while a change hasn't reached the run (waiting for its save, or a save in flight): the browser asks
 // first (its leave-page prompt). If the person leaves anyway, the last edits are sent as the page goes (keepalive). A
@@ -834,6 +838,8 @@ function draftState(d) {
   if (d.corrected) return 'This page has a correction, which takes the place of the AI\'s reading. There is nothing to choose here.';
   if (d.attached && d.left) return 'Left out by ' + by(d.left) + '. It is taken out of the PDF ' + atFinish() + '; the text is approved after that.';
   if (d.attached) return (d.approved ? 'Confirmed by ' + by(d.approved) + '. ' : 'No one has confirmed this wording. ') + 'Screen readers read it now, so <b>Approved</b> requires a choice here.';
+  if (d.stuck) return (d.approved ? 'Approved by ' + by(d.approved) + ', but it can\'t be attached, because ' + esc(d.stuck) + '. Choose <b>Leave It Out</b>, then record <b>Approved</b>: until then this part of <b>Ready to Ship?</b> stays open.'
+    : 'This reading can\'t be attached, because ' + esc(d.stuck) + '. ' + (d.left ? 'Left out by ' + by(d.left) + '.' : 'No choice is required: it stays out of the PDF.')) + ' Screen readers don\'t read it.';
   return (d.newer ? 'This wording was changed in the review and is not in the PDF yet. ' : '') + (d.approved ? 'Approved by ' + by(d.approved) + ': it is attached ' + atFinish() + '.' : d.left ? 'Left out by ' + by(d.left) + '.' : 'No choice is required: without one it stays out of the PDF.');
 }
 function draftCard(d) {
@@ -842,7 +848,7 @@ function draftCard(d) {
     '<div class="ocr-pair"><div class="imgs"><img loading="lazy" src="' + png(d.page) + '"' + box(png(d.page).slice(1), 0) + ' alt="PDF ' + d.page + ', the page as scanned"></div>' +
     '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + (OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '') + '>' + esc(d.reading) + '</pre></div></div>' +
     '<p class="ctx" id="draft-' + k + '-state">' + draftState(d) + '</p>' +
-    (d.corrected ? '' : '<fieldset class="draft-choice"><legend>The AI\'s Reading of PDF ' + d.page + (d.newer ? ' (changed)' : '') + '</legend>' + opt('use', 'Use This Reading') + opt('leave', 'Leave It Out') + '</fieldset>') + '</article>';
+    (d.corrected ? '' : '<fieldset class="draft-choice"><legend>The AI\'s Reading of PDF ' + d.page + (d.newer ? ' (changed)' : '') + '</legend>' + (d.stuck ? '' : opt('use', 'Use This Reading')) + opt('leave', 'Leave It Out') + '</fieldset>') + '</article>';
 }
 function draftsBlock() {
   const ds = DRAFTS(); if (!ds.length) return '';
@@ -851,10 +857,22 @@ function draftsBlock() {
     '<b>Use This Reading</b> approves exactly the wording shown and requires <b>I can read …</b>: screen readers then read it in place of the OCR text. <b>Leave It Out</b> takes it out of the PDF or keeps it out. ' +
     'Both take effect ' + atFinish() + '. <b>Not Approved</b> and <b>Sent to a Language Reader</b> leave all of these readings out.</div>' + ds.map(draftCard).join('') + '</section>';
 }
-function draftsNew(ds) {                               // after an auto-save: a reading changed on its card is another wording here
-  const was = document.getElementById('cjkDrafts'); if (!OCR || !ds || JSON.stringify(ds) === JSON.stringify(OCR.cjk_drafts)) return;
-  OCR.cjk_drafts = ds; if (was) was.outerHTML = draftsBlock();
+// The parts of the section that a choice in this review changes: a reading changed on its card is another wording, and the list of replaced words no
+// longer covers it. After each save of this page the server sends them with their mark (review/ocr.py live); the mark is taken only together with what
+// it stands for. x.recorded differs when a verdict or a correction was recorded elsewhere: this page then keeps what it shows, says so, and its next
+// verdict is refused. was: the section when the save was sent; a newer one drawn meanwhile (this page's own verdict) is asked for again.
+const liveBlocks = () => draftsBlock() + unplacedBlock() + removedBlock();
+function ocrLive(x, was) {
+  if (!OCR || !x) return;
+  if (x.recorded !== OCR.recorded) { if (was !== OCR) saveSoon(); else ocrStale(); return; }
+  const at = document.getElementById('ocrLive'), old = liveBlocks(); Object.assign(OCR, x);
+  if (at && liveBlocks() !== old) { at.innerHTML = liveBlocks(); removedOpen(at); }
 }
+function ocrStale() {
+  const at = document.getElementById('ocrStale'); if (!at || !at.hidden) return;
+  at.hidden = false; at.textContent = 'This page is out of date: a verdict or a correction for this book was recorded in another window. Reload the page before recording a verdict.';
+}
+const removedOpen = root => root.querySelectorAll('details.removed').forEach(d => d.addEventListener('toggle', () => { const at = d.lastElementChild; if (d.open && !at.firstChild) at.innerHTML = removedBody(OCR.cjk_removed.find(r => r.page === Number(d.dataset.page))); }));
 const draftPicks = () => DRAFTS().filter(d => !d.corrected && draftPick[draftKey(d)]).map(d => ({ page: d.page, sha256: d.sha256, choice: draftPick[draftKey(d)] }));
 const draftsMissing = () => DRAFTS().filter(d => d.attached && !d.corrected && !draftPick[draftKey(d)]);
 // #227: the page alone at full size, in a tab of its own (GET /whole_page/<n>): reached and enlarged with the keyboard
@@ -908,6 +926,8 @@ function verdictLine(cur) {
   const e = !cur && OCR.approval_ended, link = n => OCR.pages.some(p => p.page === n) ? '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>' : 'PDF ' + n, ps = (e && e.pages) || [];
   return '<p class="cur-verdict"><b>Current Verdict:</b> ' + (e ? 'Not Reviewed. The approval' + (e.reviewer ? ' by ' + esc(e.reviewer) : '') + ' ended' + (e.when ? ' on ' + esc(fmtDay(e.when)) : '') + '.' : !cur && OCR.reset ? 'Not Reviewed: ' + esc(OCR.reset) + '.' : esc(verdictText(cur))) + '</p>' +
     (e ? '<div class="ctx" id="ocrEnded">' + esc(e.why) + (ps.length ? ' ' + (ps.length === 1 ? 'Page' : 'Pages') + ' to compare again: ' + ps.slice(0, 20).map(link).join(', ') + (ps.length > 20 ? ' <details class="ended-more"><summary>' + fmtN(ps.length - 20) + ' More Pages</summary>' + ps.slice(20).map(link).join(', ') + '</details>' : '.') : '') + '</div>' : '') +
+    '<p class="ocr-notice" id="ocrStale" role="alert" hidden></p>' +
+    ((OCR.missing || []).length ? '<p class="ocr-notice" id="ocrMissing"><b>Not complete yet:</b> ' + OCR.missing.map(esc).join(' ') + '</p>' : '') +
     (OCR.approval_note ? '<p class="ctx" id="ocrNote">' + esc(OCR.approval_note) + '</p>' : '') +
     (OCR.replaced_notice ? '<p class="ocr-notice" id="ocrReplacedNote">' + esc(OCR.replaced_notice.said) + ' <a href="#ocr-replaced" class="ocr-replaced-link">See the Replaced Words</a>. A new verdict removes this notice.</p>' : '');
 }
@@ -958,7 +978,7 @@ function renderOcr() {
     '<div class="field"><label for="ocrPagesIn">Pages (optional)</label><input type="text" id="ocrPagesIn" placeholder="ex. 381-386" aria-describedby="ocrPagesHelp"><div class="ctx" id="ocrPagesHelp">PDF page numbers and ranges the verdict covers.</div></div>' +
     (L.non_latin || DRAFTS().length ? '<div class="field"><label><input type="checkbox" id="ocrReads"> I can read ' + esc(readsLabel()) + '</label><div class="ctx">' +
       (L.non_latin ? 'These pages are in a non-Latin script: <b>Approved</b> needs this box.' : 'Approving an AI reading below needs this box.') + '</div></div>' : '') +
-    draftsBlock() + unplacedBlock() + removedBlock() +
+    '<div id="ocrLive">' + liveBlocks() + '</div>' +
     '<button type="submit" class="primary">' + (OCR_ONLY ? 'Finish OCR Review' : 'Record Verdict') + '</button></form><div id="ocrMsg" role="status" tabindex="-1"></div>' +
     '<details id="ocrPagesFold"' + (ocrPagesOpen ? ' open' : '') + '><summary>' + esc(tc('Pages (' + OCR.pages.length + ')')) + '</summary>' +
     (OCR.lang ? '' : '<p class="ctx">The text isn\'t marked with a language for screen readers: ' + esc(OCR.lang_why) + '.</p>') +
@@ -968,7 +988,7 @@ function renderOcr() {
   ocrBox.innerHTML = h;
   ocrFill(ocrBox);
   ocrBox.querySelectorAll('pre.ocrtext[data-page]').forEach(x => { if (ocrAsk(x.dataset.page)) textSeen.observe(x); });
-  ocrBox.querySelectorAll('details.removed').forEach(d => d.addEventListener('toggle', () => { const at = d.lastElementChild; if (d.open && !at.firstChild) at.innerHTML = removedBody(OCR.cjk_removed.find(r => r.page === Number(d.dataset.page))); }));
+  removedOpen(ocrBox);
   ocrBox.querySelectorAll('.ocr-replaced-link').forEach(a => a.addEventListener('click', e => { e.preventDefault(); toReplaced(); }));
   document.getElementById('ocrPagesFold').addEventListener('toggle', e => { ocrPagesOpen = e.target.open; });
   ocrBox.querySelectorAll('#ocrMarks .ocr-jump, #ocrFixed .ocr-jump, #ocrEnded .ocr-jump, .to-check .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
@@ -1091,6 +1111,7 @@ ocrBox.addEventListener('submit', async e => {
   if (!state.reviewer.trim()) return needName();
   if (!pick) return ocrSay('Choose a verdict first.', true);
   if (OCR_ONLY && ocrUnsavedStop()) return;
+  await settled();
   const miss = pick.value === 'approved' ? draftsMissing() : [];
   if (miss.length) {                                   // #227: named by page, then the first one's choices; the server asks the same
     ocrSay('Choose <b>Use This Reading</b> or <b>Leave It Out</b> for the AI reading of ' + miss.map(d => '<a href="#cjk-draft-' + draftKey(d) + '">PDF ' + d.page + '</a>').join(', ') + '.', true);

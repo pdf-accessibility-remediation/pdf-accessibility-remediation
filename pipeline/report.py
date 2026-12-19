@@ -354,7 +354,7 @@ record = {
               'han_only_pages': sorted({h['page'] for h in han_shown if isinstance(h.get('page'), int)}), 'empty_notes_removed': log.get('empty_notes_removed', []),
               'ocr_words': log.get('ocr_words'), **({'page_readings': log['page_readings']} if log.get('page_readings') else {}),
               **({'ocr_corrections': log['ocr_corrections']} if log.get('ocr_corrections') else {}),                    # #210: a person's, as spoken text
-              **{k: log[k] for k in ('tables_from_scans', 'text_pages') if log.get(k)},                                 # #227: what a person approved, done or refused
+              **{k: log[k] for k in ('tables_from_scans', 'text_pages', 'cjk_checked') if log.get(k)},                   # #227: what a person approved, done or refused
               **({'leftover_text': log['leftover_text']} if (log.get('leftover_text') or {}).get('tagged') or (log.get('leftover_text') or {}).get('left') else {}),   # #223
               **({'offpage': log['offpage']} if any((log.get('offpage') or {}).get(k) for k in ('artifacted', 'left', 'rejected', 'already')) else {}),
               **({'list_rule': log['list_rule']} if any((log.get('list_rule') or {}).get(k) for k in ('flattened', 'kept', 'skipped')) else {}),
@@ -659,7 +659,7 @@ def intake_rows():
         if n:
             v = (intake.get('review') or {}).get('ocr_text_approved')
             if isinstance(v, dict):                    # recorded on the review page or with review_ocr.py
-                good, text = G0.ocr_verdict_row(v)
+                good, text = G0.ocr_row(intake, record)
                 rows.append((G0.OCR_ROW, ok(good), text))
             elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: corrected after the approval
                 rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
@@ -668,7 +668,7 @@ def intake_rows():
     if not (o and o.get('pages_with_ocr_text')) and G0.ocr_layer_flagged(intake):   # the existing OCR layer needs the approval
         v = (intake.get('review') or {}).get('ocr_text_approved')
         if isinstance(v, dict):
-            good, text = G0.ocr_verdict_row(v)
+            good, text = G0.ocr_row(intake, record)
             rows.append((G0.OCR_ROW, ok(good), text))
         elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):
             rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
@@ -1282,7 +1282,7 @@ if prd_cjk:                                            # #119: the lines the AI 
     if counted: L += ['"Characters not in the page\'s text" counts the Chinese, Japanese and Korean characters of the AI\'s reading that the finished page doesn\'t hold: '
                       'a line the OCR has no line for, or characters that would have replaced something other than Chinese, Japanese or Korean. They are not attached.', '']
     L += ['| Page | Lines matched | OCR words changed | ' + ('Characters not in the page\'s text | ' if counted else '') + 'Examples (OCR → reading) |', '|---|---:|---:|' + ('---|' if counted else '') + '---|']
-    L += [f'| {pg(x["page"])} | ' + (f'{x.get("matched", 0)} of {x.get("lines", 0)}' + (' (draft for a person: not attached)' if x.get('draft') else
+    L += [f'| {pg(x["page"])} | ' + (f'{x.get("matched", 0)} of {x.get("lines", 0)}' + (' (approved by a person, but not attached: OCR found no words on the page)' if x.get('not_attached') else ' (draft for a person: not attached)' if x.get('draft') else
                                                                              ' (draft approved by a reader on the OCR approval: attached as spoken text)' if x.get('checked_draft') else ''))
           + f' | {x.get("changed", 0)} | ' + (not_placed(x) + ' | ' if counted else '') + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]) + more_words(x) + ' |' for x in prd_cjk]
     L.append('')

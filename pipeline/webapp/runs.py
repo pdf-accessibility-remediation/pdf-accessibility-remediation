@@ -562,7 +562,7 @@ def state(s, run, R, nm=None):
         'open': {'id': op[-1]['id'], 'label': S.label(op[-1]['id']), 'started': op[-1].get('started')} if op else None,
         'latest': {'id': done[-1]['id'], 'label': S.label(done[-1]['id'])} if done else None,
         'unapplied': unapplied(R, rec),
-        'ocr': ocr_state(R),
+        'ocr': ocr_state(R, rec),
         'manual': manual_strip(R, rec),
         'prune': prune_plan(R),
         'hand_edits': hand_edits(s, R, rec, al), 'no_model': no_ai,
@@ -1110,16 +1110,18 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
     return jobs.create(s['jobs'], 'pin', run, py + ['--pin'] + (['--pdf', pdf] if pdf else []), config.child_env(s), R=R, then=review, reuse_same=True,
                        what='Get the run ready (a free check), then ' + what[0].lower() + what[1:])
 
-def ocr_state(R):
-    """{needed, verdict, recorded, replaced} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run
+def ocr_state(R, rec=None):
+    """{needed, verdict, recorded, replaced, missing} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run
     page that its report is older than the verdict. None when the run has no intake. replaced (#227): the OCR words replaced after
-    the approval was given, {n, pages}, or None. The report says it in the approval's own line, so the panel only links to the list."""
+    the approval was given, {n, pages}, or None. The report says it in the approval's own line, so the panel only links to the list.
+    missing (#227): an AI reading a person chose is not in the PDF, so the verdict alone is not the whole answer; the pages are in "To-Do"."""
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     if not intake: return None
     from lib import glance; from review import ocr as O
     v = (intake.get('review') or {}).get('ocr_text_approved'); late = glance.ocr_replaced_notice(intake)
     return {'needed': O.needed(intake), 'verdict': v.get('verdict') if isinstance(v, dict) else None,
-            'recorded': v.get('recorded') if isinstance(v, dict) else None, 'replaced': late and {'n': late['n'], 'pages': late['pages']}}
+            'recorded': v.get('recorded') if isinstance(v, dict) else None, 'replaced': late and {'n': late['n'], 'pages': late['pages']},
+            'missing': bool(rec and glance.readings_missing(intake, rec))}
 
 def start_ocr(s, run, R, port, app_pid=None):
     """Queue Review OCR Text: the OCR-only page (review_ocr.py --serve), which waits on a person, so it is not counted in

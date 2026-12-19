@@ -331,7 +331,7 @@ function actions(s) {
   h += '</div>';
   if (s.ocr && s.ocr.needed)                                     // the OCR text verdict, on its own (no work-order session)
     h += '<div class="pp-row"><button type="button" id="pp-ocr" data-act="ocr">Review OCR Text</button>' +
-         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + '</span>' +
+         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + (s.ocr.missing ? '. A chosen AI reading is not in this PDF: see "To-Do".' : '') + '</span>' +
          (s.ocr.replaced ? '<button type="button" id="pp-ocr-replaced" data-act="ocr" data-part="' + REPLACED + '">See the Replaced OCR Words</button>' : '') + '</div>';      // #227: opens the same page, at the list
   if (!s.pinned && !noReview) h += '<p class="pp-note">"Review Again" first checks this run again (free, a minute or more).</p>';
   return h;
@@ -1185,6 +1185,19 @@ function appSentence(key, orig, all) {
       const where = o === review ? 'the review page\'s "OCR Text" section' : 'its "OCR Text" section';
       return key === 'ocr:review' ? 'Select ' + q(o) + ' under "Run Actions", compare the OCR text with the scan, and record a verdict in ' + where + '.'
         : 'A person who reads the language selects ' + q(o) + ' under "Run Actions" and records the verdict in ' + where + '.';
+    }
+    // #227 (38c): the pages and the reason are the standalone sentence's own words, so both always name the same ones
+    case 'ocr:finish': {
+      const m = /^To attach what was approved for (.+), open the review from /.exec(orig);
+      return m && review && 'To attach what was approved for ' + m[1] + ', select ' + q(review) + ' under "Run Actions", then "Finish Review" on the review page.';
+    }
+    case 'ocr:apply': {
+      const m = /^To attach what was approved for (.+), open this book's run page /.exec(orig), a = shown('pp-apply', STEP_LABELS.apply);
+      return m && a && 'To attach what was approved for ' + m[1] + ', select ' + q(a) + ' under "Run Actions".';
+    }
+    case 'ocr:leave': {
+      const m = /^(The approved AI reading of .+ can't be attached, because .+\.) In the review page's "OCR Text" section, (choose .+)$/.exec(orig), o = shown('pp-ocr', STEP_LABELS.ocr) || review;
+      return m && o && m[1] + ' Select ' + q(o) + ' under "Run Actions". In ' + (o === review ? 'the review page\'s' : 'its') + ' "OCR Text" section, ' + m[2];
     }
     case 'lang:review': return review && 'Select ' + q(review) + ' under "Run Actions", then decide the word forms in the review page\'s "Languages" section.';
     case 'safety:untagged': {

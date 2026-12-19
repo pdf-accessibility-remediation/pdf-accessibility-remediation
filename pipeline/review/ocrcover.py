@@ -101,8 +101,9 @@ def current_order(R, rec):
         return wo or rec.get('workorder') or {}, digest
     return core.load(os.path.join(R, 'workorder.json')) or ai or {}, digest
 
-def covers(R, intake, rec, saw=False):
-    """What an approval given now is given for. saw: the person had the list of replaced words on the page (a verdict from a terminal hasn't)."""
+def covers(R, intake, rec, shown=None):
+    """What an approval given now is given for. shown: the list of replaced words the person had on the page (review/ocr.py replaced_list), proved by the
+    mark the page sent; None without one (a verdict from a terminal), and then no list is said to have been shown."""
     from . import ocr as O
     wo, digest = current_order(R, rec)
     out = {'input': file_sha(os.path.join(R, '_intake', 'intake.pdf')) or (wo.get('source') or {}).get('sha256'), 'code': code_sha(), **inputs(wo, intake, digest)}
@@ -110,8 +111,7 @@ def covers(R, intake, rec, saw=False):
     if pdf: out['result'] = file_sha(pdf)
     ok = {p: [x['sha256'] for x in xs] for p, xs in ((intake.get('review') or {}).get(READ_OK) or {}).items() if xs}
     if ok: out['drafts'] = ok
-    shown = O.replaced_list(R, intake, rec, wo) if saw else {'from': None}
-    out['replaced'] = {'from': shown['from'], 'pages': {str(r['page']): list_sha(r) for r in shown['rows']}} if shown['from'] else {'from': 'none', 'pages': {}}
+    out['replaced'] = {'from': shown['from'], 'pages': {str(r['page']): list_sha(r) for r in shown['rows']}} if shown and shown['from'] else {'from': 'none', 'pages': {}}
     return out
 
 def list_sha(r):
@@ -235,12 +235,13 @@ def _approved_reading(c, k, text):
     want = (c.get('drafts') or {}).get(k)
     return text is not None and (cjkocr.reading_sha(text) in want if isinstance(want, list) else text_sha(text) == want)
 
-def judge(v, pages, new, base, source, now, was, c, code, held=None):
+def judge(v, pages, new, base, source, now, was, c, code, held=None, bare=()):
     """([the pages whose text in `new` no one approved], [those whose text differs from `base` under the approval]). new, base, source:
     lib/ocrtext readers of the new PDF, the one the approval was given for, and the run's input. now: inputs() of the order just applied; was: of
     the order `base` was made from (None: base is the input); c: the approval's covers; held: the pages whose approved reading
-    apply.py says it attached (None: not known, then the page's own text decides)."""
-    ticked, out, under = {str(p) for p in v.get('cjk_drafts') or []} | set(c.get('drafts') or {}), [], []
+    apply.py says it attached (None: not known, then the page's own text decides); bare: those whose approved reading it had nowhere to attach
+    (no OCR words): the page's text is what it was, so no text was exchanged and the approval stands. lib/glance.py keeps the requirement open."""
+    ticked, out, under = ({str(p) for p in v.get('cjk_drafts') or []} | set(c.get('drafts') or {})) - {str(p) for p in bare}, [], []
     def mine(x, p, k):                                           # what order x attaches to page p
         text = source.page(p)['show']
         return {**{a: (x.get(a) or {}).get(k) for a in ('readings', 'corrections')}, **{w: s for w, s in (x.get('words') or {}).items() if w in text}}
@@ -290,13 +291,14 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
     def read(p): readers.append(ocrtext.Reader(p)); return readers[-1]
     x = {**inputs(wo, intake, digest), 'texts': {str(i['page']): i.get('text') for i in wo.get('page_readings') or [] if isinstance(i, dict) and isinstance(i.get('page'), int)}}
     held = None if log is None else {r['page'] for r in log.get('page_readings') or [] if isinstance(r, dict) and r.get('checked_draft')}
+    bare = {r['page'] for r in (log or {}).get('page_readings') or [] if isinstance(r, dict) and r.get('not_attached')}
     note = why = c = None; changed, under = [], []
     try:
         src, new = read(source), read(new_pdf)
         path, rec, c = base_of(R, v)
         if path:
             was = {**inputs(rec.get('workorder') or {}, None, digest), 'corrections': {str(p): s[:16] for p, s in O.attached(rec).items() if s}} if rec else None   # corrections it holds, not those saved since
-            (changed, under), why = judge(v, pages, new, read(path), src, x, was, c, code, held), 'changed'
+            (changed, under), why = judge(v, pages, new, read(path), src, x, was, c, code, held, bare), 'changed'
         else:                                                          # its PDF isn't known, or is gone
             cur = core.load(os.path.join(R, 'record.json')); p = _result(R, cur) or source; why = 'unknown'
             if os.path.exists(p) and os.path.samefile(p, new_pdf): p = source            # the same run made again in its folder: the earlier result is gone

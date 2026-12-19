@@ -57,7 +57,7 @@ def test_a_list_cut_in_an_older_result_says_how_many_are_missing(tmp_path):
     assert '259 more words are not listed here' in body and '1 more word is not listed here' in one and 'a kind not known yet' in one
 
 def test_nothing_is_shown_without_the_new_keys(tmp_path):
-    none, empty, line = run(OCR(), ['removedBlock()', "(OCR.cjk_removed = [], removedBlock())", 'verdictLine(null)'], tmp_path); assert none == empty == '' and line == '<p class="cur-verdict"><b>Current Verdict:</b> Not Reviewed</p>'
+    none, empty, line = run(OCR(), ['removedBlock()', "(OCR.cjk_removed = [], removedBlock())", 'verdictLine(null)'], tmp_path); assert none == empty == '' and line == '<p class="cur-verdict"><b>Current Verdict:</b> Not Reviewed</p><p class="ocr-notice" id="ocrStale" role="alert" hidden></p>'      # the second one stays hidden until another window records something
 
 def test_an_approval_ended_by_new_text_says_so_once_and_links_the_pages(tmp_path):
     e = {'when': '2026-12-18T10:00:00', 'reviewer': 'A <Tester>', 'pages': [12, 14], 'why': 'Other text was attached.'}
@@ -77,7 +77,7 @@ def test_a_finished_run_asks_for_the_text_of_the_pages_that_came_with_it_too(tmp
     assert (before, done, after, other) == (False, True, False, True) and PAGE.count('if (ocrAsk(') == 2 and 'OCR_TEXT[x.dataset.page] == null' not in PAGE
 
 def test_the_new_blocks_offer_no_choice_and_send_nothing():
-    assert not any(w in PART + FIN for w in ('<input', '<button', 'fetch(', 'persist(', 'cjk-draft-ok')) and 'verdictLine(cur) +' in PAGE and 'draftsBlock() + unplacedBlock() + removedBlock() +' in PAGE
+    assert not any(w in PART + FIN for w in ('<input', '<button', 'fetch(', 'persist(', 'cjk-draft-ok')) and 'verdictLine(cur) +' in PAGE and 'draftsBlock() + unplacedBlock() + removedBlock();' in PAGE and PAGE.count('liveBlocks()') == 4
 
 def test_the_page_says_that_a_lost_minus_sign_is_never_marked():
     assert '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.' in PAGE

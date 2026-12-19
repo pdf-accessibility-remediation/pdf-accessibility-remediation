@@ -34,7 +34,7 @@ def ended(b, pages, why='changed'):
     assert b.rec['glance']['ready'] is not True and re.search(r'pproved by Kim on [^<]*, but [^<]* a new approval', open(os.path.join(b.R, 'review.html'), encoding='utf-8').read())
     sec = O.section(b.R); e = sec['approval_ended']
     assert sec['current'] is None and sec['reset'] == words and e['pages'] == pages and e['reviewer'] == 'Kim' and e['why'].endswith('a new approval.')
-    assert W.ocr_state(b.R) == {'needed': True, 'verdict': None, 'recorded': None, 'replaced': None} and S.ocr_info(b.R, b.rec)['current'] is None      # the app's run page and the review page's banner
+    assert W.ocr_state(b.R) == {'needed': True, 'verdict': None, 'recorded': None, 'replaced': None, 'missing': False} and S.ocr_info(b.R, b.rec)['current'] is None      # the app's run page and the review page's banner
     assert 'approved by Kim' not in open(os.path.join(b.R, '_intake', 'intake.md'), encoding='utf-8').read()
     return r
 

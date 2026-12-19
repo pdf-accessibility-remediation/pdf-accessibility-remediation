@@ -167,7 +167,8 @@ def draft_cards(R, intake, rec, wo=None):
     """#227: the draft readings a person decides about, each by its exact wording: [{page, sha256, reading, share, attached, newer, corrected,
     approved, left}]. One attached to the current PDF is its own entry; a reading changed since on its card in the review (wo: the order as decided
     now) is another, not attached yet (newer). approved / left: who chose so for this wording, and when. corrected: a person's correction takes
-    this page's place, so there is nothing to choose."""
+    this page's place, so there is nothing to choose. stuck: why this wording can't be attached (lib/glance.py reading_stuck), so that it can only
+    be left out, or None."""
     wo = wo if wo is not None else ocrcover.current_order(R, rec)[0]
     rv = ocrcover.recover(R, json.loads(json.dumps((intake or {}).get('review') or {}))); fixed = {c['page'] for c in corrections({'review': rv})}
     now = {x['page']: x.get('text') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk' and isinstance(x.get('page'), int)}
@@ -177,9 +178,11 @@ def draft_cards(R, intake, rec, wo=None):
     out = []
     for d in cjk_drafts(rec):
         p, cur = d['page'], now.get(d['page']); changed = bool(cur) and cur != d['reading']
-        for e in ([] if changed and not d['attached'] else [d]) + ([{**d, 'reading': cur, 'attached': False, 'newer': True}] if changed else []):
+        gone = changed and not d['attached'] and not said(G.READ_OK, p, cjkocr.reading_sha(d['reading']))      # a reading changed since that no one chose: nothing to take back
+        for e in ([] if gone else [d]) + ([{**d, 'reading': cur, 'attached': False, 'newer': True}] if changed else []):
             s = cjkocr.reading_sha(e['reading'])
-            out.append({**e, 'sha256': s, 'newer': bool(e.get('newer')), 'corrected': p in fixed, 'approved': said(G.READ_OK, p, s), 'left': said(G.READ_LEFT, p, s)})
+            out.append({**e, 'sha256': s, 'newer': bool(e.get('newer')), 'corrected': p in fixed, 'approved': said(G.READ_OK, p, s), 'left': said(G.READ_LEFT, p, s),
+                        'stuck': None if e['attached'] else G.reading_stuck(rec, p, s)})
     return out
 
 def replaced_list(R, intake, rec, wo=None):
@@ -201,11 +204,27 @@ def replaced_list(R, intake, rec, wo=None):
     ok = {p for p, s in was.items() if now.get(p) == s and p not in fixed}
     return {'from': 'preview', 'rows': [r for r in cjk_removed({'apply': dr, 'workorder': ai}) if str(r['page']) in ok], 'other': sorted(int(p) for p in (set(was) | set(now)) - ok)}
 
-def state_token(intake, rec):
-    """What an open page showed, in short: the finished PDF, its attached draft readings and the corrections. A verdict from a page that shows
-    something else is refused."""
-    d = (rec or {}).get('document') or {}
-    return ocrcover.state_sha([d.get('output_sha256'), (rec or {}).get('written'), sorted(G.drafts_attached(rec).items()), [[c['page'], c['text']] for c in corrections(intake)]])[:16]
+def recorded_token(intake, rec):
+    """What is recorded about the OCR text, in short: the finished PDF, its attached draft readings, the corrections, the verdict or what ended
+    it, and every choice about an AI reading. It changes only when something is recorded, never with an open review's unfinished choices."""
+    d, rv = (rec or {}).get('document') or {}, (intake or {}).get('review') or {}
+    return ocrcover.state_sha([d.get('output_sha256'), (rec or {}).get('written'), sorted(G.drafts_attached(rec).items()), [[c['page'], c['text']] for c in corrections(intake)],
+                               *(rv.get(k) for k in ('ocr_text_approved', RESET, G.READ_OK, G.READ_LEFT))])[:16]
+
+def state_token(intake, rec, gone, cards):
+    """What an open page showed, in short: what is recorded (recorded_token), the list of replaced words (gone: replaced_list) with the pages it
+    says nothing about, and the wordings there were to choose from (cards: draft_cards). A verdict from a page that shows something else is refused."""
+    return recorded_token(intake, rec) + '-' + ocrcover.state_sha([gone['from'], [[r['page'], ocrcover.list_sha(r)] for r in gone['rows']], gone['other'],
+                                                                  [[c['page'], c['sha256'], c['attached']] for c in cards]])[:16]
+
+def live(R, intake=None, rec=None, wo=None):
+    """#227: the parts of the section that an open review's choices change, all read at one moment, with the mark a verdict sends back (`state`) and
+    the part of it that only a recording changes (`recorded`). The page takes them after each of its own saves, so that the list it shows and its
+    mark always belong together. Another tab's page never gets them: its `recorded` or its list is an older one, and its verdict is refused."""
+    intake = intake or core.load(os.path.join(R, '_intake', 'intake.json')) or {}; rec = rec or core.load(os.path.join(R, 'record.json'))
+    wo = wo if wo is not None else ocrcover.current_order(R, rec)[0]; gone = replaced_list(R, intake, rec, wo); cards = draft_cards(R, intake, rec, wo) if rec else []
+    return {'cjk_removed': gone['rows'], 'cjk_removed_from': gone['from'], 'cjk_removed_other': gone['other'], 'cjk_drafts': cards,
+            'recorded': recorded_token(intake, rec), 'state': state_token(intake, rec, gone, cards)}
 
 USE, LEAVE = 'use', 'leave'
 CHOICES = {USE: 'Use This Reading', LEAVE: 'Leave It Out'}
@@ -224,6 +243,9 @@ def check_choices(fields, verdict, reads, cards):
         if p not in known: raise refusal(f'PDF {p}: not a CJK draft page of this run', f'PDF {p} has no AI reading to choose about. Reload the page.')
         hit = [k for k in cards if k['page'] == p and (k['sha256'].startswith(s) if len(s) >= 12 else not s and c == LEAVE and k['attached'])]
         if len(hit) != 1: raise refusal(f'PDF {p}: this is not the wording of its AI reading now (see --list-readings)', f'The AI reading of PDF {p} is not the one this page shows. Reload the page, then compare it again.')
+        if c == USE and hit[0]['stuck']:
+            raise refusal(f'PDF {p}: this reading can\'t be attached, because {hit[0]["stuck"]} (--leave-out {p}:{hit[0]["sha256"][:12]} takes back an earlier choice)',
+                          f'The AI reading of PDF {p} can\'t be attached, because {hit[0]["stuck"]}. Choose "{CHOICES[LEAVE]}".')
         if hit[0]['corrected']: raise refusal(f'PDF {p} has a correction, which takes the place of the AI reading', f'PDF {p} has a correction, which takes the place of the AI\'s reading. There is nothing to choose there.')
         if out.setdefault((p, hit[0]['sha256']), {'page': p, 'sha256': hit[0]['sha256'], 'choice': c, 'attached': hit[0]['attached']})['choice'] != c:
             raise refusal(f'PDF {p}: both choices were given for one reading', f'Choose one of the two for the AI reading of PDF {p}.')
@@ -364,12 +386,15 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
     record.json or None). Raises ValueError (the fields) or sessions.Refused (a lock).
     #227: with a reading to leave out that is in the PDF now, the text can't be approved yet: the choices are recorded, an approval
     ends, and what comes back is {left_out, used, reviewer, date} without a verdict. The next Finish takes the reading out.
-    fields['seen']: the state the page showed (state_token), refused when it is another now."""
+    fields['seen']: the state the page showed (state_token), refused when it is another now. Only such a verdict says which list of replaced
+    words the person had; one without it (a terminal) is recorded as given without the list."""
     R = os.path.abspath(R)
     def go(intake, rec):
-        if 'seen' in fields and fields['seen'] != state_token(intake, rec):
-            raise refusal('the OCR text changed since it was shown', 'The OCR text of this book changed since this page was loaded. Reload the page, then record the verdict again.')
-        v = check(fields, intake, n_pages_of(R, intake, rec) or 10 ** 6, date, draft_cards(R, intake, rec) if rec else ())
+        order = ocrcover.current_order(R, rec)[0]; gone = replaced_list(R, intake, rec, order); cards = draft_cards(R, intake, rec, order) if rec else []
+        if 'seen' in fields and fields['seen'] != state_token(intake, rec, gone, cards):
+            raise refusal('the OCR text, a choice or the list of replaced words changed since it was shown',
+                          'The OCR text of this book, a choice about it or the list of replaced words changed since this page was loaded. Nothing was recorded. Reload the page, then record the verdict again.')
+        v = check(fields, intake, n_pages_of(R, intake, rec) or 10 ** 6, date, cards)
         now = datetime.datetime.now().isoformat(timespec='seconds')
         v.update(via=via, **({'session': session} if session else {}), recorded=now)
         picks = v.pop('cjk_choices', []); rv = intake.setdefault('review', {}); ocrcover.recover(R, rv); save_choices(rv, picks, v, now)
@@ -379,7 +404,7 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
             why = G.ocr_reset_words(rv.get(RESET))
             _store(R, intake, rec, lambda r: None, say, (lambda rec: _md_row(R, rec, False, f'not reviewed: {why}', say)) if why else None, lambda r: mirror(intake, r))
             return {'left_out': out, 'used': v.get('cjk_drafts') or [], 'reviewer': v['reviewer'], 'date': v['date']}, rec
-        if v['verdict'] == APPROVED: v[ocrcover.COVERS] = ocrcover.covers(R, intake, rec, saw=via == 'page')     # #227: the text it is given for
+        if v['verdict'] == APPROVED: v[ocrcover.COVERS] = ocrcover.covers(R, intake, rec, shown=gone if 'seen' in fields else None)     # #227: the text it is given for, with the list the page showed (`seen` is its mark)
         else: ocrcover.close_readings(rv, None, 'verdict', now, ended_by=v['reviewer'])
         write(R, intake, rec, v, say)
         return v, rec
@@ -423,7 +448,7 @@ def write(R, intake, rec, v, say=print):
         if isinstance(old, dict): rv.setdefault('history', []).append(old)
         rv['ocr_text_approved'] = v; rv.pop('approved_by', None); rv.pop(RESET, None)   # a new verdict answers a reset (#215)
     def copy(r): r.setdefault('review', {}).pop('approved_by', None); mirror(intake, r)
-    _store(R, intake, rec, put, say, lambda rec: _md_row(R, rec, *ocr_verdict_row(v), say), copy)
+    _store(R, intake, rec, put, say, lambda rec: _md_row(R, rec, *G.ocr_row(intake, rec), say), copy)
 
 def _md_row(R, rec, good, words, say=print):
     """review.md's text with its OCR review row given (good, words), or None when the row is drawn from record.json
@@ -672,7 +697,6 @@ def section(R, digest=None, wo=None):
     mm = G.marks_missing(intake) if flagged else None           # #71: links only to affected pages the section lists
     linked = [p for p in mm['pages'] if p in pages] if mm else []
     marks = {'text': marks_words(mm, linked), 'pages': linked} if mm else None
-    order = ocrcover.current_order(R, rec)[0]; gone = replaced_list(R, intake, rec, order)      # #227: the readings as decided now
     done = attached(rec)                                       # #210: what the current result carries
     read = {x.get('page') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict)}
     left_out = set(G.corrections_waiting(intake, rec)[1]) if rec else set()   # the last apply left these out: corrected again
@@ -686,9 +710,8 @@ def section(R, digest=None, wo=None):
             'check': to_check(R, intake), 'languages': languages(intake, listed_pages(intake)), 'lang': lang, 'lang_why': lang_why,
             'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
             'approval_ended': approval_ended(intake), 'approval_note': f'This approval was {G.ocr_note_words(av)}.' if G.ocr_note_words(av) else None,                          # #227: review/ocrcover.py
-            'cjk_removed': gone['rows'], 'cjk_removed_from': gone['from'], 'cjk_removed_other': gone['other'],      # #227: the replaced words, from the result or the trial run
-            'replaced_notice': G.ocr_replaced_notice(intake), 'state': state_token(intake, rec),
-            'cjk_drafts': draft_cards(R, intake, rec, order) if rec else [],      # #119 4b: shown beside their page images, each with a choice (#227)
+            **live(R, intake, rec),                       # #227: the replaced words (from the result or the trial run), the readings to choose about (#119 4b), and their mark
+            'replaced_notice': G.ocr_replaced_notice(intake), 'missing': [m[0].upper() + m[1:] + '.' for m in G.readings_missing(intake, rec)] if rec else [],
             'cjk_unplaced': cjk_unplaced(rec),            # #227: readings attached in part, to look at: no approval
             'marks': marks,                               # #71: the estimate, and links to its pages
             'snapshots': snaps, 'finished': rec is not None, 'ship': ship_line(rec), 'verdicts': list(VERDICTS),

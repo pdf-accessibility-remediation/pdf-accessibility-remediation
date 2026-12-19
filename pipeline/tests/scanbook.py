@@ -62,8 +62,9 @@ class Book:
         """One choice as the review page sends it: for the exact wording shown."""
         d = next(d for d in b.cards if d['page'] == page and d['newer'] == newer); return {'page': page, 'sha256': d['sha256'], 'choice': choice}
     def verdict(b, v='approved', who='Kim', drafts=(), **k):
-        """A test action on invented text; never a person's approval of a book. drafts: pages whose shown reading is used, or choices (pick)."""
-        return O.record(b.R, {'verdict': v, 'reviewer': who, 'reason': 'compared with the scan', 'reads': ['Korean'] if v == 'approved' else [],
+        """A test action on invented text; never a person's approval of a book. drafts: pages whose shown reading is used, or choices (pick). Sent as a page
+        that was loaded just now sends it, with the mark of what it shows (seen: another mark)."""
+        return O.record(b.R, {'verdict': v, 'reviewer': who, 'reason': 'compared with the scan', 'reads': ['Korean'] if v == 'approved' else [], 'seen': O.live(b.R)['state'],
                               'cjk_readings': [b.pick(x) if isinstance(x, int) else x for x in drafts], **k}, via='page')[0]
     def card(b, has):
         """The open review's card of the page reading that holds these characters."""

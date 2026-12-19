@@ -85,8 +85,9 @@ def drafts_attached(record):
             if isinstance(x, dict) and x.get('checked_draft') and isinstance(x.get('page'), int)}
 def draft_state(intake, record):
     """Where the PDF on disk and the record of approved readings differ: {unconfirmed: pages whose attached reading no one approved in this
-    wording; leaving: attached, but a person chose to leave it out; waiting: approved, not in this PDF yet}."""
-    rv = (intake or {}).get('review') or {}; v = rv.get('ocr_text_approved') or {}; out = {'unconfirmed': [], 'leaving': [], 'waiting': []}
+    wording; leaving: attached, but a person chose to leave it out; waiting: approved, not in this PDF yet, and the next apply attaches it;
+    stuck: {page: why}, approved, and the last apply could not attach it, so another one would not either}."""
+    rv = (intake or {}).get('review') or {}; v = rv.get('ocr_text_approved') or {}; out = {'unconfirmed': [], 'leaving': [], 'waiting': [], 'stuck': {}}
     has = lambda k, p, s: any(x.get('sha256') == s for x in (rv.get(k) or {}).get(str(p)) or [] if isinstance(x, dict))
     fixed = {c.get('page') for c in rv.get('ocr_corrections') or [] if isinstance(c, dict)}      # a person's correction takes the reading's place: corrections_waiting says so
     on = {p: s for p, s in drafts_attached(record).items() if p not in fixed}; old = READ_OK not in rv and v.get('verdict') == 'approved' and v.get('reads')
@@ -94,8 +95,53 @@ def draft_state(intake, record):
         if has(READ_LEFT, p, s): out['leaving'].append(p)
         # a verdict from before the wording was kept counts only for the result it was given for: there the reading beside its box is this one
         elif not (has(READ_OK, p, s) or old and p in (v.get('cjk_drafts') or []) and str(v.get('recorded') or '') >= str((record or {}).get('written') or '~')): out['unconfirmed'].append(p)
-    out['waiting'] = sorted(int(p) for p, xs in (rv.get(READ_OK) or {}).items() if xs and int(p) not in on)
+    chosen = {int(p): {x.get('sha256') for x in xs if isinstance(x, dict)} for p, xs in (rv.get(READ_OK) or {}).items() if xs}
+    if old: chosen = {p: {on.get(p) or reading_now(record, p)} for p in v.get('cjk_drafts') or [] if isinstance(p, int)}      # pages alone: the reading this result was made with
+    for p, want in sorted(chosen.items()):
+        left = want - {on.get(p)}
+        if p in fixed or not left: continue
+        e, now = reading_entry(record, p), reading_now(record, p)
+        if now in left and e and not e.get('draft') and not e.get('checked_draft'): left.discard(now)      # its lines match the OCR's now: attached as any other page's reading
+        why = {s: reading_stuck(record, p, s) for s in left}
+        if any(w is None for w in why.values()): out['waiting'].append(p)
+        elif left: out['stuck'][p] = next(iter(why.values()))
     return out
+
+NO_OCR_WORDS, NOT_PLACED = 'OCR found no words on the page to attach it to', 'the last try to attach it did not work'
+def reading_entry(record, p):
+    """apply.py's log entry of page p's Chinese, Japanese or Korean reading, from the finished result's record; None without one."""
+    return next((x for x in ((record or {}).get('apply') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk' and x.get('page') == p), None)
+def reading_now(record, p):
+    """The fingerprint of the reading of page p that the finished result was made with; None without one."""
+    t = next((x.get('text') for x in ((record or {}).get('workorder') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk' and x.get('page') == p), None)
+    return cjkocr.reading_sha(t) if t else None
+def reading_stuck(record, p, sha):
+    """#227 (38c): why this exact reading of page p can't be attached, in words that follow "because"; None when nothing says so. The finished
+    result tells: a page on which apply.py found no OCR words has nothing to carry any reading, and a wording apply.py was given and left out
+    would be left out again."""
+    e = reading_entry(record, p)
+    if not e or not e.get('draft'): return None
+    if e.get('lines') == 0: return NO_OCR_WORDS
+    return NOT_PLACED if sha == reading_now(record, p) and f'{p}:{sha}' in (((record or {}).get('apply') or {}).get('cjk_checked') or []) else None
+
+def each_page(ps, labels=None):
+    """Every page by name, however many (pages_text gives a span from five on): a person has to find each of them."""
+    return ', '.join(pages_text([p], labels) for p in sorted(set(ps)))
+def readings_missing(intake, record, labels=None):
+    """#227: what OCR Text Approval waits for when a person chose an AI reading that the PDF doesn't hold: a list of sentences' parts, empty when
+    nothing is missing. A reading no one chose is never one of them."""
+    ds, out = draft_state(intake, record), []
+    if ds['waiting']:
+        one = len(ds['waiting']) == 1
+        out.append(f'{"an approved AI reading is" if one else "approved AI readings are"} not in this PDF yet: {each_page(ds["waiting"], labels)} (finish a review of this book to attach {"it" if one else "them"})')
+    for why in sorted(set(ds['stuck'].values())):
+        ps = [p for p, w in ds['stuck'].items() if w == why]
+        out.append(f'{"an approved AI reading" if len(ps) == 1 else "approved AI readings"} that could not be attached: {each_page(ps, labels)} ({why}: choose "Leave It Out" with a new verdict)')
+    return out
+def ocr_row(intake, record):
+    """(ok, text) of review.md's row for the recorded verdict, as ocr_verdict_row gives it, and not OK while a chosen reading is missing."""
+    good, text = ocr_verdict_row(intake['review']['ocr_text_approved']); miss = readings_missing(intake, record)
+    return good and not miss, text + ''.join(f'; {m}' for m in miss)
 
 RESET_KIND = {'text changed': 'other text attached', 'left out': 'an AI reading left out'}
 RESET_DONE = {'saved': 'saved', 'edited': 'changed', 'removed': 'removed'}
@@ -191,7 +237,8 @@ SAFETY = [('Every page looks the same as the original', 'pages look the same'),
 POINTER_ROWS = {'Nothing deferred by the executor'}        # a CHECK row that only points at a list counted separately
 SAFETY_VERA = 'no WCAG rule newly failing (veraPDF)'   # the sixth safety check of glance/0.4 (a finding from 0.5): dropped on read
 SHIP_LANG = 'Language tags'             # #118: the language step's tags, approved one by one (review 06, H2)
-SHIP_BASE = ('Work order approved on the review page', 'OCR text approved', 'Safety checks', SHIP_LANG)   # from the run; the rest from release/
+SHIP_OCR = 'OCR text approved'
+SHIP_BASE = ('Work order approved on the review page', SHIP_OCR, 'Safety checks', SHIP_LANG)   # from the run; the rest from release/
 SHIP_EVAL = 'Accessibility evaluation'
 # the names a person reads (the card, review.md, the page, the strip); the keys above stay as stored (decided 2026-10-31)
 SHIP_NAMES = {'Work order approved on the review page': 'Work Order Approval', 'OCR text approved': 'OCR Text Approval',
@@ -585,6 +632,9 @@ def with_release(g, record, release=None, cur=None):
         s = dict(s)
         if s['what'] == 'Safety checks': s['ok'], s['text'] = safety_line(five)
         if s['what'] == SHIP_LANG: s['ok'], s['text'] = language_line(record)          # always from the record as it is now
+        if s['what'] == SHIP_OCR and s['ok'] is True and record.get('intake'):          # #227: a glance stored before a missing reading held this line open
+            miss = readings_missing(record['intake'], record)
+            if miss: s['ok'], s['text'] = False, '; '.join([s['text'].split('; an approved AI reading is not in this PDF yet')[0]] + miss)
         ship.append(s)
     if SHIP_LANG not in [s['what'] for s in ship]:     # a glance stored before #118: the line from the record (Not Applicable without tags)
         ok_, txt_ = language_line(record)
@@ -695,7 +745,8 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                                                              '(choose "Use This Reading" or "Leave It Out" with a new verdict)'] if ds['unconfirmed'] else [])
                                                + ([f'an AI reading left out by a person, still in this PDF: {pages_text(ds["leaving"], labels)} '
                                                    '(finish a review of this book to take it out, then approve the text)'] if ds['leaving'] else []))
-        if ds['waiting'] and ocr_ok: ocr_txt += f'; an approved AI reading is not in this PDF yet: {pages_text(ds["waiting"], labels)} (finish a review of this book to attach it)'
+        miss = readings_missing(intake, record, labels)           # and one a person chose is held to: the PDF has to hold it, or the choice is taken back
+        if miss: ocr_ok, ocr_txt = False, '; '.join([ocr_txt] + miss)
     else:
         ocr_ok, ocr_txt = True, 'Not Applicable'        # no OCR text added, and no flagged OCR layer (Patrick, 2026-11-01)
     def ran(x): return isinstance(x, dict) and 'not_run' not in x and x.get('rules') is not None

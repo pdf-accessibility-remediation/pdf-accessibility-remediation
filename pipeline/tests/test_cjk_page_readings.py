@@ -172,7 +172,7 @@ def test_the_ocr_verdict_approves_draft_pages_only_with_i_read():
     from review import ocr as O
     intake = {'ocr': {'pages_with_ocr_text': [1, 2]}}
     base = {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'read against the scans', 'reads': ['Japanese']}
-    card = lambda p: {'page': p, 'sha256': cjkocr.reading_sha(f'reading {p}'), 'attached': False, 'newer': False, 'corrected': False}
+    card = lambda p: {'page': p, 'sha256': cjkocr.reading_sha(f'reading {p}'), 'attached': False, 'newer': False, 'corrected': False, 'stuck': None}
     use = lambda p: {'cjk_readings': [{'page': p, 'sha256': cjkocr.reading_sha(f'reading {p}'), 'choice': 'use'}]}
     v = O.check({**base, **use(2)}, intake, 10, '2026-11-22', drafts=[card(2), card(5)])
     assert v['cjk_drafts'] == [2] and [x['page'] for x in v['cjk_choices']] == [2]

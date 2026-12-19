@@ -60,7 +60,10 @@ the measurements behind it showed.
      line's other words a single space.
    - Wording changed after its approval is not attached. The page stays a draft, and review.md lists it under "Changed AI
      readings waiting for approval".
-   - A verdict recorded after Finish is attached by the next Review Again and Finish.
+   - A verdict recorded after Finish is attached by the next Review Again and Finish. Until the PDF holds a chosen reading,
+     "OCR Text Approval" stays open and names the page ([OCR review](review-ocr.md)).
+   - On a page where OCR found no words there is nothing to attach a reading to. It can't be chosen, and a choice recorded
+     earlier is listed in review.md under "Approved AI readings that could not be attached", with "Leave It Out" as the step.
 8. **Parts of a reading that were not placed are counted and listed** (#227, `cjkocr.unplaced`). A page can pass step 5 and
    still lose part of its reading: a line the OCR has no line for, characters a word kept out (step 3: "首都3" read "首部"), or
    the second half of a line the AI broke in two. Lines of plain English can also match by chance, so that nothing of the

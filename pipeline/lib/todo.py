@@ -15,6 +15,11 @@ STANDALONE = {
     'wo:review': 'Review the AI\'s decisions from this book\'s run page, then select "Finish Review".',
     'ocr:review': 'Compare the OCR text with the scan, then record a verdict in the review page\'s "OCR Text" section.',
     'ocr:reader': 'A person who reads the language records the verdict in the review page\'s "OCR Text" section.',
+    # #227 (38c): the text is approved, or its choices are made, and the PDF still has to hold them
+    'ocr:finish': 'To attach what was approved for {pages}, open the review from this book\'s run page, then select "Finish Review".',
+    'ocr:apply': 'To attach what was approved for {pages}, open this book\'s run page in the app and select "Apply Session {n}".',
+    'ocr:leave': ('The approved AI reading of {pages} can\'t be attached, because {why}. In the review page\'s "OCR Text" section, choose '
+                  '"Leave It Out" for {it}, then record "Approved".'),
     'lang:review': 'Decide the word forms in the review page\'s "Languages" section.',
     'lang:notdone': 'This requires a new run with the language step turned on. Its word forms are then decided on the review page.',
     'eval:do': ('On the final version, record PAC 2026 and the screen-reader test on this book\'s evaluation page. Their results '
@@ -47,13 +52,29 @@ def key_of(s, record):
         if pend.get('status') == 'finished' and str(pend.get('session') or '').isdigit(): return 'wo:apply', int(pend['session'])
         return 'wo:review', None
     if name == 'OCR Text Approval':
-        return ('ocr:reader' if value == 'Waiting for a Language Reader' else 'ocr:review'), None
+        if value == 'Waiting for a Language Reader': return 'ocr:reader', None
+        key = ocr_missing(record)[0]
+        if key == 'ocr:finish' and pend.get('status') == 'finished' and str(pend.get('session') or '').isdigit(): return 'ocr:apply', int(pend['session'])
+        return key or 'ocr:review', None
     if name == 'Language Tags':
         return {'Not Reviewed': 'lang:review', 'Not Done': 'lang:notdone'}.get(value), None
     if name == 'Accessibility Evaluation': return 'eval:do', None
     if name == 'Safety Checks':                         # #223 A4: glance.safety_line's three values
         return {'Failed': 'safety:damage', 'Not Met': 'safety:untagged', 'Not Checked': 'safety:notchecked'}.get(value), None
     return None, None
+
+def ocr_missing(record, labels=None):
+    """(key, the step's words) when the OCR text is approved and something a person chose is not in the PDF: an AI reading that can't be attached
+    comes first (only a person can settle it), then what the next Finish attaches. (None, {}) when a verdict is needed first."""
+    it = record.get('intake') or {}; v = (it.get('review') or {}).get('ocr_text_approved')
+    if not isinstance(v, dict) or v.get('verdict') != 'approved': return None, {}
+    ds = G.draft_state(it, record); waiting, left_out = G.corrections_waiting(it, record)
+    if ds['unconfirmed'] or ds['leaving'] or left_out: return None, {}
+    if ds['stuck']:
+        why = sorted(set(ds['stuck'].values()))[0]; ps = [p for p, w in ds['stuck'].items() if w == why]
+        return 'ocr:leave', {'pages': G.each_page(ps, labels), 'why': why, 'it': 'it' if len(ps) == 1 else 'each of them'}
+    ps = sorted(set(ds['waiting']) | set(waiting))
+    return ('ocr:finish', {'pages': G.each_page(ps, labels)}) if ps else (None, {})
 
 def untagged_what(record):
     """What the input leaves untagged, for "Tag the listed …": "text", "image(s)", "content", or two of them."""
@@ -114,6 +135,7 @@ def steps(g, record, labels=None):
         if key == 'safety:untagged':
             what = untagged_what(record)
             step['fill'] = {'what': what, 'it': 'them' if what.endswith('images') or ' and ' in what else 'it'}   # review 06 R3
+        elif key in ('ocr:finish', 'ocr:apply', 'ocr:leave'): step['fill'] = ocr_missing(record, labels)[1]
         elif key == 'safety:damage':
             changed, ps = damage(g, record, labels)
             step['fill'], step['pages'] = {'changed': changed}, ps

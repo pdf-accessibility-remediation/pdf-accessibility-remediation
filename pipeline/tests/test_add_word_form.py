@@ -782,7 +782,7 @@ const document = {getElementById: id => els[id]};
 const DATA = {mode: ''' + json.dumps('ocr' if ocr else 'review') + r'''}, OCR_ONLY = DATA.mode === 'ocr', LANGS = {total: ''' + str(langs) + r''', groups: [], names: []};
 const state = {saved_at: 'x'}; let finished = false, boxes = 0;
 const post = async () => [''' + json.dumps(status) + ', ' + json.dumps(body) + r'''];
-const gotCheck = () => {}, refreshMoves = () => {}, draftsNew = () => {}, boxesLoad = () => { boxes++; };
+const gotCheck = () => {}, refreshMoves = () => {}, ocrLive = () => {}, OCR = null, boxesLoad = () => { boxes++; };
 ''' + p[a:b] + r'''
 saveNow().then(() => (typeof print === 'function' ? print : console.log)(JSON.stringify({alert: els.saveAlert.textContent, state: els.saveState.textContent, boxes})));
 '''

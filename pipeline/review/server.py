@@ -444,7 +444,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if not ocr_only: data['language_list'] = core.languages()     # the document-language card's list (data['languages'] is the Languages section's)
     ocr_wo = wo if ocr_only else ai
     def ocr_section(): return O.section(run_dir, digest, ocr_wo)
-    has_drafts = not ocr_only and bool(O.cjk_drafts(core.load(os.path.join(run_dir, 'record.json'))))      # #227: fixed while the page is open
+    has_cjk = not ocr_only and any(isinstance(x, dict) and x.get('kind') == 'cjk' for x in (ai or {}).get('page_readings') or [])      # #227: fixed while the page is open
     intake = core.load(os.path.join(run_dir, '_intake', 'intake.json')) or {}
     original = (intake.get('original') or {}).get('file')
     if original: data['book'] = original                # the book's own file name, not intake.pdf (the copy the decisions were made on)
@@ -815,10 +815,10 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'Finish has started: nothing more is kept.'})
                     wrote = keep()
+                    now = {'ocr_live': O.live(run_dir)} if wrote and has_cjk else {}      # #227: the readings and the replaced words as this save left them, with their mark; a draft older than the one on disk gets none
                 wo = build()[0]
                 probs, gaps = checked()                          # each card's problems and the gaps still open, for the line beside Finish
-                cards = {'cjk_drafts': O.draft_cards(run_dir, core.load(os.path.join(run_dir, '_intake', 'intake.json')), core.load(os.path.join(run_dir, 'record.json')), wo)} if has_drafts else {}   # #227: a reading changed on its card is a wording of its own there
-                return self.send(200, {'kept': wrote, **({} if wrote else {'older': True}), 'problems': probs, 'gaps': gaps, **cards,   # older: a newer draft is on disk
+                return self.send(200, {'kept': wrote, **({} if wrote else {'older': True}), 'problems': probs, 'gaps': gaps, **now,   # older: a newer draft is on disk
                                        'move_previews': core.move_previews(data, decisions, additions, wo)})   # each move card's preview
             if self.path == '/draft':                       # Build a Draft PDF: kept as /keep does, then built in the background
                 with write_lock:

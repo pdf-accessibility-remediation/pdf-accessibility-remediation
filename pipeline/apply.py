@@ -4514,8 +4514,9 @@ def cjk_page_reading(it, page):
     draft, sha = not lines or share < cjkocr.MATCH_MIN, cjkocr.reading_sha(it['text'])
     if lines and draft and sha in CJK_CHECKED.get(it['page'], ()):
         return {**r, 'reading_sha256': sha, **cjk_checked_draft(it, page, cand, conts, lines, st), 'reading_chars': len(cjkocr.letters(it['text'])), 'unplaced': 0}   # the whole reading is attached
-    if draft:                                            # other_wording: a reading of this page is approved, but not this one
-        return {**r, 'draft': True, **({'other_wording': True} if CJK_CHECKED.get(it['page']) else {}), 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(dict(enumerate(texts)))}
+    if draft:                                            # other_wording: a reading of this page is approved, but not this one; not_attached: this one is, and the page has nothing to carry it
+        ok_ = CJK_CHECKED.get(it['page']) or ()
+        return {**r, 'draft': True, **({'reading_sha256': sha, 'not_attached': 'no OCR words'} if sha in ok_ else {'other_wording': True} if ok_ else {}), 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(dict(enumerate(texts)))}
     wrap = collections.defaultdict(dict); changes, at, n_chars, skipped_latin, kept_mixed = [], [], 0, 0, []
     for li, reading in read.items():
         L = lines[li]; words = [cand[ci][2] for ci in L]
@@ -4730,7 +4731,13 @@ def op_page_readings(spec):
             log['deferred'].append({'what': f'Changed AI readings waiting for approval ({len(other)} page{"" if len(other) == 1 else "s"})',
                                     'why': 'the wording of this reading changed after a person approved it, so it is not attached: a person who reads '
                                            'the language approves the new wording in the review page\'s "OCR Text" section', 'pages': other})
-
+        bare = [r['page'] for r in drafts if r.get('not_attached')]
+        if bare:                                         # #227 (38c): the approved wording itself, with no OCR word on the page to carry it
+            log['deferred'].append({'what': f'Approved AI readings that could not be attached ({len(bare)} page{"" if len(bare) == 1 else "s"})',
+                                    'why': 'OCR found no words on this page, so there is nothing to attach the approved reading to, and another try gives the same '
+                                           'result: choose "Leave It Out" in the review page\'s "OCR Text" section. A screen reader doesn\'t read this page\'s '
+                                           'text until a person adds it to the PDF', 'pages': bare})
+    if CJK_CHECKED: log['cjk_checked'] = sorted((f'{p}:{s}' for p, ss in CJK_CHECKED.items() for s in ss), key=lambda x: (int(x.split(':')[0]), x))   # #227: the approved wordings this apply was given
 # ================================================================== always: an invisible OCR text layer whose font defines no glyphs
 OCR_FONT_NAMES = {'HiddenHorzOCR', 'HiddenVertOCR', 'GlyphLessFont'}
 def _font_name(f): return fontname.short(f)
