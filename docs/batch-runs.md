@@ -150,11 +150,11 @@ The file given to `REPLY=` comes in one of three forms. Each is known by what it
 |---|---|
 | The AI's text (`reply.txt`) | Not JSON as a whole: the work order stands in a ```` ```json ```` block |
 | The API's response (`response.json`) | `choices` |
-| A work order as plain JSON (a run's `workorder.json` or `workorder.ai.json`) | Its own `schema`, `workorder/…` |
+| A work order as plain JSON (`workorder.json` or `workorder.ai.json` of a run that stopped, or the `workorder` of a finished run's `record.json`, saved as a file of its own) | Its own `schema`, `workorder/…` |
 
 All three go through the same checks, and what doesn't fit the PDF is left out and listed. No request is made. For a plain work order:
 - **Who decided it** comes from a record beside the file, else from its own `decided_by`. With neither, `review.md` says that the model and the prompt are not recorded. Today's settings are never named in their place. `run.saved_form` is `work order`.
-- **The PDF it was made for** is checked when the file names one, in `source.sha256`: another PDF's work order is refused. A file that names none is accepted, since older ones don't, and is never treated as checked. `run.saved_source` is then `not named` (otherwise `this PDF`), `review.md` and the dashboard say it, and the run's own `workorder.json` carries `named_by_saved_file: false`, so using that file again gives the same result.
+- **The PDF it was made for** is checked when the file names one, in `source.sha256`: another PDF's work order is refused. A file that names none is accepted, since older ones don't, and is never treated as checked. `run.saved_source` is then `not named` (otherwise `this PDF`), `review.md` and the dashboard say it, and the `source` of the run's own work order carries `named_by_saved_file: false` (`record.json`'s `workorder`, and `workorder.json` while the run isn't finished), so using that work order again gives the same result.
 - **Page readings and language tags** in it are left out and listed: later steps added them, and they have saved files of their own (`PAGES_REPLY=`, `LANG_REPLY=`).
 
 The run stops, with the reason and before anything is decided, when the file holds an error from OpenRouter, names neither `choices` nor a work order's `schema`, names both, gives a key twice, was made for another PDF, or holds a person's review decisions (use that run's `workorder.ai.json`).

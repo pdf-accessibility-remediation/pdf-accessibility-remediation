@@ -368,7 +368,7 @@ Only when the run made figure requests ("Figure requests" in [Files](files.md)).
 | `earlier_attempts` entries with `pass` and `stopped` | The requests of a run that was stopped while its figure requests were being sent (see [earlier_attempts](#earlier_attempts)) |
 | `run.own_reply` | `true` when the saved reply was this folder's own paid `response.json`, read again (see [run.own_reply](#runown_reply)) |
 | `run.saved_form` | `work order` when the saved reply was a work order as plain JSON (see [Saved replies](batch-runs.md#saved-replies)); absent otherwise |
-| `run.saved_source` | Only with `run.saved_form`: `this PDF` when that work order named this PDF (`source.sha256`), `not named` when it named none, so nothing could be checked. `workorder.json`'s `source` then has `named_by_saved_file: false` |
+| `run.saved_source` | Only with `run.saved_form`: `this PDF` when that work order named this PDF (`source.sha256`), `not named` when it named none, so nothing could be checked. The record's `workorder.source` then has `named_by_saved_file: false` |
 
 #### run.passes
 
