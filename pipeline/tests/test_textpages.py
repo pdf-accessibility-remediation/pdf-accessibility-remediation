@@ -36,7 +36,23 @@ def test_the_second_look_and_the_hash(tmp_path):
 
 def test_words_under_a_figure_or_untagged_are_not_reached():
     w = lambda m: [0, 0, 1, 1, 'word', m]
-    assert tp.reached([w({(0, 1)}), w({(0, 2), (0, 3)}), w({(0, 3), (0, 4)}), w(set()), w({(7, 1)})], {(0, 1), (0, 2), (0, 3)}) == (2, 5)
+    assert tp.reached([w({(0, 1)}), w({(0, 2), (0, 3)}), w({(0, 3), (0, 4)}), w(set()), w({(7, 1)})], {(0, 1), (0, 2), (0, 3)}) == (2, 5, 0)
+
+def page(*lines): return [[60 + 40 * i, 100 + 14 * j, 90 + 40 * i, 110 + 14 * j, t, {(0, 100 * j + i)}] for j, line in enumerate(lines) for i, t in enumerate(line.split())]
+PROSE = ['The keeper counted the boats', 'again when the rain had gone'] * 8
+
+def test_a_page_of_formulas_is_not_offered_as_text(tmp_path):
+    """Formulas go to a person: read out as a row of letters, they say nothing."""
+    for two in (['q = m + 3 k', 'k = 4 r'], ['Rate = 2 x q = 7', "where b 1 = 'c"], ['u ≥ v', 'sum t=9 w']):
+        W = page(*PROSE, *two); told = {m for w in W for m in w[5]}; got = tp.reached(W, told); assert got == (len(W), len(W), 2), two
+        r = offers(tmp_path, [fig(1), fig(2)], {1: got, 2: tp.reached(page(*PROSE), told)}); assert [o['page'] for o in r['offers']] == [2] and r['not_offered'][0]['why'] == 'some of its lines look like formulas'
+
+@pytest.mark.parametrize('lines', [['Boats (n = 14) Nets (n = 9)', 'and the rest (r = .44) did not', 'Baskets (N = 7) (N = 31)'], ['1 basket = 6 melons', '1 cart = 40 baskets'], ['reeds of 2n = 52 grew there', 'later 2n = 64'], ['Tau = -.31', 'Tau = .27'], ['x = not counted'], ['A B C', 'a + b']])
+def test_numbers_of_cases_units_and_one_note_are_no_formulas(lines): assert tp.formula_lines(page(*PROSE, *lines)) < tp.FORMULA_LINES
+
+def test_the_count_changes_nothing_in_an_offer(tmp_path):
+    """An offer, and so its hash, is the same as before the formula lines were counted."""
+    (a,), (b,) = (offers(tmp_path, [fig(1)], {1: t})['offers'] for t in ((200, 200), (200, 200, 1))); assert a == b
 
 def audit(path, out):
     r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), path, out], env={**os.environ, 'VERAPDF': 'off'}, capture_output=True, text=True); assert r.returncode == 0, r.stderr[-900:]

@@ -710,6 +710,8 @@ Some page scans are tagged as one picture although only text is printed on them.
 shows these pages small, none selected. "Open the Whole Page" under each one opens it large in a new tab, where handwriting, formulas
 and small drawings can be seen. The person selects the pages that hold only text, one by one, then "Treat Selected Pages as Text",
 and confirms once for the pages named there. No button selects all of them. Each page can be taken back with "Keep as a Picture".
+A page on which two or more lines look like formulas isn't offered and stays a picture: formulas go to a person. A single or badly
+read formula isn't noticed this way, so each page still has to be looked at.
 
 The page looks the same afterwards. Its picture tag is taken out, so it requires no description, and a screen reader reads only its
 words. Keep a page as a picture when it holds a drawing, a map, a formula or handwriting: nothing on it but the text will be read.
