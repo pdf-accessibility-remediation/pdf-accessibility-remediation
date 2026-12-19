@@ -646,7 +646,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 except Exception: return self.send(500, {'error': 'The places could not be listed.'})
             if path in text_urls:                      # the OCR text of a page the section can show; any other number: 404
                 n = text_urls[path]
-                try: return self.send(200, {'page': n, 'text': page_text(n), 'flow': page_text.flow(n)})   # flow: the editor's text, in drawing order (#210)
+                try:
+                    done_ = O.finished_text(run_dir, n)          # #227: the page's text in the finished PDF, only when it isn't the text OCR left
+                    return self.send(200, {'page': n, 'text': page_text(n), 'flow': page_text.flow(n), **({'finished': done_} if done_ is not None else {})})   # flow: the editor's text, in drawing order (#210)
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
             if path in whole_urls: return self.send(200, whole_page(whole_urls[path]), 'text/html; charset=utf-8')
             if path in page_urls or path in word_urls or path in large_urls:

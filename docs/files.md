@@ -71,6 +71,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `app.py` | The app: one start command, then a run's page in the browser with buttons that run `review_workorder.py`'s own commands as queued jobs. See [The app](app.md) |
 | `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
+| `review/ocrcover.py` | Which text an approval of the OCR text was given for, and whether the finished PDF still holds it (#227, see [The text an approval covers](review-ocr.md#the-text-an-approval-covers)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
 | `review/clear.py` | "Clear This PDF's Files" for a shipped PDF: the gate, the PDFs and images it deletes, `release/cleared.json` ([Accessibility evaluation and release](shipping.md#clearing-a-shipped-pdf)) |
@@ -341,6 +342,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/auditrows.py` | What the audit marked for a person, as check rows and `review.md` lines (#227) |
 | `lib/intakerows.py` | What intake found about the OCR text that only a person can settle, as check rows, `review.md` lines and the review page's list (#227) |
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |
+| `lib/ocrtext.py` | A page's text as a screen reader gets it, read from the PDF with its spoken text: what an approval of the OCR text is compared with (#227). Local |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
 | `lib/tagfix.py` | Two checks around intake's auto-tagger (#127) |
 | `lib/fontname.py` | A font's name as text, whatever bytes it holds |

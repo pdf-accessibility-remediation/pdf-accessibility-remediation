@@ -443,10 +443,38 @@ def test_the_report_the_record_and_the_saved_reply_say_the_same(tmp_path):
         r = subprocess.run(['bash', 'batch_api.sh', label, src], cwd=HERE, env={**env, **extra}, capture_output=True, text=True, timeout=600)
         assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
         R = tmp_path / 'runs' / 'batches' / label / 'book'; rec = json.load(open(R / 'record.json')); md = open(R / 'review.md', encoding='utf-8').read()
-        x = rec['apply']['page_readings'][0]; got[label] = {k: x[k] for k in ('reading_chars', 'unplaced', 'unplaced_lines', 'changed')}
+        x = rec['apply']['page_readings'][0]; got[label] = {k: x[k] for k in ('reading_chars', 'unplaced', 'unplaced_lines', 'changed', 'changes', 'changed_at', 'ocr_lines')}
+        from review import ocr as O
+        gone = O.cjk_removed(rec); assert [(r['page'], r['total'], len(r['words'])) for r in gone] == [(1, x['changed'], x['changed'])] and f'**OCR words no longer read: {x["changed"]}.**' in md      # the same list in the report and on the page
         assert x['unplaced'] == 4 and x['unplaced_lines'] == [{'n': 9, 'line': '祠堂 族譜', 'chars': '祠堂族譜'}]
         assert f'PDF 1, 4 of {x["reading_chars"]} Chinese, Japanese or Korean characters' in md and f'| 4 of {x["reading_chars"]}: 祠堂族譜 |' in md and NOTICE in md
     assert got['one'] == got['two'] and open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash']      # the second run asked nothing
+
+# ------------------------------------------------------------------ #227: every OCR word a reading replaced, for a person to compare with the page
+def test_every_replaced_word_is_listed_past_the_old_limits(tmp_path):
+    from review import ocr as O
+    lines = [['漢字는', 'Kdw', 'Veltrin', '書에'] for _ in range(90)] + [['首都3', '公園으로', '날'] for _ in range(60)]; reading = '\n'.join(['漢字는 博物館과 公園으로 文書에'] * 90 + ['首都 公園으로 날'] * 60)
+    src = cjk_layer(str(tmp_path / 'ocr.pdf'), lines=lines); wo = {'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]}; (tmp_path / 'wo.json').write_text(json.dumps(wo, ensure_ascii=False))
+    out = str(tmp_path / 'out.pdf'); run('apply.py', src, tmp_path / 'wo.json', out); log = json.load(open(out + '.log.json')); r = log['page_readings'][0]
+    assert r['changed'] == len(r['changes']) == len(r['changed_at']) == 270 and r['cjk_words_kept'] == len(r['cjk_words_kept_list']) == 60
+    page, = O.cjk_removed({'apply': log, 'workorder': wo}); assert (page['page'], page['total'], len(page['words'])) == (1, 270, 270)
+    w = next(x for x in page['words'] if x['word'] == 'Veltrin'); assert w == {'word': 'Veltrin', 'by': '公園으로', 'line': '漢字는 Kdw Veltrin 書에', 'why': 'replaced', 'name': True}
+    assert sum(x['name'] for x in page['words']) == 180 and not any(x['name'] for x in page['words'] if x['word'] == '書에')      # three letters can be a name too
+    old = {**r, 'changes': r['changes'][:200]}; old.pop('changed_at'); old.pop('ocr_lines')                                      # a record from before: cut, and it says so
+    page, = O.cjk_removed({'apply': {'page_readings': [old]}, 'workorder': wo}); assert (page['total'], len(page['words'])) == (270, 200) and page['words'][0]['line'] == ''
+    assert O.cjk_removed(None) == O.cjk_removed({'apply': {'page_readings': [{'page': 1, 'kind': 'cjk', 'draft': True, 'changes': []}]}}) == []
+
+def test_an_approved_drafts_hidden_words_and_taken_out_words_say_why(tmp_path):
+    from review import ocr as O
+    r, _text, _log = placed(tmp_path, [['Veltrin', '12%', 'zz']], '山門 石橋\n大火 木材\n祠堂', APPLY_CJK_CHECKED='1')
+    page, = O.cjk_removed({'apply': {'page_readings': [r]}, 'workorder': {'page_readings': [{'page': 1, 'text': '山門 石橋\n大火 木材\n祠堂', 'kind': 'cjk'}]}})
+    assert r['checked_draft'] and {w['why'] for w in page['words']} == {'draft'} and {w['word']: w['name'] for w in page['words']} == {'Veltrin': True, '12%': True, 'zz': False}
+
+@pytest.mark.parametrize('word, by, reading, yes', [
+    ('Veltrin', '山', '山門', True), ('Veltrin', '山', '山門 veltrin', False), ('Łu', '山', '山門', True), ('Lu', '山', '山門', False), ('T.', '', '山門', True), ('t.', '', '山門', False),
+    ('12%', '', '山門', True), ('12', '12', '', False), ('１９２３', '大正', '大正', True), ('１９２３', '', '1923 大正', False), ('Ｖｅｌｔ', '山', '山門', True), ('3', '', '第三', True), ('¥', '', '山門', True), ('†', '', '山門', True), ('ve\u0301', '', 'vé', False), ('—', '', '山門', False),
+    ('祠堂', '', '山門', True), ('祠堂', '', '山堂', False), ('祠堂', '山', '山門', False), ('祠', '', '山門', False), ('', '山', '山門', False)])
+def test_words_that_may_be_printed_come_first(word, by, reading, yes): assert cjkocr.may_be_printed(word, by, reading) is yes
 
 # ------------------------------------------------------------------ review 10 F4 + review 12 F15: inside a CJK word, only its CJK characters change
 @pytest.mark.parametrize('word, reading, line, ok', [

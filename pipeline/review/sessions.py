@@ -820,10 +820,13 @@ def promote(R, sid, out, say=say_):
     Stages: save old, move new, remirror (release/ read again and the glance, the Overview, review.html and record.json's
     mirror rewritten: report.py read release/ minutes earlier), all under the record lock (lib/runlock.py); then banner
     (the replaced version's own review.html, which no other writer touches), after the lock is released."""
+    import contextlib
     from lib import runlock
+    from . import ocr as O, ocrcover
     p = P(R)
+    verdict = O.verdict_lock(R) if os.path.exists(os.path.join(R, '_intake', 'intake.json')) else contextlib.nullcontext()    # before the record lock, as every verdict writer
     try:
-        with runlock.record_lock(R, runlock.COMMAND_WAIT):
+        with verdict, runlock.record_lock(R, runlock.COMMAND_WAIT):
             m = load(p['promoting'])
             if m is None:
                 old = load(os.path.join(R, 'record.json'))
@@ -843,7 +846,9 @@ def promote(R, sid, out, say=say_):
                 m['stage'] = 'remirror'; save(p['promoting'], m)
             if m['stage'] == 'remirror':
                 from .manual import write_run
-                write_run(R, load(os.path.join(R, 'record.json')), say)
+                rec = load(os.path.join(R, 'record.json'))
+                if isinstance(rec.get('intake'), dict): ocrcover.put(R, rec['intake'], say)      # #227: an approval ended by the new text, or bound to it
+                write_run(R, rec, say)
                 m['stage'] = 'banner'; save(p['promoting'], m)
     except runlock.Busy as e: raise Refused(str(e))
     V = os.path.join(p['versions'], m['from'])

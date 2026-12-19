@@ -251,7 +251,7 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 **`ai_call`** holds `cost_usd`, `cost_per_page_usd`, `model`, `prompt_file`, `prompt_sha256`, `date` and `reused`; `no_model` for a run with no work-order request, and `hand_edit_check` for a hand-edited run whose only AI request was its check. For a reused reply it is the original call's, also kept as `run.original_call` so a later re-apply still has it. The cost is `null` when none is kept anywhere; see `lib/origin.py`.
 
 **Other keys added since #22** (`report.py`):
-- `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters; `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
+- `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters (complete lists, with no limit, since #227); `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
 - `run.carry` and `run.carried_from_parent`: the decisions carried onto an edited original (#105, #195), with those not carried and why
 - `page_reads`, `language_run`, `language_status`, `language_review`: the page readings and the language step, without the PDF's text
 - `ai_outcome`, `ai_override`: whether the AI steps finished (#151)

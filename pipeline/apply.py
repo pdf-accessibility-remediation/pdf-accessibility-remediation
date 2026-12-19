@@ -4469,7 +4469,7 @@ def cjk_checked_draft(it, page, cand, conts, lines, st):
     rl = [x.strip() for x in it['text'].split('\n') if x.strip()]
     share_of = collections.defaultdict(list)
     for i, x in enumerate(rl): share_of[min(len(lines) - 1, i * len(lines) // len(rl))].append(x)
-    wrap = collections.defaultdict(dict); changes = []
+    wrap = collections.defaultdict(dict); changes, at = [], []
     for li, L in enumerate(lines):
         new = ' '.join(share_of.get(li) or [])
         for k, ci in enumerate(L):
@@ -4477,10 +4477,16 @@ def cjk_checked_draft(it, page, cand, conts, lines, st):
             nw = new if k == 0 else ''
             if nw == t.strip(): continue
             wrap[ckey][idx] = (nw + ' ') if nw else ' '
-            changes.append([t.strip(), nw])
+            changes.append([t.strip(), nw]); at.append([li, 'draft'])
     n_rw, n_sp = _write_fixes(page, conts, wrap, st, spans=True) if wrap else (0, 0)
     if changes: ok('CJK page readings: a reading approved by a person attached as spoken text', len(changes))
-    return {'checked_draft': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, 'changes': changes[:200]}
+    return {'checked_draft': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, **_word_list(changes, at, cand, lines)}
+
+def _word_list(changes, at, cand, lines):
+    """#227: every OCR word a CJK reading replaced or took out, none left off: changes [[OCR word, what is read instead], …], changed_at
+    [[OCR line number, why], …] in the same order (replaced, blanked, furigana, draft), and those lines' OCR text. For the list a
+    person compares with the page (review/ocr.py cjk_removed). Only recorded: nothing in the PDF depends on it."""
+    return {'changes': changes, **({'changed_at': at, 'ocr_lines': {str(li): ''.join(cand[ci][2] for ci in lines[li]).strip() for li in sorted({a for a, _ in at})}} if changes else {})}
 
 def cjk_page_reading(it, page):
     """#119: a CJK page's AI reading (read_pages.py, kind cjk) matched to the page's OCR lines (lib/cjkocr.align_page:
@@ -4500,12 +4506,12 @@ def cjk_page_reading(it, page):
     r = {'page': it['page'], 'kind': 'cjk', 'lines': len(lines), 'matched': len(read), 'share': round(share, 3), 'unused_lines': len(unused)}
     def missing(now):                                    # now: {line index: its finished text}
         n, gone, rows = cjkocr.unplaced(it['text'], {where[li]: now[li] for li in read}, [now[li] for li in range(len(lines)) if li not in read] + beside)
-        return {'reading_chars': n, 'unplaced': gone, **({'unplaced_lines': rows[:200]} if rows else {})}
+        return {'reading_chars': n, 'unplaced': gone, **({'unplaced_lines': rows} if rows else {})}
     if lines and share < cjkocr.MATCH_MIN and it['page'] in CJK_CHECKED:
         return {**r, **cjk_checked_draft(it, page, cand, conts, lines, st), 'reading_chars': len(cjkocr.letters(it['text'])), 'unplaced': 0}   # the whole reading is attached
     if not lines or share < cjkocr.MATCH_MIN:
         return {**r, 'draft': True, 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(dict(enumerate(texts)))}
-    wrap = collections.defaultdict(dict); changes, n_chars, skipped_latin, kept_mixed = [], 0, 0, []
+    wrap = collections.defaultdict(dict); changes, at, n_chars, skipped_latin, kept_mixed = [], [], 0, 0, []
     for li, reading in read.items():
         L = lines[li]; words = [cand[ci][2] for ci in L]
         cores = [w.strip() for w in words]
@@ -4520,7 +4526,7 @@ def cjk_page_reading(it, page):
             if not cjkocr.keeps_print(core, nw, line=reading): kept_mixed.append([core, nw]); continue   # review 10 F4, 12 F15: inside a CJK word, only
             ckey, idx, _t = cand[ci]                 #   its CJK characters change ("“Tang唐”", "首都3" keep their quotes and digits)
             wrap[ckey][idx] = (nw + (' ' if w.endswith(' ') else '')) or ' '
-            changes.append([core, nw]); n_chars += cjkocr.lev(core, nw)
+            changes.append([core, nw]); at.append([li, 'replaced' if nw else 'blanked']); n_chars += cjkocr.lev(core, nw)
     # furigana the OCR read as its own line (much smaller type, mostly kana) and the reading left out: blanked, so a screen
     # reader doesn't read the word twice (今日きょう). Only on a page whose reading was attached; logged like every rewrite.
     sizes = _line_sizes(lines, cand, conts); known = sorted(x for x in sizes if x)
@@ -4531,13 +4537,13 @@ def cjk_page_reading(it, page):
             ruby += 1
             for ci in L:
                 ckey, idx, t = cand[ci]
-                if t.strip(): wrap[ckey][idx] = ' '; changes.append([t.strip(), ''])
+                if t.strip(): wrap[ckey][idx] = ' '; changes.append([t.strip(), '']); at.append([li, 'furigana'])
     lost = missing({li: ''.join((wrap.get(cand[ci][0]) or {}).get(cand[ci][1], cand[ci][2]) for ci in L) for li, L in enumerate(lines)})
     n_rw, n_sp = _write_fixes(page, conts, wrap, st) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
-            'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed[:50]} if kept_mixed else {}),
-            **lost, 'changes': changes[:200]}
+            'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed} if kept_mixed else {}),
+            **lost, **_word_list(changes, at, cand, lines)}
 
 # ================================================================== #210: a person's corrections of a page's OCR text
 # Typed beside the page image on the review page (review/ocr.py record_correction) and named by APPLY_OCR_CORRECTIONS:
@@ -4627,9 +4633,9 @@ def op_ocr_corrections(_spec=None):
         OCR_CORRECTED.add(it['page'])
         res.append({**r, 'attached': True, 'changed': len(changes), 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
                     **({'long_shares': len(long_)} if long_ else {}),
-                    **({'missed_in_gaps': len(in_gap), 'missed_words': in_gap[:200]} if in_gap else {}),
-                    **({'missed_off_print': len(off_print), 'off_print_words': off_print[:200], 'no_gap': dict(no_gap)} if off_print else {}),
-                    'changes': changes[:200]})
+                    **({'missed_in_gaps': len(in_gap), 'missed_words': in_gap} if in_gap else {}),
+                    **({'missed_off_print': len(off_print), 'off_print_words': off_print, 'no_gap': dict(no_gap)} if off_print else {}),
+                    'changes': changes})
         if n_rw: ok('OCR text corrected by a person: written into the OCR text', n_rw)
         if n_sp: ok('OCR text corrected by a person: attached as spoken text', n_sp)
         if in_gap: ok('OCR text corrected by a person: missed words written in the gap the OCR left', sum(len(x[1].split()) for x in in_gap))
@@ -4686,7 +4692,7 @@ def op_page_readings(spec):
                 text = lead + reading + text[b:]
             wrap[ckey][idx] = text
         n_rw, n_sp = _write_fixes(page, conts, wrap, st, olds={(ck, i): t for ck, i, t in cand})
-        examples = [[words[wi][0], r] for wi, r in sorted(changes.items())][:200]
+        examples = [[words[wi][0], r] for wi, r in sorted(changes.items())]
         res.append({'page': it['page'], **n, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp, 'changes': examples, **({'okina_slip': slip} if slip else {}), **({'by_operator': True} if by_op else {})})
         read_as[it['page']] = {words[wi][0]: r for wi, r in changes.items()}
         if n['changed']: ok('page readings: printed spelling written into the OCR text', n['changed'])

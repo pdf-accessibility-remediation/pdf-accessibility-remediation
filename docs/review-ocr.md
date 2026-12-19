@@ -73,6 +73,8 @@ The choices:
 
 **Record Verdict** writes it at once, on its own, and the page stays open. The verdict goes to intake's record, and for a finished run to the report: review.md's "OCR text reviewed by a person" row and Overview, and review.html. Its date is the day it is recorded, not the day the page was opened. "Recorded: …" then says the verdict and the report's "OCR text approved" line.
 
+**An approval ends** when a later Finish puts other text into the PDF than was approved. The section then shows no current verdict, says who had approved, on which pages the text differs and why, and the approval moves to **Previous Verdicts** ([The text an approval covers](#the-text-an-approval-covers)).
+
 During a first review (`REVIEW=1`, before the run is applied), only intake's record gets it; the report shows it after the apply. Discarding the session does not undo it.
 
 In the section's grey helper lines, the names of buttons, choices and sections are in semi-bold, without quotes (elsewhere on the pages such names are in quotes). Each radio button is centred on its choice's name.
@@ -152,6 +154,29 @@ OCR text verdicts are kept in one record, `intake.review.ocr_text_approved`, in 
 The review page's **OCR Text** section writes it, and `review_ocr.py` writes the same record through the same code (see [Intake](intake.md)), via `review/ocr.py`. The latest verdict wins; earlier ones are kept under `history`.
 
 Record Verdict writes `_intake/intake.json` (and intake.md), and for a finished run `record.json`. The OCR section's page images are read with pdfplumber. The OCR-only page's images go to a temporary folder, not the run, and a `reviews/` folder it had to make for its lock is removed when it closes.
+
+### The text an approval covers
+
+An approval holds for the text it was given for (#227, `review/ocrcover.py`). Each approval keeps `covers`:
+- `input`: the sha256 of the PDF intake handed over, whose text was shown
+- `result`: the sha256 of the finished PDF, when there was one; left out for an approval given before the first apply
+- `code`: a hash of the code that writes OCR text into the PDF
+- `readings`, `corrections`, `words`: hashes of the AI readings, the reviewer's corrections and the OCR words the PDF was made from, or, before the first apply, of those decided up to then
+- `drafts`: for each draft the reviewer approved with "I read …", the hash of the reading shown beside its box
+
+**After each apply** `report.py` compares the OCR pages of the new PDF with the PDF the approval was given for (`lib/ocrtext.py`: the text a reader gets, spoken text included; spaces and line-end hyphens don't count). The approval is kept when
+- every page's text is the same, or
+- a page differs only by what was decided before the approval and attached now, by the same code: an AI reading, a correction, an OCR word, or an approved draft with the same reading.
+
+`covers` is then renewed for the new PDF. Choices about tags, headings, alt text or languages don't change the text, so they end nothing.
+
+**Otherwise the approval ends.** It moves to `history`, `ocr_text_approved` becomes null, and `ocr_text_reset` records `action: "text changed"`, the `pages`, `why` (`changed`, `unknown`: the text it was given for isn't known, `unreadable`: a PDF could not be read), the session, and the earlier approval. "Ready to Ship?", review.md, intake.md, the report page and this section say who approved it, that other text was attached since, and on which pages. A new approval is required. "Not approved" and "sent to a language reader" stay as they are.
+
+**Nothing in the PDF depends on this.** The check runs after the PDF is written. A draft that is attached stays attached when its approval ends this way, until a person records another verdict.
+
+**Approvals from before `covers` was kept** are compared with the latest result made before the approval, when that PDF is still kept (the current one or a session's version) and matches its record. When none is kept, the new PDF is compared with the current one. If the text is the same, the approval stays, with `covers_note`: the section and "Ready to Ship?" then say that the approved text could not be compared. If it differs, the approval ends as `unknown`.
+
+A copied review (`FROM=`) carries no approval. The lock order is the reviews folder, then the verdict, then the record: a verdict recorded while a report is being written stands.
 
 ### The corrections record (#210)
 

@@ -65,13 +65,20 @@ the measurements behind it showed.
    reading is attached.
    - Each page's entry in `apply.page_readings` says how many Chinese, Japanese and Korean characters the reading holds
      (`reading_chars`), how many of them the finished page's text doesn't hold (`unplaced`), and in which lines
-     (`unplaced_lines`: the line's number from 0, the line, its missing characters; at most 200 lines). A record made before this has none of
+     (`unplaced_lines`: the line's number from 0, the line, its missing characters; every line, up to 200 in a record made before 2026-12-18). A record made before this has none of
      these keys: its pages were not counted.
    - Each line of the reading is compared with the OCR line it was matched to, so a character that stands somewhere else on
      the page doesn't hide its loss. Text that is on the page in another line, or hidden as decoration (a running head),
      isn't counted as missing.
    - review.md names the pages and counts in the "CJK page readings" row, in the page table and as a deferral ("Characters of AI
      readings not placed"). The review page shows each such reading beside its page image.
+   - **The OCR words a reading replaced are all listed** (#227). `changes` holds every pair of OCR word and text read instead, `changed_at` the
+     OCR line and the reason of each (`replaced`, `blanked`: nothing took its place, `furigana`, `draft`: under an approved reading of the
+     whole page) and `ocr_lines` those lines' OCR text. `review/ocr.py`'s `cjk_removed` makes the list on the review page ("OCR Words No Longer
+     Read") from it. Words that may be printed come first (`cjkocr.may_be_printed`: Latin words of three letters or more, marked letters,
+     initials, numbers and signs the reading doesn't hold, and Chinese, Japanese or Korean characters taken out with nothing in their place).
+     review.md names up to 20 of those a page, and says how many more there are. A record made before 2026-12-18 holds at most 200 words a
+     page: the list says how many are missing.
    - This is for information. The count changes nothing in the PDF, such a page is no draft, and there is nothing to tick: an
      approval of the OCR text doesn't attach the missing part. A reviewer who reads the language compares the reading with the
      page. A missing character isn't always an error in the PDF: where the OCR was right and the AI wrong, the OCR's text is what stays.

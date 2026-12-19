@@ -333,6 +333,11 @@ def hyphen_line(h, vh):
     if vh.get('mismatches'): line += f' **The check after the run found {vh["mismatches"]} that do not match their pair.**'
     return ['', line]
 # ------------------------------------------------------------------ record.json
+if intake:                                              # #227: an approval of the OCR text holds for the text it was given for; this PDF may hold other text
+    from review import ocrcover
+    ocrcover.settle(intake, wo, os.path.join(R, PDF), os.path.dirname(os.path.abspath(FROM_RECORD)) if FROM_RECORD else R, digest=digest,
+                    session=(rv_session or {}).get('session'))
+    if not FROM_RECORD and not INTAKE_DIR: ocrcover.store(R, intake)          # a re-apply: when its result is put in place (review/sessions.py promote)
 record = {
     'schema': 'record/0.1', 'written': datetime.datetime.now().isoformat(timespec='seconds'),
     'document': {'file': src.get('file'), 'output': PDF, 'sha256': src.get('sha256'), 'pages': src.get('pages'),
@@ -1238,6 +1243,7 @@ if ow_forms or digest.get('ocr_words'):
     unread = (ow_run.get('not_sent') or 0) + (digest.get('ocr_words_not_sent') or 0)
     if unread: L.append(line(f'- **{unread} suspect forms were not read by the AI** (over the image limit, or past the audit\'s cap). A person checks them against the scan.', entry=False))
     L.append('')
+more_words = lambda x: f', and {x["changed"] - 6} more' if (x.get('changed') or 0) > 6 and len(x.get('changes') or []) > 6 else ''   # #227: an example list says what it leaves out
 if prd:
     n += 1
     L += [f'### {n}. Pages read by the AI ({len(prd)} pages, {sum(x.get("changed") or 0 for x in prd)} words)', '',
@@ -1253,7 +1259,7 @@ if prd:
                          + (' (the passage was not found again, so nothing was changed)' if x.get('passages_refused') and not x.get('changed') else '') for x in pr_pass) + '.', ''] if pr_pass else []),
           '| Page | Words changed | Left as OCR read them | Examples (OCR → reading) |', '|---|---:|---:|---|']
     L += [f'| {pg(x["page"])} | {x.get("changed", 0)} | {(x.get("too_different") or 0) + (x.get("unpaired") or 0)} | '
-          + ', '.join(f'{a} → {b}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in prd]
+          + ', '.join(f'{a} → {b}' for a, b in (x.get('changes') or [])[:6]) + more_words(x) + ' |' for x in prd]
     L.append('')
 if prd_cjk:                                            # #119: the lines the AI read on CJK pages, and the drafts left for a person
     n += 1
@@ -1274,8 +1280,19 @@ if prd_cjk:                                            # #119: the lines the AI 
     L += ['| Page | Lines matched | OCR words changed | ' + ('Characters not in the page\'s text | ' if counted else '') + 'Examples (OCR → reading) |', '|---|---:|---:|' + ('---|' if counted else '') + '---|']
     L += [f'| {pg(x["page"])} | ' + (f'{x.get("matched", 0)} of {x.get("lines", 0)}' + (' (draft for a person: not attached)' if x.get('draft') else
                                                                              ' (draft approved by a reader on the OCR approval: attached as spoken text)' if x.get('checked_draft') else ''))
-          + f' | {x.get("changed", 0)} | ' + (not_placed(x) + ' | ' if counted else '') + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in prd_cjk]
+          + f' | {x.get("changed", 0)} | ' + (not_placed(x) + ' | ' if counted else '') + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]) + more_words(x) + ' |' for x in prd_cjk]
     L.append('')
+    from review import ocr as RO
+    gone = RO.cjk_removed({'apply': {'page_readings': prd_cjk}, 'workorder': {'page_readings': wo.get('page_readings') or []}})      # #227: the same list as the review page's
+    if gone:
+        cell = lambda t: excerpt(t).replace('|', '/').replace('](', '] (')
+        look = [(r, [w for w in r['words'] if w['name']]) for r in gone]; look = [(r, ws) for r, ws in look if ws]; n_look = sum(len(ws) for _, ws in look); total = sum(r['total'] for r in gone); lost = total - sum(len(r['words']) for r in gone)
+        L += [f'**OCR words no longer read: {total}.** The AI\'s readings stand in their place. ' + (f'{n_look} of them may be printed (a name, a number or a sign the AI left out): compare these with the page first. ' if n_look else 'None of them looks like a printed name, number or sign. ')
+              + 'Every word is listed page by page in the "OCR Words No Longer Read" part of the review page\'s "OCR Text" section.' + (f' {lost} of them are not in the list: this result was made before the full list was kept.' if lost else ''), '']
+        if look:
+            why = {'replaced': 'replaced', 'blanked': 'taken out', 'furigana': 'reading aid above a line', 'draft': 'under an approved reading of the whole page'}
+            L += ['| Page | OCR words that may be printed (read instead) |', '|---|---|'] + [f'| {pg(r["page"])} | ' + ', '.join(f'{cell(w["word"])} ({cell(w["by"]) if w["by"] and w["why"] != "draft" else why.get(w["why"], w["why"])})' for w in ws[:20])
+                  + (f', and {len(ws) - 20} more' if len(ws) > 20 else '') + ' |' for r, ws in look] + ['']
 if ocx_on:                                             # #210: each page a person corrected, and what changed
     n += 1
     L += [f'### {n}. OCR text corrected by a person ({len(ocx_on)} page{"" if len(ocx_on) == 1 else "s"})', '',
@@ -1285,7 +1302,7 @@ if ocx_on:                                             # #210: each page a perso
           '| Page | Corrected by | OCR text pieces changed | Examples (OCR → corrected) |', '|---|---|---:|---|']
     cellx = lambda t: excerpt(t).replace('|', '/').replace('](', '] (')   # OCR text and typed words: '|' would end the cell, '](' make a link
     L += [f'| {pg(x["page"])} | {x.get("reviewer")} on {DT.day(x.get("date"))} | {x.get("changed", 0)} | '
-          + ', '.join(f'{cellx(a)} → {cellx(b) if b else "(not read)"}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in ocx_on]
+          + ', '.join(f'{cellx(a)} → {cellx(b) if b else "(not read)"}' for a, b in (x.get('changes') or [])[:6]) + more_words(x) + ' |' for x in ocx_on]
     L.append('')
 uc = digest.get('unowned_content', [])
 if uc:

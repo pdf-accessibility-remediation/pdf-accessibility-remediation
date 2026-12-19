@@ -13,7 +13,7 @@ furigana, Korean with Hanja, Japanese only; 2026-11-22, tools/cjk_ocr_test.py): 
 Tesseract's lines read 98.4% of the CJK characters (Tesseract alone 89.7%) and invented 1.2%. Pages whose lines don't
 match (maps, newspapers) are left to a person as a whole-page draft (MATCH_MIN).
 """
-import re, difflib, collections
+import re, difflib, collections, unicodedata
 
 CJK = re.compile(r'[぀-ヿ㐀-鿿豈-﫿가-힯]')
 KANA = re.compile(r'[぀-ヿ]')
@@ -41,6 +41,19 @@ def keeps_print(word, reading, line=None):
         line_words = {m.group(0).casefold() for m in re.finditer(r"[^\W\d_]+(?:[-'ʻ’][^\W\d_]+)*", CJK_WORD.sub(' ', line))}
         if any(p.casefold() in line_words for p in parts): return False
     return True
+MARKS = re.compile(r'[0-9%‰$£¥€₩₫§¶©®°†‡*=+×÷<>≤≥]')          # numbers and signs a printed page can hold beside CJK text
+def may_be_printed(word, by, reading):
+    """#227: could this OCR word, replaced by `by` or taken out, be something the page prints and the AI left out? True for a Latin
+    word of three letters or more, one with a marked letter, a capital with a period (an initial) or a number or sign, when neither
+    `by` nor `reading` (the reading's text at this place) holds it; and for CJK taken out with nothing of it left there. A sort
+    order for the person who compares the list with the page: every word is listed, and nothing is decided by it."""
+    there = unicodedata.normalize('NFKC', f'{by} {reading}').casefold(); w = unicodedata.normalize('NFKC', word)      # NFKC: full-width digits and letters are digits and letters
+    for p in re.findall(r"[^\W\d_]+(?:[-'ʻ’][^\W\d_]+)*\.?", CJK_WORD.sub(' ', w)):
+        bare = p.rstrip('.')
+        if (len(bare) >= 3 or any(ord(c) > 127 for c in bare) or (p.endswith('.') and bare[:1].isupper())) and bare.casefold() not in there: return True
+    if any(c not in there for c in MARKS.findall(w)): return True
+    han = letters(w); return not by and len(han) >= 2 and not any(c in there for c in han)
+
 ACCEPT = 0.2          # similarity a Tesseract line and an AI line need to be paired (order is kept: a skip costs nothing).
                       # Measured: 0.5 left Hanja lines Tesseract read as junk unpaired (Korean with Hanja 92.5% read);
                       # 0.2 read 99.7% there and 98.4% overall, with no wrong pairing found

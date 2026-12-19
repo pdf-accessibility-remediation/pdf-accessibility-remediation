@@ -66,11 +66,27 @@ RESET_DONE = {'saved': 'saved', 'edited': 'changed', 'removed': 'removed'}
 def ocr_reset_words(r, labels=None):
     """#215: why OCR Text Approval reads Not Reviewed again, in plain words, from intake review.ocr_text_reset (review/ocr.py):
     a person's correction of the OCR text saved, changed or removed after the approval. The corrected words are written
-    into the OCR text, so the approval was of other text. None without a reset."""
+    into the OCR text, so the approval was of other text. #227: or a later version of the PDF holds other text on some pages
+    (review/ocrcover.py). None without a reset."""
     if not isinstance(r, dict): return None
     a = r.get('approved') or {}
+    if r.get('action') == 'text changed': return f'approved by {a.get("reviewer")} on {D.day(a.get("date"))}, but {ocr_ended_words(r, labels)}'
     return (f'approved by {a.get("reviewer")} on {D.day(a.get("date"))}, then a correction of {pages_text([r.get("page")], labels)} was '
             f'{RESET_DONE.get(r.get("action"), "changed")} by {r.get("reviewer")} on {D.day(r.get("date"))}: the corrected text needs a new approval')
+
+ENDED_WHY = {'changed': ('holds text that differs from the approved text', 'hold text that differs from the approved text'),
+             'unknown': ('holds text that could not be compared with the approved text', 'hold text that could not be compared with the approved text'),
+             'unreadable': ('could not be read to compare it with the approved text', 'could not be read to compare them with the approved text')}
+def ocr_note_words(v):
+    """#227: an approval from before its text was recorded, with no kept PDF to compare it with: said beside it, and nothing else changes."""
+    if not isinstance(v, dict) or v.get('verdict') != 'approved' or not v.get('covers_note'): return None
+    return 'given before the approved text was recorded, so the text in this PDF could not be compared with it'
+def ocr_ended_words(r, labels=None):
+    """#227: what ended an approval of the OCR text, for the report and the review page: the pages, and what a person does."""
+    ps = r.get('pages') or []; s = str(r.get('session') or '')
+    return (f'{pages_text(ps, labels)} now {ENDED_WHY.get(r.get("why"), ENDED_WHY["changed"])[len(ps) != 1]}'
+            + (f' (attached when Session {int(s)} was applied)' if s.isdigit() and r.get('why') != 'unreadable' else '')
+            + f': {"this page requires" if len(ps) == 1 else "these pages require"} a new approval')
 
 def corrections_waiting(intake, record):
     """#210: the corrections of the OCR text (intake review.ocr_corrections, review/ocr.py) the PDF on disk does not carry,
@@ -619,7 +635,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                                       f'sent by {v.get("reviewer")} on {D.day(v.get("date"))})')
         elif isinstance(v, dict):
             ocr_ok = v.get('verdict') == 'approved'
-            ocr_txt = f'{"Approved" if ocr_ok else "Not Approved"} ({v.get("reviewer")} on {D.day(v.get("date"))})'
+            ocr_txt = f'{"Approved" if ocr_ok else "Not Approved"} ({v.get("reviewer")} on {D.day(v.get("date"))}' + (f'; {ocr_note_words(v)}' if ocr_note_words(v) else '') + ')'
         elif ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: a correction after the approval
             ocr_ok, ocr_txt = False, f'Not Reviewed ({ocr_reset_words(intake["review"]["ocr_text_reset"], labels)})'
         else: ocr_ok, ocr_txt = False, ('Not Reviewed (' + '; '.join(x for x in [f'OCR text on {pages_text(ocr_pages, labels)}' if ocr_pages else None,

@@ -153,6 +153,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - which readings replace an OCR word at its place (marks, a misreading; not a garbled or split word), and each place getting its own reading (na and nā)
   - the work-order check's refusals
   - `apply.py` on a tiny tagged page, with its words on the page or in a form XObject drawn once (OCRmyPDF 17's layer), never in a shared one
+- `test_ocr_approval_text.py`: an approval of the OCR text holds for the text it was given for (#227), on an invented scanned book (`scanbook.py`) taken through the review stop, a verdict, "Finish Review", apply, report and "Review Again": what keeps an approval, what ends it, approvals from before the text was recorded, an interrupted re-apply, and that the PDF is the same either way
 - `test_ocr_corrections.py`: a reviewer's corrections of a page's OCR text (#210), on synthetic run folders and the OCRmyPDF-shaped layer of `test_cjk_page_readings.py` with Latin words:
   - `lib/ocrfix.py`: the editor's text in drawing order (two columns kept apart, artifacts and untagged characters left out, vertical text), every corrected word given to one OCR word in order (500 random pairs), a stale starting text
   - `review/ocr.py`'s writer: saved, reloaded and shown with the reviewer and the date; replaced and removed with the history kept; record.json's copy for a finished run; each refusal in the page's words, with nothing written

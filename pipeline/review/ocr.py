@@ -21,8 +21,8 @@ already (held=True: the review page's process) or record() takes (review_ocr.py 
 page is open or an apply runs); a flock on _intake/.verdict.lock in every mode (the page and a terminal never
 interleave); and for a finished run the record lock (lib/runlock.py), from the read of record.json to the last write.
 """
-import os, re, sys, json, fcntl, datetime, contextlib, threading
-from . import core
+import os, re, sys, json, fcntl, datetime, contextlib, threading, collections
+from . import core, ocrcover
 from lib.glance import ocr_review_needed as needed, ocr_layer_flagged, ocr_layer_finding, ocr_verdict_row, OCR_ROW, SENT  # noqa: F401
 from lib import glance as G, intakerows, ocrfix
 
@@ -135,10 +135,32 @@ def cjk_unplaced(rec):
             for x in ap if isinstance(x, dict) and x.get('kind') == 'cjk' and x.get('unplaced') and not x.get('draft') and not x.get('checked_draft')
             and isinstance(x.get('page'), int) and text.get(x['page'])]
 
+def cjk_removed(rec):
+    """#227: every OCR word an AI reading of its page replaced or took out, by page, to compare with the scan: [{page, reading, total,
+    words: [{word, by, line, why, name}]}]. why: replaced, blanked, furigana or draft (under an approved whole-page reading);
+    name: it may be printed (cjkocr.may_be_printed). Nothing is cut here: a record from before the whole list was kept has at most
+    200 words a page, and `total` says how many there were. Information only: it decides nothing."""
+    from lib import cjkocr
+    text = {x.get('page'): x.get('text') for x in ((rec or {}).get('workorder') or {}).get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk'}
+    out = []
+    for x in ((rec or {}).get('apply') or {}).get('page_readings') or []:
+        if not isinstance(x, dict) or x.get('kind') != 'cjk' or not x.get('changes') or not isinstance(x.get('page'), int): continue
+        ch, at, lines = x['changes'], x.get('changed_at') or [], x.get('ocr_lines') or {}; whole = text.get(x['page']) or ''
+        at = at if len(at) == len(ch) else [[None, 'draft' if x.get('checked_draft') else 'replaced' if b else 'blanked'] for _a, b in ch]
+        now = collections.defaultdict(list)                      # what is read on each OCR line now
+        for (_a, b), (li, _w) in zip(ch, at): now[li].append(b)
+        words = [{'word': a, 'by': b, 'line': lines.get(str(li)) or '', 'why': why, 'name': cjkocr.may_be_printed(a, b, whole if why == 'draft' else ' '.join(now[li]) if li is not None else '')}
+                 for (a, b), (li, why) in zip(ch, at) if a]
+        if words: out.append({'page': x['page'], 'reading': whole, 'total': max(len(words), x.get('changed') or 0), 'words': words})
+    return sorted(out, key=lambda r: r['page'])
+
 def cjk_checked(intake):
     """The draft pages the current OCR verdict approves (reviewed by someone who said what they read), for apply.py
-    (APPLY_CJK_CHECKED, review/sessions.py reapply). Any other verdict approves none."""
-    v = ((intake or {}).get('review') or {}).get('ocr_text_approved')
+    (APPLY_CJK_CHECKED, review/sessions.py reapply). Any other verdict approves none. #227: an approval that ended because other
+    text was attached (review/ocrcover.py) keeps its drafts in the PDF until a person gives a new verdict: recording
+    that an approval ended never changes the PDF."""
+    rv = (intake or {}).get('review') or {}; v = rv.get('ocr_text_approved'); ended = rv.get(RESET)
+    if not v and isinstance(ended, dict) and ended.get('action') == ocrcover.TEXT_CHANGED: v = ended.get('approved')
     if not isinstance(v, dict) or v.get('verdict') != APPROVED or not v.get('reads'): return []
     return sorted(p for p in v.get('cjk_drafts') or [] if isinstance(p, int) and not isinstance(p, bool))
 
@@ -264,6 +286,7 @@ def record(R, fields, via, held=False, session=None, date=None, say=print, wait=
     def go(intake, rec):
         v = check(fields, intake, n_pages_of(R, intake, rec) or 10 ** 6, date, [d['page'] for d in cjk_drafts(rec)])
         v.update(via=via, **({'session': session} if session else {}), recorded=datetime.datetime.now().isoformat(timespec='seconds'))
+        if v['verdict'] == APPROVED: v[ocrcover.COVERS] = ocrcover.covers(R, intake, rec, v.get('cjk_drafts') or ())     # #227: the text it is given for
         write(R, intake, rec, v, say)
         return v, rec
     return _locked(R, held, wait, 'ocr verdict', go)
@@ -273,7 +296,14 @@ def _store(R, intake, rec, put, say=print, md=None, mirror=None):
     run record.json's copy of the intake (mirror(it), else put(it)), then review/manual.py's write_run (release/
     mirrored, the glance and Ready to Ship, review.md, review.html); md(record) gives review.md's text when the caller
     changed it (a run made before `sections`), else None."""
-    put(intake)
+    put(intake); put_intake(R, intake, say)
+    if rec is not None and isinstance(rec.get('intake'), dict): (mirror or put)(rec['intake']); rec['intake']['glance'] = intake.get('glance')
+    if rec is None: return
+    from .manual import write_run                  # the shared refresh: release/ mirrored, glance, review.md, review.html
+    write_run(R, rec, say, text=md(rec) if md else None)
+
+def put_intake(R, intake, say=print):
+    """intake.json and intake.md, each written whole; the caller holds the verdict lock."""
     md_intake = None
     try:                                               # intake.md beside it shows the verdict too
         import intake as I
@@ -283,10 +313,6 @@ def _store(R, intake, rec, put, say=print, md=None, mirror=None):
     except Exception as e: say(f'note: intake.md not rewritten ({e})')
     put_json(os.path.join(R, '_intake', 'intake.json'), intake)
     if md_intake: os.replace(md_intake, os.path.join(R, '_intake', 'intake.md'))
-    if rec is not None and isinstance(rec.get('intake'), dict): (mirror or put)(rec['intake']); rec['intake']['glance'] = intake.get('glance')
-    if rec is None: return
-    from .manual import write_run                  # the shared refresh: release/ mirrored, glance, review.md, review.html
-    write_run(R, rec, say, text=md(rec) if md else None)
 
 def write(R, intake, rec, v, say=print):
     """review_ocr.py's write path (unchanged in what it writes), with every file written whole."""
@@ -469,6 +495,22 @@ def ship_line(rec):
     ocr = next((x for x in g.get('ship') or [] if x.get('what') == 'OCR text approved'), None)
     return {'ready': bool(g.get('ready')), 'ocr': (ocr or {}).get('text')} if g else None
 
+def approval_ended(intake):
+    """#227: an approval that ended because the finished PDF holds other text: {when, reviewer, pages, why (one sentence)}, or None."""
+    r = ((intake or {}).get('review') or {}).get(RESET)
+    if not isinstance(r, dict) or r.get('action') != ocrcover.TEXT_CHANGED: return None
+    w = G.ocr_ended_words(r); return {'when': r.get('date'), 'reviewer': (r.get('approved') or {}).get('reviewer'), 'pages': r.get('pages') or [], 'why': w[:1].upper() + w[1:] + '.'}
+
+def finished_text(R, n):
+    """#227: page n's text in the finished PDF as a reader gets it (lib/ocrtext: spoken text included), or None when nothing is finished or it
+    is the text intake left. The section's own text is the run's input, so without this a person approves text they can't see."""
+    pdf = ocrcover._result(R, core.load(os.path.join(R, 'record.json'))); src = os.path.join(R, '_intake', 'intake.pdf')
+    if not pdf or not os.path.isfile(src): return None
+    from lib import ocrtext
+    with ocrtext.Reader(pdf) as a, ocrtext.Reader(src) as b:
+        if not 1 <= n <= min(len(a), len(b)): return None
+        x = a.page(n); return x['show'] if x['all'] != b.page(n)['all'] else None
+
 def section(R, digest=None, wo=None):
     """The OCR Text section's data for run folder R, or None when the book needs no OCR approval. digest and wo (the
     work order, for its OCR-word readings) are optional: without them the section lists no OCR words."""
@@ -549,6 +591,8 @@ def section(R, digest=None, wo=None):
             'words_by_page': {str(p): ws for p, ws in by_page.items() if p in set(showable_pages(intake)) - set(pages)},   # for Show Another Page
             'check': to_check(R, intake), 'languages': languages(intake, listed_pages(intake)), 'lang': lang, 'lang_why': lang_why,
             'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
+            'approval_ended': approval_ended(intake), 'approval_note': f'This approval was {G.ocr_note_words(av)}.' if G.ocr_note_words(av) else None,                          # #227: review/ocrcover.py
+            'cjk_removed': cjk_removed(rec), 'finished': bool(ocrcover._result(R, rec)),      # finished: the server has the finished PDF's text too
             'cjk_drafts': cjk_drafts(rec),                # #119 4b: shown beside their page images, approved with "I read …"
             'cjk_unplaced': cjk_unplaced(rec),            # #227: readings attached in part, to look at: no approval
             'marks': marks,                               # #71: the estimate, and links to its pages
