@@ -210,11 +210,13 @@ section > h2 { font-size: 16px; margin: 18px 0 8px; padding-bottom: 4px; border-
 .st-scroll { overflow: auto; max-height: 74vh; border: 1px solid var(--line); } .st-pic { position: relative; line-height: 0; } .st-pic img { width: 100%; background: #fff; }
 .st-pic i { position: absolute; outline: 2px solid #1f5fae; background: rgba(31, 95, 174, .22); pointer-events: none; }
 .st-cells table { border-collapse: collapse; width: 100%; font-size: 14px; } .st-cells td, .st-cells th { border: 1px solid var(--line); padding: 4px 7px; text-align: left; vertical-align: top; font-weight: 400; overflow-wrap: anywhere; }
-.st-cells th { font-weight: 700; background: color-mix(in srgb, var(--ink) 9%, var(--panel)); } .st-cells .lit { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
+.st-cells th, .st-cells .hd { font-weight: 700; background: color-mix(in srgb, var(--ink) 9%, var(--panel)); } .st-cells .lit { background: color-mix(in srgb, var(--accent) 16%, var(--panel)); }
 .st-cells .here, .st-cells :focus { outline: 3px solid var(--accent); outline-offset: -3px; } .st-cells .ask { border: 2px dashed var(--warn); background: var(--flag); }
 .st-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 8px 0; } .st-acts input { width: 5em; } .st-status { font-weight: 600; } .st-status.yes { color: var(--ok); }
-.tp-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; } .tp-grid > li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
-.tp-grid > li.yes { border-color: var(--ok); } .tp-grid .imgs { margin: 0 0 6px; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
+.tp-grid { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 12px; } .tp-grid .imgs img { max-height: 320px; } .tp-grid > li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+.st-why:empty { display: none; } .st-checks ul { margin: 4px 0; padding-left: 20px; } .st-checks button { margin: 2px 4px 2px 0; padding: 3px 8px; }
+.ocrtext mark { background: var(--flag); color: inherit; outline: 1px dashed var(--warn); }
+.tp-grid > li.yes { border-color: var(--ok); } .tp-grid > li > a { display: inline-block; margin-top: 6px; } .tp-grid .imgs { margin: 0 0 6px; } .tp-sure { background: var(--flag); border-radius: 8px; padding: 10px 14px; margin: 8px 0; }
 #navList a span + span { white-space: nowrap; }
 @media (max-width: 900px) { .st-two { grid-template-columns: 1fr; } }
 .unplaced-list li { padding: 3px 0; border-top: 1px solid var(--border); }
@@ -825,6 +827,21 @@ function draftsBlock() {
       '<label><input type="checkbox" class="cjk-draft-ok" value="' + d.page + '"' + ((OCR.current && (OCR.current.cjk_drafts || []).includes(d.page)) ? ' checked' : '') +
       '> This reading matches the page as printed</label></article>').join('') + '</fieldset>';
 }
+// #227: the page alone at full size, in a tab of its own (GET /whole_page/<n>): reached and enlarged with the keyboard
+const wholePage = (n, lab) => '<a href="/whole_page/' + n + '" target="_blank" rel="noopener" aria-label="Open the Whole Page: ' + pdfPage(n, lab) + ' (opens in a new tab)">Open the Whole Page</a>';
+// #227: readings attached in part (OCR.cjk_unplaced): what could not be placed in the OCR text. For inspection only: no choice, and nothing is sent
+function unplacedBlock() {
+  const us = (OCR && OCR.cjk_unplaced) || []; if (!us.length) return '';
+  return '<section class="cjk-parts" aria-labelledby="cjkPartsH"><h3 id="cjkPartsH">' + esc(tc('Parts of AI Readings Not Attached (' + us.length + ')')) + '</h3><div class="ctx">' +
+    'Part of the AI\'s reading of these pages could not be placed in the OCR text, so a screen reader does not read it. Compare the page with the reading: the parts left out are marked. ' +
+    'If text is missing, note the page for a language reader. There is nothing to approve here, and a verdict does not attach these parts.</div>' +
+    us.map(u => { const left = {}; (u.lines || []).forEach(l => { (left[l.line] = left[l.line] || []).push(l); }); const at = new Map((u.lines || []).filter(l => Number.isInteger(l.n)).map(l => [l.n, l]));
+      const text = String(u.reading || '').split('\n').map((t, i) => { const l = at.size ? at.get(i) : (left[t] || []).shift();
+        return l ? '<mark>' + esc(t) + '</mark><span lang="en"> [not attached: ' + esc(l.chars) + ']</span>' : esc(t); }).join('\n');
+      return '<article class="card ocr-card" id="cjk-part-' + u.page + '"><h4>' + pdfPage(u.page, u.label) + ' · ' + (u.of ? fmtN(u.chars) + ' of ' + plural(u.of, 'character', 'characters') : plural(u.chars, 'character', 'characters')) + ' not attached</h4>' +
+        '<div class="ocr-pair"><div><div class="imgs"><img loading="lazy" src="' + png(u.page) + '"' + box(png(u.page).slice(1), 0) + ' alt="PDF ' + u.page + ', the page as scanned"></div>' + wholePage(u.page, u.label) + '</div>' +
+        '<div><div class="edit-label">The AI\'s Reading</div><pre class="ocrtext"' + (OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '') + '>' + text + '</pre></div></div></article>'; }).join('') + '</section>';
+}
 // #227: findings for a person, every page listed; a page that has a card in this section is also a link to it
 function checkList(rows, title) {
   if (!(rows || []).length) return '';
@@ -872,7 +889,7 @@ function renderOcr() {
     '<div class="field"><label for="ocrPagesIn">Pages (optional)</label><input type="text" id="ocrPagesIn" placeholder="ex. 381-386" aria-describedby="ocrPagesHelp"><div class="ctx" id="ocrPagesHelp">PDF page numbers and ranges the verdict covers.</div></div>' +
     (L.non_latin || DRAFTS().length ? '<div class="field"><label><input type="checkbox" id="ocrReads"> I can read ' + esc(readsLabel()) + '</label><div class="ctx">' +
       (L.non_latin ? 'These pages are in a non-Latin script: <b>Approved</b> needs this box.' : 'Approving an AI reading below needs this box.') + '</div></div>' : '') +
-    draftsBlock() +
+    draftsBlock() + unplacedBlock() +
     '<button type="submit" class="primary">' + (OCR_ONLY ? 'Finish OCR Review' : 'Record Verdict') + '</button></form><div id="ocrMsg" role="status" tabindex="-1"></div>' +
     '<details id="ocrPagesFold"' + (ocrPagesOpen ? ' open' : '') + '><summary>' + esc(tc('Pages (' + OCR.pages.length + ')')) + '</summary>' +
     (OCR.lang ? '' : '<p class="ctx">The text isn\'t marked with a language for screen readers: ' + esc(OCR.lang_why) + '.</p>') +
@@ -1243,8 +1260,8 @@ function earlierList(er) {
   const who = er.reviewed_by ? 'reviewed by ' + esc(er.reviewed_by) + (er.reviewed_on ? ' on ' + esc(fmtDay(er.reviewed_on)) : '') : 'not reviewed by a person';
   return '<div class="earlier"><p class="ctx">The decisions of the review this edited PDF came from (' + who + '). They are already in the file, ' +
     'so nothing here is applied again. To change one, use "Add a Decision."' + (DATA.hand_edit.parent_pages_same ? '' : ' The pages may have shifted since.') + '</p>' +
-    Object.keys(by).map(k => '<details><summary>' + esc(tc(k)) + ' (' + by[k].length + ')</summary><table><thead><tr><th>' + tc('Page') + '</th><th>' + tc('Decision') +
-      '</th><th>' + tc('Value') + '</th><th>' + tc('Status') + '</th><th>' + tc('Note') + '</th></tr></thead><tbody>' +
+    Object.keys(by).map(k => '<details><summary>' + esc(tc(k)) + ' (' + by[k].length + ')</summary><table><thead><tr><th scope="col">' + tc('Page') + '</th><th scope="col">' + tc('Decision') +
+      '</th><th scope="col">' + tc('Value') + '</th><th scope="col">' + tc('Status') + '</th><th scope="col">' + tc('Note') + '</th></tr></thead><tbody>' +
       by[k].map(x => '<tr><td>' + esc(x.page != null ? pg(x.page, x.page_label) : '—') + '</td><td>' + esc(x.label || '') + '</td><td>' + esc(x.value || '—') +
         '</td><td>' + esc(x.status || '') + '</td><td>' + esc(x.note || '') + '</td></tr>').join('') + '</tbody></table></details>').join('') + '</div>';
 }
@@ -1796,9 +1813,14 @@ function renderToCheck() {
 const SCANT = ADDABLE.scan_table || [], TEXTP = ADDABLE.text_page || [], headDraft = {};
 const headNow = t => { const a = added(t), v = a ? a.value : t.default; return headDraft[t.id] || [v.header_rows, v.header_cols]; };
 const wasBy = (t, same) => t.earlier && same ? ' Approved by ' + esc(t.earlier.approved.by) + ' on ' + esc(t.earlier.approved.on) + ', in an earlier session.' : '';
+// an approval for something that has changed since (a saved draft's, an earlier session's) counts no longer, and the card says so
+const outdated = new Set(SCANT.concat(TEXTP).filter(t => { const a = added(t); return a && (a.value || {}).sha !== t.sha; }).map(t => t.id));
+state.additions = state.additions.filter(a => !outdated.has(aid(a)));
+const changedSince = (t, what) => outdated.has(t.id) || t.earlier && t.earlier.sha !== t.sha ? (t.earlier ? ' ' + esc(t.earlier.approved.by) + ' approved it on ' + esc(t.earlier.approved.on) + ', but what' : ' It was approved before, but what') +
+  ' is shown for ' + what + ' has changed since. That approval no longer counts: compare it with the page again.' : '';
 function stStatus(t) {
   const a = added(t), v = a && a.value, e = t.earlier || {};
-  return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : 'Left as it is';
+  return a ? 'Approved: this table is built when the review is finished.' + wasBy(t, e.sha === v.sha && e.header_rows === v.header_rows && e.header_cols === v.header_cols) : 'Left as it is.' + changedSince(t, 'this table');
 }
 function leftOut(xs, title) {                          // what can't be decided here, with each reason
   return !(xs || []).length ? '' : '<details><summary>' + title + ' (' + fmtN(xs.length) + ')</summary><ul>' + xs.map(x => '<li>PDF ' + esc(x.page) + ': ' + esc(x.why) + '</li>').join('') + '</ul></details>';
@@ -1811,35 +1833,42 @@ function renderScanTables() {
     box.innerHTML = '<h2 id="stTitle" tabindex="-1">Tables on Scanned Pages (' + fmtN(SCANT.length) + ')</h2>' + (SCANT.length ?
       '<p>A screen reader reads these printed tables as ordinary text. Each one was read into rows and columns from where its words stand on the scan, and that reading can be wrong. Compare every row, ' +
       'column name and value with the page. Select "Build This Table" only when every word stands in the right cell and the headers are right. Until then nothing changes: in any doubt, leave the table as it is.</p>' +
-      '<p class="ctx">A word misread by the OCR is not corrected here. A value that is not the one printed in that place is a reason to leave the table.</p>' : '') +
+      '<p class="ctx">A word misread by the OCR is not corrected here. A value that is not the one printed in that place is a reason to leave the table. ' +
+      'Cells marked "check" are doubtful. A cell without the mark can be wrong too: a misread digit often looks like any other number.</p>' : '') +
       SCANT.map(t => '<details name="scan-table" id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"><summary>' + pdfPage(t.page, t.page_label) + (t.offer.caption ? ' · “' + esc(t.offer.caption) + '”' : '') +
         ' · ' + t.offer.rows.length + ' rows, ' + t.offer.cols.length + ' columns · <span class="st-sum"></span></summary><div class="st-body"></div></details>').join('') +
       leftOut(no, 'Suspected Tables That Can\'t Be Built Here');
   }
-  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : 'Left as it is'; if (d.open) stDraw(t, d); });
+  SCANT.forEach(t => { const d = document.getElementById('card-' + t.id); d.querySelector('.st-sum').textContent = added(t) ? 'Approved' : 'Left as it is' + (changedSince(t, '') ? ' (changed since it was approved)' : ''); if (d.open) stDraw(t, d); });
 }
 function stDraw(t, d) {
   const o = t.offer, body = d.querySelector('.st-body'), hr = Math.min(5, o.rows.length - 1);
   if (!body.firstChild) {
-    body.innerHTML = (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+    body.innerHTML = (o.uncertain.length ? '<ul>' + o.uncertain.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') + stChecks(o) +
       '<div class="st-two"><div><h3>The Printed Page</h3><div class="st-scroll"><div class="st-pic"><img src="/_audit/' + esc(o.crop) + '" alt="The printed table on PDF ' + esc(t.page) + '"><i hidden></i></div></div>' +
-      '<button type="button" data-st="wide" aria-pressed="false">Show the Page Larger</button> <a href="/' + png(t.page).replace(/^\//, '') + '" target="_blank" rel="noopener">Open the Whole Page</a></div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div>' +
+      '<button type="button" data-st="wide" aria-pressed="false">Show the Page Larger</button> ' + wholePage(t.page, t.page_label) + '</div><div><h3 id="sth-' + esc(t.target) + '">What Was Read</h3><div class="st-scroll st-cells"></div><p class="st-why" role="status"></p>' +
       '<p class="ctx">Select a cell to see its place on the page; the arrow keys move between cells. Header cells are bold. A dashed cell marked "check" is doubtful.</p></div></div>' +
       (finished ? '' : '<div class="st-acts"><label>Header Rows <input type="number" data-st="rows" min="0" max="' + hr + '"></label><label>Header Columns <input type="number" data-st="cols" min="0" max="' + (o.cols.length - 1) + '"></label>' +
         '<button type="button" class="primary" data-st="build">Build This Table</button><button type="button" data-st="leave">Leave as It Is</button></div>') + '<p class="st-status" role="status"></p>';
     const h = headNow(t), r = body.querySelector('[data-st=rows]'); if (r) { r.value = h[0]; body.querySelector('[data-st=cols]').value = h[1]; }
   }
   const [rows, cols] = headNow(t);
-  body.querySelector('.st-cells').innerHTML = '<table aria-labelledby="sth-' + esc(t.target) + '">' + o.rows.map((r, j) => '<tr>' + r.map((c, i) => { const th = j < rows || c.col < cols;
-    return '<' + (th ? 'th' : 'td') + ' data-r="' + j + '" data-i="' + i + '" tabindex="' + (j || i ? -1 : 0) + '"' + (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : '') + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : '') +
-      (c.uncertain ? ' class="ask" title="' + esc(c.uncertain) + '"' : '') + '>' + (c.text ? esc(c.text) : '<span class="ctx">(empty)</span>') + (c.uncertain ? ' <span class="ctx">(check)</span>' : '') + '</' + (th ? 'th' : 'td') + '>'; }).join('') + '</tr>').join('') + '</table>';
+  body.querySelector('.st-cells').innerHTML = '<table aria-labelledby="sth-' + esc(t.target) + '">' + o.rows.map((r, j) => '<tr>' + r.map((c, i) => { const hd = j < rows || c.col < cols, th = hd && c.text;      // an empty cell is no header, as in the table that is built
+    return '<' + (th ? 'th scope="' + (j < rows ? 'col' : 'row') + '"' : 'td') + ' data-r="' + j + '" data-i="' + i + '" tabindex="' + (j || i ? -1 : 0) + '"' + (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : '') + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : '') +
+      (c.uncertain || hd && !th ? ' class="' + (c.uncertain ? 'ask' : '') + (hd && !th ? ' hd' : '') + '"' : '') + (c.uncertain ? ' title="' + esc(c.uncertain) + '"' : '') + '>' + (c.text ? esc(c.text) : '<span class="ctx">(empty)</span>') + (c.uncertain ? ' <span class="ctx">(check)</span>' : '') + '</' + (th ? 'th' : 'td') + '>'; }).join('') + '</tr>').join('') + '</table>';
   body.querySelector('.st-pic i').hidden = true;
   const s = body.querySelector('.st-status'); if (s.innerHTML !== stStatus(t)) s.innerHTML = stStatus(t); s.classList.toggle('yes', !!added(t));
 }
-function stLight(el) {                                  // the cell, its row and column, and its place on the page
+function stChecks(o) {                                  // every doubtful cell under its reason; a button goes to the cell
+  const by = new Map(); o.rows.forEach((r, j) => r.forEach((c, i) => { if (c.uncertain) by.set(c.uncertain, (by.get(c.uncertain) || []).concat([[j, i, c]])); }));
+  return !by.size ? '' : '<div class="st-checks"><h3>Cells to Check</h3><ul>' + [...by].map(([why, cs]) => '<li>' + esc(why) + '<br>' + cs.map(([j, i, c]) =>
+    '<button type="button" data-st="cell" data-to="' + j + ' ' + i + '">Row ' + (j + 1) + ', Column ' + (c.col + 1) + ': ' + esc(c.text || 'empty') + '</button>').join('') + '</li>').join('') + '</ul></div>';
+}
+function stLight(el) {                                  // the cell, its row and column, its reason to be checked, and its place on the page
   const d = el.closest('details'), o = addById[d.dataset.aid].offer, c = o.rows[+el.dataset.r][+el.dataset.i], m = d.querySelector('.st-pic i'), b = c.bbox, k = o.crop_box;
   d.querySelectorAll('.st-cells [data-r]').forEach(x => { const y = o.rows[+x.dataset.r][+x.dataset.i];
     x.classList.toggle('lit', x !== el && (x.dataset.r === el.dataset.r || (y.col < c.col + c.colspan && c.col < y.col + y.colspan))); x.classList.toggle('here', x === el); x.tabIndex = x === el ? 0 : -1; });
+  const why = d.querySelector('.st-why'), say = c.uncertain ? 'Row ' + (+el.dataset.r + 1) + ', Column ' + (c.col + 1) + ': ' + c.uncertain : ''; if (why.textContent !== say) why.textContent = say;
   m.hidden = !b; if (!b) return;
   const w = k[2] - k[0], h = k[3] - k[1]; Object.assign(m.style, { left: 100 * (b[0] - k[0]) / w + '%', top: 100 * (b[1] - k[1]) / h + '%', width: 100 * (b[2] - b[0]) / w + '%', height: 100 * (b[3] - b[1]) / h + '%' });
 }
@@ -1849,6 +1878,7 @@ stBox.addEventListener('mouseover', e => { const c = e.target.closest('[data-r]'
 stBox.addEventListener('focusin', e => { const c = e.target.closest('[data-r]'); if (c) stLight(c); });
 stBox.addEventListener('click', e => {
   const b = e.target.closest('button[data-st]'); if (!b) return;
+  if (b.dataset.st === 'cell') { const [j, i] = b.dataset.to.split(' '); b.closest('details').querySelector('.st-cells [data-r="' + j + '"][data-i="' + i + '"]').focus(); return; }
   if (b.dataset.st === 'wide') { b.setAttribute('aria-pressed', b.closest('.st-two').classList.toggle('wide')); return; }
   if (finished) return;
   const d = b.closest('details'), t = addById[d.dataset.aid], o = t.offer;
@@ -1872,39 +1902,43 @@ stBox.addEventListener('keydown', e => {
   const o = addById[c.closest('details').dataset.aid].offer, j = +c.dataset.r + go[0], at = o.rows[+c.dataset.r][+c.dataset.i].col; if (!o.rows[j]) return;
   const i = go[0] ? o.rows[j].findIndex(x => x.col <= at && at < x.col + x.colspan) : +c.dataset.i + go[1]; const n = c.closest('.st-cells').querySelector('[data-r="' + j + '"][data-i="' + i + '"]'); if (n) { e.preventDefault(); n.focus(); }
 });
-// #227: page scans tagged as pictures that look like plain text (DATA.addable.text_page): a person ticks pages, sees what happens, and confirms
-// once for the ticked pages. Nothing is ticked to start with, and each page can be taken back.
+// #227: page scans tagged as pictures that look like plain text (DATA.addable.text_page): a person ticks pages one by one, sees what happens, and
+// confirms once for the ticked pages. Nothing is ticked to start with, no button ticks them all, and each page can be taken back.
 let tpPicked = new Set(), tpAsking = false;
 function renderTextPages() {
-  const box = document.getElementById('text-pages'), no = (DATA.not_offered || {}).text_pages || []; box.hidden = OCR_ONLY || !(TEXTP.length || no.length); if (box.hidden) return;
-  const open = TEXTP.filter(t => !added(t)); tpPicked = new Set([...tpPicked].filter(id => open.some(t => t.id === id))); const n = tpPicked.size; if (!n) tpAsking = false;
-  const names = open.filter(t => tpPicked.has(t.id)).map(t => pdfPage(t.page, t.page_label)).join(', ');
-  box.innerHTML = '<h2 id="tpTitle" tabindex="-1">Scanned Pages That Look Like Plain Text (' + fmtN(TEXTP.length) + ')</h2>' + (TEXTP.length ?
-    '<p>Each of these pages is tagged as one picture, although almost nothing but lines of text is printed on it. A screen reader can already read its words. Select the pages that hold only text: their picture tag is taken out, ' +
-    'so they require no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it.</p>' +
+  const part = document.getElementById('text-pages'), no = (DATA.not_offered || {}).text_pages || []; part.hidden = OCR_ONLY || !(TEXTP.length || no.length); if (part.hidden) return;
+  const open = TEXTP.filter(t => !added(t)); tpPicked = new Set([...tpPicked].filter(id => open.some(t => t.id === id)));
+  part.innerHTML = '<h2 id="tpTitle" tabindex="-1">Scanned Pages That Look Like Plain Text (' + fmtN(TEXTP.length) + ')</h2>' + (TEXTP.length ?
+    '<p>Each of these pages is tagged as one picture, although almost nothing but lines of text is printed on it. A screen reader can already read its words. Open each page at full size and select it only if it holds nothing but text: its picture tag is then taken out, ' +
+    'so it requires no description. Keep a page as a picture when it holds a drawing, a map, a formula, handwriting or anything else that matters. In any doubt, keep it.</p>' +
     '<ul class="tp-grid">' + TEXTP.map(t => { const a = added(t), p = pdfPage(t.page, t.page_label), e = t.earlier || {};
-      return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '" alt="PDF ' + esc(t.page) + ', the page as scanned"></div>' +
-        (a ? '<b>' + p + '</b><div class="st-status yes">Treated as text.' + wasBy(t, e.sha === a.value.sha) + '</div>' + (finished ? '' : '<button type="button" data-tp="back" aria-label="Keep as a Picture: PDF ' + esc(t.page) + '">Keep as a Picture</button>')
-           : finished ? '<b>' + p + '</b><div class="st-status">Kept as a picture</div>' : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label>') + '</li>'; }).join('') + '</ul>' +
-    (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="all">Select All</button><button type="button" data-tp="none"' + (n ? '' : ' disabled') + '>Clear Selection</button>' +
-      '<button type="button" class="primary" data-tp="ask"' + (n ? '' : ' disabled') + '>Treat Selected Pages as Text</button><span role="status">' + plural(n, 'page', 'pages') + ' selected</span></div>') +
-    (tpAsking ? '<div class="tp-sure" role="group" aria-labelledby="tpSure"><p id="tpSure" tabindex="-1"><b>Treat ' + plural(n, 'page', 'pages') + ' as text?</b> ' + names + '. When the review is finished, ' + (n === 1 ? 'this page is' : 'these pages are') +
+      return '<li id="card-' + esc(t.id) + '" data-aid="' + esc(t.id) + '"' + (a ? ' class="yes"' : '') + '><div class="imgs"><img loading="lazy" src="/_audit/' + esc(t.offer.crop) + '"' + box('_audit/' + t.offer.crop, 320) + ' alt="PDF ' + esc(t.page) + ', the page as scanned"></div>' +
+        (a ? '<b>' + p + '</b><div class="st-status yes">Treated as text.' + wasBy(t, e.sha === a.value.sha) + '</div>' + wholePage(t.page, t.page_label) + (finished ? '' : '<br><button type="button" data-tp="back" aria-label="Keep as a Picture: PDF ' + esc(t.page) + '">Keep as a Picture</button>')
+           : finished ? '<b>' + p + '</b><div class="st-status">Kept as a picture</div>' + wholePage(t.page, t.page_label) : '<label><input type="checkbox" data-tp="pick"' + (tpPicked.has(t.id) ? ' checked' : '') + '> ' + p + '</label><br>' + wholePage(t.page, t.page_label) +
+             (changedSince(t, 'this page') ? '<div class="st-status">' + changedSince(t, 'this page').trim() + '</div>' : '')) + '</li>'; }).join('') + '</ul>' +
+    (finished || !open.length ? '' : '<div class="st-acts"><button type="button" data-tp="none">Clear Selection</button>' +
+      '<button type="button" class="primary" data-tp="ask">Treat Selected Pages as Text</button><span role="status" id="tpCount"></span></div><div id="tpAsk"></div>') : '') + leftOut(no, 'Pages That Stay Pictures');
+  TEXTP.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); }); tpBar();
+}
+function tpBar() {                                      // the count, the buttons and the question: a tick draws no picture again
+  const count = document.getElementById('tpCount'), n = tpPicked.size; if (!n) tpAsking = false; if (!count) return;
+  const names = TEXTP.filter(t => tpPicked.has(t.id)).map(t => pdfPage(t.page, t.page_label)).join(', ');
+  count.textContent = plural(n, 'page', 'pages') + ' selected'; document.querySelectorAll('[data-tp=none], [data-tp=ask]').forEach(b => { b.disabled = !n; });
+  document.querySelectorAll('#text-pages [data-tp=pick]').forEach(x => { x.checked = tpPicked.has(x.closest('li').dataset.aid); });
+  document.getElementById('tpAsk').innerHTML = !tpAsking ? '' : '<div class="tp-sure" role="group" aria-labelledby="tpSure"><p id="tpSure" tabindex="-1"><b>Treat ' + plural(n, 'page', 'pages') + ' as text?</b> ' + names + '. When the review is finished, ' + (n === 1 ? 'this page is' : 'these pages are') +
       ' no longer tagged as ' + (n === 1 ? 'a picture' : 'pictures') + ', and a screen reader reads only ' + (n === 1 ? 'its' : 'their') + ' words. The page looks the same. Anything on it that is not text will not be read or described.</p><div class="st-acts">' +
-      '<button type="button" class="primary" data-tp="yes">Treat ' + plural(n, 'Page', 'Pages') + ' as Text</button><button type="button" data-tp="no">Cancel</button></div></div>' : '') : '') + leftOut(no, 'Pages That Stay Pictures');
-  TEXTP.forEach(t => { if (marks[t.id]) markCard(document.getElementById('card-' + t.id)); });
+      '<button type="button" class="primary" data-tp="yes">Treat ' + plural(n, 'Page', 'Pages') + ' as Text</button><button type="button" data-tp="no">Cancel</button></div></div>';
 }
 document.getElementById('text-pages').addEventListener('click', e => {
   const el = e.target.closest('[data-tp]'); if (!el || finished) return; const what = el.dataset.tp, li = el.closest('li'), id = li && li.dataset.aid;
   if (what === 'pick') { el.checked ? tpPicked.add(id) : tpPicked.delete(id); tpAsking = false; }
-  if (what === 'all') { TEXTP.filter(t => !added(t)).forEach(t => tpPicked.add(t.id)); tpAsking = false; }
   if (what === 'none') tpPicked.clear();
   if (what === 'ask') { if (!state.reviewer.trim()) return needName(); tpAsking = true; }
   if (what === 'no') tpAsking = false;
   if (what === 'yes') { TEXTP.filter(t => tpPicked.has(t.id) && !added(t)).forEach(t => state.additions.push({ kind: 'text_page', target: t.target, value: { sha: t.sha } })); tpPicked.clear(); tpAsking = false; }
   if (what === 'back') drop(id);
-  if (what === 'yes' || what === 'back') { persist(); nav(); progress(); }
-  renderTextPages();
-  const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('[data-tp=' + what + ']:not(:disabled), [data-tp=all]');
+  if (what === 'yes' || what === 'back') { persist(); nav(); progress(); renderTextPages(); } else tpBar();
+  const f = what === 'ask' ? document.getElementById('tpSure') : what === 'no' ? document.querySelector('[data-tp=ask]') : what === 'yes' ? document.getElementById('tpTitle') : id ? document.getElementById('card-' + id).querySelector('input, button') : document.querySelector('#text-pages [data-tp=pick]') || document.getElementById('tpTitle');     // Clear Selection is disabled now: the first page to select
   if (f) f.focus({ preventScroll: true });
 });
 function approvalsLine() {                              // for the Finish dialog
@@ -2923,7 +2957,7 @@ const langDecs = () => Object.fromEntries(Object.entries(state.decisions).filter
 const langOthers = form => langAdds().filter(a => normKey(a.target) !== normKey(form)).map(a => ({ target: a.target, value: a.value }));
 const langAdds = () => state.additions.filter(a => a.kind === 'language_form');
 const langNameOf = c => (LANGS.names.find(x => x.code === c) || {}).name || CUSTOM_NAMES[c] || c;
-const pdfPage = (n, lab) => 'PDF ' + esc(n) + (lab && String(lab) !== String(n) ? ' (printed ' + esc(lab) + ')' : '');
+function pdfPage(n, lab) { return 'PDF ' + esc(n) + (lab && String(lab) !== String(n) ? ' (printed ' + esc(lab) + ')' : ''); }      // hoisted: the OCR section is drawn before this line runs
 // Round 30 (Patrick): "Added by a Person" is a fold like the language groups, titled as they are; it opens by itself when a
 // word form is added or a link leads to an added row (ADDED_OPEN), and otherwise keeps the state the person left it in.
 let ADDED_OPEN = false;

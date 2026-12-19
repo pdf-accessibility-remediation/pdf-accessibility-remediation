@@ -692,7 +692,10 @@ to a person, one at a time. A table is built only when the person selects "Build
 no button approves more than one.
 
 - **The Printed Page** is on the left, **What Was Read** on the right. Selecting a cell lights its row, its column and its place on the page. The arrow keys move between cells. "Show the Page Larger" gives the picture the whole width.
-- Compare every word, column name and value with the page. A dashed cell marked "(check)" is doubtful, and the sentences above the table say why.
+- "Open the Whole Page" opens the page alone in a new tab, at 200 dots per inch. The browser's zoom enlarges it further.
+- Compare every word, column name and value with the page. A dashed cell marked "(check)" is doubtful. "Cells to Check" lists these cells under each reason, and selecting one goes to it in the table.
+- A number is marked when it is written differently from most others in its column: no decimal point where the others have one, a missing or misplaced comma, a hyphen, colon, gap or letter inside. Columns with fewer than four numbers, year ranges and rows in another unit are left unmarked. The value itself is never changed.
+- **A number without a mark can be wrong too.** A misread digit (37 for 31) looks like any other number, and no mark finds it.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back.
 - **Leave as It Is** takes an approval back too.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.
@@ -704,15 +707,16 @@ project has tested yet how often a person misses such an error in this view. Lis
 ### Scanned pages that look like plain text
 
 Some page scans are tagged as one picture although only text is printed on them. "Scanned Pages That Look Like Plain Text" (#227)
-shows these pages small, none selected. The person selects the pages that hold only text, then "Treat Selected Pages as Text", and
-confirms once for the pages named there. Each page can be taken back with "Keep as a Picture".
+shows these pages small, none selected. "Open the Whole Page" under each one opens it large in a new tab, where handwriting, formulas
+and small drawings can be seen. The person selects the pages that hold only text, one by one, then "Treat Selected Pages as Text",
+and confirms once for the pages named there. No button selects all of them. Each page can be taken back with "Keep as a Picture".
 
 The page looks the same afterwards. Its picture tag is taken out, so it requires no description, and a screen reader reads only its
 words. Keep a page as a picture when it holds a drawing, a map, a formula or handwriting: nothing on it but the text will be read.
 A description of such a page that the person approved or wrote themself has to be removed first; the AI's goes with the picture.
 
-Both kinds of approval are for exactly what was shown. If the PDF, the picture or the reading changes, the approval no longer counts
-and the page asks for a new one. The name is the reviewer's at "Finish Review". Reviewing again keeps the earlier name and date on an
+Both kinds of approval are for exactly what was shown. If the PDF, the picture, the reading or a warning changes, the approval no
+longer counts, and the page says so beside that table or page and asks for a new one. The name is the reviewer's at "Finish Review". Reviewing again keeps the earlier name and date on an
 approval that stays the same. `review.md` lists what was built or treated as text, by whom, and what was left.
 
 ### Marked for a person

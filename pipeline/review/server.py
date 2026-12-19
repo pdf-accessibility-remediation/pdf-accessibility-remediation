@@ -6,6 +6,7 @@ Routes (all call review/core.py; a later front end can replace this file and pag
                                  (nothing else in the run folder is served: the files are listed when the server starts, and a
                                  request path is only looked up in that list, never joined onto a folder). A page image is
                                  rendered the first time it is asked for.
+    GET  /whole_page/<n>         PDF page n alone, at 200 dpi and full size (/review_pages/large_<nnn>.png), for "Open the Whole Page"
     GET  /word/<id>.png          one OCR word cut from its word sheet (the image the AI read)
     GET  /result/review.html …   files the caller lists (files=): a reopened review links the run's current result
     POST /save    {reviewer, decisions, additions, session_name, session_notes, saved_at}  → saved to review_decisions.json;
@@ -56,7 +57,7 @@ so another web page open in the browser cannot submit a review (a plain form or 
 response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another page cannot show this one in a
 frame and trick a click on Finish.
 """
-import os, re, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
+import os, re, html, json, time, shutil, secrets, datetime, tempfile, threading, webbrowser, mimetypes, urllib.parse, collections
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from . import core, acrobat as AC
 from lib import runlock
@@ -458,16 +459,26 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     page_urls = {f'/review_pages/page_{n:03d}.png': n for n in range(1, data.get('pages', 0) + 1)}
     word_urls = {f'/word/{i}.png': i for i in cells}
 
-    def page_image(n):
-        """Path of PDF page n's image, rendered now if this is the first time it is asked for. None if it can't be made."""
-        path = os.path.join(R, 'review_pages', f'page_{n:03d}.png')
+    large_urls = {f'/review_pages/large_{n:03d}.png': n for n in page_urls.values()}; whole_urls = {f'/whole_page/{n}': n for n in page_urls.values()}
+
+    def page_image(n, large=False):
+        """Path of PDF page n's image, rendered now if this is the first time it is asked for. None if it can't be made. large: 200 dpi, for "Open the Whole Page"."""
+        path = os.path.join(R, 'review_pages', f'{"large" if large else "page"}_{n:03d}.png')
         if os.path.exists(path): return path
         if not (1 <= n <= data.get('pages', 0)) or not os.path.isfile(data.get('pdf') or ''): return None
         with render_lock:
             if not os.path.exists(path):
-                try: core.render_pages(data['pdf'], [n], os.path.dirname(path))
+                try: core.render_pages(data['pdf'], [n], os.path.dirname(path), **({'scale': 200 / 72, 'name': 'large', 'longest': 4500} if large else {}))
                 except Exception: return None
         return path
+
+    def whole_page(n):
+        """The page opened by "Open the Whole Page" (#227): one picture at its full size, so the arrow keys scroll it and the browser's zoom enlarges it. No script."""
+        lab = core._index(digest)[0].get(n); name = html.escape(f'PDF {n}' + (f' (printed {lab})' if lab and str(lab) != str(n) else ''))
+        return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + name + ', the Whole Page</title><style>:root{color-scheme:light dark}'
+                'body{margin:16px;font:16px/1.5 system-ui,sans-serif}h1{font-size:1.25rem;margin:0 0 4px}p{margin:0 0 12px}img{display:block;background:#fff;border:1px solid #777}</style></head><body><main><h1>' + name +
+                '</h1><p>The page as scanned, at its full size. To enlarge it further, use the browser\'s zoom. Close this tab to return to the review.</p><img src="/review_pages/large_' + f'{n:03d}' + '.png" alt="' + name +
+                ', the page as scanned"></main></body></html>')
 
     def word_image(i):
         """Path of OCR word i cut from its word sheet; None for an audit that did not record where words sit."""
@@ -637,8 +648,9 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 n = text_urls[path]
                 try: return self.send(200, {'page': n, 'text': page_text(n), 'flow': page_text.flow(n)})   # flow: the editor's text, in drawing order (#210)
                 except Exception as e: return self.send(500, {'error': f'the text of PDF {n} could not be read ({type(e).__name__})'})
-            if path in page_urls or path in word_urls:
-                f = page_image(page_urls[path]) if path in page_urls else word_image(word_urls[path])
+            if path in whole_urls: return self.send(200, whole_page(whole_urls[path]), 'text/html; charset=utf-8')
+            if path in page_urls or path in word_urls or path in large_urls:
+                f = page_image(page_urls[path]) if path in page_urls else page_image(large_urls[path], True) if path in large_urls else word_image(word_urls[path])
                 return self.send(200, open(f, 'rb').read(), 'image/png') if f else self.send(404, {'error': 'no such image'})
             if path == '/boxes' and not ocr_only:        # #143: where the boxes come from, and each word form's check
                 src, res, st_ = boxes()

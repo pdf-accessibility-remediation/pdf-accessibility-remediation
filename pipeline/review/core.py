@@ -902,15 +902,16 @@ def suggest_before(es, i, flagged=()):
              and not x.get('skip') and x.get('first') is not None and x['first'] > e['first']]
     return min(later) if later else None
 
-def render_pages(pdf, pages, out_dir, scale=1.0):
+def render_pages(pdf, pages, out_dir, scale=1.0, name='page', longest=None):
+    """longest: the most pixels a side may have, so a very large page is drawn at a smaller scale."""
     import pypdfium2 as pdfium
     os.makedirs(out_dir, exist_ok=True)
     doc = pdfium.PdfDocument(pdf)
     try:
         for p in pages:
-            path = os.path.join(out_dir, f'page_{p:03d}.png')
+            path = os.path.join(out_dir, f'{name}_{p:03d}.png')
             if os.path.exists(path): continue
-            pg = doc[p - 1]; bm = pg.render(scale=scale)       # final round: closed here, not by the garbage collector in
+            pg = doc[p - 1]; bm = pg.render(scale=min(scale, longest / max(pg.get_size())) if longest else scale)      # final round: closed here, not by the garbage collector in
             try: bm.to_pil().save(path)                        # another thread beside the review server's other pdfium use
             finally: bm.close(); pg.close()
     finally: doc.close()

@@ -212,6 +212,48 @@ def test_review_md_says_what_was_done_not_only_what_was_approved():
     assert '2 offered, 1 treated as text' in md and '1 approval more was given, and the record does not say that it was carried out.' in md and 'PDF 6' not in md
     assert not any(w in md for w in (' we ', 'None', 'unknown'))
 
+def test_a_new_warning_ends_an_approval_given_before_it(table):
+    """The same words and places with one more "(check)" is something the person hasn't seen: not added, dropped by the check, and no earlier name is kept."""
+    R, _ = table; t = target(R, 'scan_table'); old = choice(t, header_rows=1, header_cols=1); wo, refused = order(R, [old]); assert not refused; was = copy.deepcopy(wo); f = R / '_audit' / tablereview.FILE
+    d = json.loads(f.read_text()); d['offers'][0]['rows'][1][1]['uncertain'] = 'Most numbers in this column have a decimal point, and this one has none.'; f.write_text(json.dumps(d))
+    (gone,) = core.check(str(R), wo); assert gone['why'] == approvals.AGAIN and 'tables_from_scans' not in wo
+    (now,) = approvals.addable(approvals.load(str(R)), approvals.before(was))['scan_table']; assert now['sha'] != t['sha'] == now['earlier']['sha']
+    new = {}; assert approvals.add(new, now, old['value'], NAME) == approvals.AGAIN and new == {}
+    assert approvals.add(new, now, {**old['value'], 'sha': now['sha']}, 'Lei Example') is None and new['tables_from_scans'][0]['approved']['by'] == 'Lei Example'
+
+def test_the_whole_page_opens_at_a_size_that_shows_small_print(page):
+    """GET /whole_page/<n>: a page of its own around one 200 dpi picture. Only this PDF's pages, and only from the review page's own address."""
+    import http.client, io, threading, time
+    from PIL import Image
+    from test_review_draft import call, free_port
+    from review import server
+    R, path, _ = page; port = free_port(); th = threading.Thread(target=lambda: server.serve(str(R), '2026-12-18', port, open_browser=False), daemon=True); th.start()
+    for _ in range(100):
+        try:
+            if call(port, '/draft')[0] == 200: break
+        except OSError: time.sleep(.1)
+    code, body, head = call(port, '/whole_page/1'); text = body.decode(); assert code == 200 and head['Content-Type'].startswith('text/html') and "frame-ancestors 'none'" in head['Content-Security-Policy']
+    assert '<title>PDF 1, the Whole Page</title>' in text and 'alt="PDF 1, the page as scanned"' in text and 'lang="en"' in text and 'src="/review_pages/large_001.png"' in text and '<script' not in text
+    big = Image.open(io.BytesIO(call(port, '/review_pages/large_001.png')[1])); small = Image.open(io.BytesIO(call(port, '/review_pages/page_001.png')[1])); assert abs(big.width - sp.W * 200 / 72) < 2 and big.width > 2.5 * small.width
+    assert [call(port, p)[0] for p in ('/whole_page/0', '/whole_page/2', '/whole_page/1/../2', '/whole_page/x', '/review_pages/large_002.png', '/review_pages/large_1.png')] == [404] * 6
+    c = http.client.HTTPConnection('127.0.0.1', port); c.request('GET', '/whole_page/1', headers={'Host': 'example.org'}); assert c.getresponse().status == 403
+    assert json.loads(call(port, '/finish', {'reviewer': NAME, 'decisions': {}, 'additions': [], 'accept_unreviewed': True, 'gaps_ack': {'h1': 'a test'}})[1]) is not None; th.join(20)
+
+def test_a_very_large_page_is_drawn_smaller(tmp_path):
+    from PIL import Image
+    with pikepdf.new() as p: p.add_blank_page(page_size=(3600, 2400)); p.save(tmp_path / 'map.pdf')
+    core.render_pages(str(tmp_path / 'map.pdf'), [1], str(tmp_path / 'r'), scale=200 / 72, name='large', longest=4500); assert Image.open(tmp_path / 'r' / 'large_001.png').size == (4500, 3000)
+
+def test_pages_are_selected_one_by_one_and_each_opens_whole():
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function renderTextPages()'):page.index('function approvalsLine()')]
+    assert 'data-tp="all"' not in page and "'all'" not in part and 'Select All' not in part and part.count('tpPicked.add(') == 1 and part.count('wholePage(t.page') == 3      # waiting, approved and finished
+    assert 'href="/whole_page/' in page and 'aria-label="Open the Whole Page: ' in page and page.count('data-tp="none"') == 1 and 'Clear Selection' in part and "'Keep as a Picture" in page.replace('"', "'")
+
+def test_parts_of_a_reading_that_were_not_attached_are_only_shown():
+    page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read(); part = page[page.index('function unplacedBlock()'):page.index('// #227: findings for a person, every page listed')]
+    assert "if (!us.length) return '';" in part and not any(w in part for w in ('<input', '<button', 'fetch(', 'cjk-draft-ok', 'persist(')) and part.count('esc(t)') == 2 and 'esc(l.chars)' in part and '[not attached: ' in part
+    assert 'pdfPage(' in part and 'function pdfPage(' in page and 'const pdfPage' not in page      # the OCR section is drawn before a const further down exists
+
 def test_the_page_approves_one_table_at_a_time_and_starts_with_nothing_chosen():
     page = open(os.path.join(PIPE, 'review', 'page.html'), encoding='utf-8').read()
     part = page[page.index('const SCANT = '):page.index('let tpPicked')]
