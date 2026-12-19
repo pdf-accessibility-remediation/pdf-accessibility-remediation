@@ -13,7 +13,7 @@ When a PDF's text came from OCR, a reviewer approves that text, or not, on the r
 
 A PDF whose OCR text needs a reviewer's approval has an **OCR Text** section on the review page, after **Session Notes**. That happens when intake added OCR text, or flagged the PDF's existing OCR layer (doubtful, unusable, missing diacritics, or not checked).
 
-Approving it is part of "Ready to ship?", because a person must approve AI and OCR output before it ships. The text is shown as OCR read it. Where a page's text differs from its image, the reviewer can type the page's text as the scan prints it ([Correcting a page's text](#correcting-a-pages-text)): screen readers then read the person's text, and the OCR text itself and the page image stay as they are. The verdict approves or rejects the text with its corrections.
+Approving it is part of "Ready to ship?", because a person must approve AI and OCR output before it ships. The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. Where a page's text differs from its image, the reviewer can type the page's text as the scan prints it ([Correcting a page's text](#correcting-a-pages-text)): screen readers then read the person's text, and the OCR text itself and the page image stay as they are. The verdict approves or rejects the text with its corrections.
 
 ### What the section shows
 
@@ -42,6 +42,14 @@ are likely, not certain, and never change what "Ready to Ship?" asks for.
 - words and symbols that look like junk ("33 of 374 words and symbols look like junk (9%), ex. TC# ® * MR & #1")
 - Chinese, Japanese or Korean characters, text set vertically, two printed pages on one PDF page
 - for a flagged layer: how much of its text differs from a new OCR reading, letters with accent marks in each, and words a new OCR reading was sure of that are missing
+
+**Two texts on one page (#227).** In a finished run, a page whose text in the finished PDF is not the text OCR left shows both: "Text in the Finished PDF" first, then "Text as OCR Read It". An AI reading, a corrected word or a word that is no longer read makes the difference. A correction still starts from the OCR text. Where the two are the same, the page shows one text, "Text in the PDF".
+
+**OCR Words No Longer Read (#227)** lists, page by page, the OCR words that an AI reading of the page replaced. Most are misreadings, but a printed name, number or sign can be among them if the AI left it out.
+- A page opens on selection, with its image and the AI's reading beside the words. "May Be Printed" comes first: these are the words to compare with the page. "Other Words" holds the rest.
+- Each word shows what is read instead, its line and what happened: the AI's reading took its place, it was taken out and nothing took its place, it was a small reading aid above a line, or it is still in the PDF but is not read aloud because the approved reading of the whole page is read instead.
+- Every word is listed. A result made before the full list was kept says how many words are missing from it.
+- There is nothing to approve here, and nothing is sent. If a printed word is missing, note the page for a language reader.
 
 For a flagged layer, **Show Another Page** shows any other page with the PDF's own OCR text.
 

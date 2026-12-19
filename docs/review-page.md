@@ -696,6 +696,7 @@ no button approves more than one.
 - Compare every word, column name and value with the page. A dashed cell marked "(check)" is doubtful. "Cells to Check" lists these cells under each reason, and selecting one goes to it in the table.
 - A number is marked when it is written differently from most others in its column: no decimal point where the others have one, a missing or misplaced comma, a hyphen, colon, gap or letter inside. Columns with fewer than four numbers, year ranges and rows in another unit are left unmarked. Where a column holds a second number in brackets, as in 120 (45%), only the first one is compared. The value itself is never changed.
 - **A number without a mark can be wrong too.** A misread digit (37 for 31) looks like any other number, and no mark finds it.
+- **A lost minus sign is never marked** (4.2 for -4.2). Compare the sign of every number with the page.
 - **Header Rows** and **Header Columns** start at the numbers that were read. Changing one takes an approval back.
 - **Leave as It Is** takes an approval back too.
 - A word the OCR misread is not corrected here. A value that is not the one printed in that place is a reason to leave the table.

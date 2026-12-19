@@ -1,0 +1,68 @@
+"""test_ocr_text_display.py: what the review page shows beside an OCR verdict (#227): the words an AI reading replaced (OCR.cjk_removed), an approval
+that ended because other text was attached (OCR.approval_ended), and the text the finished PDF holds (b.finished). All of it is for inspection
+only: nothing can be selected and nothing is sent. The page's own functions run through node or macOS's jsc, as in test_review_views.py.
+
+    python -m pytest tests/test_ocr_text_display.py -q
+"""
+import os, re, json, subprocess
+import pytest
+from test_dates import js_runner, js_file_cmd
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PAGE = open(os.path.join(HERE, 'review', 'page.html'), encoding='utf-8').read()
+PART = PAGE[PAGE.index('const REMOVED_WHY = '):PAGE.index('// #227: findings for a person, every page listed')]
+FIN = PAGE[PAGE.index('function ocrFin(n)'):PAGE.index('// the cards: the listed pages, then any other page with a correction')]
+
+def run(ocr, calls, folder):
+    if js_runner() is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    line = lambda s: next(x for x in PAGE.splitlines() if x.startswith(s))
+    code = ('const OCR = ' + json.dumps(ocr) + ', OCR_TEXT = {7: "came with the page"}, OCR_FLOW = {}, OCR_FIN = {};\n' + '\n'.join(line(s) for s in ('const esc = ', 'const png = ', 'const plural = ', 'function fmtN(', 'function pdfPage(', 'const ocrLang = ', 'const wholePage = ')) +
+            "\nconst tc = s => s, box = () => '', fmtDay = v => 'DAY ' + v, verdictText = v => v ? 'VERDICT ' + v.verdict : 'Not Reviewed';\n" + PART + FIN +
+            '\n(typeof print === "function" ? print : console.log)(JSON.stringify([' + ', '.join(calls) + ']));')
+    out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30); assert out.returncode == 0, out.stderr; return json.loads(out.stdout)
+
+W = lambda w, by='', why='replaced', **k: {'word': w, 'by': by, 'line': w + ' in its line', 'why': why, **k}
+OCR = lambda **k: {'lang': 'zh', 'pages': [{'page': 12}], 'current': None, 'reset': None, **k}
+
+def test_words_an_ai_reading_replaced_are_listed_whole_with_possible_print_first(tmp_path):
+    ws = [W(f'zz{i}', '山') for i in range(130)] + [W('Veltrin', '門', name=True), W('<b>12%</b>', why='blanked', name=True), W('ii', why='furigana'), W('qq', why='draft')]
+    ocr = OCR(cjk_removed=[{'page': 12, 'label': '4', 'reading': '山門\n<i>', 'total': 134, 'words': ws}, {'page': 15, 'reading': '', 'total': 1, 'words': [W('x1')]}])
+    block, body, small = run(ocr, ['removedBlock()', 'removedBody(OCR.cjk_removed[0])', 'removedBody(OCR.cjk_removed[1])'], tmp_path)
+    assert 'OCR Words No Longer Read (135)' in block and 'PDF 12 (printed 4) · 134 words, 2 may be printed' in block and 'PDF 15 · 1 word<' in block and 'Veltrin' not in block      # a page's words are drawn when it is opened
+    assert body.count('<tr>') == 134 + 2 and body.index('May Be Printed (2)') < body.index('Veltrin') < body.index('Other Words (132)') < body.index('zz0') and 'not listed here' not in body      # nothing cut
+    assert '&lt;b&gt;12%&lt;/b&gt;' in body and '<b>12%' not in body and '&lt;i&gt;' in body and '(nothing)' in body and body.count('scope="col"') == 8
+    for s in ('took its place', 'nothing took its place', 'not read twice', 'not read aloud'): assert s in body, s
+    assert '<details open><summary>Words (1)' in small and 'May Be Printed' not in small and small.count('lang="zh"') >= 3
+
+def test_a_list_cut_in_an_older_result_says_how_many_are_missing(tmp_path):
+    body, one = run(OCR(), ["removedBody({page: 3, reading: '', total: 260, words: [{word: 'a', by: '', line: 'a', why: 'blanked'}]})", "removedBody({page: 3, reading: '', total: 2, words: [{word: 'a', by: '', line: 'a', why: 'a kind not known yet'}]})"], tmp_path)
+    assert '259 more words are not listed here' in body and '1 more word is not listed here' in one and 'a kind not known yet' in one
+
+def test_nothing_is_shown_without_the_new_keys(tmp_path):
+    none, empty, line = run(OCR(), ['removedBlock()', "(OCR.cjk_removed = [], removedBlock())", 'verdictLine(null)'], tmp_path); assert none == empty == '' and line == '<p class="cur-verdict"><b>Current Verdict:</b> Not Reviewed</p>'
+
+def test_an_approval_ended_by_new_text_says_so_once_and_links_the_pages(tmp_path):
+    e = {'when': '2026-12-18T10:00:00', 'reviewer': 'A <Tester>', 'pages': [12, 14], 'why': 'Other text was attached.'}
+    ended, long_, now, reset = run(OCR(reset='the short sentence', approval_ended=e, approval_note='From before <x>.'), ['verdictLine(null)', '(OCR.approval_ended.pages = Array.from({length: 45}, (_, i) => i + 1), verdictLine(null))',
+                                   "verdictLine({verdict: 'approved'})", '(OCR.approval_ended = null, verdictLine(null))'], tmp_path)
+    assert 'The approval by A &lt;Tester&gt; ended on DAY 2026-12-18T10:00:00.' in ended and 'the short sentence' not in ended and 'Other text was attached. Pages to compare again: <a href="#ocr-page-12" class="ocr-jump">PDF 12</a>, PDF 14.' in ended and 'From before &lt;x&gt;.' in ended
+    assert '25 More Pages' in long_ and 'PDF 45' in long_ and 'ended on' not in now and 'VERDICT approved' in now and 'Not Reviewed: the short sentence.' in reset
+
+def test_the_finished_text_stands_first_only_where_it_differs(tmp_path):
+    a, b, c, d, e = run(OCR(), ["ocrFin(3) + ocrLab(3)", "(ocrGot(3, {text: 'was', flow: 'f', finished: 'is <b>'}), ocrFin(3))", 'ocrLab(3)', "(ocrGot(3, {text: 'was'}), ocrFin(3) + ocrLab(3))", "(ocrGot(4, {text: 'was', finished: ''}), ocrFin(4))"], tmp_path)
+    assert a == d == 'Text in the PDF' and 'Text in the Finished PDF' in b and 'is &lt;b&gt;' in b and c == 'Text as OCR Read It' and '(no text on this page)' in e
+    assert PAGE.count('OCR_FLOW[n] = b.flow') == 1 and "ocrEdits[n].text = ocrEdits[n].start = OCR_FLOW[n];" in PAGE      # one place takes the answer; a correction still starts from the OCR text
+
+def test_a_finished_run_asks_for_the_text_of_the_pages_that_came_with_it_too(tmp_path):
+    """The first pages' OCR text is in the page from the start (DATA.ocr_text), without the finished PDF's: shown as it is, a person would compare the wrong text."""
+    before, done, after, other = run(OCR(), ['ocrAsk(7)', '(OCR.finished = true, ocrAsk(7))', "(ocrGot(7, {text: 'was', finished: 'is'}), ocrAsk(7))", 'ocrAsk(8)'], tmp_path)
+    assert (before, done, after, other) == (False, True, False, True) and PAGE.count('if (ocrAsk(') == 2 and 'OCR_TEXT[x.dataset.page] == null' not in PAGE
+
+def test_the_new_blocks_offer_no_choice_and_send_nothing():
+    assert not any(w in PART + FIN for w in ('<input', '<button', 'fetch(', 'persist(', 'cjk-draft-ok')) and 'verdictLine(cur) +' in PAGE and 'draftsBlock() + unplacedBlock() + removedBlock() +' in PAGE
+
+def test_the_page_says_that_a_lost_minus_sign_is_never_marked():
+    assert '<b>A lost minus sign is never marked.</b> Compare the sign of every number with the page.' in PAGE
+    import sys; sys.path.insert(0, HERE)
+    from lib import tablereview as tr
+    col = lambda t: {1: [(j, x) for j, x in enumerate(('-4.2', '-3.1', t, '-6.8', '-2.5', '-7.7'), 1)]}; assert tr.odd_numbers(col('5.9')) == ({}, [])      # the reason for the sentence: should this rule ever change, so must the wording
