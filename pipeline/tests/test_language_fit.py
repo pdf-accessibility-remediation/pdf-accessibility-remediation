@@ -42,17 +42,17 @@ def test_only_han_on_every_named_page():
     {'ocr_layer_test': layer({5: {'han': 14}})}, {'ocr_layer_test': layer({5: HAN}, packs='eng+chi_tra')}, {'ocr_layer_test': layer({5: HAN}, packs=None)},      # no Japanese pack: no kana could be read
     {'ocr_layer_test': {'cjk_on_images': {'pages': [5], 'cjk_script': {'5': 'han'}}, 'cjk_probe': {'langs': PACKS}}},                              # "han" alone can stand beside a few kana
     {'ocr_layer_test': None}, {}])
-def test_no_note_without_the_evidence(it): assert I.han_only(it) is None and LG.unsure(it or {'x': 1}) is None
+def test_no_note_without_the_evidence(it): assert I.han_only(it) is None and 'no Japanese kana' not in json.dumps(LG.unsure(it or {'x': 1}))
 
 def test_the_note_is_plain_and_names_no_right_language():
-    t = LG.unsure({'ocr_layer_test': layer({5: HAN, 9: HAN})}); assert '5' in t and '9' in t and 'no Japanese kana' in t and 'A list of names may have none' in t
+    n = LG.unsure({'ocr_layer_test': layer({5: HAN, 9: HAN})}); t = n['jpn']; assert list(n) == ['jpn'] and '5' in t and '9' in t and 'no Japanese kana' in t and 'A list of names may have none' in t
     assert 'don\'t show whether a text is Chinese or Japanese' in t and not SURE.search(t.replace('whether a text is Chinese or Japanese', '')), t
-    assert LG.unsure(lj=FIRST).startswith('Han characters and no Japanese kana were read. ') and LG.unsure(lj={**FIRST, 'han_only': False}) is None and LG.unsure(lj={}) is None
+    assert LG.unsure(lj=FIRST)['jpn'].startswith('Han characters and no Japanese kana were read. ') and LG.unsure(lj={**FIRST, 'han_only': False}) is None and LG.unsure(lj={}) is None
 
 @pytest.mark.parametrize('ev', [
     {'text_layer': {'han': 50, 'kana': 3}}, {'text_layer': {'han': 50, 'hangul': 1}}, {'scan_scripts': {'han': 3}, 'stray_readings': [{'page': 4, 'script': 'kana'}]},      # too few to count, or one page set aside: still kana
     {'scan_scripts': {'han': 2}, 'scan_pages': [{'page': 3, 'script': 'Han'}, {'page': 4, 'script': 'Japanese', 'orient_conf': 0.5}]}, {}, None])                     # a weak Japanese reading counted as Han; no evidence kept
-def test_the_first_look_gives_no_note_with_any_sign_of_kana(ev): assert LG.unsure(lj={'han_only': True, 'evidence': ev}) is None
+def test_the_first_look_gives_no_note_with_any_sign_of_kana(ev): assert 'no Japanese kana' not in json.dumps(LG.unsure(lj={'han_only': True, 'evidence': ev}))
 
 def test_the_first_look_as_intake_records_it():
     import collections, intake
@@ -68,8 +68,8 @@ def mark(R, counts):
 
 def test_a_runs_question_carries_it_and_every_answer_is_still_taken(setup, monkeypatch):
     s, R = one_run(setup, monkeypatch); assert 'unsure' not in LG.question(s, str(R))                        # a stop from before the counts
-    mark(R, {5: HAN, 9: KANA}); assert 'unsure' not in LG.question(s, str(R)); mark(R, {5: HAN, 9: HAN}); q = LG.question(s, str(R))
-    assert 'PDF' in q['unsure'] or 'page' in q['unsure']; assert q['suggested'] is None and [c[0] for c in q['choices']][0] == LG.KEEP      # nothing chosen, nothing taken away
+    mark(R, {5: HAN, 9: KANA}); assert list(LG.question(s, str(R))['unsure']) == ['chi']; mark(R, {5: HAN, 9: HAN}); q = LG.question(s, str(R))
+    assert list(q['unsure']) == ['jpn'] and 'page' in q['unsure']['jpn']; assert q['suggested'] is None and [c[0] for c in q['choices']][0] == LG.KEEP      # nothing chosen, nothing taken away
     a = NR.answer_language(s, 'bk/First', str(R), 'jpn+eng', '', True, {'scope': 'pages', 'pages': '5, 9'}); assert a['env_set']['OCR_LANG'] == 'jpn+eng'
 
 def test_a_batch_row_carries_it_and_use_for_all_names_the_pdfs(setup, monkeypatch):
@@ -92,7 +92,7 @@ def test_use_for_all_says_nothing_for_another_language(setup, monkeypatch):
 def test_read_as_japanese_without_any_kana():
     it = again({5: HAN, 9: KANA}); f = I.language(it); assert list(f) == [5] and 'no Japanese kana' in f[5] and '14 Han characters' in f[5] and 'A list of names may have none' in f[5] and not SURE.search(f[5].replace('read as Japanese', ''))
     it = again({5: HAN}, counts={5: KANA}); assert 'where the check read 5 kana' in I.language(it)[5]
-    assert I.language(again({5: HAN}, language='chi_tra+eng')) == {} and I.language(again({5: KANA})) == {} and I.language(again({5: HANGUL})) == {}
+    assert I.language(again({5: HAN}, language='chi_tra+eng')) == {} and I.language(again({5: KANA})) == {} and I.language(again({5: HANGUL})) == {}                  # what the new text holds isn't missing
 
 def test_the_pages_named_are_known_after_only_these_pages():
     """The way chosen first on the page: intake then leaves the pages out of its check, so the record has no `cjk_on_images`, and only `reread.proposed` says which were named."""
@@ -103,7 +103,7 @@ def test_the_pages_named_are_known_after_only_these_pages():
 
 def test_every_character_missed_in_any_language():
     for lang in ('jpn+eng', 'chi_tra+eng', 'kor+eng'):
-        it = again({5: NOTHING}, lang, {'5': {'seen': 46, 'written': 0}}); assert I.language(it) == {5: I.NO_FIT} and not SURE.search(I.NO_FIT)
+        it = again({5: NOTHING}, lang, counts={5: {**HAN, 'hangul': 2}}, not_repaired= {'5': {'seen': 46, 'written': 0}}); assert I.language(it) == {5: I.NO_FIT} and not SURE.search(I.NO_FIT)
     assert I.language(again({5: KANA}, not_repaired={'5': {'seen': 46, 'written': 14}})) == {}               # few, not none, and with kana: the count says it
 
 def test_no_note_about_a_page_that_was_not_checked_or_not_counted():
@@ -132,6 +132,68 @@ def test_a_batch_says_it_beside_its_cost(setup, monkeypatch):
     n, = BT.state(s, 'Spring')['totals']['reread_notes']; assert n['name'] == 'Book a' and 'PDF 5 was read as Japanese' in n['words']
     (f / 'intake.json').write_text(json.dumps(again({5: KANA}))); assert BT.state(s, 'Spring')['totals']['reread_notes'] == []
 
+# ---- kana or Hangul, and a language that doesn't cover them
+MIXED = {'han': 20, 'kana': 4, 'hangul': 3}; STRAY = {'han': 20, 'kana': 2, 'hangul': 2}
+NOT_RIGHT = re.compile(r'\b(is|are) (in )?(Chinese|Korean|Japanese)\b|[Cc]hoose |\buse \w+ (instead|language)|chi_|jpn|kor\b|\bwe\b')
+stop = lambda counts, **kw: {'status': 'stopped', 'ocr_layer_test': layer(counts, **kw)}
+image_stop = lambda counts, **kw: {'status': 'stopped', 'cjk_probe': {'langs': PACKS, 'cjk_pages': sorted(counts), **({'script_counts': {str(p): v for p, v in counts.items()}} if counts else {}), **kw}}
+
+@pytest.mark.parametrize('make', [stop, image_stop])
+@pytest.mark.parametrize('counts, notes', [
+    ({5: KANA}, {'chi': ['kana', 'PDF 5']}), ({5: HANGUL}, {'chi': ['Hangul', 'PDF 5'], 'jpn': ['Hangul', 'PDF 5']}), ({5: HAN, 9: KANA}, {'chi': ['kana', 'PDF 9']}),
+    ({5: KANA, 9: HANGUL}, {'chi': ['kana and Korean Hangul', 'PDF 5 and 9'], 'jpn': ['Hangul', 'PDF 9']}), ({5: MIXED}, {'chi': ['kana and Korean Hangul', 'PDF 5'], 'jpn': ['Hangul', 'PDF 5']}),
+    ({5: STRAY, 9: STRAY}, {}), ({5: NOTHING}, {}), ({5: {'han': 14}}, {}), ({5: None}, {}), ({}, {})])
+def test_what_speaks_against_each_language_before_ocr(make, counts, notes):
+    """One or two on a page can be misread print; they are never added up over the pages. An old record or one without counts says nothing."""
+    n = LG.unsure(make({p: v for p, v in counts.items() if v is not None}, **({} if make is image_stop else {'named': sorted(counts) or [5]}))) or {}; assert set(n) == set(notes), n
+    for k, words in notes.items():
+        assert all(w in n[k].replace('pages', 'PDF').replace('page', 'PDF') for w in words), n[k]; assert not NOT_RIGHT.search(n[k]) and f'before you continue with {LG.FAMILY[k]}' in n[k], n[k]
+
+def test_only_han_before_ocr_on_pages_without_text(): assert list(LG.unsure(image_stop({5: HAN}))) == ['jpn'] and LG.unsure(image_stop({5: HAN}, langs='eng+chi_tra')) is None        # no Japanese pack: no kana could be read
+
+def test_the_first_look_speaks_against_both():
+    import collections, intake
+    page = lambda p, s, c=9.0: {'page': p, 'script': s, 'orient_conf': c, 'script_conf': 2.0}; look = lambda *ps, **tl: intake.suggest_language(collections.Counter(tl), 0, list(ps))
+    n = LG.unsure(lj=look(page(3, 'Japanese'), page(4, 'Latin'))); assert list(n) == ['chi'] and 'kana' in n['chi'] and '3' in n['chi']
+    n = LG.unsure(lj=look(page(3, 'Korean'))); assert set(n) == {'jpn', 'chi'} and all('Hangul' in x for x in n.values())
+    n = LG.unsure(lj=look(page(1, 'Latin'), hangul=40, latin=900)); assert set(n) == {'jpn', 'chi'} and 'Hangul was read. ' in n['jpn']                         # from the text of other pages: none is named
+    assert LG.unsure(lj=look(page(1, 'Latin'), kana=2, latin=900)) is None and LG.unsure(lj=look(page(2, 'Japanese', 0.5))) is None and LG.unsure(lj=look(page(1, 'Latin'))) is None
+    stray = LG.unsure(lj=look(*[page(p, 'Han') for p in range(1, 9)], page(9, 'Korean'))); assert stray is None                                                        # set aside by intake, and still enough to keep the other note away
+    assert LG.unsure(lj={'evidence': {'scan_scripts': {'kana': 1}}}) is None and LG.unsure(lj={'evidence': None}) is None                                              # an older record
+
+def test_which_note_belongs_to_the_language_chosen():
+    n = {'jpn': 'J', 'chi': 'C'}; f = LG.speaks_against
+    assert [f(n, x) for x in ('jpn+eng', 'jpn_vert+jpn+eng', 'chi_tra+eng', 'chi_sim_vert+chi_sim+eng', 'kor+eng', 'eng', 'keep', '', None)] == ['J', 'J', 'C', 'C', '', '', '', '', ''] and f(None, 'jpn') == '' and f({'chi': 'C'}, 'jpn+eng') == ''
+
+def test_after_ocr_what_the_language_does_not_cover():
+    it = again({5: HAN, 9: HAN}, 'chi_tra+eng', counts={5: KANA, 9: HAN}); f = I.language(it); assert list(f) == [5] and '5 Japanese kana' in f[5] and 'read as Chinese' in f[5] and not NOT_RIGHT.search(f[5])
+    f = I.language(again({5: HAN}, 'jpn+eng', counts={5: HANGUL})); assert 'no Japanese kana' in f[5] and '14 Korean Hangul' in f[5]                                       # both, on one line
+    f = I.language(again({5: KANA}, 'jpn+eng', counts={5: {**KANA, 'hangul': 7}})); assert '7 Korean Hangul' in f[5] and 'kana' not in f[5]
+    assert I.language(again({5: KANA}, 'kor+eng', counts={5: KANA})) == {} and I.language(again({5: HAN}, 'chi_tra+jpn+kor+eng', counts={5: MIXED})).get(5, '').count('Hangul') == 0            # covered
+    assert I.language(again({5: {'han': 9, 'kana': 5, 'hangul': 0}}, 'chi_tra+eng', counts={5: KANA})) == {}                                                           # the new text holds them
+    assert I.language(again({5: HAN}, 'chi_tra+eng', counts={5: STRAY})) == {} and I.language(again({5: HAN}, 'chi_tra+eng', counts={5: None}, named=[5])) == {}
+
+def test_after_only_these_pages_the_image_counts_are_used():
+    it = again({5: HAN}, 'chi_tra+eng'); it['ocr_layer_test'] = {'verdict': 'usable'}; assert I.language(it) == {}                                                     # made before they were kept
+    it['reread']['saw'] = {'5': KANA}; assert '5 Japanese kana' in I.language(it)[5]
+    from lib import reread
+    r = reread.result({'asked': [5, 6]}, {5: 'x', 6: 'y'}, {5: '\u6f22\u5b57', 6: 'y'}, {5: {'cn': 8, 'cd': 7, 'n60': 8, 'han': 4, 'kana': 4, 'hangul': 0}, 6: {'cn': 1}}, [5, 6, 7], [], 'chi_tra+eng')
+    assert r['saw'] == {'5': {'han': 4, 'kana': 4, 'hangul': 0}} and r['scripts']['5'] == {'han': 2, 'kana': 0, 'hangul': 0}
+
+def test_pages_without_text_get_a_row_of_their_own(tmp_path):
+    it = {**image_stop({4: KANA, 6: HAN}), 'status': 'done', 'settings': {'OCR_LANG': 'chi_sim+eng'}}; x, = I.findings(it, pages); assert x['name'] == I.FIT == I.NAMES[-1] and x['lines'][0][1] == [4] and len(x['lines']) == 1 and 'PDF 4: it was read as Chinese' in x['lines'][0][0]
+    assert list(I.page_notes(it)) == [4]; R = tmp_path / 'r'; (R / '_intake').mkdir(parents=True); (R / '_intake/intake.json').write_text(json.dumps(it)); t = LG.reread_note(str(R))
+    assert 'On PDF 4 the check read Japanese kana' in t and 'does not cover' in t and not NOT_RIGHT.search(t)
+    for lang in ('jpn+eng', 'kor+eng', 'eng', None): assert I.findings({**it, 'settings': {'OCR_LANG': lang}}, pages) == []
+    both = again({5: HAN}, 'chi_tra+eng', counts={5: KANA}); both.update(settings=it['settings'], cjk_probe=it['cjk_probe']); assert [x['name'] for x in I.findings(both, pages)] == [I.MISSING, I.FIT]
+
+def test_use_for_all_names_a_pdf_with_kana_when_chinese_is_chosen(setup, monkeypatch):
+    monkeypatch.setattr(BK, 'installed_langs', lambda s: ['eng', 'jpn', 'chi_tra', 'kor']); s = settings(setup); [(setup / 'uploads' / f'{n}.pdf').write_bytes(pdf_bytes(1, f'Book {n}')) for n in 'ab']
+    for j in BT.start(s, [], [b['key'] for b in BK.listing(s)], 'Spring'): jobs.update(s['jobs'], j['id'], status='failed', exit=4)
+    for n, ev in (('a', {'text_layer': {'kana': 30}}), ('b', {'text_layer': {'han': 30}})):
+        f = setup / f'runs/batches/Spring/{n}/_intake'; f.mkdir(parents=True, exist_ok=True); (f / 'languages.json').write_text(json.dumps({'needs_ocr': True, 'ask': True, 'found': 'cjk', 'han_only': n == 'b', 'evidence': ev}))
+    r = BT.answer_all(s, 'Spring', 'chi_tra+eng'); assert r['unsure'] == ['Book a'] and len(r['jobs']) == 2 and r['left'] == []
+
 # ---- the pages' own code
 JS = ('webapp/panel.js', 'webapp/batch.js')
 src = lambda f: open(os.path.join(HERE, f), encoding='utf-8').read()
@@ -143,12 +205,12 @@ def test_the_note_comes_and_goes_with_the_choice(f):
     run = js_runner()
     if run is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     code = "var say = typeof console !== 'undefined' && console.log ? console.log.bind(console) : print; var P = {textContent: '', className: ''}; const $ = id => id === 'L-unsure' ? P : null; const esc = x => String(x).replace(/\"/g, '&quot;');\n" + part(f) + '''
-    var out = []; const q = {unsure: 'N'}, sel = {id: 'L', dataset: {unsure: 'N'}, value: ''};
+    var out = []; const q = {unsure: {jpn: 'N', chi: 'C'}}, sel = {id: 'L', dataset: {unsure: JSON.stringify(q.unsure)}, value: ''};
     for (const v of ['', 'keep', 'chi_tra+eng', 'jpn+eng', 'kor+eng', 'jpn_vert+jpn+eng', 'keep']) { sel.value = v; unsureShow(sel); out.push(P.textContent + '|' + P.className); }
     out.push(unsureAttr({}, 'L') + unsurePart({}, 'L')); out.push(unsureAttr(q, 'L')); out.push(unsurePart(q, 'L')); unsureShow({id: 'X', dataset: {}, value: 'jpn'}); say(JSON.stringify(out));'''
     r = subprocess.run(run + [code], capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
-    off, on = '|', 'N|pp-warn-t'; out = json.loads(r.stdout.strip().splitlines()[-1]); assert out[:7] == [off, off, off, on, off, on, off] and out[7] == ''
-    assert out[8] == ' data-unsure="N" aria-describedby="L-unsure"' and out[9] == '<p id="L-unsure" role="status"></p>'
+    off, on = '|', 'N|pp-warn-t'; out = json.loads(r.stdout.strip().splitlines()[-1]); assert out[:7] == [off, off, on.replace('N', 'C', 1), on, off, on, off] and out[7] == ''
+    assert out[8] == ' data-unsure="{&quot;jpn&quot;:&quot;N&quot;,&quot;chi&quot;:&quot;C&quot;}" aria-describedby="L-unsure"' and out[9] == '<p id="L-unsure" role="status"></p>'
 
 # ---- the OCR Text section draws the same words, and "Ready to Ship?" asks for no more than before
 def test_the_ocr_section_repeats_it_and_the_gate_is_the_same(tmp_path):

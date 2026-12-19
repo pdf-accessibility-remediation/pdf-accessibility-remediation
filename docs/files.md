@@ -324,7 +324,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/plumb_fix.py` | Fix for pdfplumber's nested marked-content bug. Required; imported before pdfplumber reads a page |
 | `lib/aisend.py` | One runner for the AI requests of the paid steps after the work order (#135): figure requests and page readings `AI_PARALLEL` at a time, the language step `LANGUAGE_PARALLEL` at a time (more than 16 only while `BOOKS_AT_ONCE` PDFs stay at or under 96 in all, #220; `AI_PARALLEL` when only it is set) |
 | `lib/models.py` | What the pipeline knows about models, for every step that sends a request: `TEMPERATURE`, and the models sent none |
-| `lib/figpasses.py`, `lib/replies.py` | Alt text for figures past the image limit (#63), and those requests' saved answers beside a saved reply |
+| `lib/figpasses.py`, `lib/replies.py` | Alt text for figures past the image limit (#63), and those requests' saved answers beside a saved reply. `lib/replies.py` also tells the forms of a saved reply apart (#227) |
 | `lib/replay.py` | Saved AI answers used again: writes a reply and the files of the steps after it as one bundle, checks it before anything is applied, and records what each answer was used for (`REPLAY_MODE`, see [Batch runs](batch-runs.md#exact-replays-and-comparisons)). Used by `run_api.sh`, `batch_api.sh` `FROM=`, `--replay-to` and `tools/regression.py` |
 | `lib/evidence.py` | What the AI was shown, as short hashes item by item, and the difference between two audits |
 | `lib/carryover.py`, `lib/pagemap.py` | An earlier run's decisions carried onto an edited original by what their targets hold (#105), and which earlier page each edited page is (#195) |

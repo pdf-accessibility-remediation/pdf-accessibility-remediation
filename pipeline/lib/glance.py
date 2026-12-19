@@ -375,6 +375,7 @@ FAIL_LABEL = {
     'OCR text read again: missing characters found': 'Characters that may still be missing from the new OCR text',
     'OCR text: Hawaiian marks checked beside the English': 'Pages with Hawaiian beside its English, not read by the AI',
     'OCR text: the checks covered every page': 'OCR checks that did not cover everything',
+    'OCR text: the language chosen fits the characters on the page': 'Characters that the OCR language chosen does not cover',
     'OCR words sent for a reading were read': 'OCR words with no reading, not checked for a language',   # #227
     'Fonts: every glyph defined (no .notdef)': 'Fonts with undefined glyphs',
     'Fonts: every embedded font program could be read': 'Embedded font programs that could not be read',

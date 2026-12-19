@@ -200,7 +200,7 @@ Both ways compare each page read again with its old text. Chosen pages are also 
 
 These are suspicions from a comparison, not verified errors, and the printed page is never changed. A page that isn't listed is not thereby correct: enough characters are no proof of the right ones. `reread.unchecked` says how many scanned pages were not read again and may still lack characters.
 
-`reread.scripts` counts the characters of the **new** text, page by page: Chinese characters (`han`), `kana` and `hangul`. It has an entry only for pages that were compared with their image; zeros mean that the new text holds none, and a missing entry means not known. What the check saw on the page image is `script_counts` (in `ocr_layer_test.cjk_on_images`, when the PDF stopped) and `not_repaired[page].seen`.
+`reread.scripts` counts the characters of the **new** text, page by page: Chinese characters (`han`), `kana` and `hangul`. It has an entry only for pages that were compared with their image; zeros mean that the new text holds none, and a missing entry means not known. `reread.saw` holds the same counts as the check read them on the page image, before the new reading. They are also in `script_counts` (in `ocr_layer_test.cjk_on_images` when the PDF stopped, and in `cjk_probe` for pages without text), and `not_repaired[page].seen` is their sum over all fairly clear characters.
 
 #### How it is done
 

@@ -50,7 +50,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   findings from where words and pictures stand, and nothing is changed because of them (`lib/auditrows.py`)
 - "OCR Text to Check" (#227), when intake marked something in the PDF's own OCR text or in the new OCR text: pages printed
   sideways or upside down, pages whose text is in pieces, note numbers that may be lost, characters that may still be missing
-  (with a note where the language chosen for the reading may not fit the page),
+  (with a note where the language chosen for the reading may not fit the page), kana or Hangul that the language chosen does
+  not cover, on pages that had no text,
   pages with Hawaiian beside its English, and what the checks did not cover (a language pack that is not installed, pages next to a page read again, pages read again but not compared with their image). Each is one
   check row and one item in "What Needs a Person", with every page and reason listed. Text read again replaces the old text,
   so an old finding about such a page is left out. Intake's own note on the same finding is then not repeated in
@@ -366,6 +367,7 @@ Only when the run made figure requests ("Figure requests" in [Files](files.md)).
 | `ai_call.calls`, `ai_call.figure_prompt_file` | How many requests the cost covers, and the figure requests' prompt (`lib/origin.py`) |
 | `earlier_attempts` entries with `pass` and `stopped` | The requests of a run that was stopped while its figure requests were being sent (see [earlier_attempts](#earlier_attempts)) |
 | `run.own_reply` | `true` when the saved reply was this folder's own paid `response.json`, read again (see [run.own_reply](#runown_reply)) |
+| `run.saved_form` | `work order` when the saved reply was a work order as plain JSON (see [Saved replies](batch-runs.md#saved-replies)); absent otherwise |
 
 #### run.passes
 

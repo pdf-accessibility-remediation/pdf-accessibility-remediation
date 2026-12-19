@@ -2434,7 +2434,8 @@ def main():
                 cjk_pages = sorted(p for p in plan['ocr_pages'] if p in strong_h or weak_cjk and p in weak)
                 rec['cjk_probe'] = {'langs': '+'.join(have), 'min_chars': CJK_PROBE_MIN, 'min_conf': CJK_PROBE_CONF, 'mode': mode,
                                     'pages_checked': checked, 'pages_to_ocr': len(ps),
-                                    'cjk_characters': {str(p): n for p, n in found.items()}, 'cjk_pages': cjk_pages}
+                                    'cjk_characters': {str(p): n for p, n in found.items()}, 'cjk_pages': cjk_pages,
+                                    'script_counts': {str(p): {s: details[p].get(s) or 0 for s in ('han', 'kana', 'hangul')} for p in cjk_pages if p in details}}   # #227: to hold the language chosen against
                 part = f' ({checked} of {len(ps)} pages to OCR checked)' if checked < len(ps) else ''
                 vert = []
                 if cjk_pages and vhave and '_vert' not in ocr_lang:

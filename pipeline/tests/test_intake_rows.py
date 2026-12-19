@@ -39,7 +39,7 @@ rows = lambda it: {f['name']: f for f in I.findings(it, pages)}
 
 # ---- the rows
 def test_each_finding_has_its_own_row_with_pages_counts_and_reasons():
-    f = rows(mixed()); assert tuple(f) == I.NAMES
+    f = rows(mixed()); assert tuple(f) == tuple(n for n in I.NAMES if n != I.FIT)                # FIT: tests/test_language_fit.py
     assert f[I.SIDEWAYS]['detail'] == '3 pages (PDF 17, PDF 18, PDF 31)'                       # 30's old text is gone
     assert [ps for _, ps in f[I.SIDEWAYS]['lines']] == [[17], [18], [31]]
     assert 'upside down' in f[I.SIDEWAYS]['lines'][1][0] and I.NEW in f[I.SIDEWAYS]['lines'][2][0]

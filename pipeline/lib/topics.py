@@ -98,6 +98,7 @@ CHECK_ROWS = {
     'OCR text read again: missing characters found': 'OCR and Text',
     'OCR text: Hawaiian marks checked beside the English': 'OCR and Text',
     'OCR text: the checks covered every page': 'OCR and Text',
+    'OCR text: the language chosen fits the characters on the page': 'OCR and Text',
     # Languages
     'Language tags hold their words': 'Languages',
     'OCR words sent for a reading were read': 'OCR and Text',

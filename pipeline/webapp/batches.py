@@ -595,7 +595,7 @@ def answer_all(s, label, lang):
         if lang not in [c[0] for c in b['language']['choices']] or b['language'].get('stopped'): left.append(b['book']); continue   # review 08 C6: a name each
         try: out.append(answer_language(s, label, b['name'], lang))
         except ValueError: left.append(b['book']); continue
-        if 'jpn' in lang.split('+') and b['language'].get('unsure'): unsure.append(b['book'])      # #227: its own row's note was not beside this choice
+        if LG.speaks_against(b['language'].get('unsure'), lang): unsure.append(b['book'])      # #227: its own row's note was not beside this choice
     if not out and left: raise ValueError('The language chosen isn\'t one of the choices for the PDFs still waiting. Choose on each one\'s row.')
     return {'jobs': out, 'left': left, **({'unsure': unsure} if unsure else {})}
 

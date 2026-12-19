@@ -10,11 +10,11 @@ replaces the old text, so an old finding about such a page is left out. Runs mad
 """
 import re
 
-SIDEWAYS, PIECES, NOTES, MISSING, COVER = (
+SIDEWAYS, PIECES, NOTES, MISSING, FIT, COVER = (
     'OCR text: every page read in the direction it is printed', 'OCR text: no page in single letters and digits', 'OCR text read again: note numbers kept',
-    'OCR text read again: missing characters found', 'OCR text: the checks covered every page')
+    'OCR text read again: missing characters found', 'OCR text: the language chosen fits the characters on the page', 'OCR text: the checks covered every page')
 HAWAIIAN = 'OCR text: Hawaiian marks checked beside the English'
-NAMES = (SIDEWAYS, PIECES, NOTES, MISSING, HAWAIIAN, COVER)
+NAMES = (SIDEWAYS, PIECES, NOTES, MISSING, HAWAIIAN, COVER, FIT)      # a new one goes last: a record keeps a row's place in this list
 SECTION = 'OCR Text to Check'
 LEAD = 'These are likely findings from comparing the text with the page images. No page was changed because of them, and a page that isn\'t listed may still hold errors.'
 PACKS = {'chi_tra': 'Chinese (Traditional)', 'chi_sim': 'Chinese (Simplified)', 'jpn': 'Japanese', 'kor': 'Korean'}
@@ -55,14 +55,51 @@ def _saw(v):
 def han_only(intake):
     """The pages intake's check named, when it read Chinese characters on them and no kana or Hangul on any: [page], else None. None too when nothing is known
     about a page (a record made before the characters were counted), or when the Japanese pack was not there to read kana with."""
-    layer = _dict(intake.get('ocr_layer_test')); c = _dict(layer.get('cjk_on_images')); counts = _dict(c.get('script_counts')); named = _ints(c.get('pages'))
-    packs = str(c.get('langs') or _dict(layer.get('cjk_probe')).get('langs') or '').split('+'); all_ = [_dict(counts.get(str(p))) for p in named]
+    layer = _dict(intake.get('ocr_layer_test')); c = _dict(layer.get('cjk_on_images')); own = _dict(intake.get('cjk_probe')); own = own if own.get('cjk_pages') else {}      # own: the stop for pages without text
+    counts, named = _dict((own or c).get('script_counts')), _ints(own.get('cjk_pages') or c.get('pages'))
+    packs = str((own or c).get('langs') or _dict(layer.get('cjk_probe')).get('langs') or '').split('+'); all_ = [_dict(counts.get(str(p))) for p in named]
     if not named or 'jpn' not in packs or any(not isinstance(v.get(k), int) for v in all_ for k in ('han', 'kana', 'hangul')): return None
     return named if any(v['han'] for v in all_) and not any(v['kana'] or v['hangul'] for v in all_) else None
 
+SOME = 3      # kana or Hangul on one page before they speak against a language: on 45 counted pages (2026-12-18) a single one came up three times, as misread print can give, and the next count was 4
+SCRIPTS = {'kana': ('jpn', 'Japanese kana'), 'hangul': ('kor', 'Korean Hangul')}
+def chosen(lang):
+    """The Chinese or Japanese in an OCR language, as words ("Japanese", "Chinese and Japanese"), or ''."""
+    ls = str(lang or '').split('+'); return _and([n for n, on in (('Chinese', any(x.startswith('chi_') for x in ls)), ('Japanese', any(x.split('_')[0] == 'jpn' for x in ls))) if on])
+def stopped_counts(intake):
+    """{page: {'han', 'kana', 'hangul'}} of the pages intake's stop named: pages without text to be read by OCR, else pages whose OCR text lacks characters."""
+    c = _dict(intake.get('cjk_probe')); layer = _dict(_dict(intake.get('ocr_layer_test')).get('cjk_on_images'))
+    return {int(p): _dict(v) for p, v in _dict((c if c.get('cjk_pages') else layer).get('script_counts')).items() if str(p).isdigit()}
+def against(counts, lang):
+    """{'kana': [page], 'hangul': [page]}: characters on the page images that the Chinese or Japanese chosen does not cover. counts: {page: counts}. Only real numbers count: an older record gives nothing."""
+    ls = {x.split('_')[0] for x in str(lang or '').split('+')}; out = {}
+    for k, (covers, _) in SCRIPTS.items() if ls & {'chi', 'jpn'} else ():
+        ps = [p for p, v in sorted(counts.items()) if isinstance(v.get(k), int) and v[k] >= SOME]
+        if ps and covers not in ls: out[k] = ps
+    return out
+
 NO_FIT = 'The language chosen for the reading may not fit the page, or its print may be hard to read'
+def _covered(intake):
+    """{page: {'kana' | 'hangul': count}}: after OCR, characters seen on a page's image that the Chinese or Japanese chosen does not cover, and that the page's new text does not hold in that number."""
+    r = _dict(intake.get('reread')); new = _dict(r.get('scripts')); again = set(_ints(r.get('read'))); out = {}
+    layer = {**_dict(_dict(_dict(intake.get('ocr_layer_test')).get('cjk_on_images')).get('script_counts')), **_dict(r.get('saw'))}
+    for counts, lang, mine in ((layer, r.get('language'), lambda p: p in again),
+                               (_dict(_dict(intake.get('cjk_probe')).get('script_counts')), _dict(intake.get('settings')).get('OCR_LANG'), lambda p: p not in again)):
+        counts = {int(p): _dict(v) for p, v in counts.items() if str(p).isdigit() and mine(int(p))}
+        for k, ps in against(counts, lang).items():
+            for p in ps:
+                have = _dict(new.get(str(p))).get(k) if p in again else None
+                if not isinstance(have, int) or have < counts[p][k]: out.setdefault(p, {})[k] = counts[p][k]
+    return out
+def _covered_words(intake, p, found):
+    r = _dict(intake.get('reread')); lang = chosen(r.get('language') if p in _ints(r.get('read')) else _dict(intake.get('settings')).get('OCR_LANG'))
+    return f'It was read as {lang}, and the check read {_and(f"{n:,} {SCRIPTS[k][1]}" for k, n in found.items())} on the page image. The new text may lack or misread them. They can also be a quotation, or misread print'
 def language(intake):
-    """{page: words}: pages the check named, read again, whose new text speaks against the language chosen. Only pages that were compared. It never says which language is right."""
+    """{page: words}: pages whose characters speak against the language chosen, after they were read by OCR. Only pages the check looked at. It never says which language is right."""
+    new, seen = _again(intake), _covered(intake)
+    return {p: '. '.join(([new[p]] if p in new else []) + ([_covered_words(intake, p, seen[p])] if p in seen else [])) for p in sorted({*new, *seen})}
+def _again(intake):
+    """The same for pages the check named, read again, whose new text itself speaks against the language."""
     r = _dict(intake.get('reread')); new = _dict(r.get('scripts')); c = _dict(_dict(intake.get('ocr_layer_test')).get('cjk_on_images')); saw = _dict(c.get('script_counts')); nr = _dict(r.get('not_repaired')); out = {}
     for p in _ints([*(c.get('pages') or []), *(p for p, why in _dict(r.get('proposed')).items() if why == 'named by the check')]):      # chosen pages: the stop's own list is gone by then
         v, x = _dict(new.get(str(p))), _dict(nr.get(str(p)))
@@ -139,7 +176,7 @@ def findings(intake, pages):
             'the new OCR text was compared with the earlier text. The small raised numbers of footnotes are often read as punctuation. The printed pages are unchanged and show them. '
             'Compare these pages before the OCR text is approved.', [(f'{pages([p])}: {notes[p]}', [p]) for p in ps])
     r = _dict(intake.get('reread')); nr, un = _dict(r.get('not_repaired')), _dict(r.get('unclear'))
-    fit = language(intake); also = lambda p: f'. {fit[int(p)]}' if int(p) in fit else ''; alone = [p for p in fit if str(p) not in nr and str(p) not in un]
+    fit = language(intake); first = {p: fit.pop(p) for p in sorted(fit) if p not in _ints(r.get('read'))}; also = lambda p: f'. {fit[int(p)]}' if int(p) in fit else ''; alone = [p for p in fit if str(p) not in nr and str(p) not in un]
     if nr or un or fit:
         ps = _ints([*nr, *un, *fit])
         add(MISSING, 'missing', _and(([f'{n_of(len(nr), "page")} where characters still seem to be missing'] if nr else []) + ([f'{n_of(len(un), "page")} to compare'] if un else [])
@@ -149,6 +186,8 @@ def findings(intake, pages):
             + [(f'{pages([int(p)])}: the new text holds {v.get("written") or 0} characters, and the check saw {_saw(v)} on the page. They may be misread print{also(p)}', [int(p)])
                for p, v in sorted(un.items(), key=lambda x: int(x[0]))]
             + [(f'{pages([p])}: {fit[p][0].lower() + fit[p][1:]}', [p]) for p in alone])
+    if first: add(FIT, 'language', f'{n_of(len(first), "page")} where the language chosen may not fit ({pages(sorted(first))})', 'Characters That May Not Fit the Language Chosen',
+                  'the check read characters on these pages that the OCR language chosen does not cover. A person compares each page with its text.', [(f'{pages([p])}: {w[0].lower() + w[1:]}', [p]) for p, w in first.items()])
     haw = _ints(intake.get('hawaiian_beside_english'))
     if haw: add(HAWAIIAN, 'hawaiian', f'{n_of(len(haw), "page")} ({pages(haw)})', 'Hawaiian Printed beside Its English',
                 'these pages seem to print Hawaiian and its English side by side on each line. The AI does not read such pages, so an ʻokina or a kahakō that the OCR missed stays missing. '

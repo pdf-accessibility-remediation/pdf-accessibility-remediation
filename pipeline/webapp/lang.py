@@ -121,6 +121,7 @@ def question(s, R, js=None, nm=None):
         pages = f.get('pages') or []
         prev = preview_entries(s, R, 'cjk', ij=ij, js=js)
         q = {'kind': 'cjk', 'pages': len((ij.get('plan') or {}).get('ocr_pages') or []) or None, 'choices': cj or choices, 'suggested': None,
+             **({'unsure': unsure(ij)} if unsure(ij) else {}),
              'evidence': [f'Chinese, Japanese or Korean text was found on {"page" if len(pages) == 1 else "pages"} {", ".join(map(str, pages[:12]))}'
                           + (' and others' if len(pages) > 12 else '') + ' of the pages to be read by OCR, so a language with those characters is needed.',
                           'Chinese and Japanese are never guessed: choose the one the PDF is in.']}
@@ -146,14 +147,42 @@ def env_for(lang, reocr=False, pages=None):
             **({'REOCR_PAGES': spelled(pages)} if pages else {'REOCR': '1'} if reocr else {})}
 
 # ------------------------------------------------------------------ a language the characters speak against (#227, lib/intakerows.py)
-# Shown beside the list while Japanese is chosen. It blocks nothing, changes no choice, and names no language as the right one.
+# Shown beside the list while Japanese or Chinese is chosen. It blocks nothing, changes no choice, and names no language as the right one.
 UNSURE = ('Han characters and no Japanese kana were read{}. Japanese text usually has kana. A list of names may have none. Han characters alone don\'t show whether a text is '
           'Chinese or Japanese: compare the pages before you continue with Japanese.')
 
-KANA_HANGUL = ('kana', 'hangul', 'Japanese', 'Hiragana', 'Katakana', 'Korean', 'Hangul')      # intake's words and Tesseract's (intake.py OSD_SCRIPTS)
+OTHER = ('{} read{}. OCR in {} may lose or misread such characters. They can also be a quotation, or misread print: compare the pages before you continue with {}.')
+FAMILY = {'jpn': 'Japanese', 'chi': 'Chinese'}
+SCRIPT_OF = {'Japanese': 'kana', 'Hiragana': 'kana', 'Katakana': 'kana', 'Korean': 'hangul', 'Hangul': 'hangul'}; CLEAR = 4.0      # Tesseract's names and intake's confidence (intake.py OSD_SCRIPTS, OSD_TEXT_CONF)
+KANA_HANGUL = ('kana', 'hangul', *SCRIPT_OF)
 def unsure(ij=None, lj=None):
-    """The note for a question, or None: from intake's stop (every page it named counted), or from the first look at the scans. A record without the counts gives none."""
-    if ij: ps = intakerows.han_only(ij); return UNSURE.format(' on ' + _pages_words(ps)) if ps else None
+    """The notes for a question, {'jpn': words, 'chi': words} by the language they speak against, or None: from intake's stop (the pages it named), or from the first
+    look at the scans. A record without the counts gives none."""
+    if ij: ps = intakerows.han_only(ij); seen, han = intakerows.stopped_counts(ij), UNSURE.format(' on ' + _pages_words(ps)) if ps else None
+    else: seen, han = _first_counts(lj), _first_han(lj)
+    out = {}
+    for k, name in FAMILY.items():
+        got = intakerows.against(seen, k); ps = sorted({p for x in got.values() for p in x if p})
+        if got: out[k] = OTHER.format(intakerows._and(intakerows.SCRIPTS[s][1] for s in got) + (' was' if list(got) == ['hangul'] else ' were'), ' on ' + _pages_words(ps) if ps else '', name, name)
+    if han: out['jpn'] = han
+    return out or None
+
+def speaks_against(notes, lang):
+    """The note for the language chosen, or ''. The pages' own code has the same rule (unsureFor)."""
+    ls = [x.split('_')[0] for x in str(lang or '').split('+')]; return next((notes[k] for k in FAMILY if k in ls and k in (notes or {})), '')
+
+def _first_counts(lj):
+    """The first look's kana and Hangul as counts: the text of the PDF's other pages (page 0: no page is named), and scanned pages that read as one of the two. A lone page set
+    aside as stray doesn't count, and neither does a weak reading."""
+    e = (lj or {}).get('evidence') or {}; tl, out = e.get('text_layer') or {}, {}
+    if any(tl.get(k) for k in intakerows.SCRIPTS): out[0] = {k: tl.get(k) or 0 for k in intakerows.SCRIPTS}
+    stray = {(p.get('page'), p.get('script')) for p in e.get('stray_readings') or []}; ss = e.get('scan_scripts') or {}
+    for p in e.get('scan_pages') or []:
+        k = SCRIPT_OF.get(p.get('script'))
+        if k and ss.get(k) and p.get('page') and (p['page'], k) not in stray and (p.get('orient_conf') or 0) >= CLEAR: out[p['page']] = {k: intakerows.SOME}
+    return out
+
+def _first_han(lj):
     e = (lj or {}).get('evidence') or {}; tl, ss = e.get('text_layer') or {}, e.get('scan_scripts') or {}     # its han_only also covers a weak Japanese reading that was set aside: then no note
     other = tl.get('kana') or tl.get('hangul') or any(p.get('script') in KANA_HANGUL for p in [*(e.get('scan_pages') or []), *(e.get('stray_readings') or [])]) or any(k in KANA_HANGUL for k in ss)
     return UNSURE.format('') if (lj or {}).get('han_only') and (tl.get('han') or ss.get('han')) and not other else None
@@ -161,13 +190,16 @@ def unsure(ij=None, lj=None):
 def reread_note(R, ij=None):
     """After pages were read again, before anything is spent: what on them speaks against the language chosen, in one paragraph, or None."""
     ij = ij or _load(os.path.join(R, '_intake', 'intake.json'))
-    fit = intakerows.language(ij) if isinstance(ij, dict) and ij.get('status') == 'done' else {}
-    none = [p for p, w in fit.items() if w == intakerows.NO_FIT]; kana = [p for p in fit if p not in none]; on = lambda ps: 'PDF ' + reread.spell(ps)
+    fit = intakerows.language(ij) if isinstance(ij, dict) and ij.get('status') == 'done' else {}; again = intakerows._again(ij) if fit else {}
+    none = [p for p, w in again.items() if w == intakerows.NO_FIT]; kana = [p for p in again if p not in none]; other = sorted(intakerows._covered(ij)) if fit else []; on = lambda ps: 'PDF ' + reread.spell(ps)
     if not fit: return None
     return ' '.join(([f'On {on(none)} the new OCR text holds none of the characters the check read. The language chosen may not fit, or the print may be hard to read.'] if none else [])
                     + ([f'{on(kana)} {"was" if len(kana) == 1 else "were"} read as Japanese, and the new OCR text holds Han characters (used in Chinese and Japanese) and no Japanese kana. '
                         'Japanese text usually has kana. A list of names may have none.'] if kana else [])
+                    + ([f'On {on(other)} the check read {_kinds(ij, other)}, which the OCR language chosen does not cover. The new OCR text may lack or misread them.'] if other else [])
                     + [f'Compare {"this page" if len(fit) == 1 else "these pages"} with the PDF first. To read {"it" if len(fit) == 1 else "them"} in another language, start a new run of this PDF.'])
+
+def _kinds(ij, ps): got = intakerows._covered(ij); return intakerows._and(n for k, (_, n) in intakerows.SCRIPTS.items() if any(k in got.get(p, {}) for p in ps))
 
 def spelled(pages): return reread.spell(pages).replace(' ', '')
 

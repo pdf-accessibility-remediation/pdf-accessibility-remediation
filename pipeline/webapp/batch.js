@@ -181,12 +181,12 @@ function stopNotes(q) {
     '<p class="pp-note">"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
 }
 // #227: a note beside the list while Japanese is chosen and the check read Han characters and no kana, the same as on a run's page (webapp/panel.js): keep the two in step
-function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(q.unsure) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
+function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(JSON.stringify(q.unsure)) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
 function unsurePart(q, id) { return q.unsure ? '<p id="' + esc(id) + '-unsure" role="status"></p>' : ''; }      // always there, so that its words are announced when they come
-function isJapanese(v) { return String(v).split('+').includes('jpn'); }
+function unsureFor(notes, v) { const ls = String(v).split('+').map(x => x.split('_')[0]); return (notes && Object.keys(notes).filter(k => ls.includes(k)).map(k => notes[k])[0]) || ''; }      // webapp/lang.py speaks_against
 function unsureShow(sel) {
   const p = sel.dataset.unsure && $(sel.id + '-unsure'); if (!p) return;
-  const t = isJapanese(sel.value) ? sel.dataset.unsure : '';
+  const t = unsureFor(JSON.parse(sel.dataset.unsure), sel.value);
   if (p.textContent !== t) p.textContent = t;
   p.className = t ? 'pp-warn-t' : '';
 }
@@ -251,7 +251,7 @@ function stopConfirm(q, v, name, opener, choice) {
     const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
     const title = keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?';
     const text = keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
-                      : rereadConfirm(q, choice || {}, name) + (q.unsure && isJapanese(v) ? ' ' + q.unsure : '');
+                      : rereadConfirm(q, choice || {}, name) + (unsureFor(q.unsure, v) ? ' ' + unsureFor(q.unsure, v) : '');
     d.innerHTML = '<h2 id="bt-dlg-h">' + esc(title) + '</h2><p>' + esc(text) + '</p><div><button type="button" class="pp-primary" value="yes">' +
       esc(keep ? 'Keep the Existing OCR Text' : 'Re-run OCR') + '</button><button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = x => { d.close(); ($(id) || opener).focus(); res(x); };
@@ -375,7 +375,7 @@ if (panel) panel.addEventListener('click', async e => {
     if (act === 'dismiss') msg('Dismissed: nothing was sent.', true, false);
     else if (act === 'language-all' && ((r.left && r.left.length) || (r.unsure && r.unsure.length))) msg([r.left && r.left.length ? r.left.length + ' PDF' + (r.left.length === 1 ? ' still needs its' : 's still need their') +
       ' own answer: the language chosen isn\'t one of ' + (r.left.length === 1 ? 'its' : 'their') + ' choices (' + r.left.join(', ') + ').' : '',
-      r.unsure && r.unsure.length ? 'Japanese was chosen for ' + r.unsure.join(', ') + ', where Han characters and no Japanese kana were read. Compare ' + (r.unsure.length === 1 ? 'its' : 'their') + ' pages before the batch starts.' : ''].filter(Boolean).join(' '), false, false);   // #227
+      r.unsure && r.unsure.length ? 'The language chosen may not fit the characters read in ' + r.unsure.join(', ') + '. Compare ' + (r.unsure.length === 1 ? 'its' : 'their') + ' pages with that language before the batch starts.' : ''].filter(Boolean).join(' '), false, false);   // #227
     else msg('');
     await poll(); $('bt-phase').focus();
   } catch (err) { msg('The app is not running. ' + START, false, true); }

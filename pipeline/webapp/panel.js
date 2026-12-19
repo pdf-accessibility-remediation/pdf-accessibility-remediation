@@ -995,13 +995,13 @@ function langCard(q, id) {
     '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>' +
     (q.kind === 'reocr' && q.stopped ? stopNotes(q) : '');
 }
-// #227: a note beside the list while Japanese is chosen and the check read Han characters and no kana (webapp/lang.py unsure). It blocks nothing. webapp/batch.js has the same.
-function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(q.unsure) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
+// #227: a note beside the list while a language is chosen that the characters read speak against: Japanese with no kana or with Hangul, Chinese with kana or Hangul (webapp/lang.py unsure). It blocks nothing. webapp/batch.js has the same.
+function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(JSON.stringify(q.unsure)) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
 function unsurePart(q, id) { return q.unsure ? '<p id="' + esc(id) + '-unsure" role="status"></p>' : ''; }      // always there, so that its words are announced when they come
-function isJapanese(v) { return String(v).split('+').includes('jpn'); }
+function unsureFor(notes, v) { const ls = String(v).split('+').map(x => x.split('_')[0]); return (notes && Object.keys(notes).filter(k => ls.includes(k)).map(k => notes[k])[0]) || ''; }      // webapp/lang.py speaks_against
 function unsureShow(sel) {
   const p = sel.dataset.unsure && $(sel.id + '-unsure'); if (!p) return;
-  const t = isJapanese(sel.value) ? sel.dataset.unsure : '';
+  const t = unsureFor(JSON.parse(sel.dataset.unsure), sel.value);
   if (p.textContent !== t) p.textContent = t;
   p.className = t ? 'pp-warn-t' : '';
 }
@@ -1071,7 +1071,7 @@ function stopConfirm(q, v, name, opener, choice) {
   const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
   return confirmDlg(keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?',
     keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
-         : rereadConfirm(q, choice || {}, name) + (q.unsure && isJapanese(v) ? ' ' + q.unsure : ''),
+         : rereadConfirm(q, choice || {}, name) + (unsureFor(q.unsure, v) ? ' ' + unsureFor(q.unsure, v) : ''),
     keep ? 'Keep the Existing OCR Text' : 'Re-run OCR', opener);
 }
 // "Suggest Language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is
