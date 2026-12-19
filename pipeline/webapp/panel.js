@@ -819,7 +819,8 @@ function costLines(e) {                                          // #65 (costs i
     (e.credit_usd != null ? ' · Credit: ' + usd(e.credit_usd) : ' · Credit: Not Checked') +
     (e.left_out || []).map(x => '<br>' + esc(x.words)).join('') +   // review 08, H1: an optional step that doesn't fit is left out, never the PDF
     (e.held_back_words ? '</p><p class="pp-warn-t" id="pp-held-back">' + esc(e.held_back_words) +      // #159: a warning before money is spent
-      (e.held_back_raise ? ' ' + esc(e.held_back_raise) : '') : '');
+      (e.held_back_raise ? ' ' + esc(e.held_back_raise) : '') : '') +
+    (e.reread_note ? '</p><p class="pp-warn-t" id="pp-reread-note">' + esc(e.reread_note) : '');      // #227: text read again in a language its characters speak against
 }
 const NEXT = { estimate: ['estimate', 'Get a New Estimate'], retry: ['retry', 'Try Again'], dismiss: ['dismiss', 'Dismiss'], home: null };
 function failureCard(f) {
@@ -989,10 +990,20 @@ function langCard(q, id) {
      q.kind === 'reocr' ? '<p class="pp-note">"Keep the Existing OCR Text" continues with the current estimate. Choosing a language gets a new estimate with the pages read again.</p>' :
      q.suggested ? '<p class="pp-note">The suggestion below comes from these findings; check it before you continue.</p>' : '') +
     aiLangBlock(q.ai) +
-    '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '">' + opts + '</select>' +
-    (q.reread ? '</div>' + rereadPart(q.reread, id) + '<div class="pp-row">' : '') +
+    '<div class="pp-row pp-lang"><label for="' + id + '">Language of the Scanned Pages</label><select id="' + id + '"' + unsureAttr(q, id) + '>' + opts + '</select>' +
+    (q.reread || q.unsure ? '</div>' + unsurePart(q, id) + (q.reread ? rereadPart(q.reread, id) : '') + '<div class="pp-row">' : '') +
     '<button type="button" class="pp-primary" data-act="language" data-sel="' + id + '">Continue</button></div>' +
     (q.kind === 'reocr' && q.stopped ? stopNotes(q) : '');
+}
+// #227: a note beside the list while Japanese is chosen and the check read Han characters and no kana (webapp/lang.py unsure). It blocks nothing. webapp/batch.js has the same.
+function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(q.unsure) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
+function unsurePart(q, id) { return q.unsure ? '<p id="' + esc(id) + '-unsure" role="status"></p>' : ''; }      // always there, so that its words are announced when they come
+function isJapanese(v) { return String(v).split('+').includes('jpn'); }
+function unsureShow(sel) {
+  const p = sel.dataset.unsure && $(sel.id + '-unsure'); if (!p) return;
+  const t = isJapanese(sel.value) ? sel.dataset.unsure : '';
+  if (p.textContent !== t) p.textContent = t;
+  p.className = t ? 'pp-warn-t' : '';
 }
 // #227: which pages are read again (webapp/lang.py reread_offer: its pages and its sentences). webapp/batch.js draws the same on a PDF's row.
 const rereadDraft = {};                                        // by the language list's id: what was typed or chosen, kept over a redraw
@@ -1014,10 +1025,12 @@ function rereadChoice(r, id) {                                 // what the reque
 }
 function rereadKeep(e) {                                       // an answer being made is never undone by a redraw
   const f = e.target.closest && e.target.closest('fieldset.pp-reread');
+  if (e.target.tagName === 'SELECT') unsureShow(e.target);
   if (f) { const id = f.dataset.for; if (e.target.type === 'text') $(id + '-reread').querySelector('input[value="pages"]').checked = true; rereadDraft[id] = rereadChoice({}, id); }
   else if (e.target.tagName === 'SELECT' && $(e.target.id + '-reread')) $(e.target.id + '-reread').disabled = e.target.value === 'keep';
 }
 function rereadRestore(root) {
+  root.querySelectorAll('select[data-unsure]').forEach(unsureShow);
   root.querySelectorAll('fieldset.pp-reread').forEach(f => {
     const id = f.dataset.for, d = rereadDraft[id]; if ($(id)) f.disabled = $(id).value === 'keep';
     if (!d) return;
@@ -1058,7 +1071,7 @@ function stopConfirm(q, v, name, opener, choice) {
   const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
   return confirmDlg(keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?',
     keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
-         : rereadConfirm(q, choice || {}, name),
+         : rereadConfirm(q, choice || {}, name) + (q.unsure && isJapanese(v) ? ' ' + q.unsure : ''),
     keep ? 'Keep the Existing OCR Text' : 'Re-run OCR', opener);
 }
 // "Suggest Language with AI" (#211, docs/intake.md): one small paid AI request looks at up to 4 scanned pages when nothing is

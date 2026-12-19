@@ -109,7 +109,7 @@ function body(s) {
     h += '<p id="bt-cost">' + (exp ? exp + '<br>' : '') + 'Max Estimated Cost: ' + usd(T.ceiling_usd) + ' for ' + esc(T.books_to_send) + ' PDF' + plural(T.books_to_send) +
          (T.requests > T.books_to_send ? ' (' + esc(T.requests) + ' AI requests)' : '') + ' · Batch Limit: ' + usd(T.limit_usd) +
          (T.spent_usd ? ' · Already Spent in This Batch: ' + usd(T.spent_usd) : '') + (T.credit_usd != null ? ' · Credit: ' + usd(T.credit_usd) : ' · Credit: Not Checked') + '</p>' +
-         heldBackLine(T.held_back);
+         heldBackLine(T.held_back) + (T.reread_notes || []).map(x => '<p class="pp-warn-t"><b>' + esc(x.name) + ':</b> ' + esc(x.words) + '</p>').join('');   // #227
   const total = !before && (T.spent_usd || s.phase === 'running' || s.phase === 'finished' || (s.trashed && s.trashed.n));
   if (total) h += '<p><b>Total Cost:</b> ' + esc(T.cost_words) + '</p>';   // one wording with the run page and the terminal (lib/costs.py)
   if (s.trashed && s.trashed.n) h += '<p>' + esc(s.trashed.n) + ' PDF' + plural(s.trashed.n) + ' moved to the Trash (AI cost ' + usd(s.trashed.cost_usd) + (T.spent_usd ? ', counted in the cost above' : '') + ')</p>';   // D8: the spend stays shown
@@ -158,8 +158,8 @@ function body(s) {
           const src = f.image ? '/run/batches/' + encodeURIComponent(LABEL) + '/' + encodeURIComponent(b.name) + '/cjk-page-' + encodeURIComponent(p) + '.png' : '';
           return '<li>' + (src ? '<img src="' + src + '" alt="' + esc(cite) + ' of the PDF, as scanned" loading="lazy">' : '') + '<p>' + esc(cap) + '</p></li>';
         }).join('') + '</ul>' : '') +
-        '<div class="pp-row"><label for="' + esc(id) + '">Language of the Scanned Pages</label><select id="' + esc(id) + '" data-book="' + esc(b.name) + '">' + opts + '</select>' +
-        (q.reread ? '</div>' + rereadPart(q.reread, id) + '<div class="pp-row">' : '') +
+        '<div class="pp-row"><label for="' + esc(id) + '">Language of the Scanned Pages</label><select id="' + esc(id) + '" data-book="' + esc(b.name) + '"' + unsureAttr(q, id) + '>' + opts + '</select>' +
+        (q.reread || q.unsure ? '</div>' + unsurePart(q, id) + (q.reread ? rereadPart(q.reread, id) : '') + '<div class="pp-row">' : '') +
         '<button type="button" class="pp-primary" data-act="language" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Continue</button>' +
         (asking.length > 1 && !stop ? '<button type="button" data-act="language-all" data-book="' + esc(b.name) + '" data-sel="' + esc(id) + '">Use for All Waiting PDFs</button>' : '') +
         '</div>' + (stop ? stopNotes(q) : '') + '</div>';
@@ -179,6 +179,16 @@ function stopNotes(q) {
     (q.pages ? 'all ' + q.pages + ' page' + (q.pages === 1 ? '' : 's') : 'all pages') + ' with OCR text. ') +
     'CJK pages are then read by the AI, with their cost shown before anything is spent, and the new text requires "OCR Text Approval".</p>' +
     '<p class="pp-note">"Keep the Existing OCR Text" leaves the current OCR text untouched (choose this for cases where the PDF\'s text layer is already satisfactory or the flagged pages are false alarms, such as a map or chart).</p>';
+}
+// #227: a note beside the list while Japanese is chosen and the check read Han characters and no kana, the same as on a run's page (webapp/panel.js): keep the two in step
+function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(q.unsure) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
+function unsurePart(q, id) { return q.unsure ? '<p id="' + esc(id) + '-unsure" role="status"></p>' : ''; }      // always there, so that its words are announced when they come
+function isJapanese(v) { return String(v).split('+').includes('jpn'); }
+function unsureShow(sel) {
+  const p = sel.dataset.unsure && $(sel.id + '-unsure'); if (!p) return;
+  const t = isJapanese(sel.value) ? sel.dataset.unsure : '';
+  if (p.textContent !== t) p.textContent = t;
+  p.className = t ? 'pp-warn-t' : '';
 }
 // #227: which pages are read again (webapp/lang.py reread_offer: its pages and its sentences), the same as on a run's page (webapp/panel.js): keep the two in step
 const rereadDraft = {};                                        // by the language list's id: what was typed or chosen, kept over a redraw
@@ -200,10 +210,12 @@ function rereadChoice(r, id) {                                 // what the reque
 }
 function rereadKeep(e) {                                       // an answer being made is never undone by a redraw
   const f = e.target.closest && e.target.closest('fieldset.pp-reread');
+  if (e.target.tagName === 'SELECT') unsureShow(e.target);
   if (f) { const id = f.dataset.for; if (e.target.type === 'text') $(id + '-reread').querySelector('input[value="pages"]').checked = true; rereadDraft[id] = rereadChoice({}, id); }
   else if (e.target.tagName === 'SELECT' && $(e.target.id + '-reread')) $(e.target.id + '-reread').disabled = e.target.value === 'keep';
 }
 function rereadRestore(root) {
+  root.querySelectorAll('select[data-unsure]').forEach(unsureShow);
   root.querySelectorAll('fieldset.pp-reread').forEach(f => {
     const id = f.dataset.for, d = rereadDraft[id]; if ($(id)) f.disabled = $(id).value === 'keep';
     if (!d) return;
@@ -239,7 +251,7 @@ function stopConfirm(q, v, name, opener, choice) {
     const pw = ps.length === 1 ? 'page ' + ps[0] : 'pages ' + ps.slice(0, -1).join(', ') + ' and ' + ps[ps.length - 1];
     const title = keep ? 'Keep the Existing OCR Text?' : 'Re-run OCR?';
     const text = keep ? 'Keep the existing OCR text on ' + (ps.length ? pw : 'these pages') + '?'
-                      : rereadConfirm(q, choice || {}, name);
+                      : rereadConfirm(q, choice || {}, name) + (q.unsure && isJapanese(v) ? ' ' + q.unsure : '');
     d.innerHTML = '<h2 id="bt-dlg-h">' + esc(title) + '</h2><p>' + esc(text) + '</p><div><button type="button" class="pp-primary" value="yes">' +
       esc(keep ? 'Keep the Existing OCR Text' : 'Re-run OCR') + '</button><button type="button" value="no">Cancel</button></div>';
     const id = opener.id, done = x => { d.close(); ($(id) || opener).focus(); res(x); };
@@ -361,8 +373,9 @@ if (panel) panel.addEventListener('click', async e => {
     if (c !== 202 && c !== 200) return msg(r.error || 'The app refused this.', false, true);
     // R11: no notice that only repeats the status (the heading that takes focus says it); one that adds something stays
     if (act === 'dismiss') msg('Dismissed: nothing was sent.', true, false);
-    else if (act === 'language-all' && r.left && r.left.length) msg(r.left.length + ' PDF' + (r.left.length === 1 ? ' still needs its' : 's still need their') +
-      ' own answer: the language chosen isn\'t one of ' + (r.left.length === 1 ? 'its' : 'their') + ' choices (' + r.left.join(', ') + ').', false, false);
+    else if (act === 'language-all' && ((r.left && r.left.length) || (r.unsure && r.unsure.length))) msg([r.left && r.left.length ? r.left.length + ' PDF' + (r.left.length === 1 ? ' still needs its' : 's still need their') +
+      ' own answer: the language chosen isn\'t one of ' + (r.left.length === 1 ? 'its' : 'their') + ' choices (' + r.left.join(', ') + ').' : '',
+      r.unsure && r.unsure.length ? 'Japanese was chosen for ' + r.unsure.join(', ') + ', where Han characters and no Japanese kana were read. Compare ' + (r.unsure.length === 1 ? 'its' : 'their') + ' pages before the batch starts.' : ''].filter(Boolean).join(' '), false, false);   // #227
     else msg('');
     await poll(); $('bt-phase').focus();
   } catch (err) { msg('The app is not running. ' + START, false, true); }

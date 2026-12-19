@@ -33,7 +33,7 @@ estimate: the new reading finds marks only roughly, and only on the sample pages
 person" row says the same. How the text can be corrected: [What OCR words fix, and what they only report](ocr-words.md#what-ocr-words-fix-and-what-they-only-report).
 
 **Check Before Approving (#227)** stands above the verdict when intake marked pages: printed sideways, text in pieces, note
-numbers or characters that may be missing, and what the checks did not cover. Each page links to its card, which repeats the
+numbers or characters that may be missing, pages whose new text speaks against the language chosen for the reading, and what the checks did not cover. Each page links to its card, which repeats the
 reason. When the OCR text requires no approval, the section shows this list alone, with no verdict to record. The findings
 are likely, not certain, and never change what "Ready to Ship?" asks for.
 

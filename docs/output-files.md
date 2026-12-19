@@ -49,7 +49,8 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   request. Each is one check row and one item in "What Needs a Person", with every page and reason listed. They are likely
   findings from where words and pictures stand, and nothing is changed because of them (`lib/auditrows.py`)
 - "OCR Text to Check" (#227), when intake marked something in the PDF's own OCR text or in the new OCR text: pages printed
-  sideways or upside down, pages whose text is in pieces, note numbers that may be lost, characters that may still be missing,
+  sideways or upside down, pages whose text is in pieces, note numbers that may be lost, characters that may still be missing
+  (with a note where the language chosen for the reading may not fit the page),
   pages with Hawaiian beside its English, and what the checks did not cover (a language pack that is not installed, pages next to a page read again, pages read again but not compared with their image). Each is one
   check row and one item in "What Needs a Person", with every page and reason listed. Text read again replaces the old text,
   so an old finding about such a page is left out. Intake's own note on the same finding is then not repeated in

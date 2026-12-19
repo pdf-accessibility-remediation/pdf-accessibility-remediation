@@ -303,7 +303,7 @@ def state(s, label, nm=None, with_dashboard=True):
     bj = [j for j in jl if j['run'] == f'batches/{label}' and j['kind'] == 'batch']
     batch_job = bj[-1] if bj else None
     B = folder(s, label)
-    out, Rs, flagged, missing, est_active, reviewing, asking, held_n, held_back = [], [], [], [], False, [], [], 0, []
+    out, Rs, flagged, missing, est_active, reviewing, asking, held_n, held_back, fits = [], [], [], [], False, [], [], 0, [], []
     for b in bs:
         R = os.path.join(B, b['name'])
         row = _book_status(s, label, b, R, jl, batch_job, rd, nm)
@@ -321,6 +321,8 @@ def state(s, label, nm=None, with_dashboard=True):
             from . import runs as RN_
             hb_ = RN_.held_back_view(R)                                           # #159: word forms this PDF's estimate holds back
             if hb_: held_back.append({'name': b.get('title') or b['name'], 'count': hb_['held_back_count'], 'which': hb_['held_back_which']})   # review 31 L4: why
+            fit_ = LG.reread_note(R, rd(os.path.join(R, '_intake', 'intake.json')))
+            if fit_: fits.append({'name': nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book') or b['name'], 'words': fit_})      # #227
             if not costs.estimate(R) and not (os.path.isfile(os.path.join(R, 'workorder.json')) and os.path.isfile(os.path.join(R, 'response.json'))):
                 missing.append(b['name'])
         out.append({'name': b['name'], 'book': nm.book_name(b.get('key'), b.get('file') or '') if b.get('key') else b.get('book'), 'file': BK.shown_file(b.get('file') or ''), 'status': row['words'], 'finished': row['finished'],
@@ -359,7 +361,7 @@ def state(s, label, nm=None, with_dashboard=True):
             'totals': {'ceiling_usd': total['ceiling_usd'], 'limit_usd': total['limit_usd'], 'credit_usd': total['credit_usd'],
                        'spent_usd': spent, 'cost_words': cost_words, 'books_to_send': len(Rs), 'finished': finished, 'expected': total['expected'], 'requests': total['requests'],
                        'estimated': sum(1 for x in total['books'] if x['adds_usd'] is not None), 'to_estimate': len(Rs) + len(asking),   # R14
-                       'shown_ceiling_usd': shown.get('ceiling_usd'), 'held_back': held_back},
+                       'shown_ceiling_usd': shown.get('ceiling_usd'), 'reread_notes': fits, 'held_back': held_back},
             'fingerprint': fingerprint(total), 'spend': spend, 'summary': summary, 'dashboard': dashboard(s, label, out, al=jl) if with_dashboard else None,
             'again': bool(meta) and phase in ('stopped', 'finished') and finished + len(reviewing) < len(out),
             'job': ({k: batch_job.get(k) for k in ('id', 'status', 'exit', 'started', 'ended')} if batch_job else None)}
@@ -586,15 +588,16 @@ def answer_all(s, label, lang):
     st = state(s, label)
     waiting = [b for b in st['books'] if b.get('language')]
     if not waiting: raise ValueError('No PDF of this batch is waiting for a language.')
-    out, left = [], []
+    out, left, unsure = [], [], []
     for b in waiting:
         if any(jobs.related(x['run'], f'batches/{label}/{b["name"]}') and x['status'] in jobs.ACTIVE for x in jobs.all_jobs(s['jobs'])):
             continue                                        # being worked on (answered a moment ago): not asked now
         if lang not in [c[0] for c in b['language']['choices']] or b['language'].get('stopped'): left.append(b['book']); continue   # review 08 C6: a name each
         try: out.append(answer_language(s, label, b['name'], lang))
-        except ValueError: left.append(b['book'])
+        except ValueError: left.append(b['book']); continue
+        if 'jpn' in lang.split('+') and b['language'].get('unsure'): unsure.append(b['book'])      # #227: its own row's note was not beside this choice
     if not out and left: raise ValueError('The language chosen isn\'t one of the choices for the PDFs still waiting. Choose on each one\'s row.')
-    return {'jobs': out, 'left': left}
+    return {'jobs': out, 'left': left, **({'unsure': unsure} if unsure else {})}
 
 # ------------------------------------------------------------------ pages
 def form_part(s, keys, saved=None):

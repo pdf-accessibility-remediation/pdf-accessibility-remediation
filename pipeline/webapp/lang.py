@@ -15,7 +15,7 @@ An answer of English leaves OCR_LANG unset (English is intake's own default), so
 this question existed; any other answer sets OCR_LANG. The catalogue language (part 2 of #37) is not read here.
 """
 import os, re, json, threading
-from lib import reread
+from lib import intakerows, reread
 from . import books as BK
 
 _PREVIEW_LOCK = threading.Lock()                     # pypdfium2 is not thread-safe across parallel preview requests
@@ -106,6 +106,7 @@ def question(s, R, js=None, nm=None):
             if only_weak(fd): q['weak'] = True             # #227: the pages "may show" such text
             o = reread_offer(ij)
             if o and cj: q['reread'] = o
+            if unsure(ij): q['unsure'] = unsure(ij)
             if prev: q['preview'] = prev
             return q
         f = next((f for f in ij.get('flags') or [] if f.get('what') == 'OCR language needed'), None)
@@ -132,6 +133,7 @@ def question(s, R, js=None, nm=None):
     sug = lj.get('suggestion'); choices = choices_()
     sug_ok = sug if sug in [c[0] for c in choices] else None
     q = {'kind': 'first', 'pages': lj.get('pages_to_ocr'), 'choices': choices, 'suggested': sug_ok, 'evidence': evidence(lj)}
+    if unsure(lj=lj): q['unsure'] = unsure(lj=lj)
     if sug_ok is None:
         prev = preview_entries(s, R, 'first', js=js)
         if prev: q['preview'] = prev
@@ -142,6 +144,30 @@ def env_for(lang, reocr=False, pages=None):
     reocr (#121): the existing OCR text is read again (REOCR=1), in that language; pages (#227): only on these pages."""
     return {'ESTIMATE': '1', **({} if lang == 'eng' and not pages else {'OCR_LANG': lang}),
             **({'REOCR_PAGES': spelled(pages)} if pages else {'REOCR': '1'} if reocr else {})}
+
+# ------------------------------------------------------------------ a language the characters speak against (#227, lib/intakerows.py)
+# Shown beside the list while Japanese is chosen. It blocks nothing, changes no choice, and names no language as the right one.
+UNSURE = ('Han characters and no Japanese kana were read{}. Japanese text usually has kana. A list of names may have none. Han characters alone don\'t show whether a text is '
+          'Chinese or Japanese: compare the pages before you continue with Japanese.')
+
+KANA_HANGUL = ('kana', 'hangul', 'Japanese', 'Hiragana', 'Katakana', 'Korean', 'Hangul')      # intake's words and Tesseract's (intake.py OSD_SCRIPTS)
+def unsure(ij=None, lj=None):
+    """The note for a question, or None: from intake's stop (every page it named counted), or from the first look at the scans. A record without the counts gives none."""
+    if ij: ps = intakerows.han_only(ij); return UNSURE.format(' on ' + _pages_words(ps)) if ps else None
+    e = (lj or {}).get('evidence') or {}; tl, ss = e.get('text_layer') or {}, e.get('scan_scripts') or {}     # its han_only also covers a weak Japanese reading that was set aside: then no note
+    other = tl.get('kana') or tl.get('hangul') or any(p.get('script') in KANA_HANGUL for p in [*(e.get('scan_pages') or []), *(e.get('stray_readings') or [])]) or any(k in KANA_HANGUL for k in ss)
+    return UNSURE.format('') if (lj or {}).get('han_only') and (tl.get('han') or ss.get('han')) and not other else None
+
+def reread_note(R, ij=None):
+    """After pages were read again, before anything is spent: what on them speaks against the language chosen, in one paragraph, or None."""
+    ij = ij or _load(os.path.join(R, '_intake', 'intake.json'))
+    fit = intakerows.language(ij) if isinstance(ij, dict) and ij.get('status') == 'done' else {}
+    none = [p for p, w in fit.items() if w == intakerows.NO_FIT]; kana = [p for p in fit if p not in none]; on = lambda ps: 'PDF ' + reread.spell(ps)
+    if not fit: return None
+    return ' '.join(([f'On {on(none)} the new OCR text holds none of the characters the check read. The language chosen may not fit, or the print may be hard to read.'] if none else [])
+                    + ([f'{on(kana)} {"was" if len(kana) == 1 else "were"} read as Japanese, and the new OCR text holds Han characters (used in Chinese and Japanese) and no Japanese kana. '
+                        'Japanese text usually has kana. A list of names may have none.'] if kana else [])
+                    + [f'Compare {"this page" if len(fit) == 1 else "these pages"} with the PDF first. To read {"it" if len(fit) == 1 else "them"} in another language, start a new run of this PDF.'])
 
 def spelled(pages): return reread.spell(pages).replace(' ', '')
 

@@ -720,6 +720,8 @@ def pending_state(s, run, R, nm=None):
         spend = {'ok': ok, 'why': None if ok else (SP.credit_words(s) if b['code'] == 'no_credit' else b['words']), 'code': None if ok else b['code']}
     if lq: fail = None
     if est: est = {**est, **held_back_view(R)}               # #159: word forms the limits hold back, said beside the cost
+    note = LG.reread_note(R) if phase == 'estimate' and est else None      # #227: before anything is spent on text read in the wrong language
+    if note: est['reread_note'] = note
     dict_langs = None
     if est and est.get('dictionary_hint'):
         from lib import langtag
