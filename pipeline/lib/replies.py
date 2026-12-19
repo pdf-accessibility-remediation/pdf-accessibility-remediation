@@ -8,8 +8,66 @@ reading the reply as an older single one. Each caller keeps writing its own meta
 
     meta_keys(rec)              {'figure_passes': {...}} for the meta, or {} (a single-request run: nothing changes)
     write(rec, reply_path)      writes <reply_path>.passes.json when the run made figure requests; returns meta_keys(rec)
+    read(raw, sha256)           what a saved file given to decide.py holds (#227): (an answer in the API's shape, its form)
+
+A saved file comes in one of three forms, told apart by what it says it is, never by what it lacks: an API response (`choices`), a
+work order saved as plain JSON (its own `schema`, "workorder/…"), or the AI's text as written. Anything else is refused, with the
+reason, and nothing is guessed. A plain work order is the same decisions without the text around them, so every later check is the
+same. An error from OpenRouter is never read as decisions, in any form.
 """
-import os, json
+import copy, json, os, re
+
+ORDER = re.compile(r'workorder/\d+(\.\d+)*')
+LATER = {'page_readings': 'page readings', 'language_parts': 'language tags'}      # added to a work order by later steps, each with its own saved file
+
+def _once(pairs):
+    d = dict(pairs)
+    if len(d) != len(pairs): raise LookupError(next(k for i, (k, _) in enumerate(pairs) if k in dict(pairs[:i])))
+    return d
+
+def _error(d):
+    e = d['error']; e = e if isinstance(e, dict) else {'message': e}
+    code = f' {e["code"]}' if e.get('code') else ''
+    return f'the saved file holds an error from OpenRouter, not an AI reply{code}: {str(e.get("message") or "no message")[:300]}'
+
+def read(raw, sha256, own=False):
+    """({'choices': […], …}, 'response' | 'work order' | 'text'). ValueError with the reason when the file is none of them, or two at once.
+    own: this folder's own paid response, read again after a later step failed. It was accepted once, so only the first error check applies."""
+    try: d = json.loads(raw.removeprefix('\ufeff'))
+    except ValueError: return {'choices': [{'message': {'content': raw}}]}, 'text'
+    if not isinstance(d, dict): raise ValueError('the saved file is JSON, but neither an API response nor a work order')
+    kind = d.get('schema'); order = isinstance(kind, str) and ORDER.fullmatch(kind)
+    if d.get('error') and 'choices' not in d: raise ValueError(_error(d))
+    if 'choices' in d and 'schema' in d: raise ValueError('the saved file says it is both an API response (choices) and a work order (schema)')
+    if 'choices' in d:
+        try: first = d['choices'][0]; first['message'].get('content')
+        except (AttributeError, IndexError, KeyError, TypeError): raise ValueError('the saved API response holds no message')
+        bad = d if d.get('error') else first
+        if bad.get('error') and not own: raise ValueError(_error(bad))
+        return d, 'response'
+    if not order:
+        raise ValueError(f'the saved file is {kind!r}, not a work order' + ('. A record.json holds its reply as "raw_reply": use FROM= for that run' if str(kind).startswith('record/') else '') if kind else
+                         'the saved file is JSON, but it is neither an API response (no choices) nor a work order (no schema "workorder/…")')
+    if 'error' in d: raise ValueError('the saved file says it is a work order and holds an error')
+    try: d = json.loads(raw.removeprefix('\ufeff'), object_pairs_hook=_once)
+    except LookupError as e: raise ValueError(f'the saved work order gives "{e.args[0]}" twice, so it isn\'t clear which one counts')
+    src = d.get('source')
+    if isinstance(src, dict) and src.get('sha256') not in (None, sha256): raise ValueError('the saved work order was made for another PDF, or for this one before its OCR or tagging changed')
+    from lib import glyphtext
+    plain = copy.deepcopy(d); glyphtext.strip_ai_provenance(plain)
+    if plain != {k: v for k, v in d.items() if k != 'reviewed_by' or v}: raise ValueError('the saved work order holds a person\'s review decisions. A replay uses the AI\'s own answer: the workorder.ai.json of that run, or its saved reply')
+    return {'choices': [{'message': {'content': raw.removeprefix('\ufeff')}}]}, 'work order'
+
+WROTE = re.compile(r'(\S+) via OpenRouter · prompt (\S+\.md) \((\w{6,64}|hash not recorded)\)')
+def named_call(words):
+    """The call a work order's own "decided_by" names, in original_call's shape, or None. Its cost and date aren't in it."""
+    m = WROTE.match(words if isinstance(words, str) else '')
+    return m and {'cost_usd': None, 'model': m[1], 'prompt_file': m[2], 'prompt_sha256': None if ' ' in m[3] else m[3], 'date': None}
+
+def later_parts(wo):
+    """Takes the later steps' results out of a plain work order. → rows for the list of what was left out."""
+    return [{'where': k, 'item': f'the {name} in the saved work order', 'why': f'added by a later step of the earlier run, which saves them in a file of its own ({var}=)'}
+            for (k, name), var in zip(LATER.items(), ('PAGES_REPLY', 'LANG_REPLY')) if wo.pop(k, None)]
 
 def meta_keys(rec):
     fp = (rec.get('run') or {}).get('figure_passes') or {}

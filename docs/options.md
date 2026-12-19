@@ -14,7 +14,7 @@ These settings change what one run or batch does. Put them before the command, f
 |---|---|
 | `AUTO=1` | Sends without the y/N question. The dollar limits and your credit still apply (see [Sending without asking](#sending-without-asking)) |
 | `ESTIMATE=1` | Audit and cost estimate only. A later run with the same label reuses the audit |
-| `REPLY=path/to/reply.txt` | Reuses a saved AI reply instead of making an AI request (no cost). A relative path is taken from the folder you run the command in |
+| `REPLY=path/to/reply.txt` | Reuses a saved AI reply instead of making an AI request (no cost). The file holds the AI's text, the API's response, or a work order as plain JSON (see [Saved replies](batch-runs.md#saved-replies)). A relative path is taken from the folder you run the command in |
 | `REPLAY_MODE=compare` | With `REPLY=` or `FROM=`: applies saved AI answers to a PDF whose audit has changed, using only the answers that still fit, and lists the rest. The default, `exact`, stops at any change (see [Exact replays and comparisons](batch-runs.md#exact-replays-and-comparisons)) |
 | `REVIEW=1` | Stops after the AI's decisions so a reviewer can approve, change or reject each one before anything is applied. One PDF at a time, not in batches (see [Reviewing the work order](review-step.md)) |
 | `AI_RETRY=1` | A run held at its review stop because AI requests did not finish: asks the AI again for what is missing, then stops for review again (no new work order). The unfinished page readings go first; the language suggestions are estimated again afterward and sent by the next `AI_RETRY=1`. Use the same command as the run, without `REVIEW=1` (see [Missing AI suggestions](review-step.md#missing-ai-suggestions)) |

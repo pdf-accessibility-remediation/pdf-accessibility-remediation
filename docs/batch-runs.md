@@ -142,6 +142,22 @@ It looks for each PDF in the batch `runs/batches/<label>/<name>/` first, then in
 
 Each PDF's saved answers travel together: the work order, the answers of its figure requests, its page readings and its language decisions. The rerun also takes over the settings those answers were asked with (`LANG_TAGS`, `PAGE_READS` and the language options), so a setting left in your terminal can't change what is replayed. A reviewer's changes, approvals and release records are never carried over: a rerun of a reviewed PDF starts from the AI's own decisions, and needs its own review.
 
+### Saved replies
+
+The file given to `REPLY=` comes in one of three forms. Each is known by what it says it is (`lib/replies.py`):
+
+| Form | Known by |
+|---|---|
+| The AI's text (`reply.txt`) | Not JSON as a whole: the work order stands in a ```` ```json ```` block |
+| The API's response (`response.json`) | `choices` |
+| A work order as plain JSON (a run's `workorder.json` or `workorder.ai.json`) | Its own `schema`, `workorder/…` |
+
+All three go through the same checks, and what doesn't fit the PDF is left out and listed. No request is made. For a plain work order:
+- **Who decided it** comes from a record beside the file, else from its own `decided_by`. With neither, `review.md` says that the model and the prompt are not recorded. Today's settings are never named in their place. `run.saved_form` is `work order`.
+- **Page readings and language tags** in it are left out and listed: later steps added them, and they have saved files of their own (`PAGES_REPLY=`, `LANG_REPLY=`).
+
+The run stops, with the reason and before anything is decided, when the file holds an error from OpenRouter, names neither `choices` nor a work order's `schema`, names both, gives a key twice, was made for another PDF, or holds a person's review decisions (use that run's `workorder.ai.json`).
+
 ### Exact replays and comparisons
 
 `REPLAY_MODE` decides what happens when the PDF's audit is no longer the one the AI answered, usually because the code changed:

@@ -572,9 +572,11 @@ if args.dry_run:
     save('run.json', run); print('dry run: request.json written, nothing sent'); sys.exit(0)
 if args.response_file:
     raw = open(args.response_file, encoding='utf-8').read()
-    try: resp = json.loads(raw)
-    except json.JSONDecodeError: resp = {'choices': [{'message': {'content': raw}}]}
+    sys.path.insert(0, HERE); from lib import replies
     run['response_from'] = args.response_file
+    try: resp, saved_form = replies.read(raw, digest['source']['sha256'], bool(own_prev))
+    except ValueError as e: run['parse_error'] = str(e); save('run.json', run); sys.exit(f'refusing: {e}')
+    if saved_form == 'work order' or (own_file and (load_json(prev) or {}).get('saved_form')): run['saved_form'] = 'work order'      # or that run's own copy of it, read again
 else:
     if IS_CLAUDE and worst > args.max_usd:
         sys.exit(f'refusing: this request could cost up to ${costs.up(worst):.2f}, more than the limit of ${args.max_usd:.2f} per AI request. '
@@ -628,7 +630,6 @@ else:
     run['seconds'] = round(time.time() - t0, 1)
 save('response.json', resp)
 if 'choices' not in resp:                         # OpenRouter can send an error (e.g. 429) inside a normal response
-    if args.response_file: save('run.json', run); sys.exit('no choices in the saved response: see response.json')
     er = resp.get('error') or {}
     openrouter_error(er.get('code', '?'), er.get('message') or 'no choices in the response', resp.get('usage'))
 reply = resp['choices'][0]['message'].get('content') or ''
@@ -696,6 +697,10 @@ if len(blocks) > 1:
     print(f'note: the reply held {len(blocks)} JSON work orders; the last one (the model\'s final answer) is used. review.md shows this as a CHECK')
 
 sys.path.insert(0, HERE); from lib import workorder_check, ocrwords, glyphtext
+if args.response_file and wo.get('error') and not set(wo) & workorder_check.KNOWN:
+    run['parse_error'] = 'an error, not a work order'; save('run.json', run); sys.exit('refusing: the saved reply holds an error, not a work order. See reply.txt')
+named_by = wo.get('decided_by') if run.get('saved_form') else None            # a plain saved work order says itself which call wrote it
+if run.get('saved_form') and not run.get('original_call') and replies.named_call(named_by): run['original_call'] = replies.named_call(named_by)
 glyphtext.strip_ai_provenance(wo)                  # #125 (H1): AI replies never carry human review provenance
 stale = []                                         # a reused reply's OCR-word ids may point into a list that has since changed
 if args.response_file and words:                   # only a book whose audit lists OCR-word forms (the rest get no new field)
@@ -874,6 +879,7 @@ if left_out:                                       # said once, by why: changed 
     not_sent = not_sent | set(left_out)
 glyphtext.strip_ai_provenance(wo)                  # #125 (H1): strip provenance from merged figure-pass replies too
 reply_prompt = (run.get('original_call') or {}).get('prompt_file') if args.response_file else run.get('prompt_file')
+if run.get('saved_form'): stale += replies.later_parts(wo)
 dropped = stale + fig_dropped + workorder_check.check(wo, digest, not_sent, words_sent, order, layouts,
                                                       check_topics=topics.expects_topic(reply_prompt))   # P4: topic drop notes on v14+ only
 if words_unsent:
@@ -892,6 +898,9 @@ wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sh
 oc_ = run.get('original_call') or {}              # a reused reply names the call that wrote it, not today's prompt
 wo['decided_by'] = (f'{oc_.get("model") or model} via OpenRouter · prompt {oc_["prompt_file"]} ({oc_.get("prompt_sha256") or "hash not recorded"})'
                     if oc_.get('prompt_file') else f'{model} via OpenRouter · prompt {run["prompt_file"]} ({run["prompt_sha256"]})')
+if run.get('saved_form') and not oc_:             # nothing says which call wrote it: never today's model and prompt
+    wo['decided_by'] = named_by if isinstance(named_by, str) and named_by.strip() else 'not recorded in the saved work order'
+    run.update(model=None, prompt_file=None, prompt_sha256=None)
 fp_ = run.get('figure_passes') or {}
 if fig_where:                                     # the note to the first request and the figure requests' own prompt (11.5)
     wo['decided_by'] += (f' with note {(fp_.get("note") or {}).get("version") or "not recorded"} + {fp_.get("prompt_file") or "figure prompt not recorded"} '
