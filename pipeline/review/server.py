@@ -444,6 +444,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
     if not ocr_only: data['language_list'] = core.languages()     # the document-language card's list (data['languages'] is the Languages section's)
     ocr_wo = wo if ocr_only else ai
     def ocr_section(): return O.section(run_dir, digest, ocr_wo)
+    has_drafts = not ocr_only and bool(O.cjk_drafts(core.load(os.path.join(run_dir, 'record.json'))))      # #227: fixed while the page is open
     intake = core.load(os.path.join(run_dir, '_intake', 'intake.json')) or {}
     original = (intake.get('original') or {}).get('file')
     if original: data['book'] = original                # the book's own file name, not intake.pdf (the copy the decisions were made on)
@@ -720,7 +721,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 if not ocr_section(): return self.send(400, {'error': 'This book has no OCR text to review.'})
                 fields = {k: body.get(k) for k in ('verdict', 'reviewer', 'reason', 'pages', 'to')}
                 fields['reads'] = [str(x) for x in body.get('reads') or []] if isinstance(body.get('reads'), list) else []
-                fields['cjk_drafts'] = [x for x in body.get('cjk_drafts') or [] if isinstance(x, int) and not isinstance(x, bool)][:500] if isinstance(body.get('cjk_drafts'), list) else []
+                fields.update({k: body.get(k) for k in ('cjk_drafts', 'cjk_readings')}, seen=body.get('seen'))   # #227: each AI reading by its exact wording, and the state the page showed
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'The page is finishing: record the verdict from the run page.'})
                     try: v, _ = O.record(run_dir, fields, via='page', held=lock_held, session=None if ocr_only else sid,   # today's date
@@ -730,7 +731,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                                                'Another review of this book is open, so the verdict was not recorded. Close it, then try again.'})
                     except ValueError as e:                # the page's own wording (review_ocr.py keeps the terminal's)
                         return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
-                    closing = ocr_only and body.get('close') is True   # Finish OCR Review: recorded, then the page closes
+                    closing = ocr_only and body.get('close') is True and 'left_out' not in v   # Finish OCR Review: recorded, then the page closes; stays open when no verdict was recorded
                     self.send(200, {'recorded': v, 'ocr': ocr_section(), 'closed': closing})
                     if closing: done.set()
                 return
@@ -816,7 +817,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     wrote = keep()
                 wo = build()[0]
                 probs, gaps = checked()                          # each card's problems and the gaps still open, for the line beside Finish
-                return self.send(200, {'kept': wrote, **({} if wrote else {'older': True}), 'problems': probs, 'gaps': gaps,   # older: a newer draft is on disk
+                cards = {'cjk_drafts': O.draft_cards(run_dir, core.load(os.path.join(run_dir, '_intake', 'intake.json')), core.load(os.path.join(run_dir, 'record.json')), wo)} if has_drafts else {}   # #227: a reading changed on its card is a wording of its own there
+                return self.send(200, {'kept': wrote, **({} if wrote else {'older': True}), 'problems': probs, 'gaps': gaps, **cards,   # older: a newer draft is on disk
                                        'move_previews': core.move_previews(data, decisions, additions, wo)})   # each move card's preview
             if self.path == '/draft':                       # Build a Draft PDF: kept as /keep does, then built in the background
                 with write_lock:
@@ -838,7 +840,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                         ij = os.path.join(run_dir, '_intake', 'intake.json')       # #210: the corrections, as Finish attaches them
                         res = core.draft_pdf(R, data.get('pdf'), ai, wo, draft_pdf, items=items, decisions=decisions,
                                              additions=additions, on_start=started,
-                                             corrections=ij if O.corrections(core.load(ij) or {}) else None)
+                                             corrections=ij if O.corrections(core.load(ij) or {}) else None,
+                                             checked=O.cjk_checked(run_dir, core.load(ij)) if core.load(os.path.join(run_dir, 'record.json')) else ())   # #227: as the re-apply does; a run's first apply attaches none
                         with draft_lock: draft.update(state='ready', seconds=res.pop('seconds'), result={**res, 'problems': probs},
                                                       lang_parts=wo.get('language_parts'), built_at=datetime.datetime.now().isoformat(timespec='seconds'))
                         boxes()                                  # #143: the draft's boxes, in the background

@@ -50,6 +50,8 @@ are likely, not certain, and never change what "Ready to Ship?" asks for.
 - Each word shows what is read instead, its line and what happened: the AI's reading took its place, it was taken out and nothing took its place, it was a small reading aid above a line, or it is still in the PDF but is not read aloud because the approved reading of the whole page is read instead.
 - Every word is listed. A result made before the full list was kept says how many words are missing from it.
 - There is nothing to approve here, and nothing is sent. If a printed word is missing, note the page for a language reader.
+- **Before anything is applied** the same list is a preview: "Preview: OCR Words the AI's Readings Would Replace". It comes from the trial run the review already makes, so it costs nothing more. A page whose reading was changed on its card, or that has a correction, isn't in the preview, and is named.
+- **When the list wasn't shown before an approval**, or is another one once the readings are attached, a notice stands beside the verdict: "This approval was given before the AI's readings were attached. N OCR words were replaced since." **See the Replaced Words** opens the list. "Ready to Ship?" and review.md say the same. The approval stands; a new verdict removes the notice. With nothing replaced there is no notice.
 
 For a flagged layer, **Show Another Page** shows any other page with the PDF's own OCR text.
 
@@ -65,7 +67,13 @@ The OCR verdict is not one of the decisions: it is not counted in "N of M review
 
 The choices:
 - **Approved** passes this part of "Ready to ship?". For pages in a non-Latin script (CJK, kana or Hangul, or OCR_LANG naming such a language), it needs **I can read …** ticked. That is an ability, not "I have read"; the record keeps "reads …". The language comes from OCR_LANG, or from kana or Hangul, else "the language of these pages".
-- **AI Readings Waiting for a Reader** (CJK pages only, [CJK OCR](cjk-ocr.md)): a page whose AI reading matched too few of the OCR's lines is shown with its reading beside its image and a box. Ticked pages are recorded with **Approved** and **I can read …** (refused otherwise), and the next Finish attaches their readings as spoken text.
+- **AI Readings of Whole Pages** (CJK pages only, [CJK OCR](cjk-ocr.md)): a page whose AI reading matched too few of the OCR's lines is shown with its reading beside its image and two choices, with neither chosen beforehand (#227):
+  - **Use This Reading** approves exactly the wording shown. It goes with **Approved** and **I can read …**, and the next Finish attaches the reading as spoken text.
+  - **Leave It Out** keeps the reading out of the PDF, or takes it out at the next Finish.
+  - A reading that is in the PDF requires one of the two before **Approved** is recorded; the pages without a choice are named. A reading that isn't in the PDF requires none and never holds up an approval.
+  - When a reading that is in the PDF is left out, the choice is recorded and the text is not approved yet: the verdict is recorded after the next Finish, on the text without it. "Ready to Ship?" names the pages until then.
+  - A reading changed on its card in the open review is an entry of its own, "Changed in This Review". Approving the old wording never approves the new one.
+  - On a page with a correction there is nothing to choose: the correction takes the reading's place.
 - **Not Approved** keeps it closed.
 - **Sent to a Language Reader** keeps it closed, with an optional **Sent to** (a person or a team). "Ready to ship?" says "no (waiting for a language reader: …)", and What Needs a Person says "OCR text waiting for a language reader". The reader then records Approved or Not Approved.
 
@@ -73,7 +81,9 @@ The choices:
 
 **Record Verdict** writes it at once, on its own, and the page stays open. The verdict goes to intake's record, and for a finished run to the report: review.md's "OCR text reviewed by a person" row and Overview, and review.html. Its date is the day it is recorded, not the day the page was opened. "Recorded: …" then says the verdict and the report's "OCR text approved" line.
 
-**An approval ends** when a later Finish puts other text into the PDF than was approved. The section then shows no current verdict, says who had approved, on which pages the text differs and why, and the approval moves to **Previous Verdicts** ([The text an approval covers](#the-text-an-approval-covers)).
+**An approval ends** when a later Finish puts other text into the PDF than was approved. The section then shows no current verdict, says who had approved, on which pages the text differs and why, and the approval moves to **Previous Verdicts** ([The text an approval covers](#the-text-an-approval-covers)). Every page that changes after that is added to the list, until a new verdict.
+
+**A page that shows an older state** (open in another tab while the text changed) can't record a verdict: it asks to be reloaded.
 
 During a first review (`REVIEW=1`, before the run is applied), only intake's record gets it; the report shows it after the apply. Discarding the session does not undo it.
 
@@ -138,7 +148,7 @@ Corrections are made here the same way. They wait for the next Review Again of t
 
 On this page, **Finish OCR Review** takes the place of Record Verdict. It records the verdict, closes the page and goes back to the run page, whose report already shows the verdict. From a terminal, the page says so and the terminal prints "closed". **Close Without a Verdict** closes it with none.
 
-`review_ocr.py <run> --verdict … --reviewer …` (with `--reads`, `--to`, and `--cjk-drafts 4,9` for the CJK draft pages approved) records a verdict from the terminal, through the same checks. `review_ocr.py` keeps its own wording for refusals, which names its options (`--reads`). `--date` is refused with `--serve`: a verdict on the page is dated the day it is recorded.
+`review_ocr.py <run> --verdict … --reviewer …` (with `--reads`, `--to`, `--cjk-drafts` and `--leave-out`) records a verdict from the terminal, through the same checks. `review_ocr.py <run> --list-readings` prints each AI reading of a whole page with the code of its wording; `--cjk-drafts 4:1a2b3c4d5e6f` uses the one with that code (a page number alone is refused), and `--leave-out 9` leaves page 9's out. `review_ocr.py` keeps its own wording for refusals, which names its options (`--reads`). `--date` is refused with `--serve`: a verdict on the page is dated the day it is recorded.
 
 **Stopping:** Ctrl+C (or the app's Stop) while a verdict, an automatic save or a Finish is being written waits until it is written whole. A request that comes after that is refused ("The review page is closing"). This holds from the moment the page starts: a Ctrl+C as it is still starting closes it the same way. A request that stalls (it sends no body) gives up after 30 seconds, so a stop never waits longer than that.
 
@@ -162,7 +172,8 @@ An approval holds for the text it was given for (#227, `review/ocrcover.py`). Ea
 - `result`: the sha256 of the finished PDF, when there was one; left out for an approval given before the first apply
 - `code`: a hash of the code that writes OCR text into the PDF
 - `readings`, `corrections`, `words`: hashes of the AI readings, the reviewer's corrections and the OCR words the PDF was made from, or, before the first apply, of those decided up to then
-- `drafts`: for each draft the reviewer approved with "I read …", the hash of the reading shown beside its box
+- `drafts`: for each page with an approved whole-page reading, the sha256 of each wording approved then (a 16-character hash in an approval from before 2026-12-19)
+- `replaced`: where the list of replaced OCR words shown at that moment came from (`preview`, `result` or `none`: not shown, as from a terminal) and a hash of each page's list
 
 **After each apply** `report.py` compares the OCR pages of the new PDF with the PDF the approval was given for (`lib/ocrtext.py`: the text a reader gets, spoken text included; spaces and line-end hyphens don't count). The approval is kept when
 - every page's text is the same, or
@@ -172,7 +183,18 @@ An approval holds for the text it was given for (#227, `review/ocrcover.py`). Ea
 
 **Otherwise the approval ends.** It moves to `history`, `ocr_text_approved` becomes null, and `ocr_text_reset` records `action: "text changed"`, the `pages`, `why` (`changed`, `unknown`: the text it was given for isn't known, `unreadable`: a PDF could not be read), the session, and the earlier approval. "Ready to Ship?", review.md, intake.md, the report page and this section say who approved it, that other text was attached since, and on which pages. A new approval is required. "Not approved" and "sent to a language reader" stay as they are.
 
-**Nothing in the PDF depends on this.** The check runs after the PDF is written. A draft that is attached stays attached when its approval ends this way, until a person records another verdict.
+**Pages are added, never taken off.** While the approval waits for a new verdict, each later apply, correction or left-out reading adds its pages to `pages`, with an entry under `more`. A page changed back to the approved text stays on the list.
+
+**The check itself never changes a PDF.** It runs after the PDF is written. What apply.py attaches is decided by the next record.
+
+**Each approved AI reading has a record of its own**, by page and exact wording: `intake.review.cjk_readings_approved`, `{page: [{sha256, reviewer, date, recorded, reads, via, session}]}`. The sha256 is of the reading's text, character for character (`lib/cjkocr.reading_sha`). `review/sessions.py` passes them to apply.py as `<page>:<sha256>`, and apply.py attaches a draft only when the text it is about to write has that sha256.
+- An approval of a reading ends when an apply carries another wording for its page, when a person corrects that page or leaves the reading out, and with a verdict other than "approved". It moves to `cjk_readings_history` with the reason. The same wording coming back later is approved again, or not attached.
+- It doesn't end with the verdict on the whole text: a correction on another page leaves it attached.
+- `cjk_readings_left_out` holds the wordings left out, with who and when.
+- `lib/glance.py`'s `draft_state` compares these with the PDF on disk. An attached reading that no one approved in its wording keeps "OCR Text Approval" open, however it came about.
+- A verdict from before this record named only pages (`cjk_drafts`). The wording is then taken from the result that verdict was given for, when that PDF is kept and matches its record, and only while no later result held another wording. Otherwise the reading waits.
+
+**The notice about replaced words** is the verdict's `replaced_since` (`n`, `pages`, `by_page`, `why`), written by the same check after an apply and read through `lib/glance.py`'s `ocr_replaced_notice`. The list is at `#ocr-replaced` on the review page and the OCR-only page.
 
 **Approvals from before `covers` was kept** are compared with the latest result made before the approval, when that PDF is still kept (the current one or a session's version) and matches its record. When none is kept, the new PDF is compared with the current one. If the text is the same, the approval stays, with `covers_note`: the section and "Ready to Ship?" then say that the approved text could not be compared. If it differs, the approval ends as `unknown`.
 

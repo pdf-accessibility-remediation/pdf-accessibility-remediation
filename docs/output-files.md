@@ -307,7 +307,7 @@ Every run keeps `reviews/`, so the run can be reviewed again after code changes:
   - `language_contexts.json`: the words around each language form, for the Languages section (see [Language tags](languages.md))
   - never the figure crops
 
-**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
+**`dryrun.json`** records the figure moves a trial run of `apply.py` found at the review stop (a reviewed run), or that the run's own apply made (a run applied from the AI's own decisions with the figure step on, #93), and what it did with the AI's section move (`section_move`: made, with where, or refused, with why). `page_readings` (#227) holds what the AI's readings of Chinese, Japanese and Korean pages replaced, as in the apply log: the review page's preview of replaced OCR words comes from it ([OCR review](review-ocr.md)). It carries the fingerprint of what it depended on (`key`: the input PDF's sha256, the order's, the code's, the package versions and the settings), so a later review reuses it while that still matches.
 
 Reviewed runs also keep:
 - `workorder.ai.json`

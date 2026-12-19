@@ -101,7 +101,8 @@ See [Reviewing the work order](review-step.md).
 ### review_ocr.py
 
 ```bash
-python3 review_ocr.py <run>/<book> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME [--reason TEXT] [--pages 381-386] [--reads LANGUAGE] [--cjk-drafts 4,9] [--to WHO] [--date YYYY-MM-DD]
+python3 review_ocr.py <run>/<book> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME [--reason TEXT] [--pages 381-386] [--reads LANGUAGE] [--cjk-drafts PAGE:CODE,…] [--leave-out PAGE,…] [--to WHO] [--date YYYY-MM-DD]
+python3 review_ocr.py <run>/<book> --list-readings     # the AI's readings of whole pages, each with the code of its wording
 ```
 
 It goes through `review/ocr.py`, the same code as the review page's OCR Text section. It writes `_intake/intake.json`, `record.json` and the review.md row, and refreshes "Overview" and `review.html`. The row is OK only on "approved". FROM= reruns carry the verdict.

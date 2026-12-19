@@ -4456,13 +4456,17 @@ def _line_sizes(lines, cand, conts):
         out.append(size)
     return out
 
-# #119 4b: draft pages a person who reads the language approved on the OCR approval ("I read …", review/ocr.py
-# cjk_drafts); review/sessions.py reapply() passes them from the run's OCR verdict
-CJK_CHECKED = {int(x) for x in os.environ.get('APPLY_CJK_CHECKED', '').split(',') if x.strip().isdigit()}
+# #119 4b: draft readings a person who reads the language approved on the OCR approval ("I read …"), as <page>:<sha256 of the
+# reading's exact text>, …; review/sessions.py reapply() passes them from the run's own record (review/ocr.py cjk_checked).
+# #227: a page number alone approves nothing, since the wording on a page can change after the approval
+CJK_CHECKED = collections.defaultdict(set)
+for _x in os.environ.get('APPLY_CJK_CHECKED', '').split(','):
+    _p, _, _s = _x.strip().partition(':')
+    if _p.isdigit() and re.fullmatch('[0-9a-f]{64}', _s): CJK_CHECKED[int(_p)].add(_s)
 
 def cjk_checked_draft(it, page, cand, conts, lines, st):
     """#119 4b: a draft page (too few lines matched) whose reading a person who reads the language approved on the OCR
-    approval (CJK_CHECKED). Attached as spoken text, never as a replacement for the OCR text: the reading's lines are
+    approval (CJK_CHECKED: exactly this wording). Attached as spoken text, never as a replacement for the OCR text: the reading's lines are
     spread over the OCR's lines in order, as evenly as their counts allow; each OCR line's first word is wrapped in an
     ActualText span carrying its share, and the line's other words in spans of a single space, so a screen reader reads
     the approved text in order near where it is printed. The OCR text, its fonts and the page image stay as they were."""
@@ -4507,10 +4511,11 @@ def cjk_page_reading(it, page):
     def missing(now):                                    # now: {line index: its finished text}
         n, gone, rows = cjkocr.unplaced(it['text'], {where[li]: now[li] for li in read}, [now[li] for li in range(len(lines)) if li not in read] + beside)
         return {'reading_chars': n, 'unplaced': gone, **({'unplaced_lines': rows} if rows else {})}
-    if lines and share < cjkocr.MATCH_MIN and it['page'] in CJK_CHECKED:
-        return {**r, **cjk_checked_draft(it, page, cand, conts, lines, st), 'reading_chars': len(cjkocr.letters(it['text'])), 'unplaced': 0}   # the whole reading is attached
-    if not lines or share < cjkocr.MATCH_MIN:
-        return {**r, 'draft': True, 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(dict(enumerate(texts)))}
+    draft, sha = not lines or share < cjkocr.MATCH_MIN, cjkocr.reading_sha(it['text'])
+    if lines and draft and sha in CJK_CHECKED.get(it['page'], ()):
+        return {**r, 'reading_sha256': sha, **cjk_checked_draft(it, page, cand, conts, lines, st), 'reading_chars': len(cjkocr.letters(it['text'])), 'unplaced': 0}   # the whole reading is attached
+    if draft:                                            # other_wording: a reading of this page is approved, but not this one
+        return {**r, 'draft': True, **({'other_wording': True} if CJK_CHECKED.get(it['page']) else {}), 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(dict(enumerate(texts)))}
     wrap = collections.defaultdict(dict); changes, at, n_chars, skipped_latin, kept_mixed = [], [], 0, 0, []
     for li, reading in read.items():
         L = lines[li]; words = [cand[ci][2] for ci in L]
@@ -4720,6 +4725,11 @@ def op_page_readings(spec):
                                 'why': "the AI's reading of these pages did not match the OCR's lines (a map, a newspaper, lines the OCR missed): "
                                        'it is kept as a draft, not attached; a person who reads the language checks the page against the scan',
                                 'pages': [r['page'] for r in drafts]})
+        other = [r['page'] for r in drafts if r.get('other_wording')]
+        if other:                                        # #227: the approval was of other wording
+            log['deferred'].append({'what': f'Changed AI readings waiting for approval ({len(other)} page{"" if len(other) == 1 else "s"})',
+                                    'why': 'the wording of this reading changed after a person approved it, so it is not attached: a person who reads '
+                                           'the language approves the new wording in the review page\'s "OCR Text" section', 'pages': other})
 
 # ================================================================== always: an invisible OCR text layer whose font defines no glyphs
 OCR_FONT_NAMES = {'HiddenHorzOCR', 'HiddenVertOCR', 'GlyphLessFont'}

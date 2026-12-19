@@ -6,6 +6,7 @@
     cjkocr.is_ruby(line_text, height, median_height) -> True for furigana cut out as its own line
     cjkocr.refused(reading)               -> True when a model answered with a refusal instead of the page's text
     cjkocr.split_line(words, reading)     -> one reading per OCR word of a line, by character alignment
+    cjkocr.reading_sha(text)              -> the fingerprint a person's approval of a whole-page reading is bound to (#227)
     cjkocr.keeps_print(word, reading)     -> True when the reading changes only the word's CJK characters (review 10 F4)
 
 Measured on 27 test pages (20 born-digital pages made to look scanned, 7 synthetic: vertical Japanese and Chinese,
@@ -13,7 +14,12 @@ furigana, Korean with Hanja, Japanese only; 2026-11-22, tools/cjk_ocr_test.py): 
 Tesseract's lines read 98.4% of the CJK characters (Tesseract alone 89.7%) and invented 1.2%. Pages whose lines don't
 match (maps, newspapers) are left to a person as a whole-page draft (MATCH_MIN).
 """
-import re, difflib, collections, unicodedata
+import re, difflib, collections, unicodedata, hashlib
+
+def reading_sha(text):
+    """#227: the sha256 of a whole-page reading, character for character. apply.py attaches an approved draft only when the text it is about
+    to write has the fingerprint the person approved; review/ and lib/glance.py work it out with this same function."""
+    return hashlib.sha256(str(text if text is not None else '').encode('utf-8', 'surrogatepass')).hexdigest()
 
 CJK = re.compile(r'[぀-ヿ㐀-鿿豈-﫿가-힯]')
 KANA = re.compile(r'[぀-ヿ]')

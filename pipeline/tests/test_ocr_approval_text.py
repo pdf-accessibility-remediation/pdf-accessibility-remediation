@@ -13,7 +13,7 @@ import json, os, re, shutil, sys
 import pikepdf, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from scanbook import Book, G, O, S, core, layer, quiet, sha  # noqa: E402
-from lib import ocrtext  # noqa: E402
+from lib import cjkocr, ocrtext  # noqa: E402
 from webapp import runs as W  # noqa: E402
 from review import ocrcover as C  # noqa: E402
 
@@ -83,20 +83,26 @@ def test_a_choice_changed_after_the_approval_in_the_same_review_ends_it(tmp_path
     ended(b, [2]); assert 'Session' in b.status()['text']
 
 def test_an_approved_draft_is_attached_and_ends_only_when_its_reading_changes(tmp_path):
-    b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first(); v = b.verdict(drafts=[1]); assert v['covers']['drafts'] == {'1': C.text_sha(DRAFT)}
+    b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first(); v = b.verdict(drafts=[1]); assert v['covers']['drafts'] == {'1': [cjkocr.reading_sha(DRAFT)]}
     b.again(); kept(b); assert b.spoken(1) == ' '.join(DRAFT.split()); b.again(); kept(b)
-    b.again(before=change('大火', DRAFT2)); ended(b, [1]); assert '大水' in b.spoken(1)
-    now = sha(b.pdf_out); b.again(); assert sha(b.pdf_out) == now                                  # recording the end never takes the draft out of the PDF
-    assert O.cjk_checked(b.intake) == [1]
-    b.verdict('not approved'); assert O.cjk_checked(b.intake) == []; b.again(); assert 'Kaldrin' in b.spoken(1)      # a person's new verdict does, as before
+    b.again(before=change('大火', DRAFT2)); ended(b, [1]); assert '大' not in b.spoken(1) and 'Kaldrin' in b.spoken(1)      # no one approved the new wording: it waits
+    assert O.cjk_checked(b.R, b.intake) == []
+
+def test_another_verdict_takes_an_approved_draft_out_again(tmp_path):
+    b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first(); b.verdict(drafts=[1]); b.again(); assert b.spoken(1) == ' '.join(DRAFT.split())
+    b.verdict('not approved'); assert O.cjk_checked(b.R, b.intake) == [] and review(b)[G.READ_HISTORY][-1]['why'] == 'verdict'; b.again(); assert 'Kaldrin' in b.spoken(1)
 
 def test_a_draft_changed_between_the_approval_and_its_attachment_is_not_the_approved_one(tmp_path):
     b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first()
-    b.again(before=lambda b: (b.verdict(drafts=[1]), change('大火', DRAFT2)(b))); ended(b, [1])
+    b.again(before=lambda b: (b.verdict(drafts=[1]), change('大火', DRAFT2)(b))); ended(b, [1]); assert 'Kaldrin' in b.spoken(1)
 
-def test_the_draft_approved_is_the_one_shown_not_one_typed_on_its_card(tmp_path):
-    b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first()
-    b.again(before=lambda b: (change('大火', DRAFT2)(b), b.verdict(drafts=[1]))); ended(b, [1])
+def test_the_wording_typed_on_the_card_is_approved_as_itself(tmp_path):
+    b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first(); old = b.pick(1)
+    def before(b):
+        change('大火', DRAFT2)(b); assert [(d['newer'], d['reading']) for d in b.cards] == [(True, DRAFT2)]
+        with pytest.raises(ValueError, match='not the wording'): b.verdict(drafts=[old])
+        b.verdict(drafts=[b.pick(1, newer=True)])
+    b.again(before=before); kept(b); assert b.spoken(1) == ' '.join(DRAFT2.split())
 
 def rewrite(src, dst, page, old, new):
     """The finished PDF as another rule would have written it: one character's code changed on one page."""
@@ -176,7 +182,8 @@ def test_an_earlier_draft_approval_holds_for_the_reading_its_record_shows(tmp_pa
 def test_a_newer_verdict_stands_over_what_the_report_worked_out(tmp_path):
     b = Book(tmp_path, [GOOD, GOOD], {1: FIRST}); b.verdict(); it = b.intake; it['review'].update(ocr_text_approved=None, history=[it['review']['ocr_text_approved']], ocr_text_reset={'action': 'text changed', 'pages': [1]})
     it['review']['history'][0]['recorded'] = '2000-01-01T00:00:00'; now = review(b)
-    assert C.store(b.R, it, quiet) is False and review(b) == now and it['review'] == now
+    it[C.SEEN] = 'the state before the newer verdict'
+    assert C.store(b.R, it, say=quiet) is False and review(b) == now and it['review'] == now
 
 def test_an_interrupted_promotion_settles_the_approval_when_it_is_completed(tmp_path, monkeypatch):
     b = Book(tmp_path, [GOOD, GOOD], {1: FIRST}); b.verdict(); b.first(); put = C.put

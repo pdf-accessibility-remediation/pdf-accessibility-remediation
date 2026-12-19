@@ -2,7 +2,8 @@
 
     python3 review_ocr.py <book_run_dir> --verdict approved|"not approved"|"sent to a language reader" --reviewer NAME
                           [--reason TEXT] [--pages 381-386] [--reads LANGUAGE] [--to WHO] [--date YYYY-MM-DD]
-                          [--cjk-drafts 4,9]
+                          [--cjk-drafts PAGE:CODE,…] [--leave-out PAGE,…]
+    python3 review_ocr.py <book_run_dir> --list-readings
     python3 review_ocr.py <book_run_dir> --serve [--port 8765] [--no-browser] [--return-to URL] [--pdf ORIGINAL]
 
 <book_run_dir> is a run with _intake/ (a finished run: the folder with review.md, record.json and _intake/). The verdict
@@ -16,8 +17,12 @@ review.history. FROM= reruns carry the verdict with the intake they reuse; a fre
 - Pages in a non-Latin script (CJK, kana, Hangul, or OCR_LANG naming such a language): "approved" needs --reads, the
   language the reviewer reads (the review page's "I read" box). Refused without it.
 - --cjk-drafts (#119): the CJK draft pages (an AI reading that matched too few of the OCR's lines, listed on the page
-  and in review.md as "CJK OCR: needs a person") whose reading the reviewer checked against the scan. Only with
-  "approved" and --reads. The next re-apply (Finish on the review page) attaches them as spoken text.
+  and in review.md as "CJK OCR: needs a person") whose reading the reviewer checked against the scan, each with the code
+  of its exact wording (--list-readings prints every reading with its code; a page number alone is refused, #227). Only
+  with "approved" and --reads. The next re-apply (Finish on the review page) attaches them as spoken text.
+- --leave-out: pages whose AI reading is to stay out of the PDF, or be taken out at the next re-apply. A reading that is in
+  the PDF needs one of the two before "approved"; with one left out that is in the PDF now, the choice is recorded and the
+  text is approved only after that re-apply, on the text without it.
 - One line each, within limits, no "|" and no "](" (they would break review.md's table or become a link in review.html);
   --pages as 381-386 or 5, 9-12, within the book.
 - A finished run: refused while its review page is open or an apply runs (reviews/.lock).
@@ -77,6 +82,28 @@ def serve(R, a):
             except OSError: pass                       # something else was put there meanwhile (or it was never made): keep it
     print('closed: the OCR review page is closed')
 
+def list_readings(R):
+    """Every AI reading of a whole page that a person can choose about, with the code of its wording (#227)."""
+    intake = core.load(os.path.join(R, '_intake', 'intake.json')) or {}; rec = core.load(os.path.join(R, 'record.json'))
+    cards = O.draft_cards(R, intake, rec) if rec else []
+    if not cards: return print('no AI reading of a whole page waits for a choice in this run')
+    for d in cards:
+        said = 'a correction takes its place' if d['corrected'] else f'left out by {d["left"]["reviewer"]}' if d['left'] else f'approved by {d["approved"]["reviewer"]}' if d['approved'] else 'no choice yet'
+        print(f'PDF {d["page"]}  {d["page"]}:{d["sha256"][:12]}  {"in this PDF" if d["attached"] else "changed in the review, not in this PDF" if d["newer"] else "not in this PDF"}; {said}\n'
+              + '\n'.join('    ' + l for l in d['reading'].split('\n')) + '\n')
+
+def choices(use, leave):
+    """The choices given on the command line, as review/ocr.py check_choices reads them."""
+    out = []
+    for text, what in ((use, O.USE), (leave, O.LEAVE)):
+        for x in (text or '').replace(' ', '').split(','):
+            if not x: continue
+            p, colon, code = x.partition(':')
+            if not p.isdigit() or colon and not code or what == O.USE and len(code) < 12:
+                sys.exit(f'{x}: give PAGE:CODE, the page and the code of its wording (--list-readings prints them)' + ('' if what == O.USE else ', or the page alone'))
+            out.append({'page': int(p), 'sha256': code, 'choice': what})
+    return out
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     ap.add_argument('run_dir')
@@ -84,7 +111,9 @@ def main():
     ap.add_argument('--date', help='with --verdict (default today); refused with --serve, where a verdict is dated the day it is recorded')
     ap.add_argument('--pages')
     ap.add_argument('--reads', action='append', metavar='LANGUAGE', help='the language the reviewer reads (needed to approve non-Latin pages)')
-    ap.add_argument('--cjk-drafts', metavar='PAGES', help='with approved and --reads: the CJK draft pages whose AI reading was checked (#119)')
+    ap.add_argument('--cjk-drafts', metavar='PAGE:CODE,…', help='with approved and --reads: the AI readings to use, each by the code of its exact wording (#119, #227)')
+    ap.add_argument('--leave-out', metavar='PAGE,…', help='with approved: the pages whose AI reading is left out of the PDF (#227)')
+    ap.add_argument('--list-readings', action='store_true', help='print the AI readings of whole pages with their codes, and stop')
     ap.add_argument('--to', metavar='WHO', help='with "sent to a language reader": who or which team')
     ap.add_argument('--serve', action='store_true', help='the OCR-only review page (no work-order session)')
     ap.add_argument('--port', type=int, default=8765); ap.add_argument('--no-browser', action='store_true')
@@ -92,6 +121,7 @@ def main():
     a = ap.parse_args()
     R = os.path.abspath(a.run_dir)
     if not os.path.exists(os.path.join(R, '_intake', 'intake.json')): sys.exit(f'no _intake/intake.json in {R}: this book had no intake (already tagged?)')
+    if a.list_readings: return list_readings(R)
     if a.serve:
         if a.verdict: sys.exit('--serve opens the page, where the verdict is given: leave out --verdict')
         if a.date: sys.exit('--serve: a verdict on the page is dated the day it is recorded: leave out --date')
@@ -101,10 +131,13 @@ def main():
         return serve(R, a)
     if not a.verdict or not a.reviewer: sys.exit('give --verdict and --reviewer (or --serve for the page)')
     fields = {'verdict': a.verdict, 'reviewer': a.reviewer, 'reason': a.reason, 'pages': a.pages, 'reads': a.reads or [], 'to': a.to,
-              'cjk_drafts': a.cjk_drafts or []}
+              'cjk_readings': choices(a.cjk_drafts, a.leave_out)}
     try: v, _ = O.record(R, fields, via='review_ocr.py', date=a.date)
     except ValueError as e: sys.exit(str(e))
     except S.Refused as e: sys.exit(f'refused: {e}')
+    if 'left_out' in v:
+        return print(f'recorded: the AI reading of PDF {O.and_list(v["left_out"])} is left out, by {v["reviewer"]} on {v["date"]}. It leaves the PDF at the next re-apply (Finish on the review page); '
+                     'the OCR text is not approved yet: record the verdict after that')
     print(f'recorded: {v["verdict"]} by {v["reviewer"]} on {v["date"]}' + (f' (pages {v["pages"]})' if v.get('pages') else '') + f' in {R}')
 
 if __name__ == '__main__':

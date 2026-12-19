@@ -142,13 +142,14 @@ def test_a_page_whose_lines_do_not_match_is_a_draft_for_a_person(tmp_path):
     assert v['text_pages_changed'] == []
 
 DRAFT = '全く別の行\nまた別の行\nさらに別の行\n四つ目'
+approved = lambda text, page=1: f'{page}:{cjkocr.reading_sha(text)}'               # #227: the exact wording, never the page alone
 
 def test_a_draft_a_reader_approved_is_attached_as_spoken_text(tmp_path):
     src = cjk_layer(str(tmp_path / 'ocr.pdf'))
     wo = tmp_path / 'wo.json'; wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': DRAFT, 'kind': 'cjk'}]}, ensure_ascii=False))
     out = str(tmp_path / 'out.pdf')
     r_ = subprocess.run([sys.executable, os.path.join(HERE, 'apply.py'), src, str(wo), out], capture_output=True, text=True, cwd=HERE,
-                        env=dict(os.environ, VERAPDF='off', APPLY_CJK_CHECKED='1'))
+                        env=dict(os.environ, VERAPDF='off', APPLY_CJK_CHECKED=approved(DRAFT)))
     assert r_.returncode == 0, r_.stderr[-2000:]
     run('verify.py', src, out)
     log, v = json.load(open(out + '.log.json')), json.load(open(out + '.verify.json'))
@@ -171,16 +172,30 @@ def test_the_ocr_verdict_approves_draft_pages_only_with_i_read():
     from review import ocr as O
     intake = {'ocr': {'pages_with_ocr_text': [1, 2]}}
     base = {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'read against the scans', 'reads': ['Japanese']}
-    v = O.check({**base, 'cjk_drafts': [2]}, intake, 10, '2026-11-22', drafts=[2, 5])
-    assert v['cjk_drafts'] == [2]
-    for f, why in (({**base, 'cjk_drafts': [3]}, 'not a CJK draft page'), ({**base, 'reads': [], 'cjk_drafts': [2]}, 'reads'),
-                   ({**base, 'verdict': 'not approved', 'cjk_drafts': [2]}, 'approved')):
-        with pytest.raises(ValueError, match=why): O.check(f, intake, 10, '2026-11-22', drafts=[2, 5])
-    assert 'cjk_drafts' not in O.check(base, intake, 10, '2026-11-22', drafts=[2])
-    rv = lambda v: {'review': {'ocr_text_approved': v}}
-    assert O.cjk_checked(rv({'verdict': 'approved', 'reads': ['Japanese'], 'cjk_drafts': [2, 5]})) == [2, 5]
-    assert O.cjk_checked(rv({'verdict': 'not approved', 'reads': ['Japanese'], 'cjk_drafts': [2]})) == []
-    assert O.cjk_checked(rv({'verdict': 'approved', 'cjk_drafts': [2]})) == [] and O.cjk_checked({}) == []
+    card = lambda p: {'page': p, 'sha256': cjkocr.reading_sha(f'reading {p}'), 'attached': False, 'newer': False, 'corrected': False}
+    use = lambda p: {'cjk_readings': [{'page': p, 'sha256': cjkocr.reading_sha(f'reading {p}'), 'choice': 'use'}]}
+    v = O.check({**base, **use(2)}, intake, 10, '2026-11-22', drafts=[card(2), card(5)])
+    assert v['cjk_drafts'] == [2] and [x['page'] for x in v['cjk_choices']] == [2]
+    for f, why in (({**base, **use(3)}, 'not a CJK draft page'), ({**base, 'reads': [], **use(2)}, 'reads'),
+                   ({**base, 'verdict': 'not approved', **use(2)}, 'approved'), ({**base, 'cjk_drafts': [2]}, 'a page number does not approve')):
+        with pytest.raises(ValueError, match=why): O.check(f, intake, 10, '2026-11-22', drafts=[card(2), card(5)])
+    assert 'cjk_drafts' not in O.check(base, intake, 10, '2026-11-22', drafts=[card(2)])       # not attached: no choice needed
+
+def test_only_the_stored_wording_goes_to_apply(tmp_path):
+    from review import ocr as O
+    ok = lambda **pages: {p[1:]: [{'sha256': cjkocr.reading_sha(t), 'reviewer': 'Kim', 'reads': ['Japanese']}] for p, t in pages.items()}; R = str(tmp_path)
+    rv = lambda **k: {'review': k}
+    assert O.cjk_checked(R, rv(ocr_text_approved={'verdict': 'approved', 'reads': ['Japanese'], 'cjk_drafts': [10, 2]}, cjk_readings_approved=ok(p10='b', p2='a'))) == [approved('a', 2), approved('b', 10)]
+    assert O.cjk_checked(R, rv(ocr_text_approved=None, cjk_readings_approved=ok(p2='a'))) == [approved('a', 2)]            # the verdict on the whole text ended for another page
+    assert O.cjk_checked(R, rv(ocr_text_approved={'verdict': 'not approved'}, cjk_readings_approved=ok(p2='a'))) == []
+    assert O.cjk_checked(R, rv(ocr_text_approved={'verdict': 'approved', 'reads': ['Japanese'], 'cjk_drafts': [2]})) == []     # page numbers alone, and no result to take the wording from
+    assert O.cjk_checked(R, rv(cjk_readings_approved=ok(p2='a'), ocr_corrections=[{'page': 2, 'text': 'x'}])) == [] and O.cjk_checked(R, {}) == [] and O.cjk_checked(R, None) == []
+
+@pytest.mark.parametrize('given', ['1', '1:', '1:' + 'a' * 64, '2:' + cjkocr.reading_sha(DRAFT), '1:' + cjkocr.reading_sha(DRAFT)[:16], '1:' + cjkocr.reading_sha(DRAFT + ' ')])
+def test_apply_attaches_no_draft_by_its_page_or_by_another_wording(tmp_path, given):
+    r, _text, log = placed(tmp_path, [['iB', 'Wi'], ['zz']], DRAFT, APPLY_CJK_CHECKED=given)
+    assert r['draft'] and not r.get('checked_draft') and bool(r.get('other_wording')) == (given.startswith('1:') and len(given) == 66)
+    assert any(d['what'].startswith('Changed AI readings waiting for approval') for d in log['deferred']) == bool(r.get('other_wording'))
 
 def test_the_ocr_section_lists_the_runs_drafts_with_their_readings():
     from review import ocr as O
@@ -330,7 +345,8 @@ def test_finishing_a_review_passes_the_approved_drafts_to_apply(tmp_path, monkey
     from review import sessions as S, core
     R = str(tmp_path / 'run'); p = S.P(R); os.makedirs(p['sessions']); os.makedirs(os.path.join(R, '_intake'))
     core.save(os.path.join(R, 'record.json'), {'document': {'output': 'b_remediated.pdf'}})
-    core.save(os.path.join(R, '_intake', 'intake.json'), {'review': {'ocr_text_approved': {'verdict': 'approved', 'reads': ['Japanese'], 'cjk_drafts': [4, 9]}}})
+    core.save(os.path.join(R, '_intake', 'intake.json'), {'review': {'ocr_text_approved': {'verdict': 'approved', 'reads': ['Japanese'], 'cjk_drafts': [4, 9]},
+                                                                              'cjk_readings_approved': {str(n): [{'sha256': cjkocr.reading_sha(DRAFT)}] for n in (9, 4)}}})
     core.save(os.path.join(p['sessions'], '003.workorder.json'), {'source': {'sha256': 'abc'}}); core.save(p['ai'], {})
     monkeypatch.setattr(S, 'check_basis', lambda R, rec, pdf: ({'input': {'sha256': 'abc'}}, 'in.pdf', {}))
     monkeypatch.setattr(S, 'fulltext_for', lambda *a: None)
@@ -339,7 +355,7 @@ def test_finishing_a_review_passes_the_approved_drafts_to_apply(tmp_path, monkey
         seen['env'] = env; raise S.Refused('stop here')
     monkeypatch.setattr(S, '_run', fake_run)
     with pytest.raises(S.Refused, match='stop here'): S.reapply(R, {'id': '003', 'review': {}}, say=lambda *a: None)
-    assert seen['env'] == {'APPLY_CJK_CHECKED': '4,9', 'APPLY_OCR_CORRECTIONS': ''}   # #210: none, set empty so none is inherited
+    assert seen['env'] == {'APPLY_CJK_CHECKED': approved(DRAFT, 4) + ',' + approved(DRAFT, 9), 'APPLY_OCR_CORRECTIONS': ''}   # #210: none, set empty so none is inherited
 
 def test_the_audit_also_lists_the_pages_the_cjk_stop_named(tmp_path):
     """#173, Sample T12: handwritten Japanese re-OCR'd with jpn+eng gave 9-11 CJK characters a page, under CJK_READ_MIN; the
@@ -407,11 +423,11 @@ def test_a_page_with_no_ocr_line_is_a_draft_with_its_characters_counted(tmp_path
 
 def test_an_approval_attaches_a_draft_and_changes_nothing_on_a_page_attached_in_part(tmp_path):
     (tmp_path / 'a').mkdir(); (tmp_path / 'b').mkdir()
-    r, text, log = placed(tmp_path / 'a', [['iB', 'Wi']], '山門 石橋\n大火 木材', APPLY_CJK_CHECKED='1')
+    r, text, log = placed(tmp_path / 'a', [['iB', 'Wi']], '山門 石橋\n大火 木材', APPLY_CJK_CHECKED=approved('山門 石橋\n大火 木材'))
     assert r['checked_draft'] and r['unplaced'] == 0 and r['reading_chars'] == 8 and not any(d['what'] == NOTICE for d in log['deferred'])
     part = ([['山門', '石橋'], ['大火', '木材']], '山門 石橋\n祠堂\n大火 木材')
     r1, t1, _ = placed(tmp_path / 'b', *part); before = (tmp_path / 'b' / 'out.pdf').read_bytes()
-    r2, t2, _ = placed(tmp_path / 'b', *part, APPLY_CJK_CHECKED='1')
+    r2, t2, _ = placed(tmp_path / 'b', *part, APPLY_CJK_CHECKED=approved(part[1]))
     assert r1 == r2 and t1 == t2 and r1['unplaced'] == 2 and (tmp_path / 'b' / 'out.pdf').read_bytes() == before
 
 def test_text_hidden_as_decoration_is_on_the_page():
@@ -428,7 +444,7 @@ def test_the_review_page_gets_partly_attached_readings_apart_from_the_drafts():
     assert O.cjk_unplaced(rec) == [{'page': 2, 'reading': '山門\n祠堂', 'chars': 2, 'of': 6, 'lines': L}] and O.cjk_unplaced(None) == []
     drafts = [x['page'] for x in O.cjk_drafts(rec)]; assert drafts == [1, 4]
     with pytest.raises(ValueError, match='not a CJK draft page'):
-        O.check({'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'read', 'reads': ['Chinese'], 'cjk_drafts': [2]}, {'ocr': {'pages_with_ocr_text': [1, 2]}}, 9, '2026-12-18', drafts=drafts)
+        O.check({'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'read', 'reads': ['Chinese'], 'cjk_readings': [{'page': 2, 'sha256': cjkocr.reading_sha('山門\n祠堂'), 'choice': 'use'}]}, {'ocr': {'pages_with_ocr_text': [1, 2]}}, 9, '2026-12-18', drafts=[{'page': p, 'sha256': cjkocr.reading_sha('山門\n祠堂'), 'attached': p == 4, 'newer': False, 'corrected': False} for p in drafts])
 
 def test_the_report_the_record_and_the_saved_reply_say_the_same(tmp_path):
     """A batch of one book with one extra line in the reading, and again from its own saved replies: record.json, review.md and the list
@@ -466,7 +482,7 @@ def test_every_replaced_word_is_listed_past_the_old_limits(tmp_path):
 
 def test_an_approved_drafts_hidden_words_and_taken_out_words_say_why(tmp_path):
     from review import ocr as O
-    r, _text, _log = placed(tmp_path, [['Veltrin', '12%', 'zz']], '山門 石橋\n大火 木材\n祠堂', APPLY_CJK_CHECKED='1')
+    r, _text, _log = placed(tmp_path, [['Veltrin', '12%', 'zz']], '山門 石橋\n大火 木材\n祠堂', APPLY_CJK_CHECKED=approved('山門 石橋\n大火 木材\n祠堂'))
     page, = O.cjk_removed({'apply': {'page_readings': [r]}, 'workorder': {'page_readings': [{'page': 1, 'text': '山門 石橋\n大火 木材\n祠堂', 'kind': 'cjk'}]}})
     assert r['checked_draft'] and {w['why'] for w in page['words']} == {'draft'} and {w['word']: w['name'] for w in page['words']} == {'Veltrin': True, '12%': True, 'zz': False}
 

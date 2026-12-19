@@ -57,9 +57,14 @@ class Book:
     intake = property(lambda b: core.load(b.ij)); rec = property(lambda b: core.load(os.path.join(b.R, 'record.json'))); pdf_out = property(lambda b: os.path.join(b.R, b.out))
     def run(b, script, *a, **env):
         r = subprocess.run([sys.executable, os.path.join(PIPE, script), *map(str, a)], cwd=PIPE, env={**os.environ, 'VERAPDF': 'off', **env}, capture_output=True, text=True); assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]; return r
+    cards = property(lambda b: O.draft_cards(b.R, b.intake, b.rec))                      # the AI readings of draft pages a person chooses about
+    def pick(b, page, choice='use', newer=False):
+        """One choice as the review page sends it: for the exact wording shown."""
+        d = next(d for d in b.cards if d['page'] == page and d['newer'] == newer); return {'page': page, 'sha256': d['sha256'], 'choice': choice}
     def verdict(b, v='approved', who='Kim', drafts=(), **k):
-        """A test action on invented text; never a person's approval of a book."""
-        return O.record(b.R, {'verdict': v, 'reviewer': who, 'reason': 'compared with the scan', 'reads': ['Korean'] if v == 'approved' else [], 'cjk_drafts': list(drafts), **k}, via='page')[0]
+        """A test action on invented text; never a person's approval of a book. drafts: pages whose shown reading is used, or choices (pick)."""
+        return O.record(b.R, {'verdict': v, 'reviewer': who, 'reason': 'compared with the scan', 'reads': ['Korean'] if v == 'approved' else [],
+                              'cjk_readings': [b.pick(x) if isinstance(x, int) else x for x in drafts], **k}, via='page')[0]
     def card(b, has):
         """The open review's card of the page reading that holds these characters."""
         return next(i['id'] for i in core.load(os.path.join(b.desk, 'review_items.json'))['items'] if i['key'] == 'page_readings' and has in str(i['ai']))

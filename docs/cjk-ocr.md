@@ -50,14 +50,16 @@ the measurements behind it showed.
 6. **A reviewer who reads the language checks each page** against the scan, and approves the OCR text on the OCR approval
    with "I can read …" ([OCR review](review-ocr.md)). review.md lists, per page, the lines matched, the OCR words changed and
    examples, and the "CJK page readings" row stays CHECK.
-7. **Draft pages are on the OCR approval too**, under "AI Readings Waiting for a Reader": each draft's reading beside
-   its page image, with a box per page.
-   - The ticked pages are recorded with the verdict (`cjk_drafts`; on the command line `review_ocr.py --cjk-drafts
-     4,9`), only with "approved" and "I can read …".
-   - The next re-apply (Finish on the review page, `review/sessions.py reapply`, which passes them to apply.py as
+7. **Draft pages are on the OCR approval too**, under "AI Readings of Whole Pages": each draft's reading beside
+   its page image, with "Use This Reading" and "Leave It Out" ([OCR review](review-ocr.md)).
+   - A reading is approved by its exact wording (#227), only with "approved" and "I can read …"; on the command line
+     `review_ocr.py --cjk-drafts PAGE:CODE`, with the code from `--list-readings`.
+   - The next re-apply (Finish on the review page, `review/sessions.py reapply`, which passes page and sha256 to apply.py as
      `APPLY_CJK_CHECKED`) attaches them **as spoken text** (ActualText), never as a replacement for the OCR text: the
      reading's lines are spread over the OCR's lines in order, each OCR line's first word carrying its share and the
      line's other words a single space.
+   - Wording changed after its approval is not attached. The page stays a draft, and review.md lists it under "Changed AI
+     readings waiting for approval".
    - A verdict recorded after Finish is attached by the next Review Again and Finish.
 8. **Parts of a reading that were not placed are counted and listed** (#227, `cjkocr.unplaced`). A page can pass step 5 and
    still lose part of its reading: a line the OCR has no line for, characters a word kept out (step 3: "首都3" read "首部"), or

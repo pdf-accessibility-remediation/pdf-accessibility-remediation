@@ -374,7 +374,7 @@ def reading_order_for(audit_dir, digest, wo):
     executor (dryrun.json, when there is one) as dryrun, without the key it was saved with (the page has no use for it)."""
     ro = reading_order(digest, load(os.path.join(audit_dir, 'fulltext.json')), wo)
     dr = load(os.path.join(audit_dir, 'dryrun.json'))
-    ro['dryrun'] = {k: v for k, v in dr.items() if k not in ('key', 'made')} if isinstance(dr, dict) else dr
+    ro['dryrun'] = {k: v for k, v in dr.items() if k not in ('key', 'made', 'page_readings')} if isinstance(dr, dict) else dr   # page_readings: the OCR Text section has it
     return ro
 
 TREE_STALE_MARK = 'TREE INDEX STALE:'     # apply.py's check mode (APPLY_TREE_CHECK=1) prints it when its kept tag-tree index is wrong
@@ -500,6 +500,8 @@ def trial_result(log, seconds, key):
     kept result has exactly a trial run's form. Its source is part of dryrun_key()."""
     sm = section_moves(log)
     return {'figure_moves': log.get('figure_moves') or [], 'seconds': seconds, 'section_moves': sm, 'section_move': sm[0] if sm else None,
+            # #227: the OCR words the AI's page readings replace, for the review page's list before an approval (review/ocr.py replaced_list)
+            'page_readings': [x for x in log.get('page_readings') or [] if isinstance(x, dict) and x.get('kind') == 'cjk'],
             **({'key': key, 'made': datetime.datetime.now(datetime.timezone.utc).isoformat(timespec='seconds')} if key else {})}
 
 def save_key(pdf, wo_path, out):
@@ -559,12 +561,13 @@ def sha256_file(path):
         for b in iter(lambda: f.read(1 << 20), b''): h.update(b)
     return h.hexdigest()
 
-def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None):
+def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None, on_start=None, corrections=None, checked=()):
     """The review page's Build a Draft PDF: wo (the draft's order, as /save builds it) through the same check Finish uses,
     then apply.py into out, marked as a draft (APPLY_DRAFT=1). Nothing in R is written. Returns {dropped (how many entries
     the check left out: the page lists them from problems(), worded as on the cards), moves ([{card, made | refused}], in
     the executor's order), rejected (apply.py's other refusals), failed, seconds, bytes}. Raises ValueError, in the page's words, when it cannot be built; out is then removed.
-    corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would."""
+    corrections: the run's _intake/intake.json, whose corrections of the OCR text (#210) the draft carries as Finish would.
+    checked: the approved AI readings of draft pages (review/ocr.py cjk_checked), likewise (#227)."""
     t = time.time()
     want = (ai_wo.get('source') or {}).get('sha256')
     if not os.path.isfile(pdf or ''): raise ValueError('The book\'s PDF is no longer where the review started, so a draft cannot be built.')
@@ -576,7 +579,7 @@ def draft_pdf(R, pdf, ai_wo, wo, out, items=None, decisions=None, additions=None
     try:
         from lib import inputrole
         code, log = run_apply(pdf, wo, out, role=inputrole.of_run(R, pdf),
-                              env={**os.environ, 'APPLY_DRAFT': '1', **({'APPLY_OCR_CORRECTIONS': corrections} if corrections else {})},
+                              env={**os.environ, 'APPLY_DRAFT': '1', 'APPLY_CJK_CHECKED': ','.join(checked), **({'APPLY_OCR_CORRECTIONS': corrections} if corrections else {})},
                               low=True, on_start=on_start)
     except (OSError, subprocess.SubprocessError) as e:
         code, log = None, None; err = type(e).__name__

@@ -310,7 +310,7 @@ Money spent by previous attempts in the folder is shown the same way.
 | `APPLY_BACKMATTER=off` | `apply.py` leaves bibliography entries and the index untagged (no `BibEntry` or `Index`, #209; see [Bibliography entries and the index](work-order.md#bibliography-entries-and-the-index)). For comparing results only |
 | `COST_HISTORY=/path` | Writes the cost history somewhere other than `runs/.cost-history.jsonl`. A relative path is taken from the folder you run the command in |
 | `APPLY_HYPHENS=off`, `APPLY_SPLITWORDS=off` | Turn off joining words broken by a line-end hyphen, or split by a marked space, for measuring only (see [Words broken by a hyphen at a line end](work-order.md#words-broken-by-a-hyphen-at-a-line-end)) |
-| `APPLY_CJK_CHECKED=3,7` | Set by the review page, not by hand: the CJK pages a reader approved, whose readings `apply.py` attaches (see [CJK OCR](cjk-ocr.md)) |
+| `APPLY_CJK_CHECKED=3:<sha256>,7:<sha256>` | Set by the review page, not by hand: the CJK page readings a reader approved, each by the sha256 of its exact wording, which `apply.py` attaches (see [CJK OCR](cjk-ocr.md)). A page number alone attaches nothing (#227) |
 | `INTAKE_TAGGER_LOCKS=/path` | The folder of the locks that let at most 2 auto-taggers run at once (see [Intake](intake.md#auto-tag-details)) |
 | `APPLY_TREE_CHECK=1` | Test only: `apply.py`'s check mode, set in the unit tests and the regression test, never in real runs (see [Testing](testing.md)) |
 | `DECIDE_SWEEP=/path` | Test only: `decide.py` writes a hash of each whole request there, for `tools/request_sweep.py` |

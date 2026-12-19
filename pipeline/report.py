@@ -335,9 +335,12 @@ def hyphen_line(h, vh):
 # ------------------------------------------------------------------ record.json
 if intake:                                              # #227: an approval of the OCR text holds for the text it was given for; this PDF may hold other text
     from review import ocrcover
-    ocrcover.settle(intake, wo, os.path.join(R, PDF), os.path.dirname(os.path.abspath(FROM_RECORD)) if FROM_RECORD else R, digest=digest,
-                    session=(rv_session or {}).get('session'))
-    if not FROM_RECORD and not INTAKE_DIR: ocrcover.store(R, intake)          # a re-apply: when its result is put in place (review/sessions.py promote)
+    _settle = lambda it: ocrcover.settle(it, wo, os.path.join(R, PDF), os.path.dirname(os.path.abspath(FROM_RECORD)) if FROM_RECORD else R, digest=digest,
+                                         session=(rv_session or {}).get('session'), log=log)
+    _settle(intake)
+    if not FROM_RECORD:                                  # a re-apply: when its result is put in place (review/sessions.py promote)
+        if not INTAKE_DIR: ocrcover.store(R, intake, _settle)
+        intake.pop(ocrcover.SEEN, None)
 record = {
     'schema': 'record/0.1', 'written': datetime.datetime.now().isoformat(timespec='seconds'),
     'document': {'file': src.get('file'), 'output': PDF, 'sha256': src.get('sha256'), 'pages': src.get('pages'),

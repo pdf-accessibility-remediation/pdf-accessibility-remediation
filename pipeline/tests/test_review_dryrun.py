@@ -48,7 +48,7 @@ def test_same_inputs_reuse_the_trial_run_and_the_page_is_the_same(book):
     second = prepare(R, src)
     assert len(calls) == 1                                                             # not run again
     assert second == first                                                             # the page gets exactly the same
-    assert 'key' not in second['reading_order']['dryrun'] and 'made' not in second['reading_order']['dryrun']
+    assert 'key' not in second['reading_order']['dryrun'] and 'made' not in second['reading_order']['dryrun'] and 'page_readings' not in second['reading_order']['dryrun']
 
 @pytest.mark.parametrize('change', ['workorder', 'pdf', 'code', 'env'])
 def test_a_changed_input_runs_it_again(book, change, monkeypatch, tmp_path):
@@ -155,7 +155,7 @@ def test_a_runs_own_apply_is_kept_and_the_first_review_again_reuses_it(book, mon
     line = core.keep_trial(str(R), str(R / '_audit'), OUT, str(src))
     assert line.startswith('figure moves and section moves kept for a later review (1 figure move, 0 section moves)'), line
     kept = core.load(str(R / '_audit' / 'dryrun.json'))
-    assert list(kept) == ['figure_moves', 'seconds', 'section_moves', 'section_move', 'key', 'made'] and kept['seconds'] == 2.5
+    assert list(kept) == ['figure_moves', 'seconds', 'section_moves', 'section_move', 'page_readings', 'key', 'made'] and kept['seconds'] == 2.5
     assert kept['key'] == core.dryrun_key(str(src), core.trial_order(wo))
     S.keep_audit(str(R), str(R / '_audit'), wo, inp=str(src))
     first = reopen(R, src)

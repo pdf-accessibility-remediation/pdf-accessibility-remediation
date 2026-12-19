@@ -152,6 +152,8 @@ def call(port, path, body=None):
         with urllib.request.urlopen(req, timeout=10) as r: return r.status, r.read()
     except urllib.error.HTTPError as e: return e.code, e.read()
 
+def seen(R): return {'seen': O.section(R)['state']}                          # what the page sends back with a verdict (#227)
+
 def ocr_data(R):
     return {'mode': 'ocr', 'book': 'book.pdf', 'run': 'run', 'pages': 3, 'pdf': os.path.join(R, '_intake', 'intake.pdf'),
             'items': [], 'groups': {}, 'levels': [], 'add_kinds': {}, 'addable': {}, 'session': {'key': 'k:ocr', 'id': None}}
@@ -173,9 +175,11 @@ def test_ocr_only_page_serves_listed_pages_and_records(tmp_path):
     assert call(port, '/save', {})[0] == 404                                     # no decisions in OCR-only mode
     for p in ('/draft', '/draft.pdf'): assert call(port, p)[0] == 404, p        # and no draft PDF
     assert call(port, '/draft', {})[0] == 404
-    st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'a | b'})
+    st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'a | b', **seen(R)})
     assert st == 400 and '"|"' in json.loads(b)['error']
     st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'checked against the scan', 'pages': '1'})
+    assert st == 400 and 'Reload the page' in json.loads(b)['error']             # from a page that doesn't say what it showed (#227)
+    st, b = call(port, '/ocr-verdict', {'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'checked against the scan', 'pages': '1', **seen(R)})
     got = json.loads(b)
     assert st == 200 and got['recorded']['via'] == 'page' and 'session' not in got['recorded'] and got['ocr']['current']['verdict'] == 'approved'
     assert call(port, '/close', {})[0] == 200
@@ -232,7 +236,7 @@ def test_ctrl_c_during_a_verdict_write_waits_for_it(tmp_path):
     try:
         out = Output(p); out.wait_for('review page:')
         res = {}
-        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled'})))
+        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
         out.wait_for('writing')
         p.send_signal(signal.SIGINT)                                           # Ctrl+C in the middle of the write
@@ -261,7 +265,7 @@ def test_ctrl_c_before_a_verdict_reaches_its_lock_waits_too(tmp_path):
     try:
         out = Output(p); out.wait_for('review page:')
         res = {}
-        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled'})))
+        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
         out.wait_for('checking')
         p.send_signal(signal.SIGINT)                                           # Ctrl+C before the handler has taken the write lock
@@ -292,7 +296,7 @@ def test_ctrl_c_as_the_page_starts_closes_it_and_waits_for_a_verdict(tmp_path):
     try:
         out = Output(p); out.wait_for('review page:')
         res = {}
-        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled'})))
+        th = threading.Thread(target=lambda: res.update(r=call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', **seen(R)})))
         th.start()
         out.wait_for('writing', timeout=4)                                     # the main thread is still starting
         p.send_signal(signal.SIGINT)
@@ -319,7 +323,7 @@ def test_finish_ocr_review_records_closes_and_leaves_no_reviews_folder(tmp_path)
     try:
         assert 'review page:' in p.stdout.readline()
         assert os.path.exists(os.path.join(R, 'reviews', '.lock'))             # held while the page is open
-        st, b = call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', 'close': True})
+        st, b = call(port, '/ocr-verdict', {'verdict': 'not approved', 'reviewer': 'Kim', 'reason': 'garbled', 'close': True, **seen(R)})
         got = json.loads(b)
         assert st == 200 and got['closed'] is True and got['recorded']['date'] == datetime.date.today().isoformat()
         out = p.communicate(timeout=20)[0]

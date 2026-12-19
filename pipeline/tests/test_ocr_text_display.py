@@ -22,7 +22,7 @@ def run(ocr, calls, folder):
     out = subprocess.run(js_file_cmd(code, folder), capture_output=True, text=True, timeout=30); assert out.returncode == 0, out.stderr; return json.loads(out.stdout)
 
 W = lambda w, by='', why='replaced', **k: {'word': w, 'by': by, 'line': w + ' in its line', 'why': why, **k}
-OCR = lambda **k: {'lang': 'zh', 'pages': [{'page': 12}], 'current': None, 'reset': None, **k}
+OCR = lambda **k: {'lang': 'zh', 'pages': [{'page': 12}], 'current': None, 'reset': None, 'cjk_removed_from': 'result', **k}
 
 def test_words_an_ai_reading_replaced_are_listed_whole_with_possible_print_first(tmp_path):
     ws = [W(f'zz{i}', '山') for i in range(130)] + [W('Veltrin', '門', name=True), W('<b>12%</b>', why='blanked', name=True), W('ii', why='furigana'), W('qq', why='draft')]
@@ -33,6 +33,24 @@ def test_words_an_ai_reading_replaced_are_listed_whole_with_possible_print_first
     assert '&lt;b&gt;12%&lt;/b&gt;' in body and '<b>12%' not in body and '&lt;i&gt;' in body and '(nothing)' in body and body.count('scope="col"') == 8
     for s in ('took its place', 'nothing took its place', 'not read twice', 'not read aloud'): assert s in body, s
     assert '<details open><summary>Words (1)' in small and 'May Be Printed' not in small and small.count('lang="zh"') >= 3
+
+def test_a_preview_is_never_shown_as_what_happened(tmp_path):
+    rows = [{'page': 12, 'reading': '', 'total': 2, 'words': [W('x1'), W('x2')]}]
+    pre, part, none, zero = run(OCR(cjk_removed=rows, cjk_removed_from='preview', cjk_removed_other=[]), ['removedBlock()', '(OCR.cjk_removed_other = [30], removedBlock())',
+                                '(OCR.cjk_removed = [], OCR.cjk_removed_from = null, removedBlock())', '(OCR.cjk_removed_from = "preview", OCR.cjk_removed_other = [], removedBlock())'], tmp_path)
+    assert 'Preview: OCR Words the AI' in pre and 'Readings Would Replace (2)' in pre and 'Nothing is replaced yet.' in pre and 'OCR Words No Longer Read' not in pre and 'Not in this preview' not in pre
+    assert 'Not in this preview' in part and 'PDF 30' in part and 'is not available yet: PDF 30' in none and 'Replace (' not in none and zero == ''
+    assert all('id="ocr-replaced"' in x for x in (pre, part, none))
+
+def test_the_notice_stands_beside_the_verdict_with_a_link_to_the_list(tmp_path):
+    with_, without = run(OCR(replaced_notice={'n': 2529, 'said': 'Given before. 2,529 OCR words were replaced since.'}), ["verdictLine({verdict: 'approved'})", "(OCR.replaced_notice = null, verdictLine({verdict: 'approved'}))"], tmp_path)
+    assert '2,529 OCR words were replaced since. <a href="#ocr-replaced"' in with_ and 'ocrReplacedNote' not in without
+    assert "if (location.hash === '#ocr-replaced')" in PAGE
+
+def test_a_long_list_stays_whole_and_is_drawn_when_opened(tmp_path):
+    rows = [{'page': p, 'reading': '', 'total': 500, 'words': [W(f'p{p}w{i}') for i in range(500)]} for p in range(1, 61)]
+    block, body = run(OCR(cjk_removed=rows), ['removedBlock()', 'removedBody(OCR.cjk_removed[59])'], tmp_path)
+    assert '(30,000)' in block and block.count('<details class="removed"') == 60 and 'p60w1' not in block and len(block) < 20000 and body.count('<tr>') == 501
 
 def test_a_list_cut_in_an_older_result_says_how_many_are_missing(tmp_path):
     body, one = run(OCR(), ["removedBody({page: 3, reading: '', total: 260, words: [{word: 'a', by: '', line: 'a', why: 'blanked'}]})", "removedBody({page: 3, reading: '', total: 2, words: [{word: 'a', by: '', line: 'a', why: 'a kind not known yet'}]})"], tmp_path)

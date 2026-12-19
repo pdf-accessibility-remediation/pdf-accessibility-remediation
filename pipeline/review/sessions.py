@@ -787,12 +787,12 @@ def reapply(R, s, pdf=None, say=say_):
     t = {k: v for k, v in ((rec or {}).get('timing_seconds') or {}).items() if not k.startswith('4/5')}
     from . import ocr as O                         # #119 4b: CJK drafts approved on the OCR approval are attached by apply.py
     ij = os.path.join(R, '_intake', 'intake.json'); intake = load(ij)
-    checked = O.cjk_checked(intake)
+    checked = O.cjk_checked(R, intake)             # #227: by page and exact wording
     fixes = {'APPLY_OCR_CORRECTIONS': ij if O.corrections(intake) else ''}   # #210: a person's corrections of the OCR text, as spoken text
     from lib import inputrole                      # #223 (review 02 H2): what the input is, from sha256 (none: the role is left out)
     role = inputrole.of_run(R, inp)
     t['4/5 apply (no model)'] = _run(['apply.py', inp, os.path.join(W, 'workorder.json'), os.path.join(W, out)] + ([f'--role={role}'] if role else []), say, 'apply (no model)',
-                                     env={'APPLY_CJK_CHECKED': ','.join(map(str, checked)), **fixes})
+                                     env={'APPLY_CJK_CHECKED': ','.join(checked), **fixes})
     t['4/5 verify (no model)'] = _run(['verify.py', inp, os.path.join(W, out)] + ([f'--role={role}'] if role else []), say,
                                       'verify (no model)', quiet=True)
     save(os.path.join(W, 'timing.json'), t)
@@ -847,7 +847,8 @@ def promote(R, sid, out, say=say_):
             if m['stage'] == 'remirror':
                 from .manual import write_run
                 rec = load(os.path.join(R, 'record.json'))
-                if isinstance(rec.get('intake'), dict): ocrcover.put(R, rec['intake'], say)      # #227: an approval ended by the new text, or bound to it
+                if isinstance(rec.get('intake'), dict):      # #227: an approval ended by the new text, or bound to it; a verdict recorded meanwhile is looked at against this PDF
+                    ocrcover.put(R, rec['intake'], lambda it: ocrcover.settle(it, rec.get('workorder') or {}, os.path.join(R, m['out']), R, session=sid, log=rec.get('apply') or {}), say)
                 write_run(R, rec, say)
                 m['stage'] = 'banner'; save(p['promoting'], m)
     except runlock.Busy as e: raise Refused(str(e))
