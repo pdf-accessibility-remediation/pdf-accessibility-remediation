@@ -101,6 +101,54 @@ def test_a_table_over_two_pages_is_not_offered(tmp_path):
     got = offer_of(sp.two_pages(str(tmp_path / 'a.pdf')))
     assert got['offers'] == [] and [x['page'] for x in got['not_offered']] == [1, 2]
 
+# ---- numbers written differently from the others in their column
+def odd(*columns):
+    """The marked values of columns 2, 3 … (the first column holds names), with the first words that tell each mark apart."""
+    got, mixed = tr.odd_numbers({k: list(enumerate(c, 1)) for k, c in enumerate(columns, 1)}); return {columns[k - 1][j - 1]: s for (j, k), s in got.items()}, mixed
+
+@pytest.mark.parametrize('column, marked, why', [
+    ('3.5 4.1 35 2.2 7.0 6.4', '35', 'have a decimal point'), ('3.5 4.1 4-3 2.2 7.0 6.4', '4-3', 'mark inside this number (-)'), ('3.5 4.1 2:5 2.2 7.0 6.4', '2:5', 'mark inside this number (:)'),
+    ('3.5 4.1 2,5 2.2 7.0 6.4', '2,5', 'comma stands at an unusual place'), ('12 41 3-5 22 70 64 8 19 55', '3-5', 'mark inside'), ('3.5 4.1 3.55 2.2 7.0 6.4', '3.55', 'different number of decimals'),
+    ('1,255 2,876 25518 2,479 13,764', '25518', 'comma between the thousands'), ('1,255 2,876 2578 2,479 3,764', '2578', 'comma between the thousands'), ('1,255 2,876 1.444 2,479 3,764', '1.444', 'have no decimal point'),
+    ('1,255 2,876 25,18 2,479 3,764', '25,18', 'comma stands at an unusual place'), ('12 41 L55 22 70', 'L55', 'letter stands among the digits'), ('12 41 1O5 22 70', '1O5', 'letter stands among the digits'),
+    ('12% 41% 459 22% 70% 64%', '459', 'percent sign'), ('3,5 4,1 35 2,2 7,0 6,4', '35', 'comma before their decimals'), ('-3.5 (4.1) -35 2.2 7.0 6.4', '-35', 'have a decimal point'), ('3:45 10:15 1105 12:30 7:05', '', '')])
+def test_a_number_written_differently_is_marked(column, marked, why):
+    got, _ = odd(column.split()); assert list(got) == ([marked] if marked else []) and all(why in s for s in got.values()), got
+
+@pytest.mark.parametrize('column', [
+    '3.5 4.1 0 2.2 7.0 6.4', '-3.5 (4.1) –2.2 7.0 +6.4 *3.1', '$3.50 4.10 2.25 7.00', '1901 1905–06 1910 1915 1920 1931', '3:45 10:15 11:05 12:30', '3/4/05 12/4/05 3/5/05 1/1/06', '1990–91 1991–92 1992–93 1993–94', '5 – … 7 n.a. 12 9',
+    '1200 3400 14,500 22,100 8600 31,000', '0.9 1.7 0.03 2.4 3.1 1.1', '1.2–1.9 2.0–2.4 2.5–3.1 3.2–4.0', '12a 14 15b 19 22', '1.234 2.345 3.456 9.876', '3 4 . . 6 8', '20/18 14 16 19 12 11'])
+def test_numbers_that_may_be_written_so_are_not_marked(column):
+    assert odd(column.split()) == ({}, [])
+
+def test_a_gap_or_a_point_among_long_numbers():
+    assert 'gap inside' in odd(['118', '172', '3 27', '205', '164'])[0]['3 27'] and odd(['25 518', '13 204', '9 377', '41 006'])[0] == {} and odd(['- 21,110', '13,204', '9,377', '41,006'])[0] == {}
+
+def test_too_few_numbers_show_no_usual_way():
+    assert odd(['3.5', '41', '2.2']) == ({}, []) and odd(['3.5', '', '', '41']) == ({}, []) and list(odd(['3.5', '4-1', '2.2'])[0]) == ['4-1']      # a mark inside needs less to stand out
+
+def test_a_row_in_another_unit_is_not_marked():
+    a, b, c = ['41.2', '30.5', '9.9', '18.4', '350'], ['22.1', '40.0', '51.3', '8.8', '412'], ['7.1', '9.4', '61', '3.3', '95']
+    assert list(odd(a, b)[0]) == [] and list(odd(a, b, c)[0]) == ['61']                               # 350 and 412 count people; 61 stands beside 9.9 and 51.3
+
+def test_counts_among_percentages_in_one_column_are_not_marked():
+    assert odd(['4,462', '78.9', '9.8', '3,358', '90.6', '58.0', '24.9'])[0] == {} and list(odd(['44,62', '78.9', '9.8', '3,358', '90.6', '58.0', '24.9'])[0]) == ['44,62', '3,358']
+
+def test_a_column_without_one_usual_way_is_named_whole():
+    assert odd(['3.5', '41', '2.2', '70', '64', '13', '8.1']) == ({}, [1]) and odd(['35', '41', '22', '70', '64'])[1] == []
+
+def test_a_wrong_digit_in_the_usual_form_is_not_found_and_the_page_says_so(tmp_path):
+    """The limit of the marks: 37 for 31. Where a number is marked, the offer itself says that the others may be wrong too."""
+    rows = [list(r) for r in sp.ROWS]; rows[2][2] = '37'; path = sp.plain(str(tmp_path / 'a.pdf'), rows=rows); (o,) = offer_of(path)['offers']; assert not [c for r in o['rows'] for c in r if c.get('uncertain')]
+    rows[3][3] = '35'; (o,) = offer_of(sp.plain(str(tmp_path / 'b.pdf'), rows=rows))['offers']; (c,) = [c for r in o['rows'] for c in r if c.get('uncertain')]
+    assert c['text'] == '35' and 'decimal point' in c['uncertain'] and any('1 number is written differently' in u and 'can be wrong too' in u for u in o['uncertain'])      # the value stays as it was read
+
+def test_a_first_row_of_values_read_as_column_names_is_not_offered(tmp_path):
+    """No printed lines and a first row misread so badly that it looks like a second line of names: 'Houses 3,764' is no column name."""
+    rows = [('Lahaina', '3,764', 'll', 'Ly'), *[(n, f'2,{i}76', str(10 + i), f'{i}.2') for i, n in enumerate(('Kula', 'Paia', 'Hana', 'Puna', 'Hilo'), 1)]]
+    page = [(sp.prose(30, 5) + [sp.words(110, (40, 'Table 3. Houses and wells')), sp.words(134, *zip(sp.XS, sp.HEAD))] + sp.grid(146, rows) + sp.prose(290, 4), [])]
+    got = offer_of(sp.pdf(str(tmp_path / 'a.pdf'), page)); assert got['offers'] == [] and 'first row of values' in got['not_offered'][0]['why']
+
 # ---- the approval is for one version
 def test_the_hash_changes_with_anything_a_person_saw(tmp_path):
     (o,) = offer_of(sp.plain(str(tmp_path / 'a.pdf')))['offers']; was = tr.sha(o)

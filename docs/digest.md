@@ -69,6 +69,8 @@ A table is offered only when:
 
 All other tables stay in `not_offered` with the page and the reason, for a person to make by hand. An offer keeps every row, whatever its length, and says what is unsure: lines that were joined, letters in a column of numbers, empty cells, a header read from spacing only.
 
+Numbers written differently from most others in their column are marked too (`odd_numbers()`): a lost decimal point, a missing or misplaced comma, a hyphen, colon, gap or letter inside. The mark compares ways of writing only. It needs at least three other numbers in the column, leaves legitimate mixtures alone (year ranges, zero, rows or values in another unit), and names a column whose numbers show no usual way. The value is never changed, and a wrong digit in the usual form isn't found: on invented scans drawn for this test, about one wrong number in six was left unmarked (26 of 163), and 3 of 2,218 right ones were marked.
+
 An approval holds for one version. `tablereview.sha()` covers the file, page, picture, words, rows, columns, headers and every caution, so any change in them needs a new look. Building moves the words' tags from their paragraphs into cells. The text, the page and the reading order of everything else stay as they are. When one check fails, that table is left exactly as it was.
 
 ## Page breaks in tagged tables

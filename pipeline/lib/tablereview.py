@@ -116,6 +116,7 @@ def read(r, W, ruled, page_h):
     while head > 1 and sum(map(bool, G[head - 1])) == 1 and G[head - 1][0]: head -= 1          # a label alone just above the data is no header line
     if head == 0: raise _Not('no line with column names was found')
     if head > 6: raise _Not('too many lines stand above its first row of values')
+    if head > 1 and G[head - 1][0] and any(_number(G[head - 1][k]).kind in ('point', 'comma') and not re.fullmatch(r'\D*10*(,000)+\D*', G[head - 1][k]) for k in num if k): raise _Not('its first row of values could not be told from its column names')
     if any(mid(w)[0] < min((v[0] for row in lines[head:] for v in row[0]), default=-1) - .5 * H for row in lines[:head] for w in row[0]): raise _Not('words beside the table stand among its column names')
     cells = []                                     # per printed line: {column: (words, columns it reaches over)}
     for i, row in enumerate(lines):
@@ -224,8 +225,70 @@ def read(r, W, ruled, page_h):
     if any(not c['runs'] for row in rows for c in row if c['text']): raise _Not('some of its words have no tag')
     other = {m for w in W if id(w) not in used for m in w[5]} & set(own_)
     if other: raise _Not('a piece of its text also holds words outside the table')
+    odd, mixed = odd_numbers({k: [(j, c['text']) for j, row in enumerate(rows[nh:], nh) for c in row if c['col'] == k and c['colspan'] == 1 and c['text']] for k in num}); marked = 0
+    for j, row in enumerate(rows):
+        for c in row:
+            if (j, c['col']) in odd and 'uncertain' not in c: c['uncertain'] = odd[j, c['col']]; marked += 1
+    notes += [f'Column {k + 1} mixes numbers with and without a decimal point. Compare each of them with the page.' for k in mixed]
+    if marked: notes.append(f'{marked} number{"s are" if marked != 1 else " is"} written differently from most others in {"their" if marked != 1 else "its"} column. Compare {"them" if marked != 1 else "it"} with the page. A number without a mark can be wrong too.')
     lines_ = [[round(min(Y[i] for i in gr) - .7 * H, 1), round(max(Y[i] for i in gr) + .7 * H, 1)] for gr in groups]
     return {'rows': rows, 'header_rows': nh, 'header_cols': 0 if 0 in num and not all(year(t) for t in cols[0]) else 1, 'lines': lines_, 'notes': notes}
+
+# ---- numbers written differently from the others in their column
+SIGNS = re.compile(r'^[\[($£¥€\s]*[-+–—]?\s*[$£¥€]?|[\])%*†‡\s]*$')
+ENOUGH = 3                                         # the fewest other numbers in a column that can show how its numbers are written
+MOST, NEARLY, FEW = .6, .8, .25                    # shares of them
+Num = collections.namedtuple('Num', 'kind decimals whole core text')       # whole: how many digits stand before the point
+
+def _number(t):
+    """How a number is written. kind: plain 1234 · point 12.5 · comma 1,234 or 1,234.5 · dec 12,5 · odd (another mark, a gap or letters inside)."""
+    s = re.sub(r'(?<=\d)[a-e]$', '', SIGNS.sub('', t.strip())); a, _, b = s.partition('.')
+    kind = ('plain' if re.fullmatch(r'\d+\.?', s) else 'point' if re.fullmatch(r'\d*\.\d+', s) else 'comma' if re.fullmatch(r'\d{1,3}(,\d{3})+(\.\d+)?', s)
+            else 'dec' if re.fullmatch(r'\d+,(\d{1,2}|\d{4,})', s) else 'odd')
+    return Num(kind, len(b) if kind in ('point', 'comma') else 0, len(re.sub(r'\D', '', a)), s, t)
+
+def _mark_inside(x, rest, first):
+    """The sentence for a number with a mark or a gap inside, or ''. Years (1905–06) and, in a first column, classes (15–19) are written that way."""
+    marks = ''.join(dict.fromkeys(re.findall(r'[^\d.]', x.core))); two = re.fullmatch(r'(\d+)\s?[-–—/]\s?(\d+)', x.core)
+    if two and (re.fullmatch(r'(1[5-9]|20)\d\d', two[1]) and len(two[2]) in (2, 4) or first and int(two[1]) < int(two[2])): return ''
+    alike = sum(r.kind == 'dec' if x.kind == 'dec' else r.kind == 'odd' and set(marks) <= set(r.core) for r in rest)
+    if rest and not (alike < FEW * len(rest) and marks != '/' or sum(r.kind == 'point' for r in rest) >= .5 * len(rest)): return ''
+    shown = ' '.join(marks.replace(',', '').split())
+    return (f'There is a mark inside this number ({shown}) that most numbers in this column don\'t have.' if shown else 'A comma stands at an unusual place in this number.' if ',' in marks
+            else 'There is a gap inside this number.' if marks else 'The points in this number stand at unusual places.')
+
+def odd_numbers(columns):
+    """columns: {column: [(row, text)]}, the values under the header. Returns ({(row, column): sentence}, [column]): the numbers written differently from most others in their
+    column (a lost point or comma, a mark or a letter inside), and the columns where so many have no point that the usual way can't be told. A wrong digit in the usual
+    form can't be found this way: a number that isn't named may be wrong all the same. Nothing is corrected."""
+    F = {k: {j: _number(t) for j, t in vals if re.search(r'\d', t) and isnum(t)} for k, vals in columns.items()}; out = {}
+    share = lambda xs, f: sum(map(f, xs)) / len(xs) if xs else 0; has_point = lambda x: x.decimals > 0; grouped = lambda x: x.kind == 'comma'
+    pointed = {k for k, f in F.items() if len(f) > ENOUGH and share(f.values(), has_point) >= MOST}; long_ = [x for f in F.values() for x in f.values() if x.whole >= 5]
+
+    def why(x, rest, j, k):
+        if any(re.search(r'\d[^\W\d_]|[^\W\d_]\d', re.sub(r'(?<=\d)[a-e]$', '', SIGNS.sub('', q))) for q in x.text.split()): return 'A letter stands among the digits of this number.'
+        if re.search(r'[^\W\d_]', x.core): return ''                         # a number with words beside it: another kind of value
+        if x.kind in ('odd', 'dec'): return _mark_inside(x, rest, not k)
+        if len(rest) >= ENOUGH:
+            if share(rest, lambda r: r.kind == 'dec') >= MOST: return 'Most numbers in this column have a comma before their decimals, and this one has none.'
+            if k in pointed and not x.decimals and x.core.strip('0') and not (grouped(x) and any(map(grouped, rest))):      # two of 1,234 among 12.5: a column with two units
+                row = [F[c][j] for c in pointed if j in F[c]]                 # a row without any point where several columns have them is in another unit (a count under percentages)
+                if len(row) < 2 or any(map(has_point, row)): return 'Most numbers in this column have a decimal point, and this one has none.'
+            if x.decimals == 3 and any(map(grouped, rest)) and share(rest, has_point) <= 1 - NEARLY: return 'Most numbers in this column have no decimal point, and this one has one.'
+            if x.decimals and share(rest, has_point) >= NEARLY and share(rest, lambda r: r.decimals == x.decimals) <= 1 - NEARLY and float(x.core.replace(',', '')) >= .1:
+                return 'Most numbers in this column have a different number of decimals.'
+        if x.kind in ('plain', 'point') and x.whole >= 4:
+            big = [r for r in rest if r.whole >= 4]; four = [r for r in big if r.whole == 4]      # some books set the comma from five digits on
+            if share(big, grouped) >= MOST and (x.whole > 4 or not four or any(map(grouped, four))) or x.whole > 4 and sum(map(grouped, long_)) > 1 and share(long_, grouped) >= MOST:
+                return 'Most long numbers here have a comma between the thousands, and this one has none.'
+        if len(rest) >= ENOUGH and '%' not in x.text and share(rest, lambda r: '%' in r.text) >= NEARLY: return 'Most numbers in this column have a percent sign, and this one has none.'
+        return ''
+
+    for k, f in F.items():
+        for j, x in f.items():
+            say = why(x, [r for i, r in f.items() if i != j], j, k)
+            if say: out[j, k] = say
+    return out, [k for k, f in F.items() if len(f) > ENOUGH + 1 and k not in pointed and FEW <= share(f.values(), lambda x: x.kind == 'point')]
 
 # ---- which tables are offered
 def intake_record(src, sha256):
