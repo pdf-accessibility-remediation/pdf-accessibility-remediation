@@ -83,6 +83,9 @@ def test_cjk_script_names_kana_and_hangul_only_on_a_real_share():
     assert (p['kana'], p['han'], p['cn']) == (6, 3, 9) and intake.cjk_script(p) == 'han'     # 6 kana: under SCRIPT_MIN, not named
     hit, by_, rec = intake.layer_cjk_hits([1, 2, 3], None, set(), lambda i: S(kana=20, han=20) if i == 2 else S(cn=0, cd=0, ln2=0, n60=0, d60=0))
     assert hit == {2: (40, 30)} and rec['scripts'] == {'2': 'kana'}
+    assert rec['script_counts'] == {'2': {'han': 20, 'kana': 20, 'hangul': 0}}               # #227: listed pages only
+    few = intake.layer_cjk_hits([1], None, set(), lambda i: S(kana=3, han=37))[2]
+    assert few['scripts'] == {'1': 'han'} and few['script_counts']['1']['kana'] == 3       # "han" can stand beside a few kana
 
 
 def test_cjk_possible_does_not_gate_ocr_layer_flagged():

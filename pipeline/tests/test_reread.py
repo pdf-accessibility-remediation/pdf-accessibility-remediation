@@ -80,6 +80,7 @@ def test_the_record_and_the_words_for_the_report():
     old = {19: 'the harbor.7 slept', 20: 'a list', 30: 'the pier.8 stood'}; new = {19: 'the harbor.? slept', 20: 'a list 漢字', 30: 'the pier.3 stood'}
     r = R.result(base, old, new, {20: {'cn': 40}}, range(3, 41), [50], 'chi_tra+eng')
     assert (r['scope'], r['read'], r['added_by_person'], r['left'], r['read_first_time']) == ('pages', [19, 20, 30], [30], 35, [50])
+    assert r['scripts'] == {'20': {'han': 2, 'kana': 0, 'hangul': 0}}                        # only the page that was compared; 19 and 30 are not known
     assert list(r['not_repaired']) == ['20'] and r['notes'] == {'19': {'lost': ['7'], 'changed': []}, '30': {'lost': [], 'changed': ['8 → 3']}}
     assert 'other 35 scanned pages keep their existing OCR text' in r['unchecked'] and 'may still lack characters' in r['unchecked'] and 'PDF 21' in r['unchecked']
     said = {w: (y, p) for w, y, p in R.say(r)}
@@ -87,6 +88,12 @@ def test_the_record_and_the_words_for_the_report():
     assert said['OCR text read again: not repaired'][1] == [20] and 'PDF 20: 2 of about 40' in said['OCR text read again: not repaired'][0]
     w = R.result({'offer': 'book', 'proposed': {}, 'asked': [], 'kept': []}, {3: 'a'}, {3: 'a'}, {}, [3], [], 'jpn+eng'); assert w['scope'] == 'book' and R.say(w) == []
     assert w['compared'] == 0 and w['unchecked'] == 'The pages read again were not compared with the page image for missing characters.'
+
+
+def test_the_new_texts_characters_are_counted_by_script():
+    assert R.scripts('漢字かなカナ 한글 ー・ abc') == {'han': 2, 'kana': 4, 'hangul': 2} and R.scripts('') == R.scripts(None) == {'han': 0, 'kana': 0, 'hangul': 0}
+    base = {'offer': 'book', 'proposed': {}, 'asked': [], 'kept': []}; r = R.result(base, {3: 'a', 4: 'a'}, {3: 'a', 4: '漢'}, {3: {'cn': 8}}, [3, 4], [], 'jpn+eng')
+    assert r['scripts'] == {'3': {'han': 0, 'kana': 0, 'hangul': 0}} and r['not_repaired']['3']['written'] == 0            # compared and empty; 4: not compared
 
 
 def test_a_whole_pdf_says_how_many_pages_were_compared_with_their_images():

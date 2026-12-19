@@ -4130,14 +4130,15 @@ def _form_uses():
                     x = ((pg.obj.get('/Resources') or {}).get('/XObject') or {}).get(ins.operands[0])
                     if isinstance(x, pikepdf.Stream) and str(x.get('/Subtype')) == '/Form': _FORM_USES[x.objgen] += 1
     return _FORM_USES
-def _page_text_ops(page, no_decoder=None, spanned=None, state=None):
+def _page_text_ops(page, no_decoder=None, spanned=None, state=None, other=None):
     """The page's OCR text in drawing order: [(container, instruction index, text)] for each text-showing operator in
     tagged content (an MCID, not an artifact, not already in an ActualText span), and {container key: (container,
     instructions)}. A form XObject drawn from only this one place is followed (OCRmyPDF 17 draws each page's OCR layer
     in its own form, with its own MCIDs); a shared form is not, since a change there would show wherever it is drawn.
     spanned: a list that gets the operators already inside an ActualText span, in the same shape (to count, not change).
     state: a dict that gets {(container key, instruction index): (font, text render mode, horizontal scaling, MCID of its run)}
-    per candidate."""
+    per candidate.
+    other: a list that gets the page's remaining text operators (decoration, untagged, already in a span), in the same shape."""
     conts, cand, decs = {}, [], {}
     def walk(c, ckey, res, depth, tr=0, tz=100.0):
         fonts = (res.get('/Font') or {}) if res is not None else {}
@@ -4173,6 +4174,11 @@ def _page_text_ops(page, no_decoder=None, spanned=None, state=None):
                 strs = [ops[-1]] if op != 'TJ' else [y for y in ops[0] if isinstance(y, pikepdf.String)]
                 (spanned if 'at' in stack else cand).append((ckey, i, ''.join(decs[key](bytes(s)) for s in strs)))
                 if state is not None: state[(ckey, i)] = (cur, tr, tz, next((m for m in reversed(mcs) if m is not None), None))
+            elif other is not None and op in TEXT_OPS and cur is not None:
+                key = cur.objgen if cur.objgen != (0, 0) else id(cur)
+                if key not in decs: decs[key] = _decoder(cur)
+                strs = [ops[-1]] if op != 'TJ' else [y for y in ops[0] if isinstance(y, pikepdf.String)]
+                if decs[key] is not None: other.append((ckey, i, ''.join(decs[key](bytes(s)) for s in strs)))
     walk(page, 'page', page.obj.get('/Resources'), 0)
     return cand, conts
 _FONT_MAPS = {}                                         # font objgen -> its ToUnicode as {code: text} and back, with codes added
@@ -4482,17 +4488,23 @@ def cjk_page_reading(it, page):
     alignment (cjkocr.split_line) and written into each word's hidden text (_write_fixes: rewritten in place, else an
     ActualText span). A word the reading has no characters for keeps a single space. A page where too few lines match
     (cjkocr.MATCH_MIN: a map, a newspaper, lines the OCR never found) is left as it was: its reading is a draft for a
-    person who reads the language. The page image never changes."""
+    person who reads the language. The page image never changes.
+    #227: each result says how many of the reading's Chinese, Japanese and Korean characters the finished page doesn't hold
+    (cjkocr.unplaced: reading_chars, unplaced, unplaced_lines): a reading line with no OCR line, characters a word kept out.
+    Counting only: nothing is written for it, it makes no page a draft and it asks for no approval."""
     from lib import cjkocr
-    st = {}; cand, conts = _page_text_ops(page, state=st)
-    lines = _ocr_lines(cand, conts)
-    texts = [''.join(cand[ci][2] for ci in L) for L in lines]
-    read, unused, share = cjkocr.align_page(texts, it['text'])
+    st, other = {}, []; cand, conts = _page_text_ops(page, state=st, other=other)
+    lines = _ocr_lines(cand, conts); beside = [''.join(other[k][2] for k in L) for L in _ocr_lines(other, conts)]
+    texts = [''.join(cand[ci][2] for ci in L) for L in lines]; where = {}
+    read, unused, share = cjkocr.align_page(texts, it['text'], where=where)
     r = {'page': it['page'], 'kind': 'cjk', 'lines': len(lines), 'matched': len(read), 'share': round(share, 3), 'unused_lines': len(unused)}
+    def missing(now):                                    # now: {line index: its finished text}
+        n, gone, rows = cjkocr.unplaced(it['text'], {where[li]: now[li] for li in read}, [now[li] for li in range(len(lines)) if li not in read] + beside)
+        return {'reading_chars': n, 'unplaced': gone, **({'unplaced_lines': rows[:200]} if rows else {})}
     if lines and share < cjkocr.MATCH_MIN and it['page'] in CJK_CHECKED:
-        return {**r, **cjk_checked_draft(it, page, cand, conts, lines, st)}
+        return {**r, **cjk_checked_draft(it, page, cand, conts, lines, st), 'reading_chars': len(cjkocr.letters(it['text'])), 'unplaced': 0}   # the whole reading is attached
     if not lines or share < cjkocr.MATCH_MIN:
-        return {**r, 'draft': True, 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': []}
+        return {**r, 'draft': True, 'changed': 0, 'operators': 0, 'rewritten': 0, 'spans': 0, 'changes': [], **missing(dict(enumerate(texts)))}
     wrap = collections.defaultdict(dict); changes, n_chars, skipped_latin, kept_mixed = [], 0, 0, []
     for li, reading in read.items():
         L = lines[li]; words = [cand[ci][2] for ci in L]
@@ -4520,11 +4532,12 @@ def cjk_page_reading(it, page):
             for ci in L:
                 ckey, idx, t = cand[ci]
                 if t.strip(): wrap[ckey][idx] = ' '; changes.append([t.strip(), ''])
+    lost = missing({li: ''.join((wrap.get(cand[ci][0]) or {}).get(cand[ci][1], cand[ci][2]) for ci in L) for li, L in enumerate(lines)})
     n_rw, n_sp = _write_fixes(page, conts, wrap, st) if wrap else (0, 0)
     if changes: ok('CJK page readings: printed text written into the OCR text', len(changes))
     return {**r, 'changed': len(changes), 'chars_changed': n_chars, 'furigana_lines': ruby, 'operators': n_rw + n_sp, 'rewritten': n_rw, 'spans': n_sp,
             'latin_kept': skipped_latin, **({'cjk_words_kept': len(kept_mixed), 'cjk_words_kept_list': kept_mixed[:50]} if kept_mixed else {}),
-            'changes': changes[:200]}
+            **lost, 'changes': changes[:200]}
 
 # ================================================================== #210: a person's corrections of a page's OCR text
 # Typed beside the page image on the review page (review/ocr.py record_correction) and named by APPLY_OCR_CORRECTIONS:
@@ -4690,6 +4703,12 @@ def op_page_readings(spec):
         log['deferred'].append({'what': f'{len(cjk_)} CJK pages read by the AI',
                                 'why': 'AI text is a draft: a person who reads the language checks each page against the scan before the book ships',
                                 'pages': [r['page'] for r in cjk_]})
+    part = [r for r in cjk_ if r.get('unplaced')]
+    if part:
+        log['deferred'].append({'what': f'Characters of AI readings not placed ({len(part)} page{"" if len(part) == 1 else "s"})',
+                                'why': 'part of the AI\'s reading could not be placed in these pages\' OCR text, so a screen reader doesn\'t read it: '
+                                       + '; '.join(f'PDF {r["page"]}, {r["unplaced"]} of {r["reading_chars"]} Chinese, Japanese or Korean characters' for r in part)
+                                       + '. A person who reads the language compares the reading with the page', 'pages': [r['page'] for r in part]})
     if drafts:
         log['deferred'].append({'what': f'CJK OCR: needs a person ({len(drafts)} pages)',
                                 'why': "the AI's reading of these pages did not match the OCR's lines (a map, a newspaper, lines the OCR missed): "

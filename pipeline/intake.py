@@ -1066,6 +1066,8 @@ def layer_cjk_hits(pick, pictures, keep, probe, probe_many=None, glossary=None, 
                             'found_by': {str(k): poss_by[k] for k in sorted(poss)}}
     if keep: rec_['kept_pages_skipped'] = sorted(keep)
     if any(k in scr for k in hit): rec_['scripts'] = {str(k): scr[k] for k in sorted(hit) if k in scr}
+    counts = {str(k): {s: vals[k].get(s) or 0 for s in ('han', 'kana', 'hangul')} for k in sorted(hit) if isinstance(vals.get(k), dict) and 'kana' in vals[k]}
+    if counts: rec_['script_counts'] = counts            # #227: the clear characters themselves: "han" above can stand beside a few kana
     return hit, by_, rec_
 def cjk_page(n, nd):
     """Legacy / Tier-2 CJK page floor (#121, #154): 10+ CJK characters at 60%+ with 20+ different, or 10+ different that are
@@ -2285,6 +2287,7 @@ def main():
                                            'cjk_distinct': {str(k): v[1] for k, v in sorted(hit.items())},
                                            'found_by': {str(k): by_[k] for k in sorted(hit)},
                                            **({'cjk_script': ol['cjk_probe'].pop('scripts')} if ol['cjk_probe'].get('scripts') else {}),
+                                           **({'script_counts': ol['cjk_probe'].pop('script_counts')} if ol['cjk_probe'].get('script_counts') else {}),
                                            **({'weak_pages': ol['cjk_probe']['weak_pages'], 'signal': 'weak' if len(ol['cjk_probe']['weak_pages']) == len(hit) else 'strong'}
                                               if ol['cjk_probe'].get('weak_pages') else {'signal': 'strong'}),
                                            **({'weak_together': len(ol['cjk_probe']['possible_together'])} if ol['cjk_probe'].get('possible_together') else {})}

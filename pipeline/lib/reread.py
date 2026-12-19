@@ -100,6 +100,11 @@ CHARS = re.compile(r'[\u3041-\u3096\u30a1-\u30fa\u3400-\u9fff\uac00-\ud7af\uf900
 # clear characters counted; 15 of the 16 added pages looked at lacked characters, and the sixteenth is one of those 5) · 10 written where few were seen
 SEEN, SHARE, FALSE = 6, 0.6, 10
 
+def scripts(text):
+    """How many of a text's characters are Chinese characters (Japanese and Korean print use them too), kana and Hangul."""
+    c = CHARS.findall(text or ''); kana = sum('\u3041' <= x <= '\u30fa' for x in c); hangul = sum('\uac00' <= x <= '\ud7af' for x in c)
+    return {'han': len(c) - kana - hangul, 'kana': kana, 'hangul': hangul}
+
 def repaired(seen, text):
     """seen: what intake's check read on the page image (cn: clear characters; cd: different ones among them; n60: all it read with fair confidence).
     text: the new reading. Clear characters decide whether the page prints any. The new text is then measured against the wider count, because on
@@ -125,6 +130,7 @@ def result(base, old, new, seen, scanned, images, language):
         if x: r[x[0]][str(p)] = x[1]
     r['notes'], r['notes_total'] = notes(old, new)
     k = f'{"On PDF " + spell(kept) + " a person kept the existing OCR text."}' if kept else ''
+    r['scripts'] = {str(p): scripts(new[p]) for p in sorted(new) if p in seen}                               # the new text's own characters, zeros included
     looked = sum(p in seen for p in new); rest = len(new) - looked; r['compared'] = looked                  # a whole PDF: the pages the check named, their neighbors and a sample
     if asked and n: r['unchecked'] = (f'The other {n:,} scanned pages keep their' if n > 1 else 'One other scanned page keeps its') + ' existing OCR text. ' + \
         ('They were not read again and may' if n > 1 else 'It was not read again and may') + ' still lack characters.' + (' ' + k if k else '')

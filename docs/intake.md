@@ -149,7 +149,7 @@ With diacritics missing, the run continues: the layer is never replaced unless a
 
 With **CJK missing, the run stops** ("OCR layer: CJK missing", a CHECK; status stopped): otherwise those pages would reach the AI as pictures of text. All the groups are read in full, so every page the check finds is listed in one stop and one "Keep" covers them all. With `REOCR=1`, only the 3 sample pages are read, stopping at the first hit. With `REOCR_PAGES`, the pages that keep their text get the full check again, so a page it finds there stops the run with a new question.
 
-Each page found is recorded with its counts (`cjk_on_images`: characters read, different ones, which sample found it, and the script read: `cjk_script`, kana or hangul when it is at least 20% of the page's clean CJK letters and at least 10 of them, else han; `SCRIPT_SHARE`, `SCRIPT_MIN`), and its image is written beside intake.json (`cjk_page_N.png`, 60 dpi, up to 8 pages) for the run page.
+Each page found is recorded with its counts (`cjk_on_images`: characters read, different ones, which sample found it, and the script read: `cjk_script`, kana or hangul when it is at least 20% of the page's clean CJK letters and at least 10 of them, else han; `SCRIPT_SHARE`, `SCRIPT_MIN`; and `script_counts`, the clean Chinese characters, kana and Hangul themselves, since "han" can stand beside a few kana), and its image is written beside intake.json (`cjk_page_N.png`, 60 dpi, up to 8 pages) for the run page.
 
 The run page (or a batch PDF's row on the batch page) asks "Language of the Scanned Pages", showing each page found with its image, counts, and detected script. The AI's suggestion is preselected only when that script doesn't contradict it, and either answer needs a name and a confirm ([The home page](home-runs.md#language-of-the-scanned-pages)); the app's server refuses an answer whose request doesn't say the person confirmed, and with no Chinese, Japanese or Korean language installed only "Keep the Existing OCR Text" is offered (any other language is refused). On the batch page a PDF's answer and the batch's Spend never run at once. The choices are:
 - the Chinese, Japanese and Korean languages, which read pages again in that language: "Only These Pages" or "The Whole PDF" ([Which pages are read again](#which-pages-are-read-again))
@@ -199,6 +199,8 @@ Both ways compare each page read again with its old text. Chosen pages are also 
 - **"OCR text read again: characters to compare"**: the new text holds 10 or more such characters where the check read few, or only a few different ones. They may be misread print.
 
 These are suspicions from a comparison, not verified errors, and the printed page is never changed. A page that isn't listed is not thereby correct: enough characters are no proof of the right ones. `reread.unchecked` says how many scanned pages were not read again and may still lack characters.
+
+`reread.scripts` counts the characters of the **new** text, page by page: Chinese characters (`han`), `kana` and `hangul`. It has an entry only for pages that were compared with their image; zeros mean that the new text holds none, and a missing entry means not known. What the check saw on the page image is `script_counts` (in `ocr_layer_test.cjk_on_images`, when the PDF stopped) and `not_repaired[page].seen`.
 
 #### How it is done
 

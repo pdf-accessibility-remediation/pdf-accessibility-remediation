@@ -316,6 +316,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^\d+ (?:Hawaiian )?pages read by the AI'), 'OCR and Text'),
     (re.compile(r'^\d+ CJK pages read by the AI'), 'OCR and Text'),
     (re.compile(r'^CJK OCR: needs a person \(\d+ pages\)'), 'OCR and Text'),
+    (re.compile(r'^Characters of AI readings not placed \(\d+ pages?\)'), 'OCR and Text'),
 )
 
 def for_exec(what, strict=False):

@@ -2,6 +2,7 @@
 
     cjkocr.score(ref, got)                -> {ref, ocr, matched, edits}: CJK characters only (the measure of #119)
     cjkocr.align_page(lines, reading)     -> (readings {line index: text}, unused AI lines, matched share)
+    cjkocr.unplaced(reading, paired, rest) -> the reading's characters the finished page doesn't hold, line by line (#227)
     cjkocr.is_ruby(line_text, height, median_height) -> True for furigana cut out as its own line
     cjkocr.refused(reading)               -> True when a model answered with a refusal instead of the page's text
     cjkocr.split_line(words, reading)     -> one reading per OCR word of a line, by character alignment
@@ -73,11 +74,11 @@ def sim(a, b):
     if not a or not b: return 0.0
     return difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
 
-def align_page(lines, reading, accept=ACCEPT):
+def align_page(lines, reading, accept=ACCEPT, where=None):
     """lines: the OCR's lines in reading order (strings); reading: the AI's text, one printed line per line. A monotone
     alignment of the two sequences, each pair scored by sim (pairs under accept never made; a skip on either side costs
     nothing), so the order of lines is kept. Returns (readings {line index: AI line}, the AI lines left unused, the share
-    of the OCR's text lines that were paired)."""
+    of the OCR's text lines that were paired). where: a dict that gets {line index: the AI line's number in the reading}."""
     ai = [x.strip() for x in (reading or '').split('\n') if norm(x)]
     n, m = len(lines), len(ai)
     S = [[0.0] * (m + 1) for _ in range(n + 1)]; B = [[None] * (m + 1) for _ in range(n + 1)]
@@ -103,6 +104,9 @@ def align_page(lines, reading, accept=ACCEPT):
         gi = [k for k in range(i0 + 1, i1) if norm(lines[k])]; gj = [k for k in range(j0 + 1, j1)]
         if gi and len(gi) == len(gj) <= GAP_MAX and (i0 >= 0 or i1 < n):          # never a page with no anchor at all
             for k, j in zip(gi, gj): read[k] = ai[j]; used.add(j)
+    if where is not None:
+        at = [k for k, x in enumerate((reading or '').split('\n')) if norm(x)]
+        where.update({i: at[j] for i, j in _pairs(read, ai, used)})
     texty = [k for k, t in enumerate(lines) if norm(t)]
     share = sum(1 for k in texty if k in read) / len(texty) if texty else 0.0
     return read, [ai[k] for k in range(m) if k not in used], share
@@ -114,6 +118,44 @@ def _pairs(read, ai, used):
     for i in sorted(read):
         j = next(j for j in free if ai[j] == read[i]); free.remove(j); out.append((i, j))
     return out
+
+def letters(t):
+    """The Chinese, Japanese and Korean characters of a text, in order (the middle dot between katakana is no letter)."""
+    return ''.join(c for c in CJK.findall(t or '') if c.isalnum())
+
+def unplaced(reading, paired, rest):
+    """#227: the characters of a page's AI reading that the page's finished text doesn't hold.
+    paired: {the reading's line number: the finished text of the OCR line it was matched to}; rest: the finished text of the
+    page's other lines (lines nothing was matched to, text hidden as decoration). Each line of the reading is first compared
+    with its own OCR line, in order, so a character that stands somewhere else on the page doesn't hide its loss. What is
+    missing there, or has no OCR line, is then looked for in the text no line accounts for: two or more characters in a row,
+    or a whole line; each place counts once. Returns (characters in the reading, characters missing,
+    [{'n': line number, 'line': the reading's line as it stands, 'chars': its missing characters}])."""
+    lines = (reading or '').split('\n'); pool = [x for x in map(letters, rest) if x]; gone = []        # gone: [line number, missing piece, a whole line]
+    for n, line in enumerate(lines):
+        a = letters(line)
+        if not a: continue
+        if n not in paired: gone.append([n, a, True]); continue
+        b = letters(paired[n]); i = j = 0
+        for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks():
+            if a[i:m.a]: gone.append([n, a[i:m.a], False])
+            if b[j:m.b]: pool.append(b[j:m.b])
+            i, j = m.a + m.size, m.b + m.size
+    left = collections.defaultdict(str)
+    for n, piece, whole in gone:
+        if whole and piece in pool: pool.remove(piece); continue
+        todo, keep = [(0, piece)], []
+        while todo:
+            at, p = todo.pop()
+            best = max(((difflib.SequenceMatcher(None, p, t, autojunk=False).find_longest_match(0, len(p), 0, len(t)), k) for k, t in enumerate(pool)),
+                       key=lambda x: x[0].size, default=None)
+            if best is None or best[0].size < 2: keep.append((at, p)); continue
+            m, k = best; t = pool.pop(k)
+            pool += [x for x in (t[:m.b], t[m.b + m.size:]) if x]
+            todo += [(at + s, x) for s, x in ((0, p[:m.a]), (m.a + m.size, p[m.a + m.size:])) if x]
+        left[n] += ''.join(p for _, p in sorted(keep))
+    out = [{'n': n, 'line': lines[n], 'chars': c} for n, c in sorted(left.items()) if c]
+    return len(letters(reading)), sum(len(x['chars']) for x in out), out
 
 def is_ruby(text, height, median):
     """Furigana cut out as its own line: shorter than RUBY_HEIGHT of the page's median line height, and RUBY_KANA or

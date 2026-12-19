@@ -267,7 +267,7 @@ def _urlopen(req, *a, **k):
     else:
         body = json.loads(req.data)
         with open(os.environ['FAKE_LOG'], 'a') as f: f.write(body['model'] + chr(10))
-        text = os.environ['FAKE_READING'] if body['model'].startswith('google/') else json.dumps({'document': {'lang': 'ko', 'title': 'Synthetic CJK OCR test'}})
+        text = os.environ['FAKE_READING'] if body['model'].startswith('google/') else chr(96) * 3 + 'json' + chr(10) + json.dumps({'document': {'lang': 'ko', 'title': 'Synthetic CJK OCR test'}}) + chr(10) + chr(96) * 3
         d = {'model': body['model'], 'choices': [{'message': {'content': text}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 1000, 'completion_tokens': 200, 'cost': 0.002}}
     return _R(json.dumps(d).encode())
 urllib.request.urlopen = _urlopen
@@ -352,6 +352,101 @@ def test_the_audit_also_lists_the_pages_the_cjk_stop_named(tmp_path):
     A2 = tmp_path / '_audit2'; run('audit.py', src, A2)
     pr = json.load(open(A2 / 'page_reads.json'))
     assert [(p['page'], p['kind'], p.get('cjk_stop')) for p in pr['pages']] == [(1, 'cjk', True)] and 'CJK stop named' in pr['rule']
+
+# ------------------------------------------------------------------ #227: what the finished page doesn't hold of a reading is counted and listed
+def placed(tmp_path, lines, reading, **env):
+    """apply.py on an invented page: (the page's row in the log, the finished page's characters, the log)."""
+    src, wo, out = str(tmp_path / 'ocr.pdf'), tmp_path / 'wo.json', str(tmp_path / 'out.pdf')
+    if not os.path.exists(src): cjk_layer(src, lines=lines)                          # made once: its font carries the time it was made
+    wo.write_text(json.dumps({'page_readings': [{'page': 1, 'text': reading, 'kind': 'cjk'}]}, ensure_ascii=False))
+    r = subprocess.run([sys.executable, os.path.join(HERE, 'apply.py'), src, str(wo), out], capture_output=True, text=True, cwd=HERE, env=dict(os.environ, VERAPDF='off', **env))
+    assert r.returncode == 0, r.stderr[-2000:]
+    log = json.load(open(out + '.log.json')); return log['page_readings'][0], cjkocr.letters(page_text(out)), log
+
+NOTICE = 'Characters of AI readings not placed (1 page)'
+EIGHT = [w.split() for w in ('The harbor was quiet that morning', 'and the boats stayed on the sand', 'A letter came from the island', 'asking for rope and lamp oil',
+                             '12 345 6789', 'so it was sent back unopened', 'The rain began before the evening', 'and the road was closed again')]
+FOUR = ['hsin 心 the mind of the master', 'tao 道 the way that was lost', 'li 理 a pattern in the stone', 'jen 仁 to be kind to others']
+
+@pytest.mark.parametrize('lines, reading, draft, gone', [
+    ([['山門', '石橋'], ['大火', '木材']], '山門 石橋\n大火 木材', False, ''),                             # the OCR had every character
+    ([['山門', '右橋'], ['大火', '木材']], '山門 石橋\n大火 木材', False, ''),                             # one put right: nothing is missing
+    ([['山門', '石橋'], ['大火', '木材']], '山門 石橋\n祠堂\n大火 木材', False, '祠堂'),                    # a line the OCR missed
+    ([['山門', '石橋'], ['大火', '木材']], '山門 石橋\n山門\n大火 木材', False, '山門'),                    # the same word printed twice, read once by the OCR
+    ([['山山', '石橋'], ['大火', '木材']], '山山 石橋\n大火 木材\n山', False, '山'),                        # one character, repeated elsewhere
+    ([['首都3', '山門'], ['大火', '木材']], '首部 山門\n大火 木材', False, '部'),                          # the word keeps the OCR's text for its note number
+    ([['li', '3B', 'pattern'], ['tao', 'iB', 'way']], 'li 理 pattern\ntao 道 way', False, '理'),          # one of two placed
+    ([['The', 'ship', 'left'], ['at', 'noon', 'today']], 'The ship left\nat noon today', False, ''),      # no such character in the reading
+    ([['大火', '木材'], ['山門', '石橋'], ['祠堂', '族譜']], '祠堂 族譜\n大火 木材\n山門 石橋', True, ''),   # another order, all of it on the page
+    ([['iB', 'Wi']], '山門 石橋\n大火 木材', True, '山門石橋大火木材'),                                     # noise only
+])
+def test_the_readings_characters_missing_from_the_page_are_counted(tmp_path, lines, reading, draft, gone):
+    r, text, log = placed(tmp_path, lines, reading)
+    assert bool(r.get('draft')) is draft and r['reading_chars'] == len(cjkocr.letters(reading))
+    assert r['unplaced'] == len(gone) and ''.join(x['chars'] for x in r.get('unplaced_lines') or []) == gone
+    assert all(reading.split('\n')[x['n']] == x['line'] for x in r.get('unplaced_lines') or [])
+    assert [d['pages'] for d in log['deferred'] if d['what'] == NOTICE] == ([[1]] if gone and not draft else [])      # a draft is listed as a draft, not twice
+
+def test_seven_of_eight_lines_matched_and_nothing_attached_is_said(tmp_path):
+    """Review 22 N3: eight English lines, a reading of other lines. Enough lines match by chance for the page to be no draft,
+    nothing is written, and every Chinese character of the reading is missing."""
+    r, text, log = placed(tmp_path, EIGHT, '\n'.join(FOUR * 3))
+    assert r['lines'] == 8 and r['matched'] == 7 and not r.get('draft') and r['changed'] == 0 and text == ''
+    assert (r['unplaced'], r['reading_chars'], len(r['unplaced_lines'])) == (12, 12, 12)
+    assert any(d['what'] == NOTICE and 'PDF 1, 12 of 12' in d['why'] for d in log['deferred'])
+
+def test_a_reading_line_broken_in_two_is_listed(tmp_path):
+    """The OCR has one line where the reading has two: the second half has no line of its own. What is written into the PDF is
+    not changed by the count; the missing half is named."""
+    r, text, _ = placed(tmp_path, [['山門', '石橋'], ['大火', '木材']], '山門\n石橋\n大火 木材')
+    assert r['unplaced_lines'] == [{'n': 1, 'line': '石橋', 'chars': '石橋'}] and '石橋' not in text
+
+def test_a_page_with_no_ocr_line_is_a_draft_with_its_characters_counted(tmp_path):
+    r, _, log = placed(tmp_path, [[]], '山門 石橋')
+    assert r['draft'] and r['lines'] == 0 and (r['unplaced'], r['reading_chars']) == (4, 4) and not any(d['what'] == NOTICE for d in log['deferred'])
+
+def test_an_approval_attaches_a_draft_and_changes_nothing_on_a_page_attached_in_part(tmp_path):
+    (tmp_path / 'a').mkdir(); (tmp_path / 'b').mkdir()
+    r, text, log = placed(tmp_path / 'a', [['iB', 'Wi']], '山門 石橋\n大火 木材', APPLY_CJK_CHECKED='1')
+    assert r['checked_draft'] and r['unplaced'] == 0 and r['reading_chars'] == 8 and not any(d['what'] == NOTICE for d in log['deferred'])
+    part = ([['山門', '石橋'], ['大火', '木材']], '山門 石橋\n祠堂\n大火 木材')
+    r1, t1, _ = placed(tmp_path / 'b', *part); before = (tmp_path / 'b' / 'out.pdf').read_bytes()
+    r2, t2, _ = placed(tmp_path / 'b', *part, APPLY_CJK_CHECKED='1')
+    assert r1 == r2 and t1 == t2 and r1['unplaced'] == 2 and (tmp_path / 'b' / 'out.pdf').read_bytes() == before
+
+def test_text_hidden_as_decoration_is_on_the_page():
+    assert cjkocr.unplaced('山門\n大火 木材', {1: '大火木材'}, ['山門12']) == (6, 0, [])                   # a running head, an artifact by then
+    assert cjkocr.unplaced('山門\n山門\n大火', {2: '大火'}, ['山門'])[1:] == (2, [{'n': 1, 'line': '山門', 'chars': '山門'}])      # each place counts once
+    assert cjkocr.unplaced('ア・イ', {}, [])[:2] == (2, 2) and cjkocr.unplaced('', {}, ['山']) == (0, 0, []) and cjkocr.unplaced(None, {}, []) == (0, 0, [])
+
+def test_the_review_page_gets_partly_attached_readings_apart_from_the_drafts():
+    from review import ocr as O
+    L = [{'n': 1, 'line': '祠堂', 'chars': '祠堂'}]
+    rows = [{'page': 1, 'draft': True, 'share': 0.1, 'unplaced': 2, 'reading_chars': 2, 'unplaced_lines': L}, {'page': 2, 'unplaced': 2, 'reading_chars': 6, 'unplaced_lines': L},
+            {'page': 3, 'unplaced': 0, 'reading_chars': 6}, {'page': 4, 'checked_draft': True, 'unplaced': 0, 'reading_chars': 6}, {'page': 5}]      # 5: an older record
+    rec = {'apply': {'page_readings': [{'kind': 'cjk', **x} for x in rows]}, 'workorder': {'page_readings': [{'page': p, 'text': '山門\n祠堂', 'kind': 'cjk'} for p in range(1, 6)]}}
+    assert O.cjk_unplaced(rec) == [{'page': 2, 'reading': '山門\n祠堂', 'chars': 2, 'of': 6, 'lines': L}] and O.cjk_unplaced(None) == []
+    drafts = [x['page'] for x in O.cjk_drafts(rec)]; assert drafts == [1, 4]
+    with pytest.raises(ValueError, match='not a CJK draft page'):
+        O.check({'verdict': 'approved', 'reviewer': 'Kim', 'reason': 'read', 'reads': ['Chinese'], 'cjk_drafts': [2]}, {'ocr': {'pages_with_ocr_text': [1, 2]}}, 9, '2026-12-18', drafts=drafts)
+
+def test_the_report_the_record_and_the_saved_reply_say_the_same(tmp_path):
+    """A batch of one book with one extra line in the reading, and again from its own saved replies: record.json, review.md and the list
+    of deferrals name the page and the count."""
+    (tmp_path / 'fake').mkdir(); (tmp_path / 'fake' / 'sitecustomize.py').write_text(FAKE)
+    src = cjk_layer(str(tmp_path / 'book.pdf'), lines=LINES * 3); got = {}
+    env = dict(os.environ, PYTHONPATH=str(tmp_path / 'fake'), FAKE_LOG=str(tmp_path / 'requests.log'), FAKE_READING='\n'.join([READING] * 3 + ['祠堂 族譜']), VERAPDF='off',
+               INTAKE='off', AUTO='1', PAGE_READS='1', LANG_TAGS='off', OPENROUTER_API_KEY='test-not-a-key', COST_HISTORY=str(tmp_path / 'ledger.jsonl'), RUNS_DIR=str(tmp_path / 'runs'),
+               PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
+    for k in ('REPLY', 'FROM', 'REVIEW', 'PAGE_READS_CJK_MODEL', 'KEEP', 'RUN_DIR'): env.pop(k, None)
+    for label, extra in (('one', {}), ('two', {'FROM': 'one'})):
+        r = subprocess.run(['bash', 'batch_api.sh', label, src], cwd=HERE, env={**env, **extra}, capture_output=True, text=True, timeout=600)
+        assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-2000:]
+        R = tmp_path / 'runs' / 'batches' / label / 'book'; rec = json.load(open(R / 'record.json')); md = open(R / 'review.md', encoding='utf-8').read()
+        x = rec['apply']['page_readings'][0]; got[label] = {k: x[k] for k in ('reading_chars', 'unplaced', 'unplaced_lines', 'changed')}
+        assert x['unplaced'] == 4 and x['unplaced_lines'] == [{'n': 9, 'line': '祠堂 族譜', 'chars': '祠堂族譜'}]
+        assert f'PDF 1, 4 of {x["reading_chars"]} Chinese, Japanese or Korean characters' in md and f'| 4 of {x["reading_chars"]}: 祠堂族譜 |' in md and NOTICE in md
+    assert got['one'] == got['two'] and open(tmp_path / 'requests.log').read().split() == ['anthropic/claude-sonnet-5.5', 'google/gemini-3.8-flash']      # the second run asked nothing
 
 # ------------------------------------------------------------------ review 10 F4 + review 12 F15: inside a CJK word, only its CJK characters change
 @pytest.mark.parametrize('word, reading, line, ok', [

@@ -565,6 +565,7 @@ pr_unread = sorted({p.get('page') for p in pr_listed if isinstance(p, dict)} - p
 cjk_read = {x.get('page') for x in _pr_pages if _is_cjk(x) and x.get('finish') == 'stop'}
 cjk_refused = sorted(x.get('page') for x in _pr_pages if _is_cjk(x) and x.get('finish') == 'refused')
 cjk_applied = [x for x in prd_cjk if not x.get('draft')]; cjk_drafts = sorted(x['page'] for x in prd_cjk if x.get('draft'))
+cjk_part = [x for x in cjk_applied if x.get('unplaced')]      # #227: attached, but part of the reading is nowhere in the page's text (an older record doesn't say)
 cjk_unread = sorted({p.get('page') for p in pr_listed_cjk} - cjk_read - {x.get('page') for x in prd_cjk} - set(cjk_refused))
 ow = log.get('ocr_words') or {}; ow_forms = ow.get('by_form') or []; ow_missing = [x for x in ow_forms if not x.get('found') and not x.get('in_page_readings')]
 ocx = (log.get('ocr_corrections') or {}).get('pages') or []      # #210: pages a person corrected on the review page
@@ -727,6 +728,9 @@ checks = [
          'they were not read by the AI (turned off, declined, or refused over the limit or the credit: see the run log)'))
         + (f' · CJK OCR: needs a person: {pgs(cjk_drafts)} (the reading did not match the OCR\'s lines, so it was not attached: '
            f'a draft for a person who reads the language)' if cjk_drafts else '')
+        + (' · part of the AI\'s reading could not be placed in the OCR text, so a screen reader doesn\'t read it: '
+           + '; '.join(f'{pg(x["page"])}, {x["unplaced"]} of {x["reading_chars"]} Chinese, Japanese or Korean characters'
+                       + (' (nothing from this reading was attached)' if not x.get('changed') and x['unplaced'] == x['reading_chars'] else '') for x in cjk_part) if cjk_part else '')
         + (f' · the model refused to read {pgs(cjk_refused)}: not used' if cjk_refused else '')
         + (f' · not read by the AI: {pgs(cjk_unread)}' if (prd_cjk or cjk_read) and cjk_unread else ''))]
       if pr_listed_cjk or prd_cjk else []),
@@ -1259,11 +1263,18 @@ if prd_cjk:                                            # #119: the lines the AI 
           'was written into the line\'s OCR words at their own place. The page image is unchanged; screen readers, copying and search now give '
           'the printed text. Lines the reading did not match keep the OCR\'s text. A page whose lines mostly did not match (a map, a newspaper, '
           'lines the OCR missed) is left as it was: its reading is a draft for a person. **AI text is a draft: a person who reads the language '
-          'checks each page against the scan.**', '',
-          '| Page | Lines matched | OCR words changed | Examples (OCR → reading) |', '|---|---:|---:|---|']
+          'checks each page against the scan.**', '']
+    counted = any('unplaced' in x for x in prd_cjk)    # #227
+    def not_placed(x):
+        if 'unplaced' not in x: return 'not counted'
+        cut = lambda t: excerpt(t).replace('|', '/').replace('](', '] (')
+        return f'{x["unplaced"]} of {x["reading_chars"]}' + (': ' + ', '.join(cut(y['chars']) for y in x['unplaced_lines'][:6]) + (' …' if len(x['unplaced_lines']) > 6 else '') if x.get('unplaced_lines') and not x.get('draft') else '')
+    if counted: L += ['"Characters not in the page\'s text" counts the Chinese, Japanese and Korean characters of the AI\'s reading that the finished page doesn\'t hold: '
+                      'a line the OCR has no line for, or characters that would have replaced something other than Chinese, Japanese or Korean. They are not attached.', '']
+    L += ['| Page | Lines matched | OCR words changed | ' + ('Characters not in the page\'s text | ' if counted else '') + 'Examples (OCR → reading) |', '|---|---:|---:|' + ('---|' if counted else '') + '---|']
     L += [f'| {pg(x["page"])} | ' + (f'{x.get("matched", 0)} of {x.get("lines", 0)}' + (' (draft for a person: not attached)' if x.get('draft') else
                                                                              ' (draft approved by a reader on the OCR approval: attached as spoken text)' if x.get('checked_draft') else ''))
-          + f' | {x.get("changed", 0)} | ' + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in prd_cjk]
+          + f' | {x.get("changed", 0)} | ' + (not_placed(x) + ' | ' if counted else '') + ', '.join(f'{excerpt(a)} → {excerpt(b)}' for a, b in (x.get('changes') or [])[:6]) + ' |' for x in prd_cjk]
     L.append('')
 if ocx_on:                                             # #210: each page a person corrected, and what changed
     n += 1

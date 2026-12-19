@@ -124,6 +124,17 @@ def cjk_drafts(rec):
             for x in ap if isinstance(x, dict) and x.get('kind') == 'cjk' and (x.get('draft') or x.get('checked_draft'))
             and isinstance(x.get('page'), int) and text.get(x['page'])]
 
+def cjk_unplaced(rec):
+    """#227: the CJK pages whose AI reading was attached only in part: [{page, reading, chars, of, lines: [{n, line, chars}]}], to
+    look at beside the page image. Information only: these pages are no drafts (cjk_drafts), and check() lets none of them be
+    approved. Empty for a record made before the characters were counted."""
+    ap = (((rec or {}).get('apply') or {}).get('page_readings')) or []
+    text = {x.get('page'): x.get('text') for x in ((rec or {}).get('workorder') or {}).get('page_readings') or []
+            if isinstance(x, dict) and x.get('kind') == 'cjk'}
+    return [{'page': x['page'], 'reading': text[x['page']], 'chars': x['unplaced'], 'of': x.get('reading_chars'), 'lines': x.get('unplaced_lines') or []}
+            for x in ap if isinstance(x, dict) and x.get('kind') == 'cjk' and x.get('unplaced') and not x.get('draft') and not x.get('checked_draft')
+            and isinstance(x.get('page'), int) and text.get(x['page'])]
+
 def cjk_checked(intake):
     """The draft pages the current OCR verdict approves (reviewed by someone who said what they read), for apply.py
     (APPLY_CJK_CHECKED, review/sessions.py reapply). Any other verdict approves none."""
@@ -539,6 +550,7 @@ def section(R, digest=None, wo=None):
             'check': to_check(R, intake), 'languages': languages(intake, listed_pages(intake)), 'lang': lang, 'lang_why': lang_why,
             'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
             'cjk_drafts': cjk_drafts(rec),                # #119 4b: shown beside their page images, approved with "I read …"
+            'cjk_unplaced': cjk_unplaced(rec),            # #227: readings attached in part, to look at: no approval
             'marks': marks,                               # #71: the estimate, and links to its pages
             'snapshots': snaps, 'finished': rec is not None, 'ship': ship_line(rec), 'verdicts': list(VERDICTS),
             'limits': {'reviewer': WHO_MAX, 'reason': REASON_MAX, 'to': TO_MAX, 'text': TEXT_MAX}}

@@ -59,6 +59,22 @@ the measurements behind it showed.
      reading's lines are spread over the OCR's lines in order, each OCR line's first word carrying its share and the
      line's other words a single space.
    - A verdict recorded after Finish is attached by the next Review Again and Finish.
+8. **Parts of a reading that were not placed are counted and listed** (#227, `cjkocr.unplaced`). A page can pass step 5 and
+   still lose part of its reading: a line the OCR has no line for, characters a word kept out (step 3: "首都3" read "首部"), or
+   the second half of a line the AI broke in two. Lines of plain English can also match by chance, so that nothing of the
+   reading is attached.
+   - Each page's entry in `apply.page_readings` says how many Chinese, Japanese and Korean characters the reading holds
+     (`reading_chars`), how many of them the finished page's text doesn't hold (`unplaced`), and in which lines
+     (`unplaced_lines`: the line's number from 0, the line, its missing characters; at most 200 lines). A record made before this has none of
+     these keys: its pages were not counted.
+   - Each line of the reading is compared with the OCR line it was matched to, so a character that stands somewhere else on
+     the page doesn't hide its loss. Text that is on the page in another line, or hidden as decoration (a running head),
+     isn't counted as missing.
+   - review.md names the pages and counts in the "CJK page readings" row, in the page table and as a deferral ("Characters of AI
+     readings not placed"). The review page shows each such reading beside its page image.
+   - This is for information. The count changes nothing in the PDF, such a page is no draft, and there is nothing to tick: an
+     approval of the OCR text doesn't attach the missing part. A reviewer who reads the language compares the reading with the
+     page. A missing character isn't always an error in the PDF: where the OCR was right and the AI wrong, the OCR's text is what stays.
 
 The page image never changes, and nothing is read without the step's own estimate and limit (`PAGE_READS_MAX_USD`) and
 the PDF's (`BOOK_MAX_USD`). `PAGE_READS=off` turns the step off for Hawaiian and CJK pages alike.
