@@ -1342,3 +1342,34 @@ def test_the_reports_details_links_say_their_section_in_words():
     """#203: review.html's "§3 Details" link reads "Details in Section 3" (review.md keeps its own § links)."""
     rh = src('report_html.py')
     assert '''f'>Details{" in Section " + hn.group(1) if hn else ""}<span class="vh">''' in rh and '"§" + hn.group(1)' not in rh
+
+# ------------------------------------------------------------------ #227: OCR words replaced after the approval was given
+def late_run(tmp_path, **verdict):
+    R = tmp_path / 'r'; (R / '_intake').mkdir(parents=True, exist_ok=True); v = {'verdict': 'approved', 'reviewer': 'Kim', 'date': '2026-12-19', 'reason': 'read', 'recorded': '2026-12-19T10:00:00', **verdict}
+    (R / '_intake/intake.json').write_text(json.dumps({'status': 'done', 'ocr': {'pages_with_ocr_text': [3, 5]}, 'review': {'ocr_text_approved': v}})); return R
+
+def test_the_panel_knows_the_words_replaced_after_an_approval(tmp_path):
+    """Only how many and where: the sentence is in the approval's own line of the report, so it is never said twice."""
+    from lib import glance
+    late = {'n': 12, 'pages': [3, 5]}; R = late_run(tmp_path, replaced_since=late); st = runs.ocr_state(str(R)); said = glance.ocr_replaced_notice(json.loads((R / '_intake/intake.json').read_text()))
+    assert st == {'needed': True, 'verdict': 'approved', 'recorded': '2026-12-19T10:00:00', 'replaced': late} and '12 OCR words were replaced since' in said['text'] and 'replaced since' not in json.dumps(st)
+    for v in ({}, {'replaced_since': None}, {'replaced_since': {'n': 0, 'pages': []}}, {'replaced_since': late, 'verdict': 'not approved'}): assert runs.ocr_state(str(late_run(tmp_path, **v)))['replaced'] is None, v
+
+def test_the_link_to_the_replaced_words_opens_the_list():
+    """A plain link from the run page would lead nowhere while no review page is open, so the button opens one, and both end at the list itself."""
+    from test_dates import js_runner
+    run = js_runner()
+    if run is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
+    js = src('webapp/panel.js'); assert "location.assign(lr.url + wantPart)" in js and "wantPart = b.dataset.part || ''" in js and 'id="ocr-replaced"' in src('review/page.html')
+    part = js[js.index("const REPLACED = "):js.index("let quiet = true") if js.index("let quiet = true") > js.index("const REPLACED = ") else js.index('\n', js.index('const replacedLink = '))]
+    acts = js[js.index('function actions(s) {'):js.index('// #203: Bring Back sits')]; card = js[js.index('function jobCard(j) {'):js.index('function details(j) {')]
+    code = ("var say = typeof console !== 'undefined' && console.log ? console.log.bind(console) : print; const esc = x => String(x).replace(/\"/g, '&quot;'), tc = x => x, cap = x => x, sn = x => x, person = j => true, spins = j => false, jobWords = j => '', details = j => ''; let st = {};\n"
+            + part + '\n' + acts + card + '''
+      const out = [], late = {n: 12, pages: [3, 5]}, of = r => ({jobs: [], ocr: {needed: true, verdict: 'approved', replaced: r}});
+      for (const r of [late, null, undefined]) { st = of(r); out.push(actions(st)); for (const kind of ['ocr', 'review']) out.push(jobCard({id: 'j', kind: kind, status: 'running', url: 'http://localhost:8766/', steps: []})); }
+      say(JSON.stringify(out));''')
+    r = subprocess.run(run + [code], capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout.strip().splitlines()[-1]); words = 'See the Replaced OCR Words'
+    assert out[0].count(words) == 1 and 'id="pp-ocr-replaced" data-act="ocr" data-part="#ocr-replaced"' in out[0] and '12' not in out[0]
+    assert all(x.count('href="http://localhost:8766/#ocr-replaced"') == 1 == x.count(words) and 'href="http://localhost:8766/">' in x for x in out[1:3])
+    assert not any('eplaced' in x for x in out[3:]) and all('Review OCR Text' in out[i] for i in (0, 3, 6))

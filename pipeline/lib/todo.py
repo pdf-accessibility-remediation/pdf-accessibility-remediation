@@ -36,7 +36,7 @@ def split(text):
         depth += {'(': 1, ')': -1}.get(text[j], 0)
         if depth == 0:
             rest = text[j + 1:].lstrip('; ').strip()
-            return text[:i], text[i + 2:j] + ('; ' + rest if rest else '')
+            return text[:i], text[i + 2:j] + (rest if rest.startswith('.') else '; ' + rest if rest else '')      # a new sentence after them stays one
     return text[:i], text[i + 2:]                       # no closing parenthesis: the rest as written
 
 def key_of(s, record):

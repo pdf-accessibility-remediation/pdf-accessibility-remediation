@@ -214,6 +214,9 @@ let quiet = true, wantAt = 0, land = null;
 // page was loaded after the verdict was written, so its report already has it)
 let want = q.get('after') === 'finish' ? 'result' : q.get('after') === 'ocr' ? 'ocr' : q.get('opening') ? 'review' : null;
 if (want === 'review') wantAt = Date.now();                    // Review again from a previous result's bar
+let wantPart = '';                                            // #227: the part of the review page to open at (review/page.html ids)
+const REPLACED = '#ocr-replaced';                             // its list of OCR words that the AI's readings replaced
+const replacedLink = j => st.ocr && st.ocr.replaced ? '<a class="pp-btn" id="pp-open-replaced" href="' + esc(j.url + REPLACED) + '">See the Replaced OCR Words</a>' : '';
 let st = null, setup = null, primed = false, offline = false, failing = false, timer = null, newResult = false;
 const SHOWN = box.dataset.current || null;                     // the session whose result this page shows (set when served)
 const WAITING = box.dataset.waiting === '1';                   // served before the first review (REVIEW=1): no result yet
@@ -265,10 +268,10 @@ function jobCard(j) {                                           // heading: the 
   if (steps.length) h += '<ol class="pp-steps">' + steps.map(s => '<li' + (s.state === 'running' && j.status === 'running' ? ' aria-current="step"' : '') + '>' +
     esc(cap(s.words)) + (s.state === 'done' ? ': done' + (s.time ? ', ' + esc(s.time) : '') : j.status === 'running' ? '' : ': did not finish') + '</li>').join('') + '</ol>';
   if (j.kind === 'review' && j.status === 'running' && !j.past_finish && j.url)
-    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the Review Page</a>' +
+    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the Review Page</a>' + replacedLink(j) +
          '<button type="button" id="pp-stop" data-act="stop">' + (j.first ? 'Stop Reviewing (your choices are saved)' : 'Stop Reviewing (the session stays open)') + '</button></div>';
   if (j.kind === 'ocr' && j.status === 'running' && j.url)
-    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the OCR Text Review Page</a>' +
+    h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-open" href="' + esc(j.url) + '">Open the OCR Text Review Page</a>' + replacedLink(j) +
          '<button type="button" id="pp-stop" data-act="stop">Close Without a Verdict</button></div>';
   if (j.child_url) h += '<div class="pp-row"><a class="pp-btn pp-primary" href="' + esc(j.child_url) + '">Open the Edited Run</a></div>';
   if (j.reason) h += '<p><b>Why:</b> ' + esc(j.reason) + '</p>' + details(j);   // U4: the exit code and the log only folded
@@ -328,7 +331,8 @@ function actions(s) {
   h += '</div>';
   if (s.ocr && s.ocr.needed)                                     // the OCR text verdict, on its own (no work-order session)
     h += '<div class="pp-row"><button type="button" id="pp-ocr" data-act="ocr">Review OCR Text</button>' +
-         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + '</span></div>';
+         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed')) + '</span>' +
+         (s.ocr.replaced ? '<button type="button" id="pp-ocr-replaced" data-act="ocr" data-part="' + REPLACED + '">See the Replaced OCR Words</button>' : '') + '</div>';      // #227: opens the same page, at the list
   if (!s.pinned && !noReview) h += '<p class="pp-note">"Review Again" first checks this run again (free, a minute or more).</p>';
   return h;
 }
@@ -1394,7 +1398,7 @@ box.addEventListener('click', async e => {
     if (act === 'apply') { [s, r] = await api(API + '/apply', {}); }
     else if (act === 'ocr') {
       [s, r] = await api(API + '/ocr', {});
-      if (s === 202) { want = 'review'; wantAt = Date.now(); }  // goes to the OCR page when it is up, as Review again does
+      if (s === 202) { want = 'review'; wantAt = Date.now(); wantPart = b.dataset.part || ''; }  // goes to the OCR page when it is up, as Review again does
     }
     else {
       const body = { from: b.dataset.from || null };
@@ -1403,7 +1407,7 @@ box.addEventListener('click', async e => {
         body.discard_open = true;
       }
       [s, r] = await api(API + '/review', body);
-      if (s === 202) { want = 'review'; wantAt = Date.now(); }
+      if (s === 202) { want = 'review'; wantAt = Date.now(); wantPart = ''; }
     }
     if (s !== 202) return msg(r.error || 'The app refused this', false, true);
     quiet = true;                                                // set after this click's own keydown/pointerdown
@@ -1500,7 +1504,7 @@ function followUp(s) {
   const lr = s.live_review;
   if (want === 'review' && lr && lr.url && !lr.past_finish) {
     want = null;
-    if (quiet && Date.now() - wantAt < 30000) { location.assign(lr.url); return; }   // right after the person's Review again
+    if (quiet && Date.now() - wantAt < 30000) { location.assign(lr.url + wantPart); return; }   // right after the person's Review again
     live('The review page is ready: "Open the Review Page".');
   }
   if (want === 'result') {                                     // the page the person's Finish opened: focus its job's heading

@@ -1111,14 +1111,15 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
                        what='Get the run ready (a free check), then ' + what[0].lower() + what[1:])
 
 def ocr_state(R):
-    """{needed, verdict, recorded} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run
-    page that its report is older than the verdict. None when the run has no intake."""
+    """{needed, verdict, recorded, replaced} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run
+    page that its report is older than the verdict. None when the run has no intake. replaced (#227): the OCR words replaced after
+    the approval was given, {n, pages}, or None. The report says it in the approval's own line, so the panel only links to the list."""
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     if not intake: return None
-    from review import ocr as O
-    v = (intake.get('review') or {}).get('ocr_text_approved')
+    from lib import glance; from review import ocr as O
+    v = (intake.get('review') or {}).get('ocr_text_approved'); late = glance.ocr_replaced_notice(intake)
     return {'needed': O.needed(intake), 'verdict': v.get('verdict') if isinstance(v, dict) else None,
-            'recorded': v.get('recorded') if isinstance(v, dict) else None}
+            'recorded': v.get('recorded') if isinstance(v, dict) else None, 'replaced': late and {'n': late['n'], 'pages': late['pages']}}
 
 def start_ocr(s, run, R, port, app_pid=None):
     """Queue Review OCR Text: the OCR-only page (review_ocr.py --serve), which waits on a person, so it is not counted in

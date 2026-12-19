@@ -27,6 +27,7 @@ def test_the_value_and_its_reason_without_the_outer_parentheses():
     assert T.split('Not Approved (65 decisions not reviewed; the AI left 2 (two) open)') == ('Not Approved', '65 decisions not reviewed; the AI left 2 (two) open')
     assert T.split('Approved') == ('Approved', '')
     assert T.split('Not Reviewed (OCR text on PDF 3); corrections waiting') == ('Not Reviewed', 'OCR text on PDF 3; corrections waiting')
+    assert T.split('Approved (Kim on December 19, 2026). 2 words were replaced since.') == ('Approved', 'Kim on December 19, 2026. 2 words were replaced since.')
 
 @pytest.mark.parametrize('ship, record, key, words', [
     ({'wo': 'Not Approved (Session 2 is finished but not applied)'}, {'review': {'pending': {'status': 'finished', 'session': 2}}},
