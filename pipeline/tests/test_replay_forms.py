@@ -3,7 +3,7 @@ known by what it says it is; an error, a damaged file and one that could be two 
 
     python -m pytest tests/test_replay_forms.py -q
 """
-import json
+import html, json
 import pytest
 from lib import replies as R
 from test_figure_requests_run import book, decide, env, run_api, small_audit   # noqa: F401  (book is a fixture)
@@ -47,6 +47,14 @@ def test_the_call_a_work_order_names():
     assert c == {'cost_usd': None, 'model': 'maker/model-2', 'prompt_file': 'workorder_v17.md', 'prompt_sha256': '0123456789abcdef', 'date': None}
     for x in (None, '', 7, 'Kim', 'no AI call: a person decides', 'maker/model via OpenRouter'): assert not R.named_call(x)
 
+@pytest.mark.parametrize('src, named', [
+    ({'file': 'x.pdf', 'sha256': PDF}, True), ({'sha256': PDF}, True), (None, False), ({}, False), ({'file': 'x.pdf'}, False), ({'file': 'x.pdf', 'sha256': None}, False), ('x.pdf', False), ([PDF], False),
+    ({'file': 'x.pdf', 'sha256': PDF, 'named_by_saved_file': False}, False)])                         # the last: filled in by an earlier run, which had nothing to check
+def test_whether_a_work_order_names_its_pdf(src, named):
+    o = {**ORDER, 'source': src}; assert R.read(json.dumps(o), PDF)[1] == 'work order' and R.names_pdf(o) is named
+def test_a_filled_in_pdf_is_still_refused_for_another_one():
+    with pytest.raises(ValueError, match='another PDF'): R.read(json.dumps({**ORDER, 'source': {'sha256': 'b' * 64, 'named_by_saved_file': False}}), PDF)
+
 # ---- through decide.py: the same decisions, checks and record whatever the form
 @pytest.fixture(scope='module')
 def small(book, tmp_path_factory): t = tmp_path_factory.mktemp('small'); return small_audit(book, t, 3), [f['obj'] for f in book[2]['figures'][:3]], book[2]['source']['sha256']
@@ -62,7 +70,7 @@ def test_one_order_in_three_forms_gives_the_same_decisions(small, tmp_path):
     for name, text in (('text', fenced(json.dumps(order))), ('response', envelope(fenced(json.dumps(order)))), ('order', json.dumps(order, indent=2))):
         D = tmp_path / name; r = use(A, D, text, meta=meta); assert r.returncode == 0, r.stderr + r.stdout; got[name] = (load(D / 'workorder.json'), load(D / 'validation.json')); run = load(D / 'run.json'); assert ('saved_form' in run) == (name == 'order')
         assert run['original_call'] == meta['original_call'] and run['model'] == 'maker/model' and not (run.get('usage') or {}).get('cost_usd')
-    assert got['text'] == got['response'] == got['order']; wo, val = got['order']
+    assert got['order'][0]['source'].pop('named_by_saved_file') is False and got['text'] == got['response'] == got['order']; wo, val = got['order']      # the same decisions; only the plain order says that it named no PDF
     assert len(wo['alt']) == 3 and 'invented_key' not in wo and len(val['dropped']) == 2 and wo['decided_by'].startswith('maker/model via OpenRouter · prompt workorder_v17.md')            # checked like any reply
 
 def test_a_run_folders_own_work_order_keeps_who_decided_it(small, tmp_path):
@@ -72,6 +80,16 @@ def test_a_run_folders_own_work_order_keeps_who_decided_it(small, tmp_path):
     wo, val, run = load(D / 'workorder.json'), load(D / 'validation.json'), load(D / 'run.json'); assert wo['decided_by'] == by and run['original_call']['model'] == 'maker/model' and run['original_call']['cost_usd'] is None
     assert 'page_readings' not in wo and 'language_parts' not in wo and {x['where'] for x in val['dropped']} >= {'page_readings', 'language_parts'}      # said, not silent
     r = decide(A, D, '--response-file', D / 'response.json'); assert r.returncode == 0 and load(D / 'workorder.json') == wo and load(D / 'run.json')['saved_form'] == 'work order'              # a later step failed: read again
+    assert run['saved_source'] == load(D / 'run.json')['saved_source'] == 'this PDF' and wo['source'] == {'file': load(A / 'digest.json')['source']['file'], 'sha256': sha}
+
+def test_a_source_that_was_never_named_stays_unknown(small, tmp_path):
+    """Read again after a later step failed, and used as a saved file in a further run: filling the PDF in doesn't make it checked."""
+    A, _, sha = small; D = tmp_path / 'r'; r = use(A, D, json.dumps({**ORDER, 'alt': []})); assert r.returncode == 0, r.stderr
+    wo = load(D / 'workorder.json'); assert load(D / 'run.json')['saved_source'] == 'not named' and wo['source']['sha256'] == sha and wo['source']['named_by_saved_file'] is False
+    r = decide(A, D, '--response-file', D / 'response.json'); assert r.returncode == 0 and load(D / 'run.json')['saved_source'] == 'not named' and load(D / 'workorder.json') == wo
+    E = tmp_path / 's'; r = use(A, E, json.dumps(wo)); assert r.returncode == 0 and load(E / 'run.json')['saved_source'] == 'not named' and load(E / 'workorder.json')['source'] == wo['source']
+    F = tmp_path / 't'; r = use(A, F, json.dumps({**ORDER, 'source': {'sha256': 'b' * 64}})); assert r.returncode == 1 and 'another PDF' in r.stderr and not (F / 'workorder.json').exists()
+    G = tmp_path / 'u'; r = use(A, G, fenced(json.dumps({**ORDER, 'alt': []}))); assert r.returncode == 0 and 'saved_source' not in load(G / 'run.json')                     # the AI's own text never names one
 
 @pytest.mark.parametrize('by', [None, 'written by hand for a test'])
 def test_an_order_without_its_call_never_gets_todays_model(small, tmp_path, by):
@@ -91,3 +109,8 @@ def test_a_plain_order_runs_to_the_end_without_a_request(book, tmp_path):
     r = run_api(src, tmp_path / 'run', REPLY=f, AUTO=1, LANG_TAGS='off', PAGE_READS='off'); assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
     rec = load(next(tmp_path.rglob('record.json'))); review = next(tmp_path.rglob('review.md')).read_text(encoding='utf-8')
     assert rec['run']['saved_form'] == 'work order' and not rec.get('cost_total_usd') and 'model not recorded' in review and 'prompt not recorded' in review and 'A small block.' in json.dumps(rec['workorder'])
+    assert rec['run']['saved_source'] == 'not named' and rec['workorder']['source']['named_by_saved_file'] is False and "doesn't say which PDF it was made for" in review and "doesn't say which PDF it was made for" in html.unescape(next(tmp_path.rglob('review.html')).read_text(encoding='utf-8'))
+    g = tmp_path / 'again.json'; g.write_text(rec['raw_reply'], encoding='utf-8'); r = run_api(src, tmp_path / 'run2', REPLY=g, AUTO=1, LANG_TAGS='off', PAGE_READS='off'); assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]      # a replay of that run
+    assert load(next((tmp_path / 'run2').rglob('record.json')))['run']['saved_source'] == 'not named'
+    f.write_text(json.dumps({**json.loads(f.read_text()), 'source': d['source']})); r = run_api(src, tmp_path / 'run3', REPLY=f, AUTO=1, LANG_TAGS='off', PAGE_READS='off'); assert r.returncode == 0, (r.stdout + r.stderr)[-3000:]
+    rec = load(next((tmp_path / 'run3').rglob('record.json'))); assert rec['run']['saved_source'] == 'this PDF' and 'named_by_saved_file' not in rec['workorder']['source'] and "doesn't say which PDF" not in next((tmp_path / 'run3').rglob('review.md')).read_text(encoding='utf-8')

@@ -62,38 +62,52 @@ def han_only(intake):
     return named if any(v['han'] for v in all_) and not any(v['kana'] or v['hangul'] for v in all_) else None
 
 SOME = 3      # kana or Hangul on one page before they speak against a language: on 45 counted pages (2026-12-18) a single one came up three times, as misread print can give, and the next count was 4
+TOTAL, SPREAD = 6, 4      # on pages that each hold fewer: at least 6 in all, and one for every 4 pages counted. Misread print gave about one for every 15 pages, so a long PDF's strays don't add up to a note
 SCRIPTS = {'kana': ('jpn', 'Japanese kana'), 'hangul': ('kor', 'Korean Hangul')}
+NAMES_OF = {'chi': 'Chinese', 'jpn': 'Japanese', 'kor': 'Korean'}
+def families(lang):
+    """{'chi', 'jpn', 'kor', 'eng', …}: every language of an OCR choice, whatever its form ("chi_tra+jpn_vert+eng")."""
+    return {x.split('_')[0] for x in str(lang or '').split('+') if x}
 def chosen(lang):
-    """The Chinese or Japanese in an OCR language, as words ("Japanese", "Chinese and Japanese"), or ''."""
-    ls = str(lang or '').split('+'); return _and([n for n, on in (('Chinese', any(x.startswith('chi_') for x in ls)), ('Japanese', any(x.split('_')[0] == 'jpn' for x in ls))) if on])
+    """The Chinese, Japanese and Korean in an OCR language, as words ("Japanese", "Chinese and Japanese"), or ''."""
+    return _and([n for k, n in NAMES_OF.items() if k in families(lang)])
+def uncovered(lang):
+    """The scripts that the languages chosen don't cover, taken together: a script that one of them covers is never in it. Only with Chinese or Japanese among them."""
+    ls = families(lang); return [k for k, (covers, _) in SCRIPTS.items() if covers not in ls] if ls & {'chi', 'jpn'} else []
+def needs_kana(lang): return 'jpn' in families(lang) and not families(lang) & {'chi', 'kor'}      # Han characters alone fit Chinese and Korean
 def stopped_counts(intake):
     """{page: {'han', 'kana', 'hangul'}} of the pages intake's stop named: pages without text to be read by OCR, else pages whose OCR text lacks characters."""
     c = _dict(intake.get('cjk_probe')); layer = _dict(_dict(intake.get('ocr_layer_test')).get('cjk_on_images'))
     return {int(p): _dict(v) for p, v in _dict((c if c.get('cjk_pages') else layer).get('script_counts')).items() if str(p).isdigit()}
+def enough(ns):
+    """[page]: where one script's characters count, from {page: number}, each page once. A page with SOME of them counts alone. Pages with fewer count together, when they hold enough in all."""
+    ns = {p: n for p, n in ns.items() if isinstance(n, int)}; few = {p: n for p, n in ns.items() if n < SOME}; n = sum(few.values())
+    return sorted([p for p in ns if p not in few] + [p for p, x in few.items() if x and n >= max(TOTAL, len(few) / SPREAD)])
 def against(counts, lang):
     """{'kana': [page], 'hangul': [page]}: characters on the page images that the Chinese or Japanese chosen does not cover. counts: {page: counts}. Only real numbers count: an older record gives nothing."""
-    ls = {x.split('_')[0] for x in str(lang or '').split('+')}; out = {}
-    for k, (covers, _) in SCRIPTS.items() if ls & {'chi', 'jpn'} else ():
-        ps = [p for p, v in sorted(counts.items()) if isinstance(v.get(k), int) and v[k] >= SOME]
-        if ps and covers not in ls: out[k] = ps
-    return out
+    return {k: ps for k in uncovered(lang) for ps in [enough({p: v.get(k) for p, v in counts.items()})] if ps}
 
 NO_FIT = 'The language chosen for the reading may not fit the page, or its print may be hard to read'
 def _covered(intake):
-    """{page: {'kana' | 'hangul': count}}: after OCR, characters seen on a page's image that the Chinese or Japanese chosen does not cover, and that the page's new text does not hold in that number."""
-    r = _dict(intake.get('reread')); new = _dict(r.get('scripts')); again = set(_ints(r.get('read'))); out = {}
+    """{page: {'kana' | 'hangul': count}}: after OCR, characters seen on a page's image that the Chinese or Japanese chosen does not cover, and that the page's new text does not hold in that number.
+    Each page comes from one count: pages read again, or pages without text."""
+    r = _dict(intake.get('reread')); new = _dict(r.get('scripts')); again = set(_ints(r.get('read'))); seen = {k: {} for k in SCRIPTS}
     layer = {**_dict(_dict(_dict(intake.get('ocr_layer_test')).get('cjk_on_images')).get('script_counts')), **_dict(r.get('saw'))}
     for counts, lang, mine in ((layer, r.get('language'), lambda p: p in again),
                                (_dict(_dict(intake.get('cjk_probe')).get('script_counts')), _dict(intake.get('settings')).get('OCR_LANG'), lambda p: p not in again)):
-        counts = {int(p): _dict(v) for p, v in counts.items() if str(p).isdigit() and mine(int(p))}
-        for k, ps in against(counts, lang).items():
-            for p in ps:
-                have = _dict(new.get(str(p))).get(k) if p in again else None
-                if not isinstance(have, int) or have < counts[p][k]: out.setdefault(p, {})[k] = counts[p][k]
-    return out
+        for p, v in ((int(p), _dict(v)) for p, v in counts.items() if str(p).isdigit() and mine(int(p))):
+            for k in uncovered(lang):
+                n, have = v.get(k), _dict(new.get(str(p))).get(k) if p in again else None
+                if isinstance(n, int): seen[k][p] = 0 if isinstance(have, int) and have >= n else n
+    out = {}
+    for k, ns in seen.items():
+        for p in enough(ns): out.setdefault(p, {})[k] = ns[p]
+    return {p: out[p] for p in sorted(out)}
 def _covered_words(intake, p, found):
     r = _dict(intake.get('reread')); lang = chosen(r.get('language') if p in _ints(r.get('read')) else _dict(intake.get('settings')).get('OCR_LANG'))
-    return f'It was read as {lang}, and the check read {_and(f"{n:,} {SCRIPTS[k][1]}" for k, n in found.items())} on the page image. The new text may lack or misread them. They can also be a quotation, or misread print'
+    few = [(k, [v[k] for v in _covered(intake).values() if 0 < v.get(k, 0) < SOME]) for k, n in found.items() if n < SOME]      # why so few on this page count at all
+    return f'It was read as {lang}, and the check read {_and(f"{n:,} {SCRIPTS[k][1]}" for k, n in found.items())} on the page image' + (f' ({_and(f"{sum(ns):,} {SCRIPTS[k][1]} on {len(ns):,} such pages" for k, ns in few)})' if few else '') + \
+        '. The new text may lack or misread them. They can also be a quotation, or misread print'
 def language(intake):
     """{page: words}: pages whose characters speak against the language chosen, after they were read by OCR. Only pages the check looked at. It never says which language is right."""
     new, seen = _again(intake), _covered(intake)
@@ -104,7 +118,7 @@ def _again(intake):
     for p in _ints([*(c.get('pages') or []), *(p for p, why in _dict(r.get('proposed')).items() if why == 'named by the check')]):      # chosen pages: the stop's own list is gone by then
         v, x = _dict(new.get(str(p))), _dict(nr.get(str(p)))
         if x.get('written') == 0 and x.get('seen'): out[p] = NO_FIT
-        elif 'jpn' in str(r.get('language') or '').split('+') and v.get('kana') == 0 and v.get('han'):
+        elif needs_kana(r.get('language')) and v.get('kana') == 0 and v.get('han'):
             k = _dict(saw.get(str(p))).get('kana')
             out[p] = f'It was read as Japanese, and the new text holds {n_of(v["han"], "Han character")} (used in Chinese and Japanese) and no Japanese kana' + (f', where the check read {k:,} kana' if k else '') + \
                 '. Japanese text usually has kana. A list of names may have none'

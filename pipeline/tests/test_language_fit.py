@@ -68,8 +68,8 @@ def mark(R, counts):
 
 def test_a_runs_question_carries_it_and_every_answer_is_still_taken(setup, monkeypatch):
     s, R = one_run(setup, monkeypatch); assert 'unsure' not in LG.question(s, str(R))                        # a stop from before the counts
-    mark(R, {5: HAN, 9: KANA}); assert list(LG.question(s, str(R))['unsure']) == ['chi']; mark(R, {5: HAN, 9: HAN}); q = LG.question(s, str(R))
-    assert list(q['unsure']) == ['jpn'] and 'page' in q['unsure']['jpn']; assert q['suggested'] is None and [c[0] for c in q['choices']][0] == LG.KEEP      # nothing chosen, nothing taken away
+    mark(R, {5: HAN, 9: KANA}); u = LG.question(s, str(R))['unsure']; assert set(u) == {'chi_tra+eng', 'chi_sim+eng'} & set(c[0] for c in LG.question(s, str(R))['choices']) and u; mark(R, {5: HAN, 9: HAN}); q = LG.question(s, str(R))
+    assert q['unsure'] and set(q['unsure']) == {c[0] for c in q['choices'] if 'jpn' in c[0]} and all('page' in x for x in q['unsure'].values()); assert q['suggested'] is None and [c[0] for c in q['choices']][0] == LG.KEEP      # nothing chosen, nothing taken away
     a = NR.answer_language(s, 'bk/First', str(R), 'jpn+eng', '', True, {'scope': 'pages', 'pages': '5, 9'}); assert a['env_set']['OCR_LANG'] == 'jpn+eng'
 
 def test_a_batch_row_carries_it_and_use_for_all_names_the_pdfs(setup, monkeypatch):
@@ -144,7 +144,7 @@ image_stop = lambda counts, **kw: {'status': 'stopped', 'cjk_probe': {'langs': P
     ({5: KANA, 9: HANGUL}, {'chi': ['kana and Korean Hangul', 'PDF 5 and 9'], 'jpn': ['Hangul', 'PDF 9']}), ({5: MIXED}, {'chi': ['kana and Korean Hangul', 'PDF 5'], 'jpn': ['Hangul', 'PDF 5']}),
     ({5: STRAY, 9: STRAY}, {}), ({5: NOTHING}, {}), ({5: {'han': 14}}, {}), ({5: None}, {}), ({}, {})])
 def test_what_speaks_against_each_language_before_ocr(make, counts, notes):
-    """One or two on a page can be misread print; they are never added up over the pages. An old record or one without counts says nothing."""
+    """One or two on a page can be misread print, and two such pages are too few to count together. An old record or one without counts says nothing."""
     n = LG.unsure(make({p: v for p, v in counts.items() if v is not None}, **({} if make is image_stop else {'named': sorted(counts) or [5]}))) or {}; assert set(n) == set(notes), n
     for k, words in notes.items():
         assert all(w in n[k].replace('pages', 'PDF').replace('page', 'PDF') for w in words), n[k]; assert not NOT_RIGHT.search(n[k]) and f'before you continue with {LG.FAMILY[k]}' in n[k], n[k]
@@ -161,9 +161,57 @@ def test_the_first_look_speaks_against_both():
     stray = LG.unsure(lj=look(*[page(p, 'Han') for p in range(1, 9)], page(9, 'Korean'))); assert stray is None                                                        # set aside by intake, and still enough to keep the other note away
     assert LG.unsure(lj={'evidence': {'scan_scripts': {'kana': 1}}}) is None and LG.unsure(lj={'evidence': None}) is None                                              # an older record
 
-def test_which_note_belongs_to_the_language_chosen():
-    n = {'jpn': 'J', 'chi': 'C'}; f = LG.speaks_against
-    assert [f(n, x) for x in ('jpn+eng', 'jpn_vert+jpn+eng', 'chi_tra+eng', 'chi_sim_vert+chi_sim+eng', 'kor+eng', 'eng', 'keep', '', None)] == ['J', 'J', 'C', 'C', '', '', '', '', ''] and f(None, 'jpn') == '' and f({'chi': 'C'}, 'jpn+eng') == ''
+SINGLE = ('chi_tra+eng', 'chi_sim_vert+chi_sim+eng', 'jpn+eng', 'jpn_vert+jpn+eng', 'kor+eng', 'eng')
+PAIRS = ('jpn+kor', 'kor+jpn_vert+eng', 'chi_tra+jpn+eng', 'jpn+chi_sim_vert', 'chi_tra+kor+eng', 'chi_tra+jpn+kor')
+@pytest.mark.parametrize('counts, against', [                            # the choices that get a note, and the characters it names. Every other choice gets none
+    (HAN, {'jpn+eng': 'no Japanese kana', 'jpn_vert+jpn+eng': 'no Japanese kana'}),
+    (KANA, {'chi_tra+eng': 'kana', 'chi_sim_vert+chi_sim+eng': 'kana', 'chi_tra+kor+eng': 'kana'}),
+    (HANGUL, {'chi_tra+eng': 'Hangul', 'chi_sim_vert+chi_sim+eng': 'Hangul', 'jpn+eng': 'Hangul', 'jpn_vert+jpn+eng': 'Hangul', 'chi_tra+jpn+eng': 'Hangul', 'jpn+chi_sim_vert': 'Hangul'}),
+    (MIXED, {'chi_tra+eng': 'kana and Korean Hangul', 'chi_sim_vert+chi_sim+eng': 'kana and Korean Hangul', 'jpn+eng': 'Hangul', 'jpn_vert+jpn+eng': 'Hangul', 'chi_tra+jpn+eng': 'Hangul', 'jpn+chi_sim_vert': 'Hangul', 'chi_tra+kor+eng': 'kana'}),
+    (STRAY, {}), (NOTHING, {})])
+def test_every_language_chosen_counts(counts, against):
+    """The same rule before OCR, after the pages were read again, and for pages without text: a script that one of the languages chosen covers gives no note."""
+    for make in (stop, image_stop):
+        n = LG.unsure(make({5: counts}), choices=SINGLE + PAIRS) or {}; assert set(n) == set(against)
+        for c, words in against.items(): assert words in n[c] and LG.speaks_against(n, c) == n[c] and ('Korean' in n[c].split('compare')[0].split('OCR in')[-1]) == ('kor' in c) and (words != 'kana' or 'Hangul' not in n[c]), n[c]
+        for c in (*set(SINGLE + PAIRS) - set(against), 'keep', '', None): assert LG.speaks_against(n, c) == ''
+    for c in SINGLE + PAIRS:
+        read = {'han': 12, 'kana': 0, 'hangul': 0} if counts is not NOTHING else NOTHING
+        f = I.language(again({5: read}, c, counts={5: counts})).get(5, ''); w = {**I.language({**image_stop({5: counts}), 'status': 'done', 'settings': {'OCR_LANG': c}})}.get(5, '')
+        for script, k in (('Japanese kana on', 'kana'), ('Korean Hangul on', 'hangul')): lost = counts[k] >= 3 and k in I.uncovered(c); assert (script in f.replace(' and ', ' on ')) == lost == (script in w.replace(' and ', ' on ')), (c, f, w)
+        assert ('no Japanese kana' in f) == (c in ('jpn+eng', 'jpn_vert+jpn+eng') and counts is not NOTHING)
+
+# ---- a few on each of many pages
+def weak(n, k='kana', pages_=range(1, 21)): return {p: {'han': 9, 'kana': 0, 'hangul': 0, k: n} for p in pages_}
+none = lambda ps: {p: {'han': 9, 'kana': 0, 'hangul': 0} for p in ps}
+@pytest.mark.parametrize('counts, pages_', [
+    (weak(2), range(1, 21)), (weak(1), range(1, 21)), (weak(1, pages_=range(1, 7)), range(1, 7)), (weak(2, pages_=[2, 7, 9]), [2, 7, 9]),        # 40, 20, 6 and 6 in all
+    (weak(1, pages_=range(1, 6)), []), (weak(2, pages_=[1, 2]), []),                                                                            # 5 and 4 in all: too few
+    ({**none(range(1, 101)), **weak(1, pages_=range(1, 8))}, []), ({**none(range(1, 101)), **weak(2, pages_=range(1, 21))}, range(1, 21)),            # 7 strays in 100 pages; 40 in 100
+    ({**none(range(1, 41)), **weak(1, pages_=range(1, 10))}, []), ({**none(range(1, 41)), **weak(1, pages_=range(1, 11))}, range(1, 11)),              # one for every 4 pages, just below and just there
+    ({30: KANA, **weak(1, pages_=[1, 2])}, [30]), ({30: KANA, **weak(2, pages_=[1, 2, 3])}, [1, 2, 3, 30])])                                   # a clear page never pulls strays along
+def test_a_few_on_each_of_many_pages(counts, pages_):
+    pages_ = list(pages_); assert I.enough({p: v['kana'] for p, v in counts.items()}) == pages_
+    for make in (stop, image_stop):
+        n = (LG.unsure(make(counts), choices=SINGLE + PAIRS) or {}); t = n.get('chi_tra+eng', ''); assert bool(t) == bool(pages_) and not any(n.get(c) for c in ('jpn+eng', 'chi_tra+jpn+eng', 'kor+eng', 'eng'))
+        assert ('a few on each page' in t) == (bool(pages_) and 30 not in pages_) and not NOT_RIGHT.search(t)
+    f = I.language(again({p: none([1])[1] for p in counts}, 'chi_tra+eng', counts=counts)); assert list(f) == pages_                              # after they were read again as Chinese
+    f2 = I.language({**image_stop(counts), 'status': 'done', 'settings': {'OCR_LANG': 'chi_tra+eng'}}); assert list(f2) == pages_                   # pages without text
+    if len(pages_) == 20 and counts[1]['kana'] == 2: assert '2 Japanese kana on the page image (40 Japanese kana on 20 such pages)' in f[1] == f2[1] and 'on PDF 1-20, a few on each page' in t
+
+def test_no_character_is_counted_twice():
+    c = weak(1, pages_=range(1, 5)); both = {'status': 'stopped', **image_stop(c), **stop(c)}; assert LG.unsure(both, choices=('chi_tra+eng',)) is None                # the same 4 pages in both checks: 4, not 8
+    it = again({p: none([1])[1] for p in c}, 'chi_tra+eng', counts=c); it.update(cjk_probe=image_stop(c)['cjk_probe'], settings={'OCR_LANG': 'chi_tra+eng'}); it['reread']['saw'] = {str(p): v for p, v in c.items()}; assert I.language(it) == {}
+    it = again({p: none([1])[1] for p in (1, 2, 3)}, 'chi_tra+eng', counts=weak(1, pages_=(1, 2, 3))); it.update(cjk_probe=image_stop(weak(1, pages_=(7, 8, 9)))['cjk_probe'], settings={'OCR_LANG': 'chi_tra+eng'})
+    assert list(I.language(it)) == [1, 2, 3, 7, 8, 9]; it['settings']['OCR_LANG'] = 'jpn+eng'; assert I.language(it) == {}                              # other pages do add up, when the language of both lacks the script
+
+def test_what_the_new_text_holds_is_not_missing():
+    kept = {**{p: {'han': 9, 'kana': 2, 'hangul': 0} for p in range(1, 18)}, **none([18, 19, 20])}
+    assert I.language(again(kept, 'chi_tra+eng', counts=weak(2))) != {} and list(I.language(again(kept, 'chi_tra+eng', counts=weak(2)))) == [18, 19, 20]; kept[18] = kept[1]; assert I.language(again(kept, 'chi_tra+eng', counts=weak(2))) == {}
+
+def test_an_odd_count_gives_nothing():
+    for x in (None, '2', 2.0, [], {}): assert I.against({p: {'kana': x} for p in range(1, 30)}, 'chi_tra') == {}
+    assert I.against({}, 'chi_tra') == {} and I.against({5: KANA}, None) == {} and I.chosen('chi_tra+jpn_vert+kor+eng') == 'Chinese, Japanese and Korean' and I.chosen('eng') == ''
 
 def test_after_ocr_what_the_language_does_not_cover():
     it = again({5: HAN, 9: HAN}, 'chi_tra+eng', counts={5: KANA, 9: HAN}); f = I.language(it); assert list(f) == [5] and '5 Japanese kana' in f[5] and 'read as Chinese' in f[5] and not NOT_RIGHT.search(f[5])
@@ -205,12 +253,12 @@ def test_the_note_comes_and_goes_with_the_choice(f):
     run = js_runner()
     if run is None: pytest.skip('no JavaScript engine (node or jsc) runs here')
     code = "var say = typeof console !== 'undefined' && console.log ? console.log.bind(console) : print; var P = {textContent: '', className: ''}; const $ = id => id === 'L-unsure' ? P : null; const esc = x => String(x).replace(/\"/g, '&quot;');\n" + part(f) + '''
-    var out = []; const q = {unsure: {jpn: 'N', chi: 'C'}}, sel = {id: 'L', dataset: {unsure: JSON.stringify(q.unsure)}, value: ''};
+    var out = []; const q = {unsure: {'jpn+eng': 'N', 'jpn_vert+jpn+eng': 'N', 'chi_tra+eng': 'C'}}, sel = {id: 'L', dataset: {unsure: JSON.stringify(q.unsure)}, value: ''};
     for (const v of ['', 'keep', 'chi_tra+eng', 'jpn+eng', 'kor+eng', 'jpn_vert+jpn+eng', 'keep']) { sel.value = v; unsureShow(sel); out.push(P.textContent + '|' + P.className); }
     out.push(unsureAttr({}, 'L') + unsurePart({}, 'L')); out.push(unsureAttr(q, 'L')); out.push(unsurePart(q, 'L')); unsureShow({id: 'X', dataset: {}, value: 'jpn'}); say(JSON.stringify(out));'''
     r = subprocess.run(run + [code], capture_output=True, text=True, timeout=30); assert r.returncode == 0, r.stderr
     off, on = '|', 'N|pp-warn-t'; out = json.loads(r.stdout.strip().splitlines()[-1]); assert out[:7] == [off, off, on.replace('N', 'C', 1), on, off, on, off] and out[7] == ''
-    assert out[8] == ' data-unsure="{&quot;jpn&quot;:&quot;N&quot;,&quot;chi&quot;:&quot;C&quot;}" aria-describedby="L-unsure"' and out[9] == '<p id="L-unsure" role="status"></p>'
+    assert out[8] == ' data-unsure="{&quot;jpn+eng&quot;:&quot;N&quot;,&quot;jpn_vert+jpn+eng&quot;:&quot;N&quot;,&quot;chi_tra+eng&quot;:&quot;C&quot;}" aria-describedby="L-unsure"' and out[9] == '<p id="L-unsure" role="status"></p>'
 
 # ---- the OCR Text section draws the same words, and "Ready to Ship?" asks for no more than before
 def test_the_ocr_section_repeats_it_and_the_gate_is_the_same(tmp_path):

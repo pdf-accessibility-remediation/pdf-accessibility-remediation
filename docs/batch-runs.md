@@ -154,6 +154,7 @@ The file given to `REPLY=` comes in one of three forms. Each is known by what it
 
 All three go through the same checks, and what doesn't fit the PDF is left out and listed. No request is made. For a plain work order:
 - **Who decided it** comes from a record beside the file, else from its own `decided_by`. With neither, `review.md` says that the model and the prompt are not recorded. Today's settings are never named in their place. `run.saved_form` is `work order`.
+- **The PDF it was made for** is checked when the file names one, in `source.sha256`: another PDF's work order is refused. A file that names none is accepted, since older ones don't, and is never treated as checked. `run.saved_source` is then `not named` (otherwise `this PDF`), `review.md` and the dashboard say it, and the run's own `workorder.json` carries `named_by_saved_file: false`, so using that file again gives the same result.
 - **Page readings and language tags** in it are left out and listed: later steps added them, and they have saved files of their own (`PAGES_REPLY=`, `LANG_REPLY=`).
 
 The run stops, with the reason and before anything is decided, when the file holds an error from OpenRouter, names neither `choices` nor a work order's `schema`, names both, gives a key twice, was made for another PDF, or holds a person's review decisions (use that run's `workorder.ai.json`).

@@ -405,7 +405,7 @@ record = {
 _oc = origin.of_record(record)
 if _oc and run.get('response_from') and not run.get('original_call'): run['original_call'] = _oc
 record['ai_call'] = origin.summary(record)
-from lib import replay
+from lib import replay, replies
 rp = replay.plan(R) if prev is None else prev.get('replay') or {}          # how the saved answers were used (a replay only)
 if prev is None:
     record['saved_steps'] = replay.seal(record, A, rp)
@@ -952,6 +952,7 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
      + (f' · the AI\'s check of the scanned pages\' language (before OCR): ${cost_ocr_lang:.3f}'
         + (' (in the AI cost above)' if not run.get('response_from') and not run.get('no_model') and ai.get('cost_usd') is not None else '') if cost_ocr_lang else ''), '',
      *([' '.join(replay.words(rp)), ''] if replay.words(rp) else []),     # REPLAY_MODE=compare: never read as an exact replay
+     *([x for w in replies.source_words(run) for x in (w, '')]),             # #227: a saved work order that names no PDF
      *(fig_block() if fpr else []),
      *([f'Intake: {intake.get("summary")}' + (f' · tagged by OpenDataLoader {intake["tools"].get("opendataloader_pdf")}' if intake.get('status') == 'done' else '')
         + (' · the pipeline worked on `_intake/intake.pdf`; the original was not changed' if (intake.get('result') or {}).get('pdf') else ''), ''] if intake else []),

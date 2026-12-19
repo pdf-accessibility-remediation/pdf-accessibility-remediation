@@ -998,7 +998,7 @@ function langCard(q, id) {
 // #227: a note beside the list while a language is chosen that the characters read speak against: Japanese with no kana or with Hangul, Chinese with kana or Hangul (webapp/lang.py unsure). It blocks nothing. webapp/batch.js has the same.
 function unsureAttr(q, id) { return q.unsure ? ' data-unsure="' + esc(JSON.stringify(q.unsure)) + '" aria-describedby="' + esc(id) + '-unsure"' : ''; }
 function unsurePart(q, id) { return q.unsure ? '<p id="' + esc(id) + '-unsure" role="status"></p>' : ''; }      // always there, so that its words are announced when they come
-function unsureFor(notes, v) { const ls = String(v).split('+').map(x => x.split('_')[0]); return (notes && Object.keys(notes).filter(k => ls.includes(k)).map(k => notes[k])[0]) || ''; }      // webapp/lang.py speaks_against
+function unsureFor(notes, v) { return (notes && notes[v]) || ''; }      // the notes are made for each choice (webapp/lang.py unsure): no rule here
 function unsureShow(sel) {
   const p = sel.dataset.unsure && $(sel.id + '-unsure'); if (!p) return;
   const t = unsureFor(JSON.parse(sel.dataset.unsure), sel.value);

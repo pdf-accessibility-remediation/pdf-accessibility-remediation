@@ -106,7 +106,8 @@ def question(s, R, js=None, nm=None):
             if only_weak(fd): q['weak'] = True             # #227: the pages "may show" such text
             o = reread_offer(ij)
             if o and cj: q['reread'] = o
-            if unsure(ij): q['unsure'] = unsure(ij)
+            notes = unsure(ij, choices=offered(q['choices']))
+            if notes: q['unsure'] = notes
             if prev: q['preview'] = prev
             return q
         f = next((f for f in ij.get('flags') or [] if f.get('what') == 'OCR language needed'), None)
@@ -119,9 +120,9 @@ def question(s, R, js=None, nm=None):
         choices = choices_()
         cj = [c for c in choices if any(x in c[0] for x in CJK)]
         pages = f.get('pages') or []
-        prev = preview_entries(s, R, 'cjk', ij=ij, js=js)
+        prev = preview_entries(s, R, 'cjk', ij=ij, js=js); notes = unsure(ij, choices=offered(cj or choices))
         q = {'kind': 'cjk', 'pages': len((ij.get('plan') or {}).get('ocr_pages') or []) or None, 'choices': cj or choices, 'suggested': None,
-             **({'unsure': unsure(ij)} if unsure(ij) else {}),
+             **({'unsure': notes} if notes else {}),
              'evidence': [f'Chinese, Japanese or Korean text was found on {"page" if len(pages) == 1 else "pages"} {", ".join(map(str, pages[:12]))}'
                           + (' and others' if len(pages) > 12 else '') + ' of the pages to be read by OCR, so a language with those characters is needed.',
                           'Chinese and Japanese are never guessed: choose the one the PDF is in.']}
@@ -134,7 +135,8 @@ def question(s, R, js=None, nm=None):
     sug = lj.get('suggestion'); choices = choices_()
     sug_ok = sug if sug in [c[0] for c in choices] else None
     q = {'kind': 'first', 'pages': lj.get('pages_to_ocr'), 'choices': choices, 'suggested': sug_ok, 'evidence': evidence(lj)}
-    if unsure(lj=lj): q['unsure'] = unsure(lj=lj)
+    notes = unsure(lj=lj, choices=offered(choices))
+    if notes: q['unsure'] = notes
     if sug_ok is None:
         prev = preview_entries(s, R, 'first', js=js)
         if prev: q['preview'] = prev
@@ -155,21 +157,26 @@ OTHER = ('{} read{}. OCR in {} may lose or misread such characters. They can als
 FAMILY = {'jpn': 'Japanese', 'chi': 'Chinese'}
 SCRIPT_OF = {'Japanese': 'kana', 'Hiragana': 'kana', 'Katakana': 'kana', 'Korean': 'hangul', 'Hangul': 'hangul'}; CLEAR = 4.0      # Tesseract's names and intake's confidence (intake.py OSD_SCRIPTS, OSD_TEXT_CONF)
 KANA_HANGUL = ('kana', 'hangul', *SCRIPT_OF)
-def unsure(ij=None, lj=None):
-    """The notes for a question, {'jpn': words, 'chi': words} by the language they speak against, or None: from intake's stop (the pages it named), or from the first
-    look at the scans. A record without the counts gives none."""
+def unsure(ij=None, lj=None, choices=None):
+    """The notes for a question, {choice: words}, or None: from intake's stop (the pages it named), or from the first look at the scans. choices: the OCR languages offered; each
+    is looked at whole, so a script that one of its languages covers gives no note. A record without the counts gives none."""
     if ij: ps = intakerows.han_only(ij); seen, han = intakerows.stopped_counts(ij), UNSURE.format(' on ' + _pages_words(ps)) if ps else None
     else: seen, han = _first_counts(lj), _first_han(lj)
-    out = {}
-    for k, name in FAMILY.items():
-        got = intakerows.against(seen, k); ps = sorted({p for x in got.values() for p in x if p})
-        if got: out[k] = OTHER.format(intakerows._and(intakerows.SCRIPTS[s][1] for s in got) + (' was' if list(got) == ['hangul'] else ' were'), ' on ' + _pages_words(ps) if ps else '', name, name)
-    if han: out['jpn'] = han
-    return out or None
+    return {c: t for c in choices or FAMILY for t in [_note(seen, han, c)] if t} or None
+
+def _note(seen, han, lang):
+    got = intakerows.against(seen, lang); name = intakerows.chosen(lang)
+    if han and intakerows.needs_kana(lang): return han                # no kana and no Hangul anywhere: nothing else speaks against it
+    if not got: return ''
+    ps = sorted({p for x in got.values() for p in x if p}); few = ps and all(seen[p].get(s, 0) < intakerows.SOME for s, x in got.items() for p in x if p)
+    return OTHER.format(intakerows._and(intakerows.SCRIPTS[s][1] for s in got) + (' was' if list(got) == ['hangul'] else ' were'),
+                        (f' on {_pages_words(ps)}' if len(ps) < 8 else f' on PDF {reread.spell(ps)}') * bool(ps) + ', a few on each page' * bool(few), name, name)
+
+def offered(choices): return [c[0] for c in choices if c[0] != KEEP]
 
 def speaks_against(notes, lang):
-    """The note for the language chosen, or ''. The pages' own code has the same rule (unsureFor)."""
-    ls = [x.split('_')[0] for x in str(lang or '').split('+')]; return next((notes[k] for k in FAMILY if k in ls and k in (notes or {})), '')
+    """The note for the language chosen, or ''. The notes are made for each choice (unsure), so nothing is decided here or on the page."""
+    return (notes or {}).get(lang or '') or ''
 
 def _first_counts(lj):
     """The first look's kana and Hangul as counts: the text of the PDF's other pages (page 0: no page is named), and scanned pages that read as one of the two. A lone page set

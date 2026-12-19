@@ -64,6 +64,14 @@ def named_call(words):
     m = WROTE.match(words if isinstance(words, str) else '')
     return m and {'cost_usd': None, 'model': m[1], 'prompt_file': m[2], 'prompt_sha256': None if ' ' in m[3] else m[3], 'date': None}
 
+NAMED, NOT_NAMED = 'this PDF', 'not named'      # run.saved_source
+def names_pdf(wo):
+    """Whether a plain work order itself says which PDF it was made for. read() has refused another PDF's by then. A work order that decide.py filled the PDF into says so, so using it again doesn't turn it into one that was checked."""
+    src = wo.get('source'); return isinstance(src, dict) and src.get('sha256') is not None and src.get('named_by_saved_file') is not False
+def source_words(run):
+    """For review.md: nothing, or that the saved work order's PDF is not known."""
+    return ['The saved work order doesn\'t say which PDF it was made for, so that could not be checked. Its decisions were used for this PDF.'] if run.get('saved_source') == NOT_NAMED else []
+
 def later_parts(wo):
     """Takes the later steps' results out of a plain work order. → rows for the list of what was left out."""
     return [{'where': k, 'item': f'the {name} in the saved work order', 'why': f'added by a later step of the earlier run, which saves them in a file of its own ({var}=)'}

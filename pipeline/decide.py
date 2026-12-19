@@ -701,6 +701,7 @@ if args.response_file and wo.get('error') and not set(wo) & workorder_check.KNOW
     run['parse_error'] = 'an error, not a work order'; save('run.json', run); sys.exit('refusing: the saved reply holds an error, not a work order. See reply.txt')
 named_by = wo.get('decided_by') if run.get('saved_form') else None            # a plain saved work order says itself which call wrote it
 if run.get('saved_form') and not run.get('original_call') and replies.named_call(named_by): run['original_call'] = replies.named_call(named_by)
+if run.get('saved_form'): run['saved_source'] = replies.NAMED if replies.names_pdf(wo) else replies.NOT_NAMED      # accepted either way, never as checked
 glyphtext.strip_ai_provenance(wo)                  # #125 (H1): AI replies never carry human review provenance
 stale = []                                         # a reused reply's OCR-word ids may point into a list that has since changed
 if args.response_file and words:                   # only a book whose audit lists OCR-word forms (the rest get no new field)
@@ -894,7 +895,8 @@ if over and not fig_where:
     wo.setdefault('deferrals', []).append({'what': f'Alt text for {len(over)} figures whose images were not sent (over the {args.max_images}-image limit)',
                                            'why': 'Claude could not see them; a person writes these alts. Objects: ' + ', '.join(sorted(over)),
                                            'topic': 'Figures and Alt Text'})
-wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256']}
+wo['source'] = {'file': digest['source']['file'], 'sha256': digest['source']['sha256'],      # the PDF this work order is applied to
+                **({'named_by_saved_file': False} if run.get('saved_source') == 'not named' else {})}      # the saved file named none
 oc_ = run.get('original_call') or {}              # a reused reply names the call that wrote it, not today's prompt
 wo['decided_by'] = (f'{oc_.get("model") or model} via OpenRouter · prompt {oc_["prompt_file"]} ({oc_.get("prompt_sha256") or "hash not recorded"})'
                     if oc_.get('prompt_file') else f'{model} via OpenRouter · prompt {run["prompt_file"]} ({run["prompt_sha256"]})')
