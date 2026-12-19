@@ -94,6 +94,13 @@ def test_read_as_japanese_without_any_kana():
     it = again({5: HAN}, counts={5: KANA}); assert 'where the check read 5 kana' in I.language(it)[5]
     assert I.language(again({5: HAN}, language='chi_tra+eng')) == {} and I.language(again({5: KANA})) == {} and I.language(again({5: HANGUL})) == {}
 
+def test_the_pages_named_are_known_after_only_these_pages():
+    """The way chosen first on the page: intake then leaves the pages out of its check, so the record has no `cjk_on_images`, and only `reread.proposed` says which were named."""
+    from lib import reread
+    it = again({4: HAN, 5: HAN, 6: NOTHING, 7: HAN}, not_repaired={'6': {'seen': 46, 'written': 0}}); it['ocr_layer_test'] = {'verdict': 'usable', 'cjk_probe': {'langs': PACKS, 'kept_pages_skipped': [4, 5, 6, 7]}}
+    it['reread']['proposed'] = {'4': reread.NEXT, '5': reread.NAMED, '6': reread.NAMED}; f = I.language(it); assert list(f) == [5, 6] and 'no Japanese kana' in f[5] and f[6] == I.NO_FIT      # not 4 (a neighbor) or 7 (added by a person)
+    it['reread']['proposed'] = {'4': reread.NEXT}; assert I.language(it) == {}
+
 def test_every_character_missed_in_any_language():
     for lang in ('jpn+eng', 'chi_tra+eng', 'kor+eng'):
         it = again({5: NOTHING}, lang, {'5': {'seen': 46, 'written': 0}}); assert I.language(it) == {5: I.NO_FIT} and not SURE.search(I.NO_FIT)

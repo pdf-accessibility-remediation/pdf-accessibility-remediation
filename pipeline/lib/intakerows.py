@@ -64,7 +64,7 @@ NO_FIT = 'The language chosen for the reading may not fit the page, or its print
 def language(intake):
     """{page: words}: pages the check named, read again, whose new text speaks against the language chosen. Only pages that were compared. It never says which language is right."""
     r = _dict(intake.get('reread')); new = _dict(r.get('scripts')); c = _dict(_dict(intake.get('ocr_layer_test')).get('cjk_on_images')); saw = _dict(c.get('script_counts')); nr = _dict(r.get('not_repaired')); out = {}
-    for p in _ints(c.get('pages')):
+    for p in _ints([*(c.get('pages') or []), *(p for p, why in _dict(r.get('proposed')).items() if why == 'named by the check')]):      # chosen pages: the stop's own list is gone by then
         v, x = _dict(new.get(str(p))), _dict(nr.get(str(p)))
         if x.get('written') == 0 and x.get('seen'): out[p] = NO_FIT
         elif 'jpn' in str(r.get('language') or '').split('+') and v.get('kana') == 0 and v.get('han'):
