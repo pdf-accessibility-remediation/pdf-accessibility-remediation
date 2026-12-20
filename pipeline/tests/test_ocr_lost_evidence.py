@@ -377,6 +377,70 @@ def test_the_terminal_refuses_before_its_pin(older_run, src):
     assert r.returncode != 0 and 'earlier review sessions are missing' in r.stderr and 'pinning' not in r.stdout and snap(b.R) == was
     out = run('--sessions').stdout; assert 'records of the earlier sessions are missing' in out and 'before sessions were kept' not in out
 
+# ------------------------------------------------------------------ an open session on damaged history, and a save interrupted on lost history (81a L1, L2)
+def test_an_open_session_on_damaged_history_is_neither_continued_nor_discarded(older_run, setup):
+    """The run page offers no "Continue Review", "Discard" or "Apply" while a record can't be read, and says why; the job card after an interrupted review
+    offers no "Continue"; both requests are refused with nothing written."""
+    b = older_run('word-same'); S.open_session(b.R, b.rec, None, say=quiet); cut(ses(b, '001')); st = page(b, setup); R = setup / 'runs' / 'book' / 'r1'
+    assert st['open'] and '"Continue Review", "Review Again", "Discard" and "Apply" aren\'t offered' in st['damaged']['text']
+    js = open(os.path.join(os.path.dirname(HERE), 'webapp', 'panel.js'), encoding='utf-8').read()
+    assert "const held = !!(s.damaged || s.sessions_lost);" in js and "if (s.open && !held) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js
+    assert "if (s.open && !held) h += '<button type=\"button\" id=\"pp-discard\"" in js and "if (s.unapplied && !s.open && !held)" in js
+    assert RN.after_interrupt(str(R), {'kind': 'review', 'started': '2026-01-01T00:00:00'})['state'] == 'none'
+    was = snap(R)
+    with pytest.raises(ValueError, match="can't be read"): RN.start_review(settings(setup), 'book/r1', str(R), 8760)
+    r = subprocess.run([sys.executable, 'review_workorder.py', str(R), '--discard-open'], cwd=os.path.dirname(HERE), capture_output=True, text=True)
+    assert r.returncode != 0 and "can't be read" in r.stderr and snap(R) == was
+
+def pending(R, stage):
+    """An interrupted promotion of a new result (session 3) at `stage`, as promote() leaves each stage."""
+    out = 'book_remediated.pdf'; W_ = os.path.join(R, 'reviews', 'work'); V = os.path.join(R, 'reviews', 'versions', '002'); os.makedirs(W_)
+    shutil.copy2(os.path.join(R, out), os.path.join(W_, out)); r2 = core.load(os.path.join(R, 'record.json')); r2['written'] = day(9); r2['review']['session'] = '003'
+    core.save(os.path.join(W_, 'record.json'), r2)
+    if stage in ('move new', 'remirror', 'banner'):
+        os.makedirs(V); shutil.copy2(os.path.join(R, 'record.json'), os.path.join(V, 'record.json'))
+        for n in (out, 'review.md', 'review.html'): shutil.move(os.path.join(R, n), os.path.join(V, n))
+    if stage in ('remirror', 'banner'):
+        for n in (out, 'record.json'): shutil.move(os.path.join(W_, n), os.path.join(R, n))
+    core.save(os.path.join(R, 'reviews', 'promoting.json'), {'to': '003', 'from': '002', 'out': out, 'stage': stage})
+
+def cli(R, *a): return subprocess.run([sys.executable, 'review_workorder.py', str(R), *a] + (['--no-browser'] if '--reopen' in a else []), cwd=os.path.dirname(HERE),
+                                      capture_output=True, text=True, env={**os.environ, 'VERAPDF': 'off'})
+
+@pytest.mark.parametrize('stage', ['save old', 'move new', 'remirror', 'banner'])
+def test_a_save_interrupted_on_lost_history_waits_and_writes_nothing(older_run, setup, stage):
+    """Every record lost, a promotion pending: the terminal's --reopen and --apply and the app's Review Again and Apply refuse before it is completed or
+    anything is pinned, keeping the marker, the work and versions folders and the record as they are. The run page says the save waits; the job card
+    offers no "Try Again"; nothing can be shipped."""
+    b = older_run('word'); kept = os.path.join(os.path.dirname(b.R), 'kept'); os.makedirs(kept)
+    for n in os.listdir(os.path.join(b.R, 'reviews', 'sessions')):
+        if not n.endswith('.workorder.json'): os.rename(os.path.join(b.R, 'reviews', 'sessions', n), os.path.join(kept, n))
+    s = settings(setup); R = setup / 'runs' / 'book' / 'r1'; shutil.copytree(b.R, R); pending(str(R), stage); was = snap(R)
+    for what in ('--reopen', '--apply'):
+        r = cli(R, what); assert r.returncode != 0 and 'earlier review sessions are missing' in r.stderr and 'waits until' in r.stderr and 'completing' not in r.stdout
+    for f in (lambda: RN.start_review(s, 'book/r1', str(R), 8760), lambda: RN.start_apply(s, 'book/r1', str(R))):
+        with pytest.raises(ValueError, match='earlier review sessions are missing'): f()
+    st = RN.state(s, 'book/r1', str(R)); assert st['save_waiting'] == S.SAVE_WAITING and st['sessions_lost']
+    assert RN.after_interrupt(str(R), {'kind': 'apply', 'started': '2026-01-01T00:00:00'}) == {'state': 'none', 'text': S.SAVE_WAITING}
+    assert MP.ship_gate(str(R), core.load(os.path.join(R, 'record.json')))['ok'] is False and snap(R) == was
+
+@pytest.mark.parametrize('stage', ['save old', 'remirror'])
+def test_the_save_finishes_once_the_records_are_back(older_run, stage):
+    """The records put back: the next --apply completes the promotion once (the old result kept in versions/002, the new one current), and a second
+    finds nothing to complete."""
+    b = older_run('word'); kept = os.path.join(os.path.dirname(b.R), 'kept'); os.makedirs(kept)
+    for n in os.listdir(os.path.join(b.R, 'reviews', 'sessions')):
+        if not n.endswith('.workorder.json'): os.rename(os.path.join(b.R, 'reviews', 'sessions', n), os.path.join(kept, n))
+    pending(b.R, stage); assert cli(b.R, '--apply').returncode != 0 and os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json'))
+    for n in os.listdir(kept): os.rename(os.path.join(kept, n), os.path.join(b.R, 'reviews', 'sessions', n))
+    r = cli(b.R, '--apply'); assert 'completing an interrupted promotion' in r.stdout and not os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json'))
+    assert S.current_id(b.rec) == '003' and os.path.isfile(os.path.join(b.R, 'reviews', 'versions', '002', 'record.json'))
+    was = snap(b.R); r = cli(b.R, '--apply'); assert 'completing' not in r.stdout and snap(b.R) == was
+
+def test_an_ordinary_interrupted_save_still_finishes(older_run):
+    b = older_run('word-same'); pending(b.R, 'save old'); r = cli(b.R, '--apply')
+    assert 'completing an interrupted promotion' in r.stdout and S.current_id(b.rec) == '003' and not os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json'))
+
 def test_healthy_legacy_and_partial_runs_still_start(results, setup):
     """The same door stays open: a healthy run, a run reviewed before sessions were kept (with a pin first when it has no basis), and a partly lost run
     from a session that is there."""

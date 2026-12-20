@@ -438,7 +438,7 @@ def test_the_newest_finished_session_with_a_later_one_open(app):
     open(os.path.join(R, '_intake', 'intake.pdf'), 'wb').write(b'%PDF')
     d = json.loads(get(port, '/api/run/book/r1')[1])
     assert d['unapplied']['id'] == '002' and d['open']['id'] == '003'
-    assert "if (s.unapplied && !s.open) h += '<button type=\"button\" id=\"pp-apply\"" in src('webapp/panel.js')
+    assert "if (s.unapplied && !s.open && !held) h += '<button type=\"button\" id=\"pp-apply\"" in src('webapp/panel.js')   # #227: not on damaged or lost history
     st, b = post(port, '/api/run/book/r1/apply')
     assert st == 202 and b['job']['kind'] == 'apply' and b['job']['what'] == 'Apply session 2'
 
@@ -1320,7 +1320,7 @@ def test_each_state_has_one_main_button():
     assert 'class="pp-primary" id="pp-ai-spend"' not in js and 'class="pp-primary" id="pp-ask-spend"' not in js
     assert "(m.ship && m.ship.ok ? '' : ' pp-primary')" not in js and 'class="pp-btn pp-primary" id="pp-mc-open"' in js
     assert 'class="pp-primary" id="pp-ship"' not in js and '<button type="button" id="pp-ship" data-ship="1">Mark as Shipped</button>' in js
-    assert "if (s.open) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js   # only Continue Review stands out
+    assert "if (s.open && !held) h += '<button type=\"button\" class=\"pp-primary\" id=\"pp-review\"" in js   # only Continue Review stands out
     assert "function askNote(c, l)" in js and 'id="pp-ask-note">\' + esc(askNote(c, l))' in js
 
 

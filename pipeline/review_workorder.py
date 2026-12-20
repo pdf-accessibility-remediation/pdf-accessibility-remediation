@@ -69,6 +69,8 @@ def finished(R, a):
             print(f'discarded: {", ".join(S.label(i) for i in ids)} (kept in reviews/sessions/ as abandoned); the current result '
                   f'({S.label(S.current_id(rec))}) is unchanged'); return
         if not (a.reopen or a.apply): sys.exit('a finished run: give --reopen, --apply, --sessions, --pin, --replay-to or --discard-open')
+        why = S.history_blocked(R, rec)                     # 81a L2: before any promotion is completed, any pin or any lock: nothing written
+        if why: raise S.Refused(why + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
         with S.Lock(R, 'reopen' if a.reopen else 'apply'):
             if os.path.exists(S.P(R)['promoting']): print('completing an interrupted promotion'); S.promote(R, None, None); rec = core.load(os.path.join(R, 'record.json'))
             if a.reopen: S.not_cleared(R); S.may_reopen(R, rec, a.src, a.discard_open)       # 75b section 4a: refused before the pin writes anything

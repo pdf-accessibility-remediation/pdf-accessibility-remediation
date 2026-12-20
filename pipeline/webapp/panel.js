@@ -322,11 +322,12 @@ function actions(s) {
   let h = '<div class="pp-row">';
   // a session is "Session N" (tc() leaves the words in parentheses as written)
   const from = s.open ? null : s.latest ? cap(sn(s.latest.id)) : s.legacy_review ? 'the review recorded before sessions were kept' : s.no_model ? 'the beginning' : 'the AI\'s decisions';
-  if (s.open) h += '<button type="button" class="pp-primary" id="pp-review" data-act="review">' + esc(tc('Continue review (' + cap(s.open.label) + ', open)')) + '</button>';
+  const held = !!(s.damaged || s.sessions_lost);                 // 81a L1: an open session can't be continued, discarded or applied either: said above
+  if (s.open && !held) h += '<button type="button" class="pp-primary" id="pp-review" data-act="review">' + esc(tc('Continue review (' + cap(s.open.label) + ', open)')) + '</button>';
   else if (!noReview) h += '<button type="button" id="pp-review" data-act="review">' + esc(tc('Review again from ' + from)) + '</button>';   // #203: the evaluation strip's button is the main one
-  if (s.open) h += '<button type="button" id="pp-discard" data-act="discard">' + esc(tc('Discard ' + s.open.label)) + '</button>';
+  if (s.open && !held) h += '<button type="button" id="pp-discard" data-act="discard">' + esc(tc('Discard ' + s.open.label)) + '</button>';
   if ((s.latest || s.open) && !noReview) h +='<button type="button" id="pp-ai" data-act="review" data-from="ai">' + (s.no_model ? 'Start Over from the Beginning' : 'Start Over from the AI\'s Decisions') + '</button>';
-  if (s.unapplied && !s.open) h += '<button type="button" id="pp-apply" data-act="apply">' + esc(tc('Apply ' + cap(sn(s.unapplied.id)))) + '</button>' +   // #203: the words review.html uses
+  if (s.unapplied && !s.open && !held) h += '<button type="button" id="pp-apply" data-act="apply">' + esc(tc('Apply ' + cap(sn(s.unapplied.id)))) + '</button>' +   // #203: the words review.html uses
     (s.pending ? '' : '<span class="pp-note" id="pp-unapplied">' + esc(cap(s.unapplied.label)) + ' was finished and not applied.</span>');
   h += '</div>';
   if (s.ocr && s.ocr.needed)                                     // the OCR text verdict, on its own (no work-order session)
@@ -1136,7 +1137,7 @@ function render() {
   const s = st, keepFocus = document.activeElement && document.activeElement.id, opened = [...box.querySelectorAll('details[open]')].map(d => d.id);
   // "Ready to ship?" is not repeated here: the report's own card, right below, says it
   // the batch line and the AI cost are in the page's header (Patrick's test, 2026-11-07, Q6-Q8)
-  let h = setupBlock() + (s.pdf_moved ? '<p class="pp-warn">' + esc(s.pdf_moved.text) + '</p>' : '') + (s.damaged ? '<p class="pp-warn">' + esc(s.damaged.text) + '</p>' : '') +
+  let h = setupBlock() + (s.pdf_moved ? '<p class="pp-warn">' + esc(s.pdf_moved.text) + '</p>' : '') + (s.damaged ? '<p class="pp-warn">' + esc(s.damaged.text) + '</p>' : '') + (s.save_waiting ? '<p class="pp-warn">' + esc(s.save_waiting) + '</p>' : '') +
     '<h3 id="pp-cur" tabindex="-1">' + esc(tc('Current result: ' + s.current.label)) + '</h3>';
   if (s.pending) h += '<p>' + esc(cap(sn(s.pending.session))) + ' is ' + esc(s.pending.status) + ' and not applied yet, so the book stays "Not Ready" until it is.</p>';
   if (newResult) h += '<p><b>New Result Ready:</b> ' + esc(cap(s.current.label)) + ' is now the current result; the report below is the previous one.</p>' +

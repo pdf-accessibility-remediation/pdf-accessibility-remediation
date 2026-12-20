@@ -638,6 +638,18 @@ def discard_open(R, say=say_):
     for s in op: abandon(R, s, say)
     return [s['id'] for s in op]
 
+def history_blocked(R, rec):
+    """Why no review step can build on this run's review history now (81a): a session's record can't be read (Damaged's words), or every record is
+    lost while traces of sessions remain (LOST). None otherwise. Read only: the terminal asks it before it completes an interrupted promotion or pins
+    (a promotion waits, its marker kept, until the records are restored), and the app before it offers or queues a step."""
+    good, bad = read_all(R)
+    if bad: return str(Damaged(bad))
+    if not good and not never_had_sessions(R, rec): return LOST
+    return None
+
+SAVE_WAITING = ('Saving a new version of this book was interrupted, and it waits until the book\'s review records can be read again. Whoever looks '
+                'after the app can restore them; the save then finishes. Until then this version can\'t be marked as shipped.')
+
 def may_reopen(R, rec, src=None, discard_open=False):
     """Whether a review can be opened from src now, read only, before anything is written or queued (64b section 4a, 75b section 4a): the one test
     for open_session(), the app's "Review Again" (webapp/runs.py start_review, before a pin or a job) and review_workorder.py --reopen (before its

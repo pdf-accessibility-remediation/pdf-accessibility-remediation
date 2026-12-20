@@ -331,6 +331,9 @@ def after_interrupt(R, j):
     ss = S.read_all(R)[0] if R else []
     since = j.get('started') or ''
     applied = [x for x in ss if x.get('status') == 'applied' and (x.get('applied') or '') >= since]
+    why = S.history_blocked(R, load(os.path.join(R, 'record.json')) or {}) if R else None   # 81a: no "Try Again" or "Continue" the server refuses
+    if why and os.path.exists(os.path.join(R, 'reviews', 'promoting.json')): return {'state': 'none', 'text': S.SAVE_WAITING}
+    if why: return {'state': 'none', 'text': damaged_words(S.read_all(R)[1]) if S.read_all(R)[1] else LOST_PAGE}
     if os.path.exists(os.path.join(R, 'reviews', 'promoting.json')):
         return {'state': 'apply', 'text': 'The apply stopped partway. "Try Again" finishes it; it may apply the '
                                           'session again. Previous results stay in reviews/versions/.'}
@@ -523,7 +526,8 @@ def damaged_words(ids):
     """The run page's line for review sessions whose record can't be read (review/sessions.py Damaged)."""
     n = [f'Session {int(i)}' for i in ids]; one = len(n) == 1
     return (f'The record of {n[0] if one else ", ".join(n[:-1]) + " and " + n[-1]} of this book can\'t be read, so {"it is" if one else "they are"} not in the '
-            'list of sessions below, and a review, an apply or a shipment that depends on ' + ('it' if one else 'them') + ' is refused. Whoever looks after the app can check it.')
+            'list of sessions below. Until ' + ('it is' if one else 'they are') + ' restored, "Continue Review", "Review Again", "Discard" and "Apply" aren\'t '
+            'offered, and a shipment that depends on ' + ('it' if one else 'them') + ' is refused. Whoever looks after the app can check it.')
 
 def unapplied(R, rec=None):
     """The session Apply is offered for (review/sessions.py newer(), the rule the manual checks' refusal shares): the
@@ -588,6 +592,7 @@ def state(s, run, R, nm=None):
                                      if need else ' "Review Again" still works: it uses the copy the app made when it prepared the PDF.'),
                            'needed': bool(need)}                # #203: the panel then hides "Review Again" (the review would be refused)
     if bad: out['damaged'] = {'ids': bad, 'text': damaged_words(bad)}
+    if os.path.exists(S.P(R)['promoting']) and S.history_blocked(R, rec): out['save_waiting'] = S.SAVE_WAITING   # 81a L2: a save that waits for the records
     if out['batch']: out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')   # 07 L4
     return out
 
@@ -1159,6 +1164,8 @@ def start_ocr(s, run, R, port, app_pid=None):
 
 def start_apply(s, run, R):
     rec = load(os.path.join(R, 'record.json')) or {}
+    why = os.path.exists(S.P(R)['promoting']) and S.history_blocked(R, rec)   # 81a L2: a save that waits for the records, said before any job
+    if why: raise ValueError(why + ' ' + S.SAVE_WAITING)
     ss = S.sessions(R); u = unapplied(R, rec)
     if not u:
         fin = [x for x in ss if x.get('status') == 'finished']
