@@ -60,8 +60,8 @@ def ocr_verdict_row(v):
     who = f'{v.get("reviewer")} on {D.day(v.get("date"))}' + (f' (pages {v["pages"]})' if v.get('pages') else '')
     if v.get('verdict') == SENT:
         return False, f'{SENT}{" (" + v["to"] + ")" if v.get("to") else ""} by {who}' + (f': {v["reason"]}' if v.get('reason') else '')
-    r = replaced_notice(v)                             # #227: said here too, until a new verdict
-    return v.get('verdict') == 'approved', f'{"approved" if v.get("verdict") == "approved" else "not approved"} by {who}: {v.get("reason")}' + (f'. {r["text"]}' if r else '')
+    r = replaced_notice(v); n = ocr_note_words(v)      # #227: said here too, until a new verdict
+    return v.get('verdict') == 'approved', f'{"approved" if v.get("verdict") == "approved" else "not approved"} by {who}: {v.get("reason")}' + (f'. This approval was {n}.' if n else '') + (f'{"" if n else "."} {r["text"]}' if r else '')
 
 def replaced_notice(v):
     """#227: the notice beside an approval of the OCR text given before the AI's readings were attached, when the list of the words they
@@ -146,17 +146,23 @@ def each_page(ps, labels=None):
     return ', '.join(pages_text([p], labels) for p in sorted(set(ps)))
 def readings_missing(intake, record, labels=None):
     """#227: what OCR Text Approval waits for when a person chose an AI reading that the PDF doesn't hold: a list of sentences' parts, empty when
-    nothing is missing. A reading no one chose is never one of them. One that has to be chosen again says how: it is never promised for the next
-    apply, and only a page that has a reading to choose now asks for a choice."""
-    ds, out = draft_state(intake, record), []
-    again = collections.defaultdict(list)
+    nothing is missing. A reading no one chose is never one of them."""
+    ds = draft_state(intake, record); return _asked(ds, record, labels) + _pending(ds, labels)
+def _asked(ds, record, labels=None):
+    """The part for readings that have to be chosen again, with how: they are never promised for the next apply, and only a page that has a reading
+    to choose now asks for a choice."""
+    out, again = [], collections.defaultdict(list)
     for p in ds['asked']:
         e, s = reading_entry(record, p) or {}, reading_now(record, p); again[None if not s or not (e.get('draft') or e.get('checked_draft')) else reading_stuck(record, p, s) or ''].append(p)
     for why, ps in sorted(again.items(), key=lambda x: x[1]):
         one = len(ps) == 1
-        out.append(f'{"an approved AI reading that is" if one else "approved AI readings that are"} not in this PDF: {each_page(ps, labels)} ('
+        out.append(f'{"an approved AI reading is" if one else "approved AI readings are"} not in this PDF: {each_page(ps, labels)} ('
                    + (f'there is no reading to choose on {"this page" if one else "these pages"} now: record a new verdict)' if why is None else
                       (f'{why}: choose "Leave It Out"' if why else f'choose "Use This Reading" or "Leave It Out"{"" if one else " for each"}') + ' with a new verdict)'))
+    return out
+def _pending(ds, labels=None):
+    """The parts for readings a person approved whose attachment is all that remains, or couldn't be done: the approval itself is as it was given."""
+    out = []
     if ds['waiting']:
         one = len(ds['waiting']) == 1
         out.append(f'{"an approved AI reading is" if one else "approved AI readings are"} not in this PDF yet: {each_page(ds["waiting"], labels)} (finish a review of this book to attach {"it" if one else "them"})')
@@ -164,18 +170,31 @@ def readings_missing(intake, record, labels=None):
         ps = [p for p, w in ds['stuck'].items() if w == why]
         out.append(f'{"an approved AI reading" if len(ps) == 1 else "approved AI readings"} that could not be attached: {each_page(ps, labels)} ({why}: choose "Leave It Out" with a new verdict)')
     return out
+def ocr_uncovered(intake, record, labels=None):
+    """#227: what this PDF holds that no approval covers, as clauses: an AI reading no one confirmed or one left out, text changed since the approval, and the OCR's
+    own text where an approved reading was to be, which a person chooses again. An approval beside one of these is a past one: every place then says
+    "Not Reviewed" (ocr_not_covered), and only a new verdict settles it."""
+    ds = draft_state(intake, record); rv = (intake or {}).get('review') or {}
+    since = [p for p in rv.get(SINCE) or [] if p not in {*ds['unconfirmed'], *ds['leaving'], *ds['asked'], *ds['waiting'], *ds['stuck']}]
+    return ([f'this PDF holds an AI reading that no one has confirmed: {pages_text(ds["unconfirmed"], labels)} (choose "Use This Reading" or "Leave It Out" with a new verdict)'] if ds['unconfirmed'] else []) \
+        + ([f'an AI reading left out by a person is still in this PDF: {pages_text(ds["leaving"], labels)} (finish a review of this book to take it out, then approve the text)'] if ds['leaving'] else []) \
+        + ([f'this PDF holds text that changed after this approval: {each_page(since, labels)} (compare {"this page" if len(since) == 1 else "these pages"} with the scan, then record a new verdict)'] if since else []) \
+        + _asked(ds, record, labels)
 def ocr_open(intake, record, labels=None):
     """#227: everything about the AI's readings and the approved text that keeps OCR Text Approval open, whatever the verdict says: a list of
     sentences' parts. One source for Ready to Ship?, review.md's row, the review page, the run page and review_ocr.py."""
-    ds = draft_state(intake, record); rv = (intake or {}).get('review') or {}
-    since = [p for p in rv.get(SINCE) or [] if p not in {*ds['unconfirmed'], *ds['leaving'], *ds['asked'], *ds['waiting'], *ds['stuck']}]
-    return ([f'an AI reading in this PDF that no one has confirmed: {pages_text(ds["unconfirmed"], labels)} (choose "Use This Reading" or "Leave It Out" with a new verdict)'] if ds['unconfirmed'] else []) \
-        + ([f'an AI reading left out by a person, still in this PDF: {pages_text(ds["leaving"], labels)} (finish a review of this book to take it out, then approve the text)'] if ds['leaving'] else []) \
-        + ([f'text that changed after this approval: {each_page(since, labels)} (compare {"this page" if len(since) == 1 else "these pages"} with the scan, then record a new verdict)'] if since else []) \
-        + readings_missing(intake, record, labels)
+    return ocr_uncovered(intake, record, labels) + _pending(draft_state(intake, record), labels)
+def ocr_not_covered(intake, record):
+    """#227: the approval in force, when this PDF holds text it doesn't cover: the verdict itself. None for any other verdict, and for an approval of which
+    only the attachment remains. What the pages then show in place of "Approved" is one sentence (not_covered_text)."""
+    v = ((intake or {}).get('review') or {}).get('ocr_text_approved')
+    return v if isinstance(v, dict) and v.get('verdict') == 'approved' and ocr_uncovered(intake, record) else None
+def not_covered_text(v): return f'Not Reviewed. The approval by {v.get("reviewer")} on {D.day(v.get("date"))} does not cover all the text in this PDF.'
+def _past(v, open_): return f'approved by {v.get("reviewer")} on {D.day(v.get("date"))}, but {"; ".join(open_)}'      # as ocr_reset_words says it once the approval ended
 def ocr_row(intake, record):
     """(ok, text) of review.md's row for the recorded verdict, as ocr_verdict_row gives it, and not OK while ocr_open has something to say."""
-    good, text = ocr_verdict_row(intake['review']['ocr_text_approved']); miss = ocr_open(intake, record)
+    v = intake['review']['ocr_text_approved']; good, text = ocr_verdict_row(v); miss = ocr_open(intake, record)
+    if ocr_not_covered(intake, record): n = len(ocr_uncovered(intake, record)); text, miss = f'not reviewed: {_past(v, miss[:n])}', miss[n:]; good = False
     return good and not miss, text + ''.join(f'; {m}' for m in miss)
 
 RESET_KIND = {'text changed': 'other text attached', 'left out': 'an AI reading left out'}
@@ -654,11 +673,13 @@ def ocr_line(intake, record, labels=None):
     """(ok, text) of the OCR Text Approval requirement."""
     ocr_pages = (intake.get('ocr') or {}).get('pages_with_ocr_text') or []
     v = (intake.get('review') or {}).get('ocr_text_approved')
+    still = ocr_open(intake, record, labels)            # #227: an AI reading ships only with a person's approval of its exact wording, and one a person chose is held to
     flagged = ocr_layer_flagged(intake)                 # an existing OCR layer that step A flagged needs the approval too
     if not (ocr_pages or flagged): return True, 'Not Applicable'        # no OCR text added, and no flagged OCR layer (Patrick, 2026-11-01)
     if isinstance(v, dict) and v.get('verdict') == SENT:
         ok, txt = False, (f'Waiting for a Language Reader ({v["to"] + "; " if v.get("to") else ""}'
                           f'sent by {v.get("reviewer")} on {D.day(v.get("date"))})')
+    elif ocr_not_covered(intake, record): ok, txt, still = False, f'Not Reviewed ({_past(v, ocr_uncovered(intake, record, labels))})', _pending(draft_state(intake, record), labels)     # #227: a past approval, named as one
     elif isinstance(v, dict):
         ok = v.get('verdict') == 'approved'
         txt = f'{"Approved" if ok else "Not Approved"} ({v.get("reviewer")} on {D.day(v.get("date"))}' + (f'; {ocr_note_words(v)}' if ocr_note_words(v) else '') + ')' + (f'. {replaced_notice(v)["text"]}' if replaced_notice(v) else '')
@@ -669,17 +690,16 @@ def ocr_line(intake, record, labels=None):
     waiting, left_out = corrections_waiting(intake, record)   # #210: a person's corrections the PDF on disk doesn't carry
     more = ([f'corrections of the OCR text not in this PDF yet: {pages_text(waiting, labels)} (finish a review of this book to attach them)'] if waiting else []) \
         + ([f'corrections of the OCR text that could not be attached: {pages_text(left_out, labels)} '
-            '(the page\'s OCR text changed: check it against the scan and correct it again)'] if left_out else []) \
-        + ocr_open(intake, record, labels)                        # #227: an AI reading ships only with a person's approval of its exact wording, and one a person chose is held to
+            '(the page\'s OCR text changed: check it against the scan and correct it again)'] if left_out else []) + still
     return ok and not more, '; '.join([txt] + more)
 
 def ocr_line_now(s, record, labels=None):
     """#227: a stored OCR Text Approval line (s: {ok, text}) as it stands now. An older version can have stored "Approved" over text or a reading
-    no one approved, or kept a good approval open for a reading it didn't know was approved. Worked out again only for those, and kept as stored
-    when it says the same, with its printed page numbers. record: as review/ocrcover.py current() gives it."""
+    no one approved, or kept a good approval open for a reading it didn't know was approved, or not have said that an approval can't be compared. Worked
+    out again only for those, and kept as stored when it says the same, with its printed page numbers. record: as review/ocrcover.py current() gives it."""
     it = record.get('intake') or {}; rv = it.get('review') or {}
     if not (isinstance(rv.get('ocr_text_approved'), dict) or rv.get('ocr_text_reset')) or not ocr_review_needed(it): return s['ok'], s['text']
-    if not ocr_open(it, record) and 'AI reading' not in s['text']: return s['ok'], s['text']
+    if not ocr_open(it, record) and not ocr_note_words(rv.get('ocr_text_approved')) and not any(x in s['text'] for x in ('AI reading', 'after this approval', 'could not be compared')): return s['ok'], s['text']
     ok, text = ocr_line(it, record, labels); bare = lambda t: re.sub(r' \(printed [^)]*\)', '', t)
     return (s['ok'], s['text']) if ok == s['ok'] and bare(text) == bare(s['text']) else (ok, text)
 
@@ -932,7 +952,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if not vera_safe['ok']: add(1, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); issues[-1]['lead'] = 1
             else: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name))
         elif name == 'OCR text reviewed by a person':
-            add(1, 'ship', 'OCR text ' + (('waiting for a language reader' if v.get('verdict') == SENT else 'not approved') if isinstance(v, dict) else 'not yet reviewed'),
+            past = ocr_not_covered(intake, record)      # #227: a past approval reads as none; one that only waits for an attachment is still an approval
+            add(1, 'ship', 'OCR text ' + ('not yet reviewed' if past or not isinstance(v, dict) else 'waiting for a language reader' if v.get('verdict') == SENT else
+                                          'approved, but a chosen AI reading is not in this PDF' if v.get('verdict') == 'approved' else 'not approved'),
                 ocr_pages, sec('Intake'), find='- OCR text added', key='intake:ocr', topic=topics.for_check(name))
         elif name in GATE_ROWS:
             ftxt, fpgs = _fail_text_and_pages(name, det, found)

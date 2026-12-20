@@ -344,7 +344,7 @@ GLANCE_KEYS = {
 }
 
 GLANCE_SENTENCES = (
-    (re.compile(r'^OCR text (?:not yet reviewed|not approved|waiting for a language reader)'), 'OCR and Text'),
+    (re.compile(r'^OCR text (?:not yet reviewed|not approved|approved, but a chosen AI reading|waiting for a language reader)'), 'OCR and Text'),
     (re.compile(r'^Text named by two tags \('), 'Tags and Structure'),
     (re.compile(r'^Sections read away from their printed place by this run \('), 'Reading Order'),
     (re.compile(r'^Reading order jumps back up a column \('), 'Reading Order'),

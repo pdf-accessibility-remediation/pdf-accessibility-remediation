@@ -745,7 +745,7 @@ function verdictText(v) {
     (v.cjk_drafts && v.cjk_drafts.length ? '; AI readings approved: PDF ' + v.cjk_drafts.join(', ') : '') +
     (v.via === 'review_ocr.py' ? ' (recorded outside the review page)' : '');
 }
-const verdictName = v => v ? (VERDICT_LABEL[v.verdict] || v.verdict) : 'Not Yet Reviewed';   // after "OCR Text:"
+const verdictName = v => v ? (OCR && OCR.not_covered ? 'Not Reviewed' : VERDICT_LABEL[v.verdict] || v.verdict) : 'Not Yet Reviewed';   // after "OCR Text:"; #227: an approval that doesn't cover this PDF's text is a past one
 // the report's "OCR text approved" line, once the run has a report; before any verdict only "no (not yet reviewed)": the
 // report's reason there names intake's technical findings, which the section's opening lines say in plain words
 const ocrShip = () => !(OCR.ship && OCR.ship.ocr) ? null : OCR.current ? OCR.ship.ocr : OCR.ship.ocr.replace(/^no \(not yet reviewed:.*$/, 'no (not yet reviewed)');
@@ -928,7 +928,7 @@ function removedBody(r) {
 // #227: an approval that ended because other text was attached (OCR.approval_ended), in place of the short sentence a correction leaves (OCR.reset)
 function verdictLine(cur) {
   const e = !cur && OCR.approval_ended, link = n => OCR.pages.some(p => p.page === n) ? '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>' : 'PDF ' + n, ps = (e && e.pages) || [];
-  return '<p class="cur-verdict"><b>Current Verdict:</b> ' + (e ? 'Not Reviewed. The approval' + (e.reviewer ? ' by ' + esc(e.reviewer) : '') + ' ended' + (e.when ? ' on ' + esc(fmtDay(e.when)) : '') + '.' : !cur && OCR.reset ? 'Not Reviewed: ' + esc(OCR.reset) + '.' : esc(verdictText(cur))) + '</p>' +
+  return '<p class="cur-verdict"><b>Current Verdict:</b> ' + (e ? 'Not Reviewed. The approval' + (e.reviewer ? ' by ' + esc(e.reviewer) : '') + ' ended' + (e.when ? ' on ' + esc(fmtDay(e.when)) : '') + '.' : !cur && OCR.reset ? 'Not Reviewed: ' + esc(OCR.reset) + '.' : cur && OCR.not_covered ? esc(OCR.not_covered) : esc(verdictText(cur))) + '</p>' +
     (e ? '<div class="ctx" id="ocrEnded">' + esc(e.why) + (ps.length ? ' ' + (ps.length === 1 ? 'Page' : 'Pages') + ' to compare again: ' + ps.slice(0, 20).map(link).join(', ') + (ps.length > 20 ? ' <details class="ended-more"><summary>' + fmtN(ps.length - 20) + ' More Pages</summary>' + ps.slice(20).map(link).join(', ') + '</details>' : '.') : '') + '</div>' : '') +
     '<p class="ocr-notice" id="ocrStale" role="alert" hidden></p>' +
     ((OCR.missing || []).length ? '<p class="ocr-notice" id="ocrMissing"><b>Not complete yet:</b> ' + OCR.missing.map(esc).join(' ') + '</p>' : '') +
@@ -2123,7 +2123,7 @@ function nav() {
   const kinds = []; for (const it of items) if (!kinds.includes(it.kind)) kinds.push(it.kind);
   const pages = {};
   for (const it of items) if (it.priority && it.page != null) (pages[it.page] = pages[it.page] || []).push(it.id);
-  const ocrNav = !OCR ? ((DATA.ocr_check || []).length ? '<h2>OCR Text</h2><a href="#ocr-text"><span>To Check</span><span>' + DATA.ocr_check.length + '</span></a>' : '') : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(OCR.current ? (VERDICT_LABEL[OCR.current.verdict] || '') : 'Not Reviewed') + '</span></a>' +
+  const ocrNav = !OCR ? ((DATA.ocr_check || []).length ? '<h2>OCR Text</h2><a href="#ocr-text"><span>To Check</span><span>' + DATA.ocr_check.length + '</span></a>' : '') : '<h2>OCR Text</h2><a href="#ocr-text"><span>Verdict</span><span>' + esc(OCR.current && !OCR.not_covered ? (VERDICT_LABEL[OCR.current.verdict] || '') : 'Not Reviewed') + '</span></a>' +
     ocrCardPages().map(p => '<a href="#ocr-page-' + p.page + '"><span>PDF ' + p.page + '</span><span>' + (fixOf(p.page) ? 'Corrected' : '') + '</span></a>').join('');
   if (OCR_ONLY) { document.getElementById('navList').innerHTML = ocrNav; return; }
   let h = ocrNav;
@@ -2464,7 +2464,7 @@ async function askFinish() {
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
   const drLeft = dictRuleUnconfirmed();
-  const ov = OCR && OCR.current ? verdictText(OCR.current) : 'Not yet reviewed';
+  const ov = OCR && OCR.current ? (OCR.not_covered || '').replace(/\.$/, '') || verdictText(OCR.current) : 'Not yet reviewed';
   dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div class="ctx" id="finCtx">' +
     (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish Review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
          ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.') +

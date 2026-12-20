@@ -93,11 +93,11 @@ See [Missing AI suggestions](review-step.md#missing-ai-suggestions) for the same
 
 ### Review OCR Text
 
-**Review OCR Text** appears only when the PDF's OCR text needs approval: OCR text added by intake, or a flagged existing OCR layer. Beside the button is the current verdict alone: "OCR Text: Approved", "OCR Text: Not Approved", "OCR Text: Sent to a Language Reader" or "OCR Text: Not Yet Reviewed".
+**Review OCR Text** appears only when the PDF's OCR text needs approval: OCR text added by intake, or a flagged existing OCR layer. Beside the button is the current verdict alone: "OCR Text: Approved", "OCR Text: Not Approved", "OCR Text: Sent to a Language Reader" or "OCR Text: Not Yet Reviewed". An approval that doesn't cover all the text in the PDF shows as "OCR Text: Not Reviewed".
 
 It runs `review_ocr.py <run> --serve`: the OCR-only review page, with each page's image and text, intake's findings and the verdict form (see [The OCR text](review-ocr.md#the-ocr-text)). It needs no session, so it works on runs that cannot be reviewed again. While it is open, the job card has **Open the OCR Text Review Page** and **Close Without a Verdict**.
 
-Beside the button, the latest verdict is named ("OCR Text: Approved"). When a person chose an AI reading of a whole page that the PDF doesn't hold, the line adds "A chosen AI reading is not in this PDF: see "To-Do"."; when the PDF holds text that was changed after the approval, or an AI reading no one confirmed, it adds "This PDF holds text that the approval does not cover: see "To-Do"." "To-Do" names the pages and what to do ([A chosen reading is held to](review-ocr.md#the-verdict)).
+Beside the button, the latest verdict is named ("OCR Text: Approved"). When a person chose an AI reading of a whole page that the PDF doesn't hold, the line adds "A chosen AI reading is not in this PDF: see "To-Do"."; when the PDF holds text that was changed after the approval, or an AI reading no one confirmed, it reads "OCR Text: Not Reviewed. This PDF holds text that the approval does not cover: see "To-Do"." "To-Do" names the pages and what to do ([A chosen reading is held to](review-ocr.md#the-verdict)).
 
 **See the Replaced OCR Words** appears beside it when OCR words were replaced after the approval was given: the approval came before the AI's readings were attached, and the words they replaced weren't shown then, or the list turned out different. The approval's own line in "Ready to Ship?" says how many. The button opens the same page at its list of those words, and the job card has the same link while a review page is open. The approval stands. A new verdict takes the button and the sentence away.
 

@@ -17,12 +17,13 @@ from scanbook import PIPE, Book, G, O, core, quiet, sha  # noqa: E402,F401
 from test_ocr_choices import D1, D2, GOOD, NOISE, OTHER, READ, attached, change, cli, code, copy, correct, made, review, said, waiting  # noqa: E402,F401
 from test_ocr_missing import serve  # noqa: E402
 from lib import runlock, todo  # noqa: E402
-from review import manual, ocrcover as C  # noqa: E402
+from review import manual, ocrcover as C, sessions as S  # noqa: E402
 import manual_checks, report_html as H  # noqa: E402
 from webapp import home, manualpage, runs  # noqa: E402
 
 WORDS = [['The', 'harbor', 'viida'], ['was', 'quiet', 'today']]
 NEW = {'covers', 'covers_note', 'replaced_since'}
+UNSURE = 'could not be compared'
 day = lambda n: f'2026-12-{10 + n:02d}T10:00:00'
 
 def folders(b):
@@ -35,8 +36,13 @@ def older(b, v, given, **more):
     the text it was given for, no record of the wordings, and the line stored as "Approved". Everything else of Ready to Ship? is satisfied, so that the
     status shows this line alone."""
     all_ = folders(b) + [b.R]
-    for n, d in enumerate(all_, 1): r = core.load(os.path.join(d, 'record.json')); r['written'] = day(n); core.save(os.path.join(d, 'record.json'), r)
-    a = {**{k: x for k, x in v.items() if k not in NEW}, 'recorded': day(given).replace('T10', 'T12'), **more}; it, r = b.intake, b.rec
+    for n, d in enumerate(all_, 1):                                                  # the record, its session and the record's list of sessions give the same times
+        r = core.load(os.path.join(d, 'record.json')); r['written'] = day(n); f = os.path.join(b.R, 'reviews', 'sessions', f'{S.current_id(r)}.json'); s = core.load(f)
+        if s: s['applied'] = day(n); core.save(f, s)
+        for x in (r.get('review') or {}).get('sessions') or []: x['applied'] = day(int(x['id'])) if x.get('applied') else None
+        core.save(os.path.join(d, 'record.json'), r)
+    a = {**{k: x for k, x in v.items() if k not in NEW}, 'date': '2026-12-10', 'recorded': day(given).replace('T10', 'T12'), **more}; it, r = b.intake, b.rec
+    f = os.path.join(b.R, 'reviews', 'basis.json'); s = core.load(f); s['made'] = day(0); core.save(f, s)
     for x in (it, r['intake']): x['review'] = {'ocr_text_approved': json.loads(json.dumps(a))}
     r['language_status'] = {'state': 'none', 'candidates': 0}; r['review']['workorder'].update(counts={'accepted_unreviewed': 0}, gaps=[], dropped_on_check=[])
     for s in r['glance']['ship']:
@@ -66,6 +72,8 @@ def shown(b, capsys):
     s = O.section(b.R); assert bool(s['missing']) is (not ok and s['current'] is not None) and s['ship']['ocr'] == text
     st = runs.ocr_state(b.R, r); assert (st['missing'] or st['changed']) is (not ok and s['current'] is not None)
     assert ('data-step="ocr:' in html) is (not ok)
+    if s['current']:                                                                 # "Approved" or "Not Reviewed", the same one in every place
+        no = text.startswith('Not Reviewed ('); assert (no or text.startswith('Approved (')) and bool(s['not_covered']) is st['changed'] is no and (s['approval_note'] is not None) is (UNSURE in text and not no)
     assert [sha(f) for f in files] == was; return ok, text
 
 def rewrite(b):
@@ -81,6 +89,8 @@ def results(made, tmp_path_factory):
     wo = {'page_readings': [], 'ocr_words': [{'id': 1, 'text': 'viida', 'reads': 'vida'}]}; w = Book(T / 'words', [WORDS, GOOD], {}, lang='eng', wo=wo); w.first(); v = w.verdict(); same = copy(w, T / 'words-same')
     w.again(before=lambda x: x.choose({next(i['id'] for i in core.load(os.path.join(x.desk, 'review_items.json'))['items'] if i['key'] == 'ocr_words'): {'status': 'changed', 'value': 'vīda'}}))
     assert 'vīda' in w.spoken(1); same.again(); assert 'vida' in same.spoken(1); out['word'], out['word-same'] = (w, v), (same, v)
+    m = copy(w, T / 'middle'); v = m.verdict(); m.again(before=lambda x: x.choose({next(i['id'] for i in core.load(os.path.join(x.desk, 'review_items.json'))['items'] if i['key'] == 'ocr_words'): {'status': 'changed', 'value': 'vida'}}))
+    assert 'vida' in m.spoken(1) and len(folders(m)) == 2; out['middle'] = (m, v)    # the second of three results was approved, and the last one reads as the first
     return out
 
 @pytest.fixture
@@ -95,12 +105,12 @@ def test_an_older_approval_of_this_text_stays_everywhere(older_run, capsys, name
     for _ in range(2): rewrite(b); ok, text = shown(b, capsys); assert ok and 'confirmed' not in text and '| OK | approved by Kim' in b.status()['row'] and G.SINCE not in json.dumps(b.rec)
     was = b.spoken(1); b.again(); assert b.spoken(1) == was and b.status()['ship'] is True and review(b)['ocr_text_approved']['reviewer'] == 'Kim' and 'covers_note' not in review(b)['ocr_text_approved']
 
-@pytest.mark.parametrize('name, words, says', [('changed', said(D2), 'an AI reading in this PDF that no one has confirmed: PDF 1'), ('word', 'vīda', 'text that changed after this approval: PDF 1')])
+@pytest.mark.parametrize('name, words, says', [('changed', said(D2), 'this PDF holds an AI reading that no one has confirmed: PDF 1'), ('word', 'vīda', 'text that changed after this approval: PDF 1')])
 def test_an_older_approval_of_other_text_is_open_everywhere(older_run, capsys, name, words, says):
-    b = older_run(name); assert words in b.spoken(1); ok, text = shown(b, capsys); assert not ok and says in text and text.startswith('Approved (Kim') and 'PDF 2' not in text and 'PDF 3' not in text
+    b = older_run(name); assert words in b.spoken(1); ok, text = shown(b, capsys); assert not ok and says in text and text.startswith('Not Reviewed (approved by Kim on ') and 'PDF 2' not in text and 'PDF 3' not in text
     assert step(b)[0] == 'ocr:review'
     rewrite(b); assert shown(b, capsys) == (ok, text) and '**CHECK**' in b.status()['row'] and step(b)[0] == 'ocr:review' and review(b)['ocr_text_approved']['reviewer'] == 'Kim'
-    c = copy(b, b.R + '-next'); c.again(); s = c.status(); assert s['approved'] is None and s['ship'] is False and 'PDF 1' in s['text']       # the next Finish says the same
+    c = copy(b, b.R + '-next'); c.again(); s = c.status(); assert s['approved'] is None and s['ship'] is False and 'PDF 1' in s['text'] and s['text'].split(', but ')[0] == text.split(', but ')[0]       # the next Finish says the same
     if name == 'changed': assert O.cjk_checked(b.R, b.intake) == [f'3:{code(OTHER)}'] and c.spoken(3) == said(OTHER)                          # the other page's approval stays
     b.verdict(drafts=[1, 3] if name == 'changed' else []); assert shown(b, capsys)[0] is True and step(b) is None; b.again(); assert b.status()['ship'] is True and words in b.spoken(1)
 
@@ -111,7 +121,7 @@ def test_a_report_made_before_its_sections_were_kept_is_corrected_in_its_own_tex
     old = open(md, encoding='utf-8').read().split('\n'); assert sum(l.startswith(row) for l in old) == 1
     with open(md, 'w', encoding='utf-8') as f: f.write('\n'.join(f'{row} {other} | approved by Kim on December 10, 2026: compared |' if l.startswith(row) else l for l in old))
     rewrite(b); now, = [l for l in open(md, encoding='utf-8').read().split('\n') if l.startswith(row)]
-    assert now.startswith(f'{row} {mark} | approved by Kim') and ('text that changed after this approval: PDF 1' in now) is (name == 'word') and line(b.rec['glance'])[0] is (name == 'same')
+    assert now.startswith(f'{row} {mark} | {"not reviewed: " if name == "word" else ""}approved by Kim') and ('text that changed after this approval: PDF 1' in now) is (name == 'word') and line(b.rec['glance'])[0] is (name == 'same')
 
 def test_an_approval_newer_than_the_pdf_is_met_without_reading_it(older_run, capsys, monkeypatch):
     """The common older run: nothing was applied after the approval, so no PDF is opened or hashed for it, on the home page least of all."""
@@ -127,9 +137,6 @@ def test_without_the_earlier_pdf_the_records_tell_what_changed(older_run, capsys
     else: r = core.load(os.path.join(d, 'record.json')); r['document'].pop('output_sha256'); core.save(os.path.join(d, 'record.json'), r)
     assert shown(b, capsys)[0] is ok; b.again(); assert b.status()['ship'] is ok
 
-def test_an_older_approval_with_nothing_to_compare_stays(older_run, capsys):
-    b = older_run('word'); shutil.rmtree(folders(b)[0]); assert shown(b, capsys)[0] is True; b.again(); assert b.status()['ship'] is True and 'could not be compared' in b.status()['text']
-
 def test_an_approval_from_the_review_stop_is_held_against_the_first_result(older_run, capsys):
     """Given before any result: the first one's text is what it can have been given for, so a word changed in a later one is other text."""
     assert shown(older_run('word', given=0), capsys)[0] is False
@@ -143,7 +150,8 @@ def test_a_previous_result_is_read_for_its_own_text(older_run):
 # ------------------------------------------------------------------ an approval of a reading that can't be proved (F2)
 def unproven(b, v):
     """Given for page numbers alone, and the PDF it was given for can't be shown to be that one."""
-    older(b, v, 1); r = b.rec; r['document'].pop('output_sha256'); core.save(os.path.join(b.R, 'record.json'), r); return b
+    older(b, v, 1); r = b.rec; r['document'].pop('output_sha256'); core.save(os.path.join(b.R, 'record.json'), r)
+    f = os.path.join(b.R, 'reviews', 'sessions', f'{S.current_id(r)}.json'); s = core.load(f); s['version'].pop('pdf_sha256', None); core.save(f, s); return b
 
 @pytest.fixture
 def lost(waiting): b = waiting; return unproven(b, b.verdict(drafts=[1, 3]))

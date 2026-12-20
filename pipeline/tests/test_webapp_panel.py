@@ -961,7 +961,7 @@ def test_the_pages_name_no_files_or_commands():
               'The review page has the same OCR Text section'):
         assert s not in js, s
     assert "open a terminal in the project\\'s pipeline folder and type python3 app.py; this page then works again." in js
-    assert "OCR Text: ' + esc(tc(s.ocr.verdict || 'not yet reviewed'))" in js and 'Number(b.id) - Number(a.id)' in js
+    assert "OCR Text: ' + esc(tc(s.ocr.changed ? 'not reviewed' : s.ocr.verdict || 'not yet reviewed'))" in js and 'Number(b.id) - Number(a.id)' in js
     for s in ('workorder.json', 'review.json and review.md', 'editorial decision', 'This Session</h2>', '(Optional)'):
         assert s not in page, s
     assert "' The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. Approving it is one of the conditions for <b>Ready to Ship?</b>" in page   # #210: corrected
@@ -1373,6 +1373,7 @@ def test_the_link_to_the_replaced_words_opens_the_list():
     out = json.loads(r.stdout.strip().splitlines()[-1]); words = 'See the Replaced OCR Words'
     part_ = '. A chosen AI reading is not in this PDF: see "To-Do".'; assert part_ in out[-3] and not any(part_ in x for x in out[:-3] + out[-2:])      # beside the verdict, which alone would read as done
     part_ = '. This PDF holds text that the approval does not cover: see "To-Do".'; assert part_ in out[-2] and not any(part_ in x for x in out[:-2] + out[-1:])
+    assert 'OCR Text: not reviewed.' in out[-2] and all('OCR Text: approved' in out[i] for i in (0, 3, 6, -3, -1))      # a past approval isn't shown as one in force
     assert out[0].count(words) == 1 and 'id="pp-ocr-replaced" data-act="ocr" data-part="#ocr-replaced"' in out[0] and '12' not in out[0]
     assert all(x.count('href="http://localhost:8766/#ocr-replaced"') == 1 == x.count(words) and 'href="http://localhost:8766/">' in x for x in out[1:3])
     assert not any('eplaced' in x for x in out[3:]) and all('Review OCR Text' in out[i] for i in (0, 3, 6))

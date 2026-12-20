@@ -83,7 +83,8 @@ def write_run(R, rec, say=print, text=None):
     try:
         labels = H.labels_of(R, rec); now = ocrcover.current(R, rec)
         if rec.get('sections_version') == 1:
-            if now is not rec: O.row_now(R, now, say=say)
+            again = now is not rec or isinstance(rec.get('intake'), dict) and G.ocr_not_covered(rec['intake'], rec)
+            if again: O.row_now(R, now, say=say)
             text = G.refresh(now, labels, H.han_pages(R, rec), release=rel); rec['glance'] = now['glance']
         else:
             if text is None: text = open(md, encoding='utf-8').read() if os.path.exists(md) else None

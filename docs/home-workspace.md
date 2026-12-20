@@ -181,7 +181,7 @@ Its first answer comes with the page, as a JSON data block (`hm-first`): what th
 
 - Display names of runs and batches: `runs/.app/run-names.json`.
 - PDF names: `runs/.app/book-names.json`, by sha256, with each earlier name kept.
-- The home list's cache: `runs/.app/home-index.json`, by each run's path and the times its records changed. Only the rows whose records changed are read again.
+- The home list's cache: `runs/.app/home-index.json`, by each run's path, the times its records changed and the version of the pipeline that worked the row out. Only the rows whose records changed are read again; after an update of the pipeline every row is worked out again once, in the background when the app starts (#227).
 
 A finished run's status in the list is worked out from its record and `release/`, without hashing any PDF; the run page does the full check. Names are applied when the list is read, so a rename keeps the cache. The app refreshes the list in the background whenever a job ends and after a move to the Trash, so a click on **Home Page** is served from a ready list.
 

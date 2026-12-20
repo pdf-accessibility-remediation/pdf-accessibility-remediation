@@ -85,9 +85,34 @@ def run_folders(runs):
             elif is_run(R): out.append((f'{a}/{b}', R))
     return out
 
+def _kept(R):
+    """The kept versions' records and PDFs by name, size and time: an older approval of the OCR text is read against them (#227). One string: the key is
+    saved in the list's file, and the batch page looks rows up by it."""
+    V, out = os.path.join(R, 'reviews', 'versions'), []
+    try: ds = sorted(e.path for e in os.scandir(V) if e.is_dir())
+    except OSError: return ''
+    for d in ds:
+        try: out += sorted([os.path.relpath(e.path, V), e.stat().st_size, e.stat().st_mtime_ns] for e in os.scandir(d) if e.name == 'record.json' or e.name.lower().endswith('.pdf'))
+        except OSError: continue
+    return json.dumps(out) if out else ''
+
 def key_of(R):
     return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE] + \
-           [_mt(os.path.join(R, 'reviews', 'sessions'))]   # #203: a session opened or closed (each save replaces its file, so the folder changes)
+           [_mt(os.path.join(R, 'reviews', 'sessions'))] + [_kept(R)]   # #203: a session opened or closed (each save replaces its file, so the folder changes)
+
+_CODE = None
+def code():
+    """The version of the code that decides a row: the report's (pages.code_version) and the app's own files, by their contents, read once per start. A row saved
+    by another version is worked out again (#227): its files say nothing about what that version made of them."""
+    global _CODE
+    if _CODE is None:
+        from . import pages
+        h, d = hashlib.sha256(pages.code_version().encode()), os.path.dirname(os.path.abspath(__file__))
+        for n in sorted(os.listdir(d)):
+            if n.endswith('.py'):
+                with open(os.path.join(d, n), 'rb') as f: h.update(n.encode() + b'\0' + f.read() + b'\0')
+        _CODE = h.hexdigest()[:16]
+    return _CODE
 
 def session_open(R):
     """A finished run with a Review Again session left open (#203: Waiting for Review); never raises."""
@@ -169,7 +194,7 @@ def reader():
     return rd
 
 def index(s, nm=None):
-    """Every run's row (cached by its records' mtimes), newest first, with the app's jobs laid over them, and the batches.
+    """Every run's row (cached by its records' mtimes and the version of the code that worked it out), newest first, with the app's jobs laid over them, and the batches.
     nm: the request's names snapshot (webapp/names.py), which reads each names file and the job files once."""
     from . import names as NM
     nm = nm or NM.snapshot(s)
@@ -177,7 +202,7 @@ def index(s, nm=None):
     with _lock: cache = _load(cp) or {}
     rows, fresh, dirty = [], {}, False
     for run, R in run_folders(s['runs']):
-        k = key_of(R); c = cache.get(run)
+        k = [code()] + key_of(R); c = cache.get(run)
         if c and c.get('key') == k and 'pages' in c['row']: row = c['row']   # a row cached before Q5 has no pages: drawn again
         else:
             try: row = row_of(s, run, R, nm=nm)

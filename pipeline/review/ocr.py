@@ -474,10 +474,12 @@ def _md_row(R, rec, good, words, say=print):
 
 def row_now(R, rec, text=None, say=print):
     """#227: review.md's OCR review row for an approval from an earlier version (rec: ocrcover.current's record), written again when it says OK and the
-    approval is open, or the other way round; a row that agrees stays as written. Changes rec's sections, or returns text (a run made before them)."""
+    approval is open, or the other way round, when it names a past approval as a present one, or leaves out that it couldn't be compared; a row that agrees
+    stays as written. Changes rec's sections, or returns text (a run made before them)."""
     v = ((rec.get('intake') or {}).get('review') or {}).get('ocr_text_approved')
     if not isinstance(v, dict): return text
-    good, words = G.ocr_row(rec['intake'], rec); line = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; stale = lambda l: l.startswith(f'| {OCR_ROW} |') and l.startswith(f'| {OCR_ROW} | OK |') is not good
+    good, words = G.ocr_row(rec['intake'], rec); line = f'| {OCR_ROW} | {"OK" if good else "**CHECK**"} | {words} |'; past, note = words.startswith('not reviewed'), 'could not be compared'
+    stale = lambda l: l.startswith(f'| {OCR_ROW} |') and (l.startswith(f'| {OCR_ROW} | OK |') is not good or ('| not reviewed' in l) is not past or not past and (note in l) is not (note in words))
     if rec.get('sections_version') == 1:
         if any(it.get('key') == f'check:{OCR_ROW}' and stale(it['text']) for x in rec['sections'] for it in x['items']): _md_row(R, rec, good, words, say)
         return None
@@ -736,6 +738,7 @@ def section(R, digest=None, wo=None):
     fixes = [{k: c.get(k) for k in ('page', 'text', 'reviewer', 'date', 'session')} | {'attached': done.get(c['page']) == c.get('text_sha256'),
               'left_out': c['page'] in left_out, 'ai_reading': c['page'] in read, 'mark': correction_mark(c)} for c in corrections(intake)]
     now = ocrcover.current(R, rec, intake) if rec else None     # #227: the record as the approval in it stands now
+    past = G.ocr_not_covered(now['intake'], rec) if rec else None; note = None if past else G.ocr_note_words(((now['intake'].get('review') or {}) if rec else {}).get('ocr_text_approved') or av)
     return {'what': what, 'pages': [{'page': p, 'source': 'intake OCR' if p in added else 'existing OCR layer', 'findings': findings(p),
                                      'words': by_page.get(p, []), **({'ai_reading': True} if p in read else {})} for p in pages],
             'corrections': fixes, 'ai_read': sorted(p for p in read if isinstance(p, int)),
@@ -743,7 +746,8 @@ def section(R, digest=None, wo=None):
             'words_by_page': {str(p): ws for p, ws in by_page.items() if p in set(showable_pages(intake)) - set(pages)},   # for Show Another Page
             'check': to_check(R, intake), 'languages': languages(intake, listed_pages(intake)), 'lang': lang, 'lang_why': lang_why,
             'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
-            'approval_ended': approval_ended(intake), 'approval_note': f'This approval was {G.ocr_note_words(av)}.' if G.ocr_note_words(av) else None,                          # #227: review/ocrcover.py
+            'approval_ended': approval_ended(intake), 'approval_note': f'This approval was {note}.' if note else None,                          # #227: review/ocrcover.py
+            'not_covered': G.not_covered_text(past) if past else None,      # #227: shown in place of the verdict while this PDF holds text it doesn't cover; `current` stays the verdict on record
             **live(R, intake, rec),                       # #227: the replaced words (from the result or the trial run), the readings to choose about (#119 4b), and their mark
             'replaced_notice': G.ocr_replaced_notice(intake), 'missing': [m[0].upper() + m[1:] + '.' for m in G.ocr_open(now['intake'], rec)] if rec else [],
             'cjk_unplaced': cjk_unplaced(rec),            # #227: readings attached in part, to look at: no approval
