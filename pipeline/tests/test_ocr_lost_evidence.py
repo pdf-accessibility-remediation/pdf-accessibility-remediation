@@ -215,25 +215,48 @@ def link(b, sid, how):
 @pytest.mark.parametrize('name, given', [('word', 1), ('middle', 2), ('word-same', 1)])
 def test_a_link_that_cant_be_trusted_proves_nothing(older_run, capsys, name, given, how):
     """The later result's session disagrees with its row about where it started, has no such link, or points at itself or ahead: every OCR page is open,
-    as a possible change, never a known one. word-same opens too, one verdict too many: nothing that can be trusted shows its readings."""
+    as a possible change, never a known one. word-same opens too, one verdict too many: nothing that can be trusted shows its readings. A record
+    holding only its id has no status: it can't be read as a session's record at all (round 16), and says so."""
     b = older_run(name, given=given); gone(b, given); cur = S.current_id(b.rec); link(b, cur, how); ok, text = shown(b, capsys)
-    assert not ok and MAYBE in text and RECORDS in text and 'holds text that changed' not in text
+    assert not ok and MAYBE in text and (G.UNSURE_WHY['damaged'] if how == 'id-only' else RECORDS) in text and 'holds text that changed' not in text
     assert 'OCR Text Approval' in ship(evaluated(b)) and not os.path.exists(os.path.join(b.R, 'release', 'shipped.json'))
     if how in ('from-ai', 'id-only'):                                        # the next Finish ends it into the history, or refuses to start
         was = review(b)['ocr_text_approved']
         if how == 'id-only':
-            with pytest.raises(S.Refused, match='missing or incomplete'): b.again()
+            with pytest.raises(S.Damaged): b.again()
             assert review(b)['ocr_text_approved'] == was; return
         b.again(); rv = review(b); assert rv['ocr_text_approved'] is None and rv['history'][-1] == was and rv['ocr_text_reset']['why'] == 'unknown'
 
+@pytest.mark.parametrize('how', ['from-ai', 'file-gone'])
+@pytest.mark.parametrize('name', ['word', 'word-same'])
+def test_a_fresh_verdict_counts_where_the_records_cant_be_trusted(older_run, capsys, name, how):
+    b = older_run(name); gone(b, 1)
+    if how == 'from-ai': link(b, '002', 'from-ai')
+    else: os.remove(ses(b, '002'))
+    assert shown(b, capsys)[0] is False; b.verdict(who='Lee'); assert shown(b, capsys)[0] is True and ship(evaluated(b)) == 1
+
 def test_a_link_that_cant_be_trusted_in_a_running_process_and_the_race(older_run, results, tmp_path, capsys):
-    b = older_run('word'); gone(b, 1); p = ses(b, '002'); raw = open(p, 'rb').read(); seen = []
+    """On word-same, which can pass, so the cache is seen to follow the file both ways (64b section 4a item 2): the gate and the home list."""
+    b = older_run('word-same'); gone(b, 1); p = ses(b, '002'); raw = open(p, 'rb').read(); seen = []
     for step in ('true', 'from-ai', 'back', 'from-ai'):
         if step == 'from-ai': link(b, '002', 'from-ai')
         if step == 'back': open(p, 'wb').write(raw)
         seen.append(shown(b, capsys)[0])
-    assert seen == [False, False, False, False]
-    g = evaluated(older_run('word-same')); x = older(copy(results['word'][0], tmp_path / 'word2'), results['word'][1], 1); gone(x, 1); link(x, '002', 'from-ai'); got = []
+    assert seen == [True, False, True, False]
+    open(p, 'wb').write(raw); evaluated(b); gates = []                          # the gate, with the evaluation recorded
+    for step in ('true', 'from-ai', 'back', 'from-ai'):
+        if step == 'from-ai': link(b, '002', 'from-ai')
+        if step == 'back': open(p, 'wb').write(raw)
+        gates.append(MP.ship_gate(b.R, b.rec)['ok'])
+    assert gates == [True, False, True, False]; open(p, 'wb').write(raw); shutil.rmtree(os.path.join(b.R, 'release'))
+    d = os.path.dirname(b.R); H_ = os.path.join(os.path.dirname(d), 'home-runs'); os.makedirs(os.path.join(H_, 'book')); shutil.copytree(b.R, os.path.join(H_, 'book', 'run'))
+    s = {'runs': H_, 'jobs': os.path.join(os.path.dirname(d), 'home-jobs')}; os.makedirs(s['jobs']); q = os.path.join(H_, 'book', 'run', 'reviews', 'sessions', '002.json'); rows = []
+    for step in ('true', 'from-ai', 'back', 'from-ai'):
+        open(q, 'wb').write(raw)
+        if step == 'from-ai': x = json.loads(raw); x['from'] = 'ai'; core.save(q, x)
+        rows.append(next(r for r in home.index(s)['runs'] if r['run'] == 'book/run')['status'])
+    assert rows == ['Pending Evaluation', 'Not Ready', 'Pending Evaluation', 'Not Ready']
+    g = evaluated(older(copy(results['word-same'][0], tmp_path / 'ws2'), results['word-same'][1], 1)); x = older(copy(results['word'][0], tmp_path / 'word2'), results['word'][1], 1); gone(x, 1); link(x, '002', 'from-ai'); got = []
     with runlock.record_lock(g.R, 5):
         t = threading.Thread(target=lambda: got.append(ship(g, wait=30))); t.start(); time.sleep(1); assert t.is_alive()
         for n in ('record.json', g.out, os.path.join('_intake', 'intake.json'), os.path.join('reviews', 'sessions', '002.json')): shutil.copy2(os.path.join(x.R, n), os.path.join(g.R, n))
@@ -251,10 +274,17 @@ def test_links_that_can_be_trusted_stay_as_they_were(older_run, results, tmp_pat
 @pytest.mark.parametrize('name, given, sid', [('word', 1, '002'), ('middle', 2, '003'), ('word-same', 1, '002')])
 def test_a_result_whose_session_is_gone_keeps_the_approval_open(older_run, capsys, name, given, sid):
     """The approved result can't be compared, and the result after it lost its session's record (its row is kept): what it attached can't be shown to be
-    what was approved. Open as a possible change; word-same too, since nothing proves its readings. Review Again from the current result is refused
-    (no older session is taken for it), from an earlier session it works, and that Finish ends the approval into the history."""
+    what was approved. Open as a possible change; word-same too, since nothing proves its readings.
+    middle keeps its session 1: Review Again from the current result is refused (no older session is taken for it), from session 1 it works, and that
+    Finish ends the approval into the history under a new number. word and word-same then have no session record left: every Review Again is refused,
+    from session 1 and from the AI's order too, and nothing is written (round 16: no review is made up in place of the lost ones)."""
     b = older_run(name, given=given); gone(b, given); os.remove(ses(b, sid)); ok, text = shown(b, capsys)
     assert not ok and MAYBE in text and RECORDS in text and 'OCR Text Approval' in ship(evaluated(b))
+    if name != 'middle':
+        files = lambda: {os.path.relpath(os.path.join(d, n), b.R): sha(os.path.join(d, n)) for d, _, ns in os.walk(b.R) for n in ns}; was = files()
+        for src in (None, '001', 'ai'):
+            with pytest.raises(S.Refused, match="earlier review sessions are missing"): b.again(src=src)
+        assert files() == was and S.read_all(b.R) == ([], []); return
     with pytest.raises(S.Refused, match='missing or incomplete'): b.again()
     was = review(b)['ocr_text_approved']; b.again(src='001'); rv = review(b)
     assert rv['ocr_text_approved'] is None and rv['history'][-1] == was and S.current_id(b.rec) == f'{int(sid) + 1:03d}'      # never the lost number
@@ -275,6 +305,77 @@ def test_a_true_absence_keeps_the_note(older_run, capsys):
     b = older_run('word-same'); gone(b, 1, order=True); r = b.rec; r['review']['sessions'] = [w for w in r['review']['sessions'] if w['id'] != '001']
     core.save(os.path.join(b.R, 'record.json'), r); ok, text = shown(b, capsys); assert ok and UNSURE in text and ship(evaluated(b)) == 1
 
+# ------------------------------------------------------------------ history: a run reviewed before sessions were kept, or one whose records are lost (64b 4a, round 16)
+def legacy(b):
+    """A run as one reviewed before sessions were kept leaves it: no session record, reviewed order, kept version or session in its record."""
+    for d in ('sessions', 'versions'): shutil.rmtree(os.path.join(b.R, 'reviews', d), ignore_errors=True)
+    r = b.rec; r['review'].pop('session', None); r['review'].pop('sessions', None); r['review'].pop('pending', None); core.save(os.path.join(b.R, 'record.json'), r); return b
+
+def page(b, setup):
+    R = setup / 'runs' / 'book' / 'r1'; shutil.copytree(b.R, R); return RN.state(settings(setup), 'book/r1', str(R))
+
+def test_a_run_reviewed_before_sessions_were_kept_is_adopted(older_run, setup):
+    """Its recorded review becomes Session 1, the next one is 2, and the run page shows the legacy view."""
+    b = legacy(older_run('word-same')); assert S.never_had_sessions(b.R, b.rec) and S.next_id(b.R) == '001'
+    st = page(b, setup); assert st['legacy_review'] is True and st['sessions_lost'] is None
+    s = S.open_session(b.R, b.rec, None, say=quiet); one = S.session(b.R, '001'); assert s['id'] == '002' and one['summary_only'] and one['from'] == 'summary'
+
+@pytest.mark.parametrize('keep', ['rows', 'orders', 'versions', 'pending'])
+def test_any_trace_of_sessions_means_lost_records_not_a_legacy_run(older_run, setup, keep):
+    """Every session record gone, one kind of evidence of them left: never the legacy view, every Review Again refused with nothing written."""
+    b = older_run('word-same'); p = os.path.join(b.R, 'reviews'); r = b.rec
+    for n in os.listdir(os.path.join(p, 'sessions')):
+        if keep != 'orders' or not n.endswith('.workorder.json'): os.remove(os.path.join(p, 'sessions', n))
+    if keep != 'versions': shutil.rmtree(os.path.join(p, 'versions'))
+    if keep != 'rows': r['review'].pop('sessions', None); r['review'].pop('session', None)
+    if keep == 'pending': r['review']['pending'] = {'session': '003', 'status': 'finished'}
+    core.save(os.path.join(b.R, 'record.json'), r); assert not S.never_had_sessions(b.R, b.rec)
+    st = page(b, setup); assert st['legacy_review'] is False and 'earlier review sessions are missing' in st['sessions_lost']
+    files = lambda: {os.path.relpath(os.path.join(d, n), b.R): sha(os.path.join(d, n)) for d, _, ns in os.walk(b.R) for n in ns}; was = files()
+    for src in (None, '001', 'ai'):
+        with pytest.raises(S.Refused, match='earlier review sessions are missing'): S.open_session(b.R, b.rec, src, None, src is not None, say=quiet)
+    assert files() == was
+
+def test_a_source_that_doesnt_exist_writes_nothing(older_run):
+    b = older_run('middle', given=2); os.remove(ses(b, '002')); was = sha(os.path.join(b.R, 'reviews', 'basis.json'))
+    with pytest.raises(S.Refused, match='no finished session 002'): S.open_session(b.R, b.rec, '002', None, True, say=quiet)
+    assert sha(os.path.join(b.R, 'reviews', 'basis.json')) == was and not os.path.exists(os.path.join(b.R, 'reviews', 'review_items.json'))
+
+# ------------------------------------------------------------------ a newer session's record without a status, and the numbers at the edge (73a)
+@pytest.mark.parametrize('how, damaged', [('id-only', True), ('status-missing', True), ('status-null', True), ('status-unknown', True), ('abandoned', False), ('finished', False)])
+def test_a_newer_record_without_a_status_is_damaged(older_run, capsys, how, damaged):
+    """A finished newer review whose record lost its status, or holds only its id, may be the one that waits: shipping, a verdict and every change are
+    refused, as for any damaged newer record. An abandoned one is a discarded review: no block. A whole finished one waits to be applied."""
+    b = older_run('word-same'); s = core.load(ses(b, '002')); s3 = {**s, 'id': '003', 'from': '002', 'status': 'finished'}; s3.pop('version'); s3.pop('applied', None)
+    if how == 'id-only': s3 = {'id': '003'}
+    if how == 'status-missing': s3.pop('status')
+    if how == 'status-null': s3['status'] = None
+    if how == 'status-unknown': s3['status'] = 'paused'
+    if how == 'abandoned': s3['status'] = 'abandoned'
+    core.save(ses(b, '003'), s3); shutil.copy2(ses(b, '002').replace('.json', '.workorder.json'), ses(b, '003').replace('.json', '.workorder.json'))
+    assert shown(b, capsys)[0] is True; evaluated(b); rec = b.rec; why = MP.ship_gate(b.R, rec)['why'] or ''
+    assert (S.read_all(b.R)[1] == ['003']) is damaged and ("Session 3 of this book can't be read" in why) is damaged
+    if damaged:
+        assert ship(b) == why and RN.unapplied(b.R, rec) is None
+        for f in (lambda: b.verdict(who='Lee'), lambda: S.open_session(b.R, rec, None, say=quiet), lambda: S.discard_open(b.R, say=quiet)):
+            with pytest.raises(S.Damaged): f()
+    elif how == 'finished': assert 'Session 3 is finished and not yet applied' in why and RN.unapplied(b.R, rec)['id'] == '003'
+    else: assert why == '' and ship(b) == 1
+
+@pytest.mark.parametrize('names', [['999'], ['999', '1000']])
+def test_the_last_session_number_is_999(older_run, names):
+    """next_id() refuses past 999 before anything is written: a 1000th record is a number the readers don't take, and the next would reuse it."""
+    b = older_run('word-same'); s = core.load(ses(b, '002'))
+    for n in names: core.save(os.path.join(b.R, 'reviews', 'sessions', f'{n}.json'), {**s, 'id': n, 'from': '002', 'status': 'abandoned'})
+    was = sorted(os.listdir(os.path.join(b.R, 'reviews', 'sessions')))
+    with pytest.raises(S.Refused, match='999 review sessions'): S.open_session(b.R, b.rec, None, say=quiet)
+    assert sorted(os.listdir(os.path.join(b.R, 'reviews', 'sessions'))) == was and not os.path.exists(os.path.join(b.R, 'reviews', 'review_items.json'))
+
+def test_a_name_in_other_digits_is_no_session(older_run):
+    """Only three ASCII digits name a session; a file named in other digits is left alone and takes no number."""
+    b = older_run('word-same'); s = core.load(ses(b, '002')); odd = os.path.join(b.R, 'reviews', 'sessions', '٠٠٣.json'); core.save(odd, {**s, 'id': '٠٠٣'})
+    assert [x['id'] for x in S.read_all(b.R)[0]] == ['001', '002'] and S.next_id(b.R) == '003' and S.open_session(b.R, b.rec, None, say=quiet)['id'] == '003' and os.path.exists(odd)
+
 # ------------------------------------------------------------------ a known field of another type (60b section 2, Low)
 @pytest.mark.parametrize('field, value', [('version', 'x'), ('decisions', []), ('start', []), ('since_start', 'x'), ('from', 1), ('decisions', {'ocr_words:1': 'x'})])
 def test_a_field_of_another_type_is_a_damaged_record(older_run, capsys, field, value):
@@ -287,6 +388,21 @@ def test_a_field_of_another_type_is_a_damaged_record(older_run, capsys, field, v
 
 def test_an_older_record_without_optional_fields_is_readable(older_run):
     b = older_run('word'); s = core.load(ses(b, '001')); core.save(ses(b, '001'), {k: s[k] for k in ('id', 'from', 'status', 'decisions')}); assert S.read_all(b.R)[1] == []
+
+# the shapes a real session record has had, by the census of 75b section 4 (fields and types only) and by the code that writes them
+SHAPES_SEEN = {
+    'open (opened, not finished)': {'id': '002', 'from': '001', 'status': 'open', 'started': 't', 'start': {'ocr_words:1': {'status': 'changed', 'value': 'x'}},
+                                    'start_additions': [], 'carried': 1, 'not_carried': [], 'gaps_ack': {}, 'basis': {}, 'input_sha256': 'h', 'items_sha256': 'h'},
+    'first review (no start)': {'id': '002', 'from': 'ai', 'status': 'applied', 'started': None, 'finished': 't', 'applied': 't', 'decisions': {}, 'additions': [],
+                                'carried': 0, 'since_start': [], 'ocr_verdict': None, 'version': {'id': '002', 'pdf_sha256': None}, 'basis': {}, 'review': {}},
+    'summary only (before sessions)': {'id': '002', 'from': 'summary', 'summary_only': True, 'status': 'applied', 'started': None, 'finished': None, 'applied': 't',
+                                       'reviewer': None, 'method': None, 'review': {}, 'version': {'id': '002', 'pdf_sha256': None}, 'decisions': {}, 'additions': []},
+    'abandoned with its draft': {'id': '002', 'from': '001', 'status': 'abandoned', 'abandoned': 't', 'draft': None, 'start': {}, 'start_additions': []},
+    'named, with notes': {'id': '002', 'from': '001', 'status': 'applied', 'name': 'n', 'notes': 'n', 'decisions': {}, 'since_start': [{'id': 'additions', 'was': 0, 'now': 1}]}}
+
+@pytest.mark.parametrize('shape', sorted(SHAPES_SEEN))
+def test_every_shape_a_session_record_has_had_is_readable(older_run, shape):
+    b = older_run('word'); core.save(ses(b, '002'), SHAPES_SEEN[shape]); assert S.read_all(b.R)[1] == [] and S.session(b.R, '002')['status'] == SHAPES_SEEN[shape]['status']
 
 def test_a_lost_sessions_number_is_never_given_again(older_run):
     """Its row, its reviewed order or its kept version still name it."""

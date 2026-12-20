@@ -382,7 +382,9 @@ def _start(s):
         return decs, adds
     return None
 
-def _sid_ok(x): return isinstance(x, str) and bool(re.fullmatch(r'\d{3}', x))
+def _sid_ok(x):
+    from . import sessions as S
+    return isinstance(x, str) and bool(S.SID.fullmatch(x))
 
 def later(R, L, g, pages):
     """(pages, False, why) when what the reviews after the approved result recorded shows that the text attached later may not be the one approved,

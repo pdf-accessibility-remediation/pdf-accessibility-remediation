@@ -486,7 +486,8 @@ function clearDlg(c, opener) {
 function historyBlock(s) {
   const rows = (s.sessions || []).slice().sort((a, b) => Number(b.id) - Number(a.id));   // newest first
   let h = '<details id="pp-hist"><summary>Session History (' + rows.length + ')</summary>';
-  if (!rows.length) h += '<p>' + (s.legacy_review ? 'Reviewed before sessions were kept: "Review Again" records that review as Session 1.' : 'Never reviewed: the result was applied without review.') + '</p>';
+  if (!rows.length && (s.sessions_lost || s.damaged)) h += '<p class="pp-warn">' + esc(s.sessions_lost || 'No session record of this run can be read (see above).') + '</p>';
+  else if (!rows.length) h += '<p>' + (s.legacy_review ?'Reviewed before sessions were kept: "Review Again" records that review as Session 1.' : 'Never reviewed: the result was applied without review.') + '</p>';
   else h += '<div class="pp-tw" tabindex="0" role="region" aria-label="Session History Table"><table><caption>Review Sessions of This Run</caption><thead><tr>' +
     '<th scope="col">Session</th><th scope="col">Status</th><th scope="col">Reviewer</th><th scope="col">Date</th><th scope="col">Started From</th>' +
     '<th scope="col">Changes from the AI</th><th scope="col">Set in This Session</th><th scope="col">Notes</th><th scope="col">Result</th><th scope="col">Action</th></tr></thead><tbody>' +

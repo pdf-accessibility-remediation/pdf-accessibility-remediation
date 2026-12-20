@@ -306,9 +306,13 @@ def check_basis(R, rec, pdf=None):
 SHAPES = {'from': str, 'status': str, 'version': dict, 'decisions': dict, 'start': dict, 'since_start': list, 'additions': list, 'start_additions': list,
           'not_carried': list, 'ocr_corrections': list, 'review': dict, 'basis': dict}
 ENTRIES = ('decisions', 'start', 'since_start')                         # and their entries: a choice is an object
+STATUSES = ('open', 'finished', 'applied', 'abandoned')                 # every record has one (73a: a record reduced to its id is no record of a review)
+SID = re.compile(r'[0-9]{3}', re.ASCII)                                 # a session's number: three ASCII digits; 999 is the last (next_id)
 
 def _shaped(x):
-    """Whether a record's known fields have their types (60b section 2: a string for `version` failed a Finish after it had written files)."""
+    """Whether a record's known fields have their types (60b section 2: a string for `version` failed a Finish after it had written files) and its
+    status is one a session has. Checked on every record on disk of 2026-12-20 that a session kept (75b section 4)."""
+    if x.get('status') not in STATUSES: return False
     for k, t in SHAPES.items():
         if x.get(k) is not None and not isinstance(x[k], t): return False
     for k in ENTRIES:
@@ -328,7 +332,7 @@ def read_all(R):
     if not os.path.isdir(d): return [], []
     good, bad = [], []
     for n in sorted(os.listdir(d)):
-        if not re.fullmatch(r'\d{3}\.json', n): continue
+        if not (n.endswith('.json') and SID.fullmatch(n[:-5])): continue
         x = _read(os.path.join(d, n), n[:3]); (good.append(x) if x else bad.append(n[:3]))
     return good, bad
 
@@ -353,15 +357,34 @@ def save_session(R, s):
 
 def next_id(R):
     """The next session's number, after every number anything still names: the records (one that can't be read keeps its number), their reviewed
-    orders, the kept versions and the current record's list of sessions. A session whose record was lost is never given its number again."""
+    orders, the kept versions and the current record's list of sessions. A session whose record was lost is never given its number again. Refused
+    after 999 (73a): the readers know three digits only, so a 1000th session would be a number nothing reads, and the next would reuse it."""
     p = P(R); ns = [0]
-    for d, pat in ((p['sessions'], r'(\d{3})(\.workorder)?\.json'), (p['versions'], r'(\d{3})')):
-        if os.path.isdir(d): ns += [int(m.group(1)) for m in map(lambda n: re.fullmatch(pat, n), os.listdir(d)) if m]
+    for d, pat in ((p['sessions'], r'([0-9]{3,})(\.workorder)?\.json'), (p['versions'], r'([0-9]{3,})')):
+        if os.path.isdir(d): ns += [int(m.group(1)) for m in map(lambda n: re.fullmatch(pat, n, re.ASCII), os.listdir(d)) if m]
     try: rv = (load(os.path.join(R, 'record.json')) or {}).get('review') or {}
     except (OSError, ValueError): rv = {}
     if isinstance(rv, dict):
-        ns += [int(x) for x in [rv.get('session')] + [w.get('id') for w in rv.get('sessions') or [] if isinstance(w, dict)] if isinstance(x, str) and re.fullmatch(r'\d{3}', x)]
+        ns += [int(x) for x in [rv.get('session'), (rv.get('pending') or {}).get('session') if isinstance(rv.get('pending'), dict) else None]
+               + [w.get('id') for w in rv.get('sessions') or [] if isinstance(w, dict)] if isinstance(x, str) and re.fullmatch(r'[0-9]{3,}', x, re.ASCII)]
+    if max(ns) >= 999: raise Refused(FULL)
     return f'{max(ns) + 1:03d}'
+
+FULL = ('This book has 999 review sessions, the most one book can keep, so a new one can\'t be started. Nothing was changed. Whoever looks after '
+        'the app can check it.')
+LOST = ('The records of this book\'s earlier review sessions are missing, so a new review can\'t start: it would have no history to rest on. '
+        'Nothing was changed. Whoever looks after the app can restore them from a backup.')
+
+def never_had_sessions(R, rec):
+    """Whether nothing shows that this run ever had a review session (64b section 4a): no session record, reviewed order or kept version, no
+    session named in its record (current, listed or pending). Only then is a run without session records one reviewed before sessions were kept
+    (its recorded review becomes Session 1) or never reviewed. An empty folder alone proves nothing: records can be lost. One test for the
+    review step and the run page."""
+    p = P(R); rv = (rec or {}).get('review') or {}
+    if not isinstance(rv, dict) or rv.get('session') or rv.get('sessions') or rv.get('pending'): return False
+    for d in (p['sessions'], p['versions']):
+        if os.path.isdir(d) and any(not n.startswith('.') for n in os.listdir(d)): return False
+    return True
 
 def readable_all(R):
     """Refused (Damaged) when any session's record can't be read: called first by every command that changes a review, before anything is written."""
@@ -619,16 +642,23 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     finished or applied one), or the open one carried on. Writes reviews/review_items.json (with the page's session
     block) and reviews/review_decisions.json for review/server.py. Returns the session record."""
     not_cleared(R); readable_all(R)
+    good, legacy = read_all(R)[0], never_had_sessions(R, rec)   # 64b section 4a: every check before anything is written
+    if not good and not legacy: raise Refused(LOST)                # no review is made up in place of the lost ones, from any source
     cur = current_id(rec)                                  # 60b: the current result's session lost or incomplete: no older one is taken for it unasked
     if src is None and str(cur).isdigit() and (rec.get('review') or {}).get('sessions') and (session(R, cur) or {}).get('status') not in ('applied', 'finished'):
         raise Refused(f'The record of Session {int(cur)}, which made the current result, is missing or incomplete, so a review can\'t carry on from it. '
                       'Nothing was changed. A review can still start from an earlier session or from the beginning; whoever looks after the app can check it.')
+    if src is not None and src != 'ai':
+        want = f'{int(src):03d}' if str(src).isdigit() else str(src)
+        if not (legacy and want == '001') and not any(s['id'] == want and s.get('status') in ('finished', 'applied') for s in good):
+            raise Refused(f'no finished session {want} (see --sessions)')
+    if not (src is None and not discard_open and any(s.get('status') == 'open' for s in good)): next_id(R)   # a new session: its number exists
     p = P(R)
     b, inp, ai = check_basis(R, rec, pdf)
     digest = load(os.path.join(p['audit'], 'digest.json'))
     readable(core.build_items, ai, digest); readable(core.addable, ai, digest)   # before anything is written
     ss = sessions(R)
-    if not ss and (rec.get('review') or {}).get('workorder'):
+    if not ss and legacy and (rec.get('review') or {}).get('workorder'):          # reviewed before sessions were kept: that review is Session 1
         s1 = readable(adopt_summary, R, rec, ai, digest); ss = [s1]
         say('  ' + summary_text(s1))
     op = [s for s in ss if s.get('status') == 'open']
