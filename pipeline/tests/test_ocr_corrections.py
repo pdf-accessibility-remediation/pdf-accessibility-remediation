@@ -81,7 +81,7 @@ def test_a_correction_is_saved_reloaded_and_shown_with_who_and_when(tmp_path):
     assert O.corrections(it) == [c] and it['review']['ocr_text_approved'] is None             # not a verdict
     sec = O.section(R)
     assert sec['corrections'] == [{'page': 1, 'text': FIXED, 'reviewer': 'Kim', 'date': '2026-12-03', 'session': '002',
-                                   'attached': False, 'left_out': False, 'ai_reading': False}]
+                                   'attached': False, 'left_out': False, 'ai_reading': False, 'mark': O.correction_mark(c)}] and len(c['rev']) == 16
     assert sec['limits']['text'] == O.TEXT_MAX
     left = [n for d in (R, os.path.join(R, '_intake')) for n in os.listdir(d) if n.endswith('.tmp')]
     assert not left and not os.path.exists(os.path.join(R, 'reviews'))
@@ -93,7 +93,7 @@ def test_a_correction_replaced_then_removed_keeps_each_in_the_history(tmp_path):
     it = core.load(ij(R))
     (cur,), hist = O.corrections(it), it['review']['ocr_corrections_history']
     assert cur['reviewer'] == 'Lee' and 'sleepy' in cur['text'] and [h['reviewer'] for h in hist] == ['Kim'] and hist[0]['replaced']
-    gone, _ = O.record_correction(R, {'page': 1, 'remove': True, 'reviewer': 'Pat'}, None, via='page', session='003')
+    gone, _ = O.record_correction(R, {'page': 1, 'remove': True, 'mark': O.correction_mark(cur), 'reviewer': 'Pat'}, None, via='page', session='003')
     it = core.load(ij(R))
     assert O.corrections(it) == [] and 'ocr_corrections' not in it['review']
     assert [h.get('removed_by') for h in it['review']['ocr_corrections_history']] == [None, 'Pat']
@@ -518,7 +518,7 @@ def test_the_page_reads_the_text_in_drawing_order_and_saves_and_removes_a_correc
         c, = got['ocr']['corrections']
         assert c['text'] == FIXED and c['attached'] is False and 'session' not in got['recorded']
         assert O.corrections(core.load(ij(R)))[0]['base'] == BASE                     # read by the server, never sent by the page
-        st, b = call(port, '/ocr-correction', {'page': 1, 'remove': True, 'reviewer': 'Kim'})
+        st, b = call(port, '/ocr-correction', {'page': 1, 'remove': True, 'mark': c['mark'], 'reviewer': 'Kim'})
         assert st == 200 and json.loads(b)['removed'] is True and json.loads(b)['ocr']['corrections'] == []
     finally:
         call(port, '/close', {}); t.join(5)

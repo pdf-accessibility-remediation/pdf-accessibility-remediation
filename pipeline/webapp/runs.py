@@ -31,7 +31,7 @@ def ready(R, rec):
         try:                                   # never a stored `ready`: the PAC and screen-reader lines, ready and the status are
             from lib import glance as G                       # worked out now from release/ (cheap: no PDF is opened)
             from . import manualpage                               # as the evaluation page reads it: a changed file is never Ready (K1)
-            g = manualpage.app_glance(R, rec, g) if R and os.path.isdir(R) else G.with_release(g, rec, REL.load(R, rec))
+            g = manualpage.app_glance(R, rec, g) if R and os.path.isdir(R) else G.with_release(g, rec, REL.load(R, rec))      # (no run folder: nothing to look in)
         except (ValueError, KeyError, TypeError, OSError):      # release/ unreadable: never Ready, and never says so (J2)
             g = dict(g, ready=False, status={'name': 'Not Ready', 'text': 'Not Ready (the evaluation records could not be read)',
                                              'current': {'name': 'Not Ready', 'issues': 0}})   # the Ship gate reads it too (L3)
@@ -1111,17 +1111,19 @@ def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
                        what='Get the run ready (a free check), then ' + what[0].lower() + what[1:])
 
 def ocr_state(R, rec=None):
-    """{needed, verdict, recorded, replaced, missing} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run
+    """{needed, verdict, recorded, replaced, missing, changed} for the panel: Review OCR Text is offered when needed; `recorded` changing tells the run
     page that its report is older than the verdict. None when the run has no intake. replaced (#227): the OCR words replaced after
     the approval was given, {n, pages}, or None. The report says it in the approval's own line, so the panel only links to the list.
-    missing (#227): an AI reading a person chose is not in the PDF, so the verdict alone is not the whole answer; the pages are in "To-Do"."""
+    missing (#227): an AI reading a person chose is not in the PDF, so the verdict alone is not the whole answer; the pages are in "To-Do".
+    changed (#227): the PDF holds text that the approval in force doesn't cover, or a reading no one confirmed; said the same way."""
     intake = load(os.path.join(R, '_intake', 'intake.json'))
     if not intake: return None
-    from lib import glance; from review import ocr as O
+    from lib import glance; from review import ocr as O, ocrcover
     v = (intake.get('review') or {}).get('ocr_text_approved'); late = glance.ocr_replaced_notice(intake)
+    now = ocrcover.current(R, rec, intake)['intake'] if rec else None; miss = bool(rec and glance.readings_missing(now, rec))
     return {'needed': O.needed(intake), 'verdict': v.get('verdict') if isinstance(v, dict) else None,
             'recorded': v.get('recorded') if isinstance(v, dict) else None, 'replaced': late and {'n': late['n'], 'pages': late['pages']},
-            'missing': bool(rec and glance.readings_missing(intake, rec))}
+            'missing': miss, 'changed': bool(rec and not miss and isinstance(v, dict) and v.get('verdict') == O.APPROVED and glance.ocr_open(now, rec))}
 
 def start_ocr(s, run, R, port, app_pid=None):
     """Queue Review OCR Text: the OCR-only page (review_ocr.py --serve), which waits on a person, so it is not counted in

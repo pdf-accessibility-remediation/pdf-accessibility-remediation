@@ -59,8 +59,9 @@ CHANGED_STATUS = 'Not Ready (the book\'s PDF has changed since this report was m
 def app_glance(R, rec, g, rel=None):
     """with_release() as the app reads it: against app_sha(); and when the file on disk is not the one the record describes
     (disk_state same is False), the status says so in CHANGED_BY_HAND's words and is never Ready (K1)."""
+    from review import ocrcover
     rel = rel if rel is not None else REL.load(R, rec)
-    out = G.with_release(g, rec, rel, cur=app_sha(R, rec))
+    out = G.with_release(g, ocrcover.current(R, rec), rel, cur=app_sha(R, rec))      # #227: an older approval of the OCR text, read for what it was given for
     if disk_state(R, rec)['same'] is False:
         st = dict(out.get('status') or {})
         if st.get('name') == REL.SHIPPED:                # a shipped book keeps "Shipped", with the warning beside it (Patrick, 21 §D)

@@ -62,6 +62,8 @@ the measurements behind it showed.
      readings waiting for approval".
    - A verdict recorded after Finish is attached by the next Review Again and Finish. Until the PDF holds a chosen reading,
      "OCR Text Approval" stays open and names the page ([OCR review](review-ocr.md)).
+   - A page whose approved wording can't be proved, or whose reading changed or is gone in a later apply, is asked about
+     again: "Use This Reading" or "Leave It Out" with a new verdict (`--cjk-drafts` or `--leave-out` on the command line).
    - On a page where OCR found no words there is nothing to attach a reading to. It can't be chosen, and a choice recorded
      earlier is listed in review.md under "Approved AI readings that could not be attached", with "Leave It Out" as the step.
 8. **Parts of a reading that were not placed are counted and listed** (#227, `cjkocr.unplaced`). A page can pass step 5 and

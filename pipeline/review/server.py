@@ -740,7 +740,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 page = body.get('page')
                 if not page_text or not isinstance(page, int) or isinstance(page, bool) or f'/ocr/text/{page}.json' not in text_urls:
                     return self.send(400, {'error': 'That page has no OCR text to correct here. Reload the page.'})
-                fields = {'page': page, 'reviewer': body.get('reviewer'), 'remove': body.get('remove') is True,
+                fields = {'page': page, 'reviewer': body.get('reviewer'), 'remove': body.get('remove') is True, 'mark': body.get('mark'),   # #227: which correction the page showed
                           'text': body.get('text') if isinstance(body.get('text'), str) else ''}
                 with write_lock:
                     if finishing.is_set() or done.is_set(): return self.send(409, {'error': 'The page is finishing: the correction was not saved.'})
@@ -754,7 +754,7 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                     except ValueError as e:
                         return self.send(400, {'error': getattr(e, 'page', None) or str(e)[:1].upper() + str(e)[1:]})
                     except Exception as e:
-                        return self.send(500, {'error': f'The correction was not saved ({type(e).__name__}).'})
+                        return self.send(500, {'error': f'The correction was not {"removed" if fields["remove"] else "saved"} ({type(e).__name__}).'})
                     correction_rows()                       # #215: the words it holds as "Languages" rows, at once
                     return self.send(200, {'recorded': {k: c.get(k) for k in ('page', 'reviewer', 'date')}, 'removed': fields['remove'], 'ocr': ocr_section(),
                                            **({} if ocr_only else {'languages': core.language_summary(data['items'])})})

@@ -21,7 +21,8 @@ review.history. FROM= reruns carry the verdict with the intake they reuse; a fre
   of its exact wording (--list-readings prints every reading with its code; a page number alone is refused, #227). Only
   with "approved" and --reads. The next re-apply (Finish on the review page) attaches them as spoken text.
 - --leave-out: pages whose AI reading is to stay out of the PDF, or be taken out at the next re-apply. A reading that is in
-  the PDF needs one of the two before "approved"; with one left out that is in the PDF now, the choice is recorded and the
+  the PDF needs one of the two before "approved", and so does a page whose reading was approved earlier by an approval that no
+  longer stands (--list-readings says "it has to be chosen again"); with one left out that is in the PDF now, the choice is recorded and the
   text is approved only after that re-apply, on the text without it.
 - One line each, within limits, no "|" and no "](" (they would break review.md's table or become a link in review.html);
   --pages as 381-386 or 5, 9-12, within the book.
@@ -36,7 +37,7 @@ reviews/ folder it had to make for that).
 import sys, os, json, argparse, datetime, tempfile, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from review import core, ocr as O, sessions as S, server  # noqa: E402
-from lib.glance import ocr_verdict_row, readings_missing, OCR_ROW  # noqa: E402
+from lib.glance import ocr_verdict_row, ocr_open, OCR_ROW  # noqa: E402
 
 ROW = OCR_ROW
 
@@ -88,7 +89,7 @@ def list_readings(R):
     cards = O.draft_cards(R, intake, rec) if rec else []
     if not cards: return print('no AI reading of a whole page waits for a choice in this run')
     for d in cards:
-        said = 'a correction takes its place' if d['corrected'] else f'left out by {d["left"]["reviewer"]}' if d['left'] else f'approved by {d["approved"]["reviewer"]}' if d['approved'] else 'no choice yet'
+        said = 'a correction takes its place' if d['corrected'] else f'left out by {d["left"]["reviewer"]}' if d['left'] else f'approved by {d["approved"]["reviewer"]}' if d['approved'] else 'approved earlier, and that approval no longer stands: it has to be chosen again' if d['again'] else 'no choice yet'
         print(f'PDF {d["page"]}  {d["page"]}:{d["sha256"][:12]}  {"in this PDF" if d["attached"] else "changed in the review, not in this PDF" if d["newer"] else "not in this PDF"}; {said}{"; it can" + chr(39) + "t be attached, because " + d["stuck"] if d["stuck"] else ""}\n'
               + '\n'.join('    ' + l for l in d['reading'].split('\n')) + '\n')
 
@@ -140,7 +141,7 @@ def main():
                      'the OCR text is not approved yet: record the verdict after that')
     print(f'recorded: {v["verdict"]} by {v["reviewer"]} on {v["date"]}' + (f' (pages {v["pages"]})' if v.get('pages') else '') + f' in {R}')
     if rec and v['verdict'] == O.APPROVED:                 # #227: a chosen reading the PDF doesn't hold keeps the requirement open
-        for m in readings_missing(core.load(os.path.join(R, '_intake', 'intake.json')), rec): print(f'not complete yet: {m}')
+        for m in ocr_open(core.load(os.path.join(R, '_intake', 'intake.json')), rec): print(f'not complete yet: {m}')
 
 if __name__ == '__main__':
     main()

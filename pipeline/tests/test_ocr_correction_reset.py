@@ -58,7 +58,7 @@ def test_changing_or_removing_a_correction_after_an_approval_does_the_same(tmp_p
     r = core.load(ij(R))['review']['ocr_text_reset']
     assert (r['action'], r['reviewer']) == ('edited', 'Pat') and 'was changed by Pat' in O.section(R)['reset']
     approve(R, who='Lee', date='2026-12-04')
-    O.record_correction(R, {'page': 1, 'remove': True, 'reviewer': 'Ana'}, None, via='page')
+    O.record_correction(R, {'page': 1, 'remove': True, 'mark': O.section(R)['corrections'][0]['mark'], 'reviewer': 'Ana'}, None, via='page')
     rv = core.load(ij(R))['review']
     assert (rv['ocr_text_reset']['action'], rv['ocr_text_reset']['reviewer']) == ('removed', 'Ana') and rv['ocr_text_approved'] is None
     assert [h['date'] for h in rv['history']] == ['2026-12-01', '2026-12-04'] and 'was removed by Ana' in O.section(R)['reset']

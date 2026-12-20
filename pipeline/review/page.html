@@ -838,6 +838,8 @@ function draftState(d) {
   if (d.corrected) return 'This page has a correction, which takes the place of the AI\'s reading. There is nothing to choose here.';
   if (d.attached && d.left) return 'Left out by ' + by(d.left) + '. It is taken out of the PDF ' + atFinish() + '; the text is approved after that.';
   if (d.attached) return (d.approved ? 'Confirmed by ' + by(d.approved) + '. ' : 'No one has confirmed this wording. ') + 'Screen readers read it now, so <b>Approved</b> requires a choice here.';
+  if (d.again && !d.left) return (d.newer ? 'This wording was changed in the review. ' : '') + 'An AI reading of this page was approved earlier, and that approval no longer stands: its wording can\'t be matched, or the PDF was made without it. ' +
+    (d.stuck ? 'This reading can\'t be attached, because ' + esc(d.stuck) + ', so <b>Approved</b> requires <b>Leave It Out</b> here.' : 'It is not in the PDF, so <b>Approved</b> requires a choice for this page.');
   if (d.stuck) return (d.approved ? 'Approved by ' + by(d.approved) + ', but it can\'t be attached, because ' + esc(d.stuck) + '. Choose <b>Leave It Out</b>, then record <b>Approved</b>: until then this part of <b>Ready to Ship?</b> stays open.'
     : 'This reading can\'t be attached, because ' + esc(d.stuck) + '. ' + (d.left ? 'Left out by ' + by(d.left) + '.' : 'No choice is required: it stays out of the PDF.')) + ' Screen readers don\'t read it.';
   return (d.newer ? 'This wording was changed in the review and is not in the PDF yet. ' : '') + (d.approved ? 'Approved by ' + by(d.approved) + ': it is attached ' + atFinish() + '.' : d.left ? 'Left out by ' + by(d.left) + '.' : 'No choice is required: without one it stays out of the PDF.');
@@ -874,7 +876,9 @@ function ocrStale() {
 }
 const removedOpen = root => root.querySelectorAll('details.removed').forEach(d => d.addEventListener('toggle', () => { const at = d.lastElementChild; if (d.open && !at.firstChild) at.innerHTML = removedBody(OCR.cjk_removed.find(r => r.page === Number(d.dataset.page))); }));
 const draftPicks = () => DRAFTS().filter(d => !d.corrected && draftPick[draftKey(d)]).map(d => ({ page: d.page, sha256: d.sha256, choice: draftPick[draftKey(d)] }));
-const draftsMissing = () => DRAFTS().filter(d => d.attached && !d.corrected && !draftPick[draftKey(d)]);
+// a reading in the PDF needs a choice of its own; a page whose approved reading has to be chosen again (d.again) needs one on any of its readings
+const draftsMissing = () => { const picked = new Set(draftPicks().map(d => d.page)), seen = new Set(), ds = DRAFTS().filter(d => !d.corrected);
+  return ds.filter(d => d.attached ? !draftPick[draftKey(d)] : d.again && !picked.has(d.page) && !ds.some(x => x.attached && x.page === d.page) && !seen.has(d.page) && seen.add(d.page)); };
 // #227: the page alone at full size, in a tab of its own (GET /whole_page/<n>): reached and enlarged with the keyboard
 const wholePage = (n, lab) => '<a href="/whole_page/' + n + '" target="_blank" rel="noopener" aria-label="Open the Whole Page: ' + pdfPage(n, lab) + ' (opens in a new tab)">Open the Whole Page</a>';
 // #227: readings attached in part (OCR.cjk_unplaced): what could not be placed in the OCR text. For inspection only: no choice, and nothing is sent
@@ -1088,7 +1092,7 @@ ocrBox.addEventListener('click', e => {
   }
   if (!confirm('Remove the correction of PDF ' + n + '? The PDF then keeps the OCR text on this page, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.') +
       (was ? ' The OCR text verdict goes back to Not Reviewed.' : ''))) return;
-  ocrPost(n, { remove: true }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r));
+  ocrPost(n, { remove: true, mark: (fixOf(n) || {}).mark }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r));
 });
 // an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
 var ocrStopSaid = false;                               // the header's message says so: cleared once none is left
@@ -1114,7 +1118,7 @@ ocrBox.addEventListener('submit', async e => {
   await settled();
   const miss = pick.value === 'approved' ? draftsMissing() : [];
   if (miss.length) {                                   // #227: named by page, then the first one's choices; the server asks the same
-    ocrSay('Choose <b>Use This Reading</b> or <b>Leave It Out</b> for the AI reading of ' + miss.map(d => '<a href="#cjk-draft-' + draftKey(d) + '">PDF ' + d.page + '</a>').join(', ') + '.', true);
+    ocrSay('Choose ' + (miss.every(d => d.stuck) ? '' : '<b>Use This Reading</b> or ') + '<b>Leave It Out</b> for the AI reading of ' + miss.map(d => '<a href="#cjk-draft-' + draftKey(d) + '">PDF ' + d.page + '</a>').join(', ') + '.', true);
     return document.querySelector('#cjk-draft-' + draftKey(miss[0]) + ' input.draft-pick').focus();
   }
   const reads = document.getElementById('ocrReads');

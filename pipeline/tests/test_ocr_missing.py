@@ -84,7 +84,9 @@ def test_a_result_stored_by_older_code_does_not_stay_approved(waiting):
     b = waiting; b.verdict(drafts=[1]); r = b.rec; s = next(x for x in r['glance']['ship'] if x['what'] == G.SHIP_OCR)
     s.update(ok=True, text='Approved (Kim on December 19, 2026); an approved AI reading is not in this PDF yet: PDF 1 (finish a review of this book to attach it)')
     now = next(x for x in G.with_release(r['glance'], r)['ship'] if x['what'] == G.SHIP_OCR); assert now['ok'] is False and now['text'].count('not in this PDF yet: PDF 1') == 1
-    r['intake']['review'][G.READ_OK] = {}; assert next(x for x in G.with_release(r['glance'], r)['ship'] if x['what'] == G.SHIP_OCR)['ok'] is True         # nothing chosen: as stored
+    rv = r['intake']['review']; rv[G.READ_OK] = {}; now = next(x for x in G.with_release(r['glance'], r)['ship'] if x['what'] == G.SHIP_OCR)
+    assert now['ok'] is False and 'not in this PDF: PDF 1 (choose "Use This Reading" or "Leave It Out" with a new verdict)' in now['text']      # an older version dropped the choice, and the approval still names it
+    v = rv['ocr_text_approved']; v.pop('cjk_drafts'); v['covers'].pop('drafts'); assert next(x for x in G.with_release(r['glance'], r)['ship'] if x['what'] == G.SHIP_OCR)['ok'] is True         # nothing chosen
 
 # ------------------------------------------------------------------ a page on which OCR found no words
 @pytest.fixture(scope='module')
@@ -138,11 +140,25 @@ def chose(text=D1, **rv): return {'review': {'ocr_text_approved': {'verdict': 'a
     (chose(D2), rec_of({'lines': 3, 'matched': 3}), [1], {}),                                                           # another wording is
     (chose(), rec_of(None), [1], {}),                                                                                  # the page was not reached
     (chose(ocr_corrections=[{'page': 1, 'text': 'x'}]), rec_of({'draft': True, 'lines': 3}), [], {}),                    # a correction takes its place
-    ({'review': {'ocr_text_approved': {'verdict': 'approved', 'reads': ['Korean'], 'cjk_drafts': [1]}}}, rec_of({'draft': True, 'lines': 3}), [1], {}),   # approved by its page, before the wording was kept
     ({'review': {'ocr_text_approved': {'verdict': 'approved'}}}, rec_of({'draft': True, 'lines': 3}), [], {}),          # no one chose it
     ({}, {}, [], {})])
 def test_what_waits_and_what_is_stuck(intake, rec, waits, stuck):
-    d = G.draft_state(intake, rec); assert (d['waiting'], d['stuck']) == (waits, stuck); assert bool(G.readings_missing(intake, rec)) == bool(waits or stuck)
+    d = G.draft_state(intake, rec); assert (d['waiting'], d['stuck'], d['asked']) == (waits, stuck, []); assert bool(G.readings_missing(intake, rec)) == bool(waits or stuck)
+
+PAGED = {'verdict': 'approved', 'reviewer': 'Kim', 'date': '2026-12-19', 'recorded': '2026-12-19T09:00:00', 'reads': ['Korean'], 'cjk_drafts': [1]}
+@pytest.mark.parametrize('rv, asked', [
+    ({'ocr_text_approved': PAGED}, [1]),                                                                                # approved by its page, before the wording was kept: never promised
+    ({'ocr_text_approved': PAGED, G.READ_OK: {}}, [1]),                                                                 # looked for, and not proved
+    ({'ocr_text_approved': {**PAGED, 'cjk_drafts': [], 'covers': {'drafts': {'1': [code(D1)]}}}, G.READ_OK: {}}, [1]),   # carried over by a later verdict
+    ({'ocr_text_approved': PAGED, G.READ_OK: {}, G.READ_LEFT: {'1': [{'sha256': code(D1)}]}}, []),                       # left out since
+    ({'ocr_text_approved': PAGED, G.READ_OK: {}, G.READ_HISTORY: [{'page': 1, 'why': 'left out'}]}, []),
+    ({'ocr_text_approved': PAGED, G.READ_OK: {}, G.READ_HISTORY: [{'page': 1, 'why': 'left out'}, {'page': 1, 'why': 'wording changed'}]}, [1]),      # the last one counts
+    ({'ocr_text_approved': PAGED, G.READ_OK: {}, 'ocr_corrections': [{'page': 1, 'text': 'x'}]}, []),                     # a correction takes its place
+    ({'ocr_text_approved': {**PAGED, 'verdict': 'not approved'}, G.READ_OK: {}}, []),
+    ({'ocr_text_approved': None, 'history': [PAGED], 'ocr_text_reset': {'approved': {'recorded': PAGED['recorded']}}, G.READ_OK: {}}, [1]),            # the approval ended for another page
+    ({'ocr_text_approved': None, 'history': [PAGED], G.READ_OK: {}}, [])])                                               # nothing says that it was the last word
+def test_which_readings_are_asked_about_again(rv, asked):
+    it, rec = {'review': rv}, rec_of({'draft': True, 'lines': 3}); d = G.draft_state(it, rec); assert (d['asked'], d['waiting'], d['unconfirmed']) == (asked, [], []); assert bool(G.readings_missing(it, rec)) == bool(asked)
 
 def test_more_than_four_pages_are_all_named():
     it = chose(); it['review'][G.READ_OK] = {str(p): [{'sha256': code(D1)}] for p in range(2, 9)}; t = G.readings_missing(it, {}, {3: 'iii'})[0]

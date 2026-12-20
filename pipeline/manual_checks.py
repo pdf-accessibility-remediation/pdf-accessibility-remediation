@@ -22,9 +22,10 @@ def template(section):
             'items': {x['key']: {'result': '', 'note': ''} for x in REL.CHECKLIST[section]}, 'notes': ''}
 
 def show(R):
-    from lib import glance as G
+    from lib import glance as G; from review import ocrcover
     rec = S.load(os.path.join(R, 'record.json'))
     if rec is None: sys.exit(f'{R}: no record.json (not a finished run)')
+    rec = ocrcover.current(R, rec)                           # #227: an older approval of the OCR text, read for what it was given for
     doc = rec.get('document') or {}; out = doc.get('output')
     disk = REL.sha_file(os.path.join(R, out)) if out and os.path.isfile(os.path.join(R, out)) else None
     rel = REL.load(R, rec); g = G.with_release(rec.get('glance') or {'ship': []}, rec, rel)

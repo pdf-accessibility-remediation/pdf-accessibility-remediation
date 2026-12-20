@@ -268,9 +268,10 @@ def glance_of(R, rec=None, labels=None):
     worked out now from the run's release/ (a previous result's: its run's), compared with the record's
     document.output_sha256 only: an offline dashboard never hashes the PDF."""
     from lib import release as REL
-    rec = rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
+    from review import ocrcover
+    rec = ocrcover.current(R, rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8')))      # #227: an older approval of the OCR text, read for what it was given for
     rel = REL.load(REL.run_dir_of(R), rec)
-    if rec.get('glance', {}).get('schema') == G.SCHEMA and not stale_glance(rec): g = G.with_release(rec['glance'], rec, rel)
+    if rec.get('glance', {}).get('schema') == G.SCHEMA and not stale_glance(rec): g = G.with_release(rec['glance'], rec, rel, labels=labels)
     elif rec.get('sections_version') == S.VERSION:
         g = G.glance(rec, None, labels if labels is not None else labels_of(R, rec), han_pages(R, rec), sections=rec['sections'], release=rel)
     else:
@@ -594,6 +595,7 @@ def edit_links_html(R, rec, today=None):
 
 def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     """review.html of run folder R, written to `out` (default R/review.html; the app passes a file of its own: webapp/pages.py)."""
+    from review import ocrcover
     rec = rec or json.load(open(os.path.join(R, 'record.json'), encoding='utf-8'))
     md = md if md is not None else open(os.path.join(R, 'review.md'), encoding='utf-8').read()
     labels = labels if labels is not None else labels_of(R, rec)
@@ -664,7 +666,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     green = (st.get('name') or '') in ('Ready', 'Shipped') and not st.get('warning')   # Shipped has Ready's border, never with a warning (N8)
     # #223 B2: the card lists the requirements met; each one missing is a step under "To-Do". A requirement's details sit on
     # their own grey line without the outer parentheses (this page only: 03-designer-final.md, decided by silence)
-    met = [s for s in g['ship'] if s.get('ok') is True]; steps = TD.steps(g, rec, labels)
+    met = [s for s in g['ship'] if s.get('ok') is True]; steps = TD.steps(g, ocrcover.current(R, rec), labels)
     saf = sorted(g['safety'], key=lambda x: x['ok']); saf_bad = [x for x in saf if not x['ok']]
     safety_fold = (f'<details class="fold{"" if saf_bad else " plain"}"{" open" if saf_bad else ""}><summary>The {len(saf)} Safety Checks'
                    f' <span class="side">· {len(saf) - len(saf_bad)} of {len(saf)} checks OK</span></summary><ul class="checks">'

@@ -105,8 +105,8 @@ def _status_of_record(R, rec):
     g = rec.get('glance')
     if isinstance(g, dict) and isinstance(g.get('ship'), list):
         try:
-            from lib import glance as G
-            st = G.with_release(g, rec, REL.load(R, rec)).get('status') or {}
+            from lib import glance as G; from review import ocrcover
+            st = G.with_release(g, ocrcover.current(R, rec), REL.load(R, rec)).get('status') or {}      # #227: an older approval opens its own run's results, no other does
             return st.get('name') or REL.NOT_READY, REL.with_issues(st.get('name') or REL.NOT_READY, st.get('issues') or 0)
         except Exception: pass
     return REL.NOT_READY, REL.NOT_READY

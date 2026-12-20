@@ -70,20 +70,26 @@ def being_made(R):
 def write_run(R, rec, say=print, text=None):
     """For a caller holding R's record lock: record.json's mirror of release/, the glance recomputed (release/ read now),
     and record.json, review.md (its Overview) and review.html written whole. text: review.md's text already changed by
-    the caller (a run made before `sections`); otherwise it is read or drawn from record.json `sections`."""
+    the caller (a run made before `sections`); otherwise it is read or drawn from record.json `sections`. #227: an approval
+    of the OCR text from an earlier version is read for what it was given for (ocrcover.current); only the words that come
+    of it are written, never what was worked out."""
     from lib import glance as G
+    from . import ocr as O, ocrcover
     import report_html as H
     assert runlock.holding(R), 'write_run needs the record lock'
     rel = REL.load(R, rec); cur = (rec.get('document') or {}).get('output_sha256')
     rec['manual_checks'], rec['release'] = REL.mirror(rel, cur)
     md = os.path.join(R, 'review.md'); labels = None
     try:
-        labels = H.labels_of(R, rec)
-        if rec.get('sections_version') == 1: text = G.refresh(rec, labels, H.han_pages(R, rec), release=rel)
+        labels = H.labels_of(R, rec); now = ocrcover.current(R, rec)
+        if rec.get('sections_version') == 1:
+            if now is not rec: O.row_now(R, now, say=say)
+            text = G.refresh(now, labels, H.han_pages(R, rec), release=rel); rec['glance'] = now['glance']
         else:
             if text is None: text = open(md, encoding='utf-8').read() if os.path.exists(md) else None
             if text is not None:
-                rec['glance'] = G.glance(rec, text, labels, H.han_pages(R, rec), release=rel)
+                if now is not rec: text = O.row_now(R, now, text, say)
+                rec['glance'] = G.glance(now, text, labels, H.han_pages(R, rec), release=rel)
                 text = G.replace_block(text, G.glance_md(rec['glance']))
                 if REL.any_recorded(rel):                    # the evaluation section, in full once a result is recorded (13 §7.2)
                     text = REL.replace_section_md(text, REL.section_md(rel, cur, (rec.get('document') or {}).get('output') or 'the remediated PDF'))
