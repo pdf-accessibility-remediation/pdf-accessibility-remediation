@@ -68,6 +68,7 @@ def later_runs(tmp_path_factory):
     t = copy(w, T / 'twice'); t.again(before=lambda x: to(x, status='changed', value='vīda')); t.again(); assert 'vīda' in t.spoken(1) and len(folders(t)) == 2; out['twice'] = (t, v, 1)
     p = Book(T / 'p', [WORDS, GOOD], {2: '대한민국의 首都 서울에는\n날 公園으로 갔다\n漢字는 오랫동안 公式 文書에'}, lang='kor+eng'); p.first(); vp = p.verdict()
     p.again(before=lambda x: x.choose({x.card('首都'): {'status': 'changed', 'value': '대한민국의 首部 서울에는\n날 公園으로 갔다\n漢字는 오랫동안 公式 文書에'}})); out['reading'] = (p, vp, 1)
+    m = copy(w, T / 'same3'); m.again(); m.again(); assert 'vida' in m.spoken(1) and len(folders(m)) == 2; out['same3'] = (m, v, 1)   # three results, one reading
     return out
 
 @pytest.fixture
@@ -105,6 +106,17 @@ def test_an_approval_settled_without_a_comparison_is_looked_at_again(older_run, 
     assert seen == [False, False, False] and CHANGED in text and 'OCR Text Approval' in ship(evaluated(b))
     was = review(b)['ocr_text_approved']; b.again(); rv = review(b)
     assert rv['ocr_text_approved'] is None and rv['history'][-1] == was and was['covers_note'] and b.status()['ship'] is False
+
+@pytest.mark.parametrize('restored', [True, False])
+def test_the_reason_an_approval_with_the_note_ends(older_run, capsys, restored):
+    """60b G2: with the approved result's files put back, the next Finish compares them, and the approval ends as text that differs, not as text that
+    could not be compared. Still lost, the sessions show the change: the same reason."""
+    b = older_run('word'); d, f = folders(b)[0], ses(b, '001'); os.rename(d, b.R + '-kept'); os.rename(f, b.R + '-kept.json'); it, r = b.intake, b.rec
+    for x in (it, r['intake']): x['review']['ocr_text_approved'].update(covers={'input': sha(b.pdf), 'result': sha(b.pdf_out), 'code': C.code_sha(), 'readings': {}, 'corrections': {},
+                                                                                'words': {'viida': C.text_sha('vīda')}}, covers_note='2026-12-19T09:00:00')
+    core.save(b.ij, it); core.save(os.path.join(b.R, 'record.json'), r)
+    if restored: os.rename(b.R + '-kept', d); os.rename(b.R + '-kept.json', f)
+    b.again(); rv = review(b); assert rv['ocr_text_reset']['why'] == 'changed' and rv['ocr_text_reset']['pages'] == [1] and 'differs from the approved text' in b.status()['text']
 
 def test_the_race_for_the_lock_ships_nothing_unapproved(older_run, capsys):
     """Mark as Shipped waits for the lock while a lost-state book with changed text is put in place: refused, nothing written."""
@@ -183,6 +195,106 @@ def test_a_correction_after_the_approval_ends_it_with_the_result_gone(older_run,
     b = older_run('word-same'); gone(b, 1); correct(b, 1, 'harbor', 'harbour'); rv = review(b); assert rv['ocr_text_approved'] is None and rv['ocr_text_reset']['action'] == 'saved'
     c = O.corrections(b.intake)[0]; O.record_correction(b.R, {'remove': True, 'page': 1, 'mark': O.correction_mark(c), 'reviewer': 'Lee'}, None, via='page')
     assert review(b)['ocr_text_approved'] is None and shown(b, capsys)[0] is False
+
+# ------------------------------------------------------------------ a surviving link that can't be trusted, a result whose session is gone (60b G1, round 13)
+RECORDS = "the records of the later reviews of this book are incomplete or don't agree"
+LINKS = ['from-ai', 'from-earlier', 'from-self', 'from-forward', 'from-missing', 'id-only']
+
+def link(b, sid, how):
+    """60b section 2's changes to a later session's record, its result's row kept as it was."""
+    p = ses(b, sid); s = core.load(p); row = next(w for w in b.rec['review']['sessions'] if w['id'] == sid)
+    if how == 'from-ai': s['from'] = 'ai'
+    if how == 'from-earlier': s['from'] = 'ai' if row['from'] == '001' else '001'
+    if how == 'from-self': s['from'] = sid
+    if how == 'from-forward': s['from'] = '009'
+    if how == 'from-missing': s.pop('from')
+    if how == 'id-only': s = {'id': sid}
+    core.save(p, s)
+
+@pytest.mark.parametrize('how', LINKS)
+@pytest.mark.parametrize('name, given', [('word', 1), ('middle', 2), ('word-same', 1)])
+def test_a_link_that_cant_be_trusted_proves_nothing(older_run, capsys, name, given, how):
+    """The later result's session disagrees with its row about where it started, has no such link, or points at itself or ahead: every OCR page is open,
+    as a possible change, never a known one. word-same opens too, one verdict too many: nothing that can be trusted shows its readings."""
+    b = older_run(name, given=given); gone(b, given); cur = S.current_id(b.rec); link(b, cur, how); ok, text = shown(b, capsys)
+    assert not ok and MAYBE in text and RECORDS in text and 'holds text that changed' not in text
+    assert 'OCR Text Approval' in ship(evaluated(b)) and not os.path.exists(os.path.join(b.R, 'release', 'shipped.json'))
+    if how in ('from-ai', 'id-only'):                                        # the next Finish ends it into the history, or refuses to start
+        was = review(b)['ocr_text_approved']
+        if how == 'id-only':
+            with pytest.raises(S.Refused, match='missing or incomplete'): b.again()
+            assert review(b)['ocr_text_approved'] == was; return
+        b.again(); rv = review(b); assert rv['ocr_text_approved'] is None and rv['history'][-1] == was and rv['ocr_text_reset']['why'] == 'unknown'
+
+def test_a_link_that_cant_be_trusted_in_a_running_process_and_the_race(older_run, results, tmp_path, capsys):
+    b = older_run('word'); gone(b, 1); p = ses(b, '002'); raw = open(p, 'rb').read(); seen = []
+    for step in ('true', 'from-ai', 'back', 'from-ai'):
+        if step == 'from-ai': link(b, '002', 'from-ai')
+        if step == 'back': open(p, 'wb').write(raw)
+        seen.append(shown(b, capsys)[0])
+    assert seen == [False, False, False, False]
+    g = evaluated(older_run('word-same')); x = older(copy(results['word'][0], tmp_path / 'word2'), results['word'][1], 1); gone(x, 1); link(x, '002', 'from-ai'); got = []
+    with runlock.record_lock(g.R, 5):
+        t = threading.Thread(target=lambda: got.append(ship(g, wait=30))); t.start(); time.sleep(1); assert t.is_alive()
+        for n in ('record.json', g.out, os.path.join('_intake', 'intake.json'), os.path.join('reviews', 'sessions', '002.json')): shutil.copy2(os.path.join(x.R, n), os.path.join(g.R, n))
+        shutil.rmtree(folders(g)[0]); os.remove(ses(g, '001'))
+    t.join(); assert 'OCR Text Approval' in got[0] and not os.path.exists(os.path.join(g.R, 'release', 'shipped.json'))
+
+def test_links_that_can_be_trusted_stay_as_they_were(older_run, results, tmp_path, capsys):
+    """A consistent restart (file and row say the same) is a restart; a row without a link leaves the file's, which shows the change."""
+    b = older_run('word'); gone(b, 1); link(b, '002', 'from-ai'); r = b.rec; next(w for w in r['review']['sessions'] if w['id'] == '002')['from'] = 'ai'
+    core.save(os.path.join(b.R, 'record.json'), r); ok, text = shown(b, capsys); assert not ok and 'started again from before' in text
+    b = older(copy(results['word'][0], tmp_path / 'word2'), results['word'][1], 1); gone(b, 1); r = b.rec
+    next(w for w in r['review']['sessions'] if w['id'] == '002').pop('from'); core.save(os.path.join(b.R, 'record.json'), r)
+    ok, text = shown(b, capsys); assert not ok and CHANGED in text
+
+@pytest.mark.parametrize('name, given, sid', [('word', 1, '002'), ('middle', 2, '003'), ('word-same', 1, '002')])
+def test_a_result_whose_session_is_gone_keeps_the_approval_open(older_run, capsys, name, given, sid):
+    """The approved result can't be compared, and the result after it lost its session's record (its row is kept): what it attached can't be shown to be
+    what was approved. Open as a possible change; word-same too, since nothing proves its readings. Review Again from the current result is refused
+    (no older session is taken for it), from an earlier session it works, and that Finish ends the approval into the history."""
+    b = older_run(name, given=given); gone(b, given); os.remove(ses(b, sid)); ok, text = shown(b, capsys)
+    assert not ok and MAYBE in text and RECORDS in text and 'OCR Text Approval' in ship(evaluated(b))
+    with pytest.raises(S.Refused, match='missing or incomplete'): b.again()
+    was = review(b)['ocr_text_approved']; b.again(src='001'); rv = review(b)
+    assert rv['ocr_text_approved'] is None and rv['history'][-1] == was and S.current_id(b.rec) == f'{int(sid) + 1:03d}'      # never the lost number
+
+def test_a_changed_page_reading_whose_session_is_gone(later_run, capsys):
+    b, given = later_run('reading'); gone(b, given); os.remove(ses(b, '002')); ok, text = shown(b, capsys); assert not ok and MAYBE in text and 'PDF 2' in text
+
+@pytest.mark.parametrize('both', [False, True])
+def test_the_same_reading_with_and_without_direct_evidence(later_run, capsys, both):
+    """Three results, one reading, approved on the first. The last result's session gone: the second still shows the readings the approval was given
+    for, and they are the last result's, so the approval keeps its note. With the second's session gone too, nothing proves them: open."""
+    b, given = later_run('same3'); gone(b, given); os.remove(ses(b, '003'))
+    if both: os.remove(ses(b, '002'))
+    ok, text = shown(b, capsys); assert (ok, text.startswith('Approved (Kim') and UNSURE in text, MAYBE in text) == ((False, False, True) if both else (True, True, False))
+
+def test_a_true_absence_keeps_the_note(older_run, capsys):
+    """Only the approved result is gone (its folder, session, order and row): every later link is there and shows no change. The note stays."""
+    b = older_run('word-same'); gone(b, 1, order=True); r = b.rec; r['review']['sessions'] = [w for w in r['review']['sessions'] if w['id'] != '001']
+    core.save(os.path.join(b.R, 'record.json'), r); ok, text = shown(b, capsys); assert ok and UNSURE in text and ship(evaluated(b)) == 1
+
+# ------------------------------------------------------------------ a known field of another type (60b section 2, Low)
+@pytest.mark.parametrize('field, value', [('version', 'x'), ('decisions', []), ('start', []), ('since_start', 'x'), ('from', 1), ('decisions', {'ocr_words:1': 'x'})])
+def test_a_field_of_another_type_is_a_damaged_record(older_run, capsys, field, value):
+    """Counted as damaged: the next Finish refuses before anything is written, the number stays taken, and nothing is written over."""
+    b = older_run('word'); s = core.load(ses(b, '002')); s[field] = value; core.save(ses(b, '002'), s); raw = open(ses(b, '002'), 'rb').read()
+    files = lambda: {os.path.relpath(os.path.join(d, n), b.R): sha(os.path.join(d, n)) for d, _, ns in os.walk(b.R) for n in ns}
+    was = files(); assert S.read_all(b.R)[1] == ['002'] and shown(b, capsys)[0] is False
+    with pytest.raises(S.Damaged): b.again()
+    assert files() == was and open(ses(b, '002'), 'rb').read() == raw and S.next_id(b.R) == '003'
+
+def test_an_older_record_without_optional_fields_is_readable(older_run):
+    b = older_run('word'); s = core.load(ses(b, '001')); core.save(ses(b, '001'), {k: s[k] for k in ('id', 'from', 'status', 'decisions')}); assert S.read_all(b.R)[1] == []
+
+def test_a_lost_sessions_number_is_never_given_again(older_run):
+    """Its row, its reviewed order or its kept version still name it."""
+    b = older_run('middle', given=2)
+    for gone_ in ('002.json', '003.json'): os.remove(os.path.join(b.R, 'reviews', 'sessions', gone_))
+    assert S.next_id(b.R) == '004'
+    for n in os.listdir(os.path.join(b.R, 'reviews', 'sessions')): os.remove(os.path.join(b.R, 'reviews', 'sessions', n))
+    assert S.next_id(b.R) == '004'                                          # the kept versions and the record's rows
 
 # ------------------------------------------------------------------ a session record that can't be read (56b F2)
 @pytest.mark.parametrize('which, ok', [('held, its folder gone', False), ('current, the held result gone', False), ('held, its folder kept', True), ('current, the held result kept', True)])

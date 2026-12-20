@@ -302,11 +302,25 @@ def check_basis(R, rec, pdf=None):
     return b, inp, ai
 
 # ------------------------------------------------------------------ sessions
+# the fields of a session's record whose shape every reader relies on; each may be absent (older records) or null, never another type
+SHAPES = {'from': str, 'status': str, 'version': dict, 'decisions': dict, 'start': dict, 'since_start': list, 'additions': list, 'start_additions': list,
+          'not_carried': list, 'ocr_corrections': list, 'review': dict, 'basis': dict}
+ENTRIES = ('decisions', 'start', 'since_start')                         # and their entries: a choice is an object
+
+def _shaped(x):
+    """Whether a record's known fields have their types (60b section 2: a string for `version` failed a Finish after it had written files)."""
+    for k, t in SHAPES.items():
+        if x.get(k) is not None and not isinstance(x[k], t): return False
+    for k in ENTRIES:
+        v = x.get(k)
+        if v and not all(isinstance(e, dict) for e in (v.values() if isinstance(v, dict) else v)): return False
+    return True
+
 def _read(p, sid):
-    """A session's record, or None when its file can't be read as one (cut off, not JSON, another id, …)."""
+    """A session's record, or None when its file can't be read as one (cut off, not JSON, another id, a known field of another type, …)."""
     try: x = load(p)
     except (OSError, ValueError): return None
-    return x if isinstance(x, dict) and str(x.get('id')) == sid else None
+    return x if isinstance(x, dict) and str(x.get('id')) == sid and _shaped(x) else None
 
 def read_all(R):
     """(the sessions whose records can be read, oldest first, [the ids of those that can't]). Never raises: for the pages that show them."""
@@ -338,9 +352,21 @@ def save_session(R, s):
     save(p, s)
 
 def next_id(R):
-    """The next session's number, from the names of the records: one that can't be read keeps its number."""
-    d = P(R)['sessions']; ns = [int(n[:3]) for n in os.listdir(d) if re.fullmatch(r'\d{3}\.json', n)] if os.path.isdir(d) else []
-    return f'{max(ns + [0]) + 1:03d}'
+    """The next session's number, after every number anything still names: the records (one that can't be read keeps its number), their reviewed
+    orders, the kept versions and the current record's list of sessions. A session whose record was lost is never given its number again."""
+    p = P(R); ns = [0]
+    for d, pat in ((p['sessions'], r'(\d{3})(\.workorder)?\.json'), (p['versions'], r'(\d{3})')):
+        if os.path.isdir(d): ns += [int(m.group(1)) for m in map(lambda n: re.fullmatch(pat, n), os.listdir(d)) if m]
+    try: rv = (load(os.path.join(R, 'record.json')) or {}).get('review') or {}
+    except (OSError, ValueError): rv = {}
+    if isinstance(rv, dict):
+        ns += [int(x) for x in [rv.get('session')] + [w.get('id') for w in rv.get('sessions') or [] if isinstance(w, dict)] if isinstance(x, str) and re.fullmatch(r'\d{3}', x)]
+    return f'{max(ns) + 1:03d}'
+
+def readable_all(R):
+    """Refused (Damaged) when any session's record can't be read: called first by every command that changes a review, before anything is written."""
+    bad = read_all(R)[1]
+    if bad: raise Damaged(bad)
 
 def current_id(rec):
     """Which session produced a record: review.session; a run reviewed before sessions were kept: 001; else 'ai'."""
@@ -592,7 +618,11 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
     """Open a review of a finished run: a new session preloaded from src ('ai', an earlier session id, or None: the latest
     finished or applied one), or the open one carried on. Writes reviews/review_items.json (with the page's session
     block) and reviews/review_decisions.json for review/server.py. Returns the session record."""
-    not_cleared(R)
+    not_cleared(R); readable_all(R)
+    cur = current_id(rec)                                  # 60b: the current result's session lost or incomplete: no older one is taken for it unasked
+    if src is None and str(cur).isdigit() and (rec.get('review') or {}).get('sessions') and (session(R, cur) or {}).get('status') not in ('applied', 'finished'):
+        raise Refused(f'The record of Session {int(cur)}, which made the current result, is missing or incomplete, so a review can\'t carry on from it. '
+                      'Nothing was changed. A review can still start from an earlier session or from the beginning; whoever looks after the app can check it.')
     p = P(R)
     b, inp, ai = check_basis(R, rec, pdf)
     digest = load(os.path.join(p['audit'], 'digest.json'))
@@ -810,7 +840,7 @@ def _run(args, say, what, quiet=False, env=None):
 def reapply(R, s, pdf=None, say=say_):
     """Apply session s's reviewed order to the run's input (no AI call), verify, report, and make it the current version.
     The current version is moved to reviews/versions/<its id>/ only after all three succeed."""
-    not_cleared(R)
+    not_cleared(R); readable_all(R)
     R = os.path.abspath(R); p = P(R)
     rec = load(os.path.join(R, 'record.json'))
     b, inp, ai = check_basis(R, rec, pdf)

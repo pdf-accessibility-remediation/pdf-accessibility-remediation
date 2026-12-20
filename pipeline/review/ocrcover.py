@@ -44,7 +44,8 @@ known to be missing, and no other is taken for it. What is left of it decides: t
 words and readings in its session, open; a later result whose text differs from the current one, open. With none of them the reviews after it
 can still tell (later, 56b F1): the session after it started from its readings, so where those aren't the ones the current result was made from,
 open; a review that went back past it, a session that changed a reading from readings that aren't known, a session's record that names another PDF
-than its result's, or one that can't be read, open, saying that it couldn't be compared. Only with none of these it stays approved, with a note that
+than its result's, a link between sessions that can't be trusted, a result on the way whose session's record is gone, or one that can't be read, open,
+saying that it couldn't be compared. Only with none of these (or with the approved readings proved the same) it stays approved, with a note that
 it couldn't be compared, and any page that a later apply changes ends it. The note is never evidence: an approval that has it is looked at again in
 the same way at every apply and on every page.
 
@@ -314,7 +315,7 @@ def moved(R, v, D, rec, rv, pages):
     The first of the results from that one on that can be compared with this one decides; with another than the approved one only a change is known,
     never that there was none. A page that now holds an AI reading approved in its wording isn't one. When the approved result can't be compared, what
     the later reviews recorded can still tell (later): why is then 'changed' (a reading applied after it is another), 'unknown' (one was changed and the
-    approved one isn't known, a review went back past it, or the records of a result disagree), 'restart' (a review went back past it) or 'damaged'
+    approved one isn't known), 'records' (the records of the later reviews are incomplete or disagree), 'restart' (a review went back past it) or 'damaged'
     (a session's record from it on can't be read); else None. A result made in the same second as the approval may have come after it: then the one
     before it is asked about too, and a change from that one keeps the approval open as 'unknown'."""
     L = results(R, _made(rec)); n = next((k for k, x in enumerate(L) if x.rec and os.path.realpath(x.D) == os.path.realpath(D)), None); L = L[:n + 1] if n is not None else []; g = _given(L, v)
@@ -381,18 +382,24 @@ def _start(s):
         return decs, adds
     return None
 
+def _sid_ok(x): return isinstance(x, str) and bool(re.fullmatch(r'\d{3}', x))
+
 def later(R, L, g, pages):
     """(pages, False, why) when what the reviews after the approved result recorded shows that the text attached later may not be the one approved,
     else ([], False, None). L: the results up to the one looked at (last), g: _given. Read along the sessions that made the last result, from it back
     to the approved one (each session's `from`, or the record's list of sessions where its record is gone):
       damaged   a session's record from the approved result on can't be read: it may hold the change (every OCR page);
       restart   a review went back past the approved result ("Review Again from" an earlier one: every OCR page);
-      unknown   a session's record names another PDF than its result's record does (every OCR page), or the approved readings aren't known (the
-                session after it is gone, isn't bound to its result, or kept no start) and a later session changed a reading (its pages);
+      records   (every OCR page) a link that can't be trusted: a session's `from` that is missing, disagrees with the record's row, isn't a session
+                number, or points at itself or later; a session's record that names another PDF than its result's record does; a result on the way
+                whose session's record is gone (its row alone, or nothing), unless the approved readings are proved the same as the last result's;
+      unknown   (its pages) the approved readings aren't known (the session after it isn't bound to its result, or kept no start) and a later
+                session changed a reading;
       changed   the readings the session after the approved result started from (the approved ones) aren't those the last result was made from
                 (their pages), that session bound to its result.
-    A reading changed and changed back is no change here. Nothing else counts: a name, a number, a time or a missing file alone shows no change, and
-    text changed by the code alone, with every trace of the approved result gone, isn't seen."""
+    The approval keeps its note only when every link back to it was read and nothing shows a change, or when the readings it was given for are
+    proved to be the last result's. A reading changed and changed back is no change here. A name, a number, a time or a count alone never shows a
+    change and never proves sameness, and text changed by the code alone, with every trace of the approved result gone, isn't seen."""
     from . import sessions as S
     from lib import release as REL
     held, last = L[g[0]], L[-1]
@@ -407,14 +414,19 @@ def later(R, L, g, pages):
     at = {str(w.get('id')): [p for p in w.get('pages') or [] if p in pages] for w in digest.get('ocr_words') or [] if isinstance(w, dict)}
     def where(keys): return sorted({p for t, k in keys for p in (at.get(k) or [] if t == 'w' else [int(k)] if int(k) in pages else [])})
     # the sessions that made the last result, newest first, back to the approved one
-    chain, i, how, top = [], last.sid, None, (None, 'ai', 'summary')               # where a review starts: the AI's order, or (summary) a review kept before sessions
+    chain, i, how, top, gone = [], last.sid, None, (None, 'ai', 'summary'), []    # top: where a review starts (the AI's order, or a review kept before sessions)
     while True:
         if i == held.sid or i in top and held.sid == 'ai': how = 'reached'; break
         if i in top or S.sid_n(i) < lo: how = 'past'; break
+        if not _sid_ok(i) or i in chain: how = 'untrusted'; break               # no session has such a number, or the links go round
         s, w = ses.get(i), rows.get(i)
-        f = s.get('from') if s else w.get('from') if w else ()
-        if s and w and 'from' in w and w.get('from') != s.get('from') or f == () or f not in top and S.sid_n(f) >= S.sid_n(i): how = 'lost'; break
+        if s is None: gone.append(i)                                          # a result known to be on the way, its session's record gone
+        if s is None and w is None: how = 'absent'; break
+        f = s.get('from', ()) if s is not None else w.get('from', ())
+        if f == () or s is not None and w is not None and 'from' in w and w['from'] != f or f not in top and (not _sid_ok(f) or S.sid_n(f) >= S.sid_n(i)):
+            how = 'untrusted'; break                                          # its link is missing, disagrees with the record's, or points at itself or later
         chain.append(i); i = f
+    if how == 'untrusted': return list(pages), False, 'records'                 # a link that can't be trusted proves nothing: every OCR page
     if how == 'past': return list(pages), False, 'restart'
     ai = _load(P['ai']) or {}; want = (_load(P['basis']) or {}).get('workorder_ai_sha256')
     ok_ai = bool(want) and S.sha_obj(ai) == want
@@ -429,7 +441,7 @@ def later(R, L, g, pages):
         if not its or not names: return None
         return names == {its}
     for i in chain:
-        if ses.get(i) and bound(i) is False: return list(pages), False, 'unknown'          # its records disagree: nothing it says is taken
+        if ses.get(i) and bound(i) is False: return list(pages), False, 'records'          # its records disagree: nothing it says is taken
     def own(i):
         """{reading: …} the session i started from and the one it ended with, or None when they aren't known."""
         s = ses.get(i)
@@ -444,9 +456,10 @@ def later(R, L, g, pages):
         return ('p', str(rs[int(n)]['page'])) if n.isdigit() and int(n) < len(rs) and isinstance(rs[int(n)], dict) and isinstance(rs[int(n)].get('page'), int) else None
     first = own(chain[-1]) if how == 'reached' and chain else None
     if first is not None:                                        # the approved readings are known: they are compared with the last result's
-        gone = _differ(first[0], _attached((last.rec or {}).get('workorder')))
-        if gone: return where(gone) or list(pages), False, 'changed' if bound(chain[-1]) else 'unknown'
-        return [], False, None
+        other = _differ(first[0], _attached((last.rec or {}).get('workorder')))
+        if other: return where(other) or list(pages), False, 'changed' if bound(chain[-1]) else 'unknown'
+        return [], False, None                                    # the same readings: proved, whatever else is gone on the way
+    if gone: return list(pages), False, 'records'                 # a result on the way lost its session's record, and nothing proves its readings
     seen = set()
     for i in chain:                                               # a change recorded after the approved result, against readings that aren't known
         x = own(i)
@@ -502,7 +515,7 @@ def current(R, rec, intake=None):
         ok, since, known, why = _READ[key]
     except Exception as e:
         print(f'note: what an earlier approval of the OCR text covers could not be worked out ({type(e).__name__}: {e})', file=sys.stderr); ok, since, known, why = None, [], not late, 'error' if late else None
-    if why in ('unknown', 'restart', 'damaged', 'error'): add = {UNSURE: {'pages': since, 'why': why}}      # only a possible change is known: open, saying so
+    if why in ('unknown', 'records', 'restart', 'damaged', 'error'): add = {UNSURE: {'pages': since, 'why': why}}      # only a possible change is known: open, saying so
     elif since: add = {SINCE: since}
     else: add = {} if known else {'ocr_text_approved': {**v, NOTE: v.get(NOTE) or _made(rec)}}
     return dict(out, intake=dict(it, review={**rv, **({READ_OK: ok} if ok is not None else {}), **add}))
@@ -609,8 +622,8 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
             (changed, under), why = judge(v, pages, new, read(path), src, x, was, c, code, held, bare), 'changed'
             cur = _load(os.path.join(R, 'record.json')) if v.get(NOTE) else None
             if cur:                                                    # its covers was written without a comparison: what the reviews since the approval tell
-                ev, _, ew = moved(R, v, R, cur, rv, pages)
-                if ev: changed, why = sorted({*changed, *ev}), 'changed' if ew == 'changed' else 'unknown'
+                ev, sure, ew = moved(R, v, R, cur, rv, pages)                 # sure with no warning: the approved result itself was compared
+                if ev: changed, why = sorted({*changed, *ev}), 'changed' if ew == 'changed' or ew is None and sure else 'unknown'
         else:                                                          # its PDF isn't known, or is gone
             cur = _load(os.path.join(R, 'record.json')); p = _result(R, cur) or source; why = 'unknown'; known, early = True, False; ev, ew = [], None
             redone = os.path.exists(p) and os.path.samefile(p, new_pdf)                    # the same run made again in its folder: the earlier result is gone

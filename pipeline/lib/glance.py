@@ -87,7 +87,8 @@ SINCE = 'ocr_text_since'         # the pages whose text changed after an approva
 UNSURE = 'ocr_text_unsure'       # {pages, why}: the same where only a possible change is known (ocrcover.later), worked out the same way, never stored
 UNSURE_WHY = {'unknown': 'a later review changed the OCR text, and the text this approval was given for is no longer kept to compare with it',
               'restart': 'a later review started again from before the version this approval was given for, which is no longer kept to compare with it',
-              'damaged': 'the record of a review session of this book can\'t be read, so the text could not be compared with the approved text',
+              'records': 'the records of the later reviews of this book are incomplete or don\'t agree, so the text could not be compared with the approved text',
+              'damaged':'the record of a review session of this book can\'t be read, so the text could not be compared with the approved text',
               'error': 'what this approval covers could not be worked out'}
 def ended_approval(rv):
     """The approval a reset ended, whole, from the history; None when it isn't there."""
