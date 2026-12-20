@@ -236,6 +236,7 @@ def test_run_state(app):
 
 def test_review_needs_the_original_and_then_queues_a_pin_and_the_review(app):
     port, t, R = app['port'], app['t'], app['R']
+    shutil.rmtree(R / 'reviews' / 'versions')                               # #227: a run with no session history (a kept version would be one, and lost)
     rec = json.loads((R / 'record.json').read_text()); rec['document'].update(file='book.pdf', sha256='a' * 64)
     rec['workorder'] = {'source': {'sha256': 'a' * 64}}; (R / 'record.json').write_text(json.dumps(rec))
     st, b = post(port, '/api/run/book/r1/review')
@@ -1303,7 +1304,7 @@ def test_the_run_page_groups_its_buttons_and_hides_what_the_server_refuses():
     js = src('webapp/panel.js')
     assert "const acts = s.cleared ? '' : actions(s)" in js
     assert "'<h3 id=\"pp-g-review\">Review</h3>'" in js and "'<h3 id=\"pp-g-copies\">Edited Copies</h3>'" in js and "'<h3 id=\"pp-g-space\">Space Used</h3>'" in js
-    assert "const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed));" in js
+    assert "const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed) || s.sessions_lost || s.damaged);" in js   # #227: records lost or unreadable
     assert "else if (!noReview) h += '<button type=\"button\" id=\"pp-review\"" in js and "if ((s.latest || s.open) && !noReview)" in js
     assert js.index('<div id="pp-msg"') < js.index('<div id="pp-body">')
     assert "esc(tc('Apply ' + cap(sn(s.unapplied.id))))" in js and "re-audit" not in js

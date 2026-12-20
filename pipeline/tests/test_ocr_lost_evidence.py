@@ -21,7 +21,8 @@ from test_ocr_older_approvals import UNSURE, WORDS, folders, older, older_run, r
 from lib import release as REL, runlock  # noqa: E402
 from review import manual as M, ocrcover as C, sessions as S  # noqa: E402
 from webapp import home, manualpage as MP, runs as RN  # noqa: E402
-from test_webapp import settings, setup  # noqa: E402,F401  (a fixture)
+from test_webapp import app, get, settings, setup  # noqa: E402,F401  (fixtures)
+import subprocess  # noqa: E402
 
 CHANGED, MAYBE = 'text that changed after this approval: PDF 1', 'may hold text that changed after this approval'
 day = lambda n: f'2026-12-{10 + n:02d}T10:00:00'
@@ -335,6 +336,57 @@ def test_any_trace_of_sessions_means_lost_records_not_a_legacy_run(older_run, se
     for src in (None, '001', 'ai'):
         with pytest.raises(S.Refused, match='earlier review sessions are missing'): S.open_session(b.R, b.rec, src, None, src is not None, say=quiet)
     assert files() == was
+
+# ------------------------------------------------------------------ the same refusal at every door: the app's Review Again, its route, the terminal (75b 4a, round 17)
+def snap(*ds):
+    return {os.path.relpath(os.path.join(d, n), str(t)): sha(os.path.join(d, n)) for t in ds for d, _, ns in os.walk(t) for n in ns}
+
+def broken(b, how, basis):
+    """lost: every session record gone, traces left (rows, reviewed orders, kept versions); damaged: one cut off. basis: reviews/basis.json kept or
+    not (then the app would check the run again first, a pin)."""
+    if how == 'lost': gone(b, 1); os.remove(ses(b, '002'))
+    else: cut(ses(b, '002'))
+    if not basis: os.remove(os.path.join(b.R, 'reviews', 'basis.json'))
+    return b
+
+@pytest.mark.parametrize('basis', [True, False])
+@pytest.mark.parametrize('how, says', [('lost', 'earlier review sessions are missing'), ('damaged', "Session 2 of this book can't be read")])
+@pytest.mark.parametrize('src', [None, '001', 'ai'])
+def test_review_again_is_refused_before_any_job_or_pin(older_run, setup, how, says, basis, src):
+    """runs.start_review() refuses with the review's own words before it queues a pin or a review job: no job file, no basis, nothing written."""
+    b = broken(older_run('word-same'), how, basis); s = settings(setup); R = setup / 'runs' / 'book' / 'r1'; shutil.copytree(b.R, R)
+    was = snap(R, s['jobs']) if os.path.isdir(s['jobs']) else snap(R)
+    with pytest.raises(ValueError, match=says): RN.start_review(s, 'book/r1', str(R), 8760, src)
+    assert (snap(R, s['jobs']) if os.path.isdir(s['jobs']) else snap(R)) == was and os.path.exists(R / 'reviews' / 'basis.json') is basis
+
+@pytest.mark.parametrize('how', ['lost', 'damaged'])
+def test_the_review_route_refuses_and_changes_nothing(older_run, app, how):
+    """POST /api/run/<run>/review on the running app: 409 with the words, no job, no file changed; the run page offers no Review Again."""
+    port, t = app['port'], app['t']; b = broken(older_run('word-same'), how, False); R = t / 'runs' / 'lostbook' / 'r1'; shutil.copytree(b.R, R)
+    J = t / 'runs' / '.app'; was = snap(R, J)
+    st, body, _ = get(port, '/api/run/lostbook/r1/review', method='POST', headers={'Content-Type': 'application/json', 'Origin': f'http://127.0.0.1:{port}'}, body='{}')
+    assert st == 409 and ('missing' if how == 'lost' else "can't be read") in json.loads(body)['error'] and snap(R, J) == was
+    d = json.loads(get(port, '/api/run/lostbook/r1')[1]); assert (d.get('sessions_lost') if how == 'lost' else d.get('damaged')) and 'Nothing was changed' not in str(d.get('sessions_lost'))
+
+@pytest.mark.parametrize('src', [None, '001', 'ai'])
+def test_the_terminal_refuses_before_its_pin(older_run, src):
+    """review_workorder.py --reopen on lost records with no basis yet: refused in the review's words, the pin never runs, nothing is written; --sessions
+    says the records are missing (never "reviewed before sessions were kept")."""
+    b = broken(older_run('word-same'), 'lost', False); was = snap(b.R); run = lambda *a: subprocess.run([sys.executable, 'review_workorder.py', b.R, *a], cwd=os.path.dirname(HERE), capture_output=True, text=True, env={**os.environ, 'VERAPDF': 'off'})
+    r = run('--reopen', '--no-browser', *(['--from', src] if src else []))
+    assert r.returncode != 0 and 'earlier review sessions are missing' in r.stderr and 'pinning' not in r.stdout and snap(b.R) == was
+    out = run('--sessions').stdout; assert 'records of the earlier sessions are missing' in out and 'before sessions were kept' not in out
+
+def test_healthy_legacy_and_partial_runs_still_start(results, setup):
+    """The same door stays open: a healthy run, a run reviewed before sessions were kept (with a pin first when it has no basis), and a partly lost run
+    from a session that is there."""
+    s = settings(setup); out = {}
+    def nobasis(b): legacy(b); os.remove(os.path.join(b.R, 'reviews', 'basis.json')); return b
+    def partial(b): os.remove(ses(b, '002')); os.remove(ses(b, '003')); return b
+    for name, book_, fix in (('healthy', 'word-same', lambda b: b), ('legacy', 'word-same', legacy), ('legacy-nobasis', 'word-same', nobasis), ('partial', 'middle', partial)):
+        b = fix(older(copy(results[book_][0], setup / name), results[book_][1], 1))
+        R = setup / 'runs' / name / 'r1'; shutil.copytree(b.R, R); out[name] = RN.start_review(s, f'{name}/r1', str(R), 8760, '001' if name == 'partial' else None)['kind']
+    assert out == {'healthy': 'review', 'legacy': 'review', 'legacy-nobasis': 'pin', 'partial': 'review'}
 
 def test_a_source_that_doesnt_exist_writes_nothing(older_run):
     b = older_run('middle', given=2); os.remove(ses(b, '002')); was = sha(os.path.join(b.R, 'reviews', 'basis.json'))

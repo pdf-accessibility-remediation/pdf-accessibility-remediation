@@ -565,7 +565,7 @@ def state(s, run, R, nm=None):
         'current': {'id': cur, 'label': S.label(cur)}, 'pending': (rec.get('review') or {}).get('pending'),
         'pinned': bool(S.basis(R)) and os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json')),
         'legacy_review': bool((rec.get('review') or {}).get('workorder')) and not ss and not bad and S.never_had_sessions(R, rec),
-        'sessions_lost': S.LOST.replace('a new review can\'t start', '"Review Again" can\'t start a review') if not ss and not bad and not S.never_had_sessions(R, rec) else None,
+        'sessions_lost': LOST_PAGE if not ss and not bad and not S.never_had_sessions(R, rec) else None,
         'sessions': rows, 'ai_result': 'reviews/versions/ai/' + ('review.html' if os.path.isfile(os.path.join(ai_v, 'review.html')) else 'review.md') if os.path.isdir(ai_v) and cur != 'ai' else None,
         'open': {'id': op[-1]['id'], 'label': S.label(op[-1]['id']), 'started': op[-1].get('started')} if op else None,
         'latest': {'id': done[-1]['id'], 'label': S.label(done[-1]['id'])} if done else None,
@@ -1097,13 +1097,19 @@ def review_without(s, run, R, by):
         return AS.set_override(R, by, datetime.date.today().isoformat())
 
 # ------------------------------------------------------------------ starting jobs
+LOST_PAGE = ('The records of this book\'s earlier review sessions are missing, so "Review Again" can\'t start a review: it would have no history to '
+             'rest on. Whoever looks after the app can restore them from a backup.')      # the run page's line; the refusal itself is sessions.LOST
+
 def start_review(s, run, R, port, src=None, discard_open=False, app_pid=None):
-    """Queue Review again (with a pin first when the run has no basis yet). Returns the first job; raises ValueError."""
+    """Queue Review again (with a pin first when the run has no basis yet). Returns the first job; raises ValueError. Refused before any pin or
+    job when the review itself would be (sessions.may_reopen, 75b section 4a): nothing is queued or written then."""
     rec = load(os.path.join(R, 'record.json')) or {}
+    if src not in (None, 'ai') and not re.fullmatch(r'\d{1,3}', str(src)): raise ValueError(f'no such session: {src}')
+    try: S.not_cleared(R); S.may_reopen(R, rec, src, discard_open)
+    except S.Refused as e: raise ValueError(str(e))
     pdf, why = pdf_needed(s, R, rec)
     if why: raise ValueError(why)
-    if src not in (None, 'ai') and not re.fullmatch(r'\d{1,3}', str(src)): raise ValueError(f'no such session: {src}')
-    back = f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
+    back =f'http://127.0.0.1:{port}/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/?after=finish'
     py = [sys.executable, 'review_workorder.py', R]
     argv = py + ['--reopen'] + (['--from', str(src)] if src else []) + (['--discard-open'] if discard_open else []) + \
            (['--pdf', pdf] if pdf else []) + ['--no-browser', '--return-to', back] + reviewer_arg(s)

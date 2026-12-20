@@ -50,7 +50,8 @@ def finished(R, a):
                   f'a new run of the book on today\'s code (not a review of {R}): from pipeline/, run\n  {cmd}'); return
         if a.sessions:
             ss = S.sessions(R); cur = S.current_id(rec)
-            if not ss: print('no review sessions' + (f' kept (reviewed before sessions were kept: --reopen records it as session 1)' if (rec.get('review') or {}).get('workorder') else ' (never reviewed)'))
+            if not ss and not S.never_had_sessions(R, rec): print('no review sessions: the records of the earlier sessions are missing, so --reopen is refused (restore them from a backup)')
+            elif not ss: print('no review sessions' + (f' kept (reviewed before sessions were kept: --reopen records it as session 1)' if (rec.get('review') or {}).get('workorder') else ' (never reviewed)'))
             for x in ss:
                 r = S.summary_row(x)
                 if x.get('status') == 'open': r.update(S.name_notes(core.load(S.P(R)['draft']), x['id']))   # as last saved
@@ -70,6 +71,7 @@ def finished(R, a):
         if not (a.reopen or a.apply): sys.exit('a finished run: give --reopen, --apply, --sessions, --pin, --replay-to or --discard-open')
         with S.Lock(R, 'reopen' if a.reopen else 'apply'):
             if os.path.exists(S.P(R)['promoting']): print('completing an interrupted promotion'); S.promote(R, None, None); rec = core.load(os.path.join(R, 'record.json'))
+            if a.reopen: S.not_cleared(R); S.may_reopen(R, rec, a.src, a.discard_open)       # 75b section 4a: refused before the pin writes anything
             if S.basis(R) is None or not os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json')):
                 print('this run has no reviews/basis.json yet: pinning it first (free re-audit)'); print(S.pin(R, a.pdf))
             if a.apply:

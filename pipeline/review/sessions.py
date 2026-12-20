@@ -311,7 +311,8 @@ SID = re.compile(r'[0-9]{3}', re.ASCII)                                 # a sess
 
 def _shaped(x):
     """Whether a record's known fields have their types (60b section 2: a string for `version` failed a Finish after it had written files) and its
-    status is one a session has. Checked on every record on disk of 2026-12-20 that a session kept (75b section 4)."""
+    status is one a session has. Checked on 2026-12-20 against the 14 real session records in one sample book's runs (75b section 4) and the shapes
+    the code writes; older real records beyond those weren't read."""
     if x.get('status') not in STATUSES: return False
     for k, t in SHAPES.items():
         if x.get(k) is not None and not isinstance(x[k], t): return False
@@ -637,12 +638,14 @@ def discard_open(R, say=say_):
     for s in op: abandon(R, s, say)
     return [s['id'] for s in op]
 
-def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
-    """Open a review of a finished run: a new session preloaded from src ('ai', an earlier session id, or None: the latest
-    finished or applied one), or the open one carried on. Writes reviews/review_items.json (with the page's session
-    block) and reviews/review_decisions.json for review/server.py. Returns the session record."""
-    not_cleared(R); readable_all(R)
-    good, legacy = read_all(R)[0], never_had_sessions(R, rec)   # 64b section 4a: every check before anything is written
+def may_reopen(R, rec, src=None, discard_open=False):
+    """Whether a review can be opened from src now, read only, before anything is written or queued (64b section 4a, 75b section 4a): the one test
+    for open_session(), the app's "Review Again" (webapp/runs.py start_review, before a pin or a job) and review_workorder.py --reopen (before its
+    pin). Raises Refused (Damaged: a record can't be read; LOST: every record is gone while traces of sessions remain; the current result's own
+    record missing or incomplete when no source is chosen; a chosen source that isn't a readable finished or applied session; past 999).
+    Returns whether the run never had sessions (never_had_sessions())."""
+    readable_all(R)
+    good, legacy = read_all(R)[0], never_had_sessions(R, rec)
     if not good and not legacy: raise Refused(LOST)                # no review is made up in place of the lost ones, from any source
     cur = current_id(rec)                                  # 60b: the current result's session lost or incomplete: no older one is taken for it unasked
     if src is None and str(cur).isdigit() and (rec.get('review') or {}).get('sessions') and (session(R, cur) or {}).get('status') not in ('applied', 'finished'):
@@ -653,6 +656,13 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
         if not (legacy and want == '001') and not any(s['id'] == want and s.get('status') in ('finished', 'applied') for s in good):
             raise Refused(f'no finished session {want} (see --sessions)')
     if not (src is None and not discard_open and any(s.get('status') == 'open' for s in good)): next_id(R)   # a new session: its number exists
+    return legacy
+
+def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
+    """Open a review of a finished run: a new session preloaded from src ('ai', an earlier session id, or None: the latest
+    finished or applied one), or the open one carried on. Writes reviews/review_items.json (with the page's session
+    block) and reviews/review_decisions.json for review/server.py. Returns the session record."""
+    not_cleared(R); legacy = may_reopen(R, rec, src, discard_open)
     p = P(R)
     b, inp, ai = check_basis(R, rec, pdf)
     digest = load(os.path.join(p['audit'], 'digest.json'))

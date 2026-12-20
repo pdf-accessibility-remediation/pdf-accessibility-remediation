@@ -318,7 +318,7 @@ function actions(s) {
   if (active.length) return '<p>A job for this run is ' + (active[0].status === 'running' ? 'running' : 'waiting') + ': ' + esc(active[0].title) + '. One job at a time per run.</p>';
   // #203: no Review Again or Start Over that the server would refuse: the original PDF is in the Trash and needed, or this
   // run can no longer be reviewed (the replay offer above says so); "Continue Review" stays, an open session is the person's
-  const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed));
+  const noReview = !!(s.replay || (s.pdf_moved && s.pdf_moved.needed) || s.sessions_lost || s.damaged);   // 75b 4a: records lost or unreadable, said above
   let h = '<div class="pp-row">';
   // a session is "Session N" (tc() leaves the words in parentheses as written)
   const from = s.open ? null : s.latest ? cap(sn(s.latest.id)) : s.legacy_review ? 'the review recorded before sessions were kept' : s.no_model ? 'the beginning' : 'the AI\'s decisions';
