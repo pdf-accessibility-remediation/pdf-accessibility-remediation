@@ -74,6 +74,14 @@ def not_cleared(R):
 class Refused(Exception):
     """A check failed: nothing was written."""
 
+class Damaged(Refused, ValueError):
+    """A session's record (reviews/sessions/NNN.json) can't be read: cut off, not JSON, or not a session. It is never read as missing, never written
+    over and its number is never given again; what depends on it is refused in these words (a ValueError too, so the app's pages show them)."""
+    def __init__(x, sids):
+        x.sids = sorted(sids, key=sid_n); n = [f'Session {int(i)}' for i in x.sids]
+        super().__init__(f'The record of {" and ".join([", ".join(n[:-1]), n[-1]] if len(n) > 1 else n)} of this book can\'t be read, so this can\'t be done now. '
+                         'Nothing was changed. Whoever looks after the app can check it.')
+
 # what to do when a run can no longer be reviewed (its audit is not today's): a new run of the book from its saved reply
 FALLBACK = ('this run cannot be reviewed again. A new run of the book on today\'s code can be (it is not a review of this '
             'result): python3 review_workorder.py <this run> --replay-to <new run folder> copies its _intake/ and saved reply, '
@@ -294,14 +302,45 @@ def check_basis(R, rec, pdf=None):
     return b, inp, ai
 
 # ------------------------------------------------------------------ sessions
-def sessions(R):
-    d = P(R)['sessions']
-    if not os.path.isdir(d): return []
-    return [load(os.path.join(d, n)) for n in sorted(os.listdir(d)) if re.fullmatch(r'\d{3}\.json', n)]
+def _read(p, sid):
+    """A session's record, or None when its file can't be read as one (cut off, not JSON, another id, …)."""
+    try: x = load(p)
+    except (OSError, ValueError): return None
+    return x if isinstance(x, dict) and str(x.get('id')) == sid else None
 
-def session(R, sid): return load(os.path.join(P(R)['sessions'], f'{sid}.json'))
-def save_session(R, s): save(os.path.join(P(R)['sessions'], f'{s["id"]}.json'), s)
-def next_id(R): return f'{max([sid_n(s["id"]) for s in sessions(R)] + [0]) + 1:03d}'
+def read_all(R):
+    """(the sessions whose records can be read, oldest first, [the ids of those that can't]). Never raises: for the pages that show them."""
+    d = P(R)['sessions']
+    if not os.path.isdir(d): return [], []
+    good, bad = [], []
+    for n in sorted(os.listdir(d)):
+        if not re.fullmatch(r'\d{3}\.json', n): continue
+        x = _read(os.path.join(d, n), n[:3]); (good.append(x) if x else bad.append(n[:3]))
+    return good, bad
+
+def sessions(R):
+    """Every session, oldest first. Raises Damaged when one can't be read: what is done with the list would otherwise pass over it."""
+    good, bad = read_all(R)
+    if bad: raise Damaged(bad)
+    return good
+
+def session(R, sid):
+    """Session sid's record; None without one. Raises Damaged when its file can't be read."""
+    p = os.path.join(P(R)['sessions'], f'{sid}.json')
+    if not os.path.exists(p): return None
+    x = _read(p, str(sid))
+    if x is None: raise Damaged([str(sid)])
+    return x
+
+def save_session(R, s):
+    p = os.path.join(P(R)['sessions'], f'{s["id"]}.json')
+    if os.path.exists(p) and _read(p, str(s['id'])) is None: raise Damaged([str(s['id'])])      # a damaged record is kept as it is
+    save(p, s)
+
+def next_id(R):
+    """The next session's number, from the names of the records: one that can't be read keeps its number."""
+    d = P(R)['sessions']; ns = [int(n[:3]) for n in os.listdir(d) if re.fullmatch(r'\d{3}\.json', n)] if os.path.isdir(d) else []
+    return f'{max(ns + [0]) + 1:03d}'
 
 def current_id(rec):
     """Which session produced a record: review.session; a run reviewed before sessions were kept: 001; else 'ai'."""
@@ -314,10 +353,13 @@ def newer(R, rec=None):
     were kept is 001, an unreviewed one 'ai', 0): {'finished': the newest finished one, when no applied session is newer
     (what Apply applies, also a failed apply), 'open': the newest open one}, each a session or None. A finished session
     older than the current result, or replaced by a later applied one, is never in it. The one rule for the app's Apply
-    offer, the manual checks' refusal and the status's "Newer version" line."""
+    offer, the manual checks' refusal and the status's "Newer version" line. A newer session whose record can't be read could be either, so then
+    neither is named and 'damaged' is ({'id': the first such}): nothing older is offered in its place, and nothing ships. Never raises for one."""
     if rec is None: rec = load(os.path.join(R, 'record.json')) or {}
-    cur = sid_n(current_id(rec))
-    ss = [x for x in sessions(R) if x and sid_n(x.get('id')) > cur]
+    cur = sid_n(current_id(rec)); good, bad = read_all(R)
+    bad = [i for i in bad if sid_n(i) > cur]
+    if bad: return {'finished': None, 'open': None, 'damaged': {'id': bad[0]}}
+    ss = [x for x in good if sid_n(x.get('id')) > cur]
     done = [x for x in ss if x.get('status') in ('finished', 'applied')]
     op = [x for x in ss if x.get('status') == 'open']
     return {'finished': done[-1] if done and done[-1].get('status') == 'finished' else None, 'open': op[-1] if op else None}
@@ -623,6 +665,7 @@ def open_session(R, rec, src=None, pdf=None, discard_open=False, say=say_):
 def finish_session(R, s, rec):
     """After the page's Finish: the session record gets every choice (with the session that set it), what changed since
     its start, the review and the OCR verdict; the reviewed order is kept as NNN.workorder.json."""
+    session(R, s['id'])                                   # its record damaged meanwhile: refused before anything is moved
     p = P(R)
     v = load(os.path.join(p['dir'], 'review.json'))
     draft = load(p['draft']) or {}; items = (load(p['items']) or {}).get('items') or []

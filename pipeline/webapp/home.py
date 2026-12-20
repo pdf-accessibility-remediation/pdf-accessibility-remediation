@@ -96,9 +96,16 @@ def _kept(R):
         except OSError: continue
     return json.dumps(out) if out else ''
 
+def _sessions(R):
+    """The sessions' records by name, size and time (#227): one that is cut off, put back or taken away changes what an older approval of the OCR text
+    rests on, also when the folder itself doesn't change. One string, as _kept()."""
+    try: return json.dumps(sorted([e.name, e.stat().st_size, e.stat().st_mtime_ns] for e in os.scandir(os.path.join(R, 'reviews', 'sessions')) if e.name.endswith('.json')))
+    except OSError: return ''
+
 def key_of(R):
-    return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE] + \
-           [_mt(os.path.join(R, 'reviews', 'sessions'))] + [_kept(R)]   # #203: a session opened or closed (each save replaces its file, so the folder changes)
+    return [_mt(os.path.join(R, m)) for m in MARKS + HELD_MARKS] + [_mt(os.path.join(R, 'release', f)) for f in RELEASE + ('removed.json',)] + \
+           [_mt(os.path.join(R, 'reviews', 'sessions'))] + [_kept(R), _sessions(R)] + \
+           [_mt(os.path.join(R, 'reviews', f)) for f in ('workorder.ai.json', 'basis.json')]   # #203: a session opened or closed; #227: what ocrcover.later() reads
 
 _CODE = None
 def code():

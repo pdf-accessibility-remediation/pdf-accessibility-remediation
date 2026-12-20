@@ -41,8 +41,12 @@ An approval from before this was recorded has no `covers`. Its PDF is looked for
 that result was made, else the version it was given for, kept in reviews/versions/ and unchanged since. The results are counted from everything that
 names one (results: the kept versions, the sessions, the current record's list of them), so that one whose record or PDF is gone or damaged is
 known to be missing, and no other is taken for it. What is left of it decides: the same fingerprint or the same text, approved; other text, or other
-words and readings in its session, open; a later result whose text differs from the current one, open. With none of them it stays approved,
-with a note that it couldn't be compared, and any page that a later apply changes ends it.
+words and readings in its session, open; a later result whose text differs from the current one, open. With none of them the reviews after it
+can still tell (later, 56b F1): the session after it started from its readings, so where those aren't the ones the current result was made from,
+open; a review that went back past it, a session that changed a reading from readings that aren't known, a session's record that names another PDF
+than its result's, or one that can't be read, open, saying that it couldn't be compared. Only with none of these it stays approved, with a note that
+it couldn't be compared, and any page that a later apply changes ends it. The note is never evidence: an approval that has it is looked at again in
+the same way at every apply and on every page.
 
 An earlier approval of a draft reading named its page only. Its wording is taken from the result it was given for, and from nowhere else
 (recover); without that the person chooses again, and no page says that the next apply attaches it. After an apply, an approval that names an
@@ -57,7 +61,7 @@ Nothing here writes a PDF.
 import datetime, hashlib, json, os, re, sys, unicodedata
 from . import core
 from lib import cjkocr, ocrfix, ocrtext
-from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, ended_approval, readings_gone
+from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_approval, readings_gone
 
 COVERS, NOTE, REPLACED, TEXT_CHANGED, LEFT_OUT = 'covers', 'covers_note', 'replaced_since', 'text changed', 'left out'
 HERE = core.HERE
@@ -106,8 +110,9 @@ def current_order(R, rec):
         core.add_entries(wo, [a for a in d.get('additions') or [] if isinstance(a, dict) and a.get('kind') == 'ocr_words'], data.get('addable') or {})
         return wo, digest
     if rec:
-        cur = str((rec.get('review') or {}).get('session') or '')
-        waiting = [s for s in S.sessions(R) if s.get('status') == 'finished' and str(s['id']) > cur]
+        cur = str((rec.get('review') or {}).get('session') or ''); good, bad = S.read_all(R)
+        if any(i > cur for i in bad): raise S.Damaged([i for i in bad if i > cur])      # it may be the review that waits: no older order is taken for it
+        waiting = [s for s in good if s.get('status') == 'finished' and str(s['id']) > cur]
         wo = core.load(os.path.join(S.P(R)['sessions'], f'{waiting[-1]["id"]}.workorder.json')) if waiting else None
         return wo or rec.get('workorder') or {}, digest
     return core.load(os.path.join(R, 'workorder.json')) or ai or {}, digest
@@ -150,8 +155,10 @@ def _load(p):
 class Result:
     """One applied result of a run, as far as what is left tells. sid: its session ('ai': without a review); D: its folder; rec: its record, None when it is
     gone, damaged, or not this result's; at: when it was made; sha: the fingerprint of its PDF; order: the work order it was made from; fixes: {page:
-    fingerprint} of a person's corrections it carries, None when that isn't known; own: its record and its session name the same PDF."""
-    def __init__(x, sid, D, rec, at, sha, order, fixes, own): x.sid, x.D, x.rec, x.at, x.sha, x.order, x.fixes, x.own, x._pdf = sid, D, rec, at, sha, order, fixes, own, ()
+    fingerprint} of a person's corrections it carries, None when that isn't known; own: its record and its session name the same PDF; damaged: its session's
+    record is there and can't be read (never taken for a missing one)."""
+    def __init__(x, sid, D, rec, at, sha, order, fixes, own, damaged=False):
+        x.sid, x.D, x.rec, x.at, x.sha, x.order, x.fixes, x.own, x.damaged, x._pdf = sid, D, rec, at, sha, order, fixes, own, damaged, ()
     def files(x):
         if x.rec: return [p for p in [_result(x.D, x.rec)] if p]
         return sorted(os.path.join(x.D, n) for n in os.listdir(x.D) if n.lower().endswith('.pdf')) if os.path.isdir(x.D) else []
@@ -168,7 +175,7 @@ def results(R, upto=''):
     from . import ocr as O, sessions as S
     P = S.P(R); V = P['versions']; cur = _load(os.path.join(R, 'record.json')); here = S.current_id(cur) if cur else None
     kept = {n for n in os.listdir(V) if not n.startswith('.') and os.path.isdir(os.path.join(V, n))} if os.path.isdir(V) else set()
-    ses = {n[:3]: _load(os.path.join(P['sessions'], n)) or {} for n in os.listdir(P['sessions']) if re.fullmatch(r'\d{3}\.json', n)} if os.path.isdir(P['sessions']) else {}
+    good, bad = S.read_all(R); ses = {**{i: {} for i in bad}, **{s['id']: s for s in good}}
     rows = {str(w.get('id')): w for w in ((cur or {}).get('review') or {}).get('sessions') or [] if isinstance(w, dict)}; ids = set(kept)
     for i in (f'{k:03d}' for k in range(1, S.sid_n(here))) if cur else ():
         s, w = ses.get(i) or {}, rows.get(i) or {}
@@ -185,7 +192,7 @@ def results(R, upto=''):
             order = _load(P['ai'] if i == 'ai' else os.path.join(P['sessions'], f'{i}.workorder.json')); want = (_load(P['basis']) or {}).get('workorder_ai_sha256') if i == 'ai' else s.get('workorder_sha256')
             if order is not None and (not want or S.sha_obj(order) != want): order = None
             fixes = {c['page']: c.get('text_sha256') for c in s.get('ocr_corrections') or [] if isinstance(c, dict) and isinstance(c.get('page'), int)} if s else None
-        out.append(Result(i, D, rec, at, mine or its, order, fixes, bool(mine and mine == its)))
+        out.append(Result(i, D, rec, at, mine or its, order, fixes, bool(mine and mine == its), i in bad))
     return [x for x in out if not upto or x.at <= upto]
 
 def _given(L, v):
@@ -302,56 +309,203 @@ def _compared(R, a, b, mine, pages):
     return sorted(out & set(pages)), False
 
 def moved(R, v, D, rec, rv, pages):
-    """(the pages whose text in `rec`'s result, in folder D, isn't that of the result the approval v was given for, whether that is known). v has no `covers`.
+    """(the pages whose text in `rec`'s result, in folder D, isn't that of the result the approval v was given for, whether that is known, why): v has no
+    `covers`, or has the note that it couldn't be compared (NOTE: its `covers` is then of a later PDF, never evidence of what was approved).
     The first of the results from that one on that can be compared with this one decides; with another than the approved one only a change is known,
-    never that there was none. A page that now holds an AI reading approved in its wording isn't one."""
+    never that there was none. A page that now holds an AI reading approved in its wording isn't one. When the approved result can't be compared, what
+    the later reviews recorded can still tell (later): why is then 'changed' (a reading applied after it is another), 'unknown' (one was changed and the
+    approved one isn't known, a review went back past it, or the records of a result disagree), 'restart' (a review went back past it) or 'damaged'
+    (a session's record from it on can't be read); else None. A result made in the same second as the approval may have come after it: then the one
+    before it is asked about too, and a change from that one keeps the approval open as 'unknown'."""
     L = results(R, _made(rec)); n = next((k for k, x in enumerate(L) if x.rec and os.path.realpath(x.D) == os.path.realpath(D)), None); L = L[:n + 1] if n is not None else []; g = _given(L, v)
-    if not g: return [], False
+    if not g: return [], False, None
+    got = _moved(R, v, L, g, rec, rv, pages)
+    if not got[0] and not g[1] and g[0] > 0 and L[g[0]].at == str(v.get('recorded') or ''):
+        other = _moved(R, v, L, (g[0] - 1, False), rec, rv, pages)
+        if other[0]: return other[0], False, 'unknown'
+    return got
+
+def _moved(R, v, L, g, rec, rv, pages):
     a, b = L[g[0]], L[-1]; known = not (g[1] and _came_along(R, v)); mine = own_readings(rv, rec.get('workorder'), rec.get('apply'))
-    if a is b: return [], known and bool(g[1] or b.pdf)
-    if a.sha and a.sha == b.sha: return [], known
-    for x in L[g[0]:-1]:
+    if a is b: return [], known and bool(g[1] or b.pdf), None
+    if a.sha and a.sha == b.sha: return [], known, None
+    for x in L[g[0]:-1]:                                          # an approval with the note too: its `covers` is no evidence
         got = _compared(R, x, b, mine, pages)
-        if got: return got[0], got[1] and x is a and known
-    return [], False
+        if got and (got[0] or x is a): return got[0], got[1] and x is a and known, None
+        if got: break                                             # another result holds this text: what came between is asked of the reviews
+    return later(R, L, g, pages)
+
+# ------------------------------------------------------------------ what the later reviews tell, when the approved result can't be compared (56b F1)
+def _decided(ai, decs, adds):
+    """{('w', word id) | ('p', page): the reading an order attaches, None for none} of the AI's order with these choices: an approved or untouched
+    item is the AI's, a changed one its value, a rejected one none (review/core.py apply_decisions); a note or a group button changes nothing."""
+    out = {}
+    def one(ai_value, d):
+        st = (d or {}).get('status'); return d.get('value') if st == 'changed' else None if st == 'rejected' else ai_value
+    for w in ai.get('ocr_words') or []:
+        if isinstance(w, dict): out[('w', str(w.get('id')))] = one(w.get('reads'), decs.get(f'ocr_words:{w.get("id")}'))
+    for i, r in enumerate(ai.get('page_readings') or []):
+        if isinstance(r, dict) and isinstance(r.get('page'), int): out[('p', str(r['page']))] = one(r.get('text'), decs.get(f'page_readings:{i}'))
+    for a in adds or []:
+        if isinstance(a, dict) and a.get('kind') == 'ocr_words': out[('w', str(a.get('target')))] = a.get('value')
+    return out
+
+def _attached(wo):
+    """The same map of an order as written (a result's own)."""
+    out = {('w', str(w.get('id'))): w.get('reads') for w in (wo or {}).get('ocr_words') or [] if isinstance(w, dict)}
+    out.update({('p', str(r['page'])): r.get('text') for r in (wo or {}).get('page_readings') or [] if isinstance(r, dict) and isinstance(r.get('page'), int)})
+    return out
+
+def _moves(start, end):
+    """The ids of the OCR word and page reading choices that may attach another reading, read without the AI's order: approved and untouched are
+    the same (the AI's), a note or a group button changes nothing."""
+    def one(d):
+        st = (d or {}).get('status'); return ('changed', text_sha(d.get('value'))) if st == 'changed' else ('rejected',) if st == 'rejected' else ('ai',)
+    return sorted(k for k in {*start, *end} if str(k).startswith(('ocr_words:', 'page_readings:')) and one(start.get(k)) != one(end.get(k)))
+
+def _ocr_adds(adds): return sorted((str(a.get('target')), text_sha(a.get('value'))) for a in adds or [] if isinstance(a, dict) and a.get('kind') == 'ocr_words')
+
+def _differ(a, b): return sorted(k for k in {*a, *b} if (None if a.get(k) is None else text_sha(a[k])) != (None if b.get(k) is None else text_sha(b[k])))
+
+def _start(s):
+    """(the choices a session started from, its additions then) as its record keeps them, or None: `start` (a review opened again), else what
+    `since_start` says it changed, put back. Older records have neither; then only a choice set in it shows (set_in), and what it was isn't known."""
+    if isinstance(s.get('start'), dict): return s['start'], s.get('start_additions') or []
+    if isinstance(s.get('since_start'), list):
+        decs = {k: dict(d) for k, d in (s.get('decisions') or {}).items() if isinstance(d, dict)}; adds = s.get('additions') or []
+        for e in s['since_start']:
+            if not isinstance(e, dict): continue
+            if e.get('id') == 'additions': return None                     # only the counts are kept: the earlier additions aren't known
+            if e.get('was') is None: decs.pop(e.get('id'), None)
+            else: decs[e.get('id')] = e['was']
+        return decs, adds
+    return None
+
+def later(R, L, g, pages):
+    """(pages, False, why) when what the reviews after the approved result recorded shows that the text attached later may not be the one approved,
+    else ([], False, None). L: the results up to the one looked at (last), g: _given. Read along the sessions that made the last result, from it back
+    to the approved one (each session's `from`, or the record's list of sessions where its record is gone):
+      damaged   a session's record from the approved result on can't be read: it may hold the change (every OCR page);
+      restart   a review went back past the approved result ("Review Again from" an earlier one: every OCR page);
+      unknown   a session's record names another PDF than its result's record does (every OCR page), or the approved readings aren't known (the
+                session after it is gone, isn't bound to its result, or kept no start) and a later session changed a reading (its pages);
+      changed   the readings the session after the approved result started from (the approved ones) aren't those the last result was made from
+                (their pages), that session bound to its result.
+    A reading changed and changed back is no change here. Nothing else counts: a name, a number, a time or a missing file alone shows no change, and
+    text changed by the code alone, with every trace of the approved result gone, isn't seen."""
+    from . import sessions as S
+    from lib import release as REL
+    held, last = L[g[0]], L[-1]
+    P = S.P(R); good, bad = S.read_all(R); ses = {s['id']: s for s in good}
+    rows = {}
+    for r in (last.rec, _load(os.path.join(R, 'record.json'))):
+        rows.update({str(w.get('id')): w for w in ((r or {}).get('review') or {}).get('sessions') or [] if isinstance(w, dict) and str(w.get('id')) not in rows})
+    lo, hi = S.sid_n(held.sid), S.sid_n(last.sid)
+    hurt = sorted(i for i in bad if lo <= S.sid_n(i) <= hi)
+    if hurt: return list(pages), False, 'damaged'
+    digest = next((d for d in (_load(os.path.join(p, 'digest.json')) for p in (P['audit'], os.path.join(R, '_audit'))) if d), {})
+    at = {str(w.get('id')): [p for p in w.get('pages') or [] if p in pages] for w in digest.get('ocr_words') or [] if isinstance(w, dict)}
+    def where(keys): return sorted({p for t, k in keys for p in (at.get(k) or [] if t == 'w' else [int(k)] if int(k) in pages else [])})
+    # the sessions that made the last result, newest first, back to the approved one
+    chain, i, how, top = [], last.sid, None, (None, 'ai', 'summary')               # where a review starts: the AI's order, or (summary) a review kept before sessions
+    while True:
+        if i == held.sid or i in top and held.sid == 'ai': how = 'reached'; break
+        if i in top or S.sid_n(i) < lo: how = 'past'; break
+        s, w = ses.get(i), rows.get(i)
+        f = s.get('from') if s else w.get('from') if w else ()
+        if s and w and 'from' in w and w.get('from') != s.get('from') or f == () or f not in top and S.sid_n(f) >= S.sid_n(i): how = 'lost'; break
+        chain.append(i); i = f
+    if how == 'past': return list(pages), False, 'restart'
+    ai = _load(P['ai']) or {}; want = (_load(P['basis']) or {}).get('workorder_ai_sha256')
+    ok_ai = bool(want) and S.sha_obj(ai) == want
+    gone_pdfs = {str(r.get('version')): r.get('sha256') for r in REL.removed(R) if isinstance(r, dict)}
+    def bound(i):
+        """Whether session i's record is the one of its result: True when the PDF it says it made is the one that result's record, or its removal by
+        "Clean Up Space", names; False when they name different ones, or it was made from another AI order; None when nothing is left to tell."""
+        s = ses.get(i) or {}; x = next((y for y in L if y.sid == i), None); its = (s.get('version') or {}).get('pdf_sha256')
+        if (s.get('basis') or {}).get('workorder_ai_sha256') not in (None, want): return False
+        if x is None: return True if s.get('status') == 'finished' else None                   # only taken up again ("Review Again from"), never applied
+        names = {n for n in (((x.rec or {}).get('document') or {}).get('output_sha256'), gone_pdfs.get(i)) if n}
+        if not its or not names: return None
+        return names == {its}
+    for i in chain:
+        if ses.get(i) and bound(i) is False: return list(pages), False, 'unknown'          # its records disagree: nothing it says is taken
+    def own(i):
+        """{reading: …} the session i started from and the one it ended with, or None when they aren't known."""
+        s = ses.get(i)
+        if not s or not ok_ai: return None
+        st = _start(s)
+        if st is None or any(str(m.get('id', '')).startswith(('ocr_words:', 'page_readings:')) for m in s.get('not_carried') or [] if isinstance(m, dict)): return None
+        return _decided(ai, st[0], st[1]), _decided(ai, s.get('decisions') or {}, s.get('additions') or [])
+    def key(k):
+        """A choice's id as a reading's key: ('w', word id), ('p', page); None for a page reading whose page isn't known."""
+        if k.startswith('ocr_words:'): return ('w', k.split(':', 1)[1])
+        n = k.split(':', 1)[1]; rs = ai.get('page_readings') or [] if ok_ai else []
+        return ('p', str(rs[int(n)]['page'])) if n.isdigit() and int(n) < len(rs) and isinstance(rs[int(n)], dict) and isinstance(rs[int(n)].get('page'), int) else None
+    first = own(chain[-1]) if how == 'reached' and chain else None
+    if first is not None:                                        # the approved readings are known: they are compared with the last result's
+        gone = _differ(first[0], _attached((last.rec or {}).get('workorder')))
+        if gone: return where(gone) or list(pages), False, 'changed' if bound(chain[-1]) else 'unknown'
+        return [], False, None
+    seen = set()
+    for i in chain:                                               # a change recorded after the approved result, against readings that aren't known
+        x = own(i)
+        if x: seen |= set(_differ(*x)); continue
+        s = ses.get(i)
+        if s and not ok_ai and _start(s) is not None:             # the AI's order can't be checked: a choice that may attach another reading
+            st = _start(s); ks = [key(k) for k in _moves(st[0], s.get('decisions') or {})] + ([None] if _ocr_adds(st[1]) != _ocr_adds(s.get('additions')) else [])
+            if None in ks: return list(pages), False, 'unknown'
+            seen |= set(ks)
+        if s and ok_ai and _start(s) is None:                     # an older record: a choice of a reading set in it, from what isn't known
+            ks = [key(k) for k, d in (s.get('decisions') or {}).items() if isinstance(d, dict) and d.get('set_in') == i and k.startswith(('ocr_words:', 'page_readings:'))]
+            if None in ks: return list(pages), False, 'unknown'
+            seen |= set(ks)
+    return (where(seen) or list(pages), False, 'unknown') if seen else ([], False, None)
 
 _READ = {}                                                # current()'s answers in this process: the key says everything they depend on
 def _stamp(run):
-    """The results of a run and its sessions by name, size and time, without opening one."""
+    """The results of a run and its sessions by name, size and time, without opening one; with the AI's order, the basis and the record of removed PDFs
+    that later() reads."""
     from . import sessions as S
     P = S.P(run); V = P['versions']; out = []
     for d in [run, P['sessions']] + ([os.path.join(V, n) for n in sorted(os.listdir(V))] if os.path.isdir(V) else []):
         if not os.path.isdir(d): continue
         with os.scandir(d) as it: out += [(e.path, s.st_size, s.st_mtime_ns) for e in it if (e.name == 'record.json' or e.name.endswith('.pdf') or d == P['sessions']) and e.is_file() for s in [e.stat()]]
-    return tuple(sorted(out))
+    for p in (P['ai'], P['basis'], os.path.join(run, 'release', 'removed.json')):
+        try: s = os.stat(p); out.append((p, s.st_size, s.st_mtime_ns))
+        except OSError: out.append((p, None, None))
+    return tuple(sorted(out, key=str))
 
 def current(R, rec, intake=None):
     """The record as the OCR approval in it stands now, for every place that shows it (Ready to Ship?, To-Do, the home, run, evaluation and review pages, the
     reports): rec itself, or a copy whose review has what an approval from an earlier version left out, worked out from the run and never stored: the
     wordings it approved (recover), the pages whose text changed since it (lib/glance.py SINCE, moved), or the note that it couldn't be compared. intake: the
     run's own intake.json when the caller read it. Nothing is opened for an approval that says what it covers, or that nothing was applied after: the
-    common case, on the home page too. Writes nothing and never raises: when the run can't be read, the approval carries that note, and a reading it
-    names is asked about."""
+    common case, on the home page too. An approval with the note is looked at again every time: its `covers` was written without a comparison. Writes
+    nothing and never raises: when the run can't be read, the approval is open, saying so (UNSURE 'error'), and a reading it names is asked about."""
     from . import ocr as O
     from lib import release as REL
     out = rec if intake is None or not isinstance(rec, dict) else dict(rec, intake=intake); it = (out or {}).get('intake') if isinstance(out, dict) else None; rv = it.get('review') if isinstance(it, dict) else None
     if not isinstance(rv, dict): return out
     v = rv.get('ocr_text_approved'); said = v if isinstance(v, dict) else approval_of(rv)
     if not isinstance(said, dict) or said.get('verdict') != O.APPROVED: return out
-    names = READ_OK not in rv and bool(said.get('cjk_drafts')); late = said is v and COVERS not in v and bool(v.get('recorded')) and _made(rec) > str(v['recorded'])
+    names = READ_OK not in rv and bool(said.get('cjk_drafts')); late = said is v and (COVERS not in v or bool(v.get(NOTE))) and bool(v.get('recorded')) and _made(rec) >= str(v['recorded'])      # the same second: maybe after it
     if not names and not late: return out
     try:
         D = os.path.abspath(R); run = REL.run_dir_of(D); key = (D, _made(rec), state_sha(rv), _stamp(run))
         if key not in _READ:
             got = {k: x for k, x in rv.items()}
             if names: recover(run, got, _made(rec))
-            since, known = moved(run, v, D, rec, got, O.showable_pages(it)) if late else ([], True)
+            since, known, why = moved(run, v, D, rec, got, O.showable_pages(it)) if late else ([], True, None)
             if len(_READ) > 500: _READ.clear()
-            _READ[key] = got.get(READ_OK), since, known
-        ok, since, known = _READ[key]
+            _READ[key] = got.get(READ_OK), since, known, why
+        ok, since, known, why = _READ[key]
     except Exception as e:
-        print(f'note: what an earlier approval of the OCR text covers could not be worked out ({type(e).__name__}: {e})', file=sys.stderr); ok, since, known = None, [], not late
-    return dict(out, intake=dict(it, review={**rv, **({READ_OK: ok} if ok is not None else {}), **({SINCE: since} if since else {} if known else {'ocr_text_approved': {**v, NOTE: _made(rec)}})}))
+        print(f'note: what an earlier approval of the OCR text covers could not be worked out ({type(e).__name__}: {e})', file=sys.stderr); ok, since, known, why = None, [], not late, 'error' if late else None
+    if why in ('unknown', 'restart', 'damaged', 'error'): add = {UNSURE: {'pages': since, 'why': why}}      # only a possible change is known: open, saying so
+    elif since: add = {SINCE: since}
+    else: add = {} if known else {'ocr_text_approved': {**v, NOTE: v.get(NOTE) or _made(rec)}}
+    return dict(out, intake=dict(it, review={**rv, **({READ_OK: ok} if ok is not None else {}), **add}))
 
 # ------------------------------------------------------------------ an approval that ended, and what changed since
 approval_of = ended_approval
@@ -453,8 +607,12 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
         if path:
             was = {**inputs(base.order, None, digest), 'corrections': {str(p): s[:16] for p, s in (base.fixes or {}).items() if s}} if base else None   # corrections it holds, not those saved since
             (changed, under), why = judge(v, pages, new, read(path), src, x, was, c, code, held, bare), 'changed'
+            cur = _load(os.path.join(R, 'record.json')) if v.get(NOTE) else None
+            if cur:                                                    # its covers was written without a comparison: what the reviews since the approval tell
+                ev, _, ew = moved(R, v, R, cur, rv, pages)
+                if ev: changed, why = sorted({*changed, *ev}), 'changed' if ew == 'changed' else 'unknown'
         else:                                                          # its PDF isn't known, or is gone
-            cur = _load(os.path.join(R, 'record.json')); p = _result(R, cur) or source; why = 'unknown'; known, early = True, False
+            cur = _load(os.path.join(R, 'record.json')); p = _result(R, cur) or source; why = 'unknown'; known, early = True, False; ev, ew = [], None
             redone = os.path.exists(p) and os.path.samefile(p, new_pdf)                    # the same run made again in its folder: the earlier result is gone
             if redone: p = source
             away = None
@@ -464,10 +622,11 @@ def settle(intake, wo, new_pdf, R, digest=None, session=None, now=None, log=None
             else:
                 L = results(R) if cur else []; g = _given(L, v); early = not g or g[1]; known = not (early and _came_along(R, v))
                 if g and g[1] and L[0].pdf: p = L[0].pdf                                   # given before any result was made: the first one is what it is held against
-                elif cur: changed, sure = moved(R, v, R, cur, rv, pages); known = known and sure      # what current() says of the result before this one
+                elif cur: changed, sure, ew = moved(R, v, R, cur, rv, pages); known = known and sure; ev = changed if ew else []    # what current() says of the result before this one
             old = read(p); mine = own_readings(rv, wo, log)                                # an AI reading approved in this wording covers its page
             changed = sorted({*changed, *(n for n in pages if n <= len(new) and (n > len(old) or new.page(n)['all'] != old.page(n)['all']) and not (n in mine and new.page(n)['tagged'] == ocrtext.norm(mine[n])))})
             if changed and changed == away: why = 'changed'                                 # every one of them lacks words or a reading that were approved: known, not unproved
+            if changed and ew == 'changed' and set(changed) <= set(ev): why = 'changed'      # the reviews since show another reading on each of them
             if not changed and (not known or early and any(n <= len(new) and n <= len(src) and new.page(n)['all'] != src.page(n)['all'] for n in pages)): note = True
     except Exception as e: changed, why = pages, 'unreadable'; print(f'note: the approved OCR text could not be compared ({type(e).__name__}: {e})')
     finally:

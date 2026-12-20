@@ -218,6 +218,13 @@ def state_token(intake, rec, gone, cards):
     return recorded_token(intake, rec) + '-' + ocrcover.state_sha([gone['from'], [[r['page'], ocrcover.list_sha(r)] for r in gone['rows']], gone['other'],
                                                                   [[c['page'], c['sha256'], c['attached']] for c in cards]])[:16]
 
+def live_or_current(R, intake, rec):
+    """live() for showing the section. A newer session whose record can't be read (sessions.Damaged) may be the review that waits; the cards are then
+    those of the current PDF's own order, and a verdict is refused (record_verdict reads the order again)."""
+    from . import sessions as S
+    try: return live(R, intake, rec)
+    except S.Damaged: return live(R, intake, rec, (rec or {}).get('workorder') or {})
+
 def live(R, intake=None, rec=None, wo=None):
     """#227: the parts of the section that an open review's choices change, all read at one moment, with the mark a verdict sends back (`state`) and
     the part of it that only a recording changes (`recorded`). The page takes them after each of its own saves, so that the list it shows and its
@@ -728,7 +735,7 @@ def section(R, digest=None, wo=None):
     if pics:
         shown = pics[:12] + ([f'{len(pics) - 12} more'] if len(pics) > 12 else [])
         what.append(f'PDF {and_list(shown)} {"is a picture" if len(pics) == 1 else "are pictures"} with no text.')
-    snaps = [{'session': s['id'], 'verdict': s.get('ocr_verdict')} for s in S.sessions(R) if 'ocr_verdict' in s] if rec else []
+    snaps = [{'session': s['id'], 'verdict': s.get('ocr_verdict')} for s in S.read_all(R)[0] if 'ocr_verdict' in s] if rec else []   # one that can't be read: its snapshot isn't shown
     mm = G.marks_missing(intake) if flagged else None           # #71: links only to affected pages the section lists
     linked = [p for p in mm['pages'] if p in pages] if mm else []
     marks = {'text': marks_words(mm, linked), 'pages': linked} if mm else None
@@ -748,7 +755,7 @@ def section(R, digest=None, wo=None):
             'current': av if isinstance(av, dict) else None, 'reset': G.ocr_reset_words((intake.get('review') or {}).get(RESET)), 'history': [h for h in (intake.get('review') or {}).get('history') or [] if isinstance(h, dict)],
             'approval_ended': approval_ended(intake), 'approval_note': f'This approval was {note}.' if note else None,                          # #227: review/ocrcover.py
             'not_covered': G.not_covered_text(past) if past else None,      # #227: shown in place of the verdict while this PDF holds text it doesn't cover; `current` stays the verdict on record
-            **live(R, intake, rec),                       # #227: the replaced words (from the result or the trial run), the readings to choose about (#119 4b), and their mark
+            **live_or_current(R, intake, rec),            # #227: the replaced words (from the result or the trial run), the readings to choose about (#119 4b), and their mark
             'replaced_notice': G.ocr_replaced_notice(intake), 'missing': [m[0].upper() + m[1:] + '.' for m in G.ocr_open(now['intake'], rec)] if rec else [],
             'cjk_unplaced': cjk_unplaced(rec),            # #227: readings attached in part, to look at: no approval
             'marks': marks,                               # #71: the estimate, and links to its pages

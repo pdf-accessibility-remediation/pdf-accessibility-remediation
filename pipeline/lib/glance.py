@@ -84,6 +84,11 @@ def drafts_attached(record):
     return {x['page']: x.get('reading_sha256') or cjkocr.reading_sha(rd.get(x['page'])) for x in ((record or {}).get('apply') or {}).get('page_readings') or []
             if isinstance(x, dict) and x.get('checked_draft') and isinstance(x.get('page'), int)}
 SINCE = 'ocr_text_since'         # the pages whose text changed after an approval that doesn't say what it covers: worked out for showing (review/ocrcover.py current), never stored
+UNSURE = 'ocr_text_unsure'       # {pages, why}: the same where only a possible change is known (ocrcover.later), worked out the same way, never stored
+UNSURE_WHY = {'unknown': 'a later review changed the OCR text, and the text this approval was given for is no longer kept to compare with it',
+              'restart': 'a later review started again from before the version this approval was given for, which is no longer kept to compare with it',
+              'damaged': 'the record of a review session of this book can\'t be read, so the text could not be compared with the approved text',
+              'error': 'what this approval covers could not be worked out'}
 def ended_approval(rv):
     """The approval a reset ended, whole, from the history; None when it isn't there."""
     at = ((rv.get('ocr_text_reset') or {}).get('approved') or {}).get('recorded')
@@ -174,11 +179,14 @@ def ocr_uncovered(intake, record, labels=None):
     """#227: what this PDF holds that no approval covers, as clauses: an AI reading no one confirmed or one left out, text changed since the approval, and the OCR's
     own text where an approved reading was to be, which a person chooses again. An approval beside one of these is a past one: every place then says
     "Not Reviewed" (ocr_not_covered), and only a new verdict settles it."""
-    ds = draft_state(intake, record); rv = (intake or {}).get('review') or {}
-    since = [p for p in rv.get(SINCE) or [] if p not in {*ds['unconfirmed'], *ds['leaving'], *ds['asked'], *ds['waiting'], *ds['stuck']}]
+    ds = draft_state(intake, record); rv = (intake or {}).get('review') or {}; other = {*ds['unconfirmed'], *ds['leaving'], *ds['asked'], *ds['waiting'], *ds['stuck']}
+    since = [p for p in rv.get(SINCE) or [] if p not in other]
+    un = rv.get(UNSURE) if isinstance(rv.get(UNSURE), dict) else None; maybe = [p for p in un.get('pages') or [] if p not in other and p not in since] if un else []
     return ([f'this PDF holds an AI reading that no one has confirmed: {pages_text(ds["unconfirmed"], labels)} (choose "Use This Reading" or "Leave It Out" with a new verdict)'] if ds['unconfirmed'] else []) \
         + ([f'an AI reading left out by a person is still in this PDF: {pages_text(ds["leaving"], labels)} (finish a review of this book to take it out, then approve the text)'] if ds['leaving'] else []) \
         + ([f'this PDF holds text that changed after this approval: {each_page(since, labels)} (compare {"this page" if len(since) == 1 else "these pages"} with the scan, then record a new verdict)'] if since else []) \
+        + ([f'this PDF may hold text that changed after this approval: {each_page(maybe, labels) if maybe else "its OCR text"} ({UNSURE_WHY.get(un.get("why"), UNSURE_WHY["unknown"])}: '
+            f'compare {"this page" if len(maybe) == 1 else "these pages" if maybe else "the text"} with the scan, then record a new verdict)'] if un and (maybe or not un.get('pages')) else []) \
         + _asked(ds, record, labels)
 def ocr_open(intake, record, labels=None):
     """#227: everything about the AI's readings and the approved text that keeps OCR Text Approval open, whatever the verdict says: a list of

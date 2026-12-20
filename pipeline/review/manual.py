@@ -27,6 +27,8 @@ CHANGED = 'The PDF changed since this page was opened. Check the new version, th
 NOT_DESCRIBED = 'The remediated PDF on disk is not the one this book\'s report describes, so nothing can be recorded for it.'
 OUT_OF_STEP = 'This book\'s record is out of step with its review sessions, so nothing can be recorded for it. Whoever looks after the app can check it.'
 NOT_LAST_REVIEW = 'The PDF on disk is not the one this book\'s last review produced, so nothing can be recorded for it.'
+DAMAGED = ('The record of Session {n} of this book can\'t be read, so it isn\'t known whether a newer version is waiting, and nothing can be recorded '
+           'for this one. Whoever looks after the app can check it.')                 # sessions.Damaged: a session newer than the current result
 
 def now(): return datetime.datetime.now().isoformat(timespec='seconds')
 
@@ -45,6 +47,9 @@ def ship_words(why):
     import re
     m = re.match(r'Session (\d+) is finished and not yet applied', why or '')
     if m: return f'Session {int(m.group(1))} is finished and not yet applied, so this version can\'t be marked as shipped now.'
+    m = re.match(r'The record of Session (\d+) of this book can\'t be read, so it isn\'t known', why or '')
+    if m: return (f'The record of Session {int(m.group(1))} of this book can\'t be read, so it isn\'t known whether a newer version is waiting, and this '
+                  'version can\'t be marked as shipped. Whoever looks after the app can check it.')
     return {PROMOTING: 'A new version was being put in place and did not finish, so this version can\'t be marked as shipped now. Whoever looks after the app can finish it.',
             MAKING: 'A new version of this book is being made, so this version can\'t be marked as shipped now.',
             OUT_OF_STEP: 'This book\'s record is out of step with its review sessions, so it can\'t be marked as shipped. Whoever looks after the app can check it.',
@@ -60,7 +65,9 @@ def being_made(R):
     if os.path.exists(p['promoting']): return PROMOTING
     rec = S.load(os.path.join(R, 'record.json')) or {}
     cur = S.sid_n(S.current_id(rec))                     # an applied session newer than the record's own: the record lags
-    if any(x and x.get('status') == 'applied' and S.sid_n(x.get('id')) > cur for x in S.sessions(R)): return OUT_OF_STEP
+    good, bad = S.read_all(R)
+    if any(x.get('status') == 'applied' and S.sid_n(x.get('id')) > cur for x in good): return OUT_OF_STEP
+    if any(S.sid_n(i) > cur for i in bad): return DAMAGED.format(n=int(min((i for i in bad if S.sid_n(i) > cur), key=S.sid_n)))   # it may be waiting, or applied
     fin = S.newer(R, rec)['finished']                         # newer than the current result: a replaced one never blocks
     if fin: return (f'Session {int(fin["id"])} is finished and not yet applied: its result will replace this version. '
                     'Check the new version once it is applied.')

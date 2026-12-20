@@ -293,7 +293,8 @@ def result(R, j, v):
     if not m and j.get('first') and j['kind'] == 'apply' and R and os.path.isfile(os.path.join(R, 'record.json')): m = SESSION_IN.search('session 1')
     if not m: return 'done' + when
     sid = f'{int(m.group(1)):03d}'
-    who = ((S.session(R, sid) or {}).get('reviewer') if R else None) or 'reviewer not recorded'
+    try: who = ((S.session(R, sid) or {}).get('reviewer') if R else None) or 'reviewer not recorded'
+    except S.Damaged: who = 'reviewer not recorded'
     done = 'left open' if out.endswith('stays open') else 'applied'
     return shown(f'{S.label(sid)} {done} (' + (f'{who}, {at}' if done == 'applied' else at or 'time not recorded') + ')')
 
@@ -327,7 +328,7 @@ def after_interrupt(R, j):
     if j['kind'] == 'ocr':                             # nothing to finish: a verdict is written whole or not at all
         got = ocr_recorded(R, j.get('started'))
         return {'state': 'none', 'text': 'The OCR Text Review page was closed without "Close Without a Verdict"' + (f'; the verdict recorded is kept: {got}.' if got else '; no verdict was recorded.')}
-    ss = S.sessions(R) if R else []
+    ss = S.read_all(R)[0] if R else []
     since = j.get('started') or ''
     applied = [x for x in ss if x.get('status') == 'applied' and (x.get('applied') or '') >= since]
     if os.path.exists(os.path.join(R, 'reviews', 'promoting.json')):
@@ -518,6 +519,12 @@ def manual_strip(R, rec):
     try: return manualpage.strip(R, rec)
     except (OSError, ValueError, KeyError, TypeError): return None
 
+def damaged_words(ids):
+    """The run page's line for review sessions whose record can't be read (review/sessions.py Damaged)."""
+    n = [f'Session {int(i)}' for i in ids]; one = len(n) == 1
+    return (f'The record of {n[0] if one else ", ".join(n[:-1]) + " and " + n[-1]} of this book can\'t be read, so {"it is" if one else "they are"} not in the '
+            'list of sessions below, and a review, an apply or a shipment that depends on ' + ('it' if one else 'them') + ' is refused. Whoever looks after the app can check it.')
+
 def unapplied(R, rec=None):
     """The session Apply is offered for (review/sessions.py newer(), the rule the manual checks' refusal shares): the
     newest finished session newer than the current result, when no applied one is newer. A finished session that a later
@@ -531,7 +538,7 @@ def state(s, run, R, nm=None):
     from . import names as NMS
     snap = nm or NMS.snapshot(s); ctx = view_context(s, snap); al = snap.jobs()
     rec = load(os.path.join(R, 'record.json')) or {}
-    ss = S.sessions(R); cur = S.current_id(rec)
+    ss, bad = S.read_all(R); cur = S.current_id(rec)                  # a record that can't be read is said above the table, never left out silently
     vers = S.P(R)['versions']
     gone = {str(x.get('version')) for x in REL.removed(R)}              # "Clean Up Space" took their PDF: the row stays, marked
     rows, no_ai = [], S.no_model(R)                    # no AI call (a PDF edited by hand): "the beginning", never "the AI's"
@@ -579,6 +586,7 @@ def state(s, run, R, nm=None):
         out['pdf_moved'] = {'text': 'The original PDF was moved to the Trash.' + (' "Review Again" requires it: to continue, ' + BACK_WAY + '.'
                                      if need else ' "Review Again" still works: it uses the copy the app made when it prepared the PDF.'),
                            'needed': bool(need)}                # #203: the panel then hides "Review Again" (the review would be refused)
+    if bad: out['damaged'] = {'ids': bad, 'text': damaged_words(bad)}
     if out['batch']: out['batch_name'] = snap.shown_run(f'batches/{out["batch"]}')   # 07 L4
     return out
 

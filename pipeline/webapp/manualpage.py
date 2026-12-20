@@ -102,7 +102,8 @@ def refusal(R, rec, disk):
     if disk['same'] is False: return CHANGED_BY_HAND
     if disk['same'] is None and not why:                 # no recorded hash yet: the first Record's adopt_hash check, shown now (G6)
         sid = (rec.get('review') or {}).get('session')
-        want = (((S.session(R, sid) if sid else None) or {}).get('version') or {}).get('pdf_sha256')
+        try: want = (((S.session(R, sid) if sid else None) or {}).get('version') or {}).get('pdf_sha256')
+        except S.Damaged as e: return str(e)                  # the PDF can't be checked against it
         if want and disk['sha'] and want != disk['sha']: return M.NOT_LAST_REVIEW
     return None
 
@@ -114,6 +115,9 @@ def strip_words(why):
     m = re.match(r'Session (\d+) is finished and not yet applied', why)
     if m: return (f'Session {int(m.group(1))} is finished and not yet applied: its result will replace this version, so nothing can be '
                   'recorded or marked as shipped now. Check the new version once it is applied.')
+    m = re.match(r'The record of Session (\d+) of this book can\'t be read, so it isn\'t known', why)
+    if m: return (f'The record of Session {int(m.group(1))} of this book can\'t be read, so it isn\'t known whether a newer version is waiting: nothing '
+                  'can be recorded or marked as shipped. Whoever looks after the app can check it.')
     return {CHANGED_BY_HAND: 'The book\'s PDF has changed since this report was made, so no results can be recorded for it and it can\'t be '
                              'marked as shipped. Whoever looks after the app can check it.',
             MISSING: 'The book\'s remediated PDF is missing, so no results can be recorded for it and it can\'t be marked as shipped. '
@@ -129,7 +133,8 @@ def version(R, rec):
     """The current version in words: ("the version from Session 6", "applied on October 30, 2026 at 2:02 PM")."""
     sid = S.current_id(rec)
     if str(sid).isdigit():
-        s = S.session(R, sid) or {}
+        try: s = S.session(R, sid) or {}
+        except S.Damaged: s = {}                              # its record can't be read: the record's own time
         when = s.get('applied') or rec.get('written') or ''
         return {'session': sid, 'label': f'the version from Session {int(sid)}', 'when': _when(when, 'applied')}
     return {'session': None, 'label': 'the version applied without a review', 'when': _when(rec.get('written') or '', 'made')}

@@ -39,9 +39,10 @@ def lose(b, n, what):
 @pytest.mark.parametrize('name, given', [('word', 1), ('word-same', 1), ('middle', 2)])
 @pytest.mark.parametrize('what', ['record', 'cut', 'folder', 'all', 'cutall'])
 def test_a_lost_result_is_never_passed_over_for_another(older_run, capsys, name, given, what):
-    """The text changed: open while the result's PDF or its session tells so. The same text: approved. Nothing left that tells: approved, with the note that it
-    could not be compared. The next Finish gives the same answer."""
-    b = older_run(name, given=given); lose(b, given, what); ok, text = shown(b, capsys); sure = what not in ('all', 'cutall')
+    """The text changed: open while the result's PDF or its session tells so, and also with both gone, by the session after it (56b F1: it started from
+    the approved readings, and the current result holds another). The same text: approved; with nothing left that tells, with the note that it could not
+    be compared. The next Finish gives the same answer."""
+    b = older_run(name, given=given); lose(b, given, what); ok, text = shown(b, capsys); sure = what not in ('all', 'cutall') or name != 'word-same'
     if not sure: assert ok and text.startswith('Approved (Kim') and UNSURE in text
     elif name == 'word-same': assert (ok, text) == (True, 'Approved (Kim on December 10, 2026)')
     else: assert not ok and text.startswith('Not Reviewed (approved by Kim') and 'text that changed after this approval: PDF 1' in text
@@ -63,8 +64,10 @@ def test_an_earlier_result_filed_as_the_approved_one_is_not_taken_for_it(older_r
     assert shown(b, capsys)[0] is False
 
 def test_when_it_cannot_be_worked_out_the_line_says_so(older_run, capsys, monkeypatch):
-    b = older_run('word'); monkeypatch.setattr(C, 'moved', lambda *a, **k: (_ for _ in ()).throw(OSError('gone'))); ok, text = shown(b, capsys); assert ok and text.startswith('Approved (Kim') and UNSURE in text
-    rewrite(b); assert 'covers_note' not in json.dumps([b.intake, b.rec['intake']])
+    """An error while working it out keeps the requirement open, saying so (56b F2: never read as nothing to tell)."""
+    b = older_run('word-same'); monkeypatch.setattr(C, 'moved', lambda *a, **k: (_ for _ in ()).throw(OSError('gone'))); ok, text = shown(b, capsys)
+    assert not ok and text.startswith('Not Reviewed (approved by Kim') and G.UNSURE_WHY['error'] in text
+    rewrite(b); assert 'covers_note' not in json.dumps([b.intake, b.rec['intake']]) and G.UNSURE not in json.dumps([b.intake, b.rec])
 
 # ------------------------------------------------------------------ approved words and readings carried into another run (review 52 R3)
 def words_book(root, reads): return Book(root, [WORDS, GOOD], {}, lang='eng', wo={'page_readings': [], 'ocr_words': [{'id': 1, 'text': 'viida', 'reads': reads}] if reads else []})

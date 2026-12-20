@@ -104,7 +104,9 @@ def gate(R, rec=None, sha=REL.sha_file, busy=None):
         return {'ok': False, 'why': 'Download the record (ZIP) of the shipped version first.', 'shipment': n, 'sha': cur}
     p_ = S.P(R)
     if os.path.exists(p_['promoting']) or os.path.isdir(p_['work']): return {'ok': False, 'why': 'A new version of this book is being made.', 'shipment': n}
-    if any(x.get('status') == 'open' for x in S.sessions(R)): return {'ok': False, 'why': 'A review session of this book is open: discard it or finish it first.', 'shipment': n}
+    good, bad = S.read_all(R)
+    if bad: return {'ok': False, 'why': str(S.Damaged(bad)), 'shipment': n}          # it may be open or waiting: nothing is cleared
+    if any(x.get('status') == 'open' for x in good): return {'ok': False, 'why': 'A review session of this book is open: discard it or finish it first.', 'shipment': n}
     if S.newer(R, rec)['finished']: return {'ok': False, 'why': 'A finished review session is waiting to be applied.', 'shipment': n}
     return {'ok': True, 'why': None, 'shipment': n, 'sha': cur}
 

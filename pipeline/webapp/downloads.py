@@ -184,7 +184,8 @@ def prepare(R, run, v, what, wait=runlock.REQUEST_WAIT):
 
 def _applied(R, vid, vrec):
     """An earlier version's "applied on …" for its read-me: its session's applied time, else its record's."""
-    when = (S.session(R, vid) or {}).get('applied') or vrec.get('written')
+    try: when = (S.session(R, vid) or {}).get('applied') or vrec.get('written')
+    except S.Damaged: when = vrec.get('written')                # its session's record can't be read: the record's own time
     return f'applied on {D.when(when)}' if when else None
 
 _HEAD_LINK = ' · <a href="review.md">review.md</a> (the record, as text)'      # report_html's header: review.md is not in the ZIP

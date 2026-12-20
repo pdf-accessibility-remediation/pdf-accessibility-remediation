@@ -239,6 +239,7 @@ def status(rel, cur, base_ok, newer=None, session=None):
     nw = newer or {}; line = None
     if str(nw.get('finished') or '').isdigit(): line = f'Newer version: Session {int(nw["finished"])} finished, not applied'
     elif str(nw.get('open') or '').isdigit(): line = f'Newer version: Session {int(nw["open"])} being reviewed'
+    elif str(nw.get('damaged') or '').isdigit(): line = f'Newer version: the record of Session {int(nw["damaged"])} can\'t be read'
     elif ssha != cur:
         line = (f'Newer version (Session {int(session)})' if str(session or '').isdigit() else 'Newer version') + f': {with_issues(cname, cn)}'
     return {'name': SHIPPED, 'text': with_issues(SHIPPED, n), 'newer': line, 'shipment': s.get('n'), 'issues': n, 'current': current}
