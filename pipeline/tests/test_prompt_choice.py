@@ -1,13 +1,19 @@
 """#227 (130b, 129r N3/N5): the paired prompt test's harness. A run's work-order prompt can be chosen (decide.py --prompt, run_api.sh
 WORKORDER_PROMPT, batch_api.sh prompts.tsv); decide.py records user_sha256, the hash of the whole first request without its system
 prompt (the digest text, every figure image and OCR word sheet), which is the same for two prompts on the same input; the default
-request is unchanged byte for byte; a wrong prompt file or an unknown run name stops before any estimate. Synthetic books only,
+request is unchanged byte for byte; a wrong prompt file or an unknown run name stops before any estimate. Synthetic books and a
+synthetic second prompt (v17's text with one line added: the tested candidate, workorder_v18.md, was not adopted and is gone, 138),
 nothing sent (dry runs, offline)."""
 import json, os, subprocess, sys
 from test_figure_requests_run import book, decide, small_audit, env, HERE   # noqa: F401  (book is a fixture)
 
 V17 = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v17.md')
-V18 = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v18.md')
+
+
+def other_prompt(tmp_path):
+    """A second work-order prompt for the harness: v17's text with one line added, named like a real version."""
+    p = tmp_path / 'workorder_v90.md'; p.write_text(open(V17, encoding='utf-8').read() + '\nA line only this test prompt has.\n', encoding='utf-8')
+    return str(p)
 
 
 def dry(A, R, *args):
@@ -18,10 +24,11 @@ def dry(A, R, *args):
 
 def test_the_same_input_gives_the_same_user_hash_whatever_the_prompt(book, tmp_path):
     A = small_audit(book, tmp_path, 12)
-    r0, s0 = dry(A, tmp_path / 'default'); r17, s17 = dry(A, tmp_path / 'v17', '--prompt', V17); r18, s18 = dry(A, tmp_path / 'v18', '--prompt', V18)
-    assert r0['prompt_file'] == 'workorder_v17.md' and r18['prompt_file'] == 'workorder_v18.md' and r0['prompt_sha256'] != r18['prompt_sha256']
-    assert r0['user_sha256'] == r17['user_sha256'] == r18['user_sha256'] and len(r0['user_sha256']) == 16
-    assert s0 == s17 and s0 != s18                                 # 129r N5: the default request is v17's, byte for byte; v18 differs (its system prompt)
+    r0, s0 = dry(A, tmp_path / 'default'); r17, s17 = dry(A, tmp_path / 'v17', '--prompt', V17)
+    r90, s90 = dry(A, tmp_path / 'v90', '--prompt', other_prompt(tmp_path))
+    assert r0['prompt_file'] == 'workorder_v17.md' and r90['prompt_file'] == 'workorder_v90.md' and r0['prompt_sha256'] != r90['prompt_sha256']
+    assert r0['user_sha256'] == r17['user_sha256'] == r90['user_sha256'] and len(r0['user_sha256']) == 16
+    assert s0 == s17 and s0 != s90                                 # 129r N5: the default request is v17's, byte for byte; another prompt differs
 
 
 def test_a_different_input_changes_the_user_hash(book, tmp_path):
@@ -49,7 +56,7 @@ def test_batch_prompts_tsv_is_checked_before_any_estimate(tmp_path):
     runs = tmp_path / 'runs'; B = runs / 'batches' / 'px'; B.mkdir(parents=True)
     pdf = tmp_path / 'b.pdf'; pdf.write_bytes(b'%PDF-1.4 x'); lst = tmp_path / 'books.txt'
     lst.write_text(f'b-v17-1 {pdf}\nb-v18-1 {pdf}\n')
-    for body, words in (('b-v17-1\tworkorder_v17.md\nnobody\tworkorder_v18.md\n', "no book named 'nobody'"),
+    for body, words in (('b-v17-1\tworkorder_v17.md\nnobody\tworkorder_v17.md\n', "no book named 'nobody'"),
                         ('b-v17-1\tworkorder_v17.md\nb-v18-1\tnotes.md\n', "not a work-order prompt file: 'notes.md'"),
                         ('b-v17-1\tworkorder_v17.md\n', '1 run of this batch not listed: b-v18-1')):     # 133r L4
         (B / 'prompts.tsv').write_text(body)

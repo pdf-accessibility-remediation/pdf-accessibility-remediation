@@ -393,7 +393,6 @@ record.json's `apply.hyphens` holds the counts, the reasons words were left, and
 | File | Role |
 |---|---|
 | `prompts/workorder_v17.md` | The system prompt: rules and the work-order format (plain-language deferrals, `page_range` for continuous stretches, updated topic hints, no duplicate glyph or stale veraPDF deferrals). Its hash is recorded in every run (see [Prompt versions](#prompt-versions)) |
-| `prompts/workorder_v18.md` | A candidate, not the default (#227, 130b): v17 with four changes to deferrals only (no deferral that merely says a problem the report checks may occur; an empty "(no tagged text)" marker is no evidence by itself; a short list of easy-to-miss problems, as examples; one deferral per problem and action). Used only by the paired prompt test, through `WORKORDER_PROMPT` or `prompts.tsv` |
 | `prompts/figures_v5.md` | The figure requests' system prompt (PDFs with more than 100 images, below): the figure rules of `workorder_v17.md`, with plain-language deferrals, `page_range` for stretches, and the single `glyph_in_text` deferral (its deferrals get `"Figures and Alt Text"` in code). Its hash is recorded in `run.figure_passes` |
 | `prompts/page_reading_v1.md` | The page readings' prompt (`read_pages.py`): transcribe the page exactly as printed, with ʻokina and kahakō only where the page prints them. Its hash is recorded in `record.json` under `page_reads` |
 | `prompts/page_reading_cjk_v1.md` | The CJK page readings' prompt (`read_pages.py`, #119) |
