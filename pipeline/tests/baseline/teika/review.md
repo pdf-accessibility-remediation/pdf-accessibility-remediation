@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 20, 2026, at 4:59 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 21, 2026, at 1:19 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 51.3s · reuse saved reply 1.4s · apply 68.4s · verify 88.2s · total 210.7s
+Time: intake 0.9s · audit 37.4s · reuse saved reply 1.4s · apply 60.6s · verify 63.1s · total 163.4s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 1.4s · audit 51.3s · reuse saved reply 1.4s · apply 68.4s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (4 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 14 (4 deferred by the AI · 7 deferred by the executor · 3 CHECK rows)  
 **AI decisions:** 53 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 1,648 · note IDs 411 · pages given tab order 194 · decorative lines marked 47 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
 **veraPDF (WCAG 2.2 machine checks):** 9 WCAG rules failing before (3,433 checks) → 1 after (1 check) · 0 newly failing
@@ -37,8 +37,8 @@ Automated checks are evidence, not sign-off.
 | Work-order decisions not applied: 37 rejected · 0 failed (listed under "Decisions Not Applied") | see §18 | [§18](#18-decisions-not-applied-40) |
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
 | 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-executor) |
-| Body text on these pages has no tags at all, so a screen reader skips it. It includes the copyright and cata… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§16](#16-deferred-by-the-ai) |
-| … and 3 more | | §16 |
+| running head "Notes" (rule 1) left visible on PDF 229–256 (printed 216–243) | 28 pages, PDF 229 (printed 216) to PDF 256 (printed 243) | [§17](#17-deferred-by-the-executor) |
+| … and 9 more | | §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | **CHECK** | 37 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
+| Nothing deferred by the executor | **CHECK** | 7 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (5 more have none and need none: standard encoding, non-symbolic) |
@@ -169,19 +169,31 @@ Pages: PDF 5 (printed iv), PDF 85 (printed 72), PDF 157–158 (printed 144–145
 
 ### 8. Hidden from Screen Readers (artifacts)
 
-- "running head, Notes": text matching `(\d+ )?Notes to Pages \d+[–-]\d+( \d+)?` on PDF 229–256 (printed 216–243)
-- "page number at top of Notes pages": text matching `\d+` on PDF 229–256 (printed 216–243)
-- "running head, Acknowledgments": text matching `(\d+ |x )?Acknowl edgments( x| \d+)?|x` on PDF 11 (printed x)
-- "running head, Introduction": text matching `(\d+ )?Introduction( \d+)?|\d+` on PDF 15–16 (printed 2–3)
-- "running head, Chapter One": text matching `(\d+ )?(Chapter One|A Documentary Biography)( \d+)?|\d+` on PDF 23–24 (printed 10–11)
-- "running head, Index": text matching `(\d+ )?Index( \d+)?|\d+` on PDF 271–272 (printed 258–259)
-- "running head, Index of Poems Cited": text matching `(\d+ )?Index of Poems Cited( \d+)?|\d+` on PDF 277–278 (printed 264–265)
-- "page number vii": text matching `vii` on PDF 8 (printed vii)
-- "page number 1": text matching `1` on PDF 14 (printed 1)
-- "page number 88": text matching `88` on PDF 101 (printed 88)
-- "page number 215": text matching `215` on PDF 228 (printed 215)
-- "page number 257": text matching `257` on PDF 270 (printed 257)
-- "title-page ornaments read as the letter P": text matching `P` on PDF 4 (printed iii)
+- Rule 1, "running head, Notes": text matching `(\d+ )?Notes to Pages \d+[–-]\d+( \d+)?` on PDF 229–256 (printed 216–243) (top band)
+  - Left visible (28 lines, counted under "Deferred by the Executor"): PDF 229 (printed 216) "216 Notes to Pages 15–23": half hidden: the line is split across tags that also hold other runs; PDF 230 (printed 217) "Notes to Pages 23–29 217": half hidden: the line is split across tags that also hold other runs; PDF 231 (printed 218) "218 Notes to Pages 29–34": half hidden: the line is split across tags that also hold other runs; PDF 232 (printed 219) "Notes to Pages 35–40 219": half hidden: the line is split across tags that also hold other runs; PDF 233 (printed 220) "220 Notes to Pages 41–44": half hidden: the line is split across tags that also hold other runs; PDF 234 (printed 221) "Notes to Pages 44–48 221": half hidden: the line is split across tags that also hold other runs; PDF 235 (printed 222) "222 Notes to Pages 48–52": half hidden: the line is split across tags that also hold other runs; PDF 236 (printed 223) "Notes to Pages 53–60 223": half hidden: the line is split across tags that also hold other runs; PDF 237 (printed 224) "224 Notes to Pages 61–70": half hidden: the line is split across tags that also hold other runs; PDF 238 (printed 225) "Notes to Pages 72–85 225": half hidden: the line is split across tags that also hold other runs; PDF 239 (printed 226) "226 Notes to Pages 86–90": half hidden: the line is split across tags that also hold other runs; PDF 240 (printed 227) "Notes to Pages 90–91 227": half hidden: the line is split across tags that also hold other runs; ….
+- Rule 2, "page number at top of Notes pages": text matching `\d+` on PDF 229–256 (printed 216–243) (top band)
+  - Hid its part of 28 lines on PDF 229–256 (printed 216–243); the rest of each line stays visible under rule 1, which matched it and could not hide it (counted there).
+- Rule 3, "running head, Acknowledgments": text matching `(\d+ |x )?Acknowl edgments( x| \d+)?|x` on PDF 11 (printed x) (top band)
+  - Left visible (1 line, counted under "Deferred by the Executor"): PDF 11 (printed x) "x Acknowle dgments": half hidden: its tag holds other text too.
+- Rule 4, "running head, Introduction": text matching `(\d+ )?Introduction( \d+)?|\d+` on PDF 15–16 (printed 2–3) (top band)
+  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 15 (printed 2) "2 Introduction": half hidden: its tag holds other text too; PDF 16 (printed 3) "Introduction 3": half hidden: its tag holds other text too.
+- Rule 5, "running head, Chapter One": text matching `(\d+ )?(Chapter One|A Documentary Biography)( \d+)?|\d+` on PDF 23–24 (printed 10–11) (top band)
+  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 23 (printed 10) "10 Chapter One": half hidden: its tag holds other text too; PDF 24 (printed 11) "A Documentary Biography 11": half hidden: its tag holds other text too.
+- Rule 6, "running head, Index": text matching `(\d+ )?Index( \d+)?|\d+` on PDF 271–272 (printed 258–259) (top band)
+  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 271 (printed 258) "258 Index": half hidden: its tag holds other text too; PDF 272 (printed 259) "Index 259": half hidden: its tag holds other text too.
+- Rule 7, "running head, Index of Poems Cited": text matching `(\d+ )?Index of Poems Cited( \d+)?|\d+` on PDF 277–278 (printed 264–265) (top band)
+  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 277 (printed 264) "264 Index of Poems Cited": half hidden: its tag holds other text too; PDF 278 (printed 265) "Index of Poems Cited 265": half hidden: its tag holds other text too.
+- Rule 8, "page number vii": text matching `vii` on PDF 8 (printed vii) (bottom band)
+  - Hid 1 line on PDF 8 (printed vii).
+- Rule 9, "page number 1": text matching `1` on PDF 14 (printed 1) (bottom band)
+  - Hid 1 line on PDF 14 (printed 1).
+- Rule 10, "page number 88": text matching `88` on PDF 101 (printed 88) (bottom band)
+  - Hid 1 line on PDF 101 (printed 88).
+- Rule 11, "page number 215": text matching `215` on PDF 228 (printed 215) (bottom band)
+  - Hid 1 line on PDF 228 (printed 215).
+- Rule 12, "page number 257": text matching `257` on PDF 270 (printed 257) (bottom band)
+  - Hid 1 line on PDF 270 (printed 257).
+- Rule 13, "title-page ornaments read as the letter P": text matching `P` on PDF 4 (printed iii)
 
 ### 9. Untagged Paths (rules, borders, lines)
 
@@ -210,14 +222,14 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 
 ### 12. Text a Running-head or Page-number Rule Matched But Left Visible (6)
 
-A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched the rule but share their line with other text (for example a note number in the first line of body text), so they were left as they are.
+A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched the rule but share their line with other text (for example a note number in the first line of body text), so they were left as they are. They are body lines, not running heads or page numbers, so they are listed here and not counted.
 
-- PDF 271 (printed 258): rule "running head, Index" matched "9" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 271 (printed 258): rule "running head, Index" matched "42" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 271 (printed 258): rule "running head, Index" matched "174" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 271 (printed 258): rule "running head, Index" matched "190" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
-- PDF 272 (printed 259): rule "running head, Index" matched "202" on the line "Kindai shūka (Superior poems of our and kokugaku scholars, 202, 204; and"
-- PDF 272 (printed 259): rule "running head, Index" matched "204" on the line "Kindai shūka (Superior poems of our and kokugaku scholars, 202, 204; and"
+- PDF 271 (printed 258): rule 6, "running head, Index" matched "9" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
+- PDF 271 (printed 258): rule 6, "running head, Index" matched "42" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
+- PDF 271 (printed 258): rule 6, "running head, Index" matched "174" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
+- PDF 271 (printed 258): rule 6, "running head, Index" matched "190" on the line "Fujiwara no Teika: biography, 9–42; honka-dori (allusive variation), 174, 190"
+- PDF 272 (printed 259): rule 6, "running head, Index" matched "202" on the line "Kindai shūka (Superior poems of our and kokugaku scholars, 202, 204; and"
+- PDF 272 (printed 259): rule 6, "running head, Index" matched "204" on the line "Kindai shūka (Superior poems of our and kokugaku scholars, 202, 204; and"
 
 ### 13. Empty Tags (1 removed, 0 kept)
 
@@ -273,6 +285,12 @@ Reviewer note from the AI: Chapter number lines (Chapter One … Five) are merge
 ### 17. Deferred by the Executor
 
 - **68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
+- running head "Notes" (rule 1) left visible on PDF 229–256 (printed 216–243): half hidden: the line is split across tags that also hold other runs (28 lines)
+- running head "Acknowledgments" (rule 3) left visible on PDF 11 (printed x): half hidden: its tag holds other text too (1 line)
+- running head "Introduction" (rule 4) left visible on PDF 15–16 (printed 2–3): half hidden: its tag holds other text too (2 lines)
+- running head "Chapter One" (rule 5) left visible on PDF 23–24 (printed 10–11): half hidden: its tag holds other text too (2 lines)
+- running head "Index" (rule 6) left visible on PDF 271–272 (printed 258–259): half hidden: its tag holds other text too (2 lines)
+- running head "Index of Poems Cited" (rule 7) left visible on PDF 277–278 (printed 264–265): half hidden: its tag holds other text too (2 lines)
 
 ### 18. Decisions Not Applied (40)
 

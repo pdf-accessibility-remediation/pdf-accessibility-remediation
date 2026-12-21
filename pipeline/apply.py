@@ -566,6 +566,108 @@ def misfit(pno, m):
     """Why a language place has fewer characters than it was found with (#227): the run was hidden earlier in this run, so
     there is nothing left to tag, or its characters really don't line up."""
     return langreq.HIDDEN_WHY if (pno, m) in _HIDDEN and not run_chars(pno, m) else 'the characters do not line up with the text'
+def pages_text(ps):
+    """PDF page numbers as runs: "PDF 3, PDF 5–9" (PGR's wording for each run)."""
+    ps, out, i = sorted(set(ps)), [], 0
+    while i < len(ps):
+        j = i
+        while j + 1 < len(ps) and ps[j + 1] == ps[j] + 1: j += 1
+        out.append(PGR(ps[i], ps[j])); i = j + 1
+    return ', '.join(out)
+def band_lines_of(pno):
+    """70c: (visible lines, artifact lines) of page pno, the characters clustered by vertical overlap, whitespace left out (as
+    the band rules see a line). Each line: {top, chars, keys (its marked runs, page and form apart), untagged (a visible
+    character in no marked content)}."""
+    vis, art = [], []
+    for c in sorted((c for c in PL.pages[pno - 1].chars if c['text'].strip()), key=lambda c: (c['top'], c['x0'])):
+        L = art if c.get('tag') == 'Artifact' else vis
+        if L and min(L[-1]['bot'], c['bottom']) - max(L[-1]['top'], c['top']) > 0.05:
+            x = L[-1]; x['chars'].append(c); x['top'] = min(x['top'], c['top']); x['bot'] = max(x['bot'], c['bottom'])
+        else: L.append({'top': c['top'], 'bot': c['bottom'], 'chars': [c]})
+    for x in vis + art: x['keys'] = list(dict.fromkeys((pno, c.get('mcs'), c['mcid']) for c in x['chars'] if c.get('mcid') is not None))
+    for x in vis: x['untagged'] = any(c.get('mcid') is None for c in x['chars'])
+    for x in art: x['untagged'] = False
+    sp = [c for c in PL.pages[pno - 1].chars if not c['text'].strip()]   # the spaces between a line's glyphs, for its text only
+    for xs, art_ in ((vis, False), (art, True)):
+        for x in xs:
+            x0, x1 = min(c['x0'] for c in x['chars']), max(c['x1'] for c in x['chars'])
+            x['text_chars'] = x['chars'] + [c for c in sp if x0 < c['x0'] < x1 and (c.get('tag') == 'Artifact') == art_
+                                             and min(x['bot'], c['bottom']) - max(x['top'], c['top']) > 0.05]
+    return vis, art
+def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset()):
+    """70c A-report (64c section 2, 69a section 4): what each top or bottom band rule did, page by page, judged from the
+    evidence once every rule is planned and before any page changes. Writes log['band_rules'] (one entry per rule, keyed by
+    its 1-based index in the order's text rules) and one counted executor deferral per rule that left a line it matched
+    visible, or that hid nothing while other text stands visible in its band. A line is:
+      hidden          every run on it is a target of this rule (a line another rule hides is that rule's);
+      already hidden  every glyph of a line the rule matches is an artifact in this run's input: positive evidence;
+      its part        the rule hid its runs of a line whose other runs another rule matched and could not hide: that rule
+                      counts the line, so it is counted once;
+      left visible    the rule matches the whole line, but it stays readable, with the reason recorded where it was
+                      refused (or "half hidden" when only part of it is a target), counted;
+    and a page with none of these "matched nothing". A matched run on a body line (the line guard) is listed, never counted:
+    it is no page furniture."""
+    cache, out = {}, []
+    left_by = collections.defaultdict(set)              # run -> the rules that matched it and could not hide it
+    for r_, k_ in why_left: left_by[k_].add(r_)
+    def forms_of(cs):
+        cs = sorted(cs, key=lambda c: c['x0']); raw = ''.join(c['text'] for c in cs)
+        return (raw.strip(), norm_ws(raw), GT(cs)), re.sub(r'\s+', '', raw)
+    for ri, rule in enumerate(spec.get('text_rules', [])):
+        band = rule.get('band', 'any')
+        if band not in ('top', 'bottom'): continue
+        rx = re.compile(rule.get('regex', '.*'), re.S); rxl = re.compile(gaptext.loosen(rule.get('regex', '.*')), re.S)
+        label = rule.get('label', 'orphan rule' if rule.get('orphans') else 'text rule'); tmax = rule.get('top_max', 1e9)
+        res = {'rule': ri + 1, 'label': label, 'band': band, 'pages': list(rule['pages']), 'hidden': {}, 'already': {}, 'part': [], 'left': [],
+               'nothing': [], 'visible_in_band': []}
+        for pno in range(rule['pages'][0], rule['pages'][1] + 1):
+            if pno not in cache: cache[pno] = band_lines_of(pno)
+            vis, art = cache[pno]; seen = other = False
+            for L in art:
+                if L['top'] >= tmax or not in_band(band, L['top'], pno): continue
+                f, sq = forms_of(L['text_chars'])
+                if any(r.fullmatch(x) for r in (rx, rxl) for x in f):
+                    res['already'][str(pno)] = res['already'].get(str(pno), 0) + 1; seen = True
+            for L in vis:
+                if L['top'] >= tmax or not in_band(band, L['top'], pno): continue
+                f, sq = forms_of(L['text_chars'])
+                full = any(r.fullmatch(x) for r in (rx, rxl) for x in f)
+                spaced = not full and any(r.fullmatch(sq) for r in (rx, rxl))
+                keys = L['keys']; tk = [k for k in keys if k in targets or k in form_mcids[pno]]
+                whole = bool(keys) and len(tk) == len(keys) and not L['untagged']
+                mine = [k for k in tk if target_rule.get(k) == ri]
+                run_by_run = bool(keys) and not L['untagged'] and all(target_rule.get(k) == ri or (ri, k) in why_left for k in keys)
+                refused_here = not whole and any((ri, k) in why_left for k in keys)    # it matched a run here and could not hide it
+                if guarded & set(keys) and not mine: continue    # a body line the line guard kept: listed there, never counted
+                if not (full or spaced or mine or run_by_run or refused_here):     # run_by_run: the rule matched each run on its own
+                    if not whole: other = True      # visible text in its band this rule doesn't account for: no evidence it's empty
+                    continue
+                if whole:                           # hidden, by this rule or by another one whose line this rule matches too
+                    if mine or full or spaced: res['hidden'][str(pno)] = res['hidden'].get(str(pno), 0) + 1; seen = True
+                    continue
+                seen = True
+                rest = [k for k in keys if k not in tk and ri not in left_by[k]]          # runs that aren't this rule's
+                if mine and rest and not L['untagged'] and all(k in tk for k in keys if k not in rest) and all(left_by[k] for k in rest):
+                    res['part'].append({'page': pno, 'state': 'hidden', 'rules': sorted({r_ + 1 for k in rest for r_ in left_by[k]})})
+                    continue                         # its own runs hidden; the rest is the other rule's, counted there
+                why = next((why_left[(ri, k)] for k in keys if (ri, k) in why_left), None)
+                if tk: why = 'half hidden: ' + (why or 'part of the line is in a tag the rule did not reach')
+                elif why is None: why = 'its spacing differs from the rule\'s pattern' if spaced else 'the rule matched it, but it was not hidden'
+                res['left'].append({'page': pno, 'text': excerpt(f[2]), 'why': why})       # spaces from gaps (GT)
+            if not seen: res['nothing'].append(pno)
+            if other: res['visible_in_band'].append(pno)
+        lbl = topics.clean_rh_label(label) or label    # the wording is anchored on "(rule N)": lib/topics.py EXEC_PATTERNS
+        if res['left']:
+            ps = sorted({x['page'] for x in res['left']}); whys = collections.Counter(x['why'] for x in res['left'])
+            why = '; '.join(f'{w} ({n} line{"" if n == 1 else "s"})' for w, n in whys.most_common())
+            if band == 'top': log['deferred'].append({'what': f'running head "{lbl}" (rule {ri + 1}) left visible on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
+            else: log['deferred'].append({'what': f'running foot "{lbl}" (rule {ri + 1}) left visible on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
+        elif not res['hidden'] and not res['already'] and not res['part'] and res['visible_in_band']:
+            ps = res['visible_in_band']; why = 'other text stands visible in its band on these pages; check the rule against the page (spacing, split runs)'
+            if band == 'top': log['deferred'].append({'what': f'running head "{lbl}" (rule {ri + 1}) hid nothing on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
+            else: log['deferred'].append({'what': f'running foot "{lbl}" (rule {ri + 1}) hid nothing on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
+        out.append(res)
+    if out: log['band_rules'] = out
 def op_artifacts(spec):
     elems = []
     stack = [(k, st, None) for k in kids(st)]
@@ -578,12 +680,16 @@ def op_artifacts(spec):
         elems.append((n, par, own_runs(n, pg)))       # (page, stream, MCID): page and form runs apart (#166)
     by_obj = {n.objgen: (n, par, ms) for n, par, ms in elems}
     targets = {}
-    def take(n, par, ms, props, label):
+    target_rule = {}                                  # 70c A-report: run -> the index of the band rule that targeted it
+    def take(n, par, ms, props, label, ri=None):
+        """Targets element n's one run; returns why it can't (and rejects it), or None."""
         if len(ms) != 1 or len(kids(n)) != 1:
-            reject(f'artifact {label} {n.objgen}', 'element is not a single marked-content run'); return
+            reject(f'artifact {label} {n.objgen}', 'element is not a single marked-content run'); return 'its tag holds other text too'
         why = form_run_why(ms[0]) if ms[0][1] is not None else None      # #166: a form run only when it can be hidden in its form
-        if why: reject(f'artifact {label} {n.objgen}', why); return
+        if why: reject(f'artifact {label} {n.objgen}', why); return why
         targets[ms[0]] = (n, par, props, label)
+        if ri is not None: target_rule[ms[0]] = ri
+        return None
     for item in spec.get('elements', []):
         o = obj(item['obj']); hit = by_obj.get(o.objgen)
         if hit is None: reject(f'artifact {item["obj"]}', 'not in the structure tree'); continue
@@ -663,7 +769,11 @@ def op_artifacts(spec):
                 return GT(sorted(line, key=lambda d: d['x0']))          # the whole line (review.md shows an excerpt)
         return None
     guard = log.setdefault('text_rule_guard', [])
-    for rule in spec.get('text_rules', []):
+    why_left = {}                                     # 70c A-report: (rule index, run) -> why a matched run was left visible
+    guarded = set()                                   # runs on a body line the line guard kept (listed, never counted)
+    def leave(ri, ms_, why):
+        for r in ms_: why_left.setdefault((ri, r), why)
+    for ri, rule in enumerate(spec.get('text_rules', [])):
         rx = re.compile(rule.get('regex', '.*'), re.S); orphans = bool(rule.get('orphans'))
         rxl = re.compile(gaptext.loosen(rule.get('regex', '.*')), re.S)          # every space optional
         band = rule.get('band', 'any'); label = rule.get('label', 'orphan rule' if orphans else 'text rule'); matched = 0
@@ -691,47 +801,59 @@ def op_artifacts(spec):
                            and in_band(band, min(c['top'] for c in by[r]), pno)}                       # but only those in the band
                     blocker = line_blocker(pno, m, cs, band_match[pno] | own)
                     if blocker is not None:
-                        guard.append({'page': pno, 'rule': label, 'text': norm_ws(raw), 'line': blocker}); continue
+                        guard.append({'page': pno, 'rule': label, 'index': ri + 1, 'text': norm_ws(raw), 'line': blocker}); guarded.add(m); continue
                     # review 04 M4: a line part of which is a matched form run that can't be hidden is held whole, so a
                     # running head is never half hidden (the page's half hidden, the form's half refused)
                     t0, b0 = min(c['top'] for c in cs), max(c['bottom'] for c in cs)
                     held = next((r for r in band_match[pno] if r != m and r[1] is not None and r in by
                                  and min(b0, max(c['bottom'] for c in by[r])) - max(t0, min(c['top'] for c in by[r])) > 0.05
                                  and form_run_why(r)), None)
-                    if held is not None:
-                        guard.append({'page': pno, 'rule': label, 'text': norm_ws(raw), 'line': norm_ws(''.join(c['text'] for c in by[held])),
-                                      'why': f'part of its line is drawn inside a form that can\'t be changed: {form_run_why(held)}'}); continue
+                    if held is not None:                 # 70c A-report: genuine furniture refused whole, counted (never a body line)
+                        hw = f'part of its line is drawn inside a form that can\'t be changed: {form_run_why(held)}'
+                        log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'index': ri + 1, 'text': norm_ws(raw), 'why': hw})
+                        leave(ri, [m, held], hw); continue
                 if m[1] is not None:                # #166: a run inside a form is hidden inside it, or refused (never counted
                     fwhy = form_run_why(m)          #   as matched when it can't be hidden)
                     if fwhy:
-                        log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'text': norm_ws(raw), 'why': fwhy}); continue
-                matched += 1; hit_on_page.add(m)
+                        log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'index': ri + 1, 'text': norm_ws(raw), 'why': fwhy})
+                        leave(ri, [m], fwhy); continue
+                hit_on_page.add(m)
                 if orphans:                         # marked content that no tag-tree element owns
-                    if m not in owned_now: targets[m] = (None, None, props, label)
+                    if m not in owned_now: targets[m] = (None, None, props, label); target_rule[m] = ri; matched += 1
+                    else: leave(ri, [m], 'a tag owns the run, and this rule is for runs no tag owns')
                     continue
-                if len(hit) != 1: continue
+                if len(hit) != 1:                   # 70c (line 708): matched, but no single element to hide: counted as left visible
+                    leave(ri, [m], 'no element owns the run' if not hit else 'the run is claimed by several elements'); continue
                 n, par, ms = hit[0]
                 if len(ms) > 1 and band != 'any' and len(kids(n)) == len(ms) and all(r[0] == pno and r in by and
                         in_band(band, min(c['top'] for c in by[r]), pno) and (r[1] is None or not form_run_why(r)) for r in ms):
-                    for pm in ms: targets[pm] = (n, par, props, label); hit_on_page.add(pm)      # a running head split into several runs, all in the band
-                else: take(n, par, ms, props, label)
+                    for pm in ms: targets[pm] = (n, par, props, label); target_rule[pm] = ri; hit_on_page.add(pm)      # a running head split into several runs, all in the band
+                    matched += 1
+                else:
+                    tw = take(n, par, ms, props, label, ri)
+                    if tw: leave(ri, [m], tw)
+                    else: matched += 1
             for cl in band_lines(pno, by, band, rule.get('top_max', 1e9), skip=form_mcids[pno]):   # survey 5: running head split across runs
                 if all(m in hit_on_page for m in cl['ms']): continue
                 if not any(r.fullmatch(x) for r in (rx, rxl) for x in cl['cands']): continue
                 cl_set = set(cl['ms'])
                 blocker = line_blocker(pno, None, cl['chars'], band_match[pno] | cl_set)
                 if blocker is not None:
-                    guard.append({'page': pno, 'rule': label, 'text': cl['text'], 'line': blocker}); continue
+                    guard.append({'page': pno, 'rule': label, 'index': ri + 1, 'text': cl['text'], 'line': blocker}); guarded.update(cl['ms']); continue
                 held = next((m for m in cl['ms'] if m[1] is not None and form_run_why(m)), None)
                 if held is not None:
-                    log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'text': cl['text'], 'why': form_run_why(held)}); continue
+                    log.setdefault('text_rules_refused', []).append({'page': pno, 'rule': label, 'index': ri + 1, 'text': cl['text'], 'why': form_run_why(held)})
+                    leave(ri, cl['ms'], form_run_why(held)); continue
                 if orphans:
                     if all(m not in owned_now for m in cl['ms']):
-                        for m in cl['ms']: targets[m] = (None, None, props, label); hit_on_page.add(m)
+                        for m in cl['ms']: targets[m] = (None, None, props, label); target_rule[m] = ri; hit_on_page.add(m)
                         matched += 1
+                    else: leave(ri, cl['ms'], 'a tag owns part of the line, and this rule is for runs no tag owns')
                     continue
                 hits_l = [list(elems_at.get(m, ())) for m in cl['ms']]
-                if any(len(h) != 1 for h in hits_l): continue
+                if any(len(h) != 1 for h in hits_l):        # 70c (line 708): counted as left visible, with the reason
+                    leave(ri, cl['ms'], 'part of the line belongs to no element' if any(not h for h in hits_l) else 'part of the line is claimed by several elements')
+                    continue
                 uniq_tags = {h[0][0].objgen: h[0] for h in hits_l}
                 if all(len(kids(n_)) == len(ms_) and all(r[0] == pno and r in by
                        and in_band(band, min(c['top'] for c in by[r]), pno)
@@ -739,8 +861,11 @@ def op_artifacts(spec):
                        and (r in cl_set or r in band_match[pno]) for r in ms_)
                        for n_, par_, ms_ in uniq_tags.values()):
                     for n_, par_, ms_ in uniq_tags.values():
-                        for pm in ms_: targets[pm] = (n_, par_, props, label); hit_on_page.add(pm)
+                        for pm in ms_: targets[pm] = (n_, par_, props, label); target_rule[pm] = ri; hit_on_page.add(pm)
                     matched += 1
+                else:                                        # 70c A-report: the line's tags hold more than its matched runs
+                    leave(ri, cl['ms'], 'the line is split across tags that also hold other runs')
+        if band in ('top', 'bottom'): continue        # 70c A-report: judged below, page by page, once every rule is planned
         rh_lbl = topics.clean_rh_label(label)
         rh_has = topics.has_rh_words(rh_lbl)
         if matched == 0 and any(x['rule'] == label for x in log.get('text_rules_refused') or []):   # review 04 M4: it did match
@@ -769,6 +894,7 @@ def op_artifacts(spec):
                 log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded)
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):

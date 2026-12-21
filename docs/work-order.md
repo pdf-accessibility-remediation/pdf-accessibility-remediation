@@ -371,7 +371,15 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.
-- **A top- or bottom-band rule** (running heads, page numbers) hides a run only when everything else on that line is matched by a band rule too, or is already decoration. A superscript note number in the first line of body text can match a page-number pattern, but the body text beside it does not, so it stays visible. review.md lists such runs.
+- **A top- or bottom-band rule** (running heads, page numbers) hides a run only when everything else on that line is matched by a band rule too, or is already decoration. A superscript note number in the first line of body text can match a page-number pattern, but the body text beside it does not, so it stays visible. review.md lists such runs. They are body lines, not page furniture, so they are listed and not counted.
+- **What each band rule did** (#227, 70c): each top or bottom band rule gets one result, keyed by its 1-based number in the order's text rules (`band_rules` in the apply log and the record), judged page by page from the evidence once every rule is planned and before any page changes:
+  - **hidden:** every run of a line the rule's pattern matches is hidden (by this rule, or by another band rule whose line this one matches too);
+  - **already hidden:** a line the pattern matches was decoration in this run's input already: noted, not counted;
+  - **its part:** the rule hid its own runs of a line (a page number) whose other runs another band rule matched and could not hide (the head's words in a tag that holds the number too): noted under this rule, and the line is counted once, under the other rule;
+  - **left visible:** the pattern matches a whole line, or a run of a line, that stays readable, with the reason (no element owns the run, the run is claimed by several elements, its tag holds other text, the line is split across tags, the text is drawn inside a form that can't be changed, its spacing differs from the pattern). Counted: one executor item per rule, "running head "…" (rule N) left visible on PDF …" ("running foot" for the bottom band);
+  - **matched nothing:** a page where the rule met no line. A rule that matched nothing anywhere is counted ("… (rule N) hid nothing on PDF …") only while other text stands visible in its band there; an empty band, or lines that were all hidden already, make it a note.
+
+  review.md's "Hidden from Screen Readers" section lists every rule with its result. A rule that hid lines on most pages still names its left-visible pages. An older run's record has no such result: its rules read "Asked; the result isn't recorded in this older run". The AI's own deferrals are unchanged by any of this. `any`-band rules keep their earlier reporting.
 
 ### Lists
 

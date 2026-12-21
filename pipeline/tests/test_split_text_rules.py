@@ -114,9 +114,11 @@ def test_split_line_with_extra_text_on_same_line_hides_nothing_and_records_pages
     log = _run_apply(src, wo, out, monkeypatch)
     assert _artifact_count(out) == 0                               # nothing hidden on the line
     defs = [d for d in log.get('deferred') or [] if 'In Conclusion' in (d.get('what') or '')]
-    assert len(defs) == 1
-    assert defs[0]['what'].startswith('running head "In Conclusion" was not hidden on ')
-    assert defs[0].get('pages') == [1]
+    assert len(defs) == 1                                          # 70c A-report: the rule's own result, by its 1-based number
+    assert defs[0]['what'] == 'running head "In Conclusion" (rule 1) hid nothing on PDF 1'
+    assert defs[0].get('pages') == [1] and defs[0]['rule'] == 1
+    b, = log['band_rules']
+    assert b['rule'] == 1 and not b['hidden'] and not b['left'] and b['visible_in_band'] == [1]
 
 
 def test_split_line_tag_also_owning_body_run_hides_nothing(tmp_path, monkeypatch):
@@ -152,8 +154,8 @@ def test_running_head_label_strips_redundant_prefix(tmp_path, monkeypatch):
     out = tmp_path / 'out_rh_lbl.pdf'
     log = _run_apply(src, wo, out, monkeypatch)
     whats = [d['what'] for d in log.get('deferred') or []]
-    assert any(w.startswith('running head "acknowledgments" was not hidden on ') for w in whats), whats
-    assert any(w.startswith('running heads were not hidden on ') for w in whats), whats
+    assert 'running head "acknowledgments" (rule 1) hid nothing on PDF 1' in whats, whats
+    assert 'running head "running head" (rule 2) hid nothing on PDF 1' in whats, whats    # nothing left once the prefix goes: the label as given
 
 
 def test_decide_pdfua_check_counts_only_model_rules_and_notes_others(tmp_path):

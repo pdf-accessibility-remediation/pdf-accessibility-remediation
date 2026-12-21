@@ -141,3 +141,7 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-14 · romanization-ocr, ja-tategaki · Python 3.13 · workorder_v17.md: Round 24 (#223 survey 23): omit '0 rejected · 0 failed' when only language tags are unplaced (ja-tategaki, 2 lines) and strip outer parentheses from running-head labels (romanization-ocr, 3 lines); 0 record fields differ
 
 - 2026-12-20 · hawaii3, northkorea, globalasias, fishers, moralfoods, teika, migrant, ilokano, ko-essay, ja-tategaki · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), review 108r L1 and L5: review.md names each section it points to as the section heading shows it ("Decisions Not Applied", "Deferred by the Executor", "For a Person to Check"), and a short list of decisions not applied reads as text instead of JSON (teika); 0 record fields differ
+
+- 2026-12-21 · moralfoods · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c A-report: review.md's Hidden from Screen Readers section numbers each text rule and gives each top or bottom band rule its result (moralfoods: three head rules, each Hid 2 lines)
+
+- 2026-12-21 · teika · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c A-report: each band rule's result; the six running heads whose words share a tag with the page number (Notes, Acknowledgments, Introduction, Chapter One, Index, Index of Poems Cited) are counted as left visible, half hidden (6 executor items), and the Notes page-number rule notes its part

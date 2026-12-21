@@ -371,6 +371,8 @@ record = {
               **({'figure_order_off': True} if log.get('figure_order_off') else {}),   # fix_figure_order: false for this book
               **({'font_maps': log['font_maps']} if (log.get('font_maps') or {}).get('fonts') or (log.get('font_maps') or {}).get('skipped') else {}),
               'tabs_set': log.get('tabs_set'), **({'text_rule_guard': log['text_rule_guard']} if log.get('text_rule_guard') else {}),
+              **({'band_rules': log['band_rules']} if log.get('band_rules') else {}),          # 70c A-report: each band rule's result
+              **({'text_rules_refused': log['text_rules_refused']} if log.get('text_rules_refused') else {}),
               **({'language_parts': {k: v for k, v in log['language_parts'].items() if k != 'spans'}       # #118: counts, refusals, the render check;
                                     | {'spans': len(log['language_parts'].get('spans') or []),         # each Span is in the PDF and checked by verify.py
                                        'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or [])),
@@ -1330,8 +1332,31 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         art_labels = ', '.join(sorted({chr(34) + str(e.get('label') or '(no label given)') + chr(34) for e in art['elements']}))     # the AI's own labels, quoted
         L.append(f'- {len(art["elements"])} decorative elements ({art_labels}) on '
                  + pgs([figs.get(e['obj'], {}).get('page') for e in art['elements']]))
-    for r in art.get('text_rules', []):
-        L.append(f'- "{r.get("label") or "(no label given)"}": ' + (f'text matching `{r["regex"]}`' if r.get('regex') else f'every {"orphan " if r.get("orphans") else ""}run in the {r.get("band") or "any"} band') + f' on {pgr(r["pages"][0], r["pages"][1])}')
+    br_ = {b['rule']: b for b in log.get('band_rules') or []}       # 70c A-report: what each top or bottom band rule did
+    for i_, r in enumerate(art.get('text_rules', []), 1):
+        L.append(f'- Rule {i_}, "{r.get("label") or "(no label given)"}": ' + (f'text matching `{r["regex"]}`' if r.get('regex') else f'every {"orphan " if r.get("orphans") else ""}run in the {r.get("band") or "any"} band')
+                 + f' on {pgr(r["pages"][0], r["pages"][1])}' + (f' ({r["band"]} band)' if r.get('band') in ('top', 'bottom') else ''))
+        if r.get('band') not in ('top', 'bottom'): continue
+        b_ = br_.get(i_)
+        if b_ is None: L.append('  - Asked; the result isn\'t recorded in this older run.'); continue
+        hid_, alr_ = [int(p) for p in b_['hidden']], [int(p) for p in b_['already']]
+        if hid_: L.append(f'  - Hid {sum(b_["hidden"].values())} line{"" if sum(b_["hidden"].values()) == 1 else "s"} on {page_ranges(hid_)}.')
+        if alr_: L.append(f'  - Already hidden before this run on {page_ranges(alr_)} (not counted).')
+        for st_, say_ in (('hidden', 'Hid its part of'),):
+            pt_ = [x for x in b_.get('part') or [] if x['state'] == st_]
+            if not pt_: continue
+            ors_ = sorted({r_ for x in pt_ for r_ in x['rules']})
+            L.append(f'  - {say_} {len(pt_)} line{"" if len(pt_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in pt_}))}; '
+                     f'the rest of {"the line" if len(pt_) == 1 else "each line"} stays visible under {"rule" if len(ors_) == 1 else "rules"} '
+                     + ', '.join(str(r_) for r_ in ors_) + ', which matched it and could not hide it (counted there).')
+        if b_['left']:
+            L.append(f'  - Left visible ({len(b_["left"])} line{"" if len(b_["left"]) == 1 else "s"}, counted under "Deferred by the Executor"): '
+                     + '; '.join(f'{pg(x["page"])} "{x["text"]}": {x["why"]}' for x in b_['left'][:12]) + ('; …' if len(b_['left']) > 12 else '') + '.')
+        if not (hid_ or alr_ or b_['left'] or b_.get('part')):
+            L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "Deferred by the Executor").'
+                                                           if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
+        elif b_['nothing'] and len(b_['nothing']) < (b_['pages'][1] - b_['pages'][0] + 1):
+            L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
     for r in art.get('untagged', []):
         L.append(f'- "{r.get("label") or "(no label given)"}": untagged text ' + (f'matching `{r["regex"]}`' if r.get('regex') else 'inside Figures') + f' on {pgr(r["pages"][0], r["pages"][1])}')
     L.append('')
@@ -1484,8 +1509,8 @@ if tg:
     n += 1; L += [f'### {n}. Text a running-head or page-number rule matched but left visible ({len(tg)})', '',
                   'A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched '
                   'the rule but share their line with other text (for example a note number in the first line of body text), so they were '
-                  'left as they are.', '']
-    L += [xl(lambda X: f'- {pg(x["page"])}: rule "{x["rule"]}" matched "{X(x["text"])}" on the line "{X(x["line"])}"') for x in by_page(tg)]
+                  'left as they are. They are body lines, not running heads or page numbers, so they are listed here and not counted.', '']
+    L += [xl(lambda X: f'- {pg(x["page"])}: rule ' + (f'{x["index"]}, ' if x.get('index') else '') + f'"{x["rule"]}" matched "{X(x["text"])}" on the line "{X(x["line"])}"') for x in by_page(tg)]
     L.append('')
 fm = log.get('font_maps') or {}
 if fm.get('fonts') or fm.get('skipped'):

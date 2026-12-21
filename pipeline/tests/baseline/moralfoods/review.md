@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 20, 2026, at 4:59 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 21, 2026, at 1:00 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 59.1s · reuse saved reply 1.7s · apply 124.5s · verify 119.4s · total 306.1s
+Time: intake 1.8s · audit 55.6s · reuse saved reply 1.6s · apply 100.1s · verify 82.8s · total 241.9s
 
 ## Overview
 
@@ -166,10 +166,15 @@ Pages: PDF 5 (printed iv)
 
 ### 6. Hidden from Screen Readers (artifacts)
 
-- "running head, contents pages": text matching `(?:vi|vii) ?Contents|Contents ?(?:vi|vii)|Contents|vii|vi` on PDF 7–8 (printed vi–vii)
-- "running head, introduction pages": text matching `2 ?Introduction|Caldwell and Leung ?3|Introduction|Caldwell and Leung|2|3` on PDF 15–16 (printed 2–3)
-- "running head, index pages": text matching `336 ?Index|Index ?337|Index|336|337` on PDF 349–350 (printed 336–337)
-- "page numbers at foot of opening pages": text matching `v|1|66|335` on PDF 6–348 (printed v–335)
+- Rule 1, "running head, contents pages": text matching `(?:vi|vii) ?Contents|Contents ?(?:vi|vii)|Contents|vii|vi` on PDF 7–8 (printed vi–vii) (top band)
+  - Hid 2 lines on PDF 7–8 (printed vi–vii).
+- Rule 2, "running head, introduction pages": text matching `2 ?Introduction|Caldwell and Leung ?3|Introduction|Caldwell and Leung|2|3` on PDF 15–16 (printed 2–3) (top band)
+  - Hid 2 lines on PDF 15–16 (printed 2–3).
+- Rule 3, "running head, index pages": text matching `336 ?Index|Index ?337|Index|336|337` on PDF 349–350 (printed 336–337) (top band)
+  - Hid 2 lines on PDF 349–350 (printed 336–337).
+- Rule 4, "page numbers at foot of opening pages": text matching `v|1|66|335` on PDF 6–348 (printed v–335) (bottom band)
+  - Hid 4 lines on PDF 6 (printed v), PDF 14 (printed 1), PDF 79 (printed 66), PDF 348 (printed 335).
+  - Matched nothing on PDF 7–13 (printed vi–xii), PDF 15–78 (printed 2–65), PDF 80–347 (printed 67–334) (not counted).
 
 ### 7. Reading Order Changes
 
