@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 14, 2026, at 11:49 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 20, 2026, at 4:58 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.4s · reuse saved reply 1.5s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.2s · total 4.8s
+Time: intake 0.2s · audit 2.1s · reuse saved reply 1.4s · language tags: saved decisions 0.3s · apply 0.8s · verify 2.6s · total 7.4s
 
 ## Overview
 
@@ -36,7 +36,7 @@ Automated checks are evidence, not sign-off.
 | Language tags not placed: 1 language tag not placed (listed under "Language Tags") | see §4 | [§4](#4-language-tags) |
 | Reading order jumps back up a column (4 jumps) | PDF 1 | [§2](#2-wcag-checks-verapdf-does-not-make) |
 
-Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
+Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
 ## Automated Checks
 
@@ -68,7 +68,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | Executor applied every decision | **CHECK** | 1 language tag not placed (listed under "Language Tags") |
 | Language tags hold their words | OK | 1 tags checked · 0 not matching their words or language |
-| Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the executor") |
+| Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |

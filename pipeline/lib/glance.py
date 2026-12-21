@@ -777,7 +777,7 @@ def han_need(n, ran, md=False):
             ' in the review page\'s "Languages" section.') if md else ('needs' if n == 1 else 'need') + ' Japanese or Chinese, in the review page\'s "Languages" section'
 
 def han_words(n, explain=False):
-    """The Han-only runs as a person reads them (review.md's line under "Deferred by the executor" and the "What Needs a
+    """The Han-only runs as a person reads them (review.md's line under "Deferred by the Executor" and the "What Needs a
     Person" item): text in Han characters only, which apply.py could not tag Japanese or Chinese itself. explain: the first
     mention, which says what Han characters are (round 34, Patrick): the "What Needs a Person" item and review.md's line
     (the overview may not list the item, so the line explains it too)."""
@@ -939,7 +939,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             if not pgs_: pgs_ = sorted({x['page'] for x in (wc.get('tables_without_header') or []) if isinstance(x, dict) and isinstance(x.get('page'), int)})
             return f'{FAIL_LABEL[name]}: {clean}', pgs_
         if name == 'Executor applied every decision':
-            m_only = re.match(r'^(?:0 rejected · 0 failed \(listed under "Decisions not applied"\) · )?(\d+ language tags? not placed.*)$', clean)
+            m_only = re.match(r'^(?:0 rejected · 0 failed \(listed under "Decisions (?:not applied|Not Applied)"\) · )?(\d+ language tags? not placed.*)$', clean)   # 108r L1: the name as shown, older runs as written
             if m_only:
                 return f'Language tags not placed: {m_only.group(1)}', pgs_
         lbl = FAIL_LABEL.get(name, name)
@@ -1016,6 +1016,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                  sec('Headings') if name.startswith('Headings: no skipped') or name.startswith('Headings: exactly') else
                  sec('WCAG checks veraPDF') if re.search(r'\((1\.1\.1|1\.3\.1|2\.4\.\d)\)$', name) else
                  (sec('Decisions not applied') or sec('Language Tags')) if name.startswith('Executor applied') else
+                 sec('AI alt text that quotes') if name.startswith('Figures: no AI alt text') else   # 102c: the To-Do links to its section
                  sec('OCR words') if name.startswith('OCR words') else
                  sec('Intake') if name.startswith(('Text layer', 'Words separated', 'OCR text added', 'Auto-tagging', 'Existing OCR layer',
                                                    'One printed page')) else

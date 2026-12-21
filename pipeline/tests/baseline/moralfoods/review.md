@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 14, 2026, at 8:13 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 20, 2026, at 4:59 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.0s · audit 41.9s · reuse saved reply 1.5s · apply 76.6s · verify 66.2s · total 187.2s
+Time: intake 1.4s · audit 59.1s · reuse saved reply 1.7s · apply 124.5s · verify 119.4s · total 306.1s
 
 ## Overview
 
@@ -40,7 +40,7 @@ Automated checks are evidence, not sign-off.
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 2 checks) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
 | … and 3 more | | §16, §17 |
 
-Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
+Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
 ## Automated Checks
 
@@ -70,9 +70,9 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 838 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 27 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions not applied") |
+| Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Language tags hold their words | OK | 317 tags checked · 0 not matching their words or language |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
+| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (3 more have none and need none: standard encoding, non-symbolic) |
@@ -80,7 +80,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Moral Foods: The Construction of Nutrition and Health in Modern Asia" · en-US |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 4 WCAG rules failed (3172 checks) → after: 1 WCAG rule failed (2 checks) (listed under "veraPDF") |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 4 WCAG rules failed (3172 checks) → after: 1 WCAG rule failed (2 checks) (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
 | veraPDF: no rule newly failing or failing more often | OK | 3 fixed · 1 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 8 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |

@@ -318,3 +318,53 @@ def test_covers_page_rounds_as_the_audit_does():
     vis = (0, 0, 100, 100)
     assert K.covers_page((0, 0, 100, 79.96), vis) and not K.covers_page((0, 0, 100, 79.94), vis)
     assert K.covers_page((-50, -50, 150, 150), vis) and not K.covers_page((50, 0, 150, 100), vis)   # half of it off the page
+
+
+def test_a_listed_alt_shows_all_it_copies():
+    """Review 108r L4: an alt that quotes the page more than once says how much it copies in all, so the largest stand out.
+    Two quotes side by side in the alt are two runs but one stretch of copied text."""
+    a, b = 'Fishing boats drawn up on the beach', 'the market stayed open long after dark'
+    why = K.alt_verdict(f'{DESC} The caption: {a}. Below it, {b}.', PAGE)[1]
+    assert why.startswith('it quotes 32 characters') and why.endswith('; 61 characters copied in all, in 2 places')   # 29 + 32
+    why = K.alt_verdict(f'{DESC} {a} {b}', PAGE)[1]
+    assert why.startswith('it quotes 32 characters') and why.endswith('; 62 characters copied in all')   # side by side: one stretch, still two runs
+    # (62: the period that ends DESC also stands before "Fishing" on the page, so it is copied too)
+    assert K.alt_verdict(f'{DESC} The caption: {a}.', PAGE)[1].endswith('")')       # one quote: nothing added
+
+
+def report_md(tmp_path, log):
+    """report.py on a minimal finished run with this apply log (no PDF content)."""
+    import subprocess
+    ad = tmp_path / 'a'; ad.mkdir(parents=True); rd = tmp_path / 'r'; rd.mkdir()
+    (ad / 'digest.json').write_text(json.dumps({'source': {'file': 'b.pdf', 'sha256': '0' * 64, 'pages': 2}, 'document': {'title': 'T', 'lang': 'en'},
+                                                'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi'], 'tables': [], 'lists': []}), encoding='utf-8')
+    (rd / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.2', 'document': {'title': 'T', 'lang': 'en'}}), encoding='utf-8')
+    (rd / 'run.json').write_text(json.dumps({'model': 'test', 'prompt': 'workorder_v17.md'}), encoding='utf-8')
+    (rd / 'validation.json').write_text(json.dumps({'dropped': [{'where': 'ocr_words', 'item': {'id': '98', 'reads': 'kalo'}, 'why': 'too different'}]}), encoding='utf-8')
+    (rd / 'b.pdf.log.json').write_text(json.dumps({'applied': [], 'failed': [], 'deferred': [], 'ok': {}, **log}), encoding='utf-8')
+    (rd / 'b.pdf.verify.json').write_text(json.dumps({'pixel_pages_differing': [], 'text_pages_changed': [], 'untagged_chars': 0, 'untagged_objects': {'total': 0},
+        'tree': {'root_children': {'Document': 1}, 'parenttree_missing': 0, 'parenttree_mismatched': 0, 'content_mcids_not_in_tree': 0, 'annotations_unresolved': 0,
+                 'annotations_without_Contents': 0, 'stale_OBJRs': 0, 'nested_Link_in_Link': 0}, 'headings': {'counts': {'H1': 1}, 'skipped_levels': []},
+        'figures': {'count': 2, 'generic_or_empty': 0}, 'notes': {'count': 0, 'without_ID': 0, 'duplicate_ID': 0, 'not_in_IDTree': 0}, 'bookmarks': {'pages': 2, 'items': 0},
+        'fonts': {'only_notdef': [], 'unreadable': [], 'not_embedded': [], 'no_ToUnicode': []}, 'document': {'title': 'T', 'lang': 'en'},
+        'tabs_missing': {'count': 0, 'pages_with_annotations': 0}, 'no_unicode_chars': {'count': 0, 'pages': []}, 'private_use_chars': {'count': 0, 'pages': [], 'ranges': []},
+        'structure': {'empty_tables': [], 'empty_tags': 0, 'paragraphs_holding_only_figures': [], 'captions_not_grouped': [], 'links_url_only': []}}), encoding='utf-8')
+    (rd / 'b.pdf').write_bytes(b'%PDF-1.7\n')
+    subprocess.run([sys.executable, os.path.join(PIPE, 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
+    return (rd / 'review.md').read_text(encoding='utf-8')
+
+
+def test_review_md_lists_quoted_alts_and_rejections_as_text(tmp_path):
+    """102c and review 108r L1, L2, L5: the CHECK row counts alt texts and names its section as review.md shows it; a short
+    list of decisions not applied reads as text, not JSON."""
+    q = [{'obj': f'{n} 0', 'page': 1, 'why': 'it quotes 25 characters of the page\'s OCR text ("x")', 'alt': 'A photograph.'} for n in (12, 13)]
+    md = report_md(tmp_path, {'alt_quotes_page_text': q, 'rejected': [{'op': '/S 308 0', 'why': 'not in the structure tree'}]})
+    assert ('| Figures: no AI alt text on a page scan quotes the printed page | **CHECK** | 2 alt texts quote a short phrase the page prints '
+            '(listed under "AI Alt Text That Quotes the Page\'s Printed Text") |') in md
+    assert re.search(r'^### \d+\. AI Alt Text That Quotes the Page\'s Printed Text \(2\)$', md, re.M)
+    assert '(listed under "Decisions Not Applied")' in md and re.search(r'^### \d+\. Decisions Not Applied \(2\)$', md, re.M)
+    assert '- **/S 308 0**: not in the structure tree' in md and '- **ocr_words (id: 98, reads: kalo)**: too different' in md
+    assert '{"op"' not in md and '{"where"' not in md
+    assert '"For a Person to Check"' in md and '"For a person to check"' not in md
+    md1 = report_md(tmp_path / 'one', {'alt_quotes_page_text': q[:1], 'rejected': []})
+    assert '| 1 alt text quotes a short phrase the page prints' in md1

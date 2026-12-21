@@ -702,7 +702,8 @@ def test_survey23_items_1_to_5(tmp_path):
     md_only_new = '## Automated Checks\n| Check | Result | Detail |\n|---|---|---|\n| Executor applied every decision | **CHECK** | 7 language tags not placed (listed under "Language Tags") |\n\n### 1. Language Tags\n- unplaced\n'
     md_both = '## Automated Checks\n| Check | Result | Detail |\n|---|---|---|\n| Executor applied every decision | **CHECK** | 2 rejected · 0 failed (listed under "Decisions not applied") · 1 language tag not placed (listed under "Language Tags") |\n\n### 1. Decisions not applied (2)\n- x\n'
     base_rec = {'document': {'title': 'T', 'output': 'b.pdf', 'pages': 5}, 'workorder': {}, 'apply': {'applied': {}, 'deferred': []}, 'verify': {'pixel_pages_differing': [], 'text_pages_changed': []}}
-    for md_ in (md_only_old, md_only_new):
+    md_only_shown = md_only_old.replace('"Decisions not applied"', '"Decisions Not Applied"')   # 108r L1: the name as review.md shows it
+    for md_ in (md_only_old, md_only_new, md_only_shown):
         iss = G.glance(base_rec, md_)['issues']
         assert iss[0]['text'] == 'Language tags not placed: 7 language tags not placed (listed under "Language Tags")'
         assert '0 rejected' not in iss[0]['text']

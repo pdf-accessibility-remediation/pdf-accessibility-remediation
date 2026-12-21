@@ -656,7 +656,7 @@ def intake_rows():
         rows.append(('OCR text added where pages had none (checklist 3.1)', ok(not issues),
                      (f'{n} page{"s" if n != 1 else ""} ({o.get("mode")} mode, Tesseract {intake["tools"].get("tesseract")}, '
                       f'{(intake.get("language") or {}).get("ocr_lang")})' if n else 'no image-only page held text')
-                     + ('; ' + '; '.join(issues) + ' (see "Intake")' if issues else '')))
+                     + ('; ' + '; '.join(issues) + ' (see "Intake: OCR and Auto-tagging")' if issues else '')))
         if n:
             v = (intake.get('review') or {}).get('ocr_text_approved')
             if isinstance(v, dict):                    # recorded on the review page or with review_ocr.py
@@ -819,8 +819,9 @@ checks = [
      f'{(hd.get("counts") or {}).get("H1", 0)} H1 (several H1s usually mean parts or chapters were not demoted)'),
     ('Figures: none with empty or placeholder alt', ok(fg.get('generic_or_empty') == 0), f'{nc(fg.get("count"))} figures, {nc(fg.get("generic_or_empty"))} placeholder'),
     *([('Figures: no AI alt text on a page scan quotes the printed page', ok(False),     # 102c: only in a book that has one
-        f'{len(log["alt_quotes_page_text"])} quote{"s" if len(log["alt_quotes_page_text"]) == 1 else ""} a short phrase the page prints '
-        '(listed under "AI alt text that quotes the page\'s printed text")')] if log.get('alt_quotes_page_text') else []),
+        f'{len(log["alt_quotes_page_text"])} alt text{"" if len(log["alt_quotes_page_text"]) == 1 else "s"} '
+        f'quote{"s" if len(log["alt_quotes_page_text"]) == 1 else ""} a short phrase the page prints '
+        '(listed under "AI Alt Text That Quotes the Page\'s Printed Text")')] if log.get('alt_quotes_page_text') else []),
     ('Every Note has a unique ID', ok(not nt or (nt.get('without_ID') == 0 and nt.get('duplicate_ID') == 0 and nt.get('not_in_IDTree') == 0)),
      f'{nt.get("count", 0)} notes · {nt.get("without_ID", 0)} without ID · {nt.get("duplicate_ID", 0)} duplicate · {nt.get("not_in_IDTree", 0)} not in the ID tree'
      + (f' · {len(log.get("empty_notes_removed") or [])} empty Note tags removed' if log.get('empty_notes_removed') else '')),
@@ -833,13 +834,13 @@ checks = [
         + (f' · {len(rv["dropped_on_check"])} edits not accepted by the check' if rv.get('dropped_on_check') else '')
         + (f' · {len(rv["gaps"])} gap{"s" if len(rv["gaps"]) != 1 else ""} left open'
            + (f', {len(rv_unexplained)} without a reason' if rv_unexplained else ', with a reason' if len(rv['gaps']) == 1 else ', with reasons') if rv.get('gaps') else '')
-        + ' (see "Work order reviewed by a person")')] if rv else []),
+        + ' (see "Work Order Reviewed by a Person")')] if rv else []),
     ('Model reply held one work order', ok(not rb),
      f'{rb["count"]} work orders; the last one (the model\'s final answer) was used, as written (see "The model\'s reply held {rb["count"]} work orders")' if rb else 'one'),
     ('Executor applied every decision', ok(not log.get('rejected') and not log.get('failed') and not lang_refused),
      (f'{lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")'
       if lang_refused and not log.get('rejected') and not log.get('failed') else
-      f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed (listed under "Decisions not applied")'
+      f'{len(log.get("rejected") or [])} rejected · {len(log.get("failed") or [])} failed (listed under "Decisions Not Applied")'
       + (f' · {lang_refused} language tag{"" if lang_refused == 1 else "s"} not placed (listed under "Language Tags")' if lang_refused else ''))),
     *([('Language tags hold their words', ok(ver_lang.get('all_match', True)),
         f'{ver_lang.get("spans_written", 0) + (ver_lang.get("haw_elements") or 0):,} tags checked'
@@ -857,10 +858,10 @@ checks = [
     ('Nothing deferred by the executor',
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
-     f'{len(log.get("deferred") or [])} deferred (listed under "Deferred by the executor")'
+     f'{len(log.get("deferred") or [])} deferred (listed under "Deferred by the Executor")'
      if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else
-     line(pdfua(f'{len(log.get("deferred") or [])} deferred (listed under "Deferred by the executor")',
-                f'{sum(1 for d in log["deferred"] if d.get("scope") != "pdfua")} deferred' + (' (listed under "Deferred by the executor")' if any(d.get('scope') != 'pdfua' for d in log['deferred']) else '')))),
+     line(pdfua(f'{len(log.get("deferred") or [])} deferred (listed under "Deferred by the Executor")',
+                f'{sum(1 for d in log["deferred"] if d.get("scope") != "pdfua")} deferred' + (' (listed under "Deferred by the Executor")' if any(d.get('scope') != 'pdfua' for d in log['deferred']) else '')))),
     ('Fonts: every glyph defined (no .notdef)', ok(not fo.get('only_notdef')),
      '; '.join(f'{x["font"]}: {x["glyph_references"]} undefined glyph references on {x["pages"]} pages' for x in fo.get('only_notdef') or []) or 'none found'),
     ('Fonts: every embedded font program could be read', ok(not fo.get('unreadable')),
@@ -872,7 +873,7 @@ checks = [
     *([('Text outside the visible page area marked as decoration', ok(not ofp.get('left') and not ofp.get('rejected') and not ver.get('offpage_chars_read_aloud')),
         f'{sum(a["chars"] for a in ofp.get("artifacted") or [])} characters on {len(ofp.get("artifacted") or [])} pages marked as decoration'
         + (f' · {len(ofp["left"])} left as they are' if ofp.get('left') else '') + (f' · {len(ofp["rejected"])} pages not changed' if ofp.get('rejected') else '')
-        + f' · {nc(ver.get("offpage_chars_read_aloud"))} characters outside the page still read aloud' + ' (see "Text outside the visible page area")')]
+        + f' · {nc(ver.get("offpage_chars_read_aloud"))} characters outside the page still read aloud' + ' (see "Text Outside the Visible Page Area")')]
       if ofp.get('artifacted') or ofp.get('left') or ofp.get('rejected') or ver.get('offpage_chars_read_aloud') else []),
     ('Tab order follows the tag structure on pages with links or other annotations', ok((ver.get('tabs_missing') or {}).get('count') == 0),
      f'{nc((ver.get("tabs_missing") or {}).get("count"))} of {nc((ver.get("tabs_missing") or {}).get("pages_with_annotations"))} pages with annotations lack /Tabs /S'
@@ -888,7 +889,7 @@ checks = [
     ('veraPDF WCAG 2.2 (machine): no WCAG failures', ok(v_ran(v_after) and not v_wcag(v_after)),
      line(v_state(v_before, 'before') + ' → ' + v_state(v_after, 'after'),
           pdfua(f' · {v_after["totals"]["ua_only_failed_rules"]} PDF/UA-only rules not counted' if v_ran(v_after) and v_after['totals']['ua_only_failed_rules'] else ''),
-          ' (listed under "veraPDF")' if v_wcag(v_before) or v_wcag(v_after) else '')),
+          ' (listed under "veraPDF (WCAG 2.2 machine profile), Before and After")' if v_wcag(v_before) or v_wcag(v_after) else '')),
     ('veraPDF: no rule newly failing or failing more often', ok(v_both and not v_new and not v_worse),
      (f'{len(v_fixed)} fixed · {len(v_still)} still failing · {len(v_new)} newly failing' + (f' · {len(v_worse)} failing more often' if v_worse else '')
       + (' (' + ', '.join(v_new + v_worse) + ')' if v_new or v_worse else '')) if v_both else 'not compared: veraPDF did not run on both files'),
@@ -962,7 +963,7 @@ L = [f'# Remediation Review: {src.get("file") or "file name not recorded"}', '',
         + (' · the pipeline worked on `_intake/intake.pdf`; the original was not changed' if (intake.get('result') or {}).get('pdf') else ''), ''] if intake else []),
      *([('Libraries: ' + ' · '.join(f'{k} {v}' for k, v in log['environment'].items() if k != 'executable')), ''] if log.get('environment') else []),
      *([('Time: ' + ' · '.join(f'{k.split(" ", 1)[1].split(" (")[0]} {v}s' for k, v in timing.items()) + f' · total {round(sum(timing.values()), 1)}s'), ''] if timing else []),
-     'Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.', '',
+     'Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.', '',
      '## Automated checks', '', '| Check | Result | Detail |', '|---|---|---|']
 def _parts(v): return [tuple(x) for x in v.parts] if getattr(v, 'parts', None) else [v]
 L += [line(f'| {a} | ', *_parts(b), ' | ', *_parts(c), ' |', key=f'check:{a}') for a, b, c in checks]
@@ -1164,7 +1165,7 @@ if ats or wo.get('rolemap'):
         L += ['Heading levels by style (as applied):', '', '| Style | Level | How | Elements |', '|---|---|---|---:|']
         L += [f'| {k} | {d["to"]} | {d["how"]} | {d["elements"] if d.get("elements") is not None else "not counted"} |' for k, d in done.items()]
         not_done = [k for k in wo['rolemap'] if k not in done]
-        if not_done: L += ['', 'Not applied (see "Decisions not applied"): ' + ', '.join(f'`{k}` → {wo["rolemap"][k]}' for k in not_done)]
+        if not_done: L += ['', 'Not applied (see "Decisions Not Applied"): ' + ', '.join(f'`{k}` → {wo["rolemap"][k]}' for k in not_done)]
         L.append('')
     if wo.get('merges'):
         L += ['Merged: ' + '; '.join(f'`{m["style"]}` into the {m["direction"]} `{"/".join(m["with"])}`' for m in wo['merges']), '']
@@ -1215,7 +1216,7 @@ if tq.get('producer_says_ocr') or (tq.get('pages_with_full_page_image', 0) > 0.5
                   f'{nc(tq.get("pages_with_full_page_image"))} of {nc(src.get("pages"))} pages are full-page images. Screen readers read the OCR text, '
                   f'which may contain recognition errors (suspect-token rate {nc(tq.get("suspect_tokens_per_1000"))} per 1,000). '
                   f'Spot-check these pages against the scan: {pgs(tq.get("worst_pages", []))}. '
-                  + ('Misread words the AI could read from the scan are listed under "OCR words given their printed spelling"; other errors stay. '
+                  + ('Misread words the AI could read from the scan are listed under "OCR Words Given Their Printed Spelling"; other errors stay. '
                      if ow_forms else '') + 'Corrections to the text itself are an editorial decision.', '']
 dw = {w['text']: w for w in digest.get('ocr_words') or []}
 ow_rewritten = bool((log.get('ocr_text_rewritten') if isinstance(log, dict) else None))   # #49: the OCR text itself was rewritten
@@ -1355,7 +1356,7 @@ for k, m in enumerate(mlist):
                          f'{pv.get("host")} on {pgr(*pv["host_pages"])}: earlier steps changed the tag tree. Listen through both places')
     elif pv.get('candidates') == 1 and pv.get('host_found'):
         moves.append(f'{tag}The section move was not made, though the review page\'s preview expected it to work: earlier steps changed the tag tree '
-                     '(the reason is under "Decisions not applied")')
+                     '(the reason is under "Decisions Not Applied")')
 if log.get('figure_order_off'):
     by_ = 'in review' if rv and (wo_ai or {}).get('fix_figure_order') is not False else 'by the AI'
     moves.append(f'Figures were not moved back to their page: the figure-order step was turned off for this book ({by_}). Figures read pages away from their page stay there')
@@ -1710,7 +1711,14 @@ if bad:
                                b.get('why') or b.get('error') or '(no reason recorded)') for b in bad)
     if len(bad) > 10:
         L += ['| What | Why | Count |', '|---|---|---:|'] + [line(f'| {o} | {w.replace("|", "/")} | {c} |', entry=False) for (o, w), c in grp.most_common()] + ['', 'Each one:', '']
-    L += [f'- {json.dumps(b, ensure_ascii=False)}' for b in bad]
+    def said_(b):                                      # review 108r L5: each one as text, not as JSON
+        what = str(b.get('op') or b.get('where') or '(no operation recorded)')
+        it = b.get('item')
+        if isinstance(it, dict):
+            what += ' (' + ', '.join(f'{k}: {json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v}'[:120] for k, v in it.items()) + ')'
+        elif it is not None: what += f' ({str(it)[:120]})'
+        return f'- **{what}**: {b.get("why") or b.get("error") or "(no reason recorded)"}'
+    L += [said_(b) for b in bad]
     L.append('')
 lp_ = (wo or {}).get('language_parts') or {}
 from lib import langreq as langreq_

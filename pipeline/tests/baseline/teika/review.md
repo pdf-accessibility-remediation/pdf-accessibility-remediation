@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 14, 2026, at 8:15 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 20, 2026, at 4:59 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.8s · audit 32.3s · reuse saved reply 1.6s · apply 53.1s · verify 47.1s · total 134.9s
+Time: intake 1.4s · audit 51.3s · reuse saved reply 1.4s · apply 68.4s · verify 88.2s · total 210.7s
 
 ## Overview
 
@@ -34,13 +34,13 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Untagged content: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| Work-order decisions not applied: 37 rejected · 0 failed (listed under "Decisions not applied") | see §18 | [§18](#18-decisions-not-applied-40) |
+| Work-order decisions not applied: 37 rejected · 0 failed (listed under "Decisions Not Applied") | see §18 | [§18](#18-decisions-not-applied-40) |
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
 | 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-executor) |
 | Body text on these pages has no tags at all, so a screen reader skips it. It includes the copyright and cata… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§16](#16-deferred-by-the-ai) |
 | … and 3 more | | §16 |
 
-Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
+Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
 ## Automated Checks
 
@@ -70,8 +70,8 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Every Note has a unique ID | OK | 411 notes · 0 without ID · 0 duplicate · 0 not in the ID tree |
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
-| Executor applied every decision | **CHECK** | 37 rejected · 0 failed (listed under "Decisions not applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the executor") |
+| Executor applied every decision | **CHECK** | 37 rejected · 0 failed (listed under "Decisions Not Applied") |
+| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (5 more have none and need none: standard encoding, non-symbolic) |
@@ -79,7 +79,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
 | Private-use characters (checklist 3.6) | OK | 0 read-aloud characters with private-use codes |
 | Title and language set | OK | "Teika: The Life and Works of a Medieval Japanese Poet" · en-US |
-| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 9 WCAG rules failed (3433 checks) → after: 1 WCAG rule failed (1 checks) (listed under "veraPDF") |
+| veraPDF WCAG 2.2 (machine): no WCAG failures | **CHECK** | before: 9 WCAG rules failed (3433 checks) → after: 1 WCAG rule failed (1 checks) (listed under "veraPDF (WCAG 2.2 machine profile), Before and After") |
 | veraPDF: no rule newly failing or failing more often | OK | 9 fixed · 1 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 2 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
@@ -290,46 +290,46 @@ Rejected by validation or by the executor; nothing was half-applied.
 
 Each one:
 
-- {"op": "artifact running head, Notes (5344, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5342, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5340, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5338, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5336, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5334, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5332, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5330, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5328, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5326, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5324, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5322, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5320, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5318, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5316, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5314, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5312, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5310, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5308, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5306, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5304, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5302, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5300, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5298, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5296, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5294, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5292, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Notes (5290, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Acknowledgments (10916, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Introduction (10863, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Introduction (10861, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Chapter One (10859, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Chapter One (10857, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Index (5288, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Index (5286, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Index of Poems Cited (5284, 0)", "why": "element is not a single marked-content run"}
-- {"op": "artifact running head, Index of Poems Cited (5282, 0)", "why": "element is not a single marked-content run"}
-- {"where": "move_section", "item": {"pages": [94, 94], "before_page": 95, "why": "Table 1 is read after the whole main text; it belongs with page 94"}, "why": "the audit finds no section read out of place in these pages or where it lands"}
-- {"where": "move_section", "item": {"pages": [95, 95], "before_page": 96, "why": "Table 2 is read after the whole main text; it belongs with page 95"}, "why": "the audit finds no section read out of place in these pages or where it lands"}
-- {"where": "move_section", "item": {"pages": [96, 96], "before_page": 97, "why": "Table 3 is read after the whole main text; it belongs with page 96"}, "why": "the audit finds no section read out of place in these pages or where it lands"}
+- **artifact running head, Notes (5344, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5342, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5340, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5338, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5336, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5334, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5332, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5330, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5328, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5326, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5324, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5322, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5320, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5318, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5316, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5314, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5312, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5310, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5308, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5306, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5304, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5302, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5300, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5298, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5296, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5294, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5292, 0)**: element is not a single marked-content run
+- **artifact running head, Notes (5290, 0)**: element is not a single marked-content run
+- **artifact running head, Acknowledgments (10916, 0)**: element is not a single marked-content run
+- **artifact running head, Introduction (10863, 0)**: element is not a single marked-content run
+- **artifact running head, Introduction (10861, 0)**: element is not a single marked-content run
+- **artifact running head, Chapter One (10859, 0)**: element is not a single marked-content run
+- **artifact running head, Chapter One (10857, 0)**: element is not a single marked-content run
+- **artifact running head, Index (5288, 0)**: element is not a single marked-content run
+- **artifact running head, Index (5286, 0)**: element is not a single marked-content run
+- **artifact running head, Index of Poems Cited (5284, 0)**: element is not a single marked-content run
+- **artifact running head, Index of Poems Cited (5282, 0)**: element is not a single marked-content run
+- **move_section (pages: [94, 94], before_page: 95, why: Table 1 is read after the whole main text; it belongs with page 94)**: the audit finds no section read out of place in these pages or where it lands
+- **move_section (pages: [95, 95], before_page: 96, why: Table 2 is read after the whole main text; it belongs with page 95)**: the audit finds no section read out of place in these pages or where it lands
+- **move_section (pages: [96, 96], before_page: 97, why: Table 3 is read after the whole main text; it belongs with page 96)**: the audit finds no section read out of place in these pages or where it lands
 
 ## What Was Changed
 

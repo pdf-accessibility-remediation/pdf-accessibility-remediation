@@ -280,7 +280,7 @@ A page reading that a comparison left out stays in `page_reads` with `finish: no
 
 ### Reviewed runs in record.json
 
-Reviewed runs only. `review.md` adds a checks row and a "Work order reviewed by a person" section, and `record.json` adds:
+Reviewed runs only. `review.md` adds a checks row and a "Work Order Reviewed by a Person" section, and `record.json` adds:
 
 - `review.workorder`: who reviewed the work order, when, and every change from the AI's version
 - `review.session`: the session this result comes from

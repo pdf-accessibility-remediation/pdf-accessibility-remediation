@@ -355,7 +355,7 @@ AI parts in the same language as the local tag are dropped; AI parts in another 
 
 Han characters with no kana (Han-only) may be named Japanese or Chinese by the AI; the reviewer approves it before the
 PDF ships. Han the AI leaves untagged, which the executor finds when it applies the work order, is listed for the
-reviewer under "Deferred by the executor" and in "What Needs a Person" ("2 runs of text in Han characters only need
+reviewer under "Deferred by the Executor" and in "What Needs a Person" ("2 runs of text in Han characters only need
 Japanese or Chinese, in the review page's "Languages" section"). The reviewer chooses the language there, with
 "Change Language" or "Add a Word Form".
 

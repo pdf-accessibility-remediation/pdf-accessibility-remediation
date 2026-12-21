@@ -69,12 +69,14 @@ def _squash(t, fold=True):
 
 
 def copied_runs(alt, page_text, fold=True):
-    """(share, longest) of alt copied from page_text, white space removed: share = the part of alt that lies in runs of
-    ALT_SHARED_RUN or more characters the page text also has (0 to 1); longest = (length, the run) of the longest such run,
-    one piece of the page text. (0.0, (0, '')) when nothing is copied."""
+    """(share, longest, copied, pieces) of alt copied from page_text, white space removed: share = the part of alt that lies
+    in runs of ALT_SHARED_RUN or more characters the page text also has (0 to 1); longest = (length, the run) of the longest
+    such run, one contiguous piece of the page text (two quotes side by side in the alt are two runs); copied = how many of
+    the alt's characters lie in such runs; pieces = how many separate stretches of the alt they make. (0.0, (0, ''), 0, 0)
+    when nothing is copied."""
     a, p = _squash(alt, fold), _squash(page_text, fold)
     n = ALT_SHARED_RUN
-    if len(a) < n or not p: return 0.0, (0, '')
+    if len(a) < n or not p: return 0.0, (0, ''), 0, 0
     grams = {p[i:i + n] for i in range(len(p) - n + 1)}
     cover, best, j = [False] * len(a), (0, ''), 0
     for i in range(len(a) - n + 1):
@@ -83,7 +85,8 @@ def copied_runs(alt, page_text, fold=True):
         while j < len(a) and a[i:j + 1] in p: j += 1
         cover[i:j] = [True] * (j - i)
         if j - i > best[0]: best = (j - i, a[i:j])
-    return sum(cover) / len(a), best
+    copied = sum(cover); pieces = sum(1 for k, c in enumerate(cover) if c and (k == 0 or not cover[k - 1]))
+    return copied / len(a), best, copied, pieces
 
 
 def alt_verdict(alt, page_text, fold=True):
@@ -93,7 +96,7 @@ def alt_verdict(alt, page_text, fold=True):
                transcription; or ALT_CJK_RUN or more CJK characters that the page's OCR text lacks;
       check    a shorter copied run (ALT_SHARED_RUN or more characters): a quoted phrase such as a caption, written and
                listed for a person to check."""
-    share, (run, piece) = copied_runs(alt, page_text, fold)
+    share, (run, piece), copied, pieces = copied_runs(alt, page_text, fold)
     if run >= ALT_COPY_RUN:
         return 'refused', f'it repeats {run} characters of the page\'s OCR text ("{piece[:60]}")'
     if run and share >= ALT_COPY_SHARE:
@@ -102,6 +105,7 @@ def alt_verdict(alt, page_text, fold=True):
         cjk = m.group(0)
         if not any(cjk[i:i + ALT_CJK_RUN] in (page_text or '') for i in range(len(cjk) - ALT_CJK_RUN + 1)):
             return 'refused', f'it holds {len(cjk)} Chinese, Japanese or Korean characters that the page\'s OCR text lacks ("{cjk[:30]}")'
-    if run:
-        return 'check', f'it quotes {run} characters of the page\'s OCR text ("{piece[:60]}")'
+    if run:                                                # review 108r L4: the whole copy, so the largest stand out
+        return 'check', (f'it quotes {run} characters of the page\'s OCR text ("{piece[:60]}")'
+                         + (f'; {copied} characters copied in all' + (f', in {pieces} places' if pieces > 1 else '') if copied > run else ''))
     return None, None
