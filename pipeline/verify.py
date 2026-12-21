@@ -1,9 +1,10 @@
 """Verify work/remediated.pdf against the original. Read-only."""
-import sys, json, re, collections, difflib
+import sys, json, re, collections, difflib, time
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
+from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
@@ -153,6 +154,7 @@ _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's
                                                    #   (count, opening text); the input's marked (page, MCID)s (review 02 L5)
 def _cpos(c): return (c['text'], round(float(c['x0']), 1), round(float(c['top']), 1))
 _NUMLINES = []                                     # 70c B-report: every page's lines that hold only a number, in the zones
+_SRPAGES = []                                      # 124b: every page's first and last lines and runs (lib/structrows.py)
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
     for i in range(len(pa.pages)):
         PA, PB = pa.pages[i], pb.pages[i]
@@ -189,6 +191,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
                 _ln[-1][2].append(c); _ln[-1][0] = min(_ln[-1][0], c['top']); _ln[-1][1] = max(_ln[-1][1], c['bottom'])
             else: _ln.append([c['top'], c['bottom'], [c]])
         _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt) for l_ in _ln) if x)
+        _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt))   # 124b: the same lines, for the structure checks
         for c in cb:
             if c.get('tag') == 'Artifact': continue
             t = c['text']
@@ -1388,6 +1391,33 @@ def _chain_of(og):
 _labels = {n_ + 1: str(p.label) for n_, p in enumerate(src.pages)} if '/PageLabels' in src.Root else None
 _pn = pagenums.find(_NUMLINES, lambda pg, sk, m: own_of((pg, m)), _chain_of, _labels)
 out['page_numbers'] = {'labels': _labels is not None, 'lines': _pn}
+# 124b: the pipeline's own checks of problems the AI reports only sometimes (lib/structrows.py), on the final tag tree, from
+# the lines already read above and the same owner lookup. A report only: report.py turns it into counted items. Pages verify
+# already lists as untagged are left to those lists; only pages with nothing read are rendered (pypdfium2), to tell blank from ink
+_t_sr = time.time()
+_stm_on = collections.defaultdict(set)              # page -> the tags owning a run inside a form XObject drawn there (#165)
+for (fo_, m_), og_ in owner_stm.items():
+    if stm_page.get((fo_, m_)): _stm_on[stm_page[(fo_, m_)]].add(og_)
+def _types_on(p_): return {(_chain_of(og) or [None])[0] for og in owners_on.get(p_, set()) | _stm_on.get(p_, set())}
+_ink_doc = []
+def _ink(p_):
+    if not _ink_doc: _ink_doc.append(pdfium.PdfDocument(B))
+    im = _ink_doc[0][p_ - 1].render(scale=0.5, grayscale=True).to_pil(); w_, h_ = im.size
+    im = im.crop((int(w_ * .05), int(h_ * .05), int(w_ * .95), int(h_ * .95))); hist = im.histogram()
+    return sum(hist[:128]) / max(1, sum(hist))
+out['structure_rules'] = structrows.find(_SRPAGES, lambda pg, sk, m: own_of((pg, m)), _chain_of, _types_on,
+                                         skip={x['page'] for x in uo_pages} | set(_UADD), ink=_ink)
+if _ink_doc: _ink_doc[0].close()
+# 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
+# the page-number report as one more group, so a line is listed once and the book keeps one page-number item
+_have = {(x['page'], x['zone']) for x in _pn}
+for x in out['structure_rules'].pop('numbers'):
+    if (x['page'], x['zone']) in _have: continue
+    _pn.append({'page': x['page'], 'text': x['text'], 'label': None if _labels is None else _labels.get(x['page']), 'zone': x['zone'], 'band': False,
+                'edges': pagenums.edges_words({'top': x['top'], 'bottom': x['bottom'], 'vh': x['vh']}),
+                'group': 'structure' if set(x['chain']) & pagenums.STRUCTURE else 'sequence'})
+_pn.sort(key=lambda c: (c['page'], c['zone']))
+out['structure_rules']['seconds'] = round(time.time() - _t_sr, 2)
 out['verapdf'] = vera.finish(VERA)
 print(vera.line(out['verapdf']), file=sys.stderr)
 json.dump(out, open(B + '.verify.json', 'w'), ensure_ascii=False, indent=1)

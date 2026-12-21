@@ -394,11 +394,36 @@ After the run, verify.py reads the finished PDF for lines that hold only a numbe
 - inside the contents, the index or another structure (a list, a table, a note, a link);
 - an unclear numeral (a roman numeral in mixed letter case, "Xl");
 - just outside the page-number zone, with both glyph edges;
+- in the book's page sequence near the top or bottom of the page (the top line within the top 15%, the bottom line within the bottom 12%), where the height test doesn't reach: a number whose value minus its PDF page number equals the book's most common such offset, agreed by at least 3 numbers (arabic and roman apart). OCR'd pages, whose numbers drift in height, give most of these (#227, 124b);
 - in a book with no printed page labels (`/PageLabels`) to compare it with;
 - different from the page's printed label;
 - equal to the page's printed label: probably a page number.
 
 A line whose characters mix digits and letters (an OCR misreading such as "I34") is no bare number and isn't listed. Nothing is hidden because of this report: a chapter number, a catalogue number or a table value can look the same. review.md lists every page by group under "Possible Page Numbers Still Read as Text", and the book gets one counted executor item, "Possible page numbers still read as text: N lines on M pages", whatever the count. A line a band rule already counts as left visible stays that rule's item (named in the list, not counted twice), and a band rule that matched nothing on a listed page is named beside it.
+
+### The pipeline's own structure checks
+
+After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
+mention only on some runs (`lib/structrows.py`, #227, 124b). A character counts as read when an element in the tag tree owns it
+and it is no decoration. Nothing is changed because of these checks; report.py turns them into at most three counted items a book
+under "Deferred by the Executor":
+
+- **"Pages with text a screen reader can't reach"** (topic "Tags and Structure"): a page with printed ink where nothing is read and
+  no figure, formula or table stands. Blank pages are left out: only pages with nothing read are rendered (pypdfium2) to tell
+  blank from ink. Pages verify already lists as untagged are left to that list.
+- **"Running heads still read aloud near the top or bottom of the page"** (topic "Page Furniture"): the top line (within the top
+  15% of the page) or the bottom line (within the bottom 12%) that is read, isn't a heading or a link, and repeats as the top or
+  bottom line of at least 4 pages, when no band text rule names it. A line a band rule names goes to that rule's own result
+  instead (above), as "still read near the top of the page, outside the area the rule can hide", in the same counted row as the
+  rule's other lines. A line that holds only a page number is the page-number report's (below), never this row's; the page
+  numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
+- **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); the pages
+  of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
+  (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
+  heading to the next heading of another kind, or to a page that opens with another heading.
+
+Each row names its first pages and a count. verify.json keeps the findings (`structure_rules`), and the record keeps the rows
+(`structure_rule` on each).
 
 ### Lists
 

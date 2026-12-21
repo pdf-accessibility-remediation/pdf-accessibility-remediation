@@ -297,6 +297,11 @@ EXEC_PATTERNS = (
     (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) (?:left visible|hid nothing) on '), 'Page Furniture'),
     # 70c B-report: the grouped page-number item
     (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
+    # 124b: the pipeline's own structure checks (lib/structrows.py), and a band rule's lines outside its band
+    (re.compile(r"^Pages with text a screen reader can't reach: "), 'Tags and Structure'),
+    (re.compile(r'^Running heads still read aloud near the top or bottom of the page: '), 'Page Furniture'),
+    (re.compile(r'^Structure to check: '), 'Tags and Structure'),
+    (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) still read near the (?:top|bottom) of the page'), 'Page Furniture'),
     (re.compile(r'^text rule ".+" matched no text on '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),
     (re.compile(r'^running head ".+" was not hidden on '), 'Page Furniture'),

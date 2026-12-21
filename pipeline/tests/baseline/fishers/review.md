@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 21, 2026, at 12:47 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 21, 2026, at 2:37 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.7s · audit 43.6s · reuse saved reply 1.7s · apply 88.4s · verify 61.6s · total 197.0s
+Time: intake 1.2s · audit 28.7s · reuse saved reply 1.4s · apply 40.7s · verify 38.5s · total 110.5s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 1.7s · audit 43.6s · reuse saved reply 1.7s · apply 88.4s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 19 (9 deferred by the AI · 2 deferred by the executor · 8 CHECK rows)  
+**Needs a person:** 20 (9 deferred by the AI · 3 deferred by the executor · 8 CHECK rows)  
 **AI decisions:** 110 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 3 WCAG rules failing before (104 checks) → 0 after (0 checks) · 0 newly failing
@@ -38,7 +38,7 @@ Automated checks are evidence, not sign-off.
 | 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§10](#10-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Links missing text or description: 1 unresolved · 0 without description · 0 pointing to no annotation | see §10 | [§10](#10-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
 | Nested links (a link inside another link): 11 | see §10 | [§10](#10-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| … and 14 more | | §7, §15, §16, §17 |
+| … and 15 more | | §7, §15, §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 16 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the Executor") |
+| Nothing deferred by the executor | **CHECK** | 3 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 1 not embedded · 0 without a character-to-text map |
@@ -359,6 +359,7 @@ Reviewer note from the AI: The tagger gave almost all headings as plain paragrap
 
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
 - Possible page numbers still read as text: 1 line on 1 page: 1 equal to the page's printed label, probably page numbers. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
+- Structure to check: bibliography pages with no entry tags (PDF 268–285 (printed 243–260)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
 ### 18. Language Tags
 

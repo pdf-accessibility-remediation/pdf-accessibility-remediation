@@ -32,7 +32,7 @@
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 7,
    "tag tree index: entries repaired": 53
   },
-  "deferred": 2,
+  "deferred": 3,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0

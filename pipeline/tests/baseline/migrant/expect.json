@@ -24,7 +24,7 @@
    "tag tree index: entries pointing outside the tree cleared (ParentTree)": 42,
    "tag tree index: entries pointing outside the tree removed (IDTree)": 1
   },
-  "deferred": 2,
+  "deferred": 3,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0

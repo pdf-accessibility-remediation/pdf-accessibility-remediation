@@ -153,3 +153,5 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-21 · migrant · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c B-report: one counted executor item for lines that hold only a number where page numbers stand and are still read as text, with a review.md section listing each page by group; no tag or PDF change
 
 - 2026-12-21 · teika · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c A-executor: the 37 running heads whose tag holds exactly the head's line (RHV/RHR with the page number's Span) are hidden whole (no executor items left for them); the Story containers they leave empty are removed, so the reading-order rows check 247 pages and 9 sections (body text on 24 Notes pages is in Note tags, which that check skips)
+
+- 2026-12-21 · fishers, ilokano, migrant, northkorea · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 124b: the pipeline's own structure checks add one counted "Structure to check" executor item (contents, notes, index, bibliography, chapter labels); nothing else changes

@@ -280,6 +280,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/scantables.py` | Likely printed tables on a scanned page, from where its words stand, with the reasons (#227). `audit.py` lists them; nothing is tagged. See [What the audit tells the AI](digest.md) |
 | `lib/runheads.py` | Which tagged headings look like running heads, by the whole printed line and its repeats on nearby pages (#227). A mark only: no heading is changed by it |
 | `lib/pagenums.py` | Lines that hold only a number where page numbers stand and are still read as text, in groups, for verify.py's report (#227, 70c). A report only: nothing is hidden by it |
+| `lib/structrows.py` | The pipeline's own checks of problems the AI reports only sometimes: text a screen reader can't reach, running heads still read, and the "Structure to check" row (contents, notes, index, bibliography, chapter labels), for verify.py and report.py (#227, 124b). A report only: nothing is changed by it |
 | `lib/digestcover.py` | What a long book's digest shows when a list is longer than its limit: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |
 | `lib/captions.py` | The whole caption beside a figure, and a caption that stands later (#227) |
 | `lib/scanpics.py` | How many separate photographs a page scan holds and where, and whether it looks like a page of plain text (#227) |

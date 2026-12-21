@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 21, 2026, at 12:54 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 21, 2026, at 2:37 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 2.5s · audit 52.9s · reuse saved reply 1.6s · apply 130.2s · verify 112.0s · total 299.2s
+Time: intake 2.9s · audit 45.8s · reuse saved reply 1.6s · apply 87.7s · verify 79.6s · total 217.6s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 2.5s · audit 52.9s · reuse saved reply 1.6s · apply 130.2s · ve
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 9 (5 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 10 (5 deferred by the AI · 2 deferred by the executor · 3 CHECK rows)  
 **AI decisions:** 52 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · tag-tree index entries 43 · link descriptions that were only a URL 5 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -37,8 +37,8 @@ Automated checks are evidence, not sign-off.
 | Reading order jumps back up a column (7 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§9](#9-wcag-checks-verapdf-does-not-make) |
 | 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§9](#9-wcag-checks-verapdf-does-not-make) |
 | Possible page numbers still read as text: 1 line on 1 page | PDF 213 (printed 196) | [§11](#11-deferred-by-the-executor) |
-| Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose… | 16 pages, PDF 18 (printed 1) to PDF 275 (printed 258) | [§10](#10-deferred-by-the-ai) |
-| … and 4 more | | §10 |
+| Structure to check: contents page not tagged as contents (PDF 8 (printed vii)) | PDF 8 (printed vii) | [§11](#11-deferred-by-the-executor) |
+| … and 5 more | | §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -72,7 +72,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the Executor") |
+| Nothing deferred by the executor | **CHECK** | 3 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -264,6 +264,7 @@ Reviewer note from the AI: Section headings (previously H1) are now H2 under a s
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - Possible page numbers still read as text: 1 line on 1 page: 1 inside the contents, the index or another structure. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
+- Structure to check: contents page not tagged as contents (PDF 8 (printed vii)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
 ### 12. Language Tags
 

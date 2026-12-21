@@ -149,6 +149,20 @@ These are decisions in categories where a mistake is likely or affects much of t
 6. **Pages the AI asked about:** deferrals with a specific page range, and the AI's note when it names pages ("PDF 4").
 7. **General:** deferrals with no pages, or covering more than half the PDF.
 
+### The pipeline's own structure checks
+
+Besides the AI's deferrals, the report lists a few problems the pipeline checks by itself on every book, with the same result on
+the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most three a
+book, under "Deferred by the Executor" and on the report page's "To-Do":
+
+- **"Pages with text a screen reader can't reach"**, under the topic **"Tags and Structure"**;
+- **"Running heads still read aloud near the top or bottom of the page"**, under **"Page Furniture"** (shown as "Running Heads and
+  Page Numbers"). A running head that one of the AI's hiding rules names is listed with that rule instead;
+- **"Structure to check"**, under **"Tags and Structure"**: in one row, a contents page with no contents tags, notes tagged as
+  lists, index or bibliography pages without their entry tags, and chapter labels read apart from their titles.
+
+They are not decisions to approve here; they are fixed on the PDF, or noted, like the executor's other items.
+
 ### The cards
 
 Each card has labeled lines:

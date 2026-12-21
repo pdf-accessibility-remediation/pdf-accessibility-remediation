@@ -23,8 +23,9 @@ from lib import runheads
 ZONE, BAND_TOP, BAND_BOTTOM, SAME_HEIGHT, RECUR = 100, 70, 60, 1.0, 3
 STRUCTURE = {'TOC', 'TOCI', 'L', 'LI', 'Lbl', 'LBody', 'Table', 'TR', 'TD', 'TH', 'THead', 'TBody', 'TFoot', 'Note', 'Link',
              'Reference', 'BibEntry', 'Annot', 'Form', 'Figure', 'Caption', 'Index', 'Quote', 'BlockQuote', 'Code', 'Formula'}
-GROUPS = ('probable', 'outside', 'mismatch', 'nolabels', 'numeral', 'structure')
+GROUPS = ('probable', 'outside', 'sequence', 'mismatch', 'nolabels', 'numeral', 'structure')
 WORDS = {'probable': 'equal to the page\'s printed label, probably page numbers',
+         'sequence': 'in the book\'s page sequence near the top or bottom of the page, where the height test doesn\'t reach (124b)',
          'outside': 'just outside the page-number zone, at a height page numbers recur at',
          'mismatch': 'different from the page\'s printed label',
          'nolabels': 'in a book with no printed page labels to compare them with',
