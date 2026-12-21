@@ -357,6 +357,10 @@ elif unsent and not saved_split: print(f'{len(unsent)} figures over the {args.ma
 if words_unsent: print(f'{len(words_unsent)} OCR word forms over the image limit or budget are not sent: they go to a person')
 content.append({'type': 'text', 'text': 'Return the work order as one JSON object in a ```json block.'})
 messages = [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': content}]
+# #227 (130b, 129r N3): the first request without its system prompt, whole: the digest text, every figure image and OCR word
+# sheet as sent (base64), and the instructions around them. Two runs of the same book with the same input give the same hash,
+# whatever their prompt; request.json keeps only an excerpt
+run['user_sha256'] = hashlib.sha256(json.dumps(messages[1], ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()[:16]
 save('request.json', {'messages': [messages[0], {'role': 'user', 'content': [content[0]['text'][:300] + ' …', *logged]}]})
 
 # ------------------------------------------------------------------ model and price

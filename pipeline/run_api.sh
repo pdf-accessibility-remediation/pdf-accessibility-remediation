@@ -61,7 +61,7 @@ LANG_TAGS=${LANG_TAGS:-on}; [[ $LANG_TAGS == 0 || $LANG_TAGS == no ]] && LANG_TA
 case ${LANG_GROW:-on} in on|off|1|0) ;; *) echo "LANG_GROW is on (the default) or off: $LANG_GROW"; exit 1;; esac
 case ${LANG_GROUP:-off} in on|off|1|0) ;; *) echo "LANG_GROUP is on or off (the default): $LANG_GROUP"; exit 1;; esac
 abs_path() { python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$1"; }   # no folder needed; ".." and a final "/" go
-for v in RUNS_DIR RUN_DIR REPLY LANG_REPLY PAGES_REPLY COST_HISTORY; do   # absolute, before the cd below: R is compared with other paths (#144)
+for v in RUNS_DIR RUN_DIR REPLY LANG_REPLY PAGES_REPLY COST_HISTORY WORKORDER_PROMPT; do   # absolute, before the cd below: R is compared with other paths (#144)
   [[ -z ${!v:-} ]] || printf -v "$v" '%s' "$(abs_path "${!v}")"
 done
 cd "$(dirname "$0")"
@@ -91,6 +91,12 @@ MT=(); [[ -z ${MAX_TOKENS:-} ]] || MT=(--max-tokens "$MAX_TOKENS")
 [[ -z ${FIGURE_MAX_TOKENS:-} ]] || MT+=(--figure-max-tokens "$FIGURE_MAX_TOKENS")
 [[ -z ${FIGURE_PROBE:-} ]] || MT+=(--figure-probe "$FIGURE_PROBE")
 [[ -z ${MODEL:-} ]] || MT+=(--model "$MODEL")
+# WORKORDER_PROMPT=…/workorder_vN.md (#227, 130b's test; batch_api.sh sets it per run from prompts.tsv): this run's work-order prompt,
+# for every decide.py call (the estimate's dry runs, the request, a saved reply's reuse); unset, decide.py's own default
+if [[ -n ${WORKORDER_PROMPT:-} ]]; then
+  [[ -f $WORKORDER_PROMPT && $(basename "$WORKORDER_PROMPT") =~ ^workorder_v[0-9]+\.md$ ]] || { echo "WORKORDER_PROMPT is not a work-order prompt file: $WORKORDER_PROMPT"; exit 1; }
+  MT+=(--prompt "$WORKORDER_PROMPT")
+fi
 USE_MODEL=${MODEL:-$(python3 -c "import re; print(re.search(r\"^DEFAULT_MODEL = '([^']+)'\", open('decide.py').read(), re.M).group(1))")}
 NEW=; [[ -d $R ]] || NEW=1
 mkdir -p "$R"

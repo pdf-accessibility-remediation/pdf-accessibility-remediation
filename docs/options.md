@@ -302,6 +302,7 @@ Money spent by previous attempts in the folder is shown the same way.
 |---|---|
 | `MAX_TOKENS=` | A work order's output room for one run, terminal only. Can go below the normal value, and beats the doubling after a cut-off. Still held to the dollar limits; the app never passes it |
 | `FIGURE_MAX_TOKENS=` | The same for figure requests |
+| `WORKORDER_PROMPT=…/workorder_vN.md` | This run's work-order prompt instead of `decide.py`'s default, for every `decide.py` call (the estimate's dry runs, the request, a saved reply's reuse). It must be an existing `workorder_vN.md` file, or the run stops at once. For a paired prompt test (#227); a batch sets it per run from `prompts.tsv` ([Batch runs](batch-runs.md)) |
 | `FIGURE_RETRY_MAX_USD`, `FIGURE_RETRY_BOOK_MAX_USD` | The real limits for a figure request's doubled retry. The app passes them; in the terminal they default to `MAX_USD` and `BOOK_MAX_USD` |
 | `FIGURE_PROBE=20` | Test only, terminal only: also re-sends 20 figures the first request answered, to compare the two answers. Recorded in `record.json` (`run.passes`, `overlap`), never used, counted in the cost |
 | `APPLY_DRAFT=1` | Set by the review page's **Build a Draft PDF** for its own run of `apply.py`, not by hand: marks the output as a draft (a RemediationDraft document property). See [Checking a draft PDF while you review](review-finish.md#checking-a-draft-pdf-while-you-review) |

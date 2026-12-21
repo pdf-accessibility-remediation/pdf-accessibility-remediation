@@ -31,6 +31,9 @@
 #   ocr_langs.tsv    in the batch folder, <short name> <TAB> <OCR_LANG> [<TAB> <REOCR> <TAB> <KEEP_CJK_PAGES> [<TAB> <REOCR_PAGES>]] per line ("-" for
 #                    none): that book's own OCR language (the app's answers to "Language of the Scanned Pages", #45 D4), and
 #                    at intake's CJK stop REOCR=1, the pages read again (#227) or the pages kept (review 08 C6); a book not listed uses OCR_LANG
+#   prompts.tsv      in the batch folder, <short name> <TAB> <prompt file> per line (#227, 130b's paired test): that run's own work-order
+#                    prompt (a bare name is taken from prompts/), passed to run_api.sh as WORKORDER_PROMPT; one batch, one
+#                    BATCH_MAX_USD across every run. Checked before any estimate: an unknown name or file stops the batch
 #   ASK_LANG=1       passed to run_api.sh: a book with pages to OCR and no OCR language stops before intake, and is
 #                    listed as needing a language (run_api.sh exit 4)
 #   FROM=<label>     no AI requests: reuse each book's Claude reply saved in an earlier record.json, from the batch
@@ -302,6 +305,10 @@ each() {   # each <step: estimate|run>
       [[ -n $l && $l != - ]] && export OCR_LANG=$l; [[ $r == 1 ]] && export REOCR=1; [[ -n $k && $k != - ]] && export KEEP_CJK_PAGES=$k
       [[ -n $p && $p != - ]] && export REOCR_PAGES=$p
     done < "$B/ocr_langs.tsv"; fi
+    if [[ -f $B/prompts.tsv ]]; then while IFS=$'"'"'\t'"'"' read -r n pf; do      # #227 (130b): the work-order prompt of this run
+      [[ $n == "$name" && -n $pf ]] || continue
+      [[ $pf == */* ]] || pf=$(cd .. && pwd)/prompts/$pf; export WORKORDER_PROMPT=$pf
+    done < "$B/prompts.tsv"; fi
     if [[ $STEP == estimate ]]; then
       log=$B/$name.estimate.log
       RUN_DIR=$B/$name ESTIMATE=1 bash run_api.sh "$pdf" "$name" "$LABEL" > "$log" 2>&1 && rc=0 || rc=$?
@@ -330,6 +337,19 @@ each() {   # each <step: estimate|run>
     echo "  $( [[ $st == ok ]] && echo ✓ || { [[ $rc == 3 || $rc == 4 ]] && echo ⚑ || echo ✗; } ) $name: $st, $(( $(date +%s) - s ))s$tail"' _
 }
 FROM=${FROM:-}; KEEP=${KEEP:-}; export B LABEL STEP FROM KEEP
+if [[ -f $B/prompts.tsv ]]; then                  # #227 (130b): checked before any estimate or request; nothing runs on a mismatch
+  python3 - "$B/books.tsv" "$B/prompts.tsv" "$(cd .. && pwd)/prompts" <<'PY' || exit 1
+import sys, os, re
+names = {l.split('\t')[0] for l in open(sys.argv[1], encoding='utf-8') if l.strip()}; bad = []
+for i, l in enumerate(open(sys.argv[2], encoding='utf-8'), 1):
+    if not l.strip(): continue
+    n, _, pf = l.rstrip('\n').partition('\t'); full = pf if '/' in pf else os.path.join(sys.argv[3], pf)
+    if n not in names: bad.append(f'line {i}: no book named {n!r} in this batch')
+    if not re.fullmatch(r'workorder_v\d+\.md', os.path.basename(pf)) or not os.path.isfile(full): bad.append(f'line {i}: not a work-order prompt file: {pf!r}')
+if bad: sys.exit('stopped: prompts.tsv: ' + '; '.join(bad))
+print(f'  prompts.tsv: {sum(1 for l in open(sys.argv[2]) if l.strip())} runs with their own work-order prompt')
+PY
+fi
 
 if [[ -n ${FROM:-} ]]; then
   rm -f "$B/.shown.json"                          # kept for summary.md rewrites of a paid batch; a FROM= rerun agreed to no cost

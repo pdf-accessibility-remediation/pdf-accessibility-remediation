@@ -1,0 +1,51 @@
+"""#227 (130b, 129r N3/N5): the paired prompt test's harness. A run's work-order prompt can be chosen (decide.py --prompt, run_api.sh
+WORKORDER_PROMPT, batch_api.sh prompts.tsv); decide.py records user_sha256, the hash of the whole first request without its system
+prompt (the digest text, every figure image and OCR word sheet), which is the same for two prompts on the same input; the default
+request is unchanged byte for byte; a wrong prompt file or an unknown run name stops before any estimate. Synthetic books only,
+nothing sent (dry runs, offline)."""
+import json, os, subprocess, sys
+from test_figure_requests_run import book, decide, small_audit, env, HERE   # noqa: F401  (book is a fixture)
+
+V17 = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v17.md')
+V18 = os.path.join(os.path.dirname(HERE), 'prompts', 'workorder_v18.md')
+
+
+def dry(A, R, *args):
+    R.mkdir(parents=True, exist_ok=True); sweep = R / 'sweep.json'
+    r = decide(A, R, '--dry-run', *args, DECIDE_SWEEP=sweep); assert r.returncode == 0, r.stdout + r.stderr
+    return json.load(open(R / 'run.json')), json.load(open(sweep))
+
+
+def test_the_same_input_gives_the_same_user_hash_whatever_the_prompt(book, tmp_path):
+    A = small_audit(book, tmp_path, 12)
+    r0, s0 = dry(A, tmp_path / 'default'); r17, s17 = dry(A, tmp_path / 'v17', '--prompt', V17); r18, s18 = dry(A, tmp_path / 'v18', '--prompt', V18)
+    assert r0['prompt_file'] == 'workorder_v17.md' and r18['prompt_file'] == 'workorder_v18.md' and r0['prompt_sha256'] != r18['prompt_sha256']
+    assert r0['user_sha256'] == r17['user_sha256'] == r18['user_sha256'] and len(r0['user_sha256']) == 16
+    assert s0 == s17 and s0 != s18                                 # 129r N5: the default request is v17's, byte for byte; v18 differs (its system prompt)
+
+
+def test_a_different_input_changes_the_user_hash(book, tmp_path):
+    A = small_audit(book, tmp_path, 12); B = small_audit(book, tmp_path / 'b', 11)
+    assert dry(A, tmp_path / 'a')[0]['user_sha256'] != dry(B, tmp_path / 'bb')[0]['user_sha256']
+
+
+def test_run_api_refuses_a_prompt_that_is_not_a_work_order_prompt(tmp_path):
+    pdf = tmp_path / 'x.pdf'; pdf.write_bytes(b'%PDF-1.4 x'); bad = tmp_path / 'notes.md'; bad.write_text('x')
+    for p in (str(bad), str(tmp_path / 'workorder_v99.md')):
+        r = subprocess.run(['bash', 'run_api.sh', str(pdf), 'x', 'l'], cwd=HERE, env=env(WORKORDER_PROMPT=p, RUNS_DIR=tmp_path / 'runs'),
+                           capture_output=True, text=True, timeout=120)
+        assert r.returncode != 0 and 'WORKORDER_PROMPT is not a work-order prompt file' in r.stdout, r.stdout + r.stderr
+        assert not (tmp_path / 'runs' / 'x' / 'l' / 'run.json').exists()
+
+
+def test_batch_prompts_tsv_is_checked_before_any_estimate(tmp_path):
+    runs = tmp_path / 'runs'; B = runs / 'batches' / 'px'; B.mkdir(parents=True)
+    pdf = tmp_path / 'b.pdf'; pdf.write_bytes(b'%PDF-1.4 x'); lst = tmp_path / 'books.txt'
+    lst.write_text(f'b-v17-1 {pdf}\nb-v18-1 {pdf}\n')
+    for body, words in (('b-v17-1\tworkorder_v17.md\nnobody\tworkorder_v18.md\n', "no book named 'nobody'"),
+                        ('b-v17-1\tworkorder_v17.md\nb-v18-1\tnotes.md\n', "not a work-order prompt file: 'notes.md'")):
+        (B / 'prompts.tsv').write_text(body)
+        r = subprocess.run(['bash', 'batch_api.sh', 'px', str(lst)], cwd=HERE, env=env(AUTO=1, RUNS_DIR=runs), capture_output=True, text=True, timeout=120)
+        out = r.stdout + r.stderr
+        assert r.returncode != 0 and 'stopped: prompts.tsv' in out and words in out, out
+        assert not any(B.glob('*.estimate.log')) and not (B / 'b-v17-1' / 'run.json').exists()       # nothing estimated, nothing sent
