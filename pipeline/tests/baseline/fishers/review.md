@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 20, 2026, at 4:59 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 21, 2026, at 12:47 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.5s · audit 38.6s · reuse saved reply 1.6s · apply 65.9s · verify 65.3s · total 172.9s
+Time: intake 1.7s · audit 43.6s · reuse saved reply 1.7s · apply 88.4s · verify 61.6s · total 197.0s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 1.5s · audit 38.6s · reuse saved reply 1.6s · apply 65.9s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 18 (9 deferred by the AI · 1 deferred by the executor · 8 CHECK rows)  
+**Needs a person:** 19 (9 deferred by the AI · 2 deferred by the executor · 8 CHECK rows)  
 **AI decisions:** 110 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 4,277 · empty tags removed 163 · tag-tree index entries 60 · link descriptions that were only a URL 11 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 3 WCAG rules failing before (104 checks) → 0 after (0 checks) · 0 newly failing
@@ -33,12 +33,12 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Empty tags kept in the tag tree: 163 removed · 3 kept: something refers to them or they carry an attribute (listed) | see §10 | [§10](#10-empty-tags-163-removed-3-kept) |
-| Empty tags left in the tag tree: 3 empty tags (page: not on this tag) | see §10 | [§10](#10-empty-tags-163-removed-3-kept) |
-| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| Links missing text or description: 1 unresolved · 0 without description · 0 pointing to no annotation | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| Nested links (a link inside another link): 11 | see §9 | [§9](#9-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
-| … and 13 more | | §7, §14, §15, §16 |
+| Empty tags kept in the tag tree: 163 removed · 3 kept: something refers to them or they carry an attribute (listed) | see §11 | [§11](#11-empty-tags-163-removed-3-kept) |
+| Empty tags left in the tag tree: 3 empty tags (page: not on this tag) | see §11 | [§11](#11-empty-tags-163-removed-3-kept) |
+| 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§10](#10-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
+| Links missing text or description: 1 unresolved · 0 without description · 0 pointing to no annotation | see §10 | [§10](#10-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
+| Nested links (a link inside another link): 11 | see §10 | [§10](#10-links-whose-description-was-only-a-url-12-and-4-addresses-that-look-broken) |
+| … and 14 more | | §7, §15, §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 16 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
+| Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 1 not embedded · 0 without a character-to-text map |
@@ -266,7 +266,14 @@ Real content that was marked but in no tag, now read in page order after the las
 - PDF 198 (printed 173) ("footnotes"): 2 runs → 1 paragraphs, starting "For comparative cases, see Wolf (1975), Ahern (1975), Kendall (1985), Yü (2001), and Lhamo (2003)."
 - PDF 209 (printed 184) ("footnotes"): 2 runs → 2 paragraphs, starting "For a good discussion of lộc, see Soucy (2012)."
 
-### 9. Links Whose Description Was Only a URL (12, and 4 addresses that look broken)
+### 9. Possible Page Numbers Still Read as Text (1)
+
+These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Executor".
+
+- **1 equal to the page's printed label, probably page numbers**:
+  - PDF 23 (printed xxii): "xxii" (page label "xxii")
+
+### 10. Links Whose Description Was Only a URL (12, and 4 addresses that look broken)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -292,7 +299,7 @@ Link addresses that look broken (listed, not changed):
 - PDF 214 (printed 189): `http:Trˆˆi).13`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 - PDF 244 (printed 219): `http:Vietnam].Hà`: the address ends with punctuation or an unmatched closing bracket from the printed text; probably broken
 
-### 10. Empty Tags (163 removed, 3 kept)
+### 11. Empty Tags (163 removed, 3 kept)
 
 A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.
 
@@ -302,18 +309,18 @@ A tag is removed only when proven empty: nothing under it holds content, it carr
 - **Kept, empty: P (page: not on this tag)**, because ParentTree key 8837 (stale: no annotation uses this key).
 - **Kept, empty: P (page: not on this tag)**, because ParentTree key 8838 (stale: no annotation uses this key).
 
-### 11. Tag-tree Index Entries Cleared (7)
+### 12. Tag-tree Index Entries Cleared (7)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
 - ParentTree, PDF 8 (printed vii): MCID 21 (TOCI_Page), MCID 23 (TOCI_Title), MCID 24 (TOCI_Page), MCID 26 (TOCI_Title), MCID 27 (TOCI_Page), MCID 29 (TOCI_Title), MCID 30 (TOCI_Page)
 
-### 12. Structure Left for a Person
+### 13. Structure Left for a Person
 
 - 3 empty tags: P (page: not on this tag), P (page: not on this tag), P (page: not on this tag)
 - PDF 5 (printed iv): a link's description is only its URL (https://creativecommons.org/licenses/by-nc-nd/4.0)
 
-### 13. veraPDF (WCAG 2.2 machine profile), Before and After
+### 14. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 3 rules failing (the AI can act on 2, the pipeline on 1, only a person on 0). After: 0.
 
@@ -328,13 +335,13 @@ PDF/UA-only, not required for WCAG (not counted):
 - 7.21.4.1-1: font program embedding (text stays readable through its Unicode mapping) (1 before → 1 after, PDF 4 (printed iii)), still failing
 - 7.9-1: Note ID (verify.py checks it separately) (60 before → 0 after, PDF 31 (printed 6), PDF 36 (printed 11), PDF 40 (printed 15), PDF 44 (printed 19), PDF 46 (printed 21), PDF 49 (printed 24), PDF 54 (printed 29), PDF 60 (printed 35), PDF 61 (printed 36), PDF 64 (printed 39), PDF 67 (printed 42), PDF 70 (printed 45), PDF 73 (printed 48), PDF 81 (printed 56), PDF 84 (printed 59), PDF 86 (printed 61), PDF 87 (printed 62), PDF 94 (printed 69)), fixed by this run
 
-### 14. WCAG Checks veraPDF Does Not Make
+### 15. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
 - 1.3.2 the reading order jumps back up the same column on 1 page. Listen through them with a screen reader (or the PAC screen-reader preview): PDF 8 (printed vii) (2 jumps)
 
-### 15. Deferred by the AI
+### 16. Deferred by the AI
 
 - **Glossary entries (terms and their English meanings) were untagged and have been added as plain paragraphs in drawing order.**: Terms and definitions come from several columns and may not pair up correctly; the reading order needs a check. [PDF 18 (printed xvii), PDF 19 (printed xviii)]
 - **Footnote text and one contents number that were outside the tags were added as plain paragraphs after the last block on each page.**: Their position among the notes and entries, and the empty note lists on these pages, need checking. [PDF 8 (printed vii), PDF 54 (printed 29), PDF 86 (printed 61), PDF 94 (printed 69), PDF 112 (printed 87), PDF 178 (printed 153), PDF 198 (printed 173), PDF 209 (printed 184)]
@@ -348,11 +355,12 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: The tagger gave almost all headings as plain paragraphs. Headings were set per element from size and weight: book title H1; front matter, chapter, bibliography and index titles H2; bold 14 pt subheads H3; bold 11 pt run-in subheads H4. The title-page subtitle was demoted to a paragraph so only one H1 remains. Document language was changed from fr-FR to en-GB (British spelling in the text), and Vietnamese passages are left to the language step. Placeholder or null-character alt text on figures was replaced from the images. The cover figure is moved to the start of the Document. The empty Artifact tag on the title page is mapped to Div and any empty containers are removed.
 
-### 16. Deferred by the Executor
+### 17. Deferred by the Executor
 
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
+- Possible page numbers still read as text: 1 line on 1 page: 1 equal to the page's printed label, probably page numbers. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
 
-### 17. Language Tags
+### 18. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 

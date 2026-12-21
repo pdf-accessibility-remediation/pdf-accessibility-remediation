@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 20, 2026, at 4:59 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 21, 2026, at 12:54 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 4.7s · audit 65.2s · reuse saved reply 1.7s · apply 147.8s · verify 152.0s · total 371.4s
+Time: intake 2.5s · audit 52.9s · reuse saved reply 1.6s · apply 130.2s · verify 112.0s · total 299.2s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 4.7s · audit 65.2s · reuse saved reply 1.7s · apply 147.8s · ve
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (5 deferred by the AI · 0 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 9 (5 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
 **AI decisions:** 52 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · tag-tree index entries 43 · link descriptions that were only a URL 5 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -34,11 +34,11 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 30 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 20 pages, PDF 11 (printed x) to PDF 135 (printed 118) | [Automated Checks](#automated-checks) |
-| Reading order jumps back up a column (7 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§8](#8-wcag-checks-verapdf-does-not-make) |
-| 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§8](#8-wcag-checks-verapdf-does-not-make) |
-| Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose… | 16 pages, PDF 18 (printed 1) to PDF 275 (printed 258) | [§9](#9-deferred-by-the-ai) |
-| The contents pages are not marked up as a contents list; the entries are plain links and paragraphs. | PDF 8 (printed vii), PDF 9 (printed viii) | [§9](#9-deferred-by-the-ai) |
-| … and 3 more | | §9 |
+| Reading order jumps back up a column (7 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§9](#9-wcag-checks-verapdf-does-not-make) |
+| 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§9](#9-wcag-checks-verapdf-does-not-make) |
+| Possible page numbers still read as text: 1 line on 1 page | PDF 213 (printed 196) | [§11](#11-deferred-by-the-executor) |
+| Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose… | 16 pages, PDF 18 (printed 1) to PDF 275 (printed 258) | [§10](#10-deferred-by-the-ai) |
+| … and 4 more | | §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -72,7 +72,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 22 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
+| Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -170,7 +170,14 @@ A spoken text may differ from the printed characters only in spacing, letter cas
 
 - Accepted, PDF 4 (printed iii): printed "Mi grant Ecologies" → spoken "Migrant Ecologies". Applied to “Mi grant” only.
 
-### 6. Links Whose Description Was Only a URL (5)
+### 6. Possible Page Numbers Still Read as Text (1)
+
+These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Executor".
+
+- **1 inside the contents, the index or another structure**:
+  - PDF 213 (printed 196): "c"
+
+### 7. Links Whose Description Was Only a URL (5)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -182,7 +189,7 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 44 (printed 27) | https://doi.org/10.1098/rsbl.2015.0071 | Lee, “A Grey Whale Breaks the Rec ord for Longest Mammal Migration,” National Geographic, April 14, 2015; Bruce Mate et al. “Critically Endangered Western Gray Whales Migrate to the Eastern North Pacific,” Biology Letters 11, no. 4 (April 2015),25. |
 | PDF 240 (printed 223) | https://doi.org/10.1641/b570707 | Spalding et al. “Marine Ecoregions of the World: A Bioregionalization of Coastal and Shelf Areas,” BioScience 57, no. 7 (2007): Box 1,10. |
 
-### 7. Tag-tree Index Entries Cleared (43)
+### 8. Tag-tree Index Entries Cleared (43)
 
 Entries that pointed at a tag no longer in the tag tree (left by the source file, or by a tag the run removed). Nothing reads such a tag; no page, text or reachable tag changed.
 
@@ -227,7 +234,7 @@ Entries that pointed at a tag no longer in the tag tree (left by the source file
 - ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): key 6754 MCID 33085 (Artifact)
 - IDTree: "AD221016-1502-22.3.20263-ADBE-000000000616" (H1)
 
-### 8. WCAG Checks veraPDF Does Not Make
+### 9. WCAG Checks veraPDF Does Not Make
 
 Each item is something to look at, not a proven failure.
 
@@ -243,7 +250,7 @@ Each item is something to look at, not a proven failure.
 - 2.4.6 PDF 270 (printed 253): the heading "NOTES" twice in a row
 - 2.4.6 PDF 288 (printed 271): the heading "NOTES" twice in a row
 
-### 9. Deferred by the AI
+### 10. Deferred by the AI
 
 - **Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose first letter, and no chapter title heading was found.**: The outline currently goes from the book title straight to section headings. A person should check the chapter opening pages and add chapter-title headings. The section headings can then be moved down one level. [PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 275 (printed 258)]
 - **The contents pages are not marked up as a contents list; the entries are plain links and paragraphs.**: A person should check the contents structure and make each entry a contents item. [PDF 8 (printed vii), PDF 9 (printed viii)]
@@ -253,11 +260,12 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Section headings (previously H1) are now H2 under a single H1 book title; chapter titles are untagged (see deferral). 'NOTES' headings are H2. The title-page subtitle stays a plain paragraph. Alt text for the page 5 logo (no image attached) is a best guess (Knowledge Unlatched). No running heads or page numbers were identified as separate tagged lines, so no artifact rules were added. Notes styles (numbered endnotes and unnumbered chapter notes) are mapped to Note elements.
 
-### 10. Deferred by the Executor
+### 11. Deferred by the Executor
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
+- Possible page numbers still read as text: 1 line on 1 page: 1 inside the contents, the index or another structure. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
 
-### 11. Language Tags
+### 12. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 

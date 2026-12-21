@@ -145,3 +145,9 @@ Commit IDs below were updated to the rewritten history on 2026-11-10 (#80: the o
 - 2026-12-21 · moralfoods · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c A-report: review.md's Hidden from Screen Readers section numbers each text rule and gives each top or bottom band rule its result (moralfoods: three head rules, each Hid 2 lines)
 
 - 2026-12-21 · teika · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c A-report: each band rule's result; the six running heads whose words share a tag with the page number (Notes, Acknowledgments, Introduction, Chapter One, Index, Index of Poems Cited) are counted as left visible, half hidden (6 executor items), and the Notes page-number rule notes its part
+
+- 2026-12-21 · fishers · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c B-report: one counted executor item for lines that hold only a number where page numbers stand and are still read as text, with a review.md section listing each page by group; no tag or PDF change
+
+- 2026-12-21 · ilokano · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c B-report: one counted executor item for lines that hold only a number where page numbers stand and are still read as text, with a review.md section listing each page by group; no tag or PDF change
+
+- 2026-12-21 · migrant · Python 3.13 · workorder_v17.md: #227 (AI deferral variance), 70c B-report: one counted executor item for lines that hold only a number where page numbers stand and are still read as text, with a review.md section listing each page by group; no tag or PDF change

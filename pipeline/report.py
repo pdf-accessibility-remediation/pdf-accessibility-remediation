@@ -207,6 +207,27 @@ def held_back_of(lr):
             'sha': lr.get('held_back_sha'), 'why': lr.get('held_back_why') or 'forms', **({'limit': lr['held_back_limit']} if lr.get('held_back_limit') else {})}
 for need, name in ((wo, 'workorder.json'), (log, PDF + '.log.json'), (ver, PDF + '.verify.json')):
     if not need: sys.exit(f'{name} missing in {R}: run the whole pipeline first (nothing was deleted)')
+# 70c B-report: lines that hold only a number where page numbers stand, still read as text (verify.py, lib/pagenums.py): one
+# counted executor item per book, every page in its group. A line a band rule already counts as left visible is that rule's
+# (named here, not counted twice); a band rule that matched nothing on the page is named beside it
+PN_LINES, PN_RULES = [], {}
+if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', '')).startswith('Possible page numbers still read as text: ') for d in log.get('deferred') or []):
+    from lib import pagenums as _pagenums
+    _left = {(x['page'], re.sub(r'\s+', '', x['text'])): b['rule'] for b in log.get('band_rules') or [] for x in b['left']}
+    for x in ver['page_numbers']['lines']:
+        r_ = _left.get((x['page'], x['text']))
+        if r_ is not None: PN_RULES.setdefault(r_, []).append(x['page']); continue
+        x = dict(x, rules=sorted(b['rule'] for b in log.get('band_rules') or [] if b['band'] == x['zone'] and x['page'] in b['nothing']
+                                 and b['pages'][0] <= x['page'] <= b['pages'][1]))
+        PN_LINES.append(x)
+    if PN_LINES:
+        _by = collections.OrderedDict((g, [x for x in PN_LINES if x['group'] == g]) for g in _pagenums.GROUPS)
+        _ps = sorted({x['page'] for x in PN_LINES})
+        log.setdefault('deferred', []).append({
+            'what': f'Possible page numbers still read as text: {len(PN_LINES)} line{"" if len(PN_LINES) == 1 else "s"} on {len(_ps)} page{"" if len(_ps) == 1 else "s"}',
+            'why': '; '.join(f'{len(v)} {_pagenums.WORDS[g]}' for g, v in _by.items() if v)
+                   + '. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number',
+            'pages': _ps, 'page_numbers': True})
 
 figs = {f['obj']: f for f in digest.get('figures', [])}
 elems = {e['obj']: e for e in digest.get('elements', []) + digest.get('headings', []) + digest.get('heading_candidates', [])}
@@ -1504,6 +1525,25 @@ if arg:                                                # #125: tiny glyph images
                   'The AI marked them as decoration, which would drop characters from the text, so the executor left them as figures for a person '
                   'to give spoken text (ActualText) in review, or to mark as decoration if an item is truly an ornament.', '']
     L += [f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: AI label "{x.get("label") or "glyph"}"' for x in by_page(arg)] + ['']
+if PN_LINES:                                           # 70c B-report: every page, by group (counted once, under "Deferred by the Executor")
+    from lib import pagenums as _pagenums
+    n += 1; L += [f'### {n}. Possible page numbers still read as text ({len(PN_LINES)})', '',
+                  'These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but '
+                  'screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a '
+                  'table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was '
+                  'hidden because of this list. They are counted once for the book, under "Deferred by the Executor".', '']
+    for g in _pagenums.GROUPS:
+        xs = [x for x in PN_LINES if x['group'] == g]
+        if not xs: continue
+        L.append(f'- **{len(xs)} {_pagenums.WORDS[g]}**:')
+        L += [f'  - {pg(x["page"])}: "{x["text"]}"' + (f' (page label "{x["label"]}")' if x.get('label') and g in ('mismatch', 'probable') else '')
+              + (f', {x["edges"]}' if g == 'outside' else '')
+              + (f'; the band rule{"" if len(x["rules"]) == 1 else "s"} {", ".join(str(r_) for r_ in x["rules"])} matched nothing on this page' if x.get('rules') else '')
+              for x in xs]
+    if PN_RULES:
+        L.append('- Also counted under a band rule that matched them but left them visible: '
+                 + '; '.join(f'rule {r_} on {page_ranges(ps_)}' for r_, ps_ in sorted(PN_RULES.items())) + '.')
+    L.append('')
 tg = log.get('text_rule_guard') or []
 if tg:
     n += 1; L += [f'### {n}. Text a running-head or page-number rule matched but left visible ({len(tg)})', '',

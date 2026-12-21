@@ -295,6 +295,8 @@ EXEC_EXACT = {
 EXEC_PATTERNS = (
     # 70c A-report: a band rule's own result, anchored on its 1-based rule number (never an AI deferral's wording)
     (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) (?:left visible|hid nothing) on '), 'Page Furniture'),
+    # 70c B-report: the grouped page-number item
+    (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" matched no text on '), 'Page Furniture'),
     (re.compile(r'^text rule ".+" hid nothing on '), 'Page Furniture'),
     (re.compile(r'^running head ".+" was not hidden on '), 'Page Furniture'),

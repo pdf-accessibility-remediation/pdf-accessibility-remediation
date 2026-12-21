@@ -16,7 +16,7 @@
    "retype → P": 1,
    "tab order: /Tabs /S set on pages with annotations": 3
   },
-  "deferred": 0,
+  "deferred": 1,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0

@@ -3,6 +3,7 @@ import sys, json, re, collections, difflib
 import os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens, gaptext, spokenwords, contentops as CO  # noqa: F401  plumb_fix before pdfplumber reads a page: it patches pdfplumber
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
+from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
@@ -151,6 +152,7 @@ _TXS, _POSS = collections.defaultdict(list), {}    # #166: the same per (page, s
 _UIN, _UADD, _CMA = {}, {}, set()                  # #223: per page, the input's untagged characters, and those the run added
                                                    #   (count, opening text); the input's marked (page, MCID)s (review 02 L5)
 def _cpos(c): return (c['text'], round(float(c['x0']), 1), round(float(c['top']), 1))
+_NUMLINES = []                                     # 70c B-report: every page's lines that hold only a number, in the zones
 with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
     for i in range(len(pa.pages)):
         PA, PB = pa.pages[i], pb.pages[i]
@@ -181,6 +183,12 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
         n_off = sum(1 for c in cb if c['text'].strip() and c.get('tag') != 'Artifact'
                     and (c['x1'] <= vx0 or c['x0'] >= vx1 or c['bottom'] <= vt or c['top'] >= vb))
         if n_off: offp[i + 1] = n_off
+        _ln = []                                      # 70c B-report: this page's printed lines, for its number lines (lib/pagenums.py)
+        for c in sorted((c for c in cb if c['text'].strip()), key=lambda c: (c['top'], c['x0'])):
+            if _ln and min(_ln[-1][1], c['bottom']) - max(_ln[-1][0], c['top']) > 0.05:
+                _ln[-1][2].append(c); _ln[-1][0] = min(_ln[-1][0], c['top']); _ln[-1][1] = max(_ln[-1][1], c['bottom'])
+            else: _ln.append([c['top'], c['bottom'], [c]])
+        _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt) for l_ in _ln) if x)
         for c in cb:
             if c.get('tag') == 'Artifact': continue
             t = c['text']
@@ -1366,6 +1374,20 @@ def _spans(doc_pages):
                 seen.add(x.objgen); n += x.read_bytes().count(b'/ActualText')
     return n
 out['actual_text_spans'] = {'original': _spans(src.pages), 'result': _spans(pages)}
+# 70c B-report: lines that hold only a number where page numbers stand and are still read as text, on the final tag tree, by
+# group (lib/pagenums.py). A report only: nothing is hidden because of it. The printed labels are the input's own /PageLabels
+_CHAIN = {}
+def _chain_of(og):
+    if og not in _CHAIN:
+        n, out_c = pdf.get_object(og), []
+        for _ in range(60):
+            if not isinstance(n, pikepdf.Dictionary) or '/S' not in n: break
+            out_c.append(mapped(str(n.S).lstrip('/'))); n = n.get('/P')
+        _CHAIN[og] = out_c
+    return _CHAIN[og]
+_labels = {n_ + 1: str(p.label) for n_, p in enumerate(src.pages)} if '/PageLabels' in src.Root else None
+_pn = pagenums.find(_NUMLINES, lambda pg, sk, m: own_of((pg, m)), _chain_of, _labels)
+out['page_numbers'] = {'labels': _labels is not None, 'lines': _pn}
 out['verapdf'] = vera.finish(VERA)
 print(vera.line(out['verapdf']), file=sys.stderr)
 json.dump(out, open(B + '.verify.json', 'w'), ensure_ascii=False, indent=1)

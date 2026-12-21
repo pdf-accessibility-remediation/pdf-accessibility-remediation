@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 20, 2026, at 5:03 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 21, 2026, at 12:59 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 8.6s · reuse saved reply 1.6s · apply 9.1s · verify 15.7s · total 35.2s
+Time: intake 0.2s · audit 4.3s · reuse saved reply 1.6s · apply 5.5s · verify 14.7s · total 26.3s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.2s · audit 8.6s · reuse saved reply 1.6s · apply 9.1s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 5 (4 deferred by the AI · 0 deferred by the executor · 1 CHECK row)  
+**Needs a person:** 6 (4 deferred by the AI · 1 deferred by the executor · 1 CHECK row)  
 **AI decisions:** 33 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 checks) → 0 after (0 checks) · 0 newly failing
@@ -33,11 +33,12 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| 1 link whose only text is a web address (PDF 4) | PDF 4 | [§6](#6-links-whose-description-was-only-a-url-2) |
-| The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§9](#9-deferred-by-the-ai) |
-| Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§9](#9-deferred-by-the-ai) |
-| The contents entries are tagged as an ordinary list rather than a table of contents. The printed page number… | PDF 6 | [§9](#9-deferred-by-the-ai) |
-| Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some n… | 5 pages, PDF 8 to PDF 14 | [§9](#9-deferred-by-the-ai) |
+| 1 link whose only text is a web address (PDF 4) | PDF 4 | [§7](#7-links-whose-description-was-only-a-url-2) |
+| Possible page numbers still read as text: 2 lines on 2 pages | PDF 6, PDF 7 | [§11](#11-deferred-by-the-executor) |
+| The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§10](#10-deferred-by-the-ai) |
+| Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§10](#10-deferred-by-the-ai) |
+| The contents entries are tagged as an ordinary list rather than a table of contents. The printed page number… | PDF 6 | [§10](#10-deferred-by-the-ai) |
+| … and 1 more | | §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -70,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 14 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the Executor") |
+| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (1 more have none and need none: standard encoding, non-symbolic) |
@@ -174,7 +175,15 @@ Check each one is (or is not) a heading as decided.
 - Flattened list on PDF 43: "9.1.3. Adjectival complex sentences. An adjectival complex sentence is one whose predicate is an…" (numbered section paragraphs, not a list)
 - Flattened list on PDF 45: "10.2.2. Suppletive questions. A suppletive question is a sen-tence whose subject is an interrogative…" (numbered section paragraphs, not a list)
 
-### 5. One-item Lists Turned Into Paragraphs by Rule (15)
+### 5. Possible Page Numbers Still Read as Text (2)
+
+These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Executor".
+
+- **2 in a book with no printed page labels to compare them with**:
+  - PDF 6: "v"
+  - PDF 7: "vi"
+
+### 6. One-item Lists Turned Into Paragraphs by Rule (15)
 
 A list with one item whose label is not a list marker (the auto-tagger took a paragraph's first word or a year for a label) was made one paragraph, label and text together. Listen to a few; a real one-item list can be kept with `keep_lists`.
 
@@ -194,7 +203,7 @@ A list with one item whose label is not a list marker (the auto-tagger took a pa
 - PDF 48: label "11.2.": "11.2. Coordination. A coordination construction consists of"
 - PDF 49: label "11.3.": "11.3. Comparison. A structure of comparison consists of an"
 
-### 6. Links Whose Description Was Only a URL (2)
+### 7. Links Whose Description Was Only a URL (2)
 
 The description (what a screen reader announces) was set to the book's own sentence around the link, with the URL removed. No words were added and the visible URL is unchanged. Replace any of these with a better description if needed.
 
@@ -203,11 +212,11 @@ The description (what a screen reader announces) was set to the book's own sente
 | PDF 4 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | **still the URL: the sentence around the URL only points to it; a person must write the description** |
 | PDF 4 | http://www.hawaiiopen.org | Please visit for more Open Access works from University of Hawai‘i Press. |
 
-### 7. Structure Left for a Person
+### 8. Structure Left for a Person
 
 - PDF 4: a link's description is only its URL (https://creativecommons.org/licenses/by-nc-sa/4.0/)
 
-### 8. veraPDF (WCAG 2.2 machine profile), Before and After
+### 9. veraPDF (WCAG 2.2 machine profile), Before and After
 
 veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Counts are failed checks; pages are from the first checks veraPDF lists for each rule, so a rule may fail on more pages. Rules that only PDF/UA requires are listed apart and do not count. "Who fixes" is who can act on the rule: the pipeline by itself, the AI through the work order, or only a person. **Newly failing** means this run broke something the original passed. Before: 4 rules failing (the AI can act on 1, the pipeline on 3, only a person on 0). After: 0.
 
@@ -218,7 +227,7 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 | ISO 14289-1 6.2-1 | 1.3.1 | The document catalog dictionary shall include a MarkInfo dictionary containing an entry, Marked, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 | ISO 14289-1 7.1-10 | 2.4.2 | The document catalog dictionary shall include a ViewerPreferences dictionary containing a DisplayDocTitle key, whose value shall be true | the pipeline (1 changed) | 1 | 0 | fixed | page: not on this tag |
 
-### 9. Deferred by the AI
+### 10. Deferred by the AI
 
 - **The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread words, for example in chapter openings and sentence examples.**: The text cannot be corrected without changing the printed words. The pages need a fresh OCR pass or a corrected text layer. [PDF 9–49]
 - **Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or with the title words, and the title for some chapters (for example PARTS OF SPEECH, NONVERBAL SENTENCES) is read pages after the page where the chapter starts.**: The reading order of chapter openings needs a person to check the pages and correct it. [PDF 15, PDF 17, PDF 18, PDF 19, PDF 31, PDF 32, PDF 33, PDF 34, PDF 35, PDF 42, PDF 43, PDF 44, PDF 45, PDF 47, PDF 49]
@@ -226,6 +235,10 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 - **Chapters 1 and 2 (Introduction and Phonology) have no CHAPTER number line, unlike the other chapters. Some numbered examples and section paragraphs are tagged as list items of varying lengths.**: A person should check heading consistency and the structure of the numbered examples. [PDF 8, PDF 9, PDF 11, PDF 12, PDF 14]
 
 Reviewer note from the AI: The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step.
+
+### 11. Deferred by the Executor
+
+- Possible page numbers still read as text: 2 lines on 2 pages: 2 in a book with no printed page labels to compare them with. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
 
 ## What Was Changed
 

@@ -381,6 +381,18 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
 
   review.md's "Hidden from Screen Readers" section lists every rule with its result. A rule that hid lines on most pages still names its left-visible pages. An older run's record has no such result: its rules read "Asked; the result isn't recorded in this older run". The AI's own deferrals are unchanged by any of this. `any`-band rules keep their earlier reporting.
 
+### Possible page numbers still read as text
+
+After the run, verify.py reads the finished PDF for lines that hold only a number (arabic, or roman) where page numbers stand and are still read as text (`lib/pagenums.py`, #227, 70c). A line counts in the band rules' page-number band (the top 70 pt, the bottom 60 pt, by the glyph top), and just outside it only when number lines stand at the same height, within 1 pt, on 3 or more other pages. Each is put in the first group that applies, judged on the final tag tree:
+- inside the contents, the index or another structure (a list, a table, a note, a link);
+- an unclear numeral (a roman numeral in mixed letter case, "Xl");
+- just outside the page-number zone, with both glyph edges;
+- in a book with no printed page labels (`/PageLabels`) to compare it with;
+- different from the page's printed label;
+- equal to the page's printed label: probably a page number.
+
+A line whose characters mix digits and letters (an OCR misreading such as "I34") is no bare number and isn't listed. Nothing is hidden because of this report: a chapter number, a catalogue number or a table value can look the same. review.md lists every page by group under "Possible Page Numbers Still Read as Text", and the book gets one counted executor item, "Possible page numbers still read as text: N lines on M pages", whatever the count. A line a band rule already counts as left visible stays that rule's item (named in the list, not counted twice), and a band rule that matched nothing on a listed page is named beside it.
+
 ### Lists
 
 A one-item list whose label is not a list marker becomes one paragraph: auto-taggers sometimes take a paragraph's first word ("as", "at", a year) for a list label. A marker is a bullet on its own, or a number, letter or roman numeral followed by "." or ")", or in parentheses (`lib/listrule.py`).
