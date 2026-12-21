@@ -29,6 +29,13 @@ def test_a_different_input_changes_the_user_hash(book, tmp_path):
     assert dry(A, tmp_path / 'a')[0]['user_sha256'] != dry(B, tmp_path / 'bb')[0]['user_sha256']
 
 
+def test_a_missing_prompt_is_named_as_asked(book, tmp_path):
+    """133r L3: decide.py's "prompt not found" names the file it was given, not the default."""
+    A = small_audit(book, tmp_path, 12); R = tmp_path / 'r'; R.mkdir(); gone = tmp_path / 'workorder_v99.md'
+    r = decide(A, R, '--dry-run', '--prompt', str(gone), DECIDE_SWEEP=R / 'sweep.json')
+    assert r.returncode != 0 and f'prompt not found: {gone}' in r.stdout + r.stderr and 'workorder_v17.md' not in r.stdout + r.stderr
+
+
 def test_run_api_refuses_a_prompt_that_is_not_a_work_order_prompt(tmp_path):
     pdf = tmp_path / 'x.pdf'; pdf.write_bytes(b'%PDF-1.4 x'); bad = tmp_path / 'notes.md'; bad.write_text('x')
     for p in (str(bad), str(tmp_path / 'workorder_v99.md')):
@@ -43,7 +50,8 @@ def test_batch_prompts_tsv_is_checked_before_any_estimate(tmp_path):
     pdf = tmp_path / 'b.pdf'; pdf.write_bytes(b'%PDF-1.4 x'); lst = tmp_path / 'books.txt'
     lst.write_text(f'b-v17-1 {pdf}\nb-v18-1 {pdf}\n')
     for body, words in (('b-v17-1\tworkorder_v17.md\nnobody\tworkorder_v18.md\n', "no book named 'nobody'"),
-                        ('b-v17-1\tworkorder_v17.md\nb-v18-1\tnotes.md\n', "not a work-order prompt file: 'notes.md'")):
+                        ('b-v17-1\tworkorder_v17.md\nb-v18-1\tnotes.md\n', "not a work-order prompt file: 'notes.md'"),
+                        ('b-v17-1\tworkorder_v17.md\n', '1 run of this batch not listed: b-v18-1')):     # 133r L4
         (B / 'prompts.tsv').write_text(body)
         r = subprocess.run(['bash', 'batch_api.sh', 'px', str(lst)], cwd=HERE, env=env(AUTO=1, RUNS_DIR=runs), capture_output=True, text=True, timeout=120)
         out = r.stdout + r.stderr

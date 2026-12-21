@@ -34,6 +34,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from review import core, sessions, server  # noqa: E402
 
+RECORD_UNREADABLE = ("This book's run record can't be read now: it is missing or damaged. Nothing was changed. Whoever looks after the app "
+                     'can restore it; then run the same step again.')
+
 def finished(R, a):
     """A finished run: --pin, --sessions, --reopen, --apply."""
     S = sessions
@@ -72,8 +75,12 @@ def finished(R, a):
         why = S.history_blocked(R, rec)                     # 81a L2: before any promotion is completed, any pin or any lock: nothing written
         if why: raise S.Refused(why + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
         with S.Lock(R, 'reopen' if a.reopen else 'apply'):
-            rec = core.load(os.path.join(R, 'record.json')) or rec      # 85a N1: asked again under the lock, so a record cut between the
-            why = S.history_blocked(R, rec)                             #   first check and the lock still refuses before anything is written
+            try: rec_ = core.load(os.path.join(R, 'record.json'))      # 85a N1: asked again under the lock, so a record cut between the
+            except (OSError, ValueError): rec_ = None                   #   first check and the lock still refuses before anything is written;
+            if not isinstance(rec_, dict):                              #   133r L1: the run's own record gone or unreadable is refused too
+                raise S.Refused(RECORD_UNREADABLE + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
+            rec = rec_
+            why = S.history_blocked(R, rec)
             if why: raise S.Refused(why + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
             saved = False
             if os.path.exists(S.P(R)['promoting']):

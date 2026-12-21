@@ -466,6 +466,26 @@ def test_a_record_cut_between_the_check_and_the_lock_is_refused_under_the_lock(o
     assert len(calls) >= 2 and "can't be read" in str(e.value.code) and 'waits until' in str(e.value.code)
     assert os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json')) and snap(b.R) == after['snap'] and 'completing' not in capsys.readouterr().out
 
+@pytest.mark.parametrize('how', ['gone', 'cut'])
+def test_a_run_record_lost_between_the_check_and_the_lock_is_refused_under_the_lock(older_run, monkeypatch, capsys, how):
+    """133r L1: the run's own record.json removed, or cut to invalid JSON, just after the first check: under the lock the step refuses in plain
+    words, the waiting save keeps its marker, nothing is written, and the old record is never used in its place."""
+    import review_workorder as RW
+    b = older_run('word-same'); pending(b.R, 'save old'); real = S.history_blocked; calls = []; after = {}
+    rp = os.path.join(b.R, 'record.json')
+    def first_clean(R, rec):
+        calls.append(1)
+        if len(calls) == 1:
+            if how == 'gone': os.remove(rp)
+            else: open(rp, 'w', encoding='utf-8').write('{"glance": ')
+            after['snap'] = snap(b.R); return None
+        return real(R, rec)
+    monkeypatch.setattr(S, 'history_blocked', first_clean); monkeypatch.setattr(sys, 'argv', ['review_workorder.py', b.R, '--apply'])
+    with pytest.raises(SystemExit) as e: RW.main()
+    assert "run record can't be read now" in str(e.value.code) and 'waits until' in str(e.value.code), e.value.code
+    assert len(calls) == 1 and os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json')) and snap(b.R) == after['snap']
+    assert 'completing' not in capsys.readouterr().out
+
 def test_healthy_legacy_and_partial_runs_still_start(results, setup):
     """The same door stays open: a healthy run, a run reviewed before sessions were kept (with a pin first when it has no basis), and a partly lost run
     from a session that is there."""

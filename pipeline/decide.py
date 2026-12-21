@@ -128,7 +128,9 @@ CARRY = ('sections', 'links')                     # --no-model: the parent run's
 args = ap.parse_args()
 os.makedirs(args.run_dir, exist_ok=True)
 digest = json.load(open(os.path.join(args.audit_dir, 'digest.json'), encoding='utf-8'))
-if not os.path.isfile(args.prompt): sys.exit(f'prompt not found: {PROMPT_NAME} must be in pipeline/prompts/ or in prompts/ next to pipeline')
+if not os.path.isfile(args.prompt):                                 # 133r L3: the file asked for, not always the default
+    sys.exit(f'prompt not found: {PROMPT_NAME} must be in pipeline/prompts/ or in prompts/ next to pipeline' if args.prompt == DEFAULT_PROMPT
+             else f'prompt not found: {args.prompt}')
 prompt = open(args.prompt, encoding='utf-8').read()
 run = {'started': datetime.datetime.now().isoformat(timespec='seconds'), 'source': digest['source'],
        'prompt_file': os.path.basename(args.prompt), 'prompt_sha256': hashlib.sha256(prompt.encode()).hexdigest()[:16],

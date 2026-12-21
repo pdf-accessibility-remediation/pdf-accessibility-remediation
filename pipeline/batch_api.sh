@@ -33,7 +33,8 @@
 #                    at intake's CJK stop REOCR=1, the pages read again (#227) or the pages kept (review 08 C6); a book not listed uses OCR_LANG
 #   prompts.tsv      in the batch folder, <short name> <TAB> <prompt file> per line (#227, 130b's paired test): that run's own work-order
 #                    prompt (a bare name is taken from prompts/), passed to run_api.sh as WORKORDER_PROMPT; one batch, one
-#                    BATCH_MAX_USD across every run. Checked before any estimate: an unknown name or file stops the batch
+#                    BATCH_MAX_USD across every run. Checked before any estimate: an unknown name or file, or a run of the batch
+#                    the file does not list, stops the batch
 #   ASK_LANG=1       passed to run_api.sh: a book with pages to OCR and no OCR language stops before intake, and is
 #                    listed as needing a language (run_api.sh exit 4)
 #   FROM=<label>     no AI requests: reuse each book's Claude reply saved in an earlier record.json, from the batch
@@ -340,12 +341,14 @@ FROM=${FROM:-}; KEEP=${KEEP:-}; export B LABEL STEP FROM KEEP
 if [[ -f $B/prompts.tsv ]]; then                  # #227 (130b): checked before any estimate or request; nothing runs on a mismatch
   python3 - "$B/books.tsv" "$B/prompts.tsv" "$(cd .. && pwd)/prompts" <<'PY' || exit 1
 import sys, os, re
-names = {l.split('\t')[0] for l in open(sys.argv[1], encoding='utf-8') if l.strip()}; bad = []
+names = [l.split('\t')[0] for l in open(sys.argv[1], encoding='utf-8') if l.strip()]; bad = []; listed = set()
 for i, l in enumerate(open(sys.argv[2], encoding='utf-8'), 1):
     if not l.strip(): continue
-    n, _, pf = l.rstrip('\n').partition('\t'); full = pf if '/' in pf else os.path.join(sys.argv[3], pf)
+    n, _, pf = l.rstrip('\n').partition('\t'); full = pf if '/' in pf else os.path.join(sys.argv[3], pf); listed.add(n)
     if n not in names: bad.append(f'line {i}: no book named {n!r} in this batch')
     if not re.fullmatch(r'workorder_v\d+\.md', os.path.basename(pf)) or not os.path.isfile(full): bad.append(f'line {i}: not a work-order prompt file: {pf!r}')
+missing = [n for n in names if n not in listed]       # 133r L4: with prompts.tsv, every run names its prompt; none takes a default unseen
+if missing: bad.append(f'{len(missing)} run{"" if len(missing) == 1 else "s"} of this batch not listed: ' + ', '.join(missing[:8]) + (', …' if len(missing) > 8 else ''))
 if bad: sys.exit('stopped: prompts.tsv: ' + '; '.join(bad))
 print(f'  prompts.tsv: {sum(1 for l in open(sys.argv[2]) if l.strip())} runs with their own work-order prompt')
 PY
