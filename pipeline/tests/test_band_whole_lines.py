@@ -1,0 +1,195 @@
+"""70c A-executor (64c section 2, 69a section 3): a band line is hidden whole or not at all, planned before any page changes.
+A line split across tags is closed (its lowest element that holds exactly the line's runs, whitespace runs proven on the line
+by their glyphs, becomes the one target) only when every check holds; otherwise the whole line stays readable and is counted.
+Synthetic pages (tests/test_band_rules.py's builder); the finished PDF is read back for the five invariants of 69a section 3.
+
+    python -m pytest tests/test_band_whole_lines.py -q
+"""
+import os, sys
+import pikepdf, pdfplumber
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from test_band_rules import book, apply, artifacts, BODY  # noqa: E402
+
+FOOT = {'label': 'running foot', 'regex': r'\d+ APPENDIX I', 'band': 'bottom', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Footer'}
+HEAD = {'label': 'running head', 'regex': r'Introduction \d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'}
+
+
+def appendix(tmp_path, name, styl=None, p=None, extra_next_line=False, p_next_line=False, rolemap=None):
+    """buddhist PDF 185's shape: a P holding a StyleSpan (MCID 0, "162 APPENDIX") and, directly, MCID 1 ("I") on one line.
+    extra_next_line: the StyleSpan also holds a run on another line; p_next_line: the P does."""
+    runs = [(0, '162 APPENDIX', 72, 30, None), (1, 'I', 160, 30, None), BODY]
+    span_kids, p_kids = [0], [1]
+    if extra_next_line: runs.append((2, 'Next line words', 72, 300, None)); span_kids = [0, 2]
+    if p_next_line: runs.append((2, 'Next line words', 72, 300, None)); p_kids = [1, 2]
+    span = ('el', ('StyleSpan', 1, span_kids, styl or {}))
+    tree = [('P', 1, [span, *p_kids], p or {}), ('P', 1, [9])]
+    return book(str(tmp_path / f'{name}.pdf'), [runs], tree, rolemap=rolemap or {'StyleSpan': 'Span'})
+
+
+def check_whole(out, src, body_text='Body text of the page.'):
+    """69a's invariants on the finished PDF: every glyph of the line is an artifact, the element is gone from its parent and
+    from the ParentTree, the body is untouched, the page's text is unchanged."""
+    with pdfplumber.open(out) as p, pdfplumber.open(src) as q:
+        cs = p.pages[0].chars
+        assert ''.join(c['text'] for c in cs) == ''.join(c['text'] for c in q.pages[0].chars)       # the text is the same
+        line = [c for c in cs if c['top'] > 700 or c['top'] < 70]
+        assert line and all(c.get('tag') == 'Artifact' for c in line if c['text'].strip())
+        assert ''.join(c['text'] for c in cs if c.get('mcid') is not None) == body_text
+    with pikepdf.open(out) as pdf:
+        doc = pdf.Root.StructTreeRoot.K[0]
+        assert [str(k.S) for k in doc.K] == ['/P'] and list(doc.K[0].K) == [9]        # only the body's P is left, unchanged
+        arr = pdf.Root.StructTreeRoot.ParentTree.Nums[1]
+        assert [i for i, x in enumerate(arr) if isinstance(x, pikepdf.Dictionary)] == [9]   # no index entry points at the gone tags
+
+
+def test_a_foot_split_into_a_styled_span_and_a_letter_is_hidden_whole(tmp_path, monkeypatch):
+    src = appendix(tmp_path, 'a')
+    log, out = apply(tmp_path, src, [FOOT], monkeypatch)
+    check_whole(out, src)
+    assert log['band_lines_closed'] == [{'page': 1, 'rules': [1], 'text': '162 APPENDIX I', 'element': 'P', 'runs': 2}]
+    b, = log['band_rules']
+    assert b['hidden'] == {'1': 1} and not b['left'] and not [d for d in log['deferred'] if '(rule 1)' in d['what']]
+
+
+def test_a_head_whose_tag_holds_a_space_run_is_hidden_whole(tmp_path, monkeypatch):
+    """translation's shape: a role-mapped /RHR (to P) with three runs, the words, one space (/Lang only) and the number."""
+    runs = [(0, 'Introduction', 72, 760, None), (1, ' ', 140, 760, {'Lang': 'en'}), (2, '3', 146, 760, None), BODY]
+    src = book(str(tmp_path / 'b.pdf'), [runs], [('RHR', 1, [0, 1, 2]), ('P', 1, [9])], rolemap={'RHR': 'P'})
+    log, out = apply(tmp_path, src, [HEAD], monkeypatch)
+    check_whole(out, src)
+    assert log['band_rules'][0]['hidden'] == {'1': 1}
+
+
+def test_a_styled_span_with_a_run_on_the_next_line_is_refused_whole_and_counted(tmp_path, monkeypatch):
+    src = appendix(tmp_path, 'c', extra_next_line=True)
+    log, out = apply(tmp_path, src, [FOOT], monkeypatch)
+    assert artifacts(out) == 0 and not log.get('band_lines_closed')                    # never half hidden
+    b, = log['band_rules']
+    assert len(b['left']) == 1 and 'also holds text off the line' in b['left'][0]['why']
+    assert [d['rule'] for d in log['deferred'] if 'left visible' in d['what']] == [1]
+
+
+def test_a_half_target_is_closed_to_the_whole_foot(tmp_path, monkeypatch):
+    """buddhist's own path: the single-run pass takes "162 APPENDIX" (the StyleSpan), the line pass can't take the P; the
+    plan closes the line to the P, so no half is ever hidden."""
+    src = appendix(tmp_path, 'h')
+    log, out = apply(tmp_path, src, [dict(FOOT, regex=r'\d+ APPENDIX( I)?')], monkeypatch)
+    check_whole(out, src)
+    assert [x['element'] for x in log['band_lines_closed']] == ['P']
+
+
+def test_a_head_with_a_number_rule_and_a_words_rule_is_closed_under_both(tmp_path, monkeypatch):
+    """teika's shape: a publisher's running-head tag (role-mapped to P) holding a Span with the number and the words directly.
+    The number rule takes the Span; the words rule can't take a tag that holds the number too. The line is closed, and each
+    run is hidden under the rule that matched it."""
+    runs = [(0, '216', 72, 760, None), (1, ' Notes to Pages 15-23', 92, 760, None), BODY]
+    src = book(str(tmp_path / 'k.pdf'), [runs], [('RHV', 1, [('el', ('Span', 1, [0], {})), 1]), ('P', 1, [9])], rolemap={'RHV': 'P'})
+    rules = [dict(HEAD, label='running head, Notes', regex=r'(\d+ )?Notes to Pages \d+[–-]\d+( \d+)?'),
+             dict(HEAD, label='page number', regex=r'\d+')]
+    log, out = apply(tmp_path, src, rules, monkeypatch)
+    check_whole(out, src)
+    assert [(x['rules'], x['element'], x['runs']) for x in log['band_lines_closed']] == [([1, 2], 'P', 2)]
+    assert [b['hidden'] for b in log['band_rules']] == [{'1': 1}, {'1': 1}] and not [d for d in log['deferred'] if '(rule' in d['what']]
+    assert sorted(x for x in log['applied'] if x.startswith('artifact')) == ['artifact: "page number"', 'artifact: "running head, Notes"']
+
+
+def test_a_withdrawn_number_is_noted_and_the_line_counted_once(tmp_path, monkeypatch):
+    """The same two rules, with the running-head tag also holding a run on another line: no closure, the number's target is
+    withdrawn (all or none), and the line is counted once, under the words rule that could not hide its part."""
+    runs = [(0, '216', 72, 760, None), (1, ' Notes to Pages 15-23', 92, 760, None), (2, 'Next line words', 72, 300, None),
+            (3, 'Note text in the band', 72, 735, None), BODY]
+    src = book(str(tmp_path / 'm.pdf'), [runs], [('RHV', 1, [('el', ('Span', 1, [0], {})), 1, 2]), ('P', 1, [3]), ('P', 1, [9])], rolemap={'RHV': 'P'})
+    rules = [dict(HEAD, label='running head, Notes', regex=r'Notes to Pages \d+[–-]\d+'), dict(HEAD, label='page number', regex=r'\d+')]
+    log, out = apply(tmp_path, src, rules, monkeypatch)
+    b1, b2 = log['band_rules']
+    assert artifacts(out) == 0 and not log.get('band_lines_closed')
+    assert len(b1['left']) == 1 and b2['part'] == [{'page': 1, 'state': 'withdrawn', 'rules': [1]}] and not b2['left'], (b1, b2)
+    assert [d['rule'] for d in log['deferred'] if '(rule' in d['what']] == [1]
+
+
+def test_a_half_target_that_cant_be_closed_is_withdrawn(tmp_path, monkeypatch):
+    """All or none: the same, with the P also holding a run on another line: the StyleSpan's half target is withdrawn."""
+    src = appendix(tmp_path, 'i', p_next_line=True)
+    log, out = apply(tmp_path, src, [dict(FOOT, regex=r'\d+ APPENDIX( I)?')], monkeypatch)
+    assert artifacts(out) == 0
+    b, = log['band_rules']
+    assert any('whole line stays visible' in x['why'] for x in b['left']), b['left']
+
+
+def test_closure_refuses_alternate_text_and_structure(tmp_path, monkeypatch):
+    for name, kw, why in (('d1', {'styl': {'ActualText': '162 Appendix one'}}, 'spoken or alternate text'),
+                          ('d2', {'p': {'Alt': 'foot'}}, 'spoken or alternate text'),
+                          ('d3', {'rolemap': {'StyleSpan': 'Link'}}, 'not plain text'),
+                          ('d4', {'rolemap': {'StyleSpan': 'TOCI'}}, 'not plain text')):
+        src = appendix(tmp_path, name, **kw)
+        log, out = apply(tmp_path, src, [FOOT], monkeypatch, name=name + '-out')
+        assert artifacts(out) == 0, name
+        b, = log['band_rules']
+        assert len(b['left']) == 1 and why in b['left'][0]['why'], (name, b['left'])
+
+
+def with_ids(src, tmp_path, name, fn=None):
+    """The fixture with an IDTree naming every tag that has an /ID (as InDesign writes one for every tag); fn(pdf, doc) may
+    add a reference to the foot's P."""
+    out = str(tmp_path / f'{name}-ids.pdf')
+    with pikepdf.open(src) as pdf:
+        st = pdf.Root.StructTreeRoot; doc = st.K[0]; found = []
+        def walk(n):
+            for k in n.K:
+                if isinstance(k, pikepdf.Dictionary) and '/S' in k:
+                    if '/ID' in k: found.append(k)
+                    walk(k)
+        walk(doc)
+        st.IDTree = pikepdf.Dictionary(Names=pikepdf.Array([x for e in sorted(found, key=lambda e: bytes(e.ID)) for x in (e.ID, e)]))
+        if fn: fn(pdf, doc)
+        pdf.save(out)
+    return out
+
+
+def test_tags_with_ids_are_closed_and_leave_the_idtree(tmp_path, monkeypatch):
+    """buddhist's tags all carry an /ID in the IDTree: an /ID alone is no reference. The line is closed, and the IDTree no longer
+    names the gone tags (the index cleanup at the end of the run)."""
+    def indirect_kids(pdf, doc): doc.K = pdf.make_indirect(doc.K); doc.K[0].K = pdf.make_indirect(doc.K[0].K)
+    for name, fn in (('n', None), ('n2', indirect_kids)):      # n2: children held as their own array objects are no reference
+        src = with_ids(appendix(tmp_path, name, styl={'ID': 'span-1'}, p={'ID': 'p-1'}), tmp_path, name, fn)
+        log, out = apply(tmp_path, src, [FOOT], monkeypatch, name=name + '-out')
+        check_whole(out, src)
+        with pikepdf.open(out) as pdf:
+            nm = pdf.Root.StructTreeRoot.IDTree.get('/Names') or []
+            assert not {bytes(nm[j]) for j in range(0, len(nm), 2)} & {b'span-1', b'p-1'}, name
+
+
+def test_a_tag_named_as_a_header_or_pointed_to_is_refused(tmp_path, monkeypatch):
+    def headers(pdf, doc): doc.K[1].A = pikepdf.Dictionary(O=pikepdf.Name.Table, Headers=pikepdf.Array([pikepdf.String('p-1')]))
+    def ref(pdf, doc): doc.K[1].Ref = pikepdf.Array([doc.K[0]])
+    for name, fn, why in (('o1', headers, 'a table names its tag as a header'), ('o2', ref, 'another part of the PDF points to its tag')):
+        src = with_ids(appendix(tmp_path, name, p={'ID': 'p-1'}), tmp_path, name, fn)
+        log, out = apply(tmp_path, src, [FOOT], monkeypatch, name=name + '-out')
+        assert artifacts(out) == 0, name
+        assert why in log['band_rules'][0]['left'][0]['why'], (name, log['band_rules'][0]['left'])
+
+
+def test_a_space_run_with_its_own_spoken_text_is_refused(tmp_path, monkeypatch):
+    runs = [(0, 'Introduction', 72, 760, None), (1, ' ', 140, 760, {'ActualText': 'and'}), (2, '3', 146, 760, None), BODY]
+    src = book(str(tmp_path / 'e.pdf'), [runs], [('RHR', 1, [0, 1, 2]), ('P', 1, [9])], rolemap={'RHR': 'P'})
+    log, out = apply(tmp_path, src, [HEAD], monkeypatch)
+    assert artifacts(out) == 0
+    assert 'its own spoken or alternate text' in log['band_rules'][0]['left'][0]['why']
+
+
+def test_a_tag_that_holds_a_number_and_body_words_is_a_body_line(tmp_path, monkeypatch):
+    """A page-number rule meets "12" whose tag also holds the body words beside it on the line: never hidden, listed with the
+    line guard's, not counted."""
+    src = book(str(tmp_path / 'f.pdf'), [[(0, '12', 72, 760, None), (1, 'Body words beside it', 120, 760, None), BODY]],
+               [('P', 1, [0, 1]), ('P', 1, [9])])
+    log, out = apply(tmp_path, src, [{'label': 'page numbers', 'regex': r'\d+', 'band': 'top', 'pages': [1, 1]}], monkeypatch)
+    assert artifacts(out) == 0 and [g['index'] for g in log['text_rule_guard']] == [1]
+    assert not [d for d in log['deferred'] if '(rule 1)' in d['what']]
+
+
+def test_a_whole_line_head_still_hides_as_before(tmp_path, monkeypatch):
+    """Existing forms keep working: one run, and a head split into runs of one tag (survey 5)."""
+    src = book(str(tmp_path / 'g.pdf'), [[(0, 'Introduction', 72, 760, None), (1, '3', 146, 760, None), BODY]], [('P', 1, [0, 1]), ('P', 1, [9])])
+    log, out = apply(tmp_path, src, [HEAD], monkeypatch)
+    check_whole(out, src)
+    assert not log.get('band_lines_closed')                                              # the existing path, no closure needed

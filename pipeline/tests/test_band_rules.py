@@ -161,11 +161,9 @@ def test_a_line_two_rules_share_is_counted_once_under_the_rule_that_was_refused(
         src = book(str(tmp_path / f'{name}.pdf'), [runs], [('RHV', 1, [('el', ('Span', 1, [0], {})), 1]), ('P', 1, [2]), ('P', 1, [9])], rolemap={'RHV': 'P'})
         rules = [dict(HEAD, label='running head, Notes', regex=words, pages=[1, 1]), dict(HEAD, label='page number', regex=r'\d+', pages=[1, 1])]
         log, out = apply(tmp_path, src, rules, monkeypatch, name=name + '-out')
-        b1, b2 = log['band_rules']
-        assert len(b1['left']) == 1 and b1['left'][0]['why'].startswith('half hidden: '), (name, b1)   # split, or its tag holds the number
-        assert b2['part'] == [{'page': 1, 'state': 'hidden', 'rules': [1]}] and not b2['left'] and not b2['hidden'], (name, b2)
-        assert [d['rule'] for d in log['deferred'] if '(rule' in d['what']] == [1], name
-        assert artifacts(out) == 1, name                                                   # the number, as before
+        b1, b2 = log['band_rules']                    # 70c A-executor: the line is now closed whole (test_band_whole_lines.py)
+        assert b1['hidden'] == b2['hidden'] == {'1': 1} and not b1['left'] and not b2['part'], (name, b1, b2)
+        assert not [d for d in log['deferred'] if '(rule' in d['what']] and artifacts(out) == 2, name
 
 
 def test_a_genuine_orphan_under_a_rule_for_tags_is_counted(tmp_path, monkeypatch):

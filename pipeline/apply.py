@@ -594,6 +594,187 @@ def band_lines_of(pno):
             x['text_chars'] = x['chars'] + [c for c in sp if x0 < c['x0'] < x1 and (c.get('tag') == 'Artifact') == art_
                                              and min(x['bot'], c['bottom']) - max(x['top'], c['top']) > 0.05]
     return vis, art
+CLOSE_TYPES = {'P', 'Span', 'NonStruct', 'Private'}       # 70c A-executor: an element closure may take, and its descendants' types
+CLOSE_NO = {'TOC', 'TOCI', 'L', 'LI', 'Lbl', 'LBody', 'Table', 'TR', 'TD', 'TH', 'THead', 'TBody', 'TFoot', 'Note', 'Link', 'Reference',
+            'BibEntry', 'Annot', 'Form', 'Figure', 'Caption', 'Index', 'Quote', 'BlockQuote', 'Code', 'Formula'}   # never above or inside it
+WITHDRAWN = 'part of the line is in another tag, so the whole line stays visible'   # a target given up, all or none
+_MARK_ALT = {}
+def marked_alt(pno):
+    """MCIDs of page pno's own content whose marks carry /ActualText, /Alt or /E (a named property list too)."""
+    if pno not in _MARK_ALT:
+        res = _inherited(pages[pno - 1], '/Resources') or {}; props = res.get('/Properties') or {}; out = set()
+        for ins in pikepdf.parse_content_stream(pages[pno - 1]):
+            if str(ins.operator) != 'BDC' or len(ins.operands) != 2: continue
+            m = tagfix.bdc_mcid(ins.operands, res); d = ins.operands[1]
+            if isinstance(d, pikepdf.Name): d = props.get(d)
+            if m is not None and isinstance(d, pikepdf.Dictionary) and any(k in d for k in ('/ActualText', '/Alt', '/E')): out.add(m)
+        _MARK_ALT[pno] = out
+    return _MARK_ALT[pno]
+def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded):
+    """70c A-executor (64c section 2, 69a section 3): every band line hidden whole or not at all, planned before any page changes.
+    For each line in a top or bottom band that a band rule targets in part, or that one matched whole but left split across
+    tags, the line is closed: the lowest element whose descendant runs are exactly that line's runs (its visible runs and the
+    whitespace runs whose glyphs stand on it) becomes the one target, when every check holds:
+      - every run lies in the page's own content (no form), owned by one element forward, and by the same one in the ParentTree;
+      - nothing on the line is untagged;
+      - the element and its descendants are of CLOSE_TYPES (role map resolved), nothing above or inside is of CLOSE_NO;
+      - no /Alt, /ActualText or /E on it, above it, inside it, or in any run's marks; no object reference inside;
+      - nothing but its parent, the ParentTree and the IDTree points to it or into it (no outline item, /Ref or annotation),
+        and no /Headers list names its /ID (an /ID alone is no reference: fix_index drops its IDTree entry with the tag).
+    Otherwise every target on the line is withdrawn (the whole line stays readable) and the line is left visible with the
+    reason, counted. A line whose every run is a target, but part of whose text no band rule matched (a tag that holds a
+    page number and the body words beside it), is a body line: its targets are withdrawn and it is listed with the line
+    guard's, not counted. No new reach: only lines a band rule already matched. Returns nothing; changes targets."""
+    band_rules = [(ri, r) for ri, r in enumerate(spec.get('text_rules', [])) if r.get('band') in ('top', 'bottom')]
+    if not band_rules: return
+    rule_pages = collections.defaultdict(list)
+    for ri, r in band_rules:
+        for pno in range(r['pages'][0], r['pages'][1] + 1): rule_pages[pno].append((ri, r))
+    split_runs = collections.defaultdict(set)              # page -> runs a band rule matched whole but left split across tags
+    for (ri, k), w in why_left.items():
+        if w == 'the line is split across tags that also hold other runs': split_runs[k[0]].add((ri, k))
+    pages_ = sorted({k[0] for k in target_rule} | set(split_runs))
+    se = set()                                             # objgens any outline item points at
+    def walk_ol(it, d=0):
+        while isinstance(it, pikepdf.Dictionary) and d < 10000:
+            if isinstance(it.get('/SE'), pikepdf.Dictionary): se.add(it.SE.objgen)
+            if '/First' in it: walk_ol(it.First, d + 1)
+            it = it.get('/Next'); d += 1
+    ol = pdf.Root.get('/Outlines')
+    if isinstance(ol, pikepdf.Dictionary) and '/First' in ol: walk_ol(ol.First)
+    other_ = []
+    def others():
+        """(objgens of tags something points at other than a parent's /K, a child's /P, the ParentTree and the IDTree;
+        the IDs any /Headers list names). One pass over the file, made only when a line gets this far."""
+        if other_: return other_[0]
+        def is_se(d): return isinstance(d, pikepdf.Dictionary) and '/S' in d and '/P' in d
+        skip = set()
+        def tree(node, nums):
+            if node.is_indirect: skip.add(node.objgen)
+            if nums and '/Nums' in node:
+                a = node.Nums
+                for j in range(1, len(a), 2):
+                    if isinstance(a[j], pikepdf.Array) and a[j].is_indirect: skip.add(a[j].objgen)
+            for k in node.get('/Kids') or []: tree(k, nums)
+        if '/ParentTree' in st: tree(st.ParentTree, True)
+        if '/IDTree' in st: tree(st.IDTree, False)
+        def children_array(a):                             # a tag's children held as their own array object (its kids, in order)
+            ds = [x for x in a if isinstance(x, pikepdf.Dictionary)]
+            p = ds[0].get('/P') if ds and is_se(ds[0]) else None
+            return isinstance(p, pikepdf.Dictionary) and [x.objgen for x in kids(p) if isinstance(x, pikepdf.Dictionary)] == [x.objgen for x in ds]
+        refd, heads = set(), set()
+        def scan(o, root, se_):
+            for k, v in (o.items() if isinstance(o, pikepdf.Dictionary) else ((None, v) for v in o)):
+                if k == '/P' or (k == '/K' and (se_ or root)) or (root and k in ('/ParentTree', '/IDTree')): continue
+                if k == '/Headers' and isinstance(v, pikepdf.Array): heads.update(bytes(x) for x in v if isinstance(x, pikepdf.String))
+                if isinstance(v, (pikepdf.Dictionary, pikepdf.Array)):
+                    if v.is_indirect: refd.add(v.objgen)
+                    else: scan(v, False, False)
+        for o in pdf.objects:
+            if isinstance(o, pikepdf.Array) and children_array(o): continue
+            if isinstance(o, (pikepdf.Dictionary, pikepdf.Array)) and o.objgen not in skip: scan(o, o.objgen == st.objgen, is_se(o))
+        other_.append((refd, heads)); return other_[0]
+    def parent(n): return (by_obj.get(n.objgen) or (None, None, None))[1]
+    def chain_up(n):
+        out = []
+        for _ in range(200):
+            p = parent(n)
+            if p is None or not is_elem(p) or p.objgen == st.objgen: break
+            out.append(p); n = p
+        return out
+    def subtree(n, acc=None, d=0):
+        acc = [] if acc is None else acc
+        acc.append(n)
+        for k in kids(n):
+            if is_elem(k) and d < 50: subtree(k, acc, d + 1)
+        return acc
+    def close(pno, L, rules_on_line):
+        """The element that holds exactly this line, or why there is none."""
+        top, bot = L['top'], L['bot']
+        if L['untagged']: return None, 'part of the line is in no tag'
+        runs = set(L['keys'])
+        ws = collections.defaultdict(list)                 # whitespace-only runs, proven on the line by their glyphs
+        for c in PL.pages[pno - 1].chars:
+            if c.get('mcid') is None or c.get('tag') == 'Artifact': continue
+            ws[(pno, c.get('mcs'), c['mcid'])].append(c)
+        for k, cs in ws.items():
+            if k in runs or any(c['text'].strip() for c in cs): continue
+            if all(min(bot, c['bottom']) - max(top, c['top']) > 0.05 for c in cs): runs.add(k)
+        if any(k[1] is not None for k in runs): return None, 'part of the line is drawn inside a form'
+        arr = pt_arr(pno); owners = {}
+        for k in runs:
+            fw = elems_at.get(k) or []
+            if len(fw) != 1: return None, 'no element owns part of the line' if not fw else 'part of the line is claimed by several elements'
+            rv = arr[k[2]] if arr is not None and k[2] < len(arr) else None
+            if not isinstance(rv, pikepdf.Dictionary) or rv.objgen != fw[0][0].objgen:
+                return None, 'the tag tree and its index disagree about who owns part of the line'
+            owners[k] = fw[0][0]
+        if marked_alt(pno) & {k[2] for k in runs}: return None, 'a run on the line carries its own spoken or alternate text'
+        e = next(iter(owners.values()))
+        for _ in range(200):                               # up to the lowest element holding every run of the line
+            d_ = set(desc_runs(e, eff_pg.get(e.objgen) or pno))
+            if runs <= d_: break
+            e = parent(e)
+            if e is None or not is_elem(e) or e.objgen == st.objgen: return None, 'no single element holds the whole line'
+        if set(desc_runs(e, eff_pg.get(e.objgen) or pno)) != runs:
+            return None, 'the element that holds the line also holds text off the line'
+        sub = subtree(e); up = chain_up(e)
+        if any(mapped(S(x)) not in CLOSE_TYPES for x in sub): return None, 'the line is in a structure that is not plain text'
+        if any(mapped(S(x)) in CLOSE_NO for x in up): return None, 'the line is inside the contents, a list, a table, a note or a link'
+        if any(k_ in x for x in sub + up for k_ in ('/Alt', '/ActualText', '/E')): return None, 'its tag carries spoken or alternate text'
+        if any(isinstance(k, pikepdf.Dictionary) and str(_type(k)) == '/OBJR' for x in sub for k in kids(x)): return None, 'its tag holds an object such as a link'
+        if any(x.objgen in se for x in sub): return None, 'a bookmark points to its tag'
+        refd, heads = others()                             # an /ID alone is no reference: the IDTree entry goes with the tag
+        if any(x.objgen in refd for x in sub): return None, 'another part of the PDF points to its tag'
+        if any('/ID' in x and bytes(x.ID) in heads for x in sub): return None, 'a table names its tag as a header'
+        par = parent(e)
+        if par is None: return None, 'its tag is not in the structure tree'
+        return (e, par, runs), None
+    log_cl = log.setdefault('band_lines_closed', [])
+    left_rule = {}                                         # a run a rule matched but could not hide: credited to that rule if closed
+    for r_, k_ in why_left: left_rule.setdefault(k_, r_)
+    for pno in pages_:
+        rp = rule_pages.get(pno) or []
+        if not rp: continue
+        vis, _art = band_lines_of(pno)
+        for L in vis:
+            bands_ = [b for b in ('top', 'bottom') if in_band(b, L['top'], pno)]
+            if not bands_: continue
+            keys = L['keys']; tk = [k for k in keys if k in targets and k in target_rule]
+            split = [(ri, k) for ri, k in split_runs.get(pno, ()) if k in keys]
+            if not tk and not split: continue
+            line_text = excerpt(GT(sorted(L['text_chars'], key=lambda c: c['x0'])))         # spaces from gaps, as the rules read it
+            if tk and len(tk) == len(keys) and not L['untagged']:
+                if all(k in band_match[pno] for k in keys): continue          # the whole line is a target already, and all of it matched
+                ri0 = target_rule[tk[0]]                                          # body words in the head's tag: a body line
+                gone_el = {targets[k][0].objgen for k in tk if targets[k][0] is not None}
+                for k in [k for k, v in targets.items() if k in target_rule and k[0] == pno and (k in tk or (v[0] is not None and v[0].objgen in gone_el))]:
+                    target_rule.pop(k, None); targets.pop(k, None)
+                guard.append({'page': pno, 'rule': spec['text_rules'][ri0].get('label', 'text rule'), 'index': ri0 + 1, 'text': line_text, 'line': line_text})
+                guarded.update(keys); continue
+            ri = target_rule[tk[0]] if tk else split[0][0]
+            got, why = close(pno, L, rp)
+            if got:
+                e, par, runs = got
+                by_rule = {}                               # each run stays with the rule that matched it; a space run with the line's rule
+                for k in runs:
+                    r_ = target_rule[k] if k in tk else left_rule.get(k, ri)
+                    rule = spec['text_rules'][r_]
+                    if r_ not in by_rule:
+                        props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
+                        if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
+                        by_rule[r_] = props
+                    targets[k] = (e, par, by_rule[r_], rule.get('label', 'text rule')); target_rule[k] = r_
+                log_cl.append({'page': pno, 'rules': sorted(r_ + 1 for r_ in by_rule), 'text': line_text, 'element': mapped(S(e)), 'runs': len(runs)})
+                continue
+            gone_el = {targets[k][0].objgen for k in tk if targets[k][0] is not None}   # all or none: every target on the line goes,
+            reason = (f'{WITHDRAWN} ({why})' if tk
+                      else f'the line is split across tags ({why})')
+            for k in [k for k, v in targets.items() if k in target_rule and k[0] == pno and (k in tk or (v[0] is not None and v[0].objgen in gone_el))]:
+                targets.pop(k, None); r_ = target_rule.pop(k, None)               #   with every other run of the same tags
+                if r_ is not None: why_left[(r_, k)] = reason
+            for r_, k in split: why_left[(r_, k)] = reason
+    if not log_cl: log.pop('band_lines_closed', None)
 def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset()):
     """70c A-report (64c section 2, 69a section 4): what each top or bottom band rule did, page by page, judged from the
     evidence once every rule is planned and before any page changes. Writes log['band_rules'] (one entry per rule, keyed by
@@ -601,8 +782,8 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
     visible, or that hid nothing while other text stands visible in its band. A line is:
       hidden          every run on it is a target of this rule (a line another rule hides is that rule's);
       already hidden  every glyph of a line the rule matches is an artifact in this run's input: positive evidence;
-      its part        the rule hid its runs of a line whose other runs another rule matched and could not hide: that rule
-                      counts the line, so it is counted once;
+      its part        the rule hid its runs of a line (or they were kept visible with the whole line, all or none) whose
+                      other runs another rule matched and could not hide: that rule counts the line, so it is counted once;
       left visible    the rule matches the whole line, but it stays readable, with the reason recorded where it was
                       refused (or "half hidden" when only part of it is a target), counted;
     and a page with none of these "matched nothing". A matched run on a body line (the line guard) is listed, never counted:
@@ -647,9 +828,12 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
                     continue
                 seen = True
                 rest = [k for k in keys if k not in tk and ri not in left_by[k]]          # runs that aren't this rule's
-                if mine and rest and not L['untagged'] and all(k in tk for k in keys if k not in rest) and all(left_by[k] for k in rest):
-                    res['part'].append({'page': pno, 'state': 'hidden', 'rules': sorted({r_ + 1 for k in rest for r_ in left_by[k]})})
-                    continue                         # its own runs hidden; the rest is the other rule's, counted there
+                wd = [k for k in keys if why_left.get((ri, k), '').startswith(WITHDRAWN)]  # its targets, withdrawn with the line
+                if ((mine or wd) and rest and not L['untagged'] and all(k in tk or k in wd for k in keys if k not in rest)
+                        and all(left_by[k] for k in rest)
+                        and any(not why_left[(r_, k)].startswith(WITHDRAWN) for k in rest for r_ in left_by[k])):
+                    res['part'].append({'page': pno, 'state': 'withdrawn' if wd else 'hidden', 'rules': sorted({r_ + 1 for k in rest for r_ in left_by[k]})})
+                    continue                         # its own runs done with; the rest is the other rule's, counted there
                 why = next((why_left[(ri, k)] for k in keys if (ri, k) in why_left), None)
                 if tk: why = 'half hidden: ' + (why or 'part of the line is in a tag the rule did not reach')
                 elif why is None: why = 'its spacing differs from the rule\'s pattern' if spaced else 'the rule matched it, but it was not hidden'
@@ -894,6 +1078,7 @@ def op_artifacts(spec):
                 log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+    whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded)
     band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded)
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree

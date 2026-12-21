@@ -394,6 +394,7 @@ record = {
               'tabs_set': log.get('tabs_set'), **({'text_rule_guard': log['text_rule_guard']} if log.get('text_rule_guard') else {}),
               **({'band_rules': log['band_rules']} if log.get('band_rules') else {}),          # 70c A-report: each band rule's result
               **({'text_rules_refused': log['text_rules_refused']} if log.get('text_rules_refused') else {}),
+              **({'band_lines_closed': log['band_lines_closed']} if log.get('band_lines_closed') else {}),   # 70c A-executor: lines hidden whole
               **({'language_parts': {k: v for k, v in log['language_parts'].items() if k != 'spans'}       # #118: counts, refusals, the render check;
                                     | {'spans': len(log['language_parts'].get('spans') or []),         # each Span is in the PDF and checked by verify.py
                                        'by_language': dict(collections.Counter(x['lang'] for x in log['language_parts'].get('spans') or [])),
@@ -1362,8 +1363,11 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         if b_ is None: L.append('  - Asked; the result isn\'t recorded in this older run.'); continue
         hid_, alr_ = [int(p) for p in b_['hidden']], [int(p) for p in b_['already']]
         if hid_: L.append(f'  - Hid {sum(b_["hidden"].values())} line{"" if sum(b_["hidden"].values()) == 1 else "s"} on {page_ranges(hid_)}.')
+        cl_ = [x for x in log.get('band_lines_closed') or [] if i_ in x['rules']]       # 70c A-executor
+        if cl_: L.append(f'  - Of these, {len(cl_)} line{"" if len(cl_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in cl_}))} '
+                         f'{"was" if len(cl_) == 1 else "were"} hidden whole: the tag that held only that line was removed from the tag tree.')
         if alr_: L.append(f'  - Already hidden before this run on {page_ranges(alr_)} (not counted).')
-        for st_, say_ in (('hidden', 'Hid its part of'),):
+        for st_, say_ in (('hidden', 'Hid its part of'), ('withdrawn', 'Kept its part visible, with the whole line, on')):
             pt_ = [x for x in b_.get('part') or [] if x['state'] == st_]
             if not pt_: continue
             ors_ = sorted({r_ for x in pt_ for r_ in x['rules']})

@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 21, 2026, at 1:19 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 21, 2026, at 1:20 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.9s · audit 37.4s · reuse saved reply 1.4s · apply 60.6s · verify 63.1s · total 163.4s
+Time: intake 0.7s · audit 30.6s · reuse saved reply 1.4s · apply 58.9s · verify 58.9s · total 150.5s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.9s · audit 37.4s · reuse saved reply 1.4s · apply 60.6s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 14 (4 deferred by the AI · 7 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 8 (4 deferred by the AI · 1 deferred by the executor · 3 CHECK rows)  
 **AI decisions:** 53 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 1,648 · note IDs 411 · pages given tab order 194 · decorative lines marked 47 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
 **veraPDF (WCAG 2.2 machine checks):** 9 WCAG rules failing before (3,433 checks) → 1 after (1 check) · 0 newly failing
@@ -37,8 +37,8 @@ Automated checks are evidence, not sign-off.
 | Work-order decisions not applied: 37 rejected · 0 failed (listed under "Decisions Not Applied") | see §18 | [§18](#18-decisions-not-applied-40) |
 | Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
 | 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-executor) |
-| running head "Notes" (rule 1) left visible on PDF 229–256 (printed 216–243) | 28 pages, PDF 229 (printed 216) to PDF 256 (printed 243) | [§17](#17-deferred-by-the-executor) |
-| … and 9 more | | §16, §17 |
+| Body text on these pages has no tags at all, so a screen reader skips it. It includes the copyright and cata… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§16](#16-deferred-by-the-ai) |
+| … and 3 more | | §16 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
 
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | **CHECK** | 37 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 7 deferred (listed under "Deferred by the Executor") |
+| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (5 more have none and need none: standard encoding, non-symbolic) |
@@ -83,8 +83,8 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | veraPDF: no rule newly failing or failing more often | OK | 9 fixed · 1 still failing · 0 newly failing |
 | Alt text: none like a file name or repeated on many figures (1.1.1) | OK | 0 of 2 figures flagged |
 | Tables: every table has header cells (1.3.1) | OK | none without |
-| Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 271 pages flagged |
-| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 9 already in the original, of 46 sections and blocks |
+| Reading order: no page jumps back up a column (1.3.2) | OK | 0 of 247 pages flagged |
+| Reading order: no section moved away from its printed place by this run (1.3.2) | OK | 0 new · 0 already in the original, of 9 sections and blocks |
 | Title is not a file name or placeholder (2.4.2) | OK | "Teika: The Life and Works of a Medieval Japanese Poet" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
@@ -170,19 +170,26 @@ Pages: PDF 5 (printed iv), PDF 85 (printed 72), PDF 157–158 (printed 144–145
 ### 8. Hidden from Screen Readers (artifacts)
 
 - Rule 1, "running head, Notes": text matching `(\d+ )?Notes to Pages \d+[–-]\d+( \d+)?` on PDF 229–256 (printed 216–243) (top band)
-  - Left visible (28 lines, counted under "Deferred by the Executor"): PDF 229 (printed 216) "216 Notes to Pages 15–23": half hidden: the line is split across tags that also hold other runs; PDF 230 (printed 217) "Notes to Pages 23–29 217": half hidden: the line is split across tags that also hold other runs; PDF 231 (printed 218) "218 Notes to Pages 29–34": half hidden: the line is split across tags that also hold other runs; PDF 232 (printed 219) "Notes to Pages 35–40 219": half hidden: the line is split across tags that also hold other runs; PDF 233 (printed 220) "220 Notes to Pages 41–44": half hidden: the line is split across tags that also hold other runs; PDF 234 (printed 221) "Notes to Pages 44–48 221": half hidden: the line is split across tags that also hold other runs; PDF 235 (printed 222) "222 Notes to Pages 48–52": half hidden: the line is split across tags that also hold other runs; PDF 236 (printed 223) "Notes to Pages 53–60 223": half hidden: the line is split across tags that also hold other runs; PDF 237 (printed 224) "224 Notes to Pages 61–70": half hidden: the line is split across tags that also hold other runs; PDF 238 (printed 225) "Notes to Pages 72–85 225": half hidden: the line is split across tags that also hold other runs; PDF 239 (printed 226) "226 Notes to Pages 86–90": half hidden: the line is split across tags that also hold other runs; PDF 240 (printed 227) "Notes to Pages 90–91 227": half hidden: the line is split across tags that also hold other runs; ….
+  - Hid 28 lines on PDF 229–256 (printed 216–243).
+  - Of these, 28 lines on PDF 229–256 (printed 216–243) were hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 2, "page number at top of Notes pages": text matching `\d+` on PDF 229–256 (printed 216–243) (top band)
-  - Hid its part of 28 lines on PDF 229–256 (printed 216–243); the rest of each line stays visible under rule 1, which matched it and could not hide it (counted there).
+  - Hid 28 lines on PDF 229–256 (printed 216–243).
+  - Of these, 28 lines on PDF 229–256 (printed 216–243) were hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 3, "running head, Acknowledgments": text matching `(\d+ |x )?Acknowl edgments( x| \d+)?|x` on PDF 11 (printed x) (top band)
-  - Left visible (1 line, counted under "Deferred by the Executor"): PDF 11 (printed x) "x Acknowle dgments": half hidden: its tag holds other text too.
+  - Hid 1 line on PDF 11 (printed x).
+  - Of these, 1 line on PDF 11 (printed x) was hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 4, "running head, Introduction": text matching `(\d+ )?Introduction( \d+)?|\d+` on PDF 15–16 (printed 2–3) (top band)
-  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 15 (printed 2) "2 Introduction": half hidden: its tag holds other text too; PDF 16 (printed 3) "Introduction 3": half hidden: its tag holds other text too.
+  - Hid 2 lines on PDF 15–16 (printed 2–3).
+  - Of these, 2 lines on PDF 15–16 (printed 2–3) were hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 5, "running head, Chapter One": text matching `(\d+ )?(Chapter One|A Documentary Biography)( \d+)?|\d+` on PDF 23–24 (printed 10–11) (top band)
-  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 23 (printed 10) "10 Chapter One": half hidden: its tag holds other text too; PDF 24 (printed 11) "A Documentary Biography 11": half hidden: its tag holds other text too.
+  - Hid 2 lines on PDF 23–24 (printed 10–11).
+  - Of these, 2 lines on PDF 23–24 (printed 10–11) were hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 6, "running head, Index": text matching `(\d+ )?Index( \d+)?|\d+` on PDF 271–272 (printed 258–259) (top band)
-  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 271 (printed 258) "258 Index": half hidden: its tag holds other text too; PDF 272 (printed 259) "Index 259": half hidden: its tag holds other text too.
+  - Hid 2 lines on PDF 271–272 (printed 258–259).
+  - Of these, 2 lines on PDF 271–272 (printed 258–259) were hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 7, "running head, Index of Poems Cited": text matching `(\d+ )?Index of Poems Cited( \d+)?|\d+` on PDF 277–278 (printed 264–265) (top band)
-  - Left visible (2 lines, counted under "Deferred by the Executor"): PDF 277 (printed 264) "264 Index of Poems Cited": half hidden: its tag holds other text too; PDF 278 (printed 265) "Index of Poems Cited 265": half hidden: its tag holds other text too.
+  - Hid 2 lines on PDF 277–278 (printed 264–265).
+  - Of these, 2 lines on PDF 277–278 (printed 264–265) were hidden whole: the tag that held only that line was removed from the tag tree.
 - Rule 8, "page number vii": text matching `vii` on PDF 8 (printed vii) (bottom band)
   - Hid 1 line on PDF 8 (printed vii).
 - Rule 9, "page number 1": text matching `1` on PDF 14 (printed 1) (bottom band)
@@ -261,17 +268,7 @@ PDF/UA-only, not required for WCAG (not counted):
 
 Each item is something to look at, not a proven failure.
 
-- 1.3.2 31 small sections are read more than 5 pages after their printed page, after a longer section that covers them. Not a failure (long stories overlap in InDesign books), but a screen reader hears them far from where they are printed: PDF 94 (printed 81) read after PDF 269 (printed 256); PDF 95 (printed 82) read after PDF 269 (printed 256); PDF 96 (printed 83) read after PDF 269 (printed 256); PDF 229 (printed 216) read after PDF 269 (printed 256); PDF 230 (printed 217) read after PDF 269 (printed 256); PDF 231 (printed 218) read after PDF 269 (printed 256); PDF 232 (printed 219) read after PDF 269 (printed 256); PDF 233 (printed 220) read after PDF 269 (printed 256); PDF 234 (printed 221) read after PDF 269 (printed 256); PDF 235 (printed 222) read after PDF 269 (printed 256); PDF 236 (printed 223) read after PDF 269 (printed 256); PDF 237 (printed 224) read after PDF 269 (printed 256) and 19 more
-- 1.3.2 9 sections read away from their printed place, as in the original (this run did not move them). Listen through each where it is read, or move it with move_section:
-  - PDF 11 (printed x): Story "Acknowledgments", read before PDF 2 (printed i)
-  - PDF 15 (printed 2): Story "Introduction", read between PDF 12 (printed xi) and PDF 14 (printed 1)
-  - PDF 16 (printed 3): Story "Introduction", read between PDF 12 (printed xi) and PDF 14 (printed 1)
-  - PDF 23 (printed 10): Story "Chapter One", read between PDF 12 (printed xi) and PDF 14 (printed 1)
-  - PDF 24 (printed 11): Story "A Documentary Biography", read between PDF 12 (printed xi) and PDF 14 (printed 1)
-  - PDF 271 (printed 258): Story "Index", read between PDF 256 (printed 243) and PDF 270 (printed 257)
-  - PDF 272 (printed 259): Story "Index", read between PDF 256 (printed 243) and PDF 270 (printed 257)
-  - PDF 277 (printed 264): Story "Index of Poems Cited", read between PDF 256 (printed 243) and PDF 270 (printed 257)
-  - PDF 278 (printed 265): Story "Index of Poems Cited", read between PDF 256 (printed 243) and PDF 270 (printed 257)
+- 1.3.2 3 small sections are read more than 5 pages after their printed page, after a longer section that covers them. Not a failure (long stories overlap in InDesign books), but a screen reader hears them far from where they are printed: PDF 94 (printed 81) read after PDF 269 (printed 256); PDF 95 (printed 82) read after PDF 269 (printed 256); PDF 96 (printed 83) read after PDF 269 (printed 256)
 
 ### 16. Deferred by the AI
 
@@ -285,12 +282,6 @@ Reviewer note from the AI: Chapter number lines (Chapter One … Five) are merge
 ### 17. Deferred by the Executor
 
 - **68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
-- running head "Notes" (rule 1) left visible on PDF 229–256 (printed 216–243): half hidden: the line is split across tags that also hold other runs (28 lines)
-- running head "Acknowledgments" (rule 3) left visible on PDF 11 (printed x): half hidden: its tag holds other text too (1 line)
-- running head "Introduction" (rule 4) left visible on PDF 15–16 (printed 2–3): half hidden: its tag holds other text too (2 lines)
-- running head "Chapter One" (rule 5) left visible on PDF 23–24 (printed 10–11): half hidden: its tag holds other text too (2 lines)
-- running head "Index" (rule 6) left visible on PDF 271–272 (printed 258–259): half hidden: its tag holds other text too (2 lines)
-- running head "Index of Poems Cited" (rule 7) left visible on PDF 277–278 (printed 264–265): half hidden: its tag holds other text too (2 lines)
 
 ### 18. Decisions Not Applied (40)
 
@@ -359,16 +350,17 @@ Each one:
 | leftover text: running heads and folios made decoration | 3 |
 | artifact: "title-page ornaments read as the letter P" | 2 |
 | artifact: "page number vii" | 1 |
-| artifact: "running head, Acknowledgments" | 1 |
+| artifact: "running head, Acknowledgments" | 2 |
 | artifact: "page number 1" | 1 |
-| artifact: "running head, Introduction" | 2 |
-| artifact: "running head, Chapter One" | 2 |
+| artifact: "running head, Introduction" | 5 |
+| artifact: "running head, Chapter One" | 5 |
 | artifact: "page number 88" | 1 |
 | artifact: "page number 215" | 1 |
 | artifact: "page number at top of Notes pages" | 28 |
+| artifact: "running head, Notes" | 28 |
 | artifact: "page number 257" | 1 |
-| artifact: "running head, Index" | 2 |
-| artifact: "running head, Index of Poems Cited" | 2 |
+| artifact: "running head, Index" | 7 |
+| artifact: "running head, Index of Poems Cited" | 5 |
 | document: title | 1 |
 | document: /Lang | 1 |
 | heading: RoleMap level | 5 |
@@ -393,12 +385,12 @@ Each one:
 | links: joined existing Link | 1617 |
 | heading: ActualText | 1 |
 | contents: entry wrapped in Reference | 10 |
-| order: empty container removed | 5 |
+| order: empty container removed | 42 |
 | figure: whole page wrapped as one Figure | 1 |
 | figure: alt text from the work order (page figure) | 1 |
 | structure: empty tag removed (proven empty) | 1 |
 | artifact: untagged path with no content (rule, border, line) | 47 |
-| split words: word joined inside a line (spoken text) | 1655 |
+| split words: word joined inside a line (spoken text) | 1654 |
 | hyphens: word joined across a line end (spoken text) | 1288 |
 | spoken text: placed on the corrected words | 6 |
 | back matter: bibliography entry tagged BibEntry | 225 |
@@ -408,7 +400,7 @@ Each one:
 
 Line-end hyphens (checklist 3.3): 1,288 of 1,427 words broken at a line end are given their whole spelling as spoken text, so a screen reader reads them whole; 139 are left as printed (44 keep their hyphen; 29 can't be told by the word list or the book; 8 sit at a page or column break, or have something between the halves; 6 have a half cut short by a space inside the word; 52 were refused by a check).
 
-Words split inside a line: 1,655 of 1,668 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (621 are hyphenated compounds such as "thirty- one", read with the hyphen); 13 are left as printed (3 are covered by a line-end pair or a heading's spoken text; 8 have their pieces under different tags or apart in the content; 2 were refused by a check). 2,608 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
+Words split inside a line: 1,654 of 1,668 words the publisher drew with a marked space inside them are given their whole spelling as spoken text, so a screen reader reads them whole (621 are hyphenated compounds such as "thirty- one", read with the hyphen); 14 are left as printed (3 are covered by a line-end pair or a heading's spoken text; 8 have their pieces under different tags or apart in the content; 1 is untagged or rotated text; 2 were refused by a check). 2,608 other marked spaces the publisher drew sit between words (a second space, after a dash or a line-end hyphen) and need no change.
 
 ## Accessibility Evaluation
 
