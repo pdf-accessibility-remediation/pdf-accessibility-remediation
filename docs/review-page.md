@@ -152,12 +152,13 @@ These are decisions in categories where a mistake is likely or affects much of t
 ### The pipeline's own structure checks
 
 Besides the AI's deferrals, the report lists a few problems the pipeline checks by itself on every book, with the same result on
-the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most three a
+the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most four a
 book, under "Deferred by the Executor" and on the report page's "To-Do":
 
 - **"Pages with text a screen reader can't reach"**, under the topic **"Tags and Structure"**;
 - **"Running heads still read aloud near the top or bottom of the page"**, under **"Page Furniture"** (shown as "Running Heads and
-  Page Numbers"). A running head that one of the AI's hiding rules names is listed with that rule instead;
+  Page Numbers"). A running head that one of the AI's hiding rules names is listed with that rule instead; when that rule has no
+  top or bottom band and hid other lines, as its own row, **"Running heads still read aloud although a hiding rule names them"**;
 - **"Structure to check"**, under **"Tags and Structure"**: in one row, a contents page with no contents tags, notes tagged as
   lists, index or bibliography pages without their entry tags, and chapter labels read apart from their titles.
 

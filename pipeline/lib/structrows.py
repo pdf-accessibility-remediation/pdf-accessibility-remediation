@@ -9,9 +9,9 @@ here changes a tag, a page or the text, and nothing is hidden because of it. ver
 A character is read when its run has an MCID, is no artifact and an element owns it (owner_of). The checks:
     unreachable  a page with printed ink and no character read, no Figure, Formula or Table on it, and not already listed by
                  verify's own untagged checks (skip): text a screen reader can't reach
-    heads        the top line (within the top 15% of the visible page) or the bottom line (within the bottom 12%), every run
-                 read, not owned by a heading or a link, whose words (page numbers at either end removed, at least two words or 8
-                 letters) are the top or bottom line of at least 4 pages: a running head still read
+    heads        the top line or the bottom line inside the area band rules reach (lib/bands.py's reach(), the one area apply.py
+                 hides in: 137b), every run read, not owned by a heading or a link, whose words (page numbers at either end removed,
+                 at least two words or 8 letters) are the top or bottom line of at least 4 pages: a running head still read
     contents     a page in the first fifth of the book with "contents" or "table of contents" among its first 4 lines and no
                  TOC or TOCI element
     notes        a page of a notes section (after the first third: a first-4-lines line "notes", "endnotes" or "notes to …"),
@@ -20,11 +20,12 @@ A character is read when its run has an MCID, is no artifact and an element owns
                  with no BibEntry (after the middle of the book)
     labels       a read line that is only "chapter/part/appendix/book + a number", owned by a P, directly above a heading
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
-always gives the same result."""
+always gives the same result. A line's text has spaces from the gaps between its glyphs (lib/gaptext.py, as apply.py reads a
+line: 137b Fix 2), since most PDFs draw no space glyphs: "46 BOMBS FALL", "Chapter 3", "Table of Contents"."""
 import re, collections
-from lib import gaptext
+from lib import gaptext, bands
 
-TOP, BOTTOM, REPEAT = 0.15, 0.12, 4
+REPEAT = 4
 NUMWORD = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)'
 ROMAN = r'[ivxlcdm]+'
 PAGENUM = re.compile(rf'^[\W_]{{0,2}}(?:\d{{1,4}}|{ROMAN})[\W_]{{0,2}}$', re.I)
@@ -60,20 +61,28 @@ def strip_num(s):
 
 
 def head_key(s):
+    """A running head's words without a page number at either end, compared without spaces (137b: "T H E STAGE" and
+    "THE STAGE" are one head), or None when too short to tell (one word under 8 letters). A single letter beside another single
+    letter is part of a letter-spaced word ("F A L L"), never a roman page number."""
     w = clean(s).split()
-    while w and PAGENUM.match(w[0]): w = w[1:]
-    while w and PAGENUM.match(w[-1]): w = w[:-1]
-    k = ' '.join(w).lower()
+    spaced = lambda i, j: len(w) > 1 and len(w[i]) == 1 and len(w[j]) == 1 and w[i].isalpha() and w[j].isalpha()
+    while w and PAGENUM.match(w[0]) and not spaced(0, 1): w = w[1:]
+    while w and PAGENUM.match(w[-1]) and not spaced(-1, -2): w = w[:-1]
+    k = ''.join(w).lower()
     return k if (len(w) >= 2 or len(re.sub(r'\W', '', k)) >= 8) else None
 
 
-def page_entry(lines, page, vt, vh):
+def page_entry(lines, page, vt, vh, edges=(None, None)):
     """lines: verify.py's printed lines of one output page, [top, bottom, chars] in reading height order. Keeps the first 4 and
-    the last line (text, place from the visible top, runs) and the runs of every character, for find()."""
+    the last line (text with spaces from gaps, place from the visible top, runs) and the runs of every character, for find().
+    edges: lib/bands.py's edge_tops() of the page; 'reach' says whether the line lies in the band rules' area at the top or
+    the bottom (bands.reach(): 'band', 'zone' or None)."""
     def one(L):
         cs = sorted((c for c in L[2] if c['text'].strip()), key=lambda c: c['x0'])
-        return {'text': ''.join(c['text'] for c in cs).strip(), 'top': (L[0] - vt) / vh if vh else 0, 'bottom': (L[1] - vt) / vh if vh else 1,
+        top0 = min((c['top'] for c in cs), default=L[0])
+        return {'text': gaptext.gap_text(cs), 'top': (L[0] - vt) / vh if vh else 0, 'bottom': (L[1] - vt) / vh if vh else 1,
                 'top_pt': round(L[0] - vt, 2), 'bottom_pt': round(L[1] - vt, 2), 'vh': round(vh, 2),
+                'reach': {b: bands.reach(b, top0, vt, vt + vh, edges) for b in ('top', 'bottom')},
                 'runs': sorted({(c.get('mcs'), c.get('mcid'), c.get('tag') == 'Artifact') for c in cs}, key=str)}
     ls = [one(L) for L in lines]
     ls = [x for x in ls if x['text']]
@@ -89,11 +98,12 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     on the rendered page (only asked for pages with nothing read)."""
     N = len(pages)
     def read(page, runs): return bool(runs) and all(m is not None and not a and owner_of(page, s, m) is not None for s, m, a in runs)
-    def own_type(page, runs):
+    def own_chain(page, runs):
         for s, m, a in runs:
             o = None if m is None or a else owner_of(page, s, m)
-            if o is not None: return (chain_of(o) or [None])[0]
-        return None
+            if o is not None: return list(chain_of(o) or [])
+        return []
+    def own_type(page, runs): return (own_chain(page, runs) or [None])[0]
     def types(x):
         t = set(page_types(x['page']))
         for s, m, a in x['runs']:
@@ -111,7 +121,7 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     for x in pages:
         for where, L in (('top', (x['first'] or [None])[0]), ('bottom', (x['last'] or [None])[0])):
             if not L or not read(x['page'], L['runs']): continue
-            if where == 'top' and L['top'] > TOP or where == 'bottom' and L['bottom'] < 1 - BOTTOM: continue
+            if not (L.get('reach') or {}).get(where): continue          # 137b: the one area band rules reach (lib/bands.py)
             cands.append((x['page'], where, L))
     # page numbers in the book's page sequence (70c's report gets those its own zones miss)
     pn = [(p, where, L, value(L['text'])) for p, where, L in cands if PAGENUM.match(clean(L['text']).replace(' ', '')) and len(clean(L['text'])) <= 8]
@@ -134,14 +144,24 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     # contents
     for x in pages[:max(3, N // 5)]:
         if any(CONTENTS.match(strip_num(L['text'])) for L in x['first']) and not ({'TOC', 'TOCI'} & types(x)): out['contents'].append(x['page'])
-    # notes and back matter, section by section
+    # notes and back matter, section by section. 137b: with spaces read, a running head ("384 APPENDIX I" over a bibliography)
+    # would name a section on every page it stands on: while a section is open, a top line inside the band area whose words
+    # repeat there on REPEAT or more pages never switches it (it may still open one: a section's own opening heading can sit
+    # there); and an index or a bibliography also ends at a first line in a Span inside an H1–H3 (sands' "PART IV")
+    tops = collections.Counter(head_key(x['first'][0]['text']) for x in pages if x['first'] and (x['first'][0].get('reach') or {}).get('top'))
+    def furniture(L): return bool((L.get('reach') or {}).get('top')) and tops[head_key(L['text']) or ''] >= REPEAT and bool(head_key(L['text']))
     cur = None
     for i, x in enumerate(pages):
-        k = next((k for k, rx in SECT.items() if any(rx.match(strip_num(L['text'])) for L in x['first'])), None)
+        fl = x['first'] if cur is None else [L for L in x['first'] if not furniture(L)]
+        k = next((k for k, rx in SECT.items() if any(rx.match(strip_num(L['text'])) for L in fl)), None)
+        opener = x['first'][0] if x['first'] else None   # the page's first line, as 124b measured it
         if k and k != cur and (k == 'notes' and i > N // 3 or k in ('index', 'bib') and i > N // 2 or k == 'other'): cur = k
         elif k and k != cur: cur = None
-        elif not k and cur and x['first'] and re.fullmatch(r'H[1-3]?', own_type(x['page'], x['first'][0]['runs']) or ''):
-            cur = None                                   # a page that opens with another heading ends the section
+        elif not k and cur and opener and any(re.fullmatch(r'H[1-3]?', t or '') for t in
+                                              (own_chain(x['page'], opener['runs'])[:3] if cur in ('index', 'bib') else [own_type(x['page'], opener['runs'])])):
+            cur = None                                   # a page that opens with another heading ends the section; an index or a
+                                                         # bibliography also at a Span in an H1 (sands' "PART IV"), notes as 124b
+                                                         # measured them (their chapter subheads stay inside)
         t = types(x)
         if cur == 'notes' and ({'L', 'LI'} & t) and 'Note' not in t: out['notes'].append(x['page'])
         if cur in ('index', 'bib') and any(not a and m is not None for _s, m, a in x['runs']):
@@ -178,7 +198,7 @@ def first_pages(ps, cite):
 
 
 PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads still read aloud near the top or bottom of the page: ',
-            'Structure to check: ')
+            'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ')
 
 
 def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset()):
@@ -193,17 +213,24 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset()):
         out.append({'what': PREFIXES[0] + first_pages(ps, cite), 'pages': sorted(ps), 'structure_rule': 'unreachable',
                     'why': 'printed on the page, but no tag holds it, so it is never read. Tag the text, or mark it as decoration'})
     left = {(x['page'], re.sub(r'\s+', '', x['text'])) for b in band_rules or [] for x in b.get('left') or []}
-    alone = []
+    any_all = frozenset(i + 1 for i, r in enumerate(rules or []) if (r.get('band') or 'any') == 'any')
+    alone, by_any = [], collections.defaultdict(list)
     for L in found.get('heads') or []:
-        n = named(L, rules) or named(L, rules, counted_any)
+        n = named(L, rules) or named(L, rules, any_all)
         if n in counted_any: continue                    # the rule's own "was not hidden" item counts it
         if n is None: alone.append(L)
+        elif n in any_all: by_any[n].append(L)           # 140r L1: a rule with no band names it, and has no item of its own
         elif (L['page'], re.sub(r'\s+', '', L['text'])) not in left: by_rule[n].append(L)     # the rule's own result counts it
     if alone:
         ps = sorted({L['page'] for L in alone}); first = alone[0]['text']
         out.append({'what': PREFIXES[1] + f'"{first}" on {cite(alone[0]["page"])}' + (f' and {len(ps) - 1} more page{"" if len(ps) == 2 else "s"}' if len(ps) > 1 else ''),
                     'pages': ps, 'structure_rule': 'heads',
                     'why': 'no hiding rule names these lines, so a screen reader reads them on every page. Mark them as decoration'})
+    for n, Ls in sorted(by_any.items()):                 # 140r L1: counted once, in words true for the case
+        ps = sorted({L['page'] for L in Ls}); lbl = (rules[n - 1].get('label') or 'text rule')
+        out.append({'what': PREFIXES[3] + f'rule {n} ("{lbl}") on {first_pages(ps, cite)}', 'pages': ps, 'structure_rule': 'heads',
+                    'why': f'rule {n} names these lines, but they were not hidden on these pages, so a screen reader reads them. '
+                           'Check them on the page and mark them as decoration'})
     parts = []
     if found.get('contents'): parts.append(f'contents page not tagged as contents ({first_pages(found["contents"], cite)})')
     if found.get('notes'): parts.append(f'notes tagged as lists, not as notes ({spans(found["notes"], cite, cite_range)})')

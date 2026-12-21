@@ -783,7 +783,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                 if r_ is not None: why_left[(r_, k)] = reason
             for r_, k in split: why_left[(r_, k)] = reason
     if not log_cl: log.pop('band_lines_closed', None)
-def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset()):
+def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None):
     """70c A-report (64c section 2, 69a section 4): what each top or bottom band rule did, page by page, judged from the
     evidence once every rule is planned and before any page changes. Writes log['band_rules'] (one entry per rule, keyed by
     its 1-based index in the order's text rules) and one counted executor deferral per rule that left a line it matched
@@ -795,7 +795,8 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
       left visible    the rule matches the whole line, but it stays readable, with the reason recorded where it was
                       refused (or "half hidden" when only part of it is a target), counted;
     and a page with none of these "matched nothing". A matched run on a body line (the line guard) is listed, never counted:
-    it is no page furniture."""
+    it is no page furniture. 137b: a line hidden only because it is the page's first (last) line inside lib/bands.py's wider
+    area, not inside the fixed 70 pt (60 pt), is also listed under 'zone' (page and text), for a person to check; not counted."""
     cache, out = {}, []
     left_by = collections.defaultdict(set)              # run -> the rules that matched it and could not hide it
     for r_, k_ in why_left: left_by[k_].add(r_)
@@ -832,7 +833,10 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
                     if not whole: other = True      # visible text in its band this rule doesn't account for: no evidence it's empty
                     continue
                 if whole:                           # hidden, by this rule or by another one whose line this rule matches too
-                    if mine or full or spaced: res['hidden'][str(pno)] = res['hidden'].get(str(pno), 0) + 1; seen = True
+                    if mine or full or spaced:
+                        res['hidden'][str(pno)] = res['hidden'].get(str(pno), 0) + 1; seen = True
+                        if mine and reach_of is not None and reach_of(band, L['top'], pno) == 'zone':     # 137b: for a person to check
+                            res.setdefault('zone', []).append({'page': pno, 'text': excerpt(f[2])})   # only when there is one
                     continue
                 seen = True
                 rest = [k for k in keys if k not in tk and ri not in left_by[k]]          # runs that aren't this rule's
@@ -896,9 +900,12 @@ def op_artifacts(spec):
     elems_at = collections.defaultdict(list)        # (page, stream, MCID) -> its owning entries of elems, in elems' order
     for e_ in elems:
         for pm in dict.fromkeys(e_[2]): elems_at[pm].append(e_)
-    def in_band(band, top, pno):                      # measured from the visible page area (CropBox)
-        vt, vb = PL.pages[pno - 1].vis[1], PL.pages[pno - 1].vis[3]; t = top - vt
-        return not (band == 'top' and t >= 70 or band == 'bottom' and t <= (vb - vt) - 60)
+    edges_ = {}
+    def reach_of(band, top, pno):                     # 137b Fix 1: lib/bands.py's one band area, from the visible page (CropBox)
+        vt, vb = PL.pages[pno - 1].vis[1], PL.pages[pno - 1].vis[3]
+        if pno not in edges_: edges_[pno] = bands.edge_tops(PL.pages[pno - 1].chars, vt, vb)
+        return bands.reach(band, top, vt, vb, edges_[pno])
+    def in_band(band, top, pno): return reach_of(band, top, pno) is not None
     forms_done, form_mcids = {}, collections.defaultdict(set)      # form objgen -> gone elements; page -> runs drawn by an artifacted form
     by_cache = {}
     def runs_by_cached(pno):
@@ -1087,7 +1094,7 @@ def op_artifacts(spec):
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
                                         'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded)
-    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded)
+    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of)
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):
@@ -1107,9 +1114,8 @@ def op_artifacts(spec):
         for pno in range(rule['pages'][0], rule['pages'][1] + 1):
             H = float(PL.pages[pno - 1].height); by = runs_by_key(pno, keep=lambda k: k not in owned_now)
             for m, cs in by.items():
-                vt, vb = PL.pages[pno - 1].vis[1], PL.pages[pno - 1].vis[3]; top = min(c['top'] for c in cs) - vt
-                inband = top < 70 if rule['band'] == 'top' else top > (vb - vt) - 60
-                if inband and m not in targets: missed.append((pno, excerpt(''.join(c['text'] for c in cs))))
+                if in_band(rule['band'], min(c['top'] for c in cs), pno) and m not in targets:   # 137b: the same area as the rules
+                    missed.append((pno, excerpt(''.join(c['text'] for c in cs))))
         if missed:
             log['deferred'].append({'what': f'{len(missed)} orphan runs in the {rule["band"]} band were not matched by rule "{rule.get("label")}"',
                                     'why': 'still unreachable: ' + '; '.join(f'{PG(p)} "{t}"' for p, t in missed)})
@@ -1350,7 +1356,7 @@ def fix_offpage_text(_spec=None):
 
 # ================================================================== always, first: text the original leaves outside the tags
 # #223 (Report page: make the page cleaner and easier to read), Part A step 3; review 02 H1, H3, H4, M2, M5, L3, L4.
-LT_TOP, LT_BOTTOM = bands.TOP, bands.BOTTOM   # op_artifacts' bands (in_band), from the visible page area: heads and folios
+LT_TOP, LT_BOTTOM = bands.TOP, bands.BOTTOM   # the fixed part of op_artifacts' bands, from the visible page area: heads and folios
 LT_SHORT, LT_INDENT = 15, 5         # a line ending this far short of its column's right edge ends a paragraph; an indent
 def _tree_runs():
     """Every run the tag tree names, in reading order: [(page, MCID or None for a form's run, element)]: each element's own
@@ -1975,11 +1981,20 @@ def op_merges(spec):
         for el, par in all_elems():
             if S(el) == rule['style']: merge(el, rule['direction'], tuple(rule['with']))
 
+HIDDEN_GONE = set()   # 137b: tags the artifacts step took out of the tree because all their text became page furniture
+def superseded(what, o):
+    """True (and counted as done) when o left the tree because the artifacts step hid its text as page furniture: a later
+    decision on it (a retype of a running head the auto-tagger made a heading) is moot, never a rejection."""
+    if o.objgen not in HIDDEN_GONE: return False
+    ok(f'{what}: not needed, its text is hidden as page furniture'); return True
 @guarded('set')
 def set_attr(item, key, value):
     o = obj(item['obj'])
-    if o.objgen not in parent_of: reject(f'{key} {item["obj"]}', 'not in the structure tree'); return
+    if o.objgen not in parent_of:
+        if not superseded('retype' if key == '/S' else f'set {key.lstrip("/")}', o): reject(f'{key} {item["obj"]}', 'not in the structure tree')
+        return False
     o[key] = value
+    return True
 def GT(cs): return gaptext.gap_text(cs, lambda pg: PL.pages[pg - 1].chars)
 def elem_chars(el, depth=0):
     """The element's characters, in content order (its own marked content, then its children's)."""
@@ -2179,7 +2194,7 @@ def op_retype(spec):
     for it in spec:
         if IN_TABLE and obj(it['obj']).objgen in IN_TABLE: reject(f'retype {it["obj"]}', 'its text is now in a table a person approved'); continue   # #227
         if it['type'] not in STD_HEADINGS | {'Figure'}: reject(f'retype {it["obj"]}', 'type not allowed'); continue
-        set_attr(it, '/S', pikepdf.Name('/' + it['type'])); ok(f'retype → {it["type"]}')
+        if set_attr(it, '/S', pikepdf.Name('/' + it['type'])): ok(f'retype → {it["type"]}')   # 137b: counted only when written
 
 # ================================================================== 4. figures
 KEPT_SCANS = keptscans.from_intake(SRC)        # review 06 H2: page scans intake kept as figures (lib/keptscans.py)
@@ -3518,7 +3533,9 @@ def op_flatten(spec):
         o = obj(it['obj'])
         if o.objgen in done: ok('flatten: nested list/table already flattened with its parent'); continue
         if o.objgen in LIST_RULE: ok('flatten: already a paragraph by the one-item list rule'); continue
-        if o.objgen not in parent_of: reject(f'flatten {it["obj"]}', 'not in the structure tree'); continue
+        if o.objgen not in parent_of:
+            if not superseded('flatten', o): reject(f'flatten {it["obj"]}', 'not in the structure tree')
+            continue
         if mapped(S(o)) not in ('L', 'Table'): reject(f'flatten {it["obj"]}', f'{S(o)} is not a list or table'); continue
         mark(o)
         kind = mapped(S(o)); convert(o); ok(f'flatten: false {"list" if kind == "L" else "table"} → paragraphs')
@@ -7745,8 +7762,10 @@ def trial_stop(mode):
     print(f'trial ({mode}): log written; check mode runs the later steps (no PDF written)', flush=True)
 for key, fn in STEPS:
     if key in ALWAYS or (key in ON_UNLESS_FALSE and wo.get(key) is not False) or (key in wo and wo[key] not in (None, False)):
+        before_ = {e.objgen for e, _ in all_elems()} if key == 'artifacts' else None
         try: fn(wo.get(key))
         except Exception as e: log['failed'].append({'op': key, 'error': f'{type(e).__name__}: {e}'[:300]})
+        if before_ is not None: HIDDEN_GONE.update(before_ - {e.objgen for e, _ in all_elems()})   # 137b: tags hiding removed
     if key == 'fix_figure_order': trial_stop('moves')
 try: fix_page_figures()
 except Exception as e: log['failed'].append({'op': 'fix_page_figures', 'error': f'{type(e).__name__}: {e}'[:300]})

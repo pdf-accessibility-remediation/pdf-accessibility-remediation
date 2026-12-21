@@ -34,7 +34,7 @@ A placeholder tag tree with no text structure counts as untagged. OCR is by OCRm
 
 The digest holds styles, listed elements, figures with crops, a page map, the reading order and front matter. In scanned PDFs it adds suspect OCR words on word sheets, and it holds veraPDF's PDF/UA failures.
 
-Positions are measured in the visible page area (CropBox): running-head bands (top 70 pt, bottom 60 pt), figure sizes and crops. A figure drawn only outside it gets no crop, and is marked `outside_visible_area`.
+Positions are measured in the visible page area (CropBox): running-head bands (top 70 pt, bottom 60 pt, or the page's first line in the top 15% and its last line in the bottom 12%: `lib/bands.py`), figure sizes and crops. A figure drawn only outside it gets no crop, and is marked `outside_visible_area`.
 
 The whole texts the digest shortens (elements, first list items, first table rows), and the full reading order of the containers for the review page (with each container's child styles), go to `fulltext.json` beside it. So does each table's layout (`table_layout`: every cell's spans and whether it is empty, whether the table has a Caption, and the rows that can't leave the table), for the review page's test of a table's reading (#82).
 
@@ -279,6 +279,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/tablecells.py` | What a table cell is made of: its spans, whether it is empty, and what keeps a title or note row from leaving its table. One rule, used by `apply.py` and `audit.py` (#82) |
 | `lib/scantables.py` | Likely printed tables on a scanned page, from where its words stand, with the reasons (#227). `audit.py` lists them; nothing is tagged. See [What the audit tells the AI](digest.md) |
 | `lib/runheads.py` | Which tagged headings look like running heads, by the whole printed line and its repeats on nearby pages (#227). A mark only: no heading is changed by it |
+| `lib/bands.py` | Which top and bottom lines are running heads and folios for the leftover-text step (#223), and the one area band text rules reach (`reach()`, #227, 137b): the top 70 pt and bottom 60 pt, or the page's first line in the top 15% and last line in the bottom 12%; shared by apply.py, lib/pagenums.py and lib/structrows.py |
 | `lib/pagenums.py` | Lines that hold only a number where page numbers stand and are still read as text, in groups, for verify.py's report (#227, 70c). A report only: nothing is hidden by it |
 | `lib/structrows.py` | The pipeline's own checks of problems the AI reports only sometimes: text a screen reader can't reach, running heads still read, and the "Structure to check" row (contents, notes, index, bibliography, chapter labels), for verify.py and report.py (#227, 124b). A report only: nothing is changed by it |
 | `lib/digestcover.py` | What a long book's digest shows when a list is longer than its limit: entries from the whole book, the total, and the pages left out; and the PDF's own bookmarks when they nest (#227) |

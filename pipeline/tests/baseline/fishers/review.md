@@ -2,13 +2,13 @@
 
 Result: `fishers_remediated.pdf`
 
-285 pages · run December 21, 2026, at 2:37 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+285 pages · run December 21, 2026, at 10:52 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.253 ($0.0009 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.2s · audit 28.7s · reuse saved reply 1.4s · apply 40.7s · verify 38.5s · total 110.5s
+Time: intake 1.1s · audit 25.9s · reuse saved reply 1.5s · apply 39.3s · verify 39.8s · total 107.6s
 
 ## Overview
 
@@ -359,7 +359,7 @@ Reviewer note from the AI: The tagger gave almost all headings as plain paragrap
 
 - link on a page with no tagged text (PDF 21 (printed xx)): tied to tagged text on PDF 20 (printed xix)
 - Possible page numbers still read as text: 1 line on 1 page: 1 equal to the page's printed label, probably page numbers. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
-- Structure to check: bibliography pages with no entry tags (PDF 268–285 (printed 243–260)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
+- Structure to check: index pages not tagged as an index (PDF 270–283 (printed 245–258)); chapter labels read apart from their titles (6: PDF 54 (printed 29), PDF 80 (printed 55), PDF 106 (printed 81), PDF 132 (printed 107), PDF 152 (printed 127), PDF 186 (printed 161)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF
 
 ### 18. Language Tags
 

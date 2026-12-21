@@ -22,6 +22,34 @@ import collections, re
 
 TOP, BOTTOM = 70, 60        # the zones, from the visible page area's top and bottom (op_artifacts' bands)
 MARGIN = 2                  # pt: how far outside the nearby text block a line must lie to be a head or a folio
+# 137b Fix 1 (#227): the one area a band text rule may hide in, shared by apply.py (its band search and orphan check),
+# lib/pagenums.py and lib/structrows.py (verify.py's reports). A line is in a rule's top band when it starts within TOP pt of
+# the visible page's top, or when it is the page's first printed line and starts within EDGE_TOP of the visible height; in
+# its bottom band when it starts within BOTTOM pt of the bottom, or when it is the page's last printed line and starts within
+# EDGE_BOTTOM of the height. Scans set their running heads below 70 pt (71–83 pt on cov8v18's books), born-digital books
+# above it. The leftover-text step above keeps its fixed TOP/BOTTOM zones: it decides untagged lines, not rule targets.
+EDGE_TOP, EDGE_BOTTOM, EDGE_TOL = 0.15, 0.12, 2.0
+
+
+def edge_tops(chars, vt, vb):
+    """(top of the page's first printed line, top of its last), from the characters inside the visible area vt..vb, artifacts
+    included (a hidden folio above a chapter title keeps the title from being the first line); (None, None) on an empty page."""
+    tops = [c['top'] for c in chars if c['text'].strip() and c['top'] >= vt - 1 and c['bottom'] <= vb + 1]
+    return (min(tops), max(tops)) if tops else (None, None)
+
+
+def reach(band, top, vt, vb, edges):
+    """How a line whose glyphs start at top (page coordinates) lies in a rule's band: 'band' inside the fixed TOP/BOTTOM pt,
+    'zone' only as the page's first (last) line inside EDGE_TOP (EDGE_BOTTOM) of the visible height, None outside. A band that
+    is neither 'top' nor 'bottom' takes every line ('band'). edges: edge_tops() of the page."""
+    t, vh = top - vt, vb - vt
+    if band == 'top':
+        if t < TOP: return 'band'
+        return 'zone' if edges[0] is not None and abs(top - edges[0]) < EDGE_TOL and t < EDGE_TOP * vh else None
+    if band == 'bottom':
+        if t > vh - BOTTOM: return 'band'
+        return 'zone' if edges[1] is not None and abs(top - edges[1]) < EDGE_TOL and t > (1 - EDGE_BOTTOM) * vh else None
+    return 'band'
 
 def char_lines(chars, gap_em):
     """Lines of characters: same orientation, baselines within 30% of the type size, no gap along the line wider than

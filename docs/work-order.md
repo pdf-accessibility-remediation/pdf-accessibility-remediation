@@ -371,6 +371,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
 ### Text rules
 
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.
+- **A decision on a tag the rules hid** (#227, 137b): hiding a line whose tag holds nothing else takes the tag out of the tag tree. A later retype or flatten of that tag in the work order (an auto-tagged heading that was a running head, made a paragraph) is then moot: it is counted as done ("retype: not needed, its text is hidden as page furniture"), never as a rejected decision. A retype is counted as applied only when it was written.
+- **The band a rule reaches** (`lib/bands.py`, #227, 137b): a top-band rule reaches a line that starts within 70 pt of the top of the visible page (CropBox), or the page's first printed line when it starts within the top 15% of the visible height; a bottom-band rule, a line that starts within 60 pt of the bottom, or the page's last printed line within the bottom 12%. Scanned books set their running heads lower than 70 pt (71–83 pt on the books measured), so the first-line part is what reaches them. The first and last lines count every glyph, decoration included: a page number already hidden above a chapter title keeps the title out of reach. The same area is used by the orphan-run check, the page-number report and the structure checks below. The leftover-text step (below) keeps its own fixed 70 pt and 60 pt zones.
 - **A top- or bottom-band rule** (running heads, page numbers) hides a run only when everything else on that line is matched by a band rule too, or is already decoration. A superscript note number in the first line of body text can match a page-number pattern, but the body text beside it does not, so it stays visible. review.md lists such runs. They are body lines, not page furniture, so they are listed and not counted.
 - **What each band rule did** (#227, 70c): each top or bottom band rule gets one result, keyed by its 1-based number in the order's text rules (`band_rules` in the apply log and the record), judged page by page from the evidence once every rule is planned and before any page changes:
   - **hidden:** every run of a line the rule's pattern matches is hidden (by this rule, or by another band rule whose line this one matches too);
@@ -379,7 +381,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   - **left visible:** the pattern matches a whole line, or a run of a line, that stays readable, with the reason (no element owns the run, the run is claimed by several elements, its tag holds other text, the line is split across tags, the text is drawn inside a form that can't be changed, its spacing differs from the pattern). Counted: one executor item per rule, "running head "…" (rule N) left visible on PDF …" ("running foot" for the bottom band);
   - **matched nothing:** a page where the rule met no line. A rule that matched nothing anywhere is counted ("… (rule N) hid nothing on PDF …") only while other text stands visible in its band there; an empty band, or lines that were all hidden already, make it a note.
 
-  review.md's "Hidden from Screen Readers" section lists every rule with its result. A rule that hid lines on most pages still names its left-visible pages. An older run's record has no such result: its rules read "Asked; the result isn't recorded in this older run". The AI's own deferrals are unchanged by any of this. `any`-band rules keep their earlier reporting.
+  review.md's "Hidden from Screen Readers" section lists every rule with its result. A rule that hid lines on most pages still names its left-visible pages. Lines a rule hid only as the page's first (last) line, outside the fixed 70 pt (60 pt), are listed under the rule with their pages and text, for a person to check (`zone` in the result; not counted). An older run's record has no such result: its rules read "Asked; the result isn't recorded in this older run". The AI's own deferrals are unchanged by any of this. `any`-band rules keep their earlier reporting.
 - **A band line is hidden whole or not at all** (#227, 70c): once every band rule is planned, and before any page changes, each line a rule targets in part, or matched whole but couldn't take because the line is split across tags, is closed to one element when every check holds:
   - the element is the lowest one whose runs are exactly the line's runs, counting whitespace runs whose glyphs stand on the line (translation's running heads hold a single space run between the words and the number);
   - every run is in the page's own content, not a form, owned by that one element in the tag tree and in its index (the ParentTree);
@@ -390,11 +392,11 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
 
 ### Possible page numbers still read as text
 
-After the run, verify.py reads the finished PDF for lines that hold only a number (arabic, or roman) where page numbers stand and are still read as text (`lib/pagenums.py`, #227, 70c). A line counts in the band rules' page-number band (the top 70 pt, the bottom 60 pt, by the glyph top), and just outside it only when number lines stand at the same height, within 1 pt, on 3 or more other pages. Each is put in the first group that applies, judged on the final tag tree:
+After the run, verify.py reads the finished PDF for lines that hold only a number (arabic, or roman) where page numbers stand and are still read as text (`lib/pagenums.py`, #227, 70c). A line counts inside the area band rules reach (above: the top 70 pt or bottom 60 pt by the glyph top, or the page's first line in the top 15% or last line in the bottom 12%), and just outside it only when number lines stand at the same height, within 1 pt, on 3 or more other pages. Each is put in the first group that applies, judged on the final tag tree:
 - inside the contents, the index or another structure (a list, a table, a note, a link);
 - an unclear numeral (a roman numeral in mixed letter case, "Xl");
-- just outside the page-number zone, with both glyph edges;
-- in the book's page sequence near the top or bottom of the page (the top line within the top 15%, the bottom line within the bottom 12%), where the height test doesn't reach: a number whose value minus its PDF page number equals the book's most common such offset, agreed by at least 3 numbers (arabic and roman apart). OCR'd pages, whose numbers drift in height, give most of these (#227, 124b);
+- just outside the area hiding rules reach, with both glyph edges;
+- in the book's page sequence near the top or bottom of the page (the top or bottom line inside the area band rules reach), where the height test doesn't reach: a number whose value minus its PDF page number equals the book's most common such offset, agreed by at least 3 numbers (arabic and roman apart). OCR'd pages, whose numbers drift in height, give most of these (#227, 124b);
 - in a book with no printed page labels (`/PageLabels`) to compare it with;
 - different from the page's printed label;
 - equal to the page's printed label: probably a page number.
@@ -405,24 +407,31 @@ A line whose characters mix digits and letters (an OCR misreading such as "I34")
 
 After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
 mention only on some runs (`lib/structrows.py`, #227, 124b). A character counts as read when an element in the tag tree owns it
-and it is no decoration. Nothing is changed because of these checks; report.py turns them into at most three counted items a book
+and it is no decoration. Nothing is changed because of these checks; report.py turns them into at most four counted items a book
 under "Deferred by the Executor":
 
 - **"Pages with text a screen reader can't reach"** (topic "Tags and Structure"): a page with printed ink where nothing is read and
   no figure, formula or table stands. Blank pages are left out: only pages with nothing read are rendered (pypdfium2) to tell
   blank from ink. Pages verify already lists as untagged are left to that list.
-- **"Running heads still read aloud near the top or bottom of the page"** (topic "Page Furniture"): the top line (within the top
-  15% of the page) or the bottom line (within the bottom 12%) that is read, isn't a heading or a link, and repeats as the top or
-  bottom line of at least 4 pages, when no band text rule names it. A line a band rule names goes to that rule's own result
-  instead (above), as "still read near the top of the page, outside the area the rule can hide", in the same counted row as the
-  rule's other lines. A rule names a line when its pattern matches the whole line with spaces optional, as the executor
-  matches it. A text rule without a top or bottom band that hid nothing has its own counted item ("running head "…" was not
-  hidden on PDF …"); a line it names is counted there, not again in this row (135c). A line that holds only a page number is the page-number report's (below), never this row's; the page
+- **"Running heads still read aloud near the top or bottom of the page"** (topic "Page Furniture"): the top line or the bottom
+  line inside the area band rules reach (above) that is read, isn't a heading or a link, and repeats as the top or bottom line of
+  at least 4 pages, when no band text rule names it. Repeats are compared without the page number at either end and without
+  spaces, so "46 BOMBS FALL", "BOMBS FALL 47" and a letter-spaced "B O M B S FALL" are one head. A line a band rule names goes to
+  that rule's own result instead (above), as "still read near the top of the page …, although the rule names it", with why it
+  stayed (the line guard kept it, since body text shares its tag; or the rule's pattern didn't match it on that page), in the same
+  counted row as the rule's other lines. A rule names a line when its pattern matches the whole line with spaces optional, as the
+  executor matches it. A text rule without a top or bottom band that hid nothing has its own counted item ("running head "…" was
+  not hidden on PDF …"); a line it names is counted there, not again in this row (135c). One that hid some of its lines but not
+  these gets its own counted row, "Running heads still read aloud although a hiding rule names them: rule N …" (140r L1). A line that holds only a page number is the page-number report's (below), never this row's; the page
   numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
 - **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); the pages
   of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags
   (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
-  heading to the next heading of another kind, or to a page that opens with another heading.
+  heading to the next heading of another kind, or to a page that opens with another heading. Section names of several words
+  ("Table of Contents", "Selected Bibliography", "Notes to Chapter 4") are recognized.
+
+  Every check reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
+  most PDFs draw no space glyphs (#227, 137b).
 
 Each row names its first pages and a count. verify.json keeps the findings (`structure_rules`), and the record keeps the rows
 (`structure_rule` on each).

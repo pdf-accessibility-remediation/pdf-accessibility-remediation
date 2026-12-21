@@ -45,6 +45,17 @@ def test_the_band_is_the_band_rules_and_just_outside_needs_a_recurring_height():
     assert [x['group'] for x in find([line(1, '1', 30)], {1: '1'})] == ['probable']      # top band: top 30 pt
 
 
+def test_the_last_line_in_the_bottom_12_percent_is_inside_the_band_rules_area():
+    """137b: the band is lib/bands.py's, the one area band rules reach; dakine's "vii" as the page's last line (glyph top 66.8 pt
+    above the bottom, inside 12 % of 648 pt) is a rule's to hide, so it is a candidate as it is, never "outside"."""
+    chars = [{'text': c, 'x0': 300 + 5 * i, 'x1': 305 + 5 * i, 'top': VH - 66.8, 'bottom': VH - 57.8, 'size': 9, 'mcid': 0}
+             for i, c in enumerate('vii')]
+    x = N.zone_line(chars, 7, 0, VH, (100.0, VH - 66.8))                               # the page's last line
+    assert x['last'] and not x['first'] and N.in_band(x)
+    assert [g['group'] for g in find([x], {7: 'vii'})] == ['probable']
+    assert not N.in_band(N.zone_line(chars, 7, 0, VH, (100.0, VH - 40.0)))               # a line below it: not the last line
+
+
 def test_artifacts_untagged_and_orphan_lines_are_never_listed():
     assert not find([line(1, '1', 630, tagged=False)], {1: '1'})
     assert not N.find([line(1, '1', 630)], lambda pg, sk, m: None, lambda og: ['P'], {1: '1'})

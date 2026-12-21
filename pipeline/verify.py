@@ -5,6 +5,7 @@ from lib import plumb_fix, readorder, fontname, langtag, strays, tagfix, hyphens
 from lib import backmatter  # noqa: E402  review 08 §3 A: verify's own reading of a rebuilt section's lines
 from lib import pagenums  # noqa: E402  70c B-report: number lines still read as text where page numbers stand
 from lib import structrows  # noqa: E402  124b: the pipeline's own checks of what the AI reports only sometimes
+from lib import bands  # noqa: E402  137b: the one band area the rules, the number lines and the structure checks share
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
@@ -190,8 +191,9 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
             if _ln and min(_ln[-1][1], c['bottom']) - max(_ln[-1][0], c['top']) > 0.05:
                 _ln[-1][2].append(c); _ln[-1][0] = min(_ln[-1][0], c['top']); _ln[-1][1] = max(_ln[-1][1], c['bottom'])
             else: _ln.append([c['top'], c['bottom'], [c]])
-        _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt) for l_ in _ln) if x)
-        _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt))   # 124b: the same lines, for the structure checks
+        _edg = bands.edge_tops(cb, vt, vb)            # 137b: the page's first and last line, for lib/bands.py's one band area
+        _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt, _edg) for l_ in _ln) if x)
+        _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt, _edg))   # 124b: the same lines, for the structure checks
         for c in cb:
             if c.get('tag') == 'Artifact': continue
             t = c['text']

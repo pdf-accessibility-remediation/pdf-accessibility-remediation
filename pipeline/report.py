@@ -471,7 +471,8 @@ def pgr(a, b):
 def pgs(ns): return ', '.join([pg(n) for n in sorted({n for n in ns if n is not None}, key=int)] + ([NO_PAGE] if any(n is None for n in ns) else []))
 def nc(v): return 'not counted' if v is None else v      # a count the verify file left empty
 # 124b: the pipeline's own checks of problems the AI reports only sometimes (verify.py, lib/structrows.py): counted executor
-# items, at most three a book (unreachable text; running heads no band rule names; "Structure to check"). A running head a
+# items, at most four a book (unreachable text; running heads no band rule names; running heads a rule without a band names,
+# 140r L1; "Structure to check"). A running head a
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
@@ -480,18 +481,24 @@ if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(stru
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
     _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any)
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
+    _guard = {(g.get('index'), g.get('page')) for g in log.get('text_rule_guard') or []}
     for _b in log.get('band_rules') or []:
         _sr = SR_BY_RULE.get(_b['rule'])
         if not _sr or _b.get('still_read'): continue    # once: a second report of the same log adds nothing
+        for _x in _sr:                             # 137b: the rule's area is verify's (lib/bands.py), so why it stayed is named
+            _x['why'] = ('the line guard kept it: body text shares its tag' if (_b['rule'], _x['page']) in _guard
+                         else 'the rule names it, but it was not matched on this page')
         _b['still_read'] = _sr; _ps = sorted({x['page'] for x in _sr})
-        _near = f'still read near the {"top" if _b["band"] == "top" else "bottom"} of the page, outside the area the rule can hide, on {structrows.first_pages(_ps, pg)}'
+        _near = f'still read near the {"top" if _b["band"] == "top" else "bottom"} of the page on {structrows.first_pages(_ps, pg)}, although the rule names it'
         _own = next((d for d in log.get('deferred') or [] if d.get('rule') == _b['rule']), None)
         if _own:                                   # the rule's own item (70c): the same row, its pages widened
             _own['pages'] = sorted(set(_own.get('pages') or []) | set(_ps)); _own['why'] = (_own.get('why') or '') + f'; also {_near}'
         else:
             _lbl = topics.clean_rh_label(_b['label']) or _b['label']; _kind = 'head' if _b['band'] == 'top' else 'foot'
+            _whys = collections.Counter(x['why'] for x in _sr)
             log.setdefault('deferred', []).append({'what': f'running {_kind} "{_lbl}" (rule {_b["rule"]}) {_near}', 'pages': _ps, 'rule': _b['rule'],
-                                                   'why': 'the rule names these lines, but they stand outside its band; mark them as decoration'})
+                                                   'why': '; '.join(f'{w} ({n} line{"" if n == 1 else "s"})' for w, n in _whys.most_common())
+                                                          + '; check them on the page and mark them as decoration'})
             record['apply']['deferred'] = log['deferred']
 def hand_edit_tags(he):
     """The "Edited by hand" lines for the tag changes (lib/tagdiff.py, #101). A hand edit imported before tags were
@@ -1402,10 +1409,16 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         if b_['left']:
             L.append(f'  - Left visible ({len(b_["left"])} line{"" if len(b_["left"]) == 1 else "s"}, counted under "Deferred by the Executor"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}": {x["why"]}' for x in b_['left'][:12]) + ('; …' if len(b_['left']) > 12 else '') + '.')
-        if b_.get('still_read'):                    # 124b: lines it names that stand outside its band, read the same on every run
-            L.append(f'  - Still read near the {"top" if b_["band"] == "top" else "bottom"} of the page, outside the area it can hide '
+        zn_ = b_.get('zone') or []                  # 137b: hidden only as the page's first (last) line in the wider area
+        if zn_: L.append(f'  - Of the lines hidden, {len(zn_)} {"was" if len(zn_) == 1 else "were"} reached only as the page\'s '
+                         f'{"first" if b_["band"] == "top" else "last"} line, set {"lower" if b_["band"] == "top" else "higher"} than the '
+                         f'usual {"top" if b_["band"] == "top" else "bottom"} band (not counted; check them on the page): '
+                         + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in zn_[:12]) + ('; …' if len(zn_) > 12 else '') + '.')
+        if b_.get('still_read'):                    # 124b: lines it names that are still read, with why (137b: the same area as verify's)
+            L.append(f'  - Still read near the {"top" if b_["band"] == "top" else "bottom"} of the page, although the rule names them '
                      f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "Deferred by the Executor"): '
-                     + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in b_['still_read'][:12]) + ('; …' if len(b_['still_read']) > 12 else '') + '.')
+                     + '; '.join(f'{pg(x["page"])} "{x["text"]}"' + (f': {x["why"]}' if x.get('why') else '') for x in b_['still_read'][:12])
+                     + ('; …' if len(b_['still_read']) > 12 else '') + '.')
         if not (hid_ or alr_ or b_['left'] or b_.get('part')):
             L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "Deferred by the Executor").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
