@@ -22,7 +22,7 @@
    "table: cells wrongly tagged as headers set back to data cells": 4,
    "table: header cells marked (work order)": 4
   },
-  "deferred": 3,
+  "deferred": 4,
   "empty_notes_removed": 0,
   "failed": 0,
   "rejected": 0
