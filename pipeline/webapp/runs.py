@@ -289,6 +289,8 @@ def result(R, j, v):
                 ', applied next' if j.get('auto_apply') and tj in ('', 'starting') else ', not applied yet'          # D3
         return f'review finished ({(rv or {}).get("reviewer") or "reviewer not recorded"}{", " + at if at else ""}){after}' \
             if rv else 'closed without "Finish Review"' + when
+    if out.startswith('saved: '):                       # 85a N2: the job finished an interrupted save; nothing else was applied
+        return shown('interrupted save finished: ' + out[len('saved: '):]) + when
     m = SESSION_IN.search(out if out else (v.get('interrupted') or {}).get('text', ''))
     if not m and j.get('first') and j['kind'] == 'apply' and R and os.path.isfile(os.path.join(R, 'record.json')): m = SESSION_IN.search('session 1')
     if not m: return 'done' + when

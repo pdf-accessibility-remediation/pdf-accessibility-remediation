@@ -435,11 +435,36 @@ def test_the_save_finishes_once_the_records_are_back(older_run, stage):
     for n in os.listdir(kept): os.rename(os.path.join(kept, n), os.path.join(b.R, 'reviews', 'sessions', n))
     r = cli(b.R, '--apply'); assert 'completing an interrupted promotion' in r.stdout and not os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json'))
     assert S.current_id(b.rec) == '003' and os.path.isfile(os.path.join(b.R, 'reviews', 'versions', '002', 'record.json'))
-    was = snap(b.R); r = cli(b.R, '--apply'); assert 'completing' not in r.stdout and snap(b.R) == was
+    assert r.returncode == 0 and f'saved: session 3 is the current result in {b.R}' in r.stdout     # 85a N2: a success, said as one
+    was = snap(b.R); r = cli(b.R, '--apply'); assert 'completing' not in r.stdout and 'saved:' not in r.stdout and snap(b.R) == was   # once only
 
 def test_an_ordinary_interrupted_save_still_finishes(older_run):
     b = older_run('word-same'); pending(b.R, 'save old'); r = cli(b.R, '--apply')
     assert 'completing an interrupted promotion' in r.stdout and S.current_id(b.rec) == '003' and not os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json'))
+    assert r.returncode == 0
+
+def test_the_job_card_says_the_interrupted_save_finished(older_run):
+    """85a N2: an app job that only finished an interrupted save ends as done, and its card says the save finished, not "failed" and not that a
+    session was applied."""
+    from webapp import logs as LG
+    b = older_run('word-same'); pending(b.R, 'save old'); r = cli(b.R, '--apply'); assert r.returncode == 0
+    out = LG.outcome(r.stdout); assert out == 'saved: session 3 is the current result'
+    line = RN.result(b.R, {'kind': 'apply', 'status': 'done', 'ended': '2026-12-21T10:04:00'}, {'outcome': out})
+    assert line.startswith('interrupted save finished: Session 3 is the current result') and 'applied' not in line and 'failed' not in line
+
+def test_a_record_cut_between_the_check_and_the_lock_is_refused_under_the_lock(older_run, monkeypatch, capsys):
+    """85a N1: the history is asked again inside the lock. A session record cut just after the first check answered: the save is not completed, the
+    marker stays, nothing else is written, and the command refuses with the damaged-record words."""
+    import review_workorder as RW
+    b = older_run('word-same'); pending(b.R, 'save old'); real = S.history_blocked; calls = []; after = {}
+    def first_clean(R, rec):
+        calls.append(1)
+        if len(calls) == 1: cut(ses(b, '001')); after['snap'] = snap(b.R); return None    # the race, forced: clean, then cut
+        return real(R, rec)
+    monkeypatch.setattr(S, 'history_blocked', first_clean); monkeypatch.setattr(sys, 'argv', ['review_workorder.py', b.R, '--apply'])
+    with pytest.raises(SystemExit) as e: RW.main()
+    assert len(calls) >= 2 and "can't be read" in str(e.value.code) and 'waits until' in str(e.value.code)
+    assert os.path.exists(os.path.join(b.R, 'reviews', 'promoting.json')) and snap(b.R) == after['snap'] and 'completing' not in capsys.readouterr().out
 
 def test_healthy_legacy_and_partial_runs_still_start(results, setup):
     """The same door stays open: a healthy run, a run reviewed before sessions were kept (with a pin first when it has no basis), and a partly lost run

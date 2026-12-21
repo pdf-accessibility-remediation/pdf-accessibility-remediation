@@ -16,6 +16,7 @@ START = re.compile(r'^▶ (.+?)\s*$')
 END = re.compile(r'^\s*✓ (.+?): ([0-9.]+s|\d+m [0-9.]+s)\s*$')
 DONE = re.compile(r'^done: (.+? is the current result) in ', re.M)
 STAYS_OPEN = re.compile(r'^(session \d+) stays open: ', re.M)
+SAVED = re.compile(r'^saved: (.+? is the current result) in ', re.M)   # 85a N2: an interrupted save completed, nothing else to apply
 REFUSED = re.compile(r'^refused: (.+)$', re.M)
 
 def review_url(text):
@@ -105,8 +106,8 @@ def now_step(kind, steps):
     return {'words': plain(steps[i]['label']), 'n': i + 1, 'total': max(STEPS_OF.get(kind, len(steps)), len(steps))}
 
 def outcome(text):
-    """The tool's own last word: a refusal, the re-apply's done line, a session left open; else None."""
-    for rx, fmt in ((REFUSED, 'refused: {}'), (DONE, 'done: {}'), (STAYS_OPEN, '{} stays open')):
+    """The tool's own last word: a refusal, the re-apply's done line, a completed interrupted save, a session left open; else None."""
+    for rx, fmt in ((REFUSED, 'refused: {}'), (DONE, 'done: {}'), (SAVED, 'saved: {}'), (STAYS_OPEN, '{} stays open')):
         ms = list(rx.finditer(text))
         if ms: return fmt.format(ms[-1].group(1).strip())
     return None

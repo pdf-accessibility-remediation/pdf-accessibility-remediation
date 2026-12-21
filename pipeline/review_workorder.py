@@ -72,12 +72,19 @@ def finished(R, a):
         why = S.history_blocked(R, rec)                     # 81a L2: before any promotion is completed, any pin or any lock: nothing written
         if why: raise S.Refused(why + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
         with S.Lock(R, 'reopen' if a.reopen else 'apply'):
-            if os.path.exists(S.P(R)['promoting']): print('completing an interrupted promotion'); S.promote(R, None, None); rec = core.load(os.path.join(R, 'record.json'))
+            rec = core.load(os.path.join(R, 'record.json')) or rec      # 85a N1: asked again under the lock, so a record cut between the
+            why = S.history_blocked(R, rec)                             #   first check and the lock still refuses before anything is written
+            if why: raise S.Refused(why + (' ' + S.SAVE_WAITING if os.path.exists(S.P(R)['promoting']) else ''))
+            saved = False
+            if os.path.exists(S.P(R)['promoting']):
+                print('completing an interrupted promotion'); S.promote(R, None, None); rec = core.load(os.path.join(R, 'record.json')); saved = True
             if a.reopen: S.not_cleared(R); S.may_reopen(R, rec, a.src, a.discard_open)       # 75b section 4a: refused before the pin writes anything
             if S.basis(R) is None or not os.path.exists(os.path.join(S.P(R)['audit'], 'digest.json')):
                 print('this run has no reviews/basis.json yet: pinning it first (free re-audit)'); print(S.pin(R, a.pdf))
             if a.apply:
                 fin = [x for x in S.sessions(R) if x.get('status') == 'finished']
+                if not fin and saved:                           # 85a N2: the interrupted save was the work, and it is done
+                    print(f'saved: {S.label(S.current_id(rec))} is the current result in {R}; nothing else waits to be applied'); return
                 if not fin: sys.exit('no finished session waiting to be applied (see --sessions)')
                 return apply_now(R, fin[-1], a)
             s = S.open_session(R, rec, a.src, a.pdf, a.discard_open)
