@@ -117,5 +117,16 @@ def test_rows_one_line_one_row_and_wording():
     assert SR.rows({k: [] for k in found}, rules, band_rules, cite, cite_range) == ([], {})
 
 
+def test_a_head_an_any_band_rule_already_counts_is_not_counted_again():
+    """135c: a rule with no top or bottom band that hid nothing has its own counted "was not hidden" item; the running heads it names
+    are counted there, not in a second row that says no rule names them. Without that item they stay in the row."""
+    heads = [{'page': p, 'zone': 'top', 'text': 'ComparisonofTwoSystems'} for p in range(11, 14)]
+    found = {'unreachable': [], 'heads': heads, 'contents': [], 'notes': [], 'backmatter': [], 'labels': []}
+    rules = [{'pages': [11, 26], 'regex': 'Comparison of Two Systems', 'label': 'running head'}]       # band left out: any
+    assert SR.rows(found, rules, [], cite, cite_range, frozenset({1})) == ([], {})
+    rows, by_rule = SR.rows(found, rules, [], cite, cite_range)
+    assert [r['pages'] for r in rows] == [[11, 12, 13]] and by_rule == {}
+
+
 def test_many_pages_are_named_first_then_counted():
     assert SR.first_pages(range(1, 20), cite).endswith('PDF 12 and 7 more pages')

@@ -5,10 +5,10 @@ Synthetic pages (tests/test_band_rules.py's builder); the finished PDF is read b
 
     python -m pytest tests/test_band_whole_lines.py -q
 """
-import os, sys
+import json, os, subprocess, sys
 import pikepdf, pdfplumber
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_band_rules import book, apply, artifacts, BODY  # noqa: E402
+from test_band_rules import book, apply, artifacts, BODY, PIPE  # noqa: E402
 
 FOOT = {'label': 'running foot', 'regex': r'\d+ APPENDIX I', 'band': 'bottom', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Footer'}
 HEAD = {'label': 'running head', 'regex': r'Introduction \d+', 'band': 'top', 'pages': [1, 1], 'type': 'Pagination', 'subtype': 'Header'}
@@ -193,3 +193,50 @@ def test_a_whole_line_head_still_hides_as_before(tmp_path, monkeypatch):
     log, out = apply(tmp_path, src, [HEAD], monkeypatch)
     check_whole(out, src)
     assert not log.get('band_lines_closed')                                              # the existing path, no closure needed
+
+
+def test_a_ref_held_in_the_same_array_object_as_a_parents_children_is_refused(tmp_path, monkeypatch):
+    """131r L2: the foot's P is the only child of a Div whose /K is its own array object, and a body tag's /Ref holds that same
+    array. The array is the Div's children and a reference at once: the P is pointed to, so the line is not closed."""
+    def shared(pdf, doc):
+        foot = doc.K[0]; arr = pdf.make_indirect(pikepdf.Array([foot]))
+        div = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Div, P=doc, K=arr))
+        foot.P = div; ks = list(doc.K); ks[0] = div; doc.K = pikepdf.Array(ks); doc.K[1].Ref = arr
+    src = with_ids(appendix(tmp_path, 'q'), tmp_path, 'q', shared)
+    log, out = apply(tmp_path, src, [FOOT], monkeypatch)
+    assert artifacts(out) == 0 and not log.get('band_lines_closed')
+    assert 'another part of the PDF points to its tag' in log['band_rules'][0]['left'][0]['why'], log['band_rules'][0]['left']
+
+
+def test_review_md_names_a_withdrawn_part_once(tmp_path):
+    """131r L1: the withdrawn "its part" line reads "Kept its part of N lines visible, with the whole line, on PDF …"."""
+    ad = tmp_path / 'audit'; ad.mkdir(); rd = tmp_path / 'run'; rd.mkdir()
+    rules = [dict(HEAD, label='running head, Notes', regex=r'Notes to Pages \d+', pages=[1, 2]), dict(HEAD, label='page number', regex=r'\d+', pages=[1, 2])]
+    dg = {'source': {'file': 'b.pdf', 'sha256': '0' * 64, 'pages': 2}, 'document': {'title': 'T', 'lang': 'en'},
+          'figures': [], 'headings': [], 'styles': [], 'page_map': ['1|1|hi', '2|2|hi'], 'tables': [], 'lists': []}
+    left = [{'page': p, 'text': f'{p} Notes to Pages 1', 'why': 'part of the line is in another tag (no element owns part of the line)'} for p in (1, 2)]
+    log = {'applied': [], 'rejected': [], 'failed': [], 'deferred': [], 'ok': {},
+           'band_rules': [{'rule': 1, 'label': 'running head, Notes', 'band': 'top', 'pages': [1, 2], 'hidden': {}, 'already': {}, 'part': [],
+                           'left': left, 'nothing': [], 'visible_in_band': []},
+                          {'rule': 2, 'label': 'page number', 'band': 'top', 'pages': [1, 2], 'hidden': {}, 'already': {}, 'left': [], 'nothing': [],
+                           'visible_in_band': [], 'part': [{'page': p, 'state': 'withdrawn', 'rules': [1]} for p in (1, 2)]}]}
+    ver = {'pixel_pages_differing': [], 'text_pages_changed': [], 'untagged_chars': 0, 'untagged_objects': {'total': 0},
+           'tree': {'root_children': {'Document': 1}, 'parenttree_missing': 0, 'parenttree_mismatched': 0, 'content_mcids_not_in_tree': 0,
+                    'annotations_unresolved': 0, 'annotations_without_Contents': 0, 'stale_OBJRs': 0, 'nested_Link_in_Link': 0},
+           'headings': {'counts': {'H1': 1}, 'skipped_levels': []}, 'figures': {'count': 0, 'generic_or_empty': 0},
+           'notes': {'count': 0, 'without_ID': 0, 'duplicate_ID': 0, 'not_in_IDTree': 0},
+           'bookmarks': {'pages': 2, 'items': 0}, 'fonts': {'only_notdef': [], 'unreadable': [], 'not_embedded': [], 'no_ToUnicode': []},
+           'document': {'title': 'T', 'lang': 'en'}, 'tabs_missing': {'count': 0, 'pages_with_annotations': 0},
+           'no_unicode_chars': {'count': 0, 'pages': []}, 'private_use_chars': {'count': 0, 'pages': [], 'ranges': []},
+           'structure': {'empty_tables': [], 'empty_tags': 0, 'paragraphs_holding_only_figures': [], 'captions_not_grouped': [], 'links_url_only': []}}
+    (ad / 'digest.json').write_text(json.dumps(dg), encoding='utf-8')
+    (rd / 'workorder.json').write_text(json.dumps({'schema': 'workorder/0.2', 'document': {'title': 'T', 'lang': 'en'},
+                                                   'artifacts': {'text_rules': rules}}), encoding='utf-8')
+    (rd / 'run.json').write_text(json.dumps({'model': 'test', 'prompt': 'workorder_v17.md'}), encoding='utf-8')
+    (rd / 'validation.json').write_text(json.dumps({'dropped': []}), encoding='utf-8')
+    (rd / 'b.pdf.log.json').write_text(json.dumps(log), encoding='utf-8')
+    (rd / 'b.pdf.verify.json').write_text(json.dumps(ver), encoding='utf-8')
+    (rd / 'b.pdf').write_bytes(b'%PDF-1.7\n')
+    subprocess.run([sys.executable, os.path.join(PIPE, 'report.py'), str(rd), str(ad), '--keep'], check=True, capture_output=True, text=True)
+    md = (rd / 'review.md').read_text(encoding='utf-8')
+    assert '  - Kept its part of 2 lines visible, with the whole line, on PDF 1–2; the rest of each line stays visible under rule 1, ' in md, md

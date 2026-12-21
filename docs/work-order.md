@@ -415,7 +415,9 @@ under "Deferred by the Executor":
   15% of the page) or the bottom line (within the bottom 12%) that is read, isn't a heading or a link, and repeats as the top or
   bottom line of at least 4 pages, when no band text rule names it. A line a band rule names goes to that rule's own result
   instead (above), as "still read near the top of the page, outside the area the rule can hide", in the same counted row as the
-  rule's other lines. A line that holds only a page number is the page-number report's (below), never this row's; the page
+  rule's other lines. A rule names a line when its pattern matches the whole line with spaces optional, as the executor
+  matches it. A text rule without a top or bottom band that hid nothing has its own counted item ("running head "…" was not
+  hidden on PDF …"); a line it names is counted there, not again in this row (135c). A line that holds only a page number is the page-number report's (below), never this row's; the page
   numbers this check finds in the book's page sequence join that report as one more group, so a book keeps one page-number item.
 - **"Structure to check"** (topic "Tags and Structure"), one row for: a contents page with no contents tags (TOC/TOCI); the pages
   of a notes section tagged as lists with no Note; index pages with no Index element and bibliography pages with no entry tags

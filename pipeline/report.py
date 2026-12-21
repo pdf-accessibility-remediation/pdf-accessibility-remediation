@@ -475,7 +475,10 @@ def nc(v): return 'not counted' if v is None else v      # a count the verify fi
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
-    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], (wo.get('artifacts') or {}).get('text_rules'), log.get('band_rules'), pg, pgr)
+    _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
+    _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
+                     and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
+    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any)
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
     for _b in log.get('band_rules') or []:
         _sr = SR_BY_RULE.get(_b['rule'])
@@ -1389,11 +1392,11 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
         if cl_: L.append(f'  - Of these, {len(cl_)} line{"" if len(cl_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in cl_}))} '
                          f'{"was" if len(cl_) == 1 else "were"} hidden whole: the tag that held only that line was removed from the tag tree.')
         if alr_: L.append(f'  - Already hidden before this run on {page_ranges(alr_)} (not counted).')
-        for st_, say_ in (('hidden', 'Hid its part of'), ('withdrawn', 'Kept its part visible, with the whole line, on')):
+        for st_, say_, also_ in (('hidden', 'Hid its part of', ''), ('withdrawn', 'Kept its part of', ' visible, with the whole line,')):
             pt_ = [x for x in b_.get('part') or [] if x['state'] == st_]
             if not pt_: continue
             ors_ = sorted({r_ for x in pt_ for r_ in x['rules']})
-            L.append(f'  - {say_} {len(pt_)} line{"" if len(pt_) == 1 else "s"} on {page_ranges(sorted({x["page"] for x in pt_}))}; '
+            L.append(f'  - {say_} {len(pt_)} line{"" if len(pt_) == 1 else "s"}{also_} on {page_ranges(sorted({x["page"] for x in pt_}))}; '
                      f'the rest of {"the line" if len(pt_) == 1 else "each line"} stays visible under {"rule" if len(ors_) == 1 else "rules"} '
                      + ', '.join(str(r_) for r_ in ors_) + ', which matched it and could not hide it (counted there).')
         if b_['left']:

@@ -670,9 +670,12 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                 if isinstance(v, (pikepdf.Dictionary, pikepdf.Array)):
                     if v.is_indirect: refd.add(v.objgen)
                     else: scan(v, False, False)
+        later = []
         for o in pdf.objects:
-            if isinstance(o, pikepdf.Array) and children_array(o): continue
+            if isinstance(o, pikepdf.Array) and children_array(o): later.append(o); continue
             if isinstance(o, (pikepdf.Dictionary, pikepdf.Array)) and o.objgen not in skip: scan(o, o.objgen == st.objgen, is_se(o))
+        for o in later:                                    # a children array that a key other than /K holds too (a /Ref): its tags
+            if o.objgen in refd and o.objgen not in skip: scan(o, False, False)    # are referred to (131r L2)
         other_.append((refd, heads)); return other_[0]
     def parent(n): return (by_obj.get(n.objgen) or (None, None, None))[1]
     def chain_up(n):
@@ -733,6 +736,11 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
     log_cl = log.setdefault('band_lines_closed', [])
     left_rule = {}                                         # a run a rule matched but could not hide: credited to that rule if closed
     for r_, k_ in why_left: left_rule.setdefault(k_, r_)
+    on_page = collections.defaultdict(dict)                # page -> its band targets, in order (131r L3: not every target of the book per line)
+    for k_ in target_rule: on_page[k_[0]][k_] = None
+    def same_tags(pno, tk, gone_el):                       # the line's targets and every other target in the same tags
+        return [k for k in on_page[pno] if k in target_rule and k in targets
+                and (k in tk or (targets[k][0] is not None and targets[k][0].objgen in gone_el))]
     for pno in pages_:
         rp = rule_pages.get(pno) or []
         if not rp: continue
@@ -748,7 +756,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                 if all(k in band_match[pno] for k in keys): continue          # the whole line is a target already, and all of it matched
                 ri0 = target_rule[tk[0]]                                          # body words in the head's tag: a body line
                 gone_el = {targets[k][0].objgen for k in tk if targets[k][0] is not None}
-                for k in [k for k, v in targets.items() if k in target_rule and k[0] == pno and (k in tk or (v[0] is not None and v[0].objgen in gone_el))]:
+                for k in same_tags(pno, tk, gone_el):
                     target_rule.pop(k, None); targets.pop(k, None)
                 guard.append({'page': pno, 'rule': spec['text_rules'][ri0].get('label', 'text rule'), 'index': ri0 + 1, 'text': line_text, 'line': line_text})
                 guarded.update(keys); continue
@@ -764,13 +772,13 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                         props = pikepdf.Dictionary(Type=pikepdf.Name('/' + rule.get('type', 'Pagination')))
                         if rule.get('subtype'): props.Subtype = pikepdf.Name('/' + rule['subtype'])
                         by_rule[r_] = props
-                    targets[k] = (e, par, by_rule[r_], rule.get('label', 'text rule')); target_rule[k] = r_
+                    targets[k] = (e, par, by_rule[r_], rule.get('label', 'text rule')); target_rule[k] = r_; on_page[k[0]][k] = None
                 log_cl.append({'page': pno, 'rules': sorted(r_ + 1 for r_ in by_rule), 'text': line_text, 'element': mapped(S(e)), 'runs': len(runs)})
                 continue
             gone_el = {targets[k][0].objgen for k in tk if targets[k][0] is not None}   # all or none: every target on the line goes,
             reason = (f'{WITHDRAWN} ({why})' if tk
                       else f'the line is split across tags ({why})')
-            for k in [k for k, v in targets.items() if k in target_rule and k[0] == pno and (k in tk or (v[0] is not None and v[0].objgen in gone_el))]:
+            for k in same_tags(pno, tk, gone_el):
                 targets.pop(k, None); r_ = target_rule.pop(k, None)               #   with every other run of the same tags
                 if r_ is not None: why_left[(r_, k)] = reason
             for r_, k in split: why_left[(r_, k)] = reason
@@ -1069,15 +1077,15 @@ def op_artifacts(spec):
             if not rh_lbl:
                 log['deferred'].append({'what': f'running heads were not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
             elif rh_has:
                 log['deferred'].append({'what': f'"{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
-            else:
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
+            else:                                     # 'rule': its running heads still read are counted here, once (structrows)
                 log['deferred'].append({'what': f'running head "{rh_lbl}" was not hidden on {PGR(rule["pages"][0], rule["pages"][1])}',
                                         'why': 'nothing was hidden by this rule; check its pattern against the page (spacing, split runs)',
-                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1))})
+                                        'pages': list(range(rule['pages'][0], rule['pages'][1] + 1)), 'rule': ri + 1})
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded)
     band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded)
     gone = set().union(*forms_done.values()) if forms_done else set()

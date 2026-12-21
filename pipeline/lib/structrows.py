@@ -22,6 +22,7 @@ A character is read when its run has an MCID, is no artifact and an element owns
 A section runs from its heading to the next heading of another kind, or to a page that opens with another H1–H3. The same PDF
 always gives the same result."""
 import re, collections
+from lib import gaptext
 
 TOP, BOTTOM, REPEAT = 0.15, 0.12, 4
 NUMWORD = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)'
@@ -154,17 +155,18 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     return out
 
 
-def named(line, rules):
+def named(line, rules, any_band=frozenset()):
     """The band text rule (1-based number) whose pattern matches a running-head line on its page and side, or None. rules: the
-    work order's text rules."""
+    work order's text rules. any_band: the numbers of rules without a top or bottom band that may name it too (135c)."""
     for ri, r in enumerate(rules or []):
-        if r.get('band') not in ('top', 'bottom') or r.get('band') != line['zone']: continue
+        if ri + 1 in any_band and (r.get('band') or 'any') == 'any': pass
+        elif r.get('band') not in ('top', 'bottom') or r.get('band') != line['zone']: continue
         pg = r.get('pages') or [0, 0]
         if not (pg[0] <= line['page'] <= pg[-1]): continue
-        try: rx = re.compile(r.get('regex', '.*'), re.S)
+        try: rx, rxl = re.compile(r.get('regex', '.*'), re.S), re.compile(gaptext.loosen(r.get('regex', '.*')), re.S)
         except re.error: continue
-        t = line['text']
-        if any(rx.fullmatch(v) for v in (t, re.sub(r'\s+', ' ', t), re.sub(r'\s+', '', t))): return ri + 1
+        t = line['text']                               # 135c: spaces optional, as apply.py matches the rules (gaptext.loosen)
+        if any(x.fullmatch(v) for x in (rx, rxl) for v in (t, re.sub(r'\s+', ' ', t), re.sub(r'\s+', '', t))): return ri + 1
     return None
 
 
@@ -179,10 +181,12 @@ PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads stil
             'Structure to check: ')
 
 
-def rows(found, rules, band_rules, cite, cite_range):
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset()):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one "Structure to
     check" for contents, notes, back matter and chapter labels. Running heads a band rule names go to that rule's result:
-    returned apart as {rule number: [lines]}, never counted twice. cite(page) and cite_range(a, b) write pages for staff."""
+    returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
+    band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
+    (135c). cite(page) and cite_range(a, b) write pages for staff."""
     out, by_rule = [], collections.defaultdict(list)
     if found.get('unreachable'):
         ps = found['unreachable']
@@ -191,7 +195,8 @@ def rows(found, rules, band_rules, cite, cite_range):
     left = {(x['page'], re.sub(r'\s+', '', x['text'])) for b in band_rules or [] for x in b.get('left') or []}
     alone = []
     for L in found.get('heads') or []:
-        n = named(L, rules)
+        n = named(L, rules) or named(L, rules, counted_any)
+        if n in counted_any: continue                    # the rule's own "was not hidden" item counts it
         if n is None: alone.append(L)
         elif (L['page'], re.sub(r'\s+', '', L['text'])) not in left: by_rule[n].append(L)     # the rule's own result counts it
     if alone:
