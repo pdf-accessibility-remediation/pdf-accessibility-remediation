@@ -446,3 +446,55 @@ def test_batch_js_escapes_every_edited_copy_value():
     for m in fields:
         assert helper[:m.start()].endswith('esc(') or helper[m.end():].startswith(' ?'), f'c.{m.group(1)} is printed without esc()'
     assert "+ edited(r) + '</td>'" in js
+
+
+# ------------------------------------------------------------------ 114: the terminal's batch maximum counts the language step
+def estimate_step(tmp_path, books, cap, **env):
+    """batch_api.sh's own step-1 Python (cut from the script) on a batch folder of run.json and language_estimate.json files;
+    nothing else of the script runs. books: {name: (work order worst case, language estimate or None)}."""
+    import subprocess
+    src = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read(); i = src.index('STEP=estimate each')
+    a = src.index("<<'PY' || exit 1\n", i) + len("<<'PY' || exit 1\n"); block = src[a:src.index('\nPY\n', a)]
+    runs = tmp_path / 'runs'; B = runs / 'batches' / 'bx'; B.mkdir(parents=True)
+    for name, (wo, le) in books.items():
+        (B / name).mkdir()
+        (B / name / 'run.json').write_text(json.dumps({'model': 'anthropic/claude-sonnet-5.5', 'estimate': {
+            'worst_case_total_usd': wo, 'input_tokens': 1000, 'images': 1, 'expected': {'usd': round(wo / 2, 2)}, 'credit_available_usd': 50.0}}))
+        if le is not None: (B / name / 'language_estimate.json').write_text(json.dumps(le))
+    (B / 'todo.tsv').write_text(''.join(f'{n}\t{n}.pdf\t-\n' for n in books))
+    e = {k: v for k, v in os.environ.items() if k not in ('LANGUAGE_MAX_USD', 'PAGE_READS', 'LANG_TAGS')}
+    return subprocess.run([sys.executable, '-', str(B / 'todo.tsv'), str(runs), 'bx', str(cap)], input=block, cwd=HERE,
+                          env={**e, 'PYTHONPATH': HERE, **env}, capture_output=True, text=True, timeout=60)
+
+LE = {'to_send': 3, 'worst_case_usd': 1.234, 'expected': {'usd': 0.4}}
+
+def test_the_batch_maximum_counts_each_books_language_bound(tmp_path):
+    """114 (113b): cov30r showed $26.85 for a batch that could spend $63.38. With LANG_TAGS on, each book adds its language step at
+    the bound step 2 holds it to (costs.own_language_bound: the worst case rounded up, never above LANGUAGE_MAX_USD or the default)."""
+    from lib import costs
+    books = {'a': (0.60, LE), 'b': (0.40, {**LE, 'refused': {'why': 'cap'}}), 'c': (0.50, {'to_send': 0, 'worst_case_usd': 0}), 'd': (0.30, None)}
+    r = estimate_step(tmp_path, books, 10, LANG_TAGS='on')
+    lb = float(costs.own_language_bound(str(tmp_path / 'runs' / 'batches' / 'bx' / 'a' / 'language_estimate.json')))
+    assert lb == costs.round_up(1.234) and r.returncode == 0, r.stderr
+    assert f'Max Estimated Cost: ${0.60 + 0.40 + 0.50 + 0.30 + lb:.2f} for 4 PDFs' in r.stdout, r.stdout   # only a's language step: b refused, c sends nothing, d has none
+    assert f'language tags up to ${lb:.2f}' in r.stdout.split('\n  b ')[0] and r.stdout.count('language tags up to') == 1
+    assert 'Expected Cost: $1.30 for 4 PDFs' in r.stdout                                                 # 0.30 + 0.20 + 0.25 + 0.15 + a's 0.40
+    shown = json.loads((tmp_path / 'runs' / 'batches' / 'bx' / '.shown.json').read_text())
+    assert shown['ceiling_usd'] == pytest.approx(1.80 + lb)
+
+
+def test_the_batch_limit_and_the_credit_count_the_language_step(tmp_path):
+    from lib import costs
+    over = estimate_step(tmp_path / 'x', {'a': (0.60, {**LE, 'worst_case_usd': 3.0})}, 2, LANG_TAGS='on')
+    want = f'could cost up to ${costs.up(0.60 + costs.round_up(3.0)):.2f}, more than the limit of $2.00 per batch'
+    assert over.returncode != 0 and want in over.stdout + over.stderr, over.stdout + over.stderr
+    capped = estimate_step(tmp_path / 'y', {'a': (0.60, {**LE, 'worst_case_usd': 3.0})}, 2, LANG_TAGS='on', LANGUAGE_MAX_USD='1')
+    assert capped.returncode == 0 and 'Max Estimated Cost: $1.60' in capped.stdout, capped.stdout + capped.stderr   # bound to the language limit, as step 2 is
+    credit = estimate_step(tmp_path / 'z', {'a': (0.60, {**LE, 'worst_case_usd': 60.0}), 'b': (0.5, None)}, 500, LANG_TAGS='on', LANGUAGE_MAX_USD='60')
+    assert credit.returncode != 0 and 'more than the $50.00 of credit left' in credit.stdout + credit.stderr
+
+
+def test_language_tags_off_leaves_the_maximum_as_before(tmp_path):
+    for env in ({}, {'LANG_TAGS': 'off'}):
+        r = estimate_step(tmp_path / str(len(env)), {'a': (0.60, LE)}, 10, **env)
+        assert r.returncode == 0 and 'Max Estimated Cost: $0.60 for 1 PDF' in r.stdout and 'language tags' not in r.stdout, r.stdout

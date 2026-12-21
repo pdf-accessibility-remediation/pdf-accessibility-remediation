@@ -150,6 +150,16 @@ def test_batch_binds_the_largest_books_page_readings(setup):
     t = costs.batch([str(a), str(b)])
     assert t['ceiling_usd'] == round(0.62 * 2 + 0.3 + 0.55, 4) and t['bounds']['PAGE_READS_MAX_USD'] == 0.56
 
+def test_batch_counts_each_books_language_bound_as_batch_api_does(setup):
+    """115c: each book's language step is held to its worst case rounded up (own_language_bound); the app's batch total counts that
+    bound, so the BATCH_MAX_USD it passes is never below what batch_api.sh's own check adds up (a few cents a book otherwise)."""
+    books = [run_folder(setup, label=f'l{i}', worst=0.5) for i in range(30)]
+    for R in books: language_estimate(R, 1.2341)
+    t = costs.batch([str(R) for R in books])
+    own = float(costs.own_language_bound(str(books[0] / 'language_estimate.json')))
+    assert own == 1.24 and t['ceiling_usd'] == pytest.approx(30 * (0.5 + own)) and t['bounds']['BATCH_MAX_USD'] >= 30 * (0.5 + own)
+    assert t['books'][0]['adds_usd'] == pytest.approx(0.5 + own) and costs.estimate(str(books[0]))['ceiling_usd'] == pytest.approx(0.5 + 1.2341)   # the book's own figure as before
+
 def test_batch_sums(setup):
     a, b = run_folder(setup, label='a', worst=0.5), run_folder(setup, label='b', worst=0.7, credit=1.0)
     c = setup / 'runs' / 'bk' / 'c'; c.mkdir(); (c / 'workorder.json').write_text('{}'); (c / 'response.json').write_text('{}')

@@ -651,7 +651,11 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             books.append({'R': R, 'estimate': None, 'adds_usd': 0.0}); continue
         e = estimate(R, limits=L, credit_read=credit_read)
         if e:
-            ceiling += e['ceiling_usd']; per_call = max(per_call, e['per_call_ceiling_usd']); requests += e['requests']; adds.append(e['ceiling_usd'])
+            # 115c: each book's language step is held to its worst case rounded up (own_language_bound), so the batch counts that
+            # bound, as batch_api.sh's own check does; otherwise a batch this page agreed to could be refused there by cents
+            lg = e.get('language') or {}
+            up_ = round(round_up(lg['ceiling_usd']) - lg['ceiling_usd'], 4) if lg.get('ceiling_usd') else 0.0
+            ceiling += e['ceiling_usd'] + up_; per_call = max(per_call, e['per_call_ceiling_usd']); requests += e['requests']; adds.append(e['ceiling_usd'] + up_)
             if e['bounds']['BOOK_MAX_USD'] is not None: per_book = max(per_book or 0, e['bounds']['BOOK_MAX_USD'])
             if e['bounds'].get('PAGE_READS_MAX_USD') is not None: pr_book = max(pr_book or 0, e['bounds']['PAGE_READS_MAX_USD'])
             if e['bounds'].get('LANGUAGE_MAX_USD') is not None: le_book = max(le_book or 0, e['bounds']['LANGUAGE_MAX_USD'])
@@ -662,7 +666,7 @@ def batch(Rs, limit=None, limits=None, credit_read=None, folder=None, rd=None):
             if x is not None: exp_seen = True
             if isinstance(x, dict) and x.get('none'): exp_none.add(x['none'])
             if x is not None and x.get('usd') is not None: exp_usd += x['usd']; exp_n += 1
-        books.append({'R': R, 'estimate': e, 'adds_usd': e['ceiling_usd'] if e else None})
+        books.append({'R': R, 'estimate': e, 'adds_usd': round(e['ceiling_usd'] + up_, 4) if e else None})
     sp = batch_spent(folder, rd) if folder else {'usd': round(sum(actual(R)['usd'] for R in Rs), 6), 'retry_usd': round(sum(actual(R)['retry_usd'] for R in Rs), 6)}
     spent = sp['usd']; could = spent + ceiling
     room, fit_n = lim - spent, 0

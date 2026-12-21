@@ -247,13 +247,17 @@ def _plain(x):
     return ''.join(c for c in unicodedata.normalize('NFD', str(x or '')) if not unicodedata.combining(c)).casefold()
 
 
+CONFLICT_MIN_FORMS = 2          # 114/114s: one word form is never enough to question a code (cov30r's 3 warnings were all one-form false alarms)
+SAME_LANGUAGE = ({'fil', 'tl'},)   # 114: Filipino is the standard form of Tagalog; an explanation naming either names the code's own
+
+
 def code_conflicts(forms):
     """The language codes in one book that their own explanations contradict (#227): [{lang, name, says, says_name, forms
-    (indexes), named, of}]. A code is listed when at least half of its word forms' explanations name one other language
-    and none names the code's own. Judged per code, never per form: a single explanation often names a second language
-    for a good reason (a Chinese title with an English gloss). English is never the other language, for the same reason.
-    Only the AI's own undecided tags count: a form a person decided, a rule decided or the PDF tagged is left out.
-    It says that a code needs a person. It never changes one."""
+    (indexes), named, of}]. A code is listed when it covers CONFLICT_MIN_FORMS word forms or more, at least half of their
+    explanations name one other language, and none names the code's own (or a language in SAME_LANGUAGE with it). Judged per
+    code, never per form: a single explanation often names a second language for a good reason (a Chinese title with an
+    English gloss). English is never the other language, for the same reason. Only the AI's own undecided tags count: a form a
+    person decided, a rule decided or the PDF tagged is left out. It says that a code needs a person. It never changes one."""
     groups = {}
     for i, f in enumerate(forms or []):
         if isinstance(f, dict) and f.get('tag') and f.get('lang') and not f.get('rule') and not f.get('current') \
@@ -266,10 +270,13 @@ def code_conflicts(forms):
     out = []
     for lang, rows in groups.items():
         own = base(name(lang) or '')
-        if not own: continue
+        if not own or len(rows) < CONFLICT_MIN_FORMS: continue
+        kin = next((g for g in SAME_LANGUAGE if lang.split('-')[0] in g), {lang.split('-')[0]})
+        owns = {own} | {base(name(c) or '') for c in kin} - {''}
         says = lambda n, e: re.search(r'(?<!\w)' + re.escape(n) + r'(?!\w)', e)
-        if any(says(own, e) for _, e in rows): continue
-        n, other = max(((sum(1 for _, e in rows if says(o, e)), o) for o in names if o not in own and own not in o), default=(0, ''))
+        if any(says(o, e) for o in owns for _, e in rows): continue
+        n, other = max(((sum(1 for _, e in rows if says(o, e)), o) for o in names
+                        if not any(o in w or w in o for w in owns)), default=(0, ''))
         if n and n * 2 >= len(rows):
             code, shown = names[other]
             out.append({'lang': lang, 'name': name(lang), 'says': code, 'says_name': shown, 'forms': [i for i, _ in rows], 'named': n, 'of': len(rows)})

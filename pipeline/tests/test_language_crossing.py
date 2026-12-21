@@ -56,9 +56,10 @@ def test_a_settled_code_is_cut_and_one_in_question_waits(tmp_path):
     a, b = _locate(src, 0, 'Ka pono kahiko mau')
     form = {'form': 'Ka pono kahiko mau', 'key': 'k0', 'group': 'unknown', 'class': ['unknown'], 'lang': 'aly', 'confidence': 'high',
             'evidence': 'Anindilyakwa words', 'tag': True}
+    other = {**form, 'form': 'Ka lei', 'key': 'k1'}             # 115c: a code is questioned from 2 word forms; this one has no place here
     for n, (extra, want) in enumerate((({}, {'the language code is in question': 1}), ({'lang': 'aoi', 'decided': 'changed'}, {}))):
         out = str(tmp_path / f'o{n}.pdf'); wo = tmp_path / f'w{n}.json'
-        wo.write_text(json.dumps({'language_parts': {'version': 2, 'forms': [{**form, **extra}], 'parts': [[1, 0, a, b, 0]]}}), encoding='utf-8')
+        wo.write_text(json.dumps({'language_parts': {'version': 2, 'forms': [{**form, **extra}, other], 'parts': [[1, 0, a, b, 0]]}}), encoding='utf-8')
         _run('apply.py', src, wo, out); _run('verify.py', src, out)
         lp = _read_json(out + '.log.json')['language_parts']
         assert dict(lp['refused']) == want, lp

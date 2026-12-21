@@ -384,15 +384,24 @@ for line in open(books):
     e = json.load(open(p))['estimate']
     pr = costs.page_estimate(R) if os.environ.get('PAGE_READS', 'off') != 'off' else None   # page readings still to come (#49): part of what this PDF could cost
     if pr: e = {**e, 'worst_case_total_usd': round(e['worst_case_total_usd'] + pr['worst_case_usd'], 4), 'requests': (e.get('requests') or 1) + pr['to_read']}
+    # 114: the language step too, at the bound its run is held to (costs.own_language_bound, as in step 2): cov30r showed $26.85 for a
+    # batch that could spend $63.38. Only with LANG_TAGS on and an estimate that sends something; a refused one is never sent
+    lf, le, lb = os.path.join(R, 'language_estimate.json'), None, 0.0
+    if os.environ.get('LANG_TAGS', 'off') not in ('off', '0', 'no') and os.path.exists(lf):
+        lb = float(costs.own_language_bound(lf, os.environ.get('LANGUAGE_MAX_USD') or None) or 0)
+        if lb:
+            le = json.load(open(lf, encoding='utf-8'))
+            e = {**e, 'worst_case_total_usd': round(e['worst_case_total_usd'] + lb, 4), 'requests': (e.get('requests') or 1) + int(le.get('to_send') or 0)}
     if e.get('approximate'): approx += e['worst_case_total_usd']        # not a Claude model: not counted against the limit
     else:
         total += e['worst_case_total_usd']; capped_n += 1; requests += e.get('requests') or 1
-        e = {**e, 'expected': costhistory.with_pages(e.get('expected'), pr)}
+        e = {**e, 'expected': costhistory.with_language(costhistory.with_pages(e.get('expected'), pr), le)}
         x = e.get('expected'); exp_of += 1
         if isinstance(x, dict): exp_seen = True
         if isinstance(x, dict) and x.get('usd') is not None: exp_usd += x['usd']; exp_n += 1
     if e.get('credit_available_usd') is not None: credit = e['credit_available_usd'] if credit is None else min(credit, e['credit_available_usd'])
-    size = f'({e["input_tokens"]:,} input tokens, {e["images"]} images' + (f' in {e["requests"]} requests' if (e.get('requests') or 1) > 1 else '') + ')'
+    size = (f'({e["input_tokens"]:,} input tokens, {e["images"]} images' + (f' in {e["requests"]} requests' if (e.get('requests') or 1) > 1 else '')
+            + (f'; language tags up to ${lb:.2f}' if lb else '') + ')')
     rows.append(f'  {name:28} about ${e["worst_case_total_usd"]:.2f}, approximate, not counted against the limit (the OpenRouter bill is the real cost)  {size}' if e.get('approximate')
                 else f'  {name:28} {expected_words(e.get("expected"))}Max Estimated Cost: ${e["worst_case_total_usd"]:.2f}  {size}')
 print('\n'.join(rows))

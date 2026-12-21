@@ -24,16 +24,41 @@ def test_a_code_is_questioned_only_when_the_group_contradicts_it():
     assert (c['lang'], c['name'], c['says'], c['says_name'], c['forms'], c['named'], c['of']) == ('aly', 'Alyawarr', 'aoi', 'Anindilyakwa', [0, 1, 2], 3, 3)
     assert not langtag.code_conflicts([*WRONG, form('x', 'aly', 'an Alyawarr word')])                        # one explanation names the code's own language
     assert not langtag.code_conflicts([*WRONG[:1], form('a', 'aly', 'italic word'), form('b', 'aly', 'italic word')])      # under half
-    assert langtag.code_conflicts([*WRONG[:1], form('a', 'aly', 'italic word')])[0]['named'] == 1              # half
+    assert langtag.code_conflicts([*WRONG[:2], form('a', 'aly', 'italic word'), form('b', 'aly', 'italic word')])[0]['named'] == 2   # half
     assert not langtag.code_conflicts([form('道', 'zh', 'English gloss follows')])                              # a gloss is not another language
     assert not langtag.code_conflicts([form('Maori', 'mi', 'a Maori word')])                                  # an accent is no difference
     assert not langtag.code_conflicts([form('dila', 'bcl', 'a Bikol word')])                                  # Central Bikol is a Bikol
     assert not langtag.code_conflicts([form('kami', 'ja-Latn', 'a Japanese word beside its Chinese origin')])  # its own name is there too
 
+def test_one_word_form_is_never_enough_and_two_are():
+    """114 and 114s: cov30r's three warnings were each a code with one word form (a contextual mention of Filipino, twice, and a
+    Japanese gloss that follows a word); none fires now. A true contradiction of two word forms still fires, and so does the
+    26-form case of the reference books."""
+    assert langtag.CONFLICT_MIN_FORMS == 2
+    assert not langtag.code_conflicts(WRONG[:1])                                                                 # one form
+    assert not langtag.code_conflicts([form('bayanihan', 'tl', 'a word the Filipino workers used for helping each other')])
+    assert not langtag.code_conflicts([form('pasyon', 'sa-Latn', 'a romanized Sanskrit term; a Japanese gloss follows it')])
+    c, = langtag.code_conflicts(WRONG[:2])                                                                       # a true 2-form contradiction
+    assert (c['lang'], c['says'], c['named'], c['of'], c['forms']) == ('aly', 'aoi', 2, 2, [0, 1])
+    many = [form(f'w{i}', 'aly', f'Anindilyakwa word number {i}') for i in range(26)]
+    c, = langtag.code_conflicts(many)
+    assert (c['lang'], c['says'], c['named'], c['of']) == ('aly', 'aoi', 26, 26)
+
+
+def test_filipino_and_tagalog_are_one_language():
+    """114: an explanation calling a word tagged Tagalog "Filipino" (or the reverse) names the code's own language."""
+    tl = [form(f'salita{i}', 'tl', 'a Filipino term for a village gathering') for i in range(4)]
+    fil = [form(f'salita{i}', 'fil', 'a Tagalog word for rice') for i in range(4)]
+    assert not langtag.code_conflicts(tl) and not langtag.code_conflicts(fil)
+    c, = langtag.code_conflicts([form(f'salita{i}', 'tl', 'a Cebuano word for rice') for i in range(4)])   # another language still counts
+    assert (c['lang'], c['says']) == ('tl', 'ceb')
+
+
 def test_forms_a_person_or_a_rule_decided_are_not_questioned():
     for more in ({'decided': 'tagged'}, {'decided': 'changed'}, {'rule': 'reading'}, {'current': 'aly'}, {'custom': True}, {'tag': False}):
         assert not langtag.code_conflicts([{**f, **more} for f in WRONG]), more
     assert langtag.code_conflicts([{**WRONG[0], 'decided': 'tagged'}, *WRONG[1:]])[0]['forms'] == [1, 2]       # the undecided ones still are
+    assert not langtag.code_conflicts([{**WRONG[0], 'decided': 'tagged'}, {**WRONG[1], 'decided': 'tagged'}, WRONG[2]])   # one left: under the minimum
 
 def page_items(forms):
     w = wo(forms); return w, core.build_items(w, DIGEST)

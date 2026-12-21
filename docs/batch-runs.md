@@ -66,6 +66,16 @@ It stops before any AI request if:
 
 The audits are kept, so a rerun with a higher limit reuses them.
 
+**What each PDF's Max Estimated Cost holds** (and so the batch total, the limit check and the credit check):
+- the work order and its figure requests, at the worst case of their estimate;
+- with `PAGE_READS` on, the AI readings of scanned pages, at their estimate's worst case;
+- with `LANG_TAGS=on`, the language step, at the bound that PDF's language step is then held to: its worst case rounded up,
+  never above `LANGUAGE_MAX_USD` (default $25). Step 2 passes the same number to that PDF as its `LANGUAGE_MAX_USD`. Its row
+  ends "language tags up to $X". An estimate refused for its cost, or one with nothing to send, adds nothing. (Before this,
+  the language step was left out: one 30-PDF batch showed $26.85 when it could spend up to about $63.)
+
+It doesn't hold what runs later and is checked on its own: a `RETRY=1` send counts what the batch spent before it.
+
 Only Claude models count against the limit and the credit check (see [Choosing the model](models.md#choosing-the-model)), so the total lines depend on the model:
 
 ```

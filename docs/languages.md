@@ -705,8 +705,13 @@ The AI names a language code for each word form and explains it in words. In one
 Alyawarr, while every explanation said Anindilyakwa (#227). A wrong code is read aloud with the wrong voice, and nothing else in
 the book shows it.
 
-- **The check** (`langtag.code_conflicts`, local, no model): a code is in question when at least half of its word forms'
-  explanations name one other language and none names the code's own.
+- **The check** (`langtag.code_conflicts`, local, no model): a code is in question when it covers 2 word forms or more, at
+  least half of their explanations name one other language, and none names the code's own.
+  - A code with a single word form is never questioned: on 30 books whose language step ran, all 3 codes questioned were single
+    word forms whose explanation named a second language for a good reason (a people, a gloss that follows). Two word forms
+    that both name another language still are.
+  - Filipino and Tagalog count as one language: Filipino is the standard form of Tagalog, so an explanation calling a word
+    tagged Tagalog "Filipino" names the code's own language.
   - It is judged per code, never per form: one explanation often names a second language for a good reason. English is never
     counted as the other language, for the same reason.
   - Only the AI's own undecided tags count. A code a person, a fixed rule or the PDF set is left out.
