@@ -214,7 +214,9 @@ def test_part2_run_with_one_uncuttable_place_tags_others(tmp_path):
 
 def test_part2_cross_text_object_place_drops_only_itself(tmp_path):
     """A place whose language is in question (#227) is the one kind still not cut across two text objects: it is refused
-    alone, and the other place in the same run is tagged."""
+    alone, and the other place in the same run is tagged. A code is in question only when two or more of its word forms'
+    explanations name another language (langtag.CONFLICT_MIN_FORMS, 50a7b43), so the code aly has a second form, with no
+    place on this page."""
     runs = [{'lang': 'en-US', 'outside': True, 'body': [
         '(First dharma and Ka ) Tj',
         'ET',
@@ -225,7 +227,8 @@ def test_part2_cross_text_object_place_drops_only_itself(tmp_path):
     f1, l1 = _locate(src, 0, 'dharma')
     f2, l2 = _locate(src, 0, 'Ka pono')
     forms = [{'form': 'dharma', 'key': 'k0', 'group': 'unknown', 'class': ['unknown'], 'lang': 'sa-Latn', 'confidence': 'high', 'evidence': 'a Sanskrit word', 'tag': True},
-             {'form': 'Ka pono', 'key': 'k1', 'group': 'unknown', 'class': ['unknown'], 'lang': 'aly', 'confidence': 'high', 'evidence': 'Anindilyakwa words', 'tag': True}]
+             {'form': 'Ka pono', 'key': 'k1', 'group': 'unknown', 'class': ['unknown'], 'lang': 'aly', 'confidence': 'high', 'evidence': 'Anindilyakwa words', 'tag': True},
+             {'form': 'ka mena', 'key': 'k2', 'group': 'unknown', 'class': ['unknown'], 'lang': 'aly', 'confidence': 'high', 'evidence': 'an Anindilyakwa phrase', 'tag': True}]
     out = str(tmp_path / 'out.pdf'); wo = tmp_path / 'wo.json'
     wo.write_text(json.dumps({'language_parts': {'version': 2, 'forms': forms, 'parts': [[1, 0, f1, l1, 0], [1, 0, f2, l2, 1]]}}), encoding='utf-8')
     _run('apply.py', src, wo, out); _run('verify.py', src, out)
