@@ -21,7 +21,7 @@ def find(lines, labels=None, chain=('P', 'Document')):
 
 def test_number_is_a_bare_page_number_only():
     assert N.number(' 12 ') == '12' and N.number('xiv') == 'xiv' and N.number('XIV') == 'XIV' and N.number('Xl') == 'Xl'
-    for t in ('I34', 'l2', '12a', 'p. 12', '', 'Chapter 3', '46 EARl:Y BUDDHISM'):     # OCR variants and words are no bare numbers
+    for t in ('I34', 'l2', '12a', 'p. 12', '', 'Chapter 3', '46 RlVER V:ALLEYS'):     # OCR variants and words are no bare numbers
         assert N.number(t) is None, t
 
 
