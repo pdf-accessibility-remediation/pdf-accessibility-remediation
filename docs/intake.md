@@ -277,11 +277,13 @@ So both errors happen at any line. A page of text kept as a figure goes to the A
 
 The first error costs too. The page's text is read twice when the AI's alt text repeats it, because the OCR text stays readable beside the Figure. The AI would also be writing the PDF's text, which the AI never does. And on a page whose CJK text a person kept out of the layer ("Keep the Existing OCR Text"), alt text would be the only copy of that text.
 
-So the digest marks each kept page scan (`kept_by_picture_test`, with the measure), and the prompts ask for a description of the picture, never the page's text. The executor refuses alt text on a kept page scan that:
-- repeats 20 or more characters of the page's OCR text (white space removed, letter case ignored), or
-- holds 6 or more Chinese, Japanese or Korean characters the OCR text lacks.
+So the digest marks each kept page scan (`kept_by_picture_test`, with the measure), and the prompts ask for a description of the picture, never the page's text. Copied text is counted in runs of 20 or more characters that the page's OCR text also has (white space removed, letter case ignored). The executor refuses alt text on a kept page scan when:
+- half of it or more is copied, or one copied run is 50 characters or more (a transcription), or
+- it holds 6 or more Chinese, Japanese or Korean characters the OCR text lacks.
 
-The Figure is then left without alt text and listed for a reviewer in review.md ("Alt text refused on page scans kept as pictures"). Alt text that quotes a long caption is refused the same way (an accepted side effect). A reviewer's own addition on the review page is not checked.
+The Figure is then left without alt text and listed for a reviewer in review.md ("Alt text refused on page scans kept as pictures").
+
+A shorter copy is written: a description that quotes a short phrase the page prints, such as its caption, a name or a title. Such alt text is listed in review.md ("AI alt text that quotes the page's printed text") and its review card says to check it, because a screen reader reads the phrase twice. Before this rule (December 2026), any 20 copied characters were refused; on 30 scanned books that refused 391 alt texts, of which 386 were descriptions quoting their caption, and none was a transcription of the page. Rerun under this rule (the same saved AI replies), 377 were written and listed to check and 14 still refused; veraPDF's figure rule (7.3-1) then fails only on those 14. Every transcription of 55 characters or more built from the same pages is still refused. The rule is one function, `alt_verdict` in `lib/keptscans.py`, for the executor and the review page. A reviewer's own addition or change on the review page is not checked.
 
 At 1%, 3 of the 41 picture and mixed pages are decorated (one an informative diagram) and 26 of the 55 text pages are kept; at 2%, 5 picture and mixed pages were decorated and 14 text pages kept. On the cost sample's 33 PDFs, 1% keeps about 620 more page scans than 2% did, and 0.5% about 630 more than 1%. The 12 pages intake OCR'd itself separate cleanly (text 0.01–0.14%, pictures 20.8% and up), but almost all the text pages come from one PDF and none is mixed, so that is thin evidence.
 

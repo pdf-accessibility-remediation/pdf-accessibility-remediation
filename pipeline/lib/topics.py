@@ -132,6 +132,7 @@ CHECK_ROWS = {
     'No paragraph holding only figures': 'Figures and Alt Text',
     'Every caption grouped with its figure': 'Figures and Alt Text',
     'Figures: none with empty or placeholder alt': 'Figures and Alt Text',
+    'Figures: no AI alt text on a page scan quotes the printed page': 'Figures and Alt Text',   # 102c
     'Alt text: none like a file name or repeated on many figures (1.1.1)': 'Figures and Alt Text',
     # Links
     'No link whose only text is a URL': 'Links',

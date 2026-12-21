@@ -1890,11 +1890,13 @@ def op_alt(spec):
         if KEPT_SCANS and not glyphtext.is_person_decision(wo, it):
             pg = eff_pg.get(o.objgen) or min((p for p, m in desc_mcids(o) if p), default=None)   # a person's addition or change stands
             if pg in KEPT_SCANS and page_scan_figure(o, pg):   # the kept page scan itself (review 08 H1: not another figure on the
-                why = keptscans.copied_text(it['alt'], ''.join(c['text'] for c in PL.pages[pg - 1].chars))   # page): its alt must
-                if why:                                                                                      # not copy the page's text (rule 1)
+                kind, why = keptscans.alt_verdict(it['alt'], ''.join(c['text'] for c in PL.pages[pg - 1].chars))   # page): its alt
+                if kind == 'refused':                                                                      # must not copy the page's text (rule 1)
                     reject(f'alt {it["obj"]}', f'alt text on the page scan of {PG(pg)} (Figure {it["obj"]}) refused: {why}; the figure is left without alt text for a person')
                     log.setdefault('alt_refused_copied_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt']})
                     continue
+                if kind == 'check':                                # 102c: a short quoted phrase is written, and listed for a person
+                    log.setdefault('alt_quotes_page_text', []).append({'obj': it['obj'], 'page': pg, 'why': why, 'alt': it['alt']})
         set_attr(it, '/Alt', pikepdf.String(it['alt'])); ok('figure: alt text')
 def op_move_to_document_start(spec):
     for ref in spec:

@@ -1,41 +1,89 @@
 """Review 06 H2: page scans intake kept as figures (#128) are marked in the digest, and the executor refuses alt text on them
-that copies the page's text (lib/keptscans.py, apply.py op_alt). Synthetic PDFs and alt texts only; no model call."""
-import os, sys, json, hashlib, runpy, io, contextlib
+that transcribes the page's text (lib/keptscans.py alt_verdict, apply.py op_alt); a short quoted phrase is written and
+listed to check (102c, Patrick 2026-12-20). Synthetic PDFs and alt texts only; no model call."""
+import os, sys, json, hashlib, runpy, io, contextlib, re
 import pikepdf, pytest
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, PIPE)
 from lib import keptscans as K  # noqa: E402
 
 LINE = 'The harvest festival was held each autumn in the village square, where families gathered to share food.'
+# a made-up page of text with a caption, for the transcription tests
+PAGE = ('Figure 4. Fishing boats drawn up on the beach below the old lighthouse. ' + LINE + ' The elders spoke first, then the '
+        'children sang the songs their grandparents had taught them, and the boats were blessed one by one before the season '
+        'opened. Visitors came from the hill villages on foot, carrying baskets of fruit and bundles of cloth to trade, and the '
+        'market stayed open long after dark under strings of paper lanterns.')
+DESC = 'Photograph of a wide sandy beach with five wooden boats pulled above the waterline and a tall white tower on the rocks behind them.'
+
+
+def kind(alt, page, **kw): return K.alt_verdict(alt, page, **kw)[0]
 
 
 def test_a_copied_line_is_refused_and_a_description_is_not():
     page = LINE + ' The elders spoke first, then the children sang.'
-    assert K.copied_text('Page of text: ' + LINE[:60], page).startswith('it repeats')
-    assert K.copied_text('A photograph of a crowded village square with long tables of food under paper lanterns.', page) is None
-    assert K.copied_text('A page of printed text about a harvest festival.', page) is None    # names the page: no copy
+    assert K.alt_verdict('Page of text: ' + LINE[:60], page)[1].startswith('it repeats')
+    assert kind('A photograph of a crowded village square with long tables of food under paper lanterns.', page) is None
+    assert kind('A page of printed text about a harvest festival.', page) is None    # names the page: no copy
 
 
-def test_the_shared_run_limit_white_space_and_case():
+def test_the_limits_white_space_and_case():
     page = 'abcdefghij klmnopqrstuvwxyz'
-    assert K.copied_text('x abcde fghijklmnopqrst y', page)                     # 20 shared letters, spaces ignored on both sides
-    assert K.copied_text('x abcdefghijklmnopqrs y', page) is None               # 19: under the limit
-    assert K.copied_text('ABCDEFGHIJKLMNOPQRST', page)                           # letter case ignored by default
-    assert K.copied_text('ABCDEFGHIJKLMNOPQRST', page, fold=False) is None       # as written: the copy in capitals passes
+    assert kind('x abcde fghijklmnopqrst y', page) == 'refused'                # 20 shared letters, most of the alt: spaces ignored on both sides
+    assert kind('x abcdefghijklmnopqrs y', page) is None                       # 19: under the run that counts
+    assert kind('ABCDEFGHIJKLMNOPQRST', page) == 'refused'                      # letter case ignored by default
+    assert kind('ABCDEFGHIJKLMNOPQRST', page, fold=False) is None               # as written: the copy in capitals passes
+    run = 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'        # 62 different characters, so each run is one piece
+    pad = 'x' * 200                                                            # a long description around the copy
+    assert kind(pad + run[:50], run, fold=False) == 'refused' and kind(pad + run[:49], run, fold=False) == 'check'   # one run of 50
+    assert kind('x' * 20 + run[:20], run, fold=False) == 'refused'             # half the alt copied
+    assert kind('x' * 21 + run[:20], run, fold=False) == 'check'               # just under half
 
 
-def test_a_long_caption_quoted_in_the_alt_is_refused():
-    """The accepted side effect (Patrick's decision 2): alt text quoting a caption of 20+ characters is refused."""
+def test_a_caption_quoted_in_a_description_is_written_to_check():
+    """Patrick, 2026-12-20 (102c): a description may quote a short printed phrase; it is listed for a person to check. A caption
+    restated as most of the alt is still refused."""
     page = 'Plate 2. A grey field at the edge of the village, photographed in the early morning.'
-    assert K.copied_text('Plate 2. A grey field at the edge of the village: a wide, empty field under a pale sky.', page)
-    assert K.copied_text('Plate 2: a wide, empty field under a pale sky.', page) is None
+    v = K.alt_verdict('Photograph of a wide, empty field under a pale sky, with a line of trees on the horizon: Plate 2. A grey field '
+                      'at the edge of the village.', page)
+    assert v[0] == 'check' and v[1].startswith('it quotes 38 characters of the page\'s OCR text')
+    assert kind('Plate 2. A grey field at the edge of the village: a wide, empty field under a pale sky.', page) == 'refused'
+    assert kind('Plate 2: a wide, empty field under a pale sky.', page) is None
+
+
+def pieces(k):
+    """Word-aligned pieces of PAGE whose letters (white space removed) number k or a little more."""
+    ws, out = PAGE.split(), []
+    for s in range(len(ws)):
+        t = ''
+        for w in ws[s:]:
+            t += w + ' '
+            if len(re.sub(r'\s', '', t)) >= k: out.append(t.strip()); break
+    return out
+
+
+@pytest.mark.parametrize('k', [55, 80, 150])
+def test_every_transcription_of_55_characters_or_more_is_refused(k):
+    """102c: the synthetic transcriptions built from the page's own text: alone, after a real description, and four pieces
+    making up a page."""
+    ps = pieces(k); assert ps
+    for p in ps:
+        assert kind('Page of text: ' + p, PAGE) == 'refused', p
+        assert kind(DESC + ' ' + p, PAGE) == 'refused', p
+    assert kind(' '.join(pieces(100)[::8][:4]), PAGE) == 'refused'
+
+
+def test_a_shorter_copy_inside_a_description_is_listed_to_check():
+    """102c: what the guard lets through (a 20 to 49 character copy in a longer description) is never silent."""
+    short = [p for p in pieces(30) + pieces(40) if len(re.sub(r'\s', '', p)) < K.ALT_COPY_RUN]; assert len(short) > 20
+    for p in short:
+        assert kind(DESC + ' ' + p, PAGE) == 'check', p
 
 
 def test_cjk_the_layer_lacks():
-    assert K.copied_text('A page headed 春天的山上開滿了紅色花朵 in large type.', 'Page 14 Spring') .startswith('it holds 12 Chinese')
-    assert K.copied_text('A page headed 春天的山上 in large type.', 'Page 14 Spring') is None                 # 5: under the limit
-    assert K.copied_text('A title in Chinese, 春天的山上開, beside a map.', 'Map 春天的山上開 of the hills') is None   # in the layer
-    assert K.copied_text('はるのやまにはなが', '') .startswith('it holds 9')                                  # kana count too
+    assert K.alt_verdict('A page headed 春天的山上開滿了紅色花朵 in large type.', 'Page 14 Spring')[1].startswith('it holds 12 Chinese')
+    assert kind('A page headed 春天的山上 in large type.', 'Page 14 Spring') is None                 # 5: under the limit
+    assert kind('A title in Chinese, 春天的山上開, beside a map.', 'Map 春天的山上開 of the hills') is None   # in the layer
+    assert K.alt_verdict('はるのやまにはなが', '')[1].startswith('it holds 9')                           # kana count too
 
 
 def scan_pdf(path, text):
@@ -106,6 +154,21 @@ def test_apply_refuses_copied_alt_on_a_kept_scan(tmp_path, monkeypatch):
 def test_apply_writes_a_description_on_a_kept_scan(tmp_path, monkeypatch):
     log, alt = run_apply(tmp_path, monkeypatch, 'A photograph of a village square with long tables of food.')
     assert alt == 'A photograph of a village square with long tables of food.' and not log.get('alt_refused_copied_text')
+    assert not log.get('alt_quotes_page_text')
+
+
+def test_apply_writes_a_quoted_caption_and_lists_it(tmp_path, monkeypatch):
+    """102c: a description that quotes a short phrase of the page is written and logged for a person to check."""
+    a = 'Photograph of families at long tables under paper lanterns, the caption reading: held each autumn in the village square.'
+    log, alt = run_apply(tmp_path, monkeypatch, a)
+    assert alt == a and not log.get('alt_refused_copied_text')
+    assert [(x['page'], x['alt']) for x in log['alt_quotes_page_text']] == [(1, a)] and log['alt_quotes_page_text'][0]['why'].startswith('it quotes 32')
+
+
+def test_apply_refuses_a_sentence_copied_into_a_description(tmp_path, monkeypatch):
+    a = 'Photograph of families at long tables under paper lanterns. ' + LINE[:70]
+    log, alt = run_apply(tmp_path, monkeypatch, a)
+    assert alt is None and log['alt_refused_copied_text'][0]['why'].startswith('it repeats') and not log.get('alt_quotes_page_text')
 
 
 @pytest.mark.parametrize('kw', [{'kept': False}, {'sha_ok': False}, {'why': 'added by Kim in review'}])

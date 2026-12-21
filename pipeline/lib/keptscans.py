@@ -4,18 +4,25 @@ their alt text (review 06 H2).
 A whole-page scan under OCR text is decoration on a page of text; intake keeps it as a Figure when the image holds more than
 text (a plate, a map, a photo page: SCAN_TEXT_INK). The audit marks those figures in the digest (kept_by_picture_test), so
 the AI describes the picture instead of artifacting it as the page scan (prompts workorder_v12, figures_v2). Text pages land
-there too (no line separates the pages), so the executor refuses alt text that copies the page's text:
+there too (no line separates the pages), so the executor refuses alt text that transcribes the page's text (alt_verdict,
+one rule for apply.py and the review page). Copied text is counted in runs of ALT_SHARED_RUN or more characters (white space
+removed, letter case ignored) that are also in the page's OCR text:
 
-  - a run of ALT_SHARED_RUN or more characters (white space removed, letter case ignored) that is also in the page's OCR
-    text: the alt would repeat text a screen reader already reads (and text the AI must never write: sponsor rule 1);
-  - a run of ALT_CJK_RUN or more Chinese, Japanese or Korean characters that the page's OCR text lacks: on a page whose CJK a
-    person kept out of the layer (KEEP_CJK_PAGES), the alt would be the only copy of that text, transcribed by the AI.
+  - refused: half the alt text (ALT_COPY_SHARE) or more lies in such runs, or one run is ALT_COPY_RUN characters or more. The
+    alt would repeat text a screen reader already reads, and text the AI must never write (sponsor rule 1);
+  - refused: a run of ALT_CJK_RUN or more Chinese, Japanese or Korean characters that the page's OCR text lacks: on a page
+    whose CJK a person kept out of the layer (KEEP_CJK_PAGES), the alt would be the only copy of that text, transcribed by the AI;
+  - written, and listed for a person to check: any shorter copied run. A description quotes a short printed phrase (a caption,
+    a name, a place) that the OCR text holds (Patrick, 2026-12-20; on 30 scanned books 386 of 391 alt texts the old any-run
+    rule refused were descriptions that quoted their caption: handoff/227-deferrals/102c).
 
 Refused alt text is not replaced (apply.py never invents alt text): the figure is left without alt and listed for a person.
 """
 import os, re, json, hashlib
 
-ALT_SHARED_RUN = 20
+ALT_SHARED_RUN = 20               # a copied run this long counts (and alone is listed to check)
+ALT_COPY_SHARE = 0.5              # refused when this share of the alt text, or more, is copied
+ALT_COPY_RUN = 50                 # refused when one copied run is this long or more (a sentence)
 ALT_CJK_RUN = 6
 PAGE_SCAN_AREA = 0.8              # a Figure covering this share of the visible page or more is the page scan (audit.py marks it)
 
@@ -61,20 +68,40 @@ def _squash(t, fold=True):
     return t.casefold() if fold else t
 
 
-def copied_text(alt, page_text, fold=True):
-    """Why alt copies the page's text, or None. fold: letter case ignored in the shared-run test (the AI may change the
-    case of a heading it copies)."""
+def copied_runs(alt, page_text, fold=True):
+    """(share, longest) of alt copied from page_text, white space removed: share = the part of alt that lies in runs of
+    ALT_SHARED_RUN or more characters the page text also has (0 to 1); longest = (length, the run) of the longest such run,
+    one piece of the page text. (0.0, (0, '')) when nothing is copied."""
     a, p = _squash(alt, fold), _squash(page_text, fold)
     n = ALT_SHARED_RUN
-    if len(a) >= n and p:
-        grams = {p[i:i + n] for i in range(len(p) - n + 1)}
-        for i in range(len(a) - n + 1):
-            if a[i:i + n] in grams:
-                j = i + n
-                while j < len(a) and a[i:j + 1] in p: j += 1
-                return f'it repeats {j - i} characters of the page\'s OCR text ("{a[i:j][:60]}")'
+    if len(a) < n or not p: return 0.0, (0, '')
+    grams = {p[i:i + n] for i in range(len(p) - n + 1)}
+    cover, best, j = [False] * len(a), (0, ''), 0
+    for i in range(len(a) - n + 1):
+        if a[i:i + n] not in grams: continue
+        j = max(j, i + n)                                  # a[i-1:j] in p puts a[i:j] there too: each run is grown once
+        while j < len(a) and a[i:j + 1] in p: j += 1
+        cover[i:j] = [True] * (j - i)
+        if j - i > best[0]: best = (j - i, a[i:j])
+    return sum(cover) / len(a), best
+
+
+def alt_verdict(alt, page_text, fold=True):
+    """The guard on a kept page scan's alt text, for apply.py and the review page: ('refused', why), ('check', why) or
+    (None, None). fold: letter case ignored in the copy test (the AI may change the case of a heading it copies).
+      refused  ALT_COPY_SHARE or more of the alt is copied, or one copied run is ALT_COPY_RUN characters or more: a
+               transcription; or ALT_CJK_RUN or more CJK characters that the page's OCR text lacks;
+      check    a shorter copied run (ALT_SHARED_RUN or more characters): a quoted phrase such as a caption, written and
+               listed for a person to check."""
+    share, (run, piece) = copied_runs(alt, page_text, fold)
+    if run >= ALT_COPY_RUN:
+        return 'refused', f'it repeats {run} characters of the page\'s OCR text ("{piece[:60]}")'
+    if run and share >= ALT_COPY_SHARE:
+        return 'refused', f'it repeats the page\'s OCR text in {round(100 * share)}% of its length (longest run {run} characters: "{piece[:60]}")'
     for m in re.finditer(_CJK.pattern + '{%d,}' % ALT_CJK_RUN, re.sub(r'\s+', '', alt or '')):
-        run = m.group(0)
-        if not any(run[i:i + ALT_CJK_RUN] in (page_text or '') for i in range(len(run) - ALT_CJK_RUN + 1)):
-            return f'it holds {len(run)} Chinese, Japanese or Korean characters that the page\'s OCR text lacks ("{run[:30]}")'
-    return None
+        cjk = m.group(0)
+        if not any(cjk[i:i + ALT_CJK_RUN] in (page_text or '') for i in range(len(cjk) - ALT_CJK_RUN + 1)):
+            return 'refused', f'it holds {len(cjk)} Chinese, Japanese or Korean characters that the page\'s OCR text lacks ("{cjk[:30]}")'
+    if run:
+        return 'check', f'it quotes {run} characters of the page\'s OCR text ("{piece[:60]}")'
+    return None, None

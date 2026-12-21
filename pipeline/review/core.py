@@ -111,6 +111,20 @@ def figure_notes(f):
         out.append(f'A caption follows {n} figure{"" if n == 1 else "s"} further on and may belong to any of them: "{c["text"]}"')
     return out
 
+ALT_QUOTES_NOTE = ('This alt text quotes a short phrase that the page prints, such as a caption, a name or a title, so a screen reader '
+                   'reads it twice. Check that it describes the picture and does not copy lines of the page.')
+
+def alt_quote_notes(R, items, digest):
+    """102c: the cards of the AI's alt texts on kept page scans that quote a short phrase of the page's printed text get a
+    note to check (keptscans.alt_verdict 'check', as apply.py logs it). The page's text is fulltext.json's kept_page_text."""
+    kt = (load(os.path.join(R, '_audit', 'fulltext.json')) or {}).get('kept_page_text') or {}
+    if not kt: return
+    kf = {f['obj']: f for f in digest.get('figures') or [] if f.get('kept_by_picture_test')}
+    for it in items:
+        f = kf.get(it.get('context', {}).get('obj')) if it.get('key') == 'alt' else None
+        if f and isinstance(it.get('ai'), str) and keptscans.alt_verdict(it['ai'], kt.get(str(f.get('page')), ''))[0] == 'check':
+            it['context']['notes'] = list(it['context'].get('notes') or []) + [ALT_QUOTES_NOTE]
+
 def heading_notes(x):
     """#227: a heading that repeats a line printed at the top of nearby pages."""
     return {'likely': ['The same line comes back at the top of nearby pages, so this is likely a running head and not a heading. Compare it with the page.'],
@@ -1300,6 +1314,7 @@ def prepare(R, pdf):
     save(os.path.join(R, '_audit', 'dryrun.json'), dry_run(R, pdf))
     ro = reading_order_for(os.path.join(R, '_audit'), digest, ai)
     items = build_items(ai, digest, ro['entries'], ro)
+    alt_quote_notes(R, items, digest)                 # 102c: AI alt text that quotes the page's printed text, to check
     run = load(os.path.join(R, 'run.json')) or (load(os.path.join(os.path.dirname(os.path.normpath(R)), 'record.json')) or {}).get('run') or {}
     carry_marks(items, {}, run.get('carry'))          # #105: cards carried onto an edited original are Check First, so their pages are rendered up front
     pages_to_render(items, digest['source']['pages'])
@@ -2720,8 +2735,8 @@ def problems(R, ai_wo, items, decisions, additions, adds, reviewer='', set_in=No
         for a in wo.get('alt') or []:
             f, c = kf.get(a.get('obj')) if isinstance(a, dict) else None, a.get('_card') if isinstance(a, dict) else None
             if not f or not c or c not in ids or a.get('changed_by') or str(a.get('why') or '').startswith(('added by ', 'added in review')): continue
-            w_ = keptscans.copied_text(a.get('alt'), kt.get(str(f.get('page')), ''))
-            if w_:
+            k_, w_ = keptscans.alt_verdict(a.get('alt'), kt.get(str(f.get('page')), ''))
+            if k_ == 'refused':                        # 102c: a short quoted phrase is no problem here; its card says to check it (alt_quote_notes)
                 rep = w_.startswith('it repeats')
                 out['fields'].append({'card': c, 'origin': origin(c), 'tail': False, 'fix': ALT_COPIES_FIX if rep else ALT_CJK_FIX,
                                       'why': ('this alt text repeats the page\'s own printed text' if rep else
