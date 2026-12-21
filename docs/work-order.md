@@ -706,8 +706,18 @@ The executor's own sentences, rejections and deferral reasons use the same form;
   - an empty `document.title` ("empty title"): an empty /Title fails WCAG 2.4.2 and PDF/UA;
   - `actual_text` with empty text ("empty spoken text"): the passage would read as silence;
   - a page range whose first page is after its last ("the first page is after the last"), in `move_section`, `artifacts.text_rules`, `artifacts.untagged`, `adopt_orphans`, `toc.pages` and `sections.notes_pages`;
+  - a `toc` that would reach past the contents pages (#227), dropped whole:
+    - its `pages` is anything but a first and a last page in the book, in order ("bad page range"): one page is written `[8, 8]`, and `[8]`, `[]` or `null` is refused, not repaired. Before, only `pages` was dropped, and the styles then matched the whole book;
+    - it has no `pages`, and `item_styles` or `item_prefix` names a standard tag such as `P` or `LI` ("standard tag style in toc requires a pages range"). A publisher's own contents styles may still leave `pages` out;
   - a `move_section` whose `before_page` is inside its own pages ("it lands inside its own pages");
   - `alt` for a figure the same order marks as decoration in `artifacts.elements` ("the same order marks this figure as decoration").
+- **`apply.py` checks `toc` again** (#227), whatever the order's source, and refuses it whole before it changes a tag. The contents pages then keep the tags they had, and the refusal is listed for a person. It refuses:
+  - a bad `pages` range, or a standard tag with no `pages`, as above;
+  - entries on more than 25 pages;
+  - in a book of 20 pages or more, entries on more than 10 pages and more than a quarter of the book;
+  - with no `pages`, more than 200 entries.
+
+  The longest real contents measured covers 9 pages and 85 entries.
 
 ### Deferral topics (`workorder_v14.md`–`workorder_v17.md`)
 

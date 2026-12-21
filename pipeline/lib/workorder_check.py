@@ -22,6 +22,12 @@ from lib import readorder, langtag, langreq, tablegrid
 from lib import topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
+# Standard structure types (PDF 1.7 / PDF 2.0), for apply.py too: a style with one of these names is used through the whole
+# book, so it never picks out the contents entries by itself
+STANDARD_TYPES = {'Document', 'DocumentFragment', 'Part', 'Art', 'Sect', 'Div', 'Aside', 'BlockQuote', 'Caption', 'TOC', 'TOCI',
+                  'Index', 'NonStruct', 'Private', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'L', 'LI', 'Lbl', 'LBody', 'Table',
+                  'TR', 'TH', 'TD', 'THead', 'TBody', 'TFoot', 'Span', 'Quote', 'Note', 'Reference', 'BibEntry', 'Code', 'Link',
+                  'Annot', 'Ruby', 'RB', 'RT', 'RP', 'Warichu', 'WT', 'WP', 'Figure', 'Formula', 'Form', 'Title', 'FENote', 'Sub', 'Em', 'Strong'}
 KNOWN = {'schema', 'sections', 'artifacts', 'document', 'rolemap', 'merges', 'actual_text', 'retype', 'flatten', 'alt',
          'move_to_document_start', 'captions', 'lists', 'toc', 'notes', 'language', 'links', 'move_section',
          'fix_figure_order', 'remove_empty_containers', 'deferrals', 'notes_for_reviewer', 'adopt_orphans', 'page_figures',
@@ -211,12 +217,16 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
     if 'move_to_document_start' in wo:
         wo['move_to_document_start'] = keep('move_to_document_start', wo['move_to_document_start'], lambda o: None if o in objs else 'unknown obj')
     if 'captions' in wo and not any(s_.startswith(wo['captions'].get('style', '\0')) for s_ in styles): drop('captions', wo.pop('captions'), 'no such style')
-    if 'toc' in wo:
-        t_ = wo['toc']; bad_ = [x for x in t_.get('item_styles') or [] if x not in styles]
-        if bad_: drop('toc', bad_, 'unknown styles'); t_['item_styles'] = [x for x in t_['item_styles'] if x in styles]
-        if t_.get('pages') and range_why(t_['pages']): drop('toc', {'pages': t_['pages']}, range_why(t_.pop('pages')))
-        if not t_.get('item_styles') and not (t_.get('item_prefix') and any(s_.startswith(t_['item_prefix']) for s_ in styles)):
-            drop('toc', wo.pop('toc'), 'no such style')
+    if 'toc' in wo:                                     # #227: a bad `pages` drops the whole entry. Taken out alone, it left the styles
+        t_ = wo['toc']                                  # with no page limit: every paragraph of a book became a contents entry
+        if not isinstance(t_, dict): drop('toc', wo.pop('toc'), 'not a contents entry')
+        elif 'pages' in t_ and range_why(t_['pages']): drop('toc', wo.pop('toc'), range_why(t_['pages']))
+        else:
+            bad_ = [x for x in t_.get('item_styles') or [] if x not in styles]
+            if bad_: drop('toc', bad_, 'unknown styles'); t_['item_styles'] = [x for x in t_['item_styles'] if x in styles]
+            named = {*(t_.get('item_styles') or []), *(s_ for s_ in styles if t_.get('item_prefix') and s_.startswith(t_['item_prefix']))}
+            if not named: drop('toc', wo.pop('toc'), 'no such style')
+            elif 'pages' not in t_ and named & STANDARD_TYPES: drop('toc', wo.pop('toc'), 'standard tag style in toc requires a pages range')
     if 'adopt_orphans' in wo:
         wo['adopt_orphans'] = keep('adopt_orphans', wo['adopt_orphans'], lambda r: range_why(r.get('pages', [])))
     if 'lists' in wo: wo['lists'] = keep('lists', wo['lists'], lambda r: None if r.get('first_style') in styles else 'unknown style')

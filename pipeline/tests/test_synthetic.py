@@ -11,10 +11,11 @@
   a cell holding a paragraph and a language (Div, not Span), a note row of a paragraph and loose text, text with no page.
 - Reading order: a section read out of printed order, moved back with move_section (the review page's preview, apply.py's
   move and verify.py's section-order check, new or already in the original); no baseline book uses move_section.
+- Contents entries (#227): op_toc's three refusals, on orders that would make a book's own text contents entries.
 No book content; nothing is sent anywhere; veraPDF is off.
 """
 import os, sys, json, subprocess
-import pikepdf
+import pikepdf, pytest
 
 PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -568,3 +569,72 @@ def test_title_text_with_no_page_rejects_only_that_table(tmp_path):
     _, top = top_tags(pdf)
     assert not log['failed'] and any('no page' in r['why'] for r in log['rejected'])
     assert tag(elems(top[0])[0]) == 'TR' and tag(elems(top[1])[0]) == 'Caption'
+
+# ---- contents entries (#227): op_toc refuses, before it changes a tag, an order that reaches the book's own text
+def toc_pdf(path, pages):
+    """One page per entry of pages, one line for each style it lists, straight under the Document. TX is a publisher's style
+    mapped to P."""
+    pdf = pikepdf.new()
+    font = pikepdf.Dictionary(Type=pikepdf.Name.Font, Subtype=pikepdf.Name.Type1, BaseFont=pikepdf.Name.Helvetica,
+                              Encoding=pikepdf.Name.WinAnsiEncoding)
+    root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot))
+    doc = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Document, P=root))
+    nums, tags = pikepdf.Array(), pikepdf.Array()
+    for n, styles in enumerate(pages, 1):
+        content = ''.join(f'/{s} <</MCID {i}>> BDC BT /F1 9 Tf 72 {560 - 10 * i} Td (Line {i + 1} of page {n} is here.) Tj ET EMC\n' for i, s in enumerate(styles))
+        pdf.pages.append(pikepdf.Page(pikepdf.Dictionary(Type=pikepdf.Name.Page, MediaBox=[0, 0, 432, 576], StructParents=n - 1,
+                         Resources=pikepdf.Dictionary(Font=pikepdf.Dictionary(F1=font)), Contents=pikepdf.Stream(pdf, content.encode('latin-1')))))
+        row = [pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name('/' + s), P=doc, Pg=pdf.pages[n - 1].obj, K=i))
+               for i, s in enumerate(styles)]
+        tags.extend(row); nums.append(n - 1); nums.append(pikepdf.Array(row))
+    doc.K = tags; root.K = doc; root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=nums))
+    root.RoleMap = pikepdf.Dictionary(TX=pikepdf.Name.P)
+    pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
+    pdf.save(path, deterministic_id=True)
+    return path
+
+def apply_toc(tmp_path, pages, toc):
+    """(the Document's tags, what was refused under 'toc') after apply.py ran with this `toc`, given to it unchecked."""
+    src = toc_pdf(tmp_path / 'toc.pdf', pages); w = tmp_path / 'toc.json'; out = tmp_path / 'toc_out.pdf'
+    w.write_text(json.dumps({'schema': 'workorder/0.1', 'toc': toc})); run('apply.py', src, w, out)
+    log = json.load(open(str(out) + '.log.json', encoding='utf-8'))
+    assert not log['failed']
+    return doc_kids(out), [r['why'] for r in log['rejected'] if r['op'] == 'toc']
+
+BOOK = [['P'], ['H1', *['TX'] * 4], ['P'] * 3, ['P'] * 3]       # page 2: the contents
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['TX'], 'pages': [2, 2]}, {'item_styles': ['TX']}, {'item_prefix': 'T'}])
+def test_a_small_contents_is_built(tmp_path, toc):
+    kids, refused = apply_toc(tmp_path, BOOK, toc)
+    assert kids == ['P', 'H1', 'TOC', *['P'] * 6] and refused == []
+
+def test_a_contents_of_standard_tags_is_built_on_its_own_pages(tmp_path):
+    kids, refused = apply_toc(tmp_path, [['P'], ['H1', *['P'] * 4], ['P'] * 3], {'item_styles': ['P'], 'pages': [2, 2]})
+    assert kids == ['P', 'H1', 'TOC', *['P'] * 3] and refused == []
+
+@pytest.mark.parametrize('pages', [[2], [], None, [3, 2], [1, 2, 3], [0, 2], [2, 5], [True, 2], [2.0, 2]])
+def test_a_contents_with_a_bad_page_range_changes_nothing(tmp_path, pages):        # guard A
+    kids, refused = apply_toc(tmp_path, BOOK, {'item_styles': ['TX'], 'pages': pages})
+    assert kids == sum(BOOK, []) and refused == ['bad page range']
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['P']}, {'item_styles': ['TX', 'P']}, {'item_styles': ['LI']}, {'item_prefix': 'P'}])
+def test_a_standard_tag_with_no_page_range_changes_nothing(tmp_path, toc):         # guard B
+    kids, refused = apply_toc(tmp_path, BOOK, toc)
+    assert kids == sum(BOOK, []) and refused == ['standard tag style requires a page range']
+
+@pytest.mark.parametrize('pages, toc, why', [
+    ([['TX']] * 26, {'item_styles': ['TX'], 'pages': [1, 26]}, '26 entries on 26 pages'),                          # over the 25 pages
+    ([['TX']] * 11 + [['P']] * 10, {'item_styles': ['TX']}, '11 entries on 11 pages'),                             # over a quarter, and over 10
+    ([['TX']] * 11 + [['P']] * 10, {'item_styles': ['TX'], 'pages': [1, 21]}, '11 entries on 11 pages'),
+    ([['TX'] * 41] * 5, {'item_styles': ['TX']}, '205 entries on 5 pages')])                                       # no range, over 200 entries
+def test_a_contents_over_too_much_of_the_book_changes_nothing(tmp_path, pages, toc, why):    # guard C
+    kids, refused = apply_toc(tmp_path, pages, toc)
+    assert kids == sum(pages, []) and refused == [f'{why}: more than a table of contents']
+
+@pytest.mark.parametrize('pages, toc', [
+    ([['TX']] * 10 + [['P']] * 10, {'item_styles': ['TX']}),                                                       # exactly 10 of 20 pages
+    ([['TX']] * 15, {'item_styles': ['TX']}),                                                                      # a short file: no share of its pages
+    ([['TX'] * 41] * 5, {'item_styles': ['TX'], 'pages': [1, 5]})])                                                # many entries, with a range
+def test_a_contents_at_the_limits_is_built(tmp_path, pages, toc):
+    kids, refused = apply_toc(tmp_path, pages, toc)
+    assert kids.count('TOC') == 1 and 'TX' not in kids and refused == []

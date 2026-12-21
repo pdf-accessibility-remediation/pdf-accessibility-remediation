@@ -23,6 +23,7 @@ from lib import peak  # noqa: F401  #167: this step's peak memory, written at ex
 from lib import tablereview, textpages, scantables  # #227: what a person approved beside the page
 from lib import pagefig, inputrole, bands, topics  # #223: the one page-figure test; the input's role, band rule, and running-head labels
 from lib.sections import excerpt
+from lib.workorder_check import STANDARD_TYPES
 import pikepdf, pdfplumber
 import fontTools.cffLib, fontTools.ttLib, fontTools.fontBuilder  # noqa: F401  required: reads font programs (no silent skip)
 
@@ -1917,12 +1918,8 @@ def op_text_pages(spec):
 
 # ================================================================== 3. headings
 STD_HEADINGS = {'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div'}
-# Standard structure types (PDF 1.7 / PDF 2.0). A RoleMap entry may not remap one of these, so a decision like
+# STANDARD_TYPES (lib/workorder_check.py): a RoleMap entry may not remap one of these, so a decision like
 # "H1 → H3" for a publisher style literally named H1 is carried out as a retype of every element with that tag.
-STANDARD_TYPES = {'Document', 'DocumentFragment', 'Part', 'Art', 'Sect', 'Div', 'Aside', 'BlockQuote', 'Caption', 'TOC', 'TOCI',
-                  'Index', 'NonStruct', 'Private', 'H', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'L', 'LI', 'Lbl', 'LBody', 'Table',
-                  'TR', 'TH', 'TD', 'THead', 'TBody', 'TFoot', 'Span', 'Quote', 'Note', 'Reference', 'BibEntry', 'Code', 'Link',
-                  'Annot', 'Ruby', 'RB', 'RT', 'RP', 'Warichu', 'WT', 'WP', 'Figure', 'Formula', 'Form', 'Title', 'FENote', 'Sub', 'Em', 'Strong'}
 PENDING_STD = {}
 def op_rolemap(spec):
     if '/RoleMap' not in st: st.RoleMap = pikepdf.Dictionary()
@@ -2414,9 +2411,14 @@ def op_lists(spec):
 def op_toc(spec):
     """Contents entries → TOC/TOCI. Entries are chosen by style (item_styles list, or item_prefix) and optionally limited
     to a page range; each run of consecutive sibling entries becomes one TOC (a contents page split over two pages, or
-    interrupted by its heading, gives two)."""
+    interrupted by its heading, gives two). Refused whole, before any tag changes, when it would reach the book's own text
+    (#227: `P` with no page range made a book's paragraphs contents entries): a bad page range, a standard tag with no
+    page range, or entries on more pages than a contents has."""
+    pr = spec.get('pages')
+    if 'pages' in spec and not (isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) and not isinstance(p, bool) for p in pr)
+                                and 1 <= pr[0] <= pr[1] <= len(pages)): reject('toc', 'bad page range'); return
     reindex()
-    styles = set(spec.get('item_styles') or []); prefix = spec.get('item_prefix'); pr = spec.get('pages')
+    styles = set(spec.get('item_styles') or []); prefix = spec.get('item_prefix')
     def is_entry(e):
         if not (S(e) in styles or (prefix and S(e).startswith(prefix))): return False
         if pr:
@@ -2424,7 +2426,12 @@ def op_toc(spec):
             if not pgs or min(pgs) < pr[0] or max(pgs) > pr[1]: return False
         return True
     entries = [e for e, _ in all_elems() if is_entry(e)]
+    if not pr and (styles & STANDARD_TYPES or any(S(e) in STANDARD_TYPES for e in entries)):
+        reject('toc', 'standard tag style requires a page range'); return
     if not entries: reject('toc', 'no entries with those styles on those pages'); return
+    on = {p for e in entries for p in pp(e)}             # the longest real contents measured: 9 pages, 85 entries, always with a range
+    if len(on) > 25 or (len(pages) >= 20 and len(on) > max(10, len(pages) // 4)) or (not pr and len(entries) > 200):
+        reject('toc', f'{len(entries)} entries on {len(on)} pages: more than a table of contents'); return
     done = set(); built = 0
     for first in entries:
         if first.objgen in done or first.objgen not in parent_of: continue

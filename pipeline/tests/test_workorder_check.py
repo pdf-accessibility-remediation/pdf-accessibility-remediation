@@ -253,6 +253,43 @@ def test_empty_spoken_text_is_refused():
     ({'move_section': {'pages': [6, 4], 'before_page': 2}}, 'move_section')])
 def test_a_page_range_running_backwards_is_refused(wo, where):
     assert 'the first page is after the last' in whys(check(wo), where)
+    assert 'toc' not in wo                               # #227: never kept without its pages, which would reach the whole book
+
+# #227: a contents entry with no page limit
+def toc_check(toc):
+    """The check on one `toc`, in a book that also uses the standard tags P and LI and two contents styles."""
+    d = digest(); d['styles'] += [{'style': s} for s in ('P', 'LI', 'TOC 1', 'TOC 2')]; wo = {'toc': toc}
+    return wo, [x['why'] for x in wc.check(wo, d, set(), set())]
+
+@pytest.mark.parametrize('pages', [[8], [], None, [1, 2, 3], [0, 3], [3, 11], [True, 3], ['1', '3'], 8, {'first': 1}])
+@pytest.mark.parametrize('style', ['P', 'TOC 1'])
+def test_a_contents_with_a_bad_page_range_is_dropped_whole(pages, style):
+    wo, why = toc_check({'item_styles': [style], 'pages': pages})
+    assert 'toc' not in wo and why == ['bad page range']    # one page is never read as a range of one
+
+@pytest.mark.parametrize('toc', [['P'], 'P', None, 3])
+def test_a_contents_that_is_no_object_is_dropped(toc):
+    wo, why = toc_check(toc)
+    assert 'toc' not in wo and why == ['not a contents entry']
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['P']}, {'item_styles': ['LI']}, {'item_styles': ['TOC 1', 'P']}, {'item_prefix': 'P'},
+                                 {'item_styles': ['TOC 1'], 'item_prefix': 'L'}])
+def test_a_standard_tag_in_the_contents_requires_its_pages(toc):
+    wo, why = toc_check(dict(toc))
+    assert 'toc' not in wo and why == ['standard tag style in toc requires a pages range']
+    wo, why = toc_check({**toc, 'pages': [2, 3]})
+    assert why == [] and wo['toc'] == {**toc, 'pages': [2, 3]}
+
+@pytest.mark.parametrize('toc', [{'item_styles': ['TOC 1', 'TOC 2']}, {'item_prefix': 'TOC '}])
+def test_a_contents_by_the_publishers_own_styles_may_leave_out_its_pages(toc):
+    wo, why = toc_check(dict(toc))
+    assert why == [] and wo['toc'] == toc
+
+def test_an_unknown_contents_style_is_dropped_and_the_rest_kept():
+    wo, why = toc_check({'item_styles': ['TOC 1', 'TOC 9'], 'pages': [2, 3]})
+    assert why == ['unknown styles'] and wo['toc'] == {'item_styles': ['TOC 1'], 'pages': [2, 3]}
+    wo, why = toc_check({'item_styles': ['TOC 9'], 'pages': [2, 3]})
+    assert why == ['unknown styles', 'no such style'] and 'toc' not in wo
 
 def test_page_ranges_in_order_are_kept():
     wo = {'artifacts': {'text_rules': [{'regex': 'x', 'pages': [3, 3]}]}, 'adopt_orphans': [{'pages': [2, 9]}], 'sections': {'notes_pages': [7, 8]},
