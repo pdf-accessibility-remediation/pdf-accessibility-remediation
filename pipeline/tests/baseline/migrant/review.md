@@ -2,13 +2,13 @@
 
 Result: `migrant_remediated.pdf`
 
-321 pages · run December 14, 2026, at 8:11 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+321 pages · run December 21, 2026, at 10:43 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.251 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 3.7s · audit 50.4s · reuse saved reply 1.6s · apply 93.0s · verify 85.3s · total 234.0s
+Time: intake 8.2s · audit 133.6s · reuse saved reply 1.9s · apply 318.7s · verify 385.9s · total 848.3s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 3.7s · audit 50.4s · reuse saved reply 1.6s · apply 93.0s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (5 deferred by the AI · 0 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 9 (5 deferred by the AI · 0 deferred by the executor · 4 CHECK rows)  
 **AI decisions:** 52 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 6,486 · note IDs 1,013 · tag-tree index entries 43 · link descriptions that were only a URL 5 · Document root 1 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -36,9 +36,9 @@ Automated checks are evidence, not sign-off.
 | 30 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 11 (printed x); 96 ppi on PDF 12 (printed xi); 96 ppi on PDF 29 (printed 12); 96 ppi on PDF 31 (printed 14); 96 ppi on PDF 34 (printed 17); 96 ppi on PDF 50 (printed 33); 96 ppi on PDF 57 (printed 40); 96 ppi on PDF 72 (printed 55); 96 ppi on PDF 75 (printed 58); 96 ppi on PDF 78 (printed 61); 96 ppi on PDF 88 (printed 71); 96 ppi on PDF 89 (printed 72); 96 ppi on PDF 92 (printed 75); 96 ppi on PDF 108 (printed 91); 96 ppi on PDF 110 (printed 93); 96 ppi on PDF 111 (printed 94); 96 ppi on PDF 121 (printed 104); 96 ppi on PDF 126 (printed 109); 96 ppi on PDF 128 (printed 111); 96 ppi on PDF 135 (printed 118); and 10 more · a person puts in a sharper copy by hand, where one exists | 20 pages, PDF 11 (printed x) to PDF 135 (printed 118) | [Automated Checks](#automated-checks) |
 | Reading order jumps back up a column (7 jumps) | PDF 210 (printed 193), PDF 211 (printed 194) | [§8](#8-wcag-checks-verapdf-does-not-make) |
 | 6 headings repeated in a row: "NOTES" (PDF 26 (printed 9)), "NOTES" (PDF 223 (printed 206)) and 4 more | 6 pages, PDF 26 (printed 9) to PDF 288 (printed 271) | [§8](#8-wcag-checks-verapdf-does-not-make) |
-| Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose… | 16 pages, PDF 18 (printed 1) to PDF 275 (printed 258) | [§9](#9-deferred-by-the-ai) |
-| The contents pages are not marked up as a contents list; the entries are plain links and paragraphs. | PDF 8 (printed vii), PDF 9 (printed viii) | [§9](#9-deferred-by-the-ai) |
-| … and 3 more | | §9 |
+| Text below the contrast limit (1 kind of text) | PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154) and 6 more pages | [§9](#9-text-contrast) |
+| Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose… | 16 pages, PDF 18 (printed 1) to PDF 275 (printed 258) | [§10](#10-deferred-by-the-ai) |
+| … and 4 more | | §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a person to check", need a human.
 
@@ -89,6 +89,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Title is not a file name or placeholder (2.4.2) | OK | "Migrant Ecologies: Environmental Histories of the Pacific World" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | **CHECK** | 0 empty · 0 long · 6 repeated |
+| Text contrast: none below the WCAG limit (1.4.3) | **CHECK** | 1 kind of text below the limit on 16 pages |
 
 ## For a Person to Check
 
@@ -243,7 +244,19 @@ Each item is something to look at, not a proven failure.
 - 2.4.6 PDF 270 (printed 253): the heading "NOTES" twice in a row
 - 2.4.6 PDF 288 (printed 271): the heading "NOTES" twice in a row
 
-### 9. Deferred by the AI
+### 9. Text Contrast
+
+Low-contrast text is hard to read for people with low vision. Each kind of text is listed once, with the lowest contrast first. WCAG 2.1 AA requires at least 4.5 to 1, or 3 to 1 for large text (18 pt, or 14 pt in bold). The pipeline does not change the colors of a published book, so this list is for information and does not affect "Ready to Ship?"
+
+**Below the Limit**
+
+- Headings and bold text, grey on white: 3.85 to 1, requires 4.5 to 1. For example "INTRODUCTION". PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 274 (printed 257).
+
+**Not Measured**
+
+- Text inside pictures is not measured. PDF 1 (printed Cover), PDF 11–12 (printed x–xi) are only pictures.
+
+### 10. Deferred by the AI
 
 - **Chapter titles do not appear as headings in the tag structure. The chapter opening pages carry only a loose first letter, and no chapter title heading was found.**: The outline currently goes from the book title straight to section headings. A person should check the chapter opening pages and add chapter-title headings. The section headings can then be moved down one level. [PDF 18 (printed 1), PDF 28 (printed 11), PDF 47 (printed 30), PDF 64 (printed 47), PDF 85 (printed 68), PDF 103 (printed 86), PDF 117 (printed 100), PDF 134 (printed 117), PDF 152 (printed 135), PDF 171 (printed 154), PDF 185 (printed 168), PDF 202 (printed 185), PDF 226 (printed 209), PDF 246 (printed 229), PDF 258 (printed 241), PDF 275 (printed 258)]
 - **The contents pages are not marked up as a contents list; the entries are plain links and paragraphs.**: A person should check the contents structure and make each entry a contents item. [PDF 8 (printed vii), PDF 9 (printed viii)]
@@ -253,11 +266,11 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Section headings (previously H1) are now H2 under a single H1 book title; chapter titles are untagged (see deferral). 'NOTES' headings are H2. The title-page subtitle stays a plain paragraph. Alt text for the page 5 logo (no image attached) is a best guess (Knowledge Unlatched). No running heads or page numbers were identified as separate tagged lines, so no artifact rules were added. Notes styles (numbered endnotes and unnumbered chapter notes) are mapped to Note elements.
 
-### 10. Deferred by the Executor
+### 11. Deferred by the Executor
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 
-### 11. Language Tags
+### 12. Language Tags
 
 Words and passages in another language get a language tag, so a screen reader switches to that language's voice (WCAG 3.1.2). Tags from the language step are decided by a person; kana and Hangul are tagged by a fixed rule.
 
@@ -305,9 +318,9 @@ A person evaluates this version of `migrant_remediated.pdf` with PAC 2026 and a 
 - Title and Language: The title shown in the window is the book's title, and the document language is the book's main language.
 - Spot-Check of Pages: A few pages compared with the original in PAC's structure preview: headings, lists, tables and figures as printed.
 - Color Alone: No information is given by color alone (WCAG 1.4.1).
-- Contrast: Text over images and colored backgrounds has enough contrast (WCAG 1.4.3; PAC's contrast checker).
+- Contrast: Text has enough contrast with its background, including over images and colored areas (WCAG 1.4.3; PAC's contrast checker).
 - Images of Text: No images of text where real text could be used; on scanned pages the OCR text stands in (WCAG 1.4.5).
-- What Needs a Person: Every item the report lists under "For a Person to Check" was looked at.
+- What Needs a Person: Every item the report lists under "Deferred" was looked at.
 
 **Screen-reader test.** Listen with a screen reader and record which one and its version:
 

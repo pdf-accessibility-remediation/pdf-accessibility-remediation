@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 14, 2026, at 8:12 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 21, 2026, at 10:46 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 38.9s · reuse saved reply 1.5s · apply 74.3s · verify 71.3s · total 187.4s
+Time: intake 2.2s · audit 131.3s · reuse saved reply 2.5s · apply 365.1s · verify 269.5s · total 770.6s
 
 ## Overview
 
@@ -90,6 +90,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Title is not a file name or placeholder (2.4.2) | OK | "Global Asias: Tactics & Theories" |
 | Link text: none like "click here" (2.4.4) | OK | 0 generic |
 | Headings: none empty, very long or repeated in a row (2.4.6) | OK | 0 empty · 0 long · 0 repeated |
+| Text contrast: none below the WCAG limit (1.4.3) | OK | none found on the 380 pages measured · 1 page not measured: PDF 1 (printed Cover) is only a picture |
 
 ## For a Person to Check
 
@@ -341,9 +342,9 @@ A person evaluates this version of `globalasias_remediated.pdf` with PAC 2026 an
 - Title and Language: The title shown in the window is the book's title, and the document language is the book's main language.
 - Spot-Check of Pages: A few pages compared with the original in PAC's structure preview: headings, lists, tables and figures as printed.
 - Color Alone: No information is given by color alone (WCAG 1.4.1).
-- Contrast: Text over images and colored backgrounds has enough contrast (WCAG 1.4.3; PAC's contrast checker).
+- Contrast: Text has enough contrast with its background, including over images and colored areas (WCAG 1.4.3; PAC's contrast checker).
 - Images of Text: No images of text where real text could be used; on scanned pages the OCR text stands in (WCAG 1.4.5).
-- What Needs a Person: Every item the report lists under "For a Person to Check" was looked at.
+- What Needs a Person: Every item the report lists under "Deferred" was looked at.
 
 **Screen-reader test.** Listen with a screen reader and record which one and its version:
 
