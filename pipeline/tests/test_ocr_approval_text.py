@@ -9,7 +9,7 @@ changed later, an approved draft changed before or after it is attached, and a c
 that shows the status; choices about tags don't; corrections work as before (#215); approvals with no record of their text are compared
 with the PDF they were given for, or said not to be comparable; the PDF's bytes never depend on any of it.
 """
-import json, os, re, shutil, sys
+import json, os, re, shutil, sys, time
 import pikepdf, pytest
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 from scanbook import Book, G, O, S, core, layer, quiet, sha  # noqa: E402
@@ -163,7 +163,9 @@ def test_an_earlier_approval_is_compared_with_the_result_it_was_given_for(tmp_pa
     else: assert 'covers_note' not in kept(b)
 
 def test_an_earlier_approval_is_compared_with_the_version_kept_since(tmp_path):
-    b = Book(tmp_path, [GOOD, GOOD], {1: FIRST}); b.first(); at = b.rec['written']; b.verdict('not approved'); b.again(before=change('首部', LATER))
+    b = Book(tmp_path, [GOOD, GOOD], {1: FIRST}); b.first(); at = b.rec['written']
+    time.sleep(1.1)                                                                                # times are kept in seconds: two results of the same second can't be told apart
+    b.verdict('not approved'); b.again(before=change('首部', LATER))
     b.verdict(); strip(b, recorded=at); b.again(); ended(b, [1])                                  # given for session 1's text; the fault happened before this check existed
 
 def test_an_earlier_approval_with_nothing_to_compare_is_kept_and_said_so(tmp_path):
