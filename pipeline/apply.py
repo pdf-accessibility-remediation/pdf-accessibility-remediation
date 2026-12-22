@@ -7748,7 +7748,25 @@ def _bm_printed(units, ents, grp):
         if g_ in placed: continue
         placed.add(g_); out += [v for _, v in sorted(members[g_])]
     return out
+def _bm_in_columns(groups, ents, units, visual, parent):
+    """The rebuilt entries that start on a page read top to bottom, column by column (read_entries' 'visual_pages'), in that
+    printed order (#227: an auto-tagger's paragraphs cut across the columns left the right column's entry before the left
+    one's last). Only the entries change places among themselves, under one parent; every old paragraph stays where it was."""
+    slots = collections.defaultdict(list)
+    for i, (g_, m) in enumerate(groups):
+        if not visual or g_[0] != 'new': continue
+        pg = next((c['pg'] for u in ents[g_[1]].get('order') or [] for c in units[u]['chars'] if c.get('pg')), None)
+        par = parent(m)
+        if pg in visual and isinstance(par, pikepdf.Dictionary): slots[pg, par.objgen].append(i)
+    out = list(groups)
+    for at in slots.values():
+        for i, e_ in zip(at, sorted(groups[i][0][1] for i in at)): out[i] = (('new', e_), groups[i][1])
+    return out
 BM_KEPT = collections.Counter()            # #220, check mode only: kept per-parent answers compared again, by answer, and direct-object parents
+def _bm_left_out(apart, blocks, text):
+    """The paragraphs of a bibliography that are no entries (#227: a note of prose at the head of a part, a list of names),
+    as plan() told them: each by its page and opening text, for the record and for verify's own reading of the section."""
+    return {'left_out': [{'page': blocks[m].get('page'), 'starts': text(m)[:40], 'why': why} for m, why in sorted(apart.items())]} if apart else {}
 def _bm_rebuild(cands, blocks, belem, text, rheads):
     """Review 08 §3 A: the sections whose paragraphs don't follow the printed entries (an auto-tagger's), read again from
     their lines (backmatter.read_entries) and written as one paragraph per printed entry, the marked content moved, never
@@ -7797,7 +7815,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         units = _bm_units(belem, E, lists)
         ah = cd['kind'] == 'bib' and any(blocks[m]['kind'] == 'head' and backmatter.AUTHOR_NAME.match(backmatter.norm(text(m)))
                                          for m in cd['members'])   # authors' names tagged as headings (Sample T3)
-        rec.update({'author_heads': True} if ah else {})
+        rec.update({**({'author_heads': True} if ah else {}), **_bm_left_out(cd.get('apart'), blocks, text)})
         r = backmatter.read_entries(cd['kind'], [u['chars'] for u in units], GT, author_heads=ah)
         ents = r['entries']
         if not ents: fail('no_lines'); continue
@@ -7848,6 +7866,7 @@ def _bm_rebuild(cands, blocks, belem, text, rheads):
         for u in range(len(units)):
             g_ = grp(u)
             if g_ not in seen_: seen_.add(g_); groups.append((g_, units[u]['block']))
+        groups = _bm_in_columns(groups, ents, units, r.get('visual_pages') or (), lambda m: parent_of.get((lfirst[m]['L'] if m in lfirst else belem[m]).objgen))
         gchars = collections.defaultdict(list)
         for u in _bm_printed(units, ents, grp):
             un, g_ = units[u], grp(u)
@@ -8035,7 +8054,7 @@ def fix_backmatter():
             set_kids(e, [be])
         res['bib_entries'] += len(ents); ok('back matter: bibliography entry tagged BibEntry', len(ents))
         res['sections'].append({'kind': 'bib', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': len(ents),
-                                **({'aligned': sec['aligned']} if sec.get('aligned') else {})})
+                                **({'aligned': sec['aligned']} if sec.get('aligned') else {}), **_bm_left_out(sec.get('apart'), blocks, text)})
     for sec, grp in idx_todo:
         res['index_sections'] += 1; res['index_tags'] += len(grp); ok('back matter: index wrapped in Index')
         res['sections'].append({'kind': 'index', 'tier': sec['tier'], 'heading': sec['heading'], 'pages': sec['pages'], 'entries': sec['entries'],

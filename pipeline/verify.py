@@ -961,7 +961,8 @@ def _bm_rebuilt_check(doc):
     before those lists: by count only); no more than backmatter.REBUILD_REFUSED_MAX (10%) of the entries read here may be
     loose; and an entry tag whose runs give no characters, or a section whose entry tags give no printed entry, is a
     problem (a reading blind spot, as form XObjects were before cad87f0, passes nothing). A section apply rebuilt and
-    then did not tag (no entry tag on its pages) is reported with no entries read and no problem: apply's log says why."""
+    then did not tag (no entry tag on its pages) is reported with no entries read and no problem: apply's log says why.
+    #227: a paragraph apply left out as prose or a list of names (`left_out`) is not read as an entry when it reads so here too."""
     if doc is None or not _BMR: return []
     blocks = []                                  # (leaf paragraph, its entry tag or None, page) in document order
     def first_pg(n, inh):
@@ -994,6 +995,14 @@ def _bm_rebuilt_check(doc):
         if r['kind'] == 'bib':
             idx_ = [i for i, b in enumerate(on) if b[1] is not None]
             sec = on[idx_[0]:idx_[-1] + 1] if idx_ else []
+            lo_ = {(x.get('page'), x.get('starts') or '') for x in r.get('left_out') or []}
+            def no_entry(b):                     # #227: a paragraph apply left out of the section (prose, a list of names): only one
+                if b[1] is not None: return False   #   it recorded, and that reads so here too; any other is read as entries are
+                cs = [c for k in runs(b[0], b[2], []) for c in _BMC.get(k, [])]
+                t_ = backmatter.norm(gaptext.gap_text(cs, lambda p_: _BMPG.get(p_, []))); k_ = re.sub(r'\s+', '', t_)[:20]
+                return bool(k_) and any(p_ == b[2] and re.sub(r'\s+', '', s_)[:20] == k_ for p_, s_ in lo_) and \
+                    bool(backmatter.names_only(t_) or backmatter.prose_paragraph(t_))
+            if lo_: sec = [b for b in sec if not no_entry(b)]
             ent_of = [b[1] if b[1] is not None else None for b in sec]
         else:
             sec = [b for b in on if b[3] is not None]

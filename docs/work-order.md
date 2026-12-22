@@ -255,7 +255,14 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   #209 testing ground: 80 before, 1 now). A chapter-end "Works Cited" repeated after the next chapter is still its own
   section: that chapter's title ends the first one, and a chapter number left at its end is not kept in it. A
   bibliography's heading repeated continues it only at the top of the page right after its last entry; and a
-  bibliography ends before three entries in a row that don't read as part of a list (`cites_like`). An entry reads as
+  bibliography ends before three entries in a row that don't read as part of a list (`cites_like`), unless the list goes
+  on after them: at least half of the next 12 paragraphs read as its entries (with fewer than 6 left to look at, it
+  ends) (#227: a long list with a few unusual entries was cut short there). Two things always end it, whatever follows: the title of the next part
+  of the book ("Chapter 3 …", "Part II", "Appendix", "Glossary": `closes_list`), so the next chapter's own references
+  are never taken into this list, and three full paragraphs of prose in a row. One or two full paragraphs of prose
+  inside the list (an introduction to one of its parts), and paragraphs that only list people (three names or
+  more, with nothing else up to the next subheading), stay paragraphs: they are left out of the `BibEntry` tags and of the rebuild below, and recorded (`left_out`, with the
+  page, the opening text and `prose` or `names`). An entry reads as
   one when it opens as an entry does: its author, a name in Unicode letters (with an optional ʻokina or particle such as
   "de", "von", "al-") then an initial or a given name ("Smith, J.", "ʻĪʻī, John Papa.", "Ōta, Kenji.", "de Certeau,
   Michel.", "Hawaii State Archives, Honolulu."; never "However, the …" or "Thus, Hawaii was …"), two names ("Smith and
@@ -314,7 +321,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   above it counts as complete.
 - **Entries rebuilt from the lines.** When the paragraphs don't follow the printed entries (a bibliography refused
   `entries_not_aligned`, or an index whose paragraphs each hold many entries: an auto-tagger's), the section's lines are
-  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's, the page's top and foot lines (a heading over both columns, a page number under them) not counted; a line set across the gutter stays one line, in the column where it starts): a
+  read from its characters, column by column (a strip of 8 points or more between two columns that no character covers, or that only a running head or page number crosses: at most one line, or 3% of the page's, the page's top and foot lines (a heading over both columns, a page number under them) not counted; a line set across the gutter stays one line, in the column where it starts; a part of a page set in two columns under a part over the full width is read one column at a time too, #227): a
   bibliography entry starts at a line on its column's margin and runs through the lines indented under it; an index
   main entry starts on the margin, a subentry one indent step in, and turnover lines a further step (with a single
   step, an indented line after one that ends on a page reference is a subentry, else a turnover). A scanned page column
@@ -324,8 +331,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the paragraph it starts in, with the marked content moved, never changed (a run, annotation or tag with no page of its
   own, moved under a paragraph set on another page, is given its page); a paragraph left empty is removed, and the
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
-  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it. An author-date list (the author on the margin, each work one step in and led by its year, its
-  turnovers a step further) is read as one entry per author, each work staying with its author as printed; there the
+  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it, and an index entry's next subentry below it starts its own paragraph (#227). An author-date list (the author on the margin, each work one step in and led by its year, its
+  turnovers a step further) is read as one entry per author, each work staying with its author as printed (an author's name printed over two or more lines on the margin is one author, #227); there the
   12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
   the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",
   "1969d.", "trans. (1967)") starts an entry and counts as lined up; so does an indented line that opens with the lost
@@ -334,7 +341,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   second step is the turnovers': its lines line up and continue their entry, year-led or not. When the authors' names are tagged as headings, a line left of the years' column
   is an author's name, a paragraph of its own, never wrapped, and each work (its year's line and the lines under it) is
   an entry. A page whose content order goes back up the page (an OCR layer written column by column), or goes back to a column after a later one (a layer that alternates between the columns a few lines at a time), is read top to
-  bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry. A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
+  bottom, and a line's runs left to right (`visual_pages` in the record); a rebuilt entry's runs are held in that printed order, so a year the layer wrote after its line's text leads its entry, and the entries that start on such a page stand in its printed order, the left column's before the right one's (#227). A label the auto-tagger left in a list item with no body is read as text like any paragraph. In a numbered list ("(1)", "12.") only a numbered line starts an entry, so turnovers
   set flush left stay with theirs. A list the auto-tagger made inside the section (years as labels, items cutting across
   the entries) is taken apart into the rebuilt paragraphs, with any list nested in it, and its emptied list, item, label
   and body tags removed, only when every item lies inside the section (or after its last paragraph: those entries are
@@ -347,7 +354,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   step, an entry read longer than 12 lines (45 in an index, where a run-in entry may fill a column; its lines misread) keeps its old paragraphs and counts against the 10% below,
   and the book is planned again with the rebuilt paragraphs in place, which must
   then take the section (the same count, signal and length tests as any section; a rebuilt paragraph counts as lined up,
-  since the read placed it) and tag every rebuilt entry (in a bibliography: give each a `BibEntry`). Two exceptions: a
+  since the read placed it) and tag every rebuilt entry (in a bibliography: give each a `BibEntry`; a work named by its title alone just above the first citation, "Atlas of the Islands.", is one too when it was read from the lines, closes with a period and holds no prose, #227). Two exceptions: a
   paragraph after the section's last entry that reads as a contributor's note stays a plain paragraph, and a few entries
   the re-plan leaves untagged (a year alone, a subheading read as an entry) stay plain paragraphs too, counted with the
   entries not moved under the same 10% and recorded (`not_tagged`, `not_tagged_entries` with why). An entry whose run also holds part of
