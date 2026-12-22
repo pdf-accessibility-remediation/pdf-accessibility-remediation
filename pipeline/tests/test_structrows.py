@@ -220,3 +220,67 @@ def test_multi_word_section_names_with_no_space_glyphs_are_found():
     assert SR.SECT['bib'].match(SR.strip_num(entry(1, [('Selected Bibliography', 100.0, 1)])['first'][0]['text']))
     assert SR.SECT['notes'].match(SR.strip_num(entry(1, [('Notes to Chapter 4', 100.0, 1)])['first'][0]['text']))
     assert not SR.CONTENTS.match('TableofContents')                              # the old join never matched
+
+
+def feet_book(places, step=13.0, words='Yours always, Ann Marsh'):
+    """find() over a 30-page book whose text lines stand 13 pt apart; places: {page: left edge of the repeated last line}, which
+    stands step below the text."""
+    ch, ps = {}, []
+    for n in range(1, 31):
+        ls = [[500 + 13.0 * i, 510 + 13.0 * i, glyphs(f'Line {n} {"abcdefgh"[i]} of the text goes on', 72, 500 + 13.0 * i, 9)] for i in range(8)]
+        if n in places: y = 591 + step; ls.append([y, y + 10, glyphs(words, places[n], y, 1)])
+        for m in (1, 9): ch[(n, m)] = ['P', 'Document']
+        cs = [c for L in ls for c in L[2]]
+        ps.append(SR.page_entry(ls, n, 0, 640.0, bands.edge_tops(cs, 0, 640.0)))
+    return book(ps, ch)
+
+
+def test_a_closing_name_at_the_foot_of_six_pages_is_no_running_foot():
+    """172r item 6 (E265's shape): the same name closes a letter at the foot of 6 pages, at the text's own line step and in three
+    places at most twice. It is listed, not counted; a hiding rule that names it makes it a running foot again."""
+    f = feet_book({3: 200, 8: 230, 12: 260, 17: 200, 21: 230, 26: 260})
+    assert f['heads'] == [] and [x['page'] for x in f['close']] == [3, 8, 12, 17, 21, 26]
+    empty = dict(f, contents=[], notes=[], backmatter=[], labels=[], unreachable=[])
+    assert SR.rows(empty, [], [], cite, cite_range) == ([], {}) and len(SR.close(f, [])) == 6
+    rules = [{'band': 'bottom', 'pages': [1, 30], 'regex': 'Yours always, Ann Marsh', 'label': 'foot'}]
+    assert SR.close(f, rules) == [] and [x['page'] for x in SR.rows(empty, rules, [], cite, cite_range)[1][1]] == [3, 8, 12, 17, 21, 26]
+
+
+def test_a_real_running_foot_is_counted_set_apart_or_in_one_place():
+    scattered = {3: 200, 8: 230, 12: 260, 17: 200, 21: 230, 26: 260}
+    f = feet_book(scattered, step=16.0)                                          # over 1.1 times the 13 pt step
+    assert [x['page'] for x in f['heads']] == [3, 8, 12, 17, 21, 26] and f['close'] == []
+    assert feet_book(scattered, step=14.0)['heads'] == []                        # under it: 1.08 times
+    f = feet_book({3: 200, 8: 201, 12: 260, 17: 202, 21: 199, 26: 230})          # close to the text, 4 of them in one place
+    assert [x['page'] for x in f['heads']] == [3, 8, 12, 17, 21, 26] and f['close'] == []
+    f = feet_book({3: 200, 8: 230, 12: 260, 17: 200, 21: 200})                   # the lost case: close to the text, 3 in one place
+    assert f['heads'] == [] and len(f['close']) == 5
+
+
+AI = {'what': 'The contents pages are tagged as ordinary lists.', 'why': 'Rebuild them.', 'topic': 'Headings and Contents'}
+def structure(found, deferrals):
+    rows, _ = SR.rows(dict({'heads': [], 'notes': []}, **found), [], [], cite, cite_range, frozenset(), SR.contents_said(found, deferrals))
+    return [r['what'] for r in rows]
+
+
+def test_a_contents_page_the_ai_also_left_is_counted_once():
+    """172r item 7: page by page, and only with a deferral still in the work order that was applied."""
+    alone = ['Structure to check: contents page not tagged as contents (PDF 6, PDF 7)']
+    f = {'contents': [6, 7]}
+    assert SR.contents_said(f, [dict(AI, pages=[6, 7])]) == {0: [6, 7]} and structure(f, [dict(AI, pages=[6, 7])]) == []
+    assert structure(f, [dict(AI, page_range=[5, 8])]) == [] and structure(f, [{}, dict(AI, what='Contents page', pages=[6]), dict(AI, pages=[7])]) == []
+    assert structure(f, [dict(AI, pages=[6])]) == ['Structure to check: contents page not tagged as contents (PDF 7)']         # one missed: it stays
+    assert structure(f, []) == structure(f, None) == alone                                    # none, or taken out in review
+    assert structure(f, [dict(AI, what='Heading levels', why='The contents page has none.', pages=[6, 7])]) == alone     # only in the reason
+    assert structure(f, [dict(AI, topic='Tags and Structure', pages=[6, 7])]) == alone and structure(f, [dict(AI)]) == alone
+    assert structure(dict(f, notes=[90]), [dict(AI, pages=[6, 7])]) == ['Structure to check: notes tagged as lists, not as notes (PDF 90)']
+
+
+def test_the_ai_row_says_the_check_found_the_same(tmp_path):
+    from test_band_whole_lines import report
+    found = {'contents': [1], 'close': [{'page': 2, 'zone': 'bottom', 'text': 'Ann Marsh'}]}
+    (tmp_path / 'a').mkdir(); md, rec = report(tmp_path / 'a', [], {}, {'structure_rules': found}, [dict(AI, pages=[1, 2])])
+    assert "Rebuild them. The pipeline's check found the same: no contents tags on PDF 1. [PDF 1, PDF 2]" in md and 'Structure to check' not in md
+    assert 'Repeated Last Lines That Are Probably Text (1)' in md and '- PDF 2: "Ann Marsh"' in md and not rec['apply'].get('deferred')
+    (tmp_path / 'b').mkdir(); md, rec = report(tmp_path / 'b', [], {}, {'structure_rules': found})       # taken out in review: the page is back
+    assert 'found the same' not in md and [d['pages'] for d in rec['apply']['deferred']] == [[1]]

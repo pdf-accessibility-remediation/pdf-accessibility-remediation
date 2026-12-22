@@ -427,6 +427,8 @@ After the run, verify.py reads the finished PDF for lines that hold only a numbe
 
 A line whose characters mix digits and letters (an OCR misreading such as "I34") is no bare number and isn't listed. Nothing is hidden because of this report: a chapter number, a catalogue number or a table value can look the same. review.md lists every page by group under "Possible Page Numbers Still Read as Text", and the book gets one counted executor item, "Possible page numbers still read as text: N lines on M pages", whatever the count. A line a band rule already counts as left visible stays that rule's item (named in the list, not counted twice), and a band rule that matched nothing on a listed page is named beside it.
 
+Chapter numbers printed where page numbers stand are listed apart, under "Probably Chapter Numbers", and aren't counted. Only the numbers that differ from the page's printed label are looked at, and only a clear sequence counts as chapters: numbers of one kind (arabic or roman) that start at 3 or lower, rise by 1 or 2 from each to the next, stand at least 3 PDF pages apart for each step, and are at least 4. Page numbers rise on every page, so they can't form one. An "I" or "II" is also tried as 1 or 11, since OCR reads them that way.
+
 ### The pipeline's own structure checks
 
 After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
@@ -439,7 +441,12 @@ under "Left for a Person by the Pipeline":
   blank from ink. Pages verify already lists as untagged are left to that list.
 - **"Running heads still read aloud near the top or bottom of the page"** (topic "Page Furniture"): the top line or the bottom
   line inside the area band rules reach (above) that is read, isn't a heading or a link, and repeats as the top or bottom line of
-  at least 4 pages, when no band text rule names it. Repeats are compared without the page number at either end and without
+  at least 4 pages, when no band text rule names it. A repeated bottom line counts only when it is clearly a running foot: on at
+  least 4 pages it stands apart from the text (farther below the line above it than 1.1 times the page's usual line step), or on
+  at least 4 pages it has its left edge, centre or right edge in one place (within 3 pt). A page where the line stands apart
+  counts on its own too. Other repeated last lines, such as the name that closes a writer's letters, are listed under "Repeated
+  Last Lines That Are Probably Text" and aren't counted. A real running foot can land in that list: one printed as close to the
+  text as its other lines, with fewer than 4 repeats in one place. A line a hiding rule names is never moved there. Repeats are compared without the page number at either end and without
   spaces, so "46 BOMBS FALL", "BOMBS FALL 47" and a letter-spaced "B O M B S FALL" are one head. A line a band rule names goes to
   that rule's own result instead (above), as "still read near the top of the page …, although the rule names it", with why it
   stayed (the line guard kept it, since body text shares its tag; or the rule's pattern didn't match it on that page), in the same
@@ -453,6 +460,11 @@ under "Left for a Person by the Pipeline":
   (BibEntry); and chapter labels ("Chapter 3", "Part II") read as a paragraph just above their heading. A section runs from its
   heading to the next heading of another kind, or to a page that opens with another heading. Section names of several words
   ("Table of Contents", "Selected Bibliography", "Notes to Chapter 4") are recognized.
+
+  A contents page that the AI also left to a person isn't counted a second time. It is left out of this row when a deferral under
+  "Headings and Contents" opens with the contents pages and names that page, and the deferral's own row then says "The
+  pipeline's check found the same: no contents tags on …". Pages are compared one by one, so a page the AI missed stays here.
+  Only the deferrals in the work order as it was applied count: when a person took the deferral out, the page is back in this row.
 
   Every check reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
   most PDFs draw no space glyphs (#227, 137b).

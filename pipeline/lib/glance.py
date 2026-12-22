@@ -328,7 +328,11 @@ SHIP_NAMES = {'Work order approved on the review page': 'Work Order Approval', '
 # the Language Tags line then reads "Not Done (…)" and blocks Ready (Patrick, 2026-11-14)
 LANG_NOT_DONE = {'off': 'the language step was turned off', 'left_out_book': 'the language step was left out: over the limit per PDF',
                  'left_out_cap': 'the language step was left out: over its own limit', 'failed': 'the language step did not finish',
+                 'forms_changed': 'the language step was held: more word forms were found after the estimate',
+                 'pages_changed': 'the language step was held: new page readings changed some words',
+                 'declined': 'the language step was not started: its estimate was not accepted',
                  'not_run': 'the language step was not run'}
+LANG_HELD = ('forms_changed', 'pages_changed', 'declined')     # lib/aistatus.py's outcomes: ready to ask, nothing sent
 def language_line(record):
     """The Language Tags line (_language_line), with the words the finder could not place in its details when there are
     any (#161 addition 3, review 02 M9): "Approved (Kim on November 19, 2026 · 12 words not tagged)". Never a condition of
@@ -358,8 +362,10 @@ def _language_line(record):
     st = record.get('language_status')
     if not lp and isinstance(st, dict) and st.get('state') not in ('decided', 'held_back'):   # #159: held back: the line below says so
         if st.get('candidates') is None: return False, 'Not Done (not checked)'       # the count couldn't be made: fail closed
-        if st['candidates']:
-            return False, f'Not Done ({LANG_NOT_DONE.get(st.get("state"), LANG_NOT_DONE["not_run"])})'     # round 18: never Not Applicable
+        if st['candidates']:                                                          # round 18: never Not Applicable
+            why = ((record.get('ai_outcome') or {}).get('language') or {}).get('why')      # a record made before these states says "not run"
+            state = why if st.get('state') == 'not_run' and why in LANG_HELD else st.get('state')
+            return False, f'Not Done ({LANG_NOT_DONE.get(state, LANG_NOT_DONE["not_run"])})'
     hb = (st or {}).get('held_back') if isinstance(st, dict) else None        # #159: word forms the limits held back
     acc = lr.get('held_back_accepted') or {}
     hb_open = bool(hb) and not (acc.get('by') and acc.get('count') == hb.get('count') and acc.get('sha') == hb.get('sha'))   # review 29 L2

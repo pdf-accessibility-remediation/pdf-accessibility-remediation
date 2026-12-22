@@ -147,10 +147,10 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
             except (TypeError, ValueError): i = None
             reads = unicodedata.normalize('NFC', str(it.get('reads', '')).strip()) if isinstance(it, dict) else ''
             why = ('unknown id' if i not in words else 'its word sheet was not sent' if i not in words_sent
-                   else 'empty' if not reads else 'not one word' if re.search(r'\s', reads) or len(reads) > 80
+                   else 'empty' if not reads else ocrwords.NOT_ONE_WORD if re.search(r'\s', reads) or len(reads) > 80
                    else 'same as the OCR text' if reads == words[i]['text']
-                   else 'adds a punctuation mark the OCR text does not have' if ocrwords.added_marks(words[i]['text'], reads)      # #224
-                   else 'too different from the OCR text to be a misreading of it'
+                   else ocrwords.ADDS_MARK if ocrwords.added_marks(words[i]['text'], reads)      # #224
+                   else ocrwords.TOO_DIFFERENT
                    if distance(words[i]['text'], reads) > max(2, 0.34 * len(skeleton(reads))) else None)
             if why: drop('ocr_words', it, why); continue
             out.append({'id': i, 'text': words[i]['text'], 'reads': reads, 'count': words[i]['count']})

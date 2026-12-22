@@ -103,50 +103,44 @@ write_summary() {
   local WALL CREDIT
   WALL=$(python3 -c "print($(now)-$T0)"); CREDIT=
   [[ -n ${SUMMARY_ONLY:-} ]] || CREDIT=$(python3 decide.py --credit 2>/dev/null || true)
-python3 - "$B/books.tsv" "$B/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" <<'PY'
+python3 - "$B/books.tsv" "$B/todo.tsv" "$B" "$LABEL" "$WALL" "$CREDIT" "$AGAIN" "$STARTED" "${SUMMARY_ONLY:-}" "${SPENT_BEFORE:-}" <<'PY'
 import sys, json, os, collections
 from lib import origin, costs                            # the AI call's real cost per page, also for a reused reply (11.5)
-books, todo, B, label, wall, credit, again, started, only = sys.argv[1:10]; wall = float(wall)
+books, todo, B, label, wall, credit, again, started, only, before = sys.argv[1:11]; wall = float(wall)
 rate_limited = False
 def fmt(s): return f'{s:.0f}s' if s < 60 else f'{int(s // 60)}m {s % 60:02.0f}s'
 def load(p): return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else None
 ran = {l.split('\t')[0] for l in open(todo)}             # books run by this command (the others finished earlier)
-L = [f'# Batch {label}', '', '| Book | Status | Intake | Pages | API cost | AI request $/page | Time | Checks flagged | WCAG rules (veraPDF) | Result |', '|---|---|---|---:|---:|---:|---:|---:|---|---|']
+L = [f'# Batch {label}', '', '| Book | Status | Intake | Pages | AI cost | AI request $/page | Time | Checks flagged | WCAG rules (veraPDF) | Result |', '|---|---|---|---:|---:|---:|---:|---:|---|---|']
 done_pages = 0
 def intake_of(R):
     j = load(os.path.join(R, '_intake', 'intake.json')) or {}
     return j, (j.get('summary') or ('not run' if not j else j.get('status') or 'not recorded')).replace('|', '/')
-total = wasted = new_spend = 0.0; done = n = 0; starts = []; failed = []; flagged = []; waiting = []; needs_lang = []
+total = wasted = 0.0; done = n = 0; starts = []; failed = []; flagged = []; waiting = []; needs_lang = []
 call_cost = 0.0; call_pages = 0                       # the AI calls' own cost (the original call's for a reused reply)
 models, prompts, runs_at = collections.Counter(), collections.Counter(), []
 for line in open(books):
     name = line.split('\t')[0]; R = os.path.join(B, name); n += 1
     rec = load(os.path.join(R, 'record.json'))
-    if rec:                                               # finished: this call + any earlier cut-off calls
-        run = rec['run']; this = (run.get('usage') or {}).get('cost_usd') or 0
-        earlier = sum(a.get('cost_usd') or 0 for a in rec.get('earlier_attempts') or [])
-    else:                                                 # not finished: a paid call may still have happened
-        run = load(os.path.join(R, 'run.json')) or {}
-        this = 0 if run.get('response_from') and not run.get('own_reply') else ((run.get('usage') or {}).get('cost_usd') or 0)
-        earlier = sum(a.get('cost_usd') or 0 for a in load(os.path.join(R, 'attempts.json')) or [])
-        if run.get('finish_reason') == 'length': wasted += this
-    this += ((rec or {}).get('page_reads') or {}).get('cost_usd') or 0 if rec else costs.pages_paid(R)   # page readings (#49): this PDF's own money at every stage
-    wasted += earlier; total += this + earlier
+    run = rec['run'] if rec else load(os.path.join(R, 'run.json')) or {}      # not finished: a paid call may still have happened
+    paid = costs.actual(R, rec)                           # every AI step's money (lib/costs.py, as the app and the limit count it), cut-off attempts once
+    spent = paid['usd']; wasted += paid['earlier_usd']; total += spent
+    if not rec and run.get('finish_reason') == 'length' and not (run.get('response_from') and not run.get('own_reply')):
+        wasted += (run.get('usage') or {}).get('cost_usd') or 0
     if run.get('model'): models[run['model']] += 1
     if run.get('prompt_file'): prompts[f'`{run["prompt_file"]}` ({run.get("prompt_sha256") or "hash not recorded"})'] += 1
     if run.get('started'): runs_at.append(run['started'])
-    if name in ran:                                       # money spent by this command, for the credit line
-        if not run.get('response_from'): new_spend += this
+    if name in ran:                                       # the credit seen before its calls, for the credit line
         c0 = (run.get('estimate') or {}).get('credit_available_usd')
         if c0 is not None: starts.append(c0)
-    cost = f'${this + earlier:.3f}'
+    cost = f'${spent:.3f}'
     ij, intake = intake_of(R)
     if not rec:
         if ij.get('status') == 'stopped':                 # flagged at intake: not sent to the model, nothing spent
             flagged.append(name); L.append(f'| {name} | **flagged at intake**: {ij.get("summary", "").replace("|", "/")} | stopped | | | | | | |'); continue
         if os.path.exists(os.path.join(R, 'workorder.ai.json')):   # REVIEW=1: stopped for a person's review, never a failure
             waiting.append(name)
-            L.append(f'| {name} | **waiting for review**: nothing applied yet | {intake if ij else ""} | | {cost if this + earlier else ""} | | | | | |'); continue
+            L.append(f'| {name} | **waiting for review**: nothing applied yet | {intake if ij else ""} | | {cost if spent else ""} | | | | | |'); continue
         if (lambda d: d.get('needs_ocr') and d.get('ask', True))(load(os.path.join(R, '_intake', 'languages.json')) or {}) and not ij:   # ASK_LANG=1: stopped before intake
             needs_lang.append(name); L.append(f'| {name} | **needs a language**: pages to OCR, no OCR language given | | | | | | | | |'); continue
         failed.append(name)
@@ -156,11 +150,11 @@ for line in open(books):
             why = f'**failed**: reply cut off at {mt:,} tokens' if mt else '**failed**: reply cut off'
         elif run.get('error'):                            # OpenRouter refused or failed the call
             er = run['error']; code = str(er.get('code'))
-            if code == '429': rate_limited = True; why = '**failed**: OpenRouter 429, model rate-limited' + ('' if this else ' (nothing charged)')
+            if code == '429': rate_limited = True; why = '**failed**: OpenRouter 429, model rate-limited' + ('' if spent > paid['earlier_usd'] else ' (nothing charged)')
             else: why = f'**failed**: OpenRouter {code}: {(er.get("message") or "")[:70].replace("|", "/")} (see `{name}.log`)'
         elif not run and not os.path.exists(os.path.join(B, f'{name}.log')): why = '**not finished**: the batch stopped before this book ran'
         else: why = f'**failed**: see `{name}.log`'
-        L.append(f'| {name} | {why} | {intake if ij else ""} | | {cost if this + earlier else ""} | | | | | |'); continue
+        L.append(f'| {name} | {why} | {intake if ij else ""} | | {cost if spent else ""} | | | | | |'); continue
     done += 1
     t = sum((rec.get('timing_seconds') or {}).values())
     rv = open(os.path.join(R, 'review.md'), encoding='utf-8').read()
@@ -185,11 +179,12 @@ L[1:1] = ['', f'Batch started {started}' + (f' (books run from {span[0]} to {spa
           + f' · prompt {each_(prompts)}', '', '[Open the batch dashboard](summary.html): ready to ship, needs a person and veraPDF per book, sortable']
 L += ['', f'{done} of {n} books done' + (f' · {len(flagged)} flagged at intake (not sent)' if flagged else '')
       + (f' · {len(waiting)} waiting for review' if waiting else '') + (f' · {len(needs_lang)} needing a language' if needs_lang else '')
-      + (f' · Total Cost: {costs.shown_words(B, shown)}' if shown else f' · API cost ${total:.3f}' + (f' (includes ${wasted:.3f} for replies that were cut off)' if wasted else ''))
+      + (f' · Total Cost: {costs.shown_words(B, shown)}' if shown else f' · AI cost ${total:.3f}' + (f' (includes ${wasted:.3f} for replies that were cut off)' if wasted else ''))
       + (f' · AI requests {origin.money(call_cost / call_pages)} per page over {call_pages:,} pages (the original request\'s cost for a reused reply)' if call_pages else '')
       + f' · wall time {fmt(wall)}', '']
 # OpenRouter's balance can lag behind new calls, so also work it out: credit seen before the calls minus what they cost
 live = float(credit.split()[0]) if credit.strip() else None
+new_spend = costs.batch_spent(B)['usd'] - float(before) if before else 0.0      # what this command spent, on every AI step
 worked = max(starts) - new_spend if starts else None
 if worked is not None and (live is None or worked < live - 0.005):
     L.append(f'Credit left: ${worked:.2f}' + ('' if live is None else f' (OpenRouter still shows ${live:.2f}; it catches up within a minute or so)'))
@@ -458,6 +453,7 @@ PY
 
 fi
 echo; echo "2/3 $( [[ -n ${FROM:-} ]] && echo 'saved replies' || echo "${MODEL:-$DEFAULT_MODEL} via OpenRouter"), apply, verify, report: $JOBS books at a time"
+SPENT_BEFORE=$(python3 -c "from lib import costs; import sys; print(costs.batch_spent(sys.argv[1])['usd'])" "$B")     # for "Credit left"
 RUNNING=1
 STEP=run each
 

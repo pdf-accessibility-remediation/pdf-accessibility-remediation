@@ -29,6 +29,28 @@ def test_only_unread_words_the_filter_dropped_are_listed_and_none_is_cut(monkeyp
     assert langfilter.without_reading(fs, flt, asked, asked) is None                                          # every word read: no line
     assert langfilter.without_reading(fs, flt, [], []) is None
 
+LEFT, USED = 'o different reading was given: the OCR may be right, or the print may be unreadable.', ' reading was given but not used: it differs too much from the OCR text.'
+def test_a_word_left_out_and_a_reading_that_was_refused_are_told_apart(monkeypatch):
+    """172r item 8: the saved answer can't say that the OCR misread a word, so neither does the pipeline; a record without the split stays neutral."""
+    monkeypatch.setattr(langfilter, '_place_context', lambda p, w: 'words around')
+    digest = [{'id': 1, 'text': 'taraiikas'}, {'id': 2, 'text': 'viicya'}, {'id': 3, 'text': 'saiitra'}, {'id': 4, 'text': 'niida'}]
+    fs = [form(i, w['text'], i) for i, w in enumerate(digest, 1)]; flt = {'kept': [], 'dict_forms': [], 'excluded': {'forms': {}}}
+    wo = {'ocr_words': {'2': 'a wholly other thing', '3': 'mahāprajñāpāramitā', '4': 'niida'}}
+    from lib import ocrwords, workorder_check
+    dropped = workorder_check.check(wo, {'source': {'pages': 4}, 'elements': [], 'styles': [], 'figures': [], 'tables': [], 'ocr_words': [dict(w, count=1, pages=[1]) for w in digest]}, set(), {1, 2, 3, 4})
+    refused = ocrwords.refused(dropped, digest)
+    assert refused == {'viicya': 'it is not one word', 'saiitra': 'it differs too much from the OCR text'}             # the OCR's own spelling back: no different reading
+    asked = [w['text'] for w in digest]; get = lambda names, r: langfilter.without_reading([f for f in fs if f['form'] in names], flt, asked, [], None, r)
+    n = get(asked, refused); assert (n['left_out'], n['refused']) == (2, 2) and [x.get('refused') for x in n['forms']] == [None, 'it is not one word', refused['saiitra'], None]
+    assert langfilter.no_reading_said(n).endswith(f'For 2 word forms, n{LEFT} For 2 word forms, a reading was given but not used: the list says why. In all, 4 of the 4 words sent have no reading.')
+    assert 'N' + LEFT in langfilter.no_reading_said(get(['taraiikas'], refused)) and 'not used' not in langfilter.no_reading_said(get(['taraiikas'], {}))
+    assert 'A' + USED in langfilter.no_reading_said(get(['saiitra'], refused)) and 'unreadable' not in langfilter.no_reading_said(get(['saiitra'], refused))
+    assert f'For 1 word form, n{LEFT} For 1 word form, a{USED}' in langfilter.no_reading_said(get(['taraiikas', 'saiitra'], refused))
+    old = get(asked, None); assert 'left_out' not in old and 'refused' not in old
+    assert langfilter.no_reading_said(old) == 'The AI was asked to read these words from the scan. No usable reading came back for 4 of the 4 words sent.'
+    assert ocrwords.refused(None, digest) is None and ocrwords.refused([], digest) == {}
+    assert ocrwords.refused([{'where': 'ocr_words', 'item': '9 readings', 'why': 'the word list changed since'}], digest) is None     # all dropped together: not known
+
 BAD = 'pani~ads'
 def test_a_saved_answer_with_one_reading_removed_makes_the_line(tmp_path):
     langpdf.build(str(tmp_path / 'book.pdf'), [{'tag': 'H1', 'text': 'Chapter One'}, {'text': f'They read the {BAD} and the dhamma today.'}])
@@ -45,18 +67,20 @@ def test_a_saved_answer_with_one_reading_removed_makes_the_line(tmp_path):
         assert p.returncode == 0, p.stdout + p.stderr
         return json.loads((R / 'language_run.json').read_text()).get('no_reading'), p.stdout
     both = [{'id': '1', 'text': BAD, 'reads': 'paniṣads'}, {'id': '2', 'text': 'dhamma', 'reads': 'dhamma'}]
-    got, said = language_step(both); assert got is None and 'no usable reading' not in said
+    got, said = language_step(both); assert got is None and 'no reading from the AI' not in said
     got, said = language_step(both[1:])
     assert got['count'] == 1 and got['forms'][0]['form'] == BAD and got['forms'][0]['pages'] == [1] and '1 of 2 words sent' in said
-    assert core.no_reading_info(str(R))['forms'] == got['forms']                                              # the review page, before the first review
+    assert (got['left_out'], got['refused']) == (1, 0) and 'N' + LEFT in core.no_reading_info(str(R))['said']
+    assert core.no_reading_info(str(R))['forms'] == got['forms']                                             # the review page, before the first review
     for name in ('workorder.json', 'workorder.ai.json'):                                                      # the synthetic ids name no word of this digest
         w = json.loads((R / name).read_text()); w.pop('ocr_words'); (R / name).write_text(json.dumps(w))
     run = json.loads((R / 'run.json').read_text()); run.pop('saved_stop', None); (R / 'run.json').write_text(json.dumps(run))         # this test changed the saved files itself
     ai = json.loads((R / 'workorder.ai.json').read_text()); items = json.loads((R / 'review_items.json').read_text())['items']
     core.finish(str(R), ai, core.apply_decisions(ai, items, {}), 'Kim', '2026-12-18', 'page', decisions={}, items=items, gap_default='synthetic test book')
     run_api(tmp_path, R); rec = json.loads((R / 'record.json').read_text()); md = (R / 'review.md').read_text()
-    assert '| OCR words sent for a reading were read | **CHECK** | 1 word form left out of the language check: the AI gave no usable reading for 1 of the 2 words sent' in md
-    assert '**OCR words with no reading (1 word form):**' in md and f'- "{BAD}" · PDF 1' in md
+    assert '| OCR words sent for a reading were read | **CHECK** | 1 word form left out of the language check: 1 with no different reading given (see "Language Tags")' in md
+    assert f'**OCR words with no reading (1 word form):** The AI was asked to read these words from the scan. N{LEFT} In all, 1 of the 2 words sent has no reading.' in md
+    assert 'the OCR misread these words' not in md and f'- "{BAD}" · PDF 1' in md
     i, = [x for x in rec['glance']['issues'] if x['text'].startswith('OCR words with no reading')]
     assert i['pages'] == [1] and i['topic'] == 'OCR and Text' and i['where']['title'] == 'Language Tags'
     assert core.no_reading_info(str(R))['count'] == 1                                                         # and in a later review

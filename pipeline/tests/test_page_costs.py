@@ -296,4 +296,4 @@ def test_run_api_prices_the_pages_before_the_cost_lines():
 
 def test_the_batch_gate_counts_the_pages():
     sh = open(os.path.join(HERE, 'batch_api.sh'), encoding='utf-8').read()
-    assert "costs.page_estimate(R)" in sh and "costs.pages_paid(R)" in sh and "with_pages" in sh
+    assert "costs.page_estimate(R)" in sh and "costs.actual(R, rec)" in sh and "costs.pages_paid" not in sh and "with_pages" in sh

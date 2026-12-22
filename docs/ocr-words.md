@@ -54,7 +54,9 @@ Tesseract has no Hawaiian model, so intake OCRs a Hawaiian scan with `eng`. On c
 
 A born-digital Hawaiian text layer keeps both marks: one test book had 10,097 ʻokina as U+02BB, and 7,234 kahakō.
 
-**Words with no reading** (#227). When the AI gives no usable reading of a word it was sent, the word keeps its misread spelling.
+**Words with no reading** (#227). When the AI gives no usable reading of a word it was sent, the word keeps the OCR's spelling.
+Either no different reading was given (the OCR may be right, or the print may be unreadable: the AI leaves out both), or a reading was
+given but not used, because it differs too much from the OCR text. `review.md` counts the two apart.
 `review.md` says how many forms have none and names the ten most frequent, with their places and first pages (#224). On the
 review page, "Show Them" in the OCR Text section opens **Add a Decision** on all of them, the most frequent first, each with
 how often it stands in the book, so a person can add the readings that matter most. If the language step then leaves it out as OCR damage, it is listed for a person: see [OCR words with no reading](languages.md#dictionaries-catalogs-and-floras-162).

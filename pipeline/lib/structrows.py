@@ -11,7 +11,9 @@ A character is read when its run has an MCID, is no artifact and an element owns
                  verify's own untagged checks (skip): text a screen reader can't reach
     heads        the top line or the bottom line inside the area band rules reach (lib/bands.py's reach(), the one area apply.py
                  hides in: 137b), every run read, not owned by a heading or a link, whose words (page numbers at either end removed,
-                 at least two words or 8 letters) are the top or bottom line of at least 4 pages: a running head still read
+                 at least two words or 8 letters) are the top or bottom line of at least 4 pages: a running head still read.
+                 A bottom line close to the text that isn't in one place on at least 4 pages goes to 'close' instead (feet()):
+                 probably the text's own last line, so report.py lists it and doesn't count it
     contents     a page in the first fifth of the book with "contents" or "table of contents" among its first 4 lines and no
                  TOC or TOCI element
     notes        a page of a notes section (after the first third: a first-4-lines line "notes", "endnotes" or "notes to …"),
@@ -26,6 +28,7 @@ import re, collections
 from lib import gaptext, bands
 
 REPEAT = 4
+APART, ALIGN = 1.1, 3.0                                 # a running foot: times the page's usual line step below the text; pt between its places
 NUMWORD = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)'
 ROMAN = r'[ivxlcdm]+'
 PAGENUM = re.compile(rf'^[\W_]{{0,2}}(?:\d{{1,4}}|{ROMAN})[\W_]{{0,2}}$', re.I)
@@ -80,15 +83,40 @@ def page_entry(lines, page, vt, vh, edges=(None, None)):
     def one(L):
         cs = sorted((c for c in L[2] if c['text'].strip()), key=lambda c: c['x0'])
         top0 = min((c['top'] for c in cs), default=L[0])
-        return {'text': gaptext.gap_text(cs), 'top': (L[0] - vt) / vh if vh else 0, 'bottom': (L[1] - vt) / vh if vh else 1,
+        return {'text': gaptext.gap_text(cs), **({'x': (cs[0]['x0'], max(c['x1'] for c in cs))} if cs else {}), 'top': (L[0] - vt) / vh if vh else 0, 'bottom': (L[1] - vt) / vh if vh else 1,
                 'top_pt': round(L[0] - vt, 2), 'bottom_pt': round(L[1] - vt, 2), 'vh': round(vh, 2),
                 'reach': {b: bands.reach(b, top0, vt, vt + vh, edges) for b in ('top', 'bottom')},
                 'runs': sorted({(c.get('mcs'), c.get('mcid'), c.get('tag') == 'Artifact') for c in cs}, key=str)}
     ls = [one(L) for L in lines]
     ls = [x for x in ls if x['text']]
+    if ls: ls[-1]['apart'] = _apart(ls)
     labels = [(x, ls[j + 1] if j + 1 < len(ls) else None) for j, x in enumerate(ls) if LABEL.match(clean(x['text']))]
     return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'labels': labels,
             'runs': sorted({r for x in ls for r in x['runs']}, key=str)}
+
+
+def _apart(ls):
+    """The page's last line stands clearly apart from the text: farther below the line above it than APART times the page's usual
+    step from line to line. With too few lines to know the usual step, more than half its own height of space above it."""
+    if len(ls) < 2: return True
+    b = [x['bottom_pt'] for x in ls]; steps = sorted(y - x for x, y in zip(b[1:-1], b[2:-1])); L = ls[-1]
+    if len(steps) > 2: return b[-1] - b[-2] > APART * steps[len(steps) // 2]
+    return L['top_pt'] - b[-2] > 0.5 * (L['bottom_pt'] - L['top_pt'])
+
+
+def feet(cands):
+    """The keys of repeated bottom lines ((page, where, line)) that are running feet: at least REPEAT of the repeats stand apart
+    from the text (_apart), or have their left edge, centre or right edge in one place, within ALIGN. Words that only happen to
+    end several pages (the name a letter writer signs with) do neither."""
+    by = collections.defaultdict(list)
+    for _p, where, L in cands:
+        if where == 'bottom' and head_key(L['text']): by[head_key(L['text'])].append(L)
+    out = set()
+    for k, Ls in by.items():
+        xs = [L['x'] for L in Ls if L.get('x')]
+        if sum(1 for L in Ls if L.get('apart', True)) >= REPEAT or any(sum(1 for w in at if abs(w - v) <= ALIGN) >= REPEAT
+                for at in ([a for a, _b in xs], [(a + b) / 2 for a, b in xs], [b for _a, b in xs]) for v in at): out.add(k)
+    return out
 
 
 def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
@@ -110,7 +138,7 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
             o = None if m is None or a else owner_of(x['page'], s, m)
             if o is not None: t.update(chain_of(o))
         return t
-    out = {'unreachable': [], 'heads': [], 'numbers': [], 'contents': [], 'notes': [], 'backmatter': [], 'labels': []}
+    out = {'unreachable': [], 'heads': [], 'close': [], 'numbers': [], 'contents': [], 'notes': [], 'backmatter': [], 'labels': []}
     # unreachable text
     for x in pages:
         if x['page'] in skip or any(m is not None and not a and owner_of(x['page'], s, m) is not None for s, m, a in x['runs']): continue
@@ -135,12 +163,14 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
             out['numbers'].append({'page': p, 'zone': where, 'text': re.sub(r'\s+', '', L['text']), 'top': L['top_pt'], 'bottom': L['bottom_pt'],
                                    'vh': L['vh'], 'chain': sorted(set(chain_of(o) or [])) if o is not None else []})
     keys = collections.Counter(head_key(L['text']) for _, _, L in cands if head_key(L['text']))
+    foot = feet(cands)
     for p, where, L in cands:
         k = head_key(L['text']); c = clean(L['text'])
         if not k or keys[k] < REPEAT or (PAGENUM.match(c.replace(' ', '')) and len(c) <= 8): continue
         t = own_type(p, L['runs'])
         if t is None or HEADING.fullmatch(t) or t == 'Link': continue
-        out['heads'].append({'page': p, 'zone': where, 'text': L['text'][:80]})
+        close = where == 'bottom' and k not in foot and not L.get('apart', True)     # probably the text's own last line: listed, not counted
+        out['close' if close else 'heads'].append({'page': p, 'zone': where, 'text': L['text'][:80]})
     # contents
     for x in pages[:max(3, N // 5)]:
         if any(CONTENTS.match(strip_num(L['text'])) for L in x['first']) and not ({'TOC', 'TOCI'} & types(x)): out['contents'].append(x['page'])
@@ -190,6 +220,12 @@ def named(line, rules, any_band=frozenset()):
     return None
 
 
+def close(found, rules):
+    """The repeated last lines that are probably text (find()'s 'close') and that no hiding rule names: listed, not counted."""
+    every = frozenset(range(1, len(rules or []) + 1))
+    return [L for L in (found or {}).get('close') or [] if named(L, rules, every) is None]
+
+
 def first_pages(ps, cite):
     """"PDF 55 (printed 41), PDF 151 and 1 more page": the first pages and a count."""
     ps = sorted(set(ps)); shown = ', '.join(cite(p) for p in ps[:SHOWN])
@@ -201,13 +237,32 @@ PREFIXES = ("Pages with text a screen reader can't reach: ", 'Running heads stil
             'Structure to check: ', 'Running heads still read aloud although a hiding rule names them: ')
 
 
-def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset()):
+OPENS_CONTENTS = re.compile(r'^\W*(?:the\s+)?(?:table\s+of\s+)?contents\b', re.I)
+
+
+def contents_said(found, deferrals):
+    """{number of an AI deferral (from 0): the contents pages the check found that it names too}. deferrals: the work order's as it
+    was applied, so one a person took out no longer counts. The deferral is under "Headings and Contents", opens with the contents
+    pages and names the page; each page goes to the first that does."""
+    out, left = {}, set((found or {}).get('contents') or [])
+    for i, d in enumerate(deferrals or []):
+        if not isinstance(d, dict) or d.get('topic') != 'Headings and Contents' or not OPENS_CONTENTS.match(str(d.get('what') or '')): continue
+        pr = d.get('page_range'); ps = set(p for p in d.get('pages') or [] if isinstance(p, int))
+        if isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) for p in pr): ps |= {p for p in left if pr[0] <= p <= pr[1]}
+        if left & ps: out[i] = sorted(left & ps); left -= ps
+    return out
+
+
+def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one "Structure to
     check" for contents, notes, back matter and chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
-    (135c). cite(page) and cite_range(a, b) write pages for staff."""
+    (135c). said: contents_said(), whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages
+    for staff."""
     out, by_rule = [], collections.defaultdict(list)
+    ai_says = {p for ps in (said or {}).values() for p in ps}
+    contents = [p for p in found.get('contents') or [] if p not in ai_says]
     if found.get('unreachable'):
         ps = found['unreachable']
         out.append({'what': PREFIXES[0] + first_pages(ps, cite), 'pages': sorted(ps), 'structure_rule': 'unreachable',
@@ -215,7 +270,8 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset()):
     left = {(x['page'], re.sub(r'\s+', '', x['text'])) for b in band_rules or [] for x in b.get('left') or []}
     any_all = frozenset(i + 1 for i, r in enumerate(rules or []) if (r.get('band') or 'any') == 'any')
     alone, by_any = [], collections.defaultdict(list)
-    for L in found.get('heads') or []:
+    text = {id(L) for L in close(found, rules)}
+    for L in (found.get('heads') or []) + [L for L in found.get('close') or [] if id(L) not in text]:      # a hiding rule says it is a foot
         n = named(L, rules) or named(L, rules, any_all)
         if n in counted_any: continue                    # the rule's own "was not hidden" item counts it
         if n is None: alone.append(L)
@@ -232,7 +288,7 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset()):
                     'why': f'rule {n} names these lines, but they were not hidden on these pages, so a screen reader reads them. '
                            'Check them on the page and mark them as decoration'})
     parts = []
-    if found.get('contents'): parts.append(f'contents page not tagged as contents ({first_pages(found["contents"], cite)})')
+    if contents: parts.append(f'contents page not tagged as contents ({first_pages(contents, cite)})')
     if found.get('notes'): parts.append(f'notes tagged as lists, not as notes ({spans(found["notes"], cite, cite_range)})')
     for kind, words in (('index', 'index pages not tagged as an index'), ('bibliography', 'bibliography pages with no entry tags')):
         ps = [x['page'] for x in found.get('backmatter') or [] if x['kind'] == kind]
@@ -241,7 +297,7 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset()):
         ps = [x['page'] for x in found['labels']]
         parts.append(f'chapter labels read apart from their titles ({len(ps)}: {first_pages(ps, cite)})')
     if parts:
-        ps = sorted(set(found.get('contents') or []) | set(found.get('notes') or []) | {x['page'] for x in found.get('backmatter') or []}
+        ps = sorted(set(contents) | set(found.get('notes') or []) | {x['page'] for x in found.get('backmatter') or []}
                     | {x['page'] for x in found.get('labels') or []})
         out.append({'what': PREFIXES[2] + '; '.join(parts), 'pages': ps, 'structure_rule': 'structure',
                     'why': 'the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF'})

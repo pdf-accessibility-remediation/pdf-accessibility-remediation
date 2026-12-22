@@ -70,6 +70,46 @@ def test_a_plate_catalogue_at_the_folio_place_is_listed_for_a_person():
     assert {x['group'] for x in find(cat, {p: str(p) for p in range(1, 13)})} == {'mismatch'}
 
 
+def seq(*pairs):
+    """chapters() over number lines whose printed labels all differ: [(page, text)]."""
+    got = find([line(p, t, 630) for p, t in pairs], {p: 'x' for p, _t in pairs})
+    assert {x['group'] for x in got} == {'mismatch'}
+    return [(x['page'], x['text']) for x in N.chapters(got)]
+
+
+def test_chapter_numbers_are_told_from_page_numbers_by_their_sequence():
+    """172r item 5: numbers that open the chapters where page numbers stand rise by 1 or 2, several pages apart."""
+    arabic = [(18, '1'), (27, '2'), (38, '3'), (56, '4'), (79, '5')]
+    roman = [(12, 'I'), (34, 'II'), (68, 'IV'), (84, 'V'), (106, 'VI')]                   # III was read as something else
+    assert seq(*arabic) == arabic and seq(*roman) == roman
+    assert seq(*arabic, (61, '1975'), (90, '3')) == arabic                                  # a year and a stray number stay in the count
+    ocr = [(14, 'I'), (52, '3'), (72, '4'), (96, '5'), (118, '6'), (147, '7'), (185, '8'), (225, '9'), (305, 'II')]
+    assert seq(*ocr) == ocr                                                                 # "I" and "II" are 1 and 11 in OCR
+
+
+def test_page_numbers_and_short_sequences_are_no_chapters():
+    assert seq((18, '1'), (27, '2'), (38, '3')) == []                                        # three numbers prove too little
+    assert seq(*[(p, str(p - 10)) for p in range(11, 40)]) == []                             # page numbers under wrong labels
+    assert seq(*[(p, str(p // 2)) for p in range(2, 40, 2)]) == []                           # numbers on right-hand pages only
+    assert seq((10, '5'), (20, '6'), (30, '7'), (40, '8')) == []                             # starts too high to be the chapters
+    assert seq((10, '1'), (20, 'II'), (30, 'III'), (40, 'IV')) == []                         # two kinds; the roman ones are three
+
+
+def test_the_report_lists_chapter_numbers_apart_and_does_not_count_them(tmp_path):
+    from test_band_whole_lines import report
+    lines = find([line(p, t, 630) for p, t in ((18, '1'), (27, '2'), (38, '3'), (56, '4'), (61, '1975'))], {p: 'x' for p in (18, 27, 38, 56, 61)})
+    md, rec = report(tmp_path, [], {}, {'page_numbers': {'labels': True, 'lines': lines}})
+    assert 'Possible Page Numbers Still Read as Text (1)' in md and 'Probably Chapter Numbers (4)' in md and '- PDF 18: "1" (page label "x")' in md
+    assert [d['pages'] for d in rec['apply']['deferred'] if d.get('page_numbers')] == [[61]]
+
+
+def test_only_chapter_numbers_left_are_still_listed(tmp_path):
+    from test_band_whole_lines import report
+    lines = find([line(p, t, 630) for p, t in ((18, '1'), (27, '2'), (38, '3'), (56, '4'))], {p: 'x' for p in (18, 27, 38, 56)})
+    md, rec = report(tmp_path, [], {}, {'page_numbers': {'labels': True, 'lines': lines}})
+    assert 'Possible Page Numbers' not in md and 'Probably Chapter Numbers (4)' in md and not rec['apply'].get('deferred')
+
+
 def test_lines_that_only_look_like_page_numbers_are_listed_not_hidden():
     """61b and 62c's cases: a chapter number equal to its folio near the top, a "Part I" numeral, two numbers in one band and a
     table of numbers at the foot are all listed for a person; the module has no way to hide anything."""

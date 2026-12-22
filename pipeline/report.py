@@ -138,8 +138,8 @@ ai_out = _aistatus.outcomes(R) or ((prev or {}).get('ai_outcome') if prev is not
 ai_override = load(_aistatus.OVERRIDE) or ((prev or {}).get('ai_override') if prev is not None else None)
 def language_status():
     """What became of the language step (#118, round 18), for the Language Tags line (lib/glance.py language_line):
-    {candidates: the word forms the audit found for it, state: decided | off | left_out_book | left_out_cap | failed |
-    not_run}. Worked out here, before the working files go; a re-report keeps the earlier record's."""
+    {candidates: the word forms the audit found for it, state: decided | off | left_out_book | left_out_cap | held_back |
+    forms_changed | pages_changed | declined | failed | not_run}. Worked out here, before the working files go; a re-report keeps the earlier record's."""
     if prev is not None and (prev or {}).get('language_status') and not os.path.exists(os.path.join(R, 'language_estimate.json')) \
             and not load('language_run.json'):
         return prev['language_status']
@@ -169,6 +169,7 @@ def language_status():
     elif ref == 'book': state = 'left_out_book'
     elif ref == 'cap': state = 'left_out_cap'
     elif lr_run and lr_run.get('held_back_count') and not lr_run.get('requests'): state = 'held_back'   # #159: every form held back, none sent
+    elif (ai_out.get('language') or {}).get('why') in G0.LANG_HELD: state = ai_out['language']['why']   # held for a new estimate, or its estimate not accepted
     elif lr_run and (((lr_run.get('excluded') or {}).get('total') or 0) or ((lr_run.get('ocr_misreads') or {}).get('count') or 0)) and not lr_run.get('requests'): state = 'decided'   # #162: every form excluded/misread locally
     elif lr_run: state = 'failed'                       # it started (its run file exists) and decided nothing
     else: state = 'not_run'
@@ -213,7 +214,7 @@ for need, name in ((wo, 'workorder.json'), (log, PDF + '.log.json'), (ver, PDF +
 # 70c B-report: lines that hold only a number where page numbers stand, still read as text (verify.py, lib/pagenums.py): one
 # counted executor item per book, every page in its group. A line a band rule already counts as left visible is that rule's
 # (named here, not counted twice); a band rule that matched nothing on the page is named beside it
-PN_LINES, PN_RULES = [], {}
+PN_LINES, PN_RULES, PN_CHAPTERS = [], {}, []
 if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', '')).startswith('Possible page numbers still read as text: ') for d in log.get('deferred') or []):
     from lib import pagenums as _pagenums
     _left = {(x['page'], re.sub(r'\s+', '', x['text'])): b['rule'] for b in log.get('band_rules') or [] for x in b['left']}
@@ -223,6 +224,8 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
         x = dict(x, rules=sorted(b['rule'] for b in log.get('band_rules') or [] if b['band'] == x['zone'] and x['page'] in b['nothing']
                                  and b['pages'][0] <= x['page'] <= b['pages'][1]))
         PN_LINES.append(x)
+    PN_CHAPTERS = _pagenums.chapters([x for x in PN_LINES if x['group'] == 'mismatch'])      # listed apart, not counted
+    PN_LINES = [x for x in PN_LINES if not any(x is c for c in PN_CHAPTERS)]
     if PN_LINES:
         _by = collections.OrderedDict((g, [x for x in PN_LINES if x['group'] == g]) for g in _pagenums.GROUPS)
         _ps = sorted({x['page'] for x in PN_LINES})
@@ -479,11 +482,12 @@ def nc(v): return 'not counted' if v is None else v      # a count the verify fi
 # 140r L1; "Structure to check"). A running head a
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
+SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
                      and (_tr[d['rule'] - 1].get('band') or 'any') == 'any')
-    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any)
+    _sr_rows, SR_BY_RULE = structrows.rows(ver['structure_rules'], _tr, log.get('band_rules'), pg, pgr, _any, SR_SAID)
     if _sr_rows: log.setdefault('deferred', []).extend(_sr_rows); record['apply']['deferred'] = log['deferred']
     _guard = {(g.get('index'), g.get('page')) for g in log.get('text_rule_guard') or []}
     for _b in log.get('band_rules') or []:
@@ -916,8 +920,10 @@ checks = [
         ' · '.join(f'{len(c["forms"])} word forms tagged {c["name"]} whose explanations name {c["says_name"]}' for c in code_conflicts_)
         + ': a person decides the language (see "Language Tags")')] if code_conflicts_ else []),
     *([('OCR words sent for a reading were read', ok(False),                                  # #227
-        f'{no_reading_()["count"]:,} word form{"" if no_reading_()["count"] == 1 else "s"} left out of the language check: the AI gave no usable reading '
-        f'for {no_reading_()["no_reading"]:,} of the {no_reading_()["asked"]:,} words sent (see "Language Tags")')] if no_reading_() else []),
+        f'{no_reading_()["count"]:,} word form{"" if no_reading_()["count"] == 1 else "s"} left out of the language check: '
+        + (f'the AI gave no usable reading for {no_reading_()["no_reading"]:,} of the {no_reading_()["asked"]:,} words sent' if no_reading_().get('left_out') is None else
+           ' and '.join(f'{no_reading_()[k_]:,} {w_}' for k_, w_ in (('left_out', 'with no different reading given'), ('refused', 'with a reading that was not used')) if no_reading_()[k_]))
+        + ' (see "Language Tags")')] if no_reading_() else []),
     *[(f_['name'], ok(False), f_['detail']) for f_ in text_rows + audit_rows],                  # #227: lib/intakerows.py, lib/auditrows.py
     ('Nothing left for a person by the pipeline',
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
@@ -1315,8 +1321,10 @@ if ow_forms or digest.get('ocr_words'):
                       + f'None of today\'s {checked} forms counts as read by the AI: a person checks them against the scan, or a new AI request reads them.',
                       entry=False))
     else:
-        L.append(line(f'- {checked} suspect forms were checked by the AI; {max(0, checked - len(ow_forms if ow_ai is None else ow_ai))} were judged correct as the OCR read them, or unreadable '
-                 '(e.g. "Hawaii"), and left alone.', entry=False))
+        ref_ = len(ocrwords_.refused(val.get('dropped'), digest.get('ocr_words')) or {})                                        # #227: a reading given, not used
+        no_ = max(0, checked - len(ow_forms if ow_ai is None else ow_ai) - ref_)
+        L.append(line(f'- {checked} suspect forms were checked by the AI. {no_} {"was" if no_ == 1 else "were"} given no different reading ({ocrwords_.LEFT_OUT}) and left as the OCR read {"it" if no_ == 1 else "them"}.'
+                 + (f' {ref_} {"was" if ref_ == 1 else "were"} given a reading that was not used, because it did not fit the OCR text.' if ref_ else ''), entry=False))
         ow_none = [w_ for w_ in digest.get('ocr_words') or [] if w_['text'] not in {x['text'] for x in ow_forms}]     # #224: the ones a person looks at first
         if ow_none:
             top_ = sorted(ow_none, key=lambda w_: -(w_.get('count') or 0))[:10]
@@ -1642,6 +1650,19 @@ if PN_LINES:                                           # 70c B-report: every pag
         L.append('- Also counted under a band rule that matched them but left them visible: '
                  + '; '.join(f'rule {r_} on {page_ranges(ps_)}' for r_, ps_ in sorted(PN_RULES.items())) + '.')
     L.append('')
+if PN_CHAPTERS:
+    n += 1; L += [f'### {n}. Probably chapter numbers ({len(PN_CHAPTERS)})', '',
+                  'These lines hold only a number and stand where page numbers usually stand, but together they count up from chapter to '
+                  'chapter, several pages apart, so they are probably the chapters\' own numbers. They are read aloud, as chapter numbers '
+                  'should be, and are not counted.', '']
+    L += [f'- {pg(x["page"])}: "{x["text"]}"' + (f' (page label "{x["label"]}")' if x.get('label') else '') for x in PN_CHAPTERS] + ['']
+_close = structrows.close(ver.get('structure_rules'), (wo.get('artifacts') or {}).get('text_rules'))      # listed, not counted
+if _close:
+    n += 1; L += [f'### {n}. Repeated last lines that are probably text ({len(_close)})', '',
+                  'These lines end at least four pages with the same words, but they stand as close to the text as its other lines do, and '
+                  'not in one place. They are probably part of the text (for example the name that closes a letter), not running feet, so '
+                  'they are listed here and not counted.', '']
+    L += [xl(lambda X: f'- {pg(x["page"])}: "{X(x["text"])}"') for x in by_page(_close)] + ['']
 tg = {}                                            # one row per line, whatever number of runs OCR drew its number in
 for x in by_page(log.get('text_rule_guard') or []): tg.setdefault((x['page'], x.get('index'), x['rule'], x['line']), []).append(x['text'])
 if tg:
@@ -1861,7 +1882,8 @@ if d_ai or wo.get('notes_for_reviewer'):
         return (f' [{"; ".join(parts_)}]' if parts_ else ''), all_ps
     for i, d in enumerate(d_ai):
         tag_p, all_p = _ai_def_pgs(d)
-        L.append(line(f'- **{d.get("what") or "(not described)"}**: {d.get("why") or "(no reason given)"}' + tag_p,
+        L.append(line(f'- **{d.get("what") or "(not described)"}**: {d.get("why") or "(no reason given)"}'
+                      + (f' The pipeline\'s check found the same: no contents tags on {structrows.first_pages(SR_SAID[i], pg)}.' if i in SR_SAID else '') + tag_p,
                       key=f'ai:{i}', pages=all_p))
     if wo.get('notes_for_reviewer'): L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
     L.append('')
@@ -1940,12 +1962,13 @@ if langreq_.has_forms(lp_) or lang_log or haw_el_ or (isinstance(ai_override, di
                        + (f': {_ex_txt}' if _ex_txt else ''), entry=False)]
         L.append('')
     _nr = no_reading_()
-    if _nr:                                                               # #227: every form with its pages, none left out
-        L += [f'**OCR words with no reading ({_nr["count"]:,} word form{"" if _nr["count"] == 1 else "s"}):** the OCR misread these words, the AI was asked to read '
-              f'them from the scan, and no usable reading came back ({_nr["no_reading"]:,} of {_nr["asked"]:,} words sent). They keep the OCR spelling and were not '
-              'checked for a language tag. Compare each with the page; "Add a Word Form" on the review page tags one that is in another language.', '']
+    from lib import langfilter as _langfilter
+    if _nr:                                                            # #227: every form with its pages, none left out
+        L += [f'**OCR words with no reading ({_nr["count"]:,} word form{"" if _nr["count"] == 1 else "s"}):** {_langfilter.no_reading_said(_nr)} '
+              'These word forms keep the OCR spelling and were not checked for a language tag. Compare each with the page; "Add a Word Form" on the review page tags one that is in another language.', '']
         L += [line(f'- "{excerpt(x["form"])}" · {", ".join(pg(p) for p in x.get("pages") or [])}'
-                   + (f' · {x["places"]} places' if x.get('places', 1) > 1 else ''), key=f'lang:no-reading:{x["form"]}', pages=x.get('pages') or []) for x in _nr['forms']]
+                   + (f' · {x["places"]} places' if x.get('places', 1) > 1 else '')
+                   + (f' · a reading was given but not used: {x["refused"]}' if x.get('refused') else ''), key=f'lang:no-reading:{x["form"]}', pages=x.get('pages') or []) for x in _nr['forms']]
         L.append('')
     if _mis and _mis.get('count'):                                        # #162 (L1): suspected OCR misreads (listed for a person)
         L += [line(f'**Suspected OCR misreads ({_mis["count"]:,} word form{"" if _mis["count"] == 1 else "s"}, not sent to the AI):** '

@@ -753,9 +753,10 @@ a heading that repeats the line printed at the top of nearby pages.
 
 ### OCR words with no reading
 
-On a scanned PDF, the AI is asked to read the words the OCR misread. When no usable reading comes back and the language step then
+On a scanned PDF, the AI is asked to read the words that the OCR may have misread. When no usable reading comes back and the language step then
 drops the word as OCR damage, the fold "OCR Words with No Reading" lists it (#227): every word form, with its places, its
-pages and the words around it. "Tag This Word Form" opens "Add a Word Form" with that word filled in. The fold doesn't
+pages and the words around it. It also says whether no different reading was given (the OCR may be right, or the print may be
+unreadable) or a reading was given but not used. "Tag This Word Form" opens "Add a Word Form" with that word filled in. The fold doesn't
 change "Ready to Ship?"; the same words are in `review.md`.
 
 ### Group approval

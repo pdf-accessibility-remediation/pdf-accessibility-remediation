@@ -36,7 +36,7 @@ under `options`.
 """
 import sys, os, re, json, time, hashlib, argparse, urllib.request, urllib.error, collections
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
-from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend, langfilter  # noqa: F401
+from lib import aistatus, plumb_fix, plpages, langcands, langreq, langtag, costhistory, costs, workorder_check, hanreading, aisend, langfilter, ocrwords  # noqa: F401
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 
 RULE_NAME = hanreading.RULE
@@ -449,10 +449,12 @@ def main():
     run_ow = ((_load(os.path.join(R, 'run.json')) if R else None) or {}).get('ocr_words') or {}      # #227: sent for a reading, none came back, dropped
     no_reading = langfilter.without_reading(
         fs, flt, (run_ow.get('list') or {}).values() or [w.get('text') for w in (digest_ or {}).get('ocr_words') or []],
-        [it.get('text') for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('reads')], words)
+        [it.get('text') for it in wo.get('ocr_words') or [] if isinstance(it, dict) and it.get('reads')], words,
+        ocrwords.refused(((_load(os.path.join(R, 'validation.json')) if R else None) or {}).get('dropped'), (digest_ or {}).get('ocr_words')))
     if no_reading:
-        print(f'language step: {no_reading["count"]:,} word form{"" if no_reading["count"] == 1 else "s"} dropped as OCR damage after the AI gave no usable reading '
-              f'({no_reading["no_reading"]:,} of {no_reading["asked"]:,} words sent for one); listed for a person')
+        print(f'language step: {no_reading["count"]:,} word form{"" if no_reading["count"] == 1 else "s"} dropped as OCR damage with no reading from the AI '
+              + (f'({no_reading["left_out"]:,} with no different reading given, {no_reading["refused"]:,} with one that was not used; ' if 'left_out' in no_reading else '(')
+              + f'{no_reading["no_reading"]:,} of {no_reading["asked"]:,} words sent have none); listed for a person')
     dict_fs, kept_fs = flt['dict_forms'], flt['kept']
     dict_local = {
         f['id']: {'lang': dict_rule.get('lang'), 'confidence': 'high', 'why': 'language', 'rule': langfilter.RULE,

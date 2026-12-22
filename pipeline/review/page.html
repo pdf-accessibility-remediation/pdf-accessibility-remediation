@@ -3060,10 +3060,10 @@ function langNoReading(r) {
   const pages = ps => (ps || []).map(p => 'PDF ' + esc(p)).join(', ');
   return '<div class="pp-note" id="langNoReading"><details id="langNoReadingFold"' + (DICT_OPEN.noReading ? ' open' : '') + '>' +
     '<summary>OCR Words with No Reading: ' + plural(r.count, 'word form', 'word forms') + ' (for review)</summary>' +
-    '<p>The OCR misread these words. The AI was asked to read them from the scan, and no usable reading came back for ' + fmtN(r.no_reading) + ' of the ' +
-    fmtN(r.asked) + ' words sent. These word forms keep the OCR spelling and were not checked for a language tag. Compare each with the page. If one is in another ' +
+    '<p>' + esc(r.said) + ' These word forms keep the OCR spelling and were not checked for a language tag. Compare each with the page. If one is in another ' +
     'language, select "Tag This Word Form".</p><ul class="misread-list">' + r.forms.map(f =>
       '<li><span><strong>' + esc(f.form) + '</strong> · ' + plural(f.places || 0, 'place', 'places') + ', ' + pages(f.pages) +
+      (f.refused ? ' · a reading was given but not used: ' + esc(f.refused) : '') +
       (f.context ? ' <span class="lang-ctx">— ' + esc(f.context) + '</span>' : '') + '</span>' +
       (finished ? '' : '<button type="button" data-misread-tag="' + esc(f.form) + '" aria-label="Tag This Word Form: ' + esc(f.form) + '">Tag This Word Form</button>') + '</li>').join('') +
     '</ul></details></div>';

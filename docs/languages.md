@@ -518,11 +518,16 @@ natural-history catalogs or floras (no external taxonomy tool or GNfinder depend
     fold on the review page (informational—never blocks "Ready to Ship?"). Each row offers **Tag This Word Form** to
     jump straight into **Add a Word Form** if a word is actually non-English.
   - **OCR words with no reading (#227):** the AI is asked to read misread OCR words from the scan ([OCR words](ocr-words.md)),
-    and a reading gives the word its printed spelling. When no usable reading comes back, the word keeps its misread spelling and the rules
+    and a reading gives the word its printed spelling. When no usable reading comes back, the word keeps the OCR's spelling and the rules
     above can drop it as OCR damage, so a word in another language can lose its tag only because that answer was incomplete.
+    The report and the review page say which of two things happened. **No different reading was given:** the OCR may be right, or the
+    print may be unreadable; the AI leaves out both, so its answer can't tell them apart. **A reading was given but not used:** it
+    differs too much from the OCR text (or adds a punctuation mark, or isn't one word). A record from before 2026-12-22 says only that no
+    usable reading came back.
     Each such word form is listed, with all its pages and none left out: under "Language Tags" in `review.md`, as one item in
     "What Needs a Person", and on the review page as **OCR Words with No Reading**, where **Tag This Word Form** opens
-    "Add a Word Form". The record keeps the list (`language_status.no_reading`). When every word sent was read, nothing is listed.
+    "Add a Word Form". The record keeps the list (`language_status.no_reading`; `left_out` and `refused` count the two kinds, and a
+    form with a refused reading says why in its own `refused`). When every word sent was read, nothing is listed.
   - **Where the list is (#220):** the review page has no list of these word forms. They are a record: `review.md`'s
     "Excluded before the AI request" gives the count of each kind with up to 20 forms of each, and the full lists are
     kept in `record.json` (`language_run.excluded.forms`) and `reviews/_audit/language_filter.json` (before the report,
@@ -803,6 +808,11 @@ listed here. On the test books this moved one test book's list from 573 words to
   - "the language step was turned off" (`LANG_TAGS=off`);
   - "the language step was left out: over the limit per PDF";
   - "the language step was left out: over its own limit";
+  - "the language step was held: more word forms were found after the estimate" (nothing was sent: the new estimate
+    has to be seen first; ask the AI again);
+  - "the language step was held: new page readings changed some words" (ask the AI again);
+  - "the language step was not started: its estimate was not accepted" (the question in the terminal wasn't answered
+    with yes);
   - "the language step did not finish";
   - "the language step was not run".
 - **Not Done (not checked)** when the count couldn't be made (the audit's `lang_candidates.json` missing, or an

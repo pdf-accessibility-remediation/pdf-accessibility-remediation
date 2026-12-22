@@ -114,7 +114,8 @@ The batch prints the batch start time, model and prompt file, then a table with 
 - book and status
 - intake: what intake did, for example "OCR 6 pages · auto-tagged" or "none (already tagged)"
 - pages
-- API cost: what this batch spent
+- AI cost: what this batch spent on the PDF, every AI step together (the decisions, page readings, language tags, the
+  scanned pages' language and the check of a hand edit), as the app's pages count it
 - the AI request's cost per page: the original call's for a reused reply, "not recorded" when none is kept
 - time
 - checks flagged
@@ -127,7 +128,7 @@ A failed PDF's status says why: `reply cut off at 48,000 tokens`, `OpenRouter 42
 
 `summary.md` is written however the batch is started: no folder, one folder, several folders or a list. It is also written when a batch stops early or is interrupted; PDFs that did not run show as "not finished", and the terminal says where it stopped.
 
-The summary's API cost includes calls whose reply was cut off, because they are paid for. Credit left is OpenRouter's balance. When OpenRouter hasn't caught up with the batch's calls yet, it is the credit before the batch minus what the batch spent.
+The summary's AI cost includes calls whose reply was cut off, because they are paid for, each counted once. Credit left is OpenRouter's balance. When OpenRouter hasn't caught up with the batch's calls yet, it is the credit before the batch minus what the batch spent.
 
 ## Finishing a batch that failed partway
 

@@ -82,6 +82,17 @@ def added_marks(ocr, reads):
                for i, j, n in difflib.SequenceMatcher(None, fold(ocr), fold(reads), autojunk=False).get_matching_blocks() for k in range(n))
     return sum(mark(ch) and not x for ch, x in zip(reads, letter)) > sum(mark(ch) or ch in LETTER_MARKS for ch in ocr) - used
 
+TOO_DIFFERENT, ADDS_MARK, NOT_ONE_WORD = ('too different from the OCR text to be a misreading of it', 'adds a punctuation mark the OCR text does not have', 'not one word')
+REFUSED = {TOO_DIFFERENT: 'it differs too much from the OCR text', ADDS_MARK: 'it adds a punctuation mark the OCR text does not have', NOT_ONE_WORD: 'it is not one word'}
+LEFT_OUT = 'the OCR may be right, or the print may be unreadable'      # #227: the prompt leaves out both, so the answer doesn't say which
+def refused(dropped, words):
+    """The OCR words the AI gave a reading that lib/workorder_check.py refused (#227): {OCR word: why, in words}. dropped: validation.json's
+    list, words: the digest's ocr_words. None when that can't be told: no list, or a saved reply whose readings were dropped together."""
+    if dropped is None: return None
+    mine = [x for x in dropped if x.get('where') == 'ocr_words']; text = {str(w.get('id')): w.get('text') for w in words or []}
+    if any(not isinstance(x.get('item'), dict) for x in mine): return None
+    return {text[str(x['item'].get('id'))]: REFUSED[x['why']] for x in mine if x.get('why') in REFUSED and str(x['item'].get('id')) in text}
+
 URL = re.compile(r'@|://|www\.|\.(?:com|org|net|edu|gov)\b', re.I)
 
 def suspect(w):

@@ -223,6 +223,34 @@ def test_a_retry_over_the_limit_counts_what_was_spent(two):
                                   'To run the whole batch, the limit per batch must be at least $2. It can be raised on the Settings page.')
     with pytest.raises(ValueError): BT.spend(s, 'bb', {'fingerprint': st['fingerprint']})
 
+def test_the_summary_counts_every_ai_step_once(tmp_path):
+    """#227 (cov3's summary read $3.67 for $13.99): each PDF's AI cost and the total hold every AI step's money (lib/costs.py
+    actual()), a cut-off attempt once, whether the PDF finished or not; a saved reply from elsewhere costs nothing."""
+    import subprocess
+    from lib import costs
+    from test_webapp import stub_vera
+    runs = tmp_path / 'runs'; B = runs / 'batches' / 'bx'; m = 'anthropic/claude-sonnet-5.5'
+    lang = lambda c: {'model': m, 'cost_usd': c, 'requests': [{'cost_usd': c}]}
+    def record(name, run, **kw):
+        (B / name).mkdir(parents=True); (B / name / 'review.md').write_text('')
+        (B / name / 'record.json').write_text(json.dumps({'run': {'model': m, **run}, 'document': {'pages': 10, 'output': 'x.pdf'}, **kw}))
+    # finished: $0.20 cut off before, $0.30 decisions, $0.50 language tags, $0.10 page readings (cost_total_usd: report.py's sum)
+    record('all', {'usage': {'cost_usd': 0.3}}, earlier_attempts=[{'cost_usd': 0.2, 'finish_reason': 'length'}], language_run=lang(0.5),
+           page_reads={'cost_usd': 0.1, 'pages': [{'cost_usd': 0.1}]}, cost_total_usd=1.1)
+    record('free', {'usage': {'cost_usd': 0.3}, 'response_from': 'elsewhere'}, language_run={**lang(0.5), 'response_from': 'elsewhere'}, cost_total_usd=0)
+    R = B / 'stopped'; R.mkdir()                                            # its apply failed: a cut-off attempt, then the paid reply and its tags
+    (R / 'run.json').write_text(json.dumps({'model': m, 'usage': {'cost_usd': 0.3}, 'finish_reason': 'stop'}))
+    (R / 'attempts.json').write_text(json.dumps([{'cost_usd': 0.2, 'finish_reason': 'length'}])); (R / 'language_run.json').write_text(json.dumps(lang(0.4)))
+    (tmp_path / 'bin').mkdir()
+    env = dict(os.environ, RUNS_DIR=str(runs), VERAPDF=stub_vera(str(tmp_path / 'bin')), SUMMARY_ONLY='1',
+               PATH=os.path.dirname(sys.executable) + os.pathsep + os.environ.get('PATH', ''))
+    for k in ('AUTO', 'FROM', 'RETRY', 'REVIEW'): env.pop(k, None)
+    r = subprocess.run(['bash', 'batch_api.sh', 'bx'], cwd=HERE, env=env, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stdout + r.stderr
+    md = (B / 'summary.md').read_text(); cost = {l.split('|')[1].strip(): l.split('|')[5].strip() for l in md.splitlines() if l.startswith('| ')}
+    assert cost == {'Book': 'AI cost', 'all': '$1.100', 'free': '$0.000', 'stopped': '$0.900'}, md
+    assert ' · AI cost $2.000 (includes $0.400 for replies that were cut off)' in md and costs.batch_spent(str(B))['usd'] == 2.0
+
 def test_batch_api_refuses_on_the_same_money(two, tmp_path):
     """The terminal's own check: the whole batch's spent money, also what the to-do list leaves out."""
     import subprocess
@@ -241,7 +269,7 @@ def test_batch_api_refuses_on_the_same_money(two, tmp_path):
     tail = 'for previous attempts) · Max Estimated Cost: $'                     # nothing of this send has been paid for yet (the call can't reach OpenRouter)
     assert '· AI Cost: $0.00 · Total Cost: $0.37 so far ($0.37 ' + tail in r.stdout, r.stdout
     md = (B / 'summary.md').read_text()
-    assert 'Total Cost: $0.37 ($0.37 ' + tail in md and ', not including previous attempts' in md and 'API cost' not in md.split('books done')[1] and '$0.00 +' not in md
+    assert 'Total Cost: $0.37 ($0.37 ' + tail in md and ', not including previous attempts' in md and ' · AI cost $' not in md.split('books done')[1] and '$0.00 +' not in md
     assert '1 PDF moved to the Trash (AI cost $0.070), counted above' in md
 
 def test_a_reply_read_again_stays_spent_through_batch_api(two, tmp_path):

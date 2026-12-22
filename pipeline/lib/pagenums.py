@@ -5,6 +5,7 @@ number (a catalogue number, a chapter number or a table value can look the same)
 
     zone_line(chars, page, vt, vh)       one printed line of a page, measured from the visible area, or None (not a number line)
     find(lines, owner_of, chain_of, labels)   the candidates with their group, from every page's number lines
+    chapters(lines)    those of the "mismatch" group that are probably chapter numbers (report.py lists them apart, not counted)
 
 A candidate is a line in the top or bottom 100 pt whose text, spaces removed, is only a number (arabic or roman) and whose
 every run is tagged. In the page-number band (the band rules' area, lib/bands.py's reach(): the top 70 pt or the bottom
@@ -22,6 +23,7 @@ import re, collections
 from lib import runheads, bands
 
 ZONE, SAME_HEIGHT, RECUR = 100, 1.0, 3                     # 137b: the band itself is lib/bands.py's, shared with apply.py
+CHAPTER_START, CHAPTER_PAGES, CHAPTER_MIN = 3, 3, 4        # chapters(): the first number at most, pages apart for each step, numbers at least
 EDGE = 2.0      # pt: a lone number is the first (last) line only this close to it; 147b widened bands.EDGE_TOL for matched rules, not for this
 STRUCTURE = {'TOC', 'TOCI', 'L', 'LI', 'Lbl', 'LBody', 'Table', 'TR', 'TD', 'TH', 'THead', 'TBody', 'TFoot', 'Note', 'Link',
              'Reference', 'BibEntry', 'Annot', 'Form', 'Figure', 'Caption', 'Index', 'Quote', 'BlockQuote', 'Code', 'Formula'}
@@ -40,6 +42,34 @@ def number(text):
     t = re.sub(r'\s+', '', text or '')
     if not t or not re.fullmatch(r'[0-9]+|[ivxlcdmIVXLCDM]+', t): return None
     return t if runheads.value(t) else None
+
+
+def chapters(lines):
+    """The lines (find()'s) that are probably chapter numbers, which open a chapter where page numbers stand: a sequence of one
+    kind (arabic or roman) that starts at CHAPTER_START or lower, rises by 1 or 2 from each to the next, and stands at least
+    CHAPTER_PAGES pages apart for each step, CHAPTER_MIN of them or more. Page numbers rise on every page, so they never form
+    one. The longest such sequence, or []."""
+    best = []
+    for kind in ('arabic', 'roman'):
+        pts = [(x['page'], v, x) for x in sorted(lines, key=lambda x: x['page']) for k, v in _values(x['text']) if k == kind]
+        to = []                                              # per number: (length of the longest sequence ending here, the one before it)
+        for i, (p, v, _x) in enumerate(pts):
+            c = (1, None) if v <= CHAPTER_START else (0, None)
+            for j in range(i):
+                step = v - pts[j][1]
+                if to[j][0] >= max(c[0], 1) and 1 <= step <= 2 and p - pts[j][0] >= CHAPTER_PAGES * step: c = (to[j][0] + 1, j)
+            to.append(c)
+        n, i = max(((c[0], i) for i, c in enumerate(to)), default=(0, None))
+        if n < CHAPTER_MIN or n <= len(best): continue
+        best = []
+        while i is not None: best.append(pts[i][2]); i = to[i][1]
+    return best[::-1]
+
+
+def _values(t):
+    """What a number line can say: its value, and for "I" or "II" also 1 or 11, which OCR reads that way."""
+    v = runheads.value(t)
+    return ([v] if v else []) + ([('arabic', int('1' * len(t)))] if t and set(t) <= {'I', 'l'} else [])
 
 
 def zone_line(chars, page, vt, vh, edges=(None, None)):
