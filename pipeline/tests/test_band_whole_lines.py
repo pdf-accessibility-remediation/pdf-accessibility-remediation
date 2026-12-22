@@ -295,6 +295,34 @@ def test_only_a_note_number_on_a_body_line_stops_being_counted(tmp_path, monkeyp
         assert five(tmp_path, monkeypatch, name, line, rules) == want, name
 
 
+def test_a_line_close_to_the_text_is_counted_only_for_a_number_that_fits_the_pages_nearby(tmp_path, monkeypatch):
+    """175r finding 1: the last line stands no farther from the text than any other line, so only its number can tell a page
+    number from a note number. Five pages; line(i) gives page i's last line and whether its number has a tag of its own."""
+    text = [(20 + j, f'Body line number {chr(97 + j)} of the page.', 72, 54 + 14 * j, None) for j in range(8)]
+    last = (0, 'the last line of the page text', 72, 40, None)
+    number = lambda i, x=500, y=40: (1, str(11 + i), x, y, None)  # noqa: E731
+    beside, raised = lambda i: ([last, number(i)], False), lambda i: ([last, number(i, 206, 44)], False)  # noqa: E731
+    alone = lambda i: ([number(i, 300, 20)], True)  # noqa: E731
+    for name, line, want in (                                                                      # hidden, counted, listed only
+            ('page numbers beside the text', beside, (0, 5, 0)),
+            ('raised note numbers', raised, (0, 0, 5)),
+            ('years', lambda i: ([last, (1, str(1907 + 7 * i), 500, 40, None)], False), (0, 0, 5)),
+            ('one page number beside the text', lambda i: beside(i) if i == 2 else alone(i), (4, 1, 0)),
+            ('a note number equal to the page number', lambda i: raised(i) if i == 2 else alone(i), (4, 0, 1)),
+            ('a number in the text among raised notes', lambda i: beside(i) if i == 2 else raised(i), (0, 0, 5)),
+            ('only one numbered page nearby', lambda i: beside(i) if i == 2 else alone(i) if i == 1 else ([last, (1, 'and', 500, 40, None)], False), (1, 0, 1))):
+        rows, tree = [], []
+        for i in range(5):
+            runs, own = line(i); rows.append(runs + text); body = [r[0] for r in runs + text]
+            if own: tree.append(('P', i + 1, [1])); body.remove(1)
+            tree.append(('P', i + 1, body))
+        src = book(str(tmp_path / f'{name}.pdf'), rows, tree)
+        log, _out = apply(tmp_path, src, [{'label': 'page numbers', 'regex': r'\d+', 'band': 'bottom', 'pages': [1, 5], 'type': 'Pagination'}],
+                          monkeypatch, name + ' out')
+        b, = log['band_rules']
+        assert (sum(b['hidden'].values()), len(b['left']), len(log['text_rule_guard'])) == want, name
+
+
 def test_review_md_lists_a_body_line_once_whatever_its_number_of_runs(tmp_path):
     rows = [{'page': 1, 'rule': 'page number', 'index': 1, 'text': t, 'line': '"as noted there."24'} for t in '24'] + \
            [{'page': 2, 'rule': 'page number', 'index': 1, 'text': '6', 'line': '"and here."6'}]
