@@ -18,7 +18,7 @@ with lib/tablegrid.py, and one that doesn't fit is dropped with the refusal's se
 beside it, as apply.py would have rejected it. Without it (a run audited before #82) a reading is checked as before.
 """
 import re, unicodedata
-from lib import readorder, langtag, langreq, tablegrid
+from lib import readorder, langtag, langreq, ocrwords, tablegrid
 from lib import topics
 
 ALLOWED = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'Span', 'Caption', 'Note', 'Div', 'Figure'}
@@ -149,6 +149,7 @@ def check(wo, digest, not_sent, words_sent, order=None, tables=None, check_topic
             why = ('unknown id' if i not in words else 'its word sheet was not sent' if i not in words_sent
                    else 'empty' if not reads else 'not one word' if re.search(r'\s', reads) or len(reads) > 80
                    else 'same as the OCR text' if reads == words[i]['text']
+                   else 'adds a punctuation mark the OCR text does not have' if ocrwords.added_marks(words[i]['text'], reads)      # #224
                    else 'too different from the OCR text to be a misreading of it'
                    if distance(words[i]['text'], reads) > max(2, 0.34 * len(skeleton(reads))) else None)
             if why: drop('ocr_words', it, why); continue

@@ -4652,6 +4652,8 @@ def op_ocr_words(spec):
     that can't be followed is counted by page (not_placed), and a form run together with a common word is listed (run_together)."""
     fixes = {it['text']: it['reads'] for it in spec or [] if isinstance(it, dict) and it.get('text') and it.get('reads')}
     fixes = {t: r for t, r in fixes.items() if pagereads.with_note(t, r) != t}      # only its note number was left out: the OCR's text is right
+    for t in [t for t, r in fixes.items() if ocrwords.added_marks(t, r)]:            # a work order that skipped lib/workorder_check.py
+        reject(f'ocr_words "{t}"', f'the reading "{fixes.pop(t)}" adds a punctuation mark the OCR text does not have: the word keeps its OCR text')
     if not fixes: return
     expected = {it['text']: it.get('count') for it in spec if isinstance(it, dict) and it.get('text') in fixes}
     reads = {t: pagereads.with_note(t, r) for t, r in fixes.items()}

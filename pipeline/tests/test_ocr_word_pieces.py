@@ -216,6 +216,13 @@ def test_a_place_that_cannot_be_followed_is_counted_and_deferred(tmp_path):
     assert d['what'] == 'OCR word forms not corrected in every place: 1' and d['pages'] == [1] and 'viid (1 of 2 places)' in d['why']
     assert topics.for_exec(d['what'], strict=True) == 'OCR and Text'
 
+def test_the_executor_refuses_a_reading_that_adds_punctuation(tmp_path):
+    """A work order that skipped the check: that word keeps its OCR text, with a reason in the log; the others are respelled."""
+    src, out, log, by, v = words_run(tmp_path, [['coop', 'nib|biina', 'the', 'kappanii).11']], {'coop': 'co-op', 'nibbiina': 'nibbāna', 'kappanii).11': 'kappanā)'})
+    assert heard(out).split() == ['coop', 'nibbāna', 'the', 'kappanā).11'] and 'coop' not in by; unharmed(v)
+    assert [x for x in log['rejected'] if x['op'].startswith('ocr_words')] == [
+        {'op': 'ocr_words "coop"', 'why': 'the reading "co-op" adds a punctuation mark the OCR text does not have: the word keeps its OCR text'}]
+
 # ------------------------------------------------------------------ what a person is told
 def test_review_md_says_where_each_word_was_corrected_and_where_it_was_not(tmp_path):
     R, A = tmp_path / 'run', tmp_path / 'audit'; R.mkdir(); A.mkdir()

@@ -162,6 +162,7 @@ def key(w):
     return ''.join(c for c in d if c.isalnum() and c not in OKINA_LIKE and not unicodedata.combining(c))
 
 LETTERS_MIN = 4            # letters a reading needs before its letters (not only its marks) may differ from the OCR word
+REFUSED = ('too different', 'added punctuation')     # accept()'s refusals, counted together: the word stays as the OCR read it
 def accept(ocr, reading):
     """None if the reading may replace the OCR word at this place, else why not. Marks alone (ʻokina, kahakō) may always
     differ. In a word of LETTERS_MIN+ letters, letters may differ as for an ocr_words reading (up to a third of it, at
@@ -169,6 +170,7 @@ def accept(ocr, reading):
     columns, a curved photo) a short OCR word can be paired with the wrong word (a → sea, to → of)."""
     if not reading or re.search(r'\s', reading): return 'not one word'
     if reading == ocr: return 'same'
+    if ocrwords.added_marks(ocr, reading): return 'added punctuation'      # #224: before the next line, which looks at letters only
     if key(reading) == key(ocr): return None                     # only marks differ: ʻokina, kahakō, case of a mark
     o_, r_ = (re.sub(f'[{OKINA_LIKE}]', '', w) for w in (ocr, reading))      # an ʻokina is a mark here, not a letter
     n = len(skeleton(r_))
@@ -208,7 +210,7 @@ def align(ocr_words, ai_words):
                 o, r = ocr_words[i1 + k], unicodedata.normalize('NFC', ai_words[j1 + k]); n['paired'] += 1
                 why = accept(o, r)
                 if why is None: changes[i1 + k] = r; n['changed'] += 1
-                elif why == 'too different': n['too_different'] += 1
+                elif why in REFUSED: n['too_different'] += 1
         else: n['unpaired'] += i2 - i1
     return changes, n
 
@@ -282,7 +284,7 @@ def align_passages(ocr_words, ai_words, passages_):
         if why is None:
             if bw.get(i) != j: n['ties'] += 1
             else: changes[i] = r; n['changed'] += 1
-        elif why == 'too different': n['too_different'] += 1
+        elif why in REFUSED: n['too_different'] += 1
     return changes, n
 
 def word_changes(ocr_words, item):

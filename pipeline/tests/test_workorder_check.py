@@ -66,6 +66,31 @@ def test_ocr_word_short_reading_may_differ_by_two():
     wo = {'ocr_words': {'1': 'Mañanu'}}                    # 0.5 for the junk + 1 for the last letter: under the floor of 2
     assert check(wo) == [] and readings(wo) == {1: 'Mañanu'}
 
+# #224: an AI reading never adds punctuation
+ADDED = 'adds a punctuation mark the OCR text does not have'
+MARKS = [('viida', 'vada.', True), ('coop', 'co-op', True), ('dont', 'don\'t', True), ('dont', 'don’t', True), ('Hawaiis', 'Hawaii’s', True),
+         ('letat', 'l\'état', True), ('letat', 'l’état', True), ('Hawaii', 'Hawai\'i', True), ('viida', '‘vāda', True), ('viida', '(vāda)', True),
+         ('don;t', 'don\'t', False), ('don`t', 'don’t', False), ('co–op', 'co-op', False), ('put;l¢arlka', 'puṇḍarīka', False), ('a;bcd', 'a.bcd', False),
+         ('Hawaii', 'Hawaiʻi', False), ('Hawaii', 'Hawai‘i', False), ('aina', '‘Āina', False), ('Hawai‘i', 'Hawaiʻi', False), ('Mamiin', 'Maʼmūn', False),
+         ('Abdiil', 'ʿAbdūl', False), ('viida', 'vāda', False), ('kappanii).11', 'kappanā)', False)]
+@pytest.mark.parametrize('ocr, reads, refused', MARKS)
+def test_a_reading_that_adds_punctuation(ocr, reads, refused):
+    """As the AI's reply (decide.py) and, from "Finish Review", as a person's choice on the card (review/core.py): the same check."""
+    from lib import ocrwords
+    assert ocrwords.added_marks(ocr, reads) is refused
+    d = dict(digest(), ocr_words=[{'id': 1, 'text': ocr, 'count': 1}])
+    wo = {'ocr_words': {'1': reads}}
+    assert whys(wc.check(wo, d, set(), {1})) == ([ADDED] if refused else []) and ('ocr_words' in wo) is not refused
+
+def test_finish_review_refuses_added_punctuation_and_the_card_says_what_to_do(tmp_path):
+    import json
+    from review import core
+    (tmp_path / '_audit').mkdir(); (tmp_path / '_audit' / 'digest.json').write_text(json.dumps(digest()), encoding='utf-8')
+    wo = {'ocr_words': [{'id': 1, 'text': 'Maiiana', 'reads': 'Mañana.', 'count': 3}, {'id': 2, 'text': 'Kaimuki', 'reads': 'Kaimukī', 'count': 1}]}
+    assert whys(core.check(str(tmp_path), wo)) == [ADDED] and readings(wo) == {2: 'Kaimukī'}
+    assert core.FIX[ADDED] == ('This adds a punctuation mark that the OCR text does not have. Remove the mark. If the page image shows it, '
+                               'use "Correct the Text" on that page under "OCR Text".')
+
 # the other drops
 def test_unknown_key_dropped_pipeline_keys_kept():
     wo = {'schema': 'workorder/0.1', 'bogus': 1, 'decided_by': 'model', 'reviewed_by': 'person'}

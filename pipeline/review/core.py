@@ -2577,7 +2577,8 @@ FIX = {
     'empty': 'Type the word as it is printed, or reject this choice to keep the OCR text.',
     'not one word': 'Type one word, with no spaces, of at most 80 characters.',
     'same as the OCR text': 'This is what the OCR already reads. Type the corrected word, or reject this choice.',
-    'too different from the OCR text to be a misreading of it': 'This is too different from what the OCR read to be a misreading of it. Check the word in the image.',
+    'adds a punctuation mark the OCR text does not have': 'This adds a punctuation mark that the OCR text does not have. Remove the mark. If the page image shows it, use "Correct the Text" on that page under "OCR Text".',   # #224
+    'too different from the OCR text to be a misreading of it':'This is too different from what the OCR read to be a misreading of it. Check the word in the image.',
     'not a list or table listed in the digest': 'The audit found no such list or table. Reject this choice.',
     'not a table listed in the digest': 'The audit found no such table. Reject this choice.',
     'also flattened': 'This table is also set to be flattened. Keep one of the two choices and reject the other.',

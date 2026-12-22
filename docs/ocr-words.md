@@ -14,7 +14,7 @@ This page explains how the pipeline finds such misread words in a scanned PDF, h
 
 1. **The audit lists suspect words.** In a scanned PDF (the producer says OCR, or most pages are full-page images), `audit.py` lists every distinct word form that looks misread, most frequent first, up to 700. A form looks misread when it has `ii` inside a word, `;` `¢` `£` between letters, or a quote mark standing for an ʻokina (see [Hawaiian](#hawaiian)).
 2. **The AI reads them from the scan.** Each form is cropped once from the page image, and placed on numbered **word sheets** sent with the work-order request. The AI returns the word exactly as printed, for the forms whose letters differ. Forms the OCR read correctly (`Hawaii`) are left out.
-3. **Unlikely readings are dropped.** A reading that isn't one word, is the same as the OCR text, or is too different from it to be a misreading is not used.
+3. **Unlikely readings are dropped.** A reading that isn't one word, is the same as the OCR text, adds punctuation the OCR text doesn't have, or is too different from it to be a misreading is not used.
 4. **Each place the form appears gets the printed spelling**, also where the OCR program drew the word in several pieces. The hidden OCR text is rewritten where it can be (see [Rewriting the OCR text](#rewriting-the-ocr-text)), so search, copying and every screen reader get the printed spelling. The page image is unchanged. Places on running heads and other text hidden from screen readers are left as they are.
 5. **A reviewer checks.** `review.md` lists every respelled form with its first pages, to check against the scan. A form that could not be corrected in every place is listed with the pages that are left ("corrected in 33 of 89 places"), in `review.md`, on the word's card on the review page, and in "What Needs a Person". With `REVIEW=1`, the reviewer can also add readings on the review page.
 
@@ -108,6 +108,13 @@ The page image is unchanged, so `verify.py`'s pixel check holds, and its text ch
 ### The readings filter
 
 `decide.py` drops a reading that isn't one word, is the same as the OCR text, or is too different from it. After removing diacritics, the edits from the OCR text to the reading may not pass a third of the reading's length, or 2 edits for a short word (`lib/workorder_check.py`, which `decide.py` and the review page both use). Changing or dropping a character OCR produces from unknown letters (`i l 1 J ; : t f z` …) counts a quarter.
+
+**A reading can't add punctuation** (#224). A reading with more punctuation marks than the OCR word has marks is dropped: `viida` read as `vada.`, `coop` as `co-op`, `dont` as `don't`. The same check (`ocrwords.added_marks`) runs on the AI's reply, on what a person types on the word's card, on [pages read whole](#pages-read-whole), and once more in `apply.py`.
+
+- One mark may stand for another: an apostrophe or a dash of another kind, or a printed mark where the OCR has junk (`;`, `¢`).
+- An ʻokina is a letter: `ʻ` (U+02BB) anywhere, and `‘` (U+2018) before a vowel. `'` and `’` always count as marks. Romanization's `ʼ ʾ ʿ` and combining marks are letters too.
+- A mark the page prints and the OCR missed is added with "Correct the Text" on that page (see [Correcting a page's text](review-ocr.md#correcting-a-pages-text)), where a person types what the page shows. This check doesn't apply there.
+- **Limits:** one mark can still replace another (`a;b` read as `a.b`), and `‘` before a vowel can also be an opening quotation mark. The word's card shows both spellings to the reviewer.
 
 On an earlier test book (a scanned book on Buddhism), this kept all 593 readings and let through 12 of 570 deliberately mismatched pairs. So the review's table is still checked by the reviewer.
 

@@ -67,6 +67,15 @@ def okina_lookalike(w):
     """A quote mark standing for an ʻokina inside a word of Hawaiian shape (Hawai‘i, Lili‘uokalani)."""
     return hawaiian_shape(w) and any(ch in OKINA_LIKE for ch in w)
 
+LETTER_MARKS = 'ʻʼʾʿ'                        # romanization's letters that look like an apostrophe: in a reading they are letters, never added marks
+def added_marks(ocr, reads):
+    """True when an AI reading has more punctuation than the OCR word has marks for (#224): "viida" read as "vada.", "coop" as "co-op",
+    "dont" as "don't". An AI reading may correct letters, never add punctuation (sponsor rule 1). One mark may stand for another (an
+    apostrophe or dash of another kind, a real one for OCR junk such as ; or ¢), and ‘ before a vowel is an ʻokina, a letter."""
+    mark = lambda ch: unicodedata.category(ch)[0] in 'PS'
+    vowel = lambda ch: unicodedata.normalize('NFD', ch.lower())[:1] in tuple('aeiou')
+    return sum(mark(ch) and not (ch == '‘' and vowel(reads[i + 1:i + 2])) for i, ch in enumerate(reads)) > sum(mark(ch) or ch in LETTER_MARKS for ch in ocr)
+
 URL = re.compile(r'@|://|www\.|\.(?:com|org|net|edu|gov)\b', re.I)
 
 def suspect(w):

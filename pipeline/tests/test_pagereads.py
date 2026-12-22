@@ -48,6 +48,9 @@ def test_short_words_do_not_count():
     ('nd', 'nō', None), ('dina', 'ʻāina', None),
     ('na', 'na', 'same'),
     ('hoi', 'hoʻi no', 'not one word'),
+    ('Hawaiis', 'Hawaii’s', 'added punctuation'), ('coop', 'co-op', 'added punctuation'),      # #224: the letters are the same, a mark is new
+    ('letat', "l'état", 'added punctuation'), ('kanaka', 'kānaka.', 'added punctuation'),
+    ('aina', '‘āina', None),                 # ‘ before a vowel is an ʻokina
 ])
 def test_accept(ocr, reading, why):
     assert pagereads.accept(ocr, reading) == why
