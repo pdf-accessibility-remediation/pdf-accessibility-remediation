@@ -2590,6 +2590,8 @@ FIX = {
     'unknown style or direction': 'The book has no such style. Reject this choice.',
     'no such style': 'The book has no such style. Reject this choice.',
     'unknown styles': 'Some styles named here are not in the book. Reject this choice.',
+    'not a contents entry': 'The choice does not say which entries make up the table of contents, so it cannot be applied. Reject it.',   # #227
+    'standard tag style in toc requires a pages range': 'The choice does not say which pages hold the table of contents, so it could change the whole book. Reject it.',
     'bad page': 'Use a page number from 1 to {pages}.',
     'bad pages': 'Use page numbers from 1 to {pages}: the first and last pages of the section, and the page it is read before.',
     'the audit finds no section read out of place in these pages or where it lands':
