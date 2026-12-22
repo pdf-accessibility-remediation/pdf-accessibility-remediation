@@ -260,6 +260,7 @@ HY_GROUPS = (('keep', ('keep their hyphen', 'keeps its hyphen'), ('keep',)),
              ('cut', ('have a half cut short by a space inside the word', 'has a half cut short by a space inside the word'),
               ('cut_short', 'halves', 'no_second_half')),
              ('ocr', ('are in OCR text', 'is in OCR text'), ('ocr_rewritten', 'ocr_invisible')),
+             ('picture', ('are printed over a page picture', 'is printed over a page picture'), ('over_picture',)),
              ('lang', ('have a language tag over part of the word', 'has a language tag over part of the word'),
               ('language_part_of_word', 'language_whole_run')))
 SW_GROUPS = (('other_step', ("are covered by a line-end pair or a heading's spoken text", "is covered by a line-end pair or a heading's spoken text"),
@@ -1641,13 +1642,15 @@ if PN_LINES:                                           # 70c B-report: every pag
         L.append('- Also counted under a band rule that matched them but left them visible: '
                  + '; '.join(f'rule {r_} on {page_ranges(ps_)}' for r_, ps_ in sorted(PN_RULES.items())) + '.')
     L.append('')
-tg = log.get('text_rule_guard') or []
+tg = {}                                            # one row per line, whatever number of runs OCR drew its number in
+for x in by_page(log.get('text_rule_guard') or []): tg.setdefault((x['page'], x.get('index'), x['rule'], x['line']), []).append(x['text'])
 if tg:
     n += 1; L += [f'### {n}. Text a running-head or page-number rule matched but left visible ({len(tg)})', '',
                   'A rule for the top or bottom band hides a run only when everything else on that line is matched too. These runs matched '
                   'the rule but share their line with other text (for example a note number in the first line of body text), so they were '
                   'left as they are. They are body lines, not running heads or page numbers, so they are listed here and not counted.', '']
-    L += [xl(lambda X: f'- {pg(x["page"])}: rule ' + (f'{x["index"]}, ' if x.get('index') else '') + f'"{x["rule"]}" matched "{X(x["text"])}" on the line "{X(x["line"])}"') for x in by_page(tg)]
+    L += [xl(lambda X: f'- {pg(p_)}: rule ' + (f'{i_}, ' if i_ else '') + f'"{r_}" matched ' + ', '.join(f'"{X(t_)}"' for t_ in ts_) + f' on the line "{X(ln_)}"')
+          for (p_, i_, r_, ln_), ts_ in tg.items()]
     L.append('')
 fm = log.get('font_maps') or {}
 if fm.get('fonts') or fm.get('skipped'):

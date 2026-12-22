@@ -262,3 +262,41 @@ def test_review_md_tells_a_line_hidden_whole_from_one_taken_out_of_a_shared_tag(
     assert '  - Of these, 2 lines on PDF 1–2 were taken out of a tag shared with other text. Only the line left the tag; ' in md
     assert '  - 1 of the lines taken out of a shared tag was part of a heading (not counted; ' in md and 'kept all its words): PDF 2 "Introduction 2".' in md
     assert '  - 1 of the lines taken out of a shared tag was in a heading that held only running heads or page numbers, so the heading was removed too (not counted): PDF 1 "Preface 1".' in md
+
+
+def five(tmp_path, monkeypatch, name, line, rules):
+    """Five pages whose one tag holds line(i) and a body line below or above the band: (hidden, counted lines, uncounted runs)."""
+    rows = [line(i) for i in range(5)]
+    src = book(str(tmp_path / f'{name}.pdf'), [r + [(8, 'More of the same paragraph.', 72, 650, None), BODY] for r in rows],
+               [('P', i + 1, [x[0] for x in r] + [8]) for i, r in enumerate(rows)] + [('P', i + 1, [9]) for i in range(5)])
+    log, _out = apply(tmp_path, src, [dict(r, pages=[1, 5], type='Pagination') for r in rules], monkeypatch, f'{name}_out')
+    left = sum(len(b['left']) for b in log['band_rules'])
+    assert len([d for d in log['deferred'] if 'left visible' in d['what']]) == bool(left), log['deferred']
+    return sum(sum(b['hidden'].values()) for b in log['band_rules']), left, len(log['text_rule_guard'])
+
+
+def test_only_a_note_number_on_a_body_line_stops_being_counted(tmp_path, monkeypatch):
+    """#227 (172r item 3): a rule matched part of a line whose tag also holds text outside the band. A head or a page number
+    stays counted, on a whole line or not; a body line's note number is listed and not counted."""
+    top, foot = {'label': 'page numbers', 'regex': r'\d+', 'band': 'top'}, {'label': 'page numbers', 'regex': r'\d+', 'band': 'bottom'}
+    head = {'label': 'head', 'regex': 'The Old Town', 'band': 'top'}
+    both = lambda i: [(0, 'The Old Town', 72, 760, None), (1, str(11 + i), 500, 760, None)]  # noqa: E731
+    beside = (0, 'the last line of the page text.', 72, 40, None)
+    for name, line, rules, want in (
+            ('number', both, [top], (0, 5, 0)),                                                        # its head matched by no rule
+            ('head', both, [head], (0, 5, 0)),
+            ('beside', lambda i: [beside, (1, str(11 + i), 500, 40, None)], [foot], (0, 5, 0)),
+            ('digits', lambda i: [beside, (1, '1', 500, 40, None), (2, str(1 + i), 505.6, 40, None)], [foot], (0, 5, 0)),
+            ('alone', lambda i: [(1, str(11 + i), 300, 40, None)], [foot], (0, 5, 0)),
+            ('note', lambda i: [beside, (1, str(31 + 7 * i), 215, 44, None)], [foot], (0, 0, 5)),
+            ('note_digits', lambda i: [beside, (1, '3', 215, 44, None), (2, str(1 + i), 220.6, 44, None)], [foot], (0, 0, 10)),
+            ('both_rules', both, [top, head], (10, 0, 0))):
+        assert five(tmp_path, monkeypatch, name, line, rules) == want, name
+
+
+def test_review_md_lists_a_body_line_once_whatever_its_number_of_runs(tmp_path):
+    rows = [{'page': 1, 'rule': 'page number', 'index': 1, 'text': t, 'line': '"as noted there."24'} for t in '24'] + \
+           [{'page': 2, 'rule': 'page number', 'index': 1, 'text': '6', 'line': '"and here."6'}]
+    md, rec = report(tmp_path, [dict(HEAD, pages=[1, 2])], {'text_rule_guard': rows})
+    assert 'Left Visible (2)' in md and 'rule 1, "page number" matched "2", "4" on the line' in md
+    assert rec['apply']['text_rule_guard'] == rows

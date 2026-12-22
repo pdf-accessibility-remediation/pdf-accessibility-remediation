@@ -139,7 +139,8 @@ reviewer's approval is needed.
 
 - **Which hyphens:** a real line end (nothing to the hyphen's right on its line within one em, nothing to the left of the
   next word on its line within one em), and the second half is the first word of the next line in the hyphen's column:
-  more than half an em and at most 2 em below, starting within 3 em of the hyphen line's start, nothing drawn between.
+  more than half an em and at most 2 em below, starting within 3 em of the hyphen line's start, nothing drawn between. A
+  picture that lies behind both lines, reaching past them on every side (a page's scan, a tinted panel), isn't between them.
 - **Break, or a hyphen the word keeps:** a number keeps the hyphen ("1960-70"), and so does a capitalized second half
   ("Anglo-Saxon"). Then the PDF's own spellings decide (the word printed whole elsewhere: break; printed with a hyphen
   inside a line: keep; both: the more frequent), then the English word list. Neither: left as printed.
@@ -159,9 +160,10 @@ reviewer's approval is needed.
   whole keeps those tags inside it); a wider tag holds the Span; a tag over one half only leaves the word as printed. A
   word is never left without a language tag it would have had: a Span that can't be written gives its tag back.
 - **Left as printed, and counted:** page and column breaks, something drawn between the halves, a half inside a link,
-  halves under different tags, OCR text, a half cut short by a space inside the word ("per-" "for mance"), a half
-  whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside the line, and the
-  words the word list and the PDF can't tell.
+  halves under different tags, invisible OCR text (asked before the text's runs, so that a scan's words are counted under
+  their real reason), visible text printed over a page picture, a half cut short by a space inside the word ("per-"
+  "for mance"), a half whose text has its own spoken text, a publisher's hyphen drawn in a text object of its own inside
+  the line, and the words the word list and the PDF can't tell.
 - review.md gives one line after "What was changed": how many words were joined, and why the others are left.
   `verify.py` checks every Span (its spoken text, its runs, its place) and counts the words left, before and after. `APPLY_HYPHENS=off` turns the step off (measurement only).
 
@@ -380,7 +382,12 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
 - **Matching ignores spacing:** a pattern fits the text as stored, with spaces normalised, or with spaces from gaps (`lib/gaptext.py`). Every space in a pattern is optional, so patterns written against spaceless or spaced text both match.
 - **A decision on a tag the rules hid** (#227, 137b): hiding a line whose tag holds nothing else takes the tag out of the tag tree. A later retype or flatten of that tag in the work order (an auto-tagged heading that was a running head, made a paragraph) is then moot: it is counted as done ("retype: not needed, its text is hidden as page furniture"), never as a rejected decision. A retype is counted as applied only when it was written.
 - **The band a rule reaches** (`lib/bands.py`, #227, 137b): a top-band rule reaches a line that starts within 70 pt of the top of the visible page (CropBox), or the page's first printed line when it starts within the top 15% of the visible height; a bottom-band rule, a line that starts within 60 pt of the bottom, or the page's last printed line within the bottom 12%. Scanned books set their running heads lower than 70 pt (71–83 pt on the books measured), so the first-line part is what reaches them. A run counts as part of the first (last) line when it starts within 3 pt of it: on a skewed scan, one end of a running head can sit 2 to 3 pt lower than the other. The first and last lines count every glyph, decoration included: a page number already hidden above a chapter title keeps the title out of reach. The same area, with the same 3 pt, is used by the orphan-run check, the "other text in the band" of a rule that hid nothing, verify.py's list of matched lines still read aloud and the structure checks below. The page-number report uses the area too, but keeps a narrower 2 pt for a lone number, so that a letter of a sideways caption beside the first line isn't listed as a page number. The leftover-text step (below) keeps its own fixed 70 pt and 60 pt zones.
-- **A top- or bottom-band rule** (running heads, page numbers) hides a run only when everything else on that line is matched by a band rule too, or is already decoration. A superscript note number in the first line of body text can match a page-number pattern, but the body text beside it does not, so it stays visible. review.md lists such runs. They are body lines, not page furniture, so they are listed and not counted.
+- **A top- or bottom-band rule** (running heads, page numbers) hides a run only when everything else on that line is matched by a band rule too, or is already decoration. A superscript note number in the first line of body text can match a page-number pattern, but the body text beside it does not, so it stays visible. review.md lists such lines, one row per line. They are body lines, not page furniture, so they are listed and not counted.
+- **A matched run whose tag also holds text outside the band** (#227, 172r): such a tag can't be hidden whole, so it says nothing about the other words on the line. The line is a running head or a page number, and stays counted when it can't be hidden, when either holds:
+  - it stands apart from the text (over 1.1 times the page's usual line step), unless the matched run is a raised number near a letter (within 3 em);
+  - a number on it that isn't raised goes on the page numbers around it: on at least 2 of the 8 pages before and the 8 after, a band rule matched a number the same distance from its page's place in the file.
+
+  Any other such line is a body line with a note number on it, listed and not counted. OCR can draw each digit in a run of its own; the digits side by side are read as one number.
 - **What each band rule did** (#227, 70c): each top or bottom band rule gets one result, keyed by its 1-based number in the order's text rules (`band_rules` in the apply log and the record), judged page by page from the evidence once every rule is planned and before any page changes:
   - **hidden:** every run of a line the rule's pattern matches is hidden (by this rule, or by another band rule whose line this one matches too);
   - **already hidden:** a line the pattern matches was decoration in this run's input already: noted, not counted;

@@ -12,7 +12,8 @@ The rules (handoff/166-form-text-tag-tree/08 §3–§4, 10 §3):
 - a real line end (lib/langcands.line_end): nothing visible to the hyphen's right on its line within one em, and nothing
   to the left of the next word on its line within one em;
 - the second half is the first word of the next line in the hyphen's column: more than 0.5 em and at most 2 em below,
-  its left edge within 3 em of the hyphen line's start, nothing drawn between (rule 2, `geometry`);
+  its left edge within 3 em of the hyphen line's start, nothing drawn between (rule 2, `geometry`; a picture behind both
+  lines, such as a page's scan, isn't between them);
 - break or keep (`decide`): a number keeps the hyphen; a capitalized second half keeps it; then the book's own spellings
   (printed whole, or hyphenated inside a line), then the English word list; neither: can't tell;
 - a half cut short by a space glyph inside the word ("per-" "for" | "mance", "u-" of "hu-mors") is left as printed.
@@ -94,10 +95,18 @@ def decide(a, b, whole, inner):
     return 'unsure', 'neither'
 
 
+def behind(i, hy, b0, left=None):
+    """Image i lies behind both lines of a pair (a page's scan, a panel): it reaches past the hyphen's line and the second
+    half's on every side, so it isn't drawn between them. left: where the hyphen's line starts, else the hyphen itself."""
+    return (i['x0'] <= min(hy['x0'] if left is None else left, b0['x0']) + 1 and i['x1'] >= max(hy['x1'], b0['x1']) - 1
+            and i['top'] <= hy['top'] + 1 and i['bottom'] >= b0['bottom'] - 1)
+
+
 def geometry(hy, b0, chars, images, LI=None):
     """Rule 2: (why, dx, dy). why 'ok' when the second half's first character b0 starts the next line in the hyphen's
     column: 'up' (not below), 'far' (more than 2 em below), 'not_below' (more than 3 em from the hyphen line's start, which
-    is found by walking left from the hyphen while each gap is under 1.5 em), 'between' (a character or image between)."""
+    is found by walking left from the hyphen while each gap is under 1.5 em), 'between' (a character or image between; an
+    image behind both lines is not)."""
     em = L._em(hy); mid = (hy['top'] + hy['bottom']) / 2
     near = LI.near(hy) if LI is not None else chars          # review 05 M2: the hyphen's line only, from the page's line index
     line = sorted((c for c in near if c['text'].strip() and abs((c['top'] + c['bottom']) / 2 - mid) <= em / 2 and c['x1'] <= hy['x1'] + 0.5),
@@ -115,7 +124,7 @@ def geometry(hy, b0, chars, images, LI=None):
         if c['text'].strip() and c is not hy and c is not b0 and c['top'] >= lo and c['bottom'] <= hi and c['x1'] > x0 and c['x0'] < x1:
             return 'between', dx, dy
     for i in images:
-        if i['bottom'] > lo and i['top'] < hi and i['x1'] > x0 and i['x0'] < x1: return 'between', dx, dy
+        if i['bottom'] > lo and i['top'] < hi and i['x1'] > x0 and i['x0'] < x1 and not behind(i, hy, b0, start): return 'between', dx, dy
     return 'ok', dx, dy
 
 
@@ -150,7 +159,7 @@ def page_pairs(chars, ws, images, whole, inner, next_first=None):
     printed: 'mid_line', 'same_line_next', 'not_line_end', 'page_break', 'up', 'far', 'not_below', 'between',
     'cut_short', 'keep' (a hyphen the word keeps), 'unsure', 'no_second_half', 'halves'. ws: words(chars).
     A pair carries 'first' (the first half's characters, through the hyphen), 'hy', 'second' (the second half's), a, b,
-    'cls', 'rule', 'spoken'."""
+    'cls', 'rule', 'spoken', 'over_picture' (an image lies behind both halves: apply.py leaves the word as printed)."""
     out = []
     texts = [''.join(c['text'] for c in w) for w in ws]
     LI = None
@@ -189,7 +198,8 @@ def page_pairs(chars, ws, images, whole, inner, next_first=None):
         if sa is None or sb is None: out.append(dict(r, why='halves')); continue
         first, second = w[sa[0]:sa[1] + 1], nxt[sb[0]:sb[1] + 1]
         out.append(dict(r, why='ok', first=first, second=second, spoken=spoken_of(first + second, hy),
-                        text=''.join(c['text'] for c in first + second), words=f'{t} {nt}'))
+                        text=''.join(c['text'] for c in first + second), words=f'{t} {nt}',
+                        over_picture=any(behind(i, hy, b0) for i in images)))
     return out
 
 

@@ -16,7 +16,7 @@ APPLY_DRAFT=1 (set by the review page's Build a Draft PDF, review/core.py draft_
 /RemediationDraft entry in its document information, which says it is not final. Screen readers never read it (the
 title, the XMP and the tags are the same as without it); Acrobat shows it under Properties > Custom.
 """
-import sys, os, json, re, collections, hashlib, unicodedata, difflib
+import sys, os, json, re, collections, hashlib, itertools, unicodedata, difflib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readorder, scripts, fontname, tablegrid, pagereads, mcsplit, langreq, keptscans, strays, tagfix, langjoin, hyphens, ocrwords, spokenwords, tablecells, glyphtext, backmatter, ocrfix, ocrgap, opwords  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
@@ -595,6 +595,40 @@ def band_lines_of(pno):
             x['text_chars'] = x['chars'] + [c for c in sp if x0 < c['x0'] < x1 and (c.get('tag') == 'Artifact') == art_
                                              and min(x['bot'], c['bottom']) - max(x['top'], c['top']) > 0.05]
     return vis, art
+def stands_apart(L, lines, top):
+    """The line is farther from the next line on the text's side than the page's lines usually are from each other: a
+    paragraph's own first or last line (a year alone on it) is not."""
+    tops = sorted(x['top'] for x in lines); steps = sorted(b - a for a, b in zip(tops[1:-1], tops[2:-1]))
+    near = min((x for x in lines if x['top'] > L['top']), key=lambda x: x['top'], default=None) if top else \
+           max((x for x in lines if x['top'] < L['top']), key=lambda x: x['top'], default=None)
+    if near is None: return True
+    a, b = (L, near) if top else (near, L)
+    return b['top'] - a['top'] > 1.1 * steps[len(steps) // 2] if len(steps) > 2 else b['top'] - a['bot'] > 0.5 * (L['bot'] - L['top'])
+NOTE_NEAR = 3                                    # how near a raised number is to a letter to be its note number, in the letter's size
+def line_numbers(pno, L):
+    """The numbers on line L that could be its page's number: [(its kind, arabic or roman, and how far it is from the page's
+    place in the file; its runs; raised?)]. They are the word at either end of the line and any number that fills its own runs
+    (OCR can draw each digit in a run of its own: the digits side by side are one number). A raised one near a letter looks
+    like a note number."""
+    def key(c): return (pno, c.get('mcs'), c.get('mcid'))
+    cs = sorted(L['text_chars'], key=lambda c: c['x0']); words, in_run = [], collections.Counter()
+    for c, brk in zip(*gaptext.breaks(cs)):
+        if brk or not c['text'].strip() or not words: words.append([])
+        if c['text'].strip(): words[-1].append(c); in_run[key(c)] += 1
+    words = [w for w in words if any(c['text'].isalnum() for c in w)]
+    parts = [list(g) for w in words for digit, g in itertools.groupby(w, key=lambda c: c['text'].isdigit()) if digit] + words[1:-1]
+    parts = [w for w in parts if len(w) == sum(in_run[k] for k in {key(c) for c in w})]
+    out = []
+    for w in words[:1] + words[-1:] + parts:
+        v = runheads.value(''.join(c['text'] for c in w))
+        if not v: continue
+        x0, x1 = w[0]['x0'], w[-1]['x1']; mine = {id(c) for c in w}
+        gap, near = min(((max(x0 - c['x1'], c['x0'] - x1), c) for c in L['chars'] if id(c) not in mine and c['text'].isalpha()),
+                        key=lambda g: g[0], default=(None, None))
+        size = near and (near.get('size') or 1)
+        out.append(((v[0], v[1] - pno), {key(c) for c in w},
+                    near is not None and gap < NOTE_NEAR * size and w[0]['bottom'] < near['bottom'] - langjoin.NOTE_RISE * size))
+    return out
 CLOSE_TYPES = {'P', 'Span', 'NonStruct', 'Private'}       # 70c A-executor: an element closure may take, and its descendants' types
 CLOSE_NO = {'TOC', 'TOCI', 'L', 'LI', 'Lbl', 'LBody', 'Table', 'TR', 'TD', 'TH', 'THead', 'TBody', 'TFoot', 'Note', 'Link', 'Reference',
             'BibEntry', 'Annot', 'Form', 'Figure', 'Caption', 'Index', 'Quote', 'BlockQuote', 'Code', 'Formula'}   # never above or inside it
@@ -748,15 +782,6 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
             i = next(j for j, c in enumerate(cs) if c is b); l_, r_ = by(cs[:i]), by(cs[i:])
             if l_ and r_ and len(l_ | r_) > 1: return True
         return False
-    def stands_apart(L, lines, top):
-        """The line is farther from the next line on the text's side than the page's lines usually are from each other: a
-        paragraph's own first or last line (a year alone on it) is not."""
-        tops = sorted(x['top'] for x in lines); steps = sorted(b - a for a, b in zip(tops[1:-1], tops[2:-1]))
-        near = min((x for x in lines if x['top'] > L['top']), key=lambda x: x['top'], default=None) if top else \
-               max((x for x in lines if x['top'] < L['top']), key=lambda x: x['top'], default=None)
-        if near is None: return True
-        a, b = (L, near) if top else (near, L)
-        return b['top'] - a['top'] > 1.1 * steps[len(steps) // 2] if len(steps) > 2 else b['top'] - a['bot'] > 0.5 * (L['bot'] - L['top'])
     def in_heading(n): return any(mapped(S(x)) in HEADING_TYPES for x in [n] + chain_up(n))
     def look(pno, L, band):
         """(type size, distance from the page's edge) of a line."""
@@ -1141,6 +1166,28 @@ def op_artifacts(spec):
                 line = [d for d in PL.pages[pno - 1].chars if min(bot, d['bottom']) - max(top, d['top']) > 0.05]
                 return GT(sorted(line, key=lambda d: d['x0']))          # the whole line (review.md shows an excerpt)
         return None
+    lines_on, numbers_on = {}, {}
+    def visible_lines(pno):
+        if pno not in lines_on: lines_on[pno] = band_lines_of(pno)[0]
+        return lines_on[pno]
+    def matched_numbers(pno):
+        """The numbers any band rule matched on a page, raised ones aside, whatever else stands on their lines."""
+        if pno not in numbers_on:
+            ks = band_match.get(pno) or set()
+            lines = [L for L in visible_lines(pno) if ks & set(L['keys'])] if ks else []      # a page past either end has none
+            numbers_on[pno] = {v for L in lines for v, runs, raised in line_numbers(pno, L)
+                               if runs <= ks and not raised}
+        return numbers_on[pno]
+    def furniture_line(pno, m, band):
+        """#227 (172r): run m's line is a running head or page number although its tag also holds text that can't be hidden
+        with it: it stands apart from the text, or a number on it goes on the page numbers matched on pages nearby. Such a line
+        stays counted; any other is a body line with a note number on it, and so is a line apart from the text when the run is
+        a raised number (a last line with a note number, above a wide space)."""
+        L = next((x for x in visible_lines(pno) if m in x['keys']), None)
+        if L is None: return True
+        nums = line_numbers(pno, L); level = {v for v, _runs, raised in nums if not raised}
+        if level and sum(bool(level & matched_numbers(q)) for q in range(pno - NUM_NEAR, pno + NUM_NEAR + 1) if q != pno) >= NUM_PAGES: return True
+        return stands_apart(L, visible_lines(pno), band == 'top') and not any(raised and m in runs for _v, runs, raised in nums)
     guard = log.setdefault('text_rule_guard', [])
     why_left = {}                                     # 70c A-report: (rule index, run) -> why a matched run was left visible
     guarded = set()                                   # runs on a body line the line guard kept (listed, never counted)
@@ -1173,6 +1220,11 @@ def op_artifacts(spec):
                     own = {r for _, _, ms_ in hit[:1] for r in ms_ if r[0] == pno and r in by        # its own tag's other runs count,
                            and in_band(band, min(c['top'] for c in by[r]), pno)}                       # but only those in the band
                     blocker = line_blocker(pno, m, cs, band_match[pno] | own)
+                    # a tag that can't be hidden whole says nothing about its other runs on this line: a paragraph with a note
+                    # number on its last line is no page number, however many of its runs stand in the band (#227, 172r)
+                    if blocker is None and own - band_match[pno] and not (own == set(hit[0][2]) and len(kids(hit[0][0])) == len(own)):
+                        blocker = line_blocker(pno, m, cs, band_match[pno])
+                        if blocker is not None and furniture_line(pno, m, band): blocker = None
                     if blocker is not None:
                         guard.append({'page': pno, 'rule': label, 'index': ri + 1, 'text': norm_ws(raw), 'line': blocker}); guarded.add(m); continue
                     # review 04 M4: a line part of which is a matched form run that can't be hidden is held whole, so a
@@ -5911,7 +5963,8 @@ HY_LEFT_WORDS = {'mid_line': 'a hyphen then a gap inside its line', 'same_line_n
                  'between': 'something drawn between the halves', 'cut_short': 'a half cut short by a space inside the word',
                  'keep': 'a hyphen the word keeps', 'unsure': 'the word list and the book cannot tell', 'no_second_half': 'no second half',
                  'halves': 'the halves could not be found', 'untagged': 'untagged text', 'rotated': 'rotated or vertical text',
-                 'ocr_rewritten': 'page text rewritten from OCR', 'ocr_invisible': 'invisible OCR text', 'url': 'a URL',
+                 'ocr_rewritten': 'page text rewritten from OCR', 'ocr_invisible': 'invisible OCR text',
+                 'over_picture': 'printed over a page picture', 'url': 'a URL',
                  'halves_runs': 'the halves sit in runs of another shape', 'not_placeable': 'the text is not placeable',
                  'streams': 'the halves sit in different content streams', 'different_elements': 'the halves sit under different tags',
                  'hyphen_tag': "the hyphen's own tag cannot move", 'spoken_owner': 'under an element with its own spoken or alt text',
@@ -5949,7 +6002,8 @@ def _hy_letters(pno, m, a, b):
 
 def plan_pair(pno, r, again=False):
     """One finder pair to a planned phrase of its own kind, or None (left as printed, counted). Checks, before any edit:
-    tagged, upright text not rewritten from OCR and not invisible, no URL; one, two or three runs (the second, a
+    tagged, upright text not rewritten from OCR and not invisible (asked before the runs' shape, so that OCR text is counted
+    as OCR text), not printed over a page picture, no URL; one, two or three runs (the second, a
     publisher's hyphen Span: review 03 M1's admission); every run placeable in one stream; both halves under one element
     with no spoken text above it and no Link; the pieces next to each other in its /K (blank runs between); and how the
     language step's places lie over the word (cases A and B, review 09; 10 §2)."""
@@ -5962,6 +6016,10 @@ def plan_pair(pno, r, again=False):
     if pno in rewritten_pages(): return left('ocr_rewritten')
     if ocrwords.URL.search(r.get('words') or r['text']): return left('url')
     if not hyphens.spoken_matches_print(r['spoken'], cs): return left('rule1')
+    for m in {c['mcid'] for c in cs}:
+        o_, f_, why = run_at(pno, m, len(run_chars(pno, m)))
+        if o_ is not None and not why and m in _hy_invisible(pno, f_): return left('ocr_invisible')
+    if r['over_picture']: return left('over_picture')
     keys = []
     for c in cs:
         k = (c['mcid'], c.get('mcs'))
@@ -5983,7 +6041,6 @@ def plan_pair(pno, r, again=False):
         own_[m], fs_[m] = o_, f_
     if len({stream_key(f_) for f_ in fs_.values()}) != 1: return left('streams')
     fx = fs_[ms[0]]; sk = stream_key(fx)
-    if any(m in _hy_invisible(pno, fx) for m in ms): return left('ocr_invisible')
     if child_m is not None and (pno, child_m) in _LANG_UNDO: return left('language_whole_run')
     # a half tag_run tagged as a whole run (teika's italic romanized words): its language Span moves into the pair Span
     # as a child, keeping its /Lang; the pair Span carries the same language (case A, without withdrawing anything)
