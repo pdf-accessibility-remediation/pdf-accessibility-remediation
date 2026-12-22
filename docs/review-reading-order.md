@@ -46,7 +46,11 @@ These get no card of their own. Each rule's card says which sections it removes 
 
 #### Pages where the text jumps back up the same column
 
-…two or more times in reading order: the same page check review.md makes after the changes. Each page gets a card with its image. The pipeline cannot change the order within a page, so the card asks for a note, for example a fix by hand in Acrobat.
+…two or more times in reading order: the same page check review.md makes after the changes. Each page gets a card with its image. The pipeline cannot change the order within a page, so the card asks for a note, for example a fix by hand in Acrobat. Going from the foot of one column to the top of the next is not a jump.
+
+#### Pages read across their columns
+
+…where text of one column comes after text of the column to its right, so a screen reader may mix the columns. One card covers all these pages: it lists them and shows the first three. Like the card above, it asks for a note and is marked **Seen**. Tables are left out of this check, and so are pages whose text is printed sideways or in vertical lines. A scanned PDF that intake tagged has had most of these pages put in order already (see [Intake](intake.md#5-auto-tag)).
 
 #### Figures the executor moves back to their page
 
@@ -76,7 +80,7 @@ Below the findings is the list of sections in the order a screen reader meets th
 
 This is the order before any change. Figure moves and added orphan text happen in `apply.py`, after the review, and the final order is checked in `review.md` (WCAG 1.3.2). When the AI moves a section, its row and the place it lands are marked, and the marks follow the section move card (approved, rejected, changed, not reviewed).
 
-A PDF whose tags have no sections says so. Its page-jump findings still get cards, and review.md's page-by-page 1.3.2 check still covers it.
+A PDF whose tags have no sections says so. Its page-jump and read-across findings still get cards, and review.md's page-by-page 1.3.2 check still covers it.
 
 ### Reading-order check cards
 
@@ -84,7 +88,7 @@ These cards say what was found and what you can do. Mark each **Seen**. The note
 
 "Reviewer notes" names each note by its card ("Text on PDF 10 jumps back up the page (`reading_order:jump:10`): …"), on any card, not only these. A note on something you added is named "Your addition: …".
 
-Finish counts these cards as unreviewed until they are marked. A choice on one carries to a later session like any other. The out-of-place and page-jump cards link to [Fixing the reading order by hand](#fixing-the-reading-order-by-hand).
+Finish counts these cards as unreviewed until they are marked. A choice on one carries to a later session like any other. The out-of-place, page-jump and read-across cards link to [Fixing the reading order by hand](#fixing-the-reading-order-by-hand).
 
 ### Section moves
 
@@ -120,11 +124,12 @@ After any of these changes, for example after updating the pipeline, the trial r
 
 ## Fixing the reading order by hand
 
-Some reading-order problems are left to a reviewer: a page whose text jumps back up a column, a second section out of place, or a move the executor refuses. Fix them in Adobe Acrobat Pro, on an exported copy of the **remediated** PDF, and say what you did in the card's note. Never fix the original, or a draft PDF from the review page: Finish builds a new file and those fixes would be lost.
+Some reading-order problems are left to a reviewer: a page whose text jumps back up a column or is read across its columns, a second section out of place, or a move the executor refuses. Fix them in Adobe Acrobat Pro, on an exported copy of the **remediated** PDF, and say what you did in the card's note. Never fix the original, or a draft PDF from the review page: Finish builds a new file and those fixes would be lost.
 
 - **A screen reader follows the tag order.** Change the order in the **Tags** panel: drag a section's tag to where it belongs. The **Order** panel (and Acrobat's "reflow" order) does not change what a screen reader reads; changing it alone is a common mistake.
 - **A section read out of place:** in the Tags panel, find the section's tag (its first words are on the card) and drag it to just before the section it should be read before (the card's "read before PDF …").
 - **A page whose text jumps back up a column:** on that page, reorder its paragraph tags in the Tags panel so they follow the printed columns, or select the page with the **Reading Order** tool and retag it in order.
+- **A page read across its columns:** in the Tags panel, put all the tags of the first column first, then those of the next column. A heading or figure over the full width stays before the columns under it.
 - **Check it:** listen to the page with a screen reader (NVDA on Windows, VoiceOver on a Mac) or PAC's screen reader preview, then rerun veraPDF (see [Verification with veraPDF](verapdf.md)).
 - **Bring it back:** make the fix on an exported copy (`handedit.py export`), then bring the edited file back as a new run (`handedit.py import`), so it is audited, verified and reported again and can be evaluated and shipped. A fix made on the run's own PDF changes its sha256, so the accessibility evaluation refuses it. See [Editing the PDF by hand](hand-edits.md).
 
@@ -132,6 +137,6 @@ Some reading-order problems are left to a reviewer: a page whose text jumps back
 
 ### The section-membership data
 
-Counting a captions-only section as taken care of needs the section's child styles, which the audit records in `fulltext.json`. Runs audited earlier count no captions this way. The full reading order comes from `_audit/fulltext.json`; a run audited before this was added shows the digest's section lines only, with no move preview and no page-jump findings.
+Counting a captions-only section as taken care of needs the section's child styles, which the audit records in `fulltext.json`. Runs audited earlier count no captions this way. The full reading order comes from `_audit/fulltext.json`; a run audited before this was added shows the digest's section lines only, with no move preview and no page-jump or read-across findings (`page_jumps` and `read_across` in that file; the second only from #227 on).
 
 Text-rule matching on the page is done as `apply.py` matches: the whole run, the pattern as written or with its spaces optional.

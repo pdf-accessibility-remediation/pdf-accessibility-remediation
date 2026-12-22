@@ -29,7 +29,8 @@ What it does, in order, and only where needed:
               then every page is OCR'd with --mode force (page images + new invisible text; the old text is replaced).
   4. tag      OpenDataLoader adds a tag tree to a still-untagged file (--format tagged-pdf); the ActualText spans it drops are put
               back (lib/tagfix.py). A whole-page scan image
-              on an OCR'd page is then marked as decoration (it is the page, not a figure: checklist 5.1)
+              on an OCR'd page is then marked as decoration (it is the page, not a figure: checklist 5.1), and scanned pages
+              printed in columns are put in column order (lib/colorder.py: checklist 6.2, 6.4)
   5. checks   after each step: page appearance and text unchanged where nothing should change; a tag tree exists
               and covers the text; bookmarks, links and page labels kept. A failed check stops the book.
 
@@ -53,7 +54,7 @@ import sys, os, re, json, time, shutil, hashlib, subprocess, tempfile, unicodeda
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
-from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads
+from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads, colorder
 from lib.glance import differ_words, ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
@@ -1273,6 +1274,29 @@ def tagger_java_options(pages=0):
     TAGGER_RAM_PCT, or TAGGER_LONG_PCT for a book over TAGGER_LONG pages (which runs alone)."""
     old = (os.environ.get('JAVA_TOOL_OPTIONS') or '').strip()
     return (old + ' ' if old else '') + f'-XX:MaxRAMPercentage={TAGGER_LONG_PCT if pages > TAGGER_LONG else TAGGER_RAM_PCT}'
+def run_tagger(src, out_dir, hidden, pages, tv):
+    """OpenDataLoader on src (pages: the book's length), in a tagger slot. hidden: keep invisible OCR text. Returns (the tagged file's
+    path, the step's record for intake.json, ran out of memory?); an error is in the record, never raised."""
+    import opendataloader_pdf, threading
+    os.makedirs(out_dir, exist_ok=True); kw = dict(input_path=[src], output_dir=out_dir, format='tagged-pdf', quiet=True)
+    if hidden: kw['content_safety_off'] = 'hidden-text'
+    err = oom = None
+    with tagger_slot(pages) as slot:                     # #129: at most TAGGER_SLOTS taggers at once on this machine
+        java_opts = tagger_java_options(pages)
+        old_opts = os.environ.get('JAVA_TOOL_OPTIONS'); os.environ['JAVA_TOOL_OPTIONS'] = java_opts
+        t1 = time.time(); stop_w = threading.Event()     # the tagger's pid goes in the slot file (review 04 M2)
+        watch = threading.Thread(target=_tagger_children, args=(stop_w, slot), daemon=True); watch.start()
+        try: opendataloader_pdf.convert(**kw)
+        except Exception as e: err, oom = tagger_error(e)
+        finally:
+            stop_w.set(); watch.join(5)
+            if old_opts is None: os.environ.pop('JAVA_TOOL_OPTIONS', None)
+            else: os.environ['JAVA_TOOL_OPTIONS'] = old_opts
+    return (os.path.join(out_dir, os.path.splitext(os.path.basename(src))[0] + '_tagged.pdf'),
+            {'step': 'autotag', 'tool': f'OpenDataLoader {tv["opendataloader_pdf"]} (Java {tv["java"]})',
+             'options': {k: v for k, v in kw.items() if k not in ('input_path', 'output_dir')},
+             'java_options': java_opts, 'slot': slot['slot'], 'waited_for_slot_seconds': slot['waited'],
+             'seconds': round(time.time() - t1, 1), 'error': err}, bool(oom))
 def spoken_values(values):
     """Restored ActualText values in a few words: invisible characters by name, others quoted."""
     out = []
@@ -1551,6 +1575,84 @@ def artifact_page_scans(path, pages, picture_test=(), keep=()):
         if doc is not None: doc.close()
     return out
 
+# ------------------------------------------------------------------ column pages of scanned books (#227, checklist 6.2 and 6.4)
+def without_page_scans(src, dst, pages):
+    """Write dst: a copy of src with the images that cover the visible page left out on these pages (the scan itself: the share
+    artifact_page_scans uses), drawn in the page or inside its forms. Every other image and all text stay. A form shared with
+    another page, or nested deeper than FORM_DEPTH, is left as it is. Returns the pages an image was left out on."""
+    out = []
+    with pikepdf.open(src) as p:
+        shared = _form_pages(p)
+        for n in pages:
+            pg = p.pages[n - 1]; vr = visible_rect(pg); cut = {}
+            def walk(owner, res, ctm, key, depth):
+                ops = list(pikepdf.parse_content_stream(owner)); xo = (res or {}).get('/XObject') or {}; stk, keep = [], []
+                for ins in ops:
+                    o, a = str(ins.operator), ins.operands
+                    if o == 'q': stk.append(ctm)
+                    elif o == 'Q' and stk: ctm = stk.pop()
+                    elif o == 'cm': ctm = _mul([float(x) for x in a], ctm)
+                    x = xo.get(a[0]) if o == 'Do' else None
+                    if (o == 'INLINE IMAGE' or x is not None and x.get('/Subtype') == '/Image') and visible_cover(ctm, vr) >= PAGE_FIGURE_COVER: continue
+                    if x is not None and x.get('/Subtype') == '/Form' and depth < tagfix.FORM_DEPTH and len(shared.get(x.objgen, ())) <= 1:
+                        walk(x, x.get('/Resources', res), _mul([float(v) for v in x.get('/Matrix', [1, 0, 0, 1, 0, 0])], ctm), x.objgen, depth + 1)
+                    keep.append(ins)
+                if len(keep) < len(ops): cut[key] = (owner, keep)
+            walk(pg, pg.obj.get('/Resources'), [1, 0, 0, 1, 0, 0], None, 0)
+            for key, (owner, keep) in cut.items():
+                data = pikepdf.unparse_content_stream(keep)
+                if key is None: pg.obj.Contents = p.make_stream(data)
+                else: owner.write(data)
+            if cut: out.append(n)
+        p.save(dst)
+    return out
+def column_order(path, src, pages, tmp, autotag):
+    """After auto-tag, on the scanned pages of a book: put the tags of each page printed in columns in column order. path: the
+    tagged file, changed in place (tree order only); src: the PDF it was tagged from; autotag: tags a file (main's own call, in
+    the same tagger slot and with the same limits), returns (tagged file, its step record). The tagger finds columns by the empty strip between them, which the page image
+    covers, so a temporary copy without the page images is tagged and its order taken over (lib/colorder.py). A book whose
+    scanned pages show no columns read across costs one look at its tags. Nothing here stops the book: when a step fails, the
+    tagger's first order stays and the pages are listed. Returns the record for intake.json (`column_order`)."""
+    t0 = time.time(); out = {'pages_looked_at': len(pages), 'candidates': [], 'moved': [], 'left': {}}; why, first, go = 'failed', {}, []
+    try:
+        first = colorder.look(path, pages); go, left = colorder.candidates(first); out['candidates'] = go; out['left'].update(left)
+        out['seconds_first_look'] = round(time.time() - t0, 1)
+        if go:
+            d = os.path.join(tmp, 'columns'); os.makedirs(d, exist_ok=True); copy = os.path.join(d, 'columns.pdf')
+            cut = set(without_page_scans(src, copy, pages)); out['page_images_left_out'] = len(cut)
+            out['left'].update({n: 'no scan' for n in go if n not in cut and colorder.late(first[n])}); go = [n for n in go if n in cut]
+        if go:
+            again, step = autotag(copy, d); out['autotag'] = {k: step.get(k) for k in ('seconds', 'slot', 'waited_for_slot_seconds', 'error')}
+            if step['error'] or not os.path.exists(again): raise RuntimeError(step['error'] or 'no output file')
+            colorder.unwrap(again)
+            with pikepdf.open(again, allow_overwriting_input=True) as tp:
+                if sum(strays.repair(tp, empties='remove')['removed'].values()): tp.save(again)
+            new = os.path.join(d, 'ordered.pdf'); got = colorder.transfer(path, new, first, colorder.look(again, go), go); why = 'check'
+            if got['moved']:                             # tree order only: pages, text, tags and their index are compared before it is used
+                cmp = compare(path, new); out['check'] = {'pixels_differ': cmp['pixels'], 'text_differs': cmp['text'], 'page_count': cmp['page_count'], 'same_tags': got['ok']}
+                if cmp['page_count'] or cmp['pixels'] or cmp['text'] or not got['ok']: got['left'].update({n: 'check' for n in got['moved']}); got['moved'] = []
+                else: os.replace(new, path)
+            out['moved'] = got['moved']; out['left'].update(got['left'])
+    except Exception as e:
+        out['error'] = f'{type(e).__name__}: {e}'[-600:]; out['left'].update({n: why for n in go if colorder.late(first[n])})
+    out['left'] = {str(n): out['left'][n] for n in sorted(out['left'])}; out['seconds'] = round(time.time() - t0, 1)
+    return out
+def column_flags(co):
+    """[(what, why, pages, check)]: what the report says about column_order's record."""
+    out = []; by = collections.defaultdict(list)
+    for n, w in co['left'].items(): by[w].append(int(n))
+    if co['moved']:
+        out.append(('Column pages put in order', 'these scanned pages are printed in columns, and the auto-tagger read straight across them because the page image fills the space between the '
+                    'columns. A temporary copy without the page images was tagged, and the tags of these pages took the order found there: down one column, then the next. '
+                    'The page, its text and its tags are the same', co['moved'], False))
+    if by:
+        out.append(('Column pages to check', 'these scanned pages may be read across their columns, or in another wrong order, and were not corrected'
+                    + (' in full' if 'still' in by else '') + ': ' + '; '.join(f'PDF {reread.spell(by[w])}: {t}' for w, t in colorder.WHY.items() if w in by)
+                    + '. A person checks the reading order there', sorted(int(n) for n in co['left']), True))
+    if co.get('error') and not by:
+        out.append(('Column pages not checked', 'the scanned pages could not be checked for text read across its columns: a person listens to a few pages printed in columns', None, True))
+    return out
+
 # ------------------------------------------------------------------ intake.md: the record for a person
 def _pages(ps, labels):
     """PDF page numbers as collapsed ranges, with printed labels where they exist and differ: "PDF 381–386 (printed 391–396)"."""
@@ -1565,6 +1667,11 @@ def _pages(ps, labels):
             txt += f' (printed {la})' if a == b else (f' (printed {la} to {lb})' if '–' in la + lb else f' (printed {la}–{lb})')   # spreads: "210–211"
         out.append(txt); i = j + 1
     return ', '.join(out) if out else 'none'
+def column_row(co, labels):
+    """The line of intake.md's steps for column_order's record."""
+    return ('Scanned pages in columns', ('put in column order: ' + _pages(co['moved'], labels) if co.get('moved') else 'none had to be put in column order')
+            + (f"; to check: {_pages(co['left'], labels)}" if co.get('left') else '') + ('; not checked: the check could not be made' if co.get('error') and not co.get('left') else '')
+            + f" ({co.get('seconds', 0):.0f} seconds" + (f", {co['autotag']['seconds'] or 0:.0f} of them for the second auto-tagging)" if co.get('autotag') else ')'))
 def intake_glance(rec):
     """The numbers behind intake.md's "Overview", kept in intake.json (and so in record.json) as `glance`."""
     o, tt, fl = rec.get('ocr') or {}, rec.get('text_test') or {}, rec.get('flags') or []
@@ -1684,6 +1791,8 @@ def write_md(rec, path):
     if o:
         rows.append(('OCR text added', _pages(o.get('pages_with_ocr_text'), labels)))
         rows.append(('Picture pages (no OCR text kept)', _pages(o.get('image_pages_without_text'), labels)))
+    co = rec.get('column_order')
+    if co: rows.append(column_row(co, labels))
     cov = c.get('coverage')
     if st == 'done':
         rows.append(('Checks', 'appearance and text unchanged after ' + ('OCR and ' if o else '') + 'auto-tagging'
@@ -2613,31 +2722,10 @@ def main():
                 flag('Hawaiian beside English', 'these pages seem to print Hawaiian and its English side by side on each line (a song with its translation, a lesson). The AI doesn\'t read such '
                      'pages, so ʻokina and kahakō that the OCR text lacks stay missing: a person who reads Hawaiian compares the Hawaiian words with the page', haw_)
         # ---- 4. auto-tag
-        import opendataloader_pdf
-        odl_dir = os.path.join(tmp, 'odl'); os.makedirs(odl_dir, exist_ok=True)
         hidden = bool(plan['ocr_mode']) or bool(kinds['ocr-layer'])           # invisible OCR text must not be filtered out
-        kw = dict(input_path=[cur], output_dir=odl_dir, format='tagged-pdf', quiet=True)
-        if hidden: kw['content_safety_off'] = 'hidden-text'
-        err = oom = None; t1 = time.time()
-        with tagger_slot(len(inv)) as slot:              # #129: at most TAGGER_SLOTS taggers at once on this machine
-            import threading
-            java_opts = tagger_java_options(len(inv))
-            old_opts = os.environ.get('JAVA_TOOL_OPTIONS'); os.environ['JAVA_TOOL_OPTIONS'] = java_opts
-            t1 = time.time(); stop_w = threading.Event()    # the tagger's pid goes in the slot file (review 04 M2)
-            watch = threading.Thread(target=_tagger_children, args=(stop_w, slot), daemon=True); watch.start()
-            try: opendataloader_pdf.convert(**kw)
-            except Exception as e: err, oom = tagger_error(e)
-            finally:
-                stop_w.set(); watch.join(5)
-                if old_opts is None: os.environ.pop('JAVA_TOOL_OPTIONS', None)
-                else: os.environ['JAVA_TOOL_OPTIONS'] = old_opts
-        tagged_out = os.path.join(odl_dir, os.path.splitext(os.path.basename(cur))[0] + '_tagged.pdf')
-        rec['steps'].append({'step': 'autotag', 'tool': f'OpenDataLoader {tv["opendataloader_pdf"]} (Java {tv["java"]})',
-                             'options': {k: v for k, v in kw.items() if k not in ('input_path', 'output_dir')},
-                             'java_options': java_opts, 'slot': slot['slot'], 'waited_for_slot_seconds': slot['waited'],
-                             'seconds': round(time.time() - t1, 1), 'error': err})
+        tagged_out, step, oom = run_tagger(cur, os.path.join(tmp, 'odl'), hidden, len(inv), tv); rec['steps'].append(step)
         if oom: return stop('failed', TAGGER_OOM, 1)
-        if err or not os.path.exists(tagged_out): return stop('failed', f'auto-tagging failed: {err or "no output file"}', 1)
+        if step['error'] or not os.path.exists(tagged_out): return stop('failed', f'auto-tagging failed: {step["error"] or "no output file"}', 1)
         # #127 (rule 1, 3.6): put back the spans that set how text is spoken (ActualText), which the tagger drops
         rs = tagfix.restore(cur, tagged_out)
         rec['checks']['actualtext_restored'] = {'spans': rs['spans'], 'pages': {str(k): v for k, v in rs['pages'].items()},
@@ -2738,6 +2826,13 @@ def main():
             flag('Stray tag-tree references kept', f'{sr["kept"]} references to text not drawn where they point were kept, because '
                  f'they may be the only pointer to text nearby (e.g. {sr["kept_listed"][0]["why"]}): a person checks what a screen '
                  'reader reads there', sorted({x['page'] for x in sr['kept_listed']})[:20])
+        # #227 (6.2, 6.4): scanned pages in columns, read straight across them by the tagger, are put in column order: tree order
+        #   only, compared before it is used. Spread pages have their own order (above)
+        halves = set((rec.get('spreads') or {}).get('pages') or []); scanned_ = [p_ for p_ in scanned_ if p_ not in halves]
+        if scanned_:
+            co = column_order(tagged_out, cur, scanned_, tmp, lambda src_, dir_: run_tagger(src_, dir_, hidden, len(inv), tv)[:2])
+            rec['column_order'] = co
+            for f_ in column_flags(co): flag(*f_)
         cov = coverage(tagged_out); rec['checks']['coverage'] = cov
         total = cov['tagged'] + cov['artifact'] + cov['untagged']
         if cov['untagged'] and cov['untagged'] / max(total, 1) > 0.02:

@@ -1018,6 +1018,10 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             fl = [x for x in (wc.get('section_order') or {}).get('flagged') or [] if x.get('new')]
             add(2, 'check', f'Sections read away from their printed place by this run ({len(fl)})', [x['page'] for x in fl], sec('WCAG checks veraPDF'),
                 find='- 1.3.2 ', key='wcag:1.3.2-sections', topic=topics.for_check(name))
+        elif name.startswith('Reading order: no page in columns'):         # #227
+            fl = (wc.get('reading_order') or {}).get('read_across') or []
+            add(2, 'check', f'Text read across the columns ({len(fl)} page{"" if len(fl) == 1 else "s"})' if fl else 'Text read across the columns: not checked', [x['page'] for x in fl], sec('WCAG checks veraPDF'),
+                find='read across the columns', key='wcag:1.3.2-across', topic=topics.for_check(name))
         elif name.startswith('Reading order'):
             fl = (wc.get('reading_order') or {}).get('flagged') or []
             add(2, 'check', f'Reading order jumps back up a column ({sum(x.get("jumps_up") or 0 for x in fl)} jumps)', [x['page'] for x in fl], sec('WCAG checks veraPDF'), find='- 1.3.2 ', key='wcag:1.3.2', topic=topics.for_check(name))

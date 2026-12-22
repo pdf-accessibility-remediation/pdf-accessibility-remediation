@@ -146,6 +146,15 @@ def test_findings_change_nothing_in_the_work_order():
         wo = core.apply_decisions(RULES, list(its.values()), {i: {'status': st, 'note': 'fix by hand'} for i in its if i.startswith('reading_order:')})
         assert wo == RULES
 
+def test_pages_read_across_their_columns_share_one_card():
+    """#227: one card for all of them, the pages in order, and no decision changes the work order."""
+    def cards(**ft): return core.build_items(RULES, {'source': {'pages': 60}}, [], core.reading_order({}, {'reading_order': [], **ft}, RULES))
+    its = cards(read_across=[{'page': 9, 'blocks': 3}, {'page': 4, 'blocks': 2}]); c, = [it for it in its if it['key'] == 'reading_order']
+    assert c['id'] == 'reading_order:across' and c['priority'] == 5 and c['ai'] == {'finding': 'across', 'count': 2, 'pages': [4, 9]}
+    assert c['context']['show_pages'] == [4, 9]
+    for st in ('seen', 'rejected'): assert core.apply_decisions(RULES, its, {c['id']: {'status': st, 'note': 'fix by hand'}}) == RULES
+    for ft in ({'read_across': []}, {}): assert not [it for it in cards(**ft) if it['key'] == 'reading_order']   # none found; a run made before this check
+
 def test_without_the_reading_order_there_are_no_finding_cards():
     assert not any(i.startswith('reading_order:') for i in items())
 

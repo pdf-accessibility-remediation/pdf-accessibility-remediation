@@ -175,21 +175,22 @@ def container_above(e):
     while p is not None and not readorder.is_container(S(p), mapped(S(p))): p = info[p.objgen]['par']
     return p
 # the page check verify.py makes after the changes (1.3.2, lib/readorder.py), on the original: tagged text runs in
-# tag-tree order, the runs inside notes, figures and captions left out
-jump_seq, stk = collections.defaultdict(list), [(k, None, False) for k in reversed(kids(st))]
+# tag-tree order, each with its block, the runs inside notes, figures and captions left out
+jump_seq, stk = collections.defaultdict(list), [(k, None, False, None, False) for k in reversed(kids(st))]
 while stk:
-    n, pg, out_of_flow = stk.pop()
+    n, pg, out_of_flow, blk, tab = stk.pop()
     if isinstance(n, int) or (isinstance(n, pikepdf.Dictionary) and str(n.get('/Type')) == '/MCR'):     # form runs too (#166)
         p, sk, m = (pg, None, n) if isinstance(n, int) else (pidx[n.Pg.objgen] if '/Pg' in n else pg,
                                                             n.Stm.objgen[0] if isinstance(n.get('/Stm'), pikepdf.Stream) else None, int(n.MCID))
         cs = mc_chars.get((p, sk, m))
-        if not out_of_flow and cs and ''.join(c['text'] for c in cs).strip(): jump_seq[p].append((cs[0]['top'], cs[0]['x0'], cs[0]['size']))
+        if not out_of_flow and cs and ''.join(c['text'] for c in cs).strip():
+            r = readorder.of_chars(cs); r.tag, r.table = blk, tab; jump_seq[p].append(r)
         continue
     if not is_elem(n): continue
     pg = pidx[n.Pg.objgen] if '/Pg' in n else pg
-    flow = out_of_flow or mapped(S(n)) in readorder.PLACED_ELSEWHERE
-    for k in reversed(kids(n)): stk.append((k, pg, flow))
-FULL['page_jumps'] = readorder.page_jumps(jump_seq)
+    s = mapped(S(n)); flow = out_of_flow or s in readorder.PLACED_ELSEWHERE; blk = readorder.block(blk, s, n.objgen)
+    for k in reversed(kids(n)): stk.append((k, pg, flow, blk, tab or s == 'Table'))
+FULL['page_jumps'] = readorder.page_jumps(jump_seq); FULL['read_across'] = readorder.read_across(jump_seq)   # (#227: straight across the columns)
 for e in elems:
     if not readorder.is_container(e['style'], mapped(e['style'])): continue
     ps = page_span(e); par = container_above(e); top = e['par'] is None or mapped(S(e['par'])) == 'Document'

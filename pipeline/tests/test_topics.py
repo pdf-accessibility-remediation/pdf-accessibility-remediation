@@ -132,6 +132,8 @@ def test_every_glance_add_call_sets_topic_and_glance_sentences_resolve():
         ({'kind': 'check', 'text': 'Text named by two tags (3 runs): a screen reader may read it twice'}, 'Tags and Structure'),
         ({'kind': 'check', 'text': 'Sections read away from their printed place by this run (2)'}, 'Reading Order'),
         ({'kind': 'check', 'text': 'Reading order jumps back up a column (12 jumps)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Text read across the columns (3 pages)'}, 'Reading Order'),
+        ({'kind': 'check', 'text': 'Text read across the columns: not checked'}, 'Reading Order'),
         ({'kind': 'check', 'text': '4 figures without alt text, or with placeholder alt'}, 'Figures and Alt Text'),
         ({'kind': 'check', 'text': 'Some figures without alt text, or with placeholder alt'}, 'Figures and Alt Text'),
         ({'kind': 'check', 'text': 'veraPDF: not compared: veraPDF did not run on both files'}, 'Checks'),

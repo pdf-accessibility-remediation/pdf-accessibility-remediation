@@ -299,6 +299,23 @@ Pages kept as figures are a note in `intake.md` ("Page scans kept as figures"). 
 
 Only the tree order changes: no page's appearance or text. The CHECK says what was done, not what was planned. In vertical text the body columns run right to left by position, and running heads, page numbers, ruby and stray OCR fragments go where their position falls.
 
+**Column pages of a scanned book (#227).** The auto-tagger finds the columns of a page by the empty strip between them. On a scanned page the page image fills that strip, so the tagger reads straight across both columns. After auto-tagging, intake looks at the tags of the scanned pages. When a page printed in columns is read across them:
+1. a temporary copy of the PDF is made without the page images. Only images that cover the page are left out; every other picture and all text stay
+2. the copy is auto-tagged, with the same limits as the first time
+3. page by page, the PDF's own tags take the order found in the copy: down one column, then the next. Each tag is found in the copy by its page, text and place, and keeps the type it had. Where the copy's order cuts both columns at a blank line they share, the parts of each column are put together again
+
+The new order is used only when the page is then read across its columns less than before. Only the tree order changes. The pages, the text, the set of tags and their index are compared before the new order is used, and the first order stays when anything differs.
+
+A page is left as the tagger read it when:
+- a printed table that has no table tags spans its columns (reading it column by column would take its rows apart)
+- its text is printed sideways or in vertical lines, or was recognized only in small pieces
+- the copy's tags are not exactly the same, two tags can't be told apart, or a tag runs over from another page
+- the copy's order is no better
+
+`intake.md` lists the pages put in order as a note ("Column pages put in order") and every page left alone, or only partly put in order, as a CHECK ("Column pages to check") with the reason. A second auto-tagging that fails never stops the PDF: the first order stays and the pages are listed. Spread pages have their own order (above) and are left out here.
+
+Every PDF with scanned pages gets the first look at its tags. The copy is made and tagged only when a scanned page is read across its columns. The whole step then took about half a minute to under 3 minutes on nine test books of 149 to 481 pages (several running at once), about a third of it for the second auto-tagging.
+
 **Spoken text the tagger drops.** Some PDFs mark how a piece of text is spoken with "ActualText". The sponsors' generated cover pages use it for small capitals: the cover's font gives its small capitals the lowercase letters, so the true capitals carry ActualText ("N" where the glyph reads "n"). Some PDFs use it to keep a line-end hyphen from being spoken (a soft hyphen, or a zero-width space).
 
 OpenDataLoader replaces each such span with its own tag and the ActualText is lost: one reader then hears "Japanese now" instead of "Japanese Now", and intake's text check stopped about half of the sponsors' PDFs on their cover for this reason.
@@ -474,6 +491,13 @@ On synthetic test files, OCRmyPDF redrew each page at 400 dpi: as a 1-bit black-
 - OpenDataLoader runs with `--format tagged-pdf`, in local mode, with no hybrid server. Its hidden-text filter is turned off when there is OCR text.
 - **Spreads:** the tagger's own order is xycut, its default; it has no per-half option. On one test book it switched between halves 7–90 times a page before reordering, and once after. Vertical CJK is recognised from an Identity-V font such as Acrobat's HiddenVertOCR, the vertical-text trial, or a `_vert` pack in `OCR_LANG`.
 - **Spreads, recorded:** per page, the switches between halves before and after, and whether the order changed, are recorded (`checks.spreads_reordered`), with the pages left in the tagger's order and why: a tag tree that is not one flat list under Document, or fewer than 2 elements on the page.
+- **Column pages, recorded:** `column_order` in `intake.json` (`lib/colorder.py`, #227):
+  - `pages_looked_at`, `candidates` (the pages read across their columns), `moved`, and `left`: each page left alone or only partly in order, with a short reason (`colorder.WHY` holds the words `intake.md` prints)
+  - `page_images_left_out`: on how many pages of the copy an image was left out
+  - `autotag`: the second auto-tagging's seconds, slot, wait and error
+  - `check`: what was compared before the new order was used (`pixels_differ`, `text_differs`, `page_count`, `same_tags`)
+  - `seconds`, `seconds_first_look`, and `error` when a step failed
+- **Column pages, the table test:** a page whose tags stand in rows across the columns is taken for a printed table, unless it is alphabetical down its printed columns (a glossary or an index). `lib/scantables.py`'s likely tables count too, when one spans two or more columns.
 - On that test book's PDF 3, the running head of printed page 210 is the 14th element of its half.
 - **Placeholder alt removed:** `checks.placeholder_alt_removed` in `intake.json`.
 - **References to nothing:** `checks.strays` in `intake.json` (`lib/strays.py`): `removed` (page_kids, stm_kids, slots_cleared, elements), `kept` and `kept_listed` (page, MCID, tag, why), `pages`, `skipped` (kids it could not judge: no page, an unreadable stream, an `/MCR` with `/StmOwn`).

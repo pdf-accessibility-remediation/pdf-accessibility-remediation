@@ -125,6 +125,7 @@ CHECK_ROWS = {
     'One printed page per PDF page (checklist 4.1, 6.1–6.4)': 'Reading Order',
     'Tab order follows the tag structure on pages with links or other annotations': 'Reading Order',
     'Reading order: no page jumps back up a column (1.3.2)': 'Reading Order',
+    'Reading order: no page in columns is read across them (1.3.2)': 'Reading Order',
     'Reading order: no section moved away from its printed place by this run (1.3.2)': 'Reading Order',
     # Figures and Alt Text
     'Figure requests: every figure seen by the AI': 'Figures and Alt Text',
@@ -351,6 +352,7 @@ GLANCE_KEYS = {
     'check:language': 'Languages',
     'wcag:1.3.2-sections': 'Reading Order',
     'wcag:1.3.2': 'Reading Order',
+    'wcag:1.3.2-across': 'Reading Order',
     'fonts:no_tounicode': 'OCR and Text',
     'fonts:not_embedded': 'OCR and Text',
     'exec:han': 'Languages',
@@ -361,6 +363,7 @@ GLANCE_SENTENCES = (
     (re.compile(r'^Text named by two tags \('), 'Tags and Structure'),
     (re.compile(r'^Sections read away from their printed place by this run \('), 'Reading Order'),
     (re.compile(r'^Reading order jumps back up a column \('), 'Reading Order'),
+    (re.compile(r'^Text read across the columns(?: \(|:)'), 'Reading Order'),
     (re.compile(r'^(?:\d+|Some) figures without alt text, or with placeholder alt'), 'Figures and Alt Text'),
     (re.compile(r'^veraPDF: '), 'Checks'),
 )

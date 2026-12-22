@@ -58,7 +58,15 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   inside an entry kept (their records naming `BibEntry`), and verify catching a `BibEntry` out of place. #220: an
   auto-tagged index asks once per parent whether a kid holds an `Index` tag; check mode reads every kept answer again
   (its count line names how many), on a flat tree, on a tree whose second parent holds an `Index`, and, with check mode
-  off, under a parent stored as a direct object.
+  off, under a parent stored as a direct object. #227: where a long bibliography ends (three paragraphs in a row that don't
+  read as entries inside a list that goes on; the next chapter, part, appendix or glossary, also one with references of its
+  own; three paragraphs of prose), introductory prose and a list of names left as paragraphs, a page whose lower part is in
+  two columns, and an author's name printed over two or more lines joined with its works.
+- `test_colorder.py` (#227, scanned pages in columns): `lib/colorder.py`'s decision on made-up pages (moved, or left alone with
+  each of its reasons; a table without table tags, a glossary that only looks like one, a figure beside its caption, columns
+  cut at a blank line they share, a running head), then `intake.py`'s step on made-up PDFs with the auto-tagger faked: the
+  temporary copy without its page images, the tree order written, the failures that keep the first order, and what `intake.md`
+  says. No OCRmyPDF or Java is needed.
 - `test_ocr_lang_suggest.py` (#211, "Suggest Language with AI"): the pages chosen for each question, the 150 DPI images, the
   reply read as one offered code or none, the dry run, the request (`data_collection: deny`, one request, four images), a
   changed plan refused, the estimate's blocks and fingerprint, the cost counted toward the PDF, and the run page before and
@@ -79,7 +87,7 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - the hyphen Span's admission (named by a `/Ref`, holding an annotation)
   - the language cases (a place per half, one place, halves tagged whole, a wider place, a place over one half)
   - that a pair never costs a language tag (a failing pair beside a place, a refused pair giving its language back, a page planned again without its pairs, a pair waiting for #172's second pass, a page with only pairs counted in the hyphen record).
-- `test_readorder.py`: which sections are read away from their printed place (a small misplaced story is flagged, not the chapter it sits in; a child is never compared with its parent; Divs around figures are skipped), the digest's line format read back, and the `move_section` match with one, none or several candidates.
+- `test_readorder.py`: which sections are read away from their printed place (a small misplaced story is flagged, not the chapter it sits in; a child is never compared with its parent; Divs around figures are skipped), the digest's line format read back, and the `move_section` match with one, none or several candidates. The order inside a page (#227): a true jump back up one column is flagged and the step to the next column is not; a page read across its columns is flagged, and a table, sideways text, or a caption beside its figure is not.
 - `test_review_dryrun.py`: the review stop's trial run of `apply.py` is reused while nothing it depends on has changed (#52). On a three-page figure PDF, with the real `apply.py`:
   - the same inputs a second time reuse the saved result, and give the same review items
   - a changed work order, PDF, code file or setting `apply.py` reads makes it again, while the AI turning the figure step off alone does not
@@ -387,7 +395,7 @@ It also prints what `apply.py` changed again on a file that already held the ear
 - two printed pages side by side (two-up spreads, a vertical-OCR spread, spreads with years in the running heads) and a landscape page with one wide column, which is not a spread
 - Japanese, vertical Japanese and Korean scans, and 14-page scans for the sampled CJK check
 
-It also checks that a spread's reading order is reordered and saved. It prints PASS, FAIL or SKIP per case, a summary line, and exits with 1 on any FAIL.
+It also checks that a spread's reading order is reordered and saved, and that a scanned page in two columns is read down the left column, then the right (#227). It prints PASS, FAIL or SKIP per case, a summary line, and exits with 1 on any FAIL.
 
 `--full` also runs the whole intake on the empty-text scan (the empty text object is removed and OCR text added; needs OCRmyPDF 17), on the two placeholder-tree cases (the old tree is set aside and OpenDataLoader makes a real one) and on the two-up spreads (read half by half); auto-tagging needs Java 11 or later. This is what tests intake itself, since the regression test reuses ilokano's frozen intake result.
 

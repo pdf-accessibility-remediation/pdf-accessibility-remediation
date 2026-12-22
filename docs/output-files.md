@@ -58,6 +58,9 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
   check row and one item in "What Needs a Person", with every page and reason listed. Text read again replaces the old text,
   so an old finding about such a page is left out. Intake's own note on the same finding is then not repeated in
   `review.md`; it stays in `intake.json`. Runs whose intake came before a check have no row for it (`lib/intakerows.py`)
+- "Reading order: no page in columns is read across them (1.3.2)" (#227): the pages printed in columns where text of one
+  column comes after text of the column to its right. record.json's `verify.wcag_checks.reading_order.read_across` holds
+  them (`page`, and `blocks`: how many blocks come late). A run made before this check says so
 - when they apply: the OCR text a reviewer corrected, the pages the AI read (Hawaiian and CJK), figures at a low resolution, what a hand edit changed and which earlier decisions were carried onto it, and the language tags
 
 It opens with an Overview (see [The Overview](#the-overview)).

@@ -183,7 +183,7 @@ The edited PDF already holds every decision of the run it came from: alt text, h
 - **A "Still to Review" list** at the top of Edited by Hand, kept up to date as you work. It shows the figures still without alt text, the cards under Check First not yet reviewed (by group), and any other decision not yet reviewed, each with a link. When nothing is left, it says to select **Finish Review**.
 - **The decisions carried from the earlier run** (which pages are contents, notes and index, and fixes to contents link text) get no card: there is nothing to decide. They keep the contents links' descriptions, which `apply.py` writes again on every run. The summary names them ("Carried from the earlier run, no action needed: contents pages (PDF 6–11)"), and they are applied as written.
 - **What today's audit finds anywhere in the PDF.** These are not things the first run missed. Anything it fixed is in the file and doesn't come back. What comes back:
-  - findings the pipeline can't fix, such as text that jumps back up a column on one page;
+  - findings the pipeline can't fix, such as text that jumps back up a column on one page, or is read across the page's columns;
   - gaps across the whole PDF, such as no H1 or a figure with no alt text.
 
   When such a check card was marked seen with a note in the earlier review, the card shows that note ("Earlier Note") if the number of pages is unchanged. You still mark it seen yourself.

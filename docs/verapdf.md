@@ -60,7 +60,8 @@ These checks are in `verify.py` (`wcag` in `record.json`), each a row in review.
 |---|---|
 | 1.1.1 | Alt text that looks like a file name, has no letters or digits, or is the same on 3+ figures |
 | 1.3.1 | A table with content and no header cell (TH) |
-| 1.3.2 | Pages where the tagged text, in tag-tree order, jumps back up the same column 2+ times (notes, figures and captions skipped) |
+| 1.3.2 | Pages where the tagged text, in tag-tree order, jumps back up the same column 2+ times (notes, figures and captions skipped). Going from the foot of one column to the top of the next is no jump |
+| 1.3.2 | Pages printed in columns whose text is read across the columns: text of one column comes after text of the column to its right (tables, and text printed sideways or in vertical lines, are left out) |
 | 1.3.2 | Sections (and Divs) read away from their printed place among their sibling sections (see [Sections read out of place](#sections-read-out-of-place)) |
 | 2.4.2 | A title that looks like a file name or placeholder |
 | 2.4.4 | Link text like "click here" or "more" |

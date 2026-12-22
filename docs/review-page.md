@@ -929,7 +929,7 @@ Saving uses `POST /keep`, under the server's write lock. One review at a time is
 - **`reviews/basis.json`** holds the run id (the page's browser-draft key), the input PDF's path and sha256, the digest's fingerprint and the AI order's sha256.
 - **Session names and notes** are recorded in `reviews/sessions/NNN.json` (`name`, `notes`, only when set) and `record.json` `review.sessions`. They are not in `review.json` or the work order. They are kept in `review_decisions.json` by the automatic save.
 
-Reading-order check IDs are `reading_order:away:<section>`, `reading_order:jump:<page>`, `reading_order:figures` (approved or rejected, not marked seen) and `reading_order:late`.
+Reading-order check IDs are `reading_order:away:<section>`, `reading_order:jump:<page>`, `reading_order:across` (all pages read across their columns), `reading_order:figures` (approved or rejected, not marked seen) and `reading_order:late`.
 
 ### For a front end later
 

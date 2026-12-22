@@ -19,7 +19,7 @@ The formats a front end needs (also in docs/review-page.md):
   additions: [{kind, target, value, note?}]
   reading order: {entries: [lib/readorder.py entries], flagged: [{i, first, last, prev, next, hidden_by?, hidden_by_rules?}],
                  late: [{i, first, last, after, hidden_by?, hidden_by_rules?}],
-                 flat, detail, page_jumps}
+                 flat, detail, page_jumps, read_across}
 """
 import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, threading, unicodedata, collections
 
@@ -348,7 +348,8 @@ def reading_order(digest, fulltext=None, wo=None):
     """The original's reading order for the page's list: {entries, flagged, flat, detail}. From fulltext.json when the audit
     wrote it there (every container, with what move_section needs), else from the digest's lines (runs audited before
     that: sections only, and no move preview). flat: fewer than two containers, so there is no order to show. page_jumps:
-    the original's pages whose text jumps back up a column (the 1.3.2 page check; None for older runs). late: small entries
+    the original's pages whose text jumps back up a column (the 1.3.2 page check; None for older runs). read_across: its
+    pages in columns that are read across them (the same; None for older runs). late: small entries
     read well after their page (readorder.read_late). The work order takes care of some flagged and late entries:
       - every run matched by one of its text rules (one rule, or several together, as a running head's page number and
         its title): hidden_by_rules ([{id, label}]: those rules, by card id), run_rules (each run's rule ids, so the page
@@ -383,7 +384,7 @@ def reading_order(digest, fulltext=None, wo=None):
                                and ((j < i and es[j]['first'] > f0) or (j > i and es[j]['first'] < f0))]
     removed_by = {es[i]['id']: list(dict.fromkeys(labels[r] for p in per[i] for r in p)) for i in sorted(removed)}
     return {'entries': es, 'flagged': fl, 'late': late, 'removed': sorted(removed), 'removed_by': removed_by, 'flat': len(es) < 2, 'detail': detail,
-            'page_jumps': (fulltext or {}).get('page_jumps')}
+            'page_jumps': (fulltext or {}).get('page_jumps'), 'read_across': (fulltext or {}).get('read_across')}
 
 def reading_order_for(audit_dir, digest, wo):
     """reading_order() from an audit folder's fulltext.json (when there is one), with the review's trial run of the
@@ -692,6 +693,11 @@ def _order_findings(ro, add, items, wo=None):
         add(f'reading_order:jump:{j["page"]}', 'reading_order', 'Reading order check', None,
             {'finding': 'jump', 'page': j['page'], 'jumps_up': j['jumps_up']}, f'Text on PDF {j["page"]} jumps back up the page',
             page=j['page'], jumps_up=j['jumps_up'], show_pages=[j['page']])
+    ps = sorted(x['page'] for x in ro.get('read_across') or [])     # one card for all: the finding and the answer are the same on each
+    if ps:
+        add('reading_order:across', 'reading_order', 'Reading order check', None,
+            {'finding': 'across', 'count': len(ps), 'pages': ps}, f'{len(ps)} page{"" if len(ps) == 1 else "s"} read across the columns',
+            page=ps[0], pages=[ps[0], ps[-1]], show_pages=ps[:3])
     if figures_card(ro):                                            # the figures fix_figure_order moves: also its decision
         dr = ro['dryrun']; fm = dr.get('figure_moves')
         ps = sorted({m['page'] for m in fm or [] if isinstance(m.get('page'), int)})

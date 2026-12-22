@@ -1,0 +1,332 @@
+"""test_colorder.py: the reading order of scanned pages printed in columns (#227, checklist 6.2 and 6.4): lib/colorder.py and
+intake.column_order. Made-up tagged PDFs in the shape OCR and the auto-tagger write (each page one form with the page image and
+invisible text, the tags one flat list), and a stand-in for the auto-tagger: no Java, no OCR, no book content.
+
+    python -m pytest tests/test_colorder.py -q
+"""
+import json, os, shutil, subprocess, sys, zlib
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+import pikepdf
+import pytest
+import intake
+from lib import colorder
+
+W, H = 612, 792
+WORDS = 'harbor road island season water market teacher letter garden boat winter stone river paper evening village'.split()
+
+
+def words(name, n):
+    """n characters of made-up text that starts with the block's name."""
+    out, k = name, sum(map(ord, name))
+    while len(out) < n: k = k * 7 + 3; out += ' ' + WORDS[k % len(WORDS)]
+    return out[:n]
+
+
+def B(name, x0, top, x1, bottom, S='P', text=None):
+    """One block: a tag of type S. text None: filled with made-up lines; '' : a picture, no text."""
+    return dict(name=name, S=S, box=(x0, top, x1, bottom), text=text)
+
+
+def book(path, pages, orders=None, scan=True, artifact=False, runs_on=()):
+    """A tagged PDF. pages: [[B, …]]; orders: {page: [names in tag order]} (default as listed). scan: each page's form also
+    draws the page image; artifact: the page draws its form inside /Artifact (as the auto-tagger writes some books). runs_on:
+    names of blocks whose tag holds the block of the same name on the next page too."""
+    N, D, A = pikepdf.Name, pikepdf.Dictionary, pikepdf.Array
+    pdf = pikepdf.new(); font = pdf.make_indirect(D(Type=N.Font, Subtype=N.Type1, BaseFont=N.Courier, Encoding=N.WinAnsiEncoding))
+    img = pdf.make_stream(zlib.compress(bytes([250]) * 100), Type=N.XObject, Subtype=N.Image, Width=10, Height=10, ColorSpace=N.DeviceGray,
+                          BitsPerComponent=8, Filter=N.FlateDecode)
+    root = pdf.make_indirect(D(Type=N.StructTreeRoot)); doc = pdf.make_indirect(D(Type=N.StructElem, S=N.Document, P=root)); kids, nums, open_ = [], [], {}
+    for n, blocks in enumerate(pages, 1):
+        page = pdf.add_blank_page(page_size=(W, H)); body, els, rows = [], {}, []
+        if scan: body.append(f'q {W} 0 0 {H} 0 0 cm /Im0 Do Q')
+        form = pdf.make_stream(b'', Type=N.XObject, Subtype=N.Form, BBox=[0, 0, W, H], StructParents=n - 1, Resources=D(Font=D(F1=font), XObject=D(Im0=img)))
+        for m, b in enumerate(blocks):
+            x0, top, x1, bottom = b['box']
+            if b['text'] == '':
+                draw = f'q {x1 - x0} 0 0 {bottom - top} {x0} {H - bottom} cm /Im0 Do Q'
+            else:
+                wide = int((x1 - x0) // 4.8); lines = [b['text']] if b['text'] else [words(f"{b['name']}{k}", wide) for k in range(max(1, int((bottom - top) // 10)))]
+                draw = 'BT 3 Tr /F1 8 Tf ' + ' '.join(f'1 0 0 1 {x0} {H - top - 8 - 10 * k} Tm ({t}) Tj' for k, t in enumerate(lines)) + ' ET'
+            body.append(f"/{b['S']} <</MCID {m}>> BDC {draw} EMC")
+            mcr = D(Type=N.MCR, Pg=page.obj, Stm=form, MCID=m)
+            if b['name'] in open_: e = open_.pop(b['name']); e.K.append(mcr)
+            else:
+                e = els[b['name']] = pdf.make_indirect(D(Type=N.StructElem, S=N('/' + b['S']), P=doc, Pg=page.obj, K=A([mcr])))
+                if b['name'] in runs_on: open_[b['name']] = e
+            rows.append(e)
+        form.write('\n'.join(body).encode()); page.obj.Resources = D(XObject=D(Fm0=form))
+        page.obj.Contents = pdf.make_stream(b'/Artifact BMC /Fm0 Do EMC' if artifact else b'q /Fm0 Do Q')
+        kids += [els[x] for x in (orders or {}).get(n) or [b['name'] for b in blocks] if x in els]; nums += [n - 1, A(rows)]
+    doc.K = A(kids); root.K = A([doc]); root.ParentTree = pdf.make_indirect(D(Nums=A(nums)))
+    pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = D(Marked=True); pdf.save(path)
+    return path
+
+
+# a page in two columns, read across them (the order the tagger gives a scanned page), and the same page read down them
+COLS = [B('LA', 50, 100, 290, 250), B('RA', 310, 100, 550, 310), B('LB', 50, 262, 290, 420), B('RB', 310, 322, 550, 480), B('LC', 50, 432, 290, 700), B('RC', 310, 492, 550, 700)]
+DOWN = ['LA', 'LB', 'LC', 'RA', 'RB', 'RC']
+ONE = [B('OA', 60, 100, 550, 250), B('OB', 60, 262, 550, 420), B('OC', 60, 432, 550, 700)]
+
+
+def types(path):
+    with pikepdf.open(path) as pdf: return [str(k.S) for k in pdf.Root.StructTreeRoot.K[0].K]
+
+
+def names(path, n=1):
+    """The page's tags in tree order, each by the first letters of its text, a picture by its type."""
+    return [t.text[:2] if t.n else t.type for t in colorder.look(path, [n])[n].tags]
+
+
+def both(tmp_path, page, down, first=None, **kw):
+    """transfer() on a one-page book: (what it returns, the written file)."""
+    a = book(str(tmp_path / 'a.pdf'), [page], {1: first} if first else None, **kw)
+    b = book(str(tmp_path / 'b.pdf'), [page], {1: down}, scan=False, **kw); out = str(tmp_path / 'out.pdf')
+    return colorder.transfer(a, out, colorder.look(a, [1]), colorder.look(b, [1]), [1]), out
+
+
+def test_a_page_read_across_takes_the_order_of_the_second_reading_and_nothing_else_changes(tmp_path):
+    r, out = both(tmp_path, COLS, DOWN)
+    assert r == {'moved': [1], 'left': {}, 'ok': True} and names(out) == DOWN
+    a = str(tmp_path / 'a.pdf'); cmp = intake.compare(a, out)
+    assert not cmp['pixels'] and not cmp['text'] and not cmp['page_count'] and sorted(types(a)) == sorted(types(out))
+    with pikepdf.open(a) as x, pikepdf.open(out) as y:         # the same content, and the index leads to the same tags
+        assert x.pages[0].Resources.XObject.Fm0.read_bytes() == y.pages[0].Resources.XObject.Fm0.read_bytes()
+        row = y.Root.StructTreeRoot.ParentTree.Nums[1]
+        assert [int(e.K[0].MCID) for e in row] == list(range(len(COLS)))
+
+
+def test_candidates_are_the_column_pages_only(tmp_path):
+    """Read across: a candidate. Read down its columns, or in one column: not one. Sideways: listed, when the book has columns."""
+    a = book(str(tmp_path / 'a.pdf'), [COLS, COLS, ONE], {2: DOWN}); looks = colorder.look(a, [1, 2, 3])
+    assert colorder.candidates(looks) == ([1], {})
+    looks[3].turned = True
+    assert colorder.candidates(looks) == ([1], {3: 'turned'})
+    assert colorder.candidates({3: looks[3]}) == ([], {})      # a book with no page in columns lists nothing
+
+
+def test_the_first_reading_keeps_its_tag_types(tmp_path):
+    a = book(str(tmp_path / 'a.pdf'), [[dict(b, S='H2') if b['name'] == 'LB' else b for b in COLS]])
+    b = book(str(tmp_path / 'b.pdf'), [[dict(b, S='H4') if b['name'] in ('LB', 'RB') else b for b in COLS]], {1: DOWN}, scan=False)
+    out = str(tmp_path / 'out.pdf')
+    assert colorder.transfer(a, out, colorder.look(a, [1]), colorder.look(b, [1]), [1])['moved'] == [1]
+    assert names(out) == DOWN and types(out) == ['/P', '/H2', '/P', '/P', '/P', '/P']
+
+
+def test_a_figure_goes_where_the_second_reading_has_it_never_by_its_number(tmp_path):
+    """A figure between two paragraphs of the left column, its caption after it. By its number among the page's tags it would
+    stay fourth, before the right column's text, and its caption would land away from it."""
+    page = [B('LA', 50, 100, 290, 250), B('RA', 310, 100, 550, 380), B('FG', 60, 262, 280, 430, 'Figure', ''), B('RB', 310, 392, 550, 700), B('CP', 50, 440, 290, 470, 'Caption'), B('LC', 50, 482, 290, 700)]
+    r, out = both(tmp_path, page, ['LA', 'FG', 'CP', 'LC', 'RA', 'RB'])
+    assert r['moved'] == [1] and names(out) == ['LA', 'Figure', 'CP', 'LC', 'RA', 'RB']
+
+
+def test_the_page_image_stays_first_and_an_empty_tag_stays_behind_its_neighbour(tmp_path):
+    a = book(str(tmp_path / 'a.pdf'), [[B('PG', 0, 0, W, H, 'Figure', '')] + COLS]); b = book(str(tmp_path / 'b.pdf'), [COLS], {1: DOWN}, scan=False)
+    with pikepdf.open(a, allow_overwriting_input=True) as pdf:
+        doc = pdf.Root.StructTreeRoot.K[0]; form = pdf.pages[0].Resources.XObject.Fm0; ks = list(doc.K)
+        form.write(form.read_bytes() + b'\n/P <</MCID 7>> BDC EMC')
+        e = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name.Note, P=doc, Pg=pdf.pages[0].obj,
+                                                 K=pikepdf.Array([pikepdf.Dictionary(Type=pikepdf.Name.MCR, Pg=pdf.pages[0].obj, Stm=form, MCID=7)])))
+        pdf.Root.StructTreeRoot.ParentTree.Nums[1].append(e); doc.K = pikepdf.Array(ks[:4] + [e] + ks[4:]); pdf.save(a)      # behind LB
+    out = str(tmp_path / 'out.pdf'); r = colorder.transfer(a, out, colorder.look(a, [1]), colorder.look(b, [1]), [1])
+    assert r == {'moved': [1], 'left': {}, 'ok': True} and names(out) == ['Figure', 'LA', 'LB', 'Note', 'LC', 'RA', 'RB', 'RC']
+
+
+def test_a_page_is_left_alone_when_its_tags_do_not_match_one_to_one(tmp_path):
+    a = book(str(tmp_path / 'a.pdf'), [COLS]); first = colorder.look(a, [1]); out = str(tmp_path / 'out.pdf')
+    def left(page, down=None):
+        b = book(str(tmp_path / 'b.pdf'), [page], {1: down or [x['name'] for x in page]}, scan=False)
+        r = colorder.transfer(a, out, first, colorder.look(b, [1]), [1]); assert not r['moved'] and not os.path.exists(out); return r['left']
+    assert left(COLS[:-1]) == {1: 'tags differ'}                                              # one tag fewer
+    assert left([dict(b, box=(50, 300, 290, 458)) if b['name'] == 'LB' else b for b in COLS], DOWN) == {1: 'tags differ'}    # one elsewhere
+    twice = COLS + [B('XX', 60, 720, 200, 730, text='See note'), B('XY', 60, 720.5, 200, 730, text='See note')]
+    a2 = book(str(tmp_path / 'a2.pdf'), [twice]); b2 = book(str(tmp_path / 'b2.pdf'), [twice], {1: DOWN + ['XX', 'XY']}, scan=False)
+    assert colorder.transfer(a2, out, colorder.look(a2, [1]), colorder.look(b2, [1]), [1])['left'] == {1: 'alike'}
+
+
+def test_an_order_that_is_no_better_is_not_taken(tmp_path):
+    r, out = both(tmp_path, COLS, ['RA', 'LA', 'RB', 'LB', 'RC', 'LC'])
+    assert r['moved'] == [] and r['left'] == {1: 'not better'} and not os.path.exists(out)
+
+
+def test_an_order_still_partly_read_across_is_taken_and_the_page_listed(tmp_path):
+    page = [B('LA', 50, 100, 290, 240), B('RA', 310, 100, 550, 340), B('LB', 50, 295, 290, 420), B('RB', 310, 352, 550, 480), *COLS[4:]]
+    r, out = both(tmp_path, page, ['LA', 'RA', 'LB', 'LC', 'RB', 'RC'])
+    assert r['moved'] == [1] and r['left'] == {1: 'still'} and names(out) == ['LA', 'RA', 'LB', 'LC', 'RB', 'RC']
+
+
+# the same two columns with a blank line at one height in both, where the second reading cuts the page: left, right, left, right
+CUT = [B('LA', 50, 100, 290, 250), B('RA', 310, 100, 550, 210), B('LB', 50, 262, 290, 400), B('RB', 310, 222, 550, 400),
+       B('LC', 50, 424, 290, 560), B('RC', 310, 424, 550, 510), B('LD', 50, 572, 290, 700), B('RD', 310, 522, 550, 700)]
+PARTS = ['LA', 'LB', 'RA', 'RB', 'LC', 'LD', 'RC', 'RD']
+
+
+def test_columns_cut_at_a_blank_line_they_share_are_put_together(tmp_path):
+    _, out = both(tmp_path, CUT, PARTS); assert names(out) == ['LA', 'LB', 'LC', 'LD', 'RA', 'RB', 'RC', 'RD']
+
+
+def test_a_running_head_over_the_right_column_stays_first(tmp_path):
+    head = B('HH', 330, 60, 550, 70, text='HH harbor road and island season water market')
+    _, out = both(tmp_path, [head] + CUT, ['HH'] + PARTS); assert names(out) == ['HH', 'LA', 'LB', 'LC', 'LD', 'RA', 'RB', 'RC', 'RD']
+
+
+@pytest.mark.parametrize('how', ['a heading over the gap', 'pictures', 'a new part'])
+def test_the_parts_of_a_page_stay_as_the_second_reading_has_them(tmp_path, how):
+    """A centered heading over the gap, pictures with a caption under each, and a new part of the page below an empty strip: the parts are
+    read one after the other."""
+    if how == 'a heading over the gap':
+        page = CUT[:4] + [B('HH', 260, 408, 340, 418, 'H2', text='HH season')] + CUT[4:]; down = PARTS[:4] + ['HH'] + PARTS[4:]
+    elif how == 'pictures':
+        pic = lambda name, x, y: [B(name + 'pic', x, y, x + 240, y + 170, 'Figure', text=''), B(name, x, y + 180, x + 240, y + 240)]
+        la, ra, lc, rc = pic('LA', 50, 100), pic('RA', 310, 100), pic('LC', 50, 380), pic('RC', 310, 380)
+        page = ra + la + rc + lc; down = [b['name'] for b in la + ra + lc + rc]
+    else:
+        page = CUT[:4] + [dict(b, box=(b['box'][0], b['box'][1] + 40, b['box'][2], b['box'][3] + 40)) for b in CUT[4:]]; down = PARTS
+    r, out = both(tmp_path, page, down)
+    assert r['moved'] == [1] and names(out) == names(str(tmp_path / 'b.pdf'))
+
+
+def test_a_printed_table_without_table_tags_is_not_read_column_by_column(tmp_path):
+    """Two columns of prose over a table of three columns, tagged as paragraphs, one per cell: read row by row now. The second
+    reading takes each of the table's columns whole."""
+    prose = [B('LA', 50, 60, 290, 170), B('RA', 310, 60, 550, 220), B('LB', 50, 182, 290, 300), B('RB', 310, 232, 550, 300)]
+    cells = [B(f'{c}{k}', x, 340 + 24 * k, x + 90, 350 + 24 * k, text=f'{c}{k} {WORDS[k]} {k * 37}') for k in range(12) for c, x in (('C', 60), ('D', 250), ('E', 430))]
+    down = ['LA', 'LB'] + [f'C{k}' for k in range(12)] + ['RA', 'RB'] + [f'{c}{k}' for c in 'DE' for k in range(12)]
+    r, _ = both(tmp_path, prose + cells, down)
+    assert r['moved'] == [] and r['left'] == {1: 'table'}
+
+
+def test_a_glossary_whose_lines_stand_side_by_side_is_no_table(tmp_path):
+    """One-line entries in two columns, each beside one of the other column: in alphabetical order down the columns, so they are read
+    down them. A table with a column of names in alphabetical order beside figures is as sorted either way: it stays."""
+    A = 'abcdefghijklmnopqrstuvwxyz'; row = lambda x, k, t: B(t[:2], x, 100 + 22 * k, x + 226, 110 + 22 * k, text=words(t, 47).replace(' ', '-'))
+    left = [row(50, k, f'{A[k // 2]}{A[k % 26]}') for k in range(24)]; right = [row(320, k, f'{A[13 + k // 2]}{A[k % 26]}') for k in range(24)]
+    page = [b for pair in zip(left, right) for b in pair]; down = [b['name'] for b in left + right]
+    (tmp_path / 'g').mkdir(); r, out = both(tmp_path / 'g', page, down); assert r['moved'] == [1] and names(out) == down
+    figures = [row(320, k, f'{k:02}') for k in range(24)]
+    page = [b for pair in zip(left, figures) for b in pair]; down = [b['name'] for b in left + figures]
+    (tmp_path / 't').mkdir(); r, _ = both(tmp_path / 't', page, down); look = lambda f: colorder.look(str(tmp_path / 't' / f), [1])[1]
+    assert r['moved'] == [] and colorder.decide(look('a.pdf'), look('b.pdf')) == (None, 'table')
+
+
+def test_a_tag_that_runs_over_from_another_page_never_moves(tmp_path):
+    two = [COLS[:-1] + [B('RC', 310, 492, 550, 700)], [B('RC', 50, 100, 290, 200)] + [dict(b, box=(b['box'][0], b['box'][1] + 110, b['box'][2], min(b['box'][3] + 110, 740))) for b in COLS[:-1]]]
+    down = {1: DOWN, 2: ['LA', 'LB', 'LC', 'RA', 'RB']}
+    a = book(str(tmp_path / 'a.pdf'), two, runs_on=('RC',)); b = book(str(tmp_path / 'b.pdf'), two, down, scan=False, runs_on=('RC',)); out = str(tmp_path / 'out.pdf')
+    r = colorder.transfer(a, out, colorder.look(a, [1, 2]), colorder.look(b, [1, 2]), [1, 2])
+    assert r['moved'] == [1, 2] and r['ok'] and names(out, 1) == DOWN and names(out, 2)[0] == 'RC'       # it was last on its page, and stays there
+    # standing between the left column's paragraphs it can't leave its place, so the page can't be put right
+    page = [COLS[0], B('RC', 310, 100, 550, 310), *COLS[2:5:2], ]
+    over = [page, [B('RC', 60, 100, 550, 200)]]
+    a = book(str(tmp_path / 'c.pdf'), over, {1: ['RC', 'LA', 'LB', 'LC']}, runs_on=('RC',)); b = book(str(tmp_path / 'd.pdf'), over, {1: ['LA', 'LB', 'LC', 'RC']}, scan=False, runs_on=('RC',))
+    r = colorder.transfer(a, str(tmp_path / 'o2.pdf'), colorder.look(a, [1]), colorder.look(b, [1]), [1])
+    assert r['moved'] == [] and r['left'] == {1: 'runs over'}
+
+
+def test_a_form_the_tagger_wrapped_in_an_artifact_is_read_after_unwrap(tmp_path):
+    b = book(str(tmp_path / 'b.pdf'), [COLS], {1: DOWN}, scan=False, artifact=True)
+    colorder.unwrap(b)
+    assert names(b) == DOWN
+    with pikepdf.open(b) as pdf: assert b'/Artifact' not in pdf.pages[0].Contents.read_bytes()
+
+
+# ------------------------------------------------------------------ intake: the copy without page images, and the whole step
+def test_the_copy_leaves_out_page_images_only(tmp_path):
+    page = COLS[:4] + [B('FG', 60, 440, 280, 690, 'Figure', '')]
+    a = book(str(tmp_path / 'a.pdf'), [page, page, page]); copy = str(tmp_path / 'copy.pdf'); before = open(a, 'rb').read()
+    assert intake.without_page_scans(a, copy, [1, 2]) == [1, 2] and open(a, 'rb').read() == before
+    with pikepdf.open(copy) as pdf:
+        assert [p.Resources.XObject.Fm0.read_bytes().count(b'/Im0 Do') for p in pdf.pages] == [1, 1, 2]    # the picture stays; page 3 wasn't asked for
+        assert b'/Figure' in pdf.pages[0].Resources.XObject.Fm0.read_bytes()
+    assert not intake.compare(a, copy)['text']
+
+
+def test_a_page_image_drawn_on_the_page_itself_is_left_out_too(tmp_path):
+    a = book(str(tmp_path / 'a.pdf'), [COLS], scan=False)
+    with pikepdf.open(a, allow_overwriting_input=True) as pdf:
+        pg = pdf.pages[0]; pg.obj.Resources.XObject.Im0 = pg.obj.Resources.XObject.Fm0.Resources.XObject.Im0
+        pg.obj.Contents = pdf.make_stream(f'q {W} 0 0 {H} 0 0 cm /Im0 Do Q q /Fm0 Do Q'.encode()); pdf.save(a)
+    copy = str(tmp_path / 'copy.pdf')
+    assert intake.without_page_scans(a, copy, [1]) == [1]
+    with pikepdf.open(copy) as pdf: assert b'Im0' not in pdf.pages[0].Contents.read_bytes() and b'/Fm0 Do' in pdf.pages[0].Contents.read_bytes()
+
+
+def step(tmp_path, pages, down, autotag=None, scan=True):
+    """column_order on a made-up book, the auto-tagger replaced by one that reads the columns down (`down`)."""
+    a = book(str(tmp_path / 'a.pdf'), pages, scan=scan); calls = []
+    def tagger(src, out_dir):
+        calls.append(src); return book(os.path.join(out_dir, 'columns_tagged.pdf'), pages, down, scan=False), {'seconds': 1.0, 'slot': 0, 'waited_for_slot_seconds': 0, 'error': None}
+    path = str(tmp_path / 't.pdf'); shutil.copy(a, path)
+    return intake.column_order(path, a, list(range(1, len(pages) + 1)), str(tmp_path), autotag or tagger), path, calls
+
+
+def test_the_step_orders_the_column_pages_and_records_it(tmp_path):
+    co, path, calls = step(tmp_path, [ONE, COLS, COLS], {2: DOWN, 3: DOWN})
+    assert co['candidates'] == [2, 3] and co['moved'] == [2, 3] and co['left'] == {} and 'error' not in co and len(calls) == 1
+    assert co['check'] == {'pixels_differ': [], 'text_differs': [], 'page_count': co['check']['page_count'], 'same_tags': True} and not co['check']['page_count']
+    assert co['autotag'] == {'seconds': 1.0, 'slot': 0, 'waited_for_slot_seconds': 0, 'error': None} and co['page_images_left_out'] == 3 and co['seconds'] >= 0
+    assert names(path, 2) == names(path, 3) == DOWN and names(path, 1) == ['OA', 'OB', 'OC']
+    (what, why, pages, check), = intake.column_flags(co)
+    assert what == 'Column pages put in order' and pages == [2, 3] and not check
+
+
+def test_a_book_without_column_pages_is_never_tagged_twice(tmp_path):
+    co, path, calls = step(tmp_path, [ONE, ONE], {})
+    assert calls == [] and co['candidates'] == [] and 'autotag' not in co and intake.column_flags(co) == []
+
+
+@pytest.mark.parametrize('how', ['error', 'raises', 'no file'])
+def test_a_second_tagging_that_fails_keeps_the_order_and_lists_the_pages(tmp_path, how):
+    def tagger(src, out_dir):
+        if how == 'raises': raise OSError('no Java')
+        return os.path.join(out_dir, 'missing.pdf'), {'seconds': 2.0, 'error': 'out of memory' if how == 'error' else None}
+    co, path, _ = step(tmp_path, [COLS], {}, autotag=tagger)
+    assert co['moved'] == [] and co['left'] == {'1': 'failed'} and co['error'] and open(path, 'rb').read() == open(str(tmp_path / 'a.pdf'), 'rb').read()
+    (what, why, pages, check), = intake.column_flags(co)
+    assert what == 'Column pages to check' and check and pages == [1] and 'PDF 1: the second reading could not be made' in why
+
+
+def test_a_page_whose_image_cannot_be_taken_out_is_listed(tmp_path):
+    co, path, calls = step(tmp_path, [COLS], {1: DOWN}, scan=False)
+    assert calls == [] and co['moved'] == [] and co['left'] == {'1': 'no scan'}
+
+
+def test_an_order_that_fails_its_check_is_not_used(tmp_path, monkeypatch):
+    monkeypatch.setattr(intake, 'compare', lambda a, b: {'pixels': [], 'text': [1], 'page_count': None})
+    co, path, _ = step(tmp_path, [COLS], {1: DOWN})
+    assert co['moved'] == [] and co['left'] == {'1': 'check'} and names(path) == [b['name'] for b in COLS]
+    assert 'did not pass its own check' in intake.column_flags(co)[0][1]
+
+
+def test_a_look_that_fails_is_said_once(tmp_path, monkeypatch):
+    def broken(*a): raise ValueError('bad file')
+    monkeypatch.setattr(colorder, 'look', broken)
+    co, path, _ = step(tmp_path, [COLS], {1: DOWN})
+    assert co['error'].startswith('ValueError') and co['moved'] == [] and [f[0] for f in intake.column_flags(co)] == ['Column pages not checked']
+
+
+def test_intake_md_names_the_pages_and_the_time(tmp_path):
+    rec = {'status': 'done', 'pages': 9, 'kinds': {}, 'flags': [], 'steps': [], 'checks': {}, 'input': 'x.pdf', 'plan': {},
+           'column_order': {'moved': [3, 4, 5], 'left': {'7': 'table'}, 'seconds': 98.4, 'autotag': {'seconds': 29.7}}}
+    row = intake.column_row(rec['column_order'], {})
+    assert row == ('Scanned pages in columns', 'put in column order: PDF 3–5; to check: PDF 7 (98 seconds, 30 of them for the second auto-tagging)')
+    assert intake.column_row({'moved': [], 'left': {}, 'seconds': 2.2}, {})[1] == 'none had to be put in column order (2 seconds)'
+
+
+def test_the_report_names_the_pages_read_across_their_columns(tmp_path):
+    """The check on the result: the original's list (fulltext.json), the result's (verify), review.md and the overview."""
+    src, R, A = book(str(tmp_path / 'book.pdf'), [COLS, COLS, ONE], {2: DOWN}), tmp_path / 'run', tmp_path / 'audit'; R.mkdir()
+    (R / 'workorder.json').write_text('{"source": {"file": "book.pdf"}}')
+    for args in (('audit.py', src, A), ('apply.py', src, R / 'workorder.json', R / 'book.pdf'), ('verify.py', src, R / 'book.pdf'), ('report.py', R, A, '--keep')):
+        r = subprocess.run([sys.executable, os.path.join(PIPE, args[0]), *map(str, args[1:])], cwd=PIPE, env=dict(os.environ, VERAPDF='off'), capture_output=True, text=True)
+        assert r.returncode == 0, r.stderr[-3000:]
+    found = [{'page': 1, 'blocks': 2}]
+    assert json.loads((A / 'fulltext.json').read_text())['read_across'] == found
+    ro = json.loads((R / 'book.pdf.verify.json').read_text())['wcag']['reading_order']
+    assert ro['read_across'] == found and ro['flagged'] == []
+    md = (R / 'review.md').read_text(encoding='utf-8')
+    assert '| Reading order: no page in columns is read across them (1.3.2) | **CHECK** | 1 of 3 pages flagged |' in md
+    assert '- 1.3.2 the text is read across the columns on 1 page: ' in md and 'first column first: PDF 1' in md
+    i, = [i for i in json.loads((R / 'record.json').read_text())['glance']['issues'] if i['text'].startswith('Text read across')]
+    assert (i['text'], i['pages'], i['topic']) == ('Text read across the columns (1 page)', [1], 'Reading Order')

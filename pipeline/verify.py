@@ -211,7 +211,8 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
             if (i + 1, c.get('mcs'), c['mcid']) in _SPK: _SPC[(i + 1, c.get('mcs'), c['mcid'])].append(c)
             if k not in _POS: _POS[k] = (c['top'], c['x0'], c['size']); _ORD[k] = n_c
             ks_ = (i + 1, c.get('mcs'), c['mcid']); _TXS[ks_].append(c['text'])
-            if ks_ not in _POSS: _POSS[ks_] = (c['top'], c['x0'], c['size'])
+            if ks_ not in _POSS: _POSS[ks_] = readorder.Run()
+            _POSS[ks_].add(c)
         _CM.update(content_mcids_page); PA.close(); PB.close()
 out['text_pages_changed'] = tdiff; out['untagged_chars'] = untag; out['artifact_chars'] = art
 if REWRITES: out['ocr_text_rewritten'] = {'pages': rewritten_ok, 'words': sum(len(v) for v in REWRITES.values())}   # the only text changes allowed
@@ -250,22 +251,23 @@ def mapped(s):
     return s
 owner, objr_owner, stale, types, nested_links, seq = {}, {}, 0, collections.Counter(), 0, []
 owner_stm = {}                                     # (form objgen, MCID) → tag, for MCRs that point into a form XObject
-run_seq = []                                       # #166: every run the tree names, (page, stream, MCID), in tree order
+run_seq = {}                                       # #166: every run the tree names, (page, stream, MCID), in tree order →
+                                                   #   its block (readorder.block) and whether it stands in a table (#227)
 stm_page = {}                                      # (form objgen, MCID) → the page its /MCR … /Stm names (its /Pg, else its tag's page)
 root_kids = [str(k.get('/S')) for k in (st.K if isinstance(st.K, pikepdf.Array) else [st.K])]
-stack = [(k, st, None, False) for k in reversed(list(st.K) if isinstance(st.K, pikepdf.Array) else [st.K])]
+stack = [(k, st, None, False, (None, False)) for k in reversed(list(st.K) if isinstance(st.K, pikepdf.Array) else [st.K])]
 while stack:
-    n, par, pg, in_link = stack.pop()
-    if isinstance(n, int): owner[(pg, n)] = par.objgen; run_seq.append((pg, None, n)); continue
+    n, par, pg, in_link, blk = stack.pop()
+    if isinstance(n, int): owner[(pg, n)] = par.objgen; run_seq.setdefault((pg, None, n), blk); continue
     if not isinstance(n, pikepdf.Dictionary): continue
     t = str(n.get('/Type'))
     if t == '/MCR':
         if '/Stm' not in n:
             owner[(pidx[n.Pg.objgen] if '/Pg' in n else pg, int(n.MCID))] = par.objgen   # /Stm: numbered inside a form XObject
-            run_seq.append((pidx[n.Pg.objgen] if '/Pg' in n else pg, None, int(n.MCID)))
+            run_seq.setdefault((pidx[n.Pg.objgen] if '/Pg' in n else pg, None, int(n.MCID)), blk)
         else:
             owner_stm[(n.Stm.objgen, int(n.MCID))] = par.objgen; stm_page[(n.Stm.objgen, int(n.MCID))] = pidx.get(n.Pg.objgen) if '/Pg' in n else pg
-            run_seq.append((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, _skey(n.Stm), int(n.MCID)))   # #166: form runs too
+            run_seq.setdefault((pidx.get(n.Pg.objgen) if '/Pg' in n else pg, _skey(n.Stm), int(n.MCID)), blk)   # #166: form runs too
         continue
     if t == '/OBJR':
         if n.Obj.objgen in live: objr_owner[n.Obj.objgen] = par.objgen
@@ -275,9 +277,9 @@ while stack:
     if re.fullmatch(r'H[1-6]', s): seq.append((int(s[1]), pidx.get(n.Pg.objgen) if '/Pg' in n else pg))
     if s == 'Link' and in_link: nested_links += 1
     pg = pidx[n.Pg.objgen] if '/Pg' in n else pg
-    k = n.get('/K')
+    k = n.get('/K'); blk = (readorder.block(blk[0], s, n.objgen), blk[1] or s == 'Table')
     for kid in reversed(list(k) if isinstance(k, pikepdf.Array) else ([k] if k is not None else [])):
-        stack.append((kid, n, pg, in_link or s == 'Link'))
+        stack.append((kid, n, pg, in_link or s == 'Link', blk))
 mism = missing = 0
 for (pg, m), og in owner.items():
     arr = PT.get(int(pages[pg - 1].obj.get('/StructParents', -1)))
@@ -1302,10 +1304,10 @@ wc['tables_without_header'] = [{'page': _first_pg(n)} for n in W['Table'] if _ha
 placed = set()
 for n in (x for t in readorder.PLACED_ELSEWHERE for x in W[t]): _runs_s(n, acc=placed)   # by stream (review 04): a form run with a note's number stays
 seq = collections.defaultdict(list)
-for r in dict.fromkeys(run_seq):               # tag-tree order (3), page and form runs (#166), each run once
-    if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): seq[r[0]].append(_POSS[r])
-ro = readorder.page_jumps(seq)
-wc['reading_order'] = {'pages_checked': len(seq), 'flagged': ro, 'flagged_count': len(ro)}
+for r, (blk, tab) in run_seq.items():          # tag-tree order (3), page and form runs (#166), each run once
+    if r in _POSS and r not in placed and ''.join(_TXS[r]).strip(): _POSS[r].tag, _POSS[r].table = blk, tab; seq[r[0]].append(_POSS[r])
+ro = readorder.page_jumps(seq); ra = readorder.read_across(seq)   # read_across (#227): pages in columns read straight across them
+wc['reading_order'] = {'pages_checked': len(seq), 'flagged': ro, 'flagged_count': len(ro), 'read_across': ra}
 # 1.3.2 across the book: a section (or Div) read away from its printed place among its siblings (lib/readorder.py),
 #   in the result and in the original, so a person can tell what this run caused from what the book already had:
 #   state new (not out of place in the original), moved (out of place there too, but now read somewhere else) or original

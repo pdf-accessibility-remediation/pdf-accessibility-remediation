@@ -1555,7 +1555,7 @@ const WHAT = { retype: 'Text on the page', actual_text: 'Text on the page', role
                document: 'Document setting', tables: 'Table', ocr_words: 'OCR word', deferrals: 'What the AI left to a person',
                notes_for_reviewer: 'From', artifacts: 'Rule', flatten: 'Element', keep_lists: 'Element', merges: 'Merge',
                move_section: 'Section', move_to_document_start: 'Element', adopt_orphans: 'Pages' };
-const FINDING_WHAT = { away: 'Section', jump: 'Finding', late: 'Finding', figures: 'Finding' };
+const FINDING_WHAT = { away: 'Section', jump: 'Finding', across: 'Finding', late: 'Finding', figures: 'Finding' };
 // a figure the audit found drawn at a low resolution (issue #97): a person replaces it by hand, after the review
 const lowPpiWords = n => '<span class="flag">' + esc(n) + ' ppi: low resolution, likely to look blurry when printed or zoomed</span> ' +
   'A sharper copy of this image can be put in by hand after the review.';
@@ -1653,6 +1653,10 @@ function findingRows(it, row) {                        // a reading-order findin
   } else if (a.finding === 'jump') {
     row('What was found', 'In reading order, the text on this page jumps back up the same column ' + plural(a.jumps_up, 'time', 'times') + '. A screen reader may read lines or entries on this page out of order.');
     row('What you can do', 'The pipeline cannot change the order of text within a page. Look at the page, then mark this seen and say in a note what should happen, for example “fix the order of the contents entries in Acrobat.” the report checks this page again after the changes. ' + HANDFIX);
+  } else if (a.finding === 'across') {
+    row('What was found', 'On ' + esc(plural(a.count, 'page', 'pages')) + ' set in columns, the text is read across the columns: text of one column comes after text of the column to its right. A screen reader may mix the columns.');
+    row('Pages', 'PDF ' + a.pages.map(esc).join(', '));
+    row('What you can do', 'Changes made here cannot reorder the text within a page. Look at the pages, then mark this seen and say in a note what should happen, for example “put the columns in order in Acrobat.” The report checks these pages again after the changes. ' + HANDFIX);
   } else if (a.finding === 'figures') {
     if (c.count_moves == null) {
       row('What was found', 'The figure moves were not worked out for this run (' + esc(c.not_worked_out || 'no trial run') + '). The report lists the figures the executor moves.');
@@ -1768,9 +1772,9 @@ function moveRowsFor(v, c, mine, row) {
 // the findings, as the reviewer's current decisions leave them: a rejected rule or captions decision no longer takes care of its sections
 function roFindings() {
   const fl = RO.flagged || [], late = RO.late || [];
-  return { away: fl.filter(f => !settledBy(f)), hidden: fl.filter(settledBy), late: late.filter(x => !settledBy(x)), lateDone: late.filter(settledBy), jumps: RO.page_jumps || [] };
+  return { away: fl.filter(f => !settledBy(f)), hidden: fl.filter(settledBy), late: late.filter(x => !settledBy(x)), lateDone: late.filter(settledBy), jumps: RO.page_jumps || [], across: (RO.read_across || []).map(x => x.page).sort((x, y) => x - y) };
 }
-const roCount = F => F.away.length + F.jumps.length + (F.late.length ? 1 : 0) + (byId['reading_order:figures'] ? 1 : 0);
+const roCount = F => F.away.length + F.jumps.length + (F.across.length ? 1 : 0) + (F.late.length ? 1 : 0) + (byId['reading_order:figures'] ? 1 : 0);
 function renderOrder() {
   const box = document.getElementById('readingOrder'), open = (box.querySelector('details') || {}).open;
   const es = RO.entries || [], F = roFindings(), n = roCount(F);
@@ -1793,6 +1797,8 @@ function renderOrder() {
   if (F.jumps.length) li.push('On ' + plural(F.jumps.length, 'page', 'pages') + ', the text jumps back up the same column two or more times in reading order: ' +
     F.jumps.map(j => cardLink('reading_order:jump:' + j.page, 'PDF ' + j.page + ' (' + plural(j.jumps_up, 'time', 'times') + ')')).join(', ') +
     '. A screen reader may read the lines on ' + (F.jumps.length === 1 ? 'that page' : 'those pages') + ' out of order.');
+  if (F.across.length) li.push(plural(F.across.length, 'page in columns is', 'pages in columns are') + ' read across the columns: PDF ' + F.across.map(esc).join(', ') + '. ' +
+    cardLink('reading_order:across', tc('Go to the pages read across the columns')) + '.');
   const FIG = byId['reading_order:figures'];
   if (FIG) li.push(FIG.context.count_moves == null ? 'The figures the executor moves back to their page were not worked out for this run. ' + cardLink(FIG.id, 'Go to the Figures Moved card') + '.'
     : plural(FIG.context.count_moves, 'figure is', 'figures are') + ' read pages away from ' + (FIG.context.count_moves === 1 ? 'its' : 'their') +
@@ -1804,7 +1810,7 @@ function renderOrder() {
     (F.lateDone.length ? ' ' + plural(F.lateDone.length, 'more is', 'more are') + ' not counted, because the AI\'s decisions take care of ' + (F.lateDone.length === 1 ? 'it' : 'them') +
       ' (text its decoration rules remove, or captions it ties to their figures).' : ''));
   if (!RO.flat) h += li.length ? '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p>Nothing in the original\'s reading order needs a look.</p>';
-  if (RO.flat) h += '<p>This book\'s tags have no sections, so there is no section order to show. The report still checks every page for text that jumps back up a column (1.3.2).</p>' +
+  if (RO.flat) h += '<p>This book\'s tags have no sections, so there is no section order to show. The report still checks every page for text that jumps back up a column or is read across the columns (1.3.2).</p>' +
     (li.length ? '<ul class="ro-find">' + li.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '');
   else {
     const marks = moveItems.map((m, k) => {            // each move: the section it moves and where it lands, with who decided it

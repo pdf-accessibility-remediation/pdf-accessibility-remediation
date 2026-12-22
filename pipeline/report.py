@@ -618,6 +618,7 @@ def v_status(k):
             else 'fixed' if k in v_fixed else '')
 wc = ver.get('wcag')
 so = (wc or {}).get('section_order')              # sections read away from their printed place (verify.py, lib/readorder.py)
+ra = ((wc or {}).get('reading_order') or {}).get('read_across')   # pages in columns read straight across them; None: a run made before this check
 prd = log.get('page_readings') or []                    # apply.py: each page read by the AI, words paired and changed
 # #95: the pages read and paid for (page_reads_run.json, or the earlier record's), and the listed pages never read
 #      (an earlier record keeps each page without its text: there a page that finished ("stop") counts as read)
@@ -961,6 +962,8 @@ checks = [
      (pgs([x['page'] for x in wc['tables_without_header']]) or 'none without') if wc else 'not checked'),
     ('Reading order: no page jumps back up a column (1.3.2)', ok(wc is not None and not wc['reading_order']['flagged_count']),
      f'{wc["reading_order"]["flagged_count"]} of {wc["reading_order"]["pages_checked"]} pages flagged' if wc else 'not checked'),
+    ('Reading order: no page in columns is read across them (1.3.2)', ok(ra is not None and not ra),   # #227
+     f'{len(ra)} of {wc["reading_order"]["pages_checked"]} pages flagged' if ra is not None else 'not checked: run made before this check' if wc else 'not checked'),
     ('Reading order: no section moved away from its printed place by this run (1.3.2)', ok(so is not None and not so['new_count']),
      ('no sections to compare: the tag tree has none' if so['flat'] else
       f'{so["new_count"]} new' + (f' (of them {m} moved again)' if (m := sum(1 for x in so['flagged'] if x.get('state') == 'moved')) else '') + f' · {len(so["flagged"]) - so["new_count"]} already in the original, of {so["containers"]} sections and blocks') if so
@@ -1794,7 +1797,7 @@ if vw_afterefore or vw_after or v_ua or v_ua_fixed or (v_after and not v_ran(v_a
         for r in v_ua_fixed:
             L.append(line(f'- {r["id"]}: {r["why"]} ({r["failed"]} before → 0 after' + (f', {pgs(r["pages"])}' if r['pages'] else '') + '), fixed by this run', scope='pdfua'))
         L.append('')
-if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['reading_order']['flagged_count'] or (so and (so['flagged'] or so.get('late'))) or wc['title_generic']
+if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['reading_order']['flagged_count'] or ra or (so and (so['flagged'] or so.get('late'))) or wc['title_generic']
            or wc['links_generic'] or any(wc['headings'][k] for k in ('empty', 'long', 'repeated'))):
     n += 1; L += [f'### {n}. WCAG checks veraPDF does not make', '', 'Each item is something to look at, not a proven failure.', '']
     L += [line(f'- 1.1.1 {pg(x["page"])}: alt text "{x["alt"]}": {x["why"]}', key='wcag:1.1.1', pages=[x['page']]) for x in by_page(wc['alt_text']['examples'])]
@@ -1803,6 +1806,10 @@ if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['readi
         L.append(line(f'- 1.3.2 the reading order jumps back up the same column on {wc["reading_order"]["flagged_count"]} page{"" if wc["reading_order"]["flagged_count"] == 1 else "s"}. Listen through them with a screen reader '
                  '(or the PAC screen-reader preview): ' + ', '.join(f'{pg(x["page"])} ({x["jumps_up"]} jumps)' for x in by_page(wc['reading_order']['flagged'])),
                  key='wcag:1.3.2', pages=[x['page'] for x in wc['reading_order']['flagged']]))
+    if ra:
+        L.append(line(f'- 1.3.2 the text is read across the columns on {len(ra)} page{"" if len(ra) == 1 else "s"}: text of one column comes after text of the column to its right. '
+                 'Put the columns in order in Acrobat\'s Tags panel, first column first: ' + ', '.join(pg(x['page']) for x in by_page(ra)),
+                 key='wcag:1.3.2-across', pages=[x['page'] for x in ra]))
     def _away(x): return ('between ' + pg(x['prev']) + ' and ' + pg(x['next']) if x['prev'] is not None and x['next'] is not None
                           else 'after ' + pg(x['prev']) if x['prev'] is not None else 'before ' + pg(x['next']))
     late = (so or {}).get('late') or []

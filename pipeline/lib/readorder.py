@@ -9,6 +9,8 @@ it works on plain entries and on callables the caller passes, so each script kee
     readorder.section_move(root, groups, firsts, span, a, b, before)   # the move_section match (apply.py, review page)
     readorder.moves(wo)                            # a work order's section moves as a list (one object, or a list of them)
     readorder.page_jumps(seq)                      # pages whose text, in tag order, jumps back up a column (audit, verify)
+    readorder.read_across(seq)                     # pages in columns whose text is read straight across them (audit, verify)
+    readorder.across(blocks)                       # the same measure for one page's blocks (lib/colorder.py, intake)
 
 An entry is {id, parent, style, first, last, depth, text, skip}: one container, in tree order (a parent before its
 children). parent is the id of the nearest container above it (None at the top). first/last are its PDF pages (None
@@ -88,15 +90,135 @@ def out_of_order(entries):
                         'prev': before[-1]['last'] if before else None, 'next': after[0]['first'] if after else None})
     return sorted(out, key=lambda x: x['i'])
 
+# ---- the order inside a page (#227): text runs, the blocks they stand in, and the page's columns
+INLINE = {'Span', 'Link', 'Reference', 'Quote', 'Code', 'Em', 'Strong', 'Sub', 'Annot', 'Lbl', 'Ruby', 'RB', 'RT', 'RP', 'Warichu', 'WT', 'WP'}
+LISTS = {'L', 'TOC'}                     # a list is one block, with everything in it
+SIDE = 3                                 # two boxes stand beside each other when they overlap by no more than this across
+WIDE = 0.6                               # a block wider than this share of the text runs over the columns
+BODY = 40                                # a block with fewer characters is a label, a number or a heading, not column text
+ENTRIES = 5                              # so many short entries read after the column on their right are a page read across
+UPRIGHT, STEPS = 0.7, 20                # text is read across the page when at least this share of its letter steps go across
+
+def block(above, mapped, me):
+    """The block a tag's text belongs to, for a walk down the tree: (id, type). above is the parent's block (None at the
+    top), me the tag's own id. A tag inside a line, and everything in a list, belongs to the block around it."""
+    return above if above and (mapped in INLINE or above[1] in LISTS) and mapped != 'Table' else (me, mapped)
+
+class Run:
+    """One marked text run: its first character (top, x0, size), the box and the number of its characters, and how many of
+    its letter steps go across or down the page. tag is the block it belongs to and table says it stands in a table; the caller sets both."""
+    __slots__ = ('top', 'x0', 'size', 'box', 'n', 'across', 'down', 'last', 'tag', 'table')
+    def __init__(self):
+        self.top = self.x0 = self.size = self.box = self.last = self.tag = None; self.n = self.across = self.down = 0; self.table = False
+    def add(self, c):
+        x0, top, x1, bottom = c['x0'], c['top'], c['x1'], c['bottom']; b = self.box
+        if b is None: self.top, self.x0, self.size, self.box = top, x0, c['size'], [x0, top, x1, bottom]
+        elif c['text'].strip(): b[0], b[1], b[2], b[3] = min(b[0], x0), min(b[1], top), max(b[2], x1), max(b[3], bottom)
+        if not c['text'].strip(): return
+        self.n += 1
+        if self.last:
+            dx, dy = abs(x0 - self.last[0]), abs(top - self.last[1])
+            if max(dx, dy) >= 0.5:
+                if dx > dy: self.across += 1
+                else: self.down += 1
+        self.last = (x0, top)
+
+def of_chars(chars):
+    """The Run of these characters."""
+    r = Run()
+    for c in chars: r.add(c)
+    return r
+
+class Block:
+    """A block of a page: its box [x0, top, x1, bottom] and its number of characters."""
+    __slots__ = ('box', 'n')
+    def __init__(self, box, n): self.box, self.n = list(box), n
+
+def _up(a, b): return b.top < a.top - 2 * max(a.size, 6)         # run b starts more than two lines above run a
+
+def blocks(runs):
+    """(Blocks, the block of each run) of one page's runs, in tag order. A tag that runs on from the foot of one column to
+    the top of the next is a block in each: the step goes up to a place right of all it has read in this column."""
+    out, at, cur, last = [], [], {}, {}
+    for r in runs:
+        b, x = cur.get(r.tag), r.box
+        if b is None or (_up(last[r.tag], r) and x[0] >= b.box[2] - SIDE): b = cur[r.tag] = Block(x, 0); out.append(b)
+        b.n += r.n; b.box = [min(b.box[0], x[0]), min(b.box[1], x[1]), max(b.box[2], x[2]), max(b.box[3], x[3])]
+        last[r.tag] = r; at.append(b)
+    return out, at
+
+def beside(a, b):
+    """Block a stands left of block b, at the same height."""
+    a, b = a.box, b.box
+    return a[2] <= b[0] + SIDE and min(a[3], b[3]) - max(a[1], b[1]) > min(20, .5 * min(a[3] - a[1], b[3] - b[1]))
+
+def _over(a, b):
+    """The blocks a and b stand above each other: they share more than half of the narrower one's width."""
+    a, b = a.box, b.box
+    return min(a[2], b[2]) - max(a[0], b[0]) > .5 * min(a[2] - a[0], b[2] - b[0])
+
+def columns(bs):
+    """(the blocks of column text, the blocks over the full width) of a page in columns, or None: column blocks stand beside
+    each other and hold at least half of the page's text. A short block (a caption's number, a heading) doesn't count."""
+    body = [b for b in bs if b.n >= BODY]
+    if len(body) < 3: return None
+    limit = WIDE * (max(b.box[2] for b in body) - min(b.box[0] for b in body))
+    narrow = [b for b in body if b.box[2] - b.box[0] <= limit]; wide = [b for b in body if b.box[2] - b.box[0] > limit]
+    if sum(b.n for b in narrow) * 2 < sum(b.n for b in body) or not any(beside(a, b) for a in narrow for b in narrow): return None
+    return narrow, wide
+
+def across(bs):
+    """How far a page in columns, its blocks in reading order, is read across them: (late, back), or None when the page has
+    no columns. late: the column blocks read after one that stands right of them, a caption alone in its column left out; on a
+    page of short entries (an index, a glossary) those entries, from ENTRIES up. back: the steps from a column to one left of
+    it, with no full-width block between."""
+    cols = columns(bs)
+    if cols is None: return None
+    narrow, wide = cols; mid = lambda b: (b.box[1] + b.box[3]) / 2
+    after = lambda xs: [b for i, b in enumerate(xs) if any(beside(b, a) for a in xs[:i])]
+    tall = max(b.box[3] for b in narrow) - min(b.box[1] for b in narrow)
+    late = sum(1 for b in after(narrow) if b.box[3] - b.box[1] >= tall / 4 or any(c is not b and _over(b, c) for c in narrow))
+    if not late:
+        limit = max(b.box[2] - b.box[0] for b in narrow)
+        late = len(after([b for b in bs if b.n >= 4 and b.box[2] - b.box[0] <= limit])); late = late if late >= ENTRIES else 0
+    back = 0
+    for a, b in zip(narrow, narrow[1:]):
+        if b.box[2] > a.box[0] + SIDE: continue
+        lo, hi = sorted((mid(a), mid(b)))
+        back += not any(lo < mid(w) < hi for w in wide)
+    return late, back
+
+def turned(across_, down):
+    """The text runs down or up the page, not across it (a page printed sideways, vertical Chinese or Japanese)."""
+    return across_ + down >= STEPS and across_ < UPRIGHT * (across_ + down)
+
 def page_jumps(seq):
-    """seq: {page: [(top, x0, size) of each tagged text run's first character, in tag-tree order]}, leaving out runs in
-    PLACED_ELSEWHERE tags. A jump is a run that starts more than two lines above the previous one (twice its size, at
-    least 6 pt) in the same column (within 72 pt across). Pages with 2+ jumps: [{page, jumps_up, runs}], most jumps first."""
+    """seq: {page: [Run of each tagged text run, in tag-tree order]}, leaving out runs in PLACED_ELSEWHERE tags. A jump is
+    a run that starts more than two lines above the previous one (twice its size, at least 6 pt) in the same column: within
+    72 pt across, in the same block or in two blocks that stand above each other. The step from the foot of a column to the top
+    of the next is no jump. Pages with 2+ jumps: [{page, jumps_up, runs}], most jumps first."""
     ro = []
     for p, s in sorted(seq.items()):
-        up = sum(1 for (t0, x0, z0), (t1, x1, z1) in zip(s, s[1:]) if t1 < t0 - 2 * max(z0, 6) and abs(x1 - x0) < 72)
+        up, at = 0, blocks(s)[1]
+        for a, b, p_, q in zip(s, s[1:], at, at[1:]):
+            if not _up(a, b) or abs(b.x0 - a.x0) >= 72: continue
+            if p_ is not q:
+                if a.tag == b.tag or not _over(p_, q): continue    # the same tag, on in its next column; or another column
+            up += 1
         if up >= 2: ro.append({'page': p, 'jumps_up': up, 'runs': len(s)})
     return sorted(ro, key=lambda x: -x['jumps_up'])
+
+def read_across(seq):
+    """seq as for page_jumps. The pages in columns that are read across them: a block of one column comes after a block that
+    stands right of it. Tables are left out, and pages whose text runs sideways or down. [{page, blocks}]: how many blocks
+    come late, most first."""
+    out = []
+    for p, s in sorted(seq.items()):
+        s = [r for r in s if not r.table]
+        if turned(sum(r.across for r in s), sum(r.down for r in s)): continue
+        got = across(blocks(s)[0])
+        if got and got[0]: out.append({'page': p, 'blocks': got[0]})
+    return sorted(out, key=lambda x: -x['blocks'])
 
 LATE_PAGES = 5            # read_late: how many pages past its own a small entry may be read before it is listed
 def read_late(entries, flagged=None, small=2, n=LATE_PAGES):
