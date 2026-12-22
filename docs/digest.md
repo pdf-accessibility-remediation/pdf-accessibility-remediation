@@ -6,7 +6,7 @@ nav_order: 8
 
 # What the audit tells the AI
 
-This page explains the evidence `audit.py` adds to the digest about tables, headings, lists, notes and captions (#227), and what it does when a book has more of them than the digest can show.
+This page explains the evidence `audit.py` adds to the digest about tables, headings, lists, notes, captions, running heads and page numbers (#227), and what it does when a book has more of them than the digest can show.
 
 The digest is the only thing the AI reads about a book, apart from the images. Anything missing from it can't be decided. Every field below is written only when there is something to say, so a book without it keeps the digest it had.
 
@@ -42,6 +42,26 @@ On a scan, every OCR word is tagged separately, and the auto-tagger often tags t
 - Not marked at all: a label alone ("Chapter 7"), a line printed larger or lower than the running heads around it, a line larger than the book's text, and the same words on pages far apart ("Notes" at the end of each chapter).
 
 A marked heading stays in `headings`. Nothing is hidden or retyped because of a mark.
+
+`repeated_lines` lists the running heads themselves. On a scan it used to list single OCR words, which no rule could use. Now `lib/edgelines.py` lists whole printed lines from the top and bottom of the page, inside the area a hiding rule reaches (other books keep the list they had, and no `repeated_lines_format`):
+
+- `line` is the head without its page number, and `example` is one line as printed. `spellings` gives the forms OCR misread. They count as the same head when at most one letter in ten differs, and never when the line has fewer than ten letters.
+- A head needs three nearby pages (within 16 pages of each other), or five when no page number stands on its line. A page number on a line of its own above or below the head is stepped over.
+- `pages` gives the PDF pages a rule may use, in ranges. A range is split wherever the same words are the section's own title.
+- `title_on` gives those title pages. There the line has no page number although the head usually has one, and it is also larger or in other capitals.
+- `unclear` gives the pages where the line may be the title: one of those signs alone, another height when no page number stands on it, the first page of a head that never has a page number, the same words twice on a page, or a line tagged as a heading that isn't marked `likely`. They are left out of `pages` too, so a rule made from `pages` leaves the line for a person.
+- `orphan` counts the lines that no tag owns.
+
+## Page numbers in the tags
+
+`page_number_lines` lists the lines that hold only a number, at the top or bottom of the page, and that a screen reader still reads (`lib/edgelines.py`). The AI used to see them only by chance, in the samples of the page text, so many books kept all their page numbers in the reading.
+
+- `sequences`: numbers that rise with the pages, on at least three pages, with their position, PDF page ranges, count and a pattern for a hiding rule. The ranges are split around every other number the pattern would hide, such as a chapter number in the same place. Roman numbers are matched in capitals and small letters.
+- `chapter_numbers`: likely chapter or section numbers. They are not to be hidden.
+- `unclear`: numbers that could be either. Some are page numbers.
+- Left out: a number inside a note, a table or a contents list, a number far from the usual height, and numbers at the foot that start where the text starts, which may be note numbers. A number inside an ordinary list joins a sequence but never starts one, because the auto-tagger puts some page numbers in lists.
+
+Both lists only inform. A page number or a running head is hidden only by a rule in the work order, which a person approves.
 
 ## Printed tables on scanned books
 

@@ -1,0 +1,214 @@
+"""#227 (169d Gaps 1 and 2, 171r conditions 1-11): what the digest tells about the page numbers and running heads still in the tags
+(lib/edgelines.py). A hiding rule takes every line its pattern fits on its pages, so each range the digest gives must hold page
+numbers or running heads only: chapter numbers, note numbers and a section's own title stay out of it and stay readable. The
+made-up books go through audit.py, and the rules the digest suggests through apply.py. No book content.
+
+    python -m pytest tests/test_edge_lines.py -q
+"""
+import json, os, re, subprocess, sys
+import pdfplumber, pikepdf
+PIPE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, PIPE)
+from lib import bandlines, edgelines, pagenums  # noqa: E402
+from test_band_rules import apply, book  # noqa: E402
+
+
+def body(i): return [(f'Body text number {w} of the page {chr(97 + i % 26)} here.', 72, y) for w, y in (('one', 600), ('two', 500), ('three', 400), ('four', 300))]
+
+
+def made(tmp_path, pages, types=None, scan=False, name='book'):
+    """pages: [[(text, x, y from the bottom)]], each line in its own tag: P, or types[(page, place on the page)]."""
+    src = book(str(tmp_path / f'{name}.src.pdf'), [[(j, t, x, y, None) for j, (t, x, y) in enumerate(rs)] for rs in pages],
+               [(kind, i + 1, [j]) if isinstance(kind := (types or {}).get((i + 1, j), 'P'), str) else kind(i + 1, j) for i, rs in enumerate(pages) for j in range(len(rs))])
+    if scan:
+        with pikepdf.open(src, allow_overwriting_input=True) as p: p.docinfo['/Producer'] = 'Made-up OCR'; p.save(src, deterministic_id=True)
+    return src
+
+
+def digest(tmp_path, src, name='audit'):
+    A = tmp_path / name
+    r = subprocess.run([sys.executable, os.path.join(PIPE, 'audit.py'), src, str(A)], capture_output=True, text=True, env={**os.environ, 'VERAPDF': 'off'}, cwd=PIPE)
+    assert r.returncode == 0, r.stderr[-900:]
+    return json.load(open(A / 'digest.json', encoding='utf-8'))
+
+
+def rules_for(d):
+    """The rules the digest's note asks for: one per range, for the page numbers and for the running heads."""
+    out = [{'label': 'page numbers', 'type': 'Pagination', 'subtype': 'Footer', 'band': s['position'], 'pages': r, 'regex': s['pattern']}
+           for s in (d.get('page_number_lines') or {}).get('sequences', []) for r in s['pages']]
+    if 'repeated_lines_format' in d:
+        out += [{'label': h['line'], 'type': 'Pagination', 'subtype': 'Header', 'band': h['position'], 'pages': r,
+                 'regex': r'(\S{1,6} )?(' + '|'.join(re.escape(t) for t in (h['line'], *h.get('spellings', []))) + r')( \S{1,6})?'} for h in d['repeated_lines'] for r in h['pages']]
+    return out
+
+
+def left(tmp_path, src, rules, monkeypatch):
+    """{page: the lines at its edges that are still read}, after the rules."""
+    log, out = apply(tmp_path, src, rules, monkeypatch); assert not log['failed']; got = {}
+    with pdfplumber.open(out) as p:
+        for n, pg in enumerate(p.pages, 1):
+            rows = {}
+            for c in pg.chars:
+                if c.get('tag') != 'Artifact': rows.setdefault(round(c['top']), []).append(c)
+            ts = [''.join(c['text'] for c in sorted(r, key=lambda c: c['x0'])).strip() for _t, r in sorted(rows.items())]
+            got[n] = [t for t in ts if not t.startswith('Body')]
+    return got
+
+
+# ---- page numbers (Gap 1)
+def test_a_chapter_number_among_the_page_numbers_splits_the_range_and_stays_readable(tmp_path, monkeypatch):
+    for band, y in (('bottom', 40), ('top', 745)):
+        src = made(tmp_path, [body(i) + [('3' if i == 4 else str(11 + i), 300, y)] for i in range(10)], name=band)
+        d = digest(tmp_path, src, 'a_' + band); s, = d['page_number_lines']['sequences']
+        assert (s['position'], s['numerals'], s['count'], s['pages']) == (band, 'arabic', 9, [[1, 4], [6, 10]])
+        assert d['page_number_lines']['unclear'] == [[5, '3', band]] and 'page_number_lines_format' in d
+        assert left(tmp_path, src, rules_for(d), monkeypatch) == {n: ['3'] if n == 5 else [] for n in range(1, 11)}
+
+
+def test_note_numbers_at_the_foot_are_no_sequence(tmp_path):
+    pages = [body(i) + [(str(i + 1), 72, 40)] for i in range(5)]
+    d = digest(tmp_path, made(tmp_path, pages, name='plain'), 'a1')
+    assert d['page_number_lines'] == {'unclear': [[i + 1, str(i + 1), 'bottom'] for i in range(5)]}
+    d = digest(tmp_path, made(tmp_path, pages, {(i + 1, 4): 'Note' for i in range(5)}, name='notes'), 'a2')
+    assert 'page_number_lines' not in d and 'page_number_lines_format' not in d             # a number in a Note tag is a note's: not even unclear
+
+
+def test_a_note_number_in_a_note_tag_still_splits_a_range(tmp_path, monkeypatch):
+    src = made(tmp_path, [body(i) + [('7' if i == 3 else str(11 + i), 300, 40)] for i in range(8)], {(4, 4): 'Note'})
+    d = digest(tmp_path, src); s, = d['page_number_lines']['sequences']
+    assert s['pages'] == [[1, 3], [5, 8]] and 'unclear' not in d['page_number_lines']
+    assert left(tmp_path, src, rules_for(d), monkeypatch)[4] == ['7']
+
+
+def test_chapter_numbers_are_named_and_a_lone_number_is_only_unclear(tmp_path):
+    chapters = {3: '1', 8: '2', 13: '3', 18: '4'}
+    src = made(tmp_path, [[(chapters.get(i + 1, 'Some other words'), 300, 745)] + body(i) + ([('xii', 300, 40)] if i == 0 else []) for i in range(20)])
+    d = digest(tmp_path, src)['page_number_lines']
+    assert d['chapter_numbers'] == [[p, t, 'top'] for p, t in chapters.items()] and d['unclear'] == [[1, 'xii', 'bottom']] and 'sequences' not in d
+
+
+def test_roman_page_numbers_take_both_cases(tmp_path, monkeypatch):
+    src = made(tmp_path, [body(i) + [(t, 300, 40)] for i, t in enumerate(('v', 'vi', 'VII', 'viii', 'IX'))])
+    d = digest(tmp_path, src); s, = d['page_number_lines']['sequences']
+    assert (s['numerals'], s['count'], s['pages']) == ('roman', 5, [[1, 5]])
+    assert not any(left(tmp_path, src, rules_for(d), monkeypatch).values())
+
+
+def test_a_book_with_nothing_to_tell_keeps_its_digest_fields(tmp_path):
+    d = digest(tmp_path, made(tmp_path, [[('The Old Town 12', 72, 745)] + body(i) for i in range(6)]))
+    assert not [k for k in d if k.startswith('page_number_lines') or k == 'repeated_lines_format']
+    assert d['repeated_lines'][0].keys() == {'pattern', 'position', 'count', 'pages', 'example', 'tagged', 'orphan'}       # not a scan: as before
+
+
+# lines made by hand: what a book of one size and one font can't show
+def ln(page, text, where='top', at=40, size=10, row=0, rows=6, indent=200, inside=(), orphan=False):
+    return {**bandlines.line([{'text': c, 'size': size} for c in text], text, page, at), 'where': where, 'row': row, 'rows': rows, 'number': pagenums.number(text),
+            'in': set(inside), 'orphan': orphan, 'indent': indent}
+
+
+def test_a_number_in_a_list_joins_a_sequence_but_makes_none():
+    own = [ln(p, str(p + 10)) for p in (1, 2, 3, 5)]
+    s, = edgelines.page_numbers([*own, ln(4, '14', inside={'L', 'LI'})])['sequences']; assert (s['count'], s['pages']) == (5, [[1, 5]])
+    assert 'sequences' not in edgelines.page_numbers([ln(p, str(p + 10), inside={'L', 'LI'}) for p in range(1, 6)])
+    s, = edgelines.page_numbers([*own, ln(4, '14', inside={'Table', 'TD'})])['sequences']; assert s['pages'] == [[1, 3], [5, 5]]
+
+
+def test_a_number_at_another_height_is_not_the_page_number():
+    d = edgelines.page_numbers([ln(p, str(p + 10), at=90 if p == 3 else 40) for p in range(1, 7)])
+    assert d['sequences'][0]['pages'] == [[1, 2], [4, 6]] and d['unclear'] == [[3, '13', 'top']]
+
+
+def test_numbers_that_only_start_with_the_text_on_one_side_are_page_numbers():
+    outer = [ln(p, str(p + 10), 'bottom', indent=0 if p % 2 == 0 else 300) for p in range(1, 9)]              # left pages: at the left edge
+    assert edgelines.page_numbers(outer)['sequences'][0]['count'] == 8
+    assert 'sequences' not in edgelines.page_numbers([dict(x, indent=0) for x in outer])
+
+
+def test_two_sequences_never_share_a_page():
+    a, b = [ln(p, str(p + 10)) for p in range(1, 9) if p != 4], [ln(p, str(p + 90)) for p in range(9, 15)]
+    d = edgelines.page_numbers([*a, *b, ln(4, '200')]); got = [r for s in d['sequences'] for r in s['pages']]
+    assert got == [[1, 3], [5, 8], [9, 14]] and d['unclear'] == [[4, '200', 'top']]
+
+
+# ---- running heads on a scan (Gap 2)
+def test_whole_heads_on_a_scan_and_a_title_with_no_evidence_stays_out(tmp_path, monkeypatch):
+    src = made(tmp_path, [[('Bibliography', 250, 745)] + body(i) + [(str(11 + i), 300, 40)] for i in range(8)], scan=True)
+    d = digest(tmp_path, src); h, = d['repeated_lines']
+    assert (h['line'], h['pages'], h['unclear']) == ('Bibliography', [[2, 8]], [1]) and 'title_on' not in h and 'repeated_lines_format' in d
+    assert left(tmp_path, src, rules_for(d), monkeypatch) == {1: ['Bibliography'], **{n: [] for n in range(2, 9)}}
+
+
+def test_a_title_in_the_middle_of_its_heads_splits_the_range_and_stays_readable(tmp_path, monkeypatch):
+    texts = [f'The Old Town of the Hills {i + 11}' for i in range(9)]; texts[4] = 'THE OLD TOWN OF THE HILLS'
+    src = made(tmp_path, [[(t, 200, 745)] + body(i) for i, t in enumerate(texts)], scan=True)
+    d = digest(tmp_path, src); h, = d['repeated_lines']
+    assert (h['title_on'], h['pages'], h['count']) == ([5], [[1, 4], [6, 9]], 8)
+    assert left(tmp_path, src, rules_for(d), monkeypatch) == {n: [texts[4]] if n == 5 else [] for n in range(1, 10)}
+
+
+def test_a_head_is_found_past_a_page_number_on_its_own_line_at_the_top_and_the_foot(tmp_path):
+    for y1, y2, band in ((760, 740, 'top'), (25, 45, 'bottom')):
+        d = digest(tmp_path, made(tmp_path, [body(i) + [(str(11 + i), 300, y1), ('The Old Town', 250, y2)] for i in range(6)], scan=True, name=band), 'a_' + band)
+        assert [(h['line'], h['position'], h['count']) for h in d['repeated_lines']] == [('The Old Town', band, 5)]        # 1: may be the title
+
+
+def test_the_audits_own_running_head_marks_are_followed(tmp_path):
+    src = made(tmp_path, [[(f'The Old Town of the Hills {i + 11}', 200, 745)] + body(i) for i in range(9)], {(1, 0): 'H2', (5, 0): 'H2'}, scan=True)
+    d = digest(tmp_path, src); h, = d['repeated_lines']
+    assert {x['page']: x.get('running_head') for x in d['headings']} == {1: 'unclear', 5: 'likely'}
+    assert (h['pages'], h['unclear']) == ([[2, 9]], [1])
+
+
+def test_a_heading_with_the_heads_words_is_left_out_unless_marked_a_running_head():
+    xs = [ln(p, f'The Old Town {p + 10}') for p in range(1, 8)]
+    said = lambda mark: edgelines.heads(xs, [(4, 'The Old Town', mark)])[0]
+    assert said(None)['unclear'] == [4] and said(None)['pages'] == [[1, 3], [5, 7]]
+    assert said('unclear')['unclear'] == [4] and 'unclear' not in said('likely')
+    notes = [ln(p, f'Notes to Pages {3 * p}-{3 * p + 2} {p + 60}') for p in range(1, 8)]                       # no two alike: runheads marks none of them
+    said = lambda mark: edgelines.heads(notes, [(4, notes[3]['text'], mark)])[0]
+    assert (said(None)['count'], said(None)['pages']) == (7, [[1, 7]]) and said('unclear')['unclear'] == [4]
+    h, = edgelines.heads([*notes, ln(8, 'Notes to Pages', size=14)], [(8, 'Notes to Pages', None)]); assert h['title_on'] == [8]
+
+
+def test_ocr_spellings_are_one_head_before_its_pages_are_counted():
+    texts = {1: 'The Old Town of the Hills 11', 2: 'The Old Town of the Hills 12', 21: 'The Old Tovn of the Hills 31', 40: 'The Old Town of thc Hills 50', 60: 'The Old Town of the Hills 70'}
+    h, = edgelines.heads([ln(p, f'The Old Town of the Hills {p + 10}') for p in (3, 4)] + [ln(p, t) for p, t in texts.items()])
+    assert h['count'] == 7 and 'The Old Tovn of the Hills' in h['spellings'] and h['pages'] == [[1, 4], [21, 21], [40, 40], [60, 60]]
+    short = edgelines.heads([ln(p, ('Notes' if p % 2 else 'Votes') + f' {p + 10}') for p in range(1, 9)])
+    assert {x['line'] for x in short} == {'Notes', 'Votes'}                               # five letters: another word as likely as a slip
+
+
+def test_title_signs_need_two_and_larger_type_counts():
+    xs = [ln(p, f'The Old Town {p + 10}') for p in range(1, 7)]; h = lambda x: edgelines.heads([*xs, x])[0]
+    assert h(ln(7, 'The Old Town', size=14))['title_on'] == [7]
+    assert h(ln(7, 'The Old Town'))['unclear'] == [7]                                    # its number may only be lost to OCR
+    assert h(ln(7, 'The Old Town 17', size=14))['unclear'] == [7]
+
+
+def test_the_same_words_on_another_line_of_a_page_leave_it_out():
+    """A rule takes both lines, and the lower one may be the title under its running head."""
+    xs = [ln(p, f'The Old Town {p + 10}') for p in range(1, 8)]
+    h, = edgelines.heads([*xs, ln(4, 'The Old Town', at=66, row=1)]); assert h['unclear'] == [4]
+
+
+def test_heads_with_no_page_number_need_more_pages():
+    assert edgelines.heads([ln(p, 'Photograph by the author') for p in range(1, 5)]) == []
+    assert edgelines.heads([ln(p, 'Photograph by the author') for p in range(1, 7)])[0]['unclear'] == [1]
+    assert edgelines.heads([ln(p, 'Photograph by the author') for p in (1, 40, 80, 120, 160, 200)]) == []       # far from each other
+
+
+def test_the_first_page_of_each_run_of_bare_heads_is_unclear():
+    h, = edgelines.heads([ln(p, 'The Old Town') for p in (*range(1, 8), *range(40, 48))])
+    assert h['unclear'] == [1, 40] and h['pages'] == [[2, 7], [41, 47]]
+
+
+def test_figures_that_belong_to_the_head_stay_in_it():
+    years = edgelines.heads([ln(p, f'The Old Town, 1873 {p + 10}') for p in range(1, 8)] + [ln(8, 'The Old Town, 1873-18'), ln(9, 'The Old Town, 187S 19'), ln(10, 'The Old Town, 1873 2O')])
+    assert [(h['line'], h['count']) for h in years] == [('The Old Town, 1873', 10)]
+    assert edgelines.heads([ln(p, 'The Old Town, Volume V') for p in range(1, 9)])[0]['line'] == 'The Old Town, Volume V'      # no page is numbered in step with it
+    two = edgelines.heads([ln(p, f'The Old Town, {1873 if p < 6 else 1874} {p + 10}') for p in range(1, 11)])
+    assert sorted(h['line'] for h in two) == ['The Old Town, 1873', 'The Old Town, 1874']
+
+
+def test_heads_no_tag_owns_are_told_and_counted():
+    h, = edgelines.heads([ln(p, f'The Old Town {p + 10}', orphan=p > 5) for p in range(1, 8)]); assert (h['count'], h['orphan']) == (7, 2)

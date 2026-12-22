@@ -25,7 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import vera
 from lib import plumb_fix, listrule, gaptext, support, plpages, readorder, scripts, ocrwords, tablegrid, pagereads, langcands, cjkocr, keptscans, langboxes, lowres, tagfix, tablecells, glyphtext  # plumb_fix first: it patches pdfplumber
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import pagefig  # #223 A2: the one test of whether a page with no tags is a drawing
-from lib import captions, digestcover, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, back matter; on scans: running heads, tables, photographs
+from lib import captions, digestcover, edgelines, hanreading, runheads, scanpics, scantables  # #227: whole captions, what a long list leaves out, page numbers, back matter; on scans: running heads, tables, photographs
 from lib import tablereview, textpages  # #227: what a person may approve beside the page: a table read from a scan, a page picture that is only text
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 from PIL import Image
@@ -528,6 +528,14 @@ if is_scan:
     marks_ = runheads.mark(headings, tops_)
     for h in headings:
         if h['obj'] in marks_: h['running_head'] = marks_[h['obj']]
+# what stands at the top and bottom of the pages, by whole printed line (#227; lib/edgelines.py): page numbers a reader still hears, and on a scan
+# its running heads, whose words OCR draws one by one. Told to the AI, never hidden because of it
+types_ = {}                                                # tag -> the standard types from it up to the root (a parent comes before its kids)
+for e in elems: types_[e['el'].objgen] = [mapped(e['style']), *(types_[e['par'].objgen] if e['par'] is not None else ())]
+over_ = {pm: types_[e['el'].objgen] for e in elems for pm in e['mcids']}
+edge_lines = [x for n, p in enumerate(PL.pages, 1) for x in edgelines.page_lines(p.chars, n, p.vis, lambda sk, m: over_.get((n, sk, m)))]
+page_number_lines = edgelines.page_numbers(edge_lines)
+if is_scan: repeated = edgelines.heads(edge_lines, [(h['page'], h['text'], h.get('running_head')) for h in headings])
 # Note tags that hold nothing (#227): a book can carry a Note tag a reader hears nothing from, while its notes are plain paragraphs
 notes_ = [e for e in elems if mapped(e['style']) == 'Note']; empty_notes = [e for e in notes_ if not page_span(e) and not raw_text(e).strip()]
 if is_scan:
@@ -766,6 +774,8 @@ digest = {
                           'and objs (the tags it failed on, up to 20). A figure in objs with image_is_whole_page has no image of its '
                           'own: its crop is the whole page; find the drawing on it',
     'pdfua_check': pdfua_check,
+    **({'page_number_lines_format': edgelines.NUMBERS_FORMAT, 'page_number_lines': page_number_lines} if page_number_lines else {}),
+    **({'repeated_lines_format': edgelines.HEADS_FORMAT} if is_scan and repeated else {}),
     'repeated_lines': sorted(repeated, key=lambda r: -r['count'])[:25],
     'page_map_format': 'page|printed label|first tagged line',
     'page_map': page_map,
