@@ -197,7 +197,7 @@ def test_a_part_changed_between_a_review_stop_and_its_resume_is_refused(made):
     RP.resume(b.R, b.A, b.src, b.src)                                             # a stop made before scopes were recorded goes on
 
 
-@pytest.mark.parametrize('then, now, spoken', [(WHOLE, [LINE], ['nā', 'ʻāina']), ([LINE], WHOLE, ['nā', 'nā', 'ʻāina', 'ʻāina', 'nā']), ([LINE], [LATE], ['ʻāina', 'nā'])],
+@pytest.mark.parametrize('then, now, spoken', [(WHOLE, [LINE], ['nā', 'ʻāina']), ([LINE], WHOLE, ['nā', 'nā', 'ʻāina', 'ʻāina ', 'nā']), ([LINE], [LATE], ['ʻāina ', 'nā'])],      # side by side: a space between (#224)
                          ids=['whole to passage', 'passage to whole', 'another passage'])
 def test_the_pdf_holds_the_marks_of_todays_words_only(made, tmp_path, then, now, spoken):
     b = made(then); listing(b.A, now); b.use('compare'); src = P.hawaiian_pdf(str(tmp_path / 'p.pdf'), False, W.drawn()); wo, out = tmp_path / 'wo.json', tmp_path / 'out.pdf'
@@ -219,7 +219,7 @@ def test_a_whole_run_of_the_pipeline(tmp_path, monkeypatch):
     rec['saved_steps'] = RP.seal(rec, A); RP.export(rec, tmp_path / 'reply.txt')
     (tmp_path / 'witness').mkdir(); (tmp_path / 'witness/sitecustomize.py').write_text(T.WITNESS); book = (tmp_path, src, A, [])
     r = T.run(book, tmp_path / 'same', REPLY=tmp_path / 'reply.txt'); assert r.returncode == 0, r.stdout + r.stderr
-    assert P.spans(next((tmp_path / 'same').glob('*remediated.pdf'))) == ['nā', 'nā', 'ʻāina', 'ʻāina', 'nā']
+    assert P.spans(next((tmp_path / 'same').glob('*remediated.pdf'))) == ['nā', 'nā', 'ʻāina', 'ʻāina ', 'nā']
     today['pages'] = [{**then, 'passages': [LINE]}]; dump(A / 'page_reads.json', today)
     r = T.run(book, tmp_path / 'stop', REPLY=tmp_path / 'reply.txt'); assert r.returncode and 'PDF 1: the reading was for the whole page and is now for 1 passage' in r.stdout + r.stderr
     assert not (tmp_path / 'stop/workorder.json').exists() and not list((tmp_path / 'stop').glob('*remediated.pdf'))

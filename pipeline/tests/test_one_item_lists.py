@@ -98,6 +98,7 @@ DONE = {
     'a figure': (one('as', 'the river rose', T('Figure', 'x', Alt='A river')), 'Div(P Figure)'),
     'a list on the next page': (one('as', 'the river rose', T('P', 'and fell.'), real(), lbody={'page': 2}), f'Div(P P {REAL})'),
     'a letter whose period stands in the text': (one('J', '. Smith came to the river.'), 'P'),          # an initial
+    'a decimal split at its point': (one('0', '.5 cm of rain fell.'), 'P'),
 }
 LEFT = {
     'text after a list': (one('as', 'the river rose', real(), 'and fell.'), 'text follows a block'),
@@ -115,6 +116,11 @@ LEFT = {
     'a list right inside a list': (T('L', T('LI', T('Lbl', '1.'), T('LBody', 'An item.')), one('as', 'the river rose', real())), "a group of tags can't stand in its parent tag (L)"),
     'a number whose period stands in the text': (one('3', '. Turn the page over.'), 'the label is a number or letter whose period stands in the text'),
     'a letter, period in the text, a list inside': (one('b', '. Turn the page.', real()), 'the label is a number or letter whose period stands in the text'),
+    'a link in a span that holds a paragraph': (one('as', 'the river rose ', T('Span', T('Link', T('P', 'see the map')))), 'a link or another inline tag holds a block'),
+    'a number, its text opens with a digit': (one('3', '. 8 boats came.'), 'the label is a number or letter whose period stands in the text'),
+    'a number, its text opens with a quotation mark': (one('3', '. "Turn" is the word.'), 'the label is a number or letter whose period stands in the text'),
+    'a number, its text opens with a parenthesis': (one('3', '. \\(Turn\\) the page.'), 'the label is a number or letter whose period stands in the text'),
+    'a number, its text opens with a blank line to fill in': (one('3', '. ____, the river.'), 'the label is a number or letter whose period stands in the text'),
 }
 
 @pytest.mark.parametrize('name', DONE)
@@ -139,6 +145,12 @@ def test_a_number_on_a_page_with_a_picture_is_a_captions(tmp_path):
     src = build(tmp_path / 'a.pdf', T('Figure', 'x', Alt='A river'), one('12', '. The river in flood.'))
     digest = audit(src); out, rule = apply(src)
     assert tags(out)[0] == 'Figure P' and handled(rule) == settled(digest) and len(settled(digest)) == 1
+
+def test_a_picture_hidden_before_the_rule_runs_still_counts(tmp_path):
+    """The work order hides the picture first: the audit saw it on the page, so the number stays a caption's for the executor too."""
+    src = build(tmp_path / 'a.pdf', T('Figure', 'x', Alt='A river'), one('12', '. The river in flood.')); digest = audit(src)
+    out, rule = apply(src, artifacts={'elements': [{'obj': digest['figures'][0]['obj'], 'label': 'a decoration'}]})
+    assert tags(out)[0] == 'P' and handled(rule) == settled(digest) and len(settled(digest)) == 1
 
 def test_the_text_keeps_its_language(tmp_path):
     fr = {'Lang': 'fr'}

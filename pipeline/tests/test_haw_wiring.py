@@ -25,7 +25,7 @@ def test_only_the_passage_changes(tmp_path, in_form):
     assert n['changed'] == 2 and n['in_passages'] == 6 and n['outside_kept'] == 3
     v = json.load(open(str(out) + '.verify.json', encoding='utf-8')); assert not v.get('pixel_pages_differing') and not v.get('text_pages_changed')
     wo.write_text(json.dumps({'schema': 'workorder/0.2', 'page_readings': [{'page': 1, 'text': TEXT}]})); T.run('apply.py', src, wo, out)
-    assert T.spans(out) == ['nā', 'nā', 'ʻāina', 'ʻāina', 'nā']              # without passages: the whole page, as today
+    assert T.spans(out) == ['nā', 'nā', 'ʻāina', 'ʻāina ', 'nā']             # without passages: the whole page; two words in spans side by side keep a space between them (#224)
 
 
 def test_the_work_order_check_keeps_passages_and_refuses_a_broken_value():
@@ -47,5 +47,5 @@ def test_a_word_written_by_two_operators_gets_its_reading(tmp_path, in_form):
     wo = tmp_path / 'wo.json'; out = tmp_path / 'out.pdf'
     wo.write_text(json.dumps({'schema': 'workorder/0.2', 'page_readings': [{'page': 1, 'text': 'ke ʻāina o Hawaiʻi nā'}]})); T.run('apply.py', src, wo, out); T.run('verify.py', src, out)
     n = json.load(open(str(out) + '.log.json', encoding='utf-8'))['page_readings'][0]; assert n['ocr_words'] == 5 and n['changed'] == 3 and 'by_operator' not in n
-    assert T.spans(out) == ['ke ʻāin', ' o Hawaiʻ', 'ā']
+    assert T.spans(out) == ['ke ʻāin', 'a', ' o Hawaiʻ', 'i n', 'ā']      # #224: every piece of a changed word is in a span, so the pieces are read as one word
     v = json.load(open(str(out) + '.verify.json', encoding='utf-8')); assert not v.get('pixel_pages_differing') and not v.get('text_pages_changed')

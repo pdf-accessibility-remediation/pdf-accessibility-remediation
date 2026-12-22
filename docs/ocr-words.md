@@ -15,8 +15,8 @@ This page explains how the pipeline finds such misread words in a scanned PDF, h
 1. **The audit lists suspect words.** In a scanned PDF (the producer says OCR, or most pages are full-page images), `audit.py` lists every distinct word form that looks misread, most frequent first, up to 700. A form looks misread when it has `ii` inside a word, `;` `¢` `£` between letters, or a quote mark standing for an ʻokina (see [Hawaiian](#hawaiian)).
 2. **The AI reads them from the scan.** Each form is cropped once from the page image, and placed on numbered **word sheets** sent with the work-order request. The AI returns the word exactly as printed, for the forms whose letters differ. Forms the OCR read correctly (`Hawaii`) are left out.
 3. **Unlikely readings are dropped.** A reading that isn't one word, is the same as the OCR text, or is too different from it to be a misreading is not used.
-4. **Every place the form appears gets the printed spelling.** The hidden OCR text is rewritten where it can be (see [Rewriting the OCR text](#rewriting-the-ocr-text)), so search, copying and every screen reader get the printed spelling. The page image is unchanged.
-5. **A reviewer checks.** `review.md` lists every respelled form with its first pages, to check against the scan. With `REVIEW=1`, the reviewer can also add readings on the review page.
+4. **Each place the form appears gets the printed spelling**, also where the OCR program drew the word in several pieces. The hidden OCR text is rewritten where it can be (see [Rewriting the OCR text](#rewriting-the-ocr-text)), so search, copying and every screen reader get the printed spelling. The page image is unchanged. Places on running heads and other text hidden from screen readers are left as they are.
+5. **A reviewer checks.** `review.md` lists every respelled form with its first pages, to check against the scan. A form that could not be corrected in every place is listed with the pages that are left ("corrected in 33 of 89 places"), in `review.md`, on the word's card on the review page, and in "What Needs a Person". With `REVIEW=1`, the reviewer can also add readings on the review page.
 
 **Cost:** about 1,400 input tokens per sheet (31 words), and about 37 output tokens per word, reasoning included. One earlier test book (648 forms, 21 sheets) cost $0.51 in all, against $0.19–0.24 for PDFs with no OCR words.
 
@@ -135,6 +135,18 @@ The readings of a reused reply are used only when its fingerprint matches today'
 The log lists each rewrite (`ocr_text_rewritten`, per page `[old, new]`) and, beside it, the run each was written in (`ocr_text_rewritten_at`, per page `[stream, MCID]` in the same order: the stream is `null` for the page's own content, else the form XObject's object number). `verify.py` passes a page with rewrites only when its whole text, in content order and with every space kept, is the original's with each logged rewrite made once, in its own run (`ocr_text_rewritten` in `verify.json`; anything else is in `text_pages_changed`). A run split by a language tag or a rebuilt index, or a page number made an artifact, changes no text, so such a page still passes; a space added or taken out, a run moved, or a rewrite made in another run than the logged one does not. A log written before `ocr_text_rewritten_at` existed (no places) is matched by text only, in any order, each rewrite once and every space kept: run by run when the page's runs are unchanged, else over the page's whole text (two steps on one page could log their rewrites out of drawing order).
 
 OCRmyPDF 17 draws each page's OCR layer in a form XObject. It is followed when only that page draws it; `ocr_words` follows it the same way.
+
+### Which places a reading reaches
+
+`apply.py` splits each page into words as the review page's editor does (`lib/ocrfix.flow_words`), and follows each word's characters to the operators that draw them (`lib/opwords.py`, #224 (OCR text correction)). A word drawn by one operator or by five is compared whole, on every page.
+
+- **A word in pieces.** Some OCR programs draw one printed word as several pieces, each in its own marked content. The new spelling is shared over the pieces. When any piece needs ActualText, **every** piece of the word gets it, changed or not: ISO 32000-1, 14.9.4, reads neighboring pieces as one word only when each has it. Two corrected words side by side with no space character between them get one, so they aren't read as one word.
+- **Around the word.** Punctuation, brackets and a possessive *'s* around the form stay as they are. The form is never changed inside a longer word.
+- **Words run together** (`thenibbiina`): corrected only when the rest is a word that stands alone at least 20 times in the PDF, and given the missing space. Each one is listed in `review.md` for a person.
+- **Note numbers.** When the AI's reading leaves out the note number at the word's end (`kappanii).11` read as *kappanā)*), the OCR's number is kept. A number counts as one after closing punctuation (a comma, period, bracket or quote mark). A digit the OCR made of a letter (`va;1` for *vaṇ*) is still replaced.
+- **Not corrected:** a piece whose text can't be matched with the page's characters, or a reading with fewer letters than the word has pieces.
+
+The log's `ocr_words.by_form` counts each form's places: `found` (corrected), `in_page_readings`, `hidden`, `not_placed` with `not_placed_pages`, and `note` when a note number was kept. `expected` is the audit's own count. The audit doesn't count possessives or words with a note number, so `found` can be higher. `words_in_pieces` counts the corrected words drawn in pieces, and `run_together` lists the words that were run together.
 
 ### Listing the pages
 

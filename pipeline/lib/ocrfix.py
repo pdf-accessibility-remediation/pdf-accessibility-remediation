@@ -3,6 +3,7 @@
     flow(chars)           the page's tagged text in the order it is drawn (pdfplumber chars, lib/plumb_fix's mcid and tag),
                           one line per printed line: the text the review page's editor starts from, in the order apply.py
                           meets the OCR words (pdfplumber's extract_text sorts by position, so two columns on one line merge)
+    flow_words(chars)     flow()'s words as lists of characters (#224: a word several operators draw is one word)
     plan(old, new)        each OCR word's share of the corrected words: [[new word, …] per old word], every new word once, in order
     plan_change(old, base, new)  the same from what the person changed (base → new) only; None when a change can't be placed
     parts(old, new)       the same shares, each with the words the person added after its word ([(share, added)], #215)
@@ -47,6 +48,25 @@ def flow(chars):
         prev = c
     lines.append(cur)
     return '\n'.join(' '.join(l.split()) for l in lines if l.strip())
+
+def flow_words(chars):
+    """flow()'s words, by the same rules, as lists of their characters: what apply.py follows to the operators that draw them."""
+    cs = [c for c in chars if c.get('mcid') is not None and c.get('tag') != 'Artifact' and c.get('text')]
+    steps = [(abs(b['x0'] - a['x0']), abs(b['top'] - a['top'])) for a, b in zip(cs, cs[1:])]
+    vertical = len(steps) > 3 and sum(1 for dx, dy in steps if dy > dx) > 0.6 * len(steps)
+    out, cur, prev = [], [], None
+    for c in cs:
+        t = c['text']; s = c.get('size') or 10; cut = t.isspace()
+        if prev is not None and not cut:
+            ps = max(s, prev.get('size') or s)
+            if vertical: new_line = abs(c['x0'] - prev['x0']) > 0.5 * ps or c['top'] < prev['top'] - 0.5 * ps
+            else: new_line = abs(c['top'] - prev['top']) > 0.5 * ps or c['x0'] < prev['x0'] - 0.5 * ps
+            cut = new_line or (c['top'] - prev['bottom'] if vertical else c['x0'] - prev['x1']) > s / 6
+        if cut and cur: out.append(cur); cur = []
+        if not t.isspace(): cur.append(c)
+        prev = c
+    if cur: out.append(cur)
+    return out
 
 def plan(old, new):
     """Each old word's share of the new words, in order: words the two texts have in common stay with their own word; a

@@ -39,6 +39,7 @@ from lib import costs
 from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
 from lib import spokenwords as spokenwords_
+from lib import ocrwords as ocrwords_
 from lib import structrows  # 124b: the structure checks' counted items
 from lib import topics  # 124b: a band rule's label as staff read it
 
@@ -634,7 +635,8 @@ cjk_refused = sorted(x.get('page') for x in _pr_pages if _is_cjk(x) and x.get('f
 cjk_applied = [x for x in prd_cjk if not x.get('draft')]; cjk_drafts = sorted(x['page'] for x in prd_cjk if x.get('draft'))
 cjk_part = [x for x in cjk_applied if x.get('unplaced')]      # #227: attached, but part of the reading is nowhere in the page's text (an older record doesn't say)
 cjk_unread = sorted({p.get('page') for p in pr_listed_cjk} - cjk_read - {x.get('page') for x in prd_cjk} - set(cjk_refused))
-ow = log.get('ocr_words') or {}; ow_forms = ow.get('by_form') or []; ow_missing = [x for x in ow_forms if not x.get('found') and not x.get('in_page_readings')]
+ow = log.get('ocr_words') or {}; ow_forms = ow.get('by_form') or []; ow_missing = [x for x in ow_forms if not any(x.get(k) for k in ('found', 'in_page_readings', 'hidden', 'not_placed'))]
+ow_short = [x for x in ow_forms if x.get('not_placed')]          # #224: corrected in only some of its places, or in none the pipeline can follow
 ocx = (log.get('ocr_corrections') or {}).get('pages') or []      # #210: pages a person corrected on the review page
 ocx_on = [x for x in ocx if x.get('attached')]; ocx_off = [x for x in ocx if not x.get('attached')]
 def _by(xs): return '; '.join(f'{pgs([x["page"] for x in g])} by {w} on {DT.day(d)}' for (w, d), g in
@@ -774,8 +776,10 @@ checks = [
     *([('OCR words: every printed spelling attached', ok(False),
         ('the saved reply\'s readings were not used' if ow_run.get('reply_readings_dropped') else 'the saved reply gave no readings')
         + f': {ow_stale_why}; {nc(ow_run.get("sent"))} suspect forms not read by the AI')] if ow_stale and (ow_forms or digest.get('ocr_words')) else
-      [('OCR words: every printed spelling attached', ok(not ow_missing and not ow_run.get('not_sent') and not digest.get('ocr_words_not_sent')),
+      [('OCR words: every printed spelling attached', ok(not ow_missing and not ow_short and not ow_run.get('not_sent') and not digest.get('ocr_words_not_sent')),
         f'{len(ow_forms)} misread forms given their printed spelling in {sum(x.get("found") or 0 for x in ow_forms)} places'
+        + (lambda n_, ps: f' · not corrected in {n_} more place{"" if n_ == 1 else "s"}: {pgs(ps)}' if n_ else '')(
+            sum(x['not_placed'] for x in ow_short), [p for x in ow_short for p in x.get('not_placed_pages') or []])          # #224
         + (f' · {len(ow_missing)} not found in the page text' if ow_missing else '')
         + (f' · {ow_run["not_sent"] + digest.get("ocr_words_not_sent", 0)} suspect forms not read by the AI' if ow_run.get('not_sent') or digest.get('ocr_words_not_sent') else ''))]
       if ow_forms or digest.get('ocr_words') else []),
@@ -813,8 +817,8 @@ checks = [
             f'word): {pgs(pp)}' if pp else '')([x['page'] for x in ocx_on if x.get('missed_off_print')])
          + '; the page image is unchanged'
          if ocx_on else 'no correction was attached')
-        + (f' · not attached: {pgs([x["page"] for x in ocx_off])} (the page has no tagged OCR text, or its OCR text is not the text the correction '
-           'was made from): correct them again on the review page' if ocx_off else '')
+        + (' · not attached: ' + '; '.join(f'{pgs([x["page"] for x in ocx_off if x.get("why") == w])} ({w})' for w in dict.fromkeys(x.get('why') for x in ocx_off))
+           + ': correct them again on the review page' if ocx_off else '')                                       # #224: each page its own reason
         + (f' · the AI\'s reading of {pgs(log["ocr_corrections"]["page_readings_not_attached"])} was not attached: the person\'s text replaces it'
            if (log.get('ocr_corrections') or {}).get('page_readings_not_attached') else ''))]
       if ocx else []),
@@ -1291,7 +1295,8 @@ if ow_forms or digest.get('ocr_words'):
              'still show the OCR spelling. ') + 'Check each reading against the scan on its first page.', '']
     if ow_forms:
         L += ['| OCR text | Printed (AI\'s reading) | Places | First pages |', '|---|---|---:|---|']
-        L += [f'| {x["text"]} | {x["reads"]} | ' + (str(x['found']) if x.get('found') else 'on pages read whole' if x.get('in_page_readings') else '**not found**')
+        L += [f'| {x["text"]} | {x["reads"]} | ' + ('{} of {}'.format(*ocrwords_.placed(x)) if x.get('not_placed') else str(x['found']) if x.get('found') else
+                                                    'on pages read whole' if x.get('in_page_readings') else 'hidden' if x.get('hidden') else '**not found**')
               + f' | {pgs(dw.get(x["text"], {}).get("pages") or [])} |' for x in sorted(ow_forms, key=lambda x: -(x.get('found') or 0))]
         L.append('')
     if ow_stale:                                 # the reply was written for another list: say what it read, not today's count
@@ -1305,8 +1310,22 @@ if ow_forms or digest.get('ocr_words'):
     else:
         L.append(line(f'- {checked} suspect forms were checked by the AI; {max(0, checked - len(ow_forms))} were judged correct as the OCR read them, or unreadable '
                  '(e.g. "Hawaii"), and left alone.', entry=False))
-    if ow_missing: L.append(line(f'- **{len(ow_missing)} forms with a reading were not found in the page text** (split across text operators, or drawn inside a form): '
+    for x in ow_short:                           # #224: each shortfall by name, with the pages left
+        done, tot = ocrwords_.placed(x); ps = x.get('not_placed_pages') or []
+        L.append(line(f'- **"{x["text"]}" was corrected in {done} of {tot} places.** A person checks {pgs(ps)}.', pages=ps, entry=False))
+    if ow_missing: L.append(line(f'- **{len(ow_missing)} forms with a reading were not found in the page text** (drawn in a way the pipeline can\'t follow): '
                             + ', '.join(x['text'] for x in ow_missing) + '. A person checks these.', entry=False))
+    hid = [x for x in ow_forms if x.get('hidden')]
+    if hid: L.append(line('- On running heads and other text hidden from screen readers, left as they are: '
+                          + ', '.join(f'{x["text"]} ({x["hidden"]} place{"" if x["hidden"] == 1 else "s"})' for x in hid) + '.', entry=False))
+    kept = [x for x in ow_forms if x.get('note')]
+    if kept: L.append(line('- The AI\'s reading left out the note number on these words; the OCR\'s number was kept: '
+                           + ', '.join(f'{x["text"]} → {x["note"]}' for x in kept) + '.', entry=False))
+    says = {x['text']: x.get('note') or x.get('reads') for x in ow_forms}
+    for g in ow.get('run_together') or []:
+        pair = [says.get(g['form'], g['form']), g['word']] if g['text'].startswith(g['form']) else [g['word'], says.get(g['form'], g['form'])]
+        L.append(line(f'- {pg(g["page"])}: the OCR ran two words together, "{g["text"]}". They now read "{" ".join(pair)}". A person checks this against the scan.',
+                      pages=[g['page']], entry=False))
     unread = (ow_run.get('not_sent') or 0) + (digest.get('ocr_words_not_sent') or 0)
     if unread: L.append(line(f'- **{unread} suspect forms were not read by the AI** (over the image limit, or past the audit\'s cap). A person checks them against the scan.', entry=False))
     L.append('')

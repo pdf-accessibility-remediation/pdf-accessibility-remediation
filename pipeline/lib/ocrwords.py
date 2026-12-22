@@ -87,6 +87,19 @@ def replay_verdict(saved_fp, now_fp, then_n=None, now_n=None):
     if saved_fp: return 'list changed', 'the word list changed since'
     return 'no fingerprint', 'the reply predates the OCR-word fingerprint, so its ids cannot be checked against the current word list'
 
+def placed(x):
+    """An apply log's ocr_words row (by_form) -> (places given the printed spelling, places the form has in text a reader meets).
+    #224: review.md, its checks and the word's card all count from here. A record from before not_placed was kept says nothing is left."""
+    done = (x.get('found') or 0) + (x.get('in_page_readings') or 0)
+    return done, done + (x.get('not_placed') or 0)
+
+def placed_words(x):
+    """The same row in words, for the word's card on the review page."""
+    done, n = placed(x); left = x.get('not_placed_pages') or []; hid = x.get('hidden') or 0
+    s = f'Corrected in {done} of {n} places. Not corrected on: {", ".join(f"PDF {p}" for p in left)}.' if n > done else \
+        f'Corrected in {done} place{"" if done == 1 else "s"}.' if done else '' if hid else 'Not found in the page text.'
+    return ' '.join(filter(None, [s, f'{hid} place{" is" if hid == 1 else "s are"} in text hidden from screen readers.' if hid else '']))
+
 def carried(run):
     """What a saved reply takes with it into a later reuse (FROM=, regression.py --seed): the fingerprint, size and
     list (id → form) of the OCR-word list the reply was written for. A run that made the call passes on its own list;

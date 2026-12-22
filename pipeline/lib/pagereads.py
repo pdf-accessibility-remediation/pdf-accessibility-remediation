@@ -176,6 +176,16 @@ def accept(ocr, reading):
     if distance(o_, r_) > max(2, 0.34 * n): return 'too different'
     return None
 
+def with_note(ocr, reads):
+    """#224: an ocr_words reading with the note number the AI left out put back, as the OCR has it: "kappanii).11" read as "kappanā)"
+    gives "kappanā).11". Digits that stand for letters are no note: "va;1" read as "vaṇ" stays "vaṇ"."""
+    m = re.search(r'\W+\d+\W*$', ocr)
+    if not m or not m.start() or re.search(r'\d\W*$', reads): return reads
+    tail = m.group(0)
+    if tail[0] not in ',.)]"\'’”' and len(key(ocr[:m.start()])) < len(key(reads)): return reads
+    n = next(n for n in range(len(tail), -1, -1) if reads.endswith(tail[:n]))      # ")" is there already: only ".11" is added
+    return reads + tail[n:]
+
 SHORT_JUNK = set(JUNK) | set('0123456789@d')    # what OCR makes of a letter it can't read in a short word: o → 0, lā → 1a, pū → pi, nō → nd
 def junk_only(ocr, reading):
     """A short word's letters may differ only where the OCR has junk: every character it replaced or dropped is in

@@ -235,7 +235,8 @@ def corrected_words(words, runs, text):
     from other OCR text (lib/ocrfix.stale) is not read: apply.py leaves it out too."""
     from lib import ocrfix
     text, base = (text.get('text'), text.get('base')) if isinstance(text, dict) else (text, None)
-    if not text or ocrfix.stale([w for cs in runs.values() for w in ''.join(c['text'] for c in cs).split()], ocrfix.words(base)): return
+    here = [''.join(c['text'] for c in w) for w in ocrfix.flow_words([c for cs in runs.values() for c in cs])]     # words as apply.py has them (#224)
+    if not text or ocrfix.stale(here, ocrfix.words(base)): return
     ws = [w for w in words if w['text']]
     core = lambda t: [unicodedata.normalize('NFC', c) for c in (_CORE.match(x).group(1) for x in ocrfix.words(t)) if c]
     cores = core(text)

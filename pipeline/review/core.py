@@ -25,7 +25,7 @@ import os, re, sys, copy, json, time, shutil, datetime, tempfile, subprocess, th
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
-from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords  # noqa: E402
+from lib import auditrows, intakerows, workorder_check, readorder, gaptext, langtag, langreq, keptscans, pagemap, tagdiff, spokenwords, ocrwords  # noqa: E402
 
 from review import approvals  # noqa: E402  #227
 
@@ -1752,15 +1752,19 @@ def lang_untaggable(R, run_dir, data, ai_wo, digest, items):
 
 def mark_spoken(items, R, run_dir):
     """#180, review 02 L5: with a result, each "Spoken text" row's context gets `placed`, where the executor put that spoken
-    text (on the corrected words only, not needed, or the whole element and why), from the result's record."""
+    text (on the corrected words only, not needed, or the whole element and why), from the result's record. #224: each OCR
+    word's, how many of its places have the printed spelling and which pages are left."""
     rec = load(os.path.join(run_dir, 'record.json')) if run_dir and run_dir != R else None
     atc = ((rec or {}).get('apply') or {}).get('actual_text_checked') or {} if isinstance(rec, dict) else {}
     sp = ((rec or {}).get('apply') or {}).get('spoken_text') or {} if isinstance(rec, dict) else {}
     by = {x.get('obj'): x for x in (sp.get('items') or []) + (atc.get('accepted_different') or []) if isinstance(x, dict)}
+    ow = ((rec or {}).get('apply') or {}).get('ocr_words') or {} if isinstance(rec, dict) else {}
+    forms = {x.get('text'): x for x in ow.get('by_form') or [] if isinstance(x, dict)}
     for it in items or []:
-        if it.get('key') != 'actual_text': continue
-        c = it.setdefault('context', {}); x = by.get(c.get('obj'))
-        if rec is not None and x is not None: c['placed'] = spokenwords.placed_words(x)
+        if it.get('key') not in ('actual_text', 'ocr_words'): continue
+        c = it.setdefault('context', {}); word = it['key'] == 'ocr_words'
+        x = forms.get(it.get('before')) if word else by.get(c.get('obj'))
+        if rec is not None and x is not None: c['placed'] = (ocrwords if word else spokenwords).placed_words(x)
         else: c.pop('placed', None)
 
 def mark_untaggable(items, ut):

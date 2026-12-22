@@ -348,6 +348,7 @@ It takes the result of a run from its saved reply, replaces one figure's image i
 | `lib/lowres.py` | Figures whose images are drawn at a low resolution (#97) |
 | `lib/ocrtext.py` | A page's text as a screen reader gets it, read from the PDF with its spoken text: what an approval of the OCR text is compared with (#227). Local |
 | `lib/ocrfix.py` | A reviewer's correction of a page's OCR text (#210, #215): what the review page and `apply.py` share |
+| `lib/opwords.py` | Which text operators draw each letter of a word, and a new spelling shared over them, for OCR text drawn in pieces (#224) |
 | `lib/tagfix.py` | Two checks around intake's auto-tagger (#127) |
 | `lib/fontname.py` | A font's name as text, whatever bytes it holds |
 | `lib/titles.py` | Title Case for the labels the app and the dashboards show |

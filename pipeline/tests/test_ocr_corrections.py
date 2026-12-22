@@ -245,14 +245,15 @@ def test_the_corrected_words_are_written_into_the_ocr_text_and_nothing_else_chan
     assert 'ocr_corrections' not in log0 and form_ops(plain)[1] == []
     assert tree(out) == tree(plain) == tree(src)
     skip = {'ocr_corrections', 'ocr_text_rewritten', 'ocr_text_rewritten_at', 'applied', 'environment', 'paths'}
-    assert {k: x for k, x in log.items() if k not in skip} == {k: x for k, x in log0.items() if k not in skip}
+    untimed = lambda x: {k: untimed(y) for k, y in x.items() if not k.endswith('seconds')} if isinstance(x, dict) else x
+    assert {k: untimed(x) for k, x in log.items() if k not in skip} == {k: untimed(x) for k, x in log0.items() if k not in skip}
     assert {k: n for k, n in log['applied'].items() if 'corrected by a person' not in k} == log0['applied']
     assert log['applied']['OCR text corrected by a person: written into the OCR text'] == 2
 
-def bfrange_layer(path):
+def bfrange_layer(path, lines=LINES, spaced=False):
     """The synthetic layer with its ToUnicode written as ranges (bfrange): a font _ocr_font_map does not rewrite."""
     import re as _re
-    cjk_layer(path, lines=LINES)
+    cjk_layer(path, lines=lines, spaced=spaced)
     with pikepdf.open(path, allow_overwriting_input=True) as p:
         xo = next(x for x in p.pages[0].Resources.XObject.values() if x.get('/Subtype') == '/Form')
         f = xo.Resources.Font.F1; tu = f.ToUnicode.read_bytes().decode('latin-1')
@@ -648,8 +649,8 @@ def test_a_page_number_made_an_artifact_before_the_correction_is_not_added_to_th
     _, out2, log2, _ = corrected(tmp_path, text=base.replace('89', '90').replace('qnick', 'quick'), base=base,
                                  wo={'artifacts': {'elements': [{'obj': obj}]}}, name='retyped')
     r2, = log2['ocr_corrections']['pages']
-    assert not r2['attached'] and 'artifact' in r2['why'] and not log2.get('ocr_text_rewritten')
-    assert any('not attached' in d['what'] and d['pages'] == [1] for d in log2['deferred'])
+    assert not r2['attached'] and r2['reason'] == 'not_ocr_text' and 'a page number' in r2['why'] and not log2.get('ocr_text_rewritten')
+    assert any('not attached' in d['what'] and d['pages'] == [1] and 'a page number' in d['why'] and 'no tagged' not in d['why'] for d in log2['deferred'])   # its own reason only
 
 def test_gap_added_word_keeps_ocr_text_rewritten_at_aligned(tmp_path):
     """#215 review 03 L4: a gap-added word on an un-rewritten OCR word (put_added's else branch) appends its

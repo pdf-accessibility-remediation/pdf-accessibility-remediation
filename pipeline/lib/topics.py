@@ -324,6 +324,7 @@ EXEC_PATTERNS = (
     (re.compile(r'^\d+ (?:table )?header cell\(s\)(?: \(TH\))? whose direction is unclear'), 'Tables and Lists'),
     (re.compile(r'^the role map looped \('), 'Tags and Structure'),
     (re.compile(r'^\d+ OCR word forms with a reading were not found in the page text'), 'OCR and Text'),
+    (re.compile(r'^OCR word forms not corrected in every place'), 'OCR and Text'),
     (re.compile(r'^\d+ corrections? of the OCR text by a person not attached'), 'OCR and Text'),
     (re.compile(r'^\d+ (?:Hawaiian )?pages read by the AI'), 'OCR and Text'),
     (re.compile(r'^\d+ CJK pages read by the AI'), 'OCR and Text'),

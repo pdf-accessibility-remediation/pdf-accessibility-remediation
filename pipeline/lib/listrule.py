@@ -26,7 +26,7 @@ HOLDS_GROUP = {'', 'StructTreeRoot', 'Document', 'DocumentFragment', 'Part', 'Ar
 PARAGRAPH, OPENED, LEAVE = 'one paragraph', 'a paragraph and what it holds', 'left alone'
 SPOKEN = ('/ActualText', '/Alt', '/E')                       # text for the whole tag: lost, or spoken twice, once the tag goes
 _BARE = re.compile(r'\(?(?:\d{1,3}|[A-Za-z]|[ivxIVX]{1,4})')
-_LOST_PERIOD = re.compile(r'[.)][^\W\d_]')
+_LOST_PERIOD = re.compile(r'\s*[.)](?:\s*[^\W\d_]|\s+["\'“”‘’«(\[]*\s*\w)')     # ". Turn", ". 8 Haji", '. "The two', ". ____"; never ".5 cm" or ".1"
 Plan = collections.namedtuple('Plan', 'case why li lbl body cut label lang')
 
 def plan(el, parent_kind, kids, is_elem, kind, text, form_why, picture_page):
@@ -56,7 +56,7 @@ def plan(el, parent_kind, kids, is_elem, kind, text, form_why, picture_page):
         if cut < len(ks) and parts[0].objgen == body.objgen: return 'the label comes after the text'
         if cut < len(ks) and parent_kind not in HOLDS_GROUP: return f'a group of tags can\'t stand in its parent tag ({parent_kind})'
         bare = re.sub(r'\s+', '', label)
-        if _BARE.fullmatch(bare) and (cut < len(ks) or bare.strip('(').isdigit()) and _LOST_PERIOD.match(re.sub(r'\s+', '', text(body))):
+        if _BARE.fullmatch(bare) and (cut < len(ks) or bare.strip('(').isdigit()) and _LOST_PERIOD.match(text(body)):
             if cut < len(ks) or not picture_page(lbl): return 'the label is a number or letter whose period stands in the text'   # a caption's number is no list's
         return form_why(lead)
     w = why()
