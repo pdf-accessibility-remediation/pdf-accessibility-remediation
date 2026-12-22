@@ -473,6 +473,18 @@ under "Left for a Person by the Pipeline":
   Every check reads a line with spaces from the gaps between its glyphs (`lib/gaptext.py`, as the executor reads a line), since
   most PDFs draw no space glyphs (#227, 137b).
 
+**Pages the AI says have no tagged text** (#227). The AI sees no page image, so it often leaves blank pages to a person as "pages
+with no tagged text". verify.py now records what stands on every page (`structure_rules.page_state`): tagged text, text no tag
+holds, a figure, formula or table, print held by another tag or by none, only text hidden from screen readers, or nothing. The
+report adds what it found after the AI's own words, for example "The pipeline's check found almost no ink on these pages, so they
+are probably blank" or "PDF 23 holds a picture and no tagged text". When the AI gave a page's printed number for its place in the
+PDF, the note says so, if exactly one other page carries that number and has no tagged text.
+
+- **The deferral still counts,** also when every page looks blank. The check compares pixels: print fainter than light grey (200 of
+  255) covering under 0.1% of the page, or standing in the outer 5% of the page, reads as blank to it.
+- A page with a figure, formula or table is never called blank, however faint it is printed.
+- A run verified before this check has no page states and gets no note.
+
 Each row names its first pages and a count. verify.json keeps the findings (`structure_rules`), and the record keeps the rows
 (`structure_rule` on each).
 

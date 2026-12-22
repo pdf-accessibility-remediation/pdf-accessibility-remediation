@@ -285,18 +285,22 @@ def glance_of(R, rec=None, labels=None):
         g = G.as_earlier(g, rel, (rec.get('document') or {}).get('output_sha256'), label)
     return g
 
-def need_items(secs):
+def need_items(secs, issues=()):
     """{section anchor: [item ids]} of what needs a person, counted exactly as the Overview counts it (lib/glance.py):
-    CHECK rows (not "Nothing left for a person by the pipeline", which only points at that list), every deferral by the AI, and the
-    executor's deferrals by kind and page (all Han-only runs: 1; a kind on several pages: its first item on each page; a
-    kind with no page: its first item). PDF/UA-only deferrals are not counted."""
+    CHECK rows (not "Nothing left for a person by the pipeline", which only points at that list, nor the OCR words row when
+    that list counts all it failed for), every deferral by the AI, and the executor's deferrals by kind and page (all Han-only
+    runs: 1; a kind on several pages: its first item on each page; a kind with no page: its first item). PDF/UA-only
+    deferrals are not counted. issues: the Overview's own. One stored before the OCR words row was counted once (#227) still
+    counts it, as review.md does, and so do the dots until the run is refreshed: then all three change together."""
     out = {}
+    whats = [it['key'][5:] for x in secs if x.get('key') in G.LEFT_KEYS for it in x['items'] if (it.get('key') or '').startswith('exec:') and it.get('scope') != 'pdfua']
+    kept = any(str(i.get('text') or '').startswith(G.FAIL_LABEL[G.OCRW_ROW] + ':') for i in issues)
     for x in secs:
         k, ids = x.get('key'), []
         if k == 'automated-checks':
             for it in x['items']:
                 cells = it['text'][2:].rstrip(' |').split(' | ', 2) if it['kind'] == 'row' else []
-                if len(cells) == 3 and cells[1] != 'OK' and cells[0] not in G.POINTER_ROWS: ids.append(it['id'])
+                if len(cells) == 3 and cells[1] != 'OK' and cells[0] not in G.POINTER_ROWS and (kept or not G.counted_below(cells[0], cells[2], whats)): ids.append(it['id'])
         elif k == 'deferred-by-the-ai':
             ids = [it['id'] for it in x['items'] if (it.get('key') or '').startswith('ai:')]
         elif k in G.LEFT_KEYS:
@@ -607,7 +611,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         return f'PDF {n}' + (f' (printed {lab})' if lab and lab != str(n) else '')
     lines = md.split('\n')
     if rec.get('sections_version') == S.VERSION:         # drawn from record.json `sections`: the same data as review.md
-        secs = rec['sections']; blocks = []; need = need_items(secs)
+        secs = rec['sections']; blocks = []; need = need_items(secs, g.get('issues') or [])
         start = next((k for k, x in enumerate(secs) if x.get('key') == 'automated-checks'), len(secs))
         for x in secs[start:]:
             if x['level'] == 3 and not any(it['kind'] != 'blank' and it.get('scope') != 'pdfua' for it in x['items']): continue   # only PDF/UA-only lines
@@ -818,7 +822,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                 cell = f'{E(r["text"])}:<ul class="grouped">{lis}</ul>{more}'
                 lnk = fold_link(r)
             else:
-                cell = E(r['text'])
+                cell = E(r['text']) + (f'<br><span class="note">{E(r["first"]["note"])}</span>' if r['first'].get('note') else '')     # #227: what the pipeline's check found on the pages
                 lnk = link_of(r['first'])
             B.append(f'<tr data-kind="{r["kind"]}" data-topic="{slug}" data-count="{r["count"]}">'
                      f'<td>{cell}</td><td><span class="tag {r["kind"]}">{E(KIND[r["kind"]])}</span></td>'

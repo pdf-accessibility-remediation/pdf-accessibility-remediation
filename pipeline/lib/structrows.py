@@ -75,11 +75,13 @@ def head_key(s):
     return k if (len(w) >= 2 or len(re.sub(r'\W', '', k)) >= 8) else None
 
 
-def page_entry(lines, page, vt, vh, edges=(None, None)):
+def page_entry(lines, page, vt, vh, edges=(None, None), vx=0):
     """lines: verify.py's printed lines of one output page, [top, bottom, chars] in reading height order. Keeps the first 4 and
     the last line (text with spaces from gaps, place from the visible top, runs) and the runs of every character, for find().
     edges: lib/bands.py's edge_tops() of the page; 'reach' says whether the line lies in the band rules' area at the top or
-    the bottom (bands.reach(): 'band', 'zone' or None)."""
+    the bottom (bands.reach(): 'band', 'zone' or None). vx: the visible page's left edge; on a page whose text is all hidden from
+    screen readers, 'hidden' keeps where each character stands on the visible page (x0, top, x1, bottom), so the page's other ink
+    can be told from it."""
     def one(L):
         cs = sorted((c for c in L[2] if c['text'].strip()), key=lambda c: c['x0'])
         top0 = min((c['top'] for c in cs), default=L[0])
@@ -91,8 +93,10 @@ def page_entry(lines, page, vt, vh, edges=(None, None)):
     ls = [x for x in ls if x['text']]
     if ls: ls[-1]['apart'] = _apart(ls)
     labels = [(x, ls[j + 1] if j + 1 < len(ls) else None) for j, x in enumerate(ls) if LABEL.match(clean(x['text']))]
-    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'labels': labels,
-            'runs': sorted({r for x in ls for r in x['runs']}, key=str)}
+    runs = sorted({r for x in ls for r in x['runs']}, key=str)
+    return {'page': page, 'first': ls[:4], 'last': ls[-1:], 'labels': labels, 'runs': runs,
+            **({'hidden': [(c['x0'] - vx, c['top'] - vt, c['x1'] - vx, c['bottom'] - vt) for L in lines for c in L[2] if c['text'].strip()]}
+               if runs and all(a for _s, _m, a in runs) else {})}
 
 
 def _apart(ls):
@@ -116,6 +120,34 @@ def feet(cands):
         xs = [L['x'] for L in Ls if L.get('x')]
         if sum(1 for L in Ls if L.get('apart', True)) >= REPEAT or any(sum(1 for w in at if abs(w - v) <= ALIGN) >= REPEAT
                 for at in ([a for a, _b in xs], [(a + b) / 2 for a, b in xs], [b for _a, b in xs]) for v in at): out.add(k)
+    return out
+
+
+STATES = ('text', 'loose', 'Figure', 'Formula', 'Table', 'held', 'ink', 'hidden', 'blank')
+INK = 0.001                                             # of the page: less is a speck, not print
+
+
+def page_states(pages, owner_of, held, light):
+    """What stands on every page, {state: [pages]}, with "text" as ranges [first, last] (#227): the facts behind an AI deferral that
+    says a page has no tagged text (page_notes()). Worked out on every page, also on those find() leaves to other checks. held(page):
+    the types of every element holding something on the page, and of the elements above them; light(page, boxes): the share of the
+    rendered page that isn't white, light grey counted too, with the boxes painted over. The first that is true:
+        text      a tag holds a character
+        loose     a character that no tag holds and that isn't hidden
+        Figure, Formula, Table   the page holds one, so it isn't blank, however faint it is printed
+        held, ink   something is printed, held by another tag, or by none
+        hidden    every character is hidden from screen readers, and nothing else is printed
+        blank     none of these"""
+    out = {}
+    for x in pages:
+        p = x['page']; on = held(p)
+        if any(m is not None and not a and owner_of(p, s, m) is not None for s, m, a in x['runs']): st = 'text'
+        elif any(not a for _s, _m, a in x['runs']): st = 'loose'
+        else:
+            st = next((t for t in ('Figure', 'Formula', 'Table') if t in on), None)
+            if st is None: st = ('held' if on else 'ink') if light(p, x.get('hidden') or []) > INK else 'hidden' if x['runs'] else 'blank'
+        out.setdefault(st, []).append(p)
+    if out.get('text'): out['text'] = _ranges(out['text'])
     return out
 
 
@@ -143,7 +175,7 @@ def find(pages, owner_of, chain_of, page_types, skip=frozenset(), ink=None):
     for x in pages:
         if x['page'] in skip or any(m is not None and not a and owner_of(x['page'], s, m) is not None for s, m, a in x['runs']): continue
         if {'Figure', 'Formula', 'Table'} & set(page_types(x['page'])): continue
-        if ink is not None and (ink(x['page']) or 0) > 0.001: out['unreachable'].append(x['page'])
+        if ink is not None and (ink(x['page']) or 0) > INK: out['unreachable'].append(x['page'])
     # running heads still read
     cands = []
     for x in pages:
@@ -253,6 +285,60 @@ def contents_said(found, deferrals):
     return out
 
 
+NO_TEXT = re.compile(r'\b(?:no|without)\s+(?:any\s+)?tagged\s+text\b', re.I)
+SAYS = {'loose': ('has text that no tag holds', 'have text that no tag holds'), 'Figure': ('holds a picture and no tagged text', 'hold a picture and no tagged text'),
+        'Formula': ('holds a formula and no tagged text', 'hold a formula and no tagged text'), 'Table': ('holds a table and no tagged text', 'hold a table and no tagged text'),
+        'held': ('has something printed on it but no tagged text', 'have something printed on them but no tagged text'),
+        'ink': ('has something printed on it that no tag holds', 'have something printed on them that no tag holds')}
+
+
+def _and(xs): return xs[0] if len(xs) == 1 else ', '.join(xs[:-1]) + ' and ' + xs[-1]
+def _pdfs(ps):
+    """"PDF 3, PDF 7 and PDF 9–12": the pages a note names, at most SHOWN places."""
+    at = [f'PDF {a}' if a == b else f'PDF {a}–{b}' for a, b in _ranges(ps)]
+    return _and(at if len(at) <= SHOWN else at[:SHOWN] + [f'{len(at) - SHOWN} more'])
+
+
+def page_notes(found, deferrals, labels=None):
+    """{number of an AI deferral (from 0): what the pipeline found on its pages}, for the deferrals that say pages have no tagged
+    text (#227). The AI's words stay as written and the deferral still counts: a page that looks blank to a check can hold print too
+    faint for it. labels: {page: its printed number}: the AI sometimes gives a page's printed number for its place in the PDF, which
+    is said only when exactly one other page carries that number and holds no tagged text. {} for a record made before the page
+    states were kept."""
+    states = (found or {}).get('page_state') or {}
+    at = {p: s for s, ps in states.items() if s != 'text' for p in ps}
+    def state(p): return at.get(p) or ('text' if any(a <= p <= b for a, b in states.get('text') or []) else None)
+    printed = collections.defaultdict(list)
+    for p, l in (labels or {}).items(): printed[str(l)].append(int(p))
+    out = {}
+    for i, d in enumerate(deferrals or []) if states else ():
+        if not isinstance(d, dict) or not NO_TEXT.search(str(d.get('what') or '')): continue
+        ps = {p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)}; pr = d.get('page_range')
+        if isinstance(pr, list) and len(pr) == 2 and all(isinstance(p, int) for p in pr): ps |= {p for p in range(pr[0], min(pr[1], pr[0] + 5000) + 1) if state(p)}
+        by, swapped = collections.defaultdict(list), collections.defaultdict(list)
+        for p in sorted(ps):
+            s = state(p); by[s].append(p)
+            other = [q for q in printed[str(p)] if q != p] if s == 'text' else []
+            if len(other) == 1 and state(other[0]) not in (None, 'text'): swapped[state(other[0])].append((p, other[0]))
+        say = []
+        if by['blank']:
+            it = 'it is' if len(by['blank']) == 1 else 'they are'
+            on = ('this page' if len(ps) == 1 else 'these pages') if len(by['blank']) == len(ps) else _pdfs(by['blank'])
+            say.append(f"The pipeline's check found almost no ink on {on}, so {it} probably blank.")
+        if by['text']: say.append(f'{_pdfs(by["text"])} {"has" if len(by["text"]) == 1 else "have"} tagged text.')
+        for s in STATES:
+            if s not in swapped: continue
+            ns, qs = [str(p) for p, _q in swapped[s]], [q for _p, q in swapped[s]]; one = len(qs) == 1
+            tail = (('is' if one else 'are') + ' probably blank' if s == 'blank' else ('has' if one else 'have') + ' only text that is hidden from screen readers'
+                    if s == 'hidden' else SAYS[s][0 if one else 1])
+            say.append(f'The page{"" if one else "s"} printed {_and(ns)} {"is" if one else "are"} {_and([f"PDF {q}" for q in qs])}, which {tail}.')
+        for s in SAYS:
+            if by[s]: say.append(f'{_pdfs(by[s])} {SAYS[s][0 if len(by[s]) == 1 else 1]}.')
+        if by['hidden']: say.append(f'The only text on {_pdfs(by["hidden"])} is hidden from screen readers.')
+        if say: out[i] = ' '.join(say) if by['blank'] else "The pipeline's check: " + re.sub('^The ', 'the ', ' '.join(say))
+    return out
+
+
 def _outside(line, band_rules):
     """A band rule's result already lists this line as standing outside the rule's pages (apply.py off_range()). Both texts may be cut."""
     t = re.sub(r'\s+', '', line['text'])
@@ -317,13 +403,17 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
     return out, dict(by_rule)
 
 
+def _ranges(ps):
+    """Pages as [first, last] ranges."""
+    out = []
+    for p in sorted(set(ps)):
+        if out and p == out[-1][1] + 1: out[-1][1] = p
+        else: out.append([p, p])
+    return out
+
+
 def spans(ps, cite, cite_range):
     """Pages as ranges: "PDF 294–307 (printed 267–280), PDF 312"."""
-    ps = sorted(set(ps)); out = []; a = b = None
-    for p in ps:
-        if a is None: a = b = p
-        elif p == b + 1: b = p
-        else: out.append((a, b)); a = b = p
-    if a is not None: out.append((a, b))
+    out = _ranges(ps)
     shown = ', '.join(cite_range(x, y) for x, y in out[:SHOWN]); more = len(out) - SHOWN
     return shown + (f' and {more} more' if more > 0 else '')

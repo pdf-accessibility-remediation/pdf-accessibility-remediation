@@ -9,7 +9,7 @@ from lib import bands  # noqa: E402  137b: the one band area the rules, the numb
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 import pikepdf, pdfplumber, pypdfium2 as pdfium
 import fontTools.cffLib, fontTools.ttLib  # noqa: F401  required: a font that can't be read must not pass as OK
-from PIL import ImageChops
+from PIL import ImageChops, ImageDraw
 from lib import inputrole
 # #223 (review 02 H2): the input's role (`--role=original|intake|handedit`, from run_api.sh and a session's re-apply) is
 # recorded with the input's sha256; without one the role is null, and the report never reads that as the original
@@ -193,7 +193,7 @@ with pdfplumber.open(A) as pa, pdfplumber.open(B) as pb:
             else: _ln.append([c['top'], c['bottom'], [c]])
         _edg = bands.edge_tops(cb, vt, vb)            # 137b: the page's first and last line, for lib/bands.py's one band area
         _NUMLINES.extend(x for x in (pagenums.zone_line(l_[2], i + 1, vt, vb - vt, _edg) for l_ in _ln) if x)
-        _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt, _edg))   # 124b: the same lines, for the structure checks
+        _SRPAGES.append(structrows.page_entry(_ln, i + 1, vt, vb - vt, _edg, vx0))   # 124b: the same lines, for the structure checks
         for c in cb:
             if c.get('tag') == 'Artifact': continue
             t = c['text']
@@ -1412,14 +1412,25 @@ _stm_on = collections.defaultdict(set)              # page -> the tags owning a 
 for (fo_, m_), og_ in owner_stm.items():
     if stm_page.get((fo_, m_)): _stm_on[stm_page[(fo_, m_)]].add(og_)
 def _types_on(p_): return {(_chain_of(og) or [None])[0] for og in owners_on.get(p_, set()) | _stm_on.get(p_, set())}
-_ink_doc = []
-def _ink(p_):
-    if not _ink_doc: _ink_doc.append(pdfium.PdfDocument(B))
-    im = _ink_doc[0][p_ - 1].render(scale=0.5, grayscale=True).to_pil(); w_, h_ = im.size
-    im = im.crop((int(w_ * .05), int(h_ * .05), int(w_ * .95), int(h_ * .95))); hist = im.histogram()
-    return sum(hist[:128]) / max(1, sum(hist))
-out['structure_rules'] = structrows.find(_SRPAGES, lambda pg, sk, m: own_of((pg, m)), _chain_of, _types_on,
-                                         skip={x['page'] for x in uo_pages} | set(_UADD), ink=_ink)
+_ink_doc, _levels = [], {}                          # how much of each page drawn is how dark, so that a page is drawn once
+def _ink(p_, dark=128, boxes=()):
+    """The share of the page darker than `dark`, inside its outer 5%; boxes (x0, top, x1, bottom on the visible page, pt) are painted white first."""
+    hist = None if boxes else _levels.get(p_)
+    if hist is None:
+        if not _ink_doc: _ink_doc.append(pdfium.PdfDocument(B))
+        im = _ink_doc[0][p_ - 1].render(scale=0.5, grayscale=True).to_pil(); w_, h_ = im.size
+        if boxes:
+            dr = ImageDraw.Draw(im)
+            for a, b, c, d in boxes: dr.rectangle((int(a / 2) - 1, int(b / 2) - 1, int(c / 2) + 1, int(d / 2) + 1), fill=255)
+        im = im.crop((int(w_ * .05), int(h_ * .05), int(w_ * .95), int(h_ * .95))); hist = im.histogram()
+        if not boxes: _levels[p_] = hist
+    return sum(hist[:dark]) / max(1, sum(hist))
+_sr_own = lambda pg, sk, m: own_of((pg, m))
+out['structure_rules'] = structrows.find(_SRPAGES, _sr_own, _chain_of, _types_on, skip={x['page'] for x in uo_pages} | set(_UADD), ink=_ink)
+# #227 (181c): what stands on every page, so that report.py can say it beside an AI deferral about pages with no tagged text.
+# Light grey counts here (200 of 255), since a faint picture must not be called blank
+out['structure_rules']['page_state'] = structrows.page_states(
+    _SRPAGES, _sr_own, lambda p_: {t for og in owners_on.get(p_, set()) | _stm_on.get(p_, set()) for t in _chain_of(og)}, lambda p_, boxes: _ink(p_, 200, boxes))
 if _ink_doc: _ink_doc[0].close()
 # 124b R2(a): page numbers in the book's page sequence that the zones above miss (OCR'd pages whose numbers drift in height) join
 # the page-number report as one more group, so a line is listed once and the book keeps one page-number item

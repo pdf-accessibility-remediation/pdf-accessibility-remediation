@@ -19,14 +19,16 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   veraPDF            a WCAG rule newly failing (or failing more often), or veraPDF not run on both files, is a finding
                      near the top of `issues` (rank 1), not a safety check (2026-10-31).
   needs a person     the AI's deferrals + the executor's deferrals (counted by kind and page) + CHECK rows, leaving out
-                     the "Nothing left for a person by the pipeline" row, which only points at that list.
+                     the "Nothing left for a person by the pipeline" row, which only points at that list, and the OCR words
+                     row when the pipeline's items count everything it failed for (counted_below).
   AI decisions       every entry in the work order (deferrals and notes are not decisions), leaving out the language
                      step's word forms (`language_parts`): a person decides those under "Languages" on the review page,
                      and the Language Tags requirement counts them (review 12, M2).
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import collections, re
-from lib import auditrows, cjkocr, dates as D, intakerows, langreq, ocrfix, topics
+from lib import auditrows, cjkocr, dates as D, intakerows, langreq, ocrfix, structrows, topics
+from lib.titles import title_case
 
 SCHEMA = 'glance/0.7'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
 READY_SCHEMAS = ('glance/0.4', 'glance/0.5', 'glance/0.6', 'glance/0.7')   # written under every current base rule; 0.3 predates three of them (review 14 H1)
@@ -315,7 +317,18 @@ LEFT_TITLE = 'Left for a person by the pipeline'       # #224; records before it
 LEFT_KEYS = ('left-for-a-person-by-the-pipeline', 'deferred-by-the-executor')
 LEFT_ROW = 'Nothing left for a person by the pipeline'
 POINTER_ROWS = {LEFT_ROW, 'Nothing deferred by the executor'}   # a CHECK row that only points at a list counted separately
-SAFETY_VERA = 'no WCAG rule newly failing (veraPDF)'   # the sixth safety check of glance/0.4 (a finding from 0.5): dropped on read
+OCRW_ROW = 'OCR words: every printed spelling attached'
+OCRW_CAUSES = ((re.compile(r'^\d[\d,]* not found in the page text$'), re.compile(r'^\d+ OCR word forms with a reading were not found in the page text')),
+               (re.compile(r'^not corrected in \d[\d,]* more places?: '), re.compile(r'^OCR word forms not corrected in every place')))
+COUNTED_BELOW = f'listed and counted under "{title_case(LEFT_TITLE)}"'      # what report.py ends such a row with; never read here
+def counted_below(name, detail, whats):
+    """The OCR words row failed only for causes the pipeline's own items (whats: their first words) list and count too (#227): it
+    stays a failing row, and is counted once, as those items. Told from the causes and the items, which a record made before the
+    row said so has as well; a cause with no item of its own (forms not read by the AI, readings not used) counts here."""
+    if name != OCRW_ROW: return False
+    causes = [c for c in detail.replace('*', '').split(' · ')[1:] if c != COUNTED_BELOW]
+    return bool(causes) and all(any(rc.match(c) and any(ri.match(str(w or '')) for w in whats) for rc, ri in OCRW_CAUSES) for c in causes)
+SAFETY_VERA ='no WCAG rule newly failing (veraPDF)'   # the sixth safety check of glance/0.4 (a finding from 0.5): dropped on read
 SHIP_LANG = 'Language tags'             # #118: the language step's tags, approved one by one (review 06, H2)
 SHIP_OCR = 'OCR text approved'
 SHIP_BASE = ('Work order approved on the review page', SHIP_OCR, 'Safety checks', SHIP_LANG)   # from the run; the rest from release/
@@ -965,8 +978,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                 return f'Language tags not placed: {m_only.group(1)}', pgs_
         lbl = FAIL_LABEL.get(name, name)
         return f'{lbl}: {clean}', pgs_
+    left_whats = [d.get('what') for d in ap.get('deferred') or [] if d.get('scope') != 'pdfua']
     for r in rows:
-        if r['ok'] or r['name'] in POINTER_ROWS: continue
+        if r['ok'] or r['name'] in POINTER_ROWS or counted_below(r['name'], r['detail'], left_whats): continue
         name, det = r['name'], r['detail']; rowname = name
         found = _extract_pages(det)
         if name == 'One Document root': has_doc_root_issue = True
@@ -1082,6 +1096,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         add(3, 'executor', txt, real, s_ex, cnt_, find='- caption (' if what == 'caption' else f'- {what}', key=f'exec:{what}', topic=topics.for_exec(what))
     d_ai = wo.get('deferrals') or []
     s_ai = sec('Deferred by the AI')
+    page_said = structrows.page_notes(ve.get('structure_rules'), d_ai, labels)     # #227: the sentence report.py writes after the AI's
     for i_, d in enumerate(d_ai):
         t = re.sub(r'\*\*', '', str(d.get('what') or 'not described')).strip()           # in full: the AI's sentence as written
         ps_ = [p for p in d.get('pages') or [] if isinstance(p, int) and not isinstance(p, bool)]
@@ -1091,6 +1106,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
                     and pr_[0] <= pr_[1])
         all_ps = sorted(set(ps_) | (set(range(pr_[0], pr_[1] + 1)) if valid_pr and pr_[1] - pr_[0] <= 2000 else set()))
         add(4, 'ai', t, all_ps, s_ai, find='- ' + t[:60], key=f'ai:{i_}', topic=topics.ai_topic(d.get('topic')))
+        if i_ in page_said: issues[-1]['note'] = page_said[i_]
         if valid_pr:
             issues[-1]['page_range'] = [pr_[0], pr_[1]]
             extra = sorted({p for p in ps_ if not (pr_[0] <= p <= pr_[1])})

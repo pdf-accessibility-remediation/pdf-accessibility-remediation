@@ -211,8 +211,10 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
 - CHECK rows, leaving out "Nothing left for a person by the pipeline" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
+  - "OCR words: every printed spelling attached" isn't counted when the pipeline's own items list everything it failed for: word forms not found in the page text, or not corrected in every place
+    (#227). It stays a failing row and ends in 'listed and counted under "Left for a Person by the Pipeline"'. When it also failed for forms the AI never read, or a saved reply's readings weren't used, it counts, since nothing else lists those.
 
-This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
+This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total. A finished run made before the OCR words row was counted once keeps its higher total in all three until it is refreshed or run again.
 
 ### When the Overview changes
 

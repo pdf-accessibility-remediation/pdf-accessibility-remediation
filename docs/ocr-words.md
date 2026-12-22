@@ -130,7 +130,7 @@ So `decide.py` records a fingerprint of the list it sent (`run.ocr_words.fingerp
 
 The readings of a reused reply are used only when its fingerprint matches today's list. Otherwise they are dropped instead of applied to the wrong words:
 - They are recorded in `validation_dropped`, and explained in review.md's OCR-words sentence and its CHECK row.
-- They are not filed as a deferral by the AI (the AI did not defer them), so "Needs a person" counts this once, as the row. A new AI request reads the words.
+- They are not filed as a deferral by the AI (the AI did not defer them), so "Needs a person" counts this once, as the row. A new AI request reads the words. (Forms that were read but not found or not corrected in every place count once too, as the pipeline's items: see [What "needs a person" counts](output-files.md#what-needs-a-person-counts).)
 - That covers a different fingerprint, a different number of forms, and a reply saved before fingerprints existed, whose ids cannot be checked at all. That last case used to be applied as "not checked": a replay of one test book's 2026-10-20 reply after the detection changes put 21 readings on the wrong words.
 
 `review.md` then says how many forms the reply read (the list when it was written), not how many the audit lists now. Its "OCR words" row is a CHECK, whether the reply's readings were dropped or it gave none. The fields are listed under [Output files](output-files.md). After a change to the detection rules, re-seed the regression baseline of a scanned PDF with a new reply.

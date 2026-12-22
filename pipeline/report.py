@@ -483,6 +483,7 @@ def nc(v): return 'not counted' if v is None else v      # a count the verify fi
 # band rule names joins that rule's result (70c A-report) as "still read", never a second item
 SR_BY_RULE = {}
 SR_SAID = structrows.contents_said(ver.get('structure_rules'), wo.get('deferrals'))     # contents pages an AI deferral names too: its row says so
+PAGE_NOTES = structrows.page_notes(ver.get('structure_rules'), wo.get('deferrals'), PLAB)     # what stands on the pages an AI deferral says have no tagged text
 if ver.get('structure_rules') and not any(str(d.get('what', '')).startswith(structrows.PREFIXES) for d in log.get('deferred') or []):
     _tr = (wo.get('artifacts') or {}).get('text_rules') or []       # 135c: an any-band rule's own "was not hidden" item counts its heads
     _any = frozenset(d['rule'] for d in log.get('deferred') or [] if isinstance(d.get('rule'), int) and 0 < d['rule'] <= len(_tr)
@@ -982,6 +983,9 @@ checks = [
     ('Headings: none empty, very long or repeated in a row (2.4.6)', ok(wc is not None and not any(wc['headings'][k] for k in ('empty', 'long', 'repeated'))),
      ' · '.join(f'{len(wc["headings"][k])} {k}' for k in ('empty', 'long', 'repeated')) if wc else 'not checked'),
 ]
+# #227: a failing row whose every cause is an item of its own under "Left for a Person by the Pipeline" says where it is counted (lib/glance.py)
+_LEFT = [d.get('what') for d in log.get('deferred') or [] if d.get('scope') != 'pdfua']
+checks = [(a, b, f'{c} · {G0.COUNTED_BELOW}') if b != 'OK' and G0.counted_below(a, str(c), _LEFT) else (a, b, c) for a, b, c in checks]
 BY_AI = 'in this run' if run.get('no_model') else 'by the AI'   # decide.py --no-model: every decision is a person's
 u = run.get('usage') or {}
 ai = record['ai_call']; mp = run.get('original_call') or run           # a reused reply: the model and prompt of the call that wrote it
@@ -1896,7 +1900,8 @@ if d_ai or wo.get('notes_for_reviewer'):
     for i, d in enumerate(d_ai):
         tag_p, all_p = _ai_def_pgs(d)
         L.append(line(f'- **{d.get("what") or "(not described)"}**: {d.get("why") or "(no reason given)"}'
-                      + (f' The pipeline\'s check found the same: no contents tags on {structrows.first_pages(SR_SAID[i], pg)}.' if i in SR_SAID else '') + tag_p,
+                      + (f' The pipeline\'s check found the same: no contents tags on {structrows.first_pages(SR_SAID[i], pg)}.' if i in SR_SAID else '')
+                      + (f' {PAGE_NOTES[i]}' if i in PAGE_NOTES else '') + tag_p,
                       key=f'ai:{i}', pages=all_p))
     if wo.get('notes_for_reviewer'): L += ['', f'Reviewer note from the AI: {wo["notes_for_reviewer"]}']
     L.append('')
