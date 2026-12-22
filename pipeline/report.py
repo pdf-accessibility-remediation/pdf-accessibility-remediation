@@ -1714,7 +1714,7 @@ if et.get('removed') or et.get('kept'):
     n += 1; rm_ = et.get('removed') or []
     L += [f'### {n}. Empty tags ({len(rm_)} removed, {len(et.get("kept") or [])} kept)', '',
           'A tag is removed only when proven empty: nothing under it holds content, it carries no Alt, ActualText, E or ID, and nothing '
-          'in the file refers to it except its parent. Table cells are never removed one by one; a table goes only when every part is empty.', '']
+          'in the file refers to it except its parent. An ID on an empty list, list item or list label keeps it only when something names that ID. Table cells are never removed one by one; a table goes only when every part is empty.', '']
     if rm_:
         by_t = collections.Counter(x['tag'] for x in rm_)
         L.append('- Removed: ' + ', '.join(f'{c} {t}' for t, c in by_t.most_common()))
@@ -1747,6 +1747,11 @@ if ic.get('parenttree') or ic.get('idtree'):
         if other: L.append(line('- ParentTree, entries not tied to page content (annotations, forms, or keys nothing uses): ' + ', '.join(f'key {x["key"]}' + (f' MCID {x["mcid"]}' if 'mcid' in x else '') + f' ({x["tag"]})' for x in other), n_entries=len(other)))
     if ic.get('idtree'): L.append(line('- IDTree: ' + ', '.join(f'"{x["id"]}" ({x["tag"]})' for x in ic['idtree']), n_entries=len(ic['idtree'])))
     L.append('')
+fk = log.get('form_keys_removed') or []
+if fk:
+    n += 1; L += [f'### {n}. Reused graphics that claimed a place in the tag tree ({len(fk)})', '',
+                  'Each is drawn in several places and holds nothing tagged. Its unused entry in the tag-tree index was removed; no page, text or tag changed.', '']
+    L += [f'- {pgs(x["pages"])}: one graphic, drawn {x["draws"]} times' for x in fk] + ['']
 hr = log.get('empty_holders_removed') or []; cg = log.get('captions_grouped') or []
 if hr or cg:
     n += 1; L += [f'### {n}. Figure holders', '']

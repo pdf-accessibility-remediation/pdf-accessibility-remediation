@@ -646,7 +646,7 @@ def test_round22_wording_fixes_l1_l2_l5_and_7202():
     assert TP.short_item('text_rule_none', 'running heads were not hidden on PDF 8–17') == 'running heads on PDF 8–17'
     # L5 & 7.20-2
     assert G.FAIL_LABEL['Headings: exactly one H1 (the title)'] == "The document doesn't have exactly one top-level heading"
-    assert G.SHORT['7.20-2'] == 'Embedded graphic blocks not included in the tag tree'
+    assert G.SHORT['7.20-2'] == 'Graphics or text reused in several places that claim one place in the tag tree'   # 172r item 10: what the rule tests
     assert 'Form XObjects' not in G.SHORT['7.20-2']
 
 

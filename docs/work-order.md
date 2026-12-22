@@ -669,6 +669,7 @@ Empty tags are removed when proven empty, whether the source or the run emptied 
 - The pass repeats until nothing changes: removing a child can empty its parent (a flattened grid unwinds paragraph → row → table).
 - Table cells and rows are never removed one by one; a table goes only when every part of it is empty.
 - A tag kept only because something refers to it (a ParentTree entry, stale or not; an IDTree entry; a /Ref; a bookmark), or because it carries an attribute, is a CHECK naming the reference.
+- An ID on an empty list, list item, list label or list body keeps the tag only when something names that ID: an attribute of a tag (a cell's `/Headers`, one ID or several; a list's `/ContinuedFrom`), the class map, or a structure destination. The ID index alone doesn't keep it: when the tag goes, its index entry goes too (below). Every other tag that carries an ID, a note included, is kept as before.
 - Each removed empty heading is tested: if no other heading on its page has text, `review.md` says the title may be lost.
 - Empty captions, figures, links and list items are listed.
 
@@ -700,6 +701,14 @@ When a reviewer corrected a page's OCR text (#210), the executor writes the corr
 This runs last. A ParentTree entry that points at a tag no longer in the tree is cleared: the entry becomes null, and its key stays. An IDTree entry that points at such a tag, or at nothing, is removed.
 
 These come from the source file, or from tags the run removed (for example running heads that carried IDs). Nothing on a page, no text and no reachable tag changes. `review.md` lists every entry cleared.
+
+Then a graphic reused in several places loses a claim on the index that it doesn't use (`/StructParents` on its form XObject; veraPDF rule 7.20-2). The claim is removed only when all of these are proven, and is left alone otherwise:
+- the form is drawn more than once, counted from the pages' content, forms inside forms and inherited resources included
+- neither it nor any form inside it gives a marked-content ID, inline or through a named property list
+- its index entry is empty or missing, and no other object uses the same key
+- no tag points at the form
+
+`review.md` lists each one with its pages, under "Reused graphics that claimed a place in the tag tree". See [veraPDF](verapdf.md#executor-fixes) for what a pass on the rule doesn't show.
 
 ### Structure checks
 

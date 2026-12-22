@@ -41,6 +41,9 @@ Which rules belong to whom, and which work-order key fixes each AI rule, is set 
 | 7.1-7 | A standard tag remapped in the RoleMap (for example `Caption → P`): its elements are retyped to what the RoleMap made them, and the entry removed |
 | 7.2-29 | `/Lang` spelling tidied (`en_US` → `en-US`, case, spaces; `lib/langtag.py`); an empty `/Lang` on a tag removed; a language name written as a tag replaced by its code (see below the table); three-letter codes shortened where a two-letter one exists (`jpn-Latn` → `ja-Latn`); anything else listed |
 | 7.5-1/2 | A header cell (TH) with no direction gets one where the table makes it plain: a row of only TH → Column, a row whose only TH is its first cell → Row; others are listed |
+| 7.20-2 | A graphic reused in several places that holds nothing tagged loses its unused claim on the tag-tree index (see [Tag-tree index cleanup](work-order.md#tag-tree-index-cleanup) for every condition). This one runs just after the index cleanup |
+
+**A pass on 7.20-2 doesn't prove that no text is tagged twice.** The rule fails a form XObject that is drawn more than once and claims a place in the index (`/StructParents`), whatever it holds. Text inside a reused form that two tags name passes the rule when the form makes no such claim. `verify.py` finds that text itself and reports it on the "Tag tree consistent" row as "named by two tags", with every page that draws it.
 
 **A language name written as a tag** (`Hawaiian`, `Chinese`) is replaced by its code (`haw`, `zh`) and listed in review.md's "Language Tags" section. It is left as written, and listed for a reviewer, when its words look like another language: `Hungarian` on a Hawaiian name, `Japanese` on Latin script, `Hawaii` on mostly English words. A Polynesian language's name, such as `Tongan` or `Māori`, is never ruled out for Hawaiian-shaped words.
 

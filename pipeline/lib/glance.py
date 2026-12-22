@@ -499,7 +499,7 @@ SHORT = {'7.1-3': 'Content neither tagged nor marked as decoration', '7.3-1': 'F
          '7.21.7-1': 'Characters a font cannot map to text', '7.1-5': 'Styles with no standard tag',
          '7.2-34': 'Untagged or wrongly nested text', '7.18.5-1': 'Links not tagged as Link',
          '7.5-1': 'Table header cells without a direction', '7.1-10': 'Title not shown in the window',
-         '6.2-1': 'Not marked as tagged', '7.20-2': 'Embedded graphic blocks not included in the tag tree'}
+         '6.2-1': 'Not marked as tagged', '7.20-2': 'Graphics or text reused in several places that claim one place in the tag tree'}
 
 # #223 (survey 1 & 2): failure phrasing for Automated Checks rows when they fail, so "Deferred" and "To-Do"
 # state what failed rather than repeating the passing assertion name ("No link...", "Every caption...", "checked").

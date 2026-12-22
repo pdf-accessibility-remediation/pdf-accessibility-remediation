@@ -315,11 +315,19 @@ def _same_kid(a, b):
 
 def counts(pdf):
     """verify.py's two counts on a file: kids that point at no number their stream draws (kept on purpose by the repair,
-    or left by a later step), and drawn runs that two or more kids name. Pages listed for each (first 20)."""
-    F = find(pdf)
+    or left by a later step), and drawn runs that two or more kids name. Pages listed for each: the first 20 for the kids;
+    for the runs every one, and for a run inside a form every page that draws the form (172r item 9: the same map on four
+    pages), not only the page its first tag names."""
+    R = Reader(pdf)
+    F = find(pdf, R)
     nd = F['strays']
     twice = [(c, m) for (c, m), v in F['claims'].items() if len(v) > 1]
-    tw_pages = sorted({p for p in ((c[1] if c[0] == 'p' else F['claim_page'].get((c, m))) for c, m in twice) if p})
+    shared = {c[1] for c, m in twice if c[0] == 'f'}
+    drawn_on = collections.defaultdict(set)
+    for n in range(1, len(R.pages) + 1) if shared else ():
+        for og in shared.intersection(f.objgen for f in R.forms_on(n) or []): drawn_on[og].add(n)
+    tw_pages = {c[1] for c, m in twice if c[0] == 'p'}.union(*drawn_on.values())
+    tw_pages |= {F['claim_page'].get((c, m)) for c, m in twice if c[0] == 'f' and c[1] not in drawn_on} - {None}
     return {'kids_not_drawn': len(nd), 'kids_not_drawn_pages': sorted({s['page'] for s in nd if s['page']})[:20],
-            'runs_named_twice': len(twice), 'runs_named_twice_pages': tw_pages[:20],
+            'runs_named_twice': len(twice), 'runs_named_twice_pages': sorted(tw_pages),
             'kids_not_judged': sum(F['skipped'].values())}       # review 04: kids no one could judge (a page that can't be read)

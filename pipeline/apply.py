@@ -709,7 +709,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
         def scan(o, root, se_):
             for k, v in (o.items() if isinstance(o, pikepdf.Dictionary) else ((None, v) for v in o)):
                 if k == '/P' or (k == '/K' and (se_ or root)) or (root and k in ('/ParentTree', '/IDTree')): continue
-                if k == '/Headers' and isinstance(v, pikepdf.Array): heads.update(bytes(x) for x in v if isinstance(x, pikepdf.String))
+                if k == '/Headers': heads.update(bytes(x) for x in (v if isinstance(v, pikepdf.Array) else [v]) if isinstance(x, pikepdf.String))   # one ID or a list
                 if isinstance(v, (pikepdf.Dictionary, pikepdf.Array)):
                     if v.is_indirect: refd.add(v.objgen)
                     else: scan(v, False, False)
@@ -4158,11 +4158,13 @@ def fix_notes():
 # ================================================================== always: tags proven empty are removed (source's or the run's)
 TABLE_PARTS = {'TR', 'TH', 'TD', 'THead', 'TBody', 'TFoot'}
 NOTABLE_EMPTY = {'Caption', 'Figure', 'Link', 'LI', 'Lbl', 'LBody', 'TOCI', 'Note', 'Reference'}
+LIST_PARTS = {'L', 'LI', 'LBody', 'Lbl'}           # an ID keeps an empty one of these only when something names that ID (172r item 9)
 def _reference_map():
-    """{objgen: [what refers to it]} for every reference to a structure element other than its parent's /K and its
-    children's /P: ParentTree entries (each marked stale when the marked content it maps is no longer drawn, or no page,
-    form or annotation uses the key), IDTree entries, and any other object (a /Ref, a bookmark, an annotation, …)."""
-    refs = collections.defaultdict(list)
+    """(refs, ids, dests). refs: {objgen: [what refers to it]} for every reference to a structure element other than its
+    parent's /K and its children's /P: ParentTree entries (each marked stale when the marked content it maps is no longer
+    drawn, or no page, form or annotation uses the key) and any other object (a /Ref, a bookmark, an annotation, …).
+    ids: {objgen: [the names the IDTree gives it]}. dests: the IDs that structure destinations name."""
+    refs, ids, dests = collections.defaultdict(list), collections.defaultdict(list), set()
     skip = set()
     # who uses each ParentTree key, and which MCIDs each page / form really draws
     key_page = {int(p.obj['/StructParents']): i + 1 for i, p in enumerate(pages) if '/StructParents' in p.obj}
@@ -4208,8 +4210,7 @@ def _reference_map():
         if '/Names' in node:
             nm = node.Names
             for j in range(0, len(nm), 2):
-                if isinstance(nm[j + 1], pikepdf.Dictionary) and nm[j + 1].is_indirect:
-                    refs[nm[j + 1].objgen].append(f'IDTree "{bytes(nm[j]).decode("latin-1")}"')
+                if isinstance(nm[j + 1], pikepdf.Dictionary) and nm[j + 1].is_indirect: ids[nm[j + 1].objgen].append(bytes(nm[j]))
         for k in node.get('/Kids') or []: id_walk(k)
     if '/IDTree' in st: id_walk(st.IDTree)
     def is_se(d): return isinstance(d, pikepdf.Dictionary) and '/S' in d and '/P' in d
@@ -4220,9 +4221,16 @@ def _reference_map():
             if '/Title' in o and ('/Parent' in o or '/First' in o): return 'a bookmark'
             return f'a {str(o.get("/Type", "object")).lstrip("/")}'
         return 'an array'
+    def dest(a):                                           # [ID /Fit …]: a structure destination, wherever it stands
+        if isinstance(a, pikepdf.Array) and len(a) > 1 and isinstance(a[0], pikepdf.String) and isinstance(a[1], pikepdf.Name) \
+           and str(a[1]).startswith(('/Fit', '/XYZ')): dests.add(bytes(a[0]))
     def scan(o, skip_k, holder):
         items = o.items() if isinstance(o, pikepdf.Dictionary) else ((None, v) for v in o)
+        dest(o)
         for k, v in items:
+            if k == '/SD':                                 # the same in a GoTo action or a named destination, its fit left out too
+                a = v[0] if isinstance(v, pikepdf.Array) and len(v) else v
+                if isinstance(a, pikepdf.String): dests.add(bytes(a))
             if k == '/P' or (k == '/K' and skip_k and not (isinstance(v, pikepdf.Array) and v.is_indirect)): continue
             if k in ('/ParentTree', '/IDTree') and isinstance(o, pikepdf.Dictionary) and str(o.get('/Type')) == '/StructTreeRoot': continue
             if isinstance(v, (pikepdf.Dictionary, pikepdf.Array)):
@@ -4233,20 +4241,42 @@ def _reference_map():
         if isinstance(o, (pikepdf.Dictionary, pikepdf.Array)) and o.objgen not in skip:
             st_root = isinstance(o, pikepdf.Dictionary) and str(o.get('/Type')) == '/StructTreeRoot'
             scan(o, is_se(o) or st_root, holder_name(o) if not st_root else None)
-    return refs
+    return refs, ids, dests
+def _ids_named():
+    """Every ID that an attribute of a tag in the tree names (a cell's /Headers, one ID or a list; a list's
+    /ContinuedFrom), from the tag's own /A or the class map: each string in them, so one too many, never one too few."""
+    out = set()
+    def strings(o, depth=0):
+        if isinstance(o, pikepdf.String): out.add(bytes(o))
+        elif depth < 8 and isinstance(o, pikepdf.Array):
+            for v in o: strings(v, depth + 1)
+        elif depth < 8 and isinstance(o, (pikepdf.Dictionary, pikepdf.Stream)):
+            for v in o.values(): strings(v, depth + 1)
+    if '/ClassMap' in st: strings(st.ClassMap)
+    for el, _ in all_elems():
+        if '/A' in el: strings(el.A)
+    return out
 def fix_empty_tags():
     """A tag is removed when it is proven empty: nothing under it holds content (marked content, an annotation), it
-    carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. This holds whether the
+    carries no Alt, ActualText, E or ID, and nothing in the file refers to it except its parent. An ID on an empty list,
+    list item or list label keeps it only when something names that ID (an attribute of a tag, or a structure
+    destination); the ID index alone doesn't, and fix_index drops its entry after. This holds whether the
     source or the run emptied it, and repeats until nothing changes (removing a child can empty its parent). Table
     cells and rows are never removed one by one; a table goes only when every part of it is empty. A tag that is
     empty but kept is reported with what keeps it (an attribute, or the exact reference, stale or not)."""
     reindex()
-    refs = _reference_map()
+    refs, ids, dests = _reference_map()
     res = log['empty_tags'] = {'removed': [], 'tables_removed': [], 'kept': [], 'headings': [], 'notable': []}
-    removed_ids = set()
+    removed_ids, list_ids = set(), set()
+    named = []                                                 # _ids_named() of this pass, once, when a list part needs it
     def blockers(n):
-        why = [f'carries {k} "{str(n[k])}"' for k in ('/Alt', '/ActualText', '/E', '/ID') if k in n]
-        return why + refs.get(n.objgen, [])
+        why = [f'carries {k} "{str(n[k])}"' for k in ('/Alt', '/ActualText', '/E') if k in n]
+        by_id = ([f'carries /ID "{str(n.ID)}"'] if '/ID' in n else []) + [f'IDTree "{x.decode("latin-1")}"' for x in ids.get(n.objgen, [])]
+        if by_id and mapped(S(n)) in LIST_PARTS:
+            if not named: named.append(_ids_named() | dests)
+            own = {bytes(n.ID)} if isinstance(n.get('/ID'), pikepdf.String) else set()
+            if not named[0] & own.union(ids.get(n.objgen, [])): by_id = []
+        return why + by_id + refs.get(n.objgen, [])
     def scan_subtree(n, acc, depth=0):
         """acc: {'content': bool, 'blocked': [(tag, why)]} for a whole subtree."""
         b = blockers(n)
@@ -4262,6 +4292,7 @@ def fix_empty_tags():
         t = mapped(S(n)); pgn = eff_pg.get(n.objgen)
         item = {'tag': S(n), 'type': t, 'page': pgn, 'from_flatten': n.objgen in FLATTENED}
         res['removed'].append(item); removed_ids.add(n.objgen)
+        if t in LIST_PARTS: list_ids.add(n.objgen)
         if re.fullmatch(r'H[1-6]?', t):
             found = None
             for e, _ in all_elems():
@@ -4274,7 +4305,7 @@ def fix_empty_tags():
     kept_seen = {}
     changed = True
     while changed:
-        changed = False
+        changed = False; named.clear()
         ks = KidSets()                                     # one set per parent for this pass (the tree is walked again after it)
         for el, par in all_elems():
             if same(el, DOC) or el.objgen not in parent_of or not ks.has(par, el): continue
@@ -4299,7 +4330,8 @@ def fix_empty_tags():
             ok('structure: empty tag removed (proven empty)')
         if changed: reindex()
     res['kept'] = [v for og, v in kept_seen.items() if og not in removed_ids]
-    # in the same pass: no index entry may point at a removed tag (by the proof there are none; clear any that appear)
+    # in the same pass: no index entry may point at a removed tag (by the proof there are none; clear any that appear). A list
+    # part's own ID-index entry is expected: fix_index drops and records it
     cleared = 0
     def clear(node):
         nonlocal cleared
@@ -4313,13 +4345,14 @@ def fix_empty_tags():
                 elif isinstance(v, pikepdf.Dictionary) and v.objgen in removed_ids: a[j] = None; cleared += 1
         for k in node.get('/Kids') or []: clear(k)
     if removed_ids and '/ParentTree' in st: clear(st.ParentTree)
-    if removed_ids and '/IDTree' in st:
+    unexpected = removed_ids - list_ids
+    if unexpected and '/IDTree' in st:
         def clear_ids(node):
             nonlocal cleared
             if '/Names' in node:
                 nm = list(node.Names); keep = []
                 for j in range(0, len(nm), 2):
-                    if isinstance(nm[j + 1], pikepdf.Dictionary) and nm[j + 1].objgen in removed_ids: cleared += 1
+                    if isinstance(nm[j + 1], pikepdf.Dictionary) and nm[j + 1].objgen in unexpected: cleared += 1
                     else: keep += [nm[j], nm[j + 1]]
                 if len(keep) != len(nm): node.Names = pikepdf.Array(keep)
             for k in node.get('/Kids') or []: clear_ids(k)
@@ -5709,6 +5742,15 @@ def fix_index():
             st.IDTree = pikepdf.Dictionary(Names=pikepdf.Array(flat))
     if res['parenttree']: ok('tag tree index: entries pointing outside the tree cleared (ParentTree)', len(res['parenttree']))
     if res['idtree']: ok('tag tree index: entries pointing outside the tree removed (IDTree)', len(res['idtree']))
+
+def fix_form_keys():
+    """A form drawn in several places that claims a place in the tag-tree index and holds nothing tagged (a cover motif)
+    loses the claim: veraPDF's 7.20-2 fails it for that alone. Every condition is in tagfix.idle_form_keys; a form that
+    holds tagged text keeps its key, and its fault. Nothing on a page, no text and no tag changes."""
+    out = log['form_keys_removed'] = []
+    for f, where in tagfix.idle_form_keys(pdf, pages):
+        del f['/StructParents']; out.append({'pages': sorted(set(where)), 'draws': len(where)})
+    if out: ok('tag tree index: unused claims of reused graphics removed', len(out)); rule_fix('7.20-2', len(out))
 
 def fix_tabs():
     """Every page with annotations (links, notes) gets /Tabs /S: the keyboard and a screen reader move through them in
@@ -8195,6 +8237,8 @@ try: fix_parenttree()
 except Exception as e: log['failed'].append({'op': 'fix_parenttree', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_index()
 except Exception as e: log['failed'].append({'op': 'fix_index', 'error': f'{type(e).__name__}: {e}'[:300]})
+try: fix_form_keys()                       # after the index is rebuilt: an entry that named a tag no longer there is empty by now
+except Exception as e: log['failed'].append({'op': 'fix_form_keys', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_ocr_fonts()
 except Exception as e: log['failed'].append({'op': 'fix_ocr_fonts', 'error': f'{type(e).__name__}: {e}'[:300]})
 try: fix_tabs()

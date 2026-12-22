@@ -208,6 +208,20 @@ def test_runs_named_twice_counted(tmp_path):
         assert c['runs_named_twice'] == 1 and c['runs_named_twice_pages'] == [1] and c['kids_not_drawn'] == 0
 
 
+def test_a_run_named_twice_in_a_shared_form_gives_every_page_that_draws_it(tmp_path):
+    """172r item 9: the same map at the front and the back of a book. Each tag names one page; the form is drawn on three, one of
+    them through another form. Page 3 doesn't draw it."""
+    b = Book([{'form': text_ops([0])}, {}, {}, {}])
+    f = b.forms[0]; outer = b.pdf.make_stream(b'/Fm0 Do'); outer.Type, outer.Subtype, outer.BBox = pikepdf.Name.XObject, pikepdf.Name.Form, [0, 0, 612, 792]
+    outer.Resources = pikepdf.Dictionary(XObject=pikepdf.Dictionary(Fm0=f))
+    for n, x in ((2, f), (4, outer)):
+        b.pdf.pages[n - 1].obj.Resources.XObject = pikepdf.Dictionary(Fm0=x); b.pdf.pages[n - 1].obj.Contents = b.pdf.make_stream(b'/Fm0 Do')
+    p = b.el('P', 1, [b.stm(1, 0)]); b.el('P', 2, [b.stm(1, 0)]); b.index(100, 0, p)
+    with pikepdf.open(b.save(str(tmp_path / 'x.pdf'))) as pdf:
+        c = strays.counts(pdf)
+        assert c['runs_named_twice'] == 1 and c['runs_named_twice_pages'] == [1, 2, 4]
+
+
 def run(script, *args):
     r = subprocess.run([sys.executable, os.path.join(PIPE, script), *map(str, args)], env=dict(os.environ, VERAPDF='off'),
                        capture_output=True, text=True, cwd=PIPE)
