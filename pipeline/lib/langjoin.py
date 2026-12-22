@@ -20,6 +20,8 @@ The rules (`rules`, a set; lib/langcands.RULES):
          when the letters joined are English and a piece is not; otherwise the change is a word break. Pieces with a
          space drawn over the next letter ("prob lems") are one word when English joined. The one-letter join: a single
          letter set apart from its word by under FRAG_GAP em (or a drop cap) is joined back (h4 round 14, reviews 22–26).
+         A raised note number in its own run ends the word before it (#227). A word the tag tree or a line change (sideways
+         text) cuts is read whole and returned in Reading.unplaced_keys, to be listed, not placed.
   inrun  (#161 A) on other pages, the one-letter join inside one run (a gap or a space character between a first letter
          and the rest). An ordinary place: no executor change.
   cross  (#161 B) on other pages, a word cut across two runs (a letter in its own run; or the reader kept it whole) is
@@ -34,6 +36,7 @@ import pikepdf
 from lib import ocrwords, tagfix
 
 GAP, FRAG_GAP = 2.0, 0.15
+NOTE_RISE = 0.1                         # how far a note number sits above the character before it, in that character's size
 OPEN = set('‘“"([{«„‚\'')
 ENDS = set(',;:')
 STOPS = set('.?!')
@@ -636,6 +639,15 @@ def _rule1(words, pos, put_space, notes=None, strict=False):
             put_space.add(pos[id(b[0])])
 
 
+def _note_breaks(words, pos, notes, put_space):
+    """#227 (163r): a raised note number in its own run ends the word before it ("velunkata" + "43"). The digit has to sit
+    higher than the character before it: notes_of also counts a small digit on the baseline ("CO2", a smaller "4" in a line)."""
+    for w in words:
+        for a, b in zip(w, w[1:]):
+            if a.get('_m') == b.get('_m') or pos[id(b)] not in notes or pos[id(a)] in notes or not b['text'].isdigit(): continue
+            if (b['bottom'] or 0) < (a['bottom'] or 0) - NOTE_RISE * max(a.get('size') or 0, 1): put_space.add(pos[id(b)])
+
+
 def _glue(cs, ln, words, pos, drop, cross_only=False):
     """Pieces of one word with a space drawn over the next letter ("prob lems"): one word when English joined."""
     from lib import langcands
@@ -678,6 +690,7 @@ def _ocr_page(pno, cs, real_runs, struct):
     words = _words(cs); f0 = _flags(cs)
     put_space, drop = set(), set()
     _rule1(words, pos, put_space)
+    _note_breaks(words, pos, notes, put_space)
     _glue(cs, ln, words, pos, drop)
     joins = []
     one_letter(cs, ln, words, pos, drop, joins, lambda a, b, kind: True)
@@ -700,7 +713,7 @@ def _ocr_page(pno, cs, real_runs, struct):
     run_text = {m: ''.join(c['text'] for c in rr) for m, rr in real_runs.items()}
     R = Reading(pno, cs, real_runs, 'ocr')
     seg, prev_m, prev_note, members = 0, None, False, collections.defaultdict(set)
-    brk_why = {}                            # position -> why the tag tree keeps the runs apart (a word cut there: unplaced)
+    brk_why = {}                            # position -> why the runs are kept apart: the tag tree, or a line change (a word cut there: unplaced)
     for k, c in enumerate(cs):
         m0 = c.get('_m')
         if c.get('mcid') is None: continue
@@ -721,6 +734,7 @@ def _ocr_page(pno, cs, real_runs, struct):
                 apart = struct.why_apart(pno, prev_m, m0, run_text)
                 if apart: why = 'structure'; brk_why[k] = apart
             elif why == 'parent': brk_why[k] = 'parent'
+            elif why in ('line', 'note') and ln[k] != ln[k - 1]: brk_why[k] = 'line'   # #227 (163r): sideways text; an ʻokina there is read as a note mark
         if why: seg += 1; R.break_why[PSEUDO + seg] = why
         c['mcid'] = PSEUDO + seg
         if m0 is not None: members[PSEUDO + seg].add(m0)
@@ -731,7 +745,7 @@ def _ocr_page(pno, cs, real_runs, struct):
         if c.get('mcid') is not None: R.runs[c['mcid']].append(c)
     R.stretch_of = {s: 'join' for s, ms in members.items() if len(ms) > 1}
     R.words = words                         # the finder reads these words again otherwise (the same characters)
-    for w in words:                         # a word the tag tree cuts (runs under different elements, or out of order): read whole, unplaced
+    for w in words:                         # a word the tag tree or a line change cuts (runs under different elements, out of order, sideways): read whole, unplaced
         why = next((brk_why[pos[id(c)]] for i_, c in enumerate(w[1:], 1) if pos[id(c)] in brk_why
                     and w[i_ - 1]['text'] not in ENDS | STOPS and w[i_]['text'] not in ENDS | STOPS), None)   # never a list label glued on ("a" + ".Labials")
         if why:

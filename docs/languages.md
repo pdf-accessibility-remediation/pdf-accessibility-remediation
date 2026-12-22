@@ -162,6 +162,9 @@ approved.
          bracket (not one inside a word, nor before a word of Hawaiian shape: an ʻokina), a note number in its own
          run, and wherever the tag tree keeps the runs apart (not next to each other in their element, or under spoken
          text).
+       - A raised note number right after a word, in its own run, ends the word (#227), so the word is read without the
+         number. Only a digit whose foot sits higher than the letter before it counts: a small digit on the line
+         and a lowered one (CO₂) end nothing, and a unit or a power (m², 10³) gives no new word.
        - Inside a word drawn across runs, the pieces stay one word when one piece holds a single letter or the joined
          letters are English; a letter set apart from its word by a hair (under 0.15 em, or a drop cap) is joined back.
      - **Other pages:** a first or last letter set apart inside one run is joined back. A word cut across two runs is
@@ -171,7 +174,7 @@ approved.
      - A place across several runs carries `segments` (each run's first and last character), and the executor tags it
        with one Span over all of it, or not at all (below). Every place records which rule made it (`source`).
      - **Words not tagged.** A word read whole whose letters sit in runs no one tag can cover (different elements, a drop
-       cap, spoken text in the way) is never sent, and is counted and listed (`unplaced`; see "Words not tagged" below).
+       cap, spoken text in the way, sideways text) is never sent, and is counted and listed (`unplaced`; see "Words not tagged" below).
      - The audit's `lang_candidates.json` (version 2) records what was applied (`reading`). When the tag tree can't be
        read, no run is joined to another. An audit made before this (version 1) is found again when the step runs, with
        today's reading; its word forms may differ from the first estimate, so the estimate is made again, and if more
@@ -728,9 +731,13 @@ the book shows it.
 ### Words not tagged
 
 #161 (find words split at their first or last letter): a word the finder read whole, whose letters the PDF stores in
-runs that no one language tag can cover (different elements, a drop cap, spoken text in the way), is never sent and
-never tagged. The record keeps the count, the reasons (codes) and the first 200 forms with their pages
+runs that no one language tag can cover (different elements, a drop cap, spoken text in the way, sideways text), is
+never sent and never tagged. The record keeps the count, the reasons (codes) and the first 200 forms with their pages
 (`language_status.unplaced`).
+
+**Sideways text** (#227; code `line`): each letter of a word printed sideways, such as a rotated table heading, stands
+on a line of its own for the finder, so a word stored in two pieces is cut between them, at an ʻokina too. Such words
+used to be left out without being listed.
 
 review.md's Language Tags section says "**Words not tagged (N):** each is printed as one
 word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another

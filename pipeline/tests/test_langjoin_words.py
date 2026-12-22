@@ -16,6 +16,7 @@ PAGES = {
     'one_letter_piece': [[{'text': 'The '}, {'text': 'velunk'}, {'text': 'a '}, {'text': 'here.'}]],
     'pieces_are_words': [[{'text': 'The '}, {'text': 'velun'}, {'text': 'toram '}, {'text': 'here.'}]],
     'note_mark': [[{'text': 'The '}, {'text': 'velunka'}, {'text': '4', 'size': 6, 'rise': 5}, {'text': ' toramio '}, {'text': 'here.'}]],
+    'raised_note_number': [[{'text': 'The '}, {'text': 'velunka'}, {'text': '43', 'size': 8, 'rise': 3}, {'text': ' toramio '}, {'text': 'here.'}]],
     'last_letter_run': [LONG],
     'two_parents': [[dict(x, parent='P1') if x['text'] == 'a' else x for x in LONG]],
     'english_cut': [[{'text': 'These words are all made up: problem'}, {'text': 's'}, {'text': ' and more words come here today.'}]],
