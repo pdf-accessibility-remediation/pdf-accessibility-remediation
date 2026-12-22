@@ -162,6 +162,11 @@ def test_a_number_drawn_on_its_own_beside_the_word_stays(tmp_path):
     src, out, log, by, v = words_run(tmp_path, [["3|k'e|4", "-k'e|1", "k'|e|2"], ["ta|k'e|4", "3k'e4", "4|x|k'e"]], {"k'e": "k'ê"})
     assert heard(out).split() == ["3k'ê4", "-k'ê1", "k'ê2", "tak'e4", "3k'e4", "4xk'e"] and by["k'e"]['found'] == 3; unharmed(v)
 
+def test_a_compound_with_numbers_between_its_parts(tmp_path):
+    """Each part of "k'e4-ti1" is a word of its own. A number before a letter with no hyphen may be a letter the OCR misread."""
+    src, out, log, by, v = words_run(tmp_path, [["shang|1|-k'e|4", "k'e|4|-ti|1", "k'e|4|-k'e|4"], ["ti|1|k'e", "ti-|k'e", "ti|-k'e|4"]], {"k'e": "k'ê"})
+    assert heard(out).split() == ["shang1-k'ê4", "k'ê4-ti1", "k'ê4-k'ê4", "ti1k'e", "ti-k'e", "ti-k'e4"] and by["k'e"]['found'] == 4; unharmed(v)
+
 @pytest.mark.parametrize('ocr, reads, want', [
     ('kappanii).11', 'kappanā)', 'kappanā).11'), ('viida.3', 'vāda.3', 'vāda.3'), ('viida,”12', 'vāda', 'vāda,”12'),       # the number the reading left out
     ('va;1', 'vaṇ', 'vaṇ'), ('TrifJ1sikii', 'Triṃśikā', 'Triṃśikā'), ('Siil).k', 'Sāṅk', 'Sāṅk'), ('viida', 'vāda', 'vāda')])   # digits OCR made of letters
