@@ -1474,6 +1474,14 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                          f'{"first" if b_["band"] == "top" else "last"} line, set {"lower" if b_["band"] == "top" else "higher"} than the '
                          f'usual {"top" if b_["band"] == "top" else "bottom"} band (not counted; check them on the page): '
                          + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in zn_[:12]) + ('; …' if len(zn_) > 12 else '') + '.')
+        for t_ in (None, 'unclear', 'likely'):      # #227: the same words on pages the rule leaves out; a section's own title is said to be one
+            ou_ = [x for x in b_.get('outside') or [] if x.get('title') == t_]
+            if ou_: L.append(f'  - {len(ou_)} line{"" if len(ou_) == 1 else "s"} outside the rule\'s pages with the same words, still read '
+                             + {None: '(counted under "Left for a Person by the Pipeline"): ',
+                                'unclear': 'and may be the section\'s title (counted under "Left for a Person by the Pipeline"; check on the page): ',
+                                'likely': 'and probably the section\'s title, so it should stay (not counted): ' if len(ou_) == 1 else
+                                          'and probably section titles, so they should stay (not counted): '}[t_]
+                             + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in ou_[:12]) + ('; …' if len(ou_) > 12 else '') + '.')
         if b_.get('still_read'):                    # 124b: lines it names that are still read, with why (137b: the same area as verify's)
             L.append(f'  - Still read near the {"top" if b_["band"] == "top" else "bottom"} of the page, although the rule names them '
                      f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "Left for a Person by the Pipeline"): '

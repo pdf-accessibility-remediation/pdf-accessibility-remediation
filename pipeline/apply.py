@@ -22,6 +22,7 @@ from lib import plumb_fix, listrule, gaptext, langtag, support, plpages, readord
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import tablereview, textpages, scantables  # #227: what a person approved beside the page
 from lib import pagefig, inputrole, bands, topics, runheads  # #223: the one page-figure test; the input's role, band rule, and running-head labels
+from lib import bandlines, structrows  # #227: a running head's whole line, and its words without the page number
 from lib.sections import excerpt
 from lib.workorder_check import STANDARD_TYPES
 import pikepdf, pdfplumber
@@ -979,7 +980,7 @@ def whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band,
                                                           'elements': sorted({mapped(S(n)) for n in x['owners'].values()}), 'runs': len(x['owners']),
                                                           **({'heading': True} if heads else {}), **({'heading_removed': True} if heads and all(heads) else {})})
     if not log_cl: log.pop('band_lines_closed', None)
-def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None):
+def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded=frozenset(), reach_of=None, owned=None):
     """70c A-report (64c section 2, 69a section 4): what each top or bottom band rule did, page by page, judged from the
     evidence once every rule is planned and before any page changes. Writes log['band_rules'] (one entry per rule, keyed by
     its 1-based index in the order's text rules) and one counted executor deferral per rule that left a line it matched
@@ -992,17 +993,23 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
                       refused (or "half hidden" when only part of it is a target), counted;
     and a page with none of these "matched nothing". A matched run on a body line (the line guard) is listed, never counted:
     it is no page furniture. 137b: a line hidden only because it is the page's first (last) line inside lib/bands.py's wider
-    area, not inside the fixed 70 pt (60 pt), is also listed under 'zone' (page and text), for a person to check; not counted."""
+    area, not inside the fixed 70 pt (60 pt), is also listed under 'zone' (page and text), for a person to check; not counted.
+    owned: the runs a tag owns. #227: with it, a rule's lines on pages outside its range are listed too (off_range())."""
     cache, out = {}, []
+    pats = [tuple(re.compile(p, re.S) for p in (r.get('regex', '.*'), gaptext.loosen(r.get('regex', '.*')))) for r in spec.get('text_rules', [])]
+    hid = collections.defaultdict(list)                 # rule -> the lines it hid, as lib/bandlines.py reads them
     left_by = collections.defaultdict(set)              # run -> the rules that matched it and could not hide it
     for r_, k_ in why_left: left_by[k_].add(r_)
     def forms_of(cs):
         cs = sorted(cs, key=lambda c: c['x0']); raw = ''.join(c['text'] for c in cs)
         return (raw.strip(), norm_ws(raw), GT(cs)), re.sub(r'\s+', '', raw)
+    def as_line(L, text, band, pno):
+        vt, vb = PL.pages[pno - 1].vis[1], PL.pages[pno - 1].vis[3]
+        return bandlines.line(L['text_chars'], text, pno, L['top'] - vt if band == 'top' else vb - L['top'])
     for ri, rule in enumerate(spec.get('text_rules', [])):
         band = rule.get('band', 'any')
         if band not in ('top', 'bottom'): continue
-        rx = re.compile(rule.get('regex', '.*'), re.S); rxl = re.compile(gaptext.loosen(rule.get('regex', '.*')), re.S)
+        rx, rxl = pats[ri]
         label = rule.get('label', 'orphan rule' if rule.get('orphans') else 'text rule'); tmax = rule.get('top_max', 1e9)
         res = {'rule': ri + 1, 'label': label, 'band': band, 'pages': list(rule['pages']), 'hidden': {}, 'already': {}, 'part': [], 'left': [],
                'nothing': [], 'visible_in_band': []}
@@ -1030,7 +1037,7 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
                     continue
                 if whole:                           # hidden, by this rule or by another one whose line this rule matches too
                     if mine or full or spaced:
-                        res['hidden'][str(pno)] = res['hidden'].get(str(pno), 0) + 1; seen = True
+                        res['hidden'][str(pno)] = res['hidden'].get(str(pno), 0) + 1; seen = True; hid[ri].append(as_line(L, f[2], band, pno))
                         if mine and reach_of is not None and reach_of(band, L['top'], pno) == 'zone':     # 137b: for a person to check
                             res.setdefault('zone', []).append({'page': pno, 'text': excerpt(f[2])})   # only when there is one
                     continue
@@ -1060,6 +1067,59 @@ def band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, gua
             else: log['deferred'].append({'what': f'running foot "{lbl}" (rule {ri + 1}) hid nothing on {pages_text(ps)}', 'why': why, 'pages': ps, 'rule': ri + 1})
         out.append(res)
     if out: log['band_rules'] = out
+    if out and owned is not None: off_range(spec.get('text_rules', []), pats, out, hid, cache, targets, form_mcids, in_band, guarded, owned, forms_of, as_line)
+NONSENSE = ('Qzx jjq wvu', 'QZX JJQ WVU')               # a pattern that takes these takes any words: it names no head
+def off_range(rules, pats, out, hid, cache, targets, form_mcids, in_band, guarded, owned, forms_of, as_line):
+    """#227 (169d Gap 6): a rule's running head still read aloud on pages its range leaves out. Nothing is hidden and no range is
+    changed: each such line is listed with its rule (log['band_rules'], 'outside'), and one counted item per book names the rules
+    and pages. A line is one when the rule's pattern takes it, in the rule's band; every run on it is read; no rule covers it on
+    its own page; it stands within lib/bandlines.py's HEIGHT of the lines the rule hid, and has their words. A rule that hid nothing is
+    compared with every line hidden in its band. The section's own title has a head's words and place too: a line that shows signs of
+    being one is said to be that (bandlines.signs()), and never as a head the rule missed."""
+    by = {r['rule'] - 1: r for r in out}
+    seek = [ri for ri in by if rules[ri].get('regex') and not rules[ri].get('orphans') and not any(rx.fullmatch(t) for rx in pats[ri] for t in NONSENSE)]
+    pool = {b: [x for ri, xs in hid.items() if by[ri]['band'] == b for x in xs] for b in ('top', 'bottom')}
+    seek = [ri for ri in seek if pool[by[ri]['band']]]
+    def takes(ri, words): return any(rx.fullmatch(w) for rx in pats[ri] for w in words)
+    def covers(ri, pno): return rules[ri]['pages'][0] <= pno <= rules[ri]['pages'][1]
+    found = collections.defaultdict(list)
+    for pno in range(1, len(PL.pages) + 1):
+        here = [ri for ri in seek if not covers(ri, pno)]
+        if not here: continue
+        if pno not in cache: cache[pno] = band_lines_of(pno)
+        for L in cache[pno][0]:
+            bands_ = {b for b in ('top', 'bottom') if in_band(b, L['top'], pno)}; ks = L['keys']
+            if not bands_ or not ks or L['untagged'] or not guarded.isdisjoint(ks) or not all(k in owned and k not in targets and k not in form_mcids[pno] for k in ks): continue
+            f, sq = forms_of(L['text_chars']); bare = structrows.strip_num(f[2]) if sum(c.isalpha() for c in f[2]) > 2 else ''
+            if not bare: continue
+            printed = (*f, sq); words = (*printed, bare, re.sub(r'\s+', '', bare)); reach = {'any', *bands_}     # bare: the page number can have a rule of its own
+            if any(covers(ri, pno) and (r.get('band') or 'any') in reach and takes(ri, printed) for ri, r in enumerate(rules)): continue
+            for ri in here:
+                if by[ri]['band'] in bands_ and L['top'] < rules[ri].get('top_max', 1e9) and takes(ri, words):
+                    found[ri].append(as_line(L, f[2], by[ri]['band'], pno))
+    own = {b: bandlines.usual(xs)['own'] for b, xs in pool.items() if xs}; usual, best = {}, {}
+    for ri in found:
+        mine = hid.get(ri) or []; u = usual[ri] = bandlines.usual(mine or pool[by[ri]['band']]); fit = u['own'] | own[by[ri]['band']]
+        found[ri] = [x for x in found[ri] if abs(x['at'] - u['at']) <= bandlines.HEIGHT and (not mine or any(bandlines.alike(x, y, fit) for y in mine))]
+        for x in found[ri]:                              # a line two rules take is the nearest one's, a rule that hid something first
+            a, b = rules[ri]['pages']; rank = (not mine, max(a - x['page'], x['page'] - b), ri); at = (x['page'], x['text'], by[ri]['band'])
+            best[at] = min(best.get(at, rank), rank)
+    for ri in found:
+        res, mine, u = by[ri], hid.get(ri) or [], usual[ri]
+        found[ri] = [x for x in found[ri] if best[(x['page'], x['text'], res['band'])][2] == ri]
+        pages_ = {x['page'] for x in (*mine, *found[ri])}
+        for x in found[ri]:
+            s = bandlines.signs(x, u, pages_)
+            res.setdefault('outside', []).append({'page': x['page'], 'text': excerpt(x['text']), **({'title': 'likely' if bandlines.clear(s) else 'unclear', 'signs': s} if s else {})})
+    missed, unclear = ({r['rule']: ps for r in out if (ps := sorted({x['page'] for x in r.get('outside') or [] if x.get('title') == t}))} for t in (None, 'unclear'))
+    if not missed and not unclear: return
+    def named(rs): return '; '.join(f'rule {n} ("{topics.clean_rh_label(by[n - 1]["label"]) or by[n - 1]["label"]}", {PGR(*by[n - 1]["pages"])}) on {pages_text(ps)}' for n, ps in rs.items())
+    title = 'each has a running head\'s words but may be the section\'s title. Mark it as decoration only if it is a running head'
+    pages = sorted({p for rs in (missed, unclear) for ps in rs.values() for p in ps})
+    if missed: log['deferred'].append({'what': f'Running heads still read aloud on pages their hiding rule leaves out: {named(missed)}',
+                                       'why': 'the same words stand at the same height as the running heads that were hidden, but the rule\'s pages don\'t include these. Check them on the page and '
+                                              'mark them as decoration' + (f'; also check {named(unclear)}: {title}' if unclear else ''), 'pages': pages, 'off_range': True})
+    else: log['deferred'].append({'what': f'Lines to check on pages a hiding rule leaves out: {named(unclear)}', 'why': title, 'pages': pages, 'off_range': True})
 def op_artifacts(spec):
     elems = []
     stack = [(k, st, None) for k in kids(st)]
@@ -1322,7 +1382,7 @@ def op_artifacts(spec):
     whole_lines(spec, by_obj, elems_at, targets, target_rule, why_left, in_band, band_match, guard, guarded, released)
     drop = {id(x) for k, xs in shared.items() if k in targets for x in xs}     # refused by its tag, then hidden with its line, by whatever rule
     log['rejected'][:] = [x for x in log['rejected'] if id(x) not in drop]     # or path (154r F1): not a decision that wasn't applied
-    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of)
+    band_outcomes(spec, targets, target_rule, why_left, form_mcids, in_band, guarded, reach_of, owned_now)
     gone = set().union(*forms_done.values()) if forms_done else set()
     if gone:                                          # no ParentTree entry may point at an element that left the tree
         def clear(node):

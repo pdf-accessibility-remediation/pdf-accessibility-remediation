@@ -297,6 +297,8 @@ EXEC_EXACT = {
 EXEC_PATTERNS = (
     # 70c A-report: a band rule's own result, anchored on its 1-based rule number (never an AI deferral's wording)
     (re.compile(r'^running (?:head|foot) ".*" \(rule \d+\) (?:left visible|hid nothing) on '), 'Page Furniture'),
+    # #227 (169d Gap 6): the lines a band rule names on pages outside its range, one item per book
+    (re.compile(r'^(?:Running heads still read aloud|Lines to check) on pages (?:their|a) hiding rule leaves out: '), 'Page Furniture'),
     # 70c B-report: the grouped page-number item
     (re.compile(r'^Possible page numbers still read as text: '), 'Page Furniture'),
     # 124b: the pipeline's own structure checks (lib/structrows.py), and a band rule's lines outside its band

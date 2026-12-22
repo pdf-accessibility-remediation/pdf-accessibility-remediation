@@ -253,12 +253,24 @@ def contents_said(found, deferrals):
     return out
 
 
+def _outside(line, band_rules):
+    """A band rule's result already lists this line as standing outside the rule's pages (apply.py off_range()). Both texts may be cut."""
+    t = re.sub(r'\s+', '', line['text'])
+    for b in band_rules or []:
+        if b.get('band') != line['zone']: continue
+        for x in b.get('outside') or []:
+            s = re.sub(r'\s+', '', x['text']).rstrip('…')
+            if x['page'] == line['page'] and s and (s.startswith(t) or t.startswith(s)): return True
+    return False
+
+
 def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), said=None):
     """The counted items for report.py: one for unreachable text, one for running heads no band rule names, one "Structure to
     check" for contents, notes, back matter and chapter labels. Running heads a band rule names go to that rule's result:
     returned apart as {rule number: [lines]}, never counted twice. counted_any: the numbers of rules without a top or bottom
     band that already have a counted "was not hidden" item; a running head one of them names is counted there, not again
-    (135c). said: contents_said(), whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages
+    (135c). A line a band rule's result lists as standing outside the rule's pages ('outside', #227) is counted by apply.py's own
+    item, or is probably the section's title, so it isn't counted here either. said: contents_said(), whose pages are the AI's row, not counted twice. cite(page) and cite_range(a, b) write pages
     for staff."""
     out, by_rule = [], collections.defaultdict(list)
     ai_says = {p for ps in (said or {}).values() for p in ps}
@@ -274,7 +286,8 @@ def rows(found, rules, band_rules, cite, cite_range, counted_any=frozenset(), sa
     for L in (found.get('heads') or []) + [L for L in found.get('close') or [] if id(L) not in text]:      # a hiding rule says it is a foot
         n = named(L, rules) or named(L, rules, any_all)
         if n in counted_any: continue                    # the rule's own "was not hidden" item counts it
-        if n is None: alone.append(L)
+        if n is None:                                    # #227: apply.py's own item names the lines outside a rule's pages
+            if not _outside(L, band_rules): alone.append(L)
         elif n in any_all: by_any[n].append(L)           # 140r L1: a rule with no band names it, and has no item of its own
         elif (L['page'], re.sub(r'\s+', '', L['text'])) not in left: by_rule[n].append(L)     # the rule's own result counts it
     if alone:
