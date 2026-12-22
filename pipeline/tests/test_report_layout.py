@@ -344,7 +344,7 @@ def test_by_source_counts_match_listed_findings_on_grouped_exec_and_vera_dedupe(
     assert 'What Needs a Person: 4 findings (1 linked below, 3 under "Deferred").' in h
     assert '<h2 id="other-h">Deferred (3)</h2>' in h
     assert '>All (3)</button>' in h
-    assert ('Deferred, by source: 1 deferred by the AI · 1 deferred by the executor · '
+    assert ('Deferred, by source: 1 deferred by the AI · 1 left by the pipeline · '
             '1 automated check (also 1 under "To-Do"; 4 in all)') in h
     # Topic buttons sum to Deferred (3)
     btn_counts = [int(n) for n in re.findall(r'data-topic="[a-z]+"[^>]*>[^<]+\((\d+)\)</button>', h)]

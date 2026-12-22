@@ -332,7 +332,7 @@ function actions(s) {
   h += '</div>';
   if (s.ocr && s.ocr.needed)                                     // the OCR text verdict, on its own (no work-order session)
     h += '<div class="pp-row"><button type="button" id="pp-ocr" data-act="ocr">Review OCR Text</button>' +
-         '<span class="pp-note">OCR Text: ' + esc(tc(s.ocr.changed ? 'not reviewed' : s.ocr.verdict || 'not yet reviewed')) + (s.ocr.missing ? '. A chosen AI reading is not in this PDF: see "To-Do".' : s.ocr.changed ? '. This PDF holds text that the approval does not cover: see "To-Do".' : '') + '</span>' +
+         '<span class="pp-note">OCR Text: ' + esc(tc(!s.ocr.changed && s.ocr.verdict || 'not reviewed')) + (s.ocr.missing ? '. A chosen AI reading is not in this PDF: see "To-Do".' : s.ocr.changed ? '. This PDF holds text that the approval does not cover: see "To-Do".' : '') + '</span>' +
          (s.ocr.replaced ? '<button type="button" id="pp-ocr-replaced" data-act="ocr" data-part="' + REPLACED + '">See the Replaced OCR Words</button>' : '') + '</div>';      // #227: opens the same page, at the list
   if (!s.pinned && !noReview) h += '<p class="pp-note">"Review Again" first checks this run again (free, a minute or more).</p>';
   return h;

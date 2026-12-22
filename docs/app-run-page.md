@@ -93,7 +93,7 @@ See [Missing AI suggestions](review-step.md#missing-ai-suggestions) for the same
 
 ### Review OCR Text
 
-**Review OCR Text** appears only when the PDF's OCR text needs approval: OCR text added by intake, or a flagged existing OCR layer. Beside the button is the current verdict alone: "OCR Text: Approved", "OCR Text: Not Approved", "OCR Text: Sent to a Language Reader" or "OCR Text: Not Yet Reviewed". An approval that doesn't cover all the text in the PDF shows as "OCR Text: Not Reviewed".
+**Review OCR Text** appears only when the PDF's OCR text needs approval: OCR text added by intake, or a flagged existing OCR layer. Beside the button is the current verdict alone: "OCR Text: Approved", "OCR Text: Not Approved", "OCR Text: Sent to a Language Reader" or "OCR Text: Not Reviewed". An approval that doesn't cover all the text in the PDF shows as "Not Reviewed" too.
 
 It runs `review_ocr.py <run> --serve`: the OCR-only review page, with each page's image and text, intake's findings and the verdict form (see [The OCR text](review-ocr.md#the-ocr-text)). It needs no session, so it works on runs that cannot be reviewed again. While it is open, the job card has **Open the OCR Text Review Page** and **Close Without a Verdict**.
 
@@ -293,4 +293,4 @@ How:
 - **`/run/<run>/checks`** is the Accessibility Evaluation page ([The accessibility evaluation](evaluation.md)). `/run/<run>/checks/` (with a slash) redirects to it, so the page's return after "Record" (relative to its own address) never lands elsewhere. `GET /api/run/<run>/checks` is its data, and `POST /api/run/<run>/checks/draft` and `/checks/record` its saves (JSON from the app's own pages only, as every POST).
 - **`POST /api/run/<run>/ai-retry`** is "Ask the AI Again" (`{fingerprint}` of the estimate shown), queued as a paid job of kind `ai-retry` after the Spend check (`spend.authorize(kind='retry')`): `AI_RETRY=1 AUTO=1 bash run_api.sh` in the run's folder, with the settings `review_stop.json` kept and the part's limit bound to the cost shown. **`POST /api/run/<run>/ai-retry-estimate`** is "Get a New Estimate" (a free job of kind `ai-retry-estimate`), and **`POST /api/run/<run>/review-without`** (`{by}`) is "Review Without the Missing Suggestions" (`lib/aistatus.py` `set_override`). All three answer only for a run waiting for its review (#151).
 - Every POST's `Content-Length` must be digits and at most 65,536 bytes, checked before reading (411 or 413 otherwise).
-- `/run/<run>/ocr` stays reserved: OCR text is approved on the review page, or on the OCR-only page (**Review OCR Text**), both on the review server.
+- `/run/<run>/ocr` goes to the run page: OCR text is approved on the review page, or on the OCR-only page (**Review OCR Text**), both on the review server. An address with nothing behind it shows a "Page Not Found" page with a link to the home page (#224).

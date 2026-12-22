@@ -156,7 +156,8 @@ CHECK_ROWS = {
     'Work order reviewed by a person before it was applied': 'Checks',
     'Model reply held one work order': 'Checks',
     'Executor applied every decision': 'Checks',
-    'Nothing deferred by the executor': 'Checks',
+    'Nothing left for a person by the pipeline': 'Checks',
+    'Nothing deferred by the executor': 'Checks',            # records before #224's wording
     'Title and language set': 'Checks',
     'Title is not a file name or placeholder (2.4.2)': 'Checks',
     'veraPDF WCAG 2.2 (machine): no WCAG failures': 'Checks',
@@ -356,7 +357,7 @@ GLANCE_KEYS = {
 }
 
 GLANCE_SENTENCES = (
-    (re.compile(r'^OCR text (?:not yet reviewed|not approved|approved, but a chosen AI reading|waiting for a language reader)'), 'OCR and Text'),
+    (re.compile(r'^OCR text (?:not (?:yet )?reviewed|not approved|approved, but a chosen AI reading|waiting for a language reader)'), 'OCR and Text'),
     (re.compile(r'^Text named by two tags \('), 'Tags and Structure'),
     (re.compile(r'^Sections read away from their printed place by this run \('), 'Reading Order'),
     (re.compile(r'^Reading order jumps back up a column \('), 'Reading Order'),

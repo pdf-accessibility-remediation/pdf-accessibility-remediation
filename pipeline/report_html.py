@@ -287,7 +287,7 @@ def glance_of(R, rec=None, labels=None):
 
 def need_items(secs):
     """{section anchor: [item ids]} of what needs a person, counted exactly as the Overview counts it (lib/glance.py):
-    CHECK rows (not "Nothing deferred by the executor", which only points at that list), every deferral by the AI, and the
+    CHECK rows (not "Nothing left for a person by the pipeline", which only points at that list), every deferral by the AI, and the
     executor's deferrals by kind and page (all Han-only runs: 1; a kind on several pages: its first item on each page; a
     kind with no page: its first item). PDF/UA-only deferrals are not counted."""
     out = {}
@@ -299,7 +299,7 @@ def need_items(secs):
                 if len(cells) == 3 and cells[1] != 'OK' and cells[0] not in G.POINTER_ROWS: ids.append(it['id'])
         elif k == 'deferred-by-the-ai':
             ids = [it['id'] for it in x['items'] if (it.get('key') or '').startswith('ai:')]
-        elif k == 'deferred-by-the-executor':
+        elif k in G.LEFT_KEYS:
             exe = [it for it in x['items'] if (it.get('key') or '').startswith('exec:') and it.get('scope') != 'pdfua']
             paged = {it['key'] for it in exe if it.get('pages')}; seen = set()
             for it in exe:
@@ -404,7 +404,7 @@ def wcag_only(lines):
 def _plain(t): return re.sub(r'[*`]', '', t)
 
 SEARCH_MIN = 20                       # a section with this many items or more gets a search box
-KIND = {'safety': 'Safety', 'ship': 'Ship condition', 'check': 'Automated check', 'executor': 'Deferred by the executor', 'ai': 'Deferred by the AI'}
+KIND = {'safety': 'Safety', 'ship': 'Ship condition', 'check': 'Automated check', 'executor': 'Left by the pipeline', 'ai': 'Deferred by the AI'}
 
 STATUS_WORDS = {'approved': 'Approved', 'changed': 'Changed', 'rejected': 'Rejected', 'seen': 'Seen (deferrals and notes)',
                 'accepted_unreviewed': 'Accepted without review'}
@@ -796,7 +796,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
             tbtns.append(f'<button type="button" aria-pressed="false" data-topic="{TP.SLUGS[TP.OTHER]}" data-label="{TP.OTHER}">{TP.OTHER} ({other_n})</button>')
         B.append('<div class="topics" role="group" aria-label="Filter by Topic" hidden id="topicbox">' + ''.join(tbtns) + '</div>')
         def fold_target(r):
-            w = r['where'] or {'anchor': 'deferred-by-the-executor'}
+            w = r['where'] or {'anchor': G.LEFT_KEYS[0]}
             hb = by_anchor.get(w['anchor'])
             hn = re.match(r'(\d+)\. ', hb['title']) if hb else None
             return (hb['anchor'] if hb else w['anchor']), hb, hn
@@ -830,7 +830,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     d_ai = sum(1 for x in rest if x.get('kind') == 'ai')
     d_exec = sum(1 for x in rest if x.get('kind') == 'executor')
     d_chk = sum(1 for x in rest if x.get('kind') in ('check', 'safety', 'ship'))
-    by_src = [f'{d_ai:,} deferred by the AI', f'{d_exec:,} deferred by the executor',
+    by_src = [f'{d_ai:,} deferred by the AI', f'{d_exec:,} left by the pipeline',
               f'{d_chk:,} automated check{"" if d_chk == 1 else "s"}']
     also = [x for x in [f'{n_tied:,} under "To-Do"' if n_tied else '',
                         f'{n_lang:,} language tag{"" if n_lang == 1 else "s"} under "Language Tags"' if n_lang else ''] if x]

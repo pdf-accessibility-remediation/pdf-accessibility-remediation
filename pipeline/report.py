@@ -653,10 +653,10 @@ def intake_rows():
     def fpages(what): return sorted({p for f in fl if f['what'] == what for p in f.get('pages') or []})
     rows = [('Text layer agrees with OCR of the page (checklist 1.2)',
              ok(v in ('usable', 'not tested')),
-             {'usable': f'usable: median character error {med:.1%} on {ns} sample page{"s" if ns != 1 else ""}' if med is not None else 'usable',
+             {'usable': f'usable: {G0.differ_words(med)} on a typical page ({ns} sample page{"s" if ns != 1 else ""})' if med is not None else 'usable',
               'not tested': 'no page had a text layer: every page was OCR\'d',
-              'doubtful': f'doubtful: median character error {med:.1%} (5–15%): compare a few pages by eye' if med is not None else 'doubtful',
-              'unusable': f'unusable (median character error {med:.1%}): FORCE_OCR=1 replaced it with OCR text over page images' if med is not None else 'unusable',
+              'doubtful': f'doubtful: {G0.differ_words(med)} on a typical page (5 to 15 is doubtful): compare a few pages by eye' if med is not None else 'doubtful',
+              'unusable': f'unusable ({G0.differ_words(med)} on a typical page): FORCE_OCR=1 replaced it with OCR text over page images' if med is not None else 'unusable',
               'not scored': 'not scored (too little text, or mostly CJK, on the sample pages)'}.get(v, v or 'not tested'))]
     if sc.get('body') == 'scanned' and v == 'not enough pages scored':      # #227: the digital-text test saw at most a cover; the next row answers for the book
         front = f'. The digital page{"s" if len(sc["front"]) > 1 else ""} in front ({pgs(sc["front"])}) {"were" if len(sc["front"]) > 1 else "was"} not tested' if sc.get('front') and not tt.get('scored') else ''
@@ -668,9 +668,9 @@ def intake_rows():
         d, med_o = ol.get('diacritics'), ol.get('median_cer')
         bad = sorted(r['page'] for r in ol.get('pages') or [] if r.get('cer') is not None and r['cer'] > 0.05)
         txt = ({'usable': 'closely matches a second machine reading' if sc else 'usable', 'doubtful': 'doubtful', 'unusable': 'unusable'}.get(ol.get('verdict'), 'not checked: no sample page could be scored')
-               + (f': median character error {med_o:.1%} on {ol.get("scored")} sample pages' if med_o is not None else '')
+               + (f': {G0.differ_words(med_o)} on a typical page ({ol.get("scored")} sample pages)' if med_o is not None else '')
                + ('. No person has read it' if sc and ol.get('verdict') == 'usable' else '')
-               + (f'; pages over 5%: {pgs(bad)}' if bad and ol.get('verdict') != 'usable' else '')
+               + (f'; pages where more than 5 in 100 differ: {pgs(bad)}' if bad and ol.get('verdict') != 'usable' else '')
                + (f'; diacritics missing from the layer ({d["marked_vowels_ocr"]} marked vowels read, {d["marked_vowels_layer"]} in the layer: '
                   f'{pgs(d.get("pages") or [])})' if d else ''))
         rows.append(('Existing OCR layer agrees with a fresh OCR reading (checklist 1.2, 3.1)', ok(ol.get('verdict') == 'usable' and not d), txt))
@@ -724,7 +724,7 @@ def intake_rows():
                 rows.append((G0.OCR_ROW, ok(good), text))
             elif G0.ocr_reset_words((intake.get('review') or {}).get('ocr_text_reset')):   # #215: corrected after the approval
                 rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
-            else: rows.append(('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not yet reviewed '
+            else: rows.append(('OCR text reviewed by a person', ok(False), f'machine OCR on {n} page{"s" if n != 1 else ""}: not reviewed '
                                '(checklist rule 2; record a verdict on the review page\'s OCR Text section)'))
     if not (o and o.get('pages_with_ocr_text')) and G0.ocr_layer_flagged(intake):   # the existing OCR layer needs the approval
         v = (intake.get('review') or {}).get('ocr_text_approved')
@@ -735,7 +735,7 @@ def intake_rows():
             rows.append((G0.OCR_ROW, ok(False), f'not reviewed: {G0.ocr_reset_words(intake["review"]["ocr_text_reset"])}'))
         else:
             mm = G0.marks_missing(intake)              # #71: how much of the marks the layer lacks, and where
-            rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not yet '
+            rows.append(('OCR text reviewed by a person', ok(False), f'the existing OCR layer is {G0.ocr_layer_finding(intake)}: not '
                          'reviewed (checklist rule 2; record a verdict on the review page\'s OCR Text section)'
                          + (f'. {G0.marks_sentence(mm)}' if mm else '')))
     cov = (intake.get('checks') or {}).get('coverage') or {}
@@ -917,13 +917,13 @@ checks = [
         f'{no_reading_()["count"]:,} word form{"" if no_reading_()["count"] == 1 else "s"} left out of the language check: the AI gave no usable reading '
         f'for {no_reading_()["no_reading"]:,} of the {no_reading_()["asked"]:,} words sent (see "Language Tags")')] if no_reading_() else []),
     *[(f_['name'], ok(False), f_['detail']) for f_ in text_rows + audit_rows],                  # #227: lib/intakerows.py, lib/auditrows.py
-    ('Nothing deferred by the executor',
+    ('Nothing left for a person by the pipeline',
      ok(not log.get('deferred')) if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else    # review.html: WCAG deferrals only
      line(pdfua(ok(not log.get('deferred')), ok(not [d for d in log['deferred'] if d.get('scope') != 'pdfua']))),
-     f'{len(log.get("deferred") or [])} deferred (listed under "Deferred by the Executor")'
+     f'{len(log.get("deferred") or [])} left (listed under "Left for a Person by the Pipeline")'
      if not any(d.get('scope') == 'pdfua' for d in log.get('deferred') or []) else
-     line(pdfua(f'{len(log.get("deferred") or [])} deferred (listed under "Deferred by the Executor")',
-                f'{sum(1 for d in log["deferred"] if d.get("scope") != "pdfua")} deferred' + (' (listed under "Deferred by the Executor")' if any(d.get('scope') != 'pdfua' for d in log['deferred']) else '')))),
+     line(pdfua(f'{len(log.get("deferred") or [])} left (listed under "Left for a Person by the Pipeline")',
+                f'{sum(1 for d in log["deferred"] if d.get("scope") != "pdfua")} left' + (' (listed under "Left for a Person by the Pipeline")' if any(d.get('scope') != 'pdfua' for d in log['deferred']) else '')))),
     ('Fonts: every glyph defined (no .notdef)', ok(not fo.get('only_notdef')),
      '; '.join(f'{x["font"]}: {x["glyph_references"]} undefined glyph references on {x["pages"]} pages' for x in fo.get('only_notdef') or []) or 'none found'),
     ('Fonts: every embedded font program could be read', ok(not fo.get('unreadable')),
@@ -1283,19 +1283,22 @@ if tq.get('producer_says_ocr') or (tq.get('pages_with_full_page_image', 0) > 0.5
 dw = {w['text']: w for w in digest.get('ocr_words') or []}
 ow_rewritten = bool((log.get('ocr_text_rewritten') if isinstance(log, dict) else None))   # #49: the OCR text itself was rewritten
 ow_spans = bool((ver.get('actual_text_spans') or {}).get('result')) if isinstance(ver, dict) else False
+ow_ai = {w_.get('text'): x.get('reads') for x in (wo_ai or {}).get('ocr_words') or [] if isinstance(x, dict)          # #224: the AI's own readings, in a reviewed run
+         for w_ in digest.get('ocr_words') or [] if w_.get('id') == x.get('id')} if isinstance(wo_ai, dict) else None
+def ow_by(x): return 'AI' if ow_ai is None or ow_ai.get(x['text']) == x['reads'] else 'AI, changed by a person' if x['text'] in ow_ai else 'Added by a person'
 if ow_forms or digest.get('ocr_words'):
     n += 1; checked = ow_run.get('sent', len(dw))
     L += [f'### {n}. OCR words given their printed spelling ({len(ow_forms)} forms, {sum(x.get("found") or 0 for x in ow_forms)} places)', '',
-          'The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read each word from a crop of the scan. '
-          + ('The OCR text itself now has the printed spelling (where the OCR layer is OCRmyPDF\'s), so screen readers, copying and search all give it'
+          'The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read them from crops of the scan'
+          + (', and a person changed or added some of the readings in review' if any(ow_by(x) != 'AI' for x in ow_forms) else '') + '. ' + ('The OCR text itself now has the printed spelling (where the OCR layer is OCRmyPDF\'s), so screen readers, copying and search all give it'
              + ('; elsewhere it is given as ActualText, which Preview and other PDFKit readers ignore' if ow_spans else '') + '. '
              if ow_rewritten else
              'Screen readers now speak the printed spelling, and copying gives it (ActualText); the OCR text underneath is unchanged, '
              'so a text search still finds the OCR spelling. Apps that ignore ActualText (Preview and other PDFKit readers, some checkers) '
              'still show the OCR spelling. ') + 'Check each reading against the scan on its first page.', '']
     if ow_forms:
-        L += ['| OCR text | Printed (AI\'s reading) | Places | First pages |', '|---|---|---:|---|']
-        L += [f'| {x["text"]} | {x["reads"]} | ' + ('{} of {}'.format(*ocrwords_.placed(x)) if x.get('not_placed') else str(x['found']) if x.get('found') else
+        L += ['| OCR text | Printed | Read by | Places | First pages |', '|---|---|---|---:|---|']
+        L += [f'| {x["text"]} | {x["reads"]} | {ow_by(x)} | ' + ('{} of {}'.format(*ocrwords_.placed(x)) if x.get('not_placed') else str(x['found']) if x.get('found') else
                                                     'on pages read whole' if x.get('in_page_readings') else 'hidden' if x.get('hidden') else '**not found**')
               + f' | {pgs(dw.get(x["text"], {}).get("pages") or [])} |' for x in sorted(ow_forms, key=lambda x: -(x.get('found') or 0))]
         L.append('')
@@ -1308,8 +1311,15 @@ if ow_forms or digest.get('ocr_words'):
                       + f'None of today\'s {checked} forms counts as read by the AI: a person checks them against the scan, or a new AI request reads them.',
                       entry=False))
     else:
-        L.append(line(f'- {checked} suspect forms were checked by the AI; {max(0, checked - len(ow_forms))} were judged correct as the OCR read them, or unreadable '
+        L.append(line(f'- {checked} suspect forms were checked by the AI; {max(0, checked - len(ow_forms if ow_ai is None else ow_ai))} were judged correct as the OCR read them, or unreadable '
                  '(e.g. "Hawaii"), and left alone.', entry=False))
+        ow_none = [w_ for w_ in digest.get('ocr_words') or [] if w_['text'] not in {x['text'] for x in ow_forms}]     # #224: the ones a person looks at first
+        if ow_none:
+            top_ = sorted(ow_none, key=lambda w_: -(w_.get('count') or 0))[:10]
+            L.append(line(f'- {len(ow_none)} form{" has" if len(ow_none) == 1 else "s have"} no reading' + (', the most frequent first: ' if len(ow_none) > 1 else ': ')
+                          + '; '.join(f'"{w_["text"]}" ({w_["count"]} place{"" if w_["count"] == 1 else "s"}{", first" if w_["count"] > len(w_.get("pages") or []) else ""}: {pgs(w_.get("pages") or [])})' if w_.get('count') else f'"{w_["text"]}"' for w_ in top_)
+                          + (f'; and {len(ow_none) - len(top_)} more' if len(ow_none) > len(top_) else '') + '. A person can add a reading on the review page.',
+                          pages=sorted({p for w_ in top_ for p in w_.get('pages') or []}), entry=False))
     for x in ow_short:                           # #224: each shortfall by name, with the pages left
         done, tot = ocrwords_.placed(x); ps = x.get('not_placed_pages') or []
         L.append(line(f'- **"{x["text"]}" was corrected in {done} of {tot} places.** A person checks {pgs(ps)}.', pages=ps, entry=False))
@@ -1440,7 +1450,7 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                      f'the rest of {"the line" if len(pt_) == 1 else "each line"} stays visible under {"rule" if len(ors_) == 1 else "rules"} '
                      + ', '.join(str(r_) for r_ in ors_) + ', which matched it and could not hide it (counted there).')
         if b_['left']:
-            L.append(f'  - Left visible ({len(b_["left"])} line{"" if len(b_["left"]) == 1 else "s"}, counted under "Deferred by the Executor"): '
+            L.append(f'  - Left visible ({len(b_["left"])} line{"" if len(b_["left"]) == 1 else "s"}, counted under "Left for a Person by the Pipeline"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}": {x["why"]}' for x in b_['left'][:12]) + ('; …' if len(b_['left']) > 12 else '') + '.')
         zn_ = b_.get('zone') or []                  # 137b: hidden only as the page's first (last) line in the wider area
         if zn_: L.append(f'  - Of the lines hidden, {len(zn_)} {"was" if len(zn_) == 1 else "were"} reached only as the page\'s '
@@ -1449,11 +1459,11 @@ if art.get('elements') or art.get('text_rules') or art.get('untagged'):
                          + '; '.join(f'{pg(x["page"])} "{x["text"]}"' for x in zn_[:12]) + ('; …' if len(zn_) > 12 else '') + '.')
         if b_.get('still_read'):                    # 124b: lines it names that are still read, with why (137b: the same area as verify's)
             L.append(f'  - Still read near the {"top" if b_["band"] == "top" else "bottom"} of the page, although the rule names them '
-                     f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "Deferred by the Executor"): '
+                     f'({len(b_["still_read"])} line{"" if len(b_["still_read"]) == 1 else "s"}, counted under "Left for a Person by the Pipeline"): '
                      + '; '.join(f'{pg(x["page"])} "{x["text"]}"' + (f': {x["why"]}' if x.get('why') else '') for x in b_['still_read'][:12])
                      + ('; …' if len(b_['still_read']) > 12 else '') + '.')
         if not (hid_ or alr_ or b_['left'] or b_.get('part')):
-            L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "Deferred by the Executor").'
+            L.append('  - Matched nothing in its band' + (f'; other text stands visible in its band on {page_ranges(b_["visible_in_band"])} (counted under "Left for a Person by the Pipeline").'
                                                            if b_['visible_in_band'] else '; no text stands visible there (not counted).'))
         elif b_['nothing'] and len(b_['nothing']) < (b_['pages'][1] - b_['pages'][0] + 1):
             L.append(f'  - Matched nothing on {page_ranges(b_["nothing"])} (not counted).')
@@ -1604,13 +1614,13 @@ if arg:                                                # #125: tiny glyph images
                   'The AI marked them as decoration, which would drop characters from the text, so the executor left them as figures for a person '
                   'to give spoken text (ActualText) in review, or to mark as decoration if an item is truly an ornament.', '']
     L += [f'- **Refused**, {pg(x["page"])}, Figure {x["obj"]}: AI label "{x.get("label") or "glyph"}"' for x in by_page(arg)] + ['']
-if PN_LINES:                                           # 70c B-report: every page, by group (counted once, under "Deferred by the Executor")
+if PN_LINES:                                           # 70c B-report: every page, by group (counted once, under "Left for a Person by the Pipeline")
     from lib import pagenums as _pagenums
     n += 1; L += [f'### {n}. Possible page numbers still read as text ({len(PN_LINES)})', '',
                   'These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but '
                   'screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a '
                   'table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was '
-                  'hidden because of this list. They are counted once for the book, under "Deferred by the Executor".', '']
+                  'hidden because of this list. They are counted once for the book, under "Left for a Person by the Pipeline".', '']
     for g in _pagenums.GROUPS:
         xs = [x for x in PN_LINES if x['group'] == g]
         if not xs: continue
@@ -1842,7 +1852,7 @@ if d_ai or wo.get('notes_for_reviewer'):
     L.append('')
 d_ex = [d for d in log.get('deferred', []) if d.get('what') != 'Han-only runs (ja vs zh)']
 if han_shown or d_ex:
-    n += 1; L += [f'### {n}. Deferred by the executor', '']
+    n += 1; L += [f'### {n}. {G0.LEFT_TITLE}', '']
     if han_shown: L.append(line(f'- **{G0.han_words(len(han_shown), explain=True)}** '   # round 34: explained here too (the overview may not list it)
                                 + G0.han_need(len(han_shown), han_left is not None, md=True),   # review 19 M1
                                 key='exec:han', pages=[h['page'] for h in han_shown]))

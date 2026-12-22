@@ -2,13 +2,13 @@
 
 Result: `ja-tategaki_remediated.pdf`
 
-3 pages · run December 20, 2026, at 4:58 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+3 pages · run December 21, 2026, at 9:29 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.037 ($0.012 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 2.1s · reuse saved reply 1.4s · language tags: saved decisions 0.3s · apply 0.8s · verify 2.6s · total 7.4s
+Time: intake 0.2s · audit 1.3s · reuse saved reply 1.3s · language tags: saved decisions 0.2s · apply 0.3s · verify 1.1s · total 4.4s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.2s · audit 2.1s · reuse saved reply 1.4s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 3 (0 deferred by the AI · 0 deferred by the executor · 2 CHECK rows · 1 language tag not placed by the executor)  
+**Needs a person:** 3 (0 deferred by the AI · 0 left by the pipeline · 2 CHECK rows · 1 language tag not placed by the executor)  
 **AI decisions:** 3 in the work order · 1 word form under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -68,7 +68,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | Executor applied every decision | **CHECK** | 1 language tag not placed (listed under "Language Tags") |
 | Language tags hold their words | OK | 1 tags checked · 0 not matching their words or language |
-| Nothing deferred by the executor | OK | 0 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | OK | 0 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |

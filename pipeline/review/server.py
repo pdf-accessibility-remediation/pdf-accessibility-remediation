@@ -861,7 +861,8 @@ def _serve(R, date, port=8765, open_browser=True, files=None, return_to=None, ru
                 probs, gaps = checked()
                 return self.send(200, {'saved': True, 'changes': len(core.diff(ai, wo)), 'problems': probs,
                                        'gaps': gaps, 'unreviewed': len(core.unreviewed(items, decisions, dict_state=dr_draft, ai_wo=ai)),
-                                       'move_previews': core.move_previews(data, decisions, additions, wo)})
+                                       'move_previews': core.move_previews(data, decisions, additions, wo),
+                                       'ocr_words_changed': O.ocrcover.changed_words(core.load(os.path.join(run_dir, '_intake', 'intake.json')), wo, digest)})   # #224
             if self.path == '/finish':
                 if not reviewer: return self.send(400, {'error': 'Enter your name as the reviewer first.'})
                 with write_lock:

@@ -2,13 +2,13 @@
 
 Result: `ilokano_remediated.pdf`
 
-49 pages · run December 21, 2026, at 2:41 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 21, 2026, at 9:28 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.100 ($0.0020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 3.6s · reuse saved reply 1.3s · apply 4.2s · verify 7.6s · total 16.8s
+Time: intake 0.1s · audit 4.0s · reuse saved reply 2.4s · apply 5.1s · verify 8.5s · total 20.1s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.1s · audit 3.6s · reuse saved reply 1.3s · apply 4.2s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (4 deferred by the AI · 2 deferred by the executor · 1 CHECK row)  
+**Needs a person:** 7 (4 deferred by the AI · 2 left by the pipeline · 1 CHECK row)  
 **AI decisions:** 33 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 17 · one-item lists turned into paragraphs 15 · pages given tab order 3 · title shown in the window 2 · marked as tagged 1 · link descriptions that were only a URL 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (9 checks) → 0 after (0 checks) · 0 newly failing
@@ -34,8 +34,8 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 1 link whose only text is a web address (PDF 4) | PDF 4 | [§7](#7-links-whose-description-was-only-a-url-2) |
-| Possible page numbers still read as text: 2 lines on 2 pages | PDF 6, PDF 7 | [§11](#11-deferred-by-the-executor) |
-| Structure to check: contents page not tagged as contents (PDF 6) | PDF 6 | [§11](#11-deferred-by-the-executor) |
+| Possible page numbers still read as text: 2 lines on 2 pages | PDF 6, PDF 7 | [§11](#11-left-for-a-person-by-the-pipeline) |
+| Structure to check: contents page not tagged as contents (PDF 6) | PDF 6 | [§11](#11-left-for-a-person-by-the-pipeline) |
 | The text layer is badly damaged: letters are replaced by # signs or dropped, and there are many misread word… | PDF 9–49 | [§10](#10-deferred-by-the-ai) |
 | Chapter titles and chapter-number lines appear to be read at the wrong place. Pages begin with CHAPTER or wi… | 15 pages, PDF 15 to PDF 49 | [§10](#10-deferred-by-the-ai) |
 | … and 2 more | | §10 |
@@ -71,11 +71,11 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 14 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 2 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (1 more have none and need none: standard encoding, non-symbolic) |
-| Text layer agrees with OCR of the page (checklist 1.2) | OK | usable: median character error 2.6% on 18 sample pages |
+| Text layer agrees with OCR of the page (checklist 1.2) | OK | usable: about 3 in 100 characters differ on a typical page (18 sample pages) |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
 | OCR text added where pages had none (checklist 3.1) | OK | no image-only page held text |
 | Auto-tagging kept every page as it was | OK | appearance and text unchanged on all 49 pages (OCR'd pages: text added) |
@@ -177,7 +177,7 @@ Check each one is (or is not) a heading as decided.
 
 ### 5. Possible Page Numbers Still Read as Text (2)
 
-These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Deferred by the Executor".
+These lines hold only a number and stand where page numbers usually stand, at the top or bottom of the page, but screen readers still read them as text. Not every one is a page number: a chapter number, a catalogue number or a table value can look the same. A person looks at each page and hides the ones that are page numbers. Nothing was hidden because of this list. They are counted once for the book, under "Left for a Person by the Pipeline".
 
 - **2 in a book with no printed page labels to compare them with**:
   - PDF 6: "v"
@@ -236,7 +236,7 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 
 Reviewer note from the AI: The book title is the only H1; the contents, preface, introduction and chapter titles were retyped to H2 one by one. The repeated lines the digest lists are damaged first lines of body text, not running heads, so none were hidden. Single-item lists of section paragraphs are flattened by the executor. Numbered example lists and the (a)(b) definition lists are kept as real lists. Passages in Ilokano are left to the language step.
 
-### 11. Deferred by the Executor
+### 11. Left for a Person by the Pipeline
 
 - Possible page numbers still read as text: 2 lines on 2 pages: 2 in a book with no printed page labels to compare them with. Each is listed with its page under "Possible Page Numbers Still Read as Text"; not every one is a page number
 - Structure to check: contents page not tagged as contents (PDF 6): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF

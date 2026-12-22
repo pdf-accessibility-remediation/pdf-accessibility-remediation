@@ -2,13 +2,13 @@
 
 Result: `globalasias_remediated.pdf`
 
-393 pages · run December 21, 2026, at 10:53 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+393 pages · run December 21, 2026, at 9:25 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.243 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.4s · audit 34.6s · reuse saved reply 1.7s · apply 67.1s · verify 75.7s · total 180.5s
+Time: intake 1.5s · audit 42.6s · reuse saved reply 1.5s · apply 83.8s · verify 84.1s · total 213.5s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 1.4s · audit 34.6s · reuse saved reply 1.7s · apply 67.1s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 9 (5 deferred by the AI · 2 deferred by the executor · 2 CHECK rows)  
+**Needs a person:** 9 (5 deferred by the AI · 2 left by the pipeline · 2 CHECK rows)  
 **AI decisions:** 33 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 4,247 · tag-tree index entries 242 · note IDs 58 · link descriptions that were only a URL 18 · Document root 1 · title shown in the window 1 · empty tags removed 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -35,8 +35,8 @@ Automated checks are evidence, not sign-off.
 |---|---|---|
 | 20 figures below 150 ppi, likely to look blurry: 96 ppi on PDF 25 (printed 10); 96 ppi on PDF 42 (printed 27); 96 ppi on PDF 67 (printed 52); 96 ppi on PDF 72 (printed 57); 96 ppi on PDF 74 (printed 59); 96 ppi on PDF 86 (printed 71); 96 ppi on PDF 88 (printed 73); 96 ppi on PDF 119 (printed 104); 96 ppi on PDF 138 (printed 123); 96 ppi on PDF 177 (printed 162); 96 ppi on PDF 178 (printed 163); 96 ppi on PDF 241 (printed 226); 96 ppi on PDF 297 (printed 282); 3 figures at 96 ppi on PDF 313 (printed 298); 96 ppi on PDF 318 (printed 303); 96 ppi on PDF 334 (printed 319); 2 figures at 96 ppi on PDF 336 (printed 321) · a person puts in a sharper copy by hand, where one exists | 17 pages, PDF 25 (printed 10) to PDF 336 (printed 321) | [Automated Checks](#automated-checks) |
 | 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§4](#4-links-whose-description-was-only-a-url-19) |
-| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-deferred-by-the-executor) |
-| Structure to check: chapter labels read apart from their titles (1: PDF 356 (printed 341)) | PDF 356 (printed 341) | [§11](#11-deferred-by-the-executor) |
+| 35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 18 pages, PDF 52 (printed 37) to PDF 363 (printed 348) | [§11](#11-left-for-a-person-by-the-pipeline) |
+| Structure to check: chapter labels read apart from their titles (1: PDF 356 (printed 341)) | PDF 356 (printed 341) | [§11](#11-left-for-a-person-by-the-pipeline) |
 | Index entries have page numbers separated from their terms or missing, and columns that appear to run together | PDF 368–386 (printed 353–371) | [§10](#10-deferred-by-the-ai) |
 | … and 4 more | | §10 |
 
@@ -73,7 +73,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Language tags hold their words | OK | 12 tags checked · 0 not matching their words or language · 32 of the PDF's own tags say another language in their text |
-| Nothing deferred by the executor | **CHECK** | 3 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 3 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -285,7 +285,7 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Headings: the title is H1, chapters, front and back matter H2, forums H3, essays H4, sub-sections H5. The three 'Concept' headings in the introduction were lowered to H4 so they sit under 'Fluid Relation'. The 'Notes to Convergence' headings were raised to H3. The title-page subtitle was demoted to a paragraph. Alt text with embedded NUL characters (the Creative Commons logo and the cover) was replaced, and generic alt text was rewritten for several figures, including the three Kashmir maps and the conference map. End notes in styles NTX and NUL are tagged as Notes.
 
-### 11. Deferred by the Executor
+### 11. Left for a Person by the Pipeline
 
 - **35 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it

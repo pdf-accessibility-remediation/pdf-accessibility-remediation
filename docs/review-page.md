@@ -148,12 +148,13 @@ These are decisions in categories where a mistake is likely or affects much of t
 5. **Reading order** (see [The reading-order group](review-reading-order.md#the-reading-order-group)).
 6. **Pages the AI asked about:** deferrals with a specific page range, and the AI's note when it names pages ("PDF 4").
 7. **General:** deferrals with no pages, or covering more than half the PDF.
+8. **Misread OCR words:** the readings of misread words, the most frequent first, because one reading changes every place the word stands (#224).
 
 ### The pipeline's own structure checks
 
 Besides the AI's deferrals, the report lists a few problems the pipeline checks by itself on every book, with the same result on
 the same PDF (#227; [the checks](work-order.md#the-pipelines-own-structure-checks)). They are counted items, at most four a
-book, under "Deferred by the Executor" and on the report page's "To-Do":
+book, under "Left for a Person by the Pipeline" and on the report page's "To-Do":
 
 - **"Pages with text a screen reader can't reach"**, under the topic **"Tags and Structure"**;
 - **"Running heads still read aloud near the top or bottom of the page"**, under **"Page Furniture"** (shown as "Running Heads and
@@ -230,7 +231,7 @@ It opens with one paragraph, the same on every PDF:
 > person confirms each of them. For Hawaiian, most screen readers have no Hawaiian voice, so those words are read with
 > the default voice; the tag is still required.
 
-- **The header's progress line** counts the language rows too: "0 of 64 reviewed · Languages: 0 of 2,336 decided"
+- **The header's progress line** counts the language rows too: "0 of 64 cards reviewed · Languages: 0 of 2,336 decided"
   ("Languages" capitalized as the section's name).
 - **Folds by language** (for example "Japanese (Romanized)", "Hawaiian"), plus "Left Untagged by the AI" (non-Latin
   text the AI left untagged) and "Existing Language Tags" (the publisher's own tags).
@@ -861,7 +862,7 @@ In a run made from a PDF edited by hand ([Editing the PDF by hand](hand-edits.md
 | Table rows and headers (`tables`) | a table the AI neither gave headers nor flattened | title, header and note rows and header columns, 0–3; group and repeated header rows, row numbers |
 | Style mapping (`rolemap`) | a text style (mapped to a heading, P, Span and the like) the AI did not map | a level from the list |
 | Document (`document`) | the title or language, when the AI did not set it | text, or a language tag |
-| OCR words (`ocr_words`) | a word form the audit flagged that the AI gave no reading, including words whose sheet was not sent | the word as printed |
+| OCR words (`ocr_words`) | a word form the audit flagged that the AI gave no reading, including words whose sheet was not sent; the most frequent first, each with how often it stands in the book | the word as printed |
 | Section move (`move_section`) | a section read out of its printed place that none of the AI's decisions takes care of and none of its moves covers, while the work order holds fewer than 3 moves | the pages to move and the page to read them before, with a preview |
 
 For example, after changing a half-title (PDF 2) from H1 to P on its card, add a Heading or tag change for the title page (PDF 4) as H1.

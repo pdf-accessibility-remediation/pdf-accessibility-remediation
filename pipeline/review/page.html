@@ -105,6 +105,7 @@ nav { flex: 0 0 232px; padding: 8px 12px 16px 0; margin-top: -16px; scrollbar-gu
    place: 8px above (was top + 8px) and 16px below (was max-height - 24px) are padding inside it */
 nav h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 14px 0 4px; }
 nav a { display: flex; justify-content: space-between; gap: 8px; color: var(--ink); text-decoration: none; padding: 2px 4px; border-radius: 4px; }
+nav a span { min-width: 0; overflow-wrap: anywhere; } nav a span:last-child { text-align: right; }   /* a long value wraps: no sideways scrollbar */
 nav a:hover { background: var(--line); }
 .col { flex: 1; min-width: 0; padding-bottom: 16px; }
 .card.added { border-left-color: var(--accent); }
@@ -368,7 +369,6 @@ button.clear { padding: 1px 8px; font-size: 13px; color: var(--muted); }
 /* #210: a person's correction of a page's OCR text, typed beside the page image; written into the OCR text by the next apply (#215) */
 .ocr-fix { margin: 8px 0 0; } .ocr-fix pre { border-left: 3px solid var(--accept); padding-left: 8px; }
 .ocr-fix-acts { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.ocr-testing { color: var(--muted); font-size: 0.9em; }   /* Patrick's note until #224 is fixed */
 .ocr-editor { margin: 8px 0 0; } .ocr-editor label { display: block; font-weight: 600; margin-bottom: 2px; }
 .ocr-editor textarea { width: 100%; min-height: 16em; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; box-sizing: border-box; }
 .ocr-editor .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
@@ -662,11 +662,12 @@ if (SESSION && SESSION.reopened) {                    // a finished run reviewed
   const el = document.getElementById('session'); el.hidden = false;
   el.innerHTML = 'OCR Text: <span id="hdrOcr"></span>';
 }
-// the OCR verdict is recorded on its own: never counted in "N of M reviewed" or in Finish's count of decisions not reviewed
+// the OCR verdict is recorded on its own: never counted in "N of M cards reviewed" or in Finish's count of decisions not reviewed
 // #87: the app's Settings page's default name, only when no name was saved (a saved one, even from this browser, wins)
 if (!state.reviewer && typeof DATA.reviewer_default === 'string') state.reviewer = DATA.reviewer_default;
 const rv = document.getElementById('reviewer'); rv.value = state.reviewer;
-rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); });
+const NEED_NAME = 'Enter your name as the reviewer first.';   // the header's message: cleared once a name is typed
+rv.addEventListener('input', () => { state.reviewer = rv.value; persist(); if (rv.value.trim() && document.getElementById('msg').textContent === NEED_NAME) msg(''); });
 
 // ---------------------------------------------------------------- this session's name and notes
 // prefilled "Session N"; kept in the browser on every key, and saved to the run with every other change (auto-save above)
@@ -739,16 +740,18 @@ const png = n => '/review_pages/page_' + String(n).padStart(3, '0') + '.png';
 // the verdict is the name of a choice, so it keeps that name's capitalization after a label (CLAUDE.md):
 // "Approved by Kim on 2026-10-31 (pages 381-386): read against the scans"
 function verdictText(v) {
-  if (!v) return 'not yet reviewed';
+  if (!v) return 'not reviewed';
   return (VERDICT_LABEL[v.verdict] || v.verdict) + (v.to ? ' (' + v.to + ')' : '') + ' by ' + v.reviewer + ' on ' + fmtDay(v.date) + (v.pages ? ' (pages ' + v.pages + ')' : '') +
     (v.reason ? ': ' + v.reason : '') + (v.reads && v.reads.length ? '; reads ' + v.reads.join(', ') : '') +
     (v.cjk_drafts && v.cjk_drafts.length ? '; AI readings approved: PDF ' + v.cjk_drafts.join(', ') : '') +
-    (v.via === 'review_ocr.py' ? ' (recorded outside the review page)' : '');
+    (v.via === 'review_ocr.py' ? ' (recorded outside the review page)' : '') +
+    (v.returned ? '. Ended on ' + fmtDay(v.returned.ended) + ' by a correction of PDF ' + v.returned.page + ', and back in force on ' + fmtDay(v.returned.date) +
+      ': ' + v.returned.reviewer + ' removed the correction before it was written into the PDF' : '');      // #224: ocrcover.give_back
 }
-const verdictName = v => v ? (OCR && OCR.not_covered ? 'Not Reviewed' : VERDICT_LABEL[v.verdict] || v.verdict) : 'Not Yet Reviewed';   // after "OCR Text:"; #227: an approval that doesn't cover this PDF's text is a past one
-// the report's "OCR text approved" line, once the run has a report; before any verdict only "no (not yet reviewed)": the
-// report's reason there names intake's technical findings, which the section's opening lines say in plain words
-const ocrShip = () => !(OCR.ship && OCR.ship.ocr) ? null : OCR.current ? OCR.ship.ocr : OCR.ship.ocr.replace(/^no \(not yet reviewed:.*$/, 'no (not yet reviewed)');
+const verdictName = v => v ? (OCR && OCR.not_covered ? 'Not Reviewed' : VERDICT_LABEL[v.verdict] || v.verdict) : 'Not Reviewed';   // after "OCR Text:"; #227: an approval that doesn't cover this PDF's text is a past one
+// the report's "OCR text approved" line, once the run has a report; before any verdict only "no (not reviewed)": the
+// report's reason there names intake's technical findings, which the section says in plain words (an older report says "not yet reviewed")
+const ocrShip = () => !(OCR.ship && OCR.ship.ocr) ? null : OCR.current ? OCR.ship.ocr : OCR.ship.ocr.replace(/^no \(not (?:yet )?reviewed:.*$/, 'no (not reviewed)');
 function ocrWord(w) {                                  // an OCR-word reading: the card's current choice here, else the AI's
   const it = byId['ocr_words:' + w.id];
   const reads = it ? current(it) : w.reads;
@@ -763,7 +766,7 @@ const ocrLang = () => OCR.lang ? ' lang="' + esc(OCR.lang) + '"' : '';
 const ocrDirty = () => Object.keys(ocrEdits).map(Number).filter(n => ocrEdits[n].text !== ocrEdits[n].start);
 function fixState(c) {                                 // where a saved correction stands, in words
   if (c.attached) return 'In the current result: search and copied text use these words, and so do screen readers that read the PDF\'s text (tested in Chrome\'s reader, macOS Preview and Adobe Acrobat on macOS; NVDA and JAWS on Windows not yet tested).';
-  if (c.left_out) return 'Not attached: this page\'s OCR text changed after the correction was made. Check it against the page image and save it again.';
+  if (c.left_out) return 'Not attached: ' + esc(c.why || 'the correction didn\'t fit this page\'s OCR text') + '. Compare it with the page image, then select <b>Edit the Correction</b> to save it again, or <b>Remove Correction</b> to keep the OCR text.';
   return OCR_ONLY ? 'Saved. It is attached the next time a review of this book is finished.' : 'Saved. <b>Finish Review</b> attaches it.';
 }
 function fixBlock(p) {
@@ -786,11 +789,8 @@ function fixBlock(p) {
       '<div class="acts"><button type="button" class="primary ocr-save" data-page="' + p.page + '">Save Correction</button>' +
       '<button type="button" class="ocr-cancel" data-page="' + p.page + '">Cancel</button></div></div>';
   } else {
-    // Patrick's note (#223 07), until #224 (Executor: diagnose and fix problems in the OCR text correction feature) is
-    // fixed: a grey caution beside the button, outside it, and heard with it (aria-describedby: the heading, then the note)
-    h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h ocr-page-' + p.page + '-testing">' +
+    h += '<div class="ocr-fix-acts"><button type="button" class="ocr-edit" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">' +
       (c ? 'Edit the Correction' : 'Correct the Text') + '</button>' +
-      '<span class="ocr-testing" id="ocr-page-' + p.page + '-testing">(In testing, not a fully working feature yet)</span>' +
       (c ? '<button type="button" class="ocr-unfix" data-page="' + p.page + '" aria-describedby="ocr-page-' + p.page + '-h">Remove Correction</button>' : '') + '</div>';
   }
   return h + '<div class="ocr-fix-msg" id="ocrFixMsg-' + p.page + '" role="status" tabindex="-1"></div>';
@@ -810,10 +810,11 @@ const ocrLab = n => OCR_FIN[n] == null ? 'Text in the PDF' : 'Text as OCR Read I
 const OCR_SEEN = {}, ocrAsk = n => OCR_TEXT[n] == null || !!OCR.finished && !OCR_SEEN[n];      // the first pages' text comes with the page, without the finished PDF's: a finished run asks for them too
 function ocrGot(n, b) { OCR_SEEN[n] = true; OCR_TEXT[n] = b.text || ''; OCR_FLOW[n] = b.flow || ''; if (typeof b.finished === 'string') OCR_FIN[n] = b.finished; else delete OCR_FIN[n]; }
 function ocrShow(pre) { const n = pre.dataset.page, at = pre.parentNode; pre.textContent = OCR_TEXT[n] || '(no text on this page)'; at.querySelector('.ocr-fin').innerHTML = ocrFin(n); at.querySelector('.ocr-lab').textContent = ocrLab(n); }
-// the cards: the listed pages, then any other page with a correction or an open editor (Show Another Page's)
+// the cards: the listed pages, then any other page with a correction or an open editor, or opened with Show Another Page
+const ocrShown = new Set();                            // those opened, until the page is reloaded: a redraw keeps them
 function ocrCardPages() {
   const listed = new Set(OCR.pages.map(p => p.page));
-  const more = [...new Set([...(OCR.corrections || []).map(c => c.page), ...Object.keys(ocrEdits).map(Number)])].filter(n => !listed.has(n)).sort((a, b) => a - b);
+  const more = [...new Set([...(OCR.corrections || []).map(c => c.page), ...Object.keys(ocrEdits).map(Number), ...ocrShown])].filter(n => !listed.has(n)).sort((a, b) => a - b);
   return OCR.pages.concat(more.map(n => ({ page: n, source: 'existing OCR layer', findings: [], words: (OCR.words_by_page || {})[String(n)] || [],
                                            ai_reading: (OCR.ai_read || []).includes(n) })));
 }
@@ -946,6 +947,12 @@ function checkList(rows, title) {
         return '<li>' + esc(l[0]) + (ls.length ? '. <span class="ctx">Show: ' + ls.join(', ') + '</span>' : '') + '</li>'; }).join('') + '</ul></details>'; }).join('') + '</div>';
 }
 const upper = s => s.charAt(0).toUpperCase() + s.slice(1);
+let ocrHowOpen = false;                                // the fold on corrections and approval, as the person left it
+// #224: the words that look misread and that the AI gave no reading for: only "Add a Decision" lists them, so the section leads there
+function unreadLine() {
+  const n = OCR_ONLY || finished ? 0 : addTargets('ocr_words').length;
+  return n ? '<p class="ctx">' + fmtN(n) + (n === 1 ? ' word that looks misread has' : ' words that look misread have') + ' no reading. <a href="#addPanel" data-add-kind="ocr_words">Show ' + (n === 1 ? 'It' : 'Them') + '</a></p>' : '';
+}
 function renderOcr() {
   if (!OCR && (DATA.ocr_check || []).length) {           // #227: no approval is asked for this OCR text, but intake marked pages for a person
     ocrBox.hidden = false;
@@ -959,16 +966,20 @@ function renderOcr() {
   if (ocrPagesOpen === null) ocrPagesOpen = !cur;
   ocrBox.hidden = false;
   const fixes = OCR.corrections || [];
-  let h = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><div class="ctx">' + OCR.what.map(esc).join(' ') +
-    ' The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. Approving it is one of the conditions for <b>Ready to Ship?</b> Where a page\'s text differs from its image, select ' +
-    '<b>Correct the Text</b> on that page: your words take the place of the OCR\'s in the PDF\'s text, and the page image stays as it is. ' +
-    'A correction saved, changed or removed after <b>Approved</b> sets the verdict back to Not Reviewed, so the corrected text is approved again.</div>' +
+  let h = '<h2 id="ocrTitle" tabindex="-1">OCR Text</h2><p class="ctx">Compare the text with the page image. Where they differ, select <b>Correct the Text</b>.<br>' +
+    '<b>Approved</b> is one of the conditions for <b>Ready to Ship?</b></p>' +
+    '<details class="from-notes" id="ocrHow"' + (ocrHowOpen ? ' open' : '') + '><summary>How Corrections and Approval Work</summary><div class="ctx">' + OCR.what.map(esc).join(' ') +
+    ' The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. ' +
+    'A correction takes the place of the OCR\'s words in the PDF\'s text, and the page image stays as it is. ' +
+    'A correction saved, changed or removed after <b>Approved</b> sets the verdict back to Not Reviewed, so the corrected text is approved again. ' +
+    'Removing a correction that was never written into the PDF brings the approval back when nothing else changed since.</div></details>' +
     (OCR.marks ? '<p class="ctx" id="ocrMarks">' + esc(OCR.marks.text) + (OCR.marks.pages.length ? ' ' + OCR.marks.pages.map(n =>   // #71
       '<a href="#ocr-page-' + n + '" class="ocr-jump">PDF ' + n + '</a>').join(', ') + '.' : '') + '</p>' : '') +
     checkList(OCR.check, 'Check Before Approving') +
     verdictLine(cur) +
     (fixes.length ? '<p class="ctx" id="ocrFixed"><b>Corrected Pages:</b> ' + fixes.map(c => '<a href="#ocr-page-' + c.page + '" class="ocr-jump">PDF ' + c.page + '</a> (' +
-      (c.attached ? 'in the current result' : c.left_out ? 'not attached: correct it again' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish Review</b>') + ')').join(', ') + '</p>' : '') +
+      (c.attached ? 'in the current result' : c.left_out ? 'not attached: edit or remove it' : OCR_ONLY ? 'attached at the next review' : 'attached at <b>Finish Review</b>') + ')').join(', ') + '</p>' : '') +
+    '<div id="ocrUnread">' + unreadLine() + '</div>' +
     (hist.length ? '<details class="from-notes prev-verdicts"><summary>Previous Verdicts (' + hist.length + ')</summary><ul>' +
       hist.slice().reverse().map(v => '<li>' + esc(verdictText(v)) + '</li>').join('') + '</ul></details>' : '') +
     (OCR.ship ? '' : '<p class="ctx">This run has not finished yet: the verdict is kept, and the report shows it once the run finishes.</p>') +
@@ -995,6 +1006,7 @@ function renderOcr() {
   removedOpen(ocrBox);
   ocrBox.querySelectorAll('.ocr-replaced-link').forEach(a => a.addEventListener('click', e => { e.preventDefault(); toReplaced(); }));
   document.getElementById('ocrPagesFold').addEventListener('toggle', e => { ocrPagesOpen = e.target.open; });
+  document.getElementById('ocrHow').addEventListener('toggle', e => { ocrHowOpen = e.target.open; });
   ocrBox.querySelectorAll('#ocrMarks .ocr-jump, #ocrFixed .ocr-jump, #ocrEnded .ocr-jump, .to-check .ocr-jump').forEach(a => a.addEventListener('click', e => {   // #71: as the side list's
     e.preventDefault();                                                                                // links: open the pages,
     const f = document.getElementById('ocrPagesFold'); if (!f.open) { f.open = true; ocrPagesOpen = true; }   // then go to the
@@ -1084,6 +1096,7 @@ ocrBox.addEventListener('click', e => {
     return;
   }
   const was = !!(OCR.current && OCR.current.verdict === 'approved');   // #215: a change after an approval resets it
+  const backNow = r => !was && r.ocr && r.ocr.current && r.ocr.current.verdict === 'approved' ? ' It was never written into the PDF, so the OCR text verdict is Approved again (' + esc(verdictText(r.ocr.current)) + ').' : '';   // #224
   const reset = r => was && r.ocr && !r.ocr.current ? ' The OCR text verdict is back to Not Reviewed: record a new verdict for the corrected text.' : '';
   if (b.classList.contains('ocr-save')) {
     const ed = ocrEdits[n]; if (!ed || ed.text == null) return;
@@ -1092,7 +1105,7 @@ ocrBox.addEventListener('click', e => {
   }
   if (!confirm('Remove the correction of PDF ' + n + '? The PDF then keeps the OCR text on this page, ' + (OCR_ONLY ? 'once a review of this book is finished.' : 'once you finish the review.') +
       (was ? ' The OCR text verdict goes back to Not Reviewed.' : ''))) return;
-  ocrPost(n, { remove: true, mark: (fixOf(n) || {}).mark }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r));
+  ocrPost(n, { remove: true, mark: (fixOf(n) || {}).mark }, r => 'Correction removed from PDF ' + n + '. The PDF keeps the OCR text on this page ' + whenAttached() + '.' + reset(r) + backNow(r));
 });
 // an editor with text not saved: Finish, Finish OCR Review and leaving the page ask first
 var ocrStopSaid = false;                               // the header's message says so: cleared once none is left
@@ -1145,6 +1158,8 @@ ocrBox.addEventListener('submit', async e => {
   } catch (err) { ocrSay('Could not reach the review server: is it still running?', true); }
 });
 ocrBox.addEventListener('click', e => {
+  const w = e.target.closest('a[data-add-kind]');       // the words without a reading, in "Add a Decision"
+  if (w) { e.preventDefault(); openAdd(w.dataset.addKind); const l = panel.querySelector('[data-add=target]'); if (l) l.focus({ preventScroll: true }); return; }
   const a = e.target.closest('a[data-view]');
   if (a) {                                             // an OCR word's card, in the All view
     e.preventDefault();
@@ -1155,11 +1170,13 @@ ocrBox.addEventListener('click', e => {
   const n = Number((document.getElementById('ocrMore').value || '').trim());
   if (!n) return ocrSay('Give a page number.', true);
   if (!(OCR.showable || []).includes(n)) return ocrSay('PDF ' + n + ' doesn\'t have the book\'s own OCR text. Give a page between ' + OCR.showable[0] + ' and ' + OCR.showable[OCR.showable.length - 1] + ' that has it.', true);
+  const m = document.getElementById('ocrMsg'); if (m.className === 'err') { m.innerHTML = ''; m.className = ''; }   // the message about the number before it
   let card = document.getElementById('ocr-page-' + n);
   if (!card) {
-    document.getElementById('ocrCards').insertAdjacentHTML('beforeend', ocrCard({ page: n, source: 'existing OCR layer', findings: [],
-      words: (OCR.words_by_page || {})[String(n)] || [], ai_reading: (OCR.ai_read || []).includes(n) }));
-    card = document.getElementById('ocr-page-' + n); textSeen.observe(card.querySelector('pre.ocrtext'));
+    ocrShown.add(n);
+    const all = ocrCardPages(), i = all.findIndex(p => p.page === n), next = all[i + 1] && document.getElementById('ocr-page-' + all[i + 1].page);
+    if (next) next.insertAdjacentHTML('beforebegin', ocrCard(all[i])); else document.getElementById('ocrCards').insertAdjacentHTML('beforeend', ocrCard(all[i]));
+    card = document.getElementById('ocr-page-' + n); textSeen.observe(card.querySelector('pre.ocrtext[data-page]')); nav();
   }
   goTo(card);
 });
@@ -1418,12 +1435,13 @@ function updateCounts() {                              // the counts in the "Sho
   const n = viewCounts(viewCtx(), items.map(it => it.id), cardAdds().map(aid));
   document.querySelectorAll('[data-count]').forEach(el => { const t = '(' + fmtN(n[el.dataset.count]) + ')'; if (el.textContent !== t) el.textContent = t; });
 }
+const MOST_FIRST = new Set([2, 8]);                    // the groups with the most frequent first (review/core.py order())
 function aiSections() {
   if (view === 'priority') {
     const out = [];
     for (const g of Object.keys(DATA.groups).map(Number)) {
       let its = items.filter(it => it.priority === g);
-      its.sort((a, b) => g === 2 ? (b.context.count || 0) - (a.context.count || 0) : (a.page ?? 1e9) - (b.page ?? 1e9));
+      its.sort((a, b) => MOST_FIRST.has(g) ? (b.context.count || 0) - (a.context.count || 0) : (a.page ?? 1e9) - (b.page ?? 1e9));
       if (its.length || g === RO_GROUP) out.push({ id: 'grp-' + g, title: g + '. ' + DATA.groups[g], items: its });   // the reading-order group holds the panel
     }
     return out;
@@ -2148,7 +2166,8 @@ function nav() {
 function progress() {
   const td = document.getElementById('heTodo'); if (td) td.innerHTML = todoHtml();     // an edited PDF's "Still to Review"
   const n = items.filter(it => (state.decisions[it.id] || {}).status).length;
-  document.getElementById('progress').textContent = n + ' of ' + items.length + ' reviewed' + (state.additions.length ? ' · ' + state.additions.length + ' added' : '');
+  document.getElementById('progress').textContent = n + ' of ' + items.length + ' cards reviewed' + (state.additions.length ? ' · ' + state.additions.length + ' added' : '');
+  const un = document.getElementById('ocrUnread'); if (un) un.innerHTML = unreadLine();   // #224: one added has its reading
   document.getElementById('bar').style.width = (items.length ? 100 * n / items.length : 0) + '%';
   if (typeof progressLang === 'function' && LANG_READY) progressLang();
   updateCounts();
@@ -2278,7 +2297,7 @@ showHdr.addEventListener('click', () => setHeader(true, true));
 try { if (localStorage.getItem('review:header') === 'hidden') setHeader(false, false); } catch (e) {}
 function needName() {                                  // the reviewer's name is in the header: show it first
   if (header.hidden) setHeader(true, false);
-  rv.focus(); msg('Enter your name as the reviewer first.', true);
+  rv.focus(); msg(NEED_NAME, true);
 }
 setTop(); window.addEventListener('resize', setTop);
 try { new ResizeObserver(setTop).observe(header); } catch (e) {}
@@ -2322,7 +2341,8 @@ function openAdd(kind, target) {
   addKind = kinds.includes(kind) ? kind : kinds[0];
   addSel = target != null ? 'add:' + addKind + ':' + target : null;
   panel.innerHTML = '<h2>Add a Decision</h2><div class="ctx">For something the AI did not decide: an element it did not retype, a figure with no alt text, a table with no headers. ' +
-    'A decision the AI made is changed on its own card. Only the elements, figures, tables and styles the audit listed can be chosen; other kinds of decisions can\'t be added here.</div>' +
+    'A decision the AI made is changed on its own card. Only the elements, figures, tables and styles the audit listed can be chosen; other kinds of decisions can\'t be added here.' +
+    (kinds.includes('ocr_words') ? ' "' + esc(ADD_KINDS.ocr_words) + '" lists the words that look misread and have no reading from the AI, the most frequent first.' : '') + '</div>' +
     '<div class="pick"><label>Kind <select data-add="kind">' + kinds.map(k => '<option value="' + esc(k) + '"' + (k === addKind ? ' selected' : '') + '>' +
       esc(ADD_KINDS[k] + (k === 'page_figures' ? ' (whole page)' : k === 'alt' ? ' (figure)' : '')) + ' (' + addTargets(k).length + ')</option>').join('') + '</select></label>' +
     '<label>Find <input type="text" data-add="filter" placeholder="text, page or object" size="24"></label></div>' +
@@ -2333,9 +2353,11 @@ function openAdd(kind, target) {
 function fillTargets() {
   const q = (panel.querySelector('[data-add=filter]').value || '').trim().toLowerCase();
   const all = addTargets(addKind).filter(t => !q || [t.label, t.target, t.before, t.page, t.page_label].some(x => x != null && String(x).toLowerCase().includes(q)));
+  const times = t => t.kind === 'ocr_words' && t.context.count || 0;      // #224: OCR words, the most frequent first, with how often
+  if (addKind === 'ocr_words') all.sort((a, b) => times(b) - times(a));
   const shown = all.slice(0, 500);
   panel.querySelector('[data-add=target]').innerHTML = shown.map(t => '<option value="' + esc(t.id) + '"' + (t.id === addSel ? ' selected' : '') + '>' +
-    esc((t.page != null ? 'p. ' + t.page + ' · ' : '') + (t.kind === 'retype' ? (t.before || '—') + ' · ' : '') + String(t.label).slice(0, 90) + (blockedBy(t) ? ' (marked as decoration by the AI)' : '')) + '</option>').join('') +
+    esc((t.page != null ? 'p. ' + t.page + ' · ' : '') + (t.kind === 'retype' ? (t.before || '—') + ' · ' : '') + String(t.label).slice(0, 90) + (times(t) ? ' · ' + (times(t) === 1 ? 'once' : fmtN(times(t)) + ' times') + ' in the book' : '') + (blockedBy(t) ? ' (marked as decoration by the AI)' : '')) + '</option>').join('') +
     (all.length > shown.length ? '<option disabled>… ' + (all.length - shown.length) + ' more: narrow with Find</option>' : '') +
     (all.length ? '' : '<option disabled>nothing matches</option>');
 }
@@ -2456,6 +2478,11 @@ function checkHtml(c) {
     '. "Finish Review" asks for a reason for each.</div>';
   return h || '<div class="fin-check ok">The check accepts every choice.</div>';   // 10 (Patrick): green, as on approved cards
 }
+function pdfList(ps, more) {                           // "PDF 12, PDF 40 and 9 other pages": the first ten. more: there are pages this list doesn't name
+  const s = ps.slice(0, 10).map(n => 'PDF ' + n), left = ps.length - s.length;
+  const last = more ? 'other pages' : left ? plural(left, 'other page', 'other pages') : s.length > 1 ? s.pop() : '';
+  return s.join(', ') + (last ? ' and ' + last : '');
+}
 async function askFinish() {
   const dlg = document.getElementById('finishDialog');
   clearTimeout(saveTimer);                             // the check saves the draft too (/save keeps it, under the write lock)
@@ -2464,7 +2491,7 @@ async function askFinish() {
   const bad = chk && chk.problems ? (chk.problems.fields || []).length + (chk.problems.conflicts || []).length : 0;
   const n = items.filter(it => !(state.decisions[it.id] || {}).status).length, one = n === 1;
   const drLeft = dictRuleUnconfirmed();
-  const ov = OCR && OCR.current ? (OCR.not_covered || '').replace(/\.$/, '') || verdictText(OCR.current) : 'Not yet reviewed';
+  const ov = OCR && OCR.current ? (OCR.not_covered || '').replace(/\.$/, '') || verdictText(OCR.current) : 'Not Reviewed', wc = (chk && chk.ocr_words_changed) || { pages: [] };
   dlg.innerHTML = '<h2 id="finTitle" tabindex="-1">Finish Review</h2>' + checkHtml(chk) + '<div class="ctx" id="finCtx">' +
     (n ? n + (one ? ' decision is' : ' decisions are') + ' not reviewed: "Finish Review" records ' + (one ? 'it' : 'them') + ' as the AI wrote ' + (one ? 'it' : 'them') +
          ', marked "accepted without review", and "Ready to Ship?" stays No.' : 'Every decision has a choice.') +
@@ -2474,6 +2501,7 @@ async function askFinish() {
          : ' Every word form under "Languages" is decided.') : '') +
     (OCR_ONLY ? '' : approvalsLine()) + (SESSION && SESSION.reopened ? ' "Finish Review" re-applies the reviewed order (no AI request).' : '') + ' The name and notes go to "Session History."' +
     (OCR ? ' "OCR Text": ' + esc(ov) + '. An OCR verdict is recorded on its own under "OCR Text", not with "Finish Review."' : '') +
+    (wc.pages.length ? ' Your changes to OCR words change the text of ' + pdfList(wc.pages, wc.more) + '. "OCR Text" will require a new approval.' : '') +   // #224: only while it is approved
     (OCR && (OCR.corrections || []).length ? ' "Finish Review" writes the corrected OCR text of ' + OCR.corrections.map(c => 'PDF ' + c.page).join(', ') + ' into the PDF\'s text; the page images stay as they are.' : '') +
     (OCR && !OCR.current && OCR.reset ? ' The OCR text needs a new verdict: it was ' + esc(OCR.reset) + '.' : '') + '</div>' +
     '<label for="finName">Session Name</label><input type="text" id="finName" maxlength="80">' +

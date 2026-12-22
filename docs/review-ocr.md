@@ -13,15 +13,17 @@ When a PDF's text came from OCR, a reviewer approves that text, or not, on the r
 
 A PDF whose OCR text needs a reviewer's approval has an **OCR Text** section on the review page, after **Session Notes**. That happens when intake added OCR text, or flagged the PDF's existing OCR layer (doubtful, unusable, missing diacritics, or not checked).
 
-Approving it is part of "Ready to ship?", because a person must approve AI and OCR output before it ships. The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. Where a page's text differs from its image, the reviewer can type the page's text as the scan prints it ([Correcting a page's text](#correcting-a-pages-text)): screen readers then read the person's text, and the OCR text itself and the page image stay as they are. The verdict approves or rejects the text with its corrections.
+Approving it is part of "Ready to ship?", because a person must approve AI and OCR output before it ships. The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. Where a page's text differs from its image, the reviewer can type the page's text as the scan prints it ([Correcting a page's text](#correcting-a-pages-text)): the corrected words then replace the OCR's in the PDF's text, for search, copying and screen readers, and the page image stays as it is. The verdict approves or rejects the text with its corrections.
 
 ### What the section shows
 
-**In plain words.** The section is for library staff, so it names no files, codes or tools. The opening lines say what intake did ("During intake, OCR added text to 6 pages, read as Chinese (Traditional) and English. PDF 1 is a picture with no text."), with the languages named from OCR_LANG as on the **I can read …** box. Or they say what the check of the PDF's own OCR text found. Examples in a finding follow "ex.".
+**In plain words.** The section is for library staff, so it names no files, codes or tools. It opens with what to do: "Compare the text with the page image. Where they differ, select **Correct the Text**." The fold **How Corrections and Approval Work** holds the rest, and stays open or closed as it was left until the page is reloaded. It says what intake did ("During intake, OCR added text to 6 pages, read as Chinese (Traditional) and English. PDF 1 is a picture with no text."), with the languages named from OCR_LANG as on the **I can read …** box. Or it says what the check of the PDF's own OCR text found. Examples in a finding follow "ex.".
+
+**Words that look misread and have no reading (#224).** On the review page, a line says how many there are ("89 words that look misread have no reading. Show Them"). The link opens **Add a Decision** on those words, the most frequent first, each with how often it stands in the book. The number goes down as readings are added. The OCR-only page doesn't have the line, because decisions aren't made there.
 
 **Accent marks the PDF's own OCR text lacks (#71).** When intake found the existing OCR layer missing the accent marks a new
-OCR reading sees, a sentence after the opening lines says how many, on how many sample pages, and links to each page
-that lacks them (a link opens **Pages** first).
+OCR reading sees, a sentence under the fold says how many, on how many of the sample pages ("On 9 of the 10 sample pages …"), and
+links to each page that lacks them (a link opens **Pages** first).
 
 For example: "On the 6 sample pages checked during intake, a new OCR
 reading found 222 letters with accent marks (ex. ā, ǐ), and the book's OCR text has none of them." With some marks in
@@ -53,7 +55,7 @@ are likely, not certain, and never change what "Ready to Ship?" asks for.
 - **Before anything is applied** the same list is a preview: "Preview: OCR Words the AI's Readings Would Replace". It comes from the trial run the review already makes, so it costs nothing more. A page whose reading was changed on its card, or that has a correction, isn't in the preview, and is named.
 - **When the list wasn't shown before an approval**, or is another one once the readings are attached, a notice stands beside the verdict: "This approval was given before the AI's readings were attached. N OCR words were replaced since." **See the Replaced Words** opens the list. "Ready to Ship?" and review.md say the same. The approval stands; a new verdict removes the notice. With nothing replaced there is no notice.
 
-For a flagged layer, **Show Another Page** shows any other page with the PDF's own OCR text.
+For a flagged layer, **Show Another Page** shows any other page with the PDF's own OCR text. The page takes its place among the others in page order, and stays until the review page is reloaded.
 
 **OCR words** on a page are listed with their reading, linked to their card: they are work-order decisions, approved there, not here. The audit keeps only the first 3 pages of each word form, so a page's list can be incomplete.
 
@@ -63,7 +65,7 @@ For a flagged layer, **Show Another Page** shows any other page with the PDF's o
 
 **Current Verdict** heads the section, with **Previous Verdicts** folded right under it. A verdict keeps its choice's name: "Current Verdict: Approved by Kim on 2026-10-31 …", "Not Approved by …". The header's status line says "OCR Text: Approved".
 
-The OCR verdict is not one of the decisions: it is not counted in "N of M reviewed", or in Finish's count of decisions not reviewed.
+The OCR verdict is not one of the decisions: it is not counted in "N of M cards reviewed", or in Finish's count of decisions not reviewed.
 
 The choices:
 - **Approved** passes this part of "Ready to ship?". For pages in a non-Latin script (CJK, kana or Hangul, or OCR_LANG naming such a language), it needs **I can read …** ticked. That is an ability, not "I have read"; the record keeps "reads …". The language comes from OCR_LANG, or from kana or Hangul, else "the language of these pages".
@@ -100,17 +102,13 @@ In the section's grey helper lines, the names of buttons, choices and sections a
 
 ### Correcting a page's text
 
-**In testing, not a fully working feature yet.** Until #224 (Executor: diagnose and fix problems in the OCR text correction
-feature) is fixed, a grey note says so beside **Correct the Text** and **Edit the Correction**, on the review page's "OCR
-Text" section and on the OCR-only page alike; screen readers hear it with the button.
-
 **Correct the Text**, under each page's text, opens a box beside the page image, filled with the page's OCR text one printed line to a line, in the order a screen reader meets it. The reviewer changes the words that differ from the image and selects **Save Correction**. **Cancel** closes the box; with changes typed, it asks first. The reviewer's name in the header is needed, as for a verdict.
 
 A saved correction is recorded at once, on its own, like a verdict: who made it and on what day. It is not a verdict. One correction per page: **Edit the Correction** replaces it, and **Remove Correction** takes it back. The earlier ones are kept. A removal counts only for the correction the page shows: when another was saved since, in another window or by someone else, nothing is removed, even if its text is the same, and the page asks to be reloaded. Text that was typed and saved always counts.
 
 **What the PDF then holds.** The correction is attached the next time the review is finished (**Finish Review**, or the next Review Again of a run reviewed on the OCR-only page). Each OCR word the reviewer changed is rewritten with the reviewer's words in the PDF's text, at the same width, so search, selection and copying give the reviewer's words, and so do screen readers that read the PDF's text. The page image never changes.
 
-Where the OCR text's font can't take the new letters, or a word's share of the correction is much longer than the word itself (more than 4 times its letters, such as a line OCR missed, given to the word before it), that word keeps its OCR text and gets the reviewer's words as spoken text (ActualText) instead. A word the OCR program drew in several pieces gets its correction shared over the pieces, and a correction of spacing alone ("ofthe" to "of the") is written too. The Finish dialog names the pages whose corrections it writes.
+Where the OCR text's font can't take the new letters, or a word's share of the correction is much longer than the word itself (more than 4 times its letters, such as a line OCR missed, given to the word before it), that word keeps its OCR text and gets the reviewer's words as spoken text (ActualText) instead. A word the OCR program drew in several pieces gets its correction shared over the pieces, and a correction of spacing alone ("ofthe" to "of the") is written too. The Finish dialog names the pages whose corrections it writes. When readings of OCR words were changed in the review, it also names the pages whose text changes with them (the first ten, then how many others), and says that "OCR Text" will require a new approval.
 
 **A word OCR missed.** Where OCR left a gap on the line for a word it did not read (the space the printed word takes), the reviewer's word is written into that gap as hidden text of its own, at the gap's width, so a search finds it where it is printed. Where there is no gap (the word before was misread too, or the OCR set the next word against it, as it does with Chinese, Japanese and Korean characters), the missed word is written with the word before it, and a search highlights that word instead. review.md counts both.
 
@@ -124,6 +122,13 @@ The box keeps showing the page's OCR text as intake left it, so a correction sav
 - "Ready to ship?" stays no until a new verdict is recorded.
 
 review.md's "OCR text reviewed by a person" row says the same. Before any approval, a correction leaves the verdict as it is.
+
+**When the approval comes back (#224).** Removing a correction with **Remove Correction** puts the approval it ended back in force, when all of this holds:
+- the correction was never written into the PDF
+- the approval covered the page's text without the correction
+- nothing else ended the approval, and no other correction is left that the approval doesn't cover.
+
+The page then says that the verdict is Approved again, and the entry under **Previous Verdicts** keeps what happened: "Ended on December 3, 2026 by a correction of PDF 12, and back in force on December 4, 2026: Kim removed the correction before it was written into the PDF". In every other case the text requires a new approval.
 
 **Headings, bookmarks and language tags on a corrected page.** A heading's bookmark is built from the corrected words. A heading's own spoken text (from the work order) is corrected with it, or left out with the reason when the corrected words can't be found in it; it is never kept with the OCR's spelling.
 
@@ -141,7 +146,7 @@ On Review Again, the corrections are there to read, edit or remove.
 
 **Ready to ship?** stays no while a correction is saved but not in the PDF: "corrections of the OCR text not in this PDF yet: PDF 12 (finish a review of this book to attach them)". review.md has an "OCR text corrected by a person" row, and a section with each page, who corrected it and when, and examples of what changed.
 
-**When a correction is not attached.** If a page's OCR text is no longer the text the correction was typed against (the PDF changed underneath it), the correction is left out. So is one that changes text which is no OCR word in the PDF, such as a running head hidden from screen readers. review.md's row gives each page's own reason; the row and the page's **Corrected Text** say so, and "Ready to ship?" says "corrections of the OCR text that could not be attached: PDF 12 (the page's OCR text changed: check it against the scan and correct it again)". Saving it again, against the page's text as it is now, attaches it at the next Finish. A page with no tagged OCR text cannot be corrected.
+**When a correction is not attached.** If a page's OCR text is no longer the text the correction was typed against (the PDF changed underneath it), the correction is left out. So is one that changes text which is no OCR word in the PDF, such as a running head hidden from screen readers. The page's **Corrected Text** gives the reason and the two ways out: "Not attached: this page's OCR text is not the text the correction was made from. Compare it with the page image, then select **Edit the Correction** to save it again, or **Remove Correction** to keep the OCR text." The other reasons are that the page has no OCR text a correction can be attached to, and that the correction changes text hidden from screen readers. **Corrected Pages** marks the page "not attached: edit or remove it", review.md's row gives each page's own reason, and "Ready to ship?" says "corrections of the OCR text that could not be attached: PDF 12 (on the review page, edit a correction and save it again, or remove it to keep the OCR text)". A correction saved again, against the page's text as it is now, is attached at the next Finish. A page with no tagged OCR text cannot be corrected.
 
 **AI page readings.** When the AI also read a corrected page (its reading of the page, [CJK OCR](cjk-ocr.md) or [OCR words](ocr-words.md)), the person's text takes the place of the AI's reading on that page, and the box says so. The AI's readings and REOCR stay as they are on the other pages.
 
@@ -169,6 +174,8 @@ OCR text verdicts are kept in one record, `intake.review.ocr_text_approved`, in 
 - the verdict (`approved`, `not approved` or `sent to a language reader`), reviewer, date, reason and pages
 - when given, `reads` (the languages the reviewer reads) and `to` (who it was sent to)
 - `via` (`page` or `review_ocr.py`), `session` (the session open when it was recorded on the page) and `recorded`
+
+An earlier one under `history` that ended by a correction and came back (#224, `ocrcover.give_back`) has `returned`: `ended` (when it ended), `page` (the correction's), `date` and `reviewer` (who removed the correction, and when). Times are kept in seconds, so a correction saved in the same second as the result was made counts as one the result may hold, and the approval stays ended. Every apply still compares the new PDF with the approved text, so an approval that came back ends again if the text differs.
 
 The review page's **OCR Text** section writes it, and `review_ocr.py` writes the same record through the same code (see [Intake](intake.md)), via `review/ocr.py`. The latest verdict wins; earlier ones are kept under `history`.
 

@@ -2,13 +2,13 @@
 
 Result: `hawaii3_remediated.pdf`
 
-301 pages · run December 20, 2026, at 4:58 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.198 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+301 pages · run December 21, 2026, at 9:23 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.198 ($0.0007 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.0s · audit 48.9s · reuse saved reply 1.6s · apply 22.4s · verify 39.0s · total 112.9s
+Time: intake 0.5s · audit 30.4s · reuse saved reply 1.6s · apply 20.4s · verify 34.2s · total 87.1s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 1.0s · audit 48.9s · reuse saved reply 1.6s · apply 22.4s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 19 (2 deferred by the AI · 14 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 19 (2 deferred by the AI · 14 left by the pipeline · 3 CHECK rows)  
 **AI decisions:** 27 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 186 · link descriptions that were only a URL 61 · tag-tree index entries 6 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 1 WCAG rule failing before (7 checks) → 1 after (1 check) · 0 newly failing
@@ -34,10 +34,10 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§4](#4-links-whose-description-was-only-a-url-62) |
-| If the Lang entry is present in the document's Catalog dictionary or i (veraPDF 7.2-29, 1 check) | PDF 224 (printed 211) | [§7](#7-verapdf-wcag-22-machine-profile-before-and-after) |
+| If the Lang entry is present in the document's Catalog dictionary or i (1 check) | PDF 224 (printed 211) | [§7](#7-verapdf-wcag-22-machine-profile-before-and-after) |
 | Reading order jumps back up a column (2 jumps) | PDF 71 (printed 58) | [§8](#8-wcag-checks-verapdf-does-not-make) |
-| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§10](#10-deferred-by-the-executor) |
-| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§10](#10-deferred-by-the-executor) |
+| Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (2) | PDF 75 (printed 62), PDF 78 (printed 65) | [§10](#10-left-for-a-person-by-the-pipeline) |
+| Language tag "Hawaii" names Hawaiian, but "Nyéléni" is not spelled with Hawaiian letters: "Nyéléni" (2) | PDF 127 (printed 114) | [§10](#10-left-for-a-person-by-the-pipeline) |
 | … and 14 more | | §9, §10 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 198 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 22 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 22 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -232,7 +232,7 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Heading levels: the book's heading styles are already standard tags, so they are shifted down one level (H1→H2, H2→H3, H3→H4). Chapter titles, part titles and front/back-matter titles therefore become H2, in-chapter sections and 'Works Cited' become H3, and sub-subsections become H4. The book title on the half-title page (PDF 2, printed i) is retyped to H1, and the series heading and repeated title-page lines are demoted to plain paragraphs, so exactly one H1 remains. The existing contents (TOC/TOCI) and the six bulleted lists are real and are kept as they are. All figure alt texts were replaced because the originals ended with stray null characters. The Oʻahu and Waikīkī map descriptions were written from the images plus the captions. The CC license logo is given as a short description rather than being treated as decoration.
 
-### 10. Deferred by the Executor
+### 10. Left for a Person by the Pipeline
 
 - the source file already claims PDF/UA conformance: not verified by this pipeline; check it with PAC before relying on it
 - Language tag "Hawaii" names Hawaiian, but "Tengan" is not spelled with Hawaiian letters: "P. Kāwika Tengan" (PDF 75 (printed 62)): set the right tag (e.g. haw, en), or remove it

@@ -347,18 +347,19 @@ def layer_intake(ocr_marks, layer_marks, flagged=True):
 
 def test_the_estimate_of_missing_marks_with_none_in_the_layer():
     m = G.marks_missing(layer_intake(222, 0))
-    assert m == {'per_100': 100, 'ocr': 222, 'layer': 0, 'sample': 3, 'pages': [4, 7]}
-    assert G.marks_sentence(m) == ('All 222 accented letters a fresh OCR reading found on 3 sample pages are missing from the OCR text '
+    assert m == {'per_100': 100, 'ocr': 222, 'layer': 0, 'sample': 3, 'of': 4, 'pages': [4, 7]}
+    assert G.marks_sentence(m) == ('All 222 accented letters a fresh OCR reading found on 3 of the 4 sample pages are missing from the OCR text '
                                    '(PDF 4, PDF 7): the spoken text drops their tone marks and accents there, and most likely on the '
                                    'other pages. Correct the text before approving it (the AI can be asked to read these pages whole; '
                                    'see the OCR documentation).')   # review 25 I
-    assert O.marks_words(m).startswith('On the 3 sample pages checked during intake, a new OCR reading found 222 letters with accent '
+    assert O.marks_words(m).startswith('On 3 of the 4 sample pages checked during intake, a new OCR reading found 222 letters with accent '
                                        'marks (ex. ā, ǐ), and the book\'s OCR text has none of them.')
+    assert [G.marks_sample(dict(m, sample=n, of=of)) for n, of in ((3, 3), (1, 1), (3, None))] == ['the 3 sample pages', 'the one sample page', 'the 3 sample pages']
 
 def test_the_estimate_of_missing_marks_with_some_in_the_layer():
     m = G.marks_missing(layer_intake(60, 9))
     assert m['per_100'] == 85 and (m['ocr'], m['layer']) == (60, 9)
-    assert G.marks_sentence(m).startswith('About 85 of every 100 accented letters a fresh OCR reading found on 3 sample pages are '
+    assert G.marks_sentence(m).startswith('About 85 of every 100 accented letters a fresh OCR reading found on 3 of the 4 sample pages are '
                                           'missing from the OCR text (60 found, 9 in the text; PDF 4, PDF 7): ')
     assert 'about 85 of every 100 letters with accent marks (ex. ā, ǐ) that a new OCR reading found are missing from the book\'s OCR text (60 found, 9 in the text)' in O.marks_words(m)
 

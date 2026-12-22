@@ -2,13 +2,13 @@
 
 Result: `romanization-ocr_remediated.pdf`
 
-49 pages · run December 21, 2026, at 6:28 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+49 pages · run December 21, 2026, at 9:35 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.262 ($0.0053 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: 1 picture page without OCR text · auto-tagged · text layer: not enough pages scored · OCR layer doubtful · OCR layer lacks diacritics · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 26.7s · reuse saved reply 1.9s · apply 13.2s · verify 29.2s · total 71.2s
+Time: intake 0.2s · audit 11.7s · reuse saved reply 1.7s · apply 7.6s · verify 26.6s · total 47.8s
 
 ## Overview
 
@@ -18,13 +18,13 @@ Time: intake 0.2s · audit 26.7s · reuse saved reply 1.9s · apply 13.2s · ver
 
 **Ready to ship?**
 - Work Order Approval: Not Approved (applied without a review)
-- OCR Text Approval: Not Reviewed (the existing OCR layer is doubtful (12% character error) and missing diacritics)
+- OCR Text Approval: Not Reviewed (the existing OCR layer is doubtful (about 12 in 100 characters differ) and missing diacritics)
 - ✓ Safety Checks: Passed
 - Language Tags: Not Done (the language step was not run)
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 15 (5 deferred by the AI · 4 deferred by the executor · 6 CHECK rows)  
+**Needs a person:** 15 (5 deferred by the AI · 4 left by the pipeline · 6 CHECK rows)  
 **AI decisions:** 113 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** one-item lists turned into paragraphs 41 · bookmarks built 22 · empty tags removed 9 · title shown in the window 2 · OCR fonts given defined glyphs 2 · marked as tagged 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (67 checks) → 0 after (0 checks) · 0 newly failing
@@ -33,11 +33,11 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| OCR text not yet reviewed | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
+| OCR text not reviewed | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
 | Printed tables with no table tag: 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) | 14 pages, PDF 12 to PDF 49 | [§5](#5-pages-the-audit-marked-for-a-person) |
 | Fonts not embedded or missing character maps: 8 not embedded · 8 without a character-to-text map | see §9 | [§9](#9-fonts) |
 | Text layer may not match the scanned page: not enough pages scored | see §1 | [§1](#1-intake-ocr-and-auto-tagging) |
-| Existing OCR text layer may not match a fresh OCR reading: doubtful: median character error 11.7% on 9 sample pages; pages over 5%: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) | 9 pages, PDF 12 to PDF 49 | [§1](#1-intake-ocr-and-auto-tagging) |
+| Existing OCR text layer may not match a fresh OCR reading: doubtful: about 12 in 100 characters differ on a typical page (9 sample pages); pages where more than 5 in 100 differ: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) | 9 pages, PDF 12 to PDF 49 | [§1](#1-intake-ocr-and-auto-tagging) |
 | … and 10 more | | §13, §14, §15 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -73,15 +73,15 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Printed tables have table tags | **CHECK** | 1 likely printed table with no table tag (PDF 21) · 14 areas tabular in part, unclear (PDF 12–13, PDF 20, PDF 22–23, PDF 25–26, PDF 33, PDF 38, PDF 41–42, PDF 47, PDF 49) |
-| Nothing deferred by the executor | **CHECK** | 4 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 4 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 8 not embedded · 8 without a character-to-text map |
 | Text layer agrees with OCR of the page (checklist 1.2) | **CHECK** | not enough pages scored |
-| Existing OCR layer agrees with a fresh OCR reading (checklist 1.2, 3.1) | **CHECK** | doubtful: median character error 11.7% on 9 sample pages; pages over 5%: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) |
+| Existing OCR layer agrees with a fresh OCR reading (checklist 1.2, 3.1) | **CHECK** | doubtful: about 12 in 100 characters differ on a typical page (9 sample pages); pages where more than 5 in 100 differ: PDF 26, PDF 35, PDF 39, PDF 44, PDF 49; diacritics missing from the layer (222 marked vowels read, 0 in the layer: PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39) |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
 | OCR text added where pages had none (checklist 3.1) | OK | no image-only page held text |
-| OCR text reviewed by a person | **CHECK** | the existing OCR layer is doubtful (12% character error) and missing diacritics: not yet reviewed (checklist rule 2; record a verdict on the review page's OCR Text section). All 222 accented letters a fresh OCR reading found on 6 sample pages are missing from the OCR text (PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39): the spoken text drops their tone marks and accents there, and most likely on the other pages. Correct the text before approving it (the AI can be asked to read these pages whole; see the OCR documentation). |
+| OCR text reviewed by a person | **CHECK** | the existing OCR layer is doubtful (about 12 in 100 characters differ) and missing diacritics: not reviewed (checklist rule 2; record a verdict on the review page's OCR Text section). All 222 accented letters a fresh OCR reading found on 6 of the 10 sample pages are missing from the OCR text (PDF 12, PDF 17, PDF 21, PDF 30, PDF 35, PDF 39): the spoken text drops their tone marks and accents there, and most likely on the other pages. Correct the text before approving it (the AI can be asked to read these pages whole; see the OCR documentation). |
 | Auto-tagging kept every page as it was | OK | appearance and text unchanged on all 49 pages (OCR'd pages: text added) |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
@@ -232,21 +232,22 @@ These are likely findings from where words and pictures stand on the page. Nothi
 
 ### 7. OCR Words Given Their Printed Spelling (9 forms, 14 places)
 
-The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read each word from a crop of the scan. Screen readers now speak the printed spelling, and copying gives it (ActualText); the OCR text underneath is unchanged, so a text search still finds the OCR spelling. Apps that ignore ActualText (Preview and other PDFKit readers, some checkers) still show the OCR spelling. Check each reading against the scan on its first page.
+The OCR misread these words, mostly letters with diacritics (ā or ū read as "ii"). The AI read them from crops of the scan. Screen readers now speak the printed spelling, and copying gives it (ActualText); the OCR text underneath is unchanged, so a text search still finds the OCR spelling. Apps that ignore ActualText (Preview and other PDFKit readers, some checkers) still show the OCR spelling. Check each reading against the scan on its first page.
 
-| OCR text | Printed (AI's reading) | Places | First pages |
-|---|---|---:|---|
-| k'e | k'ê | 5 | PDF 39, PDF 40 |
-| syiin | syūn | 2 | PDF 18, PDF 22 |
-| syiing | syūng | 1 | PDF 18 |
-| iian | üan | 1 | PDF 28 |
-| iie | üe | 1 | PDF 28 |
-| iin | ün | 1 | PDF 28 |
-| h'i | bǐ | 1 | PDF 46 |
-| m'i | mǐ | 1 | PDF 46 |
-| liiyezi | lǜyèzi | 1 | PDF 48 |
+| OCR text | Printed | Read by | Places | First pages |
+|---|---|---|---:|---|
+| k'e | k'ê | AI | 5 | PDF 39, PDF 40 |
+| syiin | syūn | AI | 2 | PDF 18, PDF 22 |
+| syiing | syūng | AI | 1 | PDF 18 |
+| iian | üan | AI | 1 | PDF 28 |
+| iie | üe | AI | 1 | PDF 28 |
+| iin | ün | AI | 1 | PDF 28 |
+| h'i | bǐ | AI | 1 | PDF 46 |
+| m'i | mǐ | AI | 1 | PDF 46 |
+| liiyezi | lǜyèzi | AI | 1 | PDF 48 |
 
 - 30 suspect forms were checked by the AI; 21 were judged correct as the OCR read them, or unreadable (e.g. "Hawaii"), and left alone.
+- 21 forms have no reading, the most frequent first: "Hawaii" (4 places, first: PDF 3, PDF 5, PDF 6); "k'o" (3 places: PDF 34, PDF 40, PDF 47); "HAWAI'I" (2 places: PDF 1, PDF 6); "k'uei" (2 places: PDF 35, PDF 46); "k'ou" (2 places: PDF 40, PDF 48); "k'ai" (2 places: PDF 44, PDF 48); "p'iao" (2 places: PDF 45, PDF 48); "Hawai'i" (1 place: PDF 6); "YR:wo" (1 place: PDF 19); "YR:yu" (1 place: PDF 19); and 11 more. A person can add a reading on the review page.
 
 ### 8. Hidden from Screen Readers (artifacts)
 
@@ -347,7 +348,7 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Scanned book (OCR text layer over page images). Every full-page scan Figure is hidden as a layout artifact, since the text layer carries the content; the cover scan on page 1 has alt text instead because it is a designed cover. Headings were retyped one by one: the book title is the only H1, the Contents, Preface and the two main parts are H2, and the roman-numeral sections are H3 with lettered subsections H4. Running heads are hidden by text rules that match the exact running-head wording. OCR word fixes were limited to forms where the scan clearly differs from the OCR text.
 
-### 15. Deferred by the Executor
+### 15. Left for a Person by the Pipeline
 
 - running head "Yale/Pinyin part" was not hidden on PDF 11–26: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)
 - running head "book title" was not hidden on PDF 12–48: nothing was hidden by this rule; check its pattern against the page (spacing, split runs)

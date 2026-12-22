@@ -19,7 +19,7 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   veraPDF            a WCAG rule newly failing (or failing more often), or veraPDF not run on both files, is a finding
                      near the top of `issues` (rank 1), not a safety check (2026-10-31).
   needs a person     the AI's deferrals + the executor's deferrals (counted by kind and page) + CHECK rows, leaving out
-                     the "Nothing deferred by the executor" row, which only points at that list.
+                     the "Nothing left for a person by the pipeline" row, which only points at that list.
   AI decisions       every entry in the work order (deferrals and notes are not decisions), leaving out the language
                      step's word forms (`language_parts`): a person decides those under "Languages" on the review page,
                      and the Language Tags requirement counts them (review 12, M2).
@@ -207,6 +207,7 @@ def ocr_row(intake, record):
     return good and not miss, text + ''.join(f'; {m}' for m in miss)
 
 RESET_KIND = {'text changed': 'other text attached', 'left out': 'an AI reading left out'}
+RESET_KINDS = {'an AI reading left out': 'AI readings left out', 'a correction of the OCR text': 'corrections of the OCR text'}   # on several pages
 RESET_DONE = {'saved': 'saved', 'edited': 'changed', 'removed': 'removed'}
 def ocr_reset_words(r, labels=None):
     """#215: why OCR Text Approval reads Not Reviewed again, in plain words, from intake review.ocr_text_reset (review/ocr.py):
@@ -234,7 +235,8 @@ def ocr_ended_words(r, labels=None):
     if r.get('more') or r.get('action') == 'left out':   # more than one change since the approval, or a reading a person takes out
         by = {}
         for e in [r] + list(r.get('more') or []): by.setdefault(RESET_KIND.get(e.get('action'), 'a correction of the OCR text'), set()).update(e.get('on') or ([e['page']] if e.get('page') else e.get('pages') or []))
-        return (f'the approval no longer covers {pages_text(ps, labels)} ({"; ".join(f"{k}: {pages_text(v, labels)}" for k, v in by.items())})'
+        why = '; '.join(f'{k}: {pages_text(v, labels)}' for k, v in by.items()) if len(by) > 1 else RESET_KINDS.get(next(iter(by)), next(iter(by))) if len(ps) > 1 else next(iter(by))      # #224: one kind of change: the pages are named once
+        return (f'the approval no longer covers {pages_text(ps, labels)} ({why})'
                 f': {"this page requires" if len(ps) == 1 else "these pages require"} a new approval')
     gone = r.get('why') == 'gone'
     return (f'{pages_text(ps, labels)} {"" if gone else "now "}{ENDED_WHY.get(r.get("why"), ENDED_WHY["changed"])[len(ps) != 1]}'
@@ -245,7 +247,7 @@ def corrections_waiting(intake, record):
     """#210: the corrections of the OCR text (intake review.ocr_corrections, review/ocr.py) the PDF on disk does not carry,
     as (waiting, left_out): waiting, the pages not in record.json apply.ocr_corrections as attached with the same text
     (lib/ocrfix.sha), which the next apply attaches; left_out, the pages whose correction, this same text made from the
-    same page text (base_sha256, when the log has it), the last apply left out (the page's OCR text is not the text it was made from), which a person corrects again. Ready to ship waits
+    same page text (base_sha256, when the log has it), the last apply left out (the log says why), which a person corrects again or removes. Ready to ship waits
     for both: a person saw the text was wrong."""
     log = {x.get('page'): x for x in (((record or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if isinstance(x, dict)}
     waiting, left_out = [], []
@@ -257,6 +259,12 @@ def corrections_waiting(intake, record):
         elif not x.get('attached'): left_out.append(c['page'])
     return sorted(waiting), sorted(left_out)
 
+def differ_words(cer):
+    """A character error rate as a person reads it (#224): "about 8 in 100 characters differ". Under 1%, of every 1,000."""
+    if cer >= 0.995: return 'almost none of the characters match'
+    if cer >= 0.0095: return f'about {cer * 100:.0f} in 100 characters differ'
+    return f'about {cer * 1000:.0f} in 1,000 characters differ' if cer > 0.0005 else 'almost no characters differ'
+
 def ocr_layer_finding(intake, labels=None):
     """A few words on what the OCR-layer test found, for the ready-to-ship line. Every reason ocr_layer_flagged() flags a
     layer for has its words (#223: a layer flagged only for Chinese, Japanese or Korean on its page images left the
@@ -264,7 +272,7 @@ def ocr_layer_finding(intake, labels=None):
     ol = (intake or {}).get('ocr_layer_test') or {}
     cjk = sorted(p for p in (ol.get('cjk_on_images') or {}).get('pages') or [] if isinstance(p, int))
     kept = sorted(p for p in (ol.get('cjk_kept') or {}).get('pages') or [] if isinstance(p, int))
-    words = [x for x in [f'{ol["verdict"]} ({ol["median_cer"]:.0%} character error)' if ol.get('verdict') in ('doubtful', 'unusable') and ol.get('median_cer') is not None else None,
+    words = [x for x in [f'{ol["verdict"]} ({differ_words(ol["median_cer"])})' if ol.get('verdict') in ('doubtful', 'unusable') and ol.get('median_cer') is not None else None,
                          'not checked (no sample page could be scored)' if ol.get('verdict') == 'not enough pages scored' else None,
                          'missing diacritics' if ol.get('diacritics') else None,
                          (f'possibly missing Chinese, Japanese or Korean text, read only faintly on {pages_text(cjk, labels)}' if (ol.get('cjk_on_images') or {}).get('signal') == 'weak' else   # #227
@@ -274,18 +282,22 @@ def ocr_layer_finding(intake, labels=None):
 def marks_missing(intake):
     """#71: how many of the accented letters a fresh OCR reading found on intake's sample pages the existing OCR layer
     lacks, when intake flagged the layer for it (ocr_layer_test.diacritics): {'per_100': missing of every 100, 'ocr':
-    marked vowels read on the page images, 'layer': those in the layer, 'sample': the sample pages counted, 'pages': the
-    pages that lack them}. None otherwise. An estimate: the fresh reading finds marks only roughly, on a sample."""
+    marked vowels read on the page images, 'layer': those in the layer, 'sample': the sample pages counted, 'of': the sample
+    pages in all, 'pages': the pages that lack them}. None otherwise. An estimate: the fresh reading finds marks only roughly, on a sample."""
     ol = (intake or {}).get('ocr_layer_test') or {}; d = ol.get('diacritics') or {}
     o, l = d.get('marked_vowels_ocr') or 0, d.get('marked_vowels_layer') or 0
     if not o: return None
     sample = sum(1 for r in ol.get('pages') or [] if isinstance(r, dict) and 'marked_vowels_ocr' in r)
-    return {'per_100': round(100 * max(o - l, 0) / o), 'ocr': o, 'layer': l, 'sample': sample or None,
+    return {'per_100': round(100 * max(o - l, 0) / o), 'ocr': o, 'layer': l, 'sample': sample or None, 'of': ol.get('sample'),
             'pages': sorted(p for p in d.get('pages') or [] if isinstance(p, int))}
+def marks_sample(m):
+    """"9 of the 10 sample pages" (#224: the test's own line counts the ten, so nine alone read as a contradiction), or "the 10 sample pages"."""
+    n, of = m['sample'], m.get('of')
+    return f'{n} of the {of} sample pages' if isinstance(of, int) and of > n else f'the {n} sample pages' if n != 1 else 'the one sample page'
 
 def marks_sentence(m):
     """#71: review.md's sentence on the OCR approval row for marks_missing(intake)."""
-    on = f' on {m["sample"]} sample page{"" if m["sample"] == 1 else "s"}' if m.get('sample') else ''
+    on = f' on {marks_sample(m)}' if m.get('sample') else ''
     counts = [] if m['per_100'] >= 100 else [f'{m["ocr"]} found, {m["layer"]} in the text']
     where = counts + ([f'PDF {", PDF ".join(str(p) for p in m["pages"])}'] if m['pages'] else [])
     head = (f'All {m["ocr"]} accented letters a fresh OCR reading found{on} are missing from the OCR text' if m['per_100'] >= 100 else
@@ -299,7 +311,10 @@ SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('All content tagged or marked as decoration', 'all content tagged or decoration'),
           ('Tag-tree index points only into the tree', 'tag-tree index points into the tree'),
           ('Fonts: every embedded font program could be read', 'every font readable')]
-POINTER_ROWS = {'Nothing deferred by the executor'}        # a CHECK row that only points at a list counted separately
+LEFT_TITLE = 'Left for a person by the pipeline'       # #224; records before it: "Deferred by the executor" (LEFT_KEYS: both sections' keys)
+LEFT_KEYS = ('left-for-a-person-by-the-pipeline', 'deferred-by-the-executor')
+LEFT_ROW = 'Nothing left for a person by the pipeline'
+POINTER_ROWS = {LEFT_ROW, 'Nothing deferred by the executor'}   # a CHECK row that only points at a list counted separately
 SAFETY_VERA = 'no WCAG rule newly failing (veraPDF)'   # the sixth safety check of glance/0.4 (a finding from 0.5): dropped on read
 SHIP_LANG = 'Language tags'             # #118: the language step's tags, approved one by one (review 06, H2)
 SHIP_OCR = 'OCR text approved'
@@ -699,7 +714,7 @@ def ocr_line(intake, record, labels=None):
     waiting, left_out = corrections_waiting(intake, record)   # #210: a person's corrections the PDF on disk doesn't carry
     more = ([f'corrections of the OCR text not in this PDF yet: {pages_text(waiting, labels)} (finish a review of this book to attach them)'] if waiting else []) \
         + ([f'corrections of the OCR text that could not be attached: {pages_text(left_out, labels)} '
-            '(the page\'s OCR text changed: check it against the scan and correct it again)'] if left_out else []) + still
+            '(on the review page, edit a correction and save it again, or remove it to keep the OCR text)'] if left_out else []) + still   # #224: the page's card says why
     return ok and not more, '; '.join([txt] + more)
 
 def ocr_line_now(s, record, labels=None):
@@ -777,7 +792,7 @@ def han_need(n, ran, md=False):
             ' in the review page\'s "Languages" section.') if md else ('needs' if n == 1 else 'need') + ' Japanese or Chinese, in the review page\'s "Languages" section'
 
 def han_words(n, explain=False):
-    """The Han-only runs as a person reads them (review.md's line under "Deferred by the Executor" and the "What Needs a
+    """The Han-only runs as a person reads them (review.md's line under "Left for a Person by the Pipeline" and the "What Needs a
     Person" item): text in Han characters only, which apply.py could not tag Japanese or Chinese itself. explain: the first
     mention, which says what Han characters are (round 34, Patrick): the "What Needs a Person" item and review.md's line
     (the overview may not list the item, so the line explains it too)."""
@@ -962,7 +977,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             else: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name))
         elif name == 'OCR text reviewed by a person':
             past = ocr_not_covered(intake, record)      # #227: a past approval reads as none; one that only waits for an attachment is still an approval
-            add(1, 'ship', 'OCR text ' + ('not yet reviewed' if past or not isinstance(v, dict) else 'waiting for a language reader' if v.get('verdict') == SENT else
+            add(1, 'ship', 'OCR text ' + ('not reviewed' if past or not isinstance(v, dict) else 'waiting for a language reader' if v.get('verdict') == SENT else
                                           'approved, but a chosen AI reading is not in this PDF' if v.get('verdict') == 'approved' else 'not approved'),
                 ocr_pages, sec('Intake'), find='- OCR text added', key='intake:ocr', topic=topics.for_check(name))
         elif name in GATE_ROWS:
@@ -996,7 +1011,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             wr = [x for x in vrules.values() if x.get('scope') == 'wcag']
             for x in wr or [None]:
                 if x is None: add(2, 'check', f'veraPDF: {det}', [], sec('veraPDF'), topic=topics.for_check(name)); continue
-                tail = f' (veraPDF {x["id"]}, {x["failed"]} check{"" if x["failed"] == 1 else "s"})'
+                tail = f' ({x["failed"]} check{"" if x["failed"] == 1 else "s"})'        # #224: the rule's number is in "Details" (its line in the veraPDF section)
                 add(2, 'check', (SHORT.get(x['id']) or WCAG_NAMES.get(x['id']) or x.get('description') or x['id']) + tail, x.get('pages') or [], sec('veraPDF'), find=f' {x["id"]}', key=f'vera:{x["id"]}', topic=topics.for_vera(x['id']))
                 if x['id'] not in SHORT: issues[-1]['text_md'] = (x.get('description') or x['id'])[:70] + tail   # review.md's short form
         elif name.startswith('Reading order: no section'):
@@ -1045,7 +1060,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         g_ = groups.setdefault(w_, {'n': 0, 'pages': []})
         g_['n'] += 1
         g_['pages'].extend(dps)
-    s_ex = sec('Deferred by the executor')
+    s_ex = sec(LEFT_TITLE, 'Deferred by the executor')
     if han_n:
         hp = han_pages or []
         add(3, 'executor', f'{han_words(han_n, explain=True)} {han_need(han_n, han_ran)}', hp, s_ex, han_n,
@@ -1160,7 +1175,7 @@ def glance_md(g, html_name='review.html', top=5):
         mark = lambda x: 'OK ✔' if x['ok'] else {'input': 'NOT MET', 'not checked': 'NOT CHECKED'}.get(x.get('state'), 'FAILED ✘')
         L.append('**Safety checks:** ' + ' · '.join(f'{mark(x)} {x["what"]}' for x in g['safety']) + '  ')
     np_ = g['needs_person']
-    L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} deferred by the executor · '
+    L.append(f'**Needs a person:** {np_["total"]} ({np_["ai_deferrals"]} deferred by the AI · {np_["executor_deferrals"]} left by the pipeline · '
              f'{np_["check_rows"]} CHECK row{"" if np_["check_rows"] == 1 else "s"}'
              + (f' · {np_["language_unplaced"]} language tag{"" if np_["language_unplaced"] == 1 else "s"} not placed by the executor' if np_.get('language_unplaced') else '')
              + ')' + (f' · {needs_looked_text(g)}' if needs_looked_text(g) else '') + '  ')

@@ -2,13 +2,13 @@
 
 Result: `ko-hanja-scan_remediated.pdf`
 
-2 pages · run December 21, 2026, at 5:18 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.040 ($0.020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 21, 2026, at 9:28 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.040 ($0.020 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: OCR 2 pages · auto-tagged · tagged by OpenDataLoader 2.5.12 · the pipeline worked on `_intake/intake.pdf`; the original was not changed
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.1s · audit 1.3s · reuse saved reply 1.3s · apply 0.4s · verify 1.5s · total 4.6s
+Time: intake 0.1s · audit 1.7s · reuse saved reply 1.5s · apply 0.5s · verify 1.6s · total 5.4s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.1s · audit 1.3s · reuse saved reply 1.3s · apply 0.4s · verif
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (2 deferred by the AI · 2 deferred by the executor · 3 CHECK rows)  
+**Needs a person:** 7 (2 deferred by the AI · 2 left by the pipeline · 3 CHECK rows)  
 **AI decisions:** 4 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** title shown in the window 2 · marked as tagged 1 · bookmarks built 1  
 **veraPDF (WCAG 2.2 machine checks):** 2 WCAG rules failing before (2 checks) → 0 after (0 checks) · 0 newly failing
@@ -33,11 +33,11 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| OCR text not yet reviewed | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
+| OCR text not reviewed | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
 | CJK page readings: not yet checked by a person who reads the language (2 of 2 scanned CJK pages read by the AI, 51 OCR words given the printed text: check PDF 1, PDF 2 against the scan · part of the AI's reading could not be placed in the OCR text, so a screen reader doesn't read it: PDF 1, 17 of 184 Chinese, Japanese or Korean characters; PDF 2, 25 of 251 Chinese, Japanese or Korean characters) | PDF 1, PDF 2 | [Automated Checks](#automated-checks) |
 | OCR text added to scanned pages needs checking: 2 pages (machine OCR); CJK OCR: needs a person; OCR text looks like junk (see "Intake: OCR and Auto-tagging") | PDF 1, PDF 2 | [§1](#1-intake-ocr-and-auto-tagging) |
-| 2 CJK pages read by the AI | PDF 1, PDF 2 | [§7](#7-deferred-by-the-executor) |
-| Characters of AI readings not placed (2 pages) | PDF 1, PDF 2 | [§7](#7-deferred-by-the-executor) |
+| 2 CJK pages read by the AI | PDF 1, PDF 2 | [§7](#7-left-for-a-person-by-the-pipeline) |
+| Characters of AI readings not placed (2 pages) | PDF 1, PDF 2 | [§7](#7-left-for-a-person-by-the-pipeline) |
 | … and 2 more | | §6 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -72,14 +72,14 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 1 bookmarks (built from 1 heading tags) |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 2 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
 | Text layer agrees with OCR of the page (checklist 1.2) | OK | no page had a text layer: every page was OCR'd |
 | Words separated in the text layer (checklist 3.4) | OK | yes on every sample page |
 | OCR text added where pages had none (checklist 3.1) | **CHECK** | 2 pages (skip mode, Tesseract 5.5.3, kor); CJK OCR: needs a person; OCR text looks like junk (see "Intake: OCR and Auto-tagging") |
-| OCR text reviewed by a person | **CHECK** | machine OCR on 2 pages: not yet reviewed (checklist rule 2; record a verdict on the review page's OCR Text section) |
+| OCR text reviewed by a person | **CHECK** | machine OCR on 2 pages: not reviewed (checklist rule 2; record a verdict on the review page's OCR Text section) |
 | Auto-tagging kept every page as it was | OK | appearance and text unchanged on all 2 pages (OCR'd pages: text added) |
 | Tab order follows the tag structure on pages with links or other annotations | OK | 0 of 0 pages with annotations lack /Tabs /S |
 | Characters with no Unicode value (checklist 3.6) | OK | 0 read-aloud characters with no Unicode value |
@@ -147,7 +147,7 @@ veraPDF 1.30.3, profile "WCAG 2.2 machine validation profile" (7da399cf5baa). Co
 
 Reviewer note from the AI: A scanned two-page Korean text with a very poor OCR layer. The only structural change is demoting the false second heading on PDF page 1 to a paragraph. The title was not changed because the OCR text of the printed title is unreadable. Language was kept as ko.
 
-### 7. Deferred by the Executor
+### 7. Left for a Person by the Pipeline
 
 - 2 CJK pages read by the AI: AI text is a draft: a person who reads the language checks each page against the scan before the book ships
 - Characters of AI readings not placed (2 pages): part of the AI's reading could not be placed in these pages' OCR text, so a screen reader doesn't read it: PDF 1, 17 of 184 Chinese, Japanese or Korean characters; PDF 2, 25 of 251 Chinese, Japanese or Korean characters. A person who reads the language compares the reading with the page

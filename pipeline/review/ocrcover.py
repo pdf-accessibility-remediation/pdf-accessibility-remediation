@@ -21,8 +21,9 @@ A page stays approved when one of these holds (judge):
               still the same, and so is the code that places it (a first apply after the review).
 Anything else is text nobody approved: the approval ends, as a correction ends it (#215). It moves to the history,
 review.ocr_text_reset says why and names the pages, and OCR Text Approval reads Not Reviewed. While it waits for a new
-verdict, every page that changes is added to the list, by a later apply or a correction, and none is taken off it: a page changed
-back is still a page to look at again. An approval that still holds is bound to the new PDF, so the next apply is compared with that one.
+verdict, every page that changes is added to the list, by a later apply or a correction, and none is taken off it (a page changed
+back is still a page to look at again), with one exception: a correction that no apply has seen, removed again, of a page the approval
+covered without it (give_back, #224). An approval that still holds is bound to the new PDF, so the next apply is compared with that one.
 
 The AI's whole-page readings of draft pages have approvals of their own, by page and exact wording (review.cjk_readings_approved:
 {page: [{sha256, reviewer, date, recorded, reads, via}]}). They are what apply.py attaches by (review/ocr.py cjk_checked), so a correction on
@@ -67,7 +68,7 @@ from lib.glance import READ_OK, READ_LEFT, READ_HISTORY, SINCE, UNSURE, ended_ap
 COVERS, NOTE, REPLACED, TEXT_CHANGED, LEFT_OUT = 'covers', 'covers_note', 'replaced_since', 'text changed', 'left out'
 HERE = core.HERE
 # the code that decides and writes OCR text; a change in any of it can place the same reading differently
-CODE_FILES = ('apply.py',) + tuple(f'lib/{n}.py' for n in ('cjkocr', 'gaptext', 'ocrfix', 'ocrgap', 'ocrwords', 'pagereads', 'langcands', 'tagfix'))
+CODE_FILES = ('apply.py',) + tuple(f'lib/{n}.py' for n in ('cjkocr', 'gaptext', 'ocrfix', 'ocrgap', 'ocrwords', 'opwords', 'pagereads', 'langcands', 'tagfix'))
 
 def _sha(x): return hashlib.sha256(x.encode('utf-8') if isinstance(x, str) else x).hexdigest()
 def file_sha(path):
@@ -538,6 +539,44 @@ def note_change(rv, event, pages):
     had = set(r.get('pages') or ([r['page']] if r.get('page') else [])); new = [p for p in pages if p not in had]
     if not new: return False
     r.setdefault('on', sorted(had)); r['pages'] = sorted(had | set(new)); r.setdefault('more', []).append({**event, 'pages': new}); return True
+
+def give_back(rv, rec, page, who, when):
+    """#224: a removed correction takes its page off the list again, and the approval comes back when no page is left on it. Only where the approval
+    covered the page's text without the correction, and nothing can have carried the correction since: the approval has its `covers` and named no
+    correction of this page; a correction put the page on the list, and no result was made since then (the same second counts); no AI reading of
+    the page was approved (the correction ended that one for good). The history keeps the approval with its end and its return. Call it when rv's
+    corrections are already without this one. Returns 'approved' (it is in force again), 'listed' (other pages are left), or None: nothing changed."""
+    from . import ocr as O
+    r, v, k = rv.get(O.RESET), approval_of(rv), str(page)
+    if rv.get('ocr_text_approved') or not isinstance(r, dict) or not v or not isinstance(v.get(COVERS), dict) or v.get(NOTE): return None
+    c = v[COVERS]; on = lambda e: e.get('on') or e.get('pages') or [e.get('page')]
+    listed = [{**{a: b for a, b in r.items() if a not in ('on', 'pages', 'more', 'approved')}, 'pages': on(r)}] + [dict(e) for e in r.get('more') or []]
+    e = next((x for x in listed if x['pages'] == [page] and x.get('action') in ('saved', 'edited', 'removed')), None)
+    if e is None or k in (c.get('corrections') or {}) or k in (c.get('drafts') or {}) or page in (v.get('cjk_drafts') or []): return None
+    if rec and (not _made(rec) or _made(rec) >= str(e.get('date') or '')): return None
+    if any(x.get('page') == page and str(x.get('ended') or '') >= str(e['date']) for x in rv.get(READ_HISTORY) or [] if isinstance(x, dict)): return None
+    left = [x for x in listed if x is not e]
+    if left:
+        first, more = left[0], left[1:]; ps = first['pages']
+        rv[O.RESET] = {**{a: b for a, b in first.items() if a != 'pages' or 'page' not in first or more}, 'approved': r['approved'],
+                       **({'on': ps, 'pages': sorted({p for x in left for p in x['pages']}), 'more': more} if more else {})}
+        return 'listed'
+    if {str(x['page']): ocrfix.sha(x['text'])[:16] for x in O.corrections({'review': rv})} != (c.get('corrections') or {}): return None
+    at = next(i for i in reversed(range(len(rv['history']))) if rv['history'][i] is v)
+    rv['history'][at] = {**v, 'returned': {'ended': e['date'], 'page': page, 'date': when, 'reviewer': who}}
+    rv['ocr_text_approved'] = v; rv.pop(O.RESET)
+    return 'approved'
+
+def changed_words(intake, wo, digest):
+    """#224: the pages of the misread words whose reading in this order isn't the one the approval in force was given for: the apply writes other
+    text there and ends it, so the Finish dialog says so first. {pages, more: a word is printed more often than the digest names pages for (its first
+    three)}; no page without an approval that names its words."""
+    v = ((intake or {}).get('review') or {}).get('ocr_text_approved')
+    was = (v.get(COVERS) or {}).get('words') if isinstance(v, dict) and v.get('verdict') == 'approved' else None
+    if was is None: return {'pages': [], 'more': False}
+    now = inputs(wo, intake, digest)['words']; differ = {w for w in {*was, *now} if was.get(w) != now.get(w)}
+    ws = [w for w in (digest or {}).get('ocr_words') or [] if isinstance(w, dict) and w.get('text') in differ]
+    return {'pages': sorted({p for w in ws for p in w.get('pages') or []}), 'more': any(len(w.get('pages') or []) >= 3 and (w.get('count') or 0) > 3 for w in ws)}
 
 # ------------------------------------------------------------------ after an apply
 def _approved_reading(c, k, text):

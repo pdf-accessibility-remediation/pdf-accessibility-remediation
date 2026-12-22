@@ -54,7 +54,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lib import support
 from lib import peak  # noqa: F401  #167: this step's peak memory, written at exit when run_api.sh asks (PEAK_FILE)
 from lib import tagfix, strays, ocrlang, cjkpages, reread, sideways, pagereads
-from lib.glance import ocr_layer_flagged
+from lib.glance import differ_words, ocr_layer_flagged
 from lib import dates as D
 import pikepdf, pypdfium2 as pdfium, pypdfium2.raw as pdfium_raw
 
@@ -1605,7 +1605,7 @@ def glance_lines(rec, labels):
         L.append('**OCR text reviewed by a person:** ' + (
             f'{v.get("verdict")}' + (f' ({v["to"]})' if v.get('to') else '') + f' by {v.get("reviewer")} on {D.day(v.get("date"))}'
             + (f' (PDF {v["pages"]})' if v.get('pages') else '') + (f': {v["reason"]}' if v.get('reason') else '')
-            if isinstance(v, dict) else 'not yet reviewed (on the review page, or with review_ocr.py)'))
+            if isinstance(v, dict) else 'not reviewed (on the review page, or with review_ocr.py)'))
     L.append('')
     if t['sampled']:
         n_ok = len(t['over_ok'])
@@ -1616,12 +1616,12 @@ def glance_lines(rec, labels):
               'The samples are spread evenly through the book' + (', skipping the front matter.' if t['front_matter_skipped'] else '.')
               + (f' {pl(t["suspicious_added"], "page")} that looked suspicious {"was" if t["suspicious_added"] == 1 else "were"} added.' if t['suspicious_added'] else '')]
         if t['median_cer'] is not None:
-            L.append(f'On a typical page, {100 - 100 * t["median_cer"]:.1f}% of characters matched (median error {t["median_cer"]:.1%}).')
-        L.append(f'Best page {t["best_cer"]:.1%} ({P([t["best"]])}) · worst {t["worst_cer"]:.1%} ({P([t["worst"]])})'
+            L.append(f'On a typical page, {differ_words(t["median_cer"])}.')
+        L.append(f'Characters that differ: best page {t["best_cer"]:.1%} ({P([t["best"]])}) · worst {t["worst_cer"]:.1%} ({P([t["worst"]])})'
                  + (f' · {pl(n_ok, "page")} over 5%: {P(t["over_ok"])}' + (f' ({len(t["over_bad"])} of them over 15%: {P(t["over_bad"])})' if t['over_bad'] else '')
                     if n_ok else ' · no page over 5%') + '.')
         L += ['How to read this: 5% or less = usable · 5–15% = a person decides · over 15% = unusable.',
-              'The book is judged on the median, so a few bad pages don\'t stop it; they are listed for a person.',
+              'The book is judged on a typical page (the median), so a few bad pages don\'t stop it; they are listed for a person.',
               'Even a perfect text layer doesn\'t score 0%: OCR makes its own mistakes.',
               'A bad page can mean the text layer is wrong there, or that OCR misread the page (tables, pictures, phonetic symbols, foreign words).', '']
     elif t['verdict'] == 'not tested': L += ['**Is the existing text trustworthy?** Not tested: no page had a text layer.', '']
@@ -1636,7 +1636,7 @@ def glance_lines(rec, labels):
         else: txt = w
         items.append(txt + (f': {P(ps)}' if ps else ''))
     if (g['ocr_pages'] or g.get('ocr_layer_flagged')) and not (isinstance(v, dict) and v.get('verdict') == 'approved'):
-        items.append(('OCR text not approved' if isinstance(v, dict) else 'OCR text not yet reviewed')
+        items.append(('OCR text not approved' if isinstance(v, dict) else 'OCR text not reviewed')
                      + (f': {P(g["ocr_pages"])}' if g['ocr_pages'] else ' (the existing OCR layer was flagged)'))
     if items: L += ['**Needs a person**'] + [f'{i}. {x}' for i, x in enumerate(items, 1)] + ['']
     return L
@@ -1667,11 +1667,11 @@ def write_md(rec, path):
     if t: rows.append(('Pages', ' · '.join(f'{v} {k.replace("-", " ")}' for k, v in t.items())))
     if tt:
         v = tt.get('verdict') or 'not tested'
-        rows.append(('Text-layer test (1.2)', v + (f": median {tt['median_cer']:.1%} on {tt.get('scored')} pages" if tt.get('median_cer') is not None and tt.get('scored') else '')))
+        rows.append(('Text-layer test (1.2)', v + (f": {differ_words(tt['median_cer'])} on a typical page ({tt['scored']} sample pages)" if tt.get('median_cer') is not None and tt.get('scored') else '')))
     olt = rec.get('ocr_layer_test') or {}
     if olt:
-        rows.append(('Existing OCR layer (scanned pages)', olt.get('verdict', 'not tested') + (f": median {olt['median_cer']:.1%} on {olt.get('scored')} "
-                     'pages against a fresh reading by a different OCR model' if olt.get('median_cer') is not None else '')
+        rows.append(('Existing OCR layer (scanned pages)', olt.get('verdict', 'not tested') + (f": {differ_words(olt['median_cer'])} from a fresh reading "
+                     f"by a different OCR model on a typical page ({olt.get('scored')} sample pages)" if olt.get('median_cer') is not None else '')
                      + ('; diacritics missing from the layer' if olt.get('diacritics') else '')))
     cp = rec.get('cjk_probe') or {}
     if cp: rows.append(('CJK on pages to be OCR\'d', (_pages(cp['cjk_pages_from_ocr'], labels) + ' (from the OCR text)') if cp.get('cjk_pages_from_ocr')
@@ -1693,7 +1693,7 @@ def write_md(rec, path):
         v = (rec.get('review') or {}).get('ocr_text_approved')
         rows.append(('OCR text reviewed by a person', f"{v.get('verdict')}" + (f" ({v['to']})" if v.get('to') else '') + f" by {v.get('reviewer')} on {D.day(v.get('date'))}"
                      + (f" (pages {v['pages']})" if v.get('pages') else '') + (f": {v['reason']}" if v.get('reason') else '')
-                     if isinstance(v, dict) else 'not yet reviewed (record a verdict with review_ocr.py)'))
+                     if isinstance(v, dict) else 'not reviewed (record a verdict with review_ocr.py)'))
     if rows: L += ['', '| | |', '|---|---|'] + [f'| {a} | {b} |' for a, b in rows]
     fl = rec.get('flags') or []
     def item(f): return f"- **{f['what']}**" + (f" ({_pages(f.get('pages'), labels)})" if f.get('pages') else '') + f": {f['why']}"
@@ -2237,7 +2237,7 @@ def main():
                 worst = [r['page'] for r in sorted(scored, key=lambda r: -r['cer']) if r['cer'] > CER_OK]
                 if ol['verdict'] != 'usable':
                     flag('OCR layer', f'the existing OCR layer on the scanned pages and a fresh reading by a different OCR model disagree '
-                         f'(median character error {med:.0%} on {len(scored)} sample pages; worst first): a person compares these pages '
+                         f'({differ_words(med)} on a typical page, {len(scored)} sample pages; worst first): a person compares these pages '
                          'with the page image. The layer is kept as it is (it may be the library\'s record)', worst[:20])
                 elif worst:
                     flag('OCR layer', f'on these sample pages the existing OCR layer and a fresh OCR reading partly disagree (over '
@@ -2346,16 +2346,16 @@ def main():
         if force and not settings['FORCE_OCR']:
             rec['plan'] = plan
             if written:
-                flag('Text layer unusable', f'OCR and the text layer disagree (median character error {tt["median_cer"]:.0%}), but '
+                flag('Text layer unusable', f'OCR and the text layer disagree ({differ_words(tt["median_cer"])} on a typical page), but '
                      f'{why_ocr}: OCR may simply not read this text (math, tone marks, tables). A person compares a few sample '
                      'pages with the page image and decides; replacing the text with OCR is not suggested')
-                return stop('stopped', f'text layer unusable by OCR (median CER {tt["median_cer"]:.0%}), but {why_ocr}: a person compares pages and decides', 3)
-            flag('Text layer unusable', f'OCR and the text layer disagree (median character error {tt["median_cer"]:.0%}). '
+                return stop('stopped', f'text layer unusable by OCR ({differ_words(tt["median_cer"])}), but {why_ocr}: a person compares pages and decides', 3)
+            flag('Text layer unusable', f'OCR and the text layer disagree ({differ_words(tt["median_cer"])} on a typical page). '
                  'Run again with FORCE_OCR=1 to replace the text with OCR text over page images, or send the book to a person')
-            return stop('stopped', f'text layer unusable (median CER {tt["median_cer"]:.0%}): flagged; FORCE_OCR=1 would OCR every page', 3)
+            return stop('stopped', f'text layer unusable ({differ_words(tt["median_cer"])}): flagged; FORCE_OCR=1 would OCR every page', 3)
         dpages = tt.get('doubtful_pages') or None
         if tt['verdict'] == 'doubtful':
-            flag('Text layer', f'OCR and the text layer partly disagree (median character error {tt["median_cer"]:.0%}): '
+            flag('Text layer', f'OCR and the text layer partly disagree ({differ_words(tt["median_cer"])} on a typical page): '
                  'a person should compare a few pages' + (', starting with the doubtful ones listed' if dpages else '')
                  + (f' ({why_ocr}: OCR may not read this text well)' if written else '; FORCE_OCR=1 would replace the text with OCR text'), dpages)
         elif dpages and tt['verdict'] != 'unusable':

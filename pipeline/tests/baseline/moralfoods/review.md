@@ -2,13 +2,13 @@
 
 Result: `moralfoods_remediated.pdf`
 
-361 pages · run December 21, 2026, at 1:00 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+361 pages · run December 21, 2026, at 9:26 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.226 ($0.0006 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.8s · audit 55.6s · reuse saved reply 1.6s · apply 100.1s · verify 82.8s · total 241.9s
+Time: intake 1.2s · audit 45.8s · reuse saved reply 1.6s · apply 86.2s · verify 70.1s · total 204.9s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 1.8s · audit 55.6s · reuse saved reply 1.6s · apply 100.1s · ve
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 8 (2 deferred by the AI · 1 deferred by the executor · 5 CHECK rows)  
+**Needs a person:** 8 (2 deferred by the AI · 1 left by the pipeline · 5 CHECK rows)  
 **AI decisions:** 63 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 2,963 · note IDs 838 · decorative lines marked 12 · link descriptions that were only a URL 8 · figures moved to their page 7 · empty tags removed 7 · marked as tagged 1 · title shown in the window 1 · whole-page figures wrapped 1 · tag-tree index entries 1 · pages given tab order 1  
 **veraPDF (WCAG 2.2 machine checks):** 4 WCAG rules failing before (3,172 checks) → 1 after (2 checks) · 0 newly failing
@@ -37,7 +37,7 @@ Automated checks are evidence, not sign-off.
 | Empty tags kept in the tag tree: 7 removed · 1 kept: something refers to them or they carry an attribute (listed) | see §12 | [§12](#12-empty-tags-7-removed-1-kept) |
 | Empty tags left in the tag tree: 1 empty tag (page: not on this tag) | see §12 | [§12](#12-empty-tags-7-removed-1-kept) |
 | 1 link whose only text is a web address (PDF 5 (printed iv)) | PDF 5 (printed iv) | [§11](#11-links-whose-description-was-only-a-url-9-and-1-address-that-looks-broken) |
-| Content neither tagged nor marked as decoration (veraPDF 7.1-3, 2 checks) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
+| Content neither tagged nor marked as decoration (2 checks) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
 | … and 3 more | | §16, §17 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -72,7 +72,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Language tags hold their words | OK | 317 tags checked · 0 not matching their words or language |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 1 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (3 more have none and need none: standard encoding, non-symbolic) |
@@ -276,7 +276,7 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Heading plan: the book title is the only H1. Parts, chapters and front/back-matter titles are H2 (Part numbers are merged into part names, and chapter numbers and titles into their subtitles). Sections are H3, subsections H4, and 'Notes' headings H3. The half-title and subtitle lines are demoted to paragraphs. The running heads and folios still tagged on a few pages are made artifacts; the other pages' running heads were not tagged. Endnote paragraphs are typed as notes. The Chinese-language figure labels and the CJK glossary and bibliography text are left to the language step.
 
-### 17. Deferred by the Executor
+### 17. Left for a Person by the Pipeline
 
 - **1,020 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 

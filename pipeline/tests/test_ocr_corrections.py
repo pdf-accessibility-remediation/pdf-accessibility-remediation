@@ -144,7 +144,7 @@ def test_ready_to_ship_waits_for_a_correction_the_pdf_does_not_carry():
     assert ocr_line([{'page': 1, 'attached': True, 'text_sha256': ocrfix.sha('an older correction')}])['ok'] is False   # changed since
     s = ocr_line([{'page': 1, 'attached': False, 'text_sha256': fix['text_sha256']}])                             # left out (stale):
     assert s['ok'] is False and 'could not be attached: ' in s['text'] and 'not in this PDF yet' not in s['text']   # corrected again,
-    assert 'correct it again' in s['text']                                                                       # not finished again
+    assert 'edit a correction and save it again, or remove it to keep the OCR text' in s['text']                 # not finished again
     base = {'base_sha256': ocrfix.sha(BASE)}                                     # the correction saved again over the changed page:
     fix['base'] = 'The qnick brown fox, read again'                              # waiting for the next apply
     assert 'not in this PDF yet' in ocr_line([{'page': 1, 'attached': False, 'text_sha256': fix['text_sha256'], **base}])['text']

@@ -245,7 +245,7 @@ def test_review_md_says_where_each_word_was_corrected_and_where_it_was_not(tmp_p
     md = (R / 'review.md').read_text(encoding='utf-8')
     row = next(l for l in md.split('\n') if l.startswith('| OCR words: every printed spelling attached |'))
     assert '**CHECK**' in row and '4 misread forms given their printed spelling in 4 places · not corrected in 1 more place: PDF 1 · 1 not found' in row
-    for s in ('| viid | vād | 1 of 2 |', '| nibbiina | nibbāna | 2 |', '| nowhere | nowhēre | **not found** |',
+    for s in ('| viid | vād | AI | 1 of 2 |', '| nibbiina | nibbāna | AI | 2 |', '| nowhere | nowhēre | AI | **not found** |',
               '**"viid" was corrected in 1 of 2 places.** A person checks PDF 1.', 'kappanii).11 → kappanā).11',
               'the OCR ran two words together, "thenibbiina". They now read "the nibbāna". A person checks this against the scan.'): assert s in md, s
 

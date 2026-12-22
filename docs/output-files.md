@@ -38,7 +38,9 @@ Each run writes its results to its own folder, beside `pipeline/`. This page lis
 - heading levels and spoken heading text
 - what was hidden as decoration
 - reading-order moves
-- what the AI and the executor deferred
+- what the AI deferred, and what the pipeline left for a person ("Left for a Person by the Pipeline"; "Deferred by the executor" in runs made before 2026-12-21)
+- in a scanned book, the OCR words respelled, each with who read it ("AI", "AI, changed by a person" or "Added by a person"),
+  and the forms that have no reading, the most frequent first (#224)
 - anything not applied
 - lines for the words joined at a line-end hyphen and the words split inside a line
 - "Text the Original Left Outside the Tags (N pages)": one line per page the executor's first step tagged or left, with
@@ -145,14 +147,14 @@ Section badges count real entries only (table rows and list items), not notes su
 - an amber dot on each item, read out as "Needs a person". In a list it takes the bullet's place; in a table it comes before the first cell's text.
 - a key above the sections: "● needs a person"
 
-These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing deferred by the executor"), every deferral by the AI, and the executor's deferrals by kind and page.
+These follow the Overview's definition exactly, so the numbers add up to the Overview's count: automated checks marked CHECK (other than "Nothing left for a person by the pipeline"), every deferral by the AI, and the executor's deferrals by kind and page.
 
 The veraPDF section says, in one sentence, how many WCAG rules failed before, by who can act on them (the AI, the pipeline, only a person), and how many after. review.md has it too.
 
 ### Colors and layout
 
 - **Amber**, the page strip's "needs a person" color, is used only for that: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
-- **Source tags** (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) are soft grey pills like the item badges, and so is summary.html's "No".
+- **Source tags** (Ship condition, Automated check, Deferred by the AI, Left by the pipeline) are soft grey pills like the item badges, and so is summary.html's "No".
 - **The "Safety" tag** is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.
 - **Search:** a section with 20 items or more has a search box. It hides the rows and list items without the words typed, and says how many are shown.
@@ -205,7 +207,7 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
   - the Han-only item (text only in Han characters, which are used in Chinese and as kanji in Japanese and hanja in Korean, with no language tag) counts the runs still to decide on the review
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
-- CHECK rows, leaving out "Nothing deferred by the executor" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
+- CHECK rows, leaving out "Nothing left for a person by the pipeline" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
 
 This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
 

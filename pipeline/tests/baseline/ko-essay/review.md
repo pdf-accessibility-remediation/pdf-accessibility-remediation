@@ -2,13 +2,13 @@
 
 Result: `ko-essay_remediated.pdf`
 
-2 pages · run December 20, 2026, at 4:58 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.046 ($0.023 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+2 pages · run December 21, 2026, at 9:29 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.046 ($0.023 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.2s · audit 2.1s · reuse saved reply 1.5s · language tags: saved decisions 0.2s · apply 0.6s · verify 2.9s · total 7.5s
+Time: intake 0.1s · audit 1.4s · reuse saved reply 1.5s · language tags: saved decisions 0.2s · apply 0.4s · verify 1.5s · total 5.1s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.2s · audit 2.1s · reuse saved reply 1.5s · language tags: save
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 2 (1 deferred by the AI · 1 deferred by the executor · 0 CHECK rows)  
+**Needs a person:** 2 (1 deferred by the AI · 1 left by the pipeline · 0 CHECK rows)  
 **AI decisions:** 5 in the work order · 2 word forms under "Languages", applied without review by a person  
 **Fixed automatically (no AI):** bookmarks built 4 · title shown in the window 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -33,7 +33,7 @@ Automated checks are evidence, not sign-off.
 
 | Top issues | Pages | Where |
 |---|---|---|
-| Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§4](#4-deferred-by-the-executor) |
+| Chinese, Japanese or Korean text mixed with Latin letters in one passage | PDF 1 | [§4](#4-left-for-a-person-by-the-pipeline) |
 | The table 종이의 이름 runs from the bottom of PDF 1 onto PDF 2. Each header cell's text appears twice (for exampl… | PDF 1, PDF 2 | [§3](#3-deferred-by-the-ai) |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -68,7 +68,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
 | Language tags hold their words | OK | 3 tags checked · 0 not matching their words or language |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 1 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map |
@@ -110,7 +110,7 @@ PDF/UA-only, not required for WCAG (not counted):
 
 Reviewer note from the AI: The tag tree is already sound: one H1, H2 section headings, a real numbered list and a real table. Only the table headers are set here. The many elements typed NonStruct are a standard grouping type and were left as they are. Passages in Chinese characters, kana and English are left to the language step.
 
-### 4. Deferred by the Executor
+### 4. Left for a Person by the Pipeline
 
 - CJK mixed with Latin in one run (PDF 1)
 

@@ -7,14 +7,15 @@ approval was of other text. Synthetic run folders; no model, nothing sent.
 What is tested: before any approval a correction leaves the verdict as it is; after an approval, saving, changing and
 removing a correction each move the approval to the history and record why (who, when, which page, what was done),
 mirrored to record.json; the review page's section, Ready to Ship and review.md's row say so in plain words; a new verdict
-clears it.
+clears it. #224: a correction removed before any apply saw it gives the approval back, only when that approval covered the text
+without it; the Finish dialog's pages of changed words; the reason a correction was left out.
 """
-import os, sys
+import os, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE)
 sys.path.insert(0, PIPE); sys.path.insert(0, HERE)
 from lib import glance as G  # noqa: E402
 from review import core, ocr as O  # noqa: E402
-from test_ocr_verdict import run_folder  # noqa: E402
+from test_ocr_verdict import intake, run_folder  # noqa: E402
 from test_ocr_corrections import BASE, FIXED, ij  # noqa: E402
 
 def approve(R, who='Lee', date='2026-12-01'):
@@ -95,3 +96,97 @@ def test_a_finished_runs_record_and_review_md_say_so(tmp_path):
     md = open(os.path.join(R, 'review.md'), encoding='utf-8').read()
     assert f'| {G.OCR_ROW} | **CHECK** | not reviewed: approved by Lee on December 1, 2026, then a correction of PDF 1 was saved by Kim' in md
     assert (rec.get('glance') or {}).get('ready') is not True
+
+# ------------------------------------------------------------------ #224: the correction is removed again (ocrcover.give_back)
+def correct(R, page=1, text=FIXED):
+    return O.record_correction(R, {'page': page, 'text': text, 'reviewer': 'Kim'}, BASE, via='page')
+
+def remove(R, page=1, who='Ana'):
+    """Removes the page's correction; returns the review record."""
+    O.record_correction(R, {'page': page, 'remove': True, 'mark': next(c['mark'] for c in O.section(R)['corrections'] if c['page'] == page), 'reviewer': who}, None, via='page')
+    return core.load(ij(R))['review']
+
+def ended(rv): return rv['ocr_text_approved'] is None and 'ocr_text_reset' in rv
+
+def test_a_correction_removed_before_any_apply_gives_the_approval_back(tmp_path):
+    R = run_folder(tmp_path); v = approve(R); correct(R)
+    assert ended(core.load(ij(R))['review'])
+    rv = remove(R); h, = rv['history']
+    assert rv['ocr_text_approved'] == v and 'ocr_text_reset' not in rv and ship(R)['ok'] is True
+    assert {k: x for k, x in h.items() if k != 'returned'} == v and (h['returned']['page'], h['returned']['reviewer']) == (1, 'Ana')     # the history says it ended and came back
+    assert O.section(R)['current']['verdict'] == 'approved' and O.section(R)['reset'] is None
+
+def test_edited_twice_and_then_removed_gives_it_back_too(tmp_path):
+    R = run_folder(tmp_path); v = approve(R); correct(R); correct(R, text=FIXED.replace('lazy', 'sleepy'))
+    assert remove(R)['ocr_text_approved'] == v
+
+def test_with_two_corrections_the_approval_waits_for_the_last_one(tmp_path):
+    R = run_folder(tmp_path, intake(added=(1, 2, 3))); v = approve(R); correct(R, 1); correct(R, 3)
+    rv = remove(R, 1)
+    assert ended(rv) and (rv['ocr_text_reset'].get('pages') or [rv['ocr_text_reset']['page']]) == [3] and 'PDF 3' in O.section(R)['reset'] and 'PDF 1' not in O.section(R)['reset']
+    assert remove(R, 3)['ocr_text_approved'] == v
+
+def test_an_approval_that_covered_the_correction_ends_when_it_is_removed(tmp_path):
+    R = run_folder(tmp_path); correct(R); approve(R)
+    assert ended(remove(R))
+    correct(R)                                                                          # saved and removed once more: still not what was approved
+    assert ended(remove(R))
+
+def test_an_approval_with_no_record_of_its_text_stays_ended(tmp_path):
+    R = run_folder(tmp_path); approve(R); it = core.load(ij(R)); it['review']['ocr_text_approved'].pop('covers'); core.save(ij(R), it)
+    correct(R); assert ended(remove(R))
+
+def book(tmp_path, *a, **k):
+    from scanbook import Book
+    return Book(tmp_path, [[['The', 'qnick', 'viida'], ['ran', 'home', 'today']], [['A', 'quiet', 'harbor'], ['was', 'empty', 'then']]], {}, **k)
+
+def typed(b, page, old, new):
+    time.sleep(1.1)                                                                     # times are kept in seconds: a correction of the same second counts as one the result may hold
+    t =O.Text(b.pdf); base = t.flow(page); t.close()
+    return O.record_correction(b.R, {'page': page, 'text': base.replace(old, new), 'reviewer': 'Kim'}, base, via='page')
+
+def test_a_correction_in_a_result_is_not_given_back_by_removing_it(tmp_path):
+    """The result carries the correction, so the approved text is not in the PDF: it needs a new approval, as before."""
+    b = book(tmp_path); b.verdict(); b.first(); typed(b, 1, 'qnick', 'quick'); b.again(); assert 'quick' in b.spoken(1)
+    assert ended(remove(b.R)); b.again(); assert 'qnick' in b.spoken(1) and ended(b.intake['review'])
+
+def test_an_approval_given_back_on_a_finished_run_holds_at_the_next_apply(tmp_path):
+    b = book(tmp_path); b.verdict(); b.first(); typed(b, 2, 'harbor', 'harbour'); assert b.status()['ship'] is False
+    remove(b.R, 2); s = b.status()
+    assert s['ship'] is True and s['approved'] == s['record'] == 'approved' and '| OK | approved by Kim' in s['row']
+    b.again(); assert b.status()['ship'] is True and 'ocr_text_reset' not in b.intake['review']
+
+def test_an_approval_ended_for_another_reason_stays_ended(tmp_path):
+    """A word's reading changed on PDF 1 and ended the approval; a correction of PDF 2 saved and removed since leaves PDF 1 listed."""
+    b = book(tmp_path, wo={'page_readings': [], 'ocr_words': [{'id': 1, 'text': 'viida', 'reads': 'vāda'}]}); b.verdict(); b.first()
+    card = lambda: next(i['id'] for i in core.load(os.path.join(b.desk, 'review_items.json'))['items'] if i['key'] == 'ocr_words')
+    b.again(before=lambda b: b.choose({card(): {'status': 'changed', 'value': 'vīda'}})); was = b.intake['review']['ocr_text_reset']; assert was['pages'] == [1]
+    typed(b, 2, 'harbor', 'harbour'); rv = remove(b.R, 2)
+    assert ended(rv) and rv['ocr_text_reset']['pages'] == [1] and rv['ocr_text_reset']['action'] == 'text changed'
+
+def test_the_page_of_an_approved_ai_reading_stays_ended(tmp_path):
+    """The correction ended the approval of the AI's reading of that page for good, so the approval as a whole can't come back."""
+    from test_ocr_approval_text import Book, DRAFT, GOOD, NOISE, READ
+    b = Book(tmp_path, [NOISE, GOOD], {1: DRAFT, 2: READ}); b.first(); b.verdict(drafts=[1]); typed(b, 1, 'Kaldrin', 'Kaldrine')
+    assert ended(remove(b.R))
+
+# ------------------------------------------------------------------ #224: what the Finish dialog and the section say
+def test_the_finish_check_names_the_pages_whose_words_changed(tmp_path):
+    from review import ocrcover as C
+    it = lambda words: {'review': {'ocr_text_approved': {'verdict': 'approved', 'covers': {'words': words}}}}
+    dg = {'ocr_words': [{'id': 1, 'text': 'qnick', 'count': 2, 'pages': [9, 4]}, {'id': 2, 'text': 'viid', 'count': 40, 'pages': [1, 2, 3]}]}
+    wo = {'ocr_words': [{'id': 1, 'reads': 'quick'}, {'id': 2, 'reads': 'vād'}]}; same = {'qnick': C.text_sha('quick'), 'viid': C.text_sha('vād')}
+    assert C.changed_words(it(same), wo, dg) == {'pages': [], 'more': False}
+    assert C.changed_words(it({**same, 'qnick': C.text_sha('quack')}), wo, dg) == {'pages': [4, 9], 'more': False}
+    assert C.changed_words(it({'qnick': same['qnick']}), wo, dg) == {'pages': [1, 2, 3], 'more': True}          # one added; the digest names three of its pages
+    assert C.changed_words({'review': {'ocr_text_approved': None}}, wo, dg) == C.changed_words(None, wo, dg) == {'pages': [], 'more': False}
+
+def test_the_code_that_shares_a_word_over_its_pieces_is_part_of_the_check():
+    from review import ocrcover as C
+    assert 'lib/opwords.py' in C.CODE_FILES
+
+def test_a_correction_left_out_says_its_real_reason():
+    rec = lambda why: {'apply': {'ocr_corrections': {'pages': [{'page': 1, 'attached': False, 'reason': why}]}}}
+    assert O.left_why(rec('no_text'), 1) == 'this page has no OCR text a correction can be attached to'
+    assert 'is not the text the correction was made from' in O.left_why(rec('other_text'), 1) and 'hidden from screen readers' in O.left_why(rec('not_ocr_text'), 1)
+    assert O.left_why(rec('something new'), 1) == O.left_why({}, 1) == O.left_why(None, 1) == 'the correction did not fit this page\'s OCR text'

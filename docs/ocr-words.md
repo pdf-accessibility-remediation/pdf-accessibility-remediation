@@ -35,7 +35,7 @@ can be chī, chí, chǐ or chì.
 
 Those are **reported** instead (#71). When intake's test of an existing OCR layer finds the page images showing accent
 marks the layer lacks (`ocr_layer_test.diacritics`), review.md's "OCR text reviewed by a person" row and the review
-page's OCR Text section say how many are missing, and on which sample pages (romanization-ocr: all 222 found on 6
+page's OCR Text section say how many are missing, and on how many of the sample pages (romanization-ocr: all 222 found on the 6
 sample pages). The reviewer corrects the text before approving it:
 
 - **Have the AI read the pages whole** ([below](#pages-read-whole)): a reading per place, so each `chi` gets its own
@@ -55,7 +55,9 @@ Tesseract has no Hawaiian model, so intake OCRs a Hawaiian scan with `eng`. On c
 A born-digital Hawaiian text layer keeps both marks: one test book had 10,097 ʻokina as U+02BB, and 7,234 kahakō.
 
 **Words with no reading** (#227). When the AI gives no usable reading of a word it was sent, the word keeps its misread spelling.
-If the language step then leaves it out as OCR damage, it is listed for a person: see [OCR words with no reading](languages.md#dictionaries-catalogs-and-floras-162).
+`review.md` says how many forms have none and names the ten most frequent, with their places and first pages (#224). On the
+review page, "Show Them" in the OCR Text section opens **Add a Decision** on all of them, the most frequent first, each with
+how often it stands in the book, so a person can add the readings that matter most. If the language step then leaves it out as OCR damage, it is listed for a person: see [OCR words with no reading](languages.md#dictionaries-catalogs-and-floras-162).
 
 ## Pages read whole
 

@@ -500,7 +500,8 @@ def row_now(R, rec, text=None, say=print):
 # writes the corrected words into the OCR text, or gives them as /ActualText spans where the OCR font can't take them
 # (#215). The editor keeps reading the OCR text as intake left it (the run's input). Written at once, like a verdict, under
 # the same locks; a correction is not a verdict, but saving, changing or removing one after an approval moves the approval to
-# the history and records why (review.ocr_text_reset): OCR Text Approval reads Not Reviewed until a new verdict.
+# the history and records why (review.ocr_text_reset): OCR Text Approval reads Not Reviewed until a new verdict, or until
+# the correction is removed again before anything carried it (#224, review/ocrcover.py give_back).
 CORRECTIONS, CORR_HISTORY, RESET = 'ocr_corrections', 'ocr_corrections_history', 'ocr_text_reset'
 TEXT_MAX = 20000                                         # one page's corrected text, in characters
 
@@ -565,8 +566,10 @@ def record_correction(R, fields, base, via, held=False, session=None, date=None,
         if gone: rv.setdefault(CORR_HISTORY, []).append(gone)
         rv[CORRECTIONS] = sorted([x for x in corrections(intake) if x['page'] != page] + ([cur] if cur else []), key=lambda x: x['page'])
         if not rv[CORRECTIONS]: rv.pop(CORRECTIONS)
+        back = None if cur or reset else ocrcover.give_back(rv, rec, page, gone['removed_by'], now)      # #224: never written into a PDF, so the approved text is what it was
         _store(R, intake, rec, lambda r: None, say, mirror=lambda r: mirror(intake, r),
-               md=(lambda rec: _md_row(R, rec, False, f'not reviewed: {G.ocr_reset_words(rv[RESET])}', say)) if reset else None)
+               md=(lambda rec: _md_row(R, rec, *G.ocr_row(intake, rec), say)) if back == 'approved' else
+                  (lambda rec: _md_row(R, rec, False, f'not reviewed: {G.ocr_reset_words(rv[RESET])}', say)) if reset or back else None)
         return (cur or gone), rec
     return _locked(R, held, wait, 'ocr correction', go)
 
@@ -575,6 +578,14 @@ def attached(rec):
     apply.ocr_corrections, apply.py's log), or {} before the run finishes."""
     return {x['page']: x.get('text_sha256') for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or []
             if isinstance(x, dict) and x.get('attached') and isinstance(x.get('page'), int)}
+
+# why the last apply didn't attach a correction, for the page (apply.py CORR_WHY has the log's wording)
+LEFT_WHY = {'no_text': 'this page has no OCR text a correction can be attached to',
+            'other_text': 'this page\'s OCR text is not the text the correction was made from',
+            'not_ocr_text': 'it changes text that is not OCR text in this PDF, such as a running head or a page number that is hidden from screen readers'}
+def left_why(rec, page):
+    x = next((x for x in (((rec or {}).get('apply') or {}).get('ocr_corrections') or {}).get('pages') or [] if isinstance(x, dict) and x.get('page') == page), {})
+    return LEFT_WHY.get(x.get('reason'), 'the correction did not fit this page\'s OCR text')
 
 # ------------------------------------------------------------------ the page's OCR Text section
 def differ(cer, other=''):
@@ -628,7 +639,7 @@ def layer_words(ol):
 def marks_words(m, linked=None):
     """#71: the OCR section's sentence on accent marks the book's OCR text lacks (glance.marks_missing), in plain words;
     the page puts a link to each of `linked` (the affected pages the section lists) after it."""
-    on = f'On the {m["sample"]} sample page{"" if m["sample"] == 1 else "s"} checked during intake' if m.get('sample') else 'On the pages checked during intake'
+    on = f'On {G.marks_sample(m)} checked during intake' if m.get('sample') else 'On the pages checked during intake'
     if m['per_100'] >= 100:
         s = (f'{on}, a new OCR reading found {m["ocr"]} letters with accent marks (ex. ā, ǐ), and the book\'s OCR text has none '
              'of them.')
@@ -743,7 +754,7 @@ def section(R, digest=None, wo=None):
     read = {x.get('page') for x in (wo or {}).get('page_readings') or [] if isinstance(x, dict)}
     left_out = set(G.corrections_waiting(intake, rec)[1]) if rec else set()   # the last apply left these out: corrected again
     fixes = [{k: c.get(k) for k in ('page', 'text', 'reviewer', 'date', 'session')} | {'attached': done.get(c['page']) == c.get('text_sha256'),
-              'left_out': c['page'] in left_out, 'ai_reading': c['page'] in read, 'mark': correction_mark(c)} for c in corrections(intake)]
+              'left_out': c['page'] in left_out, **({'why': left_why(rec, c['page'])} if c['page'] in left_out else {}), 'ai_reading': c['page'] in read, 'mark': correction_mark(c)} for c in corrections(intake)]
     now = ocrcover.current(R, rec, intake) if rec else None     # #227: the record as the approval in it stands now
     past = G.ocr_not_covered(now['intake'], rec) if rec else None; note = None if past else G.ocr_note_words(((now['intake'].get('review') or {}) if rec else {}).get('ocr_text_approved') or av)
     return {'what': what, 'pages': [{'page': p, 'source': 'intake OCR' if p in added else 'existing OCR layer', 'findings': findings(p),

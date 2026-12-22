@@ -41,7 +41,7 @@ POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error
     /run/<run>/checks          the Manual Checks page (webapp/manualpage.py); GET /api/run/<run>/checks its data;
     POST /api/run/<run>/checks/draft and /checks/record: through review/manual.py in this process (no job), 200, 400 with
                                each problem tied to its field, or 409 with the refusal in its own words
-Every POST's Content-Length must be digits and at most MAX_BODY (65,536), checked before reading. /run/<run>/ocr stays reserved (404):
+Every POST's Content-Length must be digits and at most MAX_BODY (65,536), checked before reading. /run/<run>/ocr goes to the run page (#224):
 OCR text is approved on the review page, or on the OCR-only page, both on the review server.
 
 Every response forbids framing (X-Frame-Options: DENY, CSP frame-ancestors 'none'), so another site cannot show a run
@@ -71,7 +71,6 @@ from lib import release as REL, runlock
 FILES = ('review.html', 'review.md')
 TYPES = {'.html': 'text/html; charset=utf-8', '.md': 'text/plain; charset=utf-8', '.csv': 'text/csv; charset=utf-8', '.pdf': 'application/pdf',
          '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg'}
-RESERVED = ('ocr',)                                          # /run/<run>/checks is the Manual Checks page (#38)
 UPLOAD_IDLE = 60                                               # seconds an upload may send nothing before it is dropped
 MAX_BODY = 65536                                              # a POST body: digits only in Content-Length, at most this
 
@@ -324,6 +323,8 @@ def make(s, setup, code=None):
             self.send_header('X-Frame-Options', FRAME['X-Frame-Options'])
             self.send_header('Content-Security-Policy', policy or FRAME['Content-Security-Policy'])
         def send(self, code, body, ctype='application/json; charset=utf-8', extra=None, cache='no-store'):
+            if code == 404 and isinstance(body, dict) and self.command == 'GET' and not self.path.startswith('/api/') and 'text/html' in (self.headers.get('Accept') or ''):
+                body, ctype = NOT_FOUND, 'text/html; charset=utf-8'      # #224: an address a person opened; a script's request and an image ask for */*
             if ctype.startswith('text/html') and isinstance(body, str): body = versioned(with_scheme(with_appbar(body)), ver)
             b = body if isinstance(body, bytes) else (body if isinstance(body, str) else json.dumps(body, ensure_ascii=False)).encode('utf-8')
             self.send_response(code); self.headers_(ctype, len(b), csp(b.decode('utf-8', 'replace')) if ctype.startswith('text/html') else None, cache)
@@ -676,6 +677,7 @@ def make(s, setup, code=None):
                 hit = find_run(s['runs'], segs, waiting=True, pending=lambda d: runs.pending(s, d, nm))
                 if not hit: return self.send(404, {'error': 'no such run'})
                 run, R, rest = hit
+                if rest == ['ocr']: return self.redirect('/run/' + '/'.join(urllib.parse.quote(x, safe='') for x in run.split('/')) + '/')   # #224: the review of the OCR text starts on the run page
                 if runs.waiting(R) or runs.pending(s, R, nm):                              # before its first result: its page only
                     if len(rest) == 1 and re.fullmatch(r'cjk-page-[1-9][0-9]{0,5}\.png', rest[0]):  # review 06 H1: a CJK stop's page image
                         pg = int(rest[0][len('cjk-page-'):-len('.png')])
@@ -711,7 +713,6 @@ def make(s, setup, code=None):
                 if not rest:
                     if not p.endswith('/'): return self.redirect(p + '/')
                     return self.run_page(run, R, nm)
-                if len(rest) == 1 and rest[0] in RESERVED: return self.send(404, {'error': 'this page is not built yet'})
                 if rest == ['download']:                                                   # a version's PDF or record ZIP (stage 3)
                     return self.download(run, R, q)
                 if rest == ['checks']:                                                     # the Manual Checks page
@@ -981,6 +982,13 @@ def waiting_page(run, R, s=None, nm=None, first=None):
                       f'<title>{html.escape(name)}</title><link rel="stylesheet" href="/app/palette.css"></head><body class="pp-page">\n{SKIP}'
                       f'{head}<main id="main" tabindex="-1"></main></body></html>',
                       run, waiting=True, first=first)
+
+# an address with nothing behind it (#224): a run or batch moved to the Trash, an old bookmark, a mistyped address
+NOT_FOUND = ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
+             '<title>Page Not Found</title><link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/panel.css">'
+             f'</head><body class="pp-page">\n{SKIP}<header><h1>Page Not Found</h1></header><main id="main" tabindex="-1"><div class="pp">'
+             '<p>There is no page at this address. The run or batch may have been moved to the Trash, or the address may be incomplete.</p>'
+             '<p><a class="pp-btn" href="/">Back to the Home Page</a></p></div></main></body></html>')
 
 def refused_page(message, base):
     """A download that cannot be given now: its reason in plain words, and a way back (the person followed a link)."""

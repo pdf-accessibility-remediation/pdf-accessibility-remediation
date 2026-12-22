@@ -133,7 +133,7 @@ def test_the_version_covers_the_home_pages_own_code():
 # ------------------------------------------------------------------ "Approved" only over text that the approval covers (review 52 R4)
 def test_the_report_and_the_pages_name_an_open_approval_the_same_way(older_run, capsys):
     b = older_run('word'); rewrite(b); ok, text = shown(b, capsys); g = H.glance_of(b.R); s = O.section(b.R); day = text.split(' on ')[1].split(', but')[0]
-    assert not ok and any(x['text'] == 'OCR text not yet reviewed' for x in g['issues']) and not any(x['text'].startswith('OCR text not approved') for x in g['issues'])
+    assert not ok and any(x['text'] == 'OCR text not reviewed' for x in g['issues']) and not any(x['text'].startswith('OCR text not approved') for x in g['issues'])
     assert s['not_covered'] == f'Not Reviewed. The approval by Kim on {day} does not cover all the text in this PDF.' and s['current']['verdict'] == 'approved'
 
 def test_an_attachment_that_waits_leaves_the_approval(waiting):

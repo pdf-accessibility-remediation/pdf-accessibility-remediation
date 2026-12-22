@@ -124,7 +124,8 @@ def test_every_glance_add_call_sets_topic_and_glance_sentences_resolve():
         assert 'topic' in kws, f'lib/glance.py:{c.lineno}: add() missing topic='
     # Glance's own rewritten sentences (for fallback topic_of on pre-0.6 issues)
     samples = [
-        ({'kind': 'ship', 'text': 'OCR text not yet reviewed'}, 'OCR and Text'),
+        ({'kind': 'ship', 'text': 'OCR text not reviewed'}, 'OCR and Text'),
+        ({'kind': 'ship', 'text': 'OCR text not yet reviewed'}, 'OCR and Text'),      # a record from before 2026-12-21
         ({'kind': 'ship', 'text': 'OCR text not approved'}, 'OCR and Text'),
         ({'kind': 'ship', 'text': 'OCR text waiting for a language reader'}, 'OCR and Text'),
         ({'kind': 'ship', 'text': 'Work order reviewed by a person before it was applied: 2 edits not accepted'}, 'Checks'),

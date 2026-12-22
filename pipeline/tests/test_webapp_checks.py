@@ -89,7 +89,7 @@ def test_the_name_falls_back_to_the_original_without_pdf(tmp_path):
     R = make_run(str(tmp_path / 'r'), title='')
     assert MP.book(core.load(os.path.join(R, 'record.json')))['title'] == 'sample'
 
-@pytest.mark.parametrize('path,code', [(f'/run/{RUN}/release', 404), (f'/run/{RUN}/screen-reader', 404), (f'/run/{RUN}/ocr', 404),
+@pytest.mark.parametrize('path,code', [(f'/run/{RUN}/release', 404), (f'/run/{RUN}/screen-reader', 404),
                                        ('/run/batches/d1/nope/checks', 404)])
 def test_the_old_reserved_pages_are_gone(mapp, path, code):
     assert req(mapp['port'], 'GET', path)[0] == code

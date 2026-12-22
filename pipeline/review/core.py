@@ -32,7 +32,8 @@ from review import approvals  # noqa: E402  #227
 LEVELS = sorted(workorder_check.ALLOWED - {'Figure'}, key=lambda t: (not t.startswith('H'), t))
 HEADING = {'H1', 'H2', 'H3', 'H4', 'H5', 'H6'}
 GROUPS = {1: 'H1 and title', 2: 'Style-wide mappings', 3: 'Heading-level changes', 4: 'Rules that can hide text',
-          5: 'Reading order', 6: 'Pages the AI asked about', 7: 'General'}
+          5: 'Reading order', 6: 'Pages the AI asked about', 7: 'General', 8: 'Misread OCR words'}
+MOST_FIRST = (2, 8)                                    # groups ordered by how much of the book a card changes (page.html has the same)
 READING = ('move_section', 'move_to_document_start', 'adopt_orphans')   # decisions that change the reading order
 MOVES_CONTENT = ('captions',)                         # other keys that move content (a caption into its figure's Div): group 5 too
 SEEN_ONLY = {'deferrals', 'notes_for_reviewer', 'reading_order'}   # not applied by apply.py: a person marks them seen, with a note
@@ -233,7 +234,7 @@ def build_items(wo, digest, order=None, ro=None):
         w = words.get(it.get('id')) or {}
         sheet, cell = sheet_of.get(it.get('id'), (None, None))
         add(f'ocr_words:{it.get("id")}', 'ocr_words', 'OCR words', ['ocr_words', i], it.get('reads'), f'OCR read "{it.get("text")}"',
-            page=(w.get('pages') or [None])[0], before=it.get('text'), edit='text', field='reads', count=it.get('count'),
+            page=(w.get('pages') or [None])[0], before=it.get('text'), edit='text', field='reads', count=it.get('count') or w.get('count'),
             word=f'word/{it.get("id")}.png' if cell else None, sheet=None if cell else sheet, word_id=it.get('id'))
     for i, it in enumerate(wo.get('page_readings') or []):    # read_pages.py (#49): a whole page transcribed by the AI
         pg_ = it.get('page') if isinstance(it, dict) else None
@@ -321,13 +322,14 @@ def build_items(wo, digest, order=None, ro=None):
             p = it['pages']
             it['priority'] = 6 if p and (p[1] - p[0] + 1) <= N / 2 else 7
         elif k == 'notes_for_reviewer': it['priority'] = 6 if it['context'].get('page_refs') else 7
+        elif k == 'ocr_words': it['priority'] = 8      # #224: each changes the spoken text everywhere the word is printed
     return items
 
 def order(items):
-    """Priority items by group, then page (style mappings: most elements first)."""
+    """Priority items by group, then page (style mappings: most elements first; misread words: the most frequent first)."""
     def key(it):
         g = it['priority']
-        return (g, -(it['context'].get('count') or 0) if g == 2 else 0, it['page'] if it['page'] is not None else 10 ** 9)
+        return (g, -(it['context'].get('count') or 0) if g in MOST_FIRST else 0, it['page'] if it['page'] is not None else 10 ** 9)
     return sorted([it for it in items if it['priority']], key=key)
 
 def page_images(it, N):

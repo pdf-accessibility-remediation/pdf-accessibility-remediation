@@ -57,7 +57,7 @@ The executor tags CJK runs with their language where it differs from the documen
 
 A run in the document's own language needs no tag: Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) in a Chinese, Japanese or Korean document (Japanese kanji, Korean hanja), hangul in a Korean one, kana in a Japanese one.
 
-Other language tags come from the language step, not the work order (from `workorder_v11.md`; see [Language tags](languages.md)). Han-only runs the AI leaves untagged and runs mixing CJK with Latin letters are listed for a reviewer in review.md, under "Deferred by the Executor"; Han-only runs are decided on the review page's "Languages" section.
+Other language tags come from the language step, not the work order (from `workorder_v11.md`; see [Language tags](languages.md)). Han-only runs the AI leaves untagged and runs mixing CJK with Latin letters are listed for a reviewer in review.md, under "Left for a Person by the Pipeline"; Han-only runs are decided on the review page's "Languages" section.
 
 ### Text outside the visible page
 
@@ -418,7 +418,7 @@ A line whose characters mix digits and letters (an OCR misreading such as "I34")
 After the run, verify.py also checks the finished PDF, on every book and the same way every time, for problems the AI's deferrals
 mention only on some runs (`lib/structrows.py`, #227, 124b). A character counts as read when an element in the tag tree owns it
 and it is no decoration. Nothing is changed because of these checks; report.py turns them into at most four counted items a book
-under "Deferred by the Executor":
+under "Left for a Person by the Pipeline":
 
 - **"Pages with text a screen reader can't reach"** (topic "Tags and Structure"): a page with printed ink where nothing is read and
   no figure, formula or table stands. Blank pages are left out: only pages with nothing read are rendered (pypdfium2) to tell

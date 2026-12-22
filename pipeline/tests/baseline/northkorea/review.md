@@ -2,13 +2,13 @@
 
 Result: `northkorea_remediated.pdf`
 
-239 pages · run December 21, 2026, at 2:40 AM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.109 ($0.0005 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+239 pages · run December 21, 2026, at 9:27 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.109 ($0.0005 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 0.5s · audit 19.5s · reuse saved reply 1.3s · apply 17.4s · verify 31.1s · total 69.8s
+Time: intake 0.6s · audit 20.6s · reuse saved reply 1.5s · apply 20.4s · verify 34.6s · total 77.7s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 0.5s · audit 19.5s · reuse saved reply 1.3s · apply 17.4s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · OK ✔ all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (2 deferred by the AI · 1 deferred by the executor · 4 CHECK rows)  
+**Needs a person:** 7 (2 deferred by the AI · 1 left by the pipeline · 4 CHECK rows)  
 **AI decisions:** 71 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** tag-tree index entries 1,994 · links tied and described 1,963 · link descriptions that were only a URL 14 · empty tags removed 13 · title shown in the window 1 · Document root 1  
 **veraPDF (WCAG 2.2 machine checks):** 0 WCAG rules failing before (0 checks) → 0 after (0 checks) · 0 newly failing
@@ -37,7 +37,7 @@ Automated checks are evidence, not sign-off.
 | Captions not grouped with their figure: PDF 75 (printed 62): 2 captions | PDF 75 (printed 62) | [§9](#9-structure-left-for-a-person) |
 | Elements outside the document's main container: 772 elements sitting at the top level | see Automated Checks | [Automated Checks](#automated-checks) |
 | Fonts not embedded or missing character maps: 1 not embedded · 0 without a character-to-text map | see §5 | [§5](#5-fonts) |
-| Structure to check: index pages not tagged as an index (PDF 228–236 (printed 215–223)); bibliography pages with no entry tags (PDF 208–226 (printed 195–213)) | 28 pages, PDF 208 (printed 195) to PDF 236 (printed 223) | [§13](#13-deferred-by-the-executor) |
+| Structure to check: index pages not tagged as an index (PDF 228–236 (printed 215–223)); bibliography pages with no entry tags (PDF 208–226 (printed 195–213)) | 28 pages, PDF 208 (printed 195) to PDF 236 (printed 223) | [§13](#13-left-for-a-person-by-the-pipeline) |
 | … and 2 more | | §12 |
 
 Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and everything under "For a Person to Check", need a human.
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 11 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 2 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 2 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | **CHECK** | 1 not embedded · 0 without a character-to-text map |
@@ -250,7 +250,7 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Book title (title page, PDF 4) is the only H1; the half-title repeats on PDF 2 and 12 were demoted to paragraphs. Chapters, front and back matter are H2, sections H3, subsections H4. The two table titles on PDF 75 were changed from headings to captions. The numbered lists on PDF 86-88 are kept as real lists; the bibliography fragment list on PDF 216 was flattened.
 
-### 13. Deferred by the Executor
+### 13. Left for a Person by the Pipeline
 
 - elements still outside the Document
 - Structure to check: index pages not tagged as an index (PDF 228–236 (printed 215–223)); bibliography pages with no entry tags (PDF 208–226 (printed 195–213)): the same result on the same PDF every time; each is structure a person can improve on the review page or in the PDF

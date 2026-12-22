@@ -331,9 +331,20 @@ def test_the_run_page_is_review_html_with_the_panel(app):
     ('/run/book/r1/secret.txt', 404), ('/run/book/r1/record.json', 404), ('/run/book/r1/reviews/basis.json', 404),
     ('/run/book/r1/reviews/versions/001/record.json', 404), ('/run/../.env', 404), ('/run/book/..%2f..%2f.env', 404),
     ('/run/book/%2e%2e/book/r1/', 404), ('/run/%2e%2e/.env', 404), ('/run/book/r1/%2e%2e%2fsecret.txt', 404), ('/run/link/', 404),
-    ('/run/.app/jobs/', 404), ('/run/book/r1/..\\secret.txt', 404), ('/.env', 404), ('/run/book/r1/ocr', 404)])
+    ('/run/.app/jobs/', 404), ('/run/book/r1/..\\secret.txt', 404), ('/.env', 404)])
 def test_only_listed_files_inside_runs_are_served(app, path, code):
     assert get(app['port'], path)[0] == code
+
+def test_an_address_with_nothing_behind_it_says_so_in_words(app):
+    """#224: a person's browser gets a page with a way back; a script, an image and the API keep their JSON answer."""
+    page = {'Accept': 'text/html,application/xhtml+xml'}
+    for path in ('/run/book/gone/', '/batch/gone/', '/nowhere'):
+        st, b, h = get(app['port'], path, headers=page)
+        assert st == 404 and h['Content-Type'].startswith('text/html') and b'<h1>Page Not Found</h1>' in b and b'href="/">Back to the Home Page</a>' in b, path
+        assert get(app['port'], path)[2]['Content-Type'].startswith('application/json')
+    assert get(app['port'], '/api/nothing', headers=page)[2]['Content-Type'].startswith('application/json')
+    assert get(app['port'], '/run/book/r1/ocr')[2].get('Location') == '/run/book/r1/'           # the review of the OCR text starts there
+    assert get(app['port'], '/run/book/gone/ocr')[0] == 404
 
 def test_requests_must_come_from_the_app(app):
     assert get(app['port'], '/api/ping', host='evil.example:80')[0] == 403

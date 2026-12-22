@@ -2,13 +2,13 @@
 
 Result: `teika_remediated.pdf`
 
-281 pages · run December 21, 2026, at 6:48 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
+281 pages · run December 21, 2026, at 9:28 PM · model `anthropic/claude-sonnet-5.5` · work-order prompt v17 (64354f59ddd8a805) · AI cost $0.215 ($0.0008 per page), from the original AI request on December 14, 2026 · this run: no new AI request · tokens: saved reply reused, not counted
 
 Intake: none (already tagged)
 
 Libraries: python 3.13.9 · pikepdf 10.5.1 · pdfplumber 0.11.9 · pypdfium2 5.7.1 · pillow 13.0.0 · fonttools 4.62.1
 
-Time: intake 1.3s · audit 62.4s · reuse saved reply 1.5s · apply 84.9s · verify 77.8s · total 227.9s
+Time: intake 1.1s · audit 32.1s · reuse saved reply 1.5s · apply 52.2s · verify 50.2s · total 137.1s
 
 ## Overview
 
@@ -24,7 +24,7 @@ Time: intake 1.3s · audit 62.4s · reuse saved reply 1.5s · apply 84.9s · ver
 - Accessibility Evaluation: Not Completed
 
 **Safety checks:** OK ✔ pages look the same · OK ✔ text unchanged · NOT MET all content tagged or decoration · OK ✔ tag-tree index points into the tree · OK ✔ every font readable  
-**Needs a person:** 7 (4 deferred by the AI · 1 deferred by the executor · 2 CHECK rows)  
+**Needs a person:** 7 (4 deferred by the AI · 1 left by the pipeline · 2 CHECK rows)  
 **AI decisions:** 53 in the work order, applied without review by a person  
 **Fixed automatically (no AI):** links tied and described 1,648 · note IDs 411 · pages given tab order 194 · decorative lines marked 47 · title shown in the window 2 · marked as tagged 1 · whole-page figures wrapped 1 · empty tags removed 1 · tag-tree index entries 1  
 **veraPDF (WCAG 2.2 machine checks):** 9 WCAG rules failing before (3,433 checks) → 1 after (1 check) · 0 newly failing
@@ -34,8 +34,8 @@ Automated checks are evidence, not sign-off.
 | Top issues | Pages | Where |
 |---|---|---|
 | Untagged content: Not met by the original: 1 untagged object (1 image) on PDF 5 (printed iv). Nothing was damaged. | PDF 5 (printed iv) | [Automated Checks](#automated-checks) |
-| Content neither tagged nor marked as decoration (veraPDF 7.1-3, 1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
-| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-deferred-by-the-executor) |
+| Content neither tagged nor marked as decoration (1 check) | PDF 5 (printed iv) | [§14](#14-verapdf-wcag-22-machine-profile-before-and-after) |
+| 68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean) have no language tag (the language step was not run) | 19 pages, PDF 60 (printed 47) to PDF 247 (printed 234) | [§17](#17-left-for-a-person-by-the-pipeline) |
 | Body text on these pages has no tags at all, so a screen reader skips it. It includes the copyright and cata… | PDF 5 (printed iv), PDF 85 (printed 72), PDF 157 (printed 144), PDF 158 (printed 145) | [§16](#16-deferred-by-the-ai) |
 | Index entries have missing or scrambled page numbers in the text layer (for example 'calligraphy, , , –, ,'… | PDF 270–278 (printed 257–265) | [§16](#16-deferred-by-the-ai) |
 | … and 2 more | | §16 |
@@ -71,7 +71,7 @@ Automated checks are evidence, not legal sign-off. Items marked **CHECK**, and e
 | Bookmarks present (documents over 9 pages) | OK | 36 bookmarks |
 | Model reply held one work order | OK | one |
 | Executor applied every decision | OK | 0 rejected · 0 failed (listed under "Decisions Not Applied") |
-| Nothing deferred by the executor | **CHECK** | 1 deferred (listed under "Deferred by the Executor") |
+| Nothing left for a person by the pipeline | **CHECK** | 1 left (listed under "Left for a Person by the Pipeline") |
 | Fonts: every glyph defined (no .notdef) | OK | none found |
 | Fonts: every embedded font program could be read | OK | all read |
 | Fonts: embedded and mapped to Unicode | OK | 0 not embedded · 0 without a character-to-text map (5 more have none and need none: standard encoding, non-symbolic) |
@@ -279,7 +279,7 @@ Each item is something to look at, not a proven failure.
 
 Reviewer note from the AI: Chapter number lines (Chapter One … Five) are merged into their chapter titles as H2; the Chapter Five subtitle 'A History of Reception' is merged in too. The existing H1-styled section headings become H3 and the three numbered sub-sections of 'Limits of Teika's Theoretical Oeuvre' become H4. A few section headings may in fact be sub-sub-sections (for example under the Tale of Matsura on PDF 163–173) and may need level adjustments. The only H1 is the book title on the title page. Running heads and folios found as tagged text are hidden as pagination; those in chapter bodies are not tagged and need no work. The bullet lists on PDF 77 were converted by style. The odd letter 'P' on the title page is a decorative ornament mis-extracted as text and is hidden. Many words show spurious spaces from the typesetting (for example 'Japa nese') and could not be fixed without changing the text.
 
-### 17. Deferred by the Executor
+### 17. Left for a Person by the Pipeline
 
 - **68 runs of text only in Han characters (used in Chinese, and as kanji in Japanese and hanja in Korean)** have no language tag: the language step, which names their language, was not run.
 

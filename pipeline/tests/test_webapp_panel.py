@@ -821,7 +821,7 @@ def test_in_page_link_targets_take_focus():
     assert "const t = document.getElementById(a.getAttribute('href').slice(1));" in page and 'goTo(t);' in page
     assert "goTo(document.getElementById('card-' + t.id));" in page
     assert '[tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none; }' in page
-    assert srv.count('<main id="main" tabindex="-1">') == 4 and "{PANEL_HEAD}" in srv and "PANEL_HEAD = '<link rel=\"stylesheet\" href=\"/app/panel.css\">\\n<script src=\"/app/panel.js\"></script>\\n'" in srv   # 15: in the head
+    assert srv.count('<main id="main" tabindex="-1">') == 5 and "{PANEL_HEAD}" in srv and "PANEL_HEAD = '<link rel=\"stylesheet\" href=\"/app/panel.css\">\\n<script src=\"/app/panel.js\"></script>\\n'" in srv   # 15: in the head
 
 def test_finish_not_yet_is_200_with_needs(tmp_path):
     R, rec, ai, dg = run_folder(tmp_path)
@@ -962,11 +962,12 @@ def test_the_pages_name_no_files_or_commands():
               'The review page has the same OCR Text section'):
         assert s not in js, s
     assert "open a terminal in the project\\'s pipeline folder and type python3 app.py; this page then works again." in js
-    assert "OCR Text: ' + esc(tc(s.ocr.changed ? 'not reviewed' : s.ocr.verdict || 'not yet reviewed'))" in js and 'Number(b.id) - Number(a.id)' in js
+    assert "OCR Text: ' + esc(tc(!s.ocr.changed && s.ocr.verdict || 'not reviewed'))" in js and 'Number(b.id) - Number(a.id)' in js
     for s in ('workorder.json', 'review.json and review.md', 'editorial decision', 'This Session</h2>', '(Optional)'):
         assert s not in page, s
-    assert "' The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. Approving it is one of the conditions for <b>Ready to Ship?</b>" in page   # #210: corrected
-    assert 'your words take the place of the OCR\\\'s in the PDF\\\'s text, and the page image stays as it is' in page   # #215: written into the OCR text
+    assert "' The text is shown as OCR read it. Where the finished PDF holds other text, that text is shown first: it is what an approval covers. '" in page   # #210: corrected
+    assert "<b>Approved</b> is one of the conditions for <b>Ready to Ship?</b>" in page
+    assert "'A correction takes the place of the OCR\\'s words in the PDF\\'s text, and the page image stays as it is. '" in page   # #215: written into the OCR text
     ss = [{'id': f'00{i}', 'from': 'ai' if i == 1 else f'00{i - 1}', 'status': 'applied', 'reviewer': 'K', 'date': '2026-10-31', 'counts': {}} for i in (1, 2, 3)]
     out = ''.join(H.review_card('.', {'review': {'session': '003', 'sessions': ss, 'pending': {'status': 'finished', 'session': '004', 'reviewer': 'K'}}}))
     assert 'review_workorder.py' not in out and 'select "Apply Session 4."' in out
