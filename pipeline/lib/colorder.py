@@ -13,7 +13,7 @@ A page is changed only when every tag on it is found in the second reading by it
 tags spans its columns, and the new order is read across the columns less than the old one (readorder.across). Where the second
 reading cut the columns at a blank line they share, their parts are put together again (join).
 """
-import collections, statistics
+import collections, re, statistics
 import pikepdf
 from lib import plumb_fix  # noqa: F401  (patches pdfplumber; import before it)
 import pdfplumber
@@ -26,6 +26,8 @@ WORSE = 0.02                # a table's rows are read out of order when this sha
 LISTED, SORTED, BETTER = 20, 0.85, 0.1   # so many tags, this share of their pairs in alphabetical order down the columns, and so much more than
                             #   across them (a table's column of names is as sorted either way): a glossary or an index, not a table
 GAP, OVER = 40, 20          # a column's text goes on below when its next tag starts at most GAP points under the last one (or overlaps it by up to OVER)
+LINE = 15                   # a tag no taller than this is one line
+FOLIO = re.compile(r'^(?:.{0,5}\d|[ivxlc]{1,6})$', re.I)   # a page number, alone or after a short word (a tag's text has no spaces)
 SCRAPS, SCRAP_TEXT, TALL = 30, 4, 0.4   # a page of so many tags, mostly this short and this often taller than wide, was recognized in pieces
 WHY = {'table': 'a table without table tags spans the columns',
        'turned': 'the text is printed sideways or in vertical lines, or was recognized only in small pieces',
@@ -261,21 +263,44 @@ def join(tags):
     """tags (a page's, in reading order) with the parts of each column put together. The auto-tagger also cuts a page at a blank line
     that both columns share, and then reads left top, right top, left bottom, right bottom. Tags between two that stand over the gap
     between the columns (a centered heading, a full-width figure) are joined on their own; so are none whose column goes on only
-    after more than GAP points without text (pictures with captions below them, a new part of the page)."""
+    after more than GAP points without text (pictures with captions below them, a new part of the page). A single line above or below
+    all of them (a page number, a table's title) belongs to no column and keeps its place (_edge)."""
     got = readorder.columns(blocks(tags)); cuts = gutters(got[0]) if got else []
     if not cuts: return tags
     side = lambda x: sum(x > c for c in cuts); out, part = [], []
     for t in tags:
         if t.box is None or t.scan: k = part[-1][1] if part else None
         else: k = side(t.box[0] + readorder.SIDE); k = k if k == side(t.box[2] - readorder.SIDE) else None
-        if k is None: out += _join(part) + [t]; part = []
+        if k is None: out += _parts(part) + [t]; part = []
         else: part.append((t, k))
-    return out + _join(part)
+    return out + _parts(part)
+
+
+def _edge(part, foot):
+    """How many tags at the start of part (foot: at its end) are a line of the page's edge: one line, read before (after) all the
+    others and standing above (below) all of them, with at least its own height between. Two tags in that line are the edge only
+    when one of them is a page number: two columns may each open with a heading at the same height."""
+    seq = [t for t, _ in (part[::-1] if foot else part)]; put = lambda t: t.box is not None and not t.scan; n, row = 0, []
+    for i, t in enumerate(seq):
+        if not put(t): continue
+        if t.box[3] - t.box[1] > LINE or row and abs(t.box[1] - row[0].box[1]) > ROW: break
+        row.append(t); n = i + 1
+    rest = [t for t in seq[n:] if put(t)]
+    if not row or not rest or len(row) > 1 and sum(bool(FOLIO.match(t.text)) for t in row) != 1: return 0
+    top, bottom = min(t.box[1] for t in row), max(t.box[3] for t in row)
+    gap = top - max(t.box[3] for t in rest) if foot else min(t.box[1] for t in rest) - bottom
+    return n if gap >= max(t.box[3] - t.box[1] for t in row) else 0
+
+
+def _parts(part):
+    """join() for the tags between two that stand over the gap: [(tag, its column)], the page's edges left where they are."""
+    a = _edge(part, False); b = len(part) - _edge(part[a:], True); tags = [t for t, _ in part]
+    return tags[:a] + _join(part[a:b]) + tags[b:]
 
 
 def _join(part):
-    """join() for the tags between two that stand over the gap: [(tag, its column)]. What comes before the leftmost column (a running
-    head over the right one) stays first."""
+    """The parts of each column put together, unless a column goes on only after a wide gap. What comes before the leftmost column (a
+    running head over the right one) stays first."""
     if not part: return []
     ks = [k for _, k in part]; i = ks.index(min(ks)); head, rest = part[:i], part[i:]; asis = [t for t, _ in part]; far, last = max(ks), {}
     if any(readorder.beside(t, h) for t in blocks([t for t, _ in rest]) for h in blocks([h for h, _ in head])): return asis

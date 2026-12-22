@@ -1859,9 +1859,11 @@ def _long(after, before=20):
     ['The Harbor and Its People'] + [PARA] * 14, ['Chapter 3. The Harbor'] + [PARA] * 14, [PARA] * 14,
     ['The Harbor and Its People'] + [PARA_CITED] * 14, ['Appendix A'] + [QUESTION] * 14, ['Appendix A'] + SURVEY, ['The Harbor and Its People'] + [PARA] * 4,
     ['Chapter 3. The Harbor'] + [PARA] * 5 + _bib(12, 3), ['The Harbor and Its People'] + [PARA] * 5 + _bib(12, 3),
-    ['Part II'] + _bib(12, 3), ['Glossary'] + _bib(12, 3)],
+    ['Part II'] + _bib(12, 3), ['Glossary'] + _bib(12, 3), ['CHAPTER III.'] + [PARA] * 2 + _bib(12, 3), ['Appendix A.'] + [PARA] * 2 + _bib(12, 3),
+    ['Part II.'] + _bib(12, 3), ['GLOSSARY.'] + _bib(12, 3)],
     ids=['title, prose', 'chapter, prose', 'prose alone', 'title, prose that cites', 'appendix, short lines', 'appendix that cites', 'title, little prose',
-         'the next chapter has references too', 'an unnumbered next chapter has references too', 'part', 'glossary'])
+         'the next chapter has references too', 'an unnumbered next chapter has references too', 'part', 'glossary', 'chapter with a period',
+         'appendix with a period', 'part with a period', 'glossary with a period'])
 def test_a_bibliography_ends_where_the_next_part_of_the_book_begins(after):
     s = _long(after)
     assert s['wrap'] == list(range(1, 21)) and max(s['members']) == 20
@@ -1879,9 +1881,17 @@ def test_a_bibliography_goes_on_past_a_note_or_pieces_when_citations_follow(afte
 @pytest.mark.parametrize('t, closes', [('Chapter 3', True), ('CHAPTER THREE: The Harbor', True), ('Part II', True), ('Appendix', True), ('Appendix B. Letters', True),
     ('Appendix 2 – Survey Questions', True), ('Glossary', True), ('Glossary of Terms', True),
     ('Appendix to the Journals of the House, 1885, vol. 2.', False), ('Part of the Harbor', False), ('Chapter in the History of the Harbor', False),
-    ('Part 1 of the survey. Honolulu: Island Press, 1950.', False), ('Glossary terms are listed below', False), ('City Documents', False), ('Adams, John K.', False)])
+    ('Part 1 of the survey. Honolulu: Island Press, 1950.', False), ('Glossary terms are listed below', False), ('City Documents', False), ('Adams, John K.', False),
+    ('CHAPTER III.', True), ('Chapter Three.', True), ('Part II.', True), ('Appendix A.', True), ('Appendix 2.', True), ('APPENDIX.', True), ('Glossary.', True),
+    ('Part II. Printed Works.', False), ('Glossary of Harbor Terms.', False), ('Appendix A. Letters of the County.', False), ('Part of the Harbor.', False)])
 def test_titles_that_always_end_a_bibliography(t, closes):
     assert BM.closes_list(t) is closes
+
+def test_the_last_words_of_an_entry_are_no_title():
+    """An entry cut in two paragraphs whose second is "Part 2.": the list goes on."""
+    s = _long(['Adams, John. 1950. A History of the Harbor Towns. Journal of Rivers 12,', 'Part 2.'] + _bib(12, 3))
+    assert max(s['members']) == 34
+    assert BM.closes_list('Part 2.', 'Journal of Rivers 12,') is False and BM.closes_list('Part 2.', 'Island Press.') is True
 
 def test_prose_and_name_lists_are_told_from_citations():
     assert BM.prose_paragraph(PARA) and BM.prose_paragraph(PARA_CITED)
@@ -1908,6 +1918,44 @@ def test_two_line_authors_of_an_author_date_list_are_one_entry_each():
     r = BM.read_entries('bib', _words([(t, x, 100 + 12 * k, 50) for k, (t, x) in enumerate(rows)]), _txt)
     assert r['layout'] == 'author-date' and r['fit'] == 1.0 and [e['lines'] for e in r['entries']] == [4, 3, 4, 2, 2]
     for t in ('Harbor Towns, 1950', 'Honolulu: Island Press', 'Journal of Rivers', '12: 4-19', 'See Adams'): assert not BM._author_runs_on(t), t
+
+MARKED = [('*Abe, K. 1998. Tales of the Coast. Honolulu:', 72), ('Coast Press.', 90), ('Baker, L. 2004. Old Roads. Journal of', 72), ('Roads 12: 4-19.', 90),
+          ('*Chang, M. 1987. Field Notes. Tokyo: North', 72), ('Books.', 90)]
+NOTE = [('* An asterisk marks a work that was not', 90), ('seen by the author, and that is listed from', 72), ('the card catalog of the harbor library.', 72)]
+
+def _spaced(cs): return ''.join(' ' * (k > 0 and c['x0'] - cs[k - 1]['x1'] > 1) + c['text'] for k, c in enumerate(cs))
+
+def _over(rows, note, pg=50):
+    """The lines of a column, 12 points apart, and a note 24 points under them."""
+    return [(t, x, 100 + 12 * k, pg) for k, (t, x) in enumerate(rows)] + [(t, x, 112 + 12 * (len(rows) + k), pg) for k, (t, x) in enumerate(note)]
+
+@pytest.mark.parametrize('rows, note, entries', [
+    (MARKED, NOTE, [('entry', 2)] * 3 + [('head', 3)]),
+    (MARKED, NOTE[:2], [('entry', 2)] * 3 + [('head', 2)]),
+    (MARKED[:4], MARKED[4:], [('entry', 2)] * 3),                                                            # an entry led by the mark
+    (MARKED[:5], [('* Books.', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)]),   # a turnover led by it,
+    (MARKED[:5] + [('* Books, for the', 90), ('The Harbor Record. Hilo: Bay Press.', 72)], [], [('entry', 2)] * 3 + [('entry', 1)]),   # close under its line
+    (MARKED[:5], [('* North Books, for the', 90), ('Dunn, Ruth. 1953. Rivers. Hilo: Bay Press.', 72)], [('entry', 2)] * 3 + [('entry', 1)])],
+    ids=['three lines', 'two lines', 'an entry with the mark', 'a turnover with the mark', 'a turnover close by', 'an entry below'])
+def test_a_note_under_a_column_of_a_bibliography_is_no_entry(rows, note, entries):
+    r = BM.read_entries('bib', _words(_over(rows, note)), _spaced)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == entries and r['fit'] == 1.0 and not r['tangled']
+
+def test_an_entry_goes_on_over_the_page_past_a_note():
+    units = _words(_over(MARKED[:5], NOTE) + _over([('Books.', 90), ('Dunn, Ruth. 1953. Rivers. Hilo: Bay', 72), ('Press.', 90), ('Ellis, Ann. 1954. Walls. Hilo: Bay Press.', 72)], [], 51))
+    r = BM.read_entries('bib', units, _spaced)
+    assert [(e['kind'], e['lines']) for e in r['entries']] == [('entry', 2)] * 3 + [('head', 3), ('entry', 2), ('entry', 1)]
+    assert ''.join(units[u][k]['text'] for u, f, l in r['entries'][2]['parts'] for k in range(f, l + 1)).replace(' ', '').endswith('NorthBooks.')
+
+def test_a_note_under_a_bibliography_is_rebuilt_as_one_paragraph_and_verify_reads_it_so(tmp_path):
+    """The auto-tagger gave the note's first line and its other two a paragraph each; the list goes on over the page."""
+    note = [(18 if x == 90 else 0, t, -20) for t, x in NOTE]; P = lambda ls, pg=4: {'S': 'P', 'lines': ls, 'page': pg}
+    src = book(str(tmp_path / 'a.pdf'), 5, BODY + [{'S': 'H1', 'text': 'Bibliography', 'page': 4}] + [P(ls) for ls in MISALIGNED] + [P(note[:1]), P(note[1:])] +
+               [P([(0, 'Evans, R. 1975. The Sea Wall.')], 5), P([(18, 'London: Grey Books.'), (0, 'Fox, A. 1980. Rivers.')], 5), P([(18, 'Hilo: Bay Press.')], 5)])
+    out, log, ver = go(tmp_path, src); bm = log['backmatter']; (r,) = bm['rebuilt']
+    assert bm['bib_entries'] == r['entries'] == 6 and r['subheadings'] == 1 and not bm['refused']
+    assert shape(out)[1][4:] == [('H1', []), *[('P', [('BibEntry', [])])] * 4, ('P', []), *[('P', [('BibEntry', [])])] * 2]
+    assert ver['backmatter']['problems'] == 0 and ver['backmatter']['matches_apply'] is True
 
 def _two_parts(by_row):
     """A page whose first part is as wide as the page and whose second is set in two columns. by_row: the second part's lines written

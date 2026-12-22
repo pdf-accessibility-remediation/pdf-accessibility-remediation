@@ -260,7 +260,8 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   bibliography ends before three entries in a row that don't read as part of a list (`cites_like`), unless the list goes
   on after them: at least half of the next 12 paragraphs read as its entries (with fewer than 6 left to look at, it
   ends) (#227: a long list with a few unusual entries was cut short there). Two things always end it, whatever follows: the title of the next part
-  of the book ("Chapter 3 …", "Part II", "Appendix", "Glossary": `closes_list`), so the next chapter's own references
+  of the book ("Chapter 3 …", "Part II", "Appendix", "Glossary": `closes_list`; with a closing period only when it is the label and its number alone,
+  "CHAPTER III.", and the paragraph before it ends its sentence), so the next chapter's own references
   are never taken into this list, and three full paragraphs of prose in a row. One or two full paragraphs of prose
   inside the list (an introduction to one of its parts), and paragraphs that only list people (three names or
   more, with nothing else up to the next subheading), stay paragraphs: they are left out of the `BibEntry` tags and of the rebuild below, and recorded (`left_out`, with the
@@ -333,7 +334,7 @@ and Bibliography structure by shape and tag Index / BibEntry); checklist 7.x str
   the paragraph it starts in, with the marked content moved, never changed (a run, annotation or tag with no page of its
   own, moved under a paragraph set on another page, is given its page); a paragraph left empty is removed, and the
   section is tagged as any other. A short line between entries with no closing period is a subheading: a paragraph of
-  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it, and an index entry's next subentry below it starts its own paragraph (#227). An author-date list (the author on the margin, each work one step in and led by its year, its
+  its own, never wrapped. A line at the very top or foot of a page that reads, spaces left out, as the running head's words ("INDEX", "604 SUBJECT INDEX") or as a page number alone, kept as text inside the section, is a paragraph of its own too, never part of an entry; an entry carried over the page goes on past it, and an index entry's next subentry below it starts its own paragraph (#227). A note under a column of a hanging-indent bibliography ("* An asterisk marks …") is one paragraph of its own too, all its lines together: its first line opens with a mark (*, †, ‡, or • as OCR reads some) and is indented, its other lines stand on the margin, and it is set below more space than its own lines have. An entry led by the same mark starts on the margin and stays an entry (#227). An author-date list (the author on the margin, each work one step in and led by its year, its
   turnovers a step further) is read as one entry per author, each work staying with its author as printed (an author's name printed over two or more lines on the margin is one author, #227); there the
   12-line limit applies to each work. In a hanging-indent list whose repeated author's works sit a step further in than
   the turnovers, their dash drawn as a rule or not read by the OCR, a line there that opens with a year ("(1956),",

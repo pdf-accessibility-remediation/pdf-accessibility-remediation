@@ -347,12 +347,17 @@ def chapter_title(text, next_text=None):
 _ORD = r'(?:\d{1,3}|[ivxlc]{1,6}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)'
 CLOSER = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}\b(?!\s+(?:in|of)\b)|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}})\b(?!\s+(?:in|of|to)\b)|\s*(?:$|[.:–—-]))'
                     r'|glossary\s*(?:$|[.:–—-]|of\s))', re.I)
-def closes_list(text):
+LABEL_ALONE = re.compile(rf'^(?:(?:chapter|part)\s+{_ORD}|(?:appendix|appendices)(?:\s+(?:[a-z]|\d{{1,2}}|[ivx]{{1,5}}))?|glossary)\s?\.$', re.I)
+def closes_list(text, before=None):
     """A paragraph that is the title of what comes after a bibliography, whatever follows it (#227): a short "Chapter 3 …",
     "Part II", "Appendix A …" or "Glossary …" that holds no citation. The next chapter may bring references of its own, so
-    the citations after such a title never belong to the list before it. "Appendix to the Journals …" is a citation's."""
+    the citations after such a title never belong to the list before it. "Appendix to the Journals …" is a citation's. A
+    closing period is a title's only after the label and its number alone ("CHAPTER III.", "Appendix A."), and never when the
+    paragraph before it stops in mid-sentence ("Journal of Rivers 12," then "Part 2.": the end of an entry)."""
     t = norm(text)
-    return bool(CLOSER.match(t)) and len(t) <= SUBHEAD_MAX and not t.endswith('.') and not (CITE.search(t) or VOL_PAGES.search(t))
+    if not CLOSER.match(t) or len(t) > SUBHEAD_MAX or CITE.search(t) or VOL_PAGES.search(t): return False
+    if not t.endswith('.'): return True
+    return bool(LABEL_ALONE.match(t)) and (before is None or bool(re.search(r'[.!?)\]"”’]$', norm(before))))
 
 SET_YEAR = re.compile(rf'(?:^|[.,;(\[]\s*|\d\s?[-–—]\s?){_YR}[a-z]?(?=\s*(?:[-–—.,;:)\]]|$))')   # a year set as a citation sets it: between
                                                  #   marks or in a range ("Honolulu, 1902.", "1933-1968"), never "In 1902 the …"
@@ -605,12 +610,32 @@ def _author_runs_on(text):
     John, Ruth Moreno, K." over "Baker, and T. Ford"). A closing period says nothing: initials end in one."""
     return not (YEAR.search(text) or VOL_PAGES.search(text) or SEE.search(text) or PUBLISHER.search(text)) and bool(re.search(r'[^\W\d_]{2}', text))
 
+NOTE_MARK = re.compile(r'^[*†‡•]')               # a note's mark; "•" is how OCR reads some asterisks
+NOTE_SPACE = 1.5                                 # the note stands this many of its own line steps or more under the list
+def column_notes(lines, txt, lv, edge):
+    """A note under a column of a hanging-indent bibliography ("* An asterisk marks …"), told by its shape: its first line is
+    indented and its others stand on the margin, the other way round from an entry (#227). {first line: [its lines]}, for a note of
+    two lines or more that ends its column, below more space than its own lines have. An entry led by the same mark starts on the
+    margin; a turnover led by one stands close under its line or ends its entry's sentence; and a line below that opens as an entry
+    makes it no note."""
+    out, by_col = {}, {}
+    for i, l in enumerate(lines):
+        if i not in edge: by_col.setdefault((l['pg'], l['col']), []).append(i)
+    for ii in by_col.values():
+        a = next((k for k in range(len(ii) - 1, 0, -1) if lv[ii[k]] != 0), None)   # the column's last line off the margin
+        if a is None or a == len(ii) - 1 or not lv[ii[a]] or not NOTE_MARK.match(txt[ii[a]]) or txt[ii[a]].endswith('.'): continue
+        above, first, last = (lines[ii[k]]['top'] for k in (a - 1, a, -1))
+        if first - above < NOTE_SPACE * (last - first) / (len(ii) - 1 - a): continue
+        if not any(opens_entry(txt[i]) for i in ii[a + 1:]): out[ii[a]] = ii[a:]
+    return out
+
 def read_entries(kind, units, text_of, author_heads=False, visual=None):
     """The section's printed entries, read from its lines. kind 'bib': an entry starts at a line on its column's margin and
     runs through the indented lines under it (a hanging indent). kind 'index': a main entry starts on the margin, a
     subentry one indent step in, turnover lines a further step (with one step only, an indented line after a line that
     ends on a page reference is a subentry, else a turnover). A short line with no closing period that is no citation,
-    standing between entries, is a subheading: an entry of its own kind 'head', never wrapped as an entry.
+    standing between entries, is a subheading: an entry of its own kind 'head', never wrapped as an entry. So is a note under
+    a bibliography's column (column_notes), all its lines together.
     text_of(chars) gives a line's text. Returns {'entries': [{'kind': 'entry' | 'head', 'lines': n, 'parts': [(u, first,
     last)]}], 'fit': share of lines on the margin or an indent step, 'tangled': [entry indexes whose characters a unit
     holds out of order], 'lines': n}. A unit that holds characters of several entries gives one part per entry.
@@ -654,6 +679,8 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
     if ad:
         for a, b in zip(rest, rest[1:]):
             if lv[a] == 0 == lv[b] and a not in edge and b not in edge and not running_head(txt[a]) and _author_runs_on(txt[a]): more.add(b)
+    notes = column_notes(lines, txt, lv, edge) if kind == 'bib' and not ad and not numbered else {}
+    noted = {i for ii in notes.values() for i in ii}
     ent, cur = [], None                              # ent: [{'kind', 'lines': [line indexes]}]
     def is_sub(i):
         t = txt[i]
@@ -664,6 +691,9 @@ def read_entries(kind, units, text_of, author_heads=False, visual=None):
         prev_end = i == 0 or txt[i - 1].endswith(('.', ')')) or (kind == 'index' and bool(PAGE_REF.search(txt[i - 1])))
         return nxt_new and prev_end and (kind == 'bib' or letter_heading(t) or len(t.split()) <= 4 and lv[i] == 0 and i + 1 < len(lines))
     for i, l in enumerate(lines):
+        if i in noted:                               # an entry carried over the page goes on past it, as past a running head
+            if i in notes: ent.append({'kind': 'head', 'lines': notes[i]})
+            continue
         if i in edge or running_head(txt[i]) and not (i in auth or is_sub(i)):   # a running head the auto-tagger put in a paragraph
             ent.append({'kind': 'head', 'lines': [i]}); continue   # (Sample T14, p.214): a paragraph of its own, never wrapped; an
             #   entry carried over the page goes on past it (Sample T11: apply leaves a running head's own paragraph out, verify reads it)
@@ -925,7 +955,7 @@ def plan(blocks, npages, text, toc_pages=(), chars=None, running=None):
                 t_ = norm(tx(m)); ahead = cite_[q + 1:q + 1 + BIB_AHEAD]
                 goes_on = 2 * len(ahead) >= BIB_AHEAD and 2 * sum(ahead) >= len(ahead)   # #227: the list goes on past a subheading, a
                 #   note or a few authors' lines set apart from their works, when at least half of the next 12 entries cite
-                if seen and (closes_list(t_) or not goes_on and chapter_title(t_, tx(ents_[q + 1]) if q + 1 < len(ents_) else None)):
+                if seen and (closes_list(t_, tx(ents_[q - 1])) or not goes_on and chapter_title(t_, tx(ents_[q + 1]) if q + 1 < len(ents_) else None)):
                     j = m if run0 is None else run0; break      # the next chapter's title, set as a paragraph (review 10 F1)
                 if cite_[q]:                                    # opens as an entry, or a short piece of one (a work's year
                     seen, run0, cnt, full = True, None, 0, 0; continue   #   alone, its "22:249-270": Sample T3); rebuilt from the lines

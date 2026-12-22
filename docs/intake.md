@@ -302,7 +302,7 @@ Only the tree order changes: no page's appearance or text. The CHECK says what w
 **Column pages of a scanned book (#227).** The auto-tagger finds the columns of a page by the empty strip between them. On a scanned page the page image fills that strip, so the tagger reads straight across both columns. After auto-tagging, intake looks at the tags of the scanned pages. When a page printed in columns is read across them:
 1. a temporary copy of the PDF is made without the page images. Only images that cover the page are left out; every other picture and all text stay
 2. the copy is auto-tagged, with the same limits as the first time
-3. page by page, the PDF's own tags take the order found in the copy: down one column, then the next. Each tag is found in the copy by its page, text and place, and keeps the type it had. Where the copy's order cuts both columns at a blank line they share, the parts of each column are put together again
+3. page by page, the PDF's own tags take the order found in the copy: down one column, then the next. Each tag is found in the copy by its page, text and place, and keeps the type it had. Where the copy's order cuts both columns at a blank line they share, the parts of each column are put together again. A single line above or below the text of all the columns (a page number, a short note, the title of a table that follows) belongs to no column and keeps the place the copy gave it
 
 The new order is used only when the page is then read across its columns less than before. Only the tree order changes. The pages, the text, the set of tags and their index are compared before the new order is used, and the first order stays when anything differs.
 

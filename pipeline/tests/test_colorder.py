@@ -171,6 +171,38 @@ def test_a_running_head_over_the_right_column_stays_first(tmp_path):
     _, out = both(tmp_path, [head] + CUT, ['HH'] + PARTS); assert names(out) == ['HH', 'LA', 'LB', 'LC', 'LD', 'RA', 'RB', 'RC', 'RD']
 
 
+JOINED = ['LA', 'LB', 'LC', 'LD', 'RA', 'RB', 'RC', 'RD']
+HEADS = [B('HH', 50, 60, 250, 70, text='HH harbor road and island'), B('GG', 500, 60, 550, 70, text='GG 25')]
+EDGES = {
+    'page number at the left': ([], [B('FO', 50, 720, 70, 730, text='FO 24')]),
+    'page number in the middle': ([], [B('FO', 290, 720, 310, 730, text='FO 24')]),
+    'page number at the right': ([], [B('FO', 520, 720, 550, 730, text='FO 24')]),
+    'note at the left': ([], [B('FO', 50, 715, 200, 725, text='FO 1. See the first map.')]),
+    'table title at the left, its table below': ([], [B('TT', 50, 725, 280, 735, text='TT Table 6.4 Harbors and roads of the island'),
+                                                     B('TB', 50, 745, 550, 760, text='TB ' + 'PROS CONS ' * 9)]),
+    'running head and page number': (HEADS, []),
+    'page number alone at the top right': (HEADS[1:], []),
+    'both edges': (HEADS, [B('FO', 50, 720, 70, 730, text='FO 24')])}
+
+
+@pytest.mark.parametrize('edge', list(EDGES))
+def test_a_line_at_the_edge_of_the_page_keeps_its_place(tmp_path, edge):
+    """A single line above or below the text of both columns goes with neither: it isn't read between them."""
+    over, under = EDGES[edge]; names_ = lambda bs: [b['name'] for b in bs]
+    _, out = both(tmp_path, over + CUT + under, names_(over) + PARTS + names_(under))
+    assert names(out) == names_(over) + JOINED + names_(under)
+
+
+@pytest.mark.parametrize('edge', ['a heading over each column', 'a last line close under its column'])
+def test_a_line_of_a_column_goes_with_its_column(tmp_path, edge):
+    if edge == 'a heading over each column':
+        lines = [B('LH', 50, 78, 150, 88, text='LH Harbors'), B('RH', 310, 78, 410, 88, text='RH Roads')]
+        _, out = both(tmp_path, lines + CUT, ['LH', 'RH'] + PARTS); want = ['LH'] + JOINED[:4] + ['RH'] + JOINED[4:]
+    else:
+        _, out = both(tmp_path, CUT + [B('LE', 50, 693, 150, 703, text='LE the end.')], PARTS + ['LE']); want = JOINED[:4] + ['LE'] + JOINED[4:]
+    assert names(out) == want
+
+
 @pytest.mark.parametrize('how', ['a heading over the gap', 'pictures', 'a new part'])
 def test_the_parts_of_a_page_stay_as_the_second_reading_has_them(tmp_path, how):
     """A centered heading over the gap, pictures with a caption under each, and a new part of the page below an empty strip: the parts are
