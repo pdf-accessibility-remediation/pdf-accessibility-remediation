@@ -66,7 +66,8 @@ def without_own(x, own):
     """The line's letters without a page number printed in letters ("xiv")."""
     words = [t for t in x['text'].split() if re.search(r'\w', t)]; roman = {n['value'] for n in x['numbers'] if n['end'] and n['off'] in own and n['kind'] == 'roman'}
     if not roman: return x['letters']
-    keep = [t for i, t in enumerate(words) if not (i in (0, len(words) - 1) and runheads.value(t) in {('roman', v) for v in roman})]
+    mine = {('roman', v) for v in roman}
+    keep = [t for i, t in enumerate(words) if not (i in (0, len(words) - 1) and runheads.value(t) in mine)]
     return ''.join(c for c in ' '.join(keep).casefold() if c.isalpha())
 
 

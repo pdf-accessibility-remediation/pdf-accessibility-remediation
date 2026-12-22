@@ -116,12 +116,21 @@ def test_a_number_in_a_list_joins_a_sequence_but_makes_none():
 def test_a_number_at_another_height_is_not_the_page_number():
     d = edgelines.page_numbers([ln(p, str(p + 10), at=90 if p == 3 else 40) for p in range(1, 7)])
     assert d['sequences'][0]['pages'] == [[1, 2], [4, 6]] and d['unclear'] == [[3, '13', 'top']]
+    d = edgelines.page_numbers([ln(p, str(p + 10), at=90 if p == 3 else 40) for p in range(1, 4)])
+    assert 'sequences' not in d and [r[0] for r in d['unclear']] == [1, 2, 3]            # two at one height are too few
+
+
+def test_a_number_no_tag_owns_neither_makes_nor_splits_a_sequence():
+    xs = [ln(p, str(p + 10), orphan=p == 4) for p in range(1, 8)]; d = edgelines.page_numbers(xs)
+    assert (d['sequences'][0]['count'], d['sequences'][0]['pages']) == (6, [[1, 7]]) and 'unclear' not in d
+    assert edgelines.page_numbers([dict(x, orphan=True) for x in xs]) == {}
 
 
 def test_numbers_that_only_start_with_the_text_on_one_side_are_page_numbers():
     outer = [ln(p, str(p + 10), 'bottom', indent=0 if p % 2 == 0 else 300) for p in range(1, 9)]              # left pages: at the left edge
     assert edgelines.page_numbers(outer)['sequences'][0]['count'] == 8
     assert 'sequences' not in edgelines.page_numbers([dict(x, indent=0) for x in outer])
+    assert edgelines.page_numbers([x for x in outer if x['page'] % 2 == 0])['sequences'][0]['pages'] == [[2, 8]]        # left pages only: nothing to compare with
 
 
 def test_two_sequences_never_share_a_page():
@@ -200,6 +209,12 @@ def test_heads_with_no_page_number_need_more_pages():
 def test_the_first_page_of_each_run_of_bare_heads_is_unclear():
     h, = edgelines.heads([ln(p, 'The Old Town') for p in (*range(1, 8), *range(40, 48))])
     assert h['unclear'] == [1, 40] and h['pages'] == [[2, 7], [41, 47]]
+
+
+def test_a_bare_line_far_from_the_heads_is_not_one_of_them():
+    xs = [ln(p, f'The Old Town {p + 10}') for p in range(1, 8)]; h, = edgelines.heads([*xs, ln(60, 'The Old Town')])
+    assert h['pages'] == [[1, 7]] and 'unclear' not in h and 'title_on' not in h
+    h, = edgelines.heads([*xs, ln(60, 'The Old Town 70')]); assert h['pages'] == [[1, 7], [60, 60]]                      # with its page number it is
 
 
 def test_figures_that_belong_to_the_head_stay_in_it():

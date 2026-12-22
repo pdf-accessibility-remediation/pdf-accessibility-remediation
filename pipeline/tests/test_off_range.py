@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from lib import bandlines, structrows, topics  # noqa: E402
 from test_band_rules import apply as run, artifacts, book  # noqa: E402
 from test_band_whole_lines import report  # noqa: E402
+from test_strays import Book  # noqa: E402
 
 TOWN = {'label': 'town', 'regex': r'(?i:the old town of the hills)( \d+)?', 'band': 'top', 'type': 'Pagination', 'subtype': 'Header'}
 
@@ -95,6 +96,61 @@ def test_only_a_line_at_the_heads_height_that_no_rule_covers_is_listed(tmp_path,
     assert (1, 8) in outside(log)                                                         # a rule for other words doesn't
     log, _ = apply(tmp_path, src, [dict(TOWN, pages=[1, 6]), dict(TOWN, regex=r'TheOldTownoftheHills\d+', pages=[7, 9])], monkeypatch, 'left')
     assert [x['page'] for x in log['band_rules'][1]['left']] == [7, 8, 9] and sorted(outside(log)) == [(1, 10)]          # its own rule left it, and says so
+
+
+def test_a_line_below_the_rules_top_max_is_not_listed(tmp_path, monkeypatch):
+    hs = [head(i) for i in range(8)]; hs[6] = head(6, y=757); src = town(tmp_path, hs)     # 3 pt lower: near enough to be a head
+    log, _ = apply(tmp_path, src, [dict(TOWN, pages=[1, 6])], monkeypatch)
+    assert sorted(outside(log)) == [(1, 7), (1, 8)]
+    log, _ = apply(tmp_path, src, [dict(TOWN, top_max=26, pages=[1, 6])], monkeypatch, 'max')
+    assert sorted(outside(log)) == [(1, 8)] and len(log['band_rules'][0]['hidden']) == 6
+
+
+def two_runs(tmp_path, number, name):
+    """Eight pages, the head's words in one run and its number in another, each in its own tag; page 7's number is number."""
+    pages, tree = [], []
+    for i in range(8):
+        n = number if i == 6 else (5, str(i + 10), 210, 760, None)
+        pages.append([(0, 'The Old Town of the Hills', 72, 760, None), n] + [(j, f'Body text number {j} of page {i}.', 72, 700 - 100 * j, None) for j in range(1, 5)])
+        tree += [('P', i + 1, [r[0]]) for r in pages[-1] if r[0] is not None]
+    return book(str(tmp_path / f'{name}.src.pdf'), pages, tree)
+
+
+def test_a_line_with_text_no_tag_owns_is_not_listed(tmp_path, monkeypatch):
+    for name, number, want in (('tagged', (5, '16', 210, 760, None), [7, 8]), ('untagged', (None, '16', 210, 760, None), [8])):
+        log, _ = apply(tmp_path, two_runs(tmp_path, number, name), [dict(TOWN, pages=[1, 6])], monkeypatch, name)
+        assert sorted(p for _r, p in outside(log)) == want, name
+
+
+def test_a_title_with_a_note_number_a_number_rule_met_is_no_missed_head(tmp_path, monkeypatch):
+    """The town rule has the wrong pages, so its lines are compared by height only. The number rule meets the note number on page 7's title,
+    and the line guard keeps the title readable: it is on the guard's list, and no head that the town rule missed."""
+    hs = [head(i, 'Tales of the Harbor') for i in range(5)] + [head(i) for i in range(5, 8)]; hs[6] = None; pages, tree = [], []
+    for i, h in enumerate(hs):
+        runs = ([(0, h[0], 72, 760, None)] if h else [(0, 'The Old Town of the Hills', 72, 760, None), (5, '3', 186, 764, None)]) + \
+               [(j, f'Body text number {j} of page {i}.', 72, 700 - 100 * j, None) for j in range(1, 5)]
+        pages.append(runs); tree += [('P', i + 1, [r[0]]) for r in runs]
+    src = book(str(tmp_path / 'note.src.pdf'), pages, tree)
+    harbor, number = dict(TOWN, label='harbor', regex=r'Tales of the Harbor \d+', pages=[1, 5]), dict(TOWN, label='number', regex=r'\d+', pages=[1, 8])
+    log, out = apply(tmp_path, src, [harbor, dict(TOWN, pages=[1, 5]), number], monkeypatch)
+    assert [(g['page'], g['text']) for g in log['text_rule_guard']] == [(7, '3')] and artifacts(out, 7) == 0
+    assert outside(log) == {(2, 6): None, (2, 8): None}
+
+
+def test_a_head_hidden_inside_its_form_is_not_listed(tmp_path, monkeypatch):
+    """Page 7's head is drawn by a form, its words and its number in two runs. A rule for any place on the page hides the form, and no single
+    line fits that rule's pattern, so only the hidden runs themselves tell that the head is gone."""
+    def show(m, t, x, y): return f'BT /F1 10 Tf {x} {y} Td /P <</MCID {m}>> BDC ({t}) Tj EMC ET\n'
+    def lines(i): return show(0, 'The Old Town of the Hills', 72, 760) + show(1, str(i + 10), 210, 760)
+    text = ''.join(show(j, f'Body text number {j}.', 72, 700 - 100 * j) for j in range(2, 6))
+    b = Book([{'content': text, 'form': lines(i)} if i == 6 else {'content': lines(i) + text} for i in range(8)])
+    for i in range(8):
+        for m in range(6):
+            inside = i == 6 and m < 2; e = b.el('P', i + 1, [b.stm(i + 1, m) if inside else m]); b.index(100 + i if inside else i, m, e)
+    src = b.save(str(tmp_path / 'form.src.pdf')); form = {'label': 'form', 'regex': r'The Old Town of the Hills|\d+', 'band': 'any', 'pages': [7, 7]}
+    for name, rules, want in (('read', [], [7, 8]), ('hidden', [form], [8])):
+        log, _ = apply(tmp_path, src, [dict(TOWN, pages=[1, 6]), *rules], monkeypatch, name)
+        assert sorted(p for _r, p in outside(log)) == want, name
 
 
 def test_a_pattern_for_any_words_or_for_numbers_names_no_head(tmp_path, monkeypatch):

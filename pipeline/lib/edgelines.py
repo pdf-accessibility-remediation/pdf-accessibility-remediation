@@ -204,13 +204,13 @@ def heads(lines, headings=()):
         for x in lines:
             if id(x) in mine or x['where'] != where or x['page'] in title or not min(keep) <= x['page'] <= max(keep): continue
             if told[id(x)][2] == figures and any(bandlines.same_letters(k, _letters(words(x))) for k in g['letters']): unclear.add(x['page'])
-        good = [x for x in xs if x['page'] not in title | unclear]
+        stops = title | unclear; good = [x for x in xs if x['page'] not in stops]
         if len(good) < 2: continue
         spelled = collections.Counter(' '.join(words(x)) for x in good); line = spelled.most_common(1)[0][0]; orphans = sum(x['orphan'] for x in good)
         plain = lambda t: re.sub(r'\s+', '', t); shown = {plain(line)}; others = []
         for t, _n in spelled.most_common():
             if plain(t) not in shown: shown.add(plain(t)); others.append(t[:100])
-        out.append({'line': line[:100], 'position': where, 'count': len(good), 'pages': ranges([x['page'] for x in good], title | unclear, runheads.NEAR),
+        out.append({'line': line[:100], 'position': where, 'count': len(good), 'pages': ranges([x['page'] for x in good], stops, runheads.NEAR),
                     'example': good[len(good) // 2]['text'][:100], **({'spellings': others[:SPELLINGS]} if others else {}),
                     **({'spellings_count': len(others)} if len(others) > SPELLINGS else {}), **({'title_on': sorted(title)} if title else {}),
                     **({'unclear': sorted(unclear)} if unclear else {}), **({'orphan': orphans} if orphans else {})})

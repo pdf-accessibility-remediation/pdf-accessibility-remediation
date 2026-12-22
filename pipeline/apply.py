@@ -1242,11 +1242,14 @@ def op_artifacts(spec):
         """#227 (172r): run m's line is a running head or page number although its tag also holds text that can't be hidden
         with it: it stands apart from the text, or a number on it goes on the page numbers matched on pages nearby. Such a line
         stays counted; any other is a body line with a note number on it, and so is a line apart from the text when the run is
-        a raised number (a last line with a note number, above a wide space)."""
+        a raised number (a last line with a note number, above a wide space), or when the run is a number and none on the line
+        goes on the numbers matched nearby (177r: "TABLE 8", a row of totals)."""
         L = next((x for x in visible_lines(pno) if m in x['keys']), None)
         if L is None: return True
         nums = line_numbers(pno, L); level = {v for v, _runs, raised in nums if not raised}
-        if level and sum(bool(level & matched_numbers(q)) for q in range(pno - NUM_NEAR, pno + NUM_NEAR + 1) if q != pno) >= NUM_PAGES: return True
+        near = [ns for q in range(pno - NUM_NEAR, pno + NUM_NEAR + 1) if q != pno and (ns := matched_numbers(q))]
+        if sum(bool(level & ns) for ns in near) >= NUM_PAGES: return True
+        if len(near) >= NUM_PAGES and runheads.value(''.join(c['text'] for c in runs_by_cached(pno)[m]).strip()): return False
         return stands_apart(L, visible_lines(pno), band == 'top') and not any(raised and m in runs for _v, runs, raised in nums)
     guard = log.setdefault('text_rule_guard', [])
     why_left = {}                                     # 70c A-report: (rule index, run) -> why a matched run was left visible

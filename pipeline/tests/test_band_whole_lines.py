@@ -323,6 +323,49 @@ def test_a_line_close_to_the_text_is_counted_only_for_a_number_that_fits_the_pag
         assert (sum(b['hidden'].values()), len(b['left']), len(log['text_rule_guard'])) == want, name
 
 
+def test_a_number_that_doesnt_fit_the_pages_nearby_is_listed_even_apart_from_the_text(tmp_path, monkeypatch):
+    """177r finding 1: a table's first line stands apart from the text too. When the matched run is a number and the page numbers
+    matched nearby show that it is no page number, the line is listed and not counted. Page 3 of five has the line; its tag also
+    holds the text below it."""
+    number = lambda *pages: {'label': 'page numbers', 'regex': r'\d+', 'band': 'top', 'pages': [*pages], 'type': 'Pagination'}  # noqa: E731
+    head = {'label': 'head', 'regex': 'The Old Town', 'band': 'top', 'pages': [3, 3], 'type': 'Pagination'}
+    town = lambda n: [(0, 'The Old Town', 72, 760, None), (1, n, 500, 760, None)]  # noqa: E731
+    for name, line, others, rules, want in (                                                       # hidden, counted, listed only
+            ('a table line', [(0, 'TABLE', 72, 760, None), (1, '8', 110, 760, None)], (1, 2, 4, 5), [number(1, 5)], (4, 0, 1)),
+            ('a row of totals', [(0, 'Total', 72, 760, None), (1, '88', 300, 760, None), (2, '412', 400, 760, None)], (1, 2, 4, 5), [number(1, 5)], (4, 0, 2)),
+            ('a misread page number', town('71'), (1, 2, 4, 5), [number(1, 5)], (4, 0, 1)),
+            ('the page number', town('13'), (1, 2, 4, 5), [number(1, 5)], (4, 1, 0)),
+            ('one numbered page nearby', town('71'), (2,), [number(1, 5)], (1, 1, 0)),
+            ('a rule for the words', town('71'), (1, 2, 4, 5), [number(1, 2), head, number(4, 5)], (4, 1, 0))):
+        rows, tree = [], []
+        for p in range(1, 6):
+            runs = line if p == 3 else [(0, str(10 + p) if p in others else 'Other words', 500, 760, None)]
+            rows.append(runs + [(8, 'The text below it.', 72, 650, None), BODY]); own = [r[0] for r in runs]
+            tree += [('P', p, own + [8]) if p == 3 else ('P', p, own), *([] if p == 3 else [('P', p, [8])]), ('P', p, [9])]
+        src = book(str(tmp_path / f'{name}.pdf'), rows, tree)
+        log, out = apply(tmp_path, src, rules, monkeypatch, name + ' out')
+        assert not log['failed'] and artifacts(out, 3) == 0
+        assert (sum(sum(b['hidden'].values()) for b in log['band_rules']), sum(len(b['left']) for b in log['band_rules']), len(log['text_rule_guard'])) == want, name
+        assert bool(log['rejected']) == bool(want[1]), name                                      # a line only listed is no refusal either
+
+
+def test_a_head_with_a_misread_page_number_is_still_found_by_verify(tmp_path, monkeypatch):
+    """The other side of 177r finding 1: no rule takes the head's words, and page 6's number is misread. The number rule no longer counts
+    page 6, as it never counted the others, and verify.py finds the head there because it comes back on ten pages."""
+    rows, tree = [], []
+    for p in range(1, 11):
+        rows.append([(0, 'The Old Town of the Hills', 72, 760, None), (1, '71' if p == 6 else str(10 + p), 500, 760, None),
+                     *((j, f'Body text number {j} of page {p}.', 72, 800 - 100 * j, None) for j in (2, 3, 4))])
+        tree += [('P', p, [0, 1, 2, 3, 4])] if p == 6 else [('P', p, [0]), ('P', p, [1]), ('P', p, [2, 3, 4])]
+    src = book(str(tmp_path / 'misread.pdf'), rows, tree)
+    log, out = apply(tmp_path, src, [{'label': 'page numbers', 'regex': r'\d+', 'band': 'top', 'pages': [1, 10], 'type': 'Pagination'}], monkeypatch)
+    b, = log['band_rules']
+    assert not log['failed'] and not b['left'] and not b['hidden'] and (6, '71') in [(g['page'], g['text']) for g in log['text_rule_guard']]
+    subprocess.run([sys.executable, os.path.join(PIPE, 'verify.py'), src, str(out)], check=True, capture_output=True, cwd=PIPE)
+    found = json.loads((tmp_path / 'out.pdf.verify.json').read_text(encoding='utf-8'))['structure_rules']['heads']
+    assert 6 in [h['page'] for h in found], found
+
+
 def test_review_md_lists_a_body_line_once_whatever_its_number_of_runs(tmp_path):
     rows = [{'page': 1, 'rule': 'page number', 'index': 1, 'text': t, 'line': '"as noted there."24'} for t in '24'] + \
            [{'page': 2, 'rule': 'page number', 'index': 1, 'text': '6', 'line': '"and here."6'}]
