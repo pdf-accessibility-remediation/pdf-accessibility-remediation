@@ -119,7 +119,7 @@ The scan rules were set on a sample of 65 scanned books. It cannot show everythi
 
 **Nothing is recolored,** and the result never affects "Ready to Ship?". The colors belong to the published book. In a trial on a copy of one book, recoloring changed 285 of 329 pages and still left 993 of 3,414 letters below the limit.
 
-**Settings:** `CONTRAST_TIMEOUT` (seconds, default 900) limits the check, and `CONTRAST=off` skips it. Verification finishes in both cases, and the row says why there is no result.
+**Settings:** `CONTRAST_TIMEOUT` (seconds) limits the check, and `CONTRAST=off` skips it. The default limit is 900 seconds, or 2 seconds per page in a book of over 450 pages. Verification finishes in both cases, and the row says why there is no result.
 
 ## PAC 2026
 

@@ -272,10 +272,15 @@ def test_a_check_that_does_not_finish_says_why(tmp_path, monkeypatch):
         if timeout is not None: raise subprocess.TimeoutExpired('x', timeout)
         return real()
     monkeypatch.setattr(job['proc'], 'wait', wait)
-    assert C.finish(job)['not_run'] == f'the contrast check took longer than {C.TIMEOUT} s' and job['proc'].poll() is not None
+    monkeypatch.setattr(C, 'TIMEOUT', 0)
+    assert C.finish(job, 1500)['not_run'] == 'the contrast check took longer than 3000 s' and job['proc'].poll() is not None
     monkeypatch.setenv('CONTRAST', 'off'); job = C.start(p)
     con = C.finish(job); assert 'proc' not in job and con == OFF
     assert row(con) == ('CHECK', 'not checked: turned off for this run (CONTRAST=off)') and G.needs_look('**CHECK**', C.ROW)
+
+@pytest.mark.parametrize('set_, pages, most', [(0, 0, 900), (0, 450, 900), (0, 451, 902), (0, 1467, 2934), (60, 1467, 60)])
+def test_the_time_limit_grows_with_the_book_unless_one_is_set(monkeypatch, set_, pages, most):
+    monkeypatch.setattr(C, 'TIMEOUT', set_); assert C.time_limit(pages) == most
 
 def test_the_process_stops_when_verify_stops_halfway(tmp_path):
     p = P.build(tmp_path / 'a.pdf', [body()] * 40)

@@ -1369,7 +1369,7 @@ def _spans(doc_pages):
 out['actual_text_spans'] = {'original': _spans(src.pages), 'result': _spans(pages)}
 out['verapdf'] = vera.finish(VERA)
 print(vera.line(out['verapdf']), file=sys.stderr)
-out['contrast'] = contrast.finish(CON)
+out['contrast'] = contrast.finish(CON, len(pages))
 print(contrast.log_line(out['contrast']), file=sys.stderr)
 json.dump(out, open(B + '.verify.json', 'w'), ensure_ascii=False, indent=1)
 print(json.dumps(out, ensure_ascii=False, indent=1))

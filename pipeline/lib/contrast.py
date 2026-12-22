@@ -1,13 +1,13 @@
 """contrast.py: text contrast (WCAG 1.4.3) as the report and the evaluation page read it.
 
 verify.py measures the finished PDF in a separate process, beside veraPDF:
-    job = contrast.start(pdf); ...; out['contrast'] = contrast.finish(job)
+    job = contrast.start(pdf); ...; out['contrast'] = contrast.finish(job, pages)
 
 The result lands in record.json as verify.contrast (schema "contrast/1"); lib/contrast_measure.py measures, this module
 groups what was measured and holds every word shown about it. Standard library only: the app and the report never load
 numpy. Nothing is recolored, and nothing here can block shipping. Older runs have no result: read as "not checked".
 
-    CONTRAST_TIMEOUT=900   seconds; CONTRAST=off skips the check
+    CONTRAST_TIMEOUT=900   seconds (default: 900, or 2 per page in a book of over 450 pages); CONTRAST=off skips the check
 
 The book's state is the first of these that applies:
 
@@ -23,7 +23,8 @@ import os, re, sys, json, math, time, atexit, tempfile, subprocess, collections
 SCHEMA = 'contrast/1'
 ROW = 'Text contrast: none below the WCAG limit (1.4.3)'     # the row's name in "Automated Checks"
 SECTION = 'Text Contrast'; SECTION_KEY = 'text-contrast'
-TIMEOUT = int(os.environ.get('CONTRAST_TIMEOUT') or 900)
+TIMEOUT = int(os.environ.get('CONTRAST_TIMEOUT') or 0)        # 0: from the number of pages
+LEAST, PER_PAGE = 900, 2                      # seconds; a scan of 1,467 pages took over 900 on a busy computer
 COVERED = .9                                  # the share of the pages with content that must be measured for "passes"
 PICTURE, PICTURE_LETTERS = .5, 50             # a page at least half pictures needs this many printed letters to count as measured
 TOL, TOL_SCAN = 24, 40                        # two colors are alike when every channel is this near
@@ -57,12 +58,17 @@ def stop(job):
     if p and p.poll() is None: p.kill(); p.wait()
 
 
-def finish(job):
-    """Wait for the job and return its result, or {'schema', 'not_run': reason}. The time limit counts from the start."""
+def time_limit(pages): return TIMEOUT or max(LEAST, PER_PAGE * pages)
+
+
+def finish(job, pages=0):
+    """Wait for the job and return its result, or {'schema', 'not_run': reason}. The time limit counts from the start and grows
+    with the number of pages."""
     def no(why): return {'schema': SCHEMA, 'not_run': why, **({'off': True} if job.get('off') else {})}
     if job.get('why'): return no(job['why'])
-    try: rc = job['proc'].wait(timeout=max(1, TIMEOUT - (time.time() - job['t0'])))
-    except subprocess.TimeoutExpired: stop(job); return no(f'the contrast check took longer than {TIMEOUT} s')
+    most = time_limit(pages)
+    try: rc = job['proc'].wait(timeout=max(1, most - (time.time() - job['t0'])))
+    except subprocess.TimeoutExpired: stop(job); return no(f'the contrast check took longer than {most} s')
     finally: atexit.unregister(stop)
     job['out'].seek(0); job['err'].seek(0)
     try: got = json.loads(job['out'].read())
