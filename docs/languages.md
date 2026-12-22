@@ -735,9 +735,9 @@ runs that no one language tag can cover (different elements, a drop cap, spoken 
 never sent and never tagged. The record keeps the count, the reasons (codes) and the first 200 forms with their pages
 (`language_status.unplaced`).
 
-**Sideways text** (#227; code `line`): each letter of a word printed sideways, such as a rotated table heading, stands
-on a line of its own for the finder, so a word stored in two pieces is cut between them, at an ʻokina too. Such words
-used to be left out without being listed.
+**Sideways text** (#227; code `line`), such as a rotated table heading: most letters of a word printed sideways stand on
+a line of their own for the finder, so a word read whole can be cut between its two pieces, often at an ʻokina. Such a
+word is listed. Two pieces of several letters each are read as two words, unless together they are an English word.
 
 review.md's Language Tags section says "**Words not tagged (N):** each is printed as one
 word, but the PDF stores its letters in separate places, so no language tag can cover it. They may be in another

@@ -69,7 +69,7 @@ def test_a_phrase_keeps_its_last_word_before_a_raised_note_number(tmp_path):
 def test_a_small_digit_on_the_baseline_is_no_word_break(tmp_path):
     """163r: notes_of counts a small digit as a note mark even when it isn't raised; it ends no word."""
     c = find(tmp_path, [[{'text': 'The '}, {'text': 'velunkata'}, {'text': '43', 'size': 8}, {'text': ' is '}, {'text': 'here.'}]])
-    assert forms(c) == []
+    assert forms(c) == [] and c['unplaced'] == []           # no line change there: not listed as a cut word either
 
 
 @pytest.mark.parametrize('word,digit,rise', [('CO', '2', -3), ('m', '2', 3), ('10', '3', 3)])
@@ -92,6 +92,13 @@ def test_a_sideways_word_cut_by_a_line_change_is_listed(tmp_path, pieces):
     """#227 (163r): sideways text cut before its last letter, or at its ʻokina (which is read as a note mark)."""
     c = find(tmp_path, sideways(*pieces))
     assert [(u['form'], u['reason']) for u in c['unplaced']] == [(''.join(pieces), 'line')]
+    assert forms(c) == ['velunka toramio pasquet']
+
+
+def test_a_sideways_word_whose_second_piece_starts_with_the_okina_is_listed(tmp_path):
+    """#227 (166r): the ʻokina can share a line with the letter before it, so the cut is a note mark with no line change."""
+    c = find(tmp_path, sideways('velunka', "'u"))
+    assert [(u['form'], u['reason']) for u in c['unplaced']] == [("velunka'u", 'line')]
     assert forms(c) == ['velunka toramio pasquet']
 
 

@@ -734,7 +734,8 @@ def _ocr_page(pno, cs, real_runs, struct):
                 apart = struct.why_apart(pno, prev_m, m0, run_text)
                 if apart: why = 'structure'; brk_why[k] = apart
             elif why == 'parent': brk_why[k] = 'parent'
-            elif why in ('line', 'note') and ln[k] != ln[k - 1]: brk_why[k] = 'line'   # #227 (163r): sideways text; an ʻokina there is read as a note mark
+            elif why in ('line', 'note') and ln[k] != ln[k - 1] or why == 'note' and c['text'] in ocrwords.APOSTROPHES:
+                brk_why[k] = 'line'         # #227 (163r, 166r): sideways text; an ʻokina there is read as a note mark, on the letter's line or not
         if why: seg += 1; R.break_why[PSEUDO + seg] = why
         c['mcid'] = PSEUDO + seg
         if m0 is not None: members[PSEUDO + seg].add(m0)
