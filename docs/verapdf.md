@@ -8,7 +8,7 @@ nav_order: 6
 
 This page explains how the pipeline checks a PDF against WCAG: which veraPDF rules count, who fixes each kind of failure, the checks veraPDF can't make, and where PAC 2026 comes in.
 
-The goal is WCAG 2.1 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). That profile holds every machine-checkable PDF/UA-1 rule and 39 rules about how the page looks or reads as a whole. One of these, 1.4.3-1, is about contrast, but the installed veraPDF makes 0 checks for it and still reports it as passed. Contrast is therefore measured separately (see [Text contrast](#text-contrast)). veraPDF's CLI has no flavour for it, so it is passed with `-p`.
+The goal is WCAG 2.1 AA. [veraPDF](https://verapdf.org/) checks the original (in `audit.py`) and the result (in `verify.py`) with its **WCAG 2.2 machine** profile, pinned in `pipeline/verapdf/WCAG-2-2-Machine.xml` (from veraPDF-validation-profiles branch `rel/1.30`). That profile holds every machine-checkable PDF/UA-1 rule and 39 rules about how the page looks or reads as a whole. One of these, 1.4.3-1, is about contrast, but the installed veraPDF makes 0 checks for it and still reports it as passed. Contrast is therefore measured separately (see [Text contrast](#text-contrast)). veraPDF's CLI has no flavour for the WCAG 2.2 machine profile, so the profile file is passed with `-p`.
 
 Not every PDF/UA rule matters for WCAG. `pipeline/verapdf/rules.json` sorts every rule in the profile:
 
@@ -105,13 +105,14 @@ WCAG 2.1 AA (1.4.3) requires at least 4.5 to 1 between text and its background, 
 | CHECK, "not checked: …" | The check did not finish, or was turned off |
 | Not Checked | Most of the book is scanned or pictures, there is no text to measure, or the version was made before this check. It is not green, and it does not count under "Needs a person" |
 
-A page counts as measured when it has at least as many drawn letters as hidden OCR letters, and at least 50 of them when pictures cover half of the page or more. One printed line on a scanned page is therefore not enough.
+A page counts as measured when it has at least as many visible letters as hidden ones, and at least 50 of them when pictures cover half of the page or more. Hidden letters are invisible OCR text, and text covered by something else, such as OCR text under the page picture. One printed line on a scanned page is therefore not enough. Measured pages that are mostly pictures are named, because only their printed text was measured.
 
-**What the report shows.** The "Text Contrast" section lists each kind of text once, with its colors, lowest ratio, required ratio, an example and all its pages. "Deferred" has one item at most, which links to the section. In "Pages", only pages with unclear contrast and pages the check could not read are marked. Marks such as "|" between links, and a single letter that differs from the word it belongs to, are counted but not listed. The evaluation page shows the result beside "Contrast (1.4.3)", and the person still decides.
+**What the report shows.** The "Text Contrast" section lists each kind of text once, with its colors, lowest ratio, required ratio, an example and all its pages. "Deferred" has one item at most, which links to the section. In "Pages", only pages with unclear contrast and pages the check could not read are marked. Two things are counted but not listed: marks such as "|" between links, and stray letters. A stray is one or two letters that differ from the rest of their word (its punctuation included), with no space between them. Digits, such as note numbers, and Chinese, Japanese and Korean characters are never strays, and strays on more than two pages are listed like other text. "Not Measured" also gives the number of covered letters. The evaluation page shows the result beside "Contrast (1.4.3)", and the person still decides.
 
 **Not covered.** An OK row is not proof that every word has enough contrast. These are not measured:
 
 - text inside pictures
+- text in form fields
 - black and grey scanned text, and scanned text on grey or colored panels
 - scanned words that are missing from the OCR text
 
@@ -119,7 +120,7 @@ The scan rules were set on a sample of 65 scanned books. It cannot show everythi
 
 **Nothing is recolored,** and the result never affects "Ready to Ship?". The colors belong to the published book. In a trial on a copy of one book, recoloring changed 285 of 329 pages and still left 993 of 3,414 letters below the limit.
 
-**Settings:** `CONTRAST_TIMEOUT` (seconds) limits the check, and `CONTRAST=off` skips it. The default limit is 900 seconds, or 2 seconds per page in a book of over 450 pages. Verification finishes in both cases, and the row says why there is no result.
+**Settings:** `CONTRAST_TIMEOUT` (whole seconds) limits the check, and `CONTRAST=off` skips it. The default limit is 900 seconds, or 2 seconds per page in a book of over 450 pages. It also applies when the setting is not a whole number above 0, such as `15m`. Verification finishes in both cases, and the row says why there is no result.
 
 ## PAC 2026
 

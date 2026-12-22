@@ -135,9 +135,10 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - End to end with no AI request, review.md's safety-check row and "Untagged Content" section name it, one object in the singular.
 - `test_contrast.py`: the text contrast check (#226), on made-up pages with known colors (`tests/contrastpdf.py`):
   - drawn text: the limits by size and weight, tints, gradients, pictures, opacity, forms, turned and cropped pages, and text that cannot be seen; the same result with and without tags, and with and without the shortcut for plain letters
-  - scanned pages: a colored heading is found; grey print, panels, yellowed paper and short words are not listed
-  - the book's result: pages not measured, pages the check could not read, separators and stray letters, and the words of the row, the section and the evaluation page for each
-  - the process: a crash, the time limit, `CONTRAST=off`, and a stop when `verify.py` stops
+  - scanned pages: a colored heading is found; grey print, panels, yellowed paper and short words are not listed; a very large page is rendered at a lower scale
+  - the book's result: pages not measured (OCR text under the page picture too), measured pages that are mostly pictures, pages the check could not read, separators, covered letters and stray letters, and the words of the row, the section and the evaluation page for each
+  - what is no stray letter: pale note numbers, short words, Chinese, Japanese and Korean characters, and strays on more than two pages
+  - the process: a crash, the time limit and a wrong setting for it, a full disk, `CONTRAST=off`, and a stop when `verify.py` stops
   - end to end with no AI request: each result through `review.md`, `review.html` and `summary.html`, with equal counts and "Ready to Ship?" unchanged; a version applied after a review; a missing numpy
 - `test_review_core.py`: the review page's reading-order cards:
   - group 5, their pages, the move preview, and orphan text for their pages only; rejecting them; the reading-order list from `fulltext.json` or from the digest's lines

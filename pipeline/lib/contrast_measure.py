@@ -258,8 +258,8 @@ def measure(page, pw, ph, objs, cs, shortcut=True):
 
 
 def runs_of(letters):
-    """Like letters next to each other as one run (the shape lib/contrast.py reads); 'ids' are the letters' indexes. 'ratio' is
-    None when no clear ink was found."""
+    """Like letters next to each other as one run (the shape lib/contrast.py reads); 'ids' are the letters' indexes in the
+    page's text, with a gap at every space. 'ratio' is None when no clear ink was found."""
     out = []
     for r in letters:
         if r['s'] not in ('pass', 'fail', 'cant_tell'): continue
@@ -301,10 +301,7 @@ def line_text(tp, ids):
 
 # ---- scanned pages
 
-def is_cjk(c): return '぀' <= c <= '鿿' or '가' <= c <= '힯' or '豈' <= c <= '﫿' or c >= '\U00020000'
-
-
-def long_enough(t): return len(t) >= (MIN_CJK if any(map(is_cjk, t)) else MIN_LETTERS)
+def long_enough(t): return len(t) >= (MIN_CJK if any(map(C.is_cjk, t)) else MIN_LETTERS)
 
 
 def words_of(cs, P):
@@ -320,24 +317,29 @@ def words_of(cs, P):
     return out
 
 
+def scan_scale(most, pw, ph):
+    """Pixels per point of a scanned page's rendering: most, or fewer on a page so large that it would pass READ_PX."""
+    return min(most, (READ_PX / max(pw * ph, 1)) ** .5)
+
+
 def colours(page):
     """How colored each pixel of the page is (its channel difference), or None for a page without color: most scans."""
-    a = shot(page, FIND); ch = a.max(axis=2) - a.min(axis=2)
+    a = shot(page, scan_scale(FIND, *page.get_size())); ch = a.max(axis=2) - a.min(axis=2)
     return ch if (ch > COLOURED).mean() >= PAGE_SHARE else None
 
 
 def scan_words(page, pw, ph, images, hidden, ch):
     """The colored words of a scanned page, from the hidden letters lying over a picture and the page as it looks (ch: see
     colours): runs for lib/contrast.py. The ink is the darkest 5% of a word's pixels, the paper the median of the lighter half."""
-    place = places(page, pw, ph); pic = place(images); todo = []
+    place = places(page, pw, ph); pic = place(images); todo = []; f = scan_scale(FIND, pw, ph)
     for t, b, size, i in words_of(hidden, place([c[2:6] for c in hidden])):
         t = t.strip('.,;:()[]'); cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         if not long_enough(t) or sum(c.isalpha() for c in t) < .8 * len(t): continue
         if not any(x[0] <= cx <= x[2] and x[1] <= cy <= x[3] for x in pic): continue
-        q = ch[max(0, int(b[1] * FIND)):max(0, int(b[3] * FIND) + 1), max(0, int(b[0] * FIND)):max(0, int(b[2] * FIND) + 1)]
+        q = ch[max(0, int(b[1] * f)):max(0, int(b[3] * f) + 1), max(0, int(b[0] * f)):max(0, int(b[2] * f) + 1)]
         if q.size and (q > COLOURED).mean() > WORD_SHARE: todo.append((t, b, size, i))
     if not todo: return []
-    z = min(READ, (READ_PX / max(pw * ph, 1)) ** .5); A = page.render(scale=z, rev_byteorder=True).to_numpy()[..., :3]; out = []
+    z = scan_scale(READ, pw, ph); A = page.render(scale=z, rev_byteorder=True).to_numpy()[..., :3]; out = []
     for t, b, size, i in todo:
         c = A[max(0, int(b[1] * z)):max(0, int(b[3] * z)), max(0, int(b[0] * z)):max(0, int(b[2] * z))]
         if c.shape[0] * c.shape[1] < MIN_PIXELS: continue
@@ -374,7 +376,6 @@ def measure_page(page, shortcut=True):
     runs = runs_of(letters)
     for x in runs + scanned:
         if x['result'] != 'pass': x['example'] = line_text(tp, x['ids'])
-        del x['ids']
     tp.close()
     return {'height': ph, 'pictures': round(pictures, 3), 'letters': dict(count), 'hidden': len(cs) - len(vis), 'runs': runs, 'scanned': scanned}
 

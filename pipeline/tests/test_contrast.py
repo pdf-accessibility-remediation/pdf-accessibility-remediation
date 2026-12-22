@@ -141,6 +141,16 @@ def test_a_scanned_word_between_14_and_18_points(tmp_path):
     page, = pages(tmp_path, [{'scan': [dict(t='SECTION', size=16, color=color)] + scan_body()}])
     assert found(page)['SECTION'][0] == 'cant_tell'
 
+def test_a_very_large_page_is_not_rendered_past_the_limit(tmp_path, monkeypatch):
+    """The scale goes down with the page, and the colored words are still found with it."""
+    drawn = []; shot = M.shot
+    monkeypatch.setattr(M, 'shot', lambda page, scale: drawn.append(scale) or shot(page, scale))
+    monkeypatch.setattr(M, 'READ_PX', 612 * 792 / 4)                                         # as if a normal page were far too large
+    doc = M.pdfium.PdfDocument(P.build(tmp_path / 'a.pdf', [{'scan': [dict(t='CHAPTER', size=60, color=CYAN)] + scan_body(6)}]))
+    ch = M.colours(doc[0]); assert drawn[-1] == .5 == M.scan_scale(M.FIND, 612, 792) and ch.size <= M.READ_PX * 1.02
+    assert [r['text'] for r in M.measure_page(doc[0])['scanned']] == ['CHAPTER']
+    monkeypatch.undo(); assert M.scan_scale(M.FIND, 612, 792) == M.FIND and M.scan_scale(M.FIND, 14400, 14400) * 14400 <= M.READ_PX ** .5 * 1.001
+
 # ------------------------------------------------------------------ the book's state
 SCAN = {'scan': scan_body()}
 
@@ -164,6 +174,29 @@ def test_a_book_mostly_not_measured_never_passes(tmp_path, specs, content):
 def test_a_page_mostly_picture_needs_fifty_letters(tmp_path):
     few, many = pic('Flat', 0, 0, 612, 600) + text('Caption of the plate'), pic('Flat', 0, 0, 612, 600) + text(BODY[0] + ' ' + BODY[1], y=700)
     con = book(tmp_path, [few, many]); assert con['pages']['not_measurable']['mostly_picture'] == [1] and con['pages']['measured'] == 1
+
+FOOTER = text('Downloaded from the library of the university on the first day of the month, 2026', y=20, size=8)      # over 50 letters
+
+def test_ocr_text_under_the_page_picture_is_not_measured(tmp_path):
+    """Some scans keep their OCR text as normal text under the picture: covered letters count like invisible ones."""
+    con = book(tmp_path, [body(20) + '\n' + pic('Flat', 0, 0, 612, 792) + FOOTER] * 5)
+    assert con['letters']['not_visible']['covered'] > con['letters']['passes'] > 5 * 50 and con['pages']['not_measurable']['scanned'] == [1, 2, 3, 4, 5]
+    assert con['state'] == 'not_measurable' and row(con)[0] == 'Not Checked' and C.evidence({'verify': {'contrast': con}})['label'] == 'Not Checked'
+
+@pytest.mark.parametrize('n, said', [(5, '5 pages are mostly pictures; only their printed text was measured'), (1, '1 page is mostly a picture; only its printed text was measured')])
+def test_measured_pages_that_are_mostly_pictures_are_named(tmp_path, n, said):
+    con = book(tmp_path, [pic('Flat', 0, 0, 612, 792) + FOOTER] * n + [body()]); assert con['state'] == 'passes' and con['pages']['printed_only'] == list(range(1, n + 1))
+    assert row(con) == ('OK', f'none found on the {n + 1} pages measured · ' + said.replace('5 pages', 'PDF 1–5').replace('1 page ', 'PDF 1 '))
+    assert said + '.' in C.evidence({'verify': {'contrast': con}})['text']
+    con['not_listed']['strays'].update(below_limit=1, pages=[1])                                          # something to list: the section names them too
+    assert any(said.split('; ')[1] in l for l in C.section(con, ranges, lambda t, **k: t))
+    del con['pages']['printed_only']; assert row(con)[1].startswith(f'none found on the {n + 1} pages measured · 1 stray')     # an older record
+
+def test_covered_letters_are_named_in_the_section(tmp_path):
+    con = book(tmp_path, [text('unseen') + box(1) + '\n' + body()] * 2); assert con['state'] == 'passes' and C.has_section(con)
+    L = C.section(con, ranges, lambda t, **k: t)
+    assert '- 12 letters are covered, cut off or fully transparent and cannot be seen.' in L and '- Text inside pictures and in form fields is not measured.' in L
+    con['letters']['not_visible']['covered'] = 0; assert not C.has_section(con)
 
 def breaks_on(*bad):
     def page_of(page, shortcut):
@@ -201,11 +234,38 @@ def test_the_end_of_a_real_word_in_small_capitals_and_a_drop_capital_are_listed(
     con = book(tmp_path, [one + '\n' + body(5), drop + '\n' + body(5)])
     assert {(e['pages'][0], e['letters']) for e in con['below_limit']} == {(1, 2), (2, 1)} and con['not_listed']['strays']['pages'] == []
 
+STRAY = text('the last wor') + text('d', x=133.7, color=.7) + '\n' + body(5)                # the "d" touches the "r"
+
 def test_a_stray_letter_is_counted_not_listed(tmp_path):
-    con = book(tmp_path, [text('the last wor') + text('d', x=137, color=.7) + '\n' + body(5)] + [body()] * 9)
+    con = book(tmp_path, [STRAY] + [body()] * 9)
     assert con['state'] == 'passes' and con['not_listed']['strays'] == {'below_limit': 1, 'cant_tell': 0, 'pages': [1]}
     assert row(con) == ('OK', 'none found on the 10 pages measured · 1 stray letter below the limit, not counted as text')
     assert C.has_section(con) and any('1 stray letter beside text that passes is below the limit and is not listed above: PDF 1.' in l for l in C.section(con, ranges, lambda t, **k: t))
+
+@pytest.mark.parametrize('n, listed', [(2, False), (3, True)])
+def test_stray_letters_on_more_than_two_pages_are_listed(tmp_path, n, listed):
+    con = book(tmp_path, [STRAY] * n + [body()] * 7); assert con['state'] == ('below_limit' if listed else 'passes')
+    assert [e['pages'] for e in con['below_limit']] == ([[1, 2, 3]] if listed else []) and con['not_listed']['strays']['pages'] == ([] if listed else [1, 2])
+
+PALE, LINK = (.55, .8, 1), (.2, .55, 1)
+
+@pytest.mark.parametrize('t, kw', [(None, dict(color=PALE)), (None, dict(color=LINK)), ('of', dict(color=PALE)), ('AB', dict(color=PALE, font='F3')), ('128', dict(color=PALE))])
+@pytest.mark.parametrize('n', [1, 5])
+def test_pale_note_numbers_and_short_words_are_listed(tmp_path, t, kw, n):
+    """Raised note numbers 1 to 12 (None) touching the word before them, and short words with a space on each side."""
+    page = ''
+    for i in range(12):
+        y = 700 - 24 * i; page += text('the last word', y=y)
+        page += text(str(i + 1), x=145, y=y + 4, size=8, **kw) if t is None else text(t, x=148, y=y, **kw) + text('and the rest', x=176, y=y)
+    con = book(tmp_path, [page] * n); assert con['state'] == 'below_limit' and row(con)[0] == 'CHECK' and con['not_listed']['strays']['pages'] == []
+    assert sum(e['letters'] for e in con['below_limit']) == n * (15 if t is None else 12 * len(t)) == con['letters']['below_limit']
+
+@pytest.mark.parametrize('line, stray', [
+    (text(r'the last \(') + text('a', x=118.2, color=.7) + text(r'\)', x=125), True),         # its own bracket
+    (text('the last 1') + text('a', x=120.8, color=.7), False), (text('ABC', font='F3') + text('a', x=96.5, color=.7), False)])
+def test_what_a_stray_letter_must_touch(tmp_path, line, stray):
+    a, b = pages(tmp_path, [line])[0]['runs'][:2]; assert b['text'] == 'a' and b['ids'] == [a['ids'][-1] + 1]      # they touch
+    con = book(tmp_path, [line + '\n' + body(5)]); assert con['not_listed']['strays']['pages'] == ([1] if stray else []) and len(con['below_limit']) == (0 if stray else 1)
 
 def test_separators_are_counted_not_listed(tmp_path):
     con = book(tmp_path, [text('Home') + text('|', x=120, color=.7) + text('Index', x=140) + '\n' + body()] * 3)
@@ -272,15 +332,24 @@ def test_a_check_that_does_not_finish_says_why(tmp_path, monkeypatch):
         if timeout is not None: raise subprocess.TimeoutExpired('x', timeout)
         return real()
     monkeypatch.setattr(job['proc'], 'wait', wait)
-    monkeypatch.setattr(C, 'TIMEOUT', 0)
+    monkeypatch.delenv('CONTRAST_TIMEOUT', raising=False)
     assert C.finish(job, 1500)['not_run'] == 'the contrast check took longer than 3000 s' and job['proc'].poll() is not None
     monkeypatch.setenv('CONTRAST', 'off'); job = C.start(p)
     con = C.finish(job); assert 'proc' not in job and con == OFF
     assert row(con) == ('CHECK', 'not checked: turned off for this run (CONTRAST=off)') and G.needs_look('**CHECK**', C.ROW)
 
-@pytest.mark.parametrize('set_, pages, most', [(0, 0, 900), (0, 450, 900), (0, 451, 902), (0, 1467, 2934), (60, 1467, 60)])
+@pytest.mark.parametrize('set_, pages, most', [('', 0, 900), ('0', 450, 900), ('', 451, 902), ('', 1467, 2934), ('60', 1467, 60),
+                                                ('15m', 0, 900), ('15m', 1467, 2934), ('-5', 0, 900), ('1.5', 0, 900)])      # not a whole number above 0: the default
 def test_the_time_limit_grows_with_the_book_unless_one_is_set(monkeypatch, set_, pages, most):
-    monkeypatch.setattr(C, 'TIMEOUT', set_); assert C.time_limit(pages) == most
+    monkeypatch.setenv('CONTRAST_TIMEOUT', set_); assert C.time_limit(pages) == most
+
+def test_a_wrong_time_limit_does_not_stop_the_app():
+    r = subprocess.run([sys.executable, '-c', 'from lib import contrast'], cwd=HERE, env=env(CONTRAST_TIMEOUT='15m'), capture_output=True, text=True); assert r.returncode == 0, r.stderr
+
+def test_a_full_disk_gives_not_checked(tmp_path, monkeypatch):
+    def full(*a, **k): raise OSError(28, 'No space left on device')
+    p = P.build(tmp_path / 'a.pdf', [body()]); monkeypatch.setattr(C.tempfile, 'TemporaryFile', full)
+    con = C.finish(C.start(p)); assert 'No space left on device' in con['not_run'] and row(con)[0] == 'CHECK'
 
 def test_the_process_stops_when_verify_stops_halfway(tmp_path):
     p = P.build(tmp_path / 'a.pdf', [body()] * 40)

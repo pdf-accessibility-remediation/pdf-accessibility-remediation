@@ -24,7 +24,7 @@ These settings change what one run or batch does. Put them before the command, f
 | `RUNS_DIR=/path` | Writes runs somewhere other than `runs/` beside `pipeline/`. A relative path is taken from the folder you run the command in |
 | `RUN_DIR=/path` | Names the run folder itself, instead of `runs/<short name>/<run label>`. A relative path is taken from the folder you run the command in |
 | `VERAPDF=off` | Runs without veraPDF; review.md says its rows were not run (see [veraPDF settings](#verapdf-settings)) |
-| `CONTRAST=off` | Skips the text contrast check; review.md says it was turned off (see [Text contrast](verapdf.md#text-contrast)). `CONTRAST_TIMEOUT` (seconds) limits it; the default is 900, or 2 per page in a book of over 450 pages |
+| `CONTRAST=off` | Skips the text contrast check; review.md says it was turned off (see [Text contrast](verapdf.md#text-contrast)). `CONTRAST_TIMEOUT` (whole seconds) limits it; the default is 900, or 2 per page in a book of over 450 pages |
 
 To apply a reviewed work order, rerun the same label without `REVIEW=1`.
 

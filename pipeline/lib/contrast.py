@@ -7,7 +7,7 @@ The result lands in record.json as verify.contrast (schema "contrast/1"); lib/co
 groups what was measured and holds every word shown about it. Standard library only: the app and the report never load
 numpy. Nothing is recolored, and nothing here can block shipping. Older runs have no result: read as "not checked".
 
-    CONTRAST_TIMEOUT=900   seconds (default: 900, or 2 per page in a book of over 450 pages); CONTRAST=off skips the check
+    CONTRAST_TIMEOUT=900   whole seconds (default: 900, or 2 per page in a book of over 450 pages); CONTRAST=off skips the check
 
 The book's state is the first of these that applies:
 
@@ -23,15 +23,15 @@ import os, re, sys, json, math, time, atexit, tempfile, subprocess, collections
 SCHEMA = 'contrast/1'
 ROW = 'Text contrast: none below the WCAG limit (1.4.3)'     # the row's name in "Automated Checks"
 SECTION = 'Text Contrast'; SECTION_KEY = 'text-contrast'
-TIMEOUT = int(os.environ.get('CONTRAST_TIMEOUT') or 0)        # 0: from the number of pages
 LEAST, PER_PAGE = 900, 2                      # seconds; a scan of 1,467 pages took over 900 on a busy computer
 COVERED = .9                                  # the share of the pages with content that must be measured for "passes"
 PICTURE, PICTURE_LETTERS = .5, 50             # a page at least half pictures needs this many printed letters to count as measured
 TOL, TOL_SCAN = 24, 40                        # two colors are alike when every channel is this near
+STRAY_PAGES = 2                               # stray letters on more pages than this are a pattern, not an accident: listed
 MARGIN = .2                                   # scan noise: a scanned word is below the limit only by more than this
 KINDS = {'running': 'Running heads and page numbers', 'labels': 'Figure, table and map labels', 'picture': 'Text over a picture',
          'web': 'Web addresses', 'headings': 'Headings and bold text', 'other': 'Other text', 'scanned': 'Scanned headings and labels'}
-LABELS = ('Passed', 'Found', 'Requires a Person', 'Not Checked')          # the evaluation page's words for automated evidence
+LABELS = ('Passed', 'Requires a Person', 'Not Checked')                   # the evaluation page's words for automated evidence
 LOW = 'most of this book was not measured'
 CAPTION = re.compile(r'^(figure|fig\.?|table|map|plate|illustration|photo|diagram|chart|box)\s*\d', re.I)
 WEB = re.compile(r'https?:|www\.|\.(org|com|edu|net)\b', re.I)
@@ -44,8 +44,8 @@ def start(pdf):
     verify.py stops halfway."""
     job = {'t0': time.time(), 'why': None}
     if os.environ.get('CONTRAST') == 'off': job['why'] = 'turned off for this run (CONTRAST=off)'; job['off'] = True; return job
-    job['out'], job['err'] = tempfile.TemporaryFile(), tempfile.TemporaryFile()
     try:
+        job['out'], job['err'] = tempfile.TemporaryFile(), tempfile.TemporaryFile()
         job['proc'] = subprocess.Popen([sys.executable, '-m', 'lib.contrast_measure', os.path.abspath(pdf)], stdout=job['out'], stderr=job['err'],
                                        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         atexit.register(stop, job)
@@ -58,7 +58,11 @@ def stop(job):
     if p and p.poll() is None: p.kill(); p.wait()
 
 
-def time_limit(pages): return TIMEOUT or max(LEAST, PER_PAGE * pages)
+def time_limit(pages):
+    """Seconds: CONTRAST_TIMEOUT, or from the number of pages when it is not set or not a whole number above 0 ("15m")."""
+    try: most = int(os.environ.get('CONTRAST_TIMEOUT') or 0)
+    except ValueError: most = 0
+    return most if most > 0 else max(LEAST, PER_PAGE * pages)
 
 
 def finish(job, pages=0):
@@ -102,11 +106,27 @@ def alike(a, b, tol=TOL): return a is None and b is None or a is not None and b 
 def is_separator(run): return not any(c.isalnum() for c in run['text'])
 
 
+def is_cjk(c):
+    """A Chinese, Japanese or Korean character: Han with its repeat marks, kana, bopomofo, hangul and jamo, half-width kana."""
+    return any(a <= ord(c) <= b for a, b in ((0x3005, 0x3007), (0x3040, 0x9FFF), (0x1100, 0x11FF), (0xAC00, 0xD7AF), (0xF900, 0xFAFF), (0xFF66, 0xFF9F), (0x20000, 0x10FFFF)))
+
+
+def is_letter(c): return c.isalpha() and not is_cjk(c)
+
+
+def same_word(q, run):
+    """True when run touches q, no space between them, at a letter or a mark: "wor" beside "d" or "]" beside "a", not a digit or a
+    Chinese, Japanese or Korean character. The letters' indexes in the page's text leave a gap at every space."""
+    a, b = q['ids'], run['ids']; c = q['text'][-1] if b[0] == a[-1] + 1 else q['text'][0] if b[-1] == a[0] - 1 else None
+    return c is not None and (is_letter(c) or not c.isalnum())
+
+
 def is_stray(run, body):
-    """One or two letters beside passing text on the same line, by accident in another color or size: not real small capitals
+    """One or two letters of a word whose other letters pass ('near', from same_word), by accident in another color or size:
+    never a digit (note numbers) or a Chinese, Japanese or Korean character (a word of its own), not real small capitals
     ("NE" of "ONE": the neighbor has the same color and another limit) and not a drop capital (twice the body size)."""
-    return run['n'] <= 2 and run['size'] < 2 * body and any(
-        q['need'] == run['need'] or not (alike(q['ink'], run['ink']) and alike(q['background'], run['background'])) for q in run.get('near') or [])
+    return (run['n'] <= 2 and run['size'] < 2 * body and run['ids'][-1] - run['ids'][0] < run['n'] and all(is_letter(c) for c in run['text'] if c.isalnum())
+            and any(q['need'] == run['need'] or not (alike(q['ink'], run['ink']) and alike(q['background'], run['background'])) for q in run.get('near') or []))
 
 
 def kind_of(run, body):
@@ -145,29 +165,30 @@ class Book:
     def __init__(self, total):
         self.total, self.runs, self.sizes = total, [], collections.Counter()
         self.letters, self.words, self.same = collections.Counter(), collections.Counter(), []
-        self.content, self.measured = 0, 0
+        self.content, self.measured, self.printed_only = 0, 0, []              # printed_only: measured, but at least half pictures
         self.unmeasured = {'picture_only': [], 'mostly_picture': [], 'scanned': [], 'hidden_text': [], 'error': []}; self.errors = {}
 
     def error(self, p, why): self.content += 1; self.unmeasured['error'].append(p); self.errors[p] = why
 
     def add(self, p, page):
-        n = collections.Counter(page['letters']); drawn = n['pass'] + n['fail'] + n['cant_tell']; hidden = page['hidden']; half = page['pictures'] >= PICTURE
+        n = collections.Counter(page['letters']); drawn = n['pass'] + n['fail'] + n['cant_tell']; half = page['pictures'] >= PICTURE
+        hidden = page['hidden'] + n['not_drawn']                               # OCR text is stored as invisible text, or lies under the page picture
         self.letters.update(n)
         if n['same_colour']: self.same.append(p)
-        if drawn or hidden or n['not_drawn'] or n['same_colour'] or page['pictures'] >= .3:
+        if drawn or hidden or n['same_colour'] or page['pictures'] >= .3:
             self.content += 1
-            if drawn and drawn >= hidden and not (half and drawn < PICTURE_LETTERS): self.measured += 1
+            if drawn and drawn >= hidden and not (half and drawn < PICTURE_LETTERS):
+                self.measured += 1
+                if half: self.printed_only.append(p)
             elif drawn > hidden: self.unmeasured['mostly_picture'].append(p)
             elif page['pictures'] < .3: self.unmeasured['hidden_text'].append(p)
-            else: self.unmeasured['scanned' if hidden or n['not_drawn'] else 'picture_only'].append(p)
+            else: self.unmeasured['scanned' if hidden else 'picture_only'].append(p)
         ok = [r for r in page['runs'] if r['result'] == 'pass']
         for r in page['runs']:
             self.sizes[round(r['size'], 1)] += r['n']
             if r['result'] == 'pass': continue
             r.update(source='drawn', page=p, y=(r['box'][1] + r['box'][3]) / 2 / max(page['height'], 1))
-            if r['n'] <= 2:
-                r['near'] = [{k: q[k] for k in ('need', 'ink', 'background')} for q in ok if abs(q['box'][1] - r['box'][1]) < r['size']
-                             and (abs(q['box'][0] - r['box'][2]) < 15 or abs(q['box'][2] - r['box'][0]) < 15)]
+            if r['n'] <= 2: r['near'] = [{k: q[k] for k in ('need', 'ink', 'background')} for q in ok if same_word(q, r)]
             self.runs.append(r)
         for r in page['scanned']:
             self.words[r['result']] += 1
@@ -176,8 +197,10 @@ class Book:
     def result(self, tool, seconds):
         body = self.sizes.most_common(1)[0][0] if self.sizes else 0
         left, listed = {k: {'below_limit': 0, 'cant_tell': 0, 'pages': set()} for k in ('separators', 'strays')}, []
+        strays = [r for r in self.runs if r['source'] == 'drawn' and not is_separator(r) and is_stray(r, body)]
+        strays = {id(r) for r in strays} if len({r['page'] for r in strays}) <= STRAY_PAGES else set()
         for r in self.runs:
-            out = left['separators'] if is_separator(r) else left['strays'] if r['source'] == 'drawn' and is_stray(r, body) else None
+            out = left['separators'] if is_separator(r) else left['strays'] if id(r) in strays else None
             if out: out['below_limit' if r['result'] == 'fail' else 'cant_tell'] += r['n']; out['pages'].add(r['page'])
             else: r['kind'] = kind_of(r, body); listed.append(r)
         for x in left.values(): x['pages'] = sorted(x['pages'])
@@ -186,7 +209,8 @@ class Book:
                'letters': {'passes': n['pass'], 'below_limit': n['fail'], 'cant_tell': n['cant_tell'],
                            'not_visible': {'covered': n['not_drawn'], 'same_color': n['same_colour'], 'same_color_pages': self.same}},
                'scanned_words': {'passes': w['pass'], 'below_limit': w['fail'], 'cant_tell': w['cant_tell']},
-               'pages': {'total': self.total, 'with_content': self.content, 'measured': self.measured, 'not_measurable': self.unmeasured},
+               'pages': {'total': self.total, 'with_content': self.content, 'measured': self.measured, 'printed_only': self.printed_only,
+                         'not_measurable': self.unmeasured},
                **({'errors': {str(k): v for k, v in self.errors.items()}} if self.errors else {}),
                'below_limit': entries(listed, 'fail'), 'cant_tell': entries(listed, 'cant_tell'), 'not_listed': left}
         res['state'] = state(res); return res
@@ -276,6 +300,13 @@ def unmeasured(con, ranges=None):
     return ', '.join(f'{short_ranges(ps, ranges, 3) if ranges else f"{len(ps):,}"} {WHY[k][len(ps) > 1]}' for k in WHY if (ps := nm.get(k)))
 
 
+def printed_only(con, ranges=None):
+    """The measured pages that are mostly pictures, or '': "PDF 1–5 are mostly pictures; only their printed text was measured"
+    (without ranges "5 pages are …")."""
+    ps = con['pages'].get('printed_only') or []; one = len(ps) == 1
+    return ps and f'{short_ranges(ps, ranges, 3) if ranges else many(len(ps), "page")} {WHY["mostly_picture"][not one]}; only {"its" if one else "their"} printed text was measured' or ''
+
+
 def not_measured(con): return con['pages']['with_content'] - con['pages']['measured']
 
 
@@ -308,6 +339,7 @@ def row(con, ranges):
     if con['cant_tell']: bits.append(f'contrast is unclear on {many(len(pages_of(con["cant_tell"])), "page")}')
     if err: bits.append(f'{many(len(err), "page")} could not be read by the check')
     if st == 'passes' and not_measured(con): bits.append(f'{many(not_measured(con), "page")} not measured: {unmeasured(con, ranges)}')
+    if st == 'passes' and printed_only(con): bits.append(printed_only(con, ranges))
     if st == 'passes' and not_listed(con): bits.append(f'{not_listed(con)}, not counted as text')
     if st == 'passes' and con['letters']['not_visible']['same_color']: bits.append(f'{many(con["letters"]["not_visible"]["same_color"], "letter")} with the same color as the background')
     if not mostly_measured(con): bits.append(LOW)
@@ -334,7 +366,7 @@ def item_text(con):
 def has_section(con):
     """True when there is something to list: an entry, a page error, or letters counted without an entry."""
     return bool(con) and not con.get('not_run') and bool(con['below_limit'] or con['cant_tell'] or error_pages(con) or not_listed(con)
-                                                        or con['letters']['not_visible']['same_color'])
+                                                        or con['letters']['not_visible']['same_color'] or con['letters']['not_visible']['covered'])
 
 
 INTRO = ('Low-contrast text is hard to read for people with low vision. Each kind of text is listed once, with the lowest contrast first. '
@@ -363,7 +395,8 @@ def section(con, ranges, line):
     def on(ps): return ranges(ps)
     if nm['error']: N.append(line(f'- {many(len(nm["error"]), "page")} could not be read by the contrast check: {on(nm["error"])}.', key='contrast:error', pages=nm['error']))
     if not mostly_measured(con): N.append(line(f'- {LOW[0].upper() + LOW[1:]}: {con["pages"]["measured"]:,} of {many(con["pages"]["with_content"], "page")} with text or pictures.', entry=False))
-    N.append(line('- Text inside pictures is not measured.' + ''.join(f' {on(nm[k])} {WHY[k][len(nm[k]) > 1]}.' for k in ('picture_only', 'mostly_picture') if nm[k]), entry=False))
+    N.append(line('- Text inside pictures and in form fields is not measured.' + ''.join(f' {on(nm[k])} {WHY[k][len(nm[k]) > 1]}.' for k in ('picture_only', 'mostly_picture') if nm[k])
+                  + (f' {printed_only(con, on)}.' if printed_only(con) else ''), entry=False))
     if nm['scanned']: N.append(line(f'- {SCAN_GAP} ({many(len(nm["scanned"]), "scanned page")}: {on(nm["scanned"])}).', entry=False))
     if nm['hidden_text']: N.append(line(f'- {on(nm["hidden_text"])} {WHY["hidden_text"][len(nm["hidden_text"]) > 1]}.', entry=False))
     for k, one, eg_ in (('separators', 'separator mark', ', such as "|",'), ('strays', 'stray letter', ' beside text that passes')):
@@ -372,6 +405,7 @@ def section(con, ranges, line):
                             f'and {"is" if n == 1 else "are"} not listed above: {on(x["pages"])}.', entry=False))
     if inv['same_color']: N.append(line(f'- {many(inv["same_color"], "letter")} {"has" if inv["same_color"] == 1 else "have"} the same color as {"its" if inv["same_color"] == 1 else "their"} '
                                         f'background and cannot be seen: {on(inv["same_color_pages"])}.', entry=False))
+    if inv['covered']: N.append(line(f'- {many(inv["covered"], "letter")} {"is" if inv["covered"] == 1 else "are"} covered, cut off or fully transparent and cannot be seen.', entry=False))
     return L + ['**Not Measured**', ''] + N + ['']
 
 
@@ -393,8 +427,9 @@ def evidence(rec):
         else:
             text = f'The automated check found no low-contrast text on the {many(con["pages"]["measured"], "page")} it measured.'
             text += (f' {many(not_measured(con), "page")} {"was" if not_measured(con) == 1 else "were"} not measured: {unmeasured(con)}.' if not_measured(con) else '')
+            if printed_only(con): text += f' {printed_only(con)}.'
             if not_listed(con): text += f' It also found {not_listed(con)}, not counted as text.'
-            text += ' Text inside pictures was not measured.'
+            text += ' Text inside pictures and in form fields was not measured.'
         if err: text += f' {many(len(err), "page")} could not be read by the check.'
         if low: text += f' {LOW[0].upper() + LOW[1:]}.'
     sec = next((s.get('anchor') or '' for s in (rec or {}).get('sections') or [] if isinstance(s, dict) and s.get('key') == SECTION_KEY), '')
