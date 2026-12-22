@@ -5,6 +5,7 @@
 - Word breaks drawn as gaps, with no space characters (TeX, Prince): every sample book has real spaces, so the regression
   test never reaches gaptext's gap rule through pdfplumber and plumb_fix.
 - The one-item list rule: OpenDataLoader makes such lists from a paragraph's first word; no tagged sample has one.
+- Lists inside lists (#227): which ones the digest shows, and an answer saved before that still fits.
 - A harder table: title, group and note rows, and a false header cell, through the work order's `tables`.
 - Harder title and note rows (#67): two title lines make one Caption, a note cell holding a P, a title cell's ActualText and
   Lang, Headers naming a removed or demoted cell, rows on two pages, text drawn in a form, a bad row number in one table;
@@ -113,6 +114,74 @@ def test_one_item_list_kept_when_the_work_order_says_so(tmp_path):
     out = tmp_path / 'out.pdf'
     run('apply.py', src, wo, out)
     assert doc_kids(out) == ['P', 'L', 'L']
+
+# ---- lists inside lists (#227): one inside a list the AI decides about is not shown, one inside a list the rule settles is
+def nested_lists_pdf(path, more=0):
+    """An open list whose second item holds a list, whose second item holds another; a list the rule settles ("as"), whose text holds a
+    list; then `more` plain lists. Returns the obj of each: {'outer', 'inner', 'deepest', 'settled', 'child', 'more': [...]}."""
+    texts = []
+    def tagged(pdf, page):
+        root = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructTreeRoot)); leaves = []
+        def el(s, parent):
+            e = pdf.make_indirect(pikepdf.Dictionary(Type=pikepdf.Name.StructElem, S=pikepdf.Name('/' + s), P=parent, Pg=page.obj, K=pikepdf.Array()))
+            if '/K' in parent: parent.K.append(e)
+            return e
+        def leaf(s, parent, text): e = el(s, parent); e.K.append(len(texts)); texts.append((s, text)); leaves.append(e); return e
+        def lst(parent, *items):
+            L = el('L', parent)
+            for lbl, text in items: li = el('LI', L); leaf('Lbl', li, lbl); last = leaf('LBody', li, text)
+            return last                                      # the last item's LBody, for a list inside it
+        doc = el('Document', root); root.K = doc
+        body = lst(doc, ('1.', 'First outer item.'), ('2.', 'Second outer item.'))
+        body = lst(body, ('a.', 'First inner item.'), ('b.', 'Second inner item.'))
+        lst(body, ('i.', 'First deepest item.'), ('ii.', 'Second deepest item.'))
+        body = lst(doc, ('as', 'the river rose, the village packed two things:'))
+        lst(body, ('1.', 'Rope.'), ('2.', 'Rice.'))
+        for i in range(more): lst(doc, ('1.', f'First thing {i}.'), ('2.', f'Second thing {i}.'))
+        root.ParentTree = pdf.make_indirect(pikepdf.Dictionary(Nums=pikepdf.Array([0, pikepdf.Array(leaves)])))
+        page.obj.StructParents = 0; page.obj.Contents = pikepdf.Stream(pdf, ''.join(
+            f'/{s} <</MCID {i}>> BDC BT /F1 6 Tf {(40 if s == "Lbl" else 56) + 200 * (i // 2 // 90 % 2)} {560 - 6 * (i // 2 % 90)} Td ({t}) Tj ET EMC\n'
+            for i, (s, t) in enumerate(texts)).encode('latin-1'))
+        pdf.Root.StructTreeRoot = root; pdf.Root.MarkInfo = pikepdf.Dictionary(Marked=True); pdf.Root.Lang = pikepdf.String('en')
+    one_page('', path, tagged)
+    with pikepdf.open(path) as p:                            # the objects as the saved file numbers them, in tree order
+        order = []
+        def walk(e):
+            if e.S == pikepdf.Name.L: order.append(f'{e.objgen[0]} {e.objgen[1]}')
+            for k in e.K:
+                if isinstance(k, pikepdf.Dictionary): walk(k)
+        walk(p.Root.StructTreeRoot.K)
+    return dict(zip(('outer', 'inner', 'deepest', 'settled', 'child'), order), more=order[5:])
+
+def audited(src, tmp_path):
+    run('audit.py', src, tmp_path / 'audit')
+    return [json.load(open(tmp_path / 'audit' / f, encoding='utf-8')) for f in ('digest.json', 'fulltext.json')]
+
+def test_a_list_inside_an_open_list_is_not_shown(tmp_path):
+    objs = nested_lists_pdf(tmp_path / 'nested.pdf'); digest, full = audited(tmp_path / 'nested.pdf', tmp_path)
+    assert [x['obj'] for x in digest['lists']] == [objs['outer'], objs['child']]          # the settled list's own list is still shown
+    assert digest['not_shown_objects'] == {'settled_lists': [objs['settled']], 'lists': [objs['inner'], objs['deepest']]}
+    assert 'left_out' not in digest and 'not shown either (2 here)' in digest['lists_format']
+    assert [x['obj'] for x in full['lists_not_shown']] == [objs['inner'], objs['deepest']]
+
+def test_lists_inside_lists_take_no_place_and_are_not_counted_as_left_out(tmp_path):
+    objs = nested_lists_pdf(tmp_path / 'long.pdf', more=201); digest, _ = audited(tmp_path / 'long.pdf', tmp_path)
+    assert len(digest['lists']) == 200 and (digest['left_out']['lists']['total'], digest['left_out']['lists']['shown']) == (203, 200)
+    hid = digest['not_shown_objects']['lists']
+    assert hid[-2:] == [objs['inner'], objs['deepest']] and len(hid) == 5 and set(hid[:3]) <= set(objs['more'])
+
+def test_a_saved_answer_may_still_flatten_a_list_inside_a_list(tmp_path):
+    src = tmp_path / 'nested.pdf'; objs = nested_lists_pdf(src); digest, _ = audited(src, tmp_path)
+    from lib import workorder_check
+    order = {'schema': 'workorder/0.1', 'flatten': [{'obj': objs[k]} for k in ('outer', 'inner', 'deepest')]}
+    assert workorder_check.check(order, digest, set(), set()) == [] and len(order['flatten']) == 3
+    left = []
+    for name, flatten in (('all', order['flatten']), ('outer', order['flatten'][:1])):     # the outer list alone gives the same tags
+        wo = tmp_path / f'{name}.json'; wo.write_text(json.dumps({**order, 'flatten': flatten})); out = tmp_path / f'{name}.pdf'
+        run('apply.py', src, wo, out)
+        with pikepdf.open(out) as p: left.append([str(o.S) for o in p.objects if isinstance(o, pikepdf.Dictionary) and o.get('/Type') == '/StructElem'])
+        assert json.load(open(str(out) + '.log.json', encoding='utf-8'))['rejected'] == []
+    assert sorted(left[0]) == sorted(left[1]) and left[0].count('/L') == 2                 # the settled list, which holds a list, and that list
 
 # ---- reading order: a section read out of printed order, moved back with move_section (no sample book has one)
 def sections_pdf(path, order=(1, 3, 2, 4)):

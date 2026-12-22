@@ -233,7 +233,8 @@ if (ver.get('page_numbers') or {}).get('lines') and not any(str(d.get('what', ''
 
 figs = {f['obj']: f for f in digest.get('figures', [])}
 elems = {e['obj']: e for e in digest.get('elements', []) + digest.get('headings', []) + digest.get('heading_candidates', [])}
-lists_ = {x['obj']: x for x in digest.get('lists', [])}; tables_ = {x['obj']: x for x in digest.get('tables', [])}
+lists_ = {x['obj']: x for x in [*(fulltext.get('lists_not_shown') or []), *digest.get('lists', [])]}   # #227: a saved answer may name a list not shown now
+tables_ = {x['obj']: x for x in digest.get('tables', [])}
 src = digest.get('source', run.get('source', {}))
 intake = load('intake.json', base=INTAKE_DIR or os.path.join(R, '_intake'))   # intake.py: OCR and auto-tagging of an untagged original
 in_src = dict(src)                                     # the file the pipeline worked on (the intake result, when there is one)

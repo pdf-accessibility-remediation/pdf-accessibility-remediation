@@ -402,7 +402,14 @@ for e in elems:
 back_pages = hanreading.backmatter({'source': {'pages': len(PL.pages)}, 'headings': headings, 'heading_candidates': candidates})[0] or {}    # #227: a glossary's or
 for l in lists:                                                             # index's entries are a real list, however few of them one tag holds
     if len(back_pages.get(l['page']) or ()) == 1 and not l.get('flattened_by_rule'): l['section'] = next(iter(back_pages[l['page']]))
-settled = [l for l in lists if l.get('flattened_by_rule')]; open_lists = [l for l in lists if not l.get('flattened_by_rule')]   # #227
+settled = [l for l in lists if l.get('flattened_by_rule')]; settled_objs = {l['obj'] for l in settled}   # #227
+def in_open_list(e):                            # a list inside a list the AI decides about: flattening the outer one flattens it too. Not
+    p = e['par']                                # inside a settled one: apply.py's rule leaves that list alone when its text holds other tags
+    while p is not None and not (mapped(S(p)) == 'L' and ref(p) not in settled_objs): p = info[p.objgen]['par']
+    return p is not None
+nested_objs = {ref(e['el']) for e in elems if mapped(e['style']) == 'L' and in_open_list(e)} - settled_objs
+nested = [l for l in lists if l['obj'] in nested_objs]
+open_lists = [l for l in lists if l['obj'] not in settled_objs and l['obj'] not in nested_objs]
 tables = []; SHAPE_ROWS = 14; BREAK_ROWS = 24; text_rows = {}
 def rows_of(e):
     out = []
@@ -642,12 +649,15 @@ def own_bookmarks():                                           # #227: the PDF's
 bookmarks_sent, bookmarks_all = digestcover.bookmarks(own_bookmarks())
 left_out = {k: n for k, n in (('headings', digestcover.note(headings, headings_sent)), ('heading_candidates', digestcover.note(all_candidates, candidates)),
                               ('lists', digestcover.note(open_lists, lists_sent)), ('tables', digestcover.note(tables, tables_sent))) if n}
-unseen = lambda items, sent: [x['obj'] for x in items if x['obj'] not in {y['obj'] for y in sent}]
-not_shown = {'settled_lists': [l['obj'] for l in settled], 'lists': unseen(open_lists, lists_sent), 'headings': unseen(headings, headings_sent),
+def unseen(items, sent):
+    sent_ = {y['obj'] for y in sent}
+    return [x['obj'] for x in items if x['obj'] not in sent_]
+not_shown = {'settled_lists': [l['obj'] for l in settled], 'lists': unseen(open_lists, lists_sent) + [l['obj'] for l in nested], 'headings': unseen(headings, headings_sent),
              'heading_candidates': unseen(all_candidates, candidates)}      # so lib/workorder_check.py knows an older answer's objects
 not_shown = {k: v for k, v in not_shown.items() if v}
-FULL['lists_not_shown'] = [{k: l[k] for k in ('obj', 'page', 'label', 'items', 'first_items')} for l in open_lists if l['obj'] not in {x['obj'] for x in lists_sent}]
-FULL['headings_not_shown'] = [{k: h[k] for k in ('obj', 'page', 'label', 'level', 'text')} for h in headings if h['obj'] not in {x['obj'] for x in headings_sent}]
+hidden = {k: set(v) for k, v in not_shown.items()}
+FULL['lists_not_shown'] = [{k: l[k] for k in ('obj', 'page', 'label', 'items', 'first_items')} for l in lists if l['obj'] in hidden.get('lists', ())]
+FULL['headings_not_shown'] = [{k: h[k] for k in ('obj', 'page', 'label', 'level', 'text')} for h in headings if h['obj'] in hidden.get('headings', ())]
 
 af = pdf.Root.get('/AcroForm')
 with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as meta: xmp_title = meta.get('dc:title')
@@ -688,7 +698,8 @@ digest = {
                      'word or a year taken for a label) are not shown: the executor turns each into one paragraph by itself' if settled else
                      'a list marked flattened_by_rule has one item whose label is not a list marker (a paragraph\'s first word or a year '
                     'taken for a label): the executor turns it into one paragraph by itself, so do not list it under flatten. To keep one '
-                    'as a real list, add {"obj": "…", "why": "…"} to "keep_lists"'),
+                    'as a real list, add {"obj": "…", "why": "…"} to "keep_lists"')
+                    + (f'. Lists inside another list are not shown either ({len(nested)} here): flattening the outer list flattens them with it' if nested else ''),
     **({'lists_facts_format': 'seen in the list\'s own words, nothing was changed because of it. items_are: "rows of numbers" = likely the rows of a printed table; '
                               '"each opens with a year" = likely one author\'s works in a bibliography, or a chronology, the year taken for a list number; '
                               '"captions" = captions tagged as a list. section: the glossary, index or bibliography the page belongs to by its heading. '

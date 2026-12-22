@@ -20,6 +20,7 @@ The digest shows at most 400 headings, 200 heading candidates, 200 lists and 100
 - A longer list shows its first fifth, its last third (notes, bibliography, index) and groups of five neighbors spread over the pages between. Heading candidates keep the 100 largest as well.
 - `left_out` gives, for each shortened list, the total, the number shown, and the PDF pages whose items are not shown.
 - A one-item list that the executor's rule settles by itself (`flattened_by_rule`) is counted in `lists_format`, not shown. It doesn't use up the limit.
+- A list inside another list is not shown when the AI decides about the outer one, because flattening the outer list flattens it too. `lists_format` gives how many there are. It doesn't use up the limit, and `left_out` doesn't count it. A list inside a list settled by the executor's rule is still shown: that rule leaves a list alone when its text holds other tags.
 
 A list also says what can be seen in its own words (`lib/listrule.py`), so a real list can be told from rows or entries that only look like one:
 
