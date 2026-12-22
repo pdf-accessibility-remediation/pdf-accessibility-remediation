@@ -176,7 +176,7 @@ def inline(t, links=True):
                lambda m: f'<a href="{E(m.group(2))}">{m.group(1)}</a>' if safe_href(m.group(2)) else m.group(0), t)
     return page_links(t) if links else t
 
-NOWRAP = re.compile(r'^(?:\*\*CHECK\*\*|CHECK|OK|FAILED.*|—|not counted|not run|page: not on this tag'
+NOWRAP = re.compile(r'^(?:\*\*CHECK\*\*|CHECK|OK|Not Checked|FAILED.*|—|not counted|not run|page: not on this tag'
                     r'|[\d.,%$ –+/-]+'                                          # numbers, counts, WCAG criteria ("1.3.1, 4.1.2")
                     r'|(?:ISO 14289-1 )?\d+(?:\.\d+)*-\d+(?: \(unclassified\))?'   # veraPDF rule IDs ("7.2-34")
                     r'|PDF \d+(?:–\d+)?(?: \(printed [^)]*\))?)$')                  # one page reference
@@ -286,7 +286,7 @@ def glance_of(R, rec=None, labels=None):
 
 def need_items(secs):
     """{section anchor: [item ids]} of what needs a person, counted exactly as the Overview counts it (lib/glance.py):
-    CHECK rows (not "Nothing deferred by the executor", which only points at that list), every deferral by the AI, and the
+    the automated checks a person has to look at (lib/glance.py needs_look), every deferral by the AI, and the
     executor's deferrals by kind and page (all Han-only runs: 1; a kind on several pages: its first item on each page; a
     kind with no page: its first item). PDF/UA-only deferrals are not counted."""
     out = {}
@@ -295,7 +295,7 @@ def need_items(secs):
         if k == 'automated-checks':
             for it in x['items']:
                 cells = it['text'][2:].rstrip(' |').split(' | ', 2) if it['kind'] == 'row' else []
-                if len(cells) == 3 and cells[1] != 'OK' and cells[0] not in G.POINTER_ROWS: ids.append(it['id'])
+                if len(cells) == 3 and G.needs_look(cells[1], cells[0]): ids.append(it['id'])
         elif k == 'deferred-by-the-ai':
             ids = [it['id'] for it in x['items'] if (it.get('key') or '').startswith('ai:')]
         elif k == 'deferred-by-the-executor':

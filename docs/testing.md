@@ -133,6 +133,12 @@ The tests in `pipeline/tests/` call one function at a time with hand-made inputs
   - Built with each in turn: untagged on the page, tagged, decoration, in a form drawn on two pages (counted once), in a form drawn inside tagged content, in a form inside a form, in the second stream of a `/Contents` array, after which text and a path still count.
   - Inside a Type 3 glyph, a tiling pattern or an annotation's appearance it isn't counted (the text or fill that paints it is).
   - End to end with no AI request, review.md's safety-check row and "Untagged Content" section name it, one object in the singular.
+- `test_contrast.py`: the text contrast check (#226), on made-up pages with known colors (`tests/contrastpdf.py`):
+  - drawn text: the limits by size and weight, tints, gradients, pictures, opacity, forms, turned and cropped pages, and text that cannot be seen; the same result with and without tags, and with and without the shortcut for plain letters
+  - scanned pages: a colored heading is found; grey print, panels, yellowed paper and short words are not listed
+  - the book's result: pages not measured, pages the check could not read, separators and stray letters, and the words of the row, the section and the evaluation page for each
+  - the process: a crash, the time limit, `CONTRAST=off`, and a stop when `verify.py` stops
+  - end to end with no AI request: each result through `review.md`, `review.html` and `summary.html`, with equal counts and "Ready to Ship?" unchanged; a version applied after a review; a missing numpy
 - `test_review_core.py`: the review page's reading-order cards:
   - group 5, their pages, the move preview, and orphan text for their pages only; rejecting them; the reading-order list from `fulltext.json` or from the digest's lines
   - the findings no decision answers: one seen-only card per section out of place that no text rule removes and per page jump, one card for the sections read late (none when rules remove them all), and every rule that removes a section named by its card id and listed on that rule's card. Marking them seen or rejected changes nothing in the work order.

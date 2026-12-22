@@ -600,7 +600,7 @@ These come from the source file, or from tags the run removed (for example runni
 
 ### What the executor never does
 
-The executor never recolors text, rewrites words (apart from OCR-word readings, page readings and the reviewer's corrections of the OCR text, see [OCR words](ocr-words.md) and [CJK OCR](cjk-ocr.md)), invents MathML, creates form fields, replaces figures, or rewrites the alt text the work order supplies. Contrast, OCR quality, forms, math, reflow and color-only meaning stay with the reviewer.
+The executor never recolors text, rewrites words (apart from OCR-word readings, page readings and the reviewer's corrections of the OCR text, see [OCR words](ocr-words.md) and [CJK OCR](cjk-ocr.md)), invents MathML, creates form fields, replaces figures, or rewrites the alt text the work order supplies. Contrast, OCR quality, forms, math, reflow and color-only meaning stay with the reviewer. `verify.py` lists low-contrast text for the reviewer (see [Text contrast](verapdf.md#text-contrast)).
 
 ## How the report writes pages and missing values
 

@@ -193,6 +193,8 @@ Each line reads "- ✓ Name: Value (details)" when satisfied, else "- Name: Valu
     page's "Languages" section, or says the language step was not run. Its pages come from record.json's
     `apply.han_only_pages`: a dashboard rebuilt for a run made before that part of #176 shows the item with no pages.
 - CHECK rows, leaving out "Nothing deferred by the executor" (which only points at that list) and check rows deduplicated into another listed finding (such as "Figures: none with empty or placeholder alt" when veraPDF 7.3-1 is listed, and executor "elements still outside the Document" when "One Document root" is listed)
+  - A row that reads "Not Checked" is not counted: the check could not say anything about this PDF, as for the contrast of a scanned book. Any result other than "OK" and "Not Checked" is counted (`needs_look` in `lib/glance.py`).
+  - Text contrast adds one item at most, however many kinds of text its section lists (see [Text contrast](verapdf.md#text-contrast)).
 
 This gives `review.md`, `summary.html` and `review.html` the same "What Needs a Person" total.
 
@@ -240,6 +242,7 @@ The app ([The app](app.md)) keeps its own files in `runs/.app/`, never in a run 
 
 **Other keys added since #22** (`report.py`):
 - `apply.hyphens`, `apply.split_words`, `apply.spoken_text`, `apply.ocr_corrections`, `apply.page_readings`, `apply.language_parts`: what each of those steps did, word by word where it matters; `verify.hyphens`, `verify.split_words`, `verify.spoken_text` and `verify.ocr_text_rewritten` are their checks
+- `verify.contrast` (#226): the text contrast check (`schema` "contrast/1"). `state` is `passes`, `below_limit`, `cant_tell` or `not_measurable`; `below_limit` and `cant_tell` list each kind of text with its colors, ratio, limit, pages and an example; `pages.not_measurable` lists the pages not measured by reason; `not_listed` counts separators and stray letters. A check that did not finish holds only `schema` and `not_run` (the reason). Runs made before the check have no such key. `lib/contrast.py` reads it
 - `run.carry` and `run.carried_from_parent`: the decisions carried onto an edited original (#105, #195), with those not carried and why
 - `page_reads`, `language_run`, `language_status`, `language_review`: the page readings and the language step, without the PDF's text
 - `ai_outcome`, `ai_override`: whether the AI steps finished (#151)

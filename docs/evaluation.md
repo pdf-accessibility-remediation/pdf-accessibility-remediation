@@ -104,7 +104,8 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 | PAC 2026: WCAG Check | Pass or Fail only |
 | Title and Language | |
 | Spot-Check of Pages | **Pages Checked** (optional: `5, 9-12`) |
-| Color Alone (1.4.1), Contrast (1.4.3), Images of Text (1.4.5) | |
+| Color Alone (1.4.1), Images of Text (1.4.5) | |
+| Contrast (1.4.3) | shows what the automated check found: pages below the limit, none found, or not checked. The person still decides |
 | What Needs a Person | every item the report lists was looked at; a Pass turns the report's "Deferred" section green ("Considered during the evaluation") |
 
 | Screen-Reader Test | |
@@ -114,6 +115,8 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 | Reading Order on Sample Pages | **Pages Checked** (optional) |
 | Figure Alt Text; Tables Read with Their Headers; Links Say Where They Go; Lists; OCR Pages Read Sensibly; Formulas | |
 | Other Notes (optional) | |
+
+A green contrast row in the report does not cover text inside pictures, or black and grey scanned text (see [Text contrast](verapdf.md#text-contrast)).
 
 **Retired items (2026-10-31):** PAC 2026's PDF/UA check and the PAC Version field are no longer asked. Older records that hold them still load. They are never counted (not toward completeness, not as an issue), and are shown only in that record's full results, labelled "(no longer asked)" (`RETIRED` in `lib/release.py`).
 

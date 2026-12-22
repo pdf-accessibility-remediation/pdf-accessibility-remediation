@@ -143,6 +143,7 @@ CHECK_ROWS = {
     'Title is not a file name or placeholder (2.4.2)': 'Checks',
     'veraPDF WCAG 2.2 (machine): no WCAG failures': 'Checks',
     'veraPDF: no rule newly failing or failing more often': 'Checks',
+    'Text contrast: none below the WCAG limit (1.4.3)': 'Checks',
 }
 
 CHECK_PREFIXES = (

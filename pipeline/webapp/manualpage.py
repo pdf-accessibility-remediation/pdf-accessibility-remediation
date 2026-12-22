@@ -15,7 +15,7 @@ Plain words for library staff: no file names, hashes, folder or option names on 
 Session 6"; a language is named, never shown as its code.
 """
 import os, json, html, threading, urllib.parse
-from lib import release as REL, glance as G, langtag, dates as D, editlinks
+from lib import release as REL, glance as G, contrast, langtag, dates as D, editlinks
 from lib.titles import title_case as TC
 from review import sessions as S, manual as M            # imported at the app's start: manual.CODE is the running code's
 from . import home as HM
@@ -234,6 +234,7 @@ def state(R, run):
     except Exception: g = app_glance(R, rec, rec.get('glance') or {'ship': []}, rel)
     fnd = REL.found(rec); drafts = M.load_drafts(R)
     par = parent_results(R, rec)                             # read only; never joins rel (#99)
+    seen = contrast.evidence(rec)                            # #226: what the automated check found, shown beside the item; it selects nothing
     secs = {}
     for sec in REL.SECTIONS:
         xs = rel['checks'].get(sec) or []
@@ -244,6 +245,7 @@ def state(R, run):
             hint = None
             if x.get('found'):
                 hint = f'This book has {fnd[x["found"]]}.' if x['found'] in fnd else none_found(x['found'])
+            if x['key'] == 'contrast': hint = f'{seen["label"]}: {seen["text"]}'
             items.append({'key': x['key'], 'label': x['label'], 'help': x['help'], 'pages': bool(x.get('pages')), 'optional': bool(x.get('optional')),
                           'results': [{'value': r, 'label': REL.RESULT_NAMES[r]} for r in x['results']], 'found': x.get('found') in fnd, 'hint': hint})
         d = drafts.get(sec) or {}
@@ -264,7 +266,7 @@ def state(R, run):
     return {'run': run, 'base': base, 'book': book(rec), 'version': version(R, rec), 'sha': disk['sha'], 'disk': {'same': disk['same']},
             'status': st.get('text') or ('Ready' if g.get('ready') else 'Not Ready'), 'status_name': st.get('name'), 'newer': st.get('newer'),
             'ready': {'answer': 'Yes' if g.get('ready') else 'No', 'lines': [{'what': x['what'], 'name': G.ship_name(x), 'ok': x['ok'], 'text': x['text']} for x in g.get('ship') or []]},
-            'needs': (g.get('needs_person') or {}).get('total'), 'refusal': refusal(R, rec, disk), 'sections': secs,
+            'needs': (g.get('needs_person') or {}).get('total'), 'contrast': seen, 'refusal': refusal(R, rec, disk), 'sections': secs,
             'downloads': downloads_data(R, rec, g, page=True),
             'parent': {k: par[k] for k in ('label', 'why', 'note')} if par else None,
             'parent_line': parent_line(par, {k for k, v in secs.items() if v['current']})}
@@ -386,6 +388,8 @@ def _form(st, s, p):
         if k == 'needs_person':
             n = st.get('needs'); h.append(f'<p class="mc-hint">The report lists {E(n if n is not None else "some")} item{"" if n == 1 else "s"}: '
                                           f'<a href="{E(st["base"])}#other-h">"Deferred" in the report</a>.</p>')   # #223 B2
+        if k == 'contrast' and st['contrast']['section']:        # #226: the pages, when the report lists any
+            h.append(f'<p class="mc-hint"><a href="{E(st["base"])}#{E(st["contrast"]["section"])}">"Text Contrast" in the report</a>.</p>')
         h.append('<div class="mc-radios">' + ''.join(
             f'<label><input type="radio" name="{base}-r" value="{E(r["value"])}" data-item="{E(k)}"{" checked" if v.get("result") == r["value"] else ""}> {E(r["label"])}</label>'
             for r in it['results']) + '</div>')

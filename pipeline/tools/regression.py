@@ -36,7 +36,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 HERE = os.path.dirname(os.path.abspath(__file__)); PIPE = os.path.dirname(HERE); ROOT = os.path.dirname(PIPE)
 sys.path.insert(0, HERE); sys.path.insert(1, PIPE)
 import compare_runs
-from lib import ocrwords, origin, replies
+from lib import contrast, ocrwords, origin, replies
 
 BASE = os.path.join(PIPE, 'tests', 'baseline')
 BOOKS = ['hawaii3', 'northkorea']
@@ -56,14 +56,15 @@ def sample(book):
 def fingerprint(r):
     """The parts of record.json the baseline holds: what changes when the pipeline's result changes, not timing or cost."""
     def vera(v): return {'totals': v.get('totals'), 'failed': {x['id']: x.get('failed') for x in v.get('rules') or []}}
-    a, v = r['apply'], r['verify']
+    a, v, con = r['apply'], r['verify'], contrast.of(r)
     return {'verapdf': {k: vera(r['verapdf'][k]) for k in ('before', 'after')},
             'apply': {'applied': a.get('applied'), **{k: len(a.get(k) or []) for k in ('rejected', 'failed', 'deferred', 'empty_notes_removed')}},
             'validation_dropped': sorted(f'{d.get("where")}: {d.get("why")}' for d in r.get('validation_dropped') or []),
             'verify': {'tree_types': v['tree'].get('types'), 'headings': v['headings'].get('counts'), 'skipped_levels': v['headings'].get('skipped_levels'),
                        'figures': v.get('figures'), 'structure': {k: len(x) if isinstance(x, list) else x for k, x in v['structure'].items() if not k.endswith('_examples')},
                        'pixel_pages_differing': v.get('pixel_pages_differing'), 'text_pages_changed': v.get('text_pages_changed'),
-                       'untagged_chars': v.get('untagged_chars'), 'artifact_chars': v.get('artifact_chars')}}
+                       'untagged_chars': v.get('untagged_chars'), 'artifact_chars': v.get('artifact_chars'),
+                       'contrast': {'state': contrast.state(con), **{k: len(con.get(k) or []) for k in ('below_limit', 'cant_tell')}} if con else None}}
 
 def invariants(r, src):
     """What must hold for any good run, whatever the baseline says."""

@@ -36,6 +36,7 @@ from lib import pagemap
 from lib import tagdiff
 from lib import origin
 from lib import costs
+from lib import contrast as contrast_
 from lib.lowres import LOW_PPI
 from lib import langresult as langresult_
 from lib import spokenwords as spokenwords_
@@ -533,6 +534,7 @@ def v_status(k):
     return ('**newly failing**' if k in v_new else '**failing more often**' if k in v_worse else 'still failing' if k in v_still
             else 'fixed' if k in v_fixed else '')
 wc = ver.get('wcag')
+con = contrast_.of(record)                        # text contrast (verify.py, lib/contrast.py); None for a run made before the check
 so = (wc or {}).get('section_order')              # sections read away from their printed place (verify.py, lib/readorder.py)
 prd = log.get('page_readings') or []                    # apply.py: each page read by the AI, words paired and changed
 # #95: the pages read and paid for (page_reads_run.json, or the earlier record's), and the listed pages never read
@@ -856,6 +858,7 @@ checks = [
      f'{len(wc["links_generic"])} generic' if wc else 'not checked'),
     ('Headings: none empty, very long or repeated in a row (2.4.6)', ok(wc is not None and not any(wc['headings'][k] for k in ('empty', 'long', 'repeated'))),
      ' · '.join(f'{len(wc["headings"][k])} {k}' for k in ('empty', 'long', 'repeated')) if wc else 'not checked'),
+    (contrast_.ROW, *(ok(False) if x == 'CHECK' else x for x in contrast_.row(con, page_ranges))),
 ]
 BY_AI = 'in this run' if run.get('no_model') else 'by the AI'   # decide.py --no-model: every decision is a person's
 u = run.get('usage') or {}
@@ -1572,6 +1575,7 @@ if wc and (wc['alt_text']['flagged'] or wc['tables_without_header'] or wc['readi
     L += [xl(lambda X: f'- 2.4.6 {pg(x["page"])}: a {x["chars"]}-character heading ("{X(x["text"])}"): probably body text tagged as a heading', key='wcag:2.4.6', pages=[x['page']]) for x in by_page(wc['headings']['long'])]
     L += [xl(lambda X: f'- 2.4.6 {pg(x["page"])}: the heading "{X(x["text"])}" twice in a row', key='wcag:2.4.6', pages=[x['page']]) for x in by_page(wc['headings']['repeated'])]
     L.append('')
+if contrast_.has_section(con): n += 1; L += [f'### {n}. {contrast_.SECTION}', ''] + contrast_.section(con, page_ranges, line)
 d_ai = wo.get('deferrals', [])
 if d_ai or wo.get('notes_for_reviewer'):
     n += 1; L += [f'### {n}. Deferred by the AI', '']

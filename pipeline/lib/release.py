@@ -50,11 +50,11 @@ CHECKLIST = {
         {'key': 'colour', 'label': 'Color Alone', 'results': P3,          # the stored key stays 'colour', so older records load
          'help': 'No information is given by color alone (WCAG 1.4.1).'},
         {'key': 'contrast', 'label': 'Contrast', 'results': P3,
-         'help': 'Text over images and colored backgrounds has enough contrast (WCAG 1.4.3; PAC\'s contrast checker).'},
+         'help': 'Text has enough contrast with its background, including over images and colored areas (WCAG 1.4.3; PAC\'s contrast checker).'},
         {'key': 'images_of_text', 'label': 'Images of Text', 'results': P3,
          'help': 'No images of text where real text could be used; on scanned pages the OCR text stands in (WCAG 1.4.5).'},
         {'key': 'needs_person', 'label': 'What Needs a Person', 'results': P3,
-         'help': 'Every item the report lists under "For a Person to Check" was looked at.'},
+         'help': 'Every item the report lists under "Deferred" was looked at.'},
     ],
     'screen_reader': [
         {'key': 'title_announced', 'label': 'Title Announced', 'results': P3,

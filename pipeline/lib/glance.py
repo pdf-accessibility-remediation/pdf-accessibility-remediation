@@ -19,14 +19,15 @@ Definitions (docs/output-files.md, docs/release.md, docs/evaluation.md):
   veraPDF            a WCAG rule newly failing (or failing more often), or veraPDF not run on both files, is a finding
                      near the top of `issues` (rank 1), not a safety check (2026-10-31).
   needs a person     the AI's deferrals + the executor's deferrals (counted by kind and page) + CHECK rows, leaving out
-                     the "Nothing deferred by the executor" row, which only points at that list.
+                     the "Nothing deferred by the executor" row, which only points at that list, and "Not Checked" rows
+                     (needs_look).
   AI decisions       every entry in the work order (deferrals and notes are not decisions), leaving out the language
                      step's word forms (`language_parts`): a person decides those under "Languages" on the review page,
                      and the Language Tags requirement counts them (review 12, M2).
   fixed automatically  the executor's own fixes, by kind, with no total (several touch the same links).
 """
 import re
-from lib import dates as D, langreq, ocrfix, topics
+from lib import contrast, dates as D, langreq, ocrfix, topics
 
 SCHEMA = 'glance/0.7'                 # 0.7 (#223): failure wording on checks, known pages, plain executor text, reconciled counts
 READY_SCHEMAS = ('glance/0.4', 'glance/0.5', 'glance/0.6', 'glance/0.7')   # written under every current base rule; 0.3 predates three of them (review 14 H1)
@@ -130,6 +131,10 @@ SAFETY = [('Every page looks the same as the original', 'pages look the same'),
           ('Tag-tree index points only into the tree', 'tag-tree index points into the tree'),
           ('Fonts: every embedded font program could be read', 'every font readable')]
 POINTER_ROWS = {'Nothing deferred by the executor'}        # a CHECK row that only points at a list counted separately
+def needs_look(result, name):
+    """An "Automated Checks" row a person has to look at, in one place (the Overview's count and report_html.need_items):
+    every result but "OK" and "Not Checked" (a check that could not measure this book), so an unknown word counts."""
+    return result.replace('*', '').strip() not in ('OK', 'Not Checked') and name not in POINTER_ROWS
 SAFETY_VERA = 'no WCAG rule newly failing (veraPDF)'   # the sixth safety check of glance/0.4 (a finding from 0.5): dropped on read
 SHIP_LANG = 'Language tags'             # #118: the language step's tags, approved one by one (review 06, H2)
 SHIP_BASE = ('Work order approved on the review page', 'OCR text approved', 'Safety checks', SHIP_LANG)   # from the run; the rest from release/
@@ -435,7 +440,7 @@ def parse_md(md):
         if m: secs.append({'n': int(m.group(1)), 'title': m.group(2), 'anchor': slug(f'{m.group(1)}. {m.group(2)}')})
         if in_checks and l.startswith('| ') and not l.startswith('| Check |') and not l.startswith('|---'):
             cells = l[2:].rstrip(' |').split(' | ', 2)
-            if len(cells) == 3: rows.append({'name': cells[0], 'ok': cells[1] == 'OK', 'detail': cells[2]})
+            if len(cells) == 3: rows.append({'name': cells[0], 'ok': cells[1] == 'OK', 'result': cells[1], 'detail': cells[2]})
     return rows, secs
 
 def pages_text(ps, labels=None):
@@ -487,7 +492,7 @@ def from_sections(secs):
             for it in s['items']:
                 if it['kind'] != 'row': continue
                 cells = it['text'][2:].rstrip(' |').split(' | ', 2)
-                if len(cells) == 3: rows.append({'name': cells[0], 'ok': cells[1] == 'OK', 'detail': cells[2]})
+                if len(cells) == 3: rows.append({'name': cells[0], 'ok': cells[1] == 'OK', 'result': cells[1], 'detail': cells[2]})
     return rows, out
 
 def with_release(g, record, release=None, cur=None):
@@ -741,7 +746,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         lbl = FAIL_LABEL.get(name, name)
         return f'{lbl}: {clean}', pgs_
     for r in rows:
-        if r['ok'] or r['name'] in POINTER_ROWS: continue
+        if not needs_look(r['result'], r['name']): continue
         name, det = r['name'], r['detail']; rowname = name
         found = _extract_pages(det)
         if name == 'One Document root': has_doc_root_issue = True
@@ -789,6 +794,15 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
         elif name.startswith('Reading order'):
             fl = (wc.get('reading_order') or {}).get('flagged') or []
             add(2, 'check', f'Reading order jumps back up a column ({sum(x.get("jumps_up") or 0 for x in fl)} jumps)', [x['page'] for x in fl], sec('WCAG checks veraPDF'), find='- 1.3.2 ', key='wcag:1.3.2', topic=topics.for_check(name))
+        elif name == contrast.ROW:                     # #226: one item per book, with the first page ranges; the section lists the rest
+            con = contrast.of(record); st = contrast.state(con) if con else 'not_run'
+            add(2, 'check', contrast.item_text(con), contrast.unclear_pages(con) if st != 'not_run' else [], sec(contrast.SECTION) if st != 'not_run' else None,
+                find='- ' if st != 'not_run' else f'| {name} |', key={'below_limit': 'contrast:below', 'cant_tell': 'contrast:unclear' if (con or {}).get('cant_tell') else 'contrast:error'}
+                .get(st, f'check:{name}'), topic=topics.for_check(name))
+            if st != 'not_run':                        # the strip marks only pages with something to decide, not every page below the limit
+                near = contrast.pages_of(con['below_limit']) or contrast.unclear_pages(con); bad = set(contrast.error_pages(con))
+                issues[-1]['pages_text'] = contrast.short_ranges(near, lambda ps: ', '.join(page_range_text(a, b, labels) for a, b in contrast.runs_in(ps)))
+                issues[-1]['notes'] = {p: 'Text contrast could not be checked' if p in bad else 'Text contrast is unclear' for p in issues[-1]['pages']}
         elif name.startswith('Figures: none with empty'):
             if '7.3-1' in vrules: continue             # deduped into veraPDF 7.3-1 above (not counted twice: survey 4)
             m = re.search(r'(\d+) placeholder', det); k = int(m.group(1)) if m else None
@@ -863,7 +877,7 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
             pts_ = [page_range_text(a_, b_, labels)]
             if x.get('extra_pages'): pts_.append(pages_text(x['extra_pages'], labels))
             x['pages_text'] = '; '.join(pts_)
-        else:
+        elif 'pages_text' not in x:
             x['pages_text'] = pages_text(x['pages'], labels) if x['pages'] else ''
 
     # ---- the other headline numbers
@@ -893,8 +907,9 @@ def glance(record, md, labels=None, han_pages=None, sections=None, release=None)
     bad_pages = set((ve.get('pixel_pages_differing') or []) + (ve.get('text_pages_changed') or []))
     for p in bad_pages: page_level[p] = 'safety'; page_notes.setdefault(p, []).append('page changed by this run (safety check)')
     for x in issues:
+        notes = x.pop('notes', {})                     # what the strip says about a page, when the item's own words are not true of it
         for p in x['pages']:
-            page_level.setdefault(p, 'safety' if x['rank'] == 0 else 'person'); page_notes.setdefault(p, []).append(x['text'])
+            page_level.setdefault(p, 'safety' if x['rank'] == 0 else 'person'); page_notes.setdefault(p, []).append(notes.get(p, x['text']))
     for it in unplaced:
         for p in it.get('pages') or []:
             if not isinstance(p, int): continue
