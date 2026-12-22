@@ -194,13 +194,13 @@ def test_the_card_the_needs_box_and_the_vera_card(tmp_path):
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
     assert '<h2 id="ship-h">Ready to Ship?</h2>' in h and 'Ready to Ship? No' not in h and 'Status: <strong>Not Ready</strong>' in h
     # #223 B2: the "Needs a Person" card is gone; "Deferred" carries the evaluation's answer, green on a Pass
-    assert '<section aria-labelledby="other-h" class="band green"><h2 id="other-h">Deferred (1)</h2><div class="body">\n<p class="considered">✓ Considered during the evaluation (Kim, ' in h   # Patrick, 2026-11-01
+    assert '<section aria-labelledby="other-h" class="band green"><h2 id="other-h">Deferred <span class="cnt">(1)</span></h2><div class="body">\n<p class="considered">✓ Considered during the evaluation (Kim, ' in h   # Patrick, 2026-11-01
     assert '<span class="newly">newly failing: not checked</span> (veraPDF did not run on both files)' in h                     # Q6: said, visibly
     assert '· 5 of 5 checks OK' in h and 'NOT CHECKED' not in h
     assert '· considered during the evaluation (Kim, ' in md(R) and 'looked at' not in md(R)   # the card's words (Patrick, 2026-11-01)
     M.record(R, 'pac', dict(PAC, items=dict(PAC['items'], needs_person={'result': 'fail', 'note': 'two left'})), say=lambda *a: None, batch=False)
     h = open(os.path.join(R, 'review.html'), encoding='utf-8').read()
-    assert '<section aria-labelledby="other-h" class="band amber"><h2 id="other-h">Deferred (1)</h2><div class="body">\n<p class="considered">Marked Fail in the evaluation (Kim, ' in h
+    assert '<section aria-labelledby="other-h" class="band amber"><h2 id="other-h">Deferred <span class="cnt">(1)</span></h2><div class="body">\n<p class="considered">Marked Fail in the evaluation (Kim, ' in h
     from lib import glance as G
     g = H.glance_of(R)
     rel = REL.load(R); assert G.with_release(g, json.load(open(os.path.join(R, 'record.json'), encoding='utf-8')), rel)['needs_looked']['result'] == 'fail'

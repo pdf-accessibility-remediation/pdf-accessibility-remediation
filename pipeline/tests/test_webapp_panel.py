@@ -11,7 +11,7 @@ import pytest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))            # pipeline/
 sys.path.insert(0, HERE)
-from webapp import config, jobs, logs, runs, server as W  # noqa: E402
+from webapp import config, jobs, logs, runs, server as W, home as HM  # noqa: E402
 from review import sessions as S, server as RS  # noqa: E402
 from test_webapp import setup, settings, fake, wait, get, free_port, sha, app, unver  # noqa: E402,F401  (fixtures)
 from test_review_sessions import run_folder, ALL, digest, ai_order  # noqa: E402,F401
@@ -618,7 +618,7 @@ def test_every_report_has_a_way_back(app):
     js = src('webapp/panel.js')
     assert "You\\'re viewing" in js and 'Back to the Current Result' in js and 'Review Again from This Session' in js
     st, b, hd = get(port, '/run/book/r1/review.md')
-    assert st == 200 and hd['Content-Type'].startswith('text/html') and '<a href="/run/book/r1/">Back to the Run Page</a>' in b.decode()
+    assert st == 200 and hd['Content-Type'].startswith('text/html') and HM.run_btn('/run/book/r1/') in b.decode()
     assert '<pre class="pp-md"># Review</pre>' in b.decode() and 'href="review.md?raw=1"' in b.decode()
     st, b, hd = get(port, '/run/book/r1/review.md?raw=1')
     assert hd['Content-Type'].startswith('text/plain') and b == b'# Review'

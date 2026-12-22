@@ -57,8 +57,9 @@ A PDF edited by hand and brought back starts with a note above "Ready to Ship?":
 
 The page has five parts, in this order (#223 (Report page: make the page cleaner and easier to read)):
 
-1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)). It lists only the
-   requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
+1. **"Ready to Ship?"**, with the PDF's status (see ["Ready to ship?"](evaluation.md#ready-to-ship)) beside the
+   heading, or under it on a narrow screen: green for Ready and Shipped, amber for Pending Evaluation, red for Not
+   Ready and for a PDF that changed after its report was made. It lists only the requirements already met, each with a check mark, under a tally ("3 of 5 requirements met"). On a Ready PDF the
    tally reads "All 5 requirements met" and the list stays open under it, with "The 5 Safety Checks" folded after it.
 2. **"To-Do (N)"**: one step per requirement not yet met, the safety checks first. Each step gives the requirement and
    its value ("Safety Checks: Not Met"), the reason in grey, and what to do. The findings that belong to that
@@ -93,8 +94,8 @@ The page has five parts, in this order (#223 (Report page: make the page cleaner
    - **Tags and Structure:** empty tags, untagged content, pages with no tagged text, notes and endnotes, elements outside the document's main container, Form XObjects, tag nesting.
    - **Checks:** veraPDF as a whole, document metadata, a digest cut short, and review or check-level items.
    All three filters work together (ANDed); one visually hidden polite live region announces the count shown
-   (debounced while typing). It turns green once this version's evaluation marks "What Needs a Person" as Pass
-   ("Considered during the evaluation"). The last line counts the deferred findings by source (and notes any findings
+   (debounced while typing). It starts with a green line once this version's evaluation marks "What Needs a Person" as Pass
+   ("Considered during the evaluation"), or an amber one on a Fail. The last line counts the deferred findings by source (and notes any findings
    under "To-Do" or "Language Tags").
 5. **"Record"**, five folded rows, each with a one-line summary:
    - **Pages**: the page strip (see [The page strip](#the-page-strip)) and the same as a plain list. A page link
@@ -123,7 +124,7 @@ A link written in review.md's text (`[text](address)`) becomes a link only to "#
 
 ### Sections and their counts
 
-A "Details in Section N" link opens the folded section at the very item, and outlines it in blue until the next click elsewhere (one at a time).
+A "Details in Section N" link opens the folded section at the very item, and outlines it until the next click elsewhere (one at a time).
 
 Section badges count real entries only (table rows and list items), not notes such as "Not changed: …". A section title that ends in a count equal to its badge is shown without it in review.html; review.md keeps it.
 
@@ -138,7 +139,9 @@ The veraPDF section says, in one sentence, how many WCAG rules failed before, by
 
 ### Colors and layout
 
-- **Amber**, the page strip's "needs a person" color, is used only for that: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
+- **The look:** each section is a card with a thin outline, rounded corners and a neutral title bar. Links, buttons and the keyboard's outline use the text's color, so color is kept for meaning. Every color has words beside it.
+- **Amber**, the page strip's "needs a person" color, marks what waits on a person (also "Pending Evaluation" and an evaluation's Fail), what veraPDF newly fails, and warnings: at least 4.5:1 as text and 3:1 as a dot, in light and dark mode.
+- **Green** is for a requirement met, Ready and Shipped, and red for Not Ready and a failed safety check.
 - **Source tags** (Ship condition, Automated check, Deferred by the AI, Deferred by the executor) are soft grey pills like the item badges, and so is summary.html's "No".
 - **The "Safety" tag** is in the page strip's red, because a failed safety check means the PDF may have been damaged. It is at least 4.5:1 in light and dark mode.
 - **Tables:** status, number, rule-ID, page and header cells don't wrap; other text wraps between words only. On a narrow screen a table scrolls sideways in its box, which is then a Tab stop.

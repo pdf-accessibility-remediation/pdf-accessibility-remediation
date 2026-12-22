@@ -11,7 +11,7 @@ This page explains the home page's lists of PDFs, runs and batches, how to move 
 
 ## The home page
 
-The page is titled "PDF Accessibility Remediation". Its sections are cards like the run page's; each card's top border is the accent blue, and the status pills keep their colors. The review page's "seen" cards use the same blue.
+The page is titled "PDF Accessibility Remediation". Its sections are cards; each card's top border is the accent blue (the run page's cards have a plain outline instead), and the status pills keep their colors. The review page's "seen" cards use the same blue.
 
 - **Upload a PDF:** a drop zone to add PDFs, and the list of PDFs added (see [Upload a PDF](home-runs.md#upload-a-pdf)).
 - **Running or Open:** shown only while a job runs or waits to start, a review page left open included (the app keeps it ready until **Finish Review** or **Stop Reviewing**). A line under the heading says so: "Jobs the app is running, and review pages still open: select Open to go back to one."
@@ -187,7 +187,7 @@ A finished run's status in the list is worked out from its record and `release/`
 
 Before names were applied at read time, a rename threw the whole cache away. On 750 runs and 227 batches, the next home page then took 3.0 s to rebuild, against 0.03 s warm; now it takes 0.05 s after a rename.
 
-The "⋯" menus are menu buttons (`aria-haspopup="menu"`, `aria-expanded`). Buttons keep the keyboard's focus ring with `:focus-visible`. The list's view is kept in the address with `history.replaceState`. The side list's choice is kept in a cookie and local storage, and the page layout is one CSS block in panel.css. Colors come from review/palette.css.
+The "⋯" menus are menu buttons (`aria-haspopup="menu"`, `aria-expanded`). Buttons keep the keyboard's focus ring with `:focus-visible`. The list's view is kept in the address with `history.replaceState`. The side list's choice is kept in a cookie and local storage, and the page layout is one CSS block in panel.css. Colors come from review/palette.css; a run's page takes review/report-palette.css's after it.
 
 ### Test mode
 

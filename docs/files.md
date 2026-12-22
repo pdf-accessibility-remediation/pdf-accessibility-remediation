@@ -69,7 +69,7 @@ It is on by default in `run_api.sh` and in the app's runs and batches, where the
 | `handedit.py` | A PDF edited by hand in Acrobat: exports a copy, and brings an edited one back as a new run (see [handedit.py](#handeditpy)) |
 | `handedit_check.py` | The AI's check of a PDF edited by hand: drafts for the figures it touched and opinions on the changed text, reading order and tables (see [handedit_check.py](#handedit_checkpy)) |
 | `app.py` | The app: one start command, then a run's page in the browser with buttons that run `review_workorder.py`'s own commands as queued jobs. See [The app](app.md) |
-| `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css` (see [review/](#review)) |
+| `review/` | The review step's code: `core.py` (items, priority groups, decisions, diff, record; no web code), `server.py` (standard-library web server on 127.0.0.1), `page.html` (the page; no external libraries), `palette.css`, `report-palette.css` and `report-page.css` (see [review/](#review)) |
 | `review/sessions.py` | The review loop's records, with no server and no HTML (see [review/sessions.py](#reviewsessionspy)) |
 | `review/ocr.py` | The OCR text verdict: the one writer for the review page and `review_ocr.py` (see [review/ocr.py](#reviewocrpy)) |
 | `review/manual.py` | The one writer of the accessibility evaluation's results (see [review/manual.py](#reviewmanualpy)) |
@@ -126,6 +126,8 @@ After a finished check, `--ask alt:<figure id> [--hint TEXT]`, `--ask alt_long:<
 
 `palette.css` holds the dashboards' colors, light and dark, copied from `page.html`. `report_html.py` inlines it. Keep the two in step.
 
+`report-palette.css` holds the report page's own colors, light and dark. `report_html.py` inlines it in `review.html` after `palette.css`, so its values win, and the app's page for a run with no report yet loads it the same way. `summary.html`, the review page and the app's other pages don't use it. `report-page.css` is `review.html`'s layout and look.
+
 ### review/acrobat.py and lib/langboxes.py
 
 #143 (open the PDF in Acrobat at a word form): `lib/langboxes.py` finds the boxes (every element with its own language,
@@ -165,6 +167,7 @@ It records PAC 2026 or screen-reader test results under the record lock. It refu
 - `runs.py`: a run's state, and the commands its buttons start
 - `logs.py`: the lines read from the tools' output
 - `panel.js` and `panel.css`: the run page's panel
+- `run-page.css`: the look of a run's own pages (its report, the page before its result, a previous result), loaded after `panel.css` and by no other page
 
 ### webapp/newrun.py and spend.py
 

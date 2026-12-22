@@ -5,8 +5,8 @@
 
 Every number comes from the run's `glance` in record.json (lib/glance.py), the same numbers as review.md's
 "Overview"; a run made before glance existed gets it computed from its record.json and review.md. Each page is one
-file: the CSS is inlined (colours from review/palette.css, copied from the review page's), there are no external scripts,
-and it reads in full without JavaScript. JavaScript only adds the issue filter, the keyboard page strip and sorting.
+file: the CSS is inlined (colours from review/palette.css, copied from the review page's; review.html's own, on top of
+those, from review/report-palette.css), there are no external scripts, and it reads in full without JavaScript. JavaScript only adds the issue filter, the keyboard page strip and sorting.
 The pages quote book text as review.md does, so they stay under runs/ and are never committed.
 """
 import sys, os, re, json, html, tempfile, threading
@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 def _css(name):
     with open(os.path.join(HERE, 'review', name), encoding='utf-8') as f: return f.read()
 PALETTE = _css('palette.css')
-CSS = PALETTE + """
+_BASE = """
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
 a { color: var(--accent); }
@@ -131,7 +131,21 @@ button.ftb[aria-expanded="true"] .tri::before { content: "▾"; }               
 .newly { color: var(--change); font-weight: 600; }        /* "N newly failing" on the veraPDF card: the words say it, the colour adds */
 @media print { .js .mcfull { display: block; } button.nopen.mcopen { display: none; } }
 @media (max-width: 600px) { .mcfull td.item { min-width: 6em; width: auto; } }   /* the inline full results at 320 px, script off (J4) */
-""" + _css('report-page.css')   # #223: the final design's styles
+"""
+CSS = PALETTE + _css('report-palette.css') + _BASE + _css('report-page.css')   # review.html: its own colours, #223's design
+# summary.html keeps palette.css's colours: none of the Report Page's, only the few layout rules the two pages share
+SUMMARY_CSS = PALETTE + _BASE + """
+header.top {padding:16px max(16px, (100% - 1120px)/2)}
+header.top h1 {font-size:21px;letter-spacing:-.02em}
+header.top .meta {font-size:14px}
+header.top .meta a {white-space:nowrap}
+#main {overflow-wrap:anywhere}
+body:not(:has(#pdfrem-panel,#pdfrem-version)) #main {max-width:1152px}
+#main :focus-visible,header.top a:focus-visible {outline:3px solid var(--accent);outline-offset:2px}
+#main [tabindex="-1"]:not(.hit):focus,#main [tabindex="-1"]:not(.hit):focus-visible {outline:none}
+@media(forced-colors:active){#main :focus-visible {outline-color:Highlight}}
+@media(max-width:650px){#main {padding-left:10px;padding-right:10px}}
+"""
 E = html.escape
 
 PAGE_REF = re.compile(r'(?<![\w/])PDF (\d+)(?!\d|\.\d)(?:–(\d+))?( \(printed [^)<]*\))?')   # whole word; not "veraPDF 1.30.3" or "PDF 2.0"
@@ -230,9 +244,9 @@ def md_html(lines, prefix=None):
         i += 1
     return '\n'.join(out), items
 
-def page(title, body, script=''):
+def page(title, body, script='', css=CSS):
     return (f'<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-            f'<title>{E(title)}</title>\n<style>{CSS}</style>\n</head>\n<body>\n<a class="skip" href="#main">Skip to the content</a>\n{body}\n'
+            f'<title>{E(title)}</title>\n<style>{css}</style>\n</head>\n<body>\n<a class="skip" href="#main">Skip to the content</a>\n{body}\n'
             + (f'<script>\n{script}\n</script>\n' if script else '') + '</body>\n</html>\n')
 
 def labels_of(R, rec):
@@ -659,7 +673,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
     if REL.run_dir_of(R) == os.path.abspath(R): B += edit_links_html(R, rec)   # the run itself, never a previous version (#98)
     # ---- ready to ship
     st = g.get('status') or {}
-    green = (st.get('name') or '') in ('Ready', 'Shipped') and not st.get('warning')   # Shipped has Ready's border, never with a warning (N8)
+    green = (st.get('name') or '') in ('Ready', 'Shipped') and not st.get('warning')   # Shipped has Ready's green status, never with a warning (N8)
     # #223 B2: the card lists the requirements met; each one missing is a step under "To-Do". A requirement's details sit on
     # their own grey line without the outer parentheses (this page only: 03-designer-final.md, decided by silence)
     met = [s for s in g['ship'] if s.get('ok') is True]; steps = TD.steps(g, rec, labels)
@@ -673,7 +687,8 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         return (f'<li class="met"><span class="mark" aria-hidden="true">✓</span><span class="n">{E(G.ship_name(s))}:</span> <strong>{E(value)}</strong>'
                 + (f'<span class="why">{E(why)}</span>' if why else '') + '</li>')
     all_met = len(met) == len(g['ship'])
-    B.append(f'<section class="ship{" yes" if green else ""}" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2>'
+    tone = ' yes' if green else ' pending' if st.get('name') == 'Pending Evaluation' else ''   # the status word's colour (report-page.css)
+    B.append(f'<section class="ship{tone}" aria-labelledby="ship-h"><h2 id="ship-h">Ready to Ship?</h2>'
              + (f'<p class="st">Status: <strong>{E(st["text"])}</strong>' + (f' · {E(st["newer"])}' if st.get('newer') else '') + '</p>' if st else '')
              # role="list": Safari drops a list's role when its bullets are styled away; the marks are hidden (the words say it)
              # 11 (Patrick): all met, the list is shown open under a plain summary line (no fold); the five checks keep theirs
@@ -746,7 +761,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
                              f'{n_lang:,} under "Language Tags"' if n_lang else ''] if x]
         step_w = f'{len(steps)} step{"" if len(steps) == 1 else "s"} to complete before shipping.'
         find_w = f' What Needs a Person: {n_all:,} finding{"" if n_all == 1 else "s"} ({", ".join(parts)}).' if n_all else ''
-        B.append(f'<section aria-labelledby="iss-h" class="steps-sec band blue"><h2 id="iss-h" tabindex="-1">To-Do ({len(steps)})</h2><div class="body">'
+        B.append(f'<section aria-labelledby="iss-h" class="steps-sec band blue"><h2 id="iss-h" tabindex="-1">To-Do <span class="cnt">({len(steps)})</span></h2><div class="body">'
                  f'<p class="intro">{step_w}{find_w}</p>'
                  + '<ul class="steps" role="list">')
         for s_ in steps:
@@ -766,7 +781,7 @@ def review_html(R, rec=None, md=None, labels=None, banner=None, out=None):
         mc[-1] = '</div>' + mc[-1]
         B += mc
     considered = bool(looked and lk.get('result') == 'pass')
-    B.append(f'<section aria-labelledby="other-h" class="band {"green" if considered else "amber"}"><h2 id="other-h">Deferred ({len(rest)})</h2><div class="body">')
+    B.append(f'<section aria-labelledby="other-h" class="band {"green" if considered else "amber"}"><h2 id="other-h">Deferred <span class="cnt">({len(rest)})</span></h2><div class="body">')
     if considered: B.append(f'<p class="considered">✓ {E(looked)}</p>')
     elif looked: B.append(f'<p class="considered">{E(looked[0].upper() + looked[1:])}</p>')
     if rest:                                                  # 11 (Patrick): the findings shown, never folded
@@ -1312,7 +1327,7 @@ def _summary_html(Bdir):
     out = os.path.join(Bdir, 'summary.html')
     fd, tmp = tempfile.mkstemp(dir=Bdir, prefix='.summary.', suffix='.tmp')   # whole or not at all, and its own temp file:
     try:                                                                      # readers take no lock; two processes may write
-        with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(page(f'Batch {label}', '\n'.join(B), script))
+        with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(page(f'Batch {label}', '\n'.join(B), script, SUMMARY_CSS))
         os.chmod(tmp, 0o644)                                                  # as the file was before (mkstemp makes 0600)
         os.replace(tmp, out)
     finally:

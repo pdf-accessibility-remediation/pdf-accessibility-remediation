@@ -15,7 +15,7 @@ Routes (GET; requests must name this server as their host, as review/server.py c
                                shown inside a page with links back (?raw=1: the plain file). A PDF opens in the browser's
                                own viewer.
     /batch/<label>/            a batch's summary.html (and summary.md); its <name>/review.html links go to /run/batches/<label>/<name>/
-    /app/panel.js|panel.css|palette.css   the panel's own files
+    /app/panel.js|panel.css|run-page.css|palette.css|report-palette.css   the panel's own files (STATIC has them all)
 POST (JSON from the app's own pages only), each answered 202 {job} or 409 {error} with the reason:
     /api/run/<run>/review      {from: null | "ai" | "003", discard_open}: Review again (a pin job first on an unpinned run)
     /api/run/<run>/apply       Apply the finished session that was not applied
@@ -140,7 +140,8 @@ def served(d, runs):
 
 STATIC = {'panel.js': os.path.join(config.HERE, 'panel.js'), 'panel.css': os.path.join(config.HERE, 'panel.css'),
           'manual.js': os.path.join(config.HERE, 'manual.js'), 'home.js': os.path.join(config.HERE, 'home.js'), 'batch.js': os.path.join(config.HERE, 'batch.js'),
-          'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css')}
+          'trash.js': os.path.join(config.HERE, 'trash.js'), 'settings.js': os.path.join(config.HERE, 'settings.js'), 'shared.js': os.path.join(config.HERE, 'shared.js'), 'palette.css': os.path.join(config.PIPELINE, 'review', 'palette.css'),
+          'run-page.css': os.path.join(config.HERE, 'run-page.css'), 'report-palette.css': os.path.join(config.PIPELINE, 'review', 'report-palette.css')}
 SKIP = '<a class="skip" href="#main">Skip to the content</a>'
 # #203: a run page's actions come before <main> (the panel follows the header), so "Skip to the content" passes them: a
 # first skip link goes to the Run Actions heading (panel.js draws #pp-h, tabindex="-1"); the second still goes to <main>
@@ -195,8 +196,7 @@ def with_panel(page, run, current=None, waiting=False, first=None):
     # 15 (Patrick, 2026-11-11: page changes in one step, in every browser; review 09 12c's blocking="render" was Chromium's
     # only): panel.js is a plain script in the head, so it is read before any of the page can be shown, and it only
     # defines; the call right after the panel's place draws Run Actions from the first answer while the page is read
-    head = PANEL_HEAD
-    page = in_head(page, head)
+    page = in_head(page, PANEL_HEAD + RUN_HEAD)
     if SKIP in page and SKIP_ACTIONS not in page: page = page.replace(SKIP, SKIP_ACTIONS + SKIP, 1)   # #203: Tab reaches it first
     if '</header>' in page: page = page.replace('</header>', '</header>' + box, 1)
     elif SKIP in page: page = page.replace(SKIP, SKIP + box, 1)
@@ -249,6 +249,11 @@ def with_strip(page, run, panel=None):
     return mark(page)
 
 PANEL_HEAD = '<link rel="stylesheet" href="/app/panel.css">\n<script src="/app/panel.js"></script>\n'
+# the Report Page's look for what the app adds to a run's page (with_panel, with_version); after panel.css, whose rules it replaces.
+# Not in PANEL_HEAD: review.md's page has that too, and keeps the app's own look
+RUN_HEAD = '<link rel="stylesheet" href="/app/run-page.css">\n'
+# a run's page with no report in it: the report's colours, after palette.css (a page with one has them inlined)
+RUN_COLOURS = '<link rel="stylesheet" href="/app/palette.css"><link rel="stylesheet" href="/app/report-palette.css">'
 
 def with_version(page, run, sid, first=None):
     """A previous result's review.html (reviews/versions/<id>/) as served: a bar after its header saying it is a previous
@@ -257,7 +262,7 @@ def with_version(page, run, sid, first=None):
     there (panel.css), and stays in the file."""
     box = f'\n<div id="pdfrem-version" data-run="{html.escape(run)}" data-session="{html.escape(sid)}" {HOME_IN_BAR}></div>\n' + \
           (HM.first_answer('pp-vfirst', first) + '\n' if first is not None else '') + HM.call('version') + '\n'
-    page = in_head(page, PANEL_HEAD)
+    page = in_head(page, PANEL_HEAD + RUN_HEAD)
     if '</header>' in page: return page.replace('</header>', '</header>' + box, 1)
     return after_body(page, box)
 
@@ -265,7 +270,7 @@ def md_page(text, run, sid, base):
     """review.md inside a page with a way back (the run page; for a previous result, that result's dashboard too), "Home
     Page", and a link to the plain file. The text is shown as written, escaped."""
     which = TC(f'a previous result ({S.label(sid).capitalize()})' if sid else 'the current result')   # TC leaves parentheses as written
-    links = [f'<a href="{base}">Back to the Run Page</a>'] + ([f'<a href="review.html">This Previous Result\'s Dashboard</a>'] if sid else []) + \
+    links = [HM.run_btn(base)] + ([f'<a href="review.html">This Previous Result\'s Dashboard</a>'] if sid else []) + \
             [HM.home_btn(), '<a href="review.md?raw=1">The Plain File</a>']   # Home Page after them (Patrick, 2026-11-11); a house (#223)
     return (f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             f'<title>review.md: {html.escape(run)}</title><link rel="stylesheet" href="/app/palette.css">{PANEL_HEAD}'
@@ -905,8 +910,8 @@ def make(s, setup, code=None):
 
 def card_border(page, R):
     """review.html as the run page serves it: while the PDF on disk is not the one the record describes (changed by hand, a
-    Ready book's or a shipped one's), the "Ready to Ship?" card loses its green border, as the strip says (review 22 N8, 24,
-    26 Q1). review.html on disk is not rebuilt for it: opened as a file it keeps the border until it is next rebuilt."""
+    Ready book's or a shipped one's), the status in the "Ready to Ship?" card loses its green, as the strip says (review 22 N8, 24,
+    26 Q1). review.html on disk is not rebuilt for it: opened as a file it keeps the green until it is next rebuilt."""
     green = '<section class="ship yes" aria-labelledby="ship-h">'
     if green not in page: return page
     rec = runs.load(os.path.join(R, 'record.json')) or {}
@@ -967,7 +972,7 @@ def no_dashboard(run, R, current=None, s=None, nm=None, first=None):
     rm = os.path.realpath(os.path.join(R, 'review.md'))           # checked inside the run folder before isfile
     md = '<p><a class="pp-btn" href="review.md">Open the Report</a> <span class="pp-note">what a person should check</span></p>' if rm.startswith(os.path.realpath(R) + os.sep) and os.path.isfile(rm) else ''
     return with_panel(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-                      f'<title>{html.escape(runs.book_of(s, run, R, nm=nm)[0] if s else run)}</title><link rel="stylesheet" href="/app/palette.css"></head><body class="pp-page">\n{SKIP}'
+                      f'<title>{html.escape(runs.book_of(s, run, R, nm=nm)[0] if s else run)}</title>{RUN_COLOURS}</head><body class="pp-page">\n{SKIP}'
                       + (app_header(s, run, R, nm=nm) if s else f'<header><h1>{html.escape(run)}</h1></header>') + '<main id="main" tabindex="-1">'
                       f'<p>This run has no dashboard: it was made before the dashboards, or without one.</p>{md}</main></body></html>', run, current, first=first)
 
@@ -978,7 +983,7 @@ def waiting_page(run, R, s=None, nm=None, first=None):
     name, file = runs.book_of(s, run, R, nm=nm) if s else (runs.waiting_title(run, R), '')
     head = app_header(s, run, R, nm=nm) if s else f'<header><h1>{html.escape(name)}</h1></header>'
     return with_panel(f'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-                      f'<title>{html.escape(name)}</title><link rel="stylesheet" href="/app/palette.css"></head><body class="pp-page">\n{SKIP}'
+                      f'<title>{html.escape(name)}</title>{RUN_COLOURS}</head><body class="pp-page">\n{SKIP}'
                       f'{head}<main id="main" tabindex="-1"></main></body></html>',
                       run, waiting=True, first=first)
 

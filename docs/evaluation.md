@@ -29,13 +29,13 @@ Both parts are recorded on the app's **Accessibility Evaluation** page (below), 
 The box also says, in plain words (a warning there can be dismissed for the visit with its **×**):
 - the status as it is now, when the report's card was written before a change (a session opened after shipping, or a session finished but not applied)
 - that a version was already shipped
-- when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app drops the card's green border on the run page. review.html opened as a file keeps it until it is next rebuilt.
+- when the PDF has changed since its report was made. While the PDF on disk is not the one the report describes (a Ready PDF's or a shipped one's), the app shows the card's status in red instead of green on the run page. review.html opened as a file keeps the green until it is next rebuilt.
 
 When the run has no "Ready to Ship?" card, the box goes at the end of the panel.
 
 ### The page
 
-The page (`/run/<run>/checks`) has the same heading as the strip. It names the PDF as "PDF Title": the remediated PDF's own title, else the original's name without ".pdf". Right after the bar ("Back to the Run Page", then "Home Page") come, as consecutive lines with no gap:
+The page (`/run/<run>/checks`) has the same heading as the strip. It names the PDF as "PDF Title": the remediated PDF's own title, else the original's name without ".pdf". Right after the bar (two buttons with a picture each, "Back to the Run Page", then "Home Page"; their names are spoken and shown on hover) come, as consecutive lines with no gap:
 - the **Overall Status**, with the unsatisfied requirements when it is Not Ready: "Overall Status: Not Ready · Unsatisfied Requirements: Work Order Approval, OCR Text Approval"
 - the version the results are for: "the version from Session 6, applied on October 30, 2026, at 2:02 PM"
 - two help lines: when to complete the evaluation, and 'Every item needs a result, and a "Fail" needs a note. A "Fail" does not hold the book back; it is kept in the report with its note for future reference and further review.'
@@ -106,7 +106,7 @@ Each item is **Pass**, **Fail** or **Not Applicable**, with notes. The list is d
 | Spot-Check of Pages | **Pages Checked** (optional: `5, 9-12`) |
 | Color Alone (1.4.1), Images of Text (1.4.5) | |
 | Contrast (1.4.3) | shows what the automated check found: pages below the limit, none found, or not checked. The person still decides |
-| What Needs a Person | every item the report lists was looked at; a Pass turns the report's "Deferred" section green ("Considered during the evaluation") |
+| What Needs a Person | every item the report lists was looked at; a Pass adds a green line to the report's "Deferred" section ("Considered during the evaluation") |
 
 | Screen-Reader Test | |
 |---|---|
@@ -205,7 +205,7 @@ review.html on disk, and in the record ZIP, keeps the section.
 
 While nothing is recorded, review.md's own section is drawn as a fold at the end (the instructions). Once something is, it is not, so nothing appears twice.
 
-**The "Deferred" section** (the "Needs a Person" card before #223) turns green once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold), with topic buttons, source filter and search box above the table. A Pass recorded on a previous version does not count. A Fail keeps it amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
+**The "Deferred" section** (the "Needs a Person" card before #223) starts with a green line once this version's PAC 2026 results mark "What Needs a Person" as Pass: "✓ Considered during the evaluation (Kim, November 1, 2026)", with the name and date from that result; its findings stay listed in full (11, Patrick: no fold), with topic buttons, source filter and search box above the table. A Pass recorded on a previous version does not count. A Fail's line is amber ("Marked Fail in the evaluation …"). The evaluation page keeps the item's name, "What Needs a Person", and links to "Deferred" in the report. review.md's "Needs a person" line uses the same words in sentence case: "considered during the evaluation (…)" or "marked Fail in the evaluation (…)".
 
 ## The accessibility statement (dropped)
 

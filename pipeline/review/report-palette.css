@@ -1,0 +1,19 @@
+/* Report Page colours (review.html, and a run's page in the app): report_html.py inlines this file after palette.css, and the
+   app's pages for a run with no report load it after palette.css, so these values win. Not for summary.html, the review page or
+   the app's other pages, which keep palette.css's own. Text meets 4.5:1 and the outlines of controls 3:1 in both themes. */
+:root {
+  --bg: #f7f7f9; --panel: #ffffff; --sunk: #f5f5f8; --line: #e2e2e8; --edge: #84848f; --ink: #0f1419; --muted: #5b5f68;
+  --btn-hover: #efeff3; --field: #ffffff; --primary: #0f1419; --primary-hover: #2b323a; --on-primary: #ffffff;
+  --ok: #17693c; --change: #8a5200; --change-t: #fdf1dc; --reject: #b3261e;
+  --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235b5f68' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  --r: 8px; --accent: var(--ink); --flag: var(--change-t);
+  --rule: color-mix(in srgb, var(--line) 65%, var(--edge));   /* the header's dividers and the table's grid: between the two */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0d11; --panel: #15151b; --sunk: #1b1b22; --line: #262630; --edge: #6b6b78; --ink: #f4f4f7; --muted: #9b9ba8;
+    --btn-hover: #22222b; --field: #101015; --primary: #f4f4f7; --primary-hover: #d9d9e0; --on-primary: #0d0d11;
+    --ok: #57d08f; --change: #f2b552; --change-t: #2e2516; --reject: #ff8074;
+    --arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239b9ba8' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9l7 7 7-7'/%3E%3C/svg%3E");
+  }
+}

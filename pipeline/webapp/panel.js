@@ -506,14 +506,14 @@ function stripBlock(s, inPanel) {
   const m = s.manual; if (!m) return '';
   const hx = inPanel ? 'h3' : 'h2';                  // inside the panel's own h2 section: one level down (review 12 G2)
   // 11 (Patrick): the heading takes focus when the box's message is dismissed (tabindex="-1": no outline, report-page.css)
-  let h = '<section class="pp pp-checks" aria-labelledby="pp-mc-h"><' + hx + ' id="pp-mc-h" tabindex="-1">Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)</' + hx + '>' +
+  let h = '<section class="pp pp-checks" aria-labelledby="pp-mc-h"><' + hx + ' id="pp-mc-h" tabindex="-1">Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span></' + hx + '>' +
     '<div id="pp-mc-msg" class="pp-msg" tabindex="-1" hidden></div>';   // 11: the box's own message (renderStrip fills it from mcMsg)
   h += statusNowLine(m, cardShown(m));
   // #223 B3: the warning can be dismissed for this visit ("x", spoken "Dismiss this message"); it returns on reload
   if (m.refusal && warnGone !== m.refusal) h += '<p class="pp-warn-t dismissible" id="pp-mc-warn"><span class="warn-text">' + esc(m.refusal) + '</span>' +
     '<button type="button" class="warn-x" id="pp-mc-warn-x" aria-label="Dismiss this message" title="Dismiss this message"><span aria-hidden="true">×</span></button></p>';
   h += resultsBlock(m.results);
-  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // 11 (Patrick): always the blue one
+  if (!(st && st.cleared)) h += '<div class="pp-row"><a class="pp-btn pp-primary" id="pp-mc-open" href="checks">Complete Evaluation</a></div>';   // 11 (Patrick): always the main (filled) one
   h += dlForm(m.downloads, inPanel ? 'h4' : 'h3') + shipBlock(m.ship) + '</section>';   // 11 (Patrick): "Mark as Shipped" under the downloads
   return h;
 }

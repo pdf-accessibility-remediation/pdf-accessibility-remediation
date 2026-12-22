@@ -164,7 +164,7 @@ def test_home_page_sits_in_the_bar_of_three_pages(app):
     page = get(port, '/run/book/r1/review.md')[1].decode()
     bar = page[page.index('<nav class="pp-wrap" aria-label="Pages of this run" data-appbar="bar">'):]
     bar = bar[:bar.index('</nav>')]
-    assert bar.index('>Back to the Run Page</a>') < bar.index(HM.home_btn()) < bar.index('>The Plain File</a>')
+    assert bar.index(HM.run_btn('/run/book/r1/')) < bar.index(HM.home_btn()) < bar.index('>The Plain File</a>')
     assert W.SKIP + '<header>' in page and 'pp-appbar-gap' not in page
     (R / 'reviews' / 'versions' / '001').mkdir(parents=True, exist_ok=True)
     (R / 'reviews' / 'versions' / '001' / 'review.md').write_text('# Review')
@@ -180,7 +180,7 @@ def test_home_page_sits_in_the_bar_of_three_pages(app):
     assert 'pp-appbar-gap' not in css and '@media (min-width: 601px) { #pp-vback { margin-left: 3px; } }' in css
     assert '@media (min-width: 601px) { #pp-vreview, #pp-vhome, .pp-vbusy { margin-left: 9px; } }' in css   # the busy sentence too (review 20 L1)
     assert '<span class="pp-vbusy">· A job for this run is running or waiting: see the current result.</span>' in js
-    assert '@media (min-width: 601px) { .mc-nav a.pp-btn[href="/"] { margin-left: -3px; } }' in css   # the evaluation page's, 3 px closer
+    assert '.mc-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }' in css   # the evaluation page's two square buttons
     text = W.with_appbar('<body>' + W.SKIP + '<main><p>a note: data-appbar="bar"</p></main></body>')        # escaped book text
     assert 'aria-label="App"' in text
 

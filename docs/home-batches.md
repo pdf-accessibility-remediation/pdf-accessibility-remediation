@@ -56,7 +56,7 @@ The "This Batch" panel joins the header, and the side list when it is shown. Its
 The side column ("PDFs in This Batch") is on the batch page and on every PDF's page in the batch. It lists each PDF with its display name, "Source PDF:" and its status in words. Its left border shows the PDF's state:
 
 - **grey:** its review isn't opened yet, or it is processing or waiting to start. While processing it also has a small spinning circle at its right edge: a still dot with reduced motion, named "Processing" for a screen reader.
-- **blue:** its review is opened, up to Pending Evaluation
+- **blue** (black, or white in dark mode, on a PDF's own page): its review is opened, up to Pending Evaluation
 - **yellow:** it stopped for a reviewer (its language, for example)
 - **green:** Ready or Shipped
 - **red:** its last job failed

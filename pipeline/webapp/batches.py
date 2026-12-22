@@ -628,8 +628,8 @@ def form_part(s, keys, saved=None):
 
 def tone(row, R, rd=None):
     """A book's state in the side list's left border (P15, Patrick 2026-11-06), always with its status in words beside it:
-    processing (grey, with a spinner), new (grey: its review not opened yet), review (blue: the review opened, choices
-    saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done (green: Ready or Shipped),
+    processing (grey, with a spinner), new (grey: its review not opened yet), review (the page's accent, blue
+    or a run page's text colour: the review opened, choices saved or finished, up to Pending Evaluation), person (yellow: stopped for a person), done (green: Ready or Shipped),
     failed (red: the last job failed)."""
     st, w = row.get('status') or '', row.get('words') or ''
     if row.get('active') or w in ('Estimating', 'Waiting to Start') or w.startswith('Running') or w.startswith('Applying'): return 'processing'

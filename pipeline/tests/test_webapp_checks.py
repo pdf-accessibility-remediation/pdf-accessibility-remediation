@@ -80,7 +80,7 @@ def test_the_page_is_served_with_the_csp_and_names_no_file(mapp):
     assert 'href="#pac"' not in page and 'href="#screen-reader"' not in page          # the two section links went (2026-10-31)
     assert 'WCAG 1.4.3' in text                                                         # the WCAG numbers stay (Q1)
     nav = page[page.index('<nav class="pp-wrap" aria-label="This page" data-appbar="bar">'):]; nav = nav[:nav.index('</nav>')]
-    assert nav.index('>Back to the Run Page</a>') < nav.index(HM.home_btn())   # right after it (Patrick, 2026-11-11); a house (#223)
+    assert nav.count(HM.home_btn()) == 1 and re.search(r'<a class="pp-btn hd-home hd-run" href="/run/[^"]+/" title="Back to the Run Page">.*?</a>' + re.escape(HM.home_btn()), nav)   # right after it (Patrick, 2026-11-11); a house (#223)
     assert page.count(HM.home_btn()) == 1 and 'aria-label="App"' not in page and 'pp-appbar-gap' not in page   # none above the title
     assert W.SKIP + '<header>' in page                                                  # and no gap there (review 18 R1)
     assert req(mapp['port'], 'GET', '/app/manual.js')[0] == 200
@@ -247,7 +247,7 @@ def test_the_page_in_the_words_decided_after_try_rv1(tmp_path):
     mj = open(os.path.join(HERE, 'webapp', 'manual.js'), encoding='utf-8').read()
     assert 'mc-review' not in mj and 'Review Again' not in mj
     js_src = open(os.path.join(HERE, 'webapp', 'panel.js'), encoding='utf-8').read()
-    assert 'Accessibility Evaluation (PAC 2026 &amp; Screen-Reader Test)' in js_src and '>Complete Evaluation</a>' in js_src
+    assert 'Accessibility Evaluation <span class="q">(PAC 2026 &amp; Screen-Reader Test)</span>' in js_src and '>Complete Evaluation</a>' in js_src
     assert "const hx = inPanel ? 'h3' : 'h2';" in js_src                          # the panel fallback: an h3 (G2)
     css = open(os.path.join(HERE, 'webapp', 'panel.css'), encoding='utf-8').read()   # G1: the panel's nowrap last column does not reach Notes
     assert '.mc td.mc-note { max-width: 120ch; overflow-wrap: anywhere; white-space: normal; }' in css and '.mc-tw { overflow-x: auto; }' not in css

@@ -516,6 +516,16 @@ def home_btn(id_=''):
     return (f'<a class="pp-btn hd-home" href="/" title="Home Page"{f" id={chr(34)}{id_}{chr(34)}" if id_ else ""}>'
             f'{HOUSE}<span class="vh">Home Page</span></a>')
 
+RUNPAGE = ('<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">'
+           '<path d="M6 3.5h8l4 4V20.5H6z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
+           '<path d="M14 3.5v4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'
+           '<path d="M9 12.5h6M9 16h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>')
+def run_btn(base):
+    """"Back to the Run Page" as an outlined page button, the house's size, its name spoken and shown on hover: beside the
+    house on the evaluation page and review.md's page. `base`: the run's address."""
+    return (f'<a class="pp-btn hd-home hd-run" href="{E(base)}" title="Back to the Run Page">'
+            f'{RUNPAGE}<span class="vh">Back to the Run Page</span></a>')
+
 def appbar(current=False, extra='', first=''):
     """The app bar on every page the app serves except the home page itself (P1), right after the skip link: "Home Page"
     as a button (P5; a house from #223), and on run and batch pages the book list's own button beside it (`extra`)."""

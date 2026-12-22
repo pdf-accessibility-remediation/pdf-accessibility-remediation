@@ -21,8 +21,6 @@
 @media (min-width: 601px) { #pp-vreview, #pp-vhome, .pp-vbusy { margin-left: 9px; } }   /* Patrick, 2026-11-11: both gaps 3 px less and equal:
    a space and 9 px each (panel.js puts a space before "Home Page" too), so they match in any font; the sentence that
    replaces "Review Again …" while a job runs too (review 20 L1) */
-@media (min-width: 601px) { .mc-nav a.pp-btn[href="/"] { margin-left: -3px; } }   /* the evaluation page's "Home Page", 3 px closer
-   to "Back to the Run Page" (Patrick, 2026-11-11); not on a narrow screen, where each button has its own full-width line */
 /* Patrick, 2026-11-11: on the evaluation page, a previous result's dashboard and review.md in a page, "Home Page" is in the
    page's own bar, and nothing takes the app bar's place above the title (review 18 R1) */
 /* review.md's bar is a line of links: its "Home Page" button takes no more height than the line, so the bar keeps its own */
@@ -64,7 +62,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp .pp-msg { border-left: 4px solid var(--reject); padding: 4px 4px 4px 10px; background: var(--flag); }   /* an error */
 .pp .pp-msg:not([hidden]) { display: flex; align-items: flex-start; gap: 8px; } .pp .pp-msg-t { flex: 1; padding-top: 2px; }
 .pp .pp-msg.pp-okmsg { border: 1px solid var(--line); background: var(--panel); }   /* a message: neutral, no coloured border */
-.pp button.pp-x { min-height: 28px; min-width: 28px; padding: 0 6px; border: 0; background: none; color: var(--ink); font-size: 18px; line-height: 1; }
+.pp button.pp-x { flex: none; width: 28px; min-height: 28px; min-width: 28px; padding: 0 6px; border: 0; background: none; color: var(--ink); font-size: 18px; line-height: 1; }
 .pp .pp-job { border: 1px solid var(--line); border-radius: 4px; padding: 8px 12px; margin: 8px 0; }
 .pp .pp-state { font-weight: 600; } .pp .pp-failed { color: var(--reject); } .pp .pp-done { color: var(--ok); }
 .pp .pp-steps li[aria-current="step"] { font-weight: 600; }
@@ -116,7 +114,7 @@ body:has(#pdfrem-panel) .edits, body:has(#pdfrem-panel) .linked { display: none;
 .pp-warn-t { border-left: 4px solid var(--reject); padding-left: 8px; }
 /* the Manual Checks page */
 .pp a.pp-btn { box-sizing: border-box; }   /* a full-width button on a narrow screen stays inside its box */
-.mc-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
+.mc-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }   /* two square buttons: the run's page, then the house */
 .mc-page header .mc-book { margin: 0 0 4px; }
 .mc-page h1 { font-size: 22px; }
 .mc .mc-sec { margin-top: 26px; }

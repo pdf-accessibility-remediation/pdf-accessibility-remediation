@@ -13,6 +13,12 @@ The run page shows one run's dashboard with the buttons that review it again, ap
 
 `http://127.0.0.1:8760/run/<run>/` is the run's `review.html` with a **Run Actions** panel at the top. The panel is added when the app serves the page; the file on disk is not changed. Opened as a file, `review.html` is the same report as before.
 
+**The look:** every section is a card with a thin outline, rounded corners and a neutral title bar. The main button of a
+part is filled in the text's color, and the others are outlined. Color is kept for meaning: green for done, amber for
+what waits on a person, red for what failed. The page follows the computer's light or dark setting. Buttons, links and
+fields show a 2 px outline in the text's color when the keyboard reaches them. The page before a run has a result
+(waiting, running, stopped) looks the same.
+
 **The header** (#223 (Report page: make the page cleaner and easier to read)): the **Home Page** button (a house; its
 name is spoken and shown on hover), the PDF's display name, and under them its facts, each with a small label: **Source
 PDF**, **Run Name**, **Pages**, **Run Date**, **AI Model** and **AI Cost** (the cost only: the estimate is under
@@ -36,7 +42,7 @@ warning comes back when the page is loaded again.
     and **×** close it, and focus returns to the button;
   - a part not recorded keeps its words ("Screen-Reader Test: Not completed for this version");
   - "Shipments: Shipment 1 by Lee on November 2, 2026; Shipment 2 by …", on one line (a short list from three up);
-- **Complete Evaluation**, always the blue (main) button;
+- **Complete Evaluation**, always the filled (main) button;
 - **Available Downloads**;
 - **Mark as Shipped** and "Records that this version was reviewed and shipped.", or the line saying why it isn't
   offered ("This version was shipped on …").
@@ -56,7 +62,7 @@ The panel shows, in this order (#203):
 - **Session History,** newest first (see [Session History](#session-history)).
 - **Space Used:** **Clean Up Space** and **Clear This PDF's Files**, when they apply (see [Downloads, shipping and clearing](shipping.md#clean-up-space)).
 
-A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** in the evaluation box (11, Patrick: always blue there; **Mark as Shipped** is a plain button under the downloads). The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
+A group with nothing to offer is left out. A PDF in a batch links to the batch's page (`/batch/<label>/`). Only the next step stands out as the main button: **Continue Review** while a session is open, otherwise **Complete Evaluation** in the evaluation box (11, Patrick: always filled there; **Mark as Shipped** is a plain button under the downloads). The whole flow, from upload to release, is in [The app](app.md#the-flow-step-by-step).
 
 **The report page is always the current one** (#223): the run page, and a previous result's page, are built by the app from that run's own `record.json` and `review.md` with the current code, not read from the `review.html` stored in the run. So an older run shows the page as it is now (its "Safety Checks" may then read "Not Checked": it was made before that check compared the result with its input). Nothing is written into the run folder: the built page is kept in the app's own folder (`runs/.app/pages/`) and built again only when the record, `review.md`, the stored `review.html`, the evaluation's or the review sessions' files, or the report code change. It takes the run's record lock when the run already has one, as the other rebuilds do; when the run is busy, or when the current code can't draw it (a record without `sections`, from before that format), the stored `review.html` is shown, with a note in the app's log (`runs/.app/server.log`), never an error on the page. A run with neither (no `review.html`, and a record the current code can't draw) gets a page with the panel, the `review.md` link, and a line saying it has no dashboard.
 
@@ -206,6 +212,7 @@ The browser's Back button is never the only way back:
 - **review.md** opens inside a page with **Back to the Run Page** (and, for a previous result, its dashboard), **Home Page** and **The Plain File**.
 - On these two pages and the Accessibility Evaluation page, **Home Page** is in the page's own bar, after its other buttons, not at the top. Nothing takes its place there, so the title starts at the top.
 - **Home Page** is the same house button everywhere the app shows it (#223): 34 px, its name "Home Page" spoken and shown on hover.
+- **Back to the Run Page** is a button of the same size with a page on it, its name spoken and shown on hover, on the Accessibility Evaluation page and review.md's page. The review page, the OCR text review page and the "Download Not Available" page show it in words.
 - **A PDF** opens in the browser's own viewer; its tab or Back button returns.
 
 ### Wording on the pages
@@ -228,7 +235,7 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 - **Keyboard:** every action is a real button or link, works by keyboard, and shows a visible focus.
 - **Status:** always said in words, never by color alone. A failed job's card says "Failed".
-- **Messages** (for example "Session 9 is discarded: …" or "The review page is closed. …") have a **×** button named "Dismiss message"; the × itself is hidden from screen readers. Dismissing moves focus to the **Run Actions** heading, and any other panel button clears the message too. A message has a neutral box; an error keeps its red border, and has the same button.
+- **Messages** (for example "Session 9 is discarded: …" or "The review page is closed. …") have a **×** button named "Dismiss message"; the × itself is hidden from screen readers. Dismissing moves focus to the **Run Actions** heading, and any other panel button clears the message too. A message has a neutral outline; an error has a red one, and the same button.
 - **Announcements:** one polite live region, and only for a step change, a job's start, "the review page is ready", and a job's end. It never reads out log lines.
 - **Status words:** a review closed with **Stop Reviewing** ends as "Done: Session N left open", with the time.
 - **The panel's place:** it comes after the report's own heading and before its content, so the page's h1 comes first.
@@ -237,7 +244,7 @@ The panel follows WCAG 2.1 AA, the project's standard:
 
 In-page links move focus, so a screen reader's cursor follows. A run page has two skip links (#203): "Skip to Run Actions" focuses the panel's heading, and "Skip to the content" focuses the page's `<main>`, the report. The panel sits before `<main>`, so the second alone would pass every button. The report's Details links, its page map, and the review page's side list focus their target.
 
-Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin blue outline (2 px), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
+Headings, sections and messages focused this way show no outline: a heading or message the page moves focus to never does. The row a Details link lands on in the report keeps a thin outline (2 px, in the text's color), so a sighted reader sees where it landed. Tab focus on buttons, links and fields always shows an outline. The page map is unchanged.
 
 ### Where focus goes
 
